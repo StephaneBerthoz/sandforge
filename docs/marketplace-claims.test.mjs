@@ -2090,6 +2090,38 @@ test('both READMEs open their agent section on the panel that adds the server, t
   }
 });
 
+test('the pages that offer the MCP server say what it refuses, and what it only asks of the agent', () => {
+  // The server runs a write its confirm names, dry run or not: the model is
+  // told to show one and to wait for a yes, and nothing checks that it did.
+  assert.match(
+    read(...EXT, 'cli', 'sandforge-mcp.ts').replace(/' \+\s+'/g, ''),
+    /give it only once the person using you has agreed to that write, after a dry run/,
+    'the server tells the model otherwise: re-read what the pages say it asks',
+  );
+  assert.ok(
+    read('docs', 'mcp.md').includes("`confirm` and the acceptances are the model's to give."),
+    'the guide no longer says who gives confirm',
+  );
+  const pages = [
+    ...READMES.map((p) => [p, sectionOf(read(...p.split('/')), '## From an AI agent')]),
+    ['docs/mcp.md', read('docs', 'mcp.md').split('\n## ')[0]],
+  ];
+  for (const [page, said] of pages) {
+    assert.match(
+      said,
+      /refuses every write to production, and asks the agent for a dry run and your yes before any other\./,
+      `${page}: what is refused and what is asked read alike`,
+    );
+    const skipped = /An agent can skip [^\n]*/.exec(said)?.[0] ?? '';
+    assert.ok(skipped.includes('--write-orgs'), `${page}: nothing holds an agent that skips them`);
+  }
+  // Every other page that names the server in one line.
+  const { description } = readJson('packages', 'cli', 'server.json');
+  for (const [page, said] of [...pages, ['packages/cli/server.json', description]]) {
+    assert.doesNotMatch(said, /a dry run first/i, `${page} promises a dry run the agent may skip`);
+  }
+});
+
 test('the GitHub README holds 2,650 words at most', () => {
   const words = wordsOf(read('README.md')).length;
   // Positive control: the count reads the whole page, not one section.

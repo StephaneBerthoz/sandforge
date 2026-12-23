@@ -107,7 +107,7 @@ Then ask it:
 - "Clone the records of this bug from UAT into my dev sandbox."
 - "Rewind the org to before the tests."
 
-A dry run first, shown to you, and never a write to production. Ending the line with `--write-orgs <alias>` keeps its writes to the orgs you name.
+SandForge refuses every write to production, and asks the agent for a dry run and your yes before any other. An agent can skip them: `--write-orgs <alias>` at the end of the line holds its writes to the orgs you name.
 
 ---
 

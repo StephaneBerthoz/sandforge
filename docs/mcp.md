@@ -1,6 +1,6 @@
 # SandForge for AI agents (MCP)
 
-Your AI agent fills, copies and resets the data of your Salesforce sandboxes and scratch orgs through SandForge: a dry run first, shown to you, and never a write to production. Ask it, for example:
+Your AI agent fills, copies and resets the data of your Salesforce sandboxes and scratch orgs through SandForge, which refuses every write to production, and asks the agent for a dry run and your yes before any other. Ask it, for example:
 
 - "Fill this scratch org to test the Case flow."
 - "Clone the records of this bug from UAT into my dev sandbox."
@@ -12,7 +12,9 @@ With Node.js 20.19 or later, and the `sf` CLI signed in to your orgs, add the se
 claude mcp add sandforge -- npx -y sandforge mcp
 ```
 
-Or in one click: [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522sandforge%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522sandforge%2522%252C%2522mcp%2522%255D%257D), for GitHub Copilot, or [Add to Cursor](https://cursor.com/install-mcp?name=sandforge&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsInNhbmRmb3JnZSIsIm1jcCJdfQ%3D%3D). Each adds the same command; VS Code shows you the server before it adds it. To hold the agent to the orgs it may write to, add `--write-orgs` after `mcp`, as [the orgs it writes to](#the-orgs-it-writes-to) says.
+Or in one click: [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522sandforge%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522sandforge%2522%252C%2522mcp%2522%255D%257D), for GitHub Copilot, or [Add to Cursor](https://cursor.com/install-mcp?name=sandforge&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsInNhbmRmb3JnZSIsIm1jcCJdfQ%3D%3D). Each adds the same command; VS Code shows you the server before it adds it.
+
+An agent can skip the dry run and the question: `--write-orgs <alias>` after `mcp` holds its writes to the orgs you name, as [the orgs it writes to](#the-orgs-it-writes-to) says.
 
 ## What it does
 
