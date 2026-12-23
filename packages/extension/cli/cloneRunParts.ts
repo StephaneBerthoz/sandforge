@@ -20,11 +20,7 @@ import type { RunLaterPart, RunPartAlongside } from '../src/modules/forge/ForgeR
 import { jobEndedTimesOf } from '../src/modules/forge/ForgeRunStore.js';
 
 // Read by the panel's removals of a run's parts as by these: kept with them.
-export {
-  mergedPreviewObjects,
-  mergedUndoObjects,
-  spansOf,
-} from '../src/modules/forge/removalOutcome.js';
+export { spansOf } from '../src/modules/forge/removalOutcome.js';
 
 /** A Salesforce id, as a journal writes one. */
 const ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;

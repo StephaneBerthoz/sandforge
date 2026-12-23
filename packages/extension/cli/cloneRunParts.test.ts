@@ -2,19 +2,16 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import type { ForgeUndoObjectResult } from '@sandforge/shared';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
-import type { RemovalPreviewObject } from '../src/modules/forge/ForgeRunRemoval.js';
 import {
   laterPartsOf,
   machineSpanOf,
-  mergedPreviewObjects,
-  mergedUndoObjects,
   runPartsOf,
   spansOf,
   stillLeft,
   type RunPart,
 } from './cloneRunParts';
+import { partsTaken } from './clone/remove.js';
 
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 const at = (time: string): string => `2026-10-01T${time}.000Z`;
@@ -180,87 +177,78 @@ describe('what a removal of one part is handed of the others', () => {
   });
 });
 
-describe('the results of the removals of several parts, said as one', () => {
-  const result = (
-    objectApiName: string,
-    fields: Partial<ForgeUndoObjectResult> = {},
-  ): ForgeUndoObjectResult => ({
-    objectApiName,
-    planned: 1,
-    deleted: 1,
-    alreadyGone: 0,
-    keptChanged: 0,
-    keptDependents: 0,
-    refused: 0,
-    heldBy: [],
-    unchecked: [],
-    reasons: [],
-    ...fields,
+describe('what one removal takes of a run in parts', () => {
+  const RUN_SPAN = { runStartedAt: new Date(at('10:00:01')), runEndedAt: new Date(at('10:04:03')) };
+  const accounts = [{ objectApiName: 'Account', ids: [id('001', 1)] }];
+  const quotes = [{ objectApiName: 'Quote', ids: [id('0Q0', 1)] }];
+  const prices = [{ objectApiName: 'PricebookEntry', ids: [id('01u', 1)] }];
+  const parts: RunPart[] = [accounts, quotes, prices].map((created, n) => ({
+    part: n,
+    created,
+    linked: [],
+    wrote: n === 1 ? [id('001', 1)] : [],
+    startedAt: at(`10:0${n * 2}:00`),
+    // The last part was killed before a line said when it wrote.
+    ...(n < 2 ? { endedAt: at(`10:0${n * 2}:05`) } : {}),
+  }));
+  const stamps = { [id('001', 1)]: at('10:09:00') };
+  const ran = (n: number) => ({
+    runRecordedAt: new Date(at(`10:0${n * 2}:05`)),
+    runDurationMs: 5_000,
+    endedByItsWrites: true,
   });
+  const resumed = {
+    span: { runRecordedAt: new Date(at('10:02:05')), runDurationMs: 5_000 },
+    wrote: [id('001', 1)],
+    linked: [],
+  };
 
-  it('counts an object two removals took records of once, with both counts', () => {
-    expect(
-      mergedUndoObjects(
-        [result('PricebookEntry', { planned: 2, deleted: 2 }), result('Quote')],
-        [
-          result('PricebookEntry', {
-            planned: 2,
-            deleted: 0,
-            keptDependents: 2,
-            heldBy: ['OpportunityLineItem'],
-            reasons: ['held'],
-            notVisible: 1,
-          }),
-          result('Opportunity'),
-        ],
-      ),
-    ).toEqual([
-      result('PricebookEntry', {
-        planned: 4,
-        deleted: 2,
-        keptDependents: 2,
-        heldBy: ['OpportunityLineItem'],
-        reasons: ['held'],
-        notVisible: 1,
-      }),
-      result('Quote'),
-      result('Opportunity'),
-    ]);
-  });
+  it('is every part of the journal with records left, the last first, each over its own span', () => {
+    const plan = [...prices, ...quotes, ...accounts];
 
-  it('counts a preview of an object two previews read once, with both counts', () => {
-    const preview = (
-      objectApiName: string,
-      fields: Partial<RemovalPreviewObject> = {},
-    ): RemovalPreviewObject => ({
-      objectApiName,
-      planned: 1,
-      toDelete: 1,
-      alreadyGone: 0,
-      changedSince: 0,
-      keptChanged: 0,
-      changedBy: {},
-      undeletable: 0,
-      notVisible: 0,
-      unread: 0,
-      reasons: [],
-      ...fields,
+    expect(partsTaken({ parts }, { plan, span: RUN_SPAN, ofItsSummary: false, stamps })).toEqual({
+      first: { plan: prices, span: RUN_SPAN },
+      withParts: [
+        { part: 1, taken: { plan: quotes, span: ran(1) } },
+        { part: 0, taken: { plan: accounts, span: ran(0), laterParts: [resumed] } },
+      ],
+      alongside: [],
     });
-
     expect(
-      mergedPreviewObjects(
-        [preview('Contact', { changedSince: 1, keptChanged: 1, toDelete: 0, changedBy: { u: 1 } })],
-        [preview('Contact', { changedBy: {} }), preview('Account')],
-      ),
-    ).toEqual([
-      preview('Contact', {
-        planned: 2,
-        toDelete: 1,
-        changedSince: 1,
-        keptChanged: 1,
-        changedBy: { u: 1 },
-      }),
-      preview('Account'),
-    ]);
+      partsTaken({ parts }, { plan: accounts, span: RUN_SPAN, ofItsSummary: false, stamps }),
+    ).toMatchObject({ first: { plan: accounts, span: ran(0) }, withParts: [] });
+  });
+
+  it('is the part of the summary with what a removal of another left, the others beside it', () => {
+    const run = {
+      parts,
+      part: 1,
+      earlier: {
+        removalStamps: stamps,
+        removalSpans: [],
+        removalLeft: [id('001', 1), id('0Q0', 1)],
+        partsRemoved: [0],
+      },
+    };
+
+    expect(partsTaken(run, { plan: quotes, span: RUN_SPAN, ofItsSummary: true, stamps })).toEqual({
+      first: { plan: quotes, span: RUN_SPAN },
+      withParts: [{ part: 0, taken: { plan: accounts, span: ran(0), laterParts: [resumed] } }],
+      alongside: [],
+    });
+    // Asked for no removal yet, the cut part is left where it is.
+    expect(
+      partsTaken({ parts, part: 1 }, { plan: quotes, span: RUN_SPAN, ofItsSummary: true, stamps }),
+    ).toEqual({
+      first: { plan: quotes, span: RUN_SPAN },
+      withParts: [],
+      alongside: [{ plan: accounts, span: ran(0), removalStamps: stamps, laterParts: [resumed] }],
+    });
+  });
+
+  it('is the plan alone of a run of one part, or whose journal is gone', () => {
+    expect(
+      partsTaken(undefined, { plan: accounts, span: RUN_SPAN, ofItsSummary: false, stamps }),
+    ).toEqual({ first: { plan: accounts, span: RUN_SPAN }, withParts: [], alongside: [] });
   });
 });

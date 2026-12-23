@@ -449,7 +449,12 @@ its result says so: remove that part first, then this one again, without
 including what changed. The removal of a part whose records held what an
 earlier removal of another part left says how many records that one left,
 which its removal, asked again, takes.
-The clone command does the same with `--resume`.
+The clone command does the same with `--resume`. Its removal of the journal
+(`--remove <file>.ndjson`) takes every part in one go: the records of any part
+that hang from another part's go before them, whichever part wrote them, an
+order either part activated is set back to Draft before any of its lines goes,
+and each record is read against the span of the part that wrote it, so what
+someone changed, or made, between two parts stays there too.
 
 ## Retry what a run left out
 

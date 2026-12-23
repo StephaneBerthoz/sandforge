@@ -63,9 +63,10 @@ import {
   quoteSyncCopyObjectsOf,
   type PlatformCopies,
   type QuoteSyncRun,
+  type PlatformCopy,
 } from './quoteSyncCopies.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
-import { DUPLICATE_SET_OBJECT, duplicateSetsOf } from './duplicateRecordSets.js';
+import { DUPLICATE_SET_OBJECT, duplicateSetsRead, modifiedOf } from './duplicateRecordSets.js';
 
 // The deletes themselves are the removal core's, shared with whatever else
 // deletes records: what the removal's callers have always read from here.
@@ -595,13 +596,16 @@ export interface RunRemovalOptions {
    */
   otherParts?: readonly RunPartAlongside[];
   /**
-   * Records of the run's other parts that `otherParts` does not hand over:
-   * those the same removal takes part by part, before or after this one —
-   * the parts of a journal removed whole, or what earlier removals of the
-   * run's other parts left. As theirs, one under a record of the plan is the
-   * run's own, never what the target's automation made for the run.
+   * Parts of the run removed with the plan, by this one removal: those of a
+   * journal removed whole, or what earlier removals of the run's other parts
+   * left. Each of their records is read against its own part — its span, what
+   * the parts after it wrote — as the plan's are against this one's; and they
+   * go with the plan's, every object's records before those they hang from,
+   * whichever part wrote them. Taken one part after the other, live, a run
+   * cut and taken up kept half its cases for tasks the next part's turn then
+   * deleted, and the items of an order the other part held activated.
    */
-  otherPartRecords?: readonly ForgeRunObjectRecords[];
+  withParts?: readonly RunPartTaken[];
   /**
    * The run's parts after the one removed, each with what it wrote beyond its
    * own records: see {@link RunLaterPart}. Absent, the plan's records are read
@@ -808,6 +812,12 @@ export interface RunPartAlongside {
   laterParts?: readonly RunLaterPart[];
 }
 
+/** A part of the run removed with others, in one removal: see {@link RunRemovalOptions.withParts}. */
+export type RunPartTaken = Pick<RunPartAlongside, 'span' | 'laterParts'> & {
+  /** Its records left in the org, children before their parents. */
+  plan: readonly ForgeRunObjectRecords[];
+};
+
 /**
  * A later part of the run — the part a resume took the run up with — as a
  * removal of an earlier part reads what it wrote beyond the records it
@@ -864,32 +874,74 @@ function laterSpansOf(
   return spans;
 }
 
-/**
- * The keys of the records of `parts` and of `more`, as one: see
- * {@link DependentsContext.otherPartRecords}.
- */
-function otherPartRecordsOf(
-  parts: readonly RunPartAlongside[] = [],
-  more: readonly ForgeRunObjectRecords[] = [],
-): RecordKeys | undefined {
-  if (parts.length === 0 && more.length === 0) return undefined;
-  const records = [
-    ...parts.map(({ plan }) => (isRunRecords(plan) ? plan : runRecordsOf(plan))),
-    runRecordsOf(more),
-  ];
+/** The keys of the records of `parts`, as one: see {@link DependentsContext.otherPartRecords}. */
+function otherPartRecordsOf(parts: readonly RunPartAlongside[] = []): RecordKeys | undefined {
+  if (parts.length === 0) return undefined;
+  const records = parts.map(({ plan }) => (isRunRecords(plan) ? plan : runRecordsOf(plan)));
   return { has: (key) => records.some((part) => part.has(key)) };
 }
 
-/** The objects the records of `parts` and of `more` are of. */
-function otherPartObjectsOf(
-  parts: readonly RunPartAlongside[] = [],
-  more: readonly ForgeRunObjectRecords[] = [],
-): Set<string> {
-  return new Set(
-    [...parts.map(({ plan }) => (isRunRecords(plan) ? plan.objects : plan)), more]
-      .flat()
-      .map((object) => object.objectApiName),
-  );
+/** The objects the records of `parts` are of. */
+function otherPartObjectsOf(parts: readonly RunPartAlongside[] = []): Set<string> {
+  return new Set(parts.flatMap(({ plan }) => objectsIn(plan)));
+}
+
+/** A part of the run a removal takes, its records and what the org holds of them now. */
+interface PartRead {
+  records: RunRecords;
+  span: RunPartTaken['span'];
+  laterParts?: readonly RunLaterPart[];
+  /** What the org holds of its records, per object. */
+  snapshots: Map<string, ObjectSnapshot>;
+}
+
+/** When a part of the run wrote, on the org's clock, as what hangs from its records is read against. */
+interface PartSpan {
+  start: number;
+  end: number;
+  /**
+   * By key, the records a later part of the run linked to, with that part's
+   * span: see {@link RunLaterPart.linked}.
+   */
+  linkedLater?: ReadonlyMap<string, { start: number; end: number }>;
+}
+
+/** The records of `parts` as one: each object's, part after part. */
+function recordsOfParts(parts: readonly RunRecords[]): RunRecords {
+  if (parts.length === 1) return parts[0];
+  const counts = new Map<string, number>();
+  for (const { objectApiName, count } of parts.flatMap((part) => part.objects)) {
+    counts.set(objectApiName, (counts.get(objectApiName) ?? 0) + count);
+  }
+  return {
+    objects: [...counts].map(([objectApiName, count]) => ({ objectApiName, count })),
+    pages: async function* (objectApiName) {
+      for (const part of parts) yield* part.pages(objectApiName);
+    },
+    has: (key) => parts.some((part) => part.has(key)),
+  };
+}
+
+/** What the org holds of an object's records, from what was read of each part's, in their order. */
+function snapshotOfParts(
+  parts: ReadonlyArray<{ snapshot: ObjectSnapshot; count: number }>,
+): ObjectSnapshot {
+  if (parts.length === 1) return parts[0].snapshot;
+  const whole = emptySnapshot();
+  let at = 0;
+  for (const { snapshot, count } of parts) {
+    for (let place = 0; place < count; place++) {
+      whole.modified.set(at++, snapshot.modified.at(place));
+    }
+    for (const key of snapshot.missing) whole.missing.add(key);
+    for (const key of snapshot.binned) whole.binned.add(key);
+    whole.firstCreated = earliest(whole.firstCreated, snapshot.firstCreated);
+    whole.lastCreated = latest(whole.lastCreated, snapshot.lastCreated);
+    whole.modifiedColumn ??= snapshot.modifiedColumn;
+    whole.error ??= snapshot.error;
+    whole.binError ??= snapshot.binError;
+  }
+  return whole;
 }
 
 /** {@link laterSpansOf}, each record's end alone. */
@@ -968,6 +1020,12 @@ function withNotReached(
   return objects;
 }
 
+/** Of an object's result, what nothing but records the target's automation likely made held. */
+export type AutomationHeld = Pick<
+  ForgeUndoObjectResult,
+  'heldByAutomation' | 'heldByAutomationAfterRun' | 'heldByAutomationAlong' | 'automationHolders'
+>;
+
 /** What a removal did, object by object. */
 export interface RunRemovalOutcome {
   /**
@@ -1041,6 +1099,14 @@ export interface RunRemovalOutcome {
    * Said by a {@link preview} too, as the removal would read them.
    */
   duplicateSets?: string[];
+  /**
+   * Of a removal of several parts of the run (`RunRemovalOptions.withParts`),
+   * part by part in the order they were handed over, the plan's first: what
+   * nothing but records the target's automation likely made held of each
+   * part's records, per object. Those are the sweep's of that part alone to
+   * take. Absent for a removal of one part.
+   */
+  automationHeldByPart?: AutomationHeld[][];
   /**
    * Set with {@link preview}: the run's records it would keep, by key, though
    * their object's other records go — changed since the run, changed records
@@ -1323,37 +1389,38 @@ class ObjectRemoval {
     return [`Refused at first, sent again once the rest had gone: ${parts.join(', ')}.`];
   }
 
+  /** Of the records held that `among` takes, what is said of those the automation alone holds. */
+  automationHeldAmong(among: (key: string) => boolean): AutomationHeld {
+    const keys = this.held
+      .map(recordKey)
+      .filter((key) => among(key) && this.automationHeld.has(key));
+    if (keys.length === 0) return {};
+    const after = keys.filter((key) => this.automationHeldAfter.has(key)).length;
+    const along = keys.filter((key) => this.automationHeldAlong.has(key)).length;
+    return {
+      heldByAutomation: keys.length,
+      ...(after > 0 ? { heldByAutomationAfterRun: after } : {}),
+      ...(along > 0 ? { heldByAutomationAlong: along } : {}),
+      automationHolders: [
+        ...new Set(keys.flatMap((key) => [...(this.automationHeld.get(key) ?? [])])),
+      ],
+    };
+  }
+
   /** The object's result, its counts and reasons as they stand. */
   settle(): ForgeUndoObjectResult {
     this.result.keptDependents = this.held.length;
     this.result.refused = this.refused.size + (this.unread?.count ?? 0);
     if (this.notVisible > 0) this.result.notVisible = this.notVisible;
     if (this.held.length === 0) this.result.heldBy = [];
-    const byAutomation = this.held.flatMap((id) => {
-      const holders = this.automationHeld.get(recordKey(id));
-      return holders ? [holders] : [];
-    });
-    const after = this.held.filter((id) => {
-      const key = recordKey(id);
-      return this.automationHeld.has(key) && this.automationHeldAfter.has(key);
-    }).length;
-    const along = this.held.filter((id) => {
-      const key = recordKey(id);
-      return this.automationHeld.has(key) && this.automationHeldAlong.has(key);
-    }).length;
-    if (byAutomation.length > 0) {
-      this.result.heldByAutomation = byAutomation.length;
-      if (after > 0) this.result.heldByAutomationAfterRun = after;
-      else delete this.result.heldByAutomationAfterRun;
-      if (along > 0) this.result.heldByAutomationAlong = along;
-      else delete this.result.heldByAutomationAlong;
-      this.result.automationHolders = [...new Set(byAutomation.flatMap((holders) => [...holders]))];
-    } else {
-      delete this.result.heldByAutomation;
-      delete this.result.heldByAutomationAfterRun;
-      delete this.result.heldByAutomationAlong;
-      delete this.result.automationHolders;
-    }
+    delete this.result.heldByAutomation;
+    delete this.result.heldByAutomationAfterRun;
+    delete this.result.heldByAutomationAlong;
+    delete this.result.automationHolders;
+    Object.assign(
+      this.result,
+      this.automationHeldAmong(() => true),
+    );
     const reasons = [
       ...(this.notVisibleNote ? [this.notVisibleNote] : []),
       ...this.notes,
@@ -1469,8 +1536,18 @@ export async function removeRunRecords(
   plan: readonly ForgeRunObjectRecords[] | RunRecords,
   options: RunRemovalOptions,
 ): Promise<RunRemovalOutcome> {
+  /** The parts of the run it takes, the plan's first: one, but for a run cut and taken up. */
+  const taken: PartRead[] = [
+    { plan, span: options, laterParts: options.laterParts },
+    ...(options.withParts ?? []),
+  ].map((part) => ({
+    records: isRunRecords(part.plan) ? part.plan : runRecordsOf(part.plan),
+    span: part.span,
+    ...(part.laterParts ? { laterParts: part.laterParts } : {}),
+    snapshots: new Map<string, ObjectSnapshot>(),
+  }));
   /** The run's records as they were handed over: what is said gone, or left. */
-  const handed = isRunRecords(plan) ? plan : runRecordsOf(plan);
+  const handed = recordsOfParts(taken.map((part) => part.records));
   /**
    * The records the removal takes: those handed over, and the platform's
    * copies of them once they are read ({@link withCopies}).
@@ -1498,25 +1575,31 @@ export async function removeRunRecords(
   /** The object of each key prefix of the records handed over, from the first id of each. */
   const objectOfPrefix = new Map<string, string>();
   for (const { objectApiName } of records.objects) {
-    const snapshot = emptySnapshot();
-    snapshots.set(objectApiName, snapshot);
-    let at = 0;
-    for await (const page of records.pages(objectApiName)) {
-      if (stopped()) return untouched();
-      const first = page[0];
-      if (first !== undefined && !objectOfPrefix.has(first.slice(0, 3))) {
-        objectOfPrefix.set(first.slice(0, 3), objectApiName);
+    const read: Array<{ snapshot: ObjectSnapshot; count: number }> = [];
+    for (const part of taken) {
+      if (!objectsIn(part.records).includes(objectApiName)) continue;
+      const snapshot = emptySnapshot();
+      part.snapshots.set(objectApiName, snapshot);
+      let at = 0;
+      for await (const page of part.records.pages(objectApiName)) {
+        if (stopped()) return untouched();
+        const first = page[0];
+        if (first !== undefined && !objectOfPrefix.has(first.slice(0, 3))) {
+          objectOfPrefix.set(first.slice(0, 3), objectApiName);
+        }
+        const place = at;
+        at += page.length;
+        if (snapshot.error !== undefined) continue;
+        const missing = await readSnapshotPage(org, objectApiName, page, place, snapshot);
+        if (snapshot.error !== undefined || missing.length === 0) continue;
+        if (stopped()) return untouched();
+        const bin = await recycleBinOf(org, objectApiName, missing);
+        if ('error' in bin) snapshot.binError = bin.error;
+        else for (const key of bin.deleted) snapshot.binned.add(key);
       }
-      const place = at;
-      at += page.length;
-      if (snapshot.error !== undefined) continue;
-      const missing = await readSnapshotPage(org, objectApiName, page, place, snapshot);
-      if (snapshot.error !== undefined || missing.length === 0) continue;
-      if (stopped()) return untouched();
-      const bin = await recycleBinOf(org, objectApiName, missing);
-      if ('error' in bin) snapshot.binError = bin.error;
-      else for (const key of bin.deleted) snapshot.binned.add(key);
+      read.push({ snapshot, count: at });
     }
+    snapshots.set(objectApiName, snapshotOfParts(read));
   }
 
   // Each object described once: the order and the dependents check read it.
@@ -1586,8 +1669,27 @@ export async function removeRunRecords(
 
   // A record in the org is changed when it was modified after the run ended,
   // both by the org's clock — or after what an earlier removal of the run
-  // wrote to it, which was that removal's doing.
-  const { start: runStart, end: runEnd } = runSpan(options, snapshots.values(), clock.aheadMs);
+  // wrote to it, which was that removal's doing. Of a run cut and taken up,
+  // after its own part ended: what someone changed between two parts is no
+  // more the run's than what they changed after the last.
+  const spans = taken.map((part): PartSpan => {
+    const linkedLater = laterSpansOf(part.laterParts, 'linked', clock.aheadMs);
+    return {
+      ...runSpan(part.span, part.snapshots.values(), clock.aheadMs),
+      ...(linkedLater.size > 0 ? { linkedLater } : {}),
+    };
+  });
+  /** By key, the part each of the platform's copies was made with. */
+  const partOfCopy = new Map<string, number>();
+  /** The part that wrote a record, by its key: the plan's for one of none. */
+  const partOf = (key: string): number =>
+    taken.length === 1
+      ? 0
+      : (partOfCopy.get(key) ??
+        Math.max(
+          0,
+          taken.findIndex((part) => part.records.has(key)),
+        ));
   // The lines the platform copied as the run wrote under a quote it synced,
   // read before the first write — once the run's quote lines go, the platform
   // deletes the line items they are paired with, and its copies lose what
@@ -1598,23 +1700,33 @@ export async function removeRunRecords(
   // first write, the quote they restamp is no change. A preview names them.
   // Of a run cut and taken up, the opportunity may be another part's.
   if (stopped()) return untouched();
-  const otherPartRecords = otherPartRecordsOf(options.otherParts, options.otherPartRecords);
-  const otherPartObjects = otherPartObjectsOf(options.otherParts, options.otherPartRecords);
-  const copies = await platformCopiesOf(session, records, {
-    start: runStart,
-    end: runEnd,
-    ...(options.runUserId ? { user: recordKey(options.runUserId) } : {}),
-    ...(otherPartRecords
-      ? {
-          otherParts: {
-            has: (key: string) => otherPartRecords.has(key),
-            objects: otherPartObjects,
-          },
-        }
-      : {}),
-    undeletable: undeletableNames,
-    snapshots,
-  });
+  const otherPartRecords = otherPartRecordsOf(options.otherParts);
+  const otherPartObjects = otherPartObjectsOf(options.otherParts);
+  const copies: PlatformCopies = [];
+  for (const [part, { start, end }] of spans.entries()) {
+    const made = await platformCopiesOf(session, records, {
+      start,
+      end,
+      ...(options.runUserId ? { user: recordKey(options.runUserId) } : {}),
+      ...(otherPartRecords
+        ? {
+            otherParts: {
+              has: (key: string) => otherPartRecords.has(key),
+              objects: otherPartObjects,
+            },
+          }
+        : {}),
+      undeletable: undeletableNames,
+      snapshots,
+    });
+    for (const { objectApiName, copies: of } of made) {
+      const fresh = of.filter((copy) => !partOfCopy.has(recordKey(copy.id)));
+      for (const copy of fresh) partOfCopy.set(recordKey(copy.id), part);
+      const known = copies.find((object) => object.objectApiName === objectApiName);
+      if (known) known.copies.push(...fresh);
+      else if (fresh.length > 0) copies.push({ objectApiName, copies: fresh });
+    }
+  }
   // The sets the target's duplicate rules made of the run's records, read
   // with the copies and taken as they are: left, they stayed empty. Read only
   // when the run's user is known, the last modifier of the sets its records
@@ -1622,19 +1734,17 @@ export async function removeRunRecords(
   /** The ids of the sets it reads so and takes, said with its outcome. */
   const duplicateSets: string[] = [];
   if (options.runUserId && options.alongAccepted !== true) {
-    const sets = await duplicateSetsOf(session, {
-      has: (key) => records.has(key),
-      start: runStart,
-      end: runEnd,
-      user: options.runUserId,
-    });
+    const sets = await setsOfParts(session, records, spans, options.runUserId);
     if (
       sets.length > 0 &&
       !records.objects.some((object) => object.objectApiName === DUPLICATE_SET_OBJECT) &&
       (await deletable(session, DUPLICATE_SET_OBJECT))
     ) {
       copies.push({ objectApiName: DUPLICATE_SET_OBJECT, copies: sets });
-      for (const set of sets) duplicateSets.push(set.id);
+      for (const set of sets) {
+        duplicateSets.push(set.id);
+        partOfCopy.set(recordKey(set.id), set.part);
+      }
     }
   }
   if (copies.length > 0) {
@@ -1648,8 +1758,8 @@ export async function removeRunRecords(
   const stampedBefore = new Map(
     Object.entries(options.removalStamps ?? {}).map(([id, date]) => [recordKey(id), epochOf(date)]),
   );
-  // What a later part of the run wrote to a record of this one is the run's doing.
-  const writtenLater = laterEndsOf(options.laterParts, clock.aheadMs);
+  // What a later part of the run wrote to a record of an earlier one is the run's doing.
+  const writtenLater = taken.map((part) => laterEndsOf(part.laterParts, clock.aheadMs));
   const changed = new Set<string>();
   for (const { objectApiName } of records.objects) {
     const snapshot = snapshots.get(objectApiName);
@@ -1660,11 +1770,12 @@ export async function removeRunRecords(
         const modified = snapshot.modified.at(place++);
         const key = recordKey(id);
         if (snapshot.missing.has(key)) continue;
+        const part = partOf(key);
         // A date that cannot be read cannot show the record was left alone.
         const unchanged =
-          modified <= runEnd ||
+          modified <= spans[part].end ||
           modified <= (stampedBefore.get(key) ?? Number.NaN) ||
-          modified <= (writtenLater.get(key) ?? Number.NaN);
+          modified <= (writtenLater[part].get(key) ?? Number.NaN);
         if (!unchanged) changed.add(key);
       }
     }
@@ -1697,8 +1808,8 @@ export async function removeRunRecords(
                 runRecords: records,
                 reached: { has: () => false },
                 stays: (key) => notSent.has(key),
-                runStart,
-                runEnd,
+                spans,
+                partOf,
                 removalStart: clock.start,
                 removalUser: undefined,
                 earlierRemovals: (options.removalSpans ?? []).map((span) => ({
@@ -1713,9 +1824,6 @@ export async function removeRunRecords(
                 ...(options.goesWithParentReadBelow ? { goesWithParentReadBelow: true } : {}),
                 ...(options.alongAccepted ? { alongAccepted: options.alongAccepted } : {}),
                 ...(options.runUserId ? { runUser: recordKey(options.runUserId) } : {}),
-                ...(options.laterParts
-                  ? { linkedLater: laterSpansOf(options.laterParts, 'linked', clock.aheadMs) }
-                  : {}),
                 ...(otherPartRecords ? { otherPartRecords, otherPartObjects } : {}),
               }),
             },
@@ -1756,8 +1864,8 @@ export async function removeRunRecords(
     runRecords: records,
     reached,
     stays: (key) => changed.has(key) && !options.includeChanged,
-    runStart,
-    runEnd,
+    spans,
+    partOf,
     removalStart: clock.start,
     removalUser,
     earlierRemovals: (options.removalSpans ?? []).map((span) => ({
@@ -1772,9 +1880,6 @@ export async function removeRunRecords(
     ...(options.alongToDraft ? { alongToDraft: options.alongToDraft } : {}),
     ...(options.runUserId ? { runUser: recordKey(options.runUserId) } : {}),
     ...(options.automationMade ? { automationMade: keysAsAsked(options.automationMade) } : {}),
-    ...(options.laterParts
-      ? { linkedLater: laterSpansOf(options.laterParts, 'linked', clock.aheadMs) }
-      : {}),
     ...(otherPartRecords ? { otherPartRecords, otherPartObjects } : {}),
   });
 
@@ -1886,6 +1991,13 @@ export async function removeRunRecords(
       ...(span ? { span } : {}),
       ...(otherPartStamps.length > 0 ? { otherPartStamps } : {}),
       ...(duplicateSets.length > 0 ? { duplicateSets } : {}),
+      ...(taken.length > 1
+        ? {
+            automationHeldByPart: taken.map((_, part) =>
+              removals.map((removal) => removal.automationHeldAmong((key) => partOf(key) === part)),
+            ),
+          }
+        : {}),
     };
   };
   // Stopped during the sweep: none of the run's records goes, and what the
@@ -2804,6 +2916,40 @@ async function* everyRecordOf(records: RunRecords): AsyncGenerator<ForgeRunObjec
   }
 }
 
+/**
+ * The sets the target's duplicate rules made as the parts of the run wrote
+ * (`duplicateSetsRead`), each with the part it is read against: the last one
+ * it was modified with, a set made with an early part and into which a later
+ * one's records were reported being that one's writing; else the one it was
+ * made with.
+ */
+async function setsOfParts(
+  org: RemovalOrg,
+  records: RunRecords,
+  spans: readonly PartSpan[],
+  user: string,
+): Promise<Array<PlatformCopy & { part: number }>> {
+  const sets = new Map<string, PlatformCopy & { part: number }>();
+  for (const [made, { start, end }] of spans.entries()) {
+    const run = { has: (key: string) => records.has(key), start, end, user };
+    for (const set of await duplicateSetsRead(org, run)) {
+      if (sets.has(set.id)) continue;
+      let part = made;
+      for (const [other, span] of spans.entries()) {
+        const within =
+          set.modified >= span.start - TIE_LEAD_MS && set.modified <= span.end + MADE_WITHIN_MS;
+        if (within && span.end > spans[part].end) part = other;
+      }
+      sets.set(set.id, {
+        id: set.id,
+        modified: modifiedOf(set, { end: spans[part].end, user }),
+        part,
+      });
+    }
+  }
+  return [...sets.values()];
+}
+
 /** What {@link platformCopiesOf} tells the platform's copies against. */
 interface CopiesReading {
   /** The run's span, by the org's clock. */
@@ -3110,8 +3256,13 @@ interface DependentsContext {
   reached: RecordKeys;
   /** Whether a run record not reached yet is one the removal will keep. */
   stays: (key: string) => boolean;
-  runStart: number;
-  runEnd: number;
+  /**
+   * When the run wrote, on the org's clock: once, or once per part taken of a
+   * run cut and taken up.
+   */
+  spans: readonly PartSpan[];
+  /** Of {@link spans}, the one of the part that wrote a record of the run, by its key. */
+  partOf: (key: string) => number;
   /**
    * When this removal started, by the org's clock: what its user created
    * after it is its own doing. Infinite when the org did not tell.
@@ -3142,15 +3293,9 @@ interface DependentsContext {
   /** Keys of what a granted sweep found made for the run: see {@link RunRemovalOptions.automationMade}. */
   automationMade?: Pick<ReadonlySet<string>, 'has'>;
   /**
-   * By key, the records a later part of the run linked to, with that part's
-   * span on the org's clock: see {@link RunLaterPart.linked}.
-   */
-  linkedLater?: ReadonlyMap<string, { start: number; end: number }>;
-  /**
    * Keys of the records the run's other parts created, left in the org: see
-   * {@link RunRemovalOptions.otherParts} and
-   * {@link RunRemovalOptions.otherPartRecords}. One under a record of this
-   * part is the run's own, which its part's removal takes, never what the
+   * {@link RunRemovalOptions.otherParts}. One under a record of this part is
+   * the run's own, which its part's removal takes, never what the
    * target's automation made for the run, which a sweep takes: a sweep
    * leaves what the run's id map holds.
    */
@@ -3245,8 +3390,8 @@ export function sweptHeldCheck(
     runRecords: reading.runRecords,
     reached: { has: () => false },
     stays: () => false,
-    runStart: reading.runStart,
-    runEnd: reading.runEnd,
+    spans: [{ start: reading.runStart, end: reading.runEnd }],
+    partOf: () => 0,
     // Before the removal: nothing yet is a removal's doing but an earlier one's.
     removalStart: Number.POSITIVE_INFINITY,
     removalUser: undefined,
@@ -3472,6 +3617,11 @@ class DependentsCheck {
   private readonly creatorsRead = new Set<string>();
   /** Of those, someone else than the run's user, and not one the platform works as. */
   private readonly someoneElse = new Set<string>();
+  /**
+   * Of a run in parts, the record of the run each record read below one goes
+   * with, by key: what hangs from it is read against that one's part.
+   */
+  private readonly goesWith = new Map<string, string>();
 
   constructor(
     private readonly org: RemovalOrg,
@@ -3624,6 +3774,20 @@ class DependentsCheck {
     return verdict;
   }
 
+  /** When the part of the run wrote that `parent`, or the record of the run it goes with, is of. */
+  private spanUnder(parent: string): PartSpan {
+    const { spans, partOf } = this.context;
+    const key = recordKey(parent);
+    return spans[spans.length === 1 ? 0 : partOf(this.goesWith.get(key) ?? key)];
+  }
+
+  /** Note that the record `id` goes with `parent`, before what hangs from it is read. */
+  private noteGoesWith(id: string, parent: string): void {
+    const [key, with_] = [recordKey(id), recordKey(parent)];
+    if (this.context.spans.length === 1 || this.goesWith.has(key)) return;
+    this.goesWith.set(key, this.goesWith.get(with_) ?? with_);
+  }
+
   /** Hold a record for something other than what the target's automation likely made. */
   private hold(verdict: HeldVerdict, key: string): void {
     verdict.held.add(key);
@@ -3666,6 +3830,7 @@ class DependentsCheck {
     };
     for (const [objectApiName, going] of goingAlong) {
       const ids = [...new Set(going.map((record) => record.id))];
+      for (const { id, parent } of going) this.noteGoesWith(id, parent);
       const under =
         below + 1 < CASCADE_LEVELS_READ
           ? await this.heldAmong(objectApiName, ids, below + 1)
@@ -3718,6 +3883,7 @@ class DependentsCheck {
       byObject.set(holder.object, [...(byObject.get(holder.object) ?? []), holder]);
     }
     for (const [objectApiName, held] of byObject) {
+      for (const { id, parent } of held) this.noteGoesWith(id, parent);
       const under = await this.heldAmong(objectApiName, [...new Set(held.map((h) => h.id))], 1);
       for (const holder of held) {
         const key = recordKey(holder.id);
@@ -3810,7 +3976,7 @@ class DependentsCheck {
       const objects = byAutomation.get(key) ?? new Set<string>();
       objects.add(holder.object);
       byAutomation.set(key, objects);
-      if (holder.created > this.context.runEnd) after.add(key);
+      if (holder.created > this.spanUnder(key).end) after.add(key);
       if (!holder.along) notAlong.add(key);
     }
     for (const key of notOnly) {
@@ -3917,7 +4083,7 @@ class DependentsCheck {
           unchecked: false,
         };
       }
-      await this.readWhoAdded(answer.records);
+      await this.readWhoAdded(answer.records, relationship.field);
       const holding = new Set<string>();
       const automation: AutomationHolder[] = [];
       const along: Array<{ parent: string; key: string }> = [];
@@ -3943,9 +4109,11 @@ class DependentsCheck {
         // Locked under this very record, the row stays because the record does.
         if (this.lockedUnder.get(recordKey(row.Id)) === recordKey(parent)) continue;
         const asked: StaysAsked = { onlyIncluded: false };
-        if (!this.stays(row, child, relationship.restricted, relationship.personContacts, asked)) {
+        const span = this.spanUnder(parent);
+        const { restricted, personContacts } = relationship;
+        if (!this.stays(row, child, span, restricted, personContacts, asked)) {
           if (asked.onlyIncluded) along.push({ parent: recordKey(parent), key: recordKey(row.Id) });
-          if (child !== FILE_LINK && this.goesAlongUnread(row)) {
+          if (child !== FILE_LINK && this.goesAlongUnread(row, span)) {
             // What the platform adds to a record of the run on its own — a
             // duplicate rule's report on it (`PLATFORM_ADDED`) —, and a person
             // account's own contact, are that record's own: read below as the
@@ -3958,12 +4126,12 @@ class DependentsCheck {
               !half &&
               !asked.onlyIncluded &&
               asked.byRemoval !== true &&
-              this.context.goesWithParent?.(row, this.context.runEnd) !== true;
+              this.context.goesWithParent?.(row, span.end) !== true;
             goes.push({ parent: recordKey(parent), id: row.Id, came });
           }
           continue;
         }
-        const made = this.mayBeAutomation(row);
+        const made = this.mayBeAutomation(row, span);
         if (made) {
           const holder = {
             parent,
@@ -4019,15 +4187,15 @@ class DependentsCheck {
    * (`goesWithParentReadBelow`); nor any of it once what goes along was read
    * and accepted before (`alongAccepted`).
    */
-  private goesAlongUnread(row: Record<string, unknown>): boolean {
+  private goesAlongUnread(row: Record<string, unknown>, span: PartSpan): boolean {
     const key = recordKey(row.Id as string);
-    const { runRecords, otherPartRecords, automationMade, goesWithParent, runEnd } = this.context;
+    const { runRecords, otherPartRecords, automationMade, goesWithParent } = this.context;
     return (
       this.context.alongAccepted !== true &&
       !runRecords.has(key) &&
       otherPartRecords?.has(key) !== true &&
       automationMade?.has(key) !== true &&
-      (this.context.goesWithParentReadBelow === true || goesWithParent?.(row, runEnd) !== true)
+      (this.context.goesWithParentReadBelow === true || goesWithParent?.(row, span.end) !== true)
     );
   }
 
@@ -4097,8 +4265,9 @@ class DependentsCheck {
    */
   private mayBeAutomation(
     row: Record<string, unknown>,
+    { start: runStart, end: runEnd }: PartSpan,
   ): Pick<AutomationHolder, 'created' | 'creator'> | undefined {
-    const { runRecords, runStart, runEnd, runUser, otherPartRecords } = this.context;
+    const { runRecords, runUser, otherPartRecords } = this.context;
     if (typeof row.Id !== 'string' || runRecords.has(recordKey(row.Id))) return undefined;
     // A record of another part of the run is the run's, held for that part's
     // removal. Live, a resume that wrote 52 s after the cut part's
@@ -4293,7 +4462,7 @@ class DependentsCheck {
         if (standardPrices.has(key)) continue;
         const stays = deleting.has(key)
           ? verdict.held.has(key)
-          : this.stays(price, PRICEBOOK_ENTRY_OBJECT, true);
+          : this.stays(price, PRICEBOOK_ENTRY_OBJECT, this.context.spans[0], true);
         if (stays) needed.add(valuesKey(price, fields));
       }
       for (const row of own) {
@@ -4333,7 +4502,7 @@ class DependentsCheck {
             (price) =>
               typeof price.Id === 'string' &&
               price.IsActive === true &&
-              this.stays(price, PRICEBOOK_ENTRY_OBJECT, true),
+              this.stays(price, PRICEBOOK_ENTRY_OBJECT, this.context.spans[0], true),
           )
           .map((price) => valuesKey(price, fields)),
       );
@@ -4402,9 +4571,11 @@ class DependentsCheck {
    * someone else than its user: a person, or a user an integration logs in
    * as, never one the platform works as. One the org does not tell of is
    * taken for someone: what it made is kept rather than deleted unsaid.
+   *
+   * @param field - The lookup the records were read by.
    */
-  private async readWhoAdded(records: readonly unknown[]): Promise<void> {
-    const { runRecords, runStart, runEnd, runUser } = this.context;
+  private async readWhoAdded(records: readonly unknown[], field: string): Promise<void> {
+    const { runRecords, runUser } = this.context;
     if (runUser === undefined) return;
     const unknown = new Map<string, string>();
     for (const record of records) {
@@ -4413,8 +4584,8 @@ class DependentsCheck {
       const creator = recordKey(row.CreatedById);
       if (creator === runUser || this.creatorsRead.has(creator)) continue;
       const created = epochOf(row.CreatedDate);
-      if (!(created >= runStart && created <= runEnd) || runRecords.has(recordKey(row.Id)))
-        continue;
+      const { start, end } = this.spanUnder(String(row[field]));
+      if (!(created >= start && created <= end) || runRecords.has(recordKey(row.Id))) continue;
       unknown.set(creator, row.CreatedById);
     }
     if (unknown.size === 0) return;
@@ -4476,6 +4647,8 @@ class DependentsCheck {
    * it again nor have its undo send it back.
    *
    * @param object - The record's object.
+   * @param span - When the part of the run that wrote the record it hangs
+   *   from wrote.
    * @param restricted - Whether the org refuses the delete of the record it
    *   points at over it.
    * @param personContacts - Whether the record is a contact read under its
@@ -4488,6 +4661,7 @@ class DependentsCheck {
   private stays(
     row: Record<string, unknown>,
     object: string,
+    span: PartSpan,
     restricted = false,
     personContacts = false,
     asked?: StaysAsked,
@@ -4496,13 +4670,13 @@ class DependentsCheck {
     const {
       runRecords,
       reached,
-      runStart,
-      runEnd,
+      runUser,
       removalStart,
       removalUser,
       earlierRemovals,
       includeChanged,
     } = this.context;
+    const { start: runStart, end: runEnd, linkedLater } = span;
     if (runRecords.has(key)) return reached.has(key) || this.context.stays(key);
     if (restricted) return true;
     // What a granted sweep found made for the run goes with the record it
@@ -4537,7 +4711,7 @@ class DependentsCheck {
     // Made as the run wrote — as this part went, or the later part that
     // linked to it — and last written then: the run's, as the record it hangs
     // from. One made between the parts is someone's, the run's user's too.
-    const linked = this.context.linkedLater?.get(key);
+    const linked = linkedLater?.get(key);
     if (linked && (created <= runEnd || created >= linked.start) && modified <= linked.end) {
       return false;
     }
@@ -4552,6 +4726,15 @@ class DependentsCheck {
     // else created meanwhile — a colleague's task, an integration's contact —
     // is theirs: taken for the removal's, it went with its parent, unreported.
     const creator = typeof row.CreatedById === 'string' ? recordKey(row.CreatedById) : undefined;
+    // Made by the run's user as another part of the run taken with this one
+    // wrote, and unchanged since: the run's, as what is made while a run
+    // never cut writes is — the task a flow opened on an account for the case
+    // the resume wrote under it. One made between the parts is someone's.
+    const madeWith =
+      runUser !== undefined && creator === runUser
+        ? this.context.spans.find(({ start, end }) => created >= start && created <= end)
+        : undefined;
+    if (madeWith && modified <= madeWith.end) return false;
     /** Whether `user` wrote at `at` as a removal of the run: this one, or one before it. */
     const asRemoval = (user: string | undefined, at: number): boolean =>
       user !== undefined &&
@@ -4576,7 +4759,7 @@ class DependentsCheck {
     // removal restamped, reads the same.
     const modifier =
       typeof row.LastModifiedById === 'string' ? recordKey(row.LastModifiedById) : undefined;
-    if (created <= runEnd && asRemoval(modifier, modified)) return false;
+    if ((created <= runEnd || madeWith) && asRemoval(modifier, modified)) return false;
     // Taken along unsaid, a contact made by hand under an account of a load
     // went with the account a removal including changes deleted, and the
     // removal said "Contact: 4 deleted of 4", the four the load wrote.

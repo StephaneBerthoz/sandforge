@@ -611,7 +611,6 @@ export {
   journalPartsOf,
   otherPartsOf,
   runRemovalsAfter,
-  removalsOfParts,
   earlierOfTheRun,
   writeWhole,
   removeMain,

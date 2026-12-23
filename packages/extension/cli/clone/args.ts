@@ -933,9 +933,10 @@ Remove what a run created:
                          gone, takes what an earlier removal of another part
                          left. What the run wrote to a record of another part
                          is no change since the run. The journal's removal
-                         takes the parts the last first, each read against
-                         its own span: what someone changed, or made, between
-                         two parts stays.
+                         takes the parts in one removal, a part's records
+                         before those of another they hang from, each read
+                         against the span of the part that wrote it: what
+                         someone changed, or made, between two parts stays.
   --include-changed      remove also the records changed since the run, and
                          what was added to them since           (default: kept)
   --accept-automation    delete although the target runs flows, Apex triggers,

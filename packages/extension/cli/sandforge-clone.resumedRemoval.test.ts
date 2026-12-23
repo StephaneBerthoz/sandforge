@@ -1,0 +1,611 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import type { Connection } from 'jsforce';
+import type { ForgeUndoObjectResult } from '@sandforge/shared';
+
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
+});
+// The removal is the real one, run against an org in miniature.
+vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/modules/forge/ForgeRunRemoval.js')>();
+  return { ...actual, removalOrg: vi.fn() };
+});
+
+import { loadOrg, makeConn } from './sfSession.js';
+import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
+import {
+  MEMORY_ORG_USER,
+  MemoryRemovalOrg,
+  type MemoryChild,
+  type MemoryRow,
+} from '../src/test/memoryRemovalOrg.js';
+import { main } from './sandforge-clone';
+
+/*
+ * Two clones cut by Ctrl-C and taken up to their end, each taken back by its
+ * journal in one --remove, on scratch orgs. The first wrote cases and tasks:
+ * its removal ended PARTIAL, 75 cases of 150 deleted, the others kept "for
+ * records that stay (Task)" though the same removal deleted those tasks a
+ * moment after. The second wrote two orders, one of which the resume put
+ * back to Activated: 2 records of 14 deleted. Each part of the run was
+ * removed on its own, the resume first: what of the resume the cut part's
+ * records held stayed, and nothing went back for it.
+ */
+
+/** Thrown in place of `process.exit` so a test can read the code it was given. */
+class ExitCalled extends Error {
+  constructor(readonly code: number | undefined) {
+    super(`process.exit(${String(code)})`);
+  }
+}
+
+/** Run the command and return the exit code it stopped on: undefined when it ended on its own. */
+async function run(args: string[]): Promise<number | undefined> {
+  try {
+    await main(['node', 'sandforge-clone.ts', ...args]);
+    return undefined;
+  } catch (err: unknown) {
+    if (err instanceof ExitCalled) return err.code;
+    throw err;
+  }
+}
+
+const TARGET_ORG = '00D000000000002AAA';
+const JOURNAL_ID = 'sandforge-clone-resumed';
+/** A colleague, who writes in the target as someone other than the run's user. */
+const COLLEAGUE = '005000000000077AAA';
+
+/** A record of the run: its source id, and the one it was given in the target. */
+interface Copied {
+  source: string;
+  target: string;
+}
+const copied = (prefix: string, n: number): Copied => ({
+  source: `${prefix}${String(n).padStart(12, '0')}AAA`,
+  target: `${prefix}${String(n + 900).padStart(12, '0')}AAA`,
+});
+
+const at = (time: string): string => `2026-12-22T${time}.000Z`;
+
+const CHILDREN: Record<string, MemoryChild[]> = {
+  Account: [
+    { childSObject: 'Case', field: 'AccountId', cascadeDelete: true },
+    { childSObject: 'Task', field: 'AccountId', cascadeDelete: true },
+    { childSObject: 'Order', field: 'AccountId', cascadeDelete: true },
+  ],
+  Case: [{ childSObject: 'Task', field: 'WhatId', cascadeDelete: true }],
+  Order: [
+    { childSObject: 'OrderItem', field: 'OrderId', cascadeDelete: true },
+    { childSObject: 'Task', field: 'WhatId', cascadeDelete: true },
+  ],
+  Pricebook2: [
+    { childSObject: 'PricebookEntry', field: 'Pricebook2Id', cascadeDelete: true },
+    { childSObject: 'Order', field: 'Pricebook2Id', restrictedDelete: true },
+  ],
+  PricebookEntry: [
+    { childSObject: 'OrderItem', field: 'PricebookEntryId', restrictedDelete: true },
+  ],
+  Product2: [
+    { childSObject: 'PricebookEntry', field: 'Product2Id', cascadeDelete: true },
+    { childSObject: 'OrderItem', field: 'Product2Id', restrictedDelete: true },
+  ],
+};
+
+/**
+ * The target, as an org treats an order: past Draft, it lets none of its
+ * items be deleted; and an item written or deleted under it has its total
+ * recalculated, dated as modified by the user who wrote or deleted it.
+ */
+class ResumedOrg extends MemoryRemovalOrg {
+  constructor(now: () => number) {
+    super(CHILDREN, { now });
+    for (const status of ['Draft', 'Activated']) {
+      this.add('OrderStatus', { Id: `01s-${status}`, ApiName: status, StatusCode: status });
+    }
+  }
+
+  override async update(
+    objectApiName: string,
+    records: Array<Record<string, unknown>>,
+  ): Promise<unknown> {
+    return records.map((record) => {
+      const { Id, ...values } = record;
+      this.edit(objectApiName, String(Id), values);
+      return { id: Id, success: true, errors: [] };
+    });
+  }
+
+  override async destroy(objectApiName: string, ids: string[]): Promise<unknown> {
+    if (objectApiName !== 'OrderItem') return super.destroy(objectApiName, ids);
+    this.deletes.push({ objectApiName, ids: [...ids] });
+    const locked = ids.map((id) => {
+      const item = this.liveRow('OrderItem', id);
+      return this.liveRow('Order', String(item?.OrderId))?.Status === 'Activated';
+    });
+    const free = ids.filter((_, place) => !locked[place]);
+    const answers = (await super.destroy(objectApiName, free)) as unknown[];
+    this.deletes.pop();
+    return locked.map((refused) =>
+      refused
+        ? {
+            success: false,
+            errors: [
+              {
+                statusCode: 'FIELD_INTEGRITY_EXCEPTION',
+                message: 'unable to modify activated order',
+              },
+            ],
+          }
+        : answers.shift(),
+    );
+  }
+
+  /** Write an item, as the run's user: the org recalculates its order's total. */
+  addItem(row: MemoryRow): void {
+    this.add('OrderItem', row);
+    const order = this.liveRow('Order', String(row.OrderId));
+    if (order) this.restamp(order, String(row.CreatedById));
+  }
+
+  protected override removed(objectApiName: string, row: MemoryRow): void {
+    if (objectApiName !== 'OrderItem') return;
+    const order = this.liveRow('Order', String(row.OrderId));
+    if (order) this.restamp(order, MEMORY_ORG_USER);
+  }
+}
+
+describe('sandforge-clone --remove of the journal of a run cut and taken up, in one go', () => {
+  let dir: string;
+  let journal: string;
+  let org: ResumedOrg;
+  let clock: number;
+  let stdout: string[];
+  let stderr: string[];
+  let lines: unknown[];
+  let calls: number;
+  let part: number;
+
+  const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
+  const targetConn = {
+    query: vi.fn(async (soql: string) =>
+      soql.includes(' FROM Organization ') ? page([{ Id: TARGET_ORG, IsSandbox: true }]) : page([]),
+    ),
+    queryMore: vi.fn(async () => page([])),
+    identity: vi.fn(async () => ({ user_id: MEMORY_ORG_USER })),
+    tooling: { query: vi.fn(async () => page([])), queryMore: vi.fn(async () => page([])) },
+    version: '66.0',
+    request: vi.fn(async (request: { method: string; url: string; body?: string }) =>
+      request.url.includes('/tooling/')
+        ? { compositeResponse: [] }
+        : await org.request({ ...request, method: request.method as 'GET' | 'POST' }),
+    ),
+  } as unknown as Connection;
+
+  /** Move the clocks of this machine and of the org to `time`. */
+  function setClock(time: string): void {
+    clock = Date.parse(time);
+    vi.setSystemTime(clock);
+  }
+
+  /** Begin a part of the run at `time`. */
+  function begin(time: string): void {
+    setClock(at(time));
+    part++;
+    calls = 0;
+    lines.push({ part: { n: part, startedAt: at(time) } });
+  }
+
+  /** End the part at `time`. */
+  function end(status: 'cancelled' | 'success', time: string): void {
+    setClock(at(time));
+    lines.push({ end: { status, forgeId: `${JOURNAL_ID}#${part}`, at: at(time) } });
+  }
+
+  /** Write records of one object in one call at `time`, in the org and in the journal. */
+  function wrote(
+    object: string,
+    time: string,
+    rows: ReadonlyArray<readonly [Copied, Record<string, unknown>]>,
+  ): void {
+    setClock(at(time));
+    calls++;
+    const call = `${part}.${calls}`;
+    lines.push([
+      'x',
+      call,
+      object,
+      at(time),
+      ['Name'],
+      rows.map(([record]) => [record.source, 'fingerprint']),
+      [],
+    ]);
+    for (const [record, values] of rows) {
+      const row = {
+        Id: record.target,
+        ...values,
+        CreatedById: MEMORY_ORG_USER,
+        LastModifiedById: MEMORY_ORG_USER,
+      };
+      if (object === 'OrderItem') org.addItem(row);
+      else org.add(object, row);
+      lines.push(['c', record.source, record.target, object]);
+    }
+    lines.push(['a', call]);
+  }
+
+  /** Change a record of the run at `time`, as the run itself does unless told by whom. */
+  function edited(
+    object: string,
+    record: Copied,
+    time: string,
+    values: Record<string, unknown>,
+    by = MEMORY_ORG_USER,
+  ): void {
+    setClock(at(time));
+    org.edit(object, record.target, values, by);
+  }
+
+  function keepJournal(): void {
+    const head = {
+      run: {
+        journalId: JOURNAL_ID,
+        targetOrgId: TARGET_ORG,
+        startedAt: at('10:00:00'),
+        runUserId: MEMORY_ORG_USER,
+      },
+    };
+    writeFileSync(
+      journal,
+      [head, ...lines].map((line) => JSON.stringify(line)).join('\n') + '\n',
+      'utf8',
+    );
+    writeFileSync(
+      journal.replace(/\.ndjson$/, '.end.json'),
+      `${JSON.stringify(lines.at(-1))}\n`,
+      'utf8',
+    );
+  }
+
+  async function remove(
+    time: string,
+    ...more: string[]
+  ): Promise<{ exit: number | undefined; status: string; objects: ForgeUndoObjectResult[] }> {
+    setClock(at(time));
+    stdout = [];
+    const exit = await run(['--remove', journal, '--target', 'TGT', '--json', ...more]);
+    const { result } = JSON.parse(stdout.join('')) as {
+      result: { status: string; objects: ForgeUndoObjectResult[] };
+    };
+    return { exit, ...result };
+  }
+
+  /** Per object of a removal: the records planned, deleted, and kept as changed since or held, with what holds them. */
+  const counts = (objects: readonly ForgeUndoObjectResult[]) =>
+    objects.map((o) => [
+      o.objectApiName,
+      o.planned,
+      o.deleted,
+      o.keptChanged,
+      o.keptDependents,
+      ...o.heldBy,
+    ]);
+
+  /** What is left in the target of the objects the run wrote. */
+  function left(): Record<string, number> {
+    const found: Record<string, number> = {};
+    for (const object of new Set([
+      ...Object.keys(CHILDREN),
+      ...Object.values(CHILDREN).flatMap((list) => list.map((child) => child.childSObject)),
+    ])) {
+      const count = org.all(object).length;
+      if (count > 0) found[object] = count;
+    }
+    return found;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-clone-resumed-'));
+    mkdirSync(join(dir, 'journal', 'forge-runs'), { recursive: true });
+    journal = join(dir, 'journal', 'forge-runs', `${JOURNAL_ID}.ndjson`);
+    clock = Date.parse(at('10:00:00'));
+    org = new ResumedOrg(() => clock);
+    stdout = [];
+    stderr = [];
+    lines = [];
+    calls = 0;
+    part = -1;
+    vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
+      throw new ExitCalled(typeof code === 'number' ? code : undefined);
+    });
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stdout.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr.push(String(chunk));
+      return true;
+    });
+    vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+      alias,
+      username: '',
+      instanceUrl: `https://${alias.toLowerCase()}.example.com`,
+      accessToken: 'token',
+    }));
+    vi.mocked(makeConn).mockReturnValue(targetConn);
+    vi.mocked(removalOrg).mockReturnValue(org as unknown as RemovalOrg);
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  describe('cases the resume wrote, held by tasks of the cut part', () => {
+    const ACCOUNT = copied('001', 1);
+    const CASES = [1, 2].map((n) => copied('500', n));
+    const TASKS = [1, 2, 3].map((n) => copied('00T', n));
+
+    /**
+     * The cut part wrote the account, a case with its task, and the task of a
+     * case it had not written, owed that lookup. The resume wrote that case,
+     * filled the lookup in, and wrote the case's other task.
+     */
+    function casesRun(): void {
+      const account = { AccountId: ACCOUNT.target };
+      begin('10:00:00');
+      wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+      wrote('Case', '10:00:02', [[CASES[0], { ...account }]]);
+      wrote('Task', '10:00:03', [
+        [TASKS[0], { ...account, WhatId: CASES[0].target }],
+        [TASKS[1], { ...account, WhatId: null }],
+      ]);
+      lines.push(['o', 'Task', TASKS[1].target, TASKS[1].source, 'WhatId', CASES[1].source, 0]);
+      end('cancelled', '10:00:05');
+      begin('10:02:00');
+      wrote('Case', '10:02:01', [[CASES[1], { ...account }]]);
+      edited('Task', TASKS[1], '10:02:02', { WhatId: CASES[1].target });
+      lines.push(['p', TASKS[1].target, 'WhatId']);
+      wrote('Task', '10:02:03', [[TASKS[2], { ...account, WhatId: CASES[1].target }]]);
+      end('success', '10:02:05');
+      keepJournal();
+    }
+
+    it('takes the tasks of both parts before the cases of either: nothing of the run is left', async () => {
+      casesRun();
+
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toEqual([
+        ['Task', 3, 3, 0, 0],
+        ['Case', 2, 2, 0, 0],
+        ['Account', 1, 1, 0, 0],
+      ]);
+      expect(removed.status).toBe('success');
+      expect(removed.exit).toBeUndefined();
+      expect(left()).toEqual({});
+    });
+
+    it('keeps the case a colleague changed between the parts, and what it hangs from, and takes the rest', async () => {
+      casesRun();
+      edited('Case', CASES[0], '10:01:00', { Priority: 'High' }, COLLEAGUE);
+
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toEqual([
+        ['Task', 3, 3, 0, 0],
+        ['Case', 2, 1, 1, 0],
+        ['Account', 1, 0, 0, 1, 'Case'],
+      ]);
+      expect(removed.exit).toBe(3);
+      expect(left()).toEqual({ Account: 1, Case: 1 });
+    });
+
+    it('takes the task the automation opened on the account as the resume wrote its case, and names it', async () => {
+      casesRun();
+      setClock(at('10:02:01'));
+      org.add('Task', {
+        Id: copied('00T', 8).target,
+        AccountId: ACCOUNT.target,
+        WhatId: null,
+        CreatedById: MEMORY_ORG_USER,
+        LastModifiedById: MEMORY_ORG_USER,
+      });
+
+      const removed = await remove('10:05:00');
+
+      expect(removed.status).toBe('success');
+      expect(removed.objects.find((o) => o.objectApiName === 'Account')?.cameAlong).toEqual({
+        count: 1,
+        objects: ['Task'],
+      });
+      expect(left()).toEqual({});
+    });
+
+    it('keeps the account a task was opened on by hand between the parts, as the run’s user even', async () => {
+      casesRun();
+      setClock(at('10:01:00'));
+      org.add('Task', {
+        Id: copied('00T', 8).target,
+        AccountId: ACCOUNT.target,
+        WhatId: null,
+        CreatedById: MEMORY_ORG_USER,
+        LastModifiedById: MEMORY_ORG_USER,
+      });
+
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toEqual([
+        ['Task', 3, 3, 0, 0],
+        ['Case', 2, 2, 0, 0],
+        ['Account', 1, 0, 0, 1, 'Task'],
+      ]);
+      expect(left()).toEqual({ Account: 1, Task: 1 });
+    });
+
+    it('asks once, before the first delete, for the records of both parts its user may not delete', async () => {
+      casesRun();
+      org.undeletable.add('Case');
+
+      setClock(at('10:05:00'));
+      expect(await run(['--remove', journal, '--target', 'TGT', '--json'])).toBe(1);
+
+      expect(stderr.join('\n')).toContain('Case (2 records)');
+      expect(left()).toEqual({ Account: 1, Case: 2, Task: 3 });
+
+      const removed = await remove('10:06:00', '--leave-undeletable');
+
+      expect(counts(removed.objects)).toEqual([
+        ['Task', 3, 3, 0, 0],
+        ['Case', 2, 0, 0, 0],
+        ['Account', 1, 0, 0, 1, 'Case'],
+      ]);
+    });
+
+    it('keeps the case of the resume a colleague added a task under, and takes it with --include-changed', async () => {
+      casesRun();
+      setClock(at('10:03:00'));
+      org.add('Task', {
+        Id: copied('00T', 9).target,
+        AccountId: null,
+        WhatId: CASES[1].target,
+        CreatedById: COLLEAGUE,
+        LastModifiedById: COLLEAGUE,
+      });
+
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toEqual([
+        ['Task', 3, 3, 0, 0],
+        ['Case', 2, 1, 0, 1, 'Task'],
+        ['Account', 1, 0, 0, 1, 'Case'],
+      ]);
+      expect(left()).toEqual({ Account: 1, Case: 1, Task: 1 });
+
+      const again = await remove('10:06:00', '--include-changed');
+
+      expect(again.status).toBe('success');
+      expect(left()).toEqual({});
+    });
+  });
+
+  describe('orders of the cut part whose items the resume wrote', () => {
+    const PRICEBOOK = copied('01s', 1);
+    const PRODUCTS = [1, 2].map((n) => copied('01t', n));
+    const ACCOUNT = copied('001', 1);
+    const ORDERS = [1, 2].map((n) => copied('801', n));
+    const PRICES = [1, 2, 3, 4].map((n) => copied('01u', n));
+    const ITEMS = [1, 2, 3, 4].map((n) => copied('802', n));
+
+    /**
+     * The cut part wrote the price book, its products and prices, the account
+     * and two orders in Draft, those `activated` owed their status. The resume
+     * wrote the items of both, then gave those orders their status back.
+     */
+    function ordersRun(activated: readonly number[]): void {
+      begin('10:00:00');
+      wrote('Pricebook2', '10:00:01', [[PRICEBOOK, { Name: 'Book' }]]);
+      wrote(
+        'Product2',
+        '10:00:01',
+        PRODUCTS.map((product) => [product, {}] as const),
+      );
+      wrote('Account', '10:00:02', [[ACCOUNT, { Name: 'A' }]]);
+      wrote(
+        'Order',
+        '10:00:02',
+        ORDERS.map(
+          (order) =>
+            [
+              order,
+              { AccountId: ACCOUNT.target, Pricebook2Id: PRICEBOOK.target, Status: 'Draft' },
+            ] as const,
+        ),
+      );
+      for (const n of activated) lines.push(['s', 'Order', ORDERS[n].target, 'Activated']);
+      wrote(
+        'PricebookEntry',
+        '10:00:03',
+        PRICES.map(
+          (price, n) =>
+            [
+              price,
+              { Pricebook2Id: PRICEBOOK.target, Product2Id: PRODUCTS[n % 2].target },
+            ] as const,
+        ),
+      );
+      end('cancelled', '10:00:05');
+      begin('10:02:00');
+      wrote(
+        'OrderItem',
+        '10:02:01',
+        ITEMS.map(
+          (item, n) =>
+            [
+              item,
+              {
+                OrderId: ORDERS[Math.floor(n / 2)].target,
+                PricebookEntryId: PRICES[n].target,
+                Product2Id: PRODUCTS[n % 2].target,
+              },
+            ] as const,
+        ),
+      );
+      for (const n of activated) {
+        edited('Order', ORDERS[n], '10:02:03', { Status: 'Activated' });
+        lines.push(['g', 'Order', ORDERS[n].target]);
+      }
+      end('success', '10:02:05');
+      keepJournal();
+    }
+
+    it('sets the orders the resume activated again back to Draft before it takes their items: nothing of the run is left', async () => {
+      ordersRun([0, 1]);
+
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toEqual([
+        ['OrderItem', 4, 4, 0, 0],
+        ['PricebookEntry', 4, 4, 0, 0],
+        ['Order', 2, 2, 0, 0],
+        ['Account', 1, 1, 0, 0],
+        ['Product2', 2, 2, 0, 0],
+        ['Pricebook2', 1, 1, 0, 0],
+      ]);
+      expect(removed.status).toBe('success');
+      expect(removed.exit).toBeUndefined();
+      expect(left()).toEqual({});
+    });
+
+    it('keeps the order a colleague changed after the resume, activated as it was, with its items and what they use', async () => {
+      ordersRun([0, 1]);
+      edited('Order', ORDERS[1], '10:04:00', { Description: 'Call first' }, COLLEAGUE);
+
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toEqual([
+        ['OrderItem', 4, 2, 0, 2, 'Order'],
+        ['PricebookEntry', 4, 2, 0, 2, 'OrderItem'],
+        ['Order', 2, 1, 1, 0],
+        ['Account', 1, 0, 0, 1, 'Order'],
+        ['Product2', 2, 0, 0, 2, 'PricebookEntry', 'OrderItem'],
+        ['Pricebook2', 1, 0, 0, 1, 'PricebookEntry', 'Order'],
+      ]);
+      expect(removed.exit).toBe(3);
+      expect(org.all('Order').map((order) => [order.Id, order.Status])).toEqual([
+        [ORDERS[1].target, 'Activated'],
+      ]);
+    });
+  });
+});
