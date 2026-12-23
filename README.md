@@ -105,7 +105,7 @@ pnpm package
 
 ## Why switch from SFDMU or Data Loader?
 
-- **No config file to author.** Paste a record ID: BFS discovery walks the relationship graph for you and lookups are remapped on write (a record type the target does not have keeps its source Id, and the SandForge log names it).
+- **No config file to author.** Paste a record ID: BFS discovery walks the relationship graph for you and lookups are remapped on write (a record type with no active one of the same API name on the target keeps its source Id, and the SandForge log names it).
 - **No mandatory CSV round-trip.** Records move org to org over the API. CSV import is still there when you want it.
 - **Production Guard on by default.** Forge refuses a production org as a target, and so do a Frozen Dataset load and Checkpoints, which does not even take a checkpoint of one; Seed, Sync, Autopilot and DataOps ask you before every write to one, and DELETE there is blocked outright. A clone from a production org anonymizes its people's personal data unless you untick Anonymize PII.
 - **Your SFDMU config comes with you.** The SFDMU Import page imports an `export.json` into a Sync config, each object matched on its own `externalId`, and names first what Sync will not do as SFDMU would.
@@ -123,7 +123,7 @@ Two orgs, one holding real records and one to fill? Forge copies a record and ev
 1. **Connect your orgs**: in the launcher's org dropdown, choose **New organization...**, then **Import from Salesforce CLI**.
 2. **Open Forge**: click the flame icon in the sidebar.
 3. **Paste a root record ID** (an Account works well) and pick the org you fill as the target, then click **Discover Graph**.
-4. Click **Continue to Review**: Review says the run in one sentence and what is left to decide, with **Simulate** and **Execute Forge** beside it. IDs are remapped as the records are written; a record type with no active record type of the same API name on the target keeps its source Id, and the SandForge log names it.
+4. Click **Continue to Review**: Review says the run in one sentence and what is left to decide, with **Simulate** and **Execute Forge** beside it.
 
 ![Forge — the record to clone from one org into another, its live preview and the personal fields it detected](assets/screenshots/forge.png)
 

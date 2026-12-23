@@ -245,8 +245,8 @@ const WALKTHROUGH_LOCALES = ['en', 'fr', 'de', 'es', 'ja', 'pt-br'];
 
 /**
  * Every surface outside the webview that tells a reader what Forge does to
- * Ids, as `[label, locale, text]`: the quick start in both READMEs and both
- * getting started guides, and the Forge walkthrough body in six languages.
+ * Ids, as `[label, locale, text]`: both READMEs, both getting started guides,
+ * and the Forge walkthrough body in six languages.
  */
 const REMAP_SURFACES = () => [
   ['README.md', 'en', read('README.md')],
