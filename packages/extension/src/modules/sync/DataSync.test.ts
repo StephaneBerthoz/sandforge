@@ -135,12 +135,10 @@ describe('DataSync', () => {
       deps = createDeps({ upsert: vi.fn().mockResolvedValue(outcomes) });
       dataSync = new DataSync(deps);
 
-      const result = await dataSync.sync(createConfig({ operation: 'upsert' }), [
-        { Name: 'A' },
-        { Name: 'B' },
-        { Name: 'C' },
-        { Name: 'D' },
-      ]);
+      const result = await dataSync.sync(
+        createConfig({ operation: 'upsert', externalIdField: 'Ext__c' }),
+        ['A', 'B', 'C', 'D'].map((Name) => ({ Name, Ext__c: Name })),
+      );
 
       expect(result.upsertSplit).toEqual({ created: 1, updated: 2 });
       expect(result.success).toBe(3);
@@ -182,7 +180,7 @@ describe('DataSync', () => {
 
     it('should use Id as default external ID field for upsert when none specified', async () => {
       const config = createConfig({ operation: 'upsert', externalIdField: undefined });
-      const records = [{ Name: 'Acme' }];
+      const records = [{ Id: '001000000000001AAA', Name: 'Acme' }];
 
       await dataSync.sync(config, records);
 

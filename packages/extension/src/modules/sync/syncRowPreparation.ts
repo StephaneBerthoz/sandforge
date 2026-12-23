@@ -487,6 +487,19 @@ function recordsOf(count: number, objectApiName: string): string {
 }
 
 /**
+ * Whether a row carries a value in the field its upsert matches on, whatever
+ * the case the configuration writes that field in.
+ */
+function holdsAKey(payload: Readonly<Record<string, unknown>>, key: string): boolean {
+  const name =
+    key in payload
+      ? key
+      : Object.keys(payload).find((field) => field.toLowerCase() === key.toLowerCase());
+  const value = name === undefined ? undefined : payload[name];
+  return value !== null && value !== undefined && String(value).trim() !== '';
+}
+
+/**
  * The record type a row goes in with in the target, or why it cannot go.
  *
  * Mapped from the source's by object and API name when the run read both
@@ -678,6 +691,22 @@ export function prepareSyncRows(input: PrepareSyncRowsInput): PreparedSyncRows {
       return;
     }
     const settled = new Set<string>();
+
+    // An upsert's row without a value to match on is refused whatever else it
+    // holds, and jsforce refuses the whole call it goes in: one account
+    // without its External ID took the 199 beside it down with it.
+    if (config.operation === 'upsert' && key !== null && !holdsAKey(payload, key)) {
+      hold(
+        index,
+        'emptyKey',
+        `MATCH_KEY_EMPTY: it carries no value in ${key}, which the upsert matches on.`,
+        (count) =>
+          `MATCH_KEY_EMPTY: ${recordsOf(count, objectApiName)} held back, not sent: ` +
+          `${count === 1 ? 'it carries' : 'they carry'} no value in ${key}, which the upsert ` +
+          `matches on. Fill ${key} in the source, or match ${objectApiName} on other fields.`,
+      );
+      return;
+    }
 
     // A lookup at a record the run wrote names its copy; one at a record the
     // run set out to create and could not holds the row back; one at a row

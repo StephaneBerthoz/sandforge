@@ -263,6 +263,77 @@ describe('the key of an upsert', () => {
     });
   });
 
+  describe('a record without a value in it', () => {
+    const byKey = objectConfig({ externalIdField: 'Legacy_Key__c' });
+    const unkeyed = [
+      { Id: '001000000000002AAA', Name: 'Contoso', Legacy_Key__c: null },
+      { Id: '001000000000003AAA', Name: 'Fabrikam', Legacy_Key__c: '' },
+    ];
+
+    /** Refuses the whole call when one of its records has no key, as jsforce does. */
+    function wholeCallRefused() {
+      const upsert = vi.fn(
+        async (_objectApiName: string, key: string, rows: Array<Record<string, unknown>>) =>
+          rows.every((row) => row[key])
+            ? rows.map((_row, index): OperationOutcome => ({
+                id: `001xx000000000${index}AAA`,
+                success: true,
+                errors: [],
+                created: true,
+              }))
+            : rows.map((): OperationOutcome => ({
+                success: false,
+                errors: ['External ID is not found in record.'],
+              })),
+      );
+      return { upsert };
+    }
+
+    it('is held back, said once with what to do, and the records beside it are written', async () => {
+      const target = wholeCallRefused();
+
+      const result = await orchestrator(target, [unkeyed[0], ACCOUNT, unkeyed[1]]).execute(
+        config(byKey),
+      );
+
+      expect(target.upsert).toHaveBeenCalledTimes(1);
+      expect(target.upsert.mock.calls[0]?.[2]).toEqual([
+        expect.objectContaining({ Legacy_Key__c: 'n-1' }),
+      ]);
+      expect(result.objectResults[0]).toMatchObject({ processed: 3, success: 1, failed: 2 });
+      expect(result.objectResults[0]?.errors).toEqual([
+        'MATCH_KEY_EMPTY: 2 Account records held back, not sent: they carry no value in ' +
+          'Legacy_Key__c, which the upsert matches on. Fill Legacy_Key__c in the source, or ' +
+          'match Account on other fields.',
+      ]);
+    });
+
+    it('is counted refused by a simulation in the words of the run', async () => {
+      const simulated = await orchestrator(wholeCallRefused(), [...unkeyed, ACCOUNT]).simulate(
+        config(byKey),
+      );
+
+      expect(simulated.objects[0]).toMatchObject({ read: 3, insert: 1, refused: 2 });
+      expect(simulated.objects[0]?.notes.join(' ')).toContain(
+        'they carry no value in Legacy_Key__c',
+      );
+    });
+
+    it('sends nothing on an upsert that falls back to the Id when a mapping takes the Id away', async () => {
+      // A Bulk API job given no Id creates the record instead: one more at each run.
+      const target = wholeCallRefused();
+      const onTheId = objectConfig({
+        fieldMappings: [{ sourceField: 'Id', targetField: 'Legacy_Key__c', type: 'rename' }],
+      });
+      delete onTheId.externalIdField;
+
+      const result = await orchestrator(target, [ACCOUNT]).execute(config(onTheId));
+
+      expect(target.upsert).not.toHaveBeenCalled();
+      expect(result.objectResults[0]).toMatchObject({ success: 0, failed: 1 });
+    });
+  });
+
   it.each(['Account', 'account', 'CONTACT'])(
     'counts the person accounts of an object named %s',
     async (objectApiName) => {

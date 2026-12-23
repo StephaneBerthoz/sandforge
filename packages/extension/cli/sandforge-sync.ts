@@ -2054,7 +2054,7 @@ export function simulationLines(
 }
 
 /** A line of an object's result on what its write held back. */
-const SAID_ONCE = /^(PARENT_REFUSED|RECORD_TYPE_UNAVAILABLE|RECORD_TYPE_UNMAPPED):/;
+const SAID_ONCE = /^(PARENT_REFUSED|RECORD_TYPE_UNAVAILABLE|RECORD_TYPE_UNMAPPED|MATCH_KEY_EMPTY):/;
 
 /**
  * The lines the command prints of an object's errors: its first three, and
