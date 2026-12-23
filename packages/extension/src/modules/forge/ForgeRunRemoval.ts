@@ -73,6 +73,7 @@ import {
   type LaterPart,
   type ModifiedLater,
 } from './changedAtResume.js';
+import { landingAfter, type Landing } from './lateLanding.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { DUPLICATE_SET_OBJECT, duplicateSetsRead, modifiedOf } from './duplicateRecordSets.js';
 
@@ -501,6 +502,13 @@ export interface RunRemovalOptions {
    */
   writtenUntil?: Date;
   /**
+   * The records of the calls the run was killed during, found in the org
+   * since (`FOUND_AFTER_STOP`): created after the run's last line, they say
+   * when those calls landed, and what the run's user last wrote then is the
+   * run's, its end unmoved: see `lateLanding`.
+   */
+  foundSince?: readonly ForgeRunObjectRecords[];
+  /**
    * What earlier removals of the run wrote to records they left in the org,
    * by record id: the `LastModifiedDate` the org left on each. A record last
    * modified no later than that was not changed since the run.
@@ -815,6 +823,7 @@ export interface RunPartAlongside {
     | 'runRecordedAt'
     | 'endedByItsWrites'
     | 'writtenUntil'
+    | 'foundSince'
   >;
   /** What its earlier removals stamped: see {@link RunRemovalOptions.removalStamps}. */
   removalStamps?: Readonly<Record<string, string>>;
@@ -852,7 +861,10 @@ export interface RunLaterPart {
    * what it wrote to an earlier part's record, or to one it linked to, is
    * that record's own, which is what is read against this end.
    */
-  span: Pick<RunRemovalOptions, 'runStartedAt' | 'runEndedAt' | 'runDurationMs' | 'runRecordedAt'>;
+  span: Pick<
+    RunRemovalOptions,
+    'runStartedAt' | 'runEndedAt' | 'runDurationMs' | 'runRecordedAt' | 'foundSince'
+  >;
   /** Records of earlier parts it wrote to, by id. */
   wrote?: readonly string[];
   /**
@@ -921,6 +933,18 @@ interface PartSpan {
    * span: see {@link RunLaterPart.linked}.
    */
   linkedLater?: ReadonlyMap<string, { start: number; end: number }>;
+  /** When a call the part was killed during landed, after its end: see {@link RunRemovalOptions.foundSince}. */
+  landed?: Landing;
+}
+
+/** Each time a part of `spans` wrote, with its place among them: its span, and a call that landed after it. */
+function writtenIn(
+  spans: readonly PartSpan[],
+): Array<{ part: number; start: number; end: number }> {
+  return spans.flatMap(({ start, end, landed }, part) => [
+    { part, start, end },
+    ...(landed ? [{ part, ...landed }] : []),
+  ]);
 }
 
 /** The records of `parts` as one: each object's, part after part. */
@@ -965,25 +989,26 @@ function snapshotOfParts(
  * `parts` as {@link ownLaterWrites} reads them, on the org's clock, the first
  * first; one whose end cannot be read on it is left out.
  */
-function laterPartsRead(
+async function laterPartsRead(
+  org: RemovalOrg,
   parts: readonly RunLaterPart[] | undefined,
   orgAheadMs: number,
-): LaterPart[] {
-  return (parts ?? [])
-    .flatMap(({ span, wrote, found, stamped }): LaterPart[] => {
-      const { end } = runSpan(span, [], orgAheadMs);
-      if (!Number.isFinite(end)) return [];
-      return [
-        {
-          end,
-          aheadMs: orgAheadMs,
-          wrote: new Set((wrote ?? []).map(recordKey)),
-          found: foundByRecord(found),
-          ...(stamped ? { stamps: new Map(stamped.map((s) => [recordKey(s.id), s])) } : {}),
-        },
-      ];
-    })
-    .sort((a, b) => a.end - b.end);
+): Promise<LaterPart[]> {
+  const read: LaterPart[] = [];
+  for (const { span, wrote, found, stamped } of parts ?? []) {
+    const { end } = runSpan(span, [], orgAheadMs);
+    if (!Number.isFinite(end)) continue;
+    const landed = await landingAfter(org, span.foundSince, end);
+    read.push({
+      end,
+      ...(landed ? { landed } : {}),
+      aheadMs: orgAheadMs,
+      wrote: new Set((wrote ?? []).map(recordKey)),
+      found: foundByRecord(found),
+      ...(stamped ? { stamps: new Map(stamped.map((s) => [recordKey(s.id), s])) } : {}),
+    });
+  }
+  return read.sort((a, b) => a.end - b.end);
 }
 
 /** An object of a run whose records the user a removal runs as may not delete, and how many it holds. */
@@ -1706,13 +1731,17 @@ export async function removeRunRecords(
   // wrote to it, which was that removal's doing. Of a run cut and taken up,
   // after its own part ended: what someone changed between two parts is no
   // more the run's than what they changed after the last.
-  const spans = taken.map((part): PartSpan => {
+  const spans: PartSpan[] = [];
+  for (const part of taken) {
     const linkedLater = linkedLaterOf(part.laterParts, clock.aheadMs);
-    return {
-      ...runSpan(part.span, part.snapshots.values(), clock.aheadMs),
+    const span = runSpan(part.span, part.snapshots.values(), clock.aheadMs);
+    const landed = await landingAfter(session, part.span.foundSince, span.end);
+    spans.push({
+      ...span,
       ...(linkedLater.size > 0 ? { linkedLater } : {}),
-    };
-  });
+      ...(landed ? { landed } : {}),
+    });
+  }
   /** By key, the part each of the platform's copies was made with. */
   const partOfCopy = new Map<string, number>();
   /** The part that wrote a record, by its key: the plan's for one of none. */
@@ -1737,7 +1766,7 @@ export async function removeRunRecords(
   const otherPartRecords = otherPartRecordsOf(options.otherParts);
   const otherPartObjects = otherPartObjectsOf(options.otherParts);
   const copies: PlatformCopies = [];
-  for (const [part, { start, end }] of spans.entries()) {
+  for (const { part, start, end } of writtenIn(spans)) {
     const made = await platformCopiesOf(session, records, {
       start,
       end,
@@ -1793,7 +1822,10 @@ export async function removeRunRecords(
     Object.entries(options.removalStamps ?? {}).map(([id, date]) => [recordKey(id), epochOf(date)]),
   );
   // What a later part of the run wrote to a record of an earlier one is the run's doing.
-  const later = taken.map((part) => laterPartsRead(part.laterParts, clock.aheadMs));
+  const later: LaterPart[][] = [];
+  for (const part of taken) {
+    later.push(await laterPartsRead(session, part.laterParts, clock.aheadMs));
+  }
   // The user of a run that kept none: its parents' records tell it, the last
   // to go. Its duplicate sets are not taken for it.
   let userRead: Promise<string | undefined> | undefined;
@@ -1826,8 +1858,15 @@ export async function removeRunRecords(
           modified <= spans[part].end || modified <= (stampedBefore.get(key) ?? Number.NaN);
         if (unchanged) continue;
         changed.add(key);
-        if (later[part].length > 0) {
-          modifiedLater.push({ id, modified, ownEnd: spans[part].end, later: later[part] });
+        const { end: ownEnd, landed } = spans[part];
+        if (later[part].length > 0 || landed) {
+          modifiedLater.push({
+            id,
+            modified,
+            ownEnd,
+            ...(landed ? { landed } : {}),
+            later: later[part],
+          });
         }
       }
     }
@@ -1920,7 +1959,7 @@ export async function removeRunRecords(
     runRecords: records,
     reached,
     stays: (key) => changed.has(key) && !options.includeChanged,
-    spans,
+    spans: [...spans, ...spans.flatMap(({ landed }) => landed ?? [])],
     partOf,
     removalStart: clock.start,
     removalUser,
@@ -2716,7 +2755,8 @@ async function unchangedOfOtherParts(
     const stamped = new Map(
       Object.entries(part.removalStamps ?? {}).map(([id, date]) => [recordKey(id), epochOf(date)]),
     );
-    const later = laterPartsRead(part.laterParts, orgAheadMs);
+    const later = await laterPartsRead(org, part.laterParts, orgAheadMs);
+    const landed = await landingAfter(org, part.span.foundSince, end);
     const marks = new Map<string, PlaceMarks>();
     if (Number.isFinite(end)) {
       for (const { objectApiName } of records.objects) {
@@ -2754,8 +2794,14 @@ async function unchangedOfOtherParts(
             if (modified === undefined) return;
             if (modified <= end || modified <= (stamped.get(key) ?? Number.NaN)) {
               unchanged.add(place + offset);
-            } else if (later.length > 0) {
-              modifiedLater.push({ id, modified, ownEnd: end, later });
+            } else if (later.length > 0 || landed) {
+              modifiedLater.push({
+                id,
+                modified,
+                ownEnd: end,
+                ...(landed ? { landed } : {}),
+                later,
+              });
             }
           });
           if (modifiedLater.length === 0) continue;
@@ -2991,20 +3037,25 @@ async function setsOfParts(
   user: string,
 ): Promise<Array<PlatformCopy & { part: number }>> {
   const sets = new Map<string, PlatformCopy & { part: number }>();
-  for (const [made, { start, end }] of spans.entries()) {
-    const run = { has: (key: string) => records.has(key), start, end, user };
+  const written = writtenIn(spans);
+  for (const made of written) {
+    const run = { has: (key: string) => records.has(key), start: made.start, end: made.end, user };
     for (const set of await duplicateSetsRead(org, run)) {
       if (sets.has(set.id)) continue;
-      let part = made;
-      for (const [other, span] of spans.entries()) {
+      let during = made;
+      for (const span of written) {
         const within =
           set.modified >= span.start - TIE_LEAD_MS && set.modified <= span.end + MADE_WITHIN_MS;
-        if (within && span.end > spans[part].end) part = other;
+        if (within && span.end > during.end) during = span;
       }
+      const modified = modifiedOf(set, { end: during.end, user });
+      const { end } = spans[during.part];
       sets.set(set.id, {
         id: set.id,
-        modified: modifiedOf(set, { end: spans[part].end, user }),
-        part,
+        // Left alone since the call that landed after the part's end, it is
+        // as one left alone since that end, which it is read against.
+        modified: modified <= during.end ? Math.min(modified, end) : modified,
+        part: during.part,
       });
     }
   }
@@ -3358,7 +3409,8 @@ interface DependentsContext {
   stays: (key: string) => boolean;
   /**
    * When the run wrote, on the org's clock: once, or once per part taken of a
-   * run cut and taken up.
+   * run cut and taken up, then each call that landed after the part that sent
+   * it had ended.
    */
   spans: readonly PartSpan[];
   /** Of {@link spans}, the one of the part that wrote a record of the run, by its key. */

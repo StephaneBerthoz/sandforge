@@ -27,6 +27,7 @@
 import type { ForgeFoundAtResume, ForgeStampedAtResume } from '@sandforge/shared';
 import * as z from 'zod';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
+import { withinLanding, type Landing } from './lateLanding.js';
 
 /** The tag of the line that keeps what a part of 1.93.0 found changed of one object as it began. */
 const FOUND_AT_RESUME_TAG = 'h';
@@ -194,6 +195,8 @@ export class StampsRead {
 export interface LaterPart {
   /** When it ended, with the leeway a machine's clock is read with. */
   end: number;
+  /** When a call it was killed during landed, after that. */
+  landed?: Landing;
   /** How far the org's clock runs ahead of the one the part was dated by. */
   aheadMs: number;
   /** Keys of the records of earlier parts its journal says it wrote to. */
@@ -221,6 +224,8 @@ export interface ModifiedLater {
   modified: number;
   /** When the part that created it ended. */
   ownEnd: number;
+  /** When a call that part was killed during landed, after that. */
+  landed?: Landing;
   /** The parts after that one, the first first. */
   later: readonly LaterPart[];
 }
@@ -231,15 +236,27 @@ interface LeftByTheRun {
   last: number;
   /** Until when it can have left another, as its user: a write of it never answered. */
   until: number;
+  /** When such a write landed, the run killed during it. */
+  landed?: Landing;
+}
+
+/** Whether the run can have dated a record `at`, its user the last to modify it. */
+function canHaveLeft(left: LeftByTheRun, at: number): boolean {
+  return at === left.last || at <= left.until || withinLanding(at, left.landed);
 }
 
 /** What the later parts left on `record`; nothing once one found a date the run had not left. */
 function leftByTheRun(record: ModifiedLater, user: string): LeftByTheRun | undefined {
   const key = keyOf(record.id);
-  let left: LeftByTheRun = { last: Number.NaN, until: Number.NaN };
+  let left: LeftByTheRun = {
+    last: Number.NaN,
+    until: Number.NaN,
+    ...(record.landed ? { landed: record.landed } : {}),
+  };
   const known = (at: number, by: string): boolean =>
-    at <= record.ownEnd || at === left.last || (by === user && at <= left.until);
-  for (const { end, aheadMs, wrote, found, stamps } of record.later) {
+    at <= record.ownEnd || (by === user && canHaveLeft(left, at));
+  for (const { end, landed, aheadMs, wrote, found, stamps } of record.later) {
+    const itsLanding = landed ? { landed } : {};
     const stamp = stamps?.get(key);
     const seen = stamp ? { at: timeOf(stamp.from), by: keyOf(stamp.by) } : found.get(key);
     if (seen && !known(seen.at, seen.by)) return undefined;
@@ -254,10 +271,11 @@ function leftByTheRun(record: ModifiedLater, user: string): LeftByTheRun | undef
             : unanswered === true
               ? end
               : timeOf(unanswered) + aheadMs + LANDS_WITHIN_MS,
+        ...(unanswered === true ? itsLanding : {}),
       };
     } else if (!stamps && wrote.has(key)) {
       // A version before read no date as it wrote: its own word, until it ended.
-      left = { last: seen?.at ?? left.last, until: end };
+      left = { last: seen?.at ?? left.last, until: end, ...itsLanding };
     }
   }
   return left;
@@ -282,7 +300,7 @@ export async function ownLaterWrites(
   const runUser = keyOf(user);
   const dated = records.filter((record) => {
     const left = leftByTheRun(record, runUser);
-    return left && (record.modified === left.last || record.modified <= left.until);
+    return left && canHaveLeft(left, record.modified);
   });
   if (dated.length === 0) return own;
   try {

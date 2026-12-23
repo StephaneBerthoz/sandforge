@@ -134,6 +134,34 @@ describe('the parts of a run cut and taken up, read from its journal', () => {
     });
   });
 
+  it('names the records of a call a part was killed during, found since, for its removal to read when it landed', async () => {
+    const path = journal([
+      { run: { journalId: 'run', targetOrgId: '00D000000000002AAA', startedAt: at('10:00:00') } },
+      { part: { n: 0, startedAt: at('10:00:00') } },
+      ['c', id('001', 1), id('001', 901), 'Account'],
+      ['x', '0.2', 'Case', at('10:00:03'), ['Status'], [[id('500', 1), 'f']], []],
+      ['c', id('500', 1), id('500', 901), 'Case', 'found-owed'],
+      ['c', id('500', 2), id('500', 902), 'Case', 'found'],
+      ['a', '0.2'],
+      { part: { n: 1, startedAt: at('10:02:00') } },
+      ['c', id('500', 3), id('500', 903), 'Case'],
+      { end: { status: 'success', forgeId: 'run#1', at: at('10:02:05') } },
+    ]);
+
+    const [killed, resumed] = await runPartsOf(path, nodeRunJournal(dir));
+
+    const foundSince = [{ objectApiName: 'Case', ids: [id('500', 901), id('500', 902)] }];
+    expect(killed?.foundSince).toEqual(foundSince);
+    // Its end stays its last line's: what someone changed before the call landed is theirs.
+    expect(machineSpanOf(killed)).toEqual({
+      runRecordedAt: new Date(at('10:00:03')),
+      runDurationMs: 3_000,
+      endedByItsWrites: true,
+      foundSince,
+    });
+    expect(resumed).not.toHaveProperty('foundSince');
+  });
+
   it('says of each part how its writes found and left the records of the parts before it, or that it kept nothing of it', async () => {
     const user = '005000000000001AAA';
     const account = id('001', 901);

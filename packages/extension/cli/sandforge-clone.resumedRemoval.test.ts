@@ -17,6 +17,7 @@ vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (importOriginal) => {
 });
 
 import { loadOrg, makeConn } from './sfSession.js';
+import { BulkJobLostError } from '../src/modules/forge/forgeBulkWrite.js';
 import { ResumeStamps } from '../src/modules/forge/resumeStamps.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { readOrgInventory } from '../src/modules/audit/orgInventory.js';
@@ -267,12 +268,10 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     lines.push({ end: { status, forgeId: `${JOURNAL_ID}#${part}`, at: at(time) } });
   }
 
-  /** Write records of one object in one call at `time`, in the org and in the journal. */
-  async function wrote(
-    object: string,
-    time: string,
-    rows: ReadonlyArray<readonly [Copied, Record<string, unknown>]>,
-  ): Promise<void> {
+  type Rows = ReadonlyArray<readonly [Copied, Record<string, unknown>]>;
+
+  /** Keep in the journal the call that sends `rows` at `time`, before it goes; its id. */
+  function sent(object: string, time: string, rows: Rows): string {
     setClock(at(time));
     calls++;
     const call = `${part}.${calls}`;
@@ -285,17 +284,55 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       rows.map(([record]) => [record.source, 'fingerprint']),
       [],
     ]);
-    await stamps.watching(writes).insertRecords(
-      TARGET_ORG,
-      object,
-      rows.map(([record, values]) => ({
-        Id: record.target,
-        ...values,
-        CreatedById: MEMORY_ORG_USER,
-        LastModifiedById: MEMORY_ORG_USER,
-      })),
-    );
+    return call;
+  }
+
+  /** The records `rows` make in the org, as the run's user. */
+  const madeOf = (rows: Rows): MemoryRow[] =>
+    rows.map(([record, values]) => ({
+      Id: record.target,
+      ...values,
+      CreatedById: MEMORY_ORG_USER,
+      LastModifiedById: MEMORY_ORG_USER,
+    }));
+
+  /** Write records of one object in one call at `time`, in the org and in the journal. */
+  async function wrote(object: string, time: string, rows: Rows): Promise<void> {
+    const call = sent(object, time, rows);
+    await stamps.watching(writes).insertRecords(TARGET_ORG, object, madeOf(rows));
     for (const [record] of rows) lines.push(['c', record.source, record.target, object]);
+    lines.push(['a', call]);
+  }
+
+  /**
+   * Kill the run during a call sent at `time` that the org ends at `landed`,
+   * `meanwhile` being what someone does before it does. What takes the run up
+   * finds its rows in the org, before its own part begins.
+   */
+  async function killedDuring(
+    object: string,
+    [time, landed]: readonly [string, string],
+    rows: Rows,
+    meanwhile?: () => void,
+  ): Promise<void> {
+    const call = sent(object, time, rows);
+    // No line says how the call ended, as of a process that is no more.
+    const killed = async (): Promise<void> => {
+      throw new BulkJobLostError('', 'the process is gone');
+    };
+    await expect(
+      stamps.watching({ insertRecords: killed as typeof writes.insertRecords }).insertRecords(
+        TARGET_ORG,
+        object,
+        rows.map(([, values]) => values),
+      ),
+    ).rejects.toThrow('the process is gone');
+    meanwhile?.();
+    setClock(at(landed));
+    await writes.insertRecords(TARGET_ORG, object, madeOf(rows));
+    for (const [record] of rows) {
+      lines.push(['c', record.source, record.target, object, 'found-owed']);
+    }
     lines.push(['a', call]);
   }
 
@@ -630,15 +667,18 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
      * The cut part wrote the price book, its products and prices, the account
      * and two orders in Draft, those `activated` owed their status. The resume
      * wrote the items of both, then gave those orders their status back.
-     * `meanwhile` is what someone does in the target at each moment.
+     * `meanwhile` is what someone does in the target at each moment. Killed
+     * during its last call, the cut part has no end: it lands `late`.
      */
     async function ordersRun(
       activated: readonly number[],
       meanwhile: {
+        beforeItLands?: () => void;
         betweenTheParts?: () => void;
         beforeTheItems?: () => void;
         afterTheItems?: () => void;
       } = {},
+      late?: string,
     ): Promise<void> {
       await begin('10:00:00');
       await wrote('Pricebook2', '10:00:01', [[PRICEBOOK, { Name: 'Book' }]]);
@@ -660,18 +700,16 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         ),
       );
       for (const n of activated) lines.push(['s', 'Order', ORDERS[n].target, 'Activated']);
-      await wrote(
-        'PricebookEntry',
-        '10:00:03',
-        PRICES.map(
-          (price, n) =>
-            [
-              price,
-              { Pricebook2Id: PRICEBOOK.target, Product2Id: PRODUCTS[n % 2].target },
-            ] as const,
-        ),
+      const prices = PRICES.map(
+        (price, n) =>
+          [price, { Pricebook2Id: PRICEBOOK.target, Product2Id: PRODUCTS[n % 2].target }] as const,
       );
-      end('cancelled', '10:00:05');
+      if (late === undefined) {
+        await wrote('PricebookEntry', '10:00:03', prices);
+        end('cancelled', '10:00:05');
+      } else {
+        await killedDuring('PricebookEntry', ['10:00:03', late], prices, meanwhile.beforeItLands);
+      }
       meanwhile.betweenTheParts?.();
       await begin('10:02:00');
       meanwhile.beforeTheItems?.();
@@ -829,6 +867,149 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       await ordersRun([1]);
 
       await expectKept(0);
+    });
+
+    describe('the cut part killed during a call the org ended long after', () => {
+      it('takes everything of the run, what that call wrote dated after the part’s last line', async () => {
+        await ordersRun([1], {}, '10:00:43');
+
+        const removed = await remove('10:05:00');
+
+        expect(removed.objects.reduce((sum, o) => sum + o.deleted, 0)).toBe(14);
+        expect(removed.status).toBe('success');
+        expect(left()).toEqual({});
+      });
+
+      it.each([
+        ['a colleague changed before it landed', '10:00:30', COLLEAGUE],
+        ['the run’s own user changed by hand before it landed', '10:00:30', MEMORY_ORG_USER],
+        ['a colleague changed as it landed', '10:00:43', COLLEAGUE],
+        ['the run’s own user changed by hand after it landed', '10:01:00', MEMORY_ORG_USER],
+      ])('keeps the account %s, and takes what the run wrote', async (_what, time, by) => {
+        const change = () => edited('Account', ACCOUNT, time, { Phone: '1' }, by);
+        const before = time < '10:00:43';
+        await ordersRun(
+          [1],
+          before ? { beforeItLands: change } : { betweenTheParts: change },
+          '10:00:43',
+        );
+
+        const removed = await remove('10:05:00');
+
+        expect(removed.objects.find((o) => o.objectApiName === 'Account')).toMatchObject({
+          deleted: 0,
+          keptChanged: 1,
+        });
+        expect(removed.exit).toBe(3);
+        expect(left()).toEqual({ Account: 1 });
+      });
+
+      it('keeps the price a colleague changed once it had landed', async () => {
+        await ordersRun(
+          [1],
+          {
+            betweenTheParts: () =>
+              edited('PricebookEntry', PRICES[0], '10:00:50', { UnitPrice: 2 }, COLLEAGUE),
+          },
+          '10:00:43',
+        );
+
+        const removed = await remove('10:05:00');
+
+        expect(removed.objects.find((o) => o.objectApiName === 'PricebookEntry')).toMatchObject({
+          planned: 4,
+          deleted: 3,
+          keptChanged: 1,
+        });
+        expect(org.all('PricebookEntry').map((price) => price.Id)).toEqual([PRICES[0].target]);
+      });
+
+      it.each([
+        ['the platform made as it landed, as the run’s user', '10:00:43', MEMORY_ORG_USER, {}],
+        ['a colleague made as it landed', '10:00:43', COLLEAGUE, { Account: 1, Task: 1 }],
+        [
+          'the run’s own user made by hand before it landed',
+          '10:00:30',
+          MEMORY_ORG_USER,
+          { Account: 1, Task: 1 },
+        ],
+      ])('reads the task %s under the account for what it is', async (_what, time, by, stays) => {
+        await ordersRun(
+          [1],
+          {
+            betweenTheParts: () => {
+              setClock(at(time));
+              org.add('Task', {
+                Id: copied('00T', 8).target,
+                AccountId: ACCOUNT.target,
+                WhatId: null,
+                CreatedById: by,
+                LastModifiedById: by,
+              });
+            },
+          },
+          '10:00:43',
+        );
+
+        await remove('10:05:00');
+
+        expect(left()).toEqual(stays);
+      });
+
+      it.each<[string, string | undefined]>([
+        ['takes the orders whose items a resume killed so was writing', undefined],
+        ['keeps the one a colleague changed before that call went', '10:02:01'],
+        ['keeps the one a colleague changed once it had landed', '10:02:50'],
+      ])('%s', async (_what, time) => {
+        const change = (): void => {
+          if (time) edited('Order', ORDERS[1], time, { Description: 'Call first' }, COLLEAGUE);
+        };
+        await begin('10:00:00');
+        await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+        await wrote(
+          'Order',
+          '10:00:02',
+          ORDERS.map((order) => [order, { AccountId: ACCOUNT.target, Status: 'Draft' }] as const),
+        );
+        end('cancelled', '10:00:05');
+        await begin('10:02:00');
+        if (time === '10:02:01') change();
+        await killedDuring(
+          'OrderItem',
+          ['10:02:03', '10:02:43'],
+          ITEMS.slice(0, 2).map((item, n) => [item, { OrderId: ORDERS[n].target }] as const),
+        );
+        if (time === '10:02:50') change();
+        await begin('10:04:00');
+        end('success', '10:04:05');
+        keepJournal();
+
+        await remove('10:05:00');
+
+        expect(org.all('Order').map((order) => order.Id)).toEqual(time ? [ORDERS[1].target] : []);
+        expect(left()).toEqual(time ? { Account: 1, Order: 1 } : {});
+      });
+
+      it('takes the orders whose items it was writing, which the org dated anew as it landed', async () => {
+        await begin('10:00:00');
+        await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+        await wrote(
+          'Order',
+          '10:00:02',
+          ORDERS.map((order) => [order, { AccountId: ACCOUNT.target, Status: 'Draft' }] as const),
+        );
+        await killedDuring(
+          'OrderItem',
+          ['10:00:03', '10:00:43'],
+          ITEMS.slice(0, 2).map((item, n) => [item, { OrderId: ORDERS[n].target }] as const),
+        );
+        await begin('10:02:00');
+        end('success', '10:02:05');
+        keepJournal();
+
+        expect((await remove('10:05:00')).status).toBe('success');
+        expect(left()).toEqual({});
+      });
     });
 
     it('leaves nothing of the run in the inventory once the items went with an order it kept', async () => {

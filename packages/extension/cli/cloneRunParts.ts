@@ -63,6 +63,11 @@ export interface RunPart {
    * back since (`jobEndedLine`): it wrote until then.
    */
   jobEndedAt?: string;
+  /**
+   * The records of the calls it was killed during, found in the target since
+   * (`FOUND_AFTER_STOP`): the org created them after its last line.
+   */
+  foundSince?: ForgeRunObjectRecords[];
 }
 
 /** What the lines of a journal say of each part, beside its records: see {@link RunPart}. */
@@ -73,7 +78,17 @@ interface PartLines {
   wrote: string[];
   found?: ForgeFoundAtResume[];
   stamps: StampsRead;
+  /** By object, the records a line names as found since. */
+  foundSince: Map<string, string[]>;
 }
+
+/** A part whose line was read, nothing known of it yet. */
+const partBegun = (startedAt?: string): PartLines => ({
+  ...(startedAt ? { startedAt } : {}),
+  wrote: [],
+  stamps: new StampsRead(),
+  foundSince: new Map(),
+});
 
 /**
  * Read, line by line, the parts of the journal at `path`: when each began and
@@ -98,9 +113,9 @@ async function partLinesOf(path: string): Promise<PartLines[]> {
       try {
         const { part } = JSON.parse(line) as { part?: { startedAt?: unknown } };
         const startedAt = typeof part?.startedAt === 'string' ? part.startedAt : undefined;
-        parts.push({ ...(startedAt ? { startedAt } : {}), wrote: [], stamps: new StampsRead() });
+        parts.push(partBegun(startedAt));
       } catch {
-        parts.push({ wrote: [], stamps: new StampsRead() });
+        parts.push(partBegun());
       }
       continue;
     }
@@ -134,7 +149,7 @@ async function partLinesOf(path: string): Promise<PartLines[]> {
       (current.found ??= []).push(found);
       continue;
     }
-    if (!line.startsWith('["x"') && !line.startsWith('["p"') && !line.startsWith('["g"')) continue;
+    if (!/^\["[xpg]"|^\["c".*"found(?:-owed)?"\]\s*$/.test(line)) continue;
     let value: unknown;
     try {
       value = JSON.parse(line);
@@ -144,7 +159,11 @@ async function partLinesOf(path: string): Promise<PartLines[]> {
     if (!Array.isArray(value)) continue;
     const [tag, a, b, c] = value as unknown[];
     if (tag === 'x') later(current, c);
-    else if (tag === 'p' && typeof a === 'string' && ID.test(a)) current.wrote.push(a);
+    else if (tag === 'c' && typeof b === 'string' && ID.test(b) && typeof c === 'string') {
+      const ids = current.foundSince.get(c);
+      if (ids) ids.push(b);
+      else current.foundSince.set(c, [b]);
+    } else if (tag === 'p' && typeof a === 'string' && ID.test(a)) current.wrote.push(a);
     else if (tag === 'g' && typeof b === 'string' && ID.test(b)) current.wrote.push(b);
   }
   return parts;
@@ -200,6 +219,15 @@ export async function runPartsOf(path: string, journals: ForgeRunJournal): Promi
       ...(said.startedAt ? { startedAt: said.startedAt } : {}),
       ...(said.endedAt ? { endedAt: said.endedAt } : {}),
       ...(said.jobEndedAt ? { jobEndedAt: said.jobEndedAt } : {}),
+      // Those of a Bulk API job are dated by when it ended.
+      ...(said.foundSince.size > 0 && !said.jobEndedAt
+        ? {
+            foundSince: [...said.foundSince].map(([objectApiName, ids]) => ({
+              objectApiName,
+              ids,
+            })),
+          }
+        : {}),
     });
   }
   return parts;
@@ -219,6 +247,9 @@ export async function runPartsOf(path: string, journals: ForgeRunJournal): Promi
  * job, as the org dated it (`writtenUntil`): ended with its last write, the
  * job's last batch, the feed items the platform made a second later under
  * those 120 cases read as added since the run, live, and kept them.
+ *
+ * One killed during another call goes with what that call wrote, found in the
+ * target since (`foundSince`), for its removal to read when it landed.
  */
 export function machineSpanOf(part: RunPart): RunPartAlongside['span'] | undefined {
   const ended = Date.parse(part.endedAt ?? '');
@@ -230,6 +261,7 @@ export function machineSpanOf(part: RunPart): RunPartAlongside['span'] | undefin
     runDurationMs: Number.isFinite(began) && began <= ended ? ended - began : 0,
     endedByItsWrites: true,
     ...(Number.isFinite(jobEnded) ? { writtenUntil: new Date(jobEnded) } : {}),
+    ...(part.foundSince ? { foundSince: part.foundSince } : {}),
   };
 }
 
@@ -248,7 +280,11 @@ export function laterPartsOf(parts: readonly RunPart[], part: number): RunLaterP
     const span = machineSpanOf(later);
     if (!span) return [];
     // Read against its recorded end: see `RunLaterPart.span`.
-    const recorded = { runRecordedAt: span.runRecordedAt, runDurationMs: span.runDurationMs };
+    const recorded = {
+      runRecordedAt: span.runRecordedAt,
+      runDurationMs: span.runDurationMs,
+      ...(span.foundSince ? { foundSince: span.foundSince } : {}),
+    };
     return [
       {
         span: recorded,
