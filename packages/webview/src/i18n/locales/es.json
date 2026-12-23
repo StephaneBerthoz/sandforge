@@ -2449,7 +2449,7 @@
     "edit": {
       "noObjects": "Conserve al menos un objeto: una ejecución sin objetos no movería nada.",
       "upsertNeedsKey": "Un upsert de {{object}} necesita una clave: un ID externo que compartan ambas orgs, o campos de emparejamiento. Indíquela en su fila, o cambie la operación a insert.",
-      "updateNeedsKey": "Sync no puede usar la clave que el archivo da a {{object}}, y una actualización buscaría los Id de los registros de la org de origen, que otra org no tiene. En su fila, ponga Encontrar por en Emparejar por campos e indique los campos, o quite el objeto.",
+      "updateNeedsKey": "Sync no puede usar la clave que el archivo da a {{object}}, y una actualización se guiaría por los Id de los registros de la org de origen, que solo tiene una org copiada de ella. En su fila, ponga Encontrar por en Emparejar por campos e indique los campos, o quite el objeto.",
       "invalid": "Esta configuración no puede ejecutarse tal como está editada — {{reason}}"
     },
     "saveSync": {

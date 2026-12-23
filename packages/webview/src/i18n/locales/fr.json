@@ -2449,7 +2449,7 @@
     "edit": {
       "noObjects": "Gardez au moins un objet : une exécution sans objet ne déplacerait rien.",
       "upsertNeedsKey": "Un upsert de {{object}} a besoin d'une clé : un ID externe que les deux orgs partagent, ou des champs d'appariement. Nommez-la sur sa ligne, ou passez l'opération en insert.",
-      "updateNeedsKey": "Sync ne peut pas tenir la clé que le fichier donne à {{object}}, et une mise à jour chercherait les Id des enregistrements de l'org source, qu'une autre org n'a pas. Sur sa ligne, réglez Retrouver par sur Apparier sur des champs et nommez les champs, ou retirez l'objet.",
+      "updateNeedsKey": "Sync ne peut pas tenir la clé que le fichier donne à {{object}}, et une mise à jour se ferait sur les Id des enregistrements de l'org source, que seule une org copiée à partir d'elle possède. Sur sa ligne, réglez Retrouver par sur Apparier sur des champs et nommez les champs, ou retirez l'objet.",
       "invalid": "Cette configuration ne peut pas s'exécuter telle que modifiée — {{reason}}"
     },
     "saveSync": {

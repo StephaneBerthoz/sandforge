@@ -2449,7 +2449,7 @@
     "edit": {
       "noObjects": "Behalten Sie mindestens ein Objekt: Ein Lauf ohne Objekt würde nichts übertragen.",
       "upsertNeedsKey": "Ein Upsert von {{object}} braucht einen Schlüssel: eine Externe ID, die beide Orgs teilen, oder Abgleichsfelder. Benennen Sie ihn in seiner Zeile oder stellen Sie die Operation auf Insert.",
-      "updateNeedsKey": "Sync kann den Schlüssel, den die Datei {{object}} gibt, nicht verwenden, und ein Update würde nach den Datensatz-Ids der Quell-Org suchen, die eine andere Org nicht hat. Stellen Sie in seiner Zeile Finden über auf Über Felder abgleichen und nennen Sie die Felder, oder lassen Sie das Objekt weg.",
+      "updateNeedsKey": "Sync kann den Schlüssel, den die Datei {{object}} gibt, nicht verwenden, und ein Update würde sich nach den Datensatz-Ids der Quell-Org richten, die nur eine von ihr kopierte Org hat. Stellen Sie in seiner Zeile Finden über auf Über Felder abgleichen und nennen Sie die Felder, oder lassen Sie das Objekt weg.",
       "invalid": "Diese Konfiguration kann so bearbeitet nicht laufen — {{reason}}"
     },
     "saveSync": {

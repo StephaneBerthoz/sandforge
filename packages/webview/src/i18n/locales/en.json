@@ -2449,7 +2449,7 @@
     "edit": {
       "noObjects": "Keep at least one object: a run with none would move nothing.",
       "upsertNeedsKey": "An upsert of {{object}} needs a key: an External ID both orgs share, or fields to match on. Name one on its row, or set the operation to insert.",
-      "updateNeedsKey": "Sync cannot hold the key the file gives {{object}}, and an update of it would look for the source org's record Ids, which another org does not have. On its row, set Match by to Match on fields and name the fields, or leave the object out.",
+      "updateNeedsKey": "Sync cannot hold the key the file gives {{object}}, and an update of it would go by the source org's record Ids, which only an org copied from it has. On its row, set Match by to Match on fields and name the fields, or leave the object out.",
       "invalid": "This configuration cannot run as edited — {{reason}}"
     },
     "saveSync": {

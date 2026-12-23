@@ -207,9 +207,9 @@ type EditProblem =
  * upsert with no key, neither fields to match on nor an External ID (the
  * extension refuses one keyed on `Id`, which the target has never issued),
  * an update whose key the import could not carry, with no field to match on
- * (it would look for the source's record Ids in another org, and find none, as
- * the command line refuses it), fields no run can match on, four of them for
- * one, or anything else Sync's own schema refuses, by its first issue.
+ * (it would go by the source's record Ids, which only an org copied from it
+ * has; the command line refuses it too), fields no run can match on, four of
+ * them for one, or anything else Sync's own schema refuses, by its first issue.
  *
  * @param keyLost - The objects whose key the import says it did not carry.
  */

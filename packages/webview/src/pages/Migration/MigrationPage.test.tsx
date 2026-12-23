@@ -690,8 +690,9 @@ describe('MigrationPage — saving the import and opening it in Sync', () => {
     expect(sent).not.toHaveProperty('keyMode');
   });
 
-  // Saved, it looked for the source's record Ids in the other org, and found
-  // none of its records there; the command line refused the same file.
+  // Saved, it went by the source's record Ids, which only an org copied from
+  // it has: between two others it found none of its records. The command line
+  // refused the same file.
   it.each(['unusableKey', 'parentKey'])(
     'does not save an update whose key Sync cannot hold (%s) until fields are named for it',
     (code) => {
@@ -705,8 +706,10 @@ describe('MigrationPage — saving the import and opening it in Sync', () => {
       pickOrgs();
       fireEvent.change(screen.getByTestId('migration-save-sync-name'), { target: { value: 'N' } });
 
-      expect(screen.getByTestId('migration-edit-problem').textContent).toMatch(
-        /^Sync cannot hold the key the file gives Contact, and an update of it would look for/,
+      expect(screen.getByTestId('migration-edit-problem').textContent).toBe(
+        'Sync cannot hold the key the file gives Contact, and an update of it would go by the ' +
+          "source org's record Ids, which only an org copied from it has. On its row, set Match " +
+          'by to Match on fields and name the fields, or leave the object out.',
       );
       const save = screen.getByTestId('migration-save-sync-btn') as HTMLButtonElement;
       expect(save.disabled).toBe(true);

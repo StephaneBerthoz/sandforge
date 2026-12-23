@@ -2449,7 +2449,7 @@
     "edit": {
       "noObjects": "Mantenha pelo menos um objeto: uma execução sem objetos não moveria nada.",
       "upsertNeedsKey": "Um upsert de {{object}} precisa de uma chave: um ID externo que as duas orgs compartilhem, ou campos de correspondência. Informe-a na linha dele, ou mude a operação para insert.",
-      "updateNeedsKey": "O Sync não consegue usar a chave que o arquivo dá a {{object}}, e uma atualização procuraria os Ids dos registros da org de origem, que outra org não tem. Na linha dele, defina Encontrar por como Corresponder por campos e informe os campos, ou retire o objeto.",
+      "updateNeedsKey": "O Sync não consegue usar a chave que o arquivo dá a {{object}}, e uma atualização usaria os Ids dos registros da org de origem, que só uma org copiada dela tem. Na linha dele, defina Encontrar por como Corresponder por campos e informe os campos, ou retire o objeto.",
       "invalid": "Esta configuração não pode ser executada como foi editada — {{reason}}"
     },
     "saveSync": {
