@@ -332,7 +332,11 @@ describe('the Apex test class of a record of an org', () => {
   it('says a record that is not there makes no class', async () => {
     const reads = org();
     reads.queryRecords = async () => [];
-    await expect(classOf(reads)).rejects.toThrow('there is nothing to clone');
+    expect(await classOf(reads)).toMatchObject({
+      ok: false,
+      code: 'NO_ROOTS',
+      message: expect.stringContaining('there is nothing to clone'),
+    });
   });
 
   it('names an object the org takes no new record of, and the lookup to it', async () => {

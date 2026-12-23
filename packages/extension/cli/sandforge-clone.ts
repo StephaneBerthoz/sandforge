@@ -36,6 +36,8 @@
  *   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
  *     --verify <summary.json> --target <alias> [--source <alias>] [--values [--out <file>]
  *       [--max-requests <n>]] [--json] [--audit <file>]
+ *   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
+ *     --record <recordId> --source <alias> --as-apex <dir>
  *
  * Example:
  *   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
@@ -67,6 +69,7 @@ import { leftToTakeUp, targetLostLine } from './cloneTakeUp.js';
 import { valuesOfSummary, verifyValuesOfRun } from './cloneValues.js';
 import { auditOutcomeOf } from '../src/modules/dataops/maskingVerification.js';
 import { cloneMaskingAuditDetails } from '../src/modules/forge/forgeMaskingVerify.js';
+import { asApexMain } from './clone/asApex.js';
 
 import type {
   EmailSender,
@@ -5495,6 +5498,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   await sweepSamplePlansPastTheirDay();
   if (argv.slice(2).includes('--verify')) return verifyMain(argv);
   if (argv.slice(2).includes('--remove')) return removeMain(argv);
+  if (argv.slice(2).includes('--as-apex')) return asApexMain(argv);
   const interrupts: CloneInterrupts = {};
   try {
     await cloneMain(argv, interrupts);

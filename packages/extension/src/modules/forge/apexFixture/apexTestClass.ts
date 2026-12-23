@@ -15,6 +15,7 @@
 import { canonicalRecordId } from '../../../core/common/existingRecordMatch.js';
 import type { NamespacedRecordType } from '../../../core/metadata/recordTypeNames.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
+import type { ForgeRunGateErrorCode } from '../ForgeRunGate.js';
 import type { RehearsedRow, RehearsedUpdate } from '../rehearsal/RehearsalWriter.js';
 import type { PersonalValues } from './personalValues.js';
 
@@ -140,7 +141,9 @@ export interface ApexTestClassRefused {
     | 'APEX_TOO_MANY_RECORDS'
     | 'APEX_REQUIRED_RECORD'
     | 'APEX_RECORD_NOT_CREATED'
-    | 'APEX_NOT_ANONYMIZED';
+    | 'APEX_NOT_ANONYMIZED'
+    // The clone itself refused, as any clone of the record would be: `NO_ROOTS`.
+    | ForgeRunGateErrorCode;
   message: string;
 }
 
@@ -291,8 +294,9 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
       code: 'APEX_TOO_MANY_RECORDS',
       message:
         `The record and what the clone takes with it make ${rows.length} records, past the ` +
-        `${APEX_TEST_CLASS_MAX_ROWS} a test class holds. Choose the depth Direct only, or a ` +
-        'custom depth of 1, and set a smaller number of records per object. No class was written.',
+        `${APEX_TEST_CLASS_MAX_ROWS} a test class holds. Take fewer: the depth Direct only, a ` +
+        'smaller number of records per object, or a record with less under it. No class was ' +
+        'written.',
     };
   }
 

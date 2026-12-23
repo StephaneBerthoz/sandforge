@@ -295,7 +295,8 @@ export interface CliRoots {
 /** The flags that read a run's choices from a file. */
 type ChoicesFlag = '--config' | '--template';
 
-const HELP = `sandforge clone — Forge a clone of one record, or of whole tables, from a source org
+/** What `--help` prints, `--as-apex` included. */
+export const HELP = `sandforge clone — Forge a clone of one record, or of whole tables, from a source org
 to a target sandbox, or remove what a run of it created.
 
 Examples (SRC and DEV stand for the sf aliases of your orgs):
@@ -316,6 +317,9 @@ Usage:
   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
     --depth all --source <alias> --target <alias> [--fit share] [--dry-run] [--yes]
     [options]
+  pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
+    --record <id> --source <alias> --as-apex <dir> [--depth direct|full|custom]
+      [--custom-depth <n>] [--max <n>] [--json]
   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
     --remove <summary.json> --target <alias> [--include-changed] [--accept-automation]
       [--mute-automation] [--leave-undeletable] [--json]
@@ -903,6 +907,25 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
   --help                 this text
 
 ${orgReactionHelp()}
+
+Write an Apex test class of a record, in place of --target:
+  --as-apex <dir>        write <dir>/<Object>TestSetup.cls and its -meta.xml, or
+                         the class of a file named, <dir>/MyCase.cls: a
+                         @TestSetup method that creates the record and what its
+                         clone takes, parents first, and a test method that
+                         checks they are there. --source is read, no org is
+                         written to. Every personal field holds a made-up value
+                         or none, every text area and web address a fixed one,
+                         and a one-line text that holds a personal value of the
+                         records read a fixed one too; nothing anonymized, no
+                         class is written (APEX_NOT_ANONYMIZED), exit 1. A
+                         lookup to a record the class does not create is left
+                         out and named at the top of the class; a field that
+                         must name one, no class is written
+                         (APEX_REQUIRED_RECORD), exit 1, nor past 200 records
+                         (APEX_TOO_MANY_RECORDS), exit 2. --depth is direct by
+                         default. No file is written over. Prints the sf line
+                         that checks the class in the org, nothing saved
 
 Remove what a run created:
   --remove <file>        the summary a run printed with --json, saved to a file,

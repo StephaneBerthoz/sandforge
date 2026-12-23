@@ -1,0 +1,190 @@
+/**
+ * `clone --as-apex` run whole against a source in memory: the files it writes,
+ * its line and its `--json`, and what it refuses.
+ */
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../sfSession.js', async (original) => ({
+  ...(await original<typeof import('../sfSession.js')>()),
+  loadOrg: vi.fn(),
+  makeConn: vi.fn(),
+}));
+
+import { APEX_TEXT_LITERAL } from '../../src/modules/forge/apexFixture/apexTestClass.js';
+import { endOfAThrow, main } from '../sandforge-clone.js';
+import { typedWord } from '../invocation.js';
+import { loadOrg, makeConn } from '../sfSession.js';
+import { ROWS, rootsSource, sourceConn, sourceId } from '../testing/cloneRootsWorld.js';
+import { endingAs, ranToItsExit, recordWrites } from '../testing/refusalContract.js';
+import { asApexArgsOf } from './asApex.js';
+
+let root: string;
+let writes: string[];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  root = mkdtempSync(join(tmpdir(), 'sandforge-as-apex-'));
+  vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(root, 'journal'));
+  writes = [];
+  const conn = recordWrites(sourceConn(rootsSource()), writes) as Connection;
+  vi.mocked(loadOrg).mockResolvedValue({
+    alias: 'DEV',
+    username: '',
+    instanceUrl: 'https://dev.example.com',
+    accessToken: 'token',
+  });
+  vi.mocked(makeConn).mockReturnValue(conn);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const classes = (): string => join(root, 'classes');
+const lineFor = (record: string, to = classes(), ...more: string[]): string[] => [
+  '--record',
+  record,
+  '--source',
+  'DEV',
+  '--as-apex',
+  to,
+  ...more,
+];
+const play = (line: string[]) =>
+  ranToItsExit(() => endingAs(main, endOfAThrow)(['node', 'sandforge-clone.ts', ...line]));
+
+describe('clone --as-apex', () => {
+  it('writes the class of a case, its account and its contact, and its -meta.xml', async () => {
+    const run = await play(lineFor(ROWS.caseOfRetail));
+    expect(run.stderr).toBe('');
+    expect(run.code).toBe(0);
+    expect(readdirSync(classes()).sort()).toEqual([
+      'CaseTestSetup.cls',
+      'CaseTestSetup.cls-meta.xml',
+    ]);
+    const cls = readFileSync(join(classes(), 'CaseTestSetup.cls'), 'utf8');
+    expect(cls).toContain('insert case1;');
+    expect(cls).toContain('ContactId = contact1.Id');
+    // The case is named after its account, and its contact too.
+    expect(cls).toContain(`Subject = '${APEX_TEXT_LITERAL}'`);
+    expect(cls).not.toMatch(/retail/i);
+    expect(readFileSync(join(classes(), 'CaseTestSetup.cls-meta.xml'), 'utf8')).toContain(
+      '<apiVersion>62.0</apiVersion>',
+    );
+    expect(run.stdout).toContain('3 record(s) of 3 object(s)');
+    expect(run.stdout).toContain('given a fixed text: Case.Subject');
+    expect(run.stdout).toContain(
+      'sf project deploy start --dry-run --metadata ApexClass:CaseTestSetup ' +
+        '--test-level RunSpecifiedTests --tests CaseTestSetup --target-org DEV',
+    );
+    expect(writes).toEqual([]);
+  });
+
+  it('answers counts, names and paths under --json, no value of a record', async () => {
+    const run = await play(lineFor(ROWS.caseOfRetail, join(classes(), 'RetailCase.cls'), '--json'));
+    const answer = JSON.parse(run.stdout) as Record<string, unknown>;
+    expect(answer).toMatchObject({
+      tool: 'sandforge-clone',
+      action: 'as-apex',
+      source: 'DEV',
+      className: 'RetailCase',
+      files: {
+        cls: join(classes(), 'RetailCase.cls'),
+        meta: join(classes(), 'RetailCase.cls-meta.xml'),
+      },
+      leftOut: [],
+      notCreated: [],
+      textsReplaced: ['Case.Subject'],
+      textsAsRead: ['Account.Industry', 'Contact.Department'],
+    });
+    expect(JSON.stringify(answer)).not.toContain('Retail case');
+    expect(run.code).toBe(0);
+  });
+
+  it('writes over no class already there, and names the line that writes another', async () => {
+    await play(lineFor(ROWS.caseOfRetail));
+    const path = join(classes(), 'CaseTestSetup.cls');
+    writeFileSync(path, 'the project’s own');
+    const refused = await play(lineFor(ROWS.caseOfRetail));
+    expect(refused.code).toBe(2);
+    const other = join(classes(), 'CaseTestSetup2.cls');
+    expect(refused.stderr).toContain(`${path} is there already`);
+    expect(refused.stderr).toContain(`--as-apex ${typedWord(other)}`);
+    expect(readFileSync(path, 'utf8')).toBe('the project’s own');
+    const named = await play(lineFor(ROWS.caseOfRetail, other));
+    expect(named.code).toBe(0);
+    expect(readFileSync(other, 'utf8')).toContain('class CaseTestSetup2 {');
+  });
+
+  it('refuses a record that is not there, with the code a clone of it is refused with', async () => {
+    const run = await play(lineFor(sourceId('500', 999), classes(), '--json'));
+    expect(run.code).toBe(1);
+    expect(run.stderr).toMatch(/refused \(NO_ROOTS\): /);
+    expect(JSON.parse(run.stdout)).toMatchObject({
+      action: 'as-apex',
+      refused: { code: 'NO_ROOTS' },
+    });
+    expect(existsSync(classes())).toBe(false);
+  });
+
+  it('refuses a flag it does not read before any org is reached', async () => {
+    const run = await play(lineFor(ROWS.caseOfRetail, classes(), '--upsert'));
+    expect(run.code).toBe(2);
+    expect(run.stderr).toContain('--upsert');
+    expect(loadOrg).not.toHaveBeenCalled();
+  });
+});
+
+describe('the line of --as-apex', () => {
+  const line = ['--as-apex', 'classes', '--record', ROWS.caseOfRetail, '--source', 'DEV'];
+
+  it('goes one level from the record unless told otherwise', () => {
+    expect(asApexArgsOf(line)).toEqual({
+      dir: 'classes',
+      record: ROWS.caseOfRetail,
+      source: 'DEV',
+      depth: 'direct',
+      json: false,
+    });
+    expect(
+      asApexArgsOf([...line, '--depth', 'custom', '--custom-depth', '2', '--max', '5']),
+    ).toEqual(expect.objectContaining({ depth: 'custom', customDepth: 2, maxRecordsPerObject: 5 }));
+  });
+
+  it('takes the class name from a file named in place of a folder', () => {
+    expect(
+      asApexArgsOf(['--as-apex', join('classes', 'RetailCase.cls'), ...line.slice(2)]),
+    ).toEqual(expect.objectContaining({ dir: 'classes', className: 'RetailCase' }));
+  });
+
+  it.each([
+    ['a target, which it never writes to', [...line, '--target', 'UAT'], /leave out --target/],
+    ['no record', ['--as-apex', 'classes', '--source', 'DEV'], /takes --record <id>/],
+    [
+      'a word that is no record Id',
+      [...line.slice(0, 2), '--record', 'x', ...line.slice(4)],
+      /15 or 18/,
+    ],
+    [
+      'the depth of a whole org',
+      [...line, '--depth', 'all'],
+      /direct \(the default\), full or custom/,
+    ],
+    ['a number that is none', [...line, '--max', 'many'], /whole number of 1 or more/],
+    [
+      'a file whose name Apex refuses',
+      ['--as-apex', 'My__Class.cls', ...line.slice(2)],
+      /no Apex class:/,
+    ],
+  ])('refuses %s', (_what, given, why) => {
+    const read = asApexArgsOf(given);
+    expect('refused' in read && read.refused).toMatch(why);
+    expect('refused' in read && read.refused).toMatch(/Nothing was run\.$/);
+  });
+});

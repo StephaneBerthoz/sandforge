@@ -21,6 +21,7 @@ import {
 } from '../../../core/metadata/recordTypeNames.js';
 import { personalFieldsOfMode } from '../../dataops/everyPersonalField.js';
 import type { ForgeExecutorDeps } from '../ForgeExecutor.js';
+import { isForgeRunGateError } from '../ForgeRunGate.js';
 import type { GraphDiscoveryService } from '../GraphDiscoveryService.js';
 import { prepareRows } from '../rehearsal/ForgeRehearser.js';
 import { RehearsalWriter, type RehearsedRow } from '../rehearsal/RehearsalWriter.js';
@@ -260,18 +261,19 @@ export async function recordAsApexClass(
     async (name) => (await reads.describeObject?.(org, name))?.keyPrefix ?? null,
   );
   // No record type table: one org on both sides, each keeps its own.
-  const run = await prepareRows(
-    { reads, discoveryService: deps.discovery },
-    writer,
-    graph,
-    config,
-    {
+  let run: ForgeExecutionResult;
+  try {
+    run = await prepareRows({ reads, discoveryService: deps.discovery }, writer, graph, config, {
       onProgress: (event) => {
         if (event.phase === 'reading') deps.onReading?.(event.objectApiName);
       },
       ...(deps.signal ? { signal: deps.signal } : {}),
-    },
-  );
+    });
+  } catch (err: unknown) {
+    // A record that is not there, or that no one there may see: said, not a fault.
+    if (!isForgeRunGateError(err)) throw err;
+    return { ok: false, code: err.code, message: err.message };
+  }
   const { rows, updated } = writer;
   const base = {
     className,
