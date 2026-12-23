@@ -288,18 +288,21 @@ export async function dataChangesOf(
 }
 
 /**
- * The changes kept for the org of `folder` alone, those of the sandbox it
- * became once refreshed, `refreshed`, left out. A sandbox whose registry entry
- * still holds the Organization Id it had has each line written under both,
- * one after the other: what was done once it was refreshed says nothing of
- * the org a checkpoint of before was read from.
+ * The changes kept for the org of `folder` alone, those of the sandboxes it
+ * became, once refreshed and at each refresh since, `became`, left out. A
+ * sandbox whose registry entry still holds the Organization Id it had has
+ * each line written under both, one after the other: what was done once it
+ * was refreshed says nothing of the org a checkpoint of before was read from.
  */
 export async function dataChangesBeforeRefresh(
   folder: OrgFolder,
-  refreshed: OrgFolder,
+  became: readonly OrgFolder[],
   defaultRoot: string = defaultCheckpointStoreRoot(),
 ): Promise<DataChangeMark[]> {
-  const since = (await linesOf(refreshed, defaultRoot)).flat();
+  const since: DataChangeLine[] = [];
+  for (const org of became) {
+    for (const lines of await linesOf(org, defaultRoot)) for (const line of lines) since.push(line);
+  }
   return (await linesOf(folder, defaultRoot)).flatMap((lines) =>
     changesStanding(lines.filter((line) => !since.some((other) => keptTogether(line, other)))),
   );

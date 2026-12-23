@@ -288,4 +288,23 @@ describe('replayChangedSince', () => {
     const other = await replayChangedSince(replayOf(root));
     expect(other?.maskedSince?.fields).toEqual(['Contact.Email', 'Contact.LastName']);
   });
+
+  it('counts no masking of a sandbox its org became and was refreshed from since, kept under the Organization Id it had too', async () => {
+    const root = storeRoot();
+    // Refreshed once, masked, then refreshed again: the masking went with it.
+    const between = '00D000000000003AAA';
+    const org: DataChangeOrg = { registered: SOURCE, refreshed: between };
+    let written = 0;
+    const keep = (id: string, change: DataChange) =>
+      markDataChange(id, change, { root, now: new Date(at(16).getTime() + 7 * written++) });
+    await keepDataChange(org, masked('Contact.Email'), () => undefined, 'dataops', keep);
+    const target = { formerOrganizationIds: [SOURCE, between] };
+
+    await expect(replayChangedSince(replayOf(root, { target }))).resolves.toBeUndefined();
+
+    // The checkpoint's own org, masked before it was ever refreshed.
+    await mark(root, masked('Contact.LastName'), 14);
+    const before = await replayChangedSince(replayOf(root, { target }));
+    expect(before?.maskedSince).toEqual({ fields: ['Contact.LastName'], at: at(14).toISOString() });
+  });
 });

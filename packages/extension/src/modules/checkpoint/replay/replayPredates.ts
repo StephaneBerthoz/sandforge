@@ -35,6 +35,7 @@ import type {
   RewindErasedSince,
 } from '@sandforge/shared';
 import { PIIDetector } from '../../../core/precheck/PIIDetector.js';
+import { organizationIdsAmong } from '../../dataops/dataChangesKept.js';
 import {
   dataChangesBeforeRefresh,
   dataChangesOf,
@@ -145,13 +146,22 @@ async function marksOf({
   own: DataChangeMark[];
   target: DataChangeMark[];
 }> {
-  const organizationId = organizationKey(target.organizationId);
-  // `dir` is that of a checkpoint of the org: its marks are beside it.
-  const dir = join(dirname(dirname(folder.dir)), organizationId, 'checkpoint');
-  const into = { dir, organizationId };
+  const folderOf = (id: string): Pick<CheckpointFolder, 'dir' | 'organizationId'> => {
+    const organizationId = organizationKey(id);
+    // `dir` is that of a checkpoint of the org: its marks are beside it.
+    const dir = join(dirname(dirname(folder.dir)), organizationId, 'checkpoint');
+    return { dir, organizationId };
+  };
+  const into = folderOf(target.organizationId);
   const refreshed = sameSandboxRefreshed(checkpoint.org, target) !== undefined;
+  // Refreshed more than once, it went by other Organization Ids in between.
+  const between = organizationIdsAmong(target.formerOrganizationIds ?? [])
+    .map(folderOf)
+    .filter(({ organizationId }) => organizationId !== organizationKey(folder.organizationId));
   return {
-    own: await (refreshed ? dataChangesBeforeRefresh(folder, into) : dataChangesOf(folder)),
+    own: await (refreshed
+      ? dataChangesBeforeRefresh(folder, [into, ...between])
+      : dataChangesOf(folder)),
     target: await dataChangesOf(into),
   };
 }
