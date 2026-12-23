@@ -299,6 +299,17 @@ describe('NonReidentificationControl — a redacted text', () => {
     expect(control.run(extracted, done, classified).passed).toBe(true);
   });
 
+  it('reads a redacted text of 100,000 characters with no address in it in one pass', () => {
+    const extracted = makeExtracted();
+    const free = `${'texte'.repeat(20_000)}!`;
+    extracted.objects[0].records[0].fields.Free__c = free;
+
+    const started = performance.now();
+    const report = control.run(extracted, withFree(free), redacting);
+    expect(performance.now() - started).toBeLessThan(2_500);
+    expect(report.passed).toBe(true);
+  });
+
   it('check 4 fails a record id left within a redacted text, without repeating the text', () => {
     const extracted = makeExtracted();
     extracted.objects[0].records[0].fields.Free__c = `duplicate of ${VALID_ID}`;

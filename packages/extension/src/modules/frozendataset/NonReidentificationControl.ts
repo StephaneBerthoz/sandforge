@@ -32,7 +32,7 @@ import type {
   PseudonymGenerator,
 } from './DeterministicPseudonymizer.js';
 import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
-import { knownValuesLeftIn } from '../dataops/textRedaction.js';
+import { EMAIL_IN_TEXT, knownValuesLeftIn } from '../dataops/textRedaction.js';
 import { isGeneralFormOf, isGeneralizing } from './generalForm.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import { holdsRecordId, isValidSalesforceId18 } from '../../core/common/salesforceId.js';
@@ -85,8 +85,6 @@ export interface NonReidentificationControlOptions {
 const SIV_REGEX = /^[A-Z]{2}-\d{3}-[A-Z]{2}$/;
 const E164_REGEX = /^\+3363998\d{4}$/;
 const EMAIL_REGEX = /^[a-z0-9-]+@example\.invalid$/;
-/** An email address within a text, as redact finds one. */
-const EMAIL_IN_TEXT = /[\p{L}\p{N}._%+-]+@([\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,})/gu;
 
 /**
  * Generators whose value is the field's own words, which the control does not
@@ -355,8 +353,8 @@ export class NonReidentificationControl {
       phoneE164: (v) => E164_REGEX.test(v),
       email: (v) => EMAIL_REGEX.test(v),
       redact: (v) =>
-        [...v.matchAll(EMAIL_IN_TEXT)].every(
-          (found) => found[1].toLowerCase() === 'example.invalid',
+        [...v.matchAll(EMAIL_IN_TEXT)].every(([address]) =>
+          address.toLowerCase().endsWith('@example.invalid'),
         ),
     };
 
