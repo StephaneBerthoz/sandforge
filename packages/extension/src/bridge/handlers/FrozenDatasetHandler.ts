@@ -57,6 +57,7 @@ import {
   AUDIT_TRAIL_LIMIT,
   aliasWordOf,
   auditMutedOf,
+  checksNotMade,
   guardTierOf,
   removalStepsWithSweep,
   removalStepsWrites,
@@ -5321,6 +5322,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       orgId,
       status: verify.status,
       measuredAt: verify.measuredAt,
+      ...(verify.notChecked ? { notChecked: true as const } : {}),
     }));
   }
 
@@ -6016,6 +6018,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       this.recordLastVerify(args.orgId, {
         status: verdict.status,
         measuredAt: verdict.measuredAt,
+        ...(checksNotMade(verdict.checks).length > 0 ? { notChecked: true as const } : {}),
       });
       return { verdict };
     } catch (err: unknown) {

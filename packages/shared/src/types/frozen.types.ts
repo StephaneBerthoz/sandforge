@@ -1318,6 +1318,12 @@ export interface FrozenLoadProgress {
 export interface FrozenPostLoadCheck {
   name: 'stability' | 'counts' | 'load' | 'orphans' | 'personcontact' | 'presence';
   passed: boolean;
+  /**
+   * Set on a check that was not made, `detail` saying why: it neither passed
+   * nor failed, and its `passed`, left true for a reader that does not know
+   * this, says nothing. Read it first.
+   */
+  notChecked?: true;
   detail: string;
 }
 
@@ -1325,6 +1331,8 @@ export interface FrozenPostLoadCheck {
  * Final post-load verdict: `partial` when the load wrote part of the dataset —
  * records of an object refused or held back, none of an object whole, or
  * lookups left empty for a parent it did not load — and nothing else is amiss.
+ * It is of the checks made: `passed` with one of them `notChecked`
+ * (`checksNotMade`) is said not fully checked, never passed.
  */
 export interface FrozenVerifyVerdict {
   status: 'passed' | 'partial' | 'failed' | 'unstable';
@@ -1555,6 +1563,8 @@ export interface FrozenLastVerifyInfo {
   status: FrozenVerifyVerdict['status'];
   /** When the verification measured the org, ISO 8601. */
   measuredAt: string;
+  /** Set when a check of it was not made: its `passed` is then said not fully checked. */
+  notChecked?: true;
 }
 
 /**

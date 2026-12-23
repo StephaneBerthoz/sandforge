@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RecordTypeGiven } from '@sandforge/shared';
 import {
+  frozenAnswer,
   DATASET_WORDS,
   discoveryLine,
   frozenInterruptedLine,
@@ -1954,6 +1955,54 @@ describe('messageLines', () => {
       'verification: PARTIAL',
       '  FAIL load: 1 record(s) not loaded: 1 refused by the target org.',
     ]);
+  });
+
+  it('says neither passed nor failed a check that was not made, and no verdict passed over one', () => {
+    // "verification: PASSED", over "ok   presence: Not checked: …".
+    const posted = {
+      type: 'frozen:verify:result',
+      payload: {
+        verdict: {
+          status: 'passed',
+          attempts: 2,
+          measuredAt: '2026-10-16T11:00:00.000Z',
+          checks: [
+            { name: 'counts', passed: true, detail: 'All object counts match' },
+            { name: 'presence', passed: true, notChecked: true, detail: 'Not checked: gone.' },
+          ],
+        },
+      },
+    };
+
+    expect(messageLines(posted)).toEqual([
+      'verification: NOT FULLY CHECKED — nothing amiss in what was checked, presence was not',
+      '  ok   counts: All object counts match',
+      '  --   presence: Not checked: gone.',
+    ]);
+    // What the checks made found is said first where something is amiss.
+    const failed = structuredClone(posted);
+    failed.payload.verdict.status = 'failed';
+    failed.payload.verdict.checks[0].passed = false;
+    expect(messageLines(failed).slice(0, 2)).toEqual([
+      'verification: FAILED',
+      '  FAIL counts: All object counts match',
+    ]);
+  });
+
+  it('gives in the verdict of --json the checks that were not made, its status as before', async () => {
+    const answerOf = (checks: unknown[]) =>
+      frozenAnswer(
+        'verify',
+        [{ type: 'frozen:verify:result', payload: { verdict: { status: 'passed', checks } } }],
+        { sasDir: join(tmpdir(), 'no-such-sas') },
+      );
+    const counts = { name: 'counts', passed: true, detail: 'ok' };
+
+    expect(
+      (await answerOf([counts, { name: 'presence', passed: true, notChecked: true, detail: '' }]))
+        .verdict,
+    ).toEqual({ status: 'PASSED', notChecked: ['presence'], objects: [] });
+    expect((await answerOf([counts])).verdict).toEqual({ status: 'PASSED', objects: [] });
   });
 
   it('names the files attached to the records a removal deleted, which stay in the org', () => {

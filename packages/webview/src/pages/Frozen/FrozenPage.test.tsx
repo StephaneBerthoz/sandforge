@@ -2013,6 +2013,32 @@ describe('FrozenPage', () => {
     expect(within(result).getByText('1 record(s) not loaded')).toBeDefined();
   });
 
+  it('gives a check that was not made a pill of its own, neither passed nor failed, and says no verdict passed over it', async () => {
+    useFrozenStore.setState({
+      tab: 'load',
+      status: statusFixture(),
+      verdict: {
+        status: 'passed',
+        checks: [
+          { name: 'counts', passed: true, detail: 'All object counts match the counting contract' },
+          { name: 'presence', passed: true, notChecked: true, detail: 'The dataset is gone' },
+        ],
+        attempts: 2,
+        measuredAt: '2026-08-01T11:05:00Z',
+      },
+    });
+    render(<FrozenPage />);
+    await loadTabShown();
+    const result = screen.getByTestId('frozen-verify-result');
+
+    expect(within(result).getByText('Not fully checked').className).toBe(
+      within(result).getByText('Not checked').className,
+    );
+    expect(within(result).queryByText('Passed')).toBeNull();
+    expect(within(result).getAllByText('PASS')).toHaveLength(1);
+    expect(within(result).queryByText('FAIL')).toBeNull();
+  });
+
   describe('last verification', () => {
     // Kept as one verdict whichever org was verified, the strip showed the
     // verdict of the org verified last beside another picked as the target.
@@ -2052,6 +2078,26 @@ describe('FrozenPage', () => {
 
       expect(within(lastVerifyCard()).getByTestId('kpi-value').textContent).toBe('Failed');
       expect(within(lastVerifyCard()).getByTestId('kpi-subtitle').textContent).toBe('QA');
+    });
+
+    it('says not fully checked, not passed, a verification that did not make every check', () => {
+      useFrozenStore.setState({
+        status: statusFixture({
+          lastVerifies: [
+            {
+              orgId: 'org-2',
+              status: 'passed',
+              measuredAt: '2026-08-01T12:05:00Z',
+              notChecked: true,
+            },
+          ],
+        }),
+      });
+      render(<FrozenPage />);
+
+      expect(within(lastVerifyCard()).getByTestId('kpi-value').textContent).toBe(
+        'Not fully checked',
+      );
     });
 
     it("shows the target's once one is picked in the Load tab, and none for an org never verified", async () => {

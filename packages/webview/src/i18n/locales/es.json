@@ -7127,6 +7127,7 @@
       "result": "Resultado",
       "pass": "PASS",
       "fail": "FAIL",
+      "notChecked": "Sin comprobar",
       "violations": "Infracciones",
       "object": "Objeto",
       "field": "Campo",
@@ -7257,7 +7258,8 @@
         "passed": "Superada",
         "failed": "Fallida",
         "partial": "Parcial",
-        "unstable": "Inestable"
+        "unstable": "Inestable",
+        "notFullyChecked": "Verificada en parte"
       }
     },
     "report": {

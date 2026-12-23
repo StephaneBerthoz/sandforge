@@ -7127,6 +7127,7 @@
       "result": "Résultat",
       "pass": "PASS",
       "fail": "FAIL",
+      "notChecked": "Non vérifié",
       "violations": "Violations",
       "object": "Objet",
       "field": "Champ",
@@ -7257,7 +7258,8 @@
         "passed": "Réussie",
         "failed": "Échouée",
         "partial": "Partielle",
-        "unstable": "Instable"
+        "unstable": "Instable",
+        "notFullyChecked": "Vérifiée en partie"
       }
     },
     "report": {

@@ -13,6 +13,7 @@ import { KPICard } from '../../components/ui/KPICard';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useFrozenPushChannels } from './useFrozenBridge';
 import { FrozenExtractTab } from './FrozenExtractTab';
+import { frozenVerdictShown } from './frozenVerdictShown';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { withEnglish } from '../../i18n/englishNamespaces';
@@ -200,6 +201,8 @@ export const FrozenPage: React.FC = () => {
           latest === undefined || verify.measuredAt > latest.measuredAt ? verify : latest,
         undefined,
       );
+  const verifyShown =
+    lastVerify && frozenVerdictShown(lastVerify.status, lastVerify.notChecked === true);
   const verifiedOrg = targetOrgId || lastVerify?.orgId;
   const targetAlias = orgDisplayName(orgs.find((org) => org.id === verifiedOrg)) || undefined;
 
@@ -288,9 +291,15 @@ export const FrozenPage: React.FC = () => {
           <KPICard
             icon="verified"
             label={t('frozen.status.lastVerify')}
-            value={lastVerify ? t(`frozen.verify.status.${lastVerify.status}`) : '—'}
+            value={verifyShown ? t(verifyShown.label) : '—'}
             subtitle={targetAlias}
-            variant={lastVerify?.status === 'passed' ? 'success' : lastVerify ? 'error' : 'default'}
+            variant={
+              verifyShown === undefined || verifyShown.variant === 'default'
+                ? 'default'
+                : lastVerify?.status === 'passed'
+                  ? 'success'
+                  : 'error'
+            }
             className="col-span-2 md:col-span-1"
           />
         </div>

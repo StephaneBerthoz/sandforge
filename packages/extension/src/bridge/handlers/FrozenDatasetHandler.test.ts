@@ -1512,6 +1512,30 @@ describe('FrozenDatasetHandler', () => {
           ]);
         });
 
+        it('keeps with a verdict that a check of it was not made, until one that makes them all', async () => {
+          const { config, sasDir } = writeDataset();
+          wire(config);
+          loadWritesInto(sasDir, 'org-a', STARTED_A, '001000000000001AAA');
+          await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-a' }));
+          const measuredAt = '2026-09-02T12:00:00.000Z';
+          const verify = vi
+            .spyOn(PostLoadVerifier.prototype, 'verify')
+            .mockResolvedValueOnce({
+              ...verdict('passed', measuredAt),
+              checks: [{ name: 'presence', passed: true, notChecked: true, detail: 'Not checked' }],
+            })
+            .mockResolvedValueOnce(verdict('passed', measuredAt));
+          onTestFinished(() => verify.mockRestore());
+
+          await handler.handle(buildMsg('frozen:verify', { targetOrgId: 'org-a' }));
+          expect(await lastVerifies()).toEqual([
+            { orgId: 'org-a', status: 'passed', measuredAt, notChecked: true },
+          ]);
+
+          await handler.handle(buildMsg('frozen:verify', { targetOrgId: 'org-a' }));
+          expect(await lastVerifies()).toEqual([{ orgId: 'org-a', status: 'passed', measuredAt }]);
+        });
+
         it('gives the verdict kept for every org at once to the org of the load it followed, where a load into another org leaves it', async () => {
           const { config, sasDir } = writeDataset();
           const store = wire(config);

@@ -66,6 +66,7 @@ import type {
   FrozenLoadReportInfo,
   FrozenLoadStorageInfo,
   FrozenObjectVerdict,
+  FrozenPostLoadCheck,
   FrozenRemovalPreview,
   FrozenReloadSweep,
   FrozenReloadSweepListing,
@@ -92,6 +93,7 @@ import type {
   StillRunning,
 } from '@sandforge/shared';
 import {
+  checksNotMade,
   orgTypeOf,
   removalStepsBypassesOf,
   removalStepsWithSweep,
@@ -2491,13 +2493,19 @@ export function messageLines(
     case 'frozen:verify:result': {
       const v = p.verdict as {
         status: string;
-        checks: Array<{ name: string; passed: boolean; detail: string }>;
+        checks: FrozenPostLoadCheck[];
       };
+      const notMade = checksNotMade(v.checks);
       return [
-        `verification: ${v.status.toUpperCase()}`,
+        // Passed is of the checks made: with one that was not, it is not said.
+        v.status === 'passed' && notMade.length > 0
+          ? 'verification: NOT FULLY CHECKED — nothing amiss in what was checked, ' +
+            `${notMade.join(' and ')} ${notMade.length === 1 ? 'was' : 'were'} not`
+          : `verification: ${v.status.toUpperCase()}`,
         ...v.checks.map((c) => {
           const said = checkInWords(c, words);
-          return `  ${c.passed ? 'ok  ' : 'FAIL'} ${said.name}: ${said.detail}`;
+          const found = c.notChecked ? '--  ' : c.passed ? 'ok  ' : 'FAIL';
+          return `  ${found} ${said.name}: ${said.detail}`;
         }),
       ];
     }
@@ -2680,7 +2688,10 @@ export interface FrozenAnswerDataset {
 
 /** Verify's verdict, as an environment reads it: the whole, and per object. */
 export interface FrozenAnswerVerdict {
+  /** What the checks made found; `PASSED` with some under `notChecked` is not of them all. */
   status: 'PASSED' | 'PARTIAL' | 'FAILED' | 'UNSTABLE';
+  /** The checks that were not made, by name, each neither passed nor failed. Absent when all were. */
+  notChecked?: Array<FrozenPostLoadCheck['name']>;
   objects: Array<
     Omit<FrozenObjectVerdict, 'status'> & {
       verdict: 'PASSED' | 'FAILED';
@@ -2791,8 +2802,10 @@ function mappingFileOf(sasDir: string, targetOrgId: string): string {
 
 /** A verdict as an environment reads it. */
 function verdictAnswer(verdict: FrozenVerifyVerdict): FrozenAnswerVerdict {
+  const notMade = checksNotMade(verdict.checks);
   return {
     status: verdict.status.toUpperCase() as FrozenAnswerVerdict['status'],
+    ...(notMade.length > 0 ? { notChecked: notMade } : {}),
     objects: (verdict.objects ?? []).map(({ status, ...counts }) => ({
       ...counts,
       verdict: status === 'passed' ? 'PASSED' : 'FAILED',

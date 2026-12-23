@@ -507,6 +507,7 @@ export {
   syncMatchKeyRefusal,
 } from './utils/sync-match-key.js';
 export { mayKeepEarlierAnonymization } from './utils/sync-conflicts.js';
+export { checksNotMade } from './utils/frozen-verdict.js';
 export { groupImportNotes, type GroupedImportNote } from './utils/import-notes.js';
 export {
   freeSyncConfigName,

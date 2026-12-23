@@ -20,7 +20,12 @@ import type {
   MutedAutomation,
   RunCheckpointInfo,
 } from '@sandforge/shared';
-import { sweepTakenObjects, translateError, orgDisplayName } from '@sandforge/shared';
+import {
+  checksNotMade,
+  sweepTakenObjects,
+  translateError,
+  orgDisplayName,
+} from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useFrozenStore } from '../../stores/useFrozenStore';
 import { Button } from '../../components/ui/Button';
@@ -57,6 +62,7 @@ import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
 import { FrozenLoadAutomation } from './FrozenLoadAutomation';
 import { FrozenPricesStoodForLines } from './FrozenPricesStoodForLines';
 import { FrozenAsCode } from './FrozenAsCode';
+import { frozenVerdictShown } from './frozenVerdictShown';
 import {
   CheckpointFirstEstimate,
   CheckpointFirstOption,
@@ -480,6 +486,8 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
     title: t('frozen.load.cancelRefused'),
     message: t('frozen.load.cancelRefusedDetail'),
   });
+  const verdictShown =
+    verdict && frozenVerdictShown(verdict.status, checksNotMade(verdict.checks).length > 0);
   const verifyMutation = useFrozenMutation<{ verdict: FrozenVerifyVerdict }>('frozen:verify', {
     responseType: 'frozen:verify:result',
     timeoutMs: 300_000,
@@ -2299,7 +2307,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
       )}
 
       {/* ── Post-load verdict ─────────────────────────────────────────── */}
-      {verdict && (
+      {verdict && verdictShown && (
         <Card className="border border-subtle bg-surface-1">
           <CardBody>
             <div className="flex flex-col gap-2" data-testid="frozen-verify-result">
@@ -2307,17 +2315,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 <h2 className="text-sm font-semibold text-text-primary">
                   {t('frozen.verify.title')}
                 </h2>
-                <Badge
-                  variant={
-                    verdict.status === 'passed'
-                      ? 'success'
-                      : verdict.status === 'unstable' || verdict.status === 'partial'
-                        ? 'warning'
-                        : 'error'
-                  }
-                >
-                  {t(`frozen.verify.status.${verdict.status}`)}
-                </Badge>
+                <Badge variant={verdictShown.variant}>{t(verdictShown.label)}</Badge>
                 <span className="text-[10px] text-text-secondary">
                   {t('frozen.verify.attempts', { count: verdict.attempts })}
                 </span>
@@ -2328,17 +2326,22 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   {
                     key: 'passed',
                     header: t('frozen.control.result'),
-                    render: (row: Record<string, unknown>) => (
-                      <Badge variant={row.passed ? 'success' : 'error'}>
-                        {row.passed ? t('frozen.control.pass') : t('frozen.control.fail')}
-                      </Badge>
-                    ),
+                    // A check that was not made neither passed nor failed.
+                    render: (row: Record<string, unknown>) =>
+                      row.notChecked ? (
+                        <Badge>{t('frozen.control.notChecked')}</Badge>
+                      ) : (
+                        <Badge variant={row.passed ? 'success' : 'error'}>
+                          {row.passed ? t('frozen.control.pass') : t('frozen.control.fail')}
+                        </Badge>
+                      ),
                   },
                   { key: 'detail', header: t('frozen.control.detail') },
                 ]}
                 data={verdict.checks.map((c) => ({
                   name: c.name,
                   passed: c.passed,
+                  notChecked: c.notChecked === true,
                   detail: c.detail,
                 }))}
                 keyExtractor={(row) => row.name as string}

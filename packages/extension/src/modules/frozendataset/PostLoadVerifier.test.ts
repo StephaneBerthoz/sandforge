@@ -523,19 +523,27 @@ describe('PostLoadVerifier — without the dataset it loaded', () => {
     const sasDir = makeTmpDir();
     const contractPath = writeContract(sasDir, ACCOUNT_CONTRACT);
     const query = makeQuery([{ match: 'COUNT()', responses: [[{ cnt: 2 }]] }]);
+    const said: string[] = [];
     const { deps, options } = makeOptions(contractPath, query, {
       presenceKeys: { Account: 'ExternalId__c' },
       datasetNotChecked: 'Not checked: the dataset was extracted again since this load.',
+      onProgress: ({ message }) => said.push(message),
     });
 
     const verdict = await new PostLoadVerifier(deps).verify(options);
 
+    // The status, and the exit code it gives, are of the checks made; the one
+    // that was not is neither passed nor failed, and says so beside its
+    // `passed`, which a reader that does not know it reads as before.
     expect(verdict.status).toBe('passed');
     expect(verdict.checks.find((c) => c.name === 'presence')).toEqual({
       name: 'presence',
       passed: true,
+      notChecked: true,
       detail: 'Not checked: the dataset was extracted again since this load.',
     });
+    expect(verdict.checks.filter((c) => c.notChecked).map((c) => c.name)).toEqual(['presence']);
+    expect(said.at(-1)).toBe('Post-load verification: not fully checked (2 measurement(s))');
     expect(vi.mocked(query).mock.calls.some(([, soql]) => soql.includes('ExternalId__c'))).toBe(
       false,
     );

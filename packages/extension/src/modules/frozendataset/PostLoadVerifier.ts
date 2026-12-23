@@ -25,7 +25,7 @@ import { SasPathGuard } from './SasPathGuard.js';
 import { readCountingContract, type CountingContract } from './CountingContract.js';
 import { parseManifest, serializeManifest } from './manifest.js';
 import type { FrozenDataset } from './types.js';
-import type { FrozenObjectVerdict } from '@sandforge/shared';
+import { checksNotMade, type FrozenObjectVerdict } from '@sandforge/shared';
 import type { FrozenLoadProgressEvent, TargetOrgAccess } from './loadTypes.js';
 
 /** Default pause between two measurements (ms). */
@@ -39,6 +39,8 @@ export const DEFAULT_ORPHAN_SAMPLE_SIZE = 10;
 export interface PostLoadCheck {
   name: 'stability' | 'counts' | 'load' | 'orphans' | 'personcontact' | 'presence';
   passed: boolean;
+  /** Set on a check that was not made: neither passed nor failed (`FrozenPostLoadCheck`). */
+  notChecked?: true;
   detail: string;
 }
 
@@ -90,7 +92,7 @@ export interface PostLoadVerifyOptions {
   /**
    * Why the dataset the load wrote cannot be read, so that its presence keys
    * and person accounts go unchecked: said as the verdict's presence check,
-   * passed, which the panel, the command line and `--json` all read.
+   * not made, which the panel, the command line and `--json` all read.
    */
   datasetNotChecked?: string;
   /** Pause between measurements (ms). Default {@link DEFAULT_MEASUREMENT_INTERVAL_MS}. */
@@ -182,7 +184,12 @@ export class PostLoadVerifier {
       phase: 'verify',
       status: verdict.status === 'passed' ? 'done' : 'error',
       progress: 100,
-      message: `Post-load verification: ${verdict.status} (${attempts} measurement(s))`,
+      message:
+        'Post-load verification: ' +
+        (verdict.status === 'passed' && checksNotMade(checks).length > 0
+          ? 'not fully checked'
+          : verdict.status) +
+        ` (${attempts} measurement(s))`,
     });
     return verdict;
   }
@@ -482,7 +489,12 @@ export class PostLoadVerifier {
     }
 
     if (options.datasetNotChecked !== undefined) {
-      checks.push({ name: 'presence', passed: true, detail: options.datasetNotChecked });
+      checks.push({
+        name: 'presence',
+        passed: true,
+        notChecked: true,
+        detail: options.datasetNotChecked,
+      });
     } else if (options.dataset && Object.keys(options.presenceKeys ?? {}).length > 0) {
       const missingEntries = Object.entries(snapshot.presence).filter(
         ([, keys]) => keys.length > 0,
@@ -513,7 +525,9 @@ export class PostLoadVerifier {
       at: verdict.measuredAt,
       detail:
         `post-load check by ${author ?? 'unknown'}: verdict=${verdict.status}; ` +
-        verdict.checks.map((c) => `${c.name}=${c.passed ? 'OK' : 'KO'}`).join(', '),
+        verdict.checks
+          .map((c) => `${c.name}=${c.notChecked ? 'not checked' : c.passed ? 'OK' : 'KO'}`)
+          .join(', '),
     };
     fs.writeFileSync(validated, serializeManifest(manifest), 'utf8');
   }

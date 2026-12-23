@@ -6651,6 +6651,7 @@
       "result": "結果",
       "pass": "PASS",
       "fail": "FAIL",
+      "notChecked": "未確認",
       "violations": "違反",
       "object": "オブジェクト",
       "field": "項目",
@@ -6771,7 +6772,8 @@
         "passed": "成功",
         "failed": "失敗",
         "partial": "一部",
-        "unstable": "不安定"
+        "unstable": "不安定",
+        "notFullyChecked": "一部未確認"
       }
     },
     "report": {
