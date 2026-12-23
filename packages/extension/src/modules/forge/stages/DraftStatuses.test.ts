@@ -12,6 +12,7 @@ import {
   stillDrafts,
   type StatusOwed,
 } from './DraftStatuses.js';
+import type { StatusCallsInput } from './StatusCalls.js';
 
 const owedTo = (count: number, objectApiName = 'Order'): StatusOwed[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -145,9 +146,13 @@ describe('statusesToGiveBackNote', () => {
 
 describe('draftsAgain', () => {
   const run = async (
-    update: Parameters<typeof draftsAgain>[0]['update'],
+    update: StatusCallsInput['update'],
     statuses: Record<string, string>,
-    { ids = Object.keys(statuses), dryRun = false, gone = () => false, stopped = () => false } = {},
+    {
+      dryRun = false,
+      gone = () => false,
+      stopped = () => false,
+    }: { dryRun?: boolean; gone?: () => boolean; stopped?: () => boolean } = {},
   ) => {
     const owed: string[] = [];
     const released: string[] = [];
@@ -167,7 +172,7 @@ describe('draftsAgain', () => {
       },
       objectApiName: 'Order',
       childApiName: 'OrderItem',
-      ids,
+      ids: Object.keys(statuses),
       known,
       dryRun,
       owe: ({ id, status }) => owed.push(`${id} ${status}`),
