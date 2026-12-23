@@ -121,11 +121,8 @@ function writerOver(table: OrgTable, hangsAt?: number): FrozenDmlWriter & { crea
     }),
     2,
   );
-  return Object.assign(writer, {
-    get creates() {
-      return counted.creates;
-    },
-  });
+  // Onto the count, never the other way: a getter is copied as its value then.
+  return Object.assign(counted, writer);
 }
 
 function depsOf(
@@ -158,20 +155,27 @@ async function storeAfterTheKill(sasDir: string): Promise<SasReferenceIdMappingS
   return new fresh.SasReferenceIdMappingStore(sasDir, { guard: new SasPathGuard(repoRoot) });
 }
 
-/** A load killed during its `hangsAt`-th call, its journal naming that call on the disk. */
+/**
+ * A load killed during its `hangsAt`-th call: its journal names that call on the
+ * disk, which it does before the call goes out, and the org has the call.
+ */
 async function killedLoad(table: OrgTable, hangsAt: number): Promise<string> {
   const sasDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-earlier-load-'));
   tmpDirs.push(sasDir);
   const store = new SasReferenceIdMappingStore(sasDir, { guard: new SasPathGuard(repoRoot) });
-  const loader = new FrozenDatasetLoader(depsOf(writerOver(table, hangsAt), store));
-  void loader
+  const writer = writerOver(table, hangsAt);
+  void new FrozenDatasetLoader(depsOf(writer, store))
     .load({ orgId: '00D-target', orgTier: 'development', dataset: dataset(), sasDir })
     .catch(() => undefined);
-  await vi.waitFor(() => {
-    const name = fs.readdirSync(sasDir).find((file) => file.endsWith('.ndjson'));
-    const text = name ? fs.readFileSync(path.join(sasDir, name), 'utf8') : '';
-    expect(text.match(/"sending":/g)?.length ?? 0).toBe(hangsAt);
-  });
+  await vi.waitFor(
+    () => {
+      const name = fs.readdirSync(sasDir).find((file) => file.endsWith('.ndjson'));
+      const text = name ? fs.readFileSync(path.join(sasDir, name), 'utf8') : '';
+      expect(text.match(/"sending":/g)?.length ?? 0).toBe(hangsAt);
+      expect(writer.creates).toBe(hangsAt);
+    },
+    { timeout: 10_000 },
+  );
   return sasDir;
 }
 
