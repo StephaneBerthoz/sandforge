@@ -1702,6 +1702,33 @@ describe('the lookups a table cut to its first records by Id leaves empty, said 
     ]);
   });
 
+  it('tells nothing of the lookups at a cut object read for its ids alone, and says its own are not among them', async () => {
+    const source = cutSource();
+    const scan = accountsCutOnly(await scanCut(source));
+    // Accounts with no lookup of their own: read for their ids alone, which
+    // the opportunities' accounts are set against.
+    const account = scan.objectDescribes.get('Account')!;
+    const found = await new SchemaScanner().lookupsPastTheCut(
+      cutSource({ failOn: /^SELECT Id FROM Account ORDER BY Id$/ }),
+      {
+        ...scan,
+        objectDescribes: new Map([
+          ...scan.objectDescribes,
+          ['Account', { ...account, fields: account.fields.filter((f) => f.name === 'Id') }],
+        ]),
+      },
+    );
+
+    expect(found.lookups).toEqual([]);
+    expect(found.unread).toEqual([
+      {
+        objectApiName: 'Account',
+        why: 'INVALID_TYPE: sObject type is not supported',
+        untold: 'lookupsAtIt',
+      },
+    ]);
+  });
+
   it('tells nothing of a read that stopped short of the records the run copies, and says so', async () => {
     // Two rows of five, from a source that turns no page: a value outside
     // the two read could be among the three unread.
