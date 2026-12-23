@@ -26,12 +26,18 @@ function forMapper(fields: readonly QuickSyncField[]): AutoMapFieldInfo[] {
     .map((field) => ({ apiName: field.name, label: field.label, type: field.type }));
 }
 
+/** The types of a field written through its parts, which the describe lists beside it. */
+const COMPOUND_TYPES: ReadonlySet<string> = new Set(['address', 'location']);
+
 /**
  * Whether a source field holds a value of its own: one a user can set, or a
  * custom one its reader may only read. A formula, an auto-number and what the
  * platform stamps are worked out in the target, and nobody expects them there.
+ * An address or a geolocation is said by its parts: read-only as a whole, it
+ * was named among the fields not copied while each part of it was.
  */
 function holdsAValue(field: QuickSyncField): boolean {
+  if (COMPOUND_TYPES.has(field.type)) return false;
   return (
     field.createable ||
     (field.custom === true && field.calculated !== true && field.autoNumber !== true)

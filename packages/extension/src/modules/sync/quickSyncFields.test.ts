@@ -36,6 +36,33 @@ describe('quickSyncFieldsOf', () => {
     expect(fieldsOf([readOnly], [field('Legacy__c')]).notCopied).toEqual([]);
   });
 
+  it('says of a geolocation or an address field its parts alone, which the run writes', () => {
+    const place = [
+      field('Place__c', { type: 'location', createable: false }),
+      field('Place__Latitude__s', { type: 'double', custom: true }),
+      field('Place__Longitude__s', { type: 'double', custom: true }),
+    ];
+    const site = [
+      field('Site__c', { type: 'address', createable: false }),
+      field('Site__City__s', { custom: true }),
+    ];
+    const both = fieldsOf([field('Name'), ...place, ...site], [field('Name'), ...place, ...site]);
+
+    expect(both.fieldMappings.map((mapping) => mapping.sourceField).sort()).toEqual([
+      'Name',
+      'Place__Latitude__s',
+      'Place__Longitude__s',
+      'Site__City__s',
+    ]);
+    expect(both.notCopied).toEqual([]);
+
+    expect(fieldsOf([field('Name'), ...place, ...site], [field('Name')]).notCopied).toEqual([
+      'Place__Latitude__s',
+      'Place__Longitude__s',
+      'Site__City__s',
+    ]);
+  });
+
   it('names none of the fields an org works out by itself', () => {
     const { notCopied } = fieldsOf(
       [
