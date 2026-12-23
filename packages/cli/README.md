@@ -1,6 +1,6 @@
 # sandforge
 
-The command lines of [SandForge](https://github.com/StephaneBerthoz/sandforge), the VS Code extension that moves test data between Salesforce orgs, without the editor and without a checkout: seed an org from a template, clone a record or whole tables, run a Sync, take a checkpoint and rewind to it, mask an org, replay a Frozen Dataset, empty a sandbox, apply a `sandforge.yaml` — and an MCP server that gives these to an AI agent.
+The command lines of [SandForge](https://github.com/StephaneBerthoz/sandforge), the [VS Code extension](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge) that moves test data between Salesforce orgs, without the editor and without a checkout: seed an org from a template, clone a record or whole tables, run a Sync, take a checkpoint and rewind to it, mask an org, replay a Frozen Dataset, empty a sandbox, apply a `sandforge.yaml` — and an MCP server that gives these to an AI agent.
 
 These are the scripts of the repository's `packages/extension/cli/`, bundled: the same guards, the same flags, the same exit codes.
 

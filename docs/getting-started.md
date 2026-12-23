@@ -10,7 +10,7 @@ Install SandForge, connect an org, fill it with demo data and take it back, in t
 
 ## Installation
 
-In VS Code, open Extensions (`Ctrl+Shift+X`), search for **SandForge**, then click **Install**. Without the Marketplace, download [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/releases/latest/download/sandforge.vsix) and run **Extensions: Install from VSIX...**.
+In VS Code, open Extensions (`Ctrl+Shift+X`), search for **SandForge**, then click **Install**; or, in a terminal, `code --install-extension StephaneBerthoz.sandforge`. Without the Marketplace, download [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/releases/latest/download/sandforge.vsix) and run **Extensions: Install from VSIX...**.
 
 ## Connect Your Org
 
