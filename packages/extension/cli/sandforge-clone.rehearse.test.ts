@@ -570,6 +570,49 @@ describe("a rehearsal's lines", () => {
     ]);
   });
 
+  it('say a row a duplicate rule refused is linked only if matched as read, when the run writes its own values', () => {
+    const lines = rehearsalLines(
+      {
+        gaps: [
+          {
+            id: 'rehearsal_refusal|Contact|||DUPLICATES_DETECTED',
+            kind: 'rehearsal_refusal',
+            severity: 'warning',
+            source: 'rehearsal',
+            objectApiName: 'Contact',
+            value: 'DUPLICATES_DETECTED',
+            rows: 1,
+            detail: {
+              statusCode: 'DUPLICATES_DETECTED',
+              rowsOfTheRun: 1,
+              linkedIfMatchedAsRead: true,
+            },
+            decisions: ['exclude_object', 'ignore'],
+          },
+        ],
+        rows: 2,
+        sampled: 2,
+        judged: 2,
+        passed: 1,
+        linked: 1,
+        notJudged: 0,
+        notJudgedWhy: [],
+        updates: 0,
+        updatesJudged: 0,
+        updatesPassed: 0,
+        updatesNotRehearsed: 0,
+        calls: 1,
+        plannedCalls: 1,
+      },
+      'TGT',
+    );
+    expect(lines[1]).toBe(
+      '  refused  Contact: DUPLICATES_DETECTED, 1 row(s) (a real run links it to the record the ' +
+        'target holds only if the duplicate rule matched it on values written as read, and ' +
+        'refuses it otherwise)',
+    );
+  });
+
   it('say the updates judged, and an update refused apart from the rows', () => {
     const lines = rehearsalLines(
       {

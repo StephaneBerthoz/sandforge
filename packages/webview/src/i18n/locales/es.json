@@ -5976,6 +5976,10 @@
           "true": "Los importes van tal como se leyeron",
           "false": "Los importes se convierten"
         },
+        "linkedIfMatchedAsRead": {
+          "true": "Cada fila se vincula al registro que tiene el destino solo si la regla de duplicados la encontró por valores que la ejecución escribe tal como se leyeron; encontrada por un valor propio de la ejecución (anonimizado, recortado o un número que ella generó), la fila se rechaza, con lo que depende de ella",
+          "false": "Cada fila se vincula al registro que tiene el destino, sea cual sea el valor por el que la regla de duplicados la encontró"
+        },
         "linkedToTheRecordItNames": {
           "true": "Cada fila se vincula al registro que tiene el destino, sin escribir nada en él",
           "false": "Ninguna fila se vincula al registro que tiene el destino"

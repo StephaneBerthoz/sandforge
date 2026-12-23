@@ -14,7 +14,9 @@ import {
 const PREFIX: Record<string, string> = { Account: '001', Contact: '003', Opportunity: '006' };
 
 /** A refusal: a status code alone, given as its message too, or the error as the platform words it. */
-type Refusal = string | { statusCode: string; message: string; fields?: string[] };
+type Refusal =
+  | string
+  | { statusCode: string; message: string; fields?: string[]; duplicateResult?: unknown };
 
 /**
  * What the target says of a row: `created` holds the rows its call created
@@ -713,6 +715,43 @@ describe('a rehearsal', () => {
           defaultDecision: 'ignore',
         }),
       ]);
+    });
+
+    it('says a row a duplicate rule refused is linked only if it matched values written as read, when the run writes its own', async () => {
+      // The run refuses such a row when the rule matched it on a value it
+      // anonymized, cut or drew; the rehearsal said each was linked.
+      const ruled: Rule = (type, record) =>
+        type === 'Account' && record['Ext_Id__c'] === 'X-1'
+          ? {
+              statusCode: 'DUPLICATES_DETECTED',
+              message: 'Use one of these records?',
+              duplicateResult: {
+                matchResults: [
+                  {
+                    entityType: 'Account',
+                    matchRecords: [{ record: { attributes: { type: 'Account' }, Id: HELD } }],
+                  },
+                ],
+              },
+            }
+          : undefined;
+      const rehearsed = (writesItsOwn: boolean) =>
+        rehearse(
+          deps({
+            prepare: accountAndContacts,
+            composite: fakeTarget(ruled).composite,
+            writesItsOwn,
+          }),
+        );
+
+      const [conditional] = (await rehearsed(true)).gaps;
+      const [linked] = (await rehearsed(false)).gaps;
+
+      expect(conditional.detail).toMatchObject({ linkedIfMatchedAsRead: true });
+      expect(conditional.detail?.['linkedToTheRecordItNames']).toBeUndefined();
+      expect(conditional.defaultDecision).toBeUndefined();
+      expect(linked.detail).toMatchObject({ linkedToTheRecordItNames: true });
+      expect(linked.defaultDecision).toBe('ignore');
     });
 
     it('reads the record a French org names, as the run does', async () => {

@@ -130,6 +130,13 @@ export interface RehearsalDeps {
    */
   validationRules?: (objectApiNames: readonly string[]) => Promise<readonly TargetValidationRule[]>;
   /**
+   * Whether the run writes values of its own (`writesValuesOfItsOwn`): a
+   * duplicate rule's refusal that names a record is then linked only if the
+   * rule matched the row on values written as read, which its gap says.
+   * Absent, the run writes every value as read.
+   */
+  writesItsOwn?: boolean;
+  /**
    * Put the plan to the user before the first call. What it throws stops the
    * rehearsal there, with nothing sent to the target.
    */
@@ -733,6 +740,7 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
         deps.recordTypeNames,
         await picklistsRefused(refused, deps),
         await rulesRefusing(refused, deps),
+        deps.writesItsOwn === true,
       ),
       deps,
     ),

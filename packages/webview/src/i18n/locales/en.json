@@ -5976,6 +5976,10 @@
           "true": "The amounts go as read",
           "false": "The amounts are converted"
         },
+        "linkedIfMatchedAsRead": {
+          "true": "Each row is linked to the record the target holds only if the duplicate rule matched it on values the run writes as read; matched on a value of the run's own (anonymized, cut, or a number it drew), the row is refused, with what hangs from it",
+          "false": "Each row is linked to the record the target holds, whatever the duplicate rule matched it on"
+        },
         "linkedToTheRecordItNames": {
           "true": "Each row is linked to the record the target holds, nothing written to it",
           "false": "No row is linked to the record the target holds"

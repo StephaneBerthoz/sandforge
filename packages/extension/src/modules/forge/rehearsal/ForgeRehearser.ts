@@ -13,7 +13,7 @@ import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
 import { rehearsalExecutorDeps } from './RehearsalWriter.js';
 import { RehearsalCancelledError, rehearse, type RehearsalPlan } from './rehearse.js';
 import type { CompositeRequestBody } from './compositeCalls.js';
-import type { TargetValidationRule } from './rehearsalGaps.js';
+import { writesValuesOfItsOwn, type TargetValidationRule } from './rehearsalGaps.js';
 import {
   withRecordTypeNames,
   type RecordTypeAvailability,
@@ -167,6 +167,7 @@ export class ForgeRehearser {
       ...(validationRules
         ? { validationRules: (objects) => validationRules(targetOrgId, objects) }
         : {}),
+      writesItsOwn: writesValuesOfItsOwn(config),
       confirm: options.confirm,
       onProgress: options.onProgress,
       ...(options.signal ? { signal: options.signal } : {}),

@@ -446,7 +446,10 @@ import {
 } from './runRefused.js';
 import { rehearsalExecutorDeps } from '../src/modules/forge/rehearsal/RehearsalWriter.js';
 import { targetRecordTypesOf } from '../src/modules/forge/rehearsal/ForgeRehearser.js';
-import { validationRulesOf } from '../src/modules/forge/rehearsal/rehearsalGaps.js';
+import {
+  validationRulesOf,
+  writesValuesOfItsOwn,
+} from '../src/modules/forge/rehearsal/rehearsalGaps.js';
 import {
   RehearsalNotRolledBackError,
   rehearse,
@@ -4706,6 +4709,10 @@ export function rehearsalLines(
           : '') +
         (gap.detail?.linkedToTheRecordItNames === true
           ? ' (a real run links it to the record the target holds)'
+          : '') +
+        (gap.detail?.linkedIfMatchedAsRead === true
+          ? ' (a real run links it to the record the target holds only if the duplicate rule ' +
+            'matched it on values written as read, and refuses it otherwise)'
           : ''),
     );
   }
@@ -7126,6 +7133,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         // The rule a validation refusal is of, from the rules the read of the
         // target's metadata listed above: one the mute lifts is said lifted.
         validationRules: async () => validationRulesOf(targetGaps.gaps),
+        // A duplicate rule's refusal links a row only if matched as read.
+        writesItsOwn: writesValuesOfItsOwn({
+          ...args.decisions,
+          anonymizePII: args.anonymize,
+          keepContactPoints: args.keepContactPoints,
+        }),
         // Nobody to ask: --rehearse is the request, and --accept-automation
         // the acceptance of what the target runs, as for a real run.
         confirm: async (rehearsalPlan) => {

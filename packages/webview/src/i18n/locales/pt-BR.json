@@ -5976,6 +5976,10 @@
           "true": "Os valores vão como foram lidos",
           "false": "Os valores são convertidos"
         },
+        "linkedIfMatchedAsRead": {
+          "true": "Cada linha só é vinculada ao registro que o destino tem se a regra de duplicidade a encontrou por valores que a execução grava como foram lidos; encontrada por um valor próprio da execução (anonimizado, cortado ou um número que ela sorteou), a linha é recusada, com o que depende dela",
+          "false": "Cada linha é vinculada ao registro que o destino tem, seja qual for o valor pelo qual a regra de duplicidade a encontrou"
+        },
         "linkedToTheRecordItNames": {
           "true": "Cada linha é vinculada ao registro que o destino tem, sem gravar nada nele",
           "false": "Nenhuma linha é vinculada ao registro que o destino tem"

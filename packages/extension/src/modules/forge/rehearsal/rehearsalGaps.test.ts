@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { adminChangesOf, forgeGapId } from '@sandforge/shared';
 import { placeholderId, type RehearsedRow } from './RehearsalWriter.js';
-import { rehearsalGaps, type RefusedRow } from './rehearsalGaps.js';
+import { rehearsalGaps, writesValuesOfItsOwn, type RefusedRow } from './rehearsalGaps.js';
 
 function refused(
   objectApiName: string,
@@ -309,6 +309,36 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     });
   });
 
+  it("say a duplicate rule's refusal links a row only if matched as read, with no default, in a run that writes its own values", () => {
+    const entry = refused('Contact', { LastName: 'Lane' }, [
+      { statusCode: 'DUPLICATES_DETECTED', message: 'Use one of these records?', fields: [] },
+    ]);
+
+    const [conditional] = rehearsalGaps([{ ...entry, linked: true }], new Map(), new Map(), [], true);
+    const [asRead] = rehearsalGaps([{ ...entry, linked: true }]);
+    const [unique] = rehearsalGaps(
+      [
+        {
+          ...refused('Account', { Ext_Id__c: 'X-1' }, [
+            { statusCode: 'DUPLICATE_VALUE', message: 'duplicate value found', fields: ['Ext_Id__c'] },
+          ]),
+          linked: true,
+        },
+      ],
+      new Map(),
+      new Map(),
+      [],
+      true,
+    );
+
+    expect(conditional).toMatchObject({ severity: 'warning', detail: { linkedIfMatchedAsRead: true } });
+    expect(conditional.detail?.['linkedToTheRecordItNames']).toBeUndefined();
+    expect(conditional.defaultDecision).toBeUndefined();
+    expect(asRead).toMatchObject({ detail: { linkedToTheRecordItNames: true }, defaultDecision: 'ignore' });
+    // A unique index's: the simulation's gap of a value the run writes wins on merge.
+    expect(unique.detail).toMatchObject({ linkedToTheRecordItNames: true });
+  });
+
   it('count a row refused twice on the same gap once', () => {
     const [gap] = rehearsalGaps([
       refused('Account', {}, [
@@ -322,5 +352,20 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
   it('read a refusal that gave no error as an unknown error', () => {
     const [gap] = rehearsalGaps([refused('Account', {}, [])]);
     expect(gap.value).toBe('UNKNOWN_ERROR');
+  });
+});
+
+describe('writesValuesOfItsOwn', () => {
+  it('holds for a run that anonymizes, cuts, or draws contact points as it does by default', () => {
+    expect(writesValuesOfItsOwn({ anonymizePII: false })).toBe(true);
+    expect(writesValuesOfItsOwn({ anonymizePII: true, keepContactPoints: true })).toBe(true);
+    expect(
+      writesValuesOfItsOwn({
+        anonymizePII: false,
+        keepContactPoints: true,
+        truncateFields: [{ object: 'Case', field: 'Subject' }],
+      }),
+    ).toBe(true);
+    expect(writesValuesOfItsOwn({ anonymizePII: false, keepContactPoints: true })).toBe(false);
   });
 });

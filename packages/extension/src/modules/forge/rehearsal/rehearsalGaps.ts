@@ -1,10 +1,16 @@
 import type {
+  ForgeConfig,
   ForgeGap,
   ForgeGapDecisionKind,
   ForgeGapKind,
   ForgeGapSeverity,
 } from '@sandforge/shared';
-import { ALREADY_EXISTS_ERROR, forgeGapId, mergeGaps } from '@sandforge/shared';
+import {
+  ALREADY_EXISTS_ERROR,
+  DUPLICATE_RULE_ERROR,
+  forgeGapId,
+  mergeGaps,
+} from '@sandforge/shared';
 import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
 import type { RehearsedRow } from './RehearsalWriter.js';
 
@@ -269,17 +275,28 @@ function recordTypeOf(
  * unique index on an external id named no field when a Developer Edition
  * target refused a root account so, and the rehearsal reported a blocking
  * refusal of a row the real run linked.
+ *
+ * A duplicate rule's refusal, in a run that writes values of its own, is
+ * linked only when the rule matched the row on values written as read, and
+ * refused otherwise (`duplicateRuleMatch.ts`): the rows a rehearsal sends do
+ * not say which values are the run's, so the gap says the condition, with no
+ * default. It said each row was linked, over a default of going on, of rows
+ * the run then refused.
+ *
+ * @param writesItsOwn - Whether the run writes values of its own: see `writesValuesOfItsOwn`.
  */
 function linkedGapOf(
   refused: RefusedRow,
   error: SaveErrorDetail,
   code: string,
   detail: (field?: string) => NonNullable<ForgeGap['detail']>,
+  writesItsOwn: boolean,
 ): ForgeGap {
   const { row } = refused;
   const field = error.fields[0];
   const kind: ForgeGapKind =
     code === ALREADY_EXISTS_ERROR ? 'unique_value_collision' : 'rehearsal_refusal';
+  const ifAsRead = writesItsOwn && code === DUPLICATE_RULE_ERROR;
   return {
     id: forgeGapId(
       kind,
@@ -295,12 +312,15 @@ function linkedGapOf(
     ...(field !== undefined ? { field } : {}),
     ...(kind === 'rehearsal_refusal' ? { value: code } : {}),
     rows: 1,
-    detail: { ...detail(field), linkedToTheRecordItNames: true },
+    detail: {
+      ...detail(field),
+      ...(ifAsRead ? { linkedIfMatchedAsRead: true } : { linkedToTheRecordItNames: true }),
+    },
     decisions:
       field !== undefined
         ? ['leave_empty', 'exclude_object', 'ignore']
         : ['exclude_object', 'ignore'],
-    defaultDecision: 'ignore',
+    ...(ifAsRead ? {} : { defaultDecision: 'ignore' as const }),
   };
 }
 
@@ -311,6 +331,7 @@ function gapsOfError(
   recordTypeNames: ReadonlyMap<string, string>,
   picklists: TargetPicklists,
   rules: readonly TargetValidationRule[],
+  writesItsOwn: boolean,
 ): ForgeGap[] {
   const { row } = refused;
   const code = error.statusCode || NO_STATUS_CODE;
@@ -357,7 +378,7 @@ function gapsOfError(
       },
     ];
   }
-  if (refused.linked) return [linkedGapOf(refused, error, code, detail)];
+  if (refused.linked) return [linkedGapOf(refused, error, code, detail, writesItsOwn)];
   const known = KIND_OF_CODE.get(code);
   if (known && error.fields.length > 0) {
     // A required field's refusal names every field the row lacks: each is a
@@ -427,12 +448,16 @@ function gapsOfError(
  *   its describe says them: why a value was refused, where it tells.
  * @param rules - The target's active validation rules of the objects refused
  *   so: a refusal of one is a gap that names it (`detail.rule`).
+ * @param writesItsOwn - Whether the run writes values of its own
+ *   (`writesValuesOfItsOwn`): a duplicate rule's refusal then links a row
+ *   only if the rule matched it on values written as read.
  */
 export function rehearsalGaps(
   refused: readonly RefusedRow[],
   recordTypeNames: ReadonlyMap<string, string> = new Map(),
   picklists: TargetPicklists = new Map(),
   rules: readonly TargetValidationRule[] = [],
+  writesItsOwn = false,
 ): ForgeGap[] {
   const byId = new Map<string, ForgeGap>();
   for (const entry of refused) {
@@ -442,7 +467,9 @@ export function rehearsalGaps(
         : [{ statusCode: NO_STATUS_CODE, message: '', fields: [] }];
     // Once per row: a row refused twice on the same gap counts once.
     const ofRow = mergeGaps(
-      ...errors.map((error) => gapsOfError(entry, error, recordTypeNames, picklists, rules)),
+      ...errors.map((error) =>
+        gapsOfError(entry, error, recordTypeNames, picklists, rules, writesItsOwn),
+      ),
     );
     for (const gap of ofRow) {
       const seen = byId.get(gap.id);
@@ -465,4 +492,20 @@ export function rehearsalGaps(
     }
   }
   return mergeGaps([...byId.values()]);
+}
+
+/**
+ * Whether a run writes values of its own in the rows it sends: those it
+ * anonymizes or cuts, and the contact points it draws unless it keeps them
+ * as read, which it does not by default. A rehearsal is given the rows as
+ * sent, and cannot tell those values from the ones read.
+ */
+export function writesValuesOfItsOwn(
+  config: Pick<ForgeConfig, 'anonymizePII' | 'keepContactPoints' | 'truncateFields'>,
+): boolean {
+  return (
+    config.anonymizePII ||
+    config.keepContactPoints !== true ||
+    (config.truncateFields?.length ?? 0) > 0
+  );
 }
