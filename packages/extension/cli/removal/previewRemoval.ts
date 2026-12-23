@@ -69,6 +69,7 @@ import { onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
 import { elapsedSince } from '../elapsedSince.js';
 import {
   OTHER_ORG,
+  previewNextLine,
   refusedLine,
   refusedRemovalSummary,
   wouldBeRefusedLine,
@@ -128,20 +129,6 @@ export const PREVIEW_BACK_UNREAD =
   'removal leaves those as they are, unless --include-changed — or are gone, and which of ' +
   'those to bring back are still in the recycle bin: the counts to give back and to bring ' +
   'back are the most a removal would write';
-
-/**
- * The line a preview's text ends on: the removal it previews. The line
- * `audit --left` gives a run ends with `--preview`, and run as given it
- * removed nothing and named nowhere what takes the run back. None in a
- * production org, whose refusal no flag of the removal answers.
- */
-export function previewNextLine(refusals: readonly RunRefusal[]): string | undefined {
-  if (refusals.some(({ code }) => code === 'PRODUCTION_TARGET')) return undefined;
-  return refusals.length === 0
-    ? 'the same command without --preview takes the run back'
-    : 'the same command without --preview takes the run back, once each refusal above is ' +
-        'answered as it says';
-}
 
 /** What `--remove --preview --json` prints: one JSON document, alone on stdout. */
 export function removalPreviewJson(answer: {

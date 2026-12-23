@@ -43,6 +43,29 @@ export function wouldBeRefusedLine({ code, message }: RunRefusal, run = 'a real 
   return `${run} would be refused (${code}): ${message}`;
 }
 
+/** The refusals no flag of a removal answers: a production org, or a target refreshed since the run. */
+const UNANSWERED: ReadonlySet<string> = new Set([
+  'PRODUCTION_TARGET',
+  'GUARD_BLOCKED',
+  'TARGET_REFRESHED',
+]);
+
+/**
+ * The line a preview's text ends on: the removal it previews. The line
+ * `audit --left` gives a run ends with `--preview`, and run as given it
+ * removed nothing and named nowhere what takes the run back. None beside a
+ * refusal no flag of the removal answers, as a production org's.
+ *
+ * @param run - What the removal takes back, as the command names it: `run`, `load`.
+ */
+export function previewNextLine(refusals: readonly RunRefusal[], run = 'run'): string | undefined {
+  if (refusals.some(({ code }) => UNANSWERED.has(code))) return undefined;
+  return (
+    `the same command without --preview takes the ${run} back` +
+    (refusals.length === 0 ? '' : ', once each refusal above is answered as it says')
+  );
+}
+
 /**
  * What a dry run's `--json` gives of the refusals a real run would meet: their
  * words under `wouldBeRefused`, the shape scripts read, and beside them, in

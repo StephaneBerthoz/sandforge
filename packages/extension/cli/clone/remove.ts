@@ -121,6 +121,7 @@ import { auditMutedOf, type MutedAutomation } from '@sandforge/shared';
 import {
   OTHER_ORG,
   RUN_WRITING,
+  previewNextLine,
   refusedLine,
   refusedRemovalSummary,
   wouldBeRefusedLine,
@@ -2236,6 +2237,8 @@ async function previewRemoval(
     preview: CloneRemovalPreview,
     refusals: readonly RunRefusal[],
     orgId?: string,
+    /** Whether a removal has anything to do: its notes say why otherwise. */
+    left = true,
   ) => {
     notes.push(CLONE_PREVIEW_UNREAD);
     if (args.json) {
@@ -2257,6 +2260,8 @@ async function previewRemoval(
     }
     say('');
     for (const line of clonePreviewLines(preview, refusals, notes, args.includeChanged)) say(line);
+    const next = left ? previewNextLine(refusals) : undefined;
+    if (next) say(next);
     say(`\ndone in ${elapsedSince(t0)}ms`);
   };
 
@@ -2343,7 +2348,7 @@ async function previewRemoval(
   const created = removalPlan(summary);
   if (created.length === 0 && !args.sweep) {
     notes.push(NOTHING_CREATED);
-    answer({ planned: 0, objects: [], userNames: {} }, []);
+    answer({ planned: 0, objects: [], userNames: {} }, [], undefined, false);
     return;
   }
   // What earlier removals of the summary took, and left on the run's records:
@@ -2412,7 +2417,7 @@ async function previewRemoval(
   // A sweep still has the run's window to look in.
   if (plan.length === 0 && leftByOtherParts.length === 0 && !args.sweep && !setsAgain) {
     notes.push('nothing left of the run to remove');
-    answer({ planned: 0, objects: [], userNames: {} }, []);
+    answer({ planned: 0, objects: [], userNames: {} }, [], undefined, false);
     return;
   }
 

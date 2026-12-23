@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  previewNextLine,
   refusalOfDryRun,
   refusalOfSummary,
   refusedLine,
@@ -205,6 +206,33 @@ describe('refusedSummaryWords', () => {
     expect(refusedSummaryWords(EMAILS, 'verify')).toBe(
       'is the summary of a run refused before its first write (EMAILS_NOT_ACCEPTED), which wrote ' +
         'nothing to the target: there is nothing of it to verify.',
+    );
+  });
+});
+
+describe('previewNextLine', () => {
+  it('names the command that takes the run back: the same one without --preview', () => {
+    expect(previewNextLine([])).toBe('the same command without --preview takes the run back');
+  });
+
+  it('asks first for what each refusal says, which a flag of the removal answers', () => {
+    expect(
+      previewNextLine([{ code: 'AUTOMATION_NOT_ACCEPTED', message: 'give --accept-automation' }]),
+    ).toBe(
+      'the same command without --preview takes the run back, once each refusal above is ' +
+        'answered as it says',
+    );
+  });
+
+  it('names none beside a refusal no flag answers: a production org, or a target refreshed since', () => {
+    for (const code of ['PRODUCTION_TARGET', 'GUARD_BLOCKED', 'TARGET_REFRESHED']) {
+      expect(previewNextLine([{ code, message: 'Refused.' }])).toBeUndefined();
+    }
+  });
+
+  it('names what is taken back as the command does: a load, a replay', () => {
+    expect(previewNextLine([], 'load')).toBe(
+      'the same command without --preview takes the load back',
     );
   });
 });

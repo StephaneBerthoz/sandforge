@@ -199,6 +199,7 @@ import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { acceptedCallArgsOf } from './unreadCalls.js';
 import { confirm, endQuestionLine, typed } from './prompt.js';
 import {
+  previewNextLine,
   refusedLine,
   wouldBeRefusedJson,
   wouldBeRefusedLine,
@@ -2661,6 +2662,11 @@ export function removalPreviewLines(
     );
   });
   lines.push(FROZEN_PREVIEW_UNREAD);
+  const next = previewNextLine(
+    (codes ?? []).map((code) => ({ code, message: '' })),
+    words.run,
+  );
+  if (preview.objects.length > 0 && next) lines.push(next);
   return lines;
 }
 

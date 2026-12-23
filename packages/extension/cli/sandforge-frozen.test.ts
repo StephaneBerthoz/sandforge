@@ -402,6 +402,38 @@ describe('removalPreviewLines', () => {
       FROZEN_PREVIEW_UNREAD,
     ]);
   });
+
+  it('ends on the command that takes the load back, unless nothing is left of it', () => {
+    const contact = {
+      objectApiName: 'Contact',
+      planned: 1,
+      toDelete: 1,
+      alreadyGone: 0,
+      changedSince: 0,
+      keptChanged: 0,
+      changedBy: {},
+      undeletable: 0,
+      notVisible: 0,
+      unread: 0,
+      reasons: [],
+    };
+    const preview = {
+      loadedAt: '2026-10-20T10:05:00.000Z',
+      includeChanged: false,
+      planned: 1,
+      objects: [contact],
+      userNames: {},
+      refusals: [],
+      refusalCodes: [],
+    };
+
+    expect(removalPreviewLines(preview).at(-1)).toBe(
+      'the same command without --preview takes the load back',
+    );
+    expect(removalPreviewLines({ ...preview, planned: 0, objects: [] }).at(-1)).toBe(
+      FROZEN_PREVIEW_UNREAD,
+    );
+  });
 });
 
 describe('typeOrg', () => {

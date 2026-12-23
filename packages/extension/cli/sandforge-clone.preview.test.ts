@@ -299,6 +299,32 @@ describe('sandforge-clone --remove --preview', () => {
     expect(printed).toContain(stay);
   });
 
+  it('ends its lines on the command that takes the run back, and on none when nothing is left', async () => {
+    const printed: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((line: string) => {
+      printed.push(line);
+    });
+
+    await main(argv('--remove', file, '--target', 'TGT', '--preview'));
+    expect(printed.at(-2)).toBe('the same command without --preview takes the run back');
+
+    printed.length = 0;
+    vi.mocked(makeConn).mockReturnValue(targetConn({ Id: ORG_ID, IsSandbox: false }));
+    await main(argv('--remove', file, '--target', 'TGT', '--preview'));
+    expect(printed.join('\n')).toContain('PRODUCTION_TARGET');
+    expect(printed.join('\n')).not.toContain('without --preview');
+
+    printed.length = 0;
+    writeFileSync(
+      file,
+      JSON.stringify(
+        summary({ result: { ...(summary()['result'] as object), createdByObject: [] } }),
+      ),
+    );
+    await main(argv('--remove', file, '--target', 'TGT', '--preview'));
+    expect(printed.join('\n')).not.toContain('without --preview');
+  });
+
   it('counts the records changed since among those to delete with --include-changed', async () => {
     org.edit('Contact', TGT_CONTACTS[1] ?? '', { LastName: 'Renamed' }, COLLEAGUE);
 
