@@ -289,6 +289,23 @@ describe('refusedOnAValueWritten', () => {
     ).toBe('Customer_SSN__c');
   });
 
+  it('names the field a refusal relayed by a trigger, a flow or a job quotes, after words of its own', () => {
+    // Read from the first colon on, the trigger's name stood for the field,
+    // and the row was linked to the record of another person.
+    const read = { Badge__c: 'B-12', LastName: 'Doe' };
+    const sent = { Badge__c: 'x9k2', LastName: 'Doe' };
+    const said =
+      'duplicate value found: Badge__c duplicates value on record with id: 003000000000001AAA';
+
+    for (const relayed of [
+      `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: Contact_After: execution of AfterInsert caused by: System.DmlException: Insert failed. First exception on row 0; first error: DUPLICATE_VALUE, ${said}: []`,
+      `CANNOT_EXECUTE_FLOW_TRIGGER: The "Copy badge" process failed. This error occurred: DUPLICATE_VALUE: ${said}. You can look up ExceptionCode values: see the SOAP API guide.`,
+      `DUPLICATE_VALUE:${said}:Badge__c --;REQUIRED_FIELD_MISSING:x:--`,
+    ]) {
+      expect(refusedOnAValueWritten([relayed], sent, read), relayed).toBe('Badge__c');
+    }
+  });
+
   it('names none of a value as read, another field, another refusal, or no row read', () => {
     const read = { Customer_SSN__c: '123-45-6789', Key__c: 'K-1' };
     const sent = { Customer_SSN__c: 'k3v9q0x1m2z', Key__c: 'K-1' };

@@ -399,6 +399,32 @@ describe('BatchWriter — a row a blocking duplicate rule matched to the record 
   });
 });
 
+describe('BatchWriter — a unique value a trigger of the target relays the refusal of', () => {
+  it('never links the row to the record that holds the value the run anonymized', async () => {
+    const deps = {
+      insertRecords: async () => [
+        {
+          id: '',
+          success: false,
+          errors: [
+            'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: Contact_After: execution of AfterInsert caused ' +
+              'by: System.DmlException: Insert failed. First exception on row 0; first error: ' +
+              'DUPLICATE_VALUE, duplicate value found: LastName duplicates value on record with ' +
+              `id: ${ANOTHERS}: []`,
+          ],
+        },
+      ],
+    };
+    const input = contact(ANONYMIZED, AS_READ, { writtenByTheRun: new Set(['LastName']) });
+
+    const result = await new BatchWriter(deps).writeNode(input);
+
+    expect(input.remapper.get(SOURCE_ID)).toBeUndefined();
+    expect(result).toMatchObject({ linkedExistingCount: 0, failureCount: 1 });
+    expect(result.errorSamples[0]?.messages).toContain(notLinkedNote('LastName', 'anonymized'));
+  });
+});
+
 /** Rows of contacts written as read, one a last name. */
 function contacts(lastNames: readonly string[]): WriteNodeInput {
   const one = contact(AS_READ, AS_READ);

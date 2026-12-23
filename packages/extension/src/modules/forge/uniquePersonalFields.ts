@@ -914,8 +914,8 @@ export function refusedOnAValueWritten(
   });
 }
 
-/** The code a refusal is written after: see `formatSaveError`. */
-const STATUS_CODE = /^[A-Z][A-Z0-9_]*: /;
+/** What a unique index's own refusal opens with, as `formatSaveError` writes it. */
+const OWN_REFUSAL = `${ALREADY_EXISTS_ERROR}: `;
 
 /**
  * What a unique index's refusal says, in any language: words up to a colon,
@@ -928,25 +928,27 @@ const UNIQUE_REFUSAL =
  * Whether one of `refusals` names `field`: by the fields it lists, or by the
  * API name its message quotes. Read where the sentence names its fields: a
  * field named `Value` was read in "duplicates value on record". A sentence of
- * another shape is read whole.
+ * another shape is read whole, and so is one a trigger or a flow relays, which
+ * opens with words of its own, and colons: read so, the field was missed, and
+ * the row linked to another person's record.
  */
 function names(refusals: readonly string[], field: string): boolean {
   if (!API_NAME.test(field)) return false;
   const named = new RegExp(`(?<![A-Za-z0-9_])${field}(?![A-Za-z0-9_])`, 'i');
   return refusals.some((error) => {
-    const said = error.replace(STATUS_CODE, '');
-    const [, on, listed = ''] = UNIQUE_REFUSAL.exec(said) ?? [];
-    return named.test(on === undefined ? said : `${on} ${listed}`);
+    const own = error.startsWith(OWN_REFUSAL) ? error.slice(OWN_REFUSAL.length) : '';
+    const [, on, listed = ''] = UNIQUE_REFUSAL.exec(own) ?? [];
+    return named.test(on === undefined ? error : `${on} ${listed}`);
   });
 }
 
 /**
- * The one field of `fields` a refusal's message quotes by its API name, as
- * the writer reads a unique index's that lists none; undefined when it
- * quotes none of them, or more than one.
+ * The one field of `fields` a unique index's message, without its code,
+ * quotes by its API name, as the writer reads one that lists none; undefined
+ * when it quotes none of them, or more than one.
  */
 export function fieldQuotedIn(message: string, fields: Iterable<string>): string | undefined {
-  const quoted = [...fields].filter((field) => names([message], field));
+  const quoted = [...fields].filter((field) => names([OWN_REFUSAL + message], field));
   return quoted.length === 1 ? quoted[0] : undefined;
 }
 
