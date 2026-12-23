@@ -4505,7 +4505,7 @@
       "step2": "Clique em Criar um ponto de verificação, leia Antes de começar, clique em Criar o ponto de verificação e depois em Concluído.",
       "step3": "Para levar a org de volta a esse ponto, clique em Retroceder… na linha do ponto de verificação: a prévia não grava nada.",
       "step4": "Marque as caixas que a prévia pedir, clique em Retroceder com o nome da org, digite-o e clique em Confirmar.",
-      "step5": "Org atualizada ou expirada? Reproduzir em… na linha dela: Simular, marcar as caixas que ela pedir e depois Reproduzir.",
+      "step5": "Org atualizada ou expirada? Reproduzir em… na linha dela: Simular, marcar as caixas e depois Reproduzir.",
       "tip": "Retroceder desfaz as mudanças de todos desde o ponto de verificação, não só as suas. Desfazer este retrocesso fica disponível por até 15 dias."
     },
     "recovery": {

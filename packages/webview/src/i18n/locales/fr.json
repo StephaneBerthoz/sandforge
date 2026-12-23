@@ -4505,7 +4505,7 @@
       "step2": "Cliquez sur Créer un point de contrôle, lisez Avant le lancement, puis cliquez sur Créer le point de contrôle et sur Terminé.",
       "step3": "Pour y ramener l'org, cliquez sur Revenir à ce point… sur la ligne du point de contrôle : l'aperçu n'écrit rien.",
       "step4": "Cochez les cases demandées, cliquez sur le bouton qui nomme l'org, saisissez son nom et cliquez sur Confirmer.",
-      "step5": "Org rafraîchie ou expirée ? Rejouer dans… sur sa ligne : Simuler, cocher les cases demandées, puis Rejouer.",
+      "step5": "Org rafraîchie ou expirée ? Rejouer dans… sur sa ligne : Simuler, cocher les cases, puis Rejouer.",
       "tip": "Le retour arrière défait les modifications de chacun depuis le point de contrôle, pas seulement les vôtres. Annuler ce retour arrière reste possible 15 jours au plus."
     },
     "recovery": {

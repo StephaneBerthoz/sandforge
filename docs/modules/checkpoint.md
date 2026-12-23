@@ -10,7 +10,7 @@ Keep the state of an org's data at a moment on this machine, and return the org 
 2. Click Take a checkpoint, read Before it runs, click Take the checkpoint, then Done.
 3. To return the org to it, click Rewind… on the checkpoint's row: the preview writes nothing.
 4. Tick any box the preview asks for, click the Rewind button naming the org, type its name, Confirm.
-5. Org refreshed or expired? Click Replay into… on its row, then Simulate, tick any box it asks for, then Replay.
+5. Org refreshed or expired? Click Replay into… on its row, Simulate, tick any box asked, then Replay.
 
 **Tip:** Rewind undoes everyone's changes since the checkpoint, not only yours. Undo this rewind takes it back for up to 15 days.
 
