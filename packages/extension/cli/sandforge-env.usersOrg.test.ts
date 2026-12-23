@@ -308,6 +308,19 @@ describe('a users resource kept', () => {
     expect(planned.code).toBe(3);
     expect((await env('plan', '--file', file)).code).toBe(0);
   });
+
+  it('is not said to hold it either beside a whole org read as the checkpoint after the apply holds it, which holds no access of a user', async () => {
+    const file = write('uat', { testers: users(JANE) }, { checkpoint: { after: 'baseline' } });
+    expect((await env('apply', '--file', file, '--yes')).code).toBe(0);
+    expect((await env('plan', '--file', file, '--fail-on-drift')).code).toBe(0);
+    user(ACME.users.jane).username = 'someone.else@acme.com.uat';
+
+    const planned = await env('plan', '--file', file, '--fail-on-drift');
+
+    expect(planned.answer['drift']).toMatchObject({ differs: false });
+    expect(planned.answer['drift']).not.toHaveProperty('unread');
+    expect(planned.code).toBe(3);
+  });
 });
 
 describe('destroy puts back what the environment changed of a user, and nothing else', () => {

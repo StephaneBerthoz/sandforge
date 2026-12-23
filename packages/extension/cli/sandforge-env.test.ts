@@ -425,6 +425,22 @@ describe('a command that stops', () => {
     expect(faulty.code).toBe(1);
     expect(faulty.said).toMatch(/^the terminal closed$/m);
   });
+
+  it('says a plan stopped by a signal as a stop, which nothing refused, exit 130', async () => {
+    worldOf({ template: CRM_STARTER });
+
+    const stopped = await run(['plan', '--org', 'TGT', '--json'], {
+      onStop: (hear) => {
+        hear('SIGINT');
+        return () => undefined;
+      },
+    });
+
+    expect(stopped.code).toBe(130);
+    expect(stopped.said).toMatch(/^stopped by SIGINT while planning: nothing was written$/m);
+    expect(stopped.said).not.toContain('refused (');
+    expect(stopped.answer).toMatchObject({ refused: { code: 'STOPPED' } });
+  });
 });
 
 describe('validate', () => {

@@ -698,6 +698,26 @@ describe('a mask resource', () => {
     expect(runs.every((run) => run.takenBack === undefined)).toBe(true);
   });
 
+  it('is not said to hold what it masked for plan --fail-on-drift when its dry run failed', async () => {
+    await apply();
+    expect((await plan('--fail-on-drift')).code).toBe(0);
+    const failing: CommandRunner = async (script, args, signal) =>
+      script === 'sandforge-dataops'
+        ? { code: 1, stdout: '', stderr: 'ECONNRESET\n' }
+        : world.runner(script, args, signal);
+
+    const planned = await run(['plan', '--org', 'TGT', '--json', '--fail-on-drift'], {
+      runner: failing,
+    });
+
+    expect(envPlanSchema.parse(planned.answer).actions[0]).toMatchObject({
+      action: 'blocked',
+      heldUnread: true,
+      refusal: expect.stringContaining('what the org holds of it could not be read') as unknown,
+    });
+    expect(planned.code).toBe(3);
+  });
+
   /** The file: a masking of every contact, or of those `where` selects, then a seed writing contacts. */
   const maskedThenSeeded = (where?: string) => ({
     customers: {
