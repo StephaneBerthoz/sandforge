@@ -56,9 +56,10 @@ import {
   heldPhonesIn,
   ibansOf,
   isContactPointValue,
+  isLookedForAsWritten,
   isPlaceholder,
   numbersApartFrom,
-  phoneParts,
+  phonesOf,
   startPast,
   redactText,
   withPlainSeparators,
@@ -359,13 +360,9 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
   const words: KnownValue[] = [];
   const givenNames: KnownValue[] = [];
   for (const value of known) {
-    if (isContactPointValue(value.original)) {
-      if (!value.original.includes('@')) {
-        const { key, prefix } = phoneParts(value.original);
-        phones.set(key, prefix);
-      }
-    } else if (isGivenName(value)) givenNames.push(value);
-    else words.push(value);
+    for (const { key, prefix } of phonesOf(value.original)) phones.set(key, prefix);
+    if (!isLookedForAsWritten(value.original)) continue;
+    (isGivenName(value) ? givenNames : words).push(value);
   }
   const held = heldPhonesIn(text, phones);
   const cards = cardNumbersIn(text);

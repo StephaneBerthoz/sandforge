@@ -144,6 +144,23 @@ describe('redactShortText', () => {
     expect(redact('Tel 0171/1234567', german)).toBe('Tel +33639981234');
   });
 
+  it('takes each number of a phone field that holds two, side by side or alone', () => {
+    for (const [original, first, second] of [
+      ['0171/1234567 / 0172/7654321', '0171 1234567', '0172 7654321'],
+      ['555-010-4477 / 555-010-4478', '555-010-4477', '(555) 010-4478'],
+      ['0612345678 / 0798765432', '0612345678', '07 98 76 54 32'],
+      ['01 23 45 67 89 / 06 12 34 56 78', '01 23 45 67 89', '+33 6 12 34 56 78'],
+    ]) {
+      const known: KnownValue[] = [{ original, masked: 'PHONE', field: 'Phone' }];
+      for (const text of [original, first, second, `Tel ${first}`, `${second} or ${first}`]) {
+        expect(
+          redactShortText(text, { known, digest, length: 80 }),
+          `${original} in ${text}`,
+        ).toMatch(/^(?:Tel )?PHONE(?: or PHONE)?$/);
+      }
+    }
+  });
+
   it('leaves no digit of the record’s phone in clear where a number after its country code stands a space away', () => {
     const redact = (text: string): string =>
       redactShortText(text, { known: KNOWN, digest, length: 80 });

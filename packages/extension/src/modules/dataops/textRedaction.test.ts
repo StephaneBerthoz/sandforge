@@ -427,6 +427,57 @@ describe('redactText', () => {
     );
   });
 
+  it('finds each number of a field that holds two, side by side or alone, in any layout', () => {
+    // Read as one phone, it was known by the end of the second number alone,
+    // and the first stayed in clear.
+    for (const [original, first, second] of [
+      ['0171/1234567 / 0172/7654321', '0171 1234567', '+49 172 7654321'],
+      ['555-010-4477 / 555-010-4478', '(555) 010-4477', '555.010.4478'],
+      ['0612345678 / 0798765432', '06 12 34 56 78', '+33 7 98 76 54 32'],
+      ['01 23 45 67 89/06 12 34 56 78', '0123456789', '+33 (0)6 12 34 56 78'],
+      ['06/12/34/56/78 / 07/98/76/54/32', '06 12 34 56 78', '07 98 76 54 32'],
+      ['0171/1234567/0172/7654321', '0171 1234567', '0172 7654321'],
+      ['0612345678 - 0798765432', '06/12/34/56/78', '0798765432'],
+      ['555-010-4477 x12 / 555-010-4478 x7', '555-010-4477', '(555) 010-4478'],
+      ['555-010-4477 0172 - 7654321', '555-010-4477 0172', '0172 - 7654321'],
+      ['0612345678 0798765432', '06 12 34 56 78', '07/98/76/54/32'],
+      ['01 23 45 67 89  06 12 34 56 78', '0123456789', '0612345678'],
+      ['01 23 45 67 89\n06 12 34 56 78', '0123456789', '0612345678'],
+      ['+33 6 12 34 56 78 +33 7 98 76 54 32', '0612345678', '07 98 76 54 32'],
+      ['12345678 / 87654321', '1234 5678', '87654321'],
+    ]) {
+      const known: KnownValue[] = [{ original, masked: 'PHONE', field: 'Phone' }];
+      for (const text of [
+        `Tel ${original} today`,
+        `Tel ${first} today`,
+        `Tel ${second} today`,
+        `Tel ${first}, then ${second}`,
+        `Tel ${second} / ${first}`,
+      ]) {
+        const redacted = redactText(text, { known, digest });
+        expect(redacted, `${original} in ${text}`).toMatch(/^Tel PHONE\D*$/);
+        expect(knownValuesLeftIn(text, known), text).toEqual(known);
+        expect(knownValuesLeftIn(redacted, known), text).toEqual([]);
+      }
+    }
+    // One number, however its parts are split, stays one.
+    for (const original of ['0049 1577/1234567', '+49 / 171 / 1234567', '0171 - 123 - 4567']) {
+      const known: KnownValue[] = [{ original, masked: 'PHONE', field: 'Phone' }];
+      expect(redactText(`Tel ${original}.`, { known, digest }), original).toBe('Tel PHONE.');
+      const together = original.replace(/\D/g, '');
+      expect(redactText(`Tel ${together}.`, { known, digest }), original).toBe('Tel PHONE.');
+    }
+  });
+
+  it('still looks as its field writes it for a value it reads as a phone by more than its usual signs', () => {
+    // More signs between two groups than a text is read with.
+    const known: KnownValue[] = [
+      { original: '0171 / (0) 1234567', masked: 'PHONE', field: 'Phone' },
+    ];
+    expect(redactText('Tel 0171 / (0) 1234567', { known, digest })).toBe('Tel PHONE');
+    expect(knownValuesLeftIn('Tel 0171 / (0) 1234567', known)).toEqual(known);
+  });
+
   it('takes the whole of the record’s phone run into a word, and leaves any other digits so written', () => {
     for (const text of [
       'tel06/12/34/56/78',

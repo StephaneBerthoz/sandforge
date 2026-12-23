@@ -361,7 +361,7 @@ interface Found {
 interface Known {
   /** By the address lowercased. */
   emails: Map<string, string>;
-  /** By the last eight digits of the number, what stands before them with it ({@link phoneParts}). */
+  /** By the last eight digits of the number, what stands before them with it ({@link phonesOf}). */
   phones: Map<string, { prefix: string; replacement: string }>;
   /** The other values, each found as whole words whatever their case. */
   words: Array<{ pattern: RegExp; replacement: string }>;
@@ -379,21 +379,11 @@ function phoneKey(digits: string): string {
   return digits.slice(-8);
 }
 
-/**
- * One of the record's phones as a text is read for it ({@link heldPhonesIn}):
- * its last eight digits, and those before them, its country and area codes as
- * its field writes them.
- */
-export function phoneParts(value: string): { key: string; prefix: string } {
-  const digits = value.trim().replace(EXTENSION_AT_END, '').replace(/\D/g, '');
-  return { key: phoneKey(digits), prefix: digits.slice(0, -8) };
-}
-
 /** An extension after a phone number: "x12", "ext. 12", "poste 12". */
 const EXTENSION = String.raw`\s*(?:x|ext\.?|extension|poste)\s*\d{1,6}`;
 
-/** That extension, at the end of a field's value. */
-const EXTENSION_AT_END = new RegExp(`${EXTENSION}$`, 'i');
+/** That extension, after a number of a field's value. */
+const EXTENSIONS = new RegExp(`${EXTENSION}(?!\\d)`, 'gi');
 
 /** That extension, just after a number in a text. */
 const EXTENSION_AFTER = new RegExp(`^${EXTENSION}(?![\\p{L}\\p{N}])`, 'iu');
@@ -405,20 +395,82 @@ const EXTENSION_REACH = 20;
 const PHONE_VALUE_LENGTH = 80;
 
 /**
- * Whether a value is a phone number: eight digits or more, its extension left
- * out, and nothing but a number's characters, a slash and an en dash among
- * them. "0171/1234567" and "555-010-4477 x12", read as no phone, were looked
- * for as their field writes them alone.
+ * What parts two numbers typed in one field, "0171/1234567 / 0172/7654321",
+ * "0612345678 - 0798765432", or two parts of one, "0171 / 1234567": a slash or
+ * a dash between spaces, two spaces, a line's end, a space before a `+`.
  */
-function isPhoneValue(value: string): boolean {
+const BETWEEN_NUMBERS = /\s+[/\-\u2013]\s+|\s{2,}|\n|\s(?=\+)/;
+
+/**
+ * What else parts them where there are more digits than one number has: a
+ * slash alone, "0612345678/0798765432", which one number has as often,
+ * "06/12/34/56/78", or a space between two numbers run together.
+ */
+const BETWEEN_NUMBERS_RUN_ON = /\s*\/\s*|(?<=\d{8})\s(?=\d{8})/;
+
+/** One of the record's phones as a text is read for it ({@link heldPhonesIn}). */
+export interface PhoneParts {
+  /** Its last eight digits. */
+  key: string;
+  /** Those before them, its country and area codes as its field writes them. */
+  prefix: string;
+}
+
+/**
+ * The phone numbers a value holds, none where it is no phone's: eight digits
+ * or more, its extension left out, and nothing but a number's characters, a
+ * slash and an en dash among them. "0171/1234567" and "555-010-4477 x12",
+ * read as no phone, were looked for as their field writes them alone. A field
+ * that holds two gives both: read as one, the first of them was not looked
+ * for, and stayed in clear.
+ */
+export function phonesOf(value: string): PhoneParts[] {
   const trimmed = value.trim();
-  if (trimmed.length > PHONE_VALUE_LENGTH) return false;
-  const written = withPlainSeparators(trimmed).replace(EXTENSION_AT_END, '');
-  return (
-    /^[\d\s+()./\-\u2013]+$/.test(written) &&
-    written.replace(/\D/g, '').length >= 8 &&
-    !DATE_SHAPES.some((shape) => shape.test(written))
-  );
+  if (trimmed.length > PHONE_VALUE_LENGTH) return [];
+  const written = withPlainSeparators(trimmed).replace(EXTENSIONS, '');
+  if (!/^[\d\s+()./\-\u2013]+$/.test(written)) return [];
+  if (DATE_SHAPES.some((shape) => shape.test(written))) return [];
+  const numbers: string[] = [];
+  // A part of fewer than eight digits is a part of the number after it, the
+  // last one a part of the number before: the end of that one, as far as a
+  // phone number runs, and past it the end of another, known by its last
+  // eight digits as any is.
+  let digits = '';
+  const parts = written
+    .split(BETWEEN_NUMBERS)
+    .flatMap((part) =>
+      part.replace(/\D/g, '').length < PHONE_MOST_DIGITS
+        ? [part]
+        : part.split(BETWEEN_NUMBERS_RUN_ON),
+    );
+  for (const part of parts) {
+    digits += part.replace(/\D/g, '');
+    if (digits.length < 8) continue;
+    numbers.push(digits);
+    digits = '';
+  }
+  const last = numbers.at(-1);
+  if (last !== undefined && digits !== '') {
+    if (last.length + digits.length <= PHONE_MOST_DIGITS) numbers.pop();
+    numbers.push(last + digits);
+  }
+  return numbers.map((number) => ({ key: phoneKey(number), prefix: number.slice(0, -8) }));
+}
+
+/** A phone number in its usual signs, which its digits alone find in a text. */
+const USUAL_PHONE = /^[\d\s+().-]+$/;
+
+/**
+ * Whether a value of the record is looked for as its field writes it: any but
+ * an email address and one phone number in its usual signs. Two numbers, or
+ * one with a slash, an en dash or an extension, are looked for both ways: by
+ * their digits alone, a text that repeats the value whole kept what no phone
+ * is read with.
+ */
+export function isLookedForAsWritten(value: string): boolean {
+  const trimmed = value.trim();
+  if (EMAIL_VALUE.test(trimmed)) return false;
+  return !USUAL_PHONE.test(trimmed) || phonesOf(trimmed).length !== 1;
 }
 
 /**
@@ -427,7 +479,7 @@ function isPhoneValue(value: string): boolean {
  */
 export function isContactPointValue(value: string): boolean {
   const trimmed = value.trim();
-  return EMAIL_VALUE.test(trimmed) || isPhoneValue(trimmed);
+  return EMAIL_VALUE.test(trimmed) || phonesOf(trimmed).length > 0;
 }
 
 function escapeRegExp(text: string): string {
@@ -499,10 +551,12 @@ function knownOf(values: readonly KnownValue[]): Known {
     const replacement = replacementOf(value);
     if (EMAIL_VALUE.test(original)) {
       known.emails.set(original.toLowerCase(), replacement);
-    } else if (isPhoneValue(original)) {
-      const { key, prefix } = phoneParts(original);
+      continue;
+    }
+    for (const { key, prefix } of phonesOf(original)) {
       known.phones.set(key, { prefix, replacement });
-    } else {
+    }
+    if (isLookedForAsWritten(original)) {
       known.words.push({ pattern: wordsPattern(original), replacement });
     }
   }
@@ -634,7 +688,7 @@ function isItsPrefix(written: string, prefix: string, plus: boolean): boolean {
  * that reads as a date, is none.
  *
  * @param text - Its spaces and hyphens written as such ({@link withPlainSeparators}).
- * @param phones - The record's phones, by {@link phoneParts}: the digits before the last eight.
+ * @param phones - The record's phones, by {@link phonesOf}: the digits before the last eight.
  */
 export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>): HeldPhone[] {
   if (phones.size === 0) return [];
@@ -796,11 +850,9 @@ function holdsValue(text: string, value: KnownValue): boolean {
     const address = original.toLowerCase();
     return [...matchesOf(EMAIL_IN_TEXT, text)].some(({ found }) => found.toLowerCase() === address);
   }
-  if (isPhoneValue(original)) {
-    const { key, prefix } = phoneParts(original);
-    return heldPhonesIn(text, new Map([[key, prefix]])).length > 0;
-  }
-  return wordsPattern(original).test(text);
+  const phones = new Map(phonesOf(original).map(({ key, prefix }) => [key, prefix]));
+  if (heldPhonesIn(text, phones).length > 0) return true;
+  return isLookedForAsWritten(original) && wordsPattern(original).test(text);
 }
 
 /**
