@@ -13,6 +13,7 @@ import { contactPointOf } from '../../src/core/precheck/PIIDetector.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import { upsertKeyNames } from '../../src/modules/forge/uniquePersonalFields.js';
 import { asksWhatIsHeld } from '../../src/modules/forge/stages/UpsertedOver.js';
+import { mappedUnder, writtenUnder } from '../../src/modules/forge/stages/mappedNames.js';
 
 /** A field as the source describes it, what the keys are read from. */
 export interface UpsertKeyField {
@@ -29,8 +30,10 @@ export interface UpsertKey {
   field: string;
   /** The contact point it holds, which the run writes neutralized unless `--keep-contact-points`. */
   kind?: ForgeContactPointKind;
-  /** The source fields `--map` writes under its name: the key may hold their values. */
+  /** The source fields `--map` writes under its name: the key holds their values. */
   mappedFrom?: string[];
+  /** Set when the target holds the field, but does not describe it as an External ID. */
+  notExternalIdInTarget?: true;
 }
 
 /** A key that holds an email address or a phone number: what `neutralizedUpsertKeys` gives a CI job. */
@@ -126,47 +129,54 @@ export async function upsertKeysOf(
       (name) => candidates.find((field) => field.name === name) ?? [],
     );
     if (named.length === 0) continue;
-    const excluded = new Set(run.excluded[object] ?? []);
+    // The writer picks its key among the names the rows go under: a name
+    // `--map` writes another field under is one, its own values left out or
+    // written elsewhere. Of two keys swapped, the line said every record
+    // inserted, and the run matched by one and wrote over what it held.
     const renamed = run.renamed[object] ?? {};
-    // A name `--map` writes another field under is written, its own values
-    // left out or not: the writer picks its key among the names the rows go
-    // under, and matched by it where the line said every record inserted.
-    const mappedTo = new Set(Object.values(renamed));
+    const choices = { excluded: new Set(run.excluded[object] ?? []), renamed };
+    const mapped = mappedUnder(new Set(each.fields.map((field) => field.name)), choices);
     const target = await fieldsRead(object, run.targetFields);
     if ('reason' in target)
       result.targetUnread.push({ objectApiName: object, reason: target.reason });
-    const settable =
-      'reason' in target
-        ? undefined
-        : new Set(target.fields.filter((f) => f.createable === true).map((f) => f.name));
+    const inTarget =
+      'reason' in target ? undefined : new Map(target.fields.map((field) => [field.name, field]));
     const keys: UpsertKey[] = [];
-    const renamedAway: UpsertKeyField[] = [];
+    const goesWithout: UpsertKeyField[] = [];
     for (const field of named) {
-      if (renamed[field.name] !== undefined) {
-        renamedAway.push(field);
+      if (writtenUnder(field.name, mapped, choices).length === 0) {
+        goesWithout.push(field);
         continue;
       }
-      const why: SetAsideWhy | undefined =
-        excluded.has(field.name) && !mappedTo.has(field.name)
-          ? { excluded: true }
-          : settable !== undefined && !settable.has(field.name)
-            ? { notInTarget: true }
-            : undefined;
-      if (why) {
-        result.setAside.push({ objectApiName: object, field: field.name, why });
+      const held = inTarget?.get(field.name);
+      if (inTarget !== undefined && held?.createable !== true) {
+        result.setAside.push({
+          objectApiName: object,
+          field: field.name,
+          why: { notInTarget: true },
+        });
         continue;
       }
       const kind = contactPointOf(field.name, String(field.type).toLowerCase());
-      keys.push({ objectApiName: object, field: field.name, ...(kind ? { kind } : {}) });
+      const mappedFrom = mapped.get(field.name);
+      keys.push({
+        objectApiName: object,
+        field: field.name,
+        ...(kind ? { kind } : {}),
+        ...(mappedFrom ? { mappedFrom: [...mappedFrom] } : {}),
+        ...(held && held.externalId !== true ? { notExternalIdInTarget: true as const } : {}),
+      });
     }
-    // A field written under another name: a key under that name, when the
-    // run matches by it; set aside otherwise, matched by under neither.
-    for (const field of renamedAway) {
-      const to = renamed[field.name] ?? '';
-      const key = keys.find((each) => each.field === to);
-      if (key) key.mappedFrom = [...(key.mappedFrom ?? []), field.name];
-      else
-        result.setAside.push({ objectApiName: object, field: field.name, why: { renamedTo: to } });
+    // One left out, or written under another name with none written under its
+    // own: set aside, unless the run matches by the name its values go under.
+    for (const { name } of goesWithout) {
+      const to = choices.excluded.has(name) ? undefined : renamed[name];
+      if (to !== undefined && keys.some((key) => key.field === to)) continue;
+      result.setAside.push({
+        objectApiName: object,
+        field: name,
+        why: to === undefined ? { excluded: true } : { renamedTo: to },
+      });
     }
     result.keys.push(...keys);
   }
@@ -245,10 +255,16 @@ export function upsertKeyLines(
       `upsert keys: --upsert matches the records of ${target} by these external ids, of each ` +
         'object one every row of a page holds a value of, each value once; a page none fits is ' +
         'inserted',
-      ...keys.keys.map(({ objectApiName, field, kind, mappedFrom }) => {
+      ...keys.keys.map(({ objectApiName, field, kind, mappedFrom, notExternalIdInTarget }) => {
         const said = [
           ...(kind && !keepContactPoints ? [`${kind}, written neutralized`] : []),
           ...(mappedFrom ? [`where --map writes ${mappedFrom.join(', ')}`] : []),
+          ...(notExternalIdInTarget
+            ? [
+                `not an External ID in ${target}, which may refuse the records sent by it: make ` +
+                  'it one there, or leave it out with --exclude',
+              ]
+            : []),
         ];
         return `  ${objectApiName}.${field}${said.length > 0 ? ` (${said.join('; ')})` : ''}`;
       }),

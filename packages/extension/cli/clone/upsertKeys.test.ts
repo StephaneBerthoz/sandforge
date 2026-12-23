@@ -154,6 +154,74 @@ describe('upsertKeysOf', () => {
     expect(upsertsBySome(neither)).toBe(false);
   });
 
+  it('takes both names of two keys --map swaps, and the last ones of a chain, as the run writes one under the other', async () => {
+    // The line said every record inserted, and the run matched by one of the
+    // two and wrote over the records that held its value.
+    const fields = async () => [
+      field('A_Key__c', 'string'),
+      field('B_Key__c', 'string'),
+      field('C_Key__c', 'string'),
+    ];
+    const keysWith = (renamed: Record<string, string>) =>
+      upsertKeysOf(['Contact'], {
+        sourceFields: fields,
+        targetFields: fields,
+        excluded: { Contact: ['C_Key__c'] },
+        renamed: { Contact: renamed },
+      });
+
+    const swapped = await keysWith({ A_Key__c: 'B_Key__c', B_Key__c: 'A_Key__c' });
+    expect(swapped.keys).toEqual([
+      { objectApiName: 'Contact', field: 'A_Key__c', mappedFrom: ['B_Key__c'] },
+      { objectApiName: 'Contact', field: 'B_Key__c', mappedFrom: ['A_Key__c'] },
+    ]);
+    expect(swapped.setAside).toEqual([
+      { objectApiName: 'Contact', field: 'C_Key__c', why: { excluded: true } },
+    ]);
+
+    const chained = await keysWith({ A_Key__c: 'B_Key__c', B_Key__c: 'C_Key__c' });
+    expect(chained.keys).toEqual([
+      { objectApiName: 'Contact', field: 'B_Key__c', mappedFrom: ['A_Key__c'] },
+      { objectApiName: 'Contact', field: 'C_Key__c', mappedFrom: ['B_Key__c'] },
+    ]);
+    expect(chained.setAside).toEqual([]);
+  });
+
+  it('takes as no key a name whose own values and those --map writes there are both left out', async () => {
+    const twoKeys = async () => [field('Legacy_Id__c', 'string'), field('Other_Key__c', 'string')];
+    const keys = await upsertKeysOf(['Contact'], {
+      sourceFields: twoKeys,
+      targetFields: twoKeys,
+      excluded: { Contact: ['Legacy_Id__c', 'Other_Key__c'] },
+      renamed: { Contact: { Legacy_Id__c: 'Other_Key__c' } },
+    });
+
+    expect(keys.keys).toEqual([]);
+    expect(keys.setAside).toEqual([
+      { objectApiName: 'Contact', field: 'Legacy_Id__c', why: { excluded: true } },
+      { objectApiName: 'Contact', field: 'Other_Key__c', why: { excluded: true } },
+    ]);
+    expect(upsertsBySome(keys)).toBe(false);
+  });
+
+  it('says of a key the target holds as a field like any other that it is no External ID there, and what to do of it', async () => {
+    const keys = await upsertKeysOf(['Account'], {
+      sourceFields: reading(SOURCE),
+      targetFields: async () => [field('Legacy_Id__c', 'string', { externalId: false })],
+      excluded: {},
+      renamed: {},
+    });
+
+    expect(keys.keys).toEqual([
+      { objectApiName: 'Account', field: 'Legacy_Id__c', notExternalIdInTarget: true },
+    ]);
+    expect(upsertKeyLines(keys, 'TGT', false)).toEqual([
+      HEAD,
+      '  Account.Legacy_Id__c (not an External ID in TGT, which may refuse the records sent by ' +
+        'it: make it one there, or leave it out with --exclude)',
+    ]);
+  });
+
   it('keeps an object whose fields could not be read apart, with why, rather than as one with no key', async () => {
     const keys = await keysOf(['Lead', 'Account']);
 
@@ -267,6 +335,13 @@ describe('upsertKeyLines', () => {
       'upsert keys of Opportunity: named as the source describes them, TGT’s fields could not ' +
         'be read (INVALID_SESSION_ID: Session expired or invalid), as the run then takes them',
     ]);
+  });
+
+  it('tells a run that may upsert from one that cannot, an object whose keys could not be read among the first', async () => {
+    expect(upsertsBySome(await keysOf(['Lead']))).toBe(true);
+    expect(upsertsBySome(await keysOf(['Account']))).toBe(true);
+    expect(upsertsBySome(await keysOf(['Case']))).toBe(false);
+    expect(upsertsBySome(undefined)).toBe(false);
   });
 
   it('says nothing of a run that does not upsert, or writes no object with an external id', async () => {

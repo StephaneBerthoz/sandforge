@@ -2710,6 +2710,62 @@ describe('sandforge-clone describes', () => {
             ]);
           },
         );
+
+        it('names both keys --map swaps, the run matching by one, never every record inserted', async () => {
+          const swap = [
+            '--map',
+            'Contact.Legacy_Id__c=Other_Key__c',
+            '--map',
+            'Contact.Other_Key__c=Legacy_Id__c',
+          ];
+          const orgs = withFakeOrgs();
+          printed = [];
+          expect(
+            await run(argv('--skip-preflight', '--upsert', '--accept-automation', ...swap)),
+          ).toBeUndefined();
+
+          const at = printed.findIndex((line) => line.startsWith('upsert keys'));
+          expect(printed.slice(at, at + 3)).toEqual([
+            UPSERT_KEYS,
+            '  Contact.Legacy_Id__c (where --map writes Other_Key__c)',
+            '  Contact.Other_Key__c (where --map writes Legacy_Id__c)',
+          ]);
+          expect(printed.join('\n')).not.toContain('every record is inserted');
+          expect(orgs.TGT.upserted).toEqual([{ name: 'Contact', field: 'Legacy_Id__c', rows: 1 }]);
+
+          withFakeOrgs();
+          printed = [];
+          expect(
+            await run(argv('--dry-run', '--skip-preflight', '--upsert', ...swap)),
+          ).toBeUndefined();
+          expect(printed.some((line) => line.startsWith('would be upserted'))).toBe(true);
+          expect(printed.some((line) => line.startsWith('would be inserted:'))).toBe(false);
+        });
+
+        it('names no key where both names are left out, the run inserting', async () => {
+          const orgs = withFakeOrgs();
+          printed = [];
+          expect(
+            await run(
+              argv(
+                '--skip-preflight',
+                '--upsert',
+                '--accept-automation',
+                '--map',
+                'Contact.Legacy_Id__c=Other_Key__c',
+                '--exclude',
+                'Contact.Legacy_Id__c',
+                '--exclude',
+                'Contact.Other_Key__c',
+              ),
+            ),
+          ).toBeUndefined();
+
+          expect(printed).toContain(
+            'upsert keys: none --upsert can match the records of TGT by: every record is inserted',
+          );
+          expect(orgs.TGT.upserted).toEqual([]);
+        });
       });
 
       it('names before the run the key it takes as it is, object and field, a dry run as a run', async () => {
