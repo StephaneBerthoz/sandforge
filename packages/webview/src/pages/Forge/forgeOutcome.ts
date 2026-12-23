@@ -9,9 +9,9 @@ import { isPassReport } from './forgeResultsExport';
  * bound or Records per object stopped, the fields the target took none of
  * the values of, the records written again without a field the target
  * refused, the fields left out as masked or holding a file, the files not
- * copied, the records written without a picklist value the target would
- * have refused, the lookups at a user and the phone numbers left empty. A
- * status of "success" ignores the reads stopped at a bound.
+ * copied, the picklist values left out as the target would have refused
+ * them, the lookups at a user and the phone numbers left empty. A status of
+ * "success" ignores the reads stopped at a bound.
  */
 export interface ForgeShortfalls {
   failedReads: number;
@@ -46,6 +46,7 @@ export function forgeShortfallsOf(result: ForgeExecutionResult | null): ForgeSho
     fileContent: fieldsOf(result?.fileContentFieldsLeftOut),
     filesLeftOut: result?.files?.leftOut.length ?? 0,
     // A value replaced went in: only those left out leave the field empty.
+    // Counted as values, a row that lost two of them being in two entries.
     picklistLeftOut: (result?.picklistValuesChanged ?? [])
       .filter((change) => change.replacedBy === undefined)
       .reduce((sum, change) => sum + change.rows, 0),

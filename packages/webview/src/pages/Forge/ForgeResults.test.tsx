@@ -4079,6 +4079,14 @@ describe('ForgeResults', () => {
               values: ['Retail'],
               rows: 2,
             },
+            // Of the same two accounts, a second value: two values each, not four records.
+            {
+              objectApiName: 'Account',
+              field: 'Rating',
+              reason: 'not-in-target',
+              values: ['Tepid'],
+              rows: 2,
+            },
             {
               objectApiName: 'Account',
               field: 'Type',
@@ -4091,7 +4099,7 @@ describe('ForgeResults', () => {
           ],
         },
         'forge-results-short-picklistLeftOut',
-        '2 records went in without a picklist value the target would have refused. Listed under “What the run did, in detail”.',
+        '4 picklist values were left out of the records written: the target would have refused them. Listed under “What the run did, in detail”.',
       ],
       [
         'lookups at a user left empty',
