@@ -39,6 +39,7 @@ import { inboundRequest } from '../../test/mockFactories.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { muteOrgOf } from '../../modules/forge/AutomationMuteLease.js';
 import { nodeRunJournal } from '../../modules/forge/ForgeRunJournal.js';
+import { keepPartialSummary } from '../../modules/forge/interruptedRun.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -834,6 +835,65 @@ describe('forge:execute, the checkpoint taken first', () => {
       checkpoint: TAKEN,
     });
     expect(runs()[0]).toMatchObject({ checkpointId: TAKEN.checkpointId });
+  });
+
+  it('deletes none for a retry stopped with an order left in Draft, kept with the one its first run took', async () => {
+    store.set('forge:history', [
+      {
+        ...RESULT,
+        forgeId: 'forge-first',
+        status: 'partial',
+        targetOrgId: 'tgt-org',
+        idRemapTable: { [ACCOUNT_ID]: '001000000000999' },
+        checkpoint: TAKEN,
+      },
+    ]);
+    const port = checkpointsAnswering();
+    const orchestrator = orchestratorHanding();
+    const lost = new Error('The target could no longer be written to.');
+    keepPartialSummary(lost, {
+      successCount: 0,
+      updatedCount: 0,
+      linkedCount: 1,
+      wouldInsertCount: 0,
+      failedCount: 0,
+      skippedCount: 0,
+      remapCount: 0,
+      errors: [
+        {
+          objectApiName: 'Order',
+          stage: 'insert',
+          failedCount: 1,
+          attemptedCount: 1,
+          samples: [],
+          leftDraft: true,
+        },
+      ],
+      truncatedObjects: [],
+      remapTable: {},
+      existingRecords: [],
+      existingSourceIds: [],
+      updatedSourceIds: [],
+      remapByObject: [],
+      createdByObject: [],
+      readByObject: [],
+      failedReads: [],
+    });
+    orchestrator.execute.mockRejectedValue(lost);
+    setUp(orchestrator);
+
+    await execute({ checkpointFirst: {}, retryOf: 'forge-first' });
+
+    expect(port.take).not.toHaveBeenCalled();
+    expect(port.settle).not.toHaveBeenCalled();
+    expect(posted('forge:execute:error')[0]?.payload.result).toMatchObject({
+      retryOf: 'forge-first',
+      checkpoint: TAKEN,
+    });
+    expect(store.get<ForgeExecutionResult[]>('forge:history')?.[0]).toMatchObject({
+      retryOf: 'forge-first',
+      checkpoint: TAKEN,
+    });
   });
 
   it('refuses a run asked for one when no checkpoints are set up, nothing written', async () => {
