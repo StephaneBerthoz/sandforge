@@ -627,10 +627,15 @@ test('both READMEs link the command-line scripts and say what they run on', () =
       [],
       `${relPath}: a sentence counts the scripts otherwise than the ${count} there are`,
     );
+    // npx and the sf plugin run them for a reader of the listing. A checkout
+    // serves who works on SandForge, and its pnpm is no requirement here.
     const requirements = section(text, '## Requirements');
-    assert.match(requirements, new RegExp(`Node\\.js ${node} and pnpm ${pnpm}`));
-    assert.match(requirements, /`pnpm install` and `pnpm build:shared`/);
+    assert.match(requirements, /npx sandforge --help/, `${relPath}: npx is not the way given`);
+    assert.doesNotMatch(requirements, /pnpm/, `${relPath}: a reader is asked for pnpm`);
   }
+  const source = section(read('README.md'), '### From Source');
+  assert.match(source, new RegExp(`Node\\.js ${node} and pnpm ${pnpm}`));
+  assert.match(source, /\npnpm install\n/);
   assert.ok(
     read('ci-examples', 'README.md').includes(`What runs headless is ${count} TypeScript scripts`),
     'ci-examples/README.md counts the scripts otherwise',

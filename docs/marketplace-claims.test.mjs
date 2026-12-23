@@ -1377,11 +1377,6 @@ test('both READMEs say which modules refuse a production org, Checkpoints even t
     if (/the other modules ask you to confirm any write/.test(guardrail)) {
       offenders.push(`${relPath}: the guardrail has every module but Forge write after a question`);
     }
-    if (!text.includes('Safety is on by default: Forge and a Frozen Dataset load refuse')) {
-      offenders.push(
-        `${relPath}: the line under the modules leaves the Frozen load among those that ask`,
-      );
-    }
     const answer = text
       .split('\n')
       .find((line) => line.includes('**Can I point it at production?**'));

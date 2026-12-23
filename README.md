@@ -69,9 +69,8 @@ Testing an Agentforce agent? **Test data for an Agentforce agent**, under **Fill
 
 The [command-line scripts](ci-examples/README.md) need neither VS Code nor the extension.
 
-- **From the `sandforge` npm package**, with Node.js 20.19 or later and no checkout: `npx sandforge --help`.
+- **From the `sandforge` npm package**, with Node.js 20.19 or later: `npx sandforge --help`.
 - **As an sf plugin**, on sf's own Node: `sf plugins trust allowlist add --name sandforge`, `sf plugins install sandforge`, then `sf sandforge --help` ([why the allowlist](packages/cli/README.md#as-an-sf-plugin)).
-- **From a checkout of this repository**, with Node.js 24 and pnpm 11, once `pnpm install` and `pnpm build:shared` have run.
 
 ---
 
@@ -206,8 +205,6 @@ SandForge ships 14 modules, under the five groups of its launcher:
 
 **Organizations**, at the foot of the launcher, connects your orgs and colors each by its tier; when SandForge first opens a view in a window, expired sessions are refreshed through the sf CLI.
 
-Safety is on by default: Forge and a Frozen Dataset load refuse a Production org as a target, Checkpoints refuses one outright, and Production Guard asks before every other write there and blocks DELETE.
-
 ---
 
 ## Which tool copies my data?
@@ -258,7 +255,7 @@ A sandbox is written to only once the file lists it: `init` lists the one you na
 
 A resource can also clone records from another org, load a Frozen Dataset, mask what a sandbox copied from production, hand its users back or replay a checkpoint: [the guide](docs/environments.md) has each. [After a sandbox refresh](docs/environments.md#after-a-sandbox-refresh) hands a refreshed sandbox back in one command, and says what no refreshed sandbox has proven yet.
 
-The scripts run from the `sandforge` npm package, as an sf plugin or from a checkout ([Requirements](#requirements)), and an AI agent reaches them as the tools of an [MCP server](docs/mcp.md). [The CI examples](ci-examples/README.md) carry what a pipeline needs.
+The scripts run from the `sandforge` npm package or as an sf plugin ([Requirements](#requirements)), and an AI agent reaches them as the tools of an [MCP server](docs/mcp.md). [The CI examples](ci-examples/README.md) carry what a pipeline needs.
 
 **In the editor**, with Red Hat's [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) installed, VS Code checks `sandforge.yaml` and `sandforge.yml` against a schema generated from the one `sandforge env validate` reads the file with; hovering a key says, in English, what it holds, its default and what it refuses. The YAML extension is what reads that schema; without it, the editor checks nothing. `validate` checks the rest, offline -- each resource against its module's own rules, the order of the resources, the variables the file names.
 

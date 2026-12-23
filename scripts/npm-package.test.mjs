@@ -474,7 +474,6 @@ test('the guides give the package first and the checkout second, at the Node the
 
   const requirements = sectionOf(read('README.md'), '## Requirements');
   assert.ok(requirements.includes('npx sandforge --help') && requirements.includes(floor));
-  assert.ok(requirements.indexOf(floor) < requirements.indexOf('pnpm build:shared'));
   const cli = read('ci-examples', 'README.md');
   assert.ok(cli.includes('`npx sandforge <name> ...`') && cli.includes(floor));
   const own = read('packages', 'cli', 'README.md');
