@@ -2174,6 +2174,22 @@
     }
   },
   "syncParts": {
+    "outcome": {
+      "theTarget": "a org de destino",
+      "synced_one": "{{formatted}} registro sincronizado com {{org}}.",
+      "synced_other": "{{formatted}} registros sincronizados com {{org}}.",
+      "syncedOf": "{{written}} de {{total}} registros sincronizados com {{org}}.",
+      "nothing": "Nada foi gravado. Destino: {{org}}.",
+      "stopped_one": "Parada após sincronizar {{formatted}} registro com {{org}}.",
+      "stopped_other": "Parada após sincronizar {{formatted}} registros com {{org}}.",
+      "stoppedNothing": "Parada: nada foi gravado. Destino: {{org}}.",
+      "deleted_one": "{{formatted}} registro excluído lá, como na origem.",
+      "deleted_other": "{{formatted}} registros excluídos lá, como na origem.",
+      "failed_one": "{{formatted}} registro com falha.",
+      "failed_other": "{{formatted}} registros com falha.",
+      "short_one": "{{formatted}} objeto não está completo no destino: uma relação, um campo, um arquivo ou parte dos registros ficou de fora. As linhas dele abaixo dizem o quê.",
+      "short_other": "{{formatted}} objetos não estão completos no destino: uma relação, um campo, um arquivo ou parte dos registros ficou de fora. As linhas deles abaixo dizem o quê."
+    },
     "objectSet": "Conjunto de objetos",
     "operation": "Operação",
     "externalId": "ID externo",

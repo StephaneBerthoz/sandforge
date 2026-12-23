@@ -1,19 +1,18 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { QuickSyncPreview, SyncExecutionResult } from '@sandforge/shared';
-import type { BadgeVariant } from '../../../components/ui/Badge';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
 import { SyncRunControls } from '../SyncRunControls';
-import { RecordErrorGroups } from '../../../components/ui/RecordErrorGroups';
 import { SyncPricebookLine } from '../SyncPricebookLine';
 import { SyncReadCutLine, readCutOf } from '../SyncReadCutLine';
 import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { SyncEarlierCopiesNotice } from '../SyncEarlierCopies';
 import { SyncRunRemoval } from '../syncRemovalParts';
+import { SyncRunOutcome } from '../SyncOutcome';
 import { SyncWrittenLines, hasWrittenLines } from '../SyncWrittenLines';
 import { stillRanOf } from '../../shared/RecordTypeGivenLine';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
@@ -55,12 +54,6 @@ export interface QuickSyncPreviewStepProps {
   /** Whether the run takes a checkpoint first, and the box's toggle; no box without. */
   checkpoint?: { checked: boolean; onChange: (first: boolean) => void };
 }
-
-const statusVariant: Record<string, BadgeVariant> = {
-  success: 'success',
-  partial: 'warning',
-  failure: 'error',
-};
 
 /**
  * Quick Sync Screen 3: Preview and execute.
@@ -109,110 +102,90 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
   if (result) {
     return (
       <div className="flex flex-col gap-3" data-testid="quick-sync-results">
-        <div className="flex items-center gap-3 text-xs" data-testid="quick-sync-result-summary">
-          {/* A run a cancel stopped reads as cancelled, as on the Sync tab. */}
-          {result.cancelled ? (
-            <Badge variant="default">{t('syncParts.cancelled')}</Badge>
-          ) : (
-            <Badge variant={statusVariant[result.status]}>
-              {result.status === 'success'
-                ? t('syncParts.complete')
-                : result.status === 'partial'
-                  ? t('syncParts.partial')
-                  : t('syncParts.failed')}
-            </Badge>
-          )}
-          <span>
-            {t('syncParts.totalProcessed')}: <strong>{result.totalProcessed}</strong>
-          </span>
-          <span>
-            {t('syncParts.totalSuccess')}: <strong>{result.totalSuccess}</strong>
-          </span>
-          {result.totalFailed > 0 && (
-            <span className="text-status-error">
-              {t('syncParts.totalFailed')}: <strong>{result.totalFailed}</strong>
-            </span>
-          )}
-        </div>
-        {/* What the run created, and its removal, as the Sync tab offers it:
-            Quick Sync inserts every record, so a wrong pick or a run started
-            twice was taken back only from the History tab, which nothing here
-            named. */}
-        {/* What the run muted of the target's automation, when its box was ticked. */}
-        <MutedAutomationResult
-          muted={result.mutedAutomation}
-          org={mute?.org ?? targetOrgId}
-          testId="quick-sync-result-muted"
-        />
-        {result.created && (
-          <SyncRunRemoval runId={result.created.runId} testId="quick-sync-result-removal" />
-        )}
-        {/* Under the removal, which takes back what the run wrote alone. */}
-        <RewindBeforeRun
-          checkpoint={result.checkpoint}
-          orgId={targetOrgId}
-          beside="run"
-          muted={result.mutedAutomation !== undefined}
-          testId="quick-sync-result-checkpoint"
-        />
-        {/* The emails and phone numbers it wrote, said once for the run. */}
-        {result.contactPoints && <ForgeContactPointsResult report={result.contactPoints} />}
-        {/* And what it anonymized before it wrote. */}
-        {result.anonymization && (
-          <SyncAnonymizedLine report={result.anonymization} testId="quick-sync-result-anonymized" />
-        )}
-        {result.objectResults.map((obj) => (
-          <Card key={obj.objectApiName}>
-            <CardHeader
-              title={obj.objectApiName}
-              subtitle={`${t(`syncParts.operations.${obj.operation}`)} — ${obj.success}/${obj.processed}`}
+        <SyncRunOutcome
+          result={result}
+          org={targetName}
+          testId="quick-sync-result"
+          next={
+            (result.created || result.checkpoint) && (
+              <>
+                {/* What the run created, and its removal, as the Sync tab offers it:
+                    Quick Sync inserts every record, so a wrong pick or a run started
+                    twice was taken back only from the History tab, which nothing here
+                    named. */}
+                {result.created && (
+                  <SyncRunRemoval runId={result.created.runId} testId="quick-sync-result-removal" />
+                )}
+                {/* Under the removal, which takes back what the run wrote alone. */}
+                <RewindBeforeRun
+                  checkpoint={result.checkpoint}
+                  orgId={targetOrgId}
+                  beside="run"
+                  muted={result.mutedAutomation !== undefined}
+                  testId="quick-sync-result-checkpoint"
+                />
+              </>
+            )
+          }
+        >
+          {/* What the run muted of the target's automation, when its box was ticked. */}
+          <MutedAutomationResult
+            muted={result.mutedAutomation}
+            org={mute?.org ?? targetOrgId}
+            testId="quick-sync-result-muted"
+          />
+          {/* The emails and phone numbers it wrote, said once for the run. */}
+          {result.contactPoints && <ForgeContactPointsResult report={result.contactPoints} />}
+          {/* And what it anonymized before it wrote. */}
+          {result.anonymization && (
+            <SyncAnonymizedLine
+              report={result.anonymization}
+              testId="quick-sync-result-anonymized"
             />
-            {(obj.errors.length > 0 ||
-              readCutOf(result, obj.objectApiName) !== undefined ||
-              obj.standardPricebookMatched ||
-              hasWrittenLines(obj) ||
-              (obj.currenciesReplaced?.length ?? 0) > 0 ||
-              (obj.pricesSettled?.length ?? 0) > 0) && (
-              <CardBody>
-                {/* Read up to the bound, as the Sync tab says it: the run copied part of it. */}
-                <SyncReadCutLine
-                  cap={readCutOf(result, obj.objectApiName)}
-                  testId={`quick-sync-result-read-cut-${obj.objectApiName}`}
-                />
-                {/* No refusal: said beside the object's line, as the Sync tab says it. */}
-                {obj.standardPricebookMatched && (
-                  <SyncPricebookLine testId={`quick-sync-result-pricebook-${obj.objectApiName}`} />
-                )}
-                <SyncWrittenLines
-                  result={obj}
-                  testId={`quick-sync-result-written-${obj.objectApiName}`}
-                  stillRan={stillRanOf(result.mutedAutomation)}
-                />
-                <RecordErrorGroups
-                  objectApiName={obj.objectApiName}
-                  errors={obj.errors}
-                  {...(obj.refusalsDropped
-                    ? {
-                        recordsFailed: obj.failed,
-                        recordsListed: obj.failed - obj.refusalsDropped,
-                      }
-                    : {})}
-                  testIdPrefix="quick-sync-result"
-                />
-                {/* No refusal either: the rows written in another currency, and
-                    the prices read in one the target lacks, said as the Sync
-                    tab and its history say them. Quick Sync runs the same
-                    sync, and its results said neither. */}
-                {obj.currenciesReplaced && obj.currenciesReplaced.length > 0 && (
-                  <ForgeCurrenciesResult entries={obj.currenciesReplaced} />
-                )}
-                {obj.pricesSettled && obj.pricesSettled.length > 0 && (
-                  <PriceCurrenciesResult entries={obj.pricesSettled} />
-                )}
-              </CardBody>
-            )}
-          </Card>
-        ))}
+          )}
+          {result.objectResults.map((obj) => (
+            <Card key={obj.objectApiName}>
+              <CardHeader
+                title={obj.objectApiName}
+                subtitle={`${t(`syncParts.operations.${obj.operation}`)} — ${obj.success}/${obj.processed}`}
+              />
+              {(readCutOf(result, obj.objectApiName) !== undefined ||
+                obj.standardPricebookMatched ||
+                hasWrittenLines(obj) ||
+                (obj.currenciesReplaced?.length ?? 0) > 0 ||
+                (obj.pricesSettled?.length ?? 0) > 0) && (
+                <CardBody>
+                  {/* Read up to the bound, as the Sync tab says it: the run copied part of it. */}
+                  <SyncReadCutLine
+                    cap={readCutOf(result, obj.objectApiName)}
+                    testId={`quick-sync-result-read-cut-${obj.objectApiName}`}
+                  />
+                  {/* No refusal: said beside the object's line, as the Sync tab says it. */}
+                  {obj.standardPricebookMatched && (
+                    <SyncPricebookLine
+                      testId={`quick-sync-result-pricebook-${obj.objectApiName}`}
+                    />
+                  )}
+                  <SyncWrittenLines
+                    result={obj}
+                    testId={`quick-sync-result-written-${obj.objectApiName}`}
+                    stillRan={stillRanOf(result.mutedAutomation)}
+                  />
+                  {/* No refusal either: the rows written in another currency, and
+                      the prices read in one the target lacks, said as the Sync
+                      tab and its history say them. Quick Sync runs the same
+                      sync, and its results said neither. */}
+                  {obj.currenciesReplaced && obj.currenciesReplaced.length > 0 && (
+                    <ForgeCurrenciesResult entries={obj.currenciesReplaced} />
+                  )}
+                  {obj.pricesSettled && obj.pricesSettled.length > 0 && (
+                    <PriceCurrenciesResult entries={obj.pricesSettled} />
+                  )}
+                </CardBody>
+              )}
+            </Card>
+          ))}
+        </SyncRunOutcome>
         {/* What comes next: a second Quick Sync inserts the same records
             again, and the run's history entry holds what it wrote. */}
         {result.created && (

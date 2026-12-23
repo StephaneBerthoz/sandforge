@@ -1,0 +1,217 @@
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import type { SyncExecutionResult, SyncObjectResult } from '@sandforge/shared';
+import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
+import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
+import { formatNumber } from '../../utils/formatters';
+import { readCutOf } from './SyncReadCutLine';
+
+/** The sum of one count over a run's objects. */
+function sumOf(result: SyncExecutionResult, count: (object: SyncObjectResult) => number): number {
+  return result.objectResults.reduce((sum, object) => sum + count(object), 0);
+}
+
+/**
+ * What a run wrote and what the target refused of it. The totals of a result
+ * count neither the records a delta run deleted as the source had, nor the
+ * deletes refused, nor the records an earlier run left without a lookup that
+ * this one set: a run that did nothing else read as one that wrote nothing.
+ */
+function countsOf(result: SyncExecutionResult): {
+  synced: number;
+  deleted: number;
+  failed: number;
+} {
+  const set = sumOf(result, (object) => object.lookupsFromEarlierRuns?.set ?? 0);
+  return {
+    synced: result.totalSuccess > 0 ? result.totalSuccess : set,
+    deleted: sumOf(result, (object) => object.delta?.deleted ?? 0),
+    failed: result.totalFailed + sumOf(result, (object) => object.delta?.deleteFailed ?? 0),
+  };
+}
+
+/**
+ * The run in one sentence: what it wrote and where, what it deleted as the
+ * source had, and how many records failed. "Of" only when the target refused
+ * some: what a run skips, an earlier run copied, or the target held.
+ */
+export function syncOutcomeSentence(
+  t: TFunction,
+  result: SyncExecutionResult,
+  org: string,
+): string {
+  const { synced, deleted, failed } = countsOf(result);
+  const where = org || t('syncParts.outcome.theTarget');
+  const count = { count: synced, formatted: formatNumber(synced), org: where };
+  const said: string[] = [];
+  if (result.cancelled) {
+    said.push(
+      synced + deleted > 0
+        ? t('syncParts.outcome.stopped', count)
+        : t('syncParts.outcome.stoppedNothing', { org: where }),
+    );
+  } else if (synced > 0) {
+    said.push(
+      result.totalFailed > 0 && result.totalSuccess > 0
+        ? t('syncParts.outcome.syncedOf', {
+            written: formatNumber(synced),
+            total: formatNumber(synced + result.totalFailed),
+            org: where,
+          })
+        : t('syncParts.outcome.synced', count),
+    );
+  } else if (deleted === 0) {
+    said.push(t('syncParts.outcome.nothing', { org: where }));
+  }
+  if (deleted > 0) {
+    said.push(
+      t('syncParts.outcome.deleted', {
+        count: deleted,
+        formatted: formatNumber(deleted),
+        org: where,
+      }),
+    );
+  }
+  if (failed > 0) {
+    said.push(t('syncParts.outcome.failed', { count: failed, formatted: formatNumber(failed) }));
+  }
+  return said.join(' ');
+}
+
+/**
+ * The objects that went in short of something the run's status does not
+ * count: a lookup or a field left out of their records, files not copied, or
+ * a read the bound cut. Each says which on its own lines.
+ */
+export function syncObjectsShort(result: SyncExecutionResult): number {
+  return result.objectResults.filter(
+    (object) =>
+      readCutOf(result, object.objectApiName) !== undefined ||
+      (object.lookupsLeftOut?.length ?? 0) > 0 ||
+      (object.lookupsFromEarlierRuns?.kept.length ?? 0) > 0 ||
+      object.writtenWithoutFields !== undefined ||
+      (object.encryptedLeftOut?.length ?? 0) > 0 ||
+      (object.files !== undefined &&
+        object.files.tooLarge +
+          object.files.pastRunCap +
+          object.files.external +
+          object.files.recordNotWritten +
+          object.files.failed >
+          0),
+  ).length;
+}
+
+/** Props for {@link SyncRunOutcome}. */
+export interface SyncRunOutcomeProps {
+  result: SyncExecutionResult;
+  /** The target, as the user knows it; empty when the page does not know it. */
+  org: string;
+  /** What to do next with what the run wrote: its removal, its check, the rewind. */
+  next?: React.ReactNode;
+  /** The run in detail, object by object. */
+  children: React.ReactNode;
+  /** Every test id starts with it: `sync-result` on the wizard, `quick-sync-result` on Quick Sync. */
+  testId: string;
+}
+
+/**
+ * The results of a Sync or a Quick Sync, in the order Forge's and Seed's are
+ * read in: one sentence, what the target refused by reason, the next steps,
+ * then the objects. They opened on a badge and three totals, and what was
+ * refused was under each object, below everything the run could be asked.
+ */
+export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
+  result,
+  org,
+  next,
+  children,
+  testId,
+}) => {
+  const { t } = useTranslation();
+  const { synced, deleted, failed } = countsOf(result);
+  const cancelled = result.cancelled === true;
+  const short = syncObjectsShort(result);
+  const refused = result.objectResults.filter((object) => object.errors.length > 0);
+  return (
+    <RunOutcome
+      kind={runOutcomeOf({
+        status: result.status,
+        stopped: cancelled || result.error !== undefined,
+        simulation: false,
+        written: synced + deleted,
+        shortfalls: short,
+      })}
+      failed={runDrawnAsFailed({ status: result.status, cancelled, failedRecords: failed })}
+      sentence={syncOutcomeSentence(t, result, org)}
+      lines={
+        short > 0 && (
+          <p className="text-xs text-text-primary" data-testid={`${testId}-short`}>
+            {t('syncParts.outcome.short', { count: short, formatted: formatNumber(short) })}
+          </p>
+        )
+      }
+      refusals={
+        refused.length > 0 && (
+          <div className="flex flex-col gap-3" data-testid={`${testId}-refusals`}>
+            {refused.map((object) => (
+              <div
+                key={object.objectApiName}
+                className="flex flex-col gap-1 rounded-sm border border-status-error/30 px-3 py-2"
+              >
+                <span className="font-mono text-xs text-text-primary">{object.objectApiName}</span>
+                <RecordErrorGroups
+                  objectApiName={object.objectApiName}
+                  errors={object.errors}
+                  {...(object.refusalsDropped
+                    ? {
+                        recordsFailed: object.failed,
+                        recordsListed: object.failed - object.refusalsDropped,
+                      }
+                    : {})}
+                  testIdPrefix={testId}
+                />
+              </div>
+            ))}
+          </div>
+        )
+      }
+      next={
+        next && (
+          <section
+            aria-labelledby={`${testId}-next-title`}
+            className="flex flex-col gap-2"
+            data-testid={`${testId}-next`}
+          >
+            <h3 id={`${testId}-next-title`} className="text-xs font-semibold text-text-primary">
+              {t('common.runOutcome.nextSteps')}
+            </h3>
+            {next}
+          </section>
+        )
+      }
+      testId={testId}
+    >
+      {children}
+      {/* The totals, under what they add up. */}
+      <div
+        className="flex flex-wrap items-center gap-3 text-xs text-text-secondary"
+        data-testid={`${testId}-summary`}
+      >
+        <span>
+          {t('syncParts.totalProcessed')}:{' '}
+          <strong className="text-text-primary">{result.totalProcessed}</strong>
+        </span>
+        <span>
+          {t('syncParts.totalSuccess')}:{' '}
+          <strong className="text-text-primary">{result.totalSuccess}</strong>
+        </span>
+        {result.totalFailed > 0 && (
+          <span className="text-status-error">
+            {t('syncParts.totalFailed')}: <strong>{result.totalFailed}</strong>
+          </span>
+        )}
+      </div>
+    </RunOutcome>
+  );
+};

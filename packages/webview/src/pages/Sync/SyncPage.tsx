@@ -33,7 +33,6 @@ import { ObjectSetEditor } from './ObjectSetEditor';
 import { SyncTemplatePicker } from './SyncTemplatePicker';
 import { GrappeProgressPanel } from '../../components/GrappeProgressPanel';
 import { useGrappeStore } from '../../stores/useGrappeStore';
-import type { BadgeVariant } from '../../components/ui/Badge';
 import { useSyncPageData, OFFERED_CONFLICT_STRATEGIES, SYNC_STEP } from './useSyncPageData';
 import { QuickSyncCard } from './QuickSync/QuickSyncCard';
 import { useMessageListener } from '../../hooks/useMessageBus';
@@ -68,7 +67,7 @@ import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
 import { SyncFilesLine, SyncFilesSummary } from './SyncFilesLine';
 import { SyncRunRemoval, SyncRunVerify } from './syncRemovalParts';
 import { syncRunWroteRecords } from './syncRunWrote';
-import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
+import { SyncRunOutcome } from './SyncOutcome';
 import { handleTabListKeyDown } from '../../components/ui/tabListKeys';
 import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../Forge/PriceCurrenciesResult';
@@ -136,12 +135,6 @@ const SYNC_STEPS: SyncWizardStep[] = [
   { id: 'execute', labelKey: 'sync.execute' },
   { id: 'results', labelKey: 'sync.results' },
 ];
-
-const statusVariant: Record<string, BadgeVariant> = {
-  success: 'success',
-  partial: 'warning',
-  failure: 'error',
-};
 
 /** Badge showing unresolved conflict count, hidden when zero. */
 const ConflictCountBadge: React.FC = () => {
@@ -1425,36 +1418,41 @@ export const SyncPage: React.FC = () => {
                     {t('common.noData')}
                   </p>
                 ) : (
-                  <>
-                    <div
-                      className="flex items-center gap-3 text-xs"
-                      data-testid="sync-result-summary"
-                    >
-                      {/* A run a cancel stopped reads as cancelled, not as the
-                        partial status its objects came to. */}
-                      {result.cancelled ? (
-                        <Badge variant="default">{t('syncParts.cancelled')}</Badge>
-                      ) : (
-                        <Badge variant={statusVariant[result.status]}>
-                          {result.status === 'success'
-                            ? t('syncParts.complete')
-                            : result.status === 'partial'
-                              ? t('syncParts.partial')
-                              : t('syncParts.failed')}
-                        </Badge>
-                      )}
-                      <span>
-                        {t('syncParts.totalProcessed')}: <strong>{result.totalProcessed}</strong>
-                      </span>
-                      <span>
-                        {t('syncParts.totalSuccess')}: <strong>{result.totalSuccess}</strong>
-                      </span>
-                      {result.totalFailed > 0 && (
-                        <span className="text-status-error">
-                          {t('syncParts.totalFailed')}: <strong>{result.totalFailed}</strong>
-                        </span>
-                      )}
-                    </div>
+                  <SyncRunOutcome
+                    result={result}
+                    org={targetOrgName}
+                    testId="sync-result"
+                    next={
+                      (result.created || result.checkpoint) && (
+                        <>
+                          {/* What the run created, and its removal. */}
+                          {result.created && (
+                            <SyncRunRemoval
+                              runId={result.created.runId}
+                              testId="sync-result-removal"
+                            />
+                          )}
+                          {/* What the run wrote, read back from the target once asked:
+                              nothing of a run that only deleted. */}
+                          {result.created && syncRunWroteRecords(result.created) && (
+                            <SyncRunVerify
+                              runId={result.created.runId}
+                              testId="sync-result-verify"
+                            />
+                          )}
+                          {/* Under the removal, which takes back what the run wrote
+                              alone: the rewind takes back everything since. */}
+                          <RewindBeforeRun
+                            checkpoint={result.checkpoint}
+                            orgId={targetOrgId}
+                            beside="run"
+                            muted={result.mutedAutomation !== undefined}
+                            testId="sync-result-checkpoint"
+                          />
+                        </>
+                      )
+                    }
+                  >
                     {/* What the run muted of the target's automation, when the
                         box beside Run was ticked. */}
                     <MutedAutomationResult
@@ -1470,26 +1468,8 @@ export const SyncPage: React.FC = () => {
                         testId="sync-result-files"
                       />
                     )}
-                    {/* What the run created, and its removal. */}
-                    {result.created && (
-                      <SyncRunRemoval runId={result.created.runId} testId="sync-result-removal" />
-                    )}
-                    {/* What the run wrote, read back from the target once asked:
-                        nothing of a run that only deleted. */}
-                    {result.created && syncRunWroteRecords(result.created) && (
-                      <SyncRunVerify runId={result.created.runId} testId="sync-result-verify" />
-                    )}
-                    {/* Under the removal, which takes back what the run wrote
-                        alone: the rewind takes back everything since. */}
-                    <RewindBeforeRun
-                      checkpoint={result.checkpoint}
-                      orgId={targetOrgId}
-                      beside="run"
-                      muted={result.mutedAutomation !== undefined}
-                      testId="sync-result-checkpoint"
-                    />
                     {/* The emails and phone numbers it wrote, said once for the
-                      run as a Forge run says them: no refusal of any object. */}
+                        run as a Forge run says them: no refusal of any object. */}
                     {result.contactPoints && (
                       <ForgeContactPointsResult report={result.contactPoints} />
                     )}
@@ -1506,8 +1486,7 @@ export const SyncPage: React.FC = () => {
                           title={obj.objectApiName}
                           subtitle={`${t(`syncParts.operations.${obj.operation}`)} — ${obj.success}/${obj.processed}`}
                         />
-                        {(obj.errors.length > 0 ||
-                          readCutOf(result, obj.objectApiName) !== undefined ||
+                        {(readCutOf(result, obj.objectApiName) !== undefined ||
                           obj.delta ||
                           obj.files ||
                           (obj.alreadyCopied ?? 0) > 0 ||
@@ -1519,7 +1498,7 @@ export const SyncPage: React.FC = () => {
                           (obj.pricesSettled?.length ?? 0) > 0) && (
                           <CardBody>
                             {/* Read up to the bound: the run copied part of
-                              the object, which is why it is partial. */}
+                                the object, which is why it is partial. */}
                             <SyncReadCutLine
                               cap={readCutOf(result, obj.objectApiName)}
                               testId={`sync-result-read-cut-${obj.objectApiName}`}
@@ -1565,22 +1544,11 @@ export const SyncPage: React.FC = () => {
                               />
                             )}
                             {/* Linked rather than written, or written without a
-                              lookup: no refusal either. */}
+                                lookup: no refusal either. */}
                             <SyncWrittenLines
                               result={obj}
                               testId={`sync-result-written-${obj.objectApiName}`}
                               stillRan={stillRanOf(result.mutedAutomation)}
-                            />
-                            <RecordErrorGroups
-                              objectApiName={obj.objectApiName}
-                              errors={obj.errors}
-                              {...(obj.refusalsDropped
-                                ? {
-                                    recordsFailed: obj.failed,
-                                    recordsListed: obj.failed - obj.refusalsDropped,
-                                  }
-                                : {})}
-                              testIdPrefix="sync-result"
                             />
                             {/* No refusal either: said as the run's history says them. */}
                             {obj.currenciesReplaced && obj.currenciesReplaced.length > 0 && (
@@ -1593,7 +1561,7 @@ export const SyncPage: React.FC = () => {
                         )}
                       </Card>
                     ))}
-                  </>
+                  </SyncRunOutcome>
                 )}
                 {/* What comes next. The wizard's buttons are gone on this
                   step, and nothing else was offered: no other sync, and no

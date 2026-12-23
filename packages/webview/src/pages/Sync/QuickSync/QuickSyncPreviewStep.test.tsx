@@ -572,9 +572,9 @@ describe('QuickSyncPreviewStep', () => {
       />,
     );
 
-    const summary = screen.getByTestId('quick-sync-result-summary');
-    expect(summary.textContent).toContain('Cancelled');
-    expect(summary.textContent).not.toContain('Partially complete');
+    expect(screen.getByTestId('quick-sync-result-sentence').textContent).toMatch(
+      /^Stopped after syncing /,
+    );
   });
 
   it('calls onExecute when its Sync into button is clicked', () => {

@@ -1,0 +1,241 @@
+import { describe, expect, it } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import type { SyncExecutionResult, SyncObjectResult } from '@sandforge/shared';
+import i18n from '../../i18n';
+import { SyncRunOutcome, syncObjectsShort, syncOutcomeSentence } from './SyncOutcome';
+
+/** An object of 100 accounts, all written. */
+const ACCOUNT: SyncObjectResult = {
+  objectApiName: 'Account',
+  operation: 'upsert',
+  processed: 100,
+  success: 100,
+  failed: 0,
+  skipped: 0,
+  conflictCount: 0,
+  errors: [],
+};
+
+function runOf(
+  objects: readonly SyncObjectResult[],
+  more: Partial<SyncExecutionResult> = {},
+): SyncExecutionResult {
+  const sum = (count: (object: SyncObjectResult) => number) =>
+    objects.reduce((total, object) => total + count(object), 0);
+  return {
+    configId: 'cfg',
+    operationId: 'op',
+    status: 'success',
+    objectResults: [...objects],
+    totalProcessed: sum((o) => o.processed),
+    totalSuccess: sum((o) => o.success),
+    totalFailed: sum((o) => o.failed),
+    totalSkipped: sum((o) => o.skipped),
+    duration: 1,
+    timestamp: '2026-11-17T10:00:01.000Z',
+    ...more,
+  };
+}
+
+/** What a delta read of an object answers, with the deletions it carried. */
+const delta = (deleted: number, deleteFailed = 0) => ({
+  read: 'delta' as const,
+  changed: 0,
+  deletionsChecked: true,
+  deleted,
+  deleteFailed,
+});
+
+const nothingDone = { ...ACCOUNT, processed: 0, success: 0 };
+
+describe('syncOutcomeSentence', () => {
+  it.each<[string, SyncExecutionResult, string]>([
+    ['a run that wrote all it sent', runOf([ACCOUNT]), 'Synced 100 records into UAT.'],
+    [
+      'one the target refused part of',
+      runOf([{ ...ACCOUNT, success: 1_198, failed: 2, processed: 1_200 }], { status: 'partial' }),
+      'Synced 1,198 of 1,200 records into UAT. 2 records failed.',
+    ],
+    [
+      // Counted as sent, a second run read "Synced 10 of 100".
+      'one whose other records an earlier run copied',
+      runOf([{ ...ACCOUNT, success: 10, skipped: 90 }]),
+      'Synced 10 records into UAT.',
+    ],
+    [
+      'one the target refused whole',
+      runOf([{ ...ACCOUNT, success: 0, failed: 100 }], { status: 'failure' }),
+      'Nothing was written to UAT. 100 records failed.',
+    ],
+    [
+      'one with nothing to write',
+      runOf([{ ...nothingDone, delta: delta(0) }]),
+      'Nothing was written to UAT.',
+    ],
+    [
+      // In no total of the result: the run read as one that did nothing.
+      'one that only deleted what the source had',
+      runOf([{ ...nothingDone, delta: delta(3, 1) }], { status: 'partial' }),
+      '3 records deleted there, as in the source. 1 record failed.',
+    ],
+    [
+      'one that only set lookups an earlier run left owed',
+      runOf([
+        {
+          ...nothingDone,
+          lookupsFromEarlierRuns: { set: 4, held: 0, kept: [], fields: ['ReportsToId'] },
+        },
+      ]),
+      'Synced 4 records into UAT.',
+    ],
+    [
+      'one a cancel stopped',
+      runOf([ACCOUNT], { status: 'partial', cancelled: true }),
+      'Stopped after syncing 100 records into UAT.',
+    ],
+    [
+      'one a cancel stopped before it wrote',
+      runOf([], { status: 'partial', cancelled: true }),
+      'Stopped: nothing was written to UAT.',
+    ],
+  ])('says %s', (_case, result, said) => {
+    expect(syncOutcomeSentence(i18n.t, result, 'UAT')).toBe(said);
+  });
+
+  it('names no org when the page knows none', () => {
+    expect(syncOutcomeSentence(i18n.t, runOf([ACCOUNT]), '')).toBe(
+      'Synced 100 records into the target org.',
+    );
+  });
+});
+
+describe('syncObjectsShort', () => {
+  const files = {
+    copied: 1,
+    versions: 0,
+    bytes: 1,
+    links: 0,
+    unchanged: 0,
+    tooLarge: 0,
+    pastRunCap: 0,
+    external: 0,
+    recordNotWritten: 0,
+    failed: 0,
+  };
+
+  it.each<[string, Partial<SyncObjectResult>, number]>([
+    ['whole', {}, 0],
+    ['with its files copied', { files }, 0],
+    ['linked to a record the target held', { linkedToExisting: { records: 2 } }, 0],
+    ['with a file past the largest', { files: { ...files, tooLarge: 1 } }, 1],
+    ['with a file kept outside Salesforce', { files: { ...files, external: 1 } }, 1],
+    ['without an encrypted field', { encryptedLeftOut: ['SSN__c'] }, 1],
+    ['without a field the target refused', { writtenWithoutFields: { rows: 3, fields: [] } }, 1],
+    [
+      'without a lookup',
+      { lookupsLeftOut: [{ records: 3, fields: ['OwnerId'], reason: 'notInTarget' }] },
+      1,
+    ],
+  ])('counts an object %s', (_case, more, count) => {
+    expect(syncObjectsShort(runOf([{ ...ACCOUNT, ...more }]))).toBe(count);
+  });
+
+  it('counts an object whose read the bound cut', () => {
+    expect(syncObjectsShort(runOf([ACCOUNT], { readCap: 100, cutAtReadCap: ['Account'] }))).toBe(1);
+  });
+});
+
+describe('SyncRunOutcome', () => {
+  it('opens on the sentence, then what the target refused by reason, the next steps, the objects and the totals', () => {
+    // What was refused was under each object, below the removal, the check
+    // and the rewind.
+    render(
+      <SyncRunOutcome
+        result={runOf(
+          [
+            ACCOUNT,
+            {
+              ...ACCOUNT,
+              objectApiName: 'Contact',
+              success: 97,
+              failed: 3,
+              refusalsDropped: 1,
+              errors: ['DUPLICATE_VALUE: Email', 'DUPLICATE_VALUE: Email'],
+            },
+          ],
+          { status: 'partial' },
+        )}
+        org="UAT"
+        testId="sync-result"
+        next={<button type="button">Remove what this run created</button>}
+      >
+        <p data-testid="objects">Account, Contact</p>
+      </SyncRunOutcome>,
+    );
+
+    const refusals = screen.getByTestId('sync-result-refusals');
+    expect(within(refusals).getByText('Contact')).toBeDefined();
+    expect(within(refusals).queryByText('Account')).toBeNull();
+    expect(within(refusals).getByTestId('sync-result-error-group-Contact-0').textContent).toContain(
+      '2 × DUPLICATE_VALUE',
+    );
+    expect(within(refusals).getByTestId('sync-result-errors-listed-Contact')).toBeDefined();
+
+    const inOrder = [
+      screen.getByRole('heading', {
+        name: 'Synced 197 of 200 records into UAT. 3 records failed.',
+      }),
+      refusals,
+      screen.getByTestId('sync-result-next'),
+      screen.getByTestId('objects'),
+      screen.getByTestId('sync-result-summary'),
+    ];
+    for (const [index, part] of inOrder.slice(1).entries()) {
+      expect(
+        inOrder[index]!.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it('never draws in the success colour a run whose status is a success and that left something out', () => {
+    const { rerender } = render(
+      <SyncRunOutcome result={runOf([ACCOUNT])} org="UAT" testId="sync-result">
+        <p />
+      </SyncRunOutcome>,
+    );
+    expect(screen.getByTestId('sync-result-header').dataset.tone).toBe('done');
+    expect(screen.queryByTestId('sync-result-short')).toBeNull();
+    expect(screen.queryByTestId('sync-result-next')).toBeNull();
+
+    rerender(
+      <SyncRunOutcome
+        result={runOf([{ ...ACCOUNT, encryptedLeftOut: ['SSN__c'] }])}
+        org="UAT"
+        testId="sync-result"
+      >
+        <p />
+      </SyncRunOutcome>,
+    );
+    expect(screen.getByTestId('sync-result-header').dataset.tone).toBe('short');
+    expect(screen.getByTestId('sync-result-short').textContent).toContain(
+      '1 object is not whole in the target',
+    );
+  });
+
+  it.each<[string, SyncExecutionResult, string]>([
+    [
+      'refused whole',
+      runOf([{ ...ACCOUNT, success: 0, failed: 100 }], { status: 'failure' }),
+      'failed',
+    ],
+    ['with nothing to write', runOf([{ ...nothingDone, delta: delta(0) }]), 'quiet'],
+    ['that only deleted', runOf([{ ...nothingDone, delta: delta(3) }]), 'done'],
+  ])('draws a run %s as what it is', (_case, result, tone) => {
+    render(
+      <SyncRunOutcome result={result} org="UAT" testId="sync-result">
+        <p />
+      </SyncRunOutcome>,
+    );
+    expect(screen.getByTestId('sync-result-header').dataset.tone).toBe(tone);
+  });
+});

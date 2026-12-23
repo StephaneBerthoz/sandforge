@@ -1735,7 +1735,11 @@ describe('SyncPage', () => {
       useOrgStore.setState({ orgs: mockOrgs });
       render(<SyncPage />);
 
-      expect(screen.getByTestId('sync-result-summary').textContent).toContain('Partially complete');
+      expect(screen.getByTestId('sync-result').dataset.outcome).toBe('short');
+      expect(screen.getByTestId('sync-result-short').textContent).toBe(
+        '1 object is not whole in the target: a lookup, a field, a file or part of its records ' +
+          'was left out. Its lines below say which.',
+      );
       const line = screen.getByTestId('sync-result-read-cut-Contact');
       expect(line.textContent).toBe(
         'The read of the source org stopped at 1,000 records, the bound: this run copied part ' +
@@ -2575,9 +2579,10 @@ describe('SyncPage execute step for assistive technology', () => {
       };
       render(<SyncPage />);
 
-      const summary = screen.getByTestId('sync-result-summary');
-      expect(summary.textContent).toContain('Cancelled');
-      expect(summary.textContent).not.toContain('Partially complete');
+      expect(screen.getByTestId('sync-result-sentence').textContent).toMatch(
+        /^Stopped after syncing \d+ records? into /,
+      );
+      expect(screen.getByTestId('sync-result').dataset.outcome).toBe('short');
     });
   });
 });
@@ -3379,7 +3384,7 @@ describe('SyncPage saving a configuration under a name', () => {
 
   it('says the wizard’s results in the words Quick Sync says them', () => {
     // "Sync Complete" and "Total Processed" on the Sync tab, "Sync complete"
-    // on Quick Sync's: one key per outcome now.
+    // on Quick Sync's: one sentence for both, the totals under the objects.
     draft.value = { ...review, currentStep: 5 };
     mockExecuteMutationState = {
       ...mockExecuteMutationState,
@@ -3388,7 +3393,9 @@ describe('SyncPage saving a configuration under a name', () => {
     try {
       render(<SyncPage />);
       const summary = screen.getByTestId('sync-result-summary');
-      expect(summary.textContent).toContain('Sync complete');
+      expect(screen.getByTestId('sync-result-sentence').textContent).toBe(
+        'Synced 1 record into dev2.',
+      );
       expect(summary.textContent).toContain('Total processed: 1');
       expect(summary.textContent).toContain('Total success: 1');
     } finally {

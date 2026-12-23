@@ -1267,7 +1267,10 @@ test.describe('the bound a Sync reads each object to', () => {
     await openModule(bridge, page, 'sync', { state: { syncDraft: SYNC_READY_DRAFT } });
     await runSyncDraft(bridge, page, syncRunCutAtReadCap(10_000));
 
-    await expect(page.getByTestId('sync-result-summary')).toContainText('Partially complete');
+    await expect(page.getByTestId('sync-result')).toHaveAttribute('data-outcome', 'short');
+    await expect(page.getByTestId('sync-result-short')).toContainText(
+      '1 object is not whole in the target',
+    );
     await expect(page.getByTestId('sync-result-read-cut-Contact')).toHaveText(
       'The read of the source org stopped at 10,000 records, the bound: this run copied part of this object. To copy the rest, raise sandforge.sync.maxRecordsPerObject (50,000 at most), or read it in slices with a filter on CreatedDate, one range per run. To copy a sample of the source that fits the target instead, use Forge with Depth ALL and Records per object set to A sample that fits the target.',
     );
