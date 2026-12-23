@@ -31,6 +31,7 @@ vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (importOriginal) => {
 
 import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
+import { typedWord } from './invocation.js';
 import { confirm } from './prompt.js';
 import {
   cliRunSetup,
@@ -1239,7 +1240,7 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
         expect(stopped.result.successCount).toBe(writtenBy(first).length);
         const said = stderr.join('');
         expect(said).toContain('sf org login web --alias TGT');
-        expect(said).toContain(`--resume ${stopped.journal}`);
+        expect(said).toContain(`--resume ${typedWord(stopped.journal)}`);
         expect(said).not.toContain('FATAL');
 
         stdout = [];
@@ -1279,7 +1280,7 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
         expect(again.journal).toBe(journal);
         expect(existsSync(journal)).toBe(true);
         const said = stderr.join('');
-        expect(said).toContain(`--resume ${journal} writes what is left`);
+        expect(said).toContain(`--resume ${typedWord(journal)} writes what is left`);
         expect(said).not.toContain('Then run the clone again.');
 
         stdout = [];
@@ -1317,7 +1318,7 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
         const journal = String(stopped.journal);
         expect(existsSync(journal)).toBe(true);
         const said = stderr.join('');
-        expect(said).toContain(`--resume ${journal} writes what is left`);
+        expect(said).toContain(`--resume ${typedWord(journal)} writes what is left`);
         expect(said).not.toContain('Then run the clone again.');
 
         stdout = [];
@@ -1347,7 +1348,7 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
         expect(partial.result.status).toBe('partial');
         expect(stderr.join('')).toContain(
           'Contact: a call to TGT failed, and the records after it were never sent. ' +
-            `The same line with --resume ${partial.journal} sends them, and nothing twice.`,
+            `The same line with --resume ${typedWord(partial.journal)} sends them, and nothing twice.`,
         );
 
         stdout = [];

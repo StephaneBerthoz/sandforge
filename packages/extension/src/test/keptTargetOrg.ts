@@ -7,7 +7,9 @@
  * activated neither.
  *
  * It answers the reads a run makes of the target by id, and of the statuses
- * of an order or a contract; any other read of the target finds nothing.
+ * of an order or a contract; any other read of the target finds nothing. What
+ * it lets through it asks the catalogue of the real describes about
+ * (`realDescribes.ts`), once its own refusals are passed.
  *
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
  */
@@ -20,6 +22,13 @@ import type {
   UpdateResult,
 } from '../modules/forge/ForgeExecutor.js';
 import { selectRows, type FakeRow } from './fakeSoql.js';
+import { namedIn, parseSoql } from './memorySoql.js';
+import {
+  asTheOrg,
+  readRefusal,
+  writeAsTheOrg,
+  type RealDescribesOptions,
+} from './realDescribes.js';
 
 /** The id field every object has. */
 export const idField: FieldInfo = {
@@ -108,6 +117,9 @@ const PREFIXES: Readonly<Record<string, string>> = {
   OrderItem: '802',
 };
 
+/** Who asks the catalogue, as the survey names it. */
+const ASKED_BY = { fake: 'kept' };
+
 /** The statuses the target gives an order and a contract. */
 const STATUSES = [
   { ApiName: 'Draft', StatusCode: 'Draft' },
@@ -121,11 +133,13 @@ const STATUSES = [
  * @param fields - The fields each object has, in both.
  * @param tables - The rows the source holds, per object.
  * @param rules - What the target refuses; changed between two runs, it lifts a refusal.
+ * @param describes - What the target does with what a real one would refuse.
  */
 export function keptTargetOrg(
   fields: Readonly<Record<string, FieldInfo[]>>,
   tables: Readonly<Record<string, FakeRow[]>>,
   rules: TargetRules = {},
+  describes: RealDescribesOptions = {},
 ) {
   const target: Record<string, Record<string, unknown>[]> = {};
   const sent: SentCall[] = [];
@@ -135,6 +149,15 @@ export function keptTargetOrg(
 
   const rowsOf = (objectApiName: string): Record<string, unknown>[] =>
     (target[objectApiName] ??= []);
+  /** What a real target refuses of a row the rules let through, when told to refuse. */
+  const realRefusal = (
+    objectApiName: string,
+    kind: 'create' | 'update',
+    row: Record<string, unknown>,
+  ): string | undefined => {
+    const refusal = writeAsTheOrg(objectApiName, kind, row, describes, ASKED_BY);
+    return refusal && `${refusal.statusCode}: ${refusal.message}`;
+  };
   const note = (op: SentCall['op'], objectApiName: string, rows: Record<string, unknown>[]) =>
     sent.push({ op, objectApiName, rows: rows.map((row) => ({ ...row })) });
 
@@ -152,6 +175,12 @@ export function keptTargetOrg(
       asked.push(soql);
       if (/ FROM (Order|Contract)Status\b/.test(soql)) return STATUSES.map((row) => ({ ...row }));
       if (!/ WHERE Id IN \(/.test(soql)) return [];
+      const refusal = asTheOrg(
+        readRefusal(namedIn(parseSoql(soql)), describes.functions),
+        describes,
+        ASKED_BY,
+      );
+      if (refusal) throw refusal;
       return selectRows(target as Record<string, FakeRow[]>, soql);
     },
     insertRecords: async (
@@ -161,7 +190,8 @@ export function keptTargetOrg(
     ): Promise<InsertResult[]> => {
       note('insert', objectApiName, rows);
       return rows.map((row) => {
-        const refused = rules.insert?.(objectApiName, row);
+        const refused =
+          rules.insert?.(objectApiName, row) ?? realRefusal(objectApiName, 'create', row);
         if (refused !== undefined) return { id: '', success: false, errors: [refused] };
         const id = `${PREFIXES[objectApiName] ?? 'a00'}TGT${String(++created).padStart(9, '0')}AAA`;
         rowsOf(objectApiName).push({ Id: id, ...row });
@@ -177,7 +207,9 @@ export function keptTargetOrg(
       return rows.map((row) => {
         const id = String(row['Id']);
         const held = rowsOf(objectApiName).find((one) => one['Id'] === id);
-        const refused = held ? rules.update?.(objectApiName, row, held) : 'ENTITY_IS_DELETED: gone';
+        const refused = held
+          ? (rules.update?.(objectApiName, row, held) ?? realRefusal(objectApiName, 'update', row))
+          : 'ENTITY_IS_DELETED: gone';
         if (!held || refused !== undefined) {
           return { id, success: false, errors: [refused ?? ''] };
         }

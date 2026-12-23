@@ -30,6 +30,17 @@ describe('an org pair whose target keeps what it is sent', () => {
     expect(rowsOf('Order')).toHaveLength(1);
   });
 
+  it('refuses, told to, what a real target refuses of a read and of a write', async () => {
+    const { deps } = keptTargetOrg(fields, {}, {}, { mode: 'refuse' });
+
+    const [born] = await deps.insertRecords('tgt', 'Order', [{ Nickname: 'First' }]);
+    expect(born).toMatchObject({ success: false });
+    expect(born.errors[0]).toMatch(/^INVALID_FIELD/);
+    await expect(
+      deps.queryRecords('tgt', "SELECT Id, Nickname FROM Order WHERE Id IN ('801')"),
+    ).rejects.toMatchObject({ errorCode: 'INVALID_FIELD' });
+  });
+
   it('refuses the update of a row it does not hold', async () => {
     const { deps } = keptTargetOrg(fields, {});
     expect(await deps.updateRecords('tgt', 'Order', [{ Id: '801', Status: 'Draft' }])).toEqual([
