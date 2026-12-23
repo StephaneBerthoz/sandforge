@@ -136,6 +136,12 @@ overrides:
   # editor CLI flag misinterpretation and the two Windows escaping advisories
   # Dependabot raised on 8.3.1, and keeps the 8.x API.
   'vite@>=8.0.0 <8.3.3': '>=8.3.3 <9'
+  # Shipped, through Recharts in the webview, which asks for ^1.39.3. Below
+  # 1.53.1, GHSA-mc5p-3gj7-h877 (high, Dependabot #110) compiles the options
+  # given to `template` of es-toolkit/compat into code. Recharts does not import
+  # `template`, and the package of 1.92.0 does not hold it: this keeps the
+  # lockfile above the flaw. Same 1.x API.
+  'es-toolkit@>=1.26.0 <1.53.1': '>=1.53.1 <2'
 
 # Dev only. Vitest 5 matches testNamePattern against the suite chain joined
 # with ' > ', and the Stryker runner names a test with its chain joined by a
