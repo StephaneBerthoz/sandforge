@@ -467,53 +467,52 @@ hundred for a job of 10,000 records, each under an account of its own, and as
 many for the 50 REST calls that write as many. Once 200 records of an object, or
 those of five writes in a row, stayed as they were, the writes that left them so
 read it no more: the run counts these requests with its writes before the first
-of them as if none ever did, the most they can be, and is refused when the
-target has not enough left. A record of the earlier parts someone changed between the parts, or while
-the resume ran, stays, whatever the resume wrote to it after, a change made
-under the run's own user included: include what changed to take it. So does what
-the run cannot tell from such a change: a record a job dated anew when one of
-the reads made while it lasted failed, came more than a minute after the one
-before it, as when your machine sleeps, or found 2,000 records of that object
-that others had changed, a record an automation of the target changed once the
-write was answered, one the org dates anew further from what was written than
-three lookups, one the resume of a version before 1.94.0 wrote others under, and
-one a REST call dated anew as it ended after the run was killed during it, such
-as the order whose items it wrote, which someone may have changed while the run
-was stopped. Of a run cut and taken up, those the run's user was the last to modify
-are counted apart, as dated anew since the run: the org alone may have. The
-records they use stay with them. Some changes are not seen, a date of the run's
-covering theirs: one made in the seconds a write takes, in the half minute
-before a Bulk API job writes under the record (while it lasts, for the run's own
-user), or in the minute after a write whose answer was lost; one made to a
-record the part being removed wrote itself, before that part's last write; and,
-of a run killed during a REST call and never taken up, or during a Bulk API job,
-taken up or not, one made to a record that call or that job dated anew once the
-run had stopped. Of such a run, what another user than the run's was the last to
-change before the call or the job ended stays, a record of the run or one made
-under it. The removals of every part read when
-each of the others ran: the tracked change one part's removal had the org
-write on another part's opportunity holds nothing back. A record someone
-else changed, or made between two parts, stays, but in one case: a clone of more
-than 2,000 records keeps its ids in its journal, not in the history, and one a
-closed window stopped is then read until the last write of the whole run, not of
-its own part. What another user was the last to change between the parts stays;
-what the run's own user changed or made by hand then goes, and so does a record
-the resume dated anew after someone changed it. Each part's removal takes
-that part's records alone, as its confirmation counts them. When what it
-keeps is held by the records of another part no removal took yet — the
-quote and lines a resume wrote under the opportunity the cut part wrote —
+of them as if none ever did and every one of those lookups were filled, and is
+refused when the target has not enough left. A record of the earlier parts
+someone changed between the parts, or while the resume ran, stays, whatever the
+resume wrote to it after, a change made under the run's own user included:
+include what changed to take it. So does what the run cannot tell from such a
+change: a record a job dated anew when one of the reads made while it lasted
+failed, came more than a minute after the one before it, as when your machine
+sleeps, or found 2,000 records of that object that others had changed, a record
+an automation of the target changed once the write was answered, one the org
+dates anew further from what was written than three lookups, one the resume of a
+version before 1.94.0 wrote others under, and one a REST call dated anew as it
+ended after the run was killed during it, such as the order whose items it
+wrote, which someone may have changed while the run was stopped. Of a run cut
+and taken up, those the run's user was the last to modify are counted apart, as
+dated anew since the run: the org alone may have. The records they use stay with
+them. Some changes are not seen, a date of the run's covering theirs: one made
+in the seconds a write takes, in the half minute before a Bulk API job writes
+under the record (while it lasts, for the run's own user), or in the minute
+after a write whose answer was lost; one made to a record the part being removed
+wrote itself, before that part's last write; and, of a run killed during a REST
+call and never taken up, or during a Bulk API job, taken up or not, one made to
+a record that call or that job dated anew once the run had stopped. Of such a
+run, what another user than the run's was the last to change before the call or
+the job ended stays, a record of the run or one made under it. The removals of
+every part read when each of the others ran: the tracked change one part's
+removal had the org write on another part's opportunity holds nothing back. A
+record someone else changed, or made between two parts, stays, but in one case:
+a clone of more than 2,000 records keeps its ids in its journal, not in the
+history, and one a closed window stopped is then read until the last write of
+the whole run, not of its own part. What another user was the last to change
+between the parts stays; what the run's own user changed or made by hand then
+goes, and so does a record the resume dated anew after someone changed it. Each
+part's removal takes that part's records alone, as its confirmation counts them.
+When what it keeps is held by the records of another part no removal took yet —
+the quote and lines a resume wrote under the opportunity the cut part wrote —
 its result says so: remove that part first, then this one again, without
-including what changed. The removal of a part whose records held what an
-earlier removal of another part left says how many records that one left,
-which its removal, asked again, takes.
-The clone command does the same with `--resume`. Its removal of the journal
-(`--remove <file>.ndjson`) takes every part in one go: the records of any part
-that hang from another part's go before them, whichever part wrote them, an
-order either part activated is set back to Draft before any of its lines goes,
-and each record is read against the span of the part that wrote it, so what
-someone made, or changed of the earlier parts' records, between two parts or
-while the resume ran stays there too, and the preview counts it among those changed since: `--include-changed`
-takes it.
+including what changed. The removal of a part whose records held what an earlier
+removal of another part left says how many records that one left, which its
+removal, asked again, takes. The clone command does the same with `--resume`.
+Its removal of the journal (`--remove <file>.ndjson`) takes every part in one
+go: the records of any part that hang from another part's go before them,
+whichever part wrote them, an order either part activated is set back to Draft
+before any of its lines goes, and each record is read against the span of the
+part that wrote it, so what someone made, or changed of the earlier parts'
+records, between two parts or while the resume ran stays there too, and the
+preview counts it among those changed since: `--include-changed` takes it.
 
 ## Retry what a run left out
 

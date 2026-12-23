@@ -1110,7 +1110,7 @@ export interface ForgeWriteBoundary {
      * rows: counted in, the rows being written, and said. Absent when none.
      */
     leftEmpty?: readonly ForgeLookupLeftEmpty[];
-    /** Of a run that takes another up, how many objects of that run its writes read the dates of the records of. */
+    /** Of a run that takes another up, how many objects of that run its writes read the dates of the records of, at every level. */
     datesRead?: number;
   }>;
   /**

@@ -174,7 +174,8 @@ describe('ForgeExecutor, a run taken up', () => {
       return asked.flatMap(({ objects }) => objects.map(({ datesRead }) => datesRead));
     };
 
-    expect(await datesReadOf(stoppedRun())).toEqual([1]);
+    // Its parent, and those two and three levels up.
+    expect(await datesReadOf(stoppedRun())).toEqual([3]);
     expect(await datesReadOf(memoryRunFile(HEAD))).toEqual([undefined]);
   });
 });

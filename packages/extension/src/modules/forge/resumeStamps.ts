@@ -105,15 +105,15 @@ interface PartUnderWay {
 }
 
 /**
- * The requests the writes of one object take, at most, to read the dates of
- * the records above its rows, each under records of its own: what the gate of
- * a run that takes another up counts with its writes. An object whose records
+ * The requests the writes of one object take to read the dates of the records
+ * above its rows, each under a record of its own of each object: what the gate
+ * of a run that takes another up counts with its writes. An object whose records
  * they leave as they were is read no more ({@link LEFT_ALONE}), which only the
  * writes tell: counted so, a run whose every call dated the accounts of its
  * rows anew took a hundred times what it was let through for.
  *
  * @param writes - The rows of each of its Bulk API jobs, which last, and those sent by REST.
- * @param above - The objects above it whose records they read: see {@link ResumeStamps.withDatesRead}.
+ * @param above - The objects above it whose records they read, at every level: see {@link ResumeStamps.withDatesRead}.
  */
 export function datesReadRequests(
   { jobs, rest }: { jobs: readonly number[]; rest: number },
@@ -194,31 +194,34 @@ export class ResumeStamps {
   /**
    * `objects`, each with how many objects of the parts before its writes may
    * read the dates of the records of, for the gate of the part under way to
-   * count.
+   * count: one at every level it is read at, an account and then its parent
+   * being two reads.
    */
   async withDatesRead<O extends { objectApiName: string }>(
     objects: readonly O[],
   ): Promise<ReadonlyArray<O & { datesRead?: number }>> {
     const { part } = this;
     if (!part) return objects;
+    const described = new Map<string, Promise<DescribedLookup[]>>();
+    const lookupsOf = (objectApiName: string): Promise<DescribedLookup[]> => {
+      const lookups = described.get(objectApiName) ?? this.lookupsOf(part, objectApiName);
+      described.set(objectApiName, lookups);
+      return lookups;
+    };
     return Promise.all(
       objects.map(async (object) => {
-        const above = new Set<string>();
-        let below = [object.objectApiName];
-        for (let level = 0; level < LEVELS_READ && below.length > 0; level++) {
-          const next: string[] = [];
-          for (const objectApiName of below) {
-            for (const { referenceTo = [] } of await this.lookupsOf(part, objectApiName)) {
-              for (const to of referenceTo) {
-                if (!part.journal.createdBefore.has(to) || above.has(to)) continue;
-                above.add(to);
-                next.push(to);
-              }
-            }
-          }
-          below = next;
+        let datesRead = 0;
+        let below = new Set([object.objectApiName]);
+        for (let level = 0; level < LEVELS_READ; level++) {
+          const lookups = (await Promise.all([...below].map(lookupsOf))).flat();
+          below = new Set(
+            lookups
+              .flatMap(({ referenceTo = [] }) => referenceTo)
+              .filter((to) => part.journal.createdBefore.has(to)),
+          );
+          datesRead += below.size;
         }
-        return above.size > 0 ? { ...object, datesRead: above.size } : object;
+        return datesRead > 0 ? { ...object, datesRead } : object;
       }),
     );
   }

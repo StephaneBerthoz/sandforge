@@ -278,7 +278,7 @@ export interface WritePlanObject {
   mayAdd?: number;
   /** Of `rows`, those the platform may write itself, at most: see `ForgeWriteBoundary`. */
   mayBeByThePlatform?: ForgeMayBeByThePlatform;
-  /** Of a run that takes another up, how many objects its writes read the dates of: see `ForgeWriteBoundary`. */
+  /** Of a run that takes another up, how many reads of dates a call of its writes takes: see `ForgeWriteBoundary`. */
   datesRead?: number;
 }
 

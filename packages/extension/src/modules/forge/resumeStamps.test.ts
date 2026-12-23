@@ -22,6 +22,7 @@ interface Row {
   LastModifiedDate: string;
   LastModifiedById: string;
   AccountId?: string;
+  ParentId?: string;
 }
 
 describe('what a part that takes a run up keeps of how its writes find and leave the records before it', () => {
@@ -349,28 +350,49 @@ describe('what a part that takes a run up keeps of how its writes find and leave
       rows: [],
     }));
 
+    // Its order and its price; the account of that order, and the one it reduces; theirs.
     expect(await stamps.withDatesRead(written)).toEqual([
-      { objectApiName: 'OrderItem', rows: [], datesRead: 3 },
-      { objectApiName: 'Order', rows: [], datesRead: 2 },
+      { objectApiName: 'OrderItem', rows: [], datesRead: 6 },
+      { objectApiName: 'Order', rows: [], datesRead: 6 },
       { objectApiName: 'Contact', rows: [], datesRead: 1 },
       { objectApiName: 'Product2', rows: [] },
     ]);
   });
 
-  it('reads no more than its gate counted, each write dating anew what its rows hang from', async () => {
-    const accounts = Array.from({ length: 2_000 }, (_, n) => id('001', n + 1));
-    for (const one of accounts) held.set(one, { ...(held.get(ACCOUNT) as Row) });
-    for (let n = 0; n < accounts.length; n += 200) {
-      const above = accounts.slice(n, n + 200);
-      landed = () => above.forEach((one) => dated(one, '10:02:01'));
-      const rows = above.map((AccountId) => ({ AccountId }));
-      await stamps.watching(deps).insertRecords(TARGET, 'Contact', rows);
-    }
+  it.each<[string, (account: number) => Partial<Row>, number, number]>([
+    ['accounts', () => ({}), 20, 20],
+    // Its accounts, then their parents, and both after it: at one more level, theirs may be read.
+    ['accounts, each under another', (n) => ({ ParentId: id('001', 10_000 + n) }), 40, 60],
+  ])(
+    'reads no more than its gate counted, each write dating anew what its rows hang from: %s',
+    async (_what, above, read, counted) => {
+      const lookup = (name: string) => [{ name, isReference: true, referenceTo: ['Account'] }];
+      const nested = Object.keys(above(1)).length > 0;
+      const describing: StampedTarget = {
+        ...target,
+        describeFields: async (_org, object) =>
+          object === 'Contact' ? lookup('AccountId') : nested ? lookup('ParentId') : [],
+      };
+      await stamps.begin(journal(), describing, TARGET);
+      const numbers = Array.from({ length: 2_000 }, (_, n) => n + 1);
+      const { object, ...byRun } = held.get(ACCOUNT) as Row;
+      for (const n of numbers) {
+        held.set(id('001', n), { object, ...byRun, ...above(n) });
+        if (nested) held.set(id('001', 10_000 + n), { object, ...byRun });
+      }
+      done = [];
+      for (let from = 0; from < numbers.length; from += 200) {
+        const accounts = numbers.slice(from, from + 200).map((n) => id('001', n));
+        landed = () => accounts.forEach((one) => dated(one, '10:02:01'));
+        const rows = accounts.map((AccountId) => ({ AccountId }));
+        await stamps.watching(deps).insertRecords(TARGET, 'Contact', rows);
+      }
 
-    const reads = done.filter((one) => one === 'read Account');
-    expect(reads).toHaveLength(20);
-    expect(datesReadRequests({ jobs: [], rest: accounts.length }, 1)).toBe(20);
-  });
+      expect(done.filter((one) => one === 'read Account')).toHaveLength(read);
+      const [{ datesRead = 0 }] = await stamps.withDatesRead([{ objectApiName: 'Contact' }]);
+      expect(datesReadRequests({ jobs: [], rest: numbers.length }, datesRead)).toBe(counted);
+    },
+  );
 
   it('asks nothing for a write that names no record before it, nor one to another org', async () => {
     await insertItem(id('801', 9));
