@@ -395,6 +395,91 @@ test('a bundle that loads the SDK by require() keeps the CommonJS files it reach
   );
 });
 
+/** A dependency published in both formats, as `standardwebhooks` is since 1.4. */
+const DUAL_FORMAT = {
+  'package.json': JSON.stringify({
+    name: 'fixture-dual',
+    version: '1.0.0',
+    main: './dist/index.js',
+    exports: {
+      '.': {
+        import: { types: './dist/index.d.mts', default: './dist/index.mjs' },
+        require: { types: './dist/index.d.ts', default: './dist/index.js' },
+      },
+      './package.json': './package.json',
+    },
+  }),
+  LICENSE: 'MIT\n',
+  'dist/index.js': "module.exports = require('./chunk-a.js');\n",
+  'dist/chunk-a.js': 'module.exports = {};\n',
+  'dist/index.mjs': "export * from './chunk-b.mjs';\nexport default {};\n",
+  'dist/chunk-b.mjs': 'export const b = 1;\n',
+};
+
+for (const { how, kept, left } of [
+  { how: 'import', kept: ['index.mjs', 'chunk-b.mjs'], left: ['index.js', 'chunk-a.js'] },
+  { how: 'require', kept: ['index.js', 'chunk-a.js'], left: ['index.mjs', 'chunk-b.mjs'] },
+]) {
+  test(`a dependency published in both formats ships the one ${how}() of the SDK loads`, () => {
+    // standardwebhooks 1.4 put the VSIX past its 5 MB the way the SDK had.
+    const fixture = makeFixture({
+      sdkDeps: { 'fixture-dual': '^1.0.0' },
+      sdkImports: ['fixture-dual'],
+      bundle: `const sdk=${how}("@anthropic-ai/sdk");\n`,
+      extraPackages: { 'fixture-dual': DUAL_FORMAT },
+    });
+    const run = runVendor(fixture);
+    assert.equal(run.status, 0, `vendoring failed:\n${run.stderr}${run.stdout}`);
+
+    const dependency = join(fixture, 'dist', 'node_modules', 'fixture-dual');
+    for (const file of kept) assert.ok(existsSync(join(dependency, 'dist', file)), `${file} loads`);
+    for (const file of left)
+      assert.equal(existsSync(join(dependency, 'dist', file)), false, `${file} never loads`);
+    for (const file of ['package.json', 'LICENSE']) assert.ok(existsSync(join(dependency, file)));
+  });
+}
+
+test('dependencyEntry answers a load as Node does, or says it cannot tell', () => {
+  const sources = new Map(['index.js', 'lib/a.js', 'lib/a.mjs'].map((file) => [file, '']));
+  const entry = (pkg, how, specifier) => vendor.dependencyEntry(pkg, sources, { how, specifier });
+  assert.equal(entry({}, 'require', 'pkg'), 'index.js');
+  assert.equal(entry({ main: 'lib/a' }, 'import', 'pkg'), 'lib/a.js');
+  assert.equal(entry({}, 'require', '@scope/pkg/lib/a'), 'lib/a.js');
+  assert.equal(entry({ exports: './lib/a.mjs' }, 'import', 'pkg'), 'lib/a.mjs');
+  const dual = { exports: { browser: './index.js', import: './lib/a.mjs', default: './lib/a.js' } };
+  assert.equal(entry(dual, 'import', 'pkg'), 'lib/a.mjs');
+  assert.equal(entry(dual, 'require', 'pkg'), 'lib/a.js');
+  // What it does not read: a pattern, a subpath not exported, a file that is no script.
+  assert.equal(entry({ exports: { './*': './lib/*.js' } }, 'require', 'pkg/a'), null);
+  assert.equal(entry({ exports: './index.js' }, 'require', 'pkg/lib/a'), null);
+  assert.equal(entry({ main: './data.json' }, 'require', 'pkg'), null);
+});
+
+test('a dependency whose loads cannot be told stays whole, and so does what it loads', () => {
+  const dual = (name, index) => ({
+    pkg: { name, exports: { import: './index.mjs', require: './index.js' } },
+    sources: new Map([
+      ['index.mjs', index],
+      ['index.js', "module.exports = require('leaf');"],
+    ]),
+  });
+  const leaf = dual('leaf', 'export {};');
+  const unreached = (packages) =>
+    vendor.unreachedInDependencies(["import 'top';"], new Map(Object.entries(packages)));
+
+  assert.deepEqual(unreached({ top: dual('top', "import 'leaf';"), leaf }), [
+    { name: 'top', file: 'index.js' },
+    { name: 'leaf', file: 'index.js' },
+  ]);
+  // It reaches a file that is not a script: both its formats stay, and both of leaf's.
+  assert.deepEqual(unreached({ top: dual('top', "import './data.json';"), leaf }), [
+    { name: 'leaf', file: 'index.mjs' },
+  ]);
+  assert.deepEqual(unreached({ top: dual('top', 'export {};'), leaf }), [
+    { name: 'top', file: 'index.js' },
+  ]);
+});
+
 test('without a bundle to read, the copy keeps both entry points and what each reaches', () => {
   const fixture = makeFixture();
   const run = runVendor(fixture);
@@ -451,9 +536,10 @@ test('a missing SDK fails loudly instead of writing an empty vendored tree', () 
 
 // ── End-to-end over the repo's own node_modules ──────────────────────────────
 
-test('the vendored tree carries the SDK entry points and no zod', { timeout: 120_000 }, () => {
+/** Vendor the repo's own SDK into a scratch extension dir, and answer the tree written. */
+function vendorRepoSdk(bundle) {
   // The script runs over a scratch extension dir that links the repo's
-  // node_modules and holds no bundle. Pointed at the repo itself, it would also
+  // node_modules and holds no bundle but the one given. Pointed at the repo itself, it would also
   // check whatever dist/extension.js an earlier build left behind, and fail
   // `validate` on a bundle the build step is about to replace. The guard on the
   // bundle has its own fixture test above.
@@ -461,6 +547,7 @@ test('the vendored tree carries the SDK entry points and no zod', { timeout: 120
   fixtureRoots.push(extensionDir);
   const modules = join(extensionDir, 'node_modules');
   symlinkSync(join(repoRoot, 'packages', 'extension', 'node_modules'), modules, 'junction');
+  if (bundle !== undefined) writePkg(join(extensionDir, 'dist'), { 'extension.js': bundle });
   try {
     execFileSync(process.execPath, [vendorScript, extensionDir], { stdio: 'pipe' });
   } finally {
@@ -468,7 +555,11 @@ test('the vendored tree carries the SDK entry points and no zod', { timeout: 120
     unlinkSync(modules);
   }
 
-  const outDir = join(extensionDir, 'dist', 'node_modules');
+  return join(extensionDir, 'dist', 'node_modules');
+}
+
+test('the vendored tree carries the SDK entry points and no zod', { timeout: 120_000 }, () => {
+  const outDir = vendorRepoSdk();
   const sdkDest = join(outDir, '@anthropic-ai', 'sdk');
   assert.ok(existsSync(join(sdkDest, 'index.js')));
   assert.ok(existsSync(join(sdkDest, 'index.mjs')));
@@ -503,4 +594,42 @@ test('the vendored tree carries the SDK entry points and no zod', { timeout: 120
   // json-schema-to-ts is a declared dependency of the SDK that no shipped
   // runtime file imports — it must stay out of the VSIX on that evidence.
   assert.equal(existsSync(join(outDir, 'json-schema-to-ts')), false);
+});
+
+test('the SDK a bundle imports checks a webhook, on the one format of its dependency that ships', () => {
+  const outDir = vendorRepoSdk('const sdk=import("@anthropic-ai/sdk");\n');
+  const webhooks = join(outDir, 'standardwebhooks', 'dist');
+  assert.ok(existsSync(join(webhooks, 'index.mjs')));
+  assert.equal(existsSync(join(webhooks, 'index.js')), false, 'nothing requires it');
+
+  const said = execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { createHmac } from 'node:crypto';
+      import { pathToFileURL } from 'node:url';
+      const { default: Client } = await import(pathToFileURL(process.argv[1]).href);
+      const client = new Client({ apiKey: 'none' });
+      const secret = Buffer.from('a secret of the test, of 32 byte');
+      const at = String(Math.floor(Date.now() / 1000));
+      const body = '{"type":"read"}';
+      const signature = createHmac('sha256', secret).update('id.' + at + '.' + body);
+      const headers = {
+        'webhook-id': 'id',
+        'webhook-timestamp': at,
+        'webhook-signature': 'v1,' + signature.digest('base64'),
+      };
+      const key = 'whsec_' + secret.toString('base64');
+      console.log(client.beta.webhooks.unwrap(body, { headers, key }).type);
+      try {
+        client.beta.webhooks.unwrap(body + ' ', { headers, key });
+      } catch (error) {
+        console.log('refused');
+      }`,
+      join(outDir, '@anthropic-ai', 'sdk', 'index.mjs'),
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.deepEqual(said.trim().split('\n'), ['read', 'refused']);
 });
