@@ -4700,10 +4700,10 @@ class DependentsCheck {
    * A person account's own contact is the account's other half: the org
    * creates, deletes and brings it back with its account, never on its own.
    * It goes with its account whatever its creation date, unless changed
-   * since the run. Read by its dates as any contact, one older than the run
-   * kept its account: a rewind brought back from the recycle bin a person
-   * account deleted since, its contact with it, and could then neither delete
-   * it again nor have its undo send it back.
+   * since the run by anyone but a removal of it. Read by its dates as any
+   * contact, one older than the run kept its account: a rewind brought back
+   * from the recycle bin a person account deleted since, its contact with it,
+   * and could then neither delete it again nor have its undo send it back.
    *
    * @param object - The record's object.
    * @param span - When the part of the run that wrote the record it hangs
@@ -4745,9 +4745,21 @@ class DependentsCheck {
     // Set to Draft by this removal, it holds that write's date, not a change.
     if (this.context.alongToDraft?.has(key) === true) return false;
     if (PLATFORM_ADDED[object]?.cameWithRun(row, this.platformAddsTo())) return false;
+    /** Whether `user` wrote at `at` as a removal of the run: this one, or one before it. */
+    const asRemoval = (user: string | undefined, at: number): boolean =>
+      user !== undefined &&
+      ((user === removalUser && at >= removalStart) ||
+        earlierRemovals.some(
+          (earlier) => user === earlier.user && at >= earlier.start && at <= earlier.end,
+        ));
+    const modifier =
+      typeof row.LastModifiedById === 'string' ? recordKey(row.LastModifiedById) : undefined;
     if (personContacts && row[PERSON_ACCOUNT_FLAG] === true) {
       // A date that cannot be read cannot show the contact was left alone.
       const modified = epochOf(row.LastModifiedDate ?? row.SystemModstamp);
+      // Dated anew with its account as a removal deleted what hung from it:
+      // the org's answer, as on the account.
+      if (asRemoval(modifier, modified)) return false;
       // The contact of a person account a granted sweep takes, which puts the
       // contact in no class of its own (`classify`), is read as the sweep read
       // the account (`changedSince`): left alone since the run's last write or
@@ -4794,13 +4806,6 @@ class DependentsCheck {
         ? this.context.spans.find(({ start, end }) => created >= start && created <= end)
         : undefined;
     if (madeWith && modified <= madeWith.end) return false;
-    /** Whether `user` wrote at `at` as a removal of the run: this one, or one before it. */
-    const asRemoval = (user: string | undefined, at: number): boolean =>
-      user !== undefined &&
-      ((user === removalUser && at >= removalStart) ||
-        earlierRemovals.some(
-          (earlier) => user === earlier.user && at >= earlier.start && at <= earlier.end,
-        ));
     if (asRemoval(creator, created)) {
       if (asked) asked.byRemoval = true;
       return false;
@@ -4816,8 +4821,6 @@ class DependentsCheck {
     // changed since the run, the copy kept its quote. Who last modified a
     // record is all the org says: one someone changed in between, then a
     // removal restamped, reads the same.
-    const modifier =
-      typeof row.LastModifiedById === 'string' ? recordKey(row.LastModifiedById) : undefined;
     if ((created <= runEnd || madeWith) && asRemoval(modifier, modified)) return false;
     // Taken along unsaid, a contact made by hand under an account of a load
     // went with the account a removal including changes deleted, and the

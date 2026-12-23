@@ -918,6 +918,52 @@ describe('removeRunRecords', () => {
     expect(org.has('Account', id('001', 3))).toBe(true);
   });
 
+  it('lets a person account go whose contact an earlier removal of the run had the org date anew, and keeps the one someone changed', async () => {
+    // Deleting the records under a person account recalculates it, and dates
+    // its contact, the other half of it, by the user the removal ran as.
+    const [earlier, now] = ['2026-09-21T08:00', '2026-09-21T09:00'];
+    const contact = (n: number, by: string, at: string) => ({
+      Id: id('003', n),
+      AccountId: id('001', n),
+      IsPersonAccount: true,
+      CreatedDate: DURING_RUN,
+      LastModifiedDate: `${at}:30.000+0000`,
+      CreatedById: USER,
+      LastModifiedById: by,
+    });
+    const org = new FakeOrg();
+    org.relationships.set('Account', ACCOUNT_CHILDREN);
+    org.fields.set('Account', ['Id', 'Name', 'IsPersonAccount']);
+    for (const n of [1, 2, 3]) org.add('Account', runRow(id('001', n), { IsPersonAccount: true }));
+    org.add(
+      'Contact',
+      contact(1, USER, earlier),
+      contact(2, COLLEAGUE, earlier),
+      // The run's user too, once that removal was over.
+      contact(3, USER, now),
+    );
+
+    const outcome = await removeRunRecords(
+      org,
+      [{ objectApiName: 'Account', ids: [1, 2, 3].map((n) => id('001', n)) }],
+      options({
+        removalSpans: [
+          {
+            first: `${earlier}:00.000Z`,
+            last: `${earlier}:59.000Z`,
+            userId: USER,
+          },
+        ],
+      }),
+    );
+
+    expect(outcome.objects[0]).toMatchObject({ deleted: 1, keptDependents: 2 });
+    expect(org.has('Account', id('001', 1))).toBe(false);
+    expect(org.has('Contact', id('003', 1))).toBe(false);
+    expect(org.has('Account', id('001', 2))).toBe(true);
+    expect(org.has('Account', id('001', 3))).toBe(true);
+  });
+
   it('asks no person flag of the contacts of an org without person accounts', async () => {
     const org = new FakeOrg();
     org.relationships.set('Account', ACCOUNT_CHILDREN);
