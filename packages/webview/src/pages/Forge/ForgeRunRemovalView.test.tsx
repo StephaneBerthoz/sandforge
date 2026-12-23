@@ -10,6 +10,10 @@ import {
   setsLeftOf,
 } from './ForgeRunRemovalView';
 
+/** The box of a removal's confirmation that takes what changed since too. */
+const INCLUDE_CHANGED =
+  'Also remove the records changed since the run, and what was added to them since';
+
 /** One object's outcome, nothing counted but what a test names. */
 function outcome(overrides: Partial<ForgeUndoObjectResult>): ForgeUndoObjectResult {
   return {
@@ -353,11 +357,13 @@ describe('ForgeRunRemovalResult', () => {
     );
 
     expect(screen.getByTestId('forge-removal-result-Order').textContent).toBe(
-      'Order: 2 kept: the org dated them anew after the run, and whether someone changed them too cannot be told',
+      'Order: 2 kept: the org dated them anew after the run, and whether someone changed them too cannot be told — ' +
+        `tick “${INCLUDE_CHANGED}” to remove them`,
     );
     expect(screen.getByTestId('forge-removal-result-Account').textContent).toBe(
       'Account: 1 kept, changed since the run · ' +
-        '1 kept: the org dated it anew after the run, and whether someone changed it too cannot be told',
+        '1 kept: the org dated it anew after the run, and whether someone changed it too cannot be told — ' +
+        `tick “${INCLUDE_CHANGED}” to remove it`,
     );
   });
 

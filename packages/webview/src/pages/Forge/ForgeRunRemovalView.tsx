@@ -274,7 +274,10 @@ function outcomeParts(
   if (object.keptChanged > redated) {
     parts.push(counted(t, CHANGED_KEYS[subject], object.keptChanged - redated));
   }
-  if (redated > 0) parts.push(counted(t, 'runRemoval.resultRedated', redated));
+  if (redated > 0) {
+    const box = t('runRemoval.removeIncludeChanged');
+    parts.push(counted(t, 'runRemoval.resultRedated', redated, { box }));
+  }
   if (object.keptDependents > 0) {
     parts.push(
       object.heldBy.length > 0
