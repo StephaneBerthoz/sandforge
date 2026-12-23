@@ -14,6 +14,7 @@ import { askSf } from '../src/core/connection/sfRun.js';
 import { realDescribe } from '../src/test/realDescribes.js';
 import { SampleSourceOrg } from '../src/test/sampleSourceOrg.js';
 import { loadOrg, makeConn } from './sfSession.js';
+import { anonymizationWords, modeWords } from './anonymizationWords.js';
 import { main } from './sandforge-clone';
 import { TOOLS } from './sandforge-mcp';
 import { sourceConn, sourceId, targetConn, type TargetCreate } from './testing/cloneRootsWorld.js';
@@ -375,6 +376,17 @@ const WITH_EVERYTHING = {
   ],
 };
 
+/** What the words say is copied as it is, and the fields of the four objects each stands for. */
+const LEFT_BY_DEFAULT: Record<string, RegExp> = {
+  'company names': /^(?:Account\.Name|Lead\.Company|Case\.SuppliedCompany)$/,
+  'the name of an assistant': /\.AssistantName$/,
+  'the rest of the addresses': /(?:Street|City|State|PostalCode|Country|Latitude|Longitude)$/,
+  'texts such as a description or a comment': /\.(?:Description|Comments)$/,
+};
+
+/** The `--json` of the clone just run. */
+const answered = () => JSON.parse(stdout.join('')) as Record<string, unknown>;
+
 describe('what a clone an agent starts from a production org sends the target, field by field', () => {
   it("replaces people's names, birthdates, emails, phones and two streets, and sends the rest as the source holds it", async () => {
     expect(await replacedOf()).toEqual(BY_DEFAULT);
@@ -404,5 +416,45 @@ describe('what a clone an agent starts from a production org sends the target, f
     expect(description).not.toContain('Lemaire');
     expect(description).not.toContain('23 45 67 89');
     expect(description).toContain('Odile Marchand');
+  });
+
+  it('names in its answer each field it copied as the source holds it, and none once everything is asked for', async () => {
+    await clone(CASE);
+    const { Account, Case, Contact } = WITH_EVERYTHING;
+    expect(answered()).toMatchObject({
+      anonymizationMode: 'standard',
+      // The street of the custom address is a text like another: read once
+      // everything is asked for, and copied when it holds none of what is looked for.
+      personalFieldsCopied: { Account, Case, Contact: [...Contact, 'Home__Street__s'].sort() },
+    });
+    expect(stderr.join('')).toContain(
+      'copies 34 field(s) of 3 object(s) that may hold personal data as SRC holds them: ' +
+        'Contact 16, Account 15, Case 3 (--json names each); --anonymize-everything replaces them too',
+    );
+
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+    await clone(CASE);
+    expect(answered()).toMatchObject({
+      anonymizationMode: 'everything',
+      personalFieldsCopied: {},
+    });
+  });
+
+  it('is said in words that stand for each field it leaves, and for no other', () => {
+    const left = Object.entries(WITH_EVERYTHING).flatMap(([object, fields]) =>
+      fields.map((field) => `${object}.${field}`),
+    );
+    const said = Object.entries(LEFT_BY_DEFAULT);
+
+    for (const [phrase, fields] of said) {
+      expect(modeWords('standard').left).toContain(phrase);
+      expect(left.filter((field) => fields.test(field))).not.toEqual([]);
+    }
+    expect(left.filter((field) => !said.some(([, fields]) => fields.test(field)))).toEqual([]);
+    // The names of people are replaced in both: only the companies' wait for everything.
+    expect(anonymizationWords('standard')).toContain(
+      'Replaced: the first and last names of people',
+    );
+    expect(modeWords('everything').left).toMatch(/^websites, custom address fields, /);
   });
 });

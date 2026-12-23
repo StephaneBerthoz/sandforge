@@ -55,6 +55,13 @@ import { countRequests, loadOrg, makeConn } from './sfSession.js';
 import { journalDirOf } from './journalDir.js';
 import { SfSessionError } from './sfFailure.js';
 import {
+  anonymizationOfPlan,
+  copiedFieldsLines,
+  personalDataWords,
+  personalFieldsCopiedOf,
+  type CloneAnonymization,
+} from './anonymizationWords.js';
+import {
   envWords,
   ownOptionWords,
   relayHoldsToItsPlan,
@@ -902,20 +909,24 @@ export function anonymizedFieldsLine(fields: Record<string, string[]>): string {
  * object; and the fields `--map` renamed, which the anonymized values were
  * written under. Without them `--verify --values` compared each field under
  * its source name, a field the run never wrote when the target has one.
+ * `personalFieldsCopied` names what it leaves (`personalFieldsCopiedOf`).
  */
 export function anonymizationJson(
   args: Pick<CliArgs, 'anonymize' | 'anonymizationMode' | 'fieldMappings'>,
   graph?: Pick<ForgeGraph, 'nodes'>,
+  anonymization?: CloneAnonymization,
 ): {
   anonymize: boolean;
   anonymizationMode: RunAnonymizationMode;
   anonymizedFields?: Record<string, string[]>;
+  personalFieldsCopied?: CloneAnonymization['copied'];
   fieldMappings?: Record<string, Record<string, string>>;
 } {
   return {
     anonymize: args.anonymize,
     anonymizationMode: args.anonymize ? args.anonymizationMode : 'standard',
     ...(args.anonymize && graph ? { anonymizedFields: anonymizedFieldsOf(graph) } : {}),
+    ...(anonymization ? { personalFieldsCopied: anonymization.copied } : {}),
     ...(args.anonymize && Object.keys(args.fieldMappings).length > 0
       ? { fieldMappings: args.fieldMappings }
       : {}),
@@ -2950,6 +2961,7 @@ export function wholeOrgGateLines(
     jobRows: number;
     restRows?: number;
   }> = [],
+  anonymization?: CloneAnonymization,
 ): string[] {
   const { source, bulk } = question;
   const restRows =
@@ -3010,7 +3022,7 @@ export function wholeOrgGateLines(
               ({ objectApiName, fields: names }) => `${objectApiName} (${names.join(', ')})`,
             ),
           )
-      : '  personal data: no personal field copied as it is',
+      : `  personal data: ${personalDataWords(personal, anonymization)}`,
   );
   const managed = question.managedPackages ?? [];
   if (managed.length > 0) {
@@ -3092,12 +3104,11 @@ export function wholeOrgQuestionWords(
   plan: Pick<WritePlan, 'totalRows' | 'objects'>,
   target: string,
   sample?: WholeOrgSample,
+  anonymization?: CloneAnonymization,
 ): string {
   const { source, bulk } = question;
   const objects = plan.objects.filter(({ rows }) => rows > 0).length;
   const managed = question.managedPackages ?? [];
-  const personal = question.personalAsIs ?? [];
-  const fields = personal.reduce((sum, { fields: names }) => sum + names.length, 0);
   // A sample says it is one, what it keeps of the source and of the target,
   // how its roots were drawn, and when and by what its plan was: a sample
   // taken for every record of the org is not what was asked.
@@ -3139,9 +3150,10 @@ export function wholeOrgQuestionWords(
     ...(question.contactPointsBlanked !== undefined
       ? [`up to ${question.contactPointsBlanked} phone number(s) written empty`]
       : []),
-    fields > 0
-      ? `${fields} personal field(s) of ${personal.length} object(s) copied as they are`
-      : 'no personal field copied as it is',
+    personalDataWords(
+      question.personalAsIs ?? [],
+      anonymizationOfPlan(anonymization, plan.objects),
+    ),
   ];
   return parts.join('; ');
 }
@@ -6115,6 +6127,18 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   const graph = classification ? withForgeClassification(shaped, classification, true) : shaped;
   if (classification) for (const line of forgeClassificationLines(classification)) say(line);
   if (args.anonymize) say(anonymizedFieldsLine(anonymizedFieldsOf(graph)));
+  // What it copies as it is though it may be personal: its lines, its JSON and its question say it.
+  const sourceFieldsOf = async (object: string) =>
+    adaptDescribe(await describe(args.source, object)).fields;
+  const anonymization: CloneAnonymization | undefined = args.anonymize
+    ? {
+        mode: args.anonymizationMode,
+        copied: await personalFieldsCopiedOf(graph, sourceFieldsOf, args),
+      }
+    : undefined;
+  if (anonymization) {
+    for (const line of copiedFieldsLines(anonymization, args)) say(line);
+  }
   // Under --upsert, a personal External ID goes as read on the rows it keys alone.
   if (args.upsert && args.anonymize) {
     const fieldsOf = async (object: string) => (await describe(args.source, object)).fields;
@@ -7463,6 +7487,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       wholeOrgLeftOutOf(graph).counts,
       args.target,
       measures.writes,
+      anonymizationOfPlan(anonymization, plan.objects),
     )) {
       say(line);
     }
@@ -7563,7 +7588,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     plan: WritePlan,
     sample?: WholeOrgSample,
   ): Promise<void> => {
-    const what = wholeOrgQuestionWords(question, plan, args.target, sample);
+    const what = wholeOrgQuestionWords(question, plan, args.target, sample, anonymization);
     if (args.yes) {
       say(`  --yes: written without the question: ${what}`);
       runAudit().confirm('volume');
@@ -7843,7 +7868,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // What the run anonymized, and in which mode (`sandforge.anonymization.mode`):
     // said of a clone of the whole org alone, it went unsaid of a record's.
     // The personal keys --upsert wrote as read are out of it, named apart.
-    ...anonymizationJson(args, graphWithoutUpsertKeys(graph, counted.keysAsRead)),
+    ...anonymizationJson(args, graphWithoutUpsertKeys(graph, counted.keysAsRead), anonymization),
     ...keysAsReadOf(counted.keysAsRead),
     upsert: args.upsert,
     expandOrphans: args.expandOrphans,
@@ -7947,7 +7972,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       source: args.source,
       target: args.target,
       dryRun: true,
-      ...anonymizationJson(args, graph),
+      ...anonymizationJson(args, graph, anonymization),
       files: args.files !== undefined,
       graph: graphJson(graph, plan),
       readAs,
@@ -7994,7 +8019,13 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         ...(question && dryRunWritePlan && dryRunRefusals.length === 0
           ? {
               question: wholeOrgQuestion(
-                wholeOrgQuestionWords(question, dryRunWritePlan, args.target, sampleSaid),
+                wholeOrgQuestionWords(
+                  question,
+                  dryRunWritePlan,
+                  args.target,
+                  sampleSaid,
+                  anonymization,
+                ),
               ),
             }
           : {}),

@@ -1019,10 +1019,28 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
 
       expect(await run(argv('--dry-run', '--json'))).toBeUndefined();
 
-      const summary = JSON.parse(stdout.join('')) as { anonymize: boolean; wholeOrg: WholeOrgJson };
+      const summary = JSON.parse(stdout.join('')) as {
+        anonymize: boolean;
+        personalFieldsCopied: Record<string, string[]>;
+        wholeOrg: WholeOrgJson & { question: string };
+      };
       expect(summary.anonymize).toBe(true);
       expect(summary.wholeOrg.personalAsIs).toEqual([]);
       expect(stderr.join('')).toContain('anonymize: on, SRC being a production org');
+      // The names of the accounts go as they are, and whoever says yes reads so.
+      expect(summary.personalFieldsCopied).toEqual({ Account: ['Name'] });
+      expect(summary.wholeOrg.question).toContain(
+        'names, emails and phone numbers of people anonymized; 1 field(s) of 1 object(s) copied ' +
+          'as they are: company names, ',
+      );
+      expect(summary.wholeOrg.question).not.toContain('no personal field copied as it is');
+
+      stdout = [];
+      withFakeOrgs({ source: { sandbox: false } });
+      expect(await run(argv('--dry-run', '--json', '--anonymize-everything'))).toBeUndefined();
+      const all = JSON.parse(stdout.join('')) as typeof summary;
+      expect(all.personalFieldsCopied).toEqual({});
+      expect(all.wholeOrg.question).toContain('; every personal field anonymized, company names, ');
 
       stdout = [];
       withFakeOrgs({ source: { sandbox: false } });
