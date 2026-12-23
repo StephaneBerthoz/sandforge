@@ -334,7 +334,7 @@ export function createServices(
         {
           modal: true,
           detail: vscode.l10n.t(
-            'Every Forge clone, Autopilot run and DataOps masking would anonymize every personal field by default: names of people and companies, addresses, email addresses, phone numbers, birthdates, the fields the org classifies, free text. The answer is kept in the sandforge.anonymization.mode setting. Closed unanswered, this run goes as each module does today, and the next one asks again.',
+            'Every Forge clone, Autopilot run and DataOps masking would anonymize by default what SandForge recognizes as personal: names of people and accounts, addresses, email addresses, phone numbers, birthdates, the fields the org classifies, and what it finds in texts. A field it does not recognize is copied as it is. The answer is kept in the sandforge.anonymization.mode setting. Closed unanswered, this run goes as each module does today, and the next one asks again.',
           ),
         },
         everything,
