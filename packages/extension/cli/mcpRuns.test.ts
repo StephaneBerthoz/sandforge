@@ -493,6 +493,45 @@ describe('a run another server handed back', () => {
     expect(Date.parse(String(ended?.meta.endedAt))).not.toBeNaN();
   });
 
+  it('is no longer held by a server that stopped touching its file, its process’s id another’s since', async () => {
+    // Killed, a server's id goes to another process: its run was said to run
+    // elsewhere until that process ended, the calls that take it up withheld.
+    const first = new McpRuns<string>({ dir, holdMs: 10, touchMs: 5 });
+    const { launch } = script();
+    const handle = first.newHandle();
+    const run = first.start({ handle, tool: 'seed_run', target: 'TGT' }, launch);
+    await first.hold(run);
+    await first.handBack(run);
+    const metaFile = join(dir, `${handle}.meta.json`);
+    const longAgo = new Date(Date.now() - 10 * 60_000);
+
+    // Its server lives: it touches the file while the run goes.
+    await utimes(metaFile, longAgo, longAgo);
+    await vi.waitFor(async () =>
+      expect((await stat(metaFile)).mtimeMs).toBeGreaterThan(longAgo.getTime() + 1_000),
+    );
+    expect((await registry(10).readOnDisk(handle))?.heldBy).toEqual({ pid: process.pid });
+
+    // Read ten minutes after the last touch, the process of that id is another.
+    const later = registry(10, () => new Date(Date.now() + 10 * 60_000));
+    expect((await later.readOnDisk(handle))?.heldBy).toBeUndefined();
+
+    // A server of before says no touch: its process alone tells.
+    const meta = JSON.parse(await readFile(metaFile, 'utf8')) as Record<string, unknown>;
+    const { touched: _touched, ...before } = meta;
+    void _touched;
+    await writeFile(metaFile, JSON.stringify(before));
+    expect((await later.readOnDisk(handle))?.heldBy).toEqual({ pid: process.pid });
+
+    // Once the run has ended, nothing touches it: a day on, it is forgotten.
+    run.stop();
+    await run.ended;
+    await run.kept;
+    await utimes(metaFile, longAgo, longAgo);
+    await new Promise((done) => setTimeout(done, 30));
+    expect((await stat(metaFile)).mtimeMs).toBeLessThan(longAgo.getTime() + 1_000);
+  });
+
   it('forgets a whole answer a day after it was kept, whatever the runs, and keeps a younger one', async () => {
     const now = Date.now();
     const runs = registry(10, () => new Date(now));

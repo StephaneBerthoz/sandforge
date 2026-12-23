@@ -24,7 +24,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { open, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
+import { open, readFile, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
 import { uptime } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as z from 'zod';
@@ -60,6 +60,12 @@ const RUNS_DIR = 'mcp-runs';
 
 /** How long the files of a run whose journal is gone, or that named none, are kept. */
 const RUN_FILES_KEPT_MS = 24 * 60 * 60_000;
+
+/** How often a server touches the file of a run it handed back, while it runs. */
+const TOUCH_MS = 60_000;
+
+/** How long after the last touch a server is taken for gone, whatever process has its id now. */
+const TOUCHED_WITHIN_MS = 5 * TOUCH_MS;
 
 /** A handle of a run: `mr-` and when it started, as a plan's id is made. */
 export const RUN_HANDLE = /^mr-\d{8}-\d{6}-[a-z0-9]{4}$/;
@@ -302,6 +308,11 @@ export interface RunMeta {
   expectedSeconds?: number;
   /** The server that runs it, once it is handed back: its process, and when that started. */
   server?: RunWriterHost;
+  /**
+   * Set by a server that touches this file every minute while the run goes
+   * on: one that stopped doing so is gone, its id another process's since.
+   */
+  touched?: true;
   /** When that server saw its script end, an ISO date: absent while it runs. */
   endedAt?: string;
 }
@@ -315,6 +326,7 @@ const metaSchema = z.object({
   summary: z.string().min(1).optional(),
   expectedSeconds: z.number().nonnegative().optional(),
   server: z.object({ pid: z.number().int().positive(), startedAt: z.iso.datetime() }).optional(),
+  touched: z.literal(true).optional(),
   endedAt: z.iso.datetime().optional(),
 }) satisfies z.ZodType<RunMeta>;
 
@@ -329,10 +341,22 @@ function serverRunning(server: RunWriterHost): boolean {
   return processRunning(server.pid);
 }
 
-/** The process that still runs the run `meta` says, by its server or by the lock on its journal. */
-function heldByOf(meta: RunMeta, summary: RunSummaryRead | undefined): RunOnDisk['heldBy'] {
+/**
+ * The process that still runs the run `meta` says, by its server or by the
+ * lock on its journal.
+ *
+ * @param untouchedMs - How long ago its server last touched its file.
+ */
+function heldByOf(
+  meta: RunMeta,
+  summary: RunSummaryRead | undefined,
+  untouchedMs: number,
+): RunOnDisk['heldBy'] {
   if (meta.endedAt !== undefined) return undefined;
-  if (meta.server !== undefined && serverRunning(meta.server)) return { pid: meta.server.pid };
+  const gone = meta.touched === true && untouchedMs > TOUCHED_WITHIN_MS;
+  if (meta.server !== undefined && !gone && serverRunning(meta.server)) {
+    return { pid: meta.server.pid };
+  }
   const writing = summary?.journal !== undefined ? forgeRunWriting(summary.journal) : undefined;
   return writing !== undefined && writing.removes !== true
     ? { pid: writing.pid, script: true }
@@ -424,6 +448,8 @@ export interface McpRunsOptions {
   holdMs: number;
   /** This machine's clock. */
   now?: () => Date;
+  /** Tests: how often the file of a run under way is touched. */
+  touchMs?: number;
 }
 
 /** How far a run under way is, as `run_status` says it. */
@@ -544,9 +570,15 @@ export class McpRuns<Final = unknown> {
     run.handedBack = true;
     this.runs.set(run.handle, run);
     const file = metaPathOf(this.options.dir, run.handle);
-    const meta: RunMeta = { ...run.meta, server: THIS_HOST };
+    const meta: RunMeta = { ...run.meta, server: THIS_HOST, touched: true };
     await makePrivateDir(this.options.dir);
     await writePrivate(file, `${JSON.stringify(meta)}\n`);
+    const touch = setInterval(() => {
+      const at = this.now();
+      utimes(file, at, at).catch(() => undefined);
+    }, this.options.touchMs ?? TOUCH_MS);
+    touch.unref();
+    void run.ended.finally(() => clearInterval(touch));
     // Left unsaid, a run that ended reads as one this server still runs, until it ends too.
     run.kept = run.ended
       .then(() =>
@@ -622,17 +654,18 @@ export class McpRuns<Final = unknown> {
    */
   async readOnDisk(handle: string): Promise<RunOnDisk | undefined> {
     if (!isRunHandle(handle)) return undefined;
+    const file = metaPathOf(this.options.dir, handle);
     let meta: RunMeta;
+    let touchedAt: number;
     try {
-      meta = metaSchema.parse(
-        JSON.parse(await readFile(metaPathOf(this.options.dir, handle), 'utf8')),
-      );
+      meta = metaSchema.parse(JSON.parse(await readFile(file, 'utf8')));
+      touchedAt = (await stat(file)).mtimeMs;
     } catch {
       return undefined;
     }
     if (meta.handle !== handle) return undefined;
     const summary = meta.summary !== undefined ? await readRunSummary(meta.summary) : undefined;
-    const heldBy = heldByOf(meta, summary);
+    const heldBy = heldByOf(meta, summary, this.now().getTime() - touchedAt);
     return { meta, ...(summary ? { summary } : {}), ...(heldBy ? { heldBy } : {}) };
   }
 
