@@ -745,6 +745,64 @@ describe('DataOpsHandler — masking in slices', () => {
     expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
   });
 
+  /** Mask 400 contacts in one slice, 300 of them refused by the org, and let it take them again. */
+  async function withRefused300(): Promise<SlicedOrg> {
+    settings['backup.maxRecordsPerObject'] = 400;
+    const org = orgOf(contactsOf(400));
+    for (let n = 1; n <= 300; n++) org.refuse.set(idOf(n), 'Blocked by a validation rule');
+    await send('dataops:anonymize', MASK);
+    expect(new BackupSetStore(config).get('run-1')?.objects[0]?.slices[0]?.refused).toBe(300);
+    org.refuse.clear();
+    return org;
+  }
+
+  /** The contacts that still hold the address they had. */
+  function inClear(org: SlicedOrg): number {
+    return org.rows.filter((row) => String(row.Email).endsWith('@example.com')).length;
+  }
+
+  it('leaves no refused record behind when the disk fills as a resume tries them again', async () => {
+    const org = await withRefused300();
+    const set = files.set.bind(files);
+    // A full disk still empties a file: what it refuses is the write after.
+    const full = vi.spyOn(files, 'set').mockImplementation((file, content) => {
+      if (file.includes('_refused_') && content !== '') throw new Error('ENOSPC: no space left');
+      return set(file, content);
+    });
+    await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-2');
+    full.mockRestore();
+    expect(inClear(org)).toBe(100);
+
+    await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-3');
+
+    expect(inClear(org)).toBe(0);
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+    expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
+  });
+
+  it('keeps for the next resume the refused records of a call the org refuses whole', async () => {
+    const org = await withRefused300();
+    const over = org.connection;
+    const sobject = over.sobject as () => Record<string, unknown>;
+    over.sobject = () => ({
+      ...sobject(),
+      update: async () => {
+        throw Object.assign(new Error('TotalRequests Limit exceeded.'), {
+          errorCode: 'REQUEST_LIMIT_EXCEEDED',
+        });
+      },
+    });
+    vi.mocked(getJsforceConnection).mockResolvedValue(over as never);
+    await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-2');
+    expect(inClear(org)).toBe(300);
+
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-3');
+
+    expect(inClear(org)).toBe(0);
+    expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
+  });
+
   describe('of a template the user saved', () => {
     const RULES = [
       { fieldPattern: 'Contact.LastName', ruleType: 'fake' },

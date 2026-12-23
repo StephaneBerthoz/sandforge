@@ -141,6 +141,7 @@ import {
 import { fieldsToBackUp } from '../../modules/dataops/backupFields.js';
 import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
 import { forgetRunsPutBack, RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
+import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
 import { leftMaskedByOrder, slicesToRestore } from '../../modules/dataops/slices/restoreOrder.js';
 import { templateInUseMessage } from '../../modules/dataops/slices/templateInUse.js';
 import {
@@ -1471,11 +1472,6 @@ const SLICE_SIZE_FLOOR = 100;
 
 /** How many times a slice the org will not read in time is halved before the run stops. */
 const SLICE_HALVINGS = 3;
-
-/** The object under which a slice's snapshot keeps, beside its rows, the ids the org refused. */
-function refusedSideOf(objectApiName: string): string {
-  return `_refused_${objectApiName}`;
-}
 
 /** A snapshot not taken: why, whether trying again may help, and what it was on. */
 interface BackupNotTaken {
@@ -7187,7 +7183,8 @@ export class DataOpsHandler implements DomainHandler {
         if (!set || !store || !entry) {
           throw new Error(`The set of slices holds no ${safeObj}: nothing more was masked.`);
         }
-        const side = refusedSideOf(safeObj);
+        /** The lists of the rows the org refused, which hold their values, slice by slice. */
+        const refusals = new RefusedRows(store, safeObj);
         const fieldCount = fields.split(',').length;
         /** What the tally holds now, to add to a slice what a write did. */
         const countsNow = (): {
@@ -7209,43 +7206,16 @@ export class DataOpsHandler implements DomainHandler {
           if (unanswered > 0) slice.unanswered = unanswered;
           else delete slice.unanswered;
         };
-        /** The ids a slice's side file holds: the rows the org refused, which hold their values. */
-        const refusedOf = async (slice: BackupSlice): Promise<string[]> => {
-          const ids: string[] = [];
-          for await (const batch of await this.backupBatches(slice.snapshotId, side)) {
-            for (const row of batch) if (typeof row.Id === 'string') ids.push(row.Id);
-          }
-          return ids;
-        };
-        /** Write a slice's side file again, with the ids it holds now. */
-        const keepRefused = async (slice: BackupSlice, ids: readonly string[]): Promise<void> => {
-          if (ids.length === 0) await store.delete(slice.snapshotId, side);
-          else {
-            await store.begin(slice.snapshotId, side);
-            await store.append(
-              slice.snapshotId,
-              side,
-              ids.map((Id) => ({ Id })),
-            );
-          }
-          slice.refused = ids.length;
-        };
-        /** Add ids the org refused to a slice's side file. */
+        /** Add ids the org refused to a slice's list. */
         const addRefused = async (slice: BackupSlice, ids: readonly string[]): Promise<void> => {
-          if (ids.length === 0) return;
           try {
-            await store.append(
-              slice.snapshotId,
-              side,
-              ids.map((Id) => ({ Id })),
-            );
+            await refusals.add(slice, ids);
           } catch (err: unknown) {
             // Nowhere else are they kept: the checkpoint the run stops on
             // holds them, and its resume sends them again.
             progress.refused = [...new Set([...progress.refused, ...ids])];
             throw err;
           }
-          slice.refused += ids.length;
         };
 
         // What the read-back of an unanswered update and the retry of the
@@ -7256,7 +7226,7 @@ export class DataOpsHandler implements DomainHandler {
           current.nothingToMask += tally.nothingToMask;
           current.deletedSince += tally.deletedSince ?? 0;
           // The rows of its unanswered update found to hold their values once
-          // read back, and refused again, go to its side file.
+          // read back, and refused again, go to its list.
           await addRefused(current, progress.refused);
           progress.refused = [];
           const unanswered = progress.unconfirmed?.length ?? 0;
@@ -7268,10 +7238,7 @@ export class DataOpsHandler implements DomainHandler {
         // position in the slice the run stopped in: they hold their values,
         // and lie behind every row still to come.
         for (const slice of entry.slices) {
-          if (slice.refused === 0) continue;
-          const ids = await refusedOf(slice);
-          let left = [...ids];
-          const again: string[] = [];
+          const ids = await refusals.idsOf(slice);
           for (let i = 0; i < ids.length; i += MASKING_BATCH_SIZE) {
             if (stop.signal.aborted) {
               cancelled = true;
@@ -7285,26 +7252,30 @@ export class DataOpsHandler implements DomainHandler {
               `SELECT ${fields} FROM ${safeObj} WHERE Id IN (${part.map((id) => `'${id}'`).join(', ')})`,
             );
             noteApiUsage(`dataops:anonymize query ${safeObj}`);
-            // A row deleted since holds nothing left to mask.
-            const gone = part.length - rows.length;
-            slice.deletedSince += gone;
-            tally.deletedSince = (tally.deletedSince ?? 0) + gone;
             const before = countsNow();
             const refusedNow: string[] = [];
             let stopped = false;
+            /** Whether the org was sent them: a call it refused whole leaves them on the list. */
+            let sentNow = false;
             try {
               stopped = await writeBack(
                 rows,
                 (_batch, refused) => refusedNow.push(...refused),
                 (_batch, sent) => {
                   progress.unconfirmed = [...(progress.unconfirmed ?? []), ...sent];
+                  sentNow = true;
                 },
               );
+              sentNow = !stopped;
             } finally {
               addTo(slice, before);
-              left = left.slice(part.length);
-              again.push(...refusedNow);
-              await keepRefused(slice, [...again, ...(stopped ? part : []), ...left]);
+              if (sentNow) {
+                // A row deleted since holds nothing left to mask.
+                const gone = part.length - rows.length;
+                slice.deletedSince += gone;
+                tally.deletedSince = (tally.deletedSince ?? 0) + gone;
+                await refusals.settle(slice, part, refusedNow);
+              }
               keepSlicePosition();
             }
             if (stopped) return 'stopped';
