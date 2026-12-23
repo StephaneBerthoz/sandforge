@@ -1,0 +1,492 @@
+import { describe, expect, it } from 'vitest';
+import {
+  placeholderId,
+  type RehearsedRow,
+  type RehearsedUpdate,
+} from '../rehearsal/RehearsalWriter.js';
+import {
+  APEX_TEST_CLASS_MAX_ROWS,
+  APEX_TEXT_LITERAL,
+  apexCheckLine,
+  apexString,
+  apexTestClassOf,
+  defaultApexClassName,
+  isApexClassName,
+  type ApexFieldFacts,
+  type ApexTestClassInput,
+  type ApexTestClassWritten,
+} from './apexTestClass.js';
+
+const PREFIX: Record<string, string> = {
+  Account: '001',
+  Contact: '003',
+  Case: '500',
+  Opportunity: '006',
+  OpportunityLineItem: '00k',
+  PricebookEntry: '01u',
+  Product2: '01t',
+};
+
+/** Rows as a rehearsal's writer keeps them: each with its placeholder, in order. */
+function rowsOf(...rows: Array<[string, Record<string, unknown>]>): RehearsedRow[] {
+  return rows.map(([objectApiName, fields], seq) => ({
+    seq,
+    objectApiName,
+    fields,
+    placeholderId: placeholderId(PREFIX[objectApiName] ?? null, seq),
+  }));
+}
+
+const f = (name: string, more: Partial<ApexFieldFacts> = {}): ApexFieldFacts => ({
+  name,
+  createable: true,
+  isReference: false,
+  type: 'string',
+  nillable: true,
+  ...more,
+});
+const lookup = (name: string, to: string, more: Partial<ApexFieldFacts> = {}): ApexFieldFacts =>
+  f(name, { type: 'reference', isReference: true, referenceTo: [to], ...more });
+
+const FIELDS = new Map<string, ApexFieldFacts[]>([
+  [
+    'Account',
+    [
+      f('Name', { nillable: false }),
+      f('Industry', { type: 'picklist' }),
+      lookup('ParentId', 'Account'),
+      lookup('OwnerId', 'User', { nillable: false, defaultedOnCreate: true }),
+      lookup('RecordTypeId', 'RecordType'),
+      f('AnnualRevenue', { type: 'currency' }),
+    ],
+  ],
+  [
+    'Contact',
+    [
+      f('LastName', { nillable: false }),
+      f('Email', { type: 'email' }),
+      f('Birthdate', { type: 'date' }),
+      lookup('AccountId', 'Account'),
+      lookup('OwnerId', 'User', { nillable: false, defaultedOnCreate: true }),
+    ],
+  ],
+  [
+    'Case',
+    [
+      f('Subject'),
+      f('Description', { type: 'textarea', length: 32000 }),
+      f('Status', { type: 'picklist' }),
+      f('IsEscalated', { type: 'boolean' }),
+      f('Reported_At__c', { type: 'datetime' }),
+      f('Hours__c', { type: 'double' }),
+      f('Visits__c', { type: 'int' }),
+      lookup('AccountId', 'Account'),
+      lookup('ContactId', 'Contact'),
+      lookup('BusinessHoursId', 'BusinessHours'),
+      lookup('OwnerId', 'Group', { nillable: false, defaultedOnCreate: true }),
+    ],
+  ],
+  [
+    'Opportunity',
+    [
+      f('Name', { nillable: false }),
+      f('StageName', { type: 'picklist', nillable: false }),
+      f('CloseDate', { type: 'date', nillable: false }),
+      f('Amount', { type: 'currency' }),
+      lookup('AccountId', 'Account'),
+      lookup('Pricebook2Id', 'Pricebook2'),
+    ],
+  ],
+  ['Product2', [f('Name', { nillable: false }), f('ProductCode', { externalId: true })]],
+  [
+    'PricebookEntry',
+    [
+      lookup('Pricebook2Id', 'Pricebook2', { nillable: false }),
+      lookup('Product2Id', 'Product2', { nillable: false }),
+      f('UnitPrice', { type: 'currency', nillable: false }),
+      f('IsActive', { type: 'boolean' }),
+    ],
+  ],
+  [
+    'OpportunityLineItem',
+    [
+      lookup('OpportunityId', 'Opportunity', { nillable: false }),
+      lookup('PricebookEntryId', 'PricebookEntry'),
+      f('Quantity', { type: 'double', nillable: false }),
+      f('UnitPrice', { type: 'currency' }),
+    ],
+  ],
+]);
+
+const STANDARD_PRICEBOOK = '01s000000000001AAA';
+const ORG_USER = '005000000000001AAA';
+
+function input(rows: RehearsedRow[], more: Partial<ApexTestClassInput> = {}): ApexTestClassInput {
+  return {
+    className: 'CaseTestSetup',
+    apiVersion: '62.0',
+    rows,
+    updated: [],
+    fieldsOf: FIELDS,
+    recordTypes: [],
+    ...more,
+  };
+}
+
+function written(result: ReturnType<typeof apexTestClassOf>): ApexTestClassWritten {
+  if (!result.ok) throw new Error(`refused: ${result.code} ${result.message}`);
+  return result;
+}
+
+describe('the Apex test class of a clone of one record', () => {
+  it('creates an account, its contact and the case in @TestSetup, parents first, each lookup by the variable of its record', () => {
+    const rows = rowsOf(
+      ['Account', { Name: 'Northwind 12', Industry: 'Energy', OwnerId: ORG_USER }],
+      ['Contact', { LastName: 'Garnier', AccountId: '', OwnerId: ORG_USER }],
+      ['Case', { Subject: 'Boiler down', Status: 'New', OwnerId: ORG_USER }],
+    );
+    rows[1].fields['AccountId'] = rows[0].placeholderId;
+    rows[2].fields['AccountId'] = rows[0].placeholderId;
+    rows[2].fields['ContactId'] = rows[1].placeholderId;
+    const result = written(apexTestClassOf(input(rows)));
+    const body = result.cls.slice(result.cls.indexOf('@IsTest'));
+    expect(body).toBe(
+      [
+        '@IsTest',
+        'global class CaseTestSetup {',
+        '    @TestSetup',
+        '    static void createRecords() {',
+        '        Account account1 = new Account(',
+        "            Name = 'Northwind 12',",
+        "            Industry = 'Energy'",
+        '        );',
+        '        insert account1;',
+        '',
+        '        Contact contact1 = new Contact(',
+        "            LastName = 'Garnier',",
+        '            AccountId = account1.Id',
+        '        );',
+        '        insert contact1;',
+        '',
+        '        Case case1 = new Case(',
+        "            Subject = 'Boiler down',",
+        "            Status = 'New',",
+        '            AccountId = account1.Id,',
+        '            ContactId = contact1.Id',
+        '        );',
+        '        insert case1;',
+        '    }',
+        '',
+        '    @IsTest',
+        '    static void createsTheRecords() {',
+        "        System.assert([SELECT COUNT() FROM Account] >= 1, 'The setup creates 1 Account record(s).');",
+        "        System.assert([SELECT COUNT() FROM Contact] >= 1, 'The setup creates 1 Contact record(s).');",
+        "        System.assert([SELECT COUNT() FROM Case] >= 1, 'The setup creates 1 Case record(s).');",
+        '    }',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    expect(result.objects).toEqual([
+      { objectApiName: 'Account', records: 1 },
+      { objectApiName: 'Contact', records: 1 },
+      { objectApiName: 'Case', records: 1 },
+    ]);
+    // The owners are the user who runs the test: dropped, and said.
+    expect(result.leftOut).toEqual([
+      { objectApiName: 'Account', field: 'OwnerId', records: 1, why: 'user' },
+      { objectApiName: 'Case', field: 'OwnerId', records: 1, why: 'user' },
+      { objectApiName: 'Contact', field: 'OwnerId', records: 1, why: 'user' },
+    ]);
+    expect(result.cls).not.toContain(ORG_USER);
+    expect(result.cls).toContain('// Creates: 1 Account, 1 Contact, 1 Case.');
+    expect(result.cls).toContain('// Find them by: Account.Name, Contact.LastName, Case.Subject.');
+    expect(result.cls).toContain(
+      '//   Account.OwnerId (1 record(s)): the user who runs the test owns what it creates.',
+    );
+    expect(result.cls).toContain(`//   ${apexCheckLine('CaseTestSetup', '<alias>')}`);
+    expect(result.meta).toBe(
+      [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<ApexClass xmlns="http://soap.sforce.com/2006/04/metadata">',
+        '    <apiVersion>62.0</apiVersion>',
+        '    <status>Active</status>',
+        '</ApexClass>',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('inserts the records of one object in one statement, and a record that names one of them in the next', () => {
+    const rows = rowsOf(
+      ['Account', { Name: 'A' }],
+      ['Account', { Name: 'B' }],
+      ['Account', { Name: 'C' }],
+    );
+    rows[2].fields['ParentId'] = rows[0].placeholderId;
+    const { cls } = written(apexTestClassOf(input(rows)));
+    expect(cls).toContain('        insert new List<Account>{ account1, account2 };');
+    expect(cls).toContain(
+      '            ParentId = account1.Id\n        );\n        insert account3;',
+    );
+    expect(cls.indexOf('insert new List<Account>')).toBeLessThan(cls.indexOf('ParentId'));
+  });
+
+  it('sets a lookup of a cycle once both records exist, from the update the run makes after its inserts', () => {
+    const rows = rowsOf(['Account', { Name: 'Parent' }], ['Account', { Name: 'Child' }]);
+    rows[1].fields['ParentId'] = rows[0].placeholderId;
+    const updated: RehearsedUpdate[] = [
+      {
+        seq: 0,
+        objectApiName: 'Account',
+        recordId: rows[0].placeholderId,
+        fields: { ParentId: rows[1].placeholderId },
+      },
+      // The run updates a record the org held: no test sees it.
+      { seq: 1, objectApiName: 'Account', recordId: '001000000000009AAA', fields: { Name: 'x' } },
+    ];
+    const result = written(apexTestClassOf(input(rows, { updated })));
+    expect(result.cls).toContain(
+      [
+        '        // Set once every record exists: lookups between them, values given back.',
+        '        account1.ParentId = account2.Id;',
+        '        update account1;',
+        '    }',
+      ].join('\n'),
+    );
+    expect(result.updates).toBe(1);
+    expect(result.leftOut).toContainEqual({
+      objectApiName: 'Account',
+      field: 'Name',
+      records: 1,
+      why: 'orgRecordUpdate',
+    });
+    expect(result.cls).not.toContain('001000000000009AAA');
+  });
+
+  it('escapes the quotes, backslashes and line breaks of a text, and writes a fixed text in every text area', () => {
+    const rows = rowsOf([
+      'Case',
+      {
+        Subject: 'O\'Brien \\ said:\n\t"it\'s broken"\r\u2028end',
+        Description: 'Mrs Garnier called about her late husband’s account.',
+      },
+    ]);
+    const result = written(apexTestClassOf(input(rows)));
+    expect(result.cls).toContain(
+      `            Subject = 'O\\'Brien \\\\ said:\\n\\t"it\\'s broken"\\r end',`,
+    );
+    expect(result.cls).toContain(`            Description = '${APEX_TEXT_LITERAL}'`);
+    expect(result.cls).not.toContain('Garnier');
+    expect(result.textsReplaced).toEqual(['Case.Description']);
+    expect(result.cls).toContain('// Fixed text in place of: Case.Description.');
+  });
+
+  it('cuts the fixed text to a text area shorter than it', () => {
+    const fields = new Map(FIELDS);
+    fields.set('Case', [f('Comments__c', { type: 'textarea', length: 4 })]);
+    const rows = rowsOf(['Case', { Comments__c: 'secret' }]);
+    const { cls } = written(apexTestClassOf(input(rows, { fieldsOf: fields })));
+    expect(cls).toContain("Comments__c = 'Text'");
+  });
+
+  it('types dates, times of day, amounts, numbers and checkboxes as Apex reads them', () => {
+    const rows = rowsOf(
+      ['Contact', { LastName: 'Doe', Birthdate: '1984-02-09' }],
+      [
+        'Case',
+        {
+          IsEscalated: true,
+          Reported_At__c: '2026-03-01T08:05:09.000+0000',
+          Hours__c: 1.5,
+          Visits__c: 3,
+        },
+      ],
+      ['Account', { Name: 'Big', AnnualRevenue: 5000000000 }],
+      [
+        'Opportunity',
+        { Name: 'Deal', StageName: 'Prospecting', CloseDate: '2027-01-31', Amount: '1250.50' },
+      ],
+    );
+    const { cls } = written(apexTestClassOf(input(rows)));
+    expect(cls).toContain('Birthdate = Date.newInstance(1984, 2, 9)');
+    expect(cls).toContain('IsEscalated = true,');
+    expect(cls).toContain('Reported_At__c = DateTime.newInstanceGmt(2026, 3, 1, 8, 5, 9),');
+    expect(cls).toContain('Hours__c = 1.5,');
+    expect(cls).toContain('Visits__c = 3');
+    // Past an Integer's range a literal needs its point.
+    expect(cls).toContain('AnnualRevenue = 5000000000.0');
+    expect(cls).toContain('CloseDate = Date.newInstance(2027, 1, 31),');
+    expect(cls).toContain('Amount = 1250.50');
+  });
+
+  it('names a record type by its DeveloperName, and leaves out a package’s or one the org does not name', () => {
+    const recordTypes = [
+      { id: '012000000000011AAA', developerName: 'Partner', namespacePrefix: null },
+      { id: '012000000000012AAA', developerName: 'Partner', namespacePrefix: 'pkg' },
+    ];
+    const rows = rowsOf(
+      ['Account', { Name: 'A', RecordTypeId: '012000000000011AAA' }],
+      ['Account', { Name: 'B', RecordTypeId: '012000000000012AAA' }],
+      ['Account', { Name: 'C', RecordTypeId: '012000000000013AAA' }],
+      ['Account', { Name: 'D', RecordTypeId: '012000000000000AAA' }],
+    );
+    const result = written(apexTestClassOf(input(rows, { recordTypes })));
+    expect(result.cls).toContain(
+      "RecordTypeId = Schema.SObjectType.Account.getRecordTypeInfosByDeveloperName().get('Partner').getRecordTypeId()",
+    );
+    expect(result.cls.match(/RecordTypeId =/g)).toHaveLength(1);
+    expect(result.leftOut).toEqual([
+      { objectApiName: 'Account', field: 'RecordTypeId', records: 2, why: 'recordType' },
+    ]);
+    expect(result.cls).not.toMatch(/012000000000/);
+  });
+
+  it('writes an opportunity with its line items on the standard price book a test reaches by Test.getStandardPricebookId()', () => {
+    const rows = rowsOf(
+      ['Account', { Name: 'Acme' }],
+      ['Product2', { Name: 'Widget', ProductCode: 'W-1' }],
+      ['PricebookEntry', { Pricebook2Id: STANDARD_PRICEBOOK, UnitPrice: 10, IsActive: true }],
+      [
+        'Opportunity',
+        {
+          Name: 'Deal',
+          StageName: 'Prospecting',
+          CloseDate: '2027-01-31',
+          Pricebook2Id: STANDARD_PRICEBOOK,
+        },
+      ],
+      ['OpportunityLineItem', { Quantity: 2, UnitPrice: 10 }],
+      ['OpportunityLineItem', { Quantity: 1, UnitPrice: 10 }],
+    );
+    rows[2].fields['Product2Id'] = rows[1].placeholderId;
+    rows[3].fields['AccountId'] = rows[0].placeholderId;
+    for (const item of [rows[4], rows[5]]) {
+      item.fields['OpportunityId'] = rows[3].placeholderId;
+      item.fields['PricebookEntryId'] = rows[2].placeholderId;
+    }
+    const result = written(
+      apexTestClassOf(
+        input(rows, { className: 'OpportunityTestSetup', standardPricebookId: STANDARD_PRICEBOOK }),
+      ),
+    );
+    expect(result.cls).toContain(
+      [
+        '        PricebookEntry pricebookEntry1 = new PricebookEntry(',
+        '            Pricebook2Id = Test.getStandardPricebookId(),',
+        '            UnitPrice = 10.0,',
+        '            IsActive = true,',
+        '            Product2Id = product21.Id',
+        '        );',
+      ].join('\n'),
+    );
+    expect(result.cls).toContain(
+      '        insert new List<OpportunityLineItem>{ opportunityLineItem1, opportunityLineItem2 };',
+    );
+    expect(result.cls).toContain(
+      '            Pricebook2Id = Test.getStandardPricebookId(),\n            AccountId',
+    );
+    expect(result.cls).toContain(
+      'Find them by: Account.Name, Product2.ProductCode, Opportunity.Name.',
+    );
+    expect(result.cls).not.toContain(STANDARD_PRICEBOOK);
+    expect(result.leftOut).toEqual([]);
+  });
+
+  it('leaves out a lookup to a record of the org the class does not create, and says it', () => {
+    const rows = rowsOf(['Case', { Subject: 'S', BusinessHoursId: '01m000000000001AAA' }]);
+    const result = written(apexTestClassOf(input(rows)));
+    expect(result.cls).not.toContain('01m000000000001AAA');
+    expect(result.cls).not.toContain('BusinessHoursId =');
+    expect(result.cls).toContain(
+      '//   Case.BusinessHoursId (1 record(s)): names a record of the org the class does not create.',
+    );
+  });
+
+  it('refuses a class whose record must name a record of the org it does not create', () => {
+    const fields = new Map(FIELDS);
+    fields.set('Contact', [
+      f('LastName', { nillable: false }),
+      lookup('AccountId', 'Account', { nillable: false }),
+    ]);
+    const rows = rowsOf(['Contact', { LastName: 'Doe', AccountId: '001000000000001AAA' }]);
+    const result = apexTestClassOf(input(rows, { fieldsOf: fields }));
+    expect(result).toEqual({
+      ok: false,
+      code: 'APEX_REQUIRED_RECORD',
+      message: expect.stringContaining('Contact.AccountId must name a record'),
+    });
+    expect(!result.ok && result.message).toMatch(
+      /Start from that record instead.*No class was written\.$/,
+    );
+  });
+
+  it('gives a required user lookup the user who runs the test', () => {
+    const fields = new Map(FIELDS);
+    fields.set('Case', [f('Subject'), lookup('Reviewer__c', 'User', { nillable: false })]);
+    const rows = rowsOf(['Case', { Subject: 'S', Reviewer__c: ORG_USER }]);
+    const { cls } = written(apexTestClassOf(input(rows, { fieldsOf: fields })));
+    expect(cls).toContain('Reviewer__c = UserInfo.getUserId()');
+    expect(cls).not.toContain(ORG_USER);
+  });
+
+  it('names the contact the platform writes with a person account by a query of its account', () => {
+    const rows = rowsOf(['Account', { LastName: 'Doe' }], ['Case', { Subject: 'S' }]);
+    const contactOfTheAccount = placeholderId('003', 0);
+    rows[1].fields['ContactId'] = contactOfTheAccount;
+    const { cls } = written(
+      apexTestClassOf(
+        input(rows, {
+          personContactOf: (value) => (value === contactOfTheAccount ? rows[0] : undefined),
+        }),
+      ),
+    );
+    expect(cls).toContain(
+      'ContactId = [SELECT PersonContactId FROM Account WHERE Id = :account1.Id].PersonContactId',
+    );
+  });
+
+  it(`refuses past ${APEX_TEST_CLASS_MAX_ROWS} records, naming the depth to choose`, () => {
+    const rows = rowsOf(
+      ...Array.from(
+        { length: APEX_TEST_CLASS_MAX_ROWS + 1 },
+        (): [string, Record<string, unknown>] => ['Contact', { LastName: 'x' }],
+      ),
+    );
+    const result = apexTestClassOf(input(rows));
+    expect(result).toMatchObject({ ok: false, code: 'APEX_TOO_MANY_RECORDS' });
+    expect(!result.ok && result.message).toContain('201 records');
+    expect(!result.ok && result.message).toContain('Direct only');
+    expect(
+      written(apexTestClassOf(input(rows.slice(0, APEX_TEST_CLASS_MAX_ROWS)))).objects,
+    ).toEqual([{ objectApiName: 'Contact', records: APEX_TEST_CLASS_MAX_ROWS }]);
+  });
+
+  it('refuses a clone that creates nothing', () => {
+    expect(apexTestClassOf(input([]))).toMatchObject({ ok: false, code: 'APEX_NOTHING_TO_CREATE' });
+  });
+});
+
+describe('the names a class is given', () => {
+  it('takes the root object’s name, without its namespace or suffix', () => {
+    expect(defaultApexClassName('Case')).toBe('CaseTestSetup');
+    expect(defaultApexClassName('Invoice_Line__c')).toBe('InvoiceLineTestSetup');
+    expect(defaultApexClassName('pkg__Thing__c')).toBe('PkgThingTestSetup');
+    expect(isApexClassName(defaultApexClassName('A'.repeat(80)))).toBe(true);
+  });
+
+  it('holds a name to what Apex takes', () => {
+    expect(isApexClassName('CaseTestSetup')).toBe(true);
+    expect(isApexClassName('Case_Test')).toBe(true);
+    expect(isApexClassName('1Case')).toBe(false);
+    expect(isApexClassName('Case__Test')).toBe(false);
+    expect(isApexClassName('Case_')).toBe(false);
+    expect(isApexClassName('Case Test')).toBe(false);
+    expect(isApexClassName('A'.repeat(41))).toBe(false);
+  });
+
+  it('quotes a text as an Apex literal', () => {
+    expect(apexString("it's")).toBe("'it\\'s'");
+    expect(apexString('a\\b')).toBe("'a\\\\b'");
+  });
+});
