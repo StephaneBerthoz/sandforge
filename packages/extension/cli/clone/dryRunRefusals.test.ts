@@ -9,6 +9,7 @@ import {
 import { RehearsalNotRolledBackError } from '../../src/modules/forge/rehearsal/rehearse.js';
 import { productionRefusal } from './remove.js';
 import { failureAnswer } from '../jsonFailure.js';
+import { refusalOfDryRun, refusalOfSummary } from '../runRefused.js';
 import { untypedTargetRefusal } from '../targetKind.js';
 import {
   bytesOf,
@@ -154,6 +155,48 @@ describe('typeCloneTarget', () => {
         .refused,
     ).toEqual({ code: 'ORG_UNTYPED', message: UNTOLD });
   });
+
+  it.each([
+    ['a dry run', true],
+    ['a run', false],
+  ])(
+    'answers %s under --json as a run refused before its first read, its orgs named',
+    async (_, dryRun) => {
+      const stdout: string[] = [];
+      const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+        stdout.push(String(chunk));
+        return true;
+      });
+      const asked = { json: true, source: 'SRC', dryRun, elapsedMs: () => 12 };
+      try {
+        const ended = await exitOf(() =>
+          dryRun
+            ? typeDryRunCloneTarget(orgSaying(undefined), 'TGT', () => {}, asked)
+            : typeCloneTarget(orgSaying(undefined), 'TGT', asked),
+        );
+        expect(ended.code).toBe(1);
+        // Asked for no JSON, stdout is left as it was.
+        await exitOf(() => typeCloneTarget(orgSaying(undefined), 'TGT', { ...asked, json: false }));
+      } finally {
+        write.mockRestore();
+      }
+
+      expect(stdout).toHaveLength(1);
+      const answer: unknown = JSON.parse(stdout.join(''));
+      expect(answer).toEqual({
+        tool: 'sandforge-clone',
+        source: 'SRC',
+        target: 'TGT',
+        dryRun,
+        exitCode: 1,
+        refused: { code: 'ORG_UNTYPED', message: UNTOLD },
+        elapsedMs: 12,
+      });
+      // Read back as Seed's and Sync's refused summaries are.
+      const read = dryRun ? refusalOfDryRun : refusalOfSummary;
+      expect(read(answer, 'sandforge-clone')?.code).toBe('ORG_UNTYPED');
+    },
+  );
 
   it('says what lifts the refusal: a session signed in again, an org that answers, the right to read the record', async () => {
     const refusedBy = async (err: Error) =>

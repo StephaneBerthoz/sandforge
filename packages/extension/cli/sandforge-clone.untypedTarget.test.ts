@@ -134,6 +134,13 @@ describe.skipIf(process.platform === 'win32')(
           clone([...LINE, '--json']),
         ]);
 
+        // A script read a dry run refused as a run: neither said which it was.
+        for (const [ran, dryRun] of [
+          [dry, true],
+          [real, false],
+        ] as const) {
+          expect(JSON.parse(ran.stdout)).toMatchObject({ source: 'SRC', target: 'DEV', dryRun });
+        }
         for (const ran of [dry, real]) {
           expect(ran.code, ran.stderr).toBe(1);
           expect(ran.stderr).toMatch(REFUSED);

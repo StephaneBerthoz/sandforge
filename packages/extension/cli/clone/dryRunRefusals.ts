@@ -27,6 +27,14 @@ export interface DryRunCloneTarget {
   production?: RunRefusal;
 }
 
+/** What the answer of a refused clone names of its line. */
+export interface CloneAsked {
+  json: boolean;
+  source: string;
+  dryRun: boolean;
+  elapsedMs: () => number;
+}
+
 /** The clone, as a refusal of its target names it beside Seed's and Sync's. */
 const CLONE_WRITES = { tool: 'sandforge clone', action: 'write', readOnly: '--dry-run' } as const;
 
@@ -35,19 +43,38 @@ const CLONE_WRITES = { tool: 'sandforge clone', action: 'write', readOnly: '--dr
  * clone before anything else is read of it, as Seed and Sync end on an org
  * they cannot tell from a production one: their words (`untypedTargetRefusal`),
  * which say what lifts it, on a `refused (ORG_UNTYPED): …` line, exit
- * {@link REFUSED_EXIT}; under `--json`, the answer of its exit reads the code
- * on that line, the last the clone says: no note of the refusal is needed. What
- * `typeOrg` threw went on out of the clone's `main`, which ended on "FATAL:"
- * and the error's stack, read as a crash.
+ * {@link REFUSED_EXIT}. Asked for JSON, it answers as a run refused before its
+ * first read does, its orgs and whether it was a dry run named (`asked`), its
+ * exit code beside them: the answer its exit wrote for it said neither, and a
+ * script read a dry run refused as a run. What `typeOrg` threw went on out of
+ * the clone's `main`, which ended on "FATAL:" and the error's stack, read as a
+ * crash.
  */
-export async function typeCloneTarget(conn: Connection, alias: string): Promise<TypedOrg> {
+export async function typeCloneTarget(
+  conn: Connection,
+  alias: string,
+  asked?: CloneAsked,
+): Promise<TypedOrg> {
   try {
     return await typeOrg(conn);
   } catch (err: unknown) {
     // On one line: jsforce says an org that answers a page of HTML in eight,
     // and the answer of the exit took the last of them for the reason, FAILED.
     const message = untypedTargetRefusal(alias, err, CLONE_WRITES).replace(/\s*\n\s*/g, ' ');
-    process.stderr.write(`${refusedLine({ code: ORG_UNTYPED, message })}\n`);
+    const refused: RunRefusal = { code: ORG_UNTYPED, message };
+    process.stderr.write(`${refusedLine(refused)}\n`);
+    if (asked?.json) {
+      const answer = {
+        tool: 'sandforge-clone',
+        source: asked.source,
+        target: alias,
+        dryRun: asked.dryRun,
+        exitCode: REFUSED_EXIT,
+        refused,
+        elapsedMs: asked.elapsedMs(),
+      };
+      process.stdout.write(`${JSON.stringify(answer, null, 2)}\n`);
+    }
     return process.exit(REFUSED_EXIT);
   }
 }
@@ -62,8 +89,9 @@ export async function typeDryRunCloneTarget(
   conn: Connection,
   alias: string,
   say: (line: string) => void,
+  asked?: CloneAsked,
 ): Promise<DryRunCloneTarget> {
-  const org = await typeCloneTarget(conn, alias);
+  const org = await typeCloneTarget(conn, alias, asked);
   const refusal = productionRefusal(alias, org, 'clone');
   if (refusal === undefined) return { org };
   const production: RunRefusal = { code: 'PRODUCTION_TARGET', message: refusal };

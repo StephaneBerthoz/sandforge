@@ -5736,16 +5736,17 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     });
   };
   // A dry run types it as the real run does, and names the refusal of a production org.
+  const asked = { ...args, elapsedMs: () => elapsedSince(t0) };
   const dryTarget =
     args.dryRun && !args.listObjects
-      ? await typeDryRunCloneTarget(conns.get(args.target)!, args.target, say)
+      ? await typeDryRunCloneTarget(conns.get(args.target)!, args.target, say, asked)
       : undefined;
   /** The target as its Organization record says it is, once typed. */
   let typedTarget: TypedOrg | undefined = dryTarget?.org;
   /** The source typed once, for the run's audit and for whether it anonymizes. */
   const typeSource = typedOnce(() => typeOrg(conns.get(args.source)!));
   if (!args.dryRun && !args.listObjects) {
-    const target = await typeCloneTarget(conns.get(args.target)!, args.target);
+    const target = await typeCloneTarget(conns.get(args.target)!, args.target, asked);
     typedTarget = target;
     targetOrgId = target.id;
     audited.set(target.id, { alias: args.target, username: targetOrg.username });
