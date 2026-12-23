@@ -15,8 +15,21 @@ function argv(...args: string[]): string[] {
   return ['node', 'sandforge-frozen.ts', ...args];
 }
 
+/*
+ * The home folder a test gives. HOME alone does not reach `homedir()` in a
+ * worker thread, where the mutation run plays these tests: the environment is a
+ * copy there, and the default sas went into the real home folder.
+ */
+const given = vi.hoisted(() => ({ home: undefined as string | undefined }));
+vi.mock('node:os', async (importOriginal) => {
+  const os = await importOriginal<typeof import('node:os')>();
+  const homedir = (): string => given.home ?? os.homedir();
+  return { ...os, homedir, default: { ...os, homedir } };
+});
+
 const made: string[] = [];
 afterEach(() => {
+  given.home = undefined;
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   process.exitCode = undefined;
@@ -166,8 +179,7 @@ describe('sandforge frozen --sas-dir and --dataset', () => {
   it('uses the default sas from a home folder kept in git, where it refused its own default', async () => {
     const home = tempDir();
     mkdirSync(join(home, '.git'));
-    vi.stubEnv('HOME', home);
-    vi.stubEnv('USERPROFILE', home);
+    given.home = home;
     vi.spyOn(process, 'cwd').mockReturnValue(home);
     const config = join(home, 'case.sandforge-frozen.json');
     writeFileSync(config, JSON.stringify({ rootObject: 'Case', axes: [], edgeCases: [] }));
