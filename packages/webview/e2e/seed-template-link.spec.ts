@@ -124,6 +124,33 @@ test('waits for a fill reading its org, then keeps the confirmation the fill ope
   await expect(page.getByTestId('seed-link-kept')).toContainText('Sales Cloud Starter');
 });
 
+test('leaves the removal of an earlier seed where it is, its confirmation being typed, and says so where it is read', async ({
+  page,
+}) => {
+  const run = {
+    runId: 'op-earlier',
+    targetOrgId: DEV_SANDBOX.id,
+    startedAt: '2026-10-17T08:00:00.000Z',
+    endedAt: '2026-10-17T08:01:00.000Z',
+    created: 3,
+    left: [{ objectApiName: 'Account', count: 3 }],
+  };
+  const bridge = await openSeed(page);
+  await bridge.seedOrgs([DEV_SANDBOX]);
+  await answer(bridge, 'seed:removal:list', { runs: [run] });
+  await page.getByTestId('seed-run-history-toggle-op-earlier').click();
+  await answer(bridge, 'seed:removal:info', { info: run });
+  await page.getByTestId('seed-removal-remove').click();
+  await page.getByTestId('danger-input').fill(DEV_SANDBOX.alias);
+
+  await followLink(page, 'prebuilt-crm-starter');
+
+  await expect(page.getByTestId('danger-input')).toHaveValue(DEV_SANDBOX.alias);
+  await expect(page.getByTestId('quick-seed-confirm')).toHaveCount(0);
+  // History is far down the page: the sentence is said within what is seen.
+  await expect(page.getByTestId('seed-link-kept')).toBeInViewport();
+});
+
 test('leaves a rewind under way in the Seed panel, its Stop with it, and says how to follow the link', async ({
   page,
 }) => {

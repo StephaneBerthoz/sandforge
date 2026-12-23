@@ -152,6 +152,22 @@ describe('SeedRunHistory', () => {
     expect(screen.queryByTestId('seed-run-history-checkpoint-op-1')).toBeNull();
   });
 
+  it('says whether a run is open, for the page to stay where it is meanwhile', () => {
+    const onOpenChange = vi.fn();
+    const { unmount } = render(<SeedRunHistory onOpenChange={onOpenChange} />);
+    answer('seed:removal:list', 'seed:removal:list:response', { runs: RUNS });
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+
+    fireEvent.click(screen.getByTestId('seed-run-history-toggle-op-2'));
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByTestId('seed-run-history-toggle-op-2'));
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+
+    fireEvent.click(screen.getByTestId('seed-run-history-toggle-op-2'));
+    unmount();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
   it('names no checkpoint on the line of a run still writing', () => {
     render(<SeedRunHistory />);
     answer('seed:removal:list', 'seed:removal:list:response', {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import type { TFunction } from 'i18next';
@@ -60,6 +60,16 @@ function removalState(t: TFunction, run: SeedRunRemovalInfo): string {
     : t('seed.removal.historyRemovable');
 }
 
+/** Props for {@link SeedRunHistory}. */
+export interface SeedRunHistoryProps {
+  /**
+   * Told whether a run is open, on its removal or its test file. The page
+   * draws the list on its start: left meanwhile, the confirmation being typed,
+   * or the Stop of the removal, goes with it.
+   */
+  onOpenChange?: (open: boolean) => void;
+}
+
 /**
  * The seeds the extension kept, newest first, each saying whether it can still
  * be taken back, and opening onto its removal. What a seed from the panel
@@ -67,13 +77,18 @@ function removalState(t: TFunction, run: SeedRunRemovalInfo): string {
  * nothing led back to a run, and its records stayed in the org. They are kept
  * on disk now, and listed here.
  */
-export const SeedRunHistory: React.FC = () => {
+export const SeedRunHistory: React.FC<SeedRunHistoryProps> = ({ onOpenChange }) => {
   const { t } = useTranslation();
   const orgs = useOrgStore((s) => s.orgs);
   const navigate = useAppStore((s) => s.navigate);
   const [open, setOpen] = useState<string | null>(null);
   /** The scenario run opened onto its test file. */
   const [tests, setTests] = useState<string | null>(null);
+  const held = open !== null || tests !== null;
+  useEffect(() => {
+    onOpenChange?.(held);
+    return () => onOpenChange?.(false);
+  }, [held, onOpenChange]);
   const list = useBridgeQuery<{ runs: SeedRunRemovalInfo[] }>(
     'seed:removal:list',
     {},

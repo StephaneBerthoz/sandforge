@@ -9,7 +9,12 @@ import es from '../../i18n/locales/es.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
 import ja from '../../i18n/locales/ja.json';
 import { OrgSafetyTier, RETAIL_ORDERS_PACK } from '@sandforge/shared';
-import type { OrgOwnObject, SalesforceOrg, SeedTemplate } from '@sandforge/shared';
+import type {
+  OrgOwnObject,
+  SalesforceOrg,
+  SeedRunRemovalInfo,
+  SeedTemplate,
+} from '@sandforge/shared';
 import type { QuickSeedOptions, QuickSeedState } from './useQuickSeed';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
@@ -107,8 +112,14 @@ let mockOwnObjectsState = {
   refetch: vi.fn(),
 };
 
+/** What `seed:removal:list` answered: the runs History lists. */
+let mockRunsKept: SeedRunRemovalInfo[] = [];
+
 vi.mock('../../hooks/useBridgeQuery', () => ({
   useBridgeQuery: (type: string) => {
+    if (type === 'seed:removal:list') {
+      return { data: { runs: mockRunsKept }, loading: false, error: null, refetch: vi.fn() };
+    }
     if (type === 'seed:describe-global') {
       return mockDescribeGlobalState;
     }
@@ -532,6 +543,7 @@ describe('SeedPage', () => {
     };
     mockAutomationState = { data: null, loading: false, error: null, refetch: vi.fn() };
     mockOwnObjectsState = { data: null, loading: false, error: null, refetch: vi.fn() };
+    mockRunsKept = [];
   });
 
   it('should show empty state when no orgs', () => {
@@ -943,6 +955,33 @@ describe('SeedPage', () => {
 
       expect(screen.queryByTestId('template-gallery')).toBeNull();
       expect(screen.getByTestId('seed-link-kept')).toBeDefined();
+    });
+
+    it('leaves a removal open in History, which the start holds too, and is followed once it is hidden', async () => {
+      // Its typed confirmation, then its Stop: the gallery left, they went with it.
+      mockRunsKept = [
+        {
+          runId: 'op-1',
+          targetOrgId: 'org-1',
+          startedAt: '2026-10-18T08:00:00.000Z',
+          endedAt: '2026-10-18T08:01:00.000Z',
+          created: 5,
+          left: [{ objectApiName: 'Account', count: 5 }],
+        },
+      ];
+      render(<SeedPage />);
+      const toggle = await screen.findByTestId('seed-run-history-toggle-op-1');
+      fireEvent.click(toggle);
+
+      follow();
+
+      expect(openTemplate()).toBe('');
+      expect(screen.getByTestId('seed-link-kept')).toBeDefined();
+
+      fireEvent.click(toggle);
+      expect(screen.queryByTestId('seed-link-kept')).toBeNull();
+      follow();
+      expect(openTemplate()).toBe(asked);
     });
 
     describe('followed while a fill reads its org', () => {

@@ -110,8 +110,9 @@ untrusted:
   run, no write.
 - It never leaves what a panel shows. A panel that went on to another page
   stays on it, with the run under way and its Stop, the key shown once or the
-  draft it holds, and a confirmation open in Seed is not replaced by the
-  link's. SandForge says what the link asked for, without a button to go there.
+  draft it holds. In Seed, a confirmation, a wizard or a removal open from
+  History is not replaced by the link's template. SandForge says what the link
+  asked for, without a button to go there.
 - Its text is repeated in no log, message or page: the page and the template
   are named by SandForge's own words for them.
 - VS Code asks before it hands a link to an extension, until the user ticks

@@ -275,15 +275,19 @@ export const SeedPage: React.FC = () => {
    */
   const pendingIntent = useAppStore((s) => s.navigationIntent);
   const quickSeedIdle = quickSeed.phase === 'idle';
+  /** Whether History, on the start, holds a run open on its removal or its test file. */
+  const [historyOpen, setHistoryOpen] = useState(false);
   /**
-   * Whether the start shows with nothing under way in its place, nor a
-   * template about to open: the one a fill chose, or a link's. With no org to
-   * open it on, that one waits, and a later link's takes its place.
+   * Whether the start shows with nothing under way in its place or in its
+   * History, nor a template about to open: the one a fill chose, or a link's.
+   * With no org to open it on, that one waits, and a later link's takes its
+   * place.
    */
   const startFree =
     seedMode === 'start' &&
     quickSeedIdle &&
     scenario === null &&
+    !historyOpen &&
     fillLanded &&
     (templateToOpen === undefined || orgs.length === 0);
   /** The template whose confirmation is open; none once its run started. */
@@ -425,8 +429,13 @@ export const SeedPage: React.FC = () => {
         <PageHeader title={t('nav.seed')} subtitle={getPageSubtitle()} icon="sprout" />
       )}
 
+      {/* Kept in view: what is open may be far down the page, as History is. */}
       {linkKept !== undefined && (
-        <p role="status" className="text-sm text-text-secondary" data-testid="seed-link-kept">
+        <p
+          role="status"
+          className="sticky top-0 z-10 bg-(--sf-bg-primary) py-1 text-sm text-text-secondary"
+          data-testid="seed-link-kept"
+        >
           {t('seed.linkKept', {
             name: t(
               PREBUILT_SEED_TEMPLATES.find((template) => template.id === linkKept)?.name ??
@@ -586,7 +595,7 @@ export const SeedPage: React.FC = () => {
             {/* The seeds kept, which a reload left removable */}
             <PartBoundary data-testid="seed-history-failed">
               <PartSuspense fallback={null}>
-                <SeedRunHistory />
+                <SeedRunHistory onOpenChange={setHistoryOpen} />
               </PartSuspense>
             </PartBoundary>
           </>
