@@ -441,6 +441,14 @@ describe('after the first org is connected', () => {
       expect(useAppStore.getState().currentRoute).toBe('forge');
     });
 
+    it('never offers to fill a Dev Hub connected alone', () => {
+      importOrgs([hub], 'org-hub');
+
+      expect(screen.getByTestId('org-connected-next').textContent).toContain('my-hub');
+      expect(screen.queryByTestId('org-connected-next-fill')).toBeNull();
+      expect(screen.getByTestId('org-connected-next-clone')).toBeDefined();
+    });
+
     it('never offers to fill a copy of production another org came in before', () => {
       importOrgs([prod, { ...uat, sandboxType: 'Full', sandboxTypeFrom: 'license' }], null);
 

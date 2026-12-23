@@ -382,6 +382,12 @@ describe('docs/launcher-and-home.md', () => {
       .split('\n')
       .find((line) => line.includes(`**${asWritten('Fill {{alias}} with demo data')}**`));
     expect(fill).toMatch(/with several, when the org selected is [^.]*no Dev Hub/);
+    // Alone, a Dev Hub leads with the sandbox still to add.
+    expect(HERO_FOR).toContain("fillable[0].devHub === true ? { kind: 'addSandbox'");
+    expect(fill).toMatch(/connected, no other, and no Dev Hub/);
+    expect(section(LAUNCHER, 'The hero')).toMatch(
+      /\*\*Add the sandbox to fill\*\* -- with production orgs alone, or a Dev Hub alone/,
+    );
     expect(fill).toMatch(/An import of several orgs selects [^.]*never a Dev Hub/);
   });
 

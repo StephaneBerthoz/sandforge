@@ -209,6 +209,36 @@ describe('heroFor', () => {
     ).toEqual({ kind: 'forge' });
   });
 
+  describe('one org connected, a Dev Hub, which holds your own work', () => {
+    const hub = org({ id: 'org-hub', alias: 'my-hub', orgType: 'Developer', devHub: true });
+    const alone = { orgs: [hub], selectedOrgId: 'org-hub' };
+
+    it('asks for the sandbox to fill, and never offers to fill the Dev Hub', () => {
+      const add = { kind: 'addSandbox', orgId: 'org-hub', alias: 'my-hub' };
+      expect(heroFor(alone)).toEqual(add);
+      expect(heroFor({ ...alone, history: { orgId: 'org-hub' } })).toEqual(add);
+    });
+
+    it('waits while what it received is read, and follows a fill made there all the same', () => {
+      expect(heroFor({ ...alone, history: { orgId: 'org-hub', pending: true } })).toEqual({
+        kind: 'none',
+      });
+      expect(
+        heroFor({
+          ...alone,
+          history: {
+            orgId: 'org-hub',
+            lastRun: {
+              action: 'seed_execute',
+              status: 'success',
+              timestamp: Date.parse('2026-12-05T09:00:00.000Z'),
+            },
+          },
+        }),
+      ).toEqual({ kind: 'takeCheckpoint', orgId: 'org-hub', alias: 'my-hub' });
+    });
+  });
+
   it('rule 5: with two orgs connected, one that may be filled, copies with Forge', () => {
     expect(heroFor({ orgs: [prod, uat], selectedOrgId: 'org-prod' })).toEqual({ kind: 'forge' });
     expect(heroFor({ orgs: [uat, qa], selectedOrgId: 'org-uat' })).toEqual({ kind: 'forge' });

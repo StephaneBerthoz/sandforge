@@ -30,9 +30,10 @@ export type Hero =
   /** Rule 3: an org to reconnect. */
   | { kind: 'reconnect'; orgId: string; alias: string }
   /**
-   * Rule 4: the one org connected, to fill with Seed ({@link fillIntentOf});
-   * with several, the one selected when it is a scratch org or a Developer
-   * Edition no run of SandForge wrote to, and no Dev Hub.
+   * Rule 4: the one org connected, to fill with Seed ({@link fillIntentOf}),
+   * unless it is a Dev Hub; with several, the one selected when it is a
+   * scratch org or a Developer Edition no run of SandForge wrote to, and no
+   * Dev Hub.
    */
   | { kind: 'seed'; orgId: string; alias: string }
   /**
@@ -48,7 +49,7 @@ export type Hero =
   | ({ kind: 'rewind'; orgId: string; alias: string } & HeroCheckpoint)
   /** Rule 5: two orgs connected or more, one to fill: Forge copies into it. */
   | { kind: 'forge' }
-  /** Rule 6: production orgs alone: the sandbox to fill is still to add. */
+  /** Rule 6: production orgs alone, or a Dev Hub alone: the sandbox to fill is still to add. */
   | { kind: 'addSandbox'; orgId: string; alias: string }
   /**
    * Rule 4, the one org connected holds production's data — a Partial Copy,
@@ -238,7 +239,11 @@ export function heroFor({ orgs, selectedOrgId, afterRefresh = [], history }: Her
   }
   if (fillable.length > 0 && connected.length === 1) {
     const org = named(fillable[0]);
-    return afterFill(org, history) ?? { kind: 'seed', ...org };
+    const moved = afterFill(org, history);
+    if (moved) return moved;
+    // A Dev Hub holds the developer's own work: it leads with the org to
+    // fill, still to add, unless the developer filled it all the same.
+    return fillable[0].devHub === true ? { kind: 'addSandbox', ...org } : { kind: 'seed', ...org };
   }
   const fresh = freshOwnOrg(selected, history);
   if (fresh === 'pending') return { kind: 'none' };

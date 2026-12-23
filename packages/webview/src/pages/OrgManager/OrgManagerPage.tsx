@@ -257,8 +257,8 @@ interface ConnectedNextStepProps {
  * What to do with the org just connected: fill it with demo data, or clone a
  * record into it from another org. Shown after the page's first connection.
  * After an import of several orgs, the fill is of the one the import selected,
- * which the launcher leads with too, and never of a Dev Hub, which holds the
- * developer's own work.
+ * which the launcher leads with too. A Dev Hub, which holds the developer's
+ * own work, is never offered one, alone or not.
  * A copy of production — a Partial Copy, a Full sandbox, one marked Staging —
  * is brought back into service instead, which masks it: its kind is read
  * after the connection, and the card changes its offer when it comes in.
@@ -279,7 +279,7 @@ const ConnectedNextStep: React.FC<ConnectedNextStepProps> = ({
   // The org selected when it is one to fill, else the one just connected, else
   // another of the import's.
   const fillable = [just, ...connected].filter(
-    (org) => connected.length === 1 || (org.devHub !== true && !holdsProductionCopy(org)),
+    (org) => org.devHub !== true && !holdsProductionCopy(org),
   );
   const fill = copy ? undefined : orgToFill(fillable, selectedOrgId);
   const name = (org: SalesforceOrg): string => orgDisplayName(org);
