@@ -88,4 +88,40 @@ suite('SandForge in a real VS Code', () => {
       await vscode.commands.executeCommand(command);
     }
   });
+
+  test('a link reaches SandForge through VS Code, and opens Seed', async () => {
+    // VS Code asks before it opens a link in an extension, unless its own
+    // setting names the extension: nobody is there to answer here.
+    await vscode.workspace
+      .getConfiguration('extensions')
+      .update(
+        'confirmedUriHandlerExtensionIds',
+        [EXTENSION_ID.toLowerCase()],
+        vscode.ConfigurationTarget.Global,
+      );
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const seedTabs = () =>
+      vscode.window.tabGroups.all
+        .flatMap((group) => group.tabs)
+        .filter(
+          (tab) =>
+            tab.input instanceof vscode.TabInputWebview &&
+            tab.input.viewType.endsWith('sandforge.seed'),
+        );
+    assert.equal(seedTabs().length, 0, 'a Seed panel is open before the link');
+
+    // `asExternalUri` adds this window's id to the link, as a browser's sign-in
+    // that comes back to it does: the link is answered here.
+    const link = await vscode.env.asExternalUri(
+      vscode.Uri.parse(
+        `${vscode.env.uriScheme}://${EXTENSION_ID}/seed?template=prebuilt-crm-starter`,
+      ),
+    );
+    assert.equal(await vscode.env.openExternal(link), true, 'VS Code took no such link');
+
+    for (let waited = 0; seedTabs().length === 0 && waited < 20_000; waited += 200) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    assert.equal(seedTabs().length, 1, 'the link opened no Seed panel');
+  });
 });

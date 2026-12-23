@@ -37,6 +37,7 @@ vi.mock('vscode', () => {
     window: {
       createOutputChannel: () => ({ appendLine: () => undefined, dispose: () => undefined }),
       registerWebviewViewProvider: () => disposable,
+      registerUriHandler: () => disposable,
       createStatusBarItem: () => ({
         text: '',
         tooltip: '',
