@@ -134,6 +134,7 @@ You type the org's name to go on, and Production Guard refuses a production org.
 
 - [Clone the records a query chooses](forge-reference.md#clone-the-records-a-query-chooses): the SOQL tab clones each record its query returns with what it reaches, its records kept by **Simulate** for the run, and exported with their copies
 - [Copy the whole org (ALL)](forge-reference.md#copy-the-whole-org-all): the fourth depth chip clones every object the target can create, or [a sample of it that fits the target](forge-reference.md#copy-a-sample-of-the-whole-org), its roots drawn the newest or the oldest first, in [a window, under a condition or by strata](forge-reference.md#choose-the-roots); what it leaves out, its prudent defaults, its dry run that stops at the gate, and its refusals
+- [Save a record as an Apex test class](forge-reference.md#save-a-record-as-an-apex-test-class): the class that creates a record and what its clone takes in a test, personal fields anonymized, from the source org alone and with no target
 - [Graph or table](forge-reference.md#graph-or-table): with `sandforge.forge.graphView` on `auto`, the default, the graph is drawn up to 25 objects and listed in a table past that, or on a panel narrower than 560 pixels
 - [What the target runs as the clone writes](forge-reference.md#what-the-target-runs-as-the-clone-writes): the **Automation** row, and what Review reads of the target's metadata
 - [Emails and phone numbers](forge-reference.md#emails-and-phone-numbers), neutralized unless you keep them, and [whether the emails go out](forge-reference.md#whether-the-emails-go-out)
@@ -141,8 +142,7 @@ You type the org's name to go on, and Production Guard refuses a production org.
 - [Copy the files of the cloned records](forge-reference.md#copy-the-files-of-the-cloned-records)
 - [Gaps and their decisions](forge-reference.md#gaps-and-their-decisions), and [Review's controls](forge-reference.md#reviews-controls), with [Checkpoint first](forge-reference.md#checkpoint-first)
 - [Templates](forge-reference.md#templates), kept in the workspace's `.sandforge/forge-templates.json`
-- [Verify what a run wrote](forge-reference.md#verify-what-a-run-wrote)
-- [Resume a run that stopped](forge-reference.md#resume-a-run-that-stopped)
+- [Verify what a run wrote](forge-reference.md#verify-what-a-run-wrote), and [resume a run that stopped](forge-reference.md#resume-a-run-that-stopped)
 - [The run's audit entry](forge-reference.md#the-runs-audit-entry)
 
 ## From the command line
