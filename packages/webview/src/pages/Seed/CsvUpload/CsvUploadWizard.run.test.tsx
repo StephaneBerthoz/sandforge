@@ -336,8 +336,9 @@ describe('CsvUploadWizard, once the import is asked to run', () => {
       'Stopped: 2 records imported before the stop stay in the org',
     );
     const said = screen.getByTestId('csv-stopped-why').textContent;
+    // Its file cut short, the results name no run to take back from here.
     expect(said).toContain(
-      'Then remove what this import created, if anything, and import the file again.',
+      'The last records it wrote may be missing from that file. If History on the Seed page lists this import, remove it there with “Sweep first” ticked: the sweep counts what it finds of those records, and what it does not take, you delete by hand. Then import the file again.',
     );
     expect(said).toContain(why);
     // Said once, apart from what refused the rows.

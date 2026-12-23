@@ -1019,7 +1019,7 @@
         "cancelled_other": "Annulé : {{count}} enregistrements importés avant l'arrêt restent dans l'org",
         "stopped_one": "Arrêté : {{count}} enregistrement importé avant l'arrêt reste dans l'org",
         "stopped_other": "Arrêté : {{count}} enregistrements importés avant l'arrêt restent dans l'org",
-        "stoppedWhy": "L'import s'est arrêté de lui-même : le fichier de cette machine qui liste ce qu'il crée n'a pas pu être écrit. Libérez de l'espace disque, ou rétablissez le droit d'y écrire. Retirez ensuite ce que cet import a créé, le cas échéant, et importez à nouveau le fichier.",
+        "stoppedWhy": "L'import s'est arrêté de lui-même : le fichier de cette machine qui liste ce qu'il crée n'a pas pu être écrit. Libérez de l'espace disque, ou rétablissez le droit d'y écrire. Les derniers enregistrements qu'il a écrits manquent peut-être à ce fichier. Si l'Historique de la page Seed liste cet import, retirez-le de là en cochant « Balayer d'abord » : le balayage compte ceux de ces enregistrements qu'il trouve, et vous supprimez à la main ceux qu'il ne prend pas. Importez ensuite à nouveau le fichier.",
         "tooManyRows": "Ce fichier contient plus de {{max}} lignes, le maximum que l'import CSV prend à la fois. Découpez-le en fichiers de {{max}} lignes au plus, et importez-les un par un.",
         "tooManyColumns": "{{columns}} colonnes sont mappées ; l'import CSV en prend {{max}} à la fois. Laissez non mappées les colonnes inutiles, ou découpez le fichier par colonnes.",
         "writeDeclined": "Vous avez annulé l'import avant qu'il n'écrive quoi que ce soit. Rien n'a été écrit dans l'org cible.",

@@ -376,6 +376,31 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
     expect(org.rows.get('Account')).toHaveLength(2);
   });
 
+  it('leaves to delete by hand, and counts, the accounts of an import’s last call, once those its file names are gone', async () => {
+    runFileOf(
+      { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },
+      { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+      { sending: { object: 'Account', rows: 2, at: CALL_AT } },
+    );
+    org.rows.set('Account', [
+      rec(ACCOUNT, USER, WRITTEN),
+      rec(id('001', 11), USER, CALL_WRITTEN),
+      rec(id('001', 12), USER, CALL_WRITTEN),
+    ]);
+    org.rows.set('Contact', []);
+
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+
+    expect(org.rows.get('Account')?.map((row) => row.Id)).toEqual([id('001', 11), id('001', 12)]);
+    expect(removed()).toMatchObject({
+      status: 'partial',
+      inFlightCall: { objectApiName: 'Account', rows: 2, settled: false },
+    });
+    expect(removed()?.inFlightCall?.said).toContain(
+      '2 as hand work, which no sweep takes: to delete by hand',
+    );
+  });
+
   it('settles by the confirmation’s list a call that broke once out, finding nothing of it, deleting nothing', async () => {
     runFileOf(
       { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },

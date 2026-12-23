@@ -48,7 +48,7 @@ export interface CsvExecutionResult {
   stoppedFor?: string[];
   /**
    * The id what the import created is kept under, for its removal from the
-   * results or Earlier seeds. Absent when it created nothing.
+   * results or Earlier seeds. Absent when it created nothing, or its file lacks some of it.
    */
   runId?: string;
   /**

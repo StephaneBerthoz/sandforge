@@ -1019,7 +1019,7 @@
         "cancelled_other": "Cancelled: {{count}} records imported before the stop stay in the org",
         "stopped_one": "Stopped: {{count}} record imported before the stop stays in the org",
         "stopped_other": "Stopped: {{count}} records imported before the stop stay in the org",
-        "stoppedWhy": "The import stopped by itself: the file on this machine that lists what it creates could not be written. Free some disk space, or restore the right to write there. Then remove what this import created, if anything, and import the file again.",
+        "stoppedWhy": "The import stopped by itself: the file on this machine that lists what it creates could not be written. Free some disk space, or restore the right to write there. The last records it wrote may be missing from that file. If History on the Seed page lists this import, remove it there with “Sweep first” ticked: the sweep counts what it finds of those records, and what it does not take, you delete by hand. Then import the file again.",
         "tooManyRows": "This file holds more than {{max}} rows, the most CSV Upload takes at a time. Split it into files of {{max}} rows or fewer, and upload each.",
         "tooManyColumns": "{{columns}} columns are mapped; CSV Upload takes {{max}} at a time. Leave the columns you do not need unmapped, or split the file by columns.",
         "writeDeclined": "You cancelled the import before it wrote anything. Nothing was written to the target org.",

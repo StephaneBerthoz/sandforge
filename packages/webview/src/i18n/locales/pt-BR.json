@@ -1019,7 +1019,7 @@
         "cancelled_other": "Cancelado: {{count}} registros importados antes da parada permanecem na org",
         "stopped_one": "Parado: {{count}} registro importado antes da parada permanece na org",
         "stopped_other": "Parado: {{count}} registros importados antes da parada permanecem na org",
-        "stoppedWhy": "A importação parou sozinha: não foi possível gravar o arquivo desta máquina que lista o que ela cria. Libere espaço em disco ou restaure a permissão de gravação. Depois remova o que esta importação criou, se criou algo, e importe o arquivo novamente.",
+        "stoppedWhy": "A importação parou sozinha: não foi possível gravar o arquivo desta máquina que lista o que ela cria. Libere espaço em disco ou restaure a permissão de gravação. Os últimos registros que ela gravou podem estar faltando nesse arquivo. Se o Histórico da página Seed listar esta importação, remova-a por lá com “Varrer primeiro” marcado: a varredura conta os que encontra desses registros, e você exclui manualmente os que ela não levar. Depois importe o arquivo novamente.",
         "tooManyRows": "Este arquivo tem mais de {{max}} linhas, o máximo que o Upload CSV aceita por vez. Divida-o em arquivos de no máximo {{max}} linhas e envie cada um.",
         "tooManyColumns": "{{columns}} colunas estão mapeadas; o Upload CSV aceita {{max}} por vez. Deixe sem mapear as colunas de que não precisa ou divida o arquivo por colunas.",
         "writeDeclined": "Você cancelou a importação antes que ela gravasse qualquer coisa. Nada foi gravado na org de destino.",

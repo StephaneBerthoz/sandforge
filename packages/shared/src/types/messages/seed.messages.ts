@@ -567,7 +567,8 @@ export interface SeedCsvExecuteResponse extends BaseMessage {
     stoppedFor?: string[];
     /**
      * The id what the import created is kept under, for its removal from the
-     * results or Seed's History (`seed:remove`): set when it created a record.
+     * results or Seed's History (`seed:remove`): set when it created a record
+     * and its file names them all.
      */
     runId?: string;
     /**
