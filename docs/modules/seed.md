@@ -123,7 +123,7 @@ A scenario pack is a business written once -- what the company does, the subject
 
 ### Rows placed by key
 
-A template object can carry rows of its own -- `"rows": [{ "key": "c03", "values": { ... }, "parentKey": "acme" }]` -- written as they are, each with a key, `recordCount` the number of rows. On the template's confirmation such an object is written whole, one record per row, or left out at 0. A relation `"distribution": { "mode": "byKey" }` places each child row under the record its parent row became, by the `parentKey` it names: a child whose parent row the org refused is not written, and is named with why, never moved under the next parent. A scenario pack is compiled into such a template.
+A template object can carry rows of its own -- `"rows": [{ "key": "c03", "values": { ... }, "parentKey": "acme" }]` -- written as they are, but for an email address or a phone number that could reach someone, replaced by one that reaches nobody; each with a key, `recordCount` the number of rows. On the template's confirmation such an object is written whole, one record per row, or left out at 0. A relation `"distribution": { "mode": "byKey" }` places each child row under the record its parent row became, by the `parentKey` it names: a child whose parent row the org refused is not written, and is named with why, never moved under the next parent. A scenario pack is compiled into such a template.
 
 ## Features
 
