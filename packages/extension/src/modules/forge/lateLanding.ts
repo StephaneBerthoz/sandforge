@@ -32,6 +32,12 @@ export interface Landing {
   /** The end of the save that created the last of its records. */
   end: number;
   /**
+   * The saves that created them, in order, those that ran into one another as
+   * one. The org may end a call in several, minutes apart: what someone made
+   * between two of them, as the run's own user too, is not the call's.
+   */
+  saves: Array<{ start: number; end: number }>;
+  /**
    * By key, the records it created, and those the platform copied from them,
    * with the end of the save that did: modified later, one changed since.
    */
@@ -48,8 +54,6 @@ export async function landingAfter(
   found: readonly ForgeRunObjectRecords[] | undefined,
   after: number,
 ): Promise<Landing | undefined> {
-  let start = Number.POSITIVE_INFINITY;
-  let last = Number.NEGATIVE_INFINITY;
   const written = new Map<string, number>();
   for (const { objectApiName, ids } of found ?? []) {
     try {
@@ -57,15 +61,20 @@ export async function landingAfter(
         const created =
           typeof row.CreatedDate === 'string' ? Date.parse(row.CreatedDate) : Number.NaN;
         if (!(created > after)) continue;
-        start = Math.min(start, created);
-        last = Math.max(last, created);
         if (typeof row.Id === 'string') written.set(row.Id.slice(0, 15), created + SAME_SAVE_MS);
       }
     } catch {
       // Not told by these: the others may.
     }
   }
-  return start <= last ? { start, end: last + SAME_SAVE_MS, created: written } : undefined;
+  const saves: Landing['saves'] = [];
+  for (const end of [...new Set(written.values())].sort((a, b) => a - b)) {
+    const [start, before] = [end - SAME_SAVE_MS, saves.at(-1)];
+    if (before && start <= before.end) before.end = end;
+    else saves.push({ start, end });
+  }
+  const [first, last] = [saves.at(0), saves.at(-1)];
+  return first && last ? { start: first.start, end: last.end, saves, created: written } : undefined;
 }
 
 /**

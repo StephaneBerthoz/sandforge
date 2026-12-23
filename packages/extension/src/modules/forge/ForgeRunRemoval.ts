@@ -1936,8 +1936,8 @@ export async function removeRunRecords(
     );
   };
   // What hangs from a record of a part is read against when the part wrote: a
-  // call under way when it was killed, landed after its end, included.
-  const writingSpans = [...spans, ...spans.flatMap(({ landed }) => landed ?? [])];
+  // call under way when it was killed, landed after its end, included, save by save.
+  const writingSpans = [...spans, ...spans.flatMap(({ landed }) => landed?.saves ?? [])];
   // The preview ends here, every record read and nothing written: what the
   // removal goes on to read — the run's other parts, what hangs from each
   // record — is read for its writes.

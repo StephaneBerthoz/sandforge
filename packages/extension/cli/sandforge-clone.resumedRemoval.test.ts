@@ -311,11 +311,12 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
   /**
    * Kill the run during a call sent at `time` that the org ends at `landed`,
    * `meanwhile` being what someone does before it does. What takes the run up
-   * finds its rows in the org, before its own part begins.
+   * finds its rows in the org, before its own part begins. Ended in several
+   * saves, one row to each, it takes the time of each.
    */
   async function killedDuring(
     object: string,
-    [time, landed]: readonly [string, string],
+    [time, ...landed]: readonly [string, string, ...string[]],
     rows: Rows,
     meanwhile?: () => void,
   ): Promise<void> {
@@ -330,8 +331,11 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         .insertRecords(TARGET_ORG, object, madeOf(rows)),
     ).rejects.toThrow('the process is gone');
     meanwhile?.();
-    setClock(at(landed));
-    await writes.insertRecords(TARGET_ORG, object, madeOf(rows));
+    for (const [n, save] of landed.entries()) {
+      setClock(at(save));
+      const of = landed.length === 1 ? rows : rows.slice(n, n + 1);
+      await writes.insertRecords(TARGET_ORG, object, madeOf(of));
+    }
     for (const [record] of rows) {
       lines.push(['c', record.source, record.target, object, 'found-owed']);
     }
@@ -1134,6 +1138,33 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         await remove('10:05:00');
 
         expect(left()).toEqual(stays);
+      });
+
+      it.each([
+        ['the run’s own user opened by hand between two of its saves', '10:02:00', 1],
+        ['the platform made with the first of them', '10:00:43', 0],
+        ['the platform made with the last of them', '10:05:00', 0],
+      ])('reads the task %s, minutes apart, for what it is', async (_what, time, stays) => {
+        await begin('10:00:00');
+        await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+        await killedDuring(
+          'Order',
+          ['10:00:03', '10:00:43', '10:05:00'],
+          ORDERS.map((order) => [order, { AccountId: ACCOUNT.target, Status: 'Draft' }] as const),
+        );
+        setClock(at(time));
+        const by = { CreatedById: MEMORY_ORG_USER, LastModifiedById: MEMORY_ORG_USER };
+        const under = { AccountId: ACCOUNT.target, WhatId: null };
+        org.add('Task', { Id: copied('00T', 8).target, ...under, ...by });
+        await begin('10:12:00');
+        end('success', '10:12:05');
+        keepJournal();
+
+        const removed = await remove('10:20:00');
+
+        expect(counts(removed.objects)[0]).toEqual(['Order', 2, 2, 0, 0]);
+        expect(removed.exit).toBe(stays ? 3 : undefined);
+        expect(left()).toEqual(stays ? { Account: 1, Task: 1 } : {});
       });
 
       /** The words a removal and its preview have for records the org dated anew as the run's user. */

@@ -31,10 +31,28 @@ describe('when a call a run was killed during landed', () => {
     expect(landing).toEqual({
       start: ms('10:00:41'),
       end: ms('10:00:45'),
+      saves: [{ start: ms('10:00:41'), end: ms('10:00:45') }],
       created: new Map([
         [cases[0].ids[0].slice(0, 15), ms('10:00:45')],
         [cases[0].ids[1].slice(0, 15), ms('10:00:43')],
       ]),
+    });
+  });
+
+  it('is told save by save when the org ended it in several, minutes apart', async () => {
+    const created = {
+      [cases[0].ids[0]]: at('10:05:00'),
+      [cases[0].ids[1]]: at('10:00:43'),
+      [cases[0].ids[2]]: at('10:05:00'),
+    };
+
+    expect(await landingAfter(org(created), cases, ms('10:00:13'))).toMatchObject({
+      start: ms('10:00:43'),
+      end: ms('10:05:02'),
+      saves: [
+        { start: ms('10:00:43'), end: ms('10:00:45') },
+        { start: ms('10:05:00'), end: ms('10:05:02') },
+      ],
     });
   });
 
@@ -49,6 +67,7 @@ describe('when a call a run was killed during landed', () => {
     expect(await landingAfter(org(last), cases, ms('10:00:13'))).toEqual({
       start: ms('10:01:00'),
       end: ms('10:01:02'),
+      saves: [{ start: ms('10:01:00'), end: ms('10:01:02') }],
       created: new Map([[cases[0].ids[2].slice(0, 15), ms('10:01:02')]]),
     });
   });
