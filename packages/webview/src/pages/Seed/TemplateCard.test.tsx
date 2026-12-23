@@ -79,23 +79,30 @@ describe('TemplateCard', () => {
       vi.unstubAllGlobals();
     });
 
-    it('copies the link that opens Seed on a built-in template, on the scheme of this editor', async () => {
-      const writeText = vi.fn().mockResolvedValue(undefined);
-      vi.stubGlobal('navigator', { clipboard: { writeText } });
-      shell.__SANDFORGE_LINK_BASE__ = 'vscode-insiders://Publisher.sandforge';
-      render(<TemplateCard item={mockItem} onUseThis={vi.fn()} />);
+    it.each([
+      [
+        'vscode-insiders',
+        'https://vscode.dev/redirect?url=vscode-insiders%3A%2F%2FPublisher.sandforge%2Fseed%3Ftemplate%3Dprebuilt-sales-cloud-starter',
+      ],
+      ['a-fork', 'a-fork://Publisher.sandforge/seed?template=prebuilt-sales-cloud-starter'],
+    ])(
+      'copies a link to a built-in template that a reader can click, from %s',
+      async (scheme, copied) => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        vi.stubGlobal('navigator', { clipboard: { writeText } });
+        shell.__SANDFORGE_LINK_BASE__ = `${scheme}://Publisher.sandforge`;
+        render(<TemplateCard item={mockItem} onUseThis={vi.fn()} />);
 
-      const button = screen.getByRole('button', { name: 'Copy link: Sales Cloud Starter' });
-      expect(button.textContent).toBe('Copy link');
-      await act(async () => {
-        fireEvent.click(button);
-      });
+        const button = screen.getByRole('button', { name: 'Copy link: Sales Cloud Starter' });
+        expect(button.textContent).toBe('Copy link');
+        await act(async () => {
+          fireEvent.click(button);
+        });
 
-      expect(writeText).toHaveBeenCalledWith(
-        'vscode-insiders://Publisher.sandforge/seed?template=prebuilt-sales-cloud-starter',
-      );
-      expect(screen.getByRole('status').textContent).toBe('Link copied');
-    });
+        expect(writeText).toHaveBeenCalledWith(copied);
+        expect(screen.getByRole('status').textContent).toBe('Link copied');
+      },
+    );
 
     it('is not offered for a saved template, which only this machine holds', () => {
       shell.__SANDFORGE_LINK_BASE__ = 'vscode://Publisher.sandforge';

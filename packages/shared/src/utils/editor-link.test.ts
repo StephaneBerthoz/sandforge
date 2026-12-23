@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editorLinkBase, seedTemplateLink } from './editor-link.js';
+import { clickableLink, editorLinkBase, seedTemplateLink } from './editor-link.js';
 
 describe('the links that open SandForge', () => {
   it('start on the scheme of the editor they are copied in, a fork’s included', () => {
@@ -19,5 +19,20 @@ describe('the links that open SandForge', () => {
   it('keep a template’s id whole whatever it holds', () => {
     const link = new URL(seedTemplateLink('vscode://Publisher.name', 'a&org=b c'));
     expect([...link.searchParams]).toEqual([['template', 'a&org=b c']]);
+  });
+
+  it.each(['vscode', 'vscode-insiders'])(
+    'are clickable where a guide is read, through the page that sends a browser on to %s',
+    (scheme) => {
+      const link = seedTemplateLink(`${scheme}://Publisher.name`, 'prebuilt-crm-starter');
+      const address = new URL(clickableLink(link));
+      expect(address.origin + address.pathname).toBe('https://vscode.dev/redirect');
+      expect([...address.searchParams]).toEqual([['url', link]]);
+    },
+  );
+
+  it('stay as they are for a fork, which that page does not serve', () => {
+    const link = 'cursor://Publisher.name/seed?template=prebuilt-crm-starter';
+    expect(clickableLink(link)).toBe(link);
   });
 });

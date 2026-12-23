@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { seedTemplateLink } from '@sandforge/shared';
+import { clickableLink, seedTemplateLink } from '@sandforge/shared';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { AdminCopy } from '../../components/ui/AdminCopy';
@@ -117,7 +117,7 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({ item, onUseThis, onE
             )}
             {base !== undefined && (
               <AdminCopy
-                text={seedTemplateLink(base, item.id)}
+                text={clickableLink(seedTemplateLink(base, item.id))}
                 testId="btn-copy-template-link"
                 labelKey="seed.gallery.copyLink"
                 namedKey="seed.gallery.copyLinkNamed"

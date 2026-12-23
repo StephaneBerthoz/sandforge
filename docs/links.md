@@ -11,7 +11,7 @@ vscode://StephaneBerthoz.sandforge/<page>
 vscode://StephaneBerthoz.sandforge/seed?template=<template>
 ```
 
-**Copy link**, on each built-in template of Seed's gallery, copies the link of that template.
+**Copy link**, on each built-in template of Seed's gallery, copies the link of that template, ready to paste: in the `https://` form below from VS Code and VS Code Insiders, in the editor's own scheme from another editor.
 
 `vscode` is the scheme of VS Code. VS Code Insiders answers to `vscode-insiders`, and an editor built on VS Code to a scheme of its own.
 

@@ -194,6 +194,6 @@ test('a card copies the link to its template, beside Use this and Export', async
   await expect(card.getByRole('status')).toHaveText('Link copied');
   await expectAccessible(page);
   expect(await clipboardText(page)).toBe(
-    'vscode://Publisher.sandforge/seed?template=prebuilt-crm-starter',
+    'https://vscode.dev/redirect?url=vscode%3A%2F%2FPublisher.sandforge%2Fseed%3Ftemplate%3Dprebuilt-crm-starter',
   );
 });

@@ -21,3 +21,18 @@ export function editorLinkBase(uriScheme: string, extensionId: string): string {
 export function seedTemplateLink(base: string, templateId: string): string {
   return `${base}/seed?${LINK_TEMPLATE_PARAM}=${encodeURIComponent(templateId)}`;
 }
+
+/** The page that sends a browser on to the editor, and the schemes it does so for. */
+const REDIRECT_PAGE = 'https://vscode.dev/redirect';
+const REDIRECTED_SCHEMES = ['vscode', 'vscode-insiders'];
+
+/**
+ * A link of the editor, `link`, as a page on the web can carry it: GitHub
+ * removes a link that is not `https://`, and others may. A fork's link stays
+ * as it is, since that page sends to VS Code and VS Code Insiders alone.
+ */
+export function clickableLink(link: string): string {
+  return REDIRECTED_SCHEMES.includes(link.slice(0, link.indexOf(':')))
+    ? `${REDIRECT_PAGE}?url=${encodeURIComponent(link)}`
+    : link;
+}
