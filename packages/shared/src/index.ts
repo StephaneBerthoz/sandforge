@@ -509,6 +509,7 @@ export {
 export { mayKeepEarlierAnonymization } from './utils/sync-conflicts.js';
 export { checksNotMade } from './utils/frozen-verdict.js';
 export { lastMaskedAt } from './utils/masked-since.js';
+export { LINK_TEMPLATE_PARAM, editorLinkBase, seedTemplateLink } from './utils/editor-link.js';
 export { groupImportNotes, type GroupedImportNote } from './utils/import-notes.js';
 export {
   freeSyncConfigName,

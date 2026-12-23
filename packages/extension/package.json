@@ -75,7 +75,8 @@
     "sfdx sfdc"
   ],
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "onUri"
   ],
   "capabilities": {
     "virtualWorkspaces": false,

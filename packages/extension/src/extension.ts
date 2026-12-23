@@ -52,6 +52,7 @@ import {
 } from './composition/aiComposition';
 import { applyLateServices } from './composition/lateServices';
 import { registerModuleCommands } from './composition/commandsComposition';
+import { registerLinkHandler } from './composition/linkHandler';
 import { bringsWhatsNew, homeOnSidePanelShown, openOnStartup } from './composition/startupOpen';
 import { LANDING_COMMAND } from './composition/moduleCommands';
 import { panelTitleOf } from './composition/panelTitles';
@@ -768,6 +769,11 @@ export function activate(context: vscode.ExtensionContext): void {
     whatsNewWanted: () =>
       vscode.workspace.getConfiguration('sandforge').get<boolean>('showWhatsNew', true),
   });
+
+  // 11b. The links of a guide, a post or the site that open a page: after the
+  // commands they run, since VS Code hands over at once the link it started
+  // SandForge for.
+  context.subscriptions.push(registerLinkHandler(log));
 
   // 12. StatusBar — org count + selected (or first connected) org alias
   const statusBar = new StatusBarProvider((alignment, priority) =>

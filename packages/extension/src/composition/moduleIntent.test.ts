@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { PREBUILT_SEED_TEMPLATES } from '@sandforge/shared';
 import { intentMessageFor, isPageMountedMessage, moduleIntentSchema } from './moduleIntent';
 import { MODULE_COMMANDS } from './moduleCommands';
 
@@ -170,6 +171,25 @@ describe('intentMessageFor', () => {
       type: 'navigation:intent',
       payload: { route: 'seed', seedSection: 'scenario' },
     });
+  });
+
+  it('hands Seed a template SandForge ships, and refuses any other id, or one with an org beside it', () => {
+    expect(PREBUILT_SEED_TEMPLATES.length).toBeGreaterThan(3);
+    for (const { id } of PREBUILT_SEED_TEMPLATES) {
+      expect(intentMessageFor('seed', { seedTemplateId: id }, 'intent-17')).toMatchObject({
+        type: 'navigation:intent',
+        payload: { route: 'seed', seedTemplateId: id },
+      });
+    }
+    const [{ id }] = PREBUILT_SEED_TEMPLATES;
+    for (const refused of [
+      { seedTemplateId: 'saved-uat-refresh' },
+      { seedTemplateId: '' },
+      { seedTemplateId: id, targetOrgId: '00DXX0000000001' },
+      { seedTemplateId: id, seedMode: 'fill', targetOrgId: '00DXX0000000001' },
+    ]) {
+      expect(intentMessageFor('seed', refused, 'intent-18')).toBeUndefined();
+    }
   });
 
   it('refuses a part of Seed it does not know, and a start that mixes two', () => {

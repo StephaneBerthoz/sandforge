@@ -125,6 +125,7 @@ vi.mock('vscode', () => ({
   window: {
     createOutputChannel: vi.fn(() => mockOutputChannel),
     registerWebviewViewProvider: vi.fn(() => mockDisposable),
+    registerUriHandler: vi.fn(() => mockDisposable),
     createStatusBarItem: vi.fn(() => ({ ...mockStatusBarItem })),
     createWebviewPanel: vi.fn(() => ({
       ...mockWebviewPanel,
@@ -585,7 +586,8 @@ describe('extension', () => {
     // + performanceTracker + sandbox refresh detection + pipeline triggers
     // + the context the walkthrough's Connect step completes on
     // + the context its Fill step completes on, once a seed has succeeded = 42
-    expect(context.subscriptions.length).toBe(42);
+    // + the handler of the links that open a page
+    expect(context.subscriptions.length).toBe(43);
   });
 
   it('tells the editor at activation that no org is registered yet, which Get Started reads', async () => {
@@ -837,6 +839,51 @@ describe('what an activation costs before a SandForge view opens', () => {
     await settle();
 
     expect(activationCost.identityCalls).toHaveLength(2);
+  });
+
+  it('opens by a link the panels its commands open, and asks the orgs nothing more, whatever the link adds', async () => {
+    const vscode = await import('vscode');
+    const run = vi.mocked(vscode.commands.executeCommand);
+    run.mockImplementation((command: string, ...args: unknown[]) =>
+      Promise.resolve(registeredCommands.get(command)?.(...args)),
+    );
+    /** The panels opened, and what they cost the orgs, once `openAll` opened every page. */
+    const opened = async (openAll: () => void) => {
+      await deactivate();
+      registeredCommands.clear();
+      vi.mocked(vscode.window.createWebviewPanel).mockClear();
+      vi.mocked(vscode.window.registerUriHandler).mockClear();
+      activationCost.processes.length = 0;
+      activationCost.identityCalls.length = 0;
+      registerOrgs(2);
+      activate(createContext());
+      openAll();
+      await vi.waitFor(() => expect(activationCost.identityCalls).toHaveLength(2));
+      await settle();
+      return {
+        panels: vi.mocked(vscode.window.createWebviewPanel).mock.calls.map(([type]) => type),
+        logins: activationCost.processes.filter((line) => /\blogin\b/.test(line)),
+        calls: activationCost.processes.length,
+      };
+    };
+    try {
+      const byCommand = await opened(() => {
+        for (const { command } of MODULE_COMMANDS) registeredCommands.get(command)?.();
+      });
+      const byLink = await opened(() => {
+        const [[handler]] = vi.mocked(vscode.window.registerUriHandler).mock.calls;
+        for (const { moduleId } of MODULE_COMMANDS) {
+          const query = 'orgAction=login-web&reconnectOrgId=org-1&seedMode=fill&run=1';
+          void handler.handleUri({ path: `/${moduleId}`, query } as import('vscode').Uri);
+        }
+      });
+
+      expect(byLink.panels).toEqual(MODULE_COMMANDS.map(({ moduleId }) => `sandforge.${moduleId}`));
+      expect(byLink).toEqual(byCommand);
+      expect(byLink.logins).toEqual([]);
+    } finally {
+      run.mockReset();
+    }
   });
 
   it('marks with the first view, from the files of the CLI, an org registered before that is a Dev Hub', async () => {
