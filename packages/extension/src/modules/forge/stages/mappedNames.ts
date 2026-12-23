@@ -53,6 +53,21 @@ export function writtenUnder(
 }
 
 /**
+ * The value a row goes with under a name, of the fields written there
+ * (`writtenUnder`): of several, the last the row was read with that holds
+ * one, as the writer lays each over the one before.
+ */
+export function valueSent(
+  row: Readonly<Record<string, unknown>>,
+  from: readonly string[],
+): unknown {
+  if (from.length === 1) return row[from[0] ?? ''];
+  return Object.entries(row)
+    .filter(([field, value]) => from.includes(field) && value !== null && value !== undefined)
+    .at(-1)?.[1];
+}
+
+/**
  * Whether a field's own value goes nowhere on a row, another being written
  * under its name: one a rename puts there that holds a value on it. Every one
  * of them empty, the name keeps the value it had: sent without it, an account

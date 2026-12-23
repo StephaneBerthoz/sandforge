@@ -2740,6 +2740,11 @@ describe('sandforge-clone describes', () => {
           ).toBeUndefined();
           expect(printed.some((line) => line.startsWith('would be upserted'))).toBe(true);
           expect(printed.some((line) => line.startsWith('would be inserted:'))).toBe(false);
+          // The line of the object as it is read, as the one that ends it.
+          const ofTheContact = printed.filter((line) => /\bContact: \d/.test(line));
+          expect(ofTheContact.length).toBeGreaterThan(1);
+          for (const line of ofTheContact)
+            expect(line).toContain('would be upserted on Legacy_Id__c');
         });
 
         it('names no key where both names are left out, the run inserting', async () => {

@@ -3,6 +3,7 @@ import {
   keysByValueSent,
   mappedUnder,
   ownValueReplaced,
+  valueSent,
   writtenUnder,
   type FieldChoices,
 } from './mappedNames.js';
@@ -84,6 +85,15 @@ describe('the names an upsert may match by, each with the field whose value goes
     expect(keys([], { Key__c: 'Other__c' })).toEqual([]);
     expect(keys([], { Hidden__c: 'Key__c' })).toEqual([]);
     expect(keys([], { Text__c: 'Key__c', Computed__c: 'Key__c' })).toEqual([]);
+  });
+});
+
+describe('the value a row goes with under a name', () => {
+  it('is its one field’s, or of several the last read that holds one', () => {
+    const row = { B__c: 'b', A__c: 'a', C__c: null };
+    expect(valueSent(row, ['C__c'])).toBeNull();
+    expect(valueSent(row, ['A__c', 'B__c', 'C__c'])).toBe('a');
+    expect(valueSent(row, ['C__c', 'Gone__c'])).toBeUndefined();
   });
 });
 

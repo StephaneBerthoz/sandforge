@@ -83,11 +83,43 @@ describe('upsertKeyAtTheRead', () => {
       ),
     ).toBe('Ext__c');
   });
+
+  it.each([
+    [
+      'swapped, each by the value the other holds',
+      { Alt__c: 'Ext__c', Ext__c: 'Alt__c' },
+      'Alt__c',
+    ],
+    ['put under another, by the value it holds', { Alt__c: 'Ext__c' }, undefined],
+    ['put under by a field that is none', { Text__c: 'Alt__c' }, 'Alt__c'],
+    [
+      'put under by two fields, by the last read that holds one',
+      { Text__c: 'Alt__c', Other__c: 'Alt__c' },
+      'Alt__c',
+    ],
+  ] as Array<[string, Record<string, string>, string | undefined]>)(
+    'judges a key on the values the rows go with under its name: one %s',
+    (_case, renamed, key) => {
+      // Alt__c repeats a value and Ext__c does not; the text is unique, as the writer finds them.
+      const rows = [
+        { Ext__c: 'a', Alt__c: 'x', Text__c: '1', Other__c: null },
+        { Ext__c: 'b', Alt__c: 'x', Text__c: '2', Other__c: '3' },
+      ];
+      const fields = [...FIELDS, { name: 'Text__c' }, { name: 'Other__c' }];
+      expect(upsertKeyAtTheRead({ upserts: true, renamed }, fields, CREATABLE, rows)).toBe(key);
+    },
+  );
+
+  it('takes nothing of a field left out of the run, whatever it is renamed to', () => {
+    const rows = [{ Ext__c: 'a', Alt__c: null }];
+    const run = { upserts: true, renamed: { Alt__c: 'Ext__c' }, excluded: ['Alt__c'] };
+    expect(upsertKeyAtTheRead(run, FIELDS, CREATABLE, rows)).toBe('Ext__c');
+  });
 });
 
 describe('wouldBeWrittenAtTheRead', () => {
   const run = (upsertMode: 'auto' | 'off', preread = new Map()) => ({
-    config: { upsertMode, fieldMappings: {} },
+    config: { upsertMode, fieldMappings: {}, fieldExclusions: {} },
     preread,
   });
 

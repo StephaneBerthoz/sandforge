@@ -11,11 +11,12 @@
  * ways a row may go in.
  *
  * The key is the one the writer would match by: of the external ids the
- * target lets the run set under their own name, the text ones first, then the
- * numbers, each in the order of their names, the first whose value every row holds, none of them twice
- * (`upsertKeyOfRows`). A read says it of the rows it brings, before they are
- * cleaned; the write stage of the simulation of the key it chose on the rows
- * as sent. No key, every row is inserted, and the dry run says so.
+ * target lets the run set, the text ones first, then the numbers, each in the
+ * order of their names (`upsertKeyNames`), the first under which every row
+ * goes with a value, none of them twice (`upsertKeyOfRows`). A read says it of
+ * the rows it brings, before they are cleaned; the write stage of the
+ * simulation of the key it chose on the rows as sent. No key, every row is
+ * inserted, and the dry run says so.
  *
  * Read page by page, a run judges the key on every row of the table before
  * its first page (`keysOfTheTable`), and its simulation as it does: judged on
@@ -26,7 +27,11 @@
  */
 
 import type { TableUpsertKeys } from './stages/BatchWriter.js';
+import { mappedUnder, valueSent, writtenUnder } from './stages/mappedNames.js';
 import { upsertKeyNames, upsertKeyOfRows, type UpsertCandidate } from './uniquePersonalFields.js';
+
+/** A field as the source describes it, what a key is picked by at the read. */
+type DescribedField = UpsertCandidate & { readonly queryable?: boolean };
 
 /** How the rows an upsert matches go in: said beside the key. */
 export const INSERTED_OR_UPDATED = '(inserted, or updated where the target holds the value)';
@@ -62,10 +67,14 @@ export function wouldBeWritten(keys: string | Iterable<string> | undefined): str
 /**
  * The key the writer would upsert `rows` by, as their read can tell it: none
  * when the run does not upsert, or when no external id holds a value on every
- * row, none of them twice.
+ * row, none of them twice. Judged on the values the rows go with under its
+ * name, another field's where `--map` writes one there: of two keys swapped,
+ * the line said every row inserted, and the run matched by one and wrote over
+ * what it held.
  *
  * @param run.upserts - Whether the run upserts, and has a writer that does.
- * @param run.renamed - The fields the run writes under another name: none is a key.
+ * @param run.renamed - The fields the run writes under another name, by the source's.
+ * @param run.excluded - The fields the run leaves out.
  * @param fields - The object's fields as described.
  * @param creatable - The fields the run may set.
  * @param rows - The rows read.
@@ -73,23 +82,38 @@ export function wouldBeWritten(keys: string | Iterable<string> | undefined): str
  *   row of its table, and the values its pages sent.
  */
 export function upsertKeyAtTheRead(
-  run: { upserts: boolean; renamed?: Readonly<Record<string, string>> },
-  fields: readonly UpsertCandidate[],
+  run: {
+    upserts: boolean;
+    renamed?: Readonly<Record<string, string>>;
+    excluded?: readonly string[];
+  },
+  fields: readonly DescribedField[],
   creatable: ReadonlySet<string>,
   rows: ReadonlyArray<Record<string, unknown>>,
   table?: Pick<TableUpsertKeys, 'unique' | 'sent'>,
 ): string | undefined {
   if (!run.upserts || rows.length === 0) return undefined;
+  const choices = { excluded: new Set(run.excluded), renamed: run.renamed ?? {} };
+  const read = new Set(fields.filter((f) => f.queryable !== false).map((f) => f.name));
+  const mapped = mappedUnder(read, choices);
   const candidates = upsertKeyNames(
     fields.filter(
       (f) =>
         f.externalId === true &&
         f.createable !== false &&
         creatable.has(f.name) &&
-        run.renamed?.[f.name] === undefined,
+        writtenUnder(f.name, mapped, choices).length > 0,
     ),
   );
-  return upsertKeyOfRows(candidates, rows, table).key;
+  /** Per key, the fields whose values the rows go with under its name. */
+  const from = candidates.map((name) => [name, writtenUnder(name, mapped, choices)] as const);
+  const sent =
+    mapped.size === 0
+      ? rows
+      : rows.map((row) =>
+          Object.fromEntries(from.map(([name, under]) => [name, valueSent(row, under)])),
+        );
+  return upsertKeyOfRows(candidates, sent, table).key;
 }
 
 /**
@@ -99,7 +123,7 @@ export function upsertKeyAtTheRead(
  * picks its key on all of them —, or inserted.
  *
  * @param run - The run: whether it upserts (`config.upsertMode`), the fields
- *   it renames, and the rows it read so far (`preread`).
+ *   it renames and leaves out, and the rows it read so far (`preread`).
  * @param writer - What writes the run: one with no upsert inserts.
  * @param rows - The rows just read, when none were read before.
  * @param table - Of an object read page by page, its keys judged on the whole table.
@@ -109,21 +133,24 @@ export function wouldBeWrittenAtTheRead(
     config: {
       upsertMode: 'auto' | 'off';
       fieldMappings: Readonly<Record<string, Readonly<Record<string, string>>>>;
+      fieldExclusions: Readonly<Record<string, readonly string[]>>;
     };
     preread: ReadonlyMap<string, { records: ReadonlyArray<Record<string, unknown>> }>;
   },
   writer: { upsertRecords?: unknown },
   objectApiName: string,
-  fields: readonly UpsertCandidate[],
+  fields: readonly DescribedField[],
   creatable: ReadonlySet<string>,
   rows: ReadonlyArray<Record<string, unknown>>,
   table?: Pick<TableUpsertKeys, 'unique' | 'sent'>,
 ): string {
   const renamed = run.config.fieldMappings[objectApiName];
+  const excluded = run.config.fieldExclusions[objectApiName];
   const key = upsertKeyAtTheRead(
     {
       upserts: run.config.upsertMode === 'auto' && writer.upsertRecords !== undefined,
       ...(renamed ? { renamed } : {}),
+      ...(excluded ? { excluded } : {}),
     },
     fields,
     creatable,
