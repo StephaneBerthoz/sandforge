@@ -365,7 +365,7 @@ import {
 } from './privateContacts.js';
 import { AnonymizedAsWritten, type AnonymizedWrite } from './anonymizedAsWritten.js';
 import { TargetWatch } from './targetWatch.js';
-import { ResumeStamps, type DatesReadAbove } from './resumeStamps.js';
+import { ResumeStamps } from './resumeStamps.js';
 import {
   updatedNote,
   wouldBeWritten,
@@ -1110,8 +1110,8 @@ export interface ForgeWriteBoundary {
      * rows: counted in, the rows being written, and said. Absent when none.
      */
     leftEmpty?: readonly ForgeLookupLeftEmpty[];
-    /** Of a run that takes another up, the objects of that run whose records' dates its writes read. */
-    datesRead?: DatesReadAbove;
+    /** Of a run that takes another up, how many objects of that run its writes read the dates of the records of. */
+    datesRead?: number;
   }>;
   /**
    * The objects whose rows stop at the cap on each object with more left in

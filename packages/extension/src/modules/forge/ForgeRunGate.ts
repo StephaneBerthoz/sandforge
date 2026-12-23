@@ -109,7 +109,7 @@ import { quietStepsWords, REMOVAL_STEP_WORDS } from './removalStepsQuiet.js';
 import type { SampleRefusalCode } from './sample/sampleDrawing.js';
 import { noteStorageSaid, uncountedWritesOf } from './storageWritten.js';
 import { requestsForRuledRows } from '../../core/common/rowsSentAlone.js';
-import { datesReadRequests, type DatesReadAbove } from './resumeStamps.js';
+import { datesReadRequests } from './resumeStamps.js';
 import { heldReadsOf } from './stages/UpsertedOver.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 
@@ -278,8 +278,8 @@ export interface WritePlanObject {
   mayAdd?: number;
   /** Of `rows`, those the platform may write itself, at most: see `ForgeWriteBoundary`. */
   mayBeByThePlatform?: ForgeMayBeByThePlatform;
-  /** Of a run that takes another up, whose records' dates its writes read: see `ForgeWriteBoundary`. */
-  datesRead?: DatesReadAbove;
+  /** Of a run that takes another up, how many objects its writes read the dates of: see `ForgeWriteBoundary`. */
+  datesRead?: number;
 }
 
 /** What a run is about to write: per object, the most first, and in all. */
@@ -1279,7 +1279,7 @@ export const WHOLE_ORG_SOURCE_READS_PER_OBJECT = 3;
  *   reads of the target as it writes each object
  *   ({@link WHOLE_ORG_TARGET_READS_PER_OBJECT}); of a run that takes another
  *   up, the reads of how each write finds and leaves the records of that run
- *   above it (`datesReadRequests`); a call per file it copies
+ *   above it, at most (`datesReadRequests`); a call per file it copies
  *   (`files`); and what was sent the target before the gate (`sentBefore`):
  *   from the command line, all it sent, as counted; from the panel, the same
  *   told by what sent it — the discovery of the run's graph, the read of the

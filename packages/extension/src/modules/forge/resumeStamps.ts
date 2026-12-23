@@ -85,8 +85,6 @@ interface DescribedLookup {
   name: string;
   isReference: boolean;
   referenceTo?: string[];
-  /** Whether a record may be written without it. */
-  nillable?: boolean;
 }
 
 /** The target, as {@link ResumeStamps} reads it. */
@@ -106,37 +104,27 @@ interface PartUnderWay {
   user: string;
 }
 
-/** Of a write, the objects of the parts before whose records' dates it reads: see {@link ResumeStamps.withDatesRead}. */
-export interface DatesReadAbove {
-  /** Those its rows, and theirs in turn, may not go without: a master's totals date it anew at each write. */
-  masters: number;
-  /** The others, read until {@link LEFT_ALONE} of their records stayed as they were. */
-  others: number;
-}
-
 /**
- * The requests the writes of one object take to read the dates of the records
- * above its rows, each under records of its own, where they date anew none of
- * the objects the rows may go without: what the gate of a run that takes
- * another up counts with its writes.
+ * The requests the writes of one object take, at most, to read the dates of
+ * the records above its rows, each under records of its own: what the gate of
+ * a run that takes another up counts with its writes. An object whose records
+ * they leave as they were is read no more ({@link LEFT_ALONE}), which only the
+ * writes tell: counted so, a run whose every call dated the accounts of its
+ * rows anew took a hundred times what it was let through for.
  *
  * @param writes - The rows of each of its Bulk API jobs, which last, and those sent by REST.
+ * @param above - The objects above it whose records they read: see {@link ResumeStamps.withDatesRead}.
  */
 export function datesReadRequests(
   { jobs, rest }: { jobs: readonly number[]; rest: number },
-  above: DatesReadAbove,
+  above: number,
 ): number {
-  const byRest = Array.from({ length: Math.ceil(rest / RECORDS_PER_CALL) }, () => 2);
-  const byJob = jobs.map((rows) => {
-    const rounds = Math.floor((bulkJobSeconds(rows, 'save') * 1_000) / READ_AGAIN_EVERY_MS);
-    return 2 * Math.ceil(rows / RECORDS_PER_CALL) + rounds;
-  });
-  return [...byJob, ...byRest].reduce(
-    (sum, reads, writesBefore) =>
-      sum +
-      reads *
-        (above.masters + (writesBefore * LEFT_ALONE_BY_A_WRITE < LEFT_ALONE ? above.others : 0)),
-    0,
+  const beforeAndAfter = (rows: number): number => 2 * Math.ceil(rows / RECORDS_PER_CALL);
+  const asItLasts = (rows: number): number =>
+    Math.floor((bulkJobSeconds(rows, 'save') * 1_000) / READ_AGAIN_EVERY_MS);
+  return jobs.reduce(
+    (sum, rows) => sum + above * (beforeAndAfter(rows) + asItLasts(rows)),
+    above * beforeAndAfter(rest),
   );
 }
 
@@ -204,38 +192,33 @@ export class ResumeStamps {
   }
 
   /**
-   * `objects`, each the part under way writes with what its writes read of
-   * the dates of the records before it, for its gate to count.
+   * `objects`, each with how many objects of the parts before its writes may
+   * read the dates of the records of, for the gate of the part under way to
+   * count.
    */
   async withDatesRead<O extends { objectApiName: string }>(
     objects: readonly O[],
-  ): Promise<ReadonlyArray<O & { datesRead?: DatesReadAbove }>> {
+  ): Promise<ReadonlyArray<O & { datesRead?: number }>> {
     const { part } = this;
     if (!part) return objects;
     return Promise.all(
       objects.map(async (object) => {
-        /** Each object above, and whether it is a master of the one below at every level. */
-        const above = new Map<string, boolean>();
-        let below = new Map([[object.objectApiName, true]]);
-        for (let level = 0; level < LEVELS_READ && below.size > 0; level++) {
-          const next = new Map<string, boolean>();
-          for (const [objectApiName, isMaster] of below) {
-            for (const lookup of await this.lookupsOf(part, objectApiName)) {
-              const { referenceTo = [], nillable } = lookup;
-              const master = isMaster && nillable === false && referenceTo.length === 1;
+        const above = new Set<string>();
+        let below = [object.objectApiName];
+        for (let level = 0; level < LEVELS_READ && below.length > 0; level++) {
+          const next: string[] = [];
+          for (const objectApiName of below) {
+            for (const { referenceTo = [] } of await this.lookupsOf(part, objectApiName)) {
               for (const to of referenceTo) {
-                const known = above.get(to);
-                if (!part.journal.createdBefore.has(to) || known || known === master) continue;
-                above.set(to, master);
-                next.set(to, master);
+                if (!part.journal.createdBefore.has(to) || above.has(to)) continue;
+                above.add(to);
+                next.push(to);
               }
             }
           }
           below = next;
         }
-        if (above.size === 0) return object;
-        const masters = [...above.values()].filter(Boolean).length;
-        return { ...object, datesRead: { masters, others: above.size - masters } };
+        return above.size > 0 ? { ...object, datesRead: above.size } : object;
       }),
     );
   }

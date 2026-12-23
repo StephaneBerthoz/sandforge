@@ -172,18 +172,16 @@ describe('the run part of a clone that writes through the Bulk API', () => {
   });
 
   it('counts what a run that takes another up reads of the dates of its records', () => {
-    const taken = writePlanOf([
-      { ...counted('Case', 10_000), datesRead: { masters: 0, others: 1 } },
-    ]);
+    const taken = writePlanOf([{ ...counted('Case', 10_000), datesRead: 1 }]);
 
     // Of the accounts the cases go under: 50 before the job, 50 after, six as it lasts.
     expect(forgeRequestPartsOf({ plan: taken, bulk: {} })).toEqual({
       run: JOB_10K + WHOLE_ORG_TARGET_READS_PER_OBJECT + 106,
     });
-    // By REST, two a call for the first five; the second pass counted alike.
-    expect(forgeRequestPartsOf({ plan: taken })).toEqual({ run: 50 + 10 });
+    // By REST, two a call, each of which may date them anew; the second pass counted alike.
+    expect(forgeRequestPartsOf({ plan: taken })).toEqual({ run: 50 + 100 });
     expect(forgeRequestPartsOf({ plan: taken, updatedAfterInsert: ['Case'] })).toEqual({
-      run: 2 * (50 + 10),
+      run: 2 * (50 + 100),
     });
   });
 

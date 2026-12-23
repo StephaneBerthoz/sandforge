@@ -328,20 +328,15 @@ describe('what a part that takes a run up keeps of how its writes find and leave
   });
 
   it('names for its gate the objects before it whose records a write dates, or may', async () => {
-    const lookup = (name: string, to: string, nillable: boolean) => ({
-      name,
-      isReference: true,
-      referenceTo: [to],
-      nillable,
-    });
+    const lookup = (name: string, to: string) => ({ name, isReference: true, referenceTo: [to] });
     const fields: Record<string, ReturnType<typeof lookup>[]> = {
       OrderItem: [
-        lookup('OrderId', 'Order', false),
-        lookup('PricebookEntryId', 'PricebookEntry', true),
-        lookup('OwnerId', 'User', false),
+        lookup('OrderId', 'Order'),
+        lookup('PricebookEntryId', 'PricebookEntry'),
+        lookup('OwnerId', 'User'),
       ],
-      Order: [lookup('AccountId', 'Account', true), lookup('OriginalOrderId', 'Order', true)],
-      Contact: [lookup('AccountId', 'Account', true)],
+      Order: [lookup('AccountId', 'Account'), lookup('OriginalOrderId', 'Order')],
+      Contact: [lookup('AccountId', 'Account')],
     };
     const describing: StampedTarget = {
       ...target,
@@ -355,11 +350,26 @@ describe('what a part that takes a run up keeps of how its writes find and leave
     }));
 
     expect(await stamps.withDatesRead(written)).toEqual([
-      { objectApiName: 'OrderItem', rows: [], datesRead: { masters: 1, others: 2 } },
-      { objectApiName: 'Order', rows: [], datesRead: { masters: 0, others: 2 } },
-      { objectApiName: 'Contact', rows: [], datesRead: { masters: 0, others: 1 } },
+      { objectApiName: 'OrderItem', rows: [], datesRead: 3 },
+      { objectApiName: 'Order', rows: [], datesRead: 2 },
+      { objectApiName: 'Contact', rows: [], datesRead: 1 },
       { objectApiName: 'Product2', rows: [] },
     ]);
+  });
+
+  it('reads no more than its gate counted, each write dating anew what its rows hang from', async () => {
+    const accounts = Array.from({ length: 2_000 }, (_, n) => id('001', n + 1));
+    for (const one of accounts) held.set(one, { ...(held.get(ACCOUNT) as Row) });
+    for (let n = 0; n < accounts.length; n += 200) {
+      const above = accounts.slice(n, n + 200);
+      landed = () => above.forEach((one) => dated(one, '10:02:01'));
+      const rows = above.map((AccountId) => ({ AccountId }));
+      await stamps.watching(deps).insertRecords(TARGET, 'Contact', rows);
+    }
+
+    const reads = done.filter((one) => one === 'read Account');
+    expect(reads).toHaveLength(20);
+    expect(datesReadRequests({ jobs: [], rest: accounts.length }, 1)).toBe(20);
   });
 
   it('asks nothing for a write that names no record before it, nor one to another org', async () => {
@@ -393,17 +403,13 @@ describe('what a part that takes a run up keeps of how its writes find and leave
 describe('the requests the reads of those dates are counted for', () => {
   it.each([
     // 50 before a job of ten thousand and 50 after, and one each half minute it lasts.
-    ['a job under accounts', { jobs: [10_000], rest: 0 }, { masters: 0, others: 1 }, 106],
-    [
-      'a job under orders and accounts',
-      { jobs: [10_000], rest: 0 },
-      { masters: 1, others: 1 },
-      212,
-    ],
-    // Two a call of 200 rows, for the five calls after which an object left alone is read no more.
-    ['calls under accounts', { jobs: [], rest: 2_000 }, { masters: 0, others: 1 }, 10],
-    ['calls under orders and accounts', { jobs: [], rest: 2_000 }, { masters: 1, others: 1 }, 30],
-    ['no write', { jobs: [], rest: 0 }, { masters: 1, others: 1 }, 0],
+    ['a job under accounts', { jobs: [10_000], rest: 0 }, 1, 106],
+    ['a job under orders and accounts', { jobs: [10_000], rest: 0 }, 2, 212],
+    // Two a call of 200 rows, every call: each may date the accounts anew.
+    ['calls under accounts', { jobs: [], rest: 10_000 }, 1, 100],
+    ['a hundred thousand rows under accounts', { jobs: [], rest: 100_000 }, 1, 1_000],
+    ['calls under orders and accounts', { jobs: [], rest: 2_000 }, 2, 40],
+    ['no write', { jobs: [], rest: 0 }, 2, 0],
   ])('counts %s', (_what, writes, above, requests) => {
     expect(datesReadRequests(writes, above)).toBe(requests);
   });

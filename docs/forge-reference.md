@@ -463,11 +463,12 @@ reads it again right after, and keeps both with the run. Each object the write
 names such records of, or that those hang from, up to three lookups away, costs
 it a request per 200 of them before the write and as many after, and one every
 half minute a Bulk API job lasts, for what others change meanwhile: about a
-hundred for a job of 10,000 records, each under an account of its own. Once 200
-records of an object, or those of five writes in a row, stayed as they were, the
-writes that left them so read it no more. The run counts these requests with its
-writes before the first of them, and is refused when the target has not enough
-left. A record of the earlier parts someone changed between the parts, or while
+hundred for a job of 10,000 records, each under an account of its own, and as
+many for the 50 REST calls that write as many. Once 200 records of an object, or
+those of five writes in a row, stayed as they were, the writes that left them so
+read it no more: the run counts these requests with its writes before the first
+of them as if none ever did, the most they can be, and is refused when the
+target has not enough left. A record of the earlier parts someone changed between the parts, or while
 the resume ran, stays, whatever the resume wrote to it after, a change made
 under the run's own user included: include what changed to take it. So does what
 the run cannot tell from such a change: a record a job dated anew when one of
