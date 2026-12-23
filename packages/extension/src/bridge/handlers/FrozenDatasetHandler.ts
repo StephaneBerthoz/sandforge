@@ -1361,6 +1361,7 @@ export function toLoadReportInfo(report: FrozenLoadReport): FrozenLoadReportInfo
       : {}),
     ...(report.quotesLeftUnsynced ? { quotesLeftUnsynced: report.quotesLeftUnsynced } : {}),
     ...(report.keysLeftEmpty ? { keysLeftEmpty: report.keysLeftEmpty } : {}),
+    ...(report.keysShared ? { keysShared: report.keysShared } : {}),
     ...(report.recordTypesGiven ? { recordTypesGiven: report.recordTypesGiven } : {}),
     ...(report.runUserId ? { runUserId: report.runUserId } : {}),
     mappingPath: report.mappingPath,

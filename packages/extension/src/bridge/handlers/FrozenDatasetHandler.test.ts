@@ -3980,6 +3980,14 @@ describe('toLoadReportInfo', () => {
     expect(toLoadReportInfo(report)).not.toHaveProperty('keysLeftEmpty');
   });
 
+  it('hands the panel the records sharing an identity key the target held fewer of', () => {
+    // Said by the simulation alone: the report of the load dropped them.
+    const keysShared = [{ objectApiName: 'Account', count: 2, inserted: 1, note: '1 inserted' }];
+
+    expect(toLoadReportInfo({ ...report, keysShared }).keysShared).toEqual(keysShared);
+    expect(toLoadReportInfo(report)).not.toHaveProperty('keysShared');
+  });
+
   it('hands the panel per object the updates and the purge deletes sent again for a record lock', () => {
     const sentAgainForALock = [
       { objectApiName: 'Order', write: 'update' as const, rows: 2, written: 1, stillLocked: 1 },
