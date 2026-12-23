@@ -79,6 +79,8 @@ const RunRow: React.FC<{
   const line = take.command
     ? commandLineOf(['npx', 'sandforge', take.command.tool, ...take.command.words])
     : undefined;
+  /** Taken back with its environment, no line of its own: all but a Frozen load's call left alone. */
+  const withEnv = under && line === undefined;
   const testId = `in-this-org-row-${row.kind}`;
   return (
     <li
@@ -154,7 +156,7 @@ const RunRow: React.FC<{
               },
             )}
           </span>
-          {!under && (
+          {!withEnv && (
             <span>
               {/* A Frozen load that leaves no record, killed during its first
                   call or taken back whole since: nothing of it dates the
@@ -198,7 +200,7 @@ const RunRow: React.FC<{
               at: minute(job.at),
             })}
           </span>
-          {!under && (
+          {!withEnv && (
             <span>
               {row.module === 'forge'
                 ? t('reports.inThisOrg.forgeCall')
@@ -216,7 +218,7 @@ const RunRow: React.FC<{
           ))}
         </ul>
       )}
-      {under ? (
+      {withEnv ? (
         <p className="text-text-secondary">{t('reports.inThisOrg.underEnv')}</p>
       ) : (
         <div className="flex flex-col gap-1">

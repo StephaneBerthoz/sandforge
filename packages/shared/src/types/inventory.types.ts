@@ -132,7 +132,11 @@ export interface InventoryRow {
   undeleteLeft?: number;
   /** Of an environment: its resources not destroyed. */
   resources?: InventoryResource[];
-  /** Of an environment: the runs it applied whose stores this machine keeps, listed here alone. */
+  /**
+   * Of an environment: the runs it applied whose stores this machine keeps,
+   * listed here alone, and taken back with it: none has a line of its own but
+   * a Frozen load whose cut call is all it left, which its removal settles.
+   */
   runs?: InventoryRow[];
   /** Of a run of `sandforge users` a removal took back in part: how it ended, and the changes it kept. */
   lastRemoval?: { status: string; kept: number };

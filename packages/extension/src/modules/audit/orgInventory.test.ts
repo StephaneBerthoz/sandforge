@@ -1233,6 +1233,46 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
     expect(rows.filter(leavesSome)).toEqual([]);
   });
 
+  it('gives the line that settles the call of a load an environment ran, alone left of it, its sas named without the Organization Id', async () => {
+    // Its row said "its removal … settles it", with no line and no folder: the
+    // sas of an environment is nowhere a person was told of.
+    envSeeded(journal, ORG, 'qa', 'none', 'applied', { sas: 'frozen/accounts' });
+    envSeeded(journal, ORG, 'full', 'none', 'applied', { sas: 'frozen/accounts' });
+    const sasOf = (env: string): string =>
+      join(journal, 'env', organizationKey(ORG), env, 'frozen', 'accounts');
+    killedLoadJournal(sasOf('qa'), organizationKey(ORG), '2026-12-03T10:00:00.000Z', [
+      { at: '2026-12-03T10:01:00.000Z', object: 'Contact', sending: 150 },
+    ]);
+    frozenLoad(sasOf('full'), organizationKey(ORG), { 'Account:1': fakeId('001', 1) });
+
+    const { rows } = await read();
+    const loadOf = (env: string) => rows.find((row) => row.runId === env)?.runs?.[0];
+
+    expect(loadOf('qa')).toMatchObject({
+      kind: 'frozen',
+      surface: 'env',
+      objects: [],
+      inFlightCall: { objectApiName: 'Contact', rows: 150 },
+      takeBack: {
+        command: {
+          tool: 'frozen',
+          words: [
+            'remove',
+            '--config',
+            '<frozen.json>',
+            '--sas-dir',
+            join(journal, 'env', '<Organization Id>', 'qa', 'frozen', 'accounts'),
+            '--target',
+            'TGT',
+            '--preview',
+          ],
+        },
+      },
+    });
+    // One whose records are left is taken back with its environment.
+    expect(loadOf('full')).toMatchObject({ takeBack: {} });
+  });
+
   it('leaves out a run of an environment its replace took back, and lists the one that holds', async () => {
     runFile(journal, 'seed-runs', 'env-seed-old', { targetOrgId: ORG, targetOrganizationId: ORG }, [
       ['Contact', [fakeId('003', 1)]],

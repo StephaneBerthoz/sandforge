@@ -89,6 +89,38 @@ describe('InThisOrg, Frozen loads recorded in a sas it does not read', () => {
   });
 });
 
+describe('InThisOrg, a load of an environment', () => {
+  const env = (load: InventoryRow): InventoryRow => ({
+    kind: 'environment',
+    module: 'env',
+    surface: 'env',
+    runId: 'qa',
+    state: 'ended',
+    objects: [],
+    runs: [{ ...load, surface: 'env' }],
+    takeBack: { command: { tool: 'env', words: ['destroy', '--org', 'TGT'] } },
+  });
+
+  it('gives the line that settles the call that is all it left, with the word it takes', () => {
+    show([env(loadOf({}))]);
+
+    const load = screen.getByTestId('in-this-org-row-frozen');
+    expect(load.textContent).toContain('--accept-unread-call Contact@2026-12-04T10:01:00.000Z');
+    expect(within(load).getByTestId('in-this-org-row-frozen-line').textContent).toContain(
+      `--sas-dir ${SAS}`,
+    );
+    expect(load.textContent).not.toContain('Taken back with its environment');
+  });
+
+  it('says of a load whose records are left that it is taken back with the environment', () => {
+    show([env(loadOf({ objects: [{ objectApiName: 'Contact', left: 2 }], takeBack: {} }))]);
+
+    const load = screen.getByTestId('in-this-org-row-frozen');
+    expect(within(load).queryByTestId('in-this-org-row-frozen-line')).toBeNull();
+    expect(load.textContent).not.toContain('--accept-unread-call');
+  });
+});
+
 describe('InThisOrg, a clone and a replay stopped during a call', () => {
   const call = { objectApiName: 'Contact', rows: 150, at: '2026-12-04T10:01:00.000Z' };
   const inFlight = (kind: string) => screen.getByTestId(`in-this-org-row-${kind}-in-flight`);

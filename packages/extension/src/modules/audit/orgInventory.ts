@@ -867,6 +867,25 @@ async function panelForgeRows(
   return rows;
 }
 
+/** The line that takes back the loads of the sas `sasDir` into the org: its removal's preview. */
+function loadTakeBack(sasDir: string, alias: string): Pick<InventoryTakeBack, 'command'> {
+  return {
+    command: {
+      tool: 'frozen',
+      words: [
+        'remove',
+        '--config',
+        '<frozen.json>',
+        '--sas-dir',
+        sasDir,
+        '--target',
+        alias,
+        '--preview',
+      ],
+    },
+  };
+}
+
 /**
  * The call a load stopped during, as its row says it, with the end of the
  * name of the journal that names it: the call of a replay is settled by
@@ -922,23 +941,7 @@ async function frozenRows(
           ? { none: 'beforeRefresh' }
           : {
               ...(byPanelId(org, key) ? { page: 'frozen' as const } : {}),
-              ...(command
-                ? {
-                    command: {
-                      tool: 'frozen' as const,
-                      words: [
-                        'remove',
-                        '--config',
-                        '<frozen.json>',
-                        '--sas-dir',
-                        resolve(sasDir),
-                        '--target',
-                        org.lineAlias,
-                        '--preview',
-                      ],
-                    },
-                  }
-                : {}),
+              ...(command ? loadTakeBack(resolve(sasDir), org.lineAlias) : {}),
             };
       for (const load of loads) {
         // A load kept before loads said what they created cannot be told from what it linked.
@@ -1359,7 +1362,21 @@ async function environmentRows(
         for (const run of resource.runs) {
           if (run.script === 'sandforge-frozen' && run.sas !== undefined) {
             const loads = await frozenRows(join(stateDir, run.sas), org, guard, false, unread);
-            runs.push(...loads.map((row) => ({ ...row, surface: 'env' as const, takeBack: {} })));
+            // The folder of an environment is named after its org, whose
+            // Organization Id a row never says: the person puts it in.
+            const sas = join(envRoot, '<Organization Id>', name, run.sas);
+            runs.push(
+              ...loads.map((row) => ({
+                ...row,
+                surface: 'env' as const,
+                // Of a load whose call alone is left, the removal that takes
+                // the word that settles it, as outside an environment.
+                takeBack:
+                  row.inFlightCall !== undefined && row.objects.length === 0
+                    ? loadTakeBack(sas, org.lineAlias)
+                    : {},
+              })),
+            );
             continue;
           }
           // A masking is no record left; a run taken back whole left none.
