@@ -213,7 +213,7 @@ import {
 } from './stages/BatchWriter.js';
 import {
   draftsAgainFor,
-  draftsLeftByAStop,
+  draftsLeftAtAStop,
   DraftsWaitingForRows,
   oweStatusesWrittenBefore,
   StatusesLookedAt,
@@ -11275,7 +11275,7 @@ export class ForgeExecutor {
         await restorer.give(objectApiName, entries);
       }
     }
-    restorer.finish(state.onProgress, state.errors);
+    await restorer.finish(state.onProgress, state.errors);
   }
 
   /**
@@ -11394,18 +11394,9 @@ export class ForgeExecutor {
    * kept nowhere else.
    */
   private reportDraftsLeft(state: ExecutionState): void {
-    if (state.store) {
-      if (state.statusesGiven) return;
-      state.statusesGiven = true;
-      for (const [objectApiName, { count, samples }] of state.store.statusesOwed()) {
-        state.errors.push(draftsLeftByAStop(objectApiName, count, samples));
-      }
-      return;
-    }
-    const owed = state.deferredStatuses.splice(0, state.deferredStatuses.length);
-    for (const [objectApiName, entries] of statusesByObject(owed)) {
-      state.errors.push(draftsLeftByAStop(objectApiName, entries.length, entries));
-    }
+    if (state.store && state.statusesGiven) return;
+    state.statusesGiven = true;
+    state.errors.push(...draftsLeftAtAStop(state));
   }
 
   /**
@@ -18150,6 +18141,8 @@ export class ForgeExecutor {
       updateRecords: this.deps.updateRecords,
       lifecycleOf: (objectApiName) => this.lifecycleOf(state, objectApiName),
       oweStatus: (owed) => this.oweStatus(state, owed.objectApiName, owed.id, owed.status),
+      stopped: () => this.isAborted,
+      targetGone: () => this.target.gone,
     };
   }
 

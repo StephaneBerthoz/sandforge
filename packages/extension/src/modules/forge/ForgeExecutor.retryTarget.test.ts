@@ -16,6 +16,7 @@ import { ForgeRunStore, memoryRunFile, type RunFile } from './ForgeRunStore.js';
 import { partialSummaryOf } from './interruptedRun.js';
 import { finishedRunStatus } from './runResult.js';
 import { whatTheLineLeft } from './runRetried.js';
+import { ForgeTargetLostError } from './targetWatch.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -556,6 +557,57 @@ describe('ForgeExecutor, the products of an order the run retried activated', ()
     expect(dry.errors.flatMap(({ samples }) => samples.map((one) => one.recordSummary))).toEqual([
       'Order (1 past Draft in the target)',
     ]);
+  });
+
+  it('are written by the run that takes up a retry whose target went before it was set back', async () => {
+    const { org, first, order } = await oneItemRefused();
+    const { updateRecords } = org.deps;
+    const file = memoryRunFile();
+    org.deps.updateRecords = async () => {
+      throw Object.assign(new Error('Session expired'), { errorCode: 'INVALID_SESSION_ID' });
+    };
+
+    const stopped: unknown = await clones(org, orderGraph)
+      .run({ ...retryOf(first), stream: { store: ForgeRunStore.open(file) } })
+      .catch((err: unknown) => err);
+
+    expect(stopped).toBeInstanceOf(ForgeTargetLostError);
+    // Still activated, it is said a draft of nowhere.
+    expect(order['Status']).toBe('Activated');
+    expect(partialSummaryOf(stopped)?.errors.filter((error) => error.leftDraft)).toEqual([]);
+
+    org.deps.updateRecords = updateRecords;
+    org.sent.length = 0;
+    const store = ForgeRunStore.open(file);
+    store.beginPart(new Date());
+    const last = await clones(org, orderGraph).run({ ...ROOT, stream: { store } });
+
+    expect(calls(org)).toEqual([
+      'update Order Draft',
+      'insert OrderItem bad',
+      'update Order Activated',
+    ]);
+    expect(finishedRunStatus(last)).toBe('success');
+  });
+
+  it('are refused, and it keeps its status, when the run retried only linked to it', async () => {
+    const org = activatedOrder();
+    const held = { Id: '801T99999999999IAA', Name: 'First', Status: 'Activated' };
+    org.rowsOf('Order').push(held);
+    const refuse = org.rules.insert;
+    org.rules.insert = (object, row) =>
+      object === 'Order'
+        ? `DUPLICATE_VALUE: duplicate value found: Ext__c duplicates value on record with id: ${held.Id}`
+        : refuse?.(object, row);
+    const { run } = clones(org, orderGraph);
+    const first = await run();
+    org.sent.length = 0;
+
+    await run(retryOf(first));
+
+    // Not the run's order: nothing of it is changed, even for its products.
+    expect(calls(org)).toEqual(['insert OrderItem good bad']);
+    expect(held.Status).toBe('Activated');
   });
 
   it('leave it alone when the retry has none to write', async () => {

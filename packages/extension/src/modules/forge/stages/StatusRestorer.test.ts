@@ -32,6 +32,9 @@ const refused = (row: Row, error: string): UpdateResult => ({
 const LIMIT =
   'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: Order_Trigger: System.LimitException: Too many SOQL queries: 101';
 const LOCKED = 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access to this record';
+const HOW =
+  'It stays a draft. Once the target takes it, a retry, or the run that takes this one up, gives ' +
+  'it this status back; so does setting its Status to Activated in the target.';
 
 /** Give `statuses` back through `answer`, one `give` per list, and what came of it. */
 async function restore(
@@ -57,7 +60,7 @@ async function restore(
     wait,
   });
   for (const list of statuses) await restorer.give(ORDER, list);
-  restorer.finish((event) => events.push(event), errors);
+  await restorer.finish((event) => events.push(event), errors);
   return { calls, given, wait, events, errors };
 }
 
@@ -95,7 +98,7 @@ describe('StatusRestorer', () => {
         samples: [
           {
             recordSummary: `Order ${orderId(0)} Status=Activated`,
-            messages: [LIMIT, GOVERNOR_LIMIT_ALONE],
+            messages: [LIMIT, GOVERNOR_LIMIT_ALONE, HOW],
           },
         ],
         leftDraft: true,
@@ -116,7 +119,7 @@ describe('StatusRestorer', () => {
     await restorer.give(ORDER, owed(200));
     await restorer.give(ORDER, owed(1));
     await restorer.give('Contract', [{ id: '800T00000000001AAA', status: 'Activated' }]);
-    restorer.finish(() => undefined, errors);
+    await restorer.finish(() => undefined, errors);
 
     expect(errors).toEqual([
       expect.objectContaining({
@@ -165,6 +168,25 @@ describe('StatusRestorer', () => {
     expect(errors).toEqual([]);
   });
 
+  it('gives their status to the orders of a call the target went before, once it took those after them', async () => {
+    const { calls, given, events, errors } = await restore(
+      (rows, call) => {
+        if (call <= 4) {
+          throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+        }
+        return rows.map(taken);
+      },
+      [owed(2), [{ id: orderId(2), status: 'Activated' }]],
+    );
+
+    expect(calls).toHaveLength(6);
+    expect(given).toEqual([orderId(2), orderId(0), orderId(1)]);
+    expect(errors).toEqual([]);
+    expect(events.map((event) => event.message)).toEqual([
+      'Restored the status of 3/3 Order records written as drafts',
+    ]);
+  });
+
   it('never sends again a call whose answer was lost: what an update fires would fire twice', async () => {
     const { calls, given, errors } = await restore(() => {
       throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
@@ -173,7 +195,20 @@ describe('StatusRestorer', () => {
     expect(calls).toHaveLength(1);
     expect(given).toEqual([]);
     expect(errors).toMatchObject([
-      { failedCount: 2, attemptedCount: 2, samples: [{ messages: ['socket hang up'] }, {}] },
+      {
+        failedCount: 2,
+        attemptedCount: 2,
+        samples: [
+          {
+            messages: [
+              'socket hang up',
+              'The answer never came: it has this status, or is still a draft. Look at it in the ' +
+                'target, and set its Status to Activated if it is.',
+            ],
+          },
+          {},
+        ],
+      },
     ]);
   });
 
@@ -184,7 +219,7 @@ describe('StatusRestorer', () => {
     );
 
     expect(calls).toHaveLength(4);
-    expect(errors).toMatchObject([{ failedCount: 1, samples: [{ messages: [LOCKED] }] }]);
+    expect(errors).toMatchObject([{ failedCount: 1, samples: [{ messages: [LOCKED, HOW] }] }]);
   });
 
   it('sends nothing again once the run is cancelled, and keeps the refusal', async () => {
@@ -201,7 +236,7 @@ describe('StatusRestorer', () => {
     );
 
     expect(calls).toHaveLength(1);
-    expect(errors).toMatchObject([{ failedCount: 1, samples: [{ messages: [LOCKED] }] }]);
+    expect(errors).toMatchObject([{ failedCount: 1, samples: [{ messages: [LOCKED, HOW] }] }]);
   });
 
   it('counts an object given back in several parts as one, and a short answer as no success', async () => {
@@ -217,7 +252,7 @@ describe('StatusRestorer', () => {
       {
         failedCount: 1,
         attemptedCount: 5,
-        samples: [{ messages: ['No result returned for the status update'] }],
+        samples: [{ messages: ['No result returned for the status update', HOW] }],
       },
     ]);
   });

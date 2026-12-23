@@ -1,10 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 
+import { limitSplitting } from '../../../core/common/governorLimit.js';
 import type { StatusCategories } from '../../../core/common/platformRecords.js';
+import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import {
   draftsAgain,
+  draftsLeftAtAStop,
   draftsLeftByAStop,
   statusesToGiveBackNote,
+  StatusesLookedAt,
   stillDrafts,
   type StatusOwed,
 } from './DraftStatuses.js';
@@ -25,6 +29,56 @@ describe('draftsLeftByAStop', () => {
       'Order Order-1 Status=Activated',
       'Order Order-2 Status=Activated',
       'Order Order-3 Status=Activated',
+    ]);
+  });
+
+  it('says what gives each its status back, a status that needs records under it once they are in', () => {
+    const [order] = draftsLeftByAStop('Order', 1, owedTo(1)).samples;
+    const [contract] = draftsLeftByAStop('Contract', 1, owedTo(1, 'Contract')).samples;
+
+    expect(order?.messages).toEqual([
+      'The run stopped before giving it this status back: it stays a draft. The run that takes ' +
+        'this one up, or a retry, gives it back; so does setting its Status to Activated in the ' +
+        'target, once its OrderItem records are in.',
+    ]);
+    expect(contract?.messages[0]).toMatch(/ Status to Activated in the target\.$/);
+  });
+});
+
+describe('draftsLeftAtAStop', () => {
+  /** What a run that owes `Order-1` to `Order-4` leaves, one given back, one never made a draft. */
+  const left = (store: ForgeRunStore | undefined) => {
+    const statusesLookedAt = new StatusesLookedAt();
+    statusesLookedAt.notSetBack.add('Order-2');
+    statusesLookedAt.perhapsDrafts.add('Order-3');
+    for (const { objectApiName, id, status } of store ? owedTo(4) : []) {
+      store?.oweStatus(objectApiName, id, status);
+    }
+    store?.gaveStatus('Order', 'Order-1');
+    return draftsLeftAtAStop({
+      ...(store ? { store } : {}),
+      deferredStatuses: store ? [] : owedTo(4).slice(1),
+      statusesLookedAt,
+    });
+  };
+
+  it.each([
+    ['its journal owes', () => ForgeRunStore.open(memoryRunFile())],
+    ['it holds', () => undefined],
+  ])('leaves out those it never set back, of the statuses %s', (_which, store) => {
+    const [report, ...others] = left(store());
+
+    expect(others).toEqual([]);
+    expect(report).toMatchObject({ objectApiName: 'Order', failedCount: 2, leftDraft: true });
+    expect(report?.samples).toEqual([
+      {
+        recordSummary: 'Order Order-3 Status=Activated',
+        messages: [expect.stringContaining('whose answer never came')],
+      },
+      {
+        recordSummary: 'Order Order-4 Status=Activated',
+        messages: [expect.stringContaining('it stays a draft')],
+      },
     ]);
   });
 });
@@ -93,25 +147,35 @@ describe('draftsAgain', () => {
   const run = async (
     update: Parameters<typeof draftsAgain>[0]['update'],
     statuses: Record<string, string>,
-    ids = Object.keys(statuses),
+    { ids = Object.keys(statuses), dryRun = false, gone = () => false, stopped = () => false } = {},
   ) => {
     const owed: string[] = [];
     const released: string[] = [];
+    const lookedAt = new StatusesLookedAt();
     const done = await draftsAgain({
       org: {
         targetOrgId: 'tgt',
         queryRecords: async () => Object.entries(statuses).map(([Id, Status]) => ({ Id, Status })),
       },
-      update,
+      calls: {
+        update,
+        targetOrgId: 'tgt',
+        splitting: limitSplitting(),
+        wait: async () => undefined,
+        targetGone: gone,
+        stopped,
+      },
       objectApiName: 'Order',
       childApiName: 'OrderItem',
       ids,
       known,
-      dryRun: false,
+      dryRun,
       owe: ({ id, status }) => owed.push(`${id} ${status}`),
       release: ({ id }) => released.push(id),
+      lookedAt,
     });
-    return { ...done, owed, released };
+    const { notSetBack, perhapsDrafts } = lookedAt;
+    return { ...done, owed, released, asIs: [...notSetBack], perhaps: [...perhapsDrafts] };
   };
 
   it('asks only those past Draft, and owes each its status before the call', async () => {
@@ -123,7 +187,7 @@ describe('draftsAgain', () => {
     const done = await run(update, { a: 'Activated', b: 'Being written', c: 'Unlisted' });
 
     expect(update).toHaveBeenCalledExactlyOnceWith('tgt', 'Order', [{ Id: 'a', Status: 'Draft' }]);
-    expect(done).toEqual({ count: 1, owed: ['a Activated'], released: [] });
+    expect(done).toEqual({ count: 1, owed: ['a Activated'], released: [], asIs: [], perhaps: [] });
   });
 
   it('keeps owing the statuses of a call that threw, which may have been applied', async () => {
@@ -134,7 +198,77 @@ describe('draftsAgain', () => {
       { a: 'Activated' },
     );
 
-    expect(done).toEqual({ count: 0, owed: ['a Activated'], released: [] });
+    expect(done).toEqual({
+      count: 0,
+      owed: ['a Activated'],
+      released: [],
+      asIs: [],
+      perhaps: ['a'],
+    });
+  });
+
+  it('keeps owing the status of one its target went before, and says it was never set back', async () => {
+    let calls = 0;
+    const done = await run(
+      async () => {
+        calls++;
+        throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+      },
+      { a: 'Activated' },
+      { gone: () => calls >= 4 },
+    );
+
+    expect(done).toEqual({
+      count: 0,
+      owed: ['a Activated'],
+      released: [],
+      asIs: ['a'],
+      perhaps: [],
+    });
+  });
+
+  it('asks again, in smaller calls, those refused together for a limit, and those locked', async () => {
+    const LIMIT =
+      'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: Order_Trigger: System.LimitException: Too many SOQL queries: 101';
+    let locked = true;
+    const done = await run(
+      async (_org, _object, rows) =>
+        rows.map(({ Id }) => {
+          const refusal =
+            rows.length > 60 ? LIMIT : Id === 'Order-7' && locked ? 'UNABLE_TO_LOCK_ROW: no' : '';
+          if (Id === 'Order-7' && rows.length <= 60) locked = false;
+          return { id: String(Id), success: !refusal, errors: refusal ? [refusal] : [] };
+        }),
+      Object.fromEntries(owedTo(150).map(({ id }) => [id, 'Activated'])),
+    );
+
+    expect(done).toMatchObject({ count: 150, released: [] });
+    expect(done.report).toBeUndefined();
+  });
+
+  it('makes no more drafts once the run is cancelled', async () => {
+    let calls = 0;
+    const done = await run(
+      async (_org, _object, rows) => {
+        calls++;
+        return rows.map(({ Id }) => ({ id: String(Id), success: true, errors: [] }));
+      },
+      Object.fromEntries(owedTo(401).map(({ id }) => [id, 'Activated'])),
+      { stopped: () => calls > 0 },
+    );
+
+    expect(done.count).toBe(200);
+    expect(done.owed).toHaveLength(200);
+  });
+
+  it('says in a dry run that one the target would not take back stays a draft', async () => {
+    const update = vi.fn();
+    const { report } = await run(update, { a: 'Activated' }, { dryRun: true });
+
+    expect(update).not.toHaveBeenCalled();
+    expect(report?.samples[0]?.messages[0]).toContain(
+      'Should the target refuse it that status then, it stays a draft, and the run says so.',
+    );
   });
 
   it('releases each the target refused, and says its reason and what to do', async () => {

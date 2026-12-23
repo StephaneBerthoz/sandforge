@@ -2690,7 +2690,9 @@ describe('ForgeExecutor', () => {
       const ITEM = '802000000000001AAA';
       /** What a run that stopped says of each record it left a draft. */
       const LEFT_A_DRAFT =
-        'Written as a draft, and the run stopped before giving it this status back: it stays a draft.';
+        'The run stopped before giving it this status back: it stays a draft. The run that takes ' +
+        'this one up, or a retry, gives it back; so does setting its Status to Live in the target, ' +
+        'once its OrderItem records are in.';
 
       /**
        * An account with one activated order and its item, and a target that
@@ -2810,7 +2812,10 @@ describe('ForgeExecutor', () => {
             samples: [
               {
                 recordSummary: 'Order Order:First Status=Live',
-                messages: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: an order needs a billing address'],
+                messages: [
+                  'FIELD_CUSTOM_VALIDATION_EXCEPTION: an order needs a billing address',
+                  expect.stringContaining('so does setting its Status to Live in the target.'),
+                ],
               },
             ],
           },
@@ -3089,7 +3094,12 @@ describe('ForgeExecutor', () => {
             expect.objectContaining({
               objectApiName: 'Order',
               failedCount: 1,
-              samples: [{ recordSummary: 'Order Order:First Status=Live', messages: [NO_PRODUCT] }],
+              samples: [
+                {
+                  recordSummary: 'Order Order:First Status=Live',
+                  messages: [NO_PRODUCT, expect.stringContaining('It stays a draft.')],
+                },
+              ],
             }),
           ]);
         });

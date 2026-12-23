@@ -257,7 +257,13 @@ An order or a contract the target will not take back past Draft once the rest
 is written stays the draft it was written as, and the run ends partial: the
 records are in the target, counted among the created, and an error of their
 object marked `leftDraft` counts them, names three with the status each had in
-the source, and gives the target's reason. Those left drafts because the run
+the source, and gives the target's reason and how each gets its status: a retry,
+the run that takes this one up, or its Status set in the target. The statuses go
+in smaller calls when a limit refused them together, again after a wait when a
+record was locked, and once more at the end when the target went and came back. A
+run that stops before giving them back names its drafts the same way; an
+activated order a retry could not set back to Draft before its target went is not
+one of them: it keeps its status. Those left drafts because the run
 excludes what their status needs are named the same way, unmarked: the run
 does not end partial for what you chose.
 

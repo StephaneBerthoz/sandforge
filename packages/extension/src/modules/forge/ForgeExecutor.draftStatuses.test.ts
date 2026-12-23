@@ -97,7 +97,10 @@ describe('ForgeExecutor, orders the target will not take back past Draft', () =>
             leftDraft: true,
           }),
         ]);
-        expect(summary.errors[0]?.samples[0]?.messages).toEqual([REFUSED]);
+        expect(summary.errors[0]?.samples[0]?.messages).toEqual([
+          REFUSED,
+          expect.stringContaining('so does setting its Status to Activated in the target.'),
+        ]);
         expect(said).toEqual([
           `error: Restored the status of 0/${String(count)} Order records written as drafts`,
         ]);
