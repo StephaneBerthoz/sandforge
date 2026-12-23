@@ -731,6 +731,15 @@ describe('the in-app help describes what the modules do', () => {
     expect(lookup(load(locale), 'help.aiContent')).toContain('sandforge.ai.errorResolution');
   });
 
+  it.each(ALL)(
+    '%s help.aiContent names all that leaves an error message before it is sent',
+    (locale) => {
+      const value = lookup(load(locale), 'help.aiContent');
+      for (const standIn of ['<id>', '<email>', '<token>', '<phone>'])
+        expect(value).toContain(standIn);
+    },
+  );
+
   /**
    * "AI on or off", in the six languages.
    *
