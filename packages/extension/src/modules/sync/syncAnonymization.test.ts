@@ -123,6 +123,12 @@ describe('syncTreatmentOf', () => {
       'Vornamen__c',
       'First_Name__c',
       'Customer_First_Name__c',
+      // Which first name it is, and whose: no other name.
+      'FirstNameLocal',
+      'Preferred_First_Name__c',
+      'Legal_First_Name__c',
+      'Informal_First_Name__c',
+      'Spouse_First_Name__c',
     ]) {
       expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
         generator: 'firstName',

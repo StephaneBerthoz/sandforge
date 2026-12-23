@@ -395,6 +395,12 @@ const NO_NAME_WORDS: ReadonlySet<string> = new Set([
   'applicant',
   'primary',
   'secondary',
+  'spouse',
+  // Which first name it is: `FirstNameLocal`, `Preferred_First_Name__c`.
+  'local',
+  'preferred',
+  'legal',
+  'informal',
   // An ordinal: what "first" said in "first name" is taken out with it.
   'first',
   'second',
