@@ -569,7 +569,10 @@ mask:
   person -- the names, emails, phones and addresses -- with what the run
   writes there, so that "Call Jean at jean@example.org" names the record's
   made-up person and address; where the run empties the field, the value
-  becomes `[REDACTED]`. A name is found as a whole word, whatever its case; a
+  becomes `[REDACTED]`. A name is found as a whole word, whatever its case --
+  a first name alone too, a common word among them: a text is read by a
+  tester, and "Dean called" names him --, never a placeholder the record
+  holds for one, `Unknown`, `N/A`, `Non renseigné` (see short texts below); a
   phone by its last eight digits, whatever its layout -- spaces, dots,
   slashes, dashes, en dashes or brackets between its digits, one or several,
   `0171/1234567`, `06 / 12 34 56 78` --, its extension with it,

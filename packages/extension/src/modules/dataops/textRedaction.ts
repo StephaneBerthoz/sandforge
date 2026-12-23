@@ -439,12 +439,58 @@ function wordsPattern(original: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])${words}(?![\\p{L}\\p{N}])`, 'giu');
 }
 
+/**
+ * What a record holds for a name it does not know, never looked for, in lower
+ * case and without accents. The same placeholder is typed in its other
+ * fields: a contact whose last name was "Unknown" had "Unknown" in its
+ * department rewritten to the name the run drew for it, and "N/A" in every
+ * field that held it; one named "Inconnu" had "Client inconnu" become "Client
+ * Birchridge". French writes "Inconnu" or "Inconnue", "Non renseigné", "Non
+ * communiqué", "NC" or "N/C"; a web form or a marketing tool, for a name or a
+ * company left blank, "[not provided]" or "[[Unknown]]".
+ */
+const PLACEHOLDERS: ReadonlySet<string> = new Set([
+  'unknown',
+  'n/a',
+  'tbd',
+  'none',
+  'inconnu',
+  'inconnue',
+  'non renseigne',
+  'non communique',
+  'nc',
+  'n/c',
+  'not provided',
+]);
+
+/** The longest value read for a placeholder: past it, a value is a text. */
+const PLACEHOLDER_LENGTH = 40;
+
+/** The signs and spaces around a value: "Unknown." and "(unknown)" are the placeholder too. */
+export const AROUND = /^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu;
+
+/**
+ * Whether a value is a placeholder, whatever its case, its accents — French
+ * drops them in capitals, "NON RENSEIGNE" —, the signs around it and the dots
+ * of an abbreviation, "N.C.".
+ */
+export function isPlaceholder(original: string): boolean {
+  if (original.length > PLACEHOLDER_LENGTH) return false;
+  const bare = original
+    .replace(AROUND, '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+  return PLACEHOLDERS.has(bare) || PLACEHOLDERS.has(bare.replace(/\./g, ''));
+}
+
 /** The record's values sorted by how each is found in a text. */
 function knownOf(values: readonly KnownValue[]): Known {
   const known: Known = { emails: new Map(), phones: new Map(), words: [] };
   for (const value of values) {
     const original = value.original.trim();
-    if (original.length < 2 || original === value.masked) continue;
+    if (original.length < 2 || original === value.masked || isPlaceholder(original)) continue;
     const replacement = replacementOf(value);
     if (EMAIL_VALUE.test(original)) {
       known.emails.set(original.toLowerCase(), replacement);
@@ -695,7 +741,7 @@ export function besideHeldPhones(
  */
 function holdsValue(text: string, value: KnownValue): boolean {
   const original = value.original.trim();
-  if (original.length < 2 || original === value.masked) return false;
+  if (original.length < 2 || original === value.masked || isPlaceholder(original)) return false;
   if (EMAIL_VALUE.test(original)) {
     const address = original.toLowerCase();
     return [...matchesOf(EMAIL_IN_TEXT, text)].some(({ found }) => found.toLowerCase() === address);

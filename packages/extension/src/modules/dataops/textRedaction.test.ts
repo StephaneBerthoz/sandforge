@@ -448,6 +448,28 @@ describe('redactText', () => {
     expect(redactText(text, { known: CONTACT, digest })).toBe(text);
   });
 
+  it('looks for no placeholder a record holds for a name, nor does the check of a redacted text', () => {
+    // A contact whose last name was typed "Unknown" had "Reason unknown" in
+    // its description become "Reason Birchridge".
+    const known: KnownValue[] = [
+      { original: 'Unknown', masked: 'Birchridge', field: 'LastName' },
+      { original: 'N/A', masked: 'Ashwood', field: 'MiddleName' },
+      { original: 'Non renseigné', masked: null, field: 'Suffix' },
+      { original: '[not provided]', masked: 'Lane', field: 'Company' },
+      { original: 'Dean', masked: 'Jordan', field: 'FirstName' },
+    ];
+    const text =
+      'Reason unknown, phone n/a, téléphone non renseigné, company [not provided]. Dean called.';
+
+    const redacted = redactText(text, { known, digest });
+
+    expect(redacted).toBe(
+      'Reason unknown, phone n/a, téléphone non renseigné, company [not provided]. Jordan called.',
+    );
+    expect(knownValuesLeftIn(redacted, known)).toEqual([]);
+    expect(knownValuesLeftIn(text, known)).toEqual([known[4]]);
+  });
+
   it('writes a fixed token where the run empties the field a value came from', () => {
     const redacted = redactText('Born 1984-03-09, assistant Marie Curry.', {
       known: [
