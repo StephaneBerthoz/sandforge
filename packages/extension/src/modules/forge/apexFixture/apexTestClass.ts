@@ -83,6 +83,8 @@ export interface ApexTestClassInput {
   leftOutOfRows?: ReadonlyArray<Omit<ApexLeftOut, 'records'>>;
   /** The records of the clone it does not create, or did not read, per object. */
   notCreated?: readonly ApexNotCreated[];
+  /** The objects whose classification by the org was not read: their personal fields are those named so. */
+  judgedByName?: readonly string[];
   /** The objects discovery took, when it stopped with others still to look at. */
   stoppedAtObjects?: number;
 }
@@ -154,6 +156,8 @@ export interface ApexTestClassWritten {
   textsReplaced: string[];
   /** The one-line texts written as the org holds them, as `Object.Field`: to read before a commit. */
   textsAsRead: string[];
+  /** The objects whose personal fields were told by their names alone: to read before a commit. */
+  judgedByName: string[];
   /** The records of the clone the class does not create. */
   notCreated: ApexNotCreated[];
   /** Whether the clone stopped with related objects still to look at, none of which is named. */
@@ -737,6 +741,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     leftOut: left,
     textsReplaced: [...texts].sort(),
     textsAsRead: [...asRead].sort(),
+    judgedByName: [...(input.judgedByName ?? [])],
     notCreated,
     moreObjects: input.stoppedAtObjects !== undefined,
     updates: later.size,
@@ -809,7 +814,7 @@ function notCreatedLine({ objectApiName, records, why, most }: ApexNotCreated): 
 
 /** The comment at the top of the class: what it creates, how to find it, what it leaves out. */
 function headerOf(
-  { className, stoppedAtObjects }: ApexTestClassInput,
+  { className, stoppedAtObjects, judgedByName = [] }: ApexTestClassInput,
   objects: ReadonlyArray<{ objectApiName: string; records: number }>,
   leftOut: readonly ApexLeftOut[],
   notCreated: readonly ApexNotCreated[],
@@ -846,6 +851,13 @@ function headerOf(
       '// The names, addresses, emails and phones of the records read were looked for in them, and a',
       '// text one was found in was replaced. One written another way, or of anyone else, stays: read',
       '// these fields before you commit the class.',
+    );
+  }
+  if (judgedByName.length > 0) {
+    lines.push(
+      `// Personal fields told by their names alone: ${judgedByName.join(', ')}.`,
+      '// How the org classifies the fields of these objects was not read: read every value of',
+      '// theirs before you commit the class.',
     );
   }
   lines.push(

@@ -6593,6 +6593,7 @@
     "notCreated": "Não criados, ou não todos: {{objects}}. O início da classe diz por quê.",
     "moreObjects": "O clone parou antes de percorrer todos os objetos relacionados: registros de outros objetos podem faltar, e a classe não os nomeia.",
     "asRead": "Estes campos trazem o texto da org como está. Leia-os antes de fazer commit da classe: {{fields}}.",
+    "judgedByName": "Não foi lido como a org classifica os campos destes objetos: os campos pessoais deles foram reconhecidos só pelo nome. Leia cada um dos valores deles antes de fazer commit da classe: {{objects}}.",
     "check": "Para verificar a classe na org sem salvar nada nela, execute esta linha a partir do projeto Salesforce DX que a contém:"
   },
   "autopilot": {

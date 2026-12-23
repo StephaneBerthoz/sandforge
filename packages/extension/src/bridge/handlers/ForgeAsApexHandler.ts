@@ -270,6 +270,7 @@ export class ForgeAsApexHandler implements DomainHandler {
       leftOut: made.leftOut.length,
       notCreated: [...new Set(made.notCreated.map((o) => o.objectApiName))],
       ...(made.moreObjects ? { moreObjects: true as const } : {}),
+      judgedByName: made.judgedByName,
       textsAsRead: made.textsAsRead,
       check: modules.apexCheckLine(made.className, this.aliasOf(asked.sourceOrgId)),
     };

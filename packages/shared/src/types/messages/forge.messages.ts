@@ -830,6 +830,11 @@ export interface ForgeRecordAsApexResponse extends BaseMessage {
         notCreated: string[];
         /** Set when the clone stopped with related objects still to look at, none of them named. */
         moreObjects?: true;
+        /**
+         * The objects created whose classification by the org was not read: their
+         * personal fields were told by name alone, and every value is to be read.
+         */
+        judgedByName: string[];
         /** The fields whose one-line text is as the org holds it, to read before a commit. */
         textsAsRead: string[];
         /** The line that checks the class in the org, nothing saved. */

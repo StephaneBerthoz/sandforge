@@ -228,6 +228,27 @@ function notCreatedOf(run: ForgeExecutionResult): ApexNotCreated[] {
   ];
 }
 
+/**
+ * The objects created whose personal fields were told by their names alone:
+ * the org refused to say how it classifies them, or was not asked, the object
+ * being met as the records were read.
+ */
+function judgedByNameOf(
+  { classification, graph }: RecordAsApexPlan,
+  rows: readonly RehearsedRow[],
+): string[] {
+  const refused = new Set(classification?.refused.map((o) => o.objectApiName));
+  const answered = new Set(
+    classification
+      ? graph.nodes.flatMap((n) =>
+          n.included && !refused.has(n.objectApiName) ? [n.objectApiName] : [],
+        )
+      : [],
+  );
+  const created = new Set(rows.map((row) => row.objectApiName));
+  return [...created].filter((name) => !answered.has(name)).sort();
+}
+
 /** Why the record the class is made of is not among those the clone creates, when it is not. */
 function recordMissing(
   run: ForgeExecutionResult,
@@ -391,6 +412,7 @@ export async function recordAsApexClass(
     keyPrefixes: read.keyPrefixes(),
     anonymized,
     leftOutOfRows,
+    judgedByName: judgedByNameOf(plan, rows),
     notCreated: notCreatedOf(run),
     ...(graph.truncated === true ? { stoppedAtObjects: graph.nodes.length } : {}),
     fieldsOf: describes,

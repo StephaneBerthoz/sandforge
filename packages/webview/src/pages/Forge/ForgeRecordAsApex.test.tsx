@@ -34,6 +34,7 @@ const SAVED = {
   objects: 2,
   leftOut: 6,
   notCreated: ['Task'],
+  judgedByName: ['Case', 'Product2'],
   textsAsRead: ['Case.Subject'],
   check: CHECK,
 };
@@ -117,6 +118,9 @@ describe('ForgeRecordAsApex', () => {
     );
     expect(screen.queryByTestId('forge-as-apex-more-objects')).toBeNull();
     expect(screen.getByTestId('forge-as-apex-as-read').textContent).toContain('Case.Subject');
+    expect(screen.getByTestId('forge-as-apex-by-name').textContent).toMatch(
+      /found by name alone.*before you commit the class: Case, Product2\./,
+    );
     expect(screen.getByTestId('forge-as-apex-check').textContent).toBe(CHECK);
     expect(button().disabled).toBe(false);
     expect(screen.queryByTestId('forge-as-apex-cancel')).toBeNull();
@@ -125,10 +129,11 @@ describe('ForgeRecordAsApex', () => {
   it('says a clone that stopped before every related object', () => {
     render(draw());
     fireEvent.click(button());
-    answer('forge:record-as-apex:response', { ...SAVED, moreObjects: true });
+    answer('forge:record-as-apex:response', { ...SAVED, moreObjects: true, judgedByName: [] });
     expect(screen.getByTestId('forge-as-apex-more-objects').textContent).toContain(
       'records of others may be missing',
     );
+    expect(screen.queryByTestId('forge-as-apex-by-name')).toBeNull();
   });
 
   it('says a refusal in the words it came with, and takes another request', () => {

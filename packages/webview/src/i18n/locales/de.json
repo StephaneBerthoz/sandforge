@@ -6593,6 +6593,7 @@
     "notCreated": "Nicht oder nicht vollständig angelegt: {{objects}}. Der Kopf der Klasse nennt den Grund.",
     "moreObjects": "Der Klon hat angehalten, bevor er alle verknüpften Objekte durchgegangen war: Datensätze weiterer Objekte können fehlen, und die Klasse nennt sie nicht.",
     "asRead": "Diese Felder enthalten den Text der Org unverändert. Lesen Sie sie, bevor Sie die Klasse committen: {{fields}}.",
+    "judgedByName": "Wie die Org die Felder dieser Objekte klassifiziert, wurde nicht gelesen: Ihre personenbezogenen Felder wurden nur am Namen erkannt. Lesen Sie jeden ihrer Werte, bevor Sie die Klasse committen: {{objects}}.",
     "check": "Um die Klasse in der Org zu prüfen, ohne dort etwas zu speichern, führen Sie diese Zeile im Salesforce-DX-Projekt aus, das sie enthält:"
   },
   "autopilot": {

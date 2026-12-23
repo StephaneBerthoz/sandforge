@@ -6593,6 +6593,7 @@
     "notCreated": "Not created, or not all of them: {{objects}}. The top of the class says why.",
     "moreObjects": "The clone stopped before it had looked at every related object: records of others may be missing, and the class does not name them.",
     "asRead": "These fields hold the text of the org as it is. Read them before you commit the class: {{fields}}.",
+    "judgedByName": "How the org classifies the fields of these objects was not read, so their personal fields were found by name alone. Read every value of theirs before you commit the class: {{objects}}.",
     "check": "To check the class in the org, with nothing saved there, run this line from the Salesforce DX project that holds it:"
   },
   "autopilot": {

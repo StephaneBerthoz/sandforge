@@ -6593,6 +6593,7 @@
     "notCreated": "Non créés, ou pas tous : {{objects}}. Le haut de la classe dit pourquoi.",
     "moreObjects": "Le clone s'est arrêté avant d'avoir parcouru tous les objets liés : des enregistrements d'autres objets peuvent manquer, et la classe ne les nomme pas.",
     "asRead": "Ces champs portent le texte de l'org tel quel. Relisez-les avant le commit de la classe : {{fields}}.",
+    "judgedByName": "La classification des champs de ces objets par l'org n'a pas été lue : leurs champs personnels ont été reconnus à leur seul nom. Relisez chacune de leurs valeurs avant le commit de la classe : {{objects}}.",
     "check": "Pour vérifier la classe dans l'org sans rien y enregistrer, lancez cette ligne depuis le projet Salesforce DX qui la contient :"
   },
   "autopilot": {

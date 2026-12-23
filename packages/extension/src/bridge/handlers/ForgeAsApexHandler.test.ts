@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BaseMessage, ForgeGraph } from '@sandforge/shared';
+import type { BaseMessage, ForgeClassificationResult, ForgeGraph } from '@sandforge/shared';
 import { SaveDialogAdapter, type SaveDialogHost } from '../../adapters/fs/SaveDialogAdapter.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import type { ForgeExecutorDeps } from '../../modules/forge/ForgeExecutor.js';
@@ -27,6 +27,7 @@ describe('ForgeAsApexHandler', () => {
   let deps: HandlerDeps;
   let reads: ForgeExecutorDeps;
   let graph: ForgeGraph;
+  let classification: ForgeClassificationResult;
   let registry: BackgroundOperationRegistry;
   let running: boolean;
   let handler: ForgeAsApexHandler;
@@ -60,6 +61,7 @@ describe('ForgeAsApexHandler', () => {
     folders = [root];
     reads = caseOrg();
     graph = CASE_GRAPH;
+    classification = { objects: [], requests: 3, refused: [] };
     registry = new BackgroundOperationRegistry();
     running = false;
     pick = async (path) => path;
@@ -95,7 +97,7 @@ describe('ForgeAsApexHandler', () => {
       reads,
       discovery: {
         discover,
-        readClassification: async () => undefined,
+        readClassification: async () => classification,
         personalFields: detect,
       } as unknown as GraphDiscoveryService,
       apiVersion: async () => '62.0',
@@ -122,6 +124,7 @@ describe('ForgeAsApexHandler', () => {
         objects: 3,
         leftOut: 6,
         notCreated: [],
+        judgedByName: [],
         textsAsRead: ['Account.Site', 'Case.Subject'],
         check:
           'sf project deploy start --dry-run --metadata ApexClass:CaseTestSetup ' +
@@ -153,6 +156,12 @@ describe('ForgeAsApexHandler', () => {
     expect(posted(RESPONSE)).toEqual([
       expect.objectContaining({ notCreated: ['Contact'], moreObjects: true }),
     ]);
+  });
+
+  it('names the objects whose classification the org refused, and not its answer', async () => {
+    classification.refused.push({ objectApiName: 'Case', message: 'INSUFFICIENT_ACCESS' });
+    await ask();
+    expect(posted(RESPONSE)).toEqual([expect.objectContaining({ judgedByName: ['Case'] })]);
   });
 
   it('clones as the page asks, from the one org, every personal field to anonymize', async () => {

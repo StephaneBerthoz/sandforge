@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ForgeConfig, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
+import type {
+  ForgeClassificationResult,
+  ForgeConfig,
+  ForgeGraph,
+  ForgeGraphNode,
+} from '@sandforge/shared';
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { GraphDiscoveryService } from '../GraphDiscoveryService.js';
 import {
@@ -41,7 +46,11 @@ const DISCOVERY = { personalFields: vi.fn(detect) } as unknown as GraphDiscovery
 /** The class of the case of the org, its graph and its reads as given. */
 async function classOf(
   reads: ForgeExecutorDeps,
-  more: { config?: Partial<ForgeConfig>; graph?: ForgeGraph } = {},
+  more: {
+    config?: Partial<ForgeConfig>;
+    graph?: ForgeGraph;
+    classification?: ForgeClassificationResult | null;
+  } = {},
 ): ReturnType<typeof recordAsApexClass> {
   return recordAsApexClass(
     { reads, discovery: DISCOVERY, apiVersion: '62.0' },
@@ -49,6 +58,9 @@ async function classOf(
       config: { ...CONFIG, ...more.config },
       graph: more.graph ?? CASE_GRAPH,
       defaultClassName: 'CaseTestSetup',
+      ...(more.classification === null
+        ? {}
+        : { classification: more.classification ?? { objects: [], requests: 3, refused: [] } }),
     },
     'CaseTestSetup',
   );
@@ -159,6 +171,20 @@ describe('the Apex test class of a record of an org', () => {
     expect(result.cls).toContain(`Subject = '${APEX_TEXT_LITERAL}'`);
     expect(result.textsReplaced).toContain('Case.Subject');
     expect(result.textsAsRead).not.toContain('Case.Subject');
+  });
+
+  it('says the objects whose fields the org would not say it classifies, to be read before a commit', async () => {
+    const refused = [{ objectApiName: 'Case', message: 'INSUFFICIENT_ACCESS' }];
+    const result = written(
+      await classOf(caseOrg(), { classification: { objects: [], requests: 3, refused } }),
+    );
+    expect(result.judgedByName).toEqual(['Case']);
+    expect(result.cls).toContain('// Personal fields told by their names alone: Case.');
+    const all = written(await classOf(caseOrg(), { classification: null }));
+    expect(all.judgedByName).toEqual(['Account', 'Case', 'Contact']);
+    const none = written(await classOf(caseOrg()));
+    expect(none.judgedByName).toEqual([]);
+    expect(none.cls).not.toContain('names alone');
   });
 
   it('refuses a clone that anonymized nothing', async () => {
@@ -482,6 +508,8 @@ describe('the Apex test class of an opportunity of an org', () => {
     expect(result.leftOut).toEqual([
       { objectApiName: 'Opportunity', field: 'OwnerId', records: 1, why: 'user' },
     ]);
+    // Met as the records were read: the org was not asked how it classifies them.
+    expect(result.judgedByName).toEqual(['PricebookEntry', 'Product2']);
     expect(result.cls).toContain("getRecordTypeInfosByDeveloperName().get('Trade_Deal')");
     // The standard price first: the platform takes no other without it.
     const standard = result.cls.indexOf('Pricebook2Id = Test.getStandardPricebookId()');

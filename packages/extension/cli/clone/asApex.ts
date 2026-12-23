@@ -156,7 +156,7 @@ export function asApexLines(
   source: string,
 ): string[] {
   const records = written.objects.reduce((sum, o) => sum + o.records, 0);
-  const { leftOut, textsReplaced, textsAsRead, moreObjects } = written;
+  const { leftOut, textsReplaced, textsAsRead, judgedByName, moreObjects } = written;
   const notCreated = new Set(written.notCreated.map((o) => o.objectApiName));
   return [
     `wrote ${clsPath} and its -meta.xml: ${records} record(s) of ${written.objects.length} object(s)`,
@@ -175,6 +175,12 @@ export function asApexLines(
     ...(textsReplaced.length > 0 ? [`given a fixed text: ${textsReplaced.join(', ')}`] : []),
     ...(textsAsRead.length > 0
       ? [`as the org holds them, to read before you commit: ${textsAsRead.join(', ')}`]
+      : []),
+    ...(judgedByName.length > 0
+      ? [
+          'personal fields told by name alone, how the org classifies them not being read; read ' +
+            `every value of theirs before you commit: ${judgedByName.join(', ')}`,
+        ]
       : []),
     'check it in the org, nothing saved, from the project that holds it:',
     `  ${apexCheckLine(written.className, source)}`,
@@ -239,6 +245,7 @@ export async function asApexMain(argv: string[]): Promise<void> {
             ...(result.moreObjects ? { moreObjects: true } : {}),
             textsReplaced: result.textsReplaced,
             textsAsRead: result.textsAsRead,
+            judgedByName: result.judgedByName,
             updates: result.updates,
             check: apexCheckLine(result.className, args.source),
           }

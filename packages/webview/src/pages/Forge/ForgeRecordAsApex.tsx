@@ -61,6 +61,11 @@ const SavedClass: React.FC<{
           {t('forgeAsApex.asRead', { fields: saved.textsAsRead.join(', ') })}
         </p>
       )}
+      {saved.judgedByName.length > 0 && (
+        <p className="break-words" data-testid="forge-as-apex-by-name">
+          {t('forgeAsApex.judgedByName', { objects: saved.judgedByName.join(', ') })}
+        </p>
+      )}
       <p>{t('forgeAsApex.check')}</p>
       <code
         className="break-all rounded-sm bg-surface-1 px-2 py-1 font-mono text-text-primary"
