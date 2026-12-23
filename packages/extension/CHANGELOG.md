@@ -5,6 +5,51 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.92.0] - 2026-12-23
+
+Fill your first org in two clicks, read what a run did in one sentence, and run an SFDMU export with its own keys. A script or a CI job that runs SandForge: read [what changes for it](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/upgrading.md) first.
+
+### Added
+
+- **Launcher**: with no org yet, Import and fill brings in the scratch org or Developer Edition of your CLI and opens Seed on it.
+- **Organizations**: Cancel sign-in frees a stuck browser login, Check again finds a CLI just installed, a failure says what to check.
+- **Forge, Seed**: results open on one sentence, what was written and what failed, then the refusals, the record to open and the next steps.
+- **SFDMU Import**: an export keeps each object's key, one to three fields or a parent's, and names what Sync leaves out.
+- **Seed, Frozen Dataset**: a CSV import, a load or a replay a trigger's Salesforce limit refused goes again in smaller calls.
+- **AI agent**: from Home, add the MCP server to VS Code for GitHub Copilot, or copy a line that holds an agent to the selected org.
+- **Command line and MCP**: `sandforge doctor`; `env init`; `sync --sfdmu`; `sync --remove --preview`, over MCP too; `users remove --preview`; `dataops anonymize --abandon <set>`; `audit --left --sas-dir`; `mcp --unattended` and `--write-orgs none`; `anonymize: true` for `clone_record` and `clone_records`; the line to run at the end of a dry run; `--json` keys `wouldCreate`, `leftDraft`, `roots.outsideFilter`, `smallerCalls`.
+
+### Changed
+
+- **Command line and MCP**: a flag given two values, an empty cap, or one org under two names exits 2. `claude -p` denies the MCP tools that always write: add `--unattended`. MCP answers leave out quoted values, emails and phone numbers.
+- **Forge**: `clone` exits 1, `NO_ROOTS`, on a record the source lacks or a filter leaves out, and 2, `OBJECT_NAME_UNMATCHED`, on an unknown object.
+- **Forge**: a clone takes archived tasks and events, unless `--filter "Task=IsArchived = false"`, and the parents its children need.
+- **Forge**: a clone whose target goes away exits 1, not 3: `--resume` writes the rest, but is refused after a `--remove`.
+- **Forge**: orders left drafts end `partial`: `--fail-on-partial` exits 3. A user lookup renamed by `--map` goes empty unless owners are kept, `--owners same`.
+- **Sync**: a configuration that inserts, or matches on fields, runs once at a time: `SYNC_ALREADY_RUNNING`, exit 1. One that lists an object twice is refused, as is one that anonymizes or filters in Real-Time.
+- **Seed**: a template with a regular expression, a From CSV rule or a formula to compute is refused, exit 1: write a mask such as `ABC-####`. `--dry-run` prints `would create`, not `created`.
+- **Frozen Dataset**: exit 1 on a working folder in any git repository, `SAS_PATH_REFUSED`, a selection of another org, `SELECTION_OF_ANOTHER_SOURCE`, a dataset short of files, `DATASET_INCOMPLETE`, or a reload that would empty a lookup, `REPLACE_LEAVES_RECORDS`.
+- **DataOps**: masking takes archived tasks and events, GDPR Complete fax numbers and coordinates too. `anonymize` exits 1 if its rules file changed while a set is open, or on an encrypted field its user reads masked.
+- **Compare**: `--fail-on-drift` exits 3 on a setting that differs under `--op drift` and on components left unread, and 2 beside permissions, snapshots or `--validate` alone.
+- **Autopilot, Automation**: an object the source will not describe or count stops the run, exit 1; `--batch-size` now applies, 1 to 200; a Sync step with retries is refused: set them to 0.
+- **Reports**: `audit --left` exits 3, not 0, while a run is at work or something could not be read, and 1 for a replay left. A Sync run's line ends on `--preview`: drop it to remove.
+- **Environments**: an apply or a users run that wrote, then failed, exits 3, not 1. Over MCP, production data kept as read is refused, `REAL_DATA_NOT_ALLOWED`.
+- **GitHub release**: the package is named `sandforge.vsix`, no longer `release-<version>.vsix`.
+
+### Fixed
+
+- **Forge**: Retry gives back the lookups, statuses and files a first run left out, and a removal keeps a record a colleague added to.
+- **Sync**: a contact moved to another account no longer goes with the deleted one, and Quick Sync no longer guesses look-alike fields.
+- **Seed**: CSV Upload takes numbers, dates and checkboxes, and a copy from another org writes person accounts and product lines.
+- **DataOps**: a restore puts back leads, opportunities and tasks, and undoing an emptying gives orders their status back.
+- **Checkpoints**: a rewind puts back product lines, and an undo the org refused in part stays offered.
+- **Frozen Dataset**: a value already as general as its rule no longer refuses an extraction, and a reload never merges two records.
+- **Anonymization**: numbers typed with no-break spaces are redacted, and a fully anonymized clone no longer loses its accounts where the target has no person accounts.
+
+### Security
+
+- **Connections**: a failed identity check no longer prints the access token, and Windows never runs an `sf.cmd` of the current folder.
+
 ## [1.91.0] - 2026-12-14
 
 A killed run's call is named before it goes, a parent is never linked to another person's record, and Sync sets the lookups a stopped run left empty.

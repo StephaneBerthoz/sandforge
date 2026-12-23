@@ -88,6 +88,38 @@ const CATEGORY_ICONS: Record<FeatureCategory, React.ReactNode> = {
  * name.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
+  '1.92.0': [
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.firstFill1920',
+      descKey: 'onboarding.whatsNew.firstFill1920Desc',
+      navigateTo: 'seed',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.cancelSignIn1920',
+      descKey: 'onboarding.whatsNew.cancelSignIn1920Desc',
+      navigateTo: 'orgs',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.resultSentence1920',
+      descKey: 'onboarding.whatsNew.resultSentence1920Desc',
+      navigateTo: 'forge',
+    },
+    {
+      category: 'fix',
+      titleKey: 'onboarding.whatsNew.csvColumns1920',
+      descKey: 'onboarding.whatsNew.csvColumns1920Desc',
+      navigateTo: 'seed',
+    },
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.copilot1920',
+      descKey: 'onboarding.whatsNew.copilot1920Desc',
+      navigateTo: 'home',
+    },
+  ],
   '1.91.0': [
     {
       category: 'fix',
@@ -245,38 +277,6 @@ export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
       titleKey: 'onboarding.whatsNew.ownObjects1870',
       descKey: 'onboarding.whatsNew.ownObjects1870Desc',
       navigateTo: 'seed',
-    },
-  ],
-  '1.86.0': [
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.everything1860',
-      descKey: 'onboarding.whatsNew.everything1860Desc',
-      navigateTo: 'settings',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.classified1860',
-      descKey: 'onboarding.whatsNew.classified1860Desc',
-      navigateTo: 'dataops',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.templates1860',
-      descKey: 'onboarding.whatsNew.templates1860Desc',
-      navigateTo: 'dataops',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.history1860',
-      descKey: 'onboarding.whatsNew.history1860Desc',
-      navigateTo: 'dataops',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.rules1860',
-      descKey: 'onboarding.whatsNew.rules1860Desc',
-      navigateTo: 'autopilot',
     },
   ],
 };
