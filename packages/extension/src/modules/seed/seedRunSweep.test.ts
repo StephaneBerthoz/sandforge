@@ -769,6 +769,16 @@ describe('writtenSince', () => {
     ).toBeUndefined();
   });
 
+  it('strict, throws on an org’s clock that answers without a date, as on one that cannot be read', async () => {
+    const at = '2026-09-20T09:55:00.000Z';
+    const dateless = async (): Promise<string> => '';
+
+    expect(await writesWindow({ at, serverTime: dateless, now })).toBeUndefined();
+    await expect(writesWindow({ at, serverTime: dateless, now }, true)).rejects.toThrow(
+      "the org's clock answered without a date",
+    );
+  });
+
   it('hands the sweep the window from the first write to the last', async () => {
     const { org } = orgDating({ [fakeId('003', 1)]: '2026-09-20T10:02:00.000+0000' });
 

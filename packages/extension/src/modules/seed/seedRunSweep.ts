@@ -593,15 +593,17 @@ export async function writtenSince(
  * How far the org's clock runs ahead of this machine's, or undefined when it
  * cannot be read.
  *
- * @param strict - Throw what the read threw: a caller that settles on a
- *   user it could not read must not take the failure for "no user".
+ * @param strict - Throw what the read threw, or that it answered no date: a
+ *   caller that settles on a user it could not read must not take the failure
+ *   for "no user".
  */
 async function orgAheadOf(writes: RunWrites, strict = false): Promise<number | undefined> {
   const now = writes.now ?? (() => new Date());
   try {
     const before = now().getTime();
     const orgNow = Date.parse(await writes.serverTime());
-    if (!Number.isFinite(orgNow)) return undefined;
+    // Thrown here, the catch below hands it to a strict caller alone.
+    if (!Number.isFinite(orgNow)) throw new Error("the org's clock answered without a date");
     return orgNow - (before + now().getTime()) / 2;
   } catch (err: unknown) {
     if (strict) throw err;
