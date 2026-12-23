@@ -131,6 +131,8 @@ const journalHeadSchema = z.object({
     startedAt: z.string().min(1).max(40),
     pid: z.number().int().positive(),
     runUserId: z.string().regex(RECORD_ID).optional(),
+    /** The Organization Id the target answered with; absent from journals written before it was kept. */
+    organizationId: z.string().regex(RECORD_ID).optional(),
   }),
 });
 
@@ -165,6 +167,8 @@ function isCall(
 interface JournalRead {
   startedAt: string;
   pid: number;
+  /** The org the load wrote to, when its journal says it. */
+  organizationId?: string;
   /** Absent for a journal that names no record the load created. */
   load?: LoadPayload;
   inFlight?: JournalCall;
@@ -251,6 +255,7 @@ function readJournal(text: string): JournalRead | undefined {
   const read: JournalRead = {
     startedAt: head.startedAt,
     pid: head.pid,
+    ...(head.organizationId ? { organizationId: head.organizationId } : {}),
     ...(inFlight ? { inFlight } : {}),
   };
   if (last === undefined || Object.keys(mapping).length === 0) return read;
@@ -940,11 +945,13 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
           if (!begun) {
             begun = true;
             await makeSasFolder(path.dirname(file));
+            const organizationId = await this.organizationIdForAJournal();
             const head = {
               journal: {
                 startedAt: startedAt.toISOString(),
                 pid: process.pid,
                 ...(runUserId ? { runUserId } : {}),
+                ...(organizationId ? { organizationId } : {}),
               },
             };
             await fs.appendFile(file, `${JSON.stringify(head)}\n`, SAS_FILE_WRITE);
@@ -1035,9 +1042,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * a removal of it, a load after it —, from the file. Of a load stopped
    * during the call that would have named its first record, the call is all
    * its journal says: no removal reads such a load, and no reload purges it.
-   * A call settled is none of them, nor one the file holds of an org the
-   * target no longer is (`writtenToAnotherOrg`: asked of the target only by a
-   * store told how to ask it). A journal that cannot be read fails the read:
+   * A call settled is none of them, nor one of an org the target no longer
+   * is, as the file or the journal names it (`writtenToAnotherOrg`: asked of
+   * the target only by a store told how to ask it). A journal that cannot be read fails the read:
    * it may name a call.
    */
   async stoppedCalls(): Promise<StoppedCall[]> {
@@ -1069,24 +1076,28 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     // The journals read as loads, for the call of each to name its journal.
     const journalOf = new Map(
       scanned.flatMap(({ file, read }) =>
-        read.load ? [[endedAtOf(read.load), file] as const] : [],
+        read.load
+          ? [[endedAtOf(read.load), { file, saysItsOrg: read.organizationId !== undefined }]]
+          : [],
       ),
     );
     // A call the file holds of an org a refresh replaced left nothing in the
-    // org the target is now: no call of it is open there. One a journal
-    // holds says no org, and stays open. The target is asked which org it is
-    // only for a call the file holds: a load reads its calls before its entry
-    // guards, and a production org they refuse is read for nothing before.
-    const fileHoldsOne = recorded.some(
-      (load) => holdsACallOpen(load) && !journalOf.has(endedAtOf(load)),
-    );
-    const fileOfAnotherOrg =
-      payload !== undefined && fileHoldsOne && (await this.writtenToAnotherOrg(payload));
+    // org the target is now: no call of it is open there. So did one a
+    // journal holds that says its org; one that says none stays open. The
+    // target is asked which org it is only for a call whose org is told: a
+    // load reads its calls before its entry guards, and a production org they
+    // refuse is read for nothing before.
+    const saysItsOrg = (load: LoadPayload): boolean =>
+      journalOf.get(endedAtOf(load))?.saysItsOrg ?? true;
+    const ofAnotherOrg =
+      payload !== undefined &&
+      recorded.some((load) => holdsACallOpen(load) && saysItsOrg(load)) &&
+      (await this.writtenToAnotherOrg(payload));
     const held = recorded.flatMap((load): StoppedCall[] => {
       if (!holdsACallOpen(load) || !load.inFlight) return [];
       const loadedAt = endedAtOf(load);
-      const journal = journalOf.get(loadedAt);
-      if (journal === undefined && fileOfAnotherOrg) return [];
+      const journal = journalOf.get(loadedAt)?.file;
+      if (ofAnotherOrg && saysItsOrg(load)) return [];
       return [
         {
           call: load.inFlight,
@@ -1101,11 +1112,12 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         },
       ];
     });
-    const unnamed = scanned.flatMap(({ file, read }): StoppedCall[] =>
-      read.inFlight && !read.inFlight.settlement && !read.load
-        ? [{ call: read.inFlight, startedAt: read.startedAt, journal: file }]
-        : [],
-    );
+    const unnamed: StoppedCall[] = [];
+    for (const { file, read } of scanned) {
+      if (!read.inFlight || read.inFlight.settlement || read.load) continue;
+      if (await this.writtenToAnotherOrg(read)) continue;
+      unnamed.push({ call: read.inFlight, startedAt: read.startedAt, journal: file });
+    }
     return {
       stopped: [...held, ...unnamed].sort((a, b) => Date.parse(b.call.at) - Date.parse(a.call.at)),
       elsewhere,
@@ -1332,7 +1344,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     return payload !== undefined && (await this.writtenToAnotherOrg(payload));
   }
 
-  private async writtenToAnotherOrg(payload: MappingFilePayload): Promise<boolean> {
+  private async writtenToAnotherOrg(
+    payload: Pick<MappingFilePayload, 'organizationId'>,
+  ): Promise<boolean> {
     const written = payload.organizationId;
     if (written === undefined) return false;
     const current = await this.currentOrganizationId();
@@ -1343,6 +1357,17 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   private currentOrganizationId(): Promise<string | undefined> {
     this.organizationId ??= this.askOrganizationId();
     return this.organizationId;
+  }
+
+  /**
+   * The id the target answers with as a load begins to write, for its
+   * journal: asked again at the load's end when it did not answer, for the
+   * mapping to name it.
+   */
+  private async organizationIdForAJournal(): Promise<string | undefined> {
+    const id = await this.currentOrganizationId().catch(() => undefined);
+    if (id === undefined) this.organizationId = undefined;
+    return id !== undefined && RECORD_ID.test(id) ? id : undefined;
   }
 
   /**
@@ -1372,6 +1397,13 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * the last. Removed, purged and verified as a load that stopped part way,
    * as one cancelled is. `journals` names the journals read in: once a
    * mapping that holds them is written, they go.
+   *
+   * A refresh gives the sandbox another Organization Id, and erases what every
+   * load before it wrote. The newest load says which org the sas is of now —
+   * its journal, or the file —, and a load of another is left out. Read as of
+   * the org the file names, a load killed after the refresh was one the
+   * refresh erased: no removal took it, and the next load wrote its records a
+   * second time.
    */
   private async readWithJournals(
     told: Parameters<SasReferenceIdMappingStore['stoppedJournals']>[1] = {},
@@ -1390,22 +1422,27 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       recorded.filter((load): load is LoadPayload => load !== undefined),
       told,
     );
+    const ofFile = payload?.organizationId;
     const stopped = scanned.flatMap(({ file, read }) =>
-      read.load ? [{ file, load: read.load }] : [],
+      read.load ? [{ file, load: read.load, org: read.organizationId ?? ofFile }] : [],
     );
     if (stopped.length === 0) return { payload, journals: [], scanned };
     const loads = [
-      ...recorded.filter((load): load is LoadPayload => load !== undefined),
-      ...stopped.map(({ load }) => load),
-    ].sort((a, b) => Date.parse(endedAtOf(b)) - Date.parse(endedAtOf(a)));
-    const [last, ...earlier] = loads;
+      ...recorded.flatMap((load) => (load ? [{ load, org: ofFile }] : [])),
+      ...stopped,
+    ].sort((a, b) => Date.parse(endedAtOf(b.load)) - Date.parse(endedAtOf(a.load)));
+    const organizationId = loads[0].org;
+    const [last, ...earlier] = loads
+      .filter(
+        ({ org }) =>
+          org === undefined || organizationId === undefined || sameOrg(org, organizationId),
+      )
+      .map(({ load }) => load);
     return {
       payload: {
         version: 1,
         orgId: typeof payload?.orgId === 'string' ? payload.orgId : this.orgId,
-        ...(payload?.organizationId !== undefined
-          ? { organizationId: payload.organizationId }
-          : {}),
+        ...(organizationId !== undefined ? { organizationId } : {}),
         ...last,
         ...(earlier.length > 0 ? { earlier } : {}),
       },

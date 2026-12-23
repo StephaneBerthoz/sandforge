@@ -1303,6 +1303,111 @@ describe('SasReferenceIdMappingStore', () => {
       );
     }
 
+    describe('once its sandbox was refreshed, a load before the refresh in the file', () => {
+      const BEFORE = '00D000000000001AAA';
+      const NOW = '00D000000000002AAA';
+
+      /** The store of the sandbox as it is since its refresh. */
+      function refreshed(dir: string): SasReferenceIdMappingStore {
+        return new SasReferenceIdMappingStore(dir, {
+          guard: new SasPathGuard(repoRoot),
+          orgId: 'org-dev',
+          organizationId: NOW,
+          now: () => new Date('2026-09-24T12:00:00.000Z'),
+        });
+      }
+
+      /** The file says the first load was in `org`; the journal of the killed one, in `killedIn`. */
+      async function loadsOf(dir: string, org: string, killedIn: string): Promise<string> {
+        await firstLoad(dir);
+        const file = storeOf(dir).filePath;
+        const payload = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+        fs.writeFileSync(file, JSON.stringify({ ...payload, organizationId: org }));
+        const journal = killedJournal(dir);
+        const [head, ...rest] = fs.readFileSync(journal, 'utf8').split('\n');
+        const { journal: said } = JSON.parse(head) as { journal: Record<string, unknown> };
+        fs.writeFileSync(
+          journal,
+          [JSON.stringify({ journal: { ...said, organizationId: killedIn } }), ...rest].join('\n'),
+        );
+        return journal;
+      }
+
+      it('is still a load to remove and to purge, the one before the refresh gone with its records', async () => {
+        // Read as of the org the file names, the load killed since was taken
+        // for one a refresh erased: no removal took it, the next load wrote
+        // its records a second time, and its journal went.
+        const dir = makeTmpDir();
+        const journal = await loadsOf(dir, BEFORE, NOW);
+
+        await expect(refreshed(dir).isStale()).resolves.toBe(false);
+        expect((await refreshed(dir).recordedLoads()).map((load) => [...load.mapping])).toEqual([
+          [
+            ['Account-000002', ACCOUNT],
+            ['Contact-000002', CONTACTS[0]],
+            ['Contact-000003', CONTACTS[1]],
+          ],
+        ]);
+        await expect(refreshed(dir).previousLoads()).resolves.toHaveLength(1);
+
+        // Kept by the load after it, whose mapping then names its org.
+        await refreshed(dir).persist(new Map([['Account-000003', FIRST_ACCOUNT]]), {
+          created: [{ objectApiName: 'Account', referenceIds: ['Account-000003'] }],
+          startedAt: new Date('2026-09-24T11:59:00.000Z'),
+          earlier: { settled: [] },
+        });
+        expect(fs.existsSync(journal)).toBe(false);
+        expect((await refreshed(dir).recordedLoads()).map((load) => load.mapping.size)).toEqual([
+          1, 3,
+        ]);
+      });
+
+      it('is gone with its records when it was killed before the refresh', async () => {
+        const dir = makeTmpDir();
+        await loadsOf(dir, BEFORE, BEFORE);
+
+        await expect(refreshed(dir).isStale()).resolves.toBe(true);
+        await expect(refreshed(dir).previousLoads()).resolves.toEqual([]);
+      });
+
+      it('says in its journal which org it writes to, asked once its first call goes', async () => {
+        const dir = makeTmpDir();
+        const asked = vi.fn(async () => NOW);
+        const store = new SasReferenceIdMappingStore(dir, {
+          guard: new SasPathGuard(repoRoot),
+          orgId: 'org-dev',
+          organizationId: asked,
+        });
+        const journal = store.journal(KILLED);
+        expect(asked).not.toHaveBeenCalled();
+
+        await journal.sending?.('Account', 1);
+
+        const file = path.join(dir, `referenceid-mapping.org-dev.load-${KILLED.getTime()}.ndjson`);
+        expect(JSON.parse(fs.readFileSync(file, 'utf8').split('\n')[0])).toEqual({
+          journal: { startedAt: KILLED.toISOString(), pid: process.pid, organizationId: NOW },
+        });
+      });
+
+      it('asks again at its end when the org did not answer as it began', async () => {
+        const dir = makeTmpDir();
+        const asked = vi.fn(async (): Promise<string | undefined> => NOW);
+        asked.mockResolvedValueOnce(undefined);
+        const store = new SasReferenceIdMappingStore(dir, {
+          guard: new SasPathGuard(repoRoot),
+          orgId: 'org-dev',
+          organizationId: asked,
+        });
+        await store.journal(KILLED).sending?.('Account', 1);
+
+        await store.persist(new Map([['Account-000002', ACCOUNT]]));
+
+        expect(JSON.parse(fs.readFileSync(store.filePath, 'utf8'))).toMatchObject({
+          organizationId: NOW,
+        });
+      });
+    });
+
     it('writes a line per batch as the batch answers, before the load ends', async () => {
       const dir = makeTmpDir();
       const store = storeOf(dir);
@@ -1987,6 +2092,19 @@ describe('SasReferenceIdMappingStore', () => {
         await expect(refreshed.stoppedCalls()).resolves.toMatchObject([
           { call: { objectApiName: 'Account' }, journal: later },
         ]);
+
+        // One that names the org it went to is open in that org alone.
+        const [head, call] = fs.readFileSync(later, 'utf8').split('\n');
+        const { journal } = JSON.parse(head) as { journal: Record<string, unknown> };
+        const killedIn = (organizationId: string): void =>
+          fs.writeFileSync(
+            later,
+            `${JSON.stringify({ journal: { ...journal, organizationId } })}\n${call}\n`,
+          );
+        killedIn('00D000000000001AAA');
+        await expect(refreshed.stoppedCalls()).resolves.toEqual([]);
+        killedIn('00D000000000002AAA');
+        await expect(refreshed.stoppedCalls()).resolves.toHaveLength(1);
       });
 
       it('asks the target which org it is only when the file holds a call open', async () => {
