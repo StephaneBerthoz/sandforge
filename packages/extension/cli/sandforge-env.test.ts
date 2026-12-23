@@ -396,6 +396,37 @@ describe('init', () => {
   });
 });
 
+describe('a command that stops', () => {
+  it('names the code of what refuses it on its line, as every command does, in text as with --json', async () => {
+    worldOf({ sandbox: false, edition: 'Enterprise Edition' });
+
+    const { code } = await run(['plan', '--org', 'PROD']);
+
+    expect(code).toBe(1);
+    expect(stderr.join('')).toMatch(/^refused \(PRODUCTION\): PROD is a production org /m);
+
+    rmSync(fileOf);
+    await run(['validate']);
+    expect(stderr.join('')).toContain('refused (FILE_UNREAD): There is no sandforge.yaml in ');
+  });
+
+  it('says a word not given, and a fault, as they are: neither refuses anything', async () => {
+    worldOf({ template: CRM_STARTER });
+    const declined = await run(['apply', '--org', 'TGT'], { ask: async () => 'no' });
+    expect(declined.code).toBe(1);
+    expect(declined.said).toMatch(/^Nothing was written\.$/m);
+    expect(declined.said).not.toContain('refused (DECLINED)');
+
+    const faulty = await run(['apply', '--org', 'TGT'], {
+      ask: async () => {
+        throw new Error('the terminal closed');
+      },
+    });
+    expect(faulty.code).toBe(1);
+    expect(faulty.said).toMatch(/^the terminal closed$/m);
+  });
+});
+
 describe('validate', () => {
   it('checks the file offline and answers what it would apply, in order, its variables named', async () => {
     writeFileSync(

@@ -1415,7 +1415,7 @@ apply: success; state serial 4
 
 ```console
 $ sandforge env apply --file ../case-flow/sandforge.yaml --org pool-1 --plan ../case-flow.plan.json --yes
-The plan kept in /home/dev/case-flow.plan.json was made against no state, and the state is now at serial 4: an apply or a destroy ran since, or a cache put back another state. Nothing was written: plan again.
+refused (PLAN_STALE): The plan kept in /home/dev/case-flow.plan.json was made against no state, and the state is now at serial 4: an apply or a destroy ran since, or a cache put back another state. Nothing was written: plan again.
 $ echo $?
 1
 ```
@@ -1449,7 +1449,7 @@ An apply would change nothing: pool-1 holds the environment as the file says.
 $ sandforge env apply --file ../case-flow/sandforge.yaml --org pool-1 --plan ../case-flow.plan.json --yes
 contacts: reading what the org holds of run 1
 accounts: reading what the org holds of run 1
-The plan kept in /home/dev/case-flow.plan.json is not what the org holds now, read again: contacts: planned keep (Contact 6 in the org), now drifted (Contact 5 in the org, 1 gone). Nothing was written: plan again.
+refused (PLAN_STALE): The plan kept in /home/dev/case-flow.plan.json is not what the org holds now, read again: contacts: planned keep (Contact 6 in the org), now drifted (Contact 5 in the org, 1 gone). Nothing was written: plan again.
 $ echo $?
 1
 ```
@@ -2128,7 +2128,7 @@ Before any record is read, every command that reaches an org types it from its O
 
 ```console
 $ sandforge env plan --file ../case-flow/sandforge.yaml --org prod
-prod is a production org (its Organization record says IsSandbox false, edition Enterprise Edition): an environment is applied to scratch orgs, Developer Edition orgs and the sandboxes its file lists. Nothing was read or written. No flag lifts this: an environment is never applied to a production org.
+refused (PRODUCTION): prod is a production org (its Organization record says IsSandbox false, edition Enterprise Edition): an environment is applied to scratch orgs, Developer Edition orgs and the sandboxes its file lists. Nothing was read or written. No flag lifts this: an environment is never applied to a production org.
 $ echo $?
 1
 ```
@@ -2139,7 +2139,7 @@ $ echo $?
 
 ```console
 $ sandforge env plan --file ../case-flow/sandforge.yaml --org uat
-uat is a sandbox, and the file's targets.kinds allows scratch, developer. Nothing was read or written. To apply it there, put this in the file, in place of any targets it has:
+refused (KIND): uat is a sandbox, and the file's targets.kinds allows scratch, developer. Nothing was read or written. To apply it there, put this in the file, in place of any targets it has:
 
 targets:
   kinds: [scratch, developer, sandbox]
@@ -2157,7 +2157,7 @@ If it is a scratch org, log its Dev Hub in on this machine instead: sf names non
 
 ```console
 $ sandforge env plan --file ../case-flow/sandforge.yaml --org uat
-uat is a sandbox, and its Organization Id 00Dxx0000001gPLEAY is not listed under targets.sandboxes, nor its My Domain acme--uat: nothing Salesforce says tells a sandbox that holds a client's records from a developer's, so each one the file writes to is listed, reviewed with the file. A refresh changes the Id: a sandbox listed by it before its refresh is listed again, or listed by its My Domain, which a refresh keeps: { myDomain: acme--uat }. Nothing was read or written.
+refused (NOT_LISTED): uat is a sandbox, and its Organization Id 00Dxx0000001gPLEAY is not listed under targets.sandboxes, nor its My Domain acme--uat: nothing Salesforce says tells a sandbox that holds a client's records from a developer's, so each one the file writes to is listed, reviewed with the file. A refresh changes the Id: a sandbox listed by it before its refresh is listed again, or listed by its My Domain, which a refresh keeps: { myDomain: acme--uat }. Nothing was read or written.
 ```
 
 **No state, on a Developer Edition org or a sandbox, without `--accept-no-state`.** Records an earlier apply left there cannot be told from the org's own, and would be created twice; a plan says what an apply would meet, and the apply refuses. On a terminal, without `--yes`, a first apply asks instead, as its plan ends on saying: its question says so first -- `No earlier apply of case-flow to my-de is known on this machine: if one ran elsewhere, its records would be created twice.` --, and the alias typed accepts it. With `--yes`, `--json` or no terminal, it refuses, so a CI job whose cache was lost stays stopped; and so it does, on a terminal too, while the journal directory keeps runs of the environment on the org, whose state `state recover` rebuilds, or holds a folder that cannot be read, which it names. On a scratch org, which usually lives as long as the job that fills it, it is a warning, as in the plan above:
@@ -2195,7 +2195,7 @@ A `destroy` that took everything back keeps the state, every resource in it dest
 
 ```console
 $ sandforge env plan --file ../case-flow/sandforge.yaml --org pool-1
-The journal directory /home/dev/case-flow/.sandforge is inside the repository /home/dev/case-flow that holds the file: the state, the run summaries and the templates of its runs would be committed with it, and they name the org’s records by their ids. Point SANDFORGE_JOURNAL_DIR at a folder outside the repository — in CI, $RUNNER_TEMP/sandforge — and keep it between the jobs that apply and destroy, in a cache keyed by the org.
+refused (STORE_IN_REPOSITORY): The journal directory /home/dev/case-flow/.sandforge is inside the repository /home/dev/case-flow that holds the file: the state, the run summaries and the templates of its runs would be committed with it, and they name the org’s records by their ids. Point SANDFORGE_JOURNAL_DIR at a folder outside the repository — in CI, $RUNNER_TEMP/sandforge — and keep it between the jobs that apply and destroy, in a cache keyed by the org.
 $ echo $?
 2
 ```
@@ -2220,7 +2220,7 @@ And:
 - **a replay resource's checkpoint this machine does not keep** (`REPLAY_CHECKPOINT_NOT_FOUND`), with the line that takes one before the next refresh, exit `1`; and what the replay itself refuses, in its words ([A replay resource](#a-replay-resource));
 - **the handoff note inside the repository that holds the file**, `--handoff` without `--out-in-repository`, exit `2`, before any org is reached.
 
-Each refusal of a plan is said on its line, its code named -- `an apply now would be refused (RESOURCE_BLOCKED): …` --, and so is each refusal of an `apply` or a `destroy` refused at its plan or by its own guard: `refused (LOCKED): …`. A resource the plan blocks is said under the code its script gave, or `RESOURCE_BLOCKED` when it gave none -- its source or what the org holds of it not read, its dry run that did not answer --; the sums of the day come after the resources blocked on their own, each under its `ENV_` code and in its own sentence. With `--json`, every answer that refuses carries `refused: { code, message }`, the first of its refusals, the others under `alsoRefused`, as every other script's does, and a plan, the dry run of the apply, also `wouldBeRefused` and `wouldBeRefusedCodes`. `refusal` and `refusalCodes` stay as they were: `refusal` is an object of a command its guard stopped (`STORE_IN_REPOSITORY`) and a sentence of a plan (`NO_STATE`), and `jq -r '(.refused // .refusal).code'` reads a code from either.
+Each refusal of a plan is said on its line, its code named -- `an apply now would be refused (RESOURCE_BLOCKED): …` --, and so is each refusal of an `apply` or a `destroy` refused at its plan or by its own guard, and of any command stopped before it: `refused (LOCKED): …`, `refused (PRODUCTION): …`. A resource the plan blocks is said under the code its script gave, or `RESOURCE_BLOCKED` when it gave none -- its source or what the org holds of it not read, its dry run that did not answer --; the sums of the day come after the resources blocked on their own, each under its `ENV_` code and in its own sentence. With `--json`, every answer that refuses carries `refused: { code, message }`, the first of its refusals, the others under `alsoRefused`, as every other script's does, and a plan, the dry run of the apply, also `wouldBeRefused` and `wouldBeRefusedCodes`. `refusal` and `refusalCodes` stay as they were: `refusal` is an object of a command its guard stopped (`STORE_IN_REPOSITORY`) and a sentence of a plan (`NO_STATE`), and `jq -r '(.refused // .refusal).code'` reads a code from either.
 
 ## The state
 
@@ -2288,7 +2288,7 @@ Refused, exit `1`, nothing written: a state that reads, which it never writes ov
 
 ```console
 $ sandforge env state recover --file ../case-flow/sandforge.yaml --org my-de
-This machine keeps a state of case-flow on my-de that reads, serial 1: state recover never writes over one, and plan reads it. Nothing was written.
+refused (STATE_KEPT): This machine keeps a state of case-flow on my-de that reads, serial 1: state recover never writes over one, and plan reads it. Nothing was written.
 $ echo $?
 1
 ```

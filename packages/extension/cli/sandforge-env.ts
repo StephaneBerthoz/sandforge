@@ -157,7 +157,7 @@ import {
 } from './env/envKinds.js';
 import { createdByResource, createdByRun, drawnOf, type EnvDrawn } from './env/envReferences.js';
 import { StepAnswerError } from './env/kinds/common.js';
-import { refusalOfDryRun } from './runRefused.js';
+import { refusalOfDryRun, refusedLine } from './runRefused.js';
 import { refusalOfFailure } from './jsonFailureRead.js';
 import {
   forgeRecordsQueryOf,
@@ -1069,6 +1069,17 @@ function refusalOfAnswer(
 
 /** The codes a failure's answer gives what is no refusal: a fault, a stop. */
 const NO_REFUSAL_OF_A_FAILURE: ReadonlySet<string> = new Set(['FAILED', 'STOPPED']);
+
+/**
+ * What a verb that stops says on stderr: a refusal as every command says its
+ * own, its code named, which without `--json` was in the answer alone. A
+ * fault, a stop and a word not given refuse nothing, and are said as they are.
+ */
+function stopLine(refusal: EnvRefusalAnswer['refusal']): string {
+  return refusal.code === 'DECLINED' || NO_REFUSAL_OF_A_FAILURE.has(refusal.code)
+    ? refusal.message
+    : refusedLine(refusal);
+}
 
 /**
  * Why a dry run that did not answer failed: the reason the answer of its
@@ -3025,7 +3036,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
             },
             FAILED_EXIT,
           );
-    process.stderr.write(`${stop.message}\n`);
+    process.stderr.write(`${stopLine(stop.answer.refusal)}\n`);
     // The same refusal under `refused` too, the key every other script answers under.
     answerJson({ ...stop.answer, refused: stop.answer.refusal });
     endWith(stop.code);
