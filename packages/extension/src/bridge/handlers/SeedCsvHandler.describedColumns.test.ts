@@ -19,7 +19,11 @@ vi.mock('../../core/common/sforceLimitParser.js', () => ({
   checkApiLimits: vi.fn(),
 }));
 
-const writer = vi.hoisted(() => ({ insert: vi.fn(), upsert: vi.fn() }));
+const writer = vi.hoisted(() => ({
+  insert: vi.fn(),
+  upsert: vi.fn(),
+  limitNotes: vi.fn(() => []),
+}));
 vi.mock('../../modules/sync/BulkDataWriter.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../modules/sync/BulkDataWriter.js')>()),
   BulkDataWriter: vi.fn().mockImplementation(function () {
