@@ -158,20 +158,20 @@ test('reads the rows a Seed run wrote again without a refused field from its not
       objectResults: [
         {
           objectApiName: 'Contact',
-          errors: [
-            'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33 X XX XX XX XX.',
+          errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33 X XX XX XX XX.'],
+          notes: [
             '3 record(s) written again without the fields the target refused them on: Phone.',
           ],
         },
         {
           objectApiName: 'Account',
-          errors: ['1 record(s) written again without the fields the target refused them on: Fax.'],
+          notes: ['1 record(s) written again without the fields the target refused them on: Fax.'],
         },
       ],
     }),
     4,
   );
-  assert.equal(seedWrittenAgain({ objectResults: [{ errors: ['Unknown insert error'] }] }), 0);
+  assert.equal(seedWrittenAgain({ objectResults: [{ notes: ['A relation was stopped'] }] }), 0);
 });
 
 test('reads the ids an Autopilot run printed, and leaves out an object it created nothing of', () => {

@@ -113,13 +113,13 @@ export function seedPlanned(result) {
 
 /**
  * The records a Seed run wrote again without the fields the org refused them
- * on, a validation rule's among them: said in a note among an object's
- * errors (`fieldsLeftOutNote`), not counted among its failures.
+ * on, a validation rule's among them: said in a note under the object
+ * (`fieldsLeftOutNote`), apart from its errors since 1.93.0.
  */
 export function seedWrittenAgain(result) {
   let rows = 0;
   for (const object of result?.objectResults ?? []) {
-    for (const note of object.errors ?? []) {
+    for (const note of object.notes ?? []) {
       const said = /^(\d+) record\(s\) written again without/.exec(String(note));
       if (said) rows += Number(said[1]);
     }
