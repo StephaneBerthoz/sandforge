@@ -513,6 +513,8 @@ type BackupObjectRead = BackupObjectHeld & {
  * the backup files, or, in a host that gave the handler none, the config store.
  */
 interface BackupWriter {
+  /** When the snapshot began to be read. */
+  readonly readFrom?: string;
   /** Start an object: its file is there, empty, from now on. */
   begin(objectApiName: string): Promise<void>;
   /** Add a page of an object's records. */
@@ -807,6 +809,8 @@ interface BackupMeta {
   status?: 'failed';
   /** The cap of rows per object the backup read with; absent from backups taken before it. */
   cap?: number;
+  /** When its read began; `timestamp`, once it ended. Absent from backups taken before it was kept. */
+  readFrom?: string;
   timestamp?: string;
   totalRecords?: number;
   /**
@@ -2874,7 +2878,7 @@ export class DataOpsHandler implements DomainHandler {
     /** The most rows of each object the snapshot reads. */
     const cap = this.backupCap();
     /** Where the pages go as the org answers them. */
-    const writer = this.backupWriter(operationId);
+    const writer = { ...this.backupWriter(operationId), readFrom: new Date().toISOString() };
     this.backupsWriting.add(operationId);
     /** The objects read to their end, or to the cap. */
     const taken: BackupObjectRead[] = [];
@@ -3525,6 +3529,7 @@ export class DataOpsHandler implements DomainHandler {
       partial: objects.some((r) => r.truncated),
       ...(failed ? { status: 'failed' as const } : {}),
       cap: backup.cap,
+      readFrom: writer.readFrom,
       timestamp: new Date().toISOString(),
       totalRecords: objects.reduce((sum, r) => sum + r.recordCount, 0),
     };
@@ -4654,7 +4659,7 @@ export class DataOpsHandler implements DomainHandler {
       const putBack = this.runsPutBack(payload.orgId);
       /** What the org's checkpoints learn of it: the values it gives back, and the masking it undoes. */
       const forCheckpoints = new RestoreKept(
-        { operationId: payload.operationId, timestamp: backupMeta.timestamp, set: restoreSet },
+        { ...backupMeta, operationId: payload.operationId, set: restoreSet },
         () => dataChangeOrgOfRegistry(this.deps, payload.orgId),
         this.deps.log,
       );

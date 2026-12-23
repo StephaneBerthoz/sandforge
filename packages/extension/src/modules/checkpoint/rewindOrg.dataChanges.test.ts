@@ -28,9 +28,10 @@ import {
   writable,
   type Taken,
 } from '../../test/rewindTestOrg.js';
-import { dataChangesOf, markDataChange } from './dataChangeMarks.js';
+import { changedSince, dataChangesOf, markDataChange } from './dataChangeMarks.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
 import { DELETED_BEFORE_MASKING_WORDS } from './rewindOrg.js';
+import { undoCheckpoint } from './undoCheckpoint.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -236,6 +237,47 @@ describe('a rewind to a checkpoint taken while a masking held, given back since 
     expect(again).toMatchObject({ kind: 'masked', fields: FIELDS_MASKED });
     expect(Date.parse(again?.at ?? '')).toBeGreaterThan(PREVIEWED);
     expect(others).toEqual([]);
+  });
+
+  it('sets nothing aside in the next rewind to it, which holds the masked values too, and counts for a checkpoint of before the masking', async () => {
+    const t = await givenBack();
+    resultOf(await rewound(t, (await previewed(t)).previewId));
+    clock.now += 60_000;
+    t.org.edit('Account', account(1), { Name: 'Renamed since' }, COLLEAGUE);
+
+    const diff = await previewed(t);
+
+    expect(diff.maskedSince).toBeUndefined();
+    expect(diff.objects.find((o) => o.objectApiName === 'Account')?.toGiveBack.records).toBe(1);
+    resultOf(await rewound(t, diff.previewId));
+    expect(stateOf(t.org).live).toEqual(t.atCheckpoint.live);
+    const [readFrom, takenAt] = [LONG_AGO - 2_000, LONG_AGO - 1_000].map((ms) =>
+      new Date(ms).toISOString(),
+    );
+    const before = { ...t.checkpoint, readFrom: readFrom ?? '', takenAt: takenAt ?? '' };
+    const marks = await dataChangesOf(t.folder, t.store.root);
+    expect(changedSince(marks, before).maskedSince?.fields).toEqual(FIELDS_MASKED);
+  });
+
+  it('is undone without a word of a masking since, DataOps having masked nothing since it', async () => {
+    const t = await givenBack();
+    const beforeRewind = stateOf(t.org).live;
+    const { rewindId } = resultOf(await rewound(t, (await previewed(t)).previewId));
+    clock.now += 60_000;
+
+    const read = await t.store.read(t.checkpoint.checkpointId);
+    const outcome = await undoCheckpoint(
+      { org: t.org, undelete: (ids) => t.org.undelete(ids), store: t.store },
+      {
+        ...request(t),
+        checkpoint: read?.checkpoint ?? t.checkpoint,
+        rewindId,
+        acceptAutomation: false,
+      },
+    );
+
+    expect(outcome).toMatchObject({ undone: true, result: { status: 'success' } });
+    expect(stateOf(t.org).live).toEqual(beforeRewind);
   });
 
   it('counts it for the objects it is limited to alone', async () => {

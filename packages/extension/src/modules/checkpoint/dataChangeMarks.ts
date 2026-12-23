@@ -21,9 +21,10 @@
  * keeps none either, and what a rewind needs is when and which field. A
  * masking names its run beside them, and its set when it goes in slices: it
  * keeps a line before it writes an object too, for one killed on its way.
- * What puts back values kept before keeps two: that it does, for the maskings
- * those values may bring back, and, once it proved it put back all a masking
- * wrote over, that nothing of it is left (`maskingsLeft.ts`).
+ * What puts back values kept before — a restore, a rewind and its undo, the
+ * removal of a Sync run — keeps one before it writes, for the maskings those
+ * values may bring back; a restore, another once it proved it put back all a
+ * masking wrote over, that nothing of it is left (`maskingsLeft.ts`).
  *
  * ```
  * <store>/<organizationId>/data-changes.ndjson
@@ -57,14 +58,16 @@ import {
   type RewindMaskedSince,
 } from '@sandforge/shared';
 import { logger } from '../../logger.js';
+import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
 import {
+  PERSON_ACCOUNT_FLAG,
   comparedFields,
   spokenForFields,
   standInFields,
   withThoseSpokenFor,
 } from './checkpointFields.js';
 import { ROWS_DIGEST } from '../dataops/rowsDigest.js';
-import { changesStanding, endedByNow } from './maskingsLeft.js';
+import { changesStanding, endedAfterRead, endedByNow, type ReadOfOrg } from './maskingsLeft.js';
 import {
   CHECKPOINT_FILE_MODE,
   defaultCheckpointStoreRoot,
@@ -131,8 +134,10 @@ const lineSchema = z.discriminatedUnion('kind', [
     /** What is written back: fields, or whole objects. */
     fields: fieldsSchema.optional(),
     objects: z.array(objectNameSchema).min(1).max(1_000).optional(),
-    /** The set of slices they are of, which brings back none of its own masking. */
-    set: runIdSchema.optional(),
+    /** The rewind that writes them. */
+    rewind: runIdSchema.optional(),
+    /** The rewind they undo. */
+    undoes: runIdSchema.optional(),
   }),
   // The values the snapshot of the run `run`, or every slice of the set
   // `set`, kept of `fields` are back in the org, each read again.
@@ -144,6 +149,8 @@ const lineSchema = z.discriminatedUnion('kind', [
     set: runIdSchema.optional(),
     /** The rows put back, by object. */
     rows: rowsSchema.optional(),
+    /** When it began to write, the masking holding whole until then; absent when it wrote nothing. */
+    began: atSchema.optional(),
   }),
   z.object({ kind: z.literal('erased'), ...erasedLine, run: runIdSchema.optional() }),
   // Before an erasure's first write.
@@ -156,10 +163,20 @@ export type DataChangeLine = z.infer<typeof lineSchema>;
 /**
  * What an org still holds of one run: when it ended and what it changed, names
  * alone. A masking killed on its way is `unfinished`, and its date is when it
- * began the object: a record deleted after it may never have been masked.
+ * began the object: a record deleted after it may never have been masked. One
+ * given back, then brought back by values kept while it held, is dated from
+ * when they were written, and says when it had held whole and, when a rewind
+ * wrote them, which (`endedAfterRead`).
  */
 export type DataChangeMark =
-  | { kind: 'masked'; at: string; fields: string[]; unfinished?: true }
+  | {
+      kind: 'masked';
+      at: string;
+      fields: string[];
+      unfinished?: true;
+      heldBefore?: Array<{ from: string; to: string }>;
+      broughtBackBy?: string;
+    }
   | { kind: 'erased'; at: string; objects: string[] };
 
 /** What a run changed, as its handler hands it in: the date is the store's to add. */
@@ -180,7 +197,8 @@ export type DataChange =
       to?: string;
       fields?: readonly string[];
       objects?: readonly string[];
-      set?: string;
+      rewind?: string;
+      undoes?: string;
     }
   | {
       kind: 'restored';
@@ -188,6 +206,7 @@ export type DataChange =
       run?: string;
       set?: string;
       rows?: Readonly<Record<string, string>>;
+      began?: string;
     }
   | { kind: 'erased'; objects: readonly string[]; run?: string }
   | { kind: 'erasing'; objects: readonly string[]; run: string };
@@ -250,29 +269,69 @@ function unique(names: readonly string[]): string[] {
 /** An org's folder in the store a checkpoint of it is kept in. */
 type OrgFolder = Pick<CheckpointFolder, 'dir' | 'organizationId'>;
 
+/** Where a line of what a checkpoint's org is given back is kept, and its date. */
+interface KeptWhere {
+  now?: Date;
+  defaultRoot?: string;
+}
+
 /**
- * Keep, before a rewind to `checkpoint` writes, that it gives back what the
- * org held as the checkpoint was read: a masking that held then and was given
- * back since holds again (`maskingsLeft.ts`). In each store changes are read
- * from that knows of one, for the objects it is `limitedTo`, or them all.
+ * Keep, before the rewind `rewindId` to `checkpoint` writes, that it gives
+ * back what the org held as the checkpoint was read: a masking that held then
+ * and was given back since holds again (`maskingsLeft.ts`). In each store
+ * changes are read from that knows of one, for the objects it is `limitedTo`,
+ * or them all.
  *
  * @throws When it cannot be written: the rewind has written nothing yet.
  */
 export async function markRewindBegun(
   folder: OrgFolder,
-  { readFrom, takenAt, objects }: Pick<OrgCheckpoint, 'readFrom' | 'takenAt' | 'objects'>,
-  options: { limitedTo?: ReadonlySet<string>; now?: Date; defaultRoot?: string } = {},
+  rewindId: string,
+  checkpoint: Pick<OrgCheckpoint, 'readFrom' | 'takenAt' | 'objects'>,
+  { limitedTo, ...where }: KeptWhere & { limitedTo?: ReadonlySet<string> } = {},
 ): Promise<void> {
-  const { limitedTo, now, defaultRoot = defaultCheckpointStoreRoot() } = options;
-  const names = objects.map((object) => object.objectApiName);
-  const change: DataChange = {
-    kind: 'restoring',
-    from: readFrom,
-    to: takenAt,
-    objects: names.filter((name) => limitedTo?.has(name) !== false),
-  };
+  const names = checkpoint.objects.map((object) => object.objectApiName);
+  await markWrittenBack(
+    folder,
+    {
+      kind: 'restoring',
+      from: checkpoint.readFrom,
+      to: checkpoint.takenAt,
+      objects: writtenTogether(
+        names.filter((name) => limitedTo?.has(name) !== false),
+        checkpoint.objects,
+      ),
+      rewind: rewindId,
+    },
+    where,
+  );
+}
+
+/** Keep `change` in each store the changes of the org of `folder` are read from. */
+async function markWrittenBack(
+  folder: OrgFolder,
+  change: DataChange,
+  { now, defaultRoot = defaultCheckpointStoreRoot() }: KeptWhere,
+): Promise<void> {
   for (const root of unique([dirname(dirname(folder.dir)), defaultRoot].map((dir) => resolve(dir))))
     await markDataChange(folder.organizationId, change, { root, ...(now ? { now } : {}) });
+}
+
+/**
+ * The objects written with `names`: with a person account its contact, and
+ * with a contact its account, in an org whose checkpoint `held` tells it has
+ * some.
+ */
+function writtenTogether(names: string[], held: OrgCheckpoint['objects']): string[] {
+  return held.some((object) => object.fields.includes(PERSON_ACCOUNT_FLAG))
+    ? withPersonPair(names)
+    : names;
+}
+
+/** `names`, with accounts beside contacts and contacts beside accounts: a person is one of each. */
+export function withPersonPair(names: readonly string[]): string[] {
+  const pair = [ACCOUNT, CONTACT];
+  return names.some((name) => pair.includes(name)) ? unique([...names, ...pair]) : [...names];
 }
 
 /**
@@ -394,12 +453,11 @@ export interface ChangedSince {
  */
 export function changedSince(
   marks: readonly DataChangeMark[],
-  checkpoint: Pick<OrgCheckpoint, 'readFrom' | 'objects' | 'ignoredFields'>,
+  checkpoint: Pick<OrgCheckpoint, 'readFrom' | 'objects' | 'ignoredFields'> &
+    Partial<Pick<OrgCheckpoint, 'takenAt'>>,
 ): ChangedSince {
-  const from = Date.parse(checkpoint.readFrom);
-  const since = marks
-    .filter((mark) => !(Date.parse(mark.at) <= from))
-    .map((mark) => endedByNow(mark));
+  const read = readOf(checkpoint);
+  const since = marks.filter((mark) => endedAfterRead(mark, read)).map((mark) => endedByNow(mark));
   const compared = new Map<string, string>();
   const standIns = new Map<string, string>();
   const setAside = new Map<string, string>();
@@ -480,6 +538,14 @@ export function changedSince(
       ? { erasedSince: { objects: [...erased].sort(), at: erasedAt } }
       : {}),
   };
+}
+
+/** When a checkpoint was read, from its first read to its last. */
+export function readOf({
+  readFrom,
+  takenAt,
+}: Pick<OrgCheckpoint, 'readFrom'> & Partial<Pick<OrgCheckpoint, 'takenAt'>>): ReadOfOrg {
+  return { from: readFrom, ...(takenAt !== undefined ? { to: takenAt } : {}) };
 }
 
 /** The later of two moments, the first when there is one alone to compare. */

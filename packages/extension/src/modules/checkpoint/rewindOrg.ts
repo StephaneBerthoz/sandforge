@@ -2487,7 +2487,6 @@ class Rewind {
         },
       ),
     );
-    await markRewindBegun(folder, checkpoint, { limitedTo: this.picked, now: this.now() });
     const journal = await openRewindJournal({
       folder,
       lock: this.lock,
@@ -2504,7 +2503,7 @@ class Rewind {
       const outcome = await heldWhile(
         runMute,
         `rewind ${checkpoint.checkpointId} ${tr}`,
-        (held) => {
+        async (held): Promise<RewindOutcome> => {
           // The lease read back against its plan: a set it does not hold
           // leaves a sender running that no one was asked about.
           const relit =
@@ -2521,9 +2520,10 @@ class Rewind {
                   accepted: acceptEmails,
                 })
               : undefined;
-          return relit
-            ? Promise.resolve<RewindOutcome>({ rewound: false, refusal: relit })
-            : this.passes(journal, tr, fresh, first, budget.remaining);
+          if (relit) return { rewound: false, refusal: relit };
+          const kept = { limitedTo: this.picked, now: this.now() };
+          await markRewindBegun(folder, journal.rewindId, checkpoint, kept);
+          return this.passes(journal, tr, fresh, first, budget.remaining);
         },
         (ended) => {
           muted = ended;

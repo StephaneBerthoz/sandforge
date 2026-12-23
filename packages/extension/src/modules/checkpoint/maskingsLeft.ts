@@ -21,9 +21,14 @@
  *
  * Nor is it lifted for good. A backup kept while it held keeps what it wrote,
  * the snapshot of a later masking above all: written back, it brings that
- * masking back, for the fields it writes.
+ * masking back, for the fields it writes. So does a slice of its own set read
+ * once another was masked, a person account's fields being its contact's. A
+ * masking brought back keeps when it had held: what was read of the org
+ * meanwhile holds the masked values, and gives none back from before it
+ * ({@link endedAfterRead}).
  */
 
+import { personAccountFieldOf } from '../dataops/personAccountMasking.js';
 import type { DataChangeLine, DataChangeMark } from './dataChangeMarks.js';
 
 /** What a line says a run is known by, and the set of slices, or the run, it goes on. */
@@ -42,13 +47,51 @@ interface Standing {
   of: OfRun;
   /** Per object it read to its end, the rows it read. */
   rows?: Readonly<Record<string, string>>;
+  /** Of a masking brought back, the times it held before. */
+  before?: readonly Held[];
 }
 
-/** What a restore proved given back of a masking, and when. */
+/**
+ * A time a masking held: begun at `since`, it held whole from `from` until
+ * `to`, when what gave it back began to write, and no more at `until`.
+ */
+interface Held {
+  since: string;
+  from: string;
+  to: string;
+  until: string;
+}
+
+/** What a restore proved given back of a masking, and every time it held. */
 interface GivenBack {
   one: Standing;
   fields: string[];
-  at: string;
+  held: readonly Held[];
+}
+
+/** What was read of an org: from when, until when, and, of what a rewind wrote over, its id. */
+export interface ReadOfOrg {
+  from: string;
+  to?: string;
+  rewindId?: string;
+}
+
+/**
+ * Whether `mark` ended after `read` began, which may then hold what the
+ * masking or the erasure took away. A masking brought back counts neither for
+ * what was read whole while it had held, nor for what the rewind that brought
+ * it back wrote over: its undo gives back what that rewind had taken away.
+ * What was read at a moment no one can say counts.
+ */
+export function endedAfterRead(mark: DataChangeMark, read: ReadOfOrg): boolean {
+  const from = Date.parse(read.from);
+  if (Date.parse(mark.at) <= from) return false;
+  if (mark.kind === 'erased') return true;
+  if (mark.broughtBackBy !== undefined && mark.broughtBackBy === read.rewindId) return false;
+  const to = Date.parse(read.to ?? read.from);
+  return !(mark.heldBefore ?? []).some(
+    (held) => Date.parse(held.from) <= from && to <= Date.parse(held.to),
+  );
 }
 
 /**
@@ -67,7 +110,7 @@ export function endedByNow(mark: DataChangeMark, now: Date = new Date()): DataCh
  */
 export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMark[] {
   let standing: Standing[] = [];
-  const givenBack: GivenBack[] = [];
+  let givenBack: GivenBack[] = [];
   /** End what `run` began: the line that ends it stands for those of its way. When it began. */
   const ended = (run: string | undefined): string | undefined => {
     const began = standing.find((one) => one.begun && run !== undefined && one.of.run === run);
@@ -88,14 +131,29 @@ export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMar
     } else if (line.kind === 'finished') {
       standing = standing.map((one) => (goesOnFrom(one, line.of) ? endedAt(one, line.at) : one));
     } else if (line.kind === 'restoring') {
-      standing.push(...givenBack.flatMap((one) => broughtBack(one, line)));
+      const back = givenBack.map((one) => ({ one, fields: fieldsBroughtBack(one, line) }));
+      const undone = standing.filter(({ mark }) => broughtBackBy(mark, line.undoes));
+      standing.push(
+        ...back.flatMap(({ one, fields }) =>
+          fields.length > 0 ? [broughtBack(one, fields, line)] : [],
+        ),
+      );
+      // It holds from here: what is written back after says no more of it. But
+      // the undo of the rewind that brought it back may take it away.
+      givenBack = [
+        ...back.flatMap(({ one, fields }) => {
+          const left = one.fields.filter((field) => !fields.includes(field));
+          return left.length > 0 ? [{ ...one, fields: left }] : [];
+        }),
+        ...undone.map((one) => givenBackOf(one, line.at)),
+      ];
     } else if (line.kind === 'restored') {
       standing = standing.flatMap((one) => {
         const fields = fieldsGivenBack(one, line);
         if (fields.length === 0 || one.mark.kind !== 'masked') {
           return [goesOnFrom(one, line.run) ? endedAt(one, line.at) : one];
         }
-        givenBack.push({ one, fields, at: line.at });
+        givenBack.push({ ...givenBackOf(one, line.at, line.began), fields });
         const left = one.mark.fields.filter((field) => !fields.includes(field));
         return left.length > 0 ? [{ ...one, mark: { ...one.mark, fields: left } }] : [];
       });
@@ -173,30 +231,75 @@ function fieldsGivenBack(
   });
 }
 
-/** The masking values written back bring back, when they were read while it held: its fields among them. */
-function broughtBack(
-  { one, fields, at }: GivenBack,
+/** `one` given back at `at` by what began to write at `began`, all its fields. */
+function givenBackOf(one: Standing, at: string, began: string = at): GivenBack {
+  return {
+    one,
+    fields: one.mark.kind === 'masked' ? one.mark.fields : [],
+    held: [
+      ...(one.before ?? []),
+      // Killed on its way, it never held whole.
+      { since: one.since, from: one.begun ? at : one.mark.at, to: began, until: at },
+    ],
+  };
+}
+
+/** Whether the rewind `rewindId` brought the masking of `mark` back. */
+function broughtBackBy(mark: DataChangeMark, rewindId: string | undefined): boolean {
+  return rewindId !== undefined && mark.kind === 'masked' && mark.broughtBackBy === rewindId;
+}
+
+/** Of a masking given back, the fields that values read while it held bring back, once written. */
+function fieldsBroughtBack(
+  { fields, held }: GivenBack,
   line: Extract<DataChangeLine, { kind: 'restoring' }>,
-): Standing[] {
-  if (line.set !== undefined && one.of.set === line.set) return [];
-  const heldThen =
-    Date.parse(one.since) < Date.parse(line.to ?? line.from) &&
-    Date.parse(at) > Date.parse(line.from);
-  if (!heldThen) return [];
-  const names = lowered(line.fields ?? []);
+): string[] {
+  const from = Date.parse(line.from);
+  const to = Date.parse(line.to ?? line.from);
+  if (!held.some((one) => Date.parse(one.since) < to && Date.parse(one.until) > from)) return [];
+  const names = lowered((line.fields ?? []).flatMap((field) => [field, onTheAccount(field)]));
   const objects = lowered(line.objects ?? []);
-  const back = fields.filter(
-    (field) => names.has(field.toLowerCase()) || objects.has(objectOf(field).toLowerCase()),
+  return fields.filter(
+    (field) =>
+      names.has(field.toLowerCase()) ||
+      names.has(onTheAccount(field).toLowerCase()) ||
+      objects.has(objectOf(field).toLowerCase()),
   );
-  if (back.length === 0) return [];
-  return [
-    {
-      ...one,
-      mark: { kind: 'masked', at: line.at, fields: back },
-      begun: false,
-      since: line.at,
+}
+
+/** The masking of `fields` once `line` brought it back. */
+function broughtBack(
+  { one, held }: GivenBack,
+  fields: string[],
+  line: Extract<DataChangeLine, { kind: 'restoring' }>,
+): Standing {
+  const heldBefore = held.flatMap(({ from, to }) =>
+    Date.parse(from) < Date.parse(to) ? [{ from, to }] : [],
+  );
+  return {
+    ...one,
+    mark: {
+      kind: 'masked',
+      at: line.at,
+      fields,
+      ...(heldBefore.length > 0 ? { heldBefore } : {}),
+      ...(line.rewind !== undefined ? { broughtBackBy: line.rewind } : {}),
     },
-  ];
+    begun: false,
+    since: line.at,
+    before: held,
+  };
+}
+
+/**
+ * A field of a contact by the name its account holds it under, in an org with
+ * person accounts: one value, whichever of the two it is written to. Any
+ * other field as it is.
+ */
+function onTheAccount(field: string): string {
+  if (objectOf(field).toLowerCase() !== 'contact') return field;
+  const held = personAccountFieldOf(field.slice(field.indexOf('.') + 1));
+  return held === undefined ? field : `Account.${held}`;
 }
 
 function lowered(names: readonly string[]): Set<string> {

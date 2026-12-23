@@ -217,7 +217,7 @@ describe('replayChangedSince', () => {
   it('counts whom DataOps erased in the org replayed into, whatever that org and whenever it was, and never what it masked there', async () => {
     const root = storeRoot();
     await mark(root, masked('Contact.Email'), 14, TARGET);
-    // Before the checkpoint was read: its own org, which nobody erased the person from, holds them.
+    // Before the checkpoint was read: no erasure is known of its own org, which may hold them.
     await mark(root, { kind: 'erased', objects: ['Contact'] }, 9, TARGET);
 
     for (const target of [{}, { username: 'dev@example.com.dev1' }]) {
@@ -306,5 +306,25 @@ describe('replayChangedSince', () => {
     await mark(root, masked('Contact.LastName'), 14);
     const before = await replayChangedSince(replayOf(root, { target }));
     expect(before?.maskedSince).toEqual({ fields: ['Contact.LastName'], at: at(14).toISOString() });
+  });
+
+  it('counts no masking a rewind brought back when the checkpoint was read as it held', async () => {
+    const root = storeRoot();
+    const masking = { fields: ['Contact.Email'], run: 'run-1', rows: { Contact: '1-a1' } };
+    await mark(root, { kind: 'masked', ...masking }, 9);
+    await mark(root, { kind: 'restored', ...masking }, 12);
+    const [from, to] = [READ_FROM, at(11).toISOString()];
+    await mark(root, { kind: 'restoring', from, to, objects: ['Contact'], rewind: 'rw-1' }, 13);
+
+    const readTo = (takenAt: Date): Promise<unknown> => {
+      const input = replayOf(root);
+      const checkpoint = { ...input.checkpoint, takenAt: takenAt.toISOString() };
+      return replayChangedSince({ ...input, checkpoint });
+    };
+    await expect(readTo(at(11))).resolves.toBeUndefined();
+    // Read until after the restore gave some of the values back.
+    await expect(readTo(at(13))).resolves.toMatchObject({
+      maskedSince: { fields: ['Contact.Email'], at: at(13).toISOString() },
+    });
   });
 });

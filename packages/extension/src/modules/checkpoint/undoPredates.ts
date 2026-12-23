@@ -13,7 +13,9 @@
  * A masking counts for the fields the undo writes, an erasure whatever its
  * objects: it names those it found the person in, and a record in the
  * recycle bin is not one it looked at. Neither counts for an undo that only
- * sends back to the recycle bin what the rewind brought back.
+ * sends back to the recycle bin what the rewind brought back. Nor does a
+ * masking its own restore had given back and that this rewind brought back,
+ * its checkpoint read while it held: DataOps masked nothing since.
  *
  * A record outside the checkpoint that went with one the rewind deleted comes
  * back with it too, and the journal names its object alone. What hung from it
@@ -38,6 +40,7 @@ import {
   type ChangedSince,
   type DataChangeMark,
 } from './dataChangeMarks.js';
+import { endedAfterRead } from './maskingsLeft.js';
 import type { CheckpointFolder } from './OrgCheckpointStore.js';
 import {
   rewindBeganAt,
@@ -73,13 +76,11 @@ export async function changedSinceRewind(
   held: ReadonlyArray<Pick<CheckpointObject, 'objectApiName'>>,
   marks?: readonly DataChangeMark[],
 ): Promise<ChangedSince> {
-  const began = Date.parse(plans.beganAt);
-  const since = (marks ?? (await dataChangesOf(folder))).filter(
-    (mark) => !(Date.parse(mark.at) <= began),
+  const wroteOver = { from: plans.beganAt, rewindId };
+  const since = (marks ?? (await dataChangesOf(folder))).filter((mark) =>
+    endedAfterRead(mark, wroteOver),
   );
   if (since.length === 0) return {};
-  const named = (objects: ReadonlyArray<{ objectApiName: string; count: number }>): string[] =>
-    objects.filter((object) => object.count > 0).map((object) => object.objectApiName);
   const { outside, unseen, unsaid } = plans.comesUnnamed;
   const comesBack = new Set(
     [...named(plans.bringBack.objects), ...named(plans.comesWithParent.objects), ...outside].map(
@@ -145,6 +146,11 @@ export async function changedSinceRewind(
   };
 }
 
+/** The objects a plan holds records of. */
+function named(objects: ReadonlyArray<{ objectApiName: string; count: number }>): string[] {
+  return objects.filter((object) => object.count > 0).map((object) => object.objectApiName);
+}
+
 /**
  * As {@link changedSinceRewind}, for a rewind no undo is under way of: what the
  * list and a command line say before they ask. Its plans are read only when a
@@ -158,9 +164,9 @@ export async function undoChangedSince(
   const marks = await dataChangesOf(folder);
   if (marks.length === 0) return {};
   const began = await rewindBeganAt(folder, rewindId);
-  if (began === undefined || !marks.some((mark) => Date.parse(mark.at) > Date.parse(began))) {
-    return {};
-  }
+  if (began === undefined) return {};
+  const wroteOver = { from: began, rewindId };
+  if (!marks.some((mark) => endedAfterRead(mark, wroteOver))) return {};
   const plans = await undoPlansOf(folder, rewindId, objects);
   try {
     return await changedSinceRewind(folder, rewindId, plans, objects, marks);

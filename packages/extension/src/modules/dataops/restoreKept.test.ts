@@ -50,12 +50,30 @@ describe('RestoreKept', () => {
     expect(changes()).toEqual([{ kind: 'restoring', from: TAKEN_AT, fields: ['Contact.Email'] }]);
   });
 
+  it('dates a backup from when its read began to when it ended, a masking begun meanwhile being in it', async () => {
+    const readFrom = '2026-11-21T07:50:00.000Z';
+    const { kept, changes } = restoring({ readFrom });
+
+    kept.rows('Contact', CONTACTS, new Set(['title']));
+    await kept.beforeWrite('Contact');
+
+    expect(changes()).toEqual([
+      { kind: 'restoring', from: readFrom, to: TAKEN_AT, fields: ['Contact.Email'] },
+    ]);
+  });
+
   it('says of a set when its last slice was read, and of a backup of no date that it may be of any', async () => {
-    const ofSet = restoring({ set: setOf('backup') });
+    const ofSet = restoring({ set: setOf('masking') });
     ofSet.kept.rows('Contact', CONTACTS, new Set());
     await ofSet.kept.beforeWrite('Contact');
-    expect(ofSet.changes()).toMatchObject([
-      { from: TAKEN_AT, to: '2026-11-21T08:10:00.000Z', set: 'set-1' },
+    // Not whose set it is: a slice of its own masking can bring that back too.
+    expect(ofSet.changes()).toEqual([
+      {
+        kind: 'restoring',
+        from: TAKEN_AT,
+        to: '2026-11-21T08:10:00.000Z',
+        fields: ['Contact.Email', 'Contact.Title'],
+      },
     ]);
 
     const undated = restoring({ timestamp: undefined });
@@ -84,6 +102,21 @@ describe('RestoreKept', () => {
         rows: { Contact: put.toString() },
       },
     ]);
+  });
+
+  it('says when it began to write, until when the masking had held whole', async () => {
+    const { kept, changes } = restoring();
+    const before = Date.now();
+
+    kept.rows('Contact', CONTACTS, new Set(['title']));
+    await kept.beforeWrite('Contact');
+    const written = Date.now();
+    await kept.ended(true, [{}]);
+
+    const [, restored] = changes() as Array<{ kind: string; began: string }>;
+    expect(restored?.kind).toBe('restored');
+    expect(Date.parse(restored?.began ?? '')).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(restored?.began ?? '')).toBeLessThanOrEqual(written);
   });
 
   it('says a set given back once one restore put every slice of it back', async () => {

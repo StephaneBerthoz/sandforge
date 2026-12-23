@@ -1,9 +1,9 @@
 /**
  * What a restore of DataOps keeps for the checkpoints of the org it writes to
  * (`checkpoint/maskingsLeft.ts`): before it writes an object, that the values
- * the backup held when it was taken go back, those of a masking that held then
- * among them; and once it proved it put back all a masking wrote over, that
- * nothing of that masking is left.
+ * the backup read go back, those of a masking that held as it was read among
+ * them; and once it proved it put back all a masking wrote over, that nothing
+ * of that masking is left.
  *
  * Proven is little: every row of the backup written, or held already, each
  * read again as written. Of a run, its snapshot has to hold the rows it
@@ -23,8 +23,10 @@ import { slicesToRestore } from './slices/restoreOrder.js';
 /** The backup a restore writes back. */
 export interface RestoredBackup {
   operationId: string;
-  /** When it was taken, this machine's clock; undefined when its entry does not say. */
-  timestamp: string | undefined;
+  /** When its read began, this machine's clock; absent when its entry does not say. */
+  readFrom?: string;
+  /** When its read ended, or a set was begun; absent when its entry does not say. */
+  timestamp?: string;
   /** Of one in slices, its set. */
   set?: BackupSet;
 }
@@ -34,6 +36,8 @@ export class RestoreKept {
   /** Per object, the fields that go back, and the rows. */
   private readonly put = new Map<string, { fields: Set<string>; rows: RowsDigest }>();
   private readonly begun = new Set<string>();
+  /** When it began to write. */
+  private began: string | undefined;
 
   /**
    * @param org - The org it writes to, asked for as each line is kept.
@@ -70,7 +74,10 @@ export class RestoreKept {
   async beforeWrite(objectApiName: string): Promise<void> {
     if (this.begun.has(objectApiName)) return;
     this.begun.add(objectApiName);
+    this.began ??= new Date().toISOString();
     const { timestamp, set } = this.backup;
+    // An entry that says when its read began says when it ended too.
+    const { readFrom = timestamp } = this.backup;
     // A set's slices were read one after the other, until the last.
     const until = set
       ? set.objects.flatMap((o) => o.slices.flatMap((slice) => slice.takenAt ?? [])).sort()
@@ -78,10 +85,10 @@ export class RestoreKept {
     const undated = { from: new Date(0).toISOString(), to: new Date().toISOString() };
     await this.line({
       kind: 'restoring',
-      ...(timestamp === undefined ? undated : { from: timestamp }),
+      ...(readFrom === undefined ? undated : { from: readFrom }),
+      ...(readFrom !== timestamp ? { to: timestamp } : {}),
       ...(until.length > 0 ? { to: until.at(-1) } : {}),
       fields: [...(this.put.get(objectApiName)?.fields ?? [])],
-      ...(set ? { set: set.setId } : {}),
     });
   }
 
@@ -110,6 +117,7 @@ export class RestoreKept {
             run,
             rows: Object.fromEntries(put.map(([object, { rows }]) => [object, rows.toString()])),
           }),
+      ...(this.began !== undefined ? { began: this.began } : {}),
     });
   }
 

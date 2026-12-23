@@ -16,9 +16,9 @@
  * person in that day, and the checkpoint is of a day before.
  *
  * What the other org went through counts too, for its erasures: a person
- * erased there is in the checkpoint still, whose own org nobody erased them
- * from, and an earlier replay may be what had set them up. Its date says
- * nothing: read before or after, the checkpoint holds them. Its maskings do
+ * erased there may be in the checkpoint still, no erasure of its own org being
+ * known, and an earlier replay may be what had set them up. Its date says
+ * nothing: read before or after, the checkpoint may hold them. Its maskings do
  * not count: they wrote over records of its own, never those the checkpoint
  * holds. Of the sandbox the checkpoint's org became once refreshed, masked
  * then given its testers' records back in that order, that holds of those
@@ -41,8 +41,10 @@ import {
   dataChangesOf,
   latest,
   minuteOf,
+  readOf,
   type DataChangeMark,
 } from '../dataChangeMarks.js';
+import { endedAfterRead } from '../maskingsLeft.js';
 import { organizationKey, type CheckpointFolder } from '../OrgCheckpointStore.js';
 import { fieldsWrittenAs } from '../undoPredates.js';
 import type { ReplayConversion, ReplayTarget } from './checkpointToDataset.js';
@@ -58,7 +60,8 @@ export interface ReplayAccepted {
 /** What {@link replayChangedSince} is given: a replay read whole, nothing of it written yet. */
 export interface ReplayPredatesInput {
   folder: Pick<CheckpointFolder, 'dir' | 'organizationId'>;
-  checkpoint: Pick<OrgCheckpoint, 'name' | 'readFrom' | 'org'>;
+  checkpoint: Pick<OrgCheckpoint, 'name' | 'readFrom' | 'org'> &
+    Partial<Pick<OrgCheckpoint, 'takenAt'>>;
   choices: Pick<CheckpointReplayChoices, 'mask'>;
   /** The other org, as it answered once connected. */
   target: ReplayGuardTarget & { organizationId: string };
@@ -83,9 +86,9 @@ export interface ReplayPredatesInput {
 export async function replayChangedSince(
   input: ReplayPredatesInput,
 ): Promise<CheckpointReplayChangedSince | undefined> {
-  const from = Date.parse(input.checkpoint.readFrom);
+  const read = readOf(input.checkpoint);
   const { own, target } = await marksOf(input);
-  const since = own.filter((mark) => !(Date.parse(mark.at) <= from));
+  const since = own.filter((mark) => endedAfterRead(mark, read));
   if (since.length === 0 && target.length === 0) return undefined;
 
   const { dataset, summary } = input.converted.conversion;

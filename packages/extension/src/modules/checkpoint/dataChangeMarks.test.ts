@@ -14,6 +14,7 @@ import {
   erasedSinceRefusal,
   markDataChange,
   maskedAsideOf,
+  markRewindBegun,
   maskedSinceSaid,
   maskingEndOf,
   withMaskedAside,
@@ -183,9 +184,68 @@ describe('dataChangesOf', () => {
       { root, now: day(4) },
     );
 
+    // Dated from when it came back, with the time it had held before.
     await expect(dataChangesOf(folder, root)).resolves.toEqual([
-      masked(day(4).toISOString(), ['Contact.Email']),
+      {
+        ...masked(day(4).toISOString(), ['Contact.Email']),
+        heldBefore: [{ from: day(1).toISOString(), to: day(3).toISOString() }],
+      },
     ]);
+  });
+
+  describe('of values a rewind, or its undo, puts back in an org a masking was given back of', () => {
+    const day = (n: number): Date => new Date(Date.UTC(2026, 10, n));
+    /** One masking of `fields` between the 1st and the 3rd, in a store of its own. */
+    async function givenBack(fields: string[]): Promise<{ root: string; folder: Folder }> {
+      const root = tempDir();
+      const masking = { fields, run: 'run-1', rows: { Contact: '3-a1', Account: '3-a1' } };
+      await markDataChange(ORG, { kind: 'masked', ...masking }, { root, now: day(1) });
+      await markDataChange(ORG, { kind: 'restored', ...masking }, { root, now: day(3) });
+      return { root, folder: { dir: join(root, KEY, 'ck-1'), organizationId: KEY } };
+    }
+    type Folder = { dir: string; organizationId: string };
+    /** The checkpoint above, read as the masking held, of `objects` with these fields. */
+    const readMasked = (
+      objects: Record<string, string[]>,
+    ): Pick<OrgCheckpoint, 'readFrom' | 'takenAt' | 'objects'> => ({
+      readFrom: day(2).toISOString(),
+      takenAt: day(2).toISOString(),
+      objects: Object.entries(objects).map(([objectApiName, fields]) => ({
+        objectApiName,
+        fields,
+      })) as unknown as OrgCheckpoint['objects'],
+    });
+
+    it('names the rewind that brought the masking back', async () => {
+      const { root, folder } = await givenBack(['Contact.Email']);
+
+      const held = readMasked({ Contact: ['Id', 'Email'] });
+      await markRewindBegun(folder, 'rw-1', held, { now: day(4), defaultRoot: root });
+
+      await expect(dataChangesOf(folder, root)).resolves.toMatchObject([
+        { at: day(4).toISOString(), fields: ['Contact.Email'], broughtBackBy: 'rw-1' },
+      ]);
+    });
+
+    it('takes a contact with its account in an org with person accounts, and there alone', async () => {
+      for (const [flag, fields] of [
+        [['IsPersonAccount'], ['Account.PersonEmail']],
+        [[], []],
+      ]) {
+        const { root, folder } = await givenBack(['Account.PersonEmail']);
+        const held = readMasked({
+          Contact: ['Id', 'Email', ...(flag ?? [])],
+          Account: ['Id', 'Name'],
+        });
+        const limitedTo = new Set(['Contact']);
+        await markRewindBegun(folder, 'rw-1', held, { limitedTo, now: day(4), defaultRoot: root });
+
+        const marks = await dataChangesOf(folder, root);
+        expect(marks.flatMap((mark) => (mark.kind === 'masked' ? mark.fields : []))).toEqual(
+          fields,
+        );
+      }
+    });
   });
 
   it('keeps nothing of values put back in an org no masking was kept of', async () => {
@@ -342,6 +402,26 @@ describe('changedSince', () => {
   it('dates an object by the last masking of all where it has no date of its own', () => {
     const aside = { objects: ['Contact'], fields: ['Contact.Email'], endedAt: TAKEN_FROM };
     expect(maskingEndOf(aside, 'Contact')).toBe(TAKEN_FROM);
+  });
+
+  it('counts no masking brought back since for what was read whole while it had held, and counts it for what was read before, or as it went', () => {
+    const again: DataChangeMark = {
+      kind: 'masked',
+      at: '2026-11-25T08:00:00.000Z',
+      fields: ['Contact.Email'],
+      heldBefore: [{ from: '2026-11-20T09:00:00.000Z', to: '2026-11-22T08:00:00.000Z' }],
+    };
+    const fieldsFor = (readFrom: string, takenAt: string): string[] | undefined =>
+      changedSince([again], { ...checkpoint, readFrom, takenAt }).maskedSince?.fields;
+
+    expect(fieldsFor(TAKEN_FROM, '2026-11-20T10:05:00.000Z')).toBeUndefined();
+    expect(fieldsFor('2026-11-20T08:00:00.000Z', '2026-11-20T08:05:00.000Z')).toEqual([
+      'Contact.Email',
+    ]);
+    // Read as the restore gave the values back: some of them masked, some not.
+    expect(fieldsFor('2026-11-22T07:55:00.000Z', '2026-11-22T08:05:00.000Z')).toEqual([
+      'Contact.Email',
+    ]);
   });
 
   it('counts a masking that ended while the take read, which may have changed rows it read before', () => {

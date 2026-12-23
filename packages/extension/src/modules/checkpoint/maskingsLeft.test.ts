@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DataChangeLine, DataChangeMark } from './dataChangeMarks.js';
-import { changesStanding, endedByNow } from './maskingsLeft.js';
+import { changesStanding, endedByNow, endedAfterRead } from './maskingsLeft.js';
 
 /*
  * What an org still holds of its maskings and erasures, from the lines
@@ -24,12 +24,12 @@ const masked = (
 const restoring = (
   minute: number,
   from: number,
-  what: { fields?: string[]; objects?: string[]; to?: string; set?: string },
+  what: { fields?: string[]; objects?: string[]; to?: string; rewind?: string; undoes?: string },
 ): DataChangeLine => ({ kind: 'restoring', at: at(minute), from: at(from), ...what });
 const restored = (
   minute: number,
   fields: string[],
-  of: { run?: string; set?: string; rows?: Record<string, string> },
+  of: { run?: string; set?: string; rows?: Record<string, string>; began?: string },
 ): DataChangeLine => ({ kind: 'restored', at: at(minute), fields, ...of });
 const finished = (minute: number, of: string): DataChangeLine => ({
   kind: 'finished',
@@ -239,15 +239,18 @@ describe('changesStanding', () => {
       restored(20, FIELDS, { run: 'run-1', rows: ROWS }),
     ];
 
-    it('counts again a masking that held when they were read, for the fields written, dated from then on', () => {
+    /** When it held, whole: from its end to its restore's first write, or to its end where none is said. */
+    const heldBefore = [{ from: at(11), to: at(20) }];
+
+    it('counts again a masking that held when they were read, for the fields written, dated from then on, with when it held before', () => {
       expect(
         changesStanding([
           ...undone,
           restoring(30, 15, { fields: ['contact.phone', 'Lead.Email'] }),
         ]),
-      ).toEqual([{ kind: 'masked', at: at(30), fields: ['Contact.Phone'] }]);
+      ).toEqual([{ kind: 'masked', at: at(30), fields: ['Contact.Phone'], heldBefore }]);
       expect(changesStanding([...undone, restoring(30, 15, { objects: ['contact'] })])).toEqual([
-        { kind: 'masked', at: at(30), fields: FIELDS },
+        { kind: 'masked', at: at(30), fields: FIELDS, heldBefore },
       ]);
       expect(changesStanding([...undone, restoring(30, 15, { objects: ['Lead'] })])).toEqual([]);
     });
@@ -257,32 +260,134 @@ describe('changesStanding', () => {
       expect(changesStanding([...undone, restoring(30, 25, { fields: FIELDS })])).toEqual([]);
     });
 
-    it('counts one that held at any moment of the reading of a set of slices, but the set’s own', () => {
+    it('counts one that held at any moment of the reading of a set of slices, the set’s own too: a slice read once another was masked', () => {
       const slices = { fields: FIELDS, to: at(12) };
-      expect(changesStanding([...undone, restoring(30, 9, slices)])).toEqual([
-        { kind: 'masked', at: at(30), fields: FIELDS },
-      ]);
+      expect(changesStanding([...undone, restoring(30, 9, slices)])).toHaveLength(1);
 
       const ofSet = [
         masked(10, FIELDS, { run: 'run-1', set: 'set-1' }),
         restored(20, FIELDS, { set: 'set-1' }),
       ];
-      expect(changesStanding([...ofSet, restoring(30, 9, { ...slices, set: 'set-1' })])).toEqual(
-        [],
-      );
-      expect(
-        changesStanding([...ofSet, restoring(30, 9, { ...slices, set: 'set-2' })]),
-      ).toHaveLength(1);
-    });
-
-    it('is given back by its own snapshot once more', () => {
+      expect(changesStanding(ofSet)).toEqual([]);
+      const one = [...ofSet, restoring(30, 9, slices)];
+      expect(changesStanding(one)).toMatchObject([{ at: at(30), fields: FIELDS }]);
+      // The set put back whole, one object after the other, leaves nothing of it.
       expect(
         changesStanding([
-          ...undone,
-          restoring(30, 15, { fields: FIELDS }),
-          restored(40, FIELDS, { run: 'run-1', rows: ROWS }),
+          ...one,
+          restoring(40, 9, { ...slices, fields: ['Contact.Email'] }),
+          restoring(41, 9, { ...slices, fields: ['Contact.Phone'] }),
+          restored(42, FIELDS, { set: 'set-1' }),
         ]),
       ).toEqual([]);
+    });
+
+    it('is given back by its own snapshot once more, and brought back again by what was read while it held, the second time too', () => {
+      const twice = [
+        ...undone,
+        restoring(30, 15, { fields: FIELDS }),
+        restored(40, FIELDS, { run: 'run-1', rows: ROWS, began: at(38) }),
+      ];
+      expect(changesStanding(twice)).toEqual([]);
+      const again = [...heldBefore, { from: at(30), to: at(38) }];
+      for (const readAt of [15, 35]) {
+        expect(changesStanding([...twice, restoring(50, readAt, { fields: FIELDS })])).toEqual([
+          { kind: 'masked', at: at(50), fields: FIELDS, heldBefore: again },
+        ]);
+      }
+      expect(changesStanding([...twice, restoring(50, 25, { fields: FIELDS })])).toEqual([]);
+    });
+
+    it('counts it once, from the first time it was brought back, for what is written back while it holds', () => {
+      const brought = [...undone, restoring(30, 15, { fields: ['Contact.Email'] })];
+      expect(changesStanding([...brought, restoring(40, 15, { fields: FIELDS })])).toEqual([
+        { kind: 'masked', at: at(30), fields: ['Contact.Email'], heldBefore },
+        { kind: 'masked', at: at(40), fields: ['Contact.Phone'], heldBefore },
+      ]);
+    });
+
+    it('brings a masking of a person account back by its contact, and that of a contact by its account: one value under two names', () => {
+      const of = (fields: string[], what: { fields?: string[]; objects?: string[] }): string[] =>
+        changesStanding([
+          masked(10, fields, { run: 'run-1', rows: { Account: '1-a1', Contact: '1-b2' } }),
+          restored(20, fields, { run: 'run-1', rows: { Account: '1-a1', Contact: '1-b2' } }),
+          restoring(30, 15, what),
+        ]).flatMap((mark) => (mark.kind === 'masked' ? mark.fields : []));
+
+      const person = ['Account.PersonEmail', 'Account.LastName', 'Account.Segment__pc'];
+      expect(
+        of(person, { fields: ['Contact.Email', 'Contact.LastName', 'Contact.Segment__c'] }),
+      ).toEqual(person);
+      expect(of(['Contact.Email', 'Contact.Title'], { fields: ['Account.PersonEmail'] })).toEqual([
+        'Contact.Email',
+      ]);
+      // What only the account holds, and what only another contact field does.
+      expect(
+        of(['Account.BillingCity', 'Account.PersonEmail'], { fields: ['Contact.Title'] }),
+      ).toEqual([]);
+    });
+
+    describe('for what was read of the org since', () => {
+      const RW = 'rw-1';
+      /** Masked at 10 and 11, given back from 18 to 20, brought back at 30 by a rewind. */
+      const brought = [
+        ...undone.slice(0, 2),
+        restored(20, FIELDS, { run: 'run-1', rows: ROWS, began: at(18) }),
+        restoring(30, 15, { objects: ['Contact'], rewind: RW }),
+      ];
+      const countsFor = (
+        lines: DataChangeLine[],
+        read: { from: number; to?: number; rewindId?: string },
+      ): boolean =>
+        changesStanding(lines).some((mark) =>
+          endedAfterRead(mark, {
+            from: at(read.from),
+            ...(read.to !== undefined ? { to: at(read.to) } : {}),
+            ...(read.rewindId !== undefined ? { rewindId: read.rewindId } : {}),
+          }),
+        );
+
+      it('counts against what was read before the masking, or once it was given back, never what was read whole while it held', () => {
+        expect(countsFor(brought, { from: 9 })).toBe(true);
+        expect(countsFor(brought, { from: 10, to: 12 })).toBe(true);
+        expect(countsFor(brought, { from: 11, to: 12 })).toBe(false);
+        expect(countsFor(brought, { from: 15 })).toBe(false);
+        // Read as its restore wrote, and once it had: values from before are among them.
+        expect(countsFor(brought, { from: 17, to: 19 })).toBe(true);
+        expect(countsFor(brought, { from: 25 })).toBe(true);
+        expect(countsFor(brought, { from: 31 })).toBe(false);
+      });
+
+      it('does not count against the undo of the rewind that brought it back, and does against that of another', () => {
+        expect(countsFor(brought, { from: 29, rewindId: RW })).toBe(false);
+        expect(countsFor(brought, { from: 29, rewindId: 'rw-0' })).toBe(true);
+        // Masked anew since: the undo would bring back values from before that.
+        const anew = [...brought, masked(35, FIELDS, { run: 'run-2' })];
+        expect(countsFor(anew, { from: 29, rewindId: RW })).toBe(true);
+      });
+
+      it('counts it anew once that rewind was undone and another brings it back, against what was read between the two', () => {
+        const again = [
+          ...brought,
+          restoring(33, 30, { objects: ['Contact'], to: at(31), undoes: RW }),
+          restoring(40, 15, { objects: ['Contact'], rewind: 'rw-2' }),
+        ];
+        expect(countsFor(again, { from: 36 })).toBe(true);
+        expect(countsFor(again, { from: 32 })).toBe(false);
+        expect(countsFor(again, { from: 15 })).toBe(false);
+        expect(countsFor(again, { from: 39, rewindId: 'rw-2' })).toBe(false);
+      });
+
+      it('counts an erasure, and a masking never given back, by when it ended alone, and every one against what has no date', () => {
+        const erased: DataChangeLine = { kind: 'erased', at: at(5), objects: ['Contact'] };
+        for (const line of [erased, masked(5, FIELDS)]) {
+          expect(countsFor([line], { from: 4 })).toBe(true);
+          expect(countsFor([line], { from: 5 })).toBe(false);
+          expect(changesStanding([line]).every((mark) => endedAfterRead(mark, { from: '' }))).toBe(
+            true,
+          );
+        }
+      });
     });
   });
 });
