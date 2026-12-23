@@ -895,7 +895,7 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          value of a record. Each run adds its entry to the
                          file; a dry run, --list-objects and --rehearse write
                          nothing, and add none.
-  -h, --help             show this help and exit
+  --help                 this text
 
 ${orgReactionHelp()}
 

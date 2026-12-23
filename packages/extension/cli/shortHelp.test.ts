@@ -117,6 +117,8 @@ describe('the short help of a command', () => {
     expect(said(parse, ['-h'], 'stdout')).toEqual({ text: shortHelp(long, tool), code: 0 });
     expect(said(parse, ['-h', '--help'], 'stdout').text).toBe(long);
     expect(askedHelp(['-h'], long, tool)).toBe(shortHelp(long, tool));
+    // The long help does not take -h for itself.
+    expect(long).not.toMatch(/-h, --help/);
   });
 
   it.each(COMMANDS)('$tool: ends no line on half a list', ({ tool, parse, help }) => {
