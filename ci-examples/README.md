@@ -20,7 +20,7 @@ sf org delete scratch --target-org ci --no-prompt
 
 ### One org kept for the tests
 
-A Developer Edition or a sandbox, filled before the tests and emptied after them. Keep the folder `SANDFORGE_JOURNAL_DIR` names, outside your repository, from one job to the next: it says what is already there. The first time only, add `--accept-no-state` to the apply. Whole files: [GitHub Actions](github-actions.yml), [GitLab](gitlab-ci.yml), [Jenkins](Jenkinsfile), [Azure DevOps](azure-pipelines.yml).
+A Developer Edition or a sandbox, filled before the tests; what was added is taken back after them. Keep the folder `SANDFORGE_JOURNAL_DIR` names, outside your repository, from one job to the next: it says what is already there. The first time only, add `--accept-no-state` to the apply. Whole files: [GitHub Actions](github-actions.yml), [GitLab](gitlab-ci.yml), [Jenkins](Jenkinsfile), [Azure DevOps](azure-pipelines.yml).
 
 ```bash
 npx -y sandforge@<version> env apply --org ci-env --yes
@@ -30,7 +30,7 @@ npx -y sandforge@<version> env destroy --org ci-env --yes
 
 ### A plan on a pull request
 
-It writes nothing to the org, and says in Markdown what an apply would do. The four files above run it too.
+It writes nothing to the org, and says in Markdown what an apply would do. Restore the `SANDFORGE_JOURNAL_DIR` folder of the kept org first: without it, the plan shows everything as new and sees no drift. The four files above do both.
 
 ```bash
 npx -y sandforge@<version> env plan --org ci-env --fail-on-drift --summary plan.md

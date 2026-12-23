@@ -297,6 +297,12 @@ describe('the pipelines a Salesforce project copies', () => {
     expect(screen).toContain('keep its JWT key file until the org is deleted');
     // The first apply to an org that stays is refused without it: said before the line.
     expect(screen).toContain('The first time only, add `--accept-no-state` to the apply.');
+    // A destroy takes back what the apply added, and empties nothing.
+    expect(screen).toContain('what was added is taken back after them');
+    expect(screen).not.toMatch(/empt(?:y|ied)/);
+    // Without the state the kept org's jobs left, a plan shows all as new.
+    const planned = screen.slice(screen.indexOf('### A plan on a pull request'));
+    expect(planned.slice(0, planned.indexOf('```'))).toContain('SANDFORGE_JOURNAL_DIR');
     for (const file of ['scratch-org.yml', ...PIPELINES]) expect(screen).toContain(`](${file})`);
     // Its exit codes are the whole table's, the stop signals aside. Bare here:
     // the gates of the whole table find its rows by their codes in backticks.
