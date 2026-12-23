@@ -245,8 +245,9 @@ none and `failedCount` leaves them out; a run of whole tables counts the table
 it meant to read, no more than `maxRecordsPerObject`. Either way a failed read
 is a failure of the run: it ends partial when it settled other records, and
 failed when it settled none. The run's history entry keeps them under the same
-name, and its results name them next to the success rate, which counts the
-records read and so leaves them out. So is an object skipped whole — for a
+name, and its results name them in a line under their first sentence; the
+success rate, in the run's detail, counts the records read and so leaves them
+out. So is an object skipped whole — for a
 failed parent, or because the target takes no insert of it while the clone
 holds records of it — though its report may count none: the run ends partial
 or failed the same way, where it ended a success beside an audit entry naming

@@ -434,7 +434,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   // and read "100%". Empty for a run recorded before it said which reads failed.
   const failedReads = useMemo(() => result?.failedReads ?? [], [result?.failedReads]);
 
-  /** What the page says of the reads that failed, next to the rate; empty when none did. */
+  /** What the page says of the reads that failed, under its sentence; empty when none did. */
   const readFailedNote =
     failedReads.length > 0 ? t('forgeRun.readFailed', { objects: failedReads.join(', ') }) : '';
 
