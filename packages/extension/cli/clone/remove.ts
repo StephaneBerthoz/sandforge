@@ -72,6 +72,7 @@ import {
   sweepAuditObjects,
   sweepMarkOf,
   sweepParts,
+  type SweepParts,
   type SweepTies,
 } from '../../src/modules/forge/ForgeRunSweep.js';
 import { madeKept } from '../../src/modules/forge/sweepTies.js';
@@ -467,6 +468,16 @@ export function quoteCopiesLines(plan: readonly ForgeRunObjectRecords[]): string
   ];
 }
 
+/** Of one object's records, those a removal keeps for records that stay, with what these are; empty for none. */
+function keptForThoseThatStay({
+  keptDependents = 0,
+  heldBy = [],
+}: Partial<Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy'>>): string {
+  if (keptDependents === 0) return '';
+  const by = heldBy.length > 0 ? ` (${heldBy.join(', ')})` : '';
+  return `${keptDependents} kept for records that stay${by}`;
+}
+
 /** What became of one object's records in a removal: the counts that are not zero. */
 function removalCounts(object: ForgeUndoObjectResult): string {
   return [
@@ -476,10 +487,7 @@ function removalCounts(object: ForgeUndoObjectResult): string {
       ? `${object.notVisible} not visible to this user (neither found nor in the recycle bin)`
       : '',
     object.keptChanged > 0 ? `${object.keptChanged} kept, changed since the run` : '',
-    object.keptDependents > 0
-      ? `${object.keptDependents} kept for records that stay` +
-        (object.heldBy.length > 0 ? ` (${object.heldBy.join(', ')})` : '')
-      : '',
+    keptForThoseThatStay(object),
     object.refused > 0 ? `${object.refused} refused` : '',
     (object.notReached ?? 0) > 0 ? `${object.notReached} not reached` : '',
   ]
@@ -2115,15 +2123,15 @@ export interface CloneRemovalPreview {
 }
 
 /**
- * What a preview never reads, said with each: what the target's automation
- * does as the records go, and what hangs from them, which a removal reads
- * record by record at each object's turn.
+ * What a preview cannot tell, said with each: what the target's automation
+ * does as the records go. What hangs from them is read as the removal reads
+ * it: unread, a preview counted to delete the items, prices, products and
+ * account of an order changed by hand, which the removal then kept.
  */
 export const CLONE_PREVIEW_UNREAD =
   "not read by a preview: what the target's automation does as the records go — a trigger " +
-  'or a flow that deletes, keeps or creates other records — and what hangs from them, which a ' +
-  'removal reads at each object’s turn: a record kept for records that stay is counted with ' +
-  'those to delete';
+  'or a flow that deletes, keeps or creates other records — and what the org then refuses to ' +
+  'delete for a reason of its own';
 
 /** What `--remove --preview --json` prints: one JSON document, alone on stdout. Exported so it can be tested. */
 export function clonePreviewJson(answer: {
@@ -2183,6 +2191,7 @@ export function clonePreviewLines(
       o.alreadyGone > 0 ? `${o.alreadyGone} gone already` : '',
       o.notVisible > 0 ? `${o.notVisible} not visible` : '',
       o.keptChanged > 0 ? `${o.keptChanged} kept, changed since the run` : '',
+      keptForThoseThatStay(o),
       o.undeletable > 0 ? `${o.undeletable} left, the user may not delete them` : '',
       o.unread > 0 ? `${o.unread} left, not read` : '',
     ].filter(Boolean);
@@ -2195,6 +2204,7 @@ export function clonePreviewLines(
         `      last changed by: ${by.map(([userId, n]) => `${named(userId)} ${n}`).join(' · ')}`,
       );
     }
+    lines.push(...tookAlongLines(o, 'run', 'would take'));
     for (const reason of o.reasons) lines.push(`      ${reason}`);
   }
   for (const refusal of refusals) lines.push(wouldBeRefusedLine(refusal, 'a removal'));
@@ -2203,13 +2213,14 @@ export function clonePreviewLines(
 
 /**
  * Say what a removal of the run would do, and do nothing (`--preview`): the
- * removal's own reading of the run's records before its first write
- * (`removeRunRecords` with `previewOnly`), what the target runs as they go,
- * and what a removal would be refused for, each under the code the removal
- * is refused with — a production org, another org than the one the run
- * wrote to, that automation without `--accept-automation`, objects the user
- * may not delete without `--leave-undeletable`. Nothing is written: not to
- * the org, not to the run's journal, whose calls under way when the run
+ * removal's own reading of the run's records before its first write, and of
+ * what hangs from them, which it reads at each object's turn
+ * (`removeRunRecords` with `previewOnly` and `previewHeld`), what the target
+ * runs as they go, and what a removal would be refused for, each under the
+ * code the removal is refused with — a production org, another org than the
+ * one the run wrote to, that automation without `--accept-automation`, objects
+ * the user may not delete without `--leave-undeletable`. Nothing is written:
+ * not to the org, not to the run's journal, whose calls under way when the run
  * stopped a removal looks for in the target first, not beside the summary;
  * and nothing is asked. A preview only reads, so a production org is read
  * and the refusal a removal would meet is said; an org that is not the one
@@ -2426,10 +2437,12 @@ async function previewRemoval(
   const production = productionRefusal(args.target, org, 'remove');
   if (production) refusals.push({ code: 'PRODUCTION_TARGET', message: production });
   summary = await datedFromItsJournal(conn, summary);
-  // With --sweep, what it would take, listed as the removal lists it before
-  // its first delete; nothing is deleted.
+  // With --sweep, what it would take, found and listed as the removal's own
+  // finds it before its first delete; nothing is deleted. What it takes holds
+  // no record of the run back.
+  let wouldTake: SweepParts['wouldTake'] | undefined;
   if (args.sweep) {
-    sweepListing = await listSweep(
+    const parts = sweepParts(
       sweepOrgOf(conn, 'sandforge clone --remove --preview --sweep'),
       await cliSweepInput(
         conn,
@@ -2439,8 +2452,16 @@ async function previewRemoval(
         await summarySweepTies(org.id, args.target, summary, created, earlier, ofTheRun),
         { ofTheRun, ...(args.sweepUser !== undefined ? { user: args.sweepUser } : {}) },
       ),
-      earlier?.removalSpans ?? [],
+      {
+        includeChanged: args.includeChanged,
+        removalSpans: earlier?.removalSpans ?? [],
+        ...sweepClassOptions(args),
+      },
     );
+    await parts.ask();
+    ({ listing: sweepListing, wouldTake } = parts);
+  }
+  if (sweepListing) {
     say('');
     for (const line of sweepListingLines(sweepListing, args.target, args, true)) say(line);
     const hint = sweepUserHint(sweepListing.refusal, {
@@ -2542,8 +2563,10 @@ async function previewRemoval(
         // takes beside the run's records — the sets the target's duplicate
         // rules made of them — is said as the removal would take it.
         ...(summary.result.runUserId ? { runUserId: summary.result.runUserId } : {}),
+        ...(wouldTake ? { automationMade: wouldTake } : {}),
         includeChanged: args.includeChanged,
         previewOnly: true,
+        previewHeld: true,
         signal: stop.signal,
       },
     );
@@ -2567,6 +2590,14 @@ async function previewRemoval(
         `${args.target}: a removal stops before its first delete, unless given ` +
         '--leave-undeletable, which removes the rest and leaves those.',
     });
+  }
+  const byAutomation = preview.objects.reduce((sum, o) => sum + (o.heldByAutomation ?? 0), 0);
+  if (byAutomation > 0 && !args.sweep) {
+    notes.push(
+      `${byAutomation} record(s) of the run would be kept for records made under them as it ran, ` +
+        `likely by the target's automation: ${sweepOptionWords('--sweep-list')} shows them, and ` +
+        `what ${sweepOptionWords('--sweep')} would take`,
+    );
   }
   // As the removal says it with its plan: run for real, the removal said
   // what stays, and the preview read first to know what it takes did not.

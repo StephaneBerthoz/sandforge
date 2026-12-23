@@ -2268,6 +2268,7 @@ describe('sandforge-sync --remove', () => {
       // A sweep that read a listing through the call's window and takes nothing.
       const listing = listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000);
       vi.mocked(sweepParts).mockImplementationOnce(() => ({
+        wouldTake: new Set<string>(),
         automationMade: new Set<string>(),
         made: new Set<string>(),
         late: new Set<string>(),

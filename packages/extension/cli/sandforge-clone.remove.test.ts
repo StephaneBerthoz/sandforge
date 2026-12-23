@@ -244,6 +244,7 @@ function partsAnswering(
   takesNothing = false,
 ): (org: unknown, input: SweepInput, options: SweepOptions) => SweepParts {
   return (_org, _input, options) => ({
+    wouldTake: new Set(made),
     automationMade: new Set(made),
     made: new Set(made),
     late: new Set<string>(),
@@ -2465,7 +2466,10 @@ describe('sandforge-clone --remove', () => {
       const path = file(runSummary());
 
       expect(
-        await run(['--remove', path, '--target', 'TGT', '--preview', '--sweep', '--json']),
+        await run([
+          ...['--remove', path, '--target', 'TGT', '--preview'],
+          ...['--sweep', '--sweep-untied', '--json'],
+        ]),
       ).toBeUndefined();
 
       const answer = JSON.parse(stdout.join('')) as { refusals: string[] };
@@ -2479,8 +2483,17 @@ describe('sandforge-clone --remove', () => {
             '(before delete).',
         ),
       ]);
-      expect(sweepParts).not.toHaveBeenCalled();
-      expect(vi.mocked(removeRunRecords).mock.calls[0]?.[2]).toMatchObject({ previewOnly: true });
+      // Found as the removal's own sweep finds it, and taken nothing of; what
+      // it would take is told to the preview.
+      const { options, parts } = sweepCall();
+      expect(options).toEqual({ includeChanged: false, removalSpans: [], sweepUntied: true });
+      expect(parts.ask).toHaveBeenCalledTimes(1);
+      expect(parts.first).not.toHaveBeenCalled();
+      expect(vi.mocked(removeRunRecords).mock.calls[0]?.[2]).toMatchObject({
+        previewOnly: true,
+        previewHeld: true,
+        automationMade: parts.wouldTake,
+      });
       expect(existsSync(removalsPath(path))).toBe(false);
     });
 

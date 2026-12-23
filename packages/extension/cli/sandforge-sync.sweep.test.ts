@@ -63,6 +63,7 @@ function partsAnswering(
   first: (input: SweepInput, options: SweepOptions) => void = () => undefined,
 ): (org: unknown, input: SweepInput, options: SweepOptions) => SweepParts {
   return (_org, input, options) => ({
+    wouldTake: new Set<string>(),
     automationMade: new Set<string>(),
     made: new Set<string>(),
     late: new Set<string>(),

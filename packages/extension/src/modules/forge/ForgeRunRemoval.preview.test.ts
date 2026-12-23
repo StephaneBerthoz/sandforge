@@ -538,8 +538,32 @@ describe('a removal asked for a preview of thousands of records, with what hangs
     expect(said(removal.objects)).toEqual(said(preview.preview?.objects ?? []));
   });
 
-  it('still keeps an account whose own read of what hangs from it fills the limit, rather than guess', async () => {
+  it('lets an account go whose own contacts, and what came with them, fill the limit, as the removal takes them first', async () => {
     const { org, plan } = volume(2_000);
+
+    const preview = await removeRunRecords(org, plan, {
+      ...SPAN,
+      includeChanged: false,
+      previewOnly: true,
+      previewHeld: true,
+    });
+
+    expect(byObject(preview.preview?.objects ?? []).Account).toMatchObject({ toDelete: 2 });
+    expect(byObject(preview.preview?.objects ?? []).Account).not.toHaveProperty('keptDependents');
+    const removal = await removeRunRecords(org, plan, { ...SPAN, includeChanged: false });
+    expect(removal.objects.find((o) => o.objectApiName === 'Account')).toMatchObject({
+      deleted: 2,
+      keptDependents: 0,
+    });
+  });
+
+  it('finds, past the first read, the one contact a colleague made among them', async () => {
+    const { org, plan } = volume(2_000);
+    org.add(
+      'Contact',
+      { Id: fakeId('003', 9_999), AccountId: ACCOUNTS[1], CreatedById: COLLEAGUE },
+      minutesAgo(2),
+    );
 
     const outcome = await removeRunRecords(org, plan, {
       ...SPAN,
@@ -549,8 +573,205 @@ describe('a removal asked for a preview of thousands of records, with what hangs
     });
 
     expect(byObject(outcome.preview?.objects ?? []).Account).toMatchObject({
-      toDelete: 0,
-      keptDependents: 2,
+      toDelete: 1,
+      keptDependents: 1,
+      heldBy: ['Contact'],
     });
+  });
+
+  it('still keeps an account under which more is left than a read takes, rather than guess', async () => {
+    const { org, plan } = volume(1);
+    for (let n = 0; n < 2_000; n++) {
+      org.add('Contact', { Id: fakeId('003', 20_000 + n), AccountId: ACCOUNTS[0] }, minutesAgo(10));
+    }
+
+    const outcome = await removeRunRecords(org, plan, {
+      ...SPAN,
+      includeChanged: false,
+      previewOnly: true,
+      previewHeld: true,
+    });
+    const removal = await removeRunRecords(org, plan, { ...SPAN, includeChanged: false });
+
+    expect(byObject(outcome.preview?.objects ?? []).Account).toMatchObject({
+      toDelete: 1,
+      keptDependents: 1,
+    });
+    expect(removal.objects.find((o) => o.objectApiName === 'Account')).toMatchObject({
+      deleted: 1,
+      keptDependents: 1,
+    });
+  });
+});
+
+describe('a removal asked for a preview, with rows a record past Draft locks', () => {
+  const BOOK = fakeId('01s', 1);
+  const ORDERS = [fakeId('801', 1), fakeId('801', 2)];
+  const ITEMS = [fakeId('802', 1), fakeId('802', 2)];
+  const PRICES = [fakeId('01u', 1), fakeId('01u', 2)];
+  const CONTRACT = fakeId('800', 1);
+  const CONTRACT_PRICE = fakeId('1Au', 1);
+
+  /**
+   * Two activated orders of the run under one account, an item under each at
+   * a price of its own, and an activated contract with the price of its item:
+   * the org deletes no item, and no contract price, under one past Draft.
+   */
+  function pastDraft(): { org: MemoryRemovalOrg; plan: ForgeRunObjectRecords[] } {
+    const org = new MemoryRemovalOrg({
+      Account: [
+        { childSObject: 'Order', field: 'AccountId', cascadeDelete: true },
+        { childSObject: 'Contract', field: 'AccountId', restrictedDelete: true },
+      ],
+      Order: [
+        { childSObject: 'OrderItem', field: 'OrderId', cascadeDelete: true },
+        { childSObject: 'Task', field: 'WhatId', cascadeDelete: true },
+      ],
+      Contract: [{ childSObject: 'ContractItemPrice', field: 'ContractId', cascadeDelete: true }],
+      PricebookEntry: [
+        { childSObject: 'OrderItem', field: 'PricebookEntryId', restrictedDelete: true },
+      ],
+    });
+    for (const status of ['Draft', 'Activated']) {
+      org.add('OrderStatus', { Id: `os-${status}`, ApiName: status, StatusCode: status });
+      org.add('ContractStatus', { Id: `cs-${status}`, ApiName: status, StatusCode: status });
+    }
+    const at = minutesAgo(10);
+    const [account] = ACCOUNTS;
+    const status = 'Activated';
+    org.add('Account', { Id: account }, at);
+    PRICES.forEach((id) => org.add('PricebookEntry', { Id: id, Pricebook2Id: BOOK }, at));
+    ORDERS.forEach((id) => org.add('Order', { Id: id, AccountId: account, Status: status }, at));
+    ITEMS.forEach((id, n) =>
+      org.add('OrderItem', { Id: id, OrderId: ORDERS[n], PricebookEntryId: PRICES[n] }, at),
+    );
+    org.add('Contract', { Id: CONTRACT, AccountId: account, Status: status }, at);
+    org.add('ContractItemPrice', { Id: CONTRACT_PRICE, ContractId: CONTRACT }, at);
+    return {
+      org,
+      plan: [
+        { objectApiName: 'ContractItemPrice', ids: [CONTRACT_PRICE] },
+        { objectApiName: 'OrderItem', ids: ITEMS },
+        { objectApiName: 'PricebookEntry', ids: PRICES },
+        { objectApiName: 'Contract', ids: [CONTRACT] },
+        { objectApiName: 'Order', ids: ORDERS },
+        { objectApiName: 'Account', ids: [account] },
+      ],
+    };
+  }
+
+  /** Per object, what the preview would delete and keep for records that stay, with what these are. */
+  const previewed = async (
+    org: MemoryRemovalOrg,
+    plan: ForgeRunObjectRecords[],
+    more: Partial<RunRemovalOptions> = {},
+  ): Promise<Record<string, unknown[]>> => {
+    const { session, writes } = readOnly(org);
+    const outcome = await removeRunRecords(session, plan, {
+      ...SPAN,
+      includeChanged: false,
+      previewOnly: true,
+      previewHeld: true,
+      ...more,
+    });
+    expect(writes.update).not.toHaveBeenCalled();
+    return Object.fromEntries(
+      (outcome.preview?.objects ?? []).map((o) => [
+        o.objectApiName,
+        [o.toDelete, o.keptDependents ?? 0, ...(o.heldBy ?? [])],
+      ]),
+    );
+  };
+
+  it('counts to delete the rows of every order and contract the removal takes', async () => {
+    const { org, plan } = pastDraft();
+
+    expect(await previewed(org, plan)).toEqual({
+      ContractItemPrice: [1, 0],
+      OrderItem: [2, 0],
+      PricebookEntry: [2, 0],
+      Contract: [1, 0],
+      Order: [2, 0],
+      Account: [1, 0],
+    });
+  });
+
+  it('keeps the rows of the order and the contract changed since, and what they use, and none once that is included', async () => {
+    const { org, plan } = pastDraft();
+    org.edit('Order', ORDERS[0], { Description: 'Call first' }, COLLEAGUE);
+    org.edit('Contract', CONTRACT, { Description: 'Call first' }, COLLEAGUE);
+
+    expect(await previewed(org, plan)).toEqual({
+      ContractItemPrice: [0, 1, 'Contract'],
+      OrderItem: [1, 1, 'Order'],
+      PricebookEntry: [1, 1, 'OrderItem'],
+      Contract: [0, 0],
+      Order: [1, 0],
+      Account: [0, 1, 'Order', 'Contract'],
+    });
+    expect(await previewed(org, plan, { includeChanged: true })).toMatchObject({
+      ContractItemPrice: [1, 0],
+      OrderItem: [2, 0],
+      Order: [2, 0],
+      Account: [1, 0],
+    });
+  });
+
+  it('keeps the rows of an order a colleague’s task holds, unchanged itself, which the removal leaves activated', async () => {
+    const { org, plan } = pastDraft();
+    org.add(
+      'Task',
+      { Id: fakeId('00T', 1), WhatId: ORDERS[1], CreatedById: COLLEAGUE },
+      minutesAgo(2),
+    );
+
+    expect(await previewed(org, plan)).toMatchObject({
+      OrderItem: [1, 1, 'Order'],
+      PricebookEntry: [1, 1, 'OrderItem'],
+      Order: [1, 1, 'Task'],
+      Account: [0, 1, 'Order'],
+    });
+  });
+
+  it('keeps the rows the run added to an order it did not create, unless told that order goes, or stays in place', async () => {
+    const { org } = pastDraft();
+    const plan = [{ objectApiName: 'OrderItem', ids: ITEMS }];
+
+    expect(await previewed(org, plan)).toEqual({ OrderItem: [0, 2, 'Order'] });
+    // An order of another load the same reload replaces, and one it deactivates.
+    expect(
+      await previewed(org, plan, {
+        goesWithParent: (row) => row.Id === ORDERS[0],
+        keptInPlace: new Set([ORDERS[1]]),
+      }),
+    ).toEqual({ OrderItem: [2, 0] });
+  });
+});
+
+describe('a removal asked for a preview with changed records included', () => {
+  it('says what a colleague added that the org would take along, as the removal then says it', async () => {
+    const org = new MemoryRemovalOrg({
+      Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+    });
+    org.add('Account', { Id: ACCOUNTS[0] }, minutesAgo(10));
+    org.add(
+      'Contact',
+      { Id: CONTACTS[0], AccountId: ACCOUNTS[0], CreatedById: COLLEAGUE },
+      minutesAgo(2),
+    );
+    const plan = [{ objectApiName: 'Account', ids: [ACCOUNTS[0]] }];
+    const options = { ...SPAN, includeChanged: true };
+
+    const preview = await removeRunRecords(org, plan, {
+      ...options,
+      previewOnly: true,
+      previewHeld: true,
+    });
+    expect(org.all('Contact')).toHaveLength(1);
+    const removal = await removeRunRecords(org, plan, options);
+
+    const taken = { count: 1, objects: ['Contact'] };
+    expect(preview.preview?.objects).toMatchObject([{ toDelete: 1, tookAlong: taken }]);
+    expect(removal.objects).toMatchObject([{ deleted: 1, tookAlong: taken }]);
   });
 });

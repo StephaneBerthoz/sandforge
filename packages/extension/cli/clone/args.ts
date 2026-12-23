@@ -998,12 +998,13 @@ Remove what a run created:
   --preview              say what the removal would do, and do nothing: per
                          object the records it would delete, those gone
                          already, those changed since the run and who changed
-                         them, those it could not see, and what a removal run
+                         them, those it would keep for records that stay and
+                         which, those it could not see, and what a removal run
                          now would be refused for, each under the code it is
                          refused with: a removal would be refused (CODE): ...,
                          with --json the codes under "refusalCodes", in the
-                         order of "refusals". It reads the records, as
-                         the removal reads them before its first delete, and
+                         order of "refusals". It reads the records and what
+                         hangs from them, as the removal reads them, and
                          writes nothing: not to the org, not beside the
                          summary. With --sweep, it lists what the sweep would
                          take, and reads what fires on it with the run's own.

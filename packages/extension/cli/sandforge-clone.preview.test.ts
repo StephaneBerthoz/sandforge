@@ -541,4 +541,50 @@ describe('sandforge-clone --remove --preview', () => {
       'a note',
     ]);
   });
+
+  it('says what a removal would keep for records that stay, with what these are, and what would go along', () => {
+    const read = {
+      planned: 3,
+      alreadyGone: 0,
+      changedSince: 0,
+      keptChanged: 0,
+      changedBy: {},
+      undeletable: 0,
+      notVisible: 0,
+      unread: 0,
+      reasons: [],
+    };
+    const lines = clonePreviewLines(
+      {
+        planned: 6,
+        objects: [
+          {
+            ...read,
+            objectApiName: 'OrderItem',
+            toDelete: 1,
+            keptDependents: 2,
+            heldBy: ['Order'],
+          },
+          {
+            ...read,
+            objectApiName: 'Account',
+            toDelete: 3,
+            cameAlong: { count: 2, objects: ['Task'] },
+            tookAlong: { count: 1, objects: ['Contact'] },
+          },
+        ],
+        userNames: {},
+      },
+      [],
+      [],
+      true,
+    );
+
+    expect(lines.slice(1)).toEqual([
+      '  OrderItem: 1 to delete, 2 kept for records that stay (Order) of 3',
+      '  Account: 3 to delete of 3',
+      "      would take along 1 record(s) that were not the run's, added or changed since it: Contact",
+      '      would take along 2 record(s) the run did not write that came with its records, made as it wrote: Task',
+    ]);
+  });
 });

@@ -170,6 +170,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
   let org: ResumedOrg;
   let clock: number;
   let stdout: string[];
+  /** What the command prints without --json. */
+  let said: string[];
   let stderr: string[];
   let lines: unknown[];
   let calls: number;
@@ -321,11 +323,9 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       throw new BulkJobLostError('', 'the process is gone');
     };
     await expect(
-      stamps.watching({ insertRecords: killed as typeof writes.insertRecords }).insertRecords(
-        TARGET_ORG,
-        object,
-        rows.map(([, values]) => values),
-      ),
+      stamps
+        .watching({ insertRecords: killed as typeof writes.insertRecords })
+        .insertRecords(TARGET_ORG, object, madeOf(rows)),
     ).rejects.toThrow('the process is gone');
     meanwhile?.();
     setClock(at(landed));
@@ -370,18 +370,46 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     );
   }
 
+  /** What `--remove --preview` says a removal run now would do, having written nothing. */
+  async function previewed(...more: string[]): Promise<CloneRemovalPreview> {
+    stdout = [];
+    const writing = [vi.spyOn(org, 'update'), vi.spyOn(org, 'destroy')];
+    expect(
+      await run(['--remove', journal, '--target', 'TGT', '--preview', '--json', ...more]),
+    ).toBeUndefined();
+    for (const write of writing) {
+      expect(write).not.toHaveBeenCalled();
+      write.mockRestore();
+    }
+    return (JSON.parse(stdout.join('')) as { preview: CloneRemovalPreview }).preview;
+  }
+
+  /** Remove the run at `time`; whatever the case, its preview, read first, counts what it does. */
   async function remove(
     time: string,
     ...more: string[]
   ): Promise<{ exit: number | undefined; status: string; objects: ForgeUndoObjectResult[] }> {
     setClock(at(time));
+    const preview = await previewed(...more);
     stdout = [];
     const exit = await run(['--remove', journal, '--target', 'TGT', '--json', ...more]);
     const { result } = JSON.parse(stdout.join('')) as {
       result: { status: string; objects: ForgeUndoObjectResult[] };
     };
+    expect(announced(preview.objects)).toEqual(counts(result.objects));
     return { exit, ...result };
   }
+
+  /** What a preview says of each object, as {@link counts} says what the removal did. */
+  const announced = (objects: CloneRemovalPreview['objects']) =>
+    objects.map((o) => [
+      o.objectApiName,
+      o.planned,
+      o.toDelete,
+      o.keptChanged,
+      o.keptDependents ?? 0,
+      ...(o.heldBy ?? []),
+    ]);
 
   /** Per object of a removal: the records planned, deleted, and kept as changed since or held, with what holds them. */
   const counts = (objects: readonly ForgeUndoObjectResult[]) =>
@@ -438,6 +466,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     clock = Date.parse(at('10:00:00'));
     org = new ResumedOrg(() => clock);
     stdout = [];
+    said = [];
     stderr = [];
     lines = [];
     calls = 0;
@@ -447,7 +476,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
       throw new ExitCalled(typeof code === 'number' ? code : undefined);
     });
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => void said.push(String(line)));
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
       stdout.push(String(chunk));
@@ -862,6 +891,26 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         await expectKept(0);
       },
     );
+
+    it('says before it, object by object, what it would keep for an order someone changed after the run', async () => {
+      await ordersRun([0, 1]);
+      edited('Order', ORDERS[0], '10:04:00', { Description: 'Call first' }, COLLEAGUE);
+
+      expect(await run(['--remove', journal, '--target', 'TGT', '--preview'])).toBeUndefined();
+
+      expect(said).toEqual(
+        expect.arrayContaining([
+          '  OrderItem: 2 to delete, 2 kept for records that stay (Order) of 4',
+          '  PricebookEntry: 2 to delete, 2 kept for records that stay (OrderItem) of 4',
+          '  Product2: 2 kept for records that stay (PricebookEntry, OrderItem) of 2',
+          '  Order: 1 to delete, 1 kept, changed since the run of 2',
+          '  Pricebook2: 1 kept for records that stay (PricebookEntry, Order) of 1',
+          '  Account: 1 kept for records that stay (Order) of 1',
+        ]),
+      );
+      // The same numbers from the removal itself: see `remove`.
+      await expectKept(0);
+    });
 
     it('keeps the order in Draft a colleague changed as the resume ran, once it had written its items', async () => {
       await ordersRun([1], {

@@ -374,7 +374,8 @@ function heldOf(previews: readonly EnvRunPreview[]): Held {
         changed: 0,
         unread: 0,
       };
-      counts.present += object.toDelete + object.keptChanged + object.undeletable;
+      counts.present +=
+        object.toDelete + object.keptChanged + (object.keptDependents ?? 0) + object.undeletable;
       counts.gone += object.alreadyGone + object.notVisible;
       counts.changed += object.changedSince;
       counts.unread += object.unread;

@@ -1661,6 +1661,24 @@ describe('the plan of a frozen resource', () => {
     // Positive control: without a verification the preview alone keeps it.
     expect(planned()).toMatchObject({ action: 'keep' });
   });
+
+  it('counts in the org the records a removal would keep for records that stay under them', () => {
+    const resolved = frozenResolved({ digest: DIGEST, version: '1.0.0' });
+    const read = previewOf();
+    if (!('preview' in read)) throw new Error('no preview');
+    const [accounts] = read.preview.preview.objects;
+    Object.assign(accounts, { toDelete: 1, keptDependents: 1 });
+
+    const plan = planWith(resolved, {
+      state: appliedState(resolved.resources[0]?.fingerprint ?? ''),
+      previews: { claims: [read] },
+    });
+
+    expect(plan.actions[0]).toMatchObject({
+      action: 'keep',
+      objects: [{ object: 'Account', present: 2 }],
+    });
+  });
 });
 
 describe('the plan of a resource drawing its parents from another', () => {

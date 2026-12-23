@@ -687,8 +687,11 @@ export interface RunRemovalOptions {
    * as a real removal reads it at each object's turn, children first — a
    * record of the run kept for one that stays then stays itself, and holds
    * its parents — and count apart the records it would keep for them
-   * (`RemovalPreviewObject.keptDependents`). Not read: the rows a record past
-   * Draft locks under it, which a real removal sets back to Draft first.
+   * (`RemovalPreviewObject.keptDependents`). So are the rows locked under an
+   * order past Draft that stays: one changed by hand kept its items, their
+   * prices, products and account from the removal, which its preview counted
+   * to delete. With `automationMade`, what a sweep asked for with the removal
+   * takes holds nothing.
    *
    * A Frozen reload's purge deleted the records of the loads it replaced
    * without reading what hung from them: a contact made by hand under one of
@@ -779,6 +782,12 @@ export interface RemovalPreviewObject {
    * Absent when none would go so.
    */
   cameAlong?: { count: number; objects: string[] };
+  /**
+   * With changed records included, what hangs from the records it would send
+   * that someone added or changed since the run, which the org would take
+   * along (`ForgeUndoObjectResult.tookAlong`). Absent when none would go so.
+   */
+  tookAlong?: { count: number; objects: string[] };
   /**
    * Of the records it would send, those named as kept in place, or that stay
    * with one that is (`RunRemovalOptions.keptInPlace`), counted here and no
@@ -1874,6 +1883,23 @@ export async function removeRunRecords(
     const own = await ownLaterWrites(session, objectApiName, modifiedLater, await writtenAs());
     for (const key of own) changed.delete(key);
   }
+  /** Whether the removal keeps the record as changed since the run. */
+  const keptAsChanged = (key: string): boolean => changed.has(key) && !options.includeChanged;
+  /** Whether the removal sets out to take the record, whatever hangs from it. */
+  const setOutToTake = (objectApiName: string, id: string): boolean => {
+    const key = recordKey(id);
+    const snapshot = snapshots.get(objectApiName);
+    return (
+      snapshot !== undefined &&
+      snapshot.error === undefined &&
+      !undeletableNames.has(objectApiName) &&
+      !snapshot.missing.has(key) &&
+      !keptAsChanged(key)
+    );
+  };
+  // What hangs from a record of a part is read against when the part wrote: a
+  // call under way when it was killed, landed after its end, included.
+  const writingSpans = [...spans, ...spans.flatMap(({ landed }) => landed ?? [])];
   // The preview ends here, every record read and nothing written: what the
   // removal goes on to read — the run's other parts, what hangs from each
   // record — is read for its writes.
@@ -1883,6 +1909,40 @@ export async function removeRunRecords(
     const notSent = new Set<string>();
     const kept = new Set<string>();
     const inPlace = new Set([...(options.keptInPlace ?? [])].map(recordKey));
+    let held: PreviewReading['held'];
+    if (options.previewHeld === true) {
+      const previewed: PreviewedRemoval = { unlocking: new Set(), along: new Set(), stopped };
+      // As the removal's own check, but that nothing has gone yet: a record of
+      // the run stays when the preview would not send it.
+      const check = new DependentsCheck(session, {
+        runRecords: records,
+        reached: { has: () => false },
+        stays: (key) => notSent.has(key) || keptAsChanged(key),
+        spans: writingSpans,
+        partOf,
+        removalStart: clock.start,
+        removalUser: undefined,
+        earlierRemovals: (options.removalSpans ?? []).map((span) => ({
+          start: epochOf(span.first),
+          end: epochOf(span.last),
+          user: recordKey(span.userId),
+        })),
+        includeChanged: options.includeChanged,
+        preview: previewed,
+        inPlace,
+        ...(options.goesWithParent ? { goesWithParent: options.goesWithParent } : {}),
+        ...(options.goesWithParentReadBelow ? { goesWithParentReadBelow: true } : {}),
+        ...(options.alongAccepted ? { alongAccepted: options.alongAccepted } : {}),
+        ...whoWrote,
+        ...(options.automationMade ? { automationMade: keysAsAsked(options.automationMade) } : {}),
+        ...(otherPartRecords ? { otherPartRecords, otherPartObjects } : {}),
+      });
+      for (const key of await unlockedByTheRemoval(check, records, order, setOutToTake, stopped)) {
+        previewed.unlocking.add(key);
+      }
+      if (stopped()) return untouched();
+      held = { check, notSent, inPlace, along: previewed.along };
+    }
     const preview = await previewOf(session, records, order, {
       snapshots,
       changed,
@@ -1891,38 +1951,7 @@ export async function removeRunRecords(
       stopped,
       copiesOf,
       kept,
-      ...(options.previewHeld === true
-        ? {
-            held: {
-              notSent,
-              inPlace,
-              // As the removal's own check, but that nothing has gone yet: a
-              // record of the run stays when the preview would not send it.
-              check: new DependentsCheck(session, {
-                runRecords: records,
-                reached: { has: () => false },
-                stays: (key) => notSent.has(key),
-                spans,
-                partOf,
-                removalStart: clock.start,
-                removalUser: undefined,
-                earlierRemovals: (options.removalSpans ?? []).map((span) => ({
-                  start: epochOf(span.first),
-                  end: epochOf(span.last),
-                  user: recordKey(span.userId),
-                })),
-                includeChanged: options.includeChanged,
-                previewing: true,
-                inPlace,
-                ...(options.goesWithParent ? { goesWithParent: options.goesWithParent } : {}),
-                ...(options.goesWithParentReadBelow ? { goesWithParentReadBelow: true } : {}),
-                ...(options.alongAccepted ? { alongAccepted: options.alongAccepted } : {}),
-                ...whoWrote,
-                ...(otherPartRecords ? { otherPartRecords, otherPartObjects } : {}),
-              }),
-            },
-          }
-        : {}),
+      ...(held ? { held } : {}),
     });
     if (!preview) return untouched();
     return {
@@ -1958,8 +1987,8 @@ export async function removeRunRecords(
   const dependents = new DependentsCheck(session, {
     runRecords: records,
     reached,
-    stays: (key) => changed.has(key) && !options.includeChanged,
-    spans: [...spans, ...spans.flatMap(({ landed }) => landed ?? [])],
+    stays: keptAsChanged,
+    spans: writingSpans,
     partOf,
     removalStart: clock.start,
     removalUser,
@@ -2103,24 +2132,7 @@ export async function removeRunRecords(
     objectApiName: string,
     candidates: readonly string[],
   ): Promise<ReadonlySet<string>> => (await dependents.heldAmong(objectApiName, candidates)).held;
-  const drafting = await backToDraft(
-    session,
-    order,
-    records,
-    (objectApiName, id) => {
-      const key = recordKey(id);
-      const snapshot = snapshots.get(objectApiName);
-      return (
-        snapshot !== undefined &&
-        snapshot.error === undefined &&
-        !undeletableNames.has(objectApiName) &&
-        !snapshot.missing.has(key) &&
-        !(changed.has(key) && !options.includeChanged)
-      );
-    },
-    stopped,
-    heldOf,
-  );
+  const drafting = await backToDraft(session, order, records, setOutToTake, stopped, heldOf);
   drafted = drafting.drafted;
   if (drafting.cancelled) return outcome(true);
   if (options.alongToDraft) {
@@ -2298,6 +2310,38 @@ export async function removeRunRecords(
   return outcome(false);
 }
 
+/**
+ * Of the run's records past Draft or not, the keys of those a removal takes
+ * whose status locks no row under them by the time their turn comes: an order
+ * it sets to Draft before its first delete, a contract it deletes as it
+ * stands, its item prices with it (`LOCKED_PAST_DRAFT`). One it keeps, changed
+ * since the run or held for a record that stays, is not among them, and locks
+ * the rows under it. A preview reads them before the objects of those rows,
+ * which come first; only when the run wrote both.
+ *
+ * @param takes - Whether the removal sets out to take the record, whatever hangs from it.
+ */
+async function unlockedByTheRemoval(
+  check: DependentsCheck,
+  records: RunRecords,
+  order: ReadonlyArray<{ readonly objectApiName: string }>,
+  takes: (objectApiName: string, id: string) => boolean,
+  stopped: () => boolean,
+): Promise<Set<string>> {
+  const unlocked = new Set<string>();
+  const written = new Set(order.map(({ objectApiName }) => objectApiName));
+  for (const [objectApiName, locked] of Object.entries(LOCKED_PAST_DRAFT)) {
+    if (!written.has(objectApiName) || !locked.some(({ object }) => written.has(object))) continue;
+    for await (const page of records.pages(objectApiName)) {
+      if (stopped()) return unlocked;
+      const candidates = page.filter((id) => takes(objectApiName, id));
+      const { held } = await check.heldAmong(objectApiName, candidates);
+      for (const key of candidates.map(recordKey)) if (!held.has(key)) unlocked.add(key);
+    }
+  }
+  return unlocked;
+}
+
 /** What {@link previewOf} reads the run's records against: the removal's own reading of them. */
 interface PreviewReading {
   snapshots: ReadonlyMap<string, ObjectSnapshot>;
@@ -2313,9 +2357,16 @@ interface PreviewReading {
    * What hangs from the records, read when asked (`RunRemovalOptions.previewHeld`):
    * the check, and the keys of the run's records the preview would not send,
    * which it fills as it goes, as it does those of the records that stay in
-   * place and hold nothing back (`RunRemovalOptions.keptInPlace`).
+   * place and hold nothing back (`RunRemovalOptions.keptInPlace`), and those
+   * of what goes along with a record it would send: the delete of that one's
+   * object takes it, and the removal never reads it under a later one.
    */
-  held?: { check: DependentsCheck; notSent: Set<string>; inPlace: Set<string> };
+  held?: {
+    check: DependentsCheck;
+    notSent: Set<string>;
+    inPlace: Set<string>;
+    along: Set<string>;
+  };
   /** The keys of the run's records it keeps one by one, which it fills as it goes. */
   kept?: Set<string>;
 }
@@ -2366,11 +2417,6 @@ async function previewOf(
 ): Promise<RunRemovalPreview | undefined> {
   const objects: RemovalPreviewObject[] = [];
   const modifiers = new Set<string>();
-  /**
-   * The keys of what came along, named under an object before: the delete of
-   * that object takes it, and the removal never reads it under a later one.
-   */
-  const namedAlong = new Set<string>();
   for (const { objectApiName, count } of order) {
     const copies = reading.copiesOf(objectApiName);
     const object: RemovalPreviewObject = {
@@ -2457,7 +2503,7 @@ async function previewOf(
         if (byAutomation.length > 0) object.heldByAutomation = byAutomation.length;
       }
       // What these hang from, read after them, stays with them in turn.
-      const { inPlace } = reading.held;
+      const { inPlace, along: namedAlong } = reading.held;
       for (const key of verdict.inPlace) if (!verdict.held.has(key)) inPlace.add(key);
       const staying = sent
         .map(recordKey)
@@ -2467,21 +2513,31 @@ async function previewOf(
         object.keptInPlace = staying.length;
       }
       const came = new Map<string, string>();
+      const took = new Map<string, string>();
       for (const id of sent) {
+        const key = recordKey(id);
         // One that stays takes nothing along.
-        if (verdict.held.has(recordKey(id)) || inPlace.has(recordKey(id))) continue;
-        for (const [taken, under] of verdict.cameAlong.get(recordKey(id)) ?? []) {
-          // Nothing is deleted yet, so what hangs from two of the run's
-          // records reads under both: a replay's purge said the relations the
-          // platform wrote with its contacts under Contact, and again under
-          // Account, 6 939 taken along for 3 470.
-          if (namedAlong.has(taken)) continue;
-          namedAlong.add(taken);
-          came.set(taken, under);
+        if (verdict.held.has(key) || inPlace.has(key)) continue;
+        for (const [named, along] of [
+          [came, verdict.cameAlong],
+          [took, verdict.along],
+        ] as const) {
+          for (const [taken, under] of along.get(key) ?? []) {
+            // Nothing is deleted yet, so what hangs from two of the run's
+            // records reads under both: a replay's purge said the relations
+            // the platform wrote with its contacts under Contact, and again
+            // under Account, 6 939 taken along for 3 470.
+            if (namedAlong.has(taken)) continue;
+            namedAlong.add(taken);
+            named.set(taken, under);
+          }
         }
       }
       if (came.size > 0) {
         object.cameAlong = { count: came.size, objects: [...new Set(came.values())] };
+      }
+      if (took.size > 0) {
+        object.tookAlong = { count: took.size, objects: [...new Set(took.values())] };
       }
       if (verdict.reason !== undefined) object.reasons.push(verdict.reason);
       if (verdict.unchecked.size > 0) {
@@ -3460,18 +3516,27 @@ interface DependentsContext {
   otherPartRecords?: RecordKeys;
   /** The objects of {@link otherPartRecords}. */
   otherPartObjects?: ReadonlySet<string>;
-  /**
-   * Whether the check reads for a preview, nothing deleted nor set to Draft
-   * yet: the rows a record past Draft locks under it are not held, as a
-   * removal sets the record back to Draft before its deletes.
-   */
-  previewing?: true;
+  /** Given in a preview, which reads before anything is deleted or set to Draft. */
+  preview?: PreviewedRemoval;
   /**
    * The keys of the records that stay in place and hold nothing back: see
    * {@link RunRemovalOptions.keptInPlace}. A preview adds to them each record
    * of the run that stays with one, before it reads what that one hangs from.
    */
   inPlace?: ReadonlySet<string>;
+}
+
+/** What a removal has done by the time it reads what a preview reads before its first write. */
+interface PreviewedRemoval {
+  /**
+   * The keys of the records past Draft that lock no row under them once the
+   * removal deletes, as it set them to Draft or takes them as they stand
+   * ({@link unlockedByTheRemoval}).
+   */
+  unlocking: Set<string>;
+  /** The keys of what goes along with the records of an object before, which its delete takes. */
+  along: Set<string>;
+  stopped: () => boolean;
 }
 
 /**
@@ -3909,9 +3974,7 @@ class DependentsCheck {
     // What goes along is read for what stays under it alone: the rules below
     // are the removal's own records'.
     if (below > 0) return verdict;
-    if (this.context.previewing !== true) {
-      await this.lockedPastDraft(objectApiName, candidates, verdict);
-    }
+    await this.lockedPastDraft(objectApiName, candidates, verdict);
     if (isPricebookEntry(objectApiName)) await this.standardPricesHeld(candidates, verdict);
     if (objectApiName === SELLING_MODEL_OPTION_OBJECT) {
       await this.sellingModelOptionsHeld(candidates, verdict);
@@ -4220,7 +4283,8 @@ class DependentsCheck {
       }
       // A read that filled its limit may hold more than it read: each half
       // of the chunk is read on its own, and a single record whose read
-      // still fills it is kept rather than guessed about. Kept whole, the
+      // still fills it — in a preview, with what would be left by then
+      // (`leftByThen`) — is kept rather than guessed about. Kept whole, the
       // 113 accounts of a replay were each held by the 3 536 contacts and
       // relations under them, its own records, which a preview reads before
       // anything goes, and its --again was refused.
@@ -4232,6 +4296,10 @@ class DependentsCheck {
             await this.holdingIn(relationship, chunk.slice(half)),
           );
         }
+        const left = await this.leftByThen([...columns, ...dates], child, `${field} IN (${list})`);
+        if (left) answer = { records: left };
+      }
+      if (answer.records.length >= DEPENDENTS_READ_LIMIT) {
         return {
           holding: new Set(chunk.map(recordKey)),
           automation: [],
@@ -4320,6 +4388,51 @@ class DependentsCheck {
       inPlace: [],
       unchecked: !relationship.restricted,
     };
+  }
+
+  /**
+   * In a preview, of the records of `child` that `where` selects, more than
+   * one read takes, those a removal would still find there at their parent's
+   * turn: the run's own that it takes, and what goes along with them, are gone
+   * by then. Counted with the rest, an account of the run with 2 000 of its
+   * contacts was said to be kept, and the removal took it. Undefined when as
+   * many are left as fill a read, which the removal would not guess about,
+   * and when they could not all be read; and in a removal, which reads what
+   * is there.
+   */
+  private async leftByThen(
+    columns: readonly string[],
+    child: string,
+    where: string,
+  ): Promise<unknown[] | undefined> {
+    const { preview, inPlace, runRecords } = this.context;
+    if (!preview) return undefined;
+    const goneByThen = (key: string): boolean =>
+      inPlace?.has(key) !== true &&
+      (preview.along.has(key) || (runRecords.has(key) && !this.context.stays(key)));
+    const left: unknown[] = [];
+    let after = '';
+    while (!preview.stopped()) {
+      let page: unknown[];
+      try {
+        ({ records: page } = await this.org.query(
+          `SELECT ${columns.join(', ')} FROM ${child} WHERE ${where}${after} ` +
+            `ORDER BY Id LIMIT ${DEPENDENTS_READ_LIMIT}`,
+        ));
+      } catch {
+        return undefined;
+      }
+      let last: unknown;
+      for (const row of page) {
+        last = (row as { Id?: unknown } | null)?.Id;
+        if (typeof last !== 'string') return undefined;
+        if (!goneByThen(recordKey(last))) left.push(row);
+      }
+      if (left.length >= DEPENDENTS_READ_LIMIT) return undefined;
+      if (page.length < DEPENDENTS_READ_LIMIT) return left;
+      after = ` AND Id > '${String(last)}'`;
+    }
+    return undefined;
   }
 
   /**
@@ -4528,10 +4641,11 @@ class DependentsCheck {
    * Read as the object's turn comes: the removal has set to Draft by then
    * every order of the run it deletes, so one still past Draft stays — held
    * for records that stay, changed since the run, one the org would not set
-   * to Draft, or one the run did not create. An activated contract of the
-   * run's that the removal takes goes as it stands, its item prices with it
-   * (`DELETED_PAST_DRAFT`). Unread, the rows are sent, and the org's refusal
-   * says why they stay.
+   * to Draft, or one the run did not create. A preview, which sets none, is
+   * told which it would ({@link PreviewedRemoval.unlocking}). An activated
+   * contract of the run's that the removal takes goes as it stands, its item
+   * prices with it (`DELETED_PAST_DRAFT`). Unread, the rows are sent, and the
+   * org's refusal says why they stay.
    */
   private async lockedPastDraft(
     objectApiName: string,
@@ -4564,7 +4678,7 @@ class DependentsCheck {
         parents
           .filter((row) => {
             const category = categories.categoryOf.get(String(row.Status));
-            return category !== undefined && category !== 'Draft';
+            return category !== undefined && category !== 'Draft' && !this.unlocks(row);
           })
           .map((row) => recordKey(String(row.Id))),
       );
@@ -4577,6 +4691,22 @@ class DependentsCheck {
         this.lockedUnder.set(recordKey(row.Id), recordKey(parent));
       }
     }
+  }
+
+  /**
+   * In a preview, whether a record past Draft locks nothing by the time the
+   * rows under it are deleted: the removal takes it, one it is told goes with
+   * its parent goes too, and one kept in place holds nothing back.
+   */
+  private unlocks(row: Record<string, unknown>): boolean {
+    const { preview, inPlace, goesWithParent, spans } = this.context;
+    if (!preview) return false;
+    const key = recordKey(String(row.Id));
+    return (
+      preview.unlocking.has(key) ||
+      inPlace?.has(key) === true ||
+      goesWithParent?.(row, spans[0].end) === true
+    );
   }
 
   /** A lifecycle's statuses, each with its category, read once per removal. */

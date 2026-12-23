@@ -547,23 +547,25 @@ export function platformCopiesWords(object: {
  * way. Empty when it took none. Exported so it can be tested.
  *
  * @param of - What the removal takes back, as the command calls it.
+ * @param took - What it says it did with them: a preview, what it would do.
  */
 export function tookAlongLines(
   object: Pick<ForgeUndoObjectResult, 'tookAlong' | 'cameAlong'>,
   of: 'run' | 'load' = 'run',
+  took: 'took' | 'would take' = 'took',
 ): string[] {
   const taken = object.tookAlong;
   const came = object.cameAlong;
   return [
     ...(taken && taken.count > 0
       ? [
-          `      took along ${taken.count} record(s) that were not the ${of}'s, added or changed ` +
+          `      ${took} along ${taken.count} record(s) that were not the ${of}'s, added or changed ` +
             `since it: ${taken.objects.join(', ')}`,
         ]
       : []),
     ...(came && came.count > 0
       ? [
-          `      took along ${came.count} record(s) the ${of} did not write that came with its ` +
+          `      ${took} along ${came.count} record(s) the ${of} did not write that came with its ` +
             `records, made as it wrote: ${came.objects.join(', ')}`,
         ]
       : []),

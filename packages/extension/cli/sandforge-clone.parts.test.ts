@@ -25,6 +25,7 @@ import {
   type MemoryChild,
   type MemoryRow,
 } from '../src/test/memoryRemovalOrg.js';
+import type { CloneRemovalPreview } from './clone/remove';
 import { main } from './sandforge-clone';
 
 /** Thrown in place of `process.exit` so a test can read the code it was given. */
@@ -387,25 +388,40 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     exit: number | undefined;
     result: { status: string; objects: ForgeUndoObjectResult[] };
   }> {
-    setClock(time);
+    const announced = await previewOf(file, time, ...more);
     stdout = [];
     const exit = await run(['--remove', file, '--target', 'TGT', '--json', ...more]);
     const answer = JSON.parse(stdout.join('')) as {
       result: { status: string; objects: ForgeUndoObjectResult[] };
     };
+    // Whatever the case, the preview read right before counts what it does.
+    expect(announced).toEqual(
+      answer.result.objects.map((o) => [
+        o.objectApiName,
+        o.deleted,
+        o.keptChanged,
+        o.keptDependents,
+      ]),
+    );
     return { exit, result: answer.result };
   }
 
-  /** What `--remove <file> --preview` says at `time`, per object: to delete, kept as changed. */
-  async function previewOf(file: string, time: string): Promise<unknown[]> {
+  /**
+   * What `--remove <file> --preview` says at `time`, per object: to delete,
+   * kept as changed, kept for records that stay.
+   */
+  async function previewOf(file: string, time: string, ...more: string[]): Promise<unknown[]> {
     setClock(time);
     stdout = [];
-    const exit = await run(['--remove', file, '--target', 'TGT', '--preview', '--json']);
-    expect(exit).toBeUndefined();
-    const answer = JSON.parse(stdout.join('')) as {
-      preview: { objects: Array<{ objectApiName: string; toDelete: number; keptChanged: number }> };
-    };
-    return answer.preview.objects.map((o) => [o.objectApiName, o.toDelete, o.keptChanged]);
+    const line = ['--remove', file, '--target', 'TGT', '--preview', '--json', ...more];
+    expect(await run(line)).toBeUndefined();
+    const { preview } = JSON.parse(stdout.join('')) as { preview: CloneRemovalPreview };
+    return preview.objects.map((o) => [
+      o.objectApiName,
+      o.toDelete,
+      o.keptChanged,
+      o.keptDependents ?? 0,
+    ]);
   }
 
   /** What is left of the run's records, and of what the org made of them, in the target. */
@@ -546,9 +562,9 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     const whole = await remove(journal, at('10:08:00'));
 
     expect(preview).toEqual([
-      ['Opportunity', 1, 0],
-      ['Contact', 1, 0],
-      ['Account', 1, 0],
+      ['Opportunity', 1, 0, 0],
+      ['Contact', 1, 0, 0],
+      ['Account', 1, 0, 0],
     ]);
     expect(whole.result.status).toBe('success');
     expect(kept(whole.result.objects)).toEqual([]);
@@ -561,9 +577,9 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     await remove(s2, at('10:05:00'));
 
     expect(await previewOf(s1, at('10:07:00'))).toEqual([
-      ['Opportunity', 1, 0],
-      ['Contact', 1, 0],
-      ['Account', 1, 0],
+      ['Opportunity', 1, 0, 0],
+      ['Contact', 1, 0, 0],
+      ['Account', 1, 0, 0],
     ]);
   });
 
@@ -652,11 +668,11 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     org.edit('Contact', CONTACT.target, { Title: 'Buyer' }, COLLEAGUE);
 
     expect(await previewOf(journal, at('10:05:00'))).toEqual([
-      ['OpportunityLineItem', 1, 0],
-      ['Quote', 1, 0],
-      ['Opportunity', 1, 0],
-      ['Contact', 0, 1],
-      ['Account', 1, 0],
+      ['OpportunityLineItem', 1, 0, 0],
+      ['Quote', 1, 0, 0],
+      ['Opportunity', 1, 0, 0],
+      ['Contact', 0, 1, 0],
+      ['Account', 0, 0, 1],
     ]);
   });
 
@@ -1507,7 +1523,11 @@ describe('sandforge-clone --remove of the journal of a run cut as it wrote cases
   async function remove(time: string, ...more: string[]) {
     setClock(time);
     stdout = [];
-    const exit = await run(['--remove', journal, '--target', 'TGT', '--json', ...more]);
+    const line = ['--remove', journal, '--target', 'TGT', '--json', ...more];
+    expect(await run([...line, '--preview'])).toBeUndefined();
+    const { preview } = JSON.parse(stdout.join('')) as { preview: CloneRemovalPreview };
+    stdout = [];
+    const exit = await run(line);
     const answer = JSON.parse(stdout.join('')) as {
       result: {
         status: string;
@@ -1515,6 +1535,10 @@ describe('sandforge-clone --remove of the journal of a run cut as it wrote cases
         sweep?: { status: string; refusal?: string };
       };
     };
+    // Whatever the case, the preview read right before counts what it does.
+    expect(
+      preview.objects.map((o) => [o.objectApiName, o.toDelete, o.keptDependents ?? 0]),
+    ).toEqual(answer.result.objects.map((o) => [o.objectApiName, o.deleted, o.keptDependents]));
     return { exit, result: answer.result };
   }
 

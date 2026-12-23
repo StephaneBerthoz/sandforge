@@ -1940,6 +1940,13 @@ export interface SweepParts {
    */
   first(splitting?: LimitSplitting): Promise<boolean>;
   /**
+   * The ids of what `first` and `afterRemoval` would delete, as the org wrote
+   * them, once `ask` found it and nothing refused it: what a preview of the
+   * removal, which deletes nothing, is told goes. Counted without it, a
+   * preview with `--sweep` kept the run's records for a task the sweep takes.
+   */
+  readonly wouldTake: ReadonlySet<string>;
+  /**
    * The ids of what the sweep takes, as the org wrote them, filled by
    * `first` before the removal's first write: a record among them under a
    * record of the run holds it back no more. What the sweep keeps, changed
@@ -1995,6 +2002,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
   const stopped = (): boolean => input.signal?.aborted === true;
   /** The removal's sizes and smaller calls once a part is handed them; the sweep's own before. */
   let splitting = limitSplitting();
+  const wouldTake = new Set<string>();
   const automationMade = new Set<string>();
   const made = new Set<string>();
   const late = new Set<string>();
@@ -2014,6 +2022,9 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
   const heldUnder = new Map<string, readonly string[]>();
   /** Per object, why what hangs from its records could not be read: every one kept. */
   const heldUnread = new Map<string, string>();
+  /** Whether the sweep keeps the record as changed since the run. */
+  const keptAsChanged = (row: SweepRow, { lastWrite = Number.NaN }: SweepFindings): boolean =>
+    !options.includeChanged && changedSince(row, lastWrite, options.removalSpans);
 
   /**
    * Read below what the sweep takes, as a removal reads what goes along with
@@ -2029,15 +2040,10 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
     findings: SweepFindings,
     rows: ReadonlyMap<string, readonly SweepRow[]>,
   ): Promise<void> => {
-    const lastWrite = findings.lastWrite ?? Number.NaN;
     const taken = new Set<string>();
     const sent = new Map<string, string[]>();
     for (const [objectApiName, all] of rows) {
-      const ids = all
-        .filter(
-          (row) => options.includeChanged || !changedSince(row, lastWrite, options.removalSpans),
-        )
-        .map((row) => row.id);
+      const ids = all.filter((row) => !keptAsChanged(row, findings)).map((row) => row.id);
       for (const id of ids) taken.add(id);
       sent.set(objectApiName, ids);
     }
@@ -2046,7 +2052,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
     const describing = findings.ordering ?? org;
     const check = sweptHeldCheck(describing, {
       runStart: findings.window.from,
-      runEnd: lastWrite,
+      runEnd: findings.lastWrite ?? Number.NaN,
       runRecords: { has: (key) => created.has(key) },
       taken,
       removalSpans: options.removalSpans,
@@ -2282,12 +2288,18 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
       }
       const left = sweepLeftOf(listing, options);
       if (left.length > 0) base = { ...base, left };
+      for (const rows of taking.values()) {
+        for (const row of rows) {
+          if (!keptAsChanged(row, findings) && !heldUnder.has(row.id)) wouldTake.add(row.id);
+        }
+      }
       state = 'asked';
     })();
     return asking;
   };
 
   return {
+    wouldTake,
     automationMade,
     made,
     late,
@@ -2309,7 +2321,6 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
       if (state !== 'asked' || !found) return false;
       const findings = found;
       const rows = taking;
-      const lastWrite = findings.lastWrite ?? Number.NaN;
       const order = await removalOrder(
         findings.ordering ?? org,
         [...rows.keys()].map((objectApiName) => ({ objectApiName })),
@@ -2336,7 +2347,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
         sweeps.push(sweep);
         const before: string[] = [];
         for (const row of all) {
-          if (changedSince(row, lastWrite, options.removalSpans) && !options.includeChanged) {
+          if (keptAsChanged(row, findings)) {
             sweep.result.keptChanged++;
             continue;
           }

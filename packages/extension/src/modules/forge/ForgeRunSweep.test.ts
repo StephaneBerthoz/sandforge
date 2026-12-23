@@ -3251,6 +3251,90 @@ describe('what a sweep keeps for what someone hung under what it takes', () => {
   });
 });
 
+describe('what a sweep tells the preview of the removal it goes with', () => {
+  const RUN = [
+    { objectApiName: 'Case', ids: [CASE] },
+    { objectApiName: 'Contact', ids: [CONTACT] },
+    { objectApiName: 'Account', ids: [ACCOUNT] },
+  ];
+  const OPTIONS = {
+    runStartedAt: new Date(FIRST_WRITE),
+    runEndedAt: new Date(LAST_WRITE),
+    runUserId: RUN_USER,
+    includeChanged: false,
+  };
+
+  it('names what it would take once asked, nothing deleted: what its first part then names', async () => {
+    const org = tiedOrg();
+    const parts = sweepParts(org, tiedInput(), NO_SPANS);
+
+    await parts.ask();
+
+    const named = [...parts.wouldTake].sort();
+    expect(named).toContain(id('00T', 2));
+    expect(org.deletes).toEqual([]);
+    await parts.first();
+    expect([...parts.automationMade].sort()).toEqual(named);
+  });
+
+  it('names none of what someone changed, or hung something under, nor anything once refused', async () => {
+    const org = tiedOrg();
+    org.add(
+      'FeedComment',
+      recWith(id('0D7', 8), 'A colleague’s reply', COLLEAGUE, LONG_AFTER, {
+        FeedItemId: id('0D5', 1),
+      }),
+    );
+    const kept = sweepParts(org, tiedInput(), NO_SPANS);
+    await kept.ask();
+    expect([...kept.wouldTake]).not.toContain(id('0D5', 1));
+
+    const refused = sweepParts(tiedOrg(), tiedInput(), {
+      ...NO_SPANS,
+      approve: async () => 'Declined.',
+    });
+    await refused.ask();
+    expect([...refused.wouldTake]).toEqual([]);
+  });
+
+  it('has the preview count to delete what the removal deletes with the sweep, and keep what it keeps', async () => {
+    // Without the task a colleague made under the run's case, the case goes
+    // once the sweep took what its automation made: told nothing of the
+    // sweep, the preview kept the case, its contact and account for it.
+    const own = (): TiedOrg => {
+      const org = tiedOrg();
+      org.rows.set(
+        'Task',
+        org.rows.get('Task')?.filter((task) => task.CreatedById !== COLLEAGUE) ?? [],
+      );
+      return org;
+    };
+    for (const org of [own(), tiedOrg()]) {
+      const asked = sweepParts(org, tiedInput(), NO_SPANS);
+      await asked.ask();
+      const { preview } = await removeRunRecords(org, RUN, {
+        ...OPTIONS,
+        automationMade: asked.wouldTake,
+        previewOnly: true,
+        previewHeld: true,
+      });
+      expect(org.deletes).toEqual([]);
+
+      const parts = sweepParts(org, tiedInput(), NO_SPANS);
+      const removal = await removeRunRecords(org, RUN, {
+        ...OPTIONS,
+        sweep: (splitting) => parts.first(splitting),
+        automationMade: parts.automationMade,
+        afterRemoval: (splitting) => parts.afterRemoval(splitting),
+      });
+
+      expect(
+        preview?.objects.map((o) => [o.objectApiName, o.toDelete, o.keptDependents ?? 0]),
+      ).toEqual(removal.objects.map((o) => [o.objectApiName, o.deleted, o.keptDependents]));
+    }
+  });
+});
+
 describe('the duplicate record sets the target’s rules made with what a sweep takes', () => {
   const MIXED = id('0GK', 1);
   const RUN_ONLY = id('0GK', 2);

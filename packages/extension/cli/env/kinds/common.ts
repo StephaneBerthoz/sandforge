@@ -140,6 +140,8 @@ export const previewObjectSchema = z.object({
   alreadyGone: countSchema,
   changedSince: countSchema,
   keptChanged: countSchema,
+  /** Kept for records that stay under them; absent where the script does not read what hangs from them. */
+  keptDependents: countSchema.optional(),
   changedBy: z.record(idSchema, countSchema),
   undeletable: countSchema,
   notVisible: countSchema,
