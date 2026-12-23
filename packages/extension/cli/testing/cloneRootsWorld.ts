@@ -112,10 +112,13 @@ export const DESCRIBES: Record<string, DescribeSObjectResult> = {
   ]),
 };
 
+/** The objects an org describes, by name. */
+export type Describes = Readonly<Record<string, DescribeSObjectResult>>;
+
 /** What an org describes of `name`, typed in any case; an object it lacks is refused as the org refuses it. */
-function describeOf(name: string): DescribeSObjectResult {
-  const object = Object.keys(DESCRIBES).find((o) => o.toLowerCase() === name.toLowerCase());
-  const described = object === undefined ? undefined : DESCRIBES[object];
+function describeOf(name: string, describes: Describes = DESCRIBES): DescribeSObjectResult {
+  const object = Object.keys(describes).find((o) => o.toLowerCase() === name.toLowerCase());
+  const described = object === undefined ? undefined : describes[object];
   if (!described) {
     throw Object.assign(new Error('The requested resource does not exist'), {
       name: 'NOT_FOUND',
@@ -126,9 +129,9 @@ function describeOf(name: string): DescribeSObjectResult {
 }
 
 /** The objects each org lists. */
-function globalOf() {
+function globalOf(describes: Describes = DESCRIBES) {
   return [
-    ...Object.values(DESCRIBES).map(({ name, keyPrefix }) => ({ name, keyPrefix })),
+    ...Object.values(describes).map(({ name, keyPrefix }) => ({ name, keyPrefix })),
     { name: 'User', keyPrefix: '005' },
   ].map((entry) => ({
     ...entry,
@@ -228,9 +231,10 @@ type SourceRequest =
  * The source as the command reaches it: its statements answered by `org`, an
  * object it does not hold answered empty. Each statement and each next page
  * goes through its `request`, as jsforce's do: what counts a connection's
- * requests (`countRequests`) counts them.
+ * requests (`countRequests`) counts them. `describes` is what it describes:
+ * the objects of this world unless a test has its own.
  */
-export function sourceConn(org: SampleSourceOrg): Connection {
+export function sourceConn(org: SampleSourceOrg, describes: Describes = DESCRIBES): Connection {
   const answer = async (soql: string, all: boolean) => {
     const organization = organizationOf(soql, SOURCE_ORG);
     if (organization) return organization;
@@ -243,8 +247,8 @@ export function sourceConn(org: SampleSourceOrg): Connection {
   };
   const conn = {
     version: '62.0',
-    sobject: (name: string) => ({ describe: async () => describeOf(name) }),
-    describeGlobal: async () => ({ sobjects: globalOf() }),
+    sobject: (name: string) => ({ describe: async () => describeOf(name, describes) }),
+    describeGlobal: async () => ({ sobjects: globalOf(describes) }),
     identity: async () => ({ user_id: RUN_USER }),
     query: (soql: string, options?: { scanAll?: boolean }) =>
       conn.request({ url: '/query', soql, all: options?.scanAll === true }),
@@ -285,6 +289,8 @@ export interface TargetSetup {
    * its record-create element named. No bypass keeps it quiet.
    */
   taskOnContact?: boolean;
+  /** What it describes: the objects of this world unless a test has its own. */
+  describes?: Describes;
 }
 
 /** The metadata of the flow that creates a task under each contact. */
@@ -303,6 +309,7 @@ export function targetConn(
   creates: TargetCreate[];
 } {
   const limits = setup.limits ?? LIMITS;
+  const describes = setup.describes ?? DESCRIBES;
   const flows = setup.taskOnContact
     ? [
         {
@@ -318,11 +325,11 @@ export function targetConn(
   const creates: TargetCreate[] = [];
   let made = 0;
   const idOf = (name: string): string =>
-    `${DESCRIBES[name]?.keyPrefix ?? 'a09'}T${String(made++).padStart(11, '0')}AAA`;
+    `${describes[name]?.keyPrefix ?? 'a09'}T${String(made++).padStart(11, '0')}AAA`;
   const conn = {
     version: '62.0',
     sobject: (name: string) => ({
-      describe: async () => describeOf(name),
+      describe: async () => describeOf(name, describes),
       create: async (records: Array<Record<string, unknown>>) => {
         const call = { name, rows: records };
         creates.push(call);
@@ -332,7 +339,7 @@ export function targetConn(
       update: async (records: Array<Record<string, unknown>>) =>
         records.map((record) => ({ id: record['Id'], success: true, errors: [] })),
     }),
-    describeGlobal: async () => ({ sobjects: globalOf() }),
+    describeGlobal: async () => ({ sobjects: globalOf(describes) }),
     identity: async () => ({ user_id: RUN_USER }),
     query: async (soql: string) => {
       const organization = organizationOf(soql, TARGET_ORG);
