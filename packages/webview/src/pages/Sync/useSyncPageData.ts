@@ -801,14 +801,14 @@ export function useSyncPageData(): SyncPageData {
   const stoppedCheckpoint = useStoppedRunCheckpoint('sync:error', executeMutation.requestId);
   // A run the network cut once it had written is not run again by itself, and
   // Run would write its first objects again: its error says so beside the
-  // connection's own words and code, which the banner explains.
-  const [cutAfterWrite, setCutAfterWrite] = useState<string | null>(null);
+  // connection's own words and code, which the banner explains. Kept with the
+  // org it wrote to: under another target, none of its records are there.
+  const [cutAfterWrite, setCutAfterWrite] = useState<{ runId: string; into: string } | null>(null);
   useMessageListener<SyncErrorResponse>('sync:error', (message) => {
     const runId = executeMutation.requestId;
     if (runId === null || message.correlationId !== runId) return;
-    if (message.payload?.wroteBeforeCut === true) setCutAfterWrite(runId);
+    if (message.payload?.wroteBeforeCut === true) setCutAfterWrite({ runId, into: targetOnPage });
   });
-  const wroteBeforeCut = cutAfterWrite !== null && cutAfterWrite === executeMutation.requestId;
 
   // Bridge mutation: simulate sync — the same reads, nothing written
   const simulateMutation = useBridgeMutation<SyncSimulationResult>('sync:simulate', {
@@ -856,6 +856,12 @@ export function useSyncPageData(): SyncPageData {
     openedConfig !== null && !openedConfigQuery.loading ? openedConfigQuery.data : null;
   const openedSaved =
     openedRead?.config && openedRead.config.id === openedConfig?.id ? openedRead.config : null;
+  /** The org the configuration on the page writes to: the opened one's, or the wizard's. */
+  const targetOnPage = orgOfSaved(openedSaved, 'targetOrgId') ?? targetOrgId;
+  const wroteBeforeCut =
+    cutAfterWrite !== null &&
+    cutAfterWrite.runId === executeMutation.requestId &&
+    cutAfterWrite.into === targetOnPage;
   const openedConfigEntries = useMemo(
     () => (openedSaved ? configObjects(openedSaved).map(objectSetEntryOf) : null),
     [openedSaved],
@@ -1575,7 +1581,7 @@ export function useSyncPageData(): SyncPageData {
     currentStep,
     setCurrentStep: goToStep,
     sourceOrgId: orgOfSaved(openedSaved, 'sourceOrgId') ?? sourceOrgId,
-    targetOrgId: orgOfSaved(openedSaved, 'targetOrgId') ?? targetOrgId,
+    targetOrgId: targetOnPage,
     findsHeldRecords,
     mode,
     setMode,

@@ -316,6 +316,37 @@ describe('useSyncPageData', () => {
 
       expect(result.current.stoppedCheckpoint).toBeUndefined();
     });
+
+    it('says a run the network cut had written while its target is the one picked, whatever else changed', () => {
+      const { result, rerender } = picked('Account');
+      act(() => result.current.handleExecute());
+      execution.requestId = 'run-1';
+      rerender();
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'ext-1',
+              type: 'sync:error',
+              timestamp: Date.now(),
+              correlationId: 'run-1',
+              payload: { message: 'read ECONNRESET', wroteBeforeCut: true },
+            },
+          }),
+        );
+      });
+      expect(result.current.wroteBeforeCut).toBe(true);
+
+      // Its records are in that target still: Run would insert them again.
+      act(() => result.current.setConflictStrategy('target_wins'));
+      expect(result.current.wroteBeforeCut).toBe(true);
+
+      act(() => result.current.handleTargetOrgChange('org-dev2'));
+      expect(result.current.wroteBeforeCut).toBe(false);
+
+      act(() => result.current.handleTargetOrgChange('org-dev1'));
+      expect(result.current.wroteBeforeCut).toBe(true);
+    });
   });
 
   it('mutes the target’s automation for the run only once the box beside Run is ticked', () => {
