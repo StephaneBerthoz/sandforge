@@ -145,6 +145,17 @@ describe('syncOutcomeSentence', () => {
       'Stopped after syncing 100 records into UAT.',
     ],
     [
+      // Its error says why; the sentence read as that of a run that went through.
+      'one its own file stopped, which nobody cancelled',
+      runOf([ACCOUNT], { status: 'partial', stoppedByFile: true, error: 'Stopped before Case.' }),
+      'Stopped after syncing 100 records into UAT.',
+    ],
+    [
+      'one that wrote all it sent, some of which its file could not keep',
+      runOf([ACCOUNT], { status: 'partial', error: 'Not all kept.' }),
+      'Synced 100 records into UAT.',
+    ],
+    [
       'one a cancel stopped before it wrote',
       runOf([], { status: 'partial', cancelled: true }),
       'Stopped: nothing was written to UAT.',
@@ -281,6 +292,77 @@ describe('SyncRunOutcome', () => {
     expect(screen.getByTestId('sync-result-header').dataset.tone).toBe('short');
     expect(screen.getByTestId('sync-result-short').textContent).toContain(
       '1 object is not whole in the target',
+    );
+  });
+
+  it.each<[string, SyncExecutionResult, string, string]>([
+    [
+      'its file stopped, with why and what it never reached',
+      runOf([ACCOUNT], {
+        status: 'partial',
+        stoppedByFile: true,
+        error: 'The disk is full, and the run stopped there. Stopped before Contact, Case.',
+      }),
+      'sync-result-why',
+      'The disk is full, and the run stopped there. Stopped before Contact, Case.',
+    ],
+    [
+      'whose file could not keep all it created',
+      runOf([ACCOUNT], { status: 'partial', error: 'What it created could not all be kept.' }),
+      'sync-result-why',
+      'What it created could not all be kept.',
+    ],
+    [
+      "that could not carry the source's deletions",
+      runOf(
+        [
+          ACCOUNT,
+          {
+            ...ACCOUNT,
+            objectApiName: 'Contact',
+            delta: { ...delta(0), deletionError: 'The recycle bin could not be read.' },
+          },
+        ],
+        { status: 'partial' },
+      ),
+      'sync-result-deletions',
+      'What the source deleted was not all deleted in UAT: Contact. The notes of each object say why.',
+    ],
+    [
+      'whose status alone says it is short of something',
+      runOf([ACCOUNT], { status: 'partial' }),
+      'sync-result-status',
+      'Partially complete',
+    ],
+  ])('says under the sentence of a run %s', (_case, result, line, said) => {
+    render(
+      <SyncRunOutcome result={result} org="UAT" testId="sync-result">
+        <p />
+      </SyncRunOutcome>,
+    );
+    const header = screen.getByTestId('sync-result-header');
+    expect(header.dataset.tone).toBe('short');
+    // The icon that carries the colour is hidden from a screen reader.
+    expect(within(header).getByTestId(line).textContent).toBe(said);
+    expect(header.querySelectorAll('p')).toHaveLength(1);
+  });
+
+  it('leaves the reason of a run the person cancelled to the sentence', () => {
+    render(
+      <SyncRunOutcome
+        result={runOf([ACCOUNT], {
+          status: 'partial',
+          cancelled: true,
+          error: 'Cancelled before Case was synced.',
+        })}
+        org="UAT"
+        testId="sync-result"
+      >
+        <p />
+      </SyncRunOutcome>,
+    );
+    expect(screen.getByTestId('sync-result-header').textContent).toBe(
+      'Stopped after syncing 100 records into UAT.',
     );
   });
 

@@ -462,6 +462,13 @@ export interface SyncExecutionResult {
    */
   cancelled?: boolean;
   /**
+   * Set when the run stopped because its own file could not take a line,
+   * which nobody cancelled: `error` says why, and the objects it never
+   * reached. A run that reached its end with a line missing has its `error`
+   * without this.
+   */
+  stoppedByFile?: true;
+  /**
    * On a configuration that copies files: the target's file storage as read
    * before the run wrote anything, and what its files were to take of it.
    */

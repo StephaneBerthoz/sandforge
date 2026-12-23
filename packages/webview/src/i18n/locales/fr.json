@@ -2188,6 +2188,7 @@
       "removed_other": "{{formatted}} enregistrements supprimés dans {{org}}.",
       "deleted_one": "{{formatted}} enregistrement supprimé dans {{org}}, comme dans la source.",
       "deleted_other": "{{formatted}} enregistrements supprimés dans {{org}}, comme dans la source.",
+      "deletionsOwed": "Ce que la source a supprimé ne l'a pas été en entier dans {{org}} : {{objects}}. Les notes de chaque objet disent pourquoi.",
       "failed_one": "{{formatted}} enregistrement en échec.",
       "failed_other": "{{formatted}} enregistrements en échec.",
       "short_one": "{{formatted}} objet n'est pas complet dans la cible : une relation, un champ, un fichier ou une partie de ses enregistrements a été laissé de côté. Ses lignes ci-dessous disent quoi.",

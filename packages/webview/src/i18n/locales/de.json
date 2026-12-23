@@ -2188,6 +2188,7 @@
       "removed_other": "{{formatted}} Datensätze in {{org}} gelöscht.",
       "deleted_one": "{{formatted}} Datensatz in {{org}} gelöscht, wie in der Quelle.",
       "deleted_other": "{{formatted}} Datensätze in {{org}} gelöscht, wie in der Quelle.",
+      "deletionsOwed": "Was die Quelle gelöscht hat, wurde in {{org}} nicht vollständig gelöscht: {{objects}}. Die Hinweise jedes Objekts sagen, warum.",
       "failed_one": "{{formatted}} Datensatz fehlgeschlagen.",
       "failed_other": "{{formatted}} Datensätze fehlgeschlagen.",
       "short_one": "{{formatted}} Objekt ist im Ziel nicht vollständig: Eine Nachschlagebeziehung, ein Feld, eine Datei oder ein Teil seiner Datensätze wurde ausgelassen. Seine Zeilen unten sagen, was.",

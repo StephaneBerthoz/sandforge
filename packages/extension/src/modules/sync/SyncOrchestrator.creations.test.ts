@@ -292,6 +292,8 @@ describe('SyncOrchestrator — what a run creates, kept for its removal', () => 
     // Its removal misses what the file does not name: it ended on success.
     expect(result.status).toBe('partial');
     expect(result.error).toBe(said[0]);
+    // It reached its end: not said stopped.
+    expect(result.stoppedByFile).toBeUndefined();
   });
 
   it('is partial when its file refuses a line written after the last object’s result', async () => {

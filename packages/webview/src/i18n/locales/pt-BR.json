@@ -2188,6 +2188,7 @@
       "removed_other": "{{formatted}} registros excluídos. Destino: {{org}}.",
       "deleted_one": "{{formatted}} registro excluído, como na origem. Destino: {{org}}.",
       "deleted_other": "{{formatted}} registros excluídos, como na origem. Destino: {{org}}.",
+      "deletionsOwed": "O que a origem excluiu não foi totalmente excluído. Destino: {{org}}. Objetos: {{objects}}. As notas de cada objeto dizem por quê.",
       "failed_one": "{{formatted}} registro com falha.",
       "failed_other": "{{formatted}} registros com falha.",
       "short_one": "{{formatted}} objeto não está completo no destino: uma relação, um campo, um arquivo ou parte dos registros ficou de fora. As linhas dele abaixo dizem o quê.",

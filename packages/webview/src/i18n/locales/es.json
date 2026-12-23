@@ -2188,6 +2188,7 @@
       "removed_other": "Se eliminaron {{formatted}} registros de {{org}}.",
       "deleted_one": "Se eliminó {{formatted}} registro de {{org}}, como en el origen.",
       "deleted_other": "Se eliminaron {{formatted}} registros de {{org}}, como en el origen.",
+      "deletionsOwed": "Lo que el origen eliminó no se eliminó del todo en {{org}}: {{objects}}. Las notas de cada objeto explican por qué.",
       "failed_one": "{{formatted}} registro fallido.",
       "failed_other": "{{formatted}} registros fallidos.",
       "short_one": "{{formatted}} objeto no está completo en el destino: se dejó fuera una relación, un campo, un archivo o parte de sus registros. Sus líneas de abajo dicen qué.",

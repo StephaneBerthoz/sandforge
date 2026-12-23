@@ -143,6 +143,7 @@ describe('SyncOrchestrator — a run its file stopped before a call', () => {
 
     expect(sent).toEqual([1]);
     expect(result.cancelled).toBeUndefined();
+    expect(result.stoppedByFile).toBe(true);
     expect(result.status).toBe('partial');
     expect(result.error).toBe(
       "The run's file could not take the line of a call (ENOSPC: no space left on device, " +

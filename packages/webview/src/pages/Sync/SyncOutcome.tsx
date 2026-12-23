@@ -45,6 +45,10 @@ function countsOf(result: SyncExecutionResult): {
   };
 }
 
+/** Whether the run ended before its last object: at the person's cancel, or at its own file's. */
+const stoppedEarly = (result: SyncExecutionResult): boolean =>
+  result.cancelled === true || result.stoppedByFile === true;
+
 /**
  * The run in one sentence: what it wrote and where, what it deleted, as its
  * configuration asks or as the source had, and how many records failed. "Of" only when the target refused
@@ -59,7 +63,7 @@ export function syncOutcomeSentence(
   const where = org || t('syncParts.outcome.theTarget');
   const count = { count: synced, formatted: formatNumber(synced), org: where };
   const said: string[] = [];
-  if (result.cancelled) {
+  if (stoppedEarly(result)) {
     said.push(
       synced > 0
         ? t('syncParts.outcome.stopped', count)
@@ -127,6 +131,62 @@ export function syncObjectsShort(result: SyncExecutionResult): number {
   ).length;
 }
 
+/** The objects whose deletions in the source the run could not all carry. */
+function deletionsOwedOf(result: SyncExecutionResult): string[] {
+  return result.objectResults
+    .filter((object) => object.delta?.deletionError !== undefined)
+    .map((object) => object.objectApiName);
+}
+
+/** Props for {@link SyncRunOutcomeLines}. */
+interface SyncRunOutcomeLinesProps {
+  result: SyncExecutionResult;
+  org: string;
+  testId: string;
+}
+
+/**
+ * Under the sentence, a line for each thing the run is short of. A run whose
+ * status is no success never opens on the sentence alone: it read as one that
+ * went through, but for the colour of an icon no screen reader says.
+ */
+const SyncRunOutcomeLines: React.FC<SyncRunOutcomeLinesProps> = ({ result, org, testId }) => {
+  const { t } = useTranslation();
+  const short = syncObjectsShort(result);
+  const deletionsOwed = deletionsOwedOf(result);
+  const why = result.cancelled ? undefined : result.error;
+  const line = (id: string, text: string): React.ReactNode => (
+    <p className="text-xs text-text-primary" data-testid={`${testId}-${id}`}>
+      {text}
+    </p>
+  );
+  const unsaid =
+    result.status !== 'success' &&
+    !stoppedEarly(result) &&
+    why === undefined &&
+    short + deletionsOwed.length + countsOf(result).failed === 0;
+  return (
+    <>
+      {why !== undefined && line('why', why)}
+      {deletionsOwed.length > 0 &&
+        line(
+          'deletions',
+          t('syncParts.outcome.deletionsOwed', {
+            org: org || t('syncParts.outcome.theTarget'),
+            objects: deletionsOwed.join(', '),
+          }),
+        )}
+      {short > 0 &&
+        line(
+          'short',
+          t('syncParts.outcome.short', { count: short, formatted: formatNumber(short) }),
+        )}
+      {unsaid &&
+        line('status', t(result.status === 'partial' ? 'syncParts.partial' : 'syncParts.failed'))}
+    </>
+  );
+};
+
 /** Props for {@link SyncRunOutcome}. */
 export interface SyncRunOutcomeProps {
   result: SyncExecutionResult;
@@ -156,26 +216,19 @@ export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
   const { t } = useTranslation();
   const { synced, removed, deleted, failed } = countsOf(result);
   const cancelled = result.cancelled === true;
-  const short = syncObjectsShort(result);
   const refused = result.objectResults.filter((object) => object.errors.length > 0);
   return (
     <RunOutcome
       kind={runOutcomeOf({
         status: result.status,
-        stopped: cancelled || result.error !== undefined,
+        stopped: stoppedEarly(result) || result.error !== undefined,
         simulation: false,
         written: synced + removed + deleted,
-        shortfalls: short,
+        shortfalls: syncObjectsShort(result) + deletionsOwedOf(result).length,
       })}
       failed={runDrawnAsFailed({ status: result.status, cancelled, failedRecords: failed })}
       sentence={syncOutcomeSentence(t, result, org)}
-      lines={
-        short > 0 && (
-          <p className="text-xs text-text-primary" data-testid={`${testId}-short`}>
-            {t('syncParts.outcome.short', { count: short, formatted: formatNumber(short) })}
-          </p>
-        )
-      }
+      lines={<SyncRunOutcomeLines result={result} org={org} testId={testId} />}
       refusals={
         refused.length > 0 && (
           <div className="flex flex-col gap-3" data-testid={`${testId}-refusals`}>

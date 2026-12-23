@@ -1651,6 +1651,7 @@ export function fileStoppedResult(
   if (unkept === undefined || cancelled) return result;
   const told: SyncExecutionResult = {
     ...result,
+    stoppedByFile: true,
     error:
       runFileStoppedWords(unkept) +
       (notReached.length > 0

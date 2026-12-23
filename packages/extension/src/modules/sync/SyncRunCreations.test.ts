@@ -1720,6 +1720,8 @@ describe('fileStoppedResult', () => {
     const told = fileStoppedResult(STOPPED, FILE_REFUSED, false, ['Contact', 'Case']);
 
     expect(told).not.toHaveProperty('cancelled');
+    // Told apart from a run that reached its end short of a line (`unkeptResult`).
+    expect(told.stoppedByFile).toBe(true);
     expect(told.error).toBe(
       `The run's file could not take the line of a call (${FILE_REFUSED}): the call was not sent, nor ` +
         'any after it, and the run stopped there. Stopped before Contact, Case were synced.',
