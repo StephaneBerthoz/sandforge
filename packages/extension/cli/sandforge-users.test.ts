@@ -793,6 +793,42 @@ describe('a run', () => {
     expect(org.users.find((user) => user.id === ACME.users.erp)?.frozen).toBe(true);
   });
 
+  it('ends on 3, partial, when the read after the writes fails: the users written, said not read again, the run file ended', async () => {
+    const { org } = reach(acmeSetup());
+    const query = org.connection.query.bind(org.connection);
+    let once = true;
+    org.connection.query = ((soql: string) => {
+      if (once && soql.startsWith('SELECT Id, Email, IsActive, ProfileId FROM User WHERE Id IN')) {
+        once = false;
+        return Promise.reject(new Error('socket hang up'));
+      }
+      return query(soql);
+    }) as typeof org.connection.query;
+
+    expect(
+      await run(
+        'apply',
+        '--org',
+        'uat',
+        '--config',
+        configFile(),
+        '--yes',
+        '--accept-user-emails',
+        '--json',
+      ),
+    ).toBe(3);
+    const json = answer();
+    expect(usersApplyAnswerSchema.parse(json)).toEqual(json);
+    expect(json).toMatchObject({ status: 'partial', notReadBack: 'socket hang up' });
+    expect(org.users.find((user) => user.id === ACME.users.paul)?.isActive).toBe(true);
+    expect(stderr).toContain(
+      'the users were not read again once written (socket hang up): each write is as the org ' +
+        'answered it, and the next plan reads them',
+    );
+    const kept = new UsersRunStore({ root: join(journal, 'users') }).fileOf(ACME.organizationId, 1);
+    expect((JSON.parse(readFileSync(kept, 'utf8')) as { status: string }).status).toBe('partial');
+  });
+
   it('stops at a SIGTERM after the step under way, exits 143, and says a second signal ends it, where nobody is there to press Ctrl-C', async () => {
     let stopped = false;
     reach(

@@ -555,6 +555,9 @@ describe('a users run or removal that breaks after its writes', () => {
       code: ran.code,
       status: ran.answer['status'],
     }).toEqual({ active: true, code: 3, status: 'partial' });
+    expect(ran.said).toContain(
+      'testers: its users were not read again once written (socket hang up): plan again reads them',
+    );
   });
 
   it('ends partial, exit 3, when the org answers one delete HTTP 503', async () => {
