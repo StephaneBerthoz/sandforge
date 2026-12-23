@@ -256,9 +256,10 @@ const DIALLED_DIGITS = 7;
  * it stands; `number`, a field of a phone, which a value holding no number,
  * or a number already of the range kept for fiction, leaves as it was
  * (`keepsItsNumber`, as the run reads it); `addresses`, a text of an email, which a value holding no
- * address leaves as it was. Any other field the run wrote otherwise.
+ * address leaves as it was; `unticked`, a checkbox, which the run unticks
+ * whatever it held. Any other field the run wrote otherwise.
  */
-type WrittenAs = 'redacted' | 'number' | 'addresses';
+type WrittenAs = 'redacted' | 'number' | 'addresses' | 'unticked';
 
 /** One object of the clone as it is planned and read. */
 interface ObjectPlan {
@@ -439,7 +440,9 @@ export async function verifyCloneMasking(
             : undefined;
       const category = categories.categorizeField(sourceName, type);
       if (kind === 'free_text') plan.writtenAs.set(target.toLowerCase(), 'redacted');
-      else if (category === 'phone') plan.writtenAs.set(target.toLowerCase(), 'number');
+      else if (type.toLowerCase() === 'boolean') {
+        plan.writtenAs.set(target.toLowerCase(), 'unticked');
+      } else if (category === 'phone') plan.writtenAs.set(target.toLowerCase(), 'number');
       else if (category === 'email' && type.toLowerCase() !== 'email') {
         plan.writtenAs.set(target.toLowerCase(), 'addresses');
       }
@@ -765,6 +768,7 @@ export async function verifyCloneMasking(
       asItsRuleWrites: (rule, kept) => {
         const as = plans.get(rule.objectApiName)?.writtenAs.get(rule.fieldApiName.toLowerCase());
         if (as === 'redacted') return true;
+        if (as === 'unticked') return kept === false;
         if (typeof kept !== 'string') return false;
         if (as === 'number') return keepsItsNumber(kept);
         if (as === 'addresses') return !ADDRESS_IN_TEXT.test(kept);

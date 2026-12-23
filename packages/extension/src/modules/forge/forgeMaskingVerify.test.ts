@@ -527,6 +527,37 @@ describe('verifyCloneMasking', () => {
     expect(verified.verdict).toBe('left');
   });
 
+  it('counts a checkbox unticked in the source as its rule writes it, one still ticked in the copy as left', async () => {
+    const fields = [...CONTACT_FIELDS, { name: 'Disability__c', type: 'boolean' }];
+    const source = sourceRows();
+    source[SOURCE_1]!.Disability__c = true;
+    source[SOURCE_2]!.Disability__c = false;
+    const target = targetRows();
+    target[TARGET_1]!.Disability__c = false;
+    target[TARGET_2]!.Disability__c = false;
+    const verify = () =>
+      verifyCloneMasking(
+        { source: orgOf(source, { fields }), target: orgOf(target, { fields }) },
+        cloneOf({ anonymized: { Contact: ['LastName', 'Disability__c'] } }),
+        OPTIONS,
+      );
+
+    // The run unticks it in every copy: the source's own box, already
+    // unticked, is no value left.
+    const unticked = await verify();
+    const box = unticked.objects[0]!.fields.find((f) => f.fieldApiName === 'Disability__c');
+    expect(box).toMatchObject({ compared: 2, left: 0, asItsRuleWrites: 1 });
+    expect(box?.leftIds).toBeUndefined();
+    expect(unticked.verdict).toBe('clean');
+
+    target[TARGET_1]!.Disability__c = true;
+    const ticked = await verify();
+    expect(ticked.objects[0]!.fields.find((f) => f.fieldApiName === 'Disability__c')).toMatchObject(
+      { compared: 2, left: 1, asItsRuleWrites: 1, leftIds: [TARGET_1] },
+    );
+    expect(ticked.verdict).toBe('left');
+  });
+
   it('reads a field the run wrote under another name by that name in the target', async () => {
     const target = targetRows();
     for (const row of Object.values(target)) {
