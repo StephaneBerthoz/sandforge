@@ -18,6 +18,12 @@ export interface CommandFlags {
   readonly switches: readonly string[];
   /** Flags followed by their value, as `--target <alias>`. */
   readonly values: readonly string[];
+  /**
+   * Of `values`, those it reads every value of though the other commands read
+   * one ({@link ONE_VALUE_FLAGS}): the orgs `monitor` reads in turn, and the
+   * `--org key=alias` pairs of a pipeline.
+   */
+  readonly repeated?: readonly string[];
   /** Words the command takes before its flags: Frozen's step, DataOps' command. */
   readonly words?: number;
 }
@@ -26,12 +32,20 @@ export interface CommandFlags {
 const HELP_FLAGS: readonly string[] = ['--help', '-h'];
 
 /**
- * The flags no command reads twice: the orgs of the line, the run it takes
- * back, checks or takes up, and what bounds what it writes.
+ * The flags read once, unless a command says it reads several values of one
+ * (`CommandFlags.repeated`): the orgs of the line, the run or the backup it
+ * takes back, checks or takes up, the files its choices and its audit trail
+ * are in, and what bounds what it writes.
  */
 const ONE_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  '--org',
   '--source',
   '--target',
+  '--config',
+  '--template',
+  '--audit',
+  '--restore',
+  '--sweep-user',
   '--remove',
   '--verify',
   '--resume',
@@ -123,7 +137,8 @@ export function unreadArgument(args: readonly string[], flags: CommandFlags): st
     }
     return `"${arg}" is not read: a value goes after the flag it is for. Nothing was run.`;
   }
-  return twoValuesRefusal(args.slice(flags.words ?? 0), values);
+  const once = flags.values.filter((flag) => !flags.repeated?.includes(flag));
+  return twoValuesRefusal(args.slice(flags.words ?? 0), new Set(once));
 }
 
 /** Stop the command, exit 2, on `refusal`, and go on without one. */

@@ -403,7 +403,7 @@ describe('parseArgs', () => {
       expect(code).toBe(2);
       expect(stderr).toContain(`${command} needs --org`);
     }
-    expect(refused('take', '--org', 'A', '--org', 'B').stderr).toContain('--org is given 2 times');
+    expect(refused('take', '--org', 'A', '--org', 'B').stderr).toContain('--org is given twice');
     expect(refused('take', '--org', 'A', '--name', 'x', '--name', 'y').code).toBe(2);
     expect(refused('take', '--org').stderr).toContain('--org wants a value');
   });

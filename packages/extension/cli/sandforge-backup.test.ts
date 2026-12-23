@@ -96,6 +96,15 @@ describe('parseArgs', () => {
     expect(parseArgs(argv('--org', 'T', '--restore', 'op-1')).restoreId).toBe('op-1');
   });
 
+  it('refuses a second org, or a second backup to put back, where it wrote to the first alone', () => {
+    const orgs = refuse('--org', 'UAT', '--org', 'DEV', '--restore', 'op-1');
+    expect(orgs.code).toBe(2);
+    expect(orgs.message).toContain('--org is given twice, with two values');
+    expect(refuse('--org', 'T', '--restore', 'op-1', '--restore', 'op-2').message).toContain(
+      '--restore is given twice, with two values',
+    );
+  });
+
   it('refuses a line with nothing to do', () => {
     expect(refuse('--org', 'T').code).toBe(2);
   });

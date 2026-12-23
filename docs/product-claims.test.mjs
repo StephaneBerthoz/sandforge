@@ -5521,8 +5521,8 @@ test('the Forge reference says --sweep-late leaves the records of the runs it is
 
 /*
  * A command line refuses a second value of the flags it names as read once
- * (`ONE_VALUE_FLAGS`), and of no other: `--config` or `--audit` given twice is
- * read at its first. The page names those flags, every one the clone reads.
+ * (`ONE_VALUE_FLAGS`), and of no other: `--object`, given again, adds one. The
+ * page names those flags, every one the clone reads.
  */
 test('the Forge reference names the flags a clone line may not give two values, each one the command line refuses so', () => {
   const commandLine = read(...EXT, 'cli', 'commandLine.ts');

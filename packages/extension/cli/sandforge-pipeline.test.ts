@@ -106,6 +106,17 @@ describe('parseArgs', () => {
     expect(args.vars.get('token')).toEqual({ env: 'PIPE_TOKEN', value: 'secret' });
   });
 
+  it('reads the alias of every org the line names', () => {
+    for (const verb of ['plan', 'run', 'confirm']) {
+      const line = [verb, '--file', 'nightly.json', '--org', 'uat=UAT', '--org', 'dev=DEV'];
+      const { orgs } = parseArgs(['node', 'sandforge-pipeline.ts', ...line]);
+      expect([...orgs]).toEqual([
+        ['uat', 'UAT'],
+        ['dev', 'DEV'],
+      ]);
+    }
+  });
+
   it('refuses a flag the verb does not read, as a plan given --dry-run', () => {
     expect(refusalOf(['plan', '--file', 'f.json', '--dry-run'])).toBe(
       '"--dry-run" is not a flag this command reads. Nothing was run.',

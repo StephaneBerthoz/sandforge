@@ -61,10 +61,31 @@ describe('the words a command line reads', () => {
       '--target is given twice',
     );
     expect(twoValuesRefusal(['--target', 'TGT', '--target', 'TGT'], values)).toBeUndefined();
+    for (const flag of [
+      '--org',
+      '--restore',
+      '--config',
+      '--template',
+      '--sweep-user',
+      '--audit',
+    ]) {
+      expect(unreadArgument([flag, 'a', flag, 'b'], { switches: [], values: [flag] })).toContain(
+        `${flag} is given twice, with two values`,
+      );
+    }
     // A flag's value is never read as a flag, and an object may come again.
     expect(
       twoValuesRefusal(['--object', 'Account', '--object', 'Contact'], values),
     ).toBeUndefined();
+  });
+
+  it('reads every value of a flag the command takes several of, whatever another command reads once', () => {
+    const monitor = { switches: [], values: ['--org', '--store'], repeated: ['--org'] };
+
+    expect(unreadArgument(['--org', 'SRC', '--org', 'TGT'], monitor)).toBeUndefined();
+    expect(
+      unreadArgument(['--org', 'SRC', '--store', 'a', '--org', 'TGT', '--store', 'b'], monitor),
+    ).toContain('--store is given twice');
   });
 
   it('refuses a word that follows no flag, which it dropped', () => {

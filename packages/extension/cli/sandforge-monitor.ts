@@ -124,6 +124,7 @@ const FLAGS: CommandFlags = {
     '--store',
     '--wait',
   ],
+  repeated: ['--org'],
 };
 
 /** Read the command line, or explain why it cannot be read. */

@@ -183,6 +183,7 @@ const FLAGS: Readonly<Record<Verb, CommandFlags>> = {
       '--confirm-rewind',
       '--store',
     ],
+    repeated: ['--org'],
   },
   run: {
     words: 1,
@@ -199,8 +200,14 @@ const FLAGS: Readonly<Record<Verb, CommandFlags>> = {
       '--timeout',
       '--triggered-by',
     ],
+    repeated: ['--org'],
   },
-  confirm: { words: 1, switches: [], values: ['--file', '--org', '--accept-org', '--store'] },
+  confirm: {
+    words: 1,
+    switches: [],
+    values: ['--file', '--org', '--accept-org', '--store'],
+    repeated: ['--org'],
+  },
   history: { words: 1, switches: ['--json'], values: ['--file'] },
 };
 

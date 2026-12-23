@@ -207,7 +207,7 @@ describe('the command line', () => {
     [['plan'], 'plan needs --org'],
     [['init', '--org', 'TGT', '--yes'], '"--yes" is not a flag this command reads'],
     [['plan', '--org', 'TGT', '--alias', 'uat'], '--alias wants <role>=<alias>'],
-    [['plan', '--org', 'A', '--org', 'B'], '--org is given 2 times'],
+    [['plan', '--org', 'A', '--org', 'B'], '--org is given twice'],
     [['apply', '--org', 'TGT', '--quick'], '"--quick" is not a flag this command reads'],
   ])('refuses %j, exit 2, before any org is reached', async (args, said) => {
     const { code, answer } = await run(args);
