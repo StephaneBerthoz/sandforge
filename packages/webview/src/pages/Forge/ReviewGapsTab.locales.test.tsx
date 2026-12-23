@@ -10,7 +10,7 @@ import type {
   ForgeGraphNode,
   MutedAutomationAlsoLifted,
 } from '@sandforge/shared';
-import { FORGE_GAP_DETAIL_KEYS, forgeGapId } from '@sandforge/shared';
+import { FORGE_GAP_DETAIL_KEYS, FORGE_GAP_DETAIL_VALUES, forgeGapId } from '@sandforge/shared';
 
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
@@ -245,6 +245,19 @@ const LINKED: ForgeGap = {
   decisions: ['leave_empty', 'exclude_object', 'ignore'],
   defaultDecision: 'ignore',
 };
+/** A rule that blocks, and a field the source does not let the run set, as their reads give them. */
+const BLOCKS: ForgeGap = {
+  id: forgeGapId('duplicate_rule', 'Contact', undefined, undefined, 'Same_Name'),
+  kind: 'duplicate_rule',
+  severity: 'warning',
+  source: 'metadata',
+  objectApiName: 'Contact',
+  rows: 0,
+  detail: { rule: 'Same name', developerName: 'Same_Name', action: 'block' },
+  decisions: ['ignore', 'exclude_object'],
+};
+const NOT_SET: ForgeGap = { ...REQUIRED, detail: { reason: 'notCreateableInSource' } };
+
 /** A lookup filter a user may save past, on a lookup the target requires. */
 const FILTERED: ForgeGap = {
   id: forgeGapId('lookup_filter', 'Contact', 'AccountId'),
@@ -267,6 +280,29 @@ describe('ReviewGapsTab — the detail of a gap, in six locales', () => {
   });
 
   for (const [locale, translation] of Object.entries(LOCALES)) {
+    it(`says a rule that blocks, and why a field is not written, in words in ${locale}`, async () => {
+      await act(async () => {
+        await instance.changeLanguage(locale);
+      });
+      const { detailValue } = translation.forgeRun.gaps as {
+        detailValue: Record<string, Record<string, string>>;
+      };
+      for (const [key, values] of Object.entries(FORGE_GAP_DETAIL_VALUES)) {
+        expect(Object.keys(detailValue[key] ?? {}).sort(), `${locale}: ${key}`).toEqual(
+          [...values].sort(),
+        );
+      }
+      act(() => useForgeStore.getState().setGaps('metadata', [BLOCKS, NOT_SET]));
+      render(tab());
+
+      const rule = screen.getByTestId(`gap-${BLOCKS.id}`).textContent;
+      const field = screen.getByTestId(`gap-${NOT_SET.id}`).textContent;
+      expect(rule).toContain(detailValue['action']?.['block']);
+      expect(rule).not.toContain('block');
+      expect(field).toContain(detailValue['reason']?.['notCreateableInSource']);
+      expect(field).not.toContain('notCreateableInSource');
+    });
+
     it(`says every entry a read gives in words, a yes or no as a sentence, in ${locale}`, async () => {
       await act(async () => {
         await instance.changeLanguage(locale);

@@ -137,9 +137,12 @@ export {
 } from './constants/duplicate-rules.js';
 export {
   FORGE_GAP_DETAIL_KEYS,
+  FORGE_GAP_DETAIL_VALUES,
   forgeGapDetailShown,
+  isForgeGapDetailValue,
   type ForgeGapDetailKey,
   type ForgeGapDetailShown,
+  type ForgeGapDetailWithValues,
 } from './constants/forge-gap-details.js';
 export {
   AUTO_ASSIGN_HEADER,

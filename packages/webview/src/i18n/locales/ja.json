@@ -5613,6 +5613,26 @@
         "values": "値",
         "writes": "書き込み数"
       },
+      "detailValue": {
+        "action": {
+          "block": "レコードを拒否します",
+          "allow": "レコードを通します",
+          "unknown": "未読: レコードを拒否する可能性があります"
+        },
+        "estimate": {
+          "exact": "実行が書き込むオブジェクトで集計",
+          "atMost": "最大値: テーブル全体で集計",
+          "unknown": "不明: 集計されていないオブジェクトがあります"
+        },
+        "reason": {
+          "not-in-target": "ターゲットのリストにこの値がありません",
+          "record-type": "レコードタイプがこの値を許可していません",
+          "controlling-value": "制御項目の値がこの値を許可していません",
+          "notInSource": "ソースにこの項目がありません",
+          "notCreateableInSource": "ソースではこの項目を設定できません",
+          "excluded": "実行がこの項目を除外するか、別の名前で書き込みます"
+        }
+      },
       "detailSentence": {
         "alert": {
           "true": "ルールはアラートを表示します",

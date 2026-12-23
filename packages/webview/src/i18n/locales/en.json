@@ -6017,6 +6017,26 @@
         "values": "Values",
         "writes": "Writes"
       },
+      "detailValue": {
+        "action": {
+          "block": "refuses the record",
+          "allow": "lets the record in",
+          "unknown": "not read: it may refuse the record"
+        },
+        "estimate": {
+          "exact": "counted on the objects the run writes",
+          "atMost": "at most: counted on whole tables",
+          "unknown": "not known: an object was never counted"
+        },
+        "reason": {
+          "not-in-target": "the target's list does not hold the value",
+          "record-type": "the record type does not allow the value",
+          "controlling-value": "the controlling field's value does not allow it",
+          "notInSource": "the source has no such field",
+          "notCreateableInSource": "the source does not let the field be set",
+          "excluded": "the run leaves the field out or writes it under another name"
+        }
+      },
       "detailSentence": {
         "alert": {
           "true": "The rule shows an alert",

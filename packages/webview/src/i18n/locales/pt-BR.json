@@ -6017,6 +6017,26 @@
         "values": "Valores",
         "writes": "Gravações"
       },
+      "detailValue": {
+        "action": {
+          "block": "recusa o registro",
+          "allow": "deixa o registro passar",
+          "unknown": "não lida: pode recusar o registro"
+        },
+        "estimate": {
+          "exact": "contada sobre os objetos que a execução grava",
+          "atMost": "no máximo: contada sobre tabelas inteiras",
+          "unknown": "desconhecida: um objeto nunca foi contado"
+        },
+        "reason": {
+          "not-in-target": "a lista do destino não contém o valor",
+          "record-type": "o tipo de registro não permite o valor",
+          "controlling-value": "o valor do campo controlador não o permite",
+          "notInSource": "a origem não tem esse campo",
+          "notCreateableInSource": "a origem não permite preencher esse campo",
+          "excluded": "a execução deixa o campo de fora ou o grava com outro nome"
+        }
+      },
       "detailSentence": {
         "alert": {
           "true": "A regra mostra um alerta",

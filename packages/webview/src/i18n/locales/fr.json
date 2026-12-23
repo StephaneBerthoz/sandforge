@@ -6017,6 +6017,26 @@
         "values": "Valeurs",
         "writes": "Écritures"
       },
+      "detailValue": {
+        "action": {
+          "block": "refuse l'enregistrement",
+          "allow": "laisse passer l'enregistrement",
+          "unknown": "non lue : elle peut refuser l'enregistrement"
+        },
+        "estimate": {
+          "exact": "compté sur les objets que l'exécution écrit",
+          "atMost": "au plus : compté sur des tables entières",
+          "unknown": "inconnue : un objet n'a jamais été compté"
+        },
+        "reason": {
+          "not-in-target": "la liste de la cible ne contient pas la valeur",
+          "record-type": "le type d'enregistrement n'autorise pas la valeur",
+          "controlling-value": "la valeur du champ de contrôle ne l'autorise pas",
+          "notInSource": "la source n'a pas ce champ",
+          "notCreateableInSource": "la source ne permet pas de renseigner ce champ",
+          "excluded": "l'exécution laisse le champ de côté ou l'écrit sous un autre nom"
+        }
+      },
       "detailSentence": {
         "alert": {
           "true": "La règle affiche une alerte",

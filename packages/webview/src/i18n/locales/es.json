@@ -6017,6 +6017,26 @@
         "values": "Valores",
         "writes": "Escrituras"
       },
+      "detailValue": {
+        "action": {
+          "block": "rechaza el registro",
+          "allow": "deja pasar el registro",
+          "unknown": "no leída: puede rechazar el registro"
+        },
+        "estimate": {
+          "exact": "contada sobre los objetos que la ejecución escribe",
+          "atMost": "como máximo: contada sobre tablas enteras",
+          "unknown": "desconocida: un objeto nunca se contó"
+        },
+        "reason": {
+          "not-in-target": "la lista del destino no contiene el valor",
+          "record-type": "el tipo de registro no permite el valor",
+          "controlling-value": "el valor del campo de control no lo permite",
+          "notInSource": "el origen no tiene ese campo",
+          "notCreateableInSource": "el origen no permite rellenar ese campo",
+          "excluded": "la ejecución deja el campo fuera o lo escribe con otro nombre"
+        }
+      },
       "detailSentence": {
         "alert": {
           "true": "La regla muestra una alerta",

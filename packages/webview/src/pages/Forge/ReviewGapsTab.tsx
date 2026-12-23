@@ -17,6 +17,7 @@ import {
   forgeGapDetailShown,
   gapAssignments,
   gapLiftedBy,
+  isForgeGapDetailValue,
 } from '@sandforge/shared';
 import { AdminCopy } from '../../components/ui/AdminCopy';
 import { Button } from '../../components/ui/Button';
@@ -106,8 +107,13 @@ function valueLabel(t: TFunction, gap: ForgeGap): string | null {
   }
 }
 
-/** A detail entry's value, as text. */
-function detailText(value: string | number | boolean | string[]): string {
+/** A detail entry's value, as text: a word of the code's own in the reader's words. */
+function detailText(
+  t: TFunction,
+  key: string,
+  value: string | number | boolean | string[],
+): string {
+  if (isForgeGapDetailValue(key, value)) return t(`forgeRun.gaps.detailValue.${key}.${value}`);
   return Array.isArray(value) ? value.join(', ') : String(value);
 }
 
@@ -458,7 +464,7 @@ const GapItem: React.FC<GapItemProps> = ({
           {details.map(([key, value]) => (
             <React.Fragment key={key}>
               <dt>{detailLabel(t, key)}</dt>
-              <dd className="text-text-primary">{detailText(value)}</dd>
+              <dd className="text-text-primary">{detailText(t, key, value)}</dd>
             </React.Fragment>
           ))}
         </dl>

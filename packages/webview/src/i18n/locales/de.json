@@ -6017,6 +6017,26 @@
         "values": "Werte",
         "writes": "Schreibvorgänge"
       },
+      "detailValue": {
+        "action": {
+          "block": "lehnt den Datensatz ab",
+          "allow": "lässt den Datensatz zu",
+          "unknown": "nicht gelesen: kann den Datensatz ablehnen"
+        },
+        "estimate": {
+          "exact": "anhand der Objekte gezählt, die der Lauf schreibt",
+          "atMost": "höchstens: anhand ganzer Tabellen gezählt",
+          "unknown": "unbekannt: ein Objekt wurde nie gezählt"
+        },
+        "reason": {
+          "not-in-target": "die Liste des Ziels enthält den Wert nicht",
+          "record-type": "der Datensatztyp lässt den Wert nicht zu",
+          "controlling-value": "der Wert des steuernden Feldes lässt ihn nicht zu",
+          "notInSource": "die Quelle hat dieses Feld nicht",
+          "notCreateableInSource": "die Quelle lässt das Feld nicht setzen",
+          "excluded": "der Lauf lässt das Feld aus oder schreibt es unter einem anderen Namen"
+        }
+      },
       "detailSentence": {
         "alert": {
           "true": "Die Regel zeigt eine Warnung an",

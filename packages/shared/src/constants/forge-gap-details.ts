@@ -71,6 +71,41 @@ export type ForgeGapDetailShown = 'label' | 'sentence' | 'apart';
 /** An entry a gap's detail may hold. */
 export type ForgeGapDetailKey = keyof typeof FORGE_GAP_DETAIL_KEYS;
 
+/**
+ * The entries whose value is a word of the code's own, with every value a read
+ * gives them: Review says each in words. A rule's `block`, or a required
+ * field's `notCreateableInSource`, reached the reader as the code wrote it.
+ */
+export const FORGE_GAP_DETAIL_VALUES = {
+  action: ['block', 'allow', 'unknown'],
+  estimate: ['exact', 'atMost', 'unknown'],
+  reason: [
+    'not-in-target',
+    'record-type',
+    'controlling-value',
+    'notInSource',
+    'notCreateableInSource',
+    'excluded',
+  ],
+} as const satisfies Partial<Record<ForgeGapDetailKey, readonly string[]>>;
+
+/** An entry of a gap's detail whose value is a word of the code's own. */
+export type ForgeGapDetailWithValues = keyof typeof FORGE_GAP_DETAIL_VALUES;
+
+/** Whether `value` of `key` is a word of the code's own, which Review says in words. */
+export function isForgeGapDetailValue(
+  key: string,
+  value: unknown,
+): key is ForgeGapDetailWithValues {
+  const values: readonly string[] | undefined = Object.prototype.hasOwnProperty.call(
+    FORGE_GAP_DETAIL_VALUES,
+    key,
+  )
+    ? FORGE_GAP_DETAIL_VALUES[key as ForgeGapDetailWithValues]
+    : undefined;
+  return typeof value === 'string' && values?.includes(value) === true;
+}
+
 /** How Review says `key`, or undefined for an entry no read gives. */
 export function forgeGapDetailShown(key: string): ForgeGapDetailShown | undefined {
   return Object.prototype.hasOwnProperty.call(FORGE_GAP_DETAIL_KEYS, key)

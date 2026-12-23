@@ -50,10 +50,12 @@ import type {
   ForgeGapKind,
   ForgeGapSeverity,
   ForgeGraph,
+  ForgePicklistRefusal,
   ForgeTargetGaps,
   MutedAutomationAlsoLifted,
 } from '@sandforge/shared';
 import {
+  type FORGE_GAP_DETAIL_VALUES,
   ignoredGapEntry,
   picklistMappingEntry,
   skippedRowsEntry,
@@ -419,7 +421,7 @@ interface CallsEstimate {
   writes: number;
   reads: number;
   /** `atMost` for a run whose counts bound its rows; `unknown` when an object was never counted. */
-  bound: 'exact' | 'atMost' | 'unknown';
+  bound: (typeof FORGE_GAP_DETAIL_VALUES)['estimate'][number];
 }
 
 /**
@@ -1395,7 +1397,8 @@ function duplicateGap(
   definition: Row | undefined,
 ): ForgeGap {
   const action = text(definition?.actionOnInsert).toLowerCase();
-  const known = action === 'block' || action === 'allow' ? action : 'unknown';
+  const known: (typeof FORGE_GAP_DETAIL_VALUES)['action'][number] =
+    action === 'block' || action === 'allow' ? action : 'unknown';
   const operations = textsOf(definition?.operationsOnInsert).map((op) => op.toLowerCase());
   const severity: ForgeGapSeverity = known === 'allow' ? 'info' : 'warning';
   return gapOf({
@@ -1416,7 +1419,7 @@ function duplicateGap(
 }
 
 /** Why the run does not write a field the target has. */
-type NotWritten = 'notInSource' | 'notCreateableInSource' | 'excluded';
+type NotWritten = Exclude<(typeof FORGE_GAP_DETAIL_VALUES)['reason'][number], ForgePicklistRefusal>;
 
 /**
  * The fields only the target requires, and the lookup filters of the lookups
