@@ -643,11 +643,6 @@ export class ForgeRunStore {
   private withTheirRecordMarked = 0;
   /** The objects earlier parts created records of: what a part taking the run up reads as it begins. */
   readonly createdBefore = new Set<string>();
-  /**
-   * When an earlier part sent the last call the journal keeps, or, with none,
-   * when the last part began, on the clock of the machine that ran it.
-   */
-  lastSentBefore: string | undefined;
   /** Insert calls this store kept the sending of: what numbers the next one. */
   private callsSent = 0;
   /**
@@ -814,19 +809,35 @@ export class ForgeRunStore {
    * record is linked to the run's own, not to one the target held.
    */
   createdTarget(targetId: string): boolean {
+    return (
+      this.createdUnattributedKeys.has(recordKeyOf(targetId)) ||
+      this.creationOf(targetId) !== undefined
+    );
+  }
+
+  /** The object of the row a part before this one created `targetId` for; undefined for any other record. */
+  createdEarlier(targetId: string): string | undefined {
+    const created = this.creationOf(targetId);
+    if (!created || created.offset >= this.partStart) return undefined;
+    return created.objectApiName;
+  }
+
+  /** The line that created `targetId` for a row, while that row's latest word is still so. */
+  private creationOf(targetId: string): { offset: number; objectApiName: string } | undefined {
+    if (this.createdTargets.size === 0) return undefined;
     const key = recordKeyOf(targetId);
-    if (this.createdUnattributedKeys.has(key)) return true;
-    if (this.createdTargets.size === 0) return false;
     const slot = this.createdTargets.find(key, hashA(key), hashB(key));
-    if (slot < 0) return false;
+    if (slot < 0) return undefined;
     const offset = this.createdTargets.offsetOf(slot);
     const value = parseLine(this.lineAt(offset, this.createdTargets.lengthOf(slot)));
-    if (!value) return false;
+    if (!value) return undefined;
     const sourceId = String(value[1]);
     const latest = this.index.find(sourceId, hashA(sourceId), hashB(sourceId));
-    return (
-      latest >= 0 && this.index.offsetOf(latest) === offset && this.index.codeOf(latest) === CREATED
-    );
+    const still =
+      latest >= 0 &&
+      this.index.offsetOf(latest) === offset &&
+      this.index.codeOf(latest) === CREATED;
+    return still ? { offset, objectApiName: String(value[3] ?? '') } : undefined;
   }
 
   /** Index the line at `offset` as the one that created `targetId`. */
@@ -1176,9 +1187,10 @@ export class ForgeRunStore {
     this.given.set(objectApiName, (this.given.get(objectApiName) ?? 0) + 1);
   }
 
-  /** Keep what this part found changed as it began (`changedAtResume.foundAtResumeLine`). */
-  foundAsItBegan(line: string): void {
+  /** Keep, at once, how a write finds or leaves the records of earlier parts (`changedAtResume`). */
+  keepStamps(line: string): void {
     this.write(line);
+    this.flush();
   }
 
   /** Whether a part of the run gave back the status owed to `id`. */
@@ -1558,7 +1570,6 @@ export class ForgeRunStore {
       if (typeof parsed !== 'object' || parsed === null) continue;
       if ('part' in parsed) {
         this.parts++;
-        this.sentAt((parsed as { part?: { startedAt?: unknown } }).part?.startedAt);
       } else if ('sample' in parsed) {
         const sample = (parsed as { sample: unknown }).sample;
         if (typeof sample !== 'object' || sample === null) continue;
@@ -1592,18 +1603,8 @@ export class ForgeRunStore {
     }
   }
 
-  /** Take `at` for the last call an earlier part sent, when it is later than those read. */
-  private sentAt(at: unknown): void {
-    if (typeof at !== 'string' || !Number.isFinite(Date.parse(at))) return;
-    if (!(Date.parse(at) <= Date.parse(this.lastSentBefore ?? ''))) this.lastSentBefore = at;
-  }
-
   private readRegistration(line: JournalLine, value: unknown[]): void {
     const tag = String(value[0]);
-    if (tag === SENT_TAG) {
-      this.sentAt(value[3]);
-      return;
-    }
     if (tag === 'o' || tag === 'w') {
       this.owedCount++;
       return;

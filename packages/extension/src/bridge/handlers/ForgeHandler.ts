@@ -1659,14 +1659,15 @@ function laterPartsOfRun(
       return target !== undefined ? [target] : [];
     });
     const wrote = entry.wroteToEarlierParts ?? [];
-    const found = entry.foundAtResume;
-    if (wrote.length === 0 && linked.length === 0 && !found) return [];
+    const { foundAtResume: found, stampedAtResume: stamped } = entry;
+    if (wrote.length === 0 && linked.length === 0 && !found && !stamped) return [];
     return [
       {
         span: runSpanOf(entry.writtenBetween, entry),
         ...(wrote.length > 0 ? { wrote } : {}),
         ...(linked.length > 0 ? { linked } : {}),
         ...(found ? { found } : {}),
+        ...(stamped ? { stamped } : {}),
       },
     ];
   });
@@ -4603,8 +4604,8 @@ export class ForgeHandler implements DomainHandler {
       runUserId?: string;
       /** Of a part that took the run up, what it wrote to the parts before it. */
       wroteToEarlierParts?: string[];
-      /** Of such a part, what it found changed among their records as it began. */
-      foundAtResume?: ForgeExecutionResult['foundAtResume'];
+      /** Of such a part, how its writes found and left them, or those above. */
+      stampedAtResume?: ForgeExecutionResult['stampedAtResume'];
       /** Its Bulk API jobs still running when its mute was given back. */
       bulkJobsPastMute?: ForgeBulkJobPastMute[];
     },
@@ -4631,7 +4632,7 @@ export class ForgeHandler implements DomainHandler {
       ...(run.checkpoint ? { checkpoint: run.checkpoint } : {}),
       ...(run.runUserId ? { runUserId: run.runUserId } : {}),
       ...(run.wroteToEarlierParts ? { wroteToEarlierParts: run.wroteToEarlierParts } : {}),
-      ...(run.foundAtResume ? { foundAtResume: run.foundAtResume } : {}),
+      ...(run.stampedAtResume ? { stampedAtResume: run.stampedAtResume } : {}),
       ...(run.bulkJobsPastMute
         ? {
             bulkJobsPastMute: run.bulkJobsPastMute,
@@ -4648,10 +4649,10 @@ export class ForgeHandler implements DomainHandler {
    * before it that it wrote to (`ForgeExecutionResult.wroteToEarlierParts`),
    * read from its journal before the journal goes: what the lines of its part
    * say it filled in and gave back, less what it created. A removal of those
-   * parts reads them as the run's doing. So are those it wrote under, by what
-   * it found changed as it began (`foundAtResume`). None of a run whose ids stay in its
-   * journal, which keeps them, of one past the bound of ids a history entry
-   * keeps, or when the journal cannot be read.
+   * parts reads them as the run's doing. So are those it wrote under, by how
+   * its writes found and left them (`stampedAtResume`): none of them named,
+   * past the bound of ids a history entry keeps. None of a run whose ids stay
+   * in its journal, which keeps them, or when the journal cannot be read.
    */
   private async wroteToEarlierPartsOf(
     run: Pick<
@@ -4660,7 +4661,7 @@ export class ForgeHandler implements DomainHandler {
     >,
     journalId: string,
     part: number,
-  ): Promise<Pick<ForgeExecutionResult, 'wroteToEarlierParts' | 'foundAtResume'>> {
+  ): Promise<Pick<ForgeExecutionResult, 'wroteToEarlierParts' | 'stampedAtResume'>> {
     const journal = this.runJournal;
     if (!journal || run.remapInJournal || part < 1) return {};
     const own = new Set(
@@ -4669,13 +4670,12 @@ export class ForgeHandler implements DomainHandler {
     try {
       const said = await journal.saidOfEarlierParts(journalId, part);
       const wrote = said.wrote.filter((id) => !own.has(id.slice(0, 15)));
-      const found = said.found.reduce((sum, { changed }) => sum + changed.length, 0);
       return {
         ...(wrote.length > 0 && wrote.length <= HISTORY_IDS_BOUND
           ? { wroteToEarlierParts: wrote }
           : {}),
-        ...(said.found.length > 0 && found <= HISTORY_IDS_BOUND
-          ? { foundAtResume: said.found }
+        ...(said.stamped
+          ? { stampedAtResume: said.stamped.length <= HISTORY_IDS_BOUND ? said.stamped : [] }
           : {}),
       };
     } catch (err: unknown) {

@@ -672,19 +672,19 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
   });
 
   describe('the opportunity the resume wrote under, which its entry does not say it wrote to', () => {
-    /** The run, whose resume restamped the opportunity by its product line alone, having found `changed` as it began. */
-    function restampedRun(changed: Array<{ id: string; at: string; by: string }>): void {
+    /** The run, whose resume dated the opportunity anew by its product line alone, having found it as `from` and `by` say. */
+    function restampedRun(from: string, by: string): void {
       theRun();
       setClock(at('10:02:03'));
       org.edit('Opportunity', OPPORTUNITY.target, { Amount: 100 });
       const [resumed, cut] = history();
-      const found = [{ objectApiName: 'Opportunity', from: at('09:50:03'), changed }];
-      const said = { wroteToEarlierParts: undefined, foundAtResume: found };
+      const stamped = [{ id: OPPORTUNITY.target, from, by, to: at('10:02:03') }];
+      const said = { wroteToEarlierParts: undefined, stampedAtResume: stamped };
       store.set('forge:history', [{ ...resumed, ...said }, cut], 'forge');
     }
 
     it('goes with the cut part, the resume having found nobody had changed it', async () => {
-      restampedRun([]);
+      restampedRun(at('10:00:03'), MEMORY_ORG_USER);
 
       await remove('run-resumed', at('10:05:00'));
       const cut = await remove('run-cut', at('10:08:00'));
@@ -694,7 +694,7 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
     });
 
     it('stays when the resume found a colleague had changed it before it wrote under it', async () => {
-      restampedRun([{ id: OPPORTUNITY.target, at: at('10:01:00'), by: COLLEAGUE }]);
+      restampedRun(at('10:01:00'), COLLEAGUE);
 
       await remove('run-resumed', at('10:05:00'));
       const cut = await remove('run-cut', at('10:08:00'));

@@ -14,7 +14,11 @@ import type {
 import type { ForgeOrchestrator } from '../../modules/forge/ForgeOrchestrator.js';
 import { ForgeAbortedError } from '../../modules/forge/ForgeExecutor.js';
 import type { ExecuteOptions, ExecutionSummary } from '../../modules/forge/ForgeExecutor.js';
-import { foundAtResumeLine } from '../../modules/forge/changedAtResume.js';
+import {
+  foundBeforeLine,
+  leftAfterLine,
+  stampsKeptLine,
+} from '../../modules/forge/changedAtResume.js';
 import { ForgeRunJournal, HISTORY_IDS_BOUND } from '../../modules/forge/ForgeRunJournal.js';
 import { fingerprintFields, rowFingerprint } from '../../modules/forge/ForgeInFlight.js';
 import { keepPartialSummary } from '../../modules/forge/interruptedRun.js';
@@ -802,11 +806,13 @@ describe('a run taken up where it stopped', () => {
   describe('what the part taking the run up wrote to the part it took up', () => {
     const NEW_ACCOUNT = '001000000000901AAA';
     const ACCOUNT = '001000000000001AAA';
-    /** What the resume found a colleague had changed as it began. */
-    const FOUND = {
-      objectApiName: 'Contact',
-      from: '2026-10-13T09:50:00.000Z',
-      changed: [{ id: NEW_CONTACT, at: '2026-10-13T10:01:00.000+0000', by: '005000000000077AAA' }],
+    const USER = '005000000000001AAA';
+    /** How the resume found the contact, a colleague having changed it, and left it. */
+    const STAMPED = {
+      id: NEW_CONTACT,
+      from: '2026-10-13T10:01:00.000+0000',
+      by: '005000000000077AAA',
+      to: '2026-10-13T10:02:00.000+0000',
     };
 
     /**
@@ -818,7 +824,10 @@ describe('a run taken up where it stopped', () => {
       return async (_graph, _config, options) => {
         const store = options?.stream?.store;
         store?.beginPart(new Date());
-        store?.foundAsItBegan(foundAtResumeLine(FOUND));
+        store?.keepStamps(stampsKeptLine(USER));
+        const { id, from, by, to } = STAMPED;
+        store?.keepStamps(foundBeforeLine(1, [{ id, at: from, by }]));
+        store?.keepStamps(leftAfterLine(1, [{ id, at: to }]));
         store?.setMapping('created', ACCOUNT, NEW_ACCOUNT, 'Account');
         store?.patched(NEW_CONTACT, 'AccountId');
         store?.patched(NEW_ACCOUNT, 'ParentId');
@@ -856,7 +865,7 @@ describe('a run taken up where it stopped', () => {
       expect(files.size).toBe(0);
       const kept = (await history(handler)).find((entry) => entry.resumed);
       expect(kept?.wroteToEarlierParts).toEqual([NEW_CONTACT]);
-      expect(kept?.foundAtResume).toEqual([FOUND]);
+      expect(kept?.stampedAtResume).toEqual([STAMPED]);
     });
 
     it('keeps it on the entry of a part that stopped too', async () => {
@@ -867,7 +876,7 @@ describe('a run taken up where it stopped', () => {
 
       const kept = (await history(handler)).find((entry) => entry.resumed);
       expect(kept).toMatchObject({ cancelled: true, wroteToEarlierParts: [NEW_CONTACT] });
-      expect(kept?.foundAtResume).toEqual([FOUND]);
+      expect(kept?.stampedAtResume).toEqual([STAMPED]);
     });
 
     it('keeps nothing of a run that took up no other', async () => {

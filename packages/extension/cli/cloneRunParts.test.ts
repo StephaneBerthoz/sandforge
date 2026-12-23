@@ -134,6 +134,31 @@ describe('the parts of a run cut and taken up, read from its journal', () => {
     });
   });
 
+  it('says of each part how its writes found and left the records of the parts before it, or that it kept nothing of it', async () => {
+    const user = '005000000000001AAA';
+    const account = id('001', 901);
+    const path = journal([
+      { run: { journalId: 'run', targetOrgId: '00D000000000002AAA', startedAt: at('10:00:00') } },
+      { part: { n: 0, startedAt: at('10:00:00') } },
+      ['c', id('001', 1), account, 'Account'],
+      { part: { n: 1, startedAt: at('10:02:00') } },
+      ['m', user],
+      ['m', '1', [[account, at('10:01:00'), user]]],
+      ['l', '1', [[account, at('10:02:01')]]],
+      { end: { status: 'cancelled', forgeId: 'run#1', at: at('10:02:05') } },
+      { part: { n: 2, startedAt: at('10:04:00') } },
+      ['m', user],
+      { end: { status: 'success', forgeId: 'run#2', at: at('10:04:05') } },
+    ]);
+
+    const parts = await runPartsOf(path, nodeRunJournal(dir));
+
+    const stamped = [{ id: account, from: at('10:01:00'), by: user, to: at('10:02:01') }];
+    expect(parts.map((part) => part.stamped)).toEqual([undefined, stamped, []]);
+    // A part that kept nothing to say is one all the same: it wrote under none of them.
+    expect(laterPartsOf(parts, 0).map((later) => later.stamped)).toEqual([stamped, []]);
+  });
+
   it('reads no parts of a journal that is not there, or not a run', async () => {
     expect(await runPartsOf(join(dir, 'none.ndjson'), nodeRunJournal(dir))).toEqual([]);
     expect(await runPartsOf(journal([{ not: 'a run' }]), nodeRunJournal(dir))).toEqual([]);

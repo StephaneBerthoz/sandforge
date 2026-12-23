@@ -8,7 +8,7 @@ import {
   forgeGraphSchema,
   forgeRunCreatedRecords,
   runCheckpointNoteCodeFields,
-  type ForgeFoundAtResume,
+  type ForgeStampedAtResume,
   type ForgeRemovalPlan,
   type ForgeRunObjectRecords,
   type ForgeWrittenBetween,
@@ -30,7 +30,7 @@ import {
   type RunFile,
   type StoredRoots,
 } from './ForgeRunStore.js';
-import { foundAtResumeOf } from './changedAtResume.js';
+import { StampsRead } from './changedAtResume.js';
 import type { RunRecords } from './ForgeRunRemoval.js';
 import {
   callsInFlight,
@@ -962,20 +962,20 @@ export class ForgeRunJournal {
    * the parts before it. Those it wrote to beyond those it created, by target
    * id, each once: those whose lookups its second pass filled in
    * (`["p", id, field]`) and those it gave a status back (`["g", object,
-   * id]`). And what it found changed among them as it began
-   * (`foundAtResumeLine`). A part taking a run up fills in what the parts
-   * before it owed: the history keeps both on the part's entry
-   * (`ForgeExecutionResult.wroteToEarlierParts`, `foundAtResume`), for the
+   * id]`). How its writes found and left those they went to or under
+   * (`StampsRead`). A part taking a run up fills in what the parts before it
+   * owed: the history keeps it all on the part's entry
+   * (`ForgeExecutionResult.wroteToEarlierParts`, `stampedAtResume`), for the
    * removals of those parts to read as the run's doing once the journal is
    * dropped. Nothing when the journal is gone, or is not that run's.
    */
   async saidOfEarlierParts(
     journalId: string,
     part: number,
-  ): Promise<{ wrote: string[]; found: ForgeFoundAtResume[] }> {
+  ): Promise<{ wrote: string[]; stamped?: ForgeStampedAtResume[] }> {
     const wrote = new Set<string>();
-    const found: ForgeFoundAtResume[] = [];
-    const nothing = { wrote: [], found: [] };
+    const stamps = new StampsRead();
+    const nothing = { wrote: [] };
     let head = false;
     /** The part the lines read belong to: -1 before the first begins. */
     let current = -1;
@@ -996,8 +996,7 @@ export class ForgeRunJournal {
         if (current > part) break;
         continue;
       }
-      const atItsStart = current === part ? foundAtResumeOf(line) : undefined;
-      if (atItsStart) found.push(atItsStart);
+      if (current === part && stamps.take(line)) continue;
       if (current !== part || !(line.startsWith('["p"') || line.startsWith('["g"'))) continue;
       try {
         const value: unknown = JSON.parse(line);
@@ -1008,7 +1007,8 @@ export class ForgeRunJournal {
         // The last line of a window that closed mid-write: the others stand.
       }
     }
-    return { wrote: [...wrote], found };
+    const stamped = stamps.stamps;
+    return { wrote: [...wrote], ...(stamped ? { stamped } : {}) };
   }
 
   /** Drop the journal of a run that ended: the run history holds what it created. */

@@ -3036,6 +3036,27 @@ export interface ForgeFoundAtResume {
 }
 
 /**
+ * How the writes of a run that took up another where it stopped found and
+ * left one record of the parts before it, that they went to or under: the
+ * org dates such a record anew, and a removal tells by this whether the run
+ * alone did, or someone too. Ids and dates, no value of a record.
+ */
+export interface ForgeStampedAtResume {
+  id: string;
+  /** When the org said it was last modified, as the first of those writes found it. */
+  from: string;
+  /** The id of the user who had modified it then. */
+  by: string;
+  /** When the last of them left it modified. Absent when someone changed it between two of them. */
+  to?: string;
+  /**
+   * Set when the last of them was never answered: `true` when the run stopped
+   * before, or when it lost that answer, on its machine's clock.
+   */
+  unanswered?: true | string;
+}
+
+/**
  * Result returned after a Forge operation completes.
  *
  * Includes the final graph state, timing information, and the
@@ -3303,10 +3324,18 @@ export interface ForgeExecutionResult {
   /**
    * Of such a run, what it found changed as it began among the records the
    * parts before it created, per object it could read: see
-   * {@link ForgeFoundAtResume}. Absent from a run whose ids are in its
-   * journal, and from runs recorded before.
+   * {@link ForgeFoundAtResume}. Kept by 1.93.0 alone: see
+   * {@link stampedAtResume}.
    */
   foundAtResume?: ForgeFoundAtResume[];
+  /**
+   * Of such a run, how its writes found and left the records of the parts
+   * before it they went to or under: see {@link ForgeStampedAtResume}. Empty
+   * when it wrote to none, or when it kept more than the history takes: what
+   * the org dated anew then reads as changed. Absent from a run whose ids are
+   * in its journal, and from runs recorded before.
+   */
+  stampedAtResume?: ForgeStampedAtResume[];
   /**
    * The journal the extension keeps of the run while it can be taken up
    * where it stopped — a run stopped by a cancel, a failure or a closed

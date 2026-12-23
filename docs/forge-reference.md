@@ -456,14 +456,19 @@ linked to that the platform wrote as the run went, such as the contact role
 written with an opportunity: the resumed part's entry keeps which records it
 wrote to once its journal is dropped. And so is a record the org dated anew as
 a resumed part wrote others under it, such as an order still in Draft whose
-items the resume wrote: before its first write, that part reads what changed
-in the target since the part before it stopped, one query for each object that
-part created records of, and what it found is kept with the run. A record
-someone changed in that time stays, whatever the resume wrote to it after, and
-so does one the resume of an earlier version wrote under, as it read nothing.
-What someone changes while the resume runs is not always told apart: a record
-the resume writes to, or writes others under after the change, goes with the
-run, as one changed before the end of a run never cut does.
+items the resume wrote: right before each write to records of the parts before
+it, or under them, that part reads when each was last modified and by whom,
+reads it again right after, and keeps both with the run. It costs a read before
+and a read after for each object the write names such records of, or that those
+hang from, until 200 of them stayed as they were. A record someone changed
+between the parts, or while the resume ran, stays, whatever the resume wrote to
+it after, a change made under the run's own user included: include what changed
+to take it. So does what the run cannot tell from such a change: a record an
+automation of the target changed once the write was answered, one the org dates
+anew further from what was written than three lookups, and one the resume of a
+version before 1.94.0 wrote others under. One case is not seen: a change made
+in the seconds a write takes, or in the last half minute of a Bulk API job,
+which the date of that write covers.
 The removals of every part read when
 each of the others ran: the tracked change one part's removal had the org
 write on another part's opportunity holds nothing back. A record someone
@@ -480,10 +485,9 @@ The clone command does the same with `--resume`. Its removal of the journal
 that hang from another part's go before them, whichever part wrote them, an
 order either part activated is set back to Draft before any of its lines goes,
 and each record is read against the span of the part that wrote it, so what
-someone changed, or made, between two parts stays there too. A record someone
-changed while the resume ran goes all the same when the resume wrote to it, or
-under it after the change: the preview counts it among the records to delete,
-not among those changed since.
+someone changed, or made, between two parts or while the resume ran stays there
+too, and the preview counts it among those changed since: `--include-changed`
+takes it.
 
 ## Retry what a run left out
 

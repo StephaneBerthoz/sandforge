@@ -20,25 +20,34 @@ function freshStore(): { store: ForgeRunStore; file: ReturnType<typeof memoryRun
 }
 
 describe('ForgeRunStore', () => {
-  it('says, to a part that takes the run up, which objects the parts before it created records of, and when the last of them last sent a call', () => {
+  it('says, to a part that takes the run up, which records the parts before it created, and of which object', () => {
     const { store, file } = freshStore();
     expect(store.createdBefore.size).toBe(0);
     store.setMapping('created', src('001', 1), tgt('001', 1), 'Account');
     store.setMapping('existing', src('01t', 1), tgt('01t', 1), 'Product2');
     store.createdUnattributed('Case', [tgt('500', 1)]);
     store.flush();
-    expect(ForgeRunStore.open(memoryRunFile(file.text())).lastSentBefore).toBe(at.toISOString());
-
-    const sentAt = new Date('2026-10-14T08:05:00.000Z');
-    store.sent('Account', ['Name'], [{ sourceId: src('001', 2), fingerprint: 'f' }], sentAt);
-    store.foundAsItBegan('["h","Account","2026-10-14T07:55:00.000Z",[]]');
-    store.flush();
 
     const again = ForgeRunStore.open(memoryRunFile(file.text()));
+    again.beginPart(at);
+    again.setMapping('created', src('001', 2_000), tgt('001', 2_000), 'Account');
     expect([...again.createdBefore]).toEqual(['Account', 'Case']);
-    expect(again.lastSentBefore).toBe(sentAt.toISOString());
-    // What a part found changes nothing of what the journal says the run wrote.
-    expect(again.mappedSize).toBe(2);
+    expect(again.createdEarlier(tgt('001', 1))).toBe('Account');
+    // Its own, one the target held, and one it knows nothing of.
+    expect(again.createdEarlier(tgt('001', 2_000))).toBeUndefined();
+    expect(again.createdEarlier(tgt('01t', 1))).toBeUndefined();
+    expect(again.createdEarlier(tgt('001', 9_000))).toBeUndefined();
+  });
+
+  it('keeps at once how a write found the records before it, which says nothing of what the run wrote', () => {
+    const { store, file } = freshStore();
+    store.setMapping('created', src('001', 1), tgt('001', 1), 'Account');
+    const line = `["m","1",[["${tgt('001', 1)}","2026-10-14T08:00:00.000Z","005000000000001AAA"]]]`;
+    store.keepStamps(line);
+
+    expect(file.text()).toContain(`${line}\n`);
+    const again = ForgeRunStore.open(memoryRunFile(file.text()));
+    expect(again.mappedSize).toBe(1);
   });
 
   describe('what the run wrote', () => {

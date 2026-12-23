@@ -17,7 +17,7 @@ vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (importOriginal) => {
 });
 
 import { loadOrg, makeConn } from './sfSession.js';
-import { noteChangedAtResume } from '../src/modules/forge/changedAtResume.js';
+import { ResumeStamps } from '../src/modules/forge/resumeStamps.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { readOrgInventory } from '../src/modules/audit/orgInventory.js';
 import { ForgeRunStore, memoryRunFile } from '../src/modules/forge/ForgeRunStore.js';
@@ -173,8 +173,10 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
   let lines: unknown[];
   let calls: number;
   let part: number;
-  /** Whether the journal is one 1.92.0 kept, which does not say what a part found as it began. */
+  /** Whether the journal is one 1.92.0 kept, which says nothing of how a part's writes found what they went under. */
   let journalOf192: boolean;
+  /** What reads, of the part under way, how its writes find and leave the records of the one before. */
+  let stamps: ResumeStamps;
 
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
   const targetConn = {
@@ -211,27 +213,51 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     return [head, ...lines].map((line) => `${JSON.stringify(line)}\n`).join('');
   };
 
-  /** Begin a part of the run at `time`, which reads what changed since the one before it stopped. */
+  /** The lookups of an object to those the run writes. */
+  const lookupsOf = (objectApiName: string) =>
+    Object.entries(CHILDREN).flatMap(([parent, children]) =>
+      children.flatMap(({ childSObject, field }) =>
+        childSObject === objectApiName && field
+          ? [{ name: field, isReference: true, referenceTo: [parent] }]
+          : [],
+      ),
+    );
+
+  /** The writes of the run to the target, as its user. */
+  const writes = {
+    insertRecords: async (_org: string, object: string, rows: MemoryRow[]): Promise<void> => {
+      for (const row of rows) {
+        if (object === 'OrderItem') org.addItem(row);
+        else org.add(object, row);
+      }
+    },
+    updateRecords: async (_org: string, object: string, rows: MemoryRow[]): Promise<void> => {
+      for (const { Id, ...values } of rows) org.edit(object, String(Id), values, MEMORY_ORG_USER);
+    },
+  };
+
+  /** Begin a part of the run at `time`: a later one reads what its writes go under. */
   async function begin(time: string): Promise<void> {
     setClock(at(time));
     const store = ForgeRunStore.open(memoryRunFile(journalText()));
     part++;
     calls = 0;
     lines.push({ part: { n: part, startedAt: at(time) } });
-    if (journalOf192) return;
-    await noteChangedAtResume(
-      {
-        createdBefore: store.createdBefore,
-        lastSentBefore: store.lastSentBefore,
-        createdTarget: (id) => store.createdTarget(id),
-        foundAsItBegan: (line) => void lines.push(JSON.parse(line)),
-      },
+    await stamps.begin(
+      journalOf192
+        ? undefined
+        : {
+            createdBefore: store.createdBefore,
+            createdEarlier: (id) => store.createdEarlier(id),
+            keepStamps: (line) => void lines.push(JSON.parse(line)),
+          },
       {
         queryRecords: async (_orgId, soql) =>
           (await org.query(soql)).records as Array<Record<string, unknown>>,
+        describeFields: async (_orgId, objectApiName) => lookupsOf(objectApiName),
+        runningUser: async () => MEMORY_ORG_USER,
       },
       TARGET_ORG,
-      () => false,
     );
   }
 
@@ -242,11 +268,11 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
   }
 
   /** Write records of one object in one call at `time`, in the org and in the journal. */
-  function wrote(
+  async function wrote(
     object: string,
     time: string,
     rows: ReadonlyArray<readonly [Copied, Record<string, unknown>]>,
-  ): void {
+  ): Promise<void> {
     setClock(at(time));
     calls++;
     const call = `${part}.${calls}`;
@@ -259,21 +285,34 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       rows.map(([record]) => [record.source, 'fingerprint']),
       [],
     ]);
-    for (const [record, values] of rows) {
-      const row = {
+    await stamps.watching(writes).insertRecords(
+      TARGET_ORG,
+      object,
+      rows.map(([record, values]) => ({
         Id: record.target,
         ...values,
         CreatedById: MEMORY_ORG_USER,
         LastModifiedById: MEMORY_ORG_USER,
-      };
-      if (object === 'OrderItem') org.addItem(row);
-      else org.add(object, row);
-      lines.push(['c', record.source, record.target, object]);
-    }
+      })),
+    );
+    for (const [record] of rows) lines.push(['c', record.source, record.target, object]);
     lines.push(['a', call]);
   }
 
-  /** Change a record of the run at `time`, as the run itself does unless told by whom. */
+  /** Write to a record of the run at `time`, as the run does. */
+  async function updated(
+    object: string,
+    record: Copied,
+    time: string,
+    values: Record<string, unknown>,
+  ): Promise<void> {
+    setClock(at(time));
+    await stamps
+      .watching(writes)
+      .updateRecords(TARGET_ORG, object, [{ Id: record.target, ...values }]);
+  }
+
+  /** Change a record of the run at `time`, by hand: as the user the run writes as, unless told by whom. */
   function edited(
     object: string,
     record: Copied,
@@ -367,6 +406,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     calls = 0;
     part = -1;
     journalOf192 = false;
+    stamps = new ResumeStamps(() => false);
     vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
       throw new ExitCalled(typeof code === 'number' ? code : undefined);
     });
@@ -411,19 +451,19 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     async function casesRun(): Promise<void> {
       const account = { AccountId: ACCOUNT.target };
       await begin('10:00:00');
-      wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
-      wrote('Case', '10:00:02', [[CASES[0], { ...account }]]);
-      wrote('Task', '10:00:03', [
+      await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+      await wrote('Case', '10:00:02', [[CASES[0], { ...account }]]);
+      await wrote('Task', '10:00:03', [
         [TASKS[0], { ...account, WhatId: CASES[0].target }],
         [TASKS[1], { ...account, WhatId: null }],
       ]);
       lines.push(['o', 'Task', TASKS[1].target, TASKS[1].source, 'WhatId', CASES[1].source, 0]);
       end('cancelled', '10:00:05');
       await begin('10:02:00');
-      wrote('Case', '10:02:01', [[CASES[1], { ...account }]]);
-      edited('Task', TASKS[1], '10:02:02', { WhatId: CASES[1].target });
+      await wrote('Case', '10:02:01', [[CASES[1], { ...account }]]);
+      await updated('Task', TASKS[1], '10:02:02', { WhatId: CASES[1].target });
       lines.push(['p', TASKS[1].target, 'WhatId']);
-      wrote('Task', '10:02:03', [[TASKS[2], { ...account, WhatId: CASES[1].target }]]);
+      await wrote('Task', '10:02:03', [[TASKS[2], { ...account, WhatId: CASES[1].target }]]);
       end('success', '10:02:05');
       keepJournal();
     }
@@ -601,14 +641,14 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       } = {},
     ): Promise<void> {
       await begin('10:00:00');
-      wrote('Pricebook2', '10:00:01', [[PRICEBOOK, { Name: 'Book' }]]);
-      wrote(
+      await wrote('Pricebook2', '10:00:01', [[PRICEBOOK, { Name: 'Book' }]]);
+      await wrote(
         'Product2',
         '10:00:01',
         PRODUCTS.map((product) => [product, {}] as const),
       );
-      wrote('Account', '10:00:02', [[ACCOUNT, { Name: 'A' }]]);
-      wrote(
+      await wrote('Account', '10:00:02', [[ACCOUNT, { Name: 'A' }]]);
+      await wrote(
         'Order',
         '10:00:02',
         ORDERS.map(
@@ -620,7 +660,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         ),
       );
       for (const n of activated) lines.push(['s', 'Order', ORDERS[n].target, 'Activated']);
-      wrote(
+      await wrote(
         'PricebookEntry',
         '10:00:03',
         PRICES.map(
@@ -635,7 +675,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       meanwhile.betweenTheParts?.();
       await begin('10:02:00');
       meanwhile.beforeTheItems?.();
-      wrote(
+      await wrote(
         'OrderItem',
         '10:02:01',
         ITEMS.map(
@@ -652,7 +692,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       );
       meanwhile.afterTheItems?.();
       for (const n of activated) {
-        edited('Order', ORDERS[n], '10:02:03', { Status: 'Activated' });
+        await updated('Order', ORDERS[n], '10:02:03', { Status: 'Activated' });
         lines.push(['g', 'Order', ORDERS[n].target]);
       }
       end('success', '10:02:05');
@@ -744,28 +784,29 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       await expectKept(1);
     });
 
-    it('takes the order in Draft a colleague changed as the resume ran, before it wrote its items, and counts it to delete', async () => {
-      await ordersRun([1], {
-        beforeTheItems: () =>
-          edited('Order', ORDERS[0], '10:02:00', { Description: 'Call first' }, COLLEAGUE),
-      });
+    it.each([
+      ['a colleague', COLLEAGUE],
+      ['the user the run writes as', MEMORY_ORG_USER],
+    ])(
+      'keeps the order in Draft %s changed as the resume ran, before it wrote its items, and does not count it to delete',
+      async (_who, by) => {
+        await ordersRun([1], {
+          beforeTheItems: () =>
+            edited('Order', ORDERS[0], '10:02:00', { Description: 'Call first' }, by),
+        });
 
-      // The org keeps the last date alone, the run's: nothing shows the change.
-      setClock(at('10:04:00'));
-      await run(['--remove', journal, '--target', 'TGT', '--preview', '--json']);
-      const { preview } = JSON.parse(stdout.join('')) as { preview: CloneRemovalPreview };
-      expect(preview.objects.find((o) => o.objectApiName === 'Order')).toMatchObject({
-        planned: 2,
-        toDelete: 2,
-        changedSince: 0,
-      });
+        setClock(at('10:04:00'));
+        await run(['--remove', journal, '--target', 'TGT', '--preview', '--json']);
+        const { preview } = JSON.parse(stdout.join('')) as { preview: CloneRemovalPreview };
+        expect(preview.objects.find((o) => o.objectApiName === 'Order')).toMatchObject({
+          planned: 2,
+          toDelete: 1,
+          changedSince: 1,
+        });
 
-      const removed = await remove('10:05:00');
-
-      expect(counts(removed.objects)).toContainEqual(['Order', 2, 2, 0, 0]);
-      expect(removed.status).toBe('success');
-      expect(left()).toEqual({});
-    });
+        await expectKept(0);
+      },
+    );
 
     it('keeps the order in Draft a colleague changed as the resume ran, once it had written its items', async () => {
       await ordersRun([1], {
@@ -783,7 +824,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       await expectKept(0);
     });
 
-    it('keeps the order in Draft of a journal that does not say what the resume found as it began', async () => {
+    it('keeps the order in Draft of a journal that does not say how the resume found and left it', async () => {
       journalOf192 = true;
       await ordersRun([1]);
 

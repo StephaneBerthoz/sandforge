@@ -365,7 +365,7 @@ import {
 } from './privateContacts.js';
 import { AnonymizedAsWritten, type AnonymizedWrite } from './anonymizedAsWritten.js';
 import { TargetWatch } from './targetWatch.js';
-import { noteChangedAtResume } from './changedAtResume.js';
+import { ResumeStamps } from './resumeStamps.js';
 import {
   updatedNote,
   wouldBeWritten,
@@ -5571,6 +5571,8 @@ export class ForgeExecutor {
   private running: ExecutionState | null = null;
   /** Whether the target still takes the run's writes, asked after each of them. */
   private readonly target = new TargetWatch();
+  /** What a part that takes a run up keeps of how its writes date the records of the parts before it. */
+  private readonly stamps = new ResumeStamps(() => this.target.gone);
 
   /**
    * @param deps - Injected dependencies for org data operations. Their reads
@@ -5578,7 +5580,7 @@ export class ForgeExecutor {
    *   (`readingInColumnGroups`).
    */
   constructor(deps: ForgeExecutorDeps) {
-    this.deps = this.target.watching(readingInColumnGroups(deps));
+    this.deps = this.stamps.watching(this.target.watching(readingInColumnGroups(deps)));
   }
 
   /**
@@ -5972,8 +5974,8 @@ export class ForgeExecutor {
     const store = config.dryRun ? undefined : config.stream?.store;
     const startedAt = new Date();
     store?.beginPart(startedAt);
-    // Read before the org restamps the earlier parts' records for what is written under them.
-    if (store) await noteChangedAtResume(store, this.deps, targetOrgId, () => this.isAborted);
+    // From here on, each write says how it finds and leaves the earlier parts' records.
+    await this.stamps.begin(store, this.deps, targetOrgId);
     // Named in the journal before the first write, as a sample's plan is: a
     // part that takes the run up writes these roots, and reads no query again.
     if (roots && store && !roots.fromTheJournal) {

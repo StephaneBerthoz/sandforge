@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ForgeGraphNode } from '@sandforge/shared';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
-import { foundAtResumeOf } from './changedAtResume.js';
+import { StampsRead } from './changedAtResume.js';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type { FieldInfo, ForgeExecutorDeps } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
@@ -11,20 +11,22 @@ vi.mock('../../logger.js', () => ({
 }));
 
 /*
- * A clone taken up reads, before it writes, which records of the part before
- * it changed since: once it has written under them, the org dates them anew
- * and nothing tells a person's change any more.
+ * A clone taken up reads, right before each of its writes and right after,
+ * how the org dates the records of the part before it that the write goes
+ * under: the org dates them anew, and nothing tells a person's change then.
  */
 
 const FIRST = { source: '001S00000000001AAA', target: '001T00000000001AAA' };
+const RUN_USER = '005000000000001AAA';
 const COLLEAGUE = '005000000000077AAA';
 
-const field = (name: string): FieldInfo => ({
+const field = (name: string, referenceTo?: string[]): FieldInfo => ({
   name,
   queryable: true,
   createable: name !== 'Id',
   updateable: name !== 'Id',
-  isReference: false,
+  isReference: referenceTo !== undefined,
+  ...(referenceTo ? { referenceTo } : {}),
 });
 
 const node: ForgeGraphNode = {
@@ -46,25 +48,30 @@ const node: ForgeGraphNode = {
   batchStrategy: 'rest',
 };
 
-/** Run a clone of two accounts over `journal`; what it asked and wrote of the target, in order. */
+/** Whether `step` reads how the target dates the records of the part before. */
+const isRead = (step: string): boolean => step.includes('LastModifiedDate, LastModifiedById');
+
+/** Run a clone of an account and one under it over `journal`; what it asked and wrote of the target, in order. */
 async function clone(journal: ReturnType<typeof memoryRunFile>): Promise<string[]> {
   const done: string[] = [];
   const rows = [
-    { Id: FIRST.source, Name: 'First' },
-    { Id: '001S00000000002AAA', Name: 'Second' },
+    { Id: FIRST.source, Name: 'First', ParentId: null },
+    { Id: '001S00000000002AAA', Name: 'Second', ParentId: FIRST.source },
   ];
+  /** When the target says the first account was modified, and by whom: the second dates it anew. */
+  let modified = ['2026-12-22T10:01:00.000+0000', COLLEAGUE];
   const deps: ForgeExecutorDeps = {
-    describeFields: async () => [field('Id'), field('Name')],
+    describeFields: async () => [field('Id'), field('Name'), field('ParentId', ['Account'])],
+    runningUser: async () => RUN_USER,
     queryRecords: async (org, soql) => {
       if (org === 'tgt') {
         done.push(soql);
-        return soql.includes('LastModifiedById FROM Account')
+        return isRead(soql)
           ? [
               {
                 Id: FIRST.target,
-                CreatedDate: '2026-12-22T10:00:00.000+0000',
-                LastModifiedDate: '2026-12-22T10:01:00.000+0000',
-                LastModifiedById: COLLEAGUE,
+                LastModifiedDate: modified[0],
+                LastModifiedById: modified[1],
               },
             ]
           : [];
@@ -74,6 +81,7 @@ async function clone(journal: ReturnType<typeof memoryRunFile>): Promise<string[
     },
     insertRecords: async (_org, object, list) => {
       done.push(`insert ${object}`);
+      modified = ['2026-12-22T10:02:00.000+0000', RUN_USER];
       return list.map((_, n) => ({ id: `001T0000000001${n}AAA`, success: true, errors: [] }));
     },
   };
@@ -96,7 +104,7 @@ async function clone(journal: ReturnType<typeof memoryRunFile>): Promise<string[
 const HEAD = `${JSON.stringify({ run: { journalId: 'j', targetOrgId: 'tgt', startedAt: '2026-12-22T10:00:00.000Z' } })}\n`;
 
 describe('ForgeExecutor, a run taken up', () => {
-  it('keeps in its journal, before its first write, what changed since the part before it', async () => {
+  it('keeps in its journal, around a write, how it found and left the record of the part before it', async () => {
     const journal = memoryRunFile(
       HEAD +
         [
@@ -109,25 +117,36 @@ describe('ForgeExecutor, a run taken up', () => {
 
     const done = await clone(journal);
 
-    const read = done.findIndex((step) => step.includes('LastModifiedById FROM Account'));
-    expect(read).toBeGreaterThanOrEqual(0);
-    expect(done.indexOf('insert Account')).toBeGreaterThan(read);
+    const steps = done.filter((step) => isRead(step) || step === 'insert Account');
+    expect(steps.map((step) => (isRead(step) ? 'read' : step))).toEqual([
+      'read',
+      'insert Account',
+      'read',
+    ]);
     const lines = journal.text().split('\n');
-    const found = lines.findIndex((line) => foundAtResumeOf(line) !== undefined);
-    expect(foundAtResumeOf(lines[found])).toEqual({
-      objectApiName: 'Account',
-      from: '2026-12-22T09:50:00Z',
-      changed: [{ id: FIRST.target, at: '2026-12-22T10:01:00.000+0000', by: COLLEAGUE }],
-    });
-    // In the part that found it, before the first call it sends.
-    expect(found).toBeGreaterThan(lines.findIndex((line) => line.startsWith('{"part":{"n":1')));
-    expect(found).toBeLessThan(lines.findIndex((line) => line.startsWith('["x"')));
+    const read = new StampsRead();
+    const said = lines.flatMap((line, n) => (read.take(line) ? [n] : []));
+    expect(read.stamps).toEqual([
+      {
+        id: FIRST.target,
+        from: '2026-12-22T10:01:00.000+0000',
+        by: COLLEAGUE,
+        to: '2026-12-22T10:02:00.000+0000',
+      },
+    ]);
+    // Kept in the part that wrote, how it found it before the answer.
+    expect(said).toHaveLength(3);
+    expect(said[0]).toBeGreaterThan(lines.findIndex((line) => line.startsWith('{"part":{"n":1')));
+    const answered = lines.findIndex((line) => line.startsWith('["c","001S00000000002AAA"'));
+    expect(said[1]).toBeLessThan(answered);
   });
 
   it('reads nothing of the kind when it is the run’s first part', async () => {
-    const done = await clone(memoryRunFile(HEAD));
+    const journal = memoryRunFile(HEAD);
+    const done = await clone(journal);
 
     expect(done).toContain('insert Account');
-    expect(done.filter((step) => step.includes('LastModifiedById FROM Account'))).toEqual([]);
+    expect(done.filter(isRead)).toEqual([]);
+    expect(journal.text()).not.toContain('["m"');
   });
 });

@@ -22,7 +22,7 @@ import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { RESENDS_OF_AN_UNREACHED_CALL } from './stages/BatchWriter.js';
 
 /** The deps of a run that write to its target. */
-const WRITES: ReadonlySet<PropertyKey> = new Set([
+export const TARGET_WRITES: ReadonlySet<PropertyKey> = new Set([
   'insertRecords',
   'insertAlone',
   'upsertRecords',
@@ -99,7 +99,7 @@ export class TargetWatch {
     return new Proxy(deps, {
       get: (target, property, receiver) => {
         const value: unknown = Reflect.get(target, property, receiver);
-        if (!WRITES.has(property) || typeof value !== 'function') return value;
+        if (!TARGET_WRITES.has(property) || typeof value !== 'function') return value;
         return async (...args: unknown[]): Promise<unknown> => {
           if (this.over || this.unreached > CALLS_BEFORE_GONE) throw this.why;
           try {
