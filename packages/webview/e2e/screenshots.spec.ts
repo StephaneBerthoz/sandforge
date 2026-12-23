@@ -1482,11 +1482,19 @@ const CRM_STARTER_WRITES: ReadonlyArray<[string, number]> = [
 const SEED_RUN_MS = 41_000;
 
 /**
- * The editor beside the launcher in the Seed flow. VS Code shows the two side
- * by side, the sidebar's border between them, and the flow goes from one to
- * the other: the frame is the two at once, as wide as the stills.
+ * The frame of the Seed flow. The listing draws a picture 711 pixels wide at
+ * most: at the stills' 1280 the panel's 14-pixel text read at under 8, and at
+ * 960 it reads at 10. Its height holds the results down to the button that
+ * takes the run back.
  */
-const EDITOR_WIDTH = VIEWPORT.width - LAUNCHER_WIDTH - 1;
+const SEED_FLOW = { width: 960, height: 700 };
+
+/**
+ * The editor beside the launcher in the Seed flow, in the frames where the
+ * launcher is the one clicked. VS Code shows the two side by side, the
+ * sidebar's border between them. The other frames are the editor alone.
+ */
+const EDITOR_WIDTH = SEED_FLOW.width - LAUNCHER_WIDTH - 1;
 
 /** A colour of the host's theme as RGBA bytes: `#RRGGBB` or `#RRGGBBAA`. */
 function themeRgba(name: string): [number, number, number, number] {
@@ -1499,36 +1507,40 @@ function themeRgba(name: string): [number, number, number, number] {
 }
 
 /**
+ * A panel of the Seed flow filling the frame, scrolled to `show`, what the
+ * frame is about, which may sit under the panel's fold. The frame is refused
+ * unless it is inside, as the panel is captured. A check made before the
+ * scroll of the frame passed while the frame showed the top of the panel.
+ */
+async function shownFrame(
+  panel: import('@playwright/test').Page,
+  delayMs: number,
+  show: import('@playwright/test').Locator,
+): Promise<GifFrame> {
+  await show.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await settle(panel);
+  const box = await show.boundingBox();
+  if (!box || box.y < 0 || box.y + box.height > SEED_FLOW.height) {
+    throw new Error(`${String(show)} is out of the frame`);
+  }
+  return { ...readPng(await panel.screenshot({ animations: 'disabled' })), delayMs };
+}
+
+/**
  * The launcher beside the editor, as one frame: the launcher's screen, the
  * sidebar's border, then the panel's screen from its top. The editor always
  * holds a panel: an empty one took three quarters of the first frames.
- *
- * `show` names what the frame is about when it sits under the panel's fold:
- * the panel is scrolled to it instead of to its top, and the frame is refused
- * unless it is inside, as the panel is captured. A check made before the
- * scroll of the frame passed while the frame showed the top of the panel.
  */
 async function besideFrame(
   launcher: import('@playwright/test').Page,
   panel: import('@playwright/test').Page,
   delayMs: number,
-  { show }: { show?: import('@playwright/test').Locator } = {},
 ): Promise<GifFrame> {
-  if (show) {
-    await show.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-  } else {
-    await panel.evaluate(() => document.querySelector('[data-testid="panel-app"]')?.scrollTo(0, 0));
-  }
+  await panel.evaluate(() => document.querySelector('[data-testid="panel-app"]')?.scrollTo(0, 0));
   await settle(launcher);
-  if (show) {
-    const box = await show.boundingBox();
-    if (!box || box.y < 0 || box.y + box.height > VIEWPORT.height) {
-      throw new Error(`${String(show)} is out of the frame`);
-    }
-  }
   const left = readPng(await launcher.screenshot({ animations: 'disabled' }));
   const right = readPng(await panel.screenshot({ animations: 'disabled' }));
-  const { width, height } = VIEWPORT;
+  const { width, height } = SEED_FLOW;
   if (left.width !== LAUNCHER_WIDTH || left.height !== height) {
     throw new Error(
       `the launcher is ${left.width}x${left.height}, not ${LAUNCHER_WIDTH}x${height}`,
@@ -1559,7 +1571,7 @@ async function besideFrame(
 async function openLauncher(page: import('@playwright/test').Page): Promise<MockBridge> {
   // The sidebar's width before the first paint: the launcher lays itself
   // out once, and goes compact below 650 pixels of height.
-  await page.setViewportSize({ width: LAUNCHER_WIDTH, height: VIEWPORT.height });
+  await page.setViewportSize({ width: LAUNCHER_WIDTH, height: SEED_FLOW.height });
   const bridge = new MockBridge();
   await bridge.setup(page);
   await freezeClock(page);
@@ -2123,7 +2135,7 @@ test.describe('Marketplace Screenshots', () => {
     });
     await launcher.waitForSelector('[data-testid="sidepanel-first-org"]');
     const organizations = await page.context().newPage();
-    await organizations.setViewportSize({ width: EDITOR_WIDTH, height: VIEWPORT.height });
+    await organizations.setViewportSize({ width: EDITOR_WIDTH, height: SEED_FLOW.height });
     const organizationsBridge = await openModule(organizations, 'orgs', []);
     await sendExtensionMessage(organizations, {
       type: 'navigation:intent',
@@ -2144,7 +2156,7 @@ test.describe('Marketplace Screenshots', () => {
     // twice, and a request left unanswered kept "Loading…" under the list.
     await respondToAll(organizations, 'org:list', 'org:list:response', { orgs: [] });
     await blurFocus(organizations);
-    frames.push(await besideFrame(launcher, organizations, FLOW_FIRST_MS));
+    frames.push(await besideFrame(launcher, organizations, FLOW_FRAME_MS));
 
     // The org imported, nothing SandForge wrote to it and no checkpoint of
     // it: the launcher's hero fills it, and Organizations says what to do
@@ -2177,21 +2189,29 @@ test.describe('Marketplace Screenshots', () => {
     frames.push(await besideFrame(launcher, organizations, FLOW_FRAME_MS));
     await organizations.close();
 
-    // Its Fill opens Seed beside it, on the gallery, CRM Starter first.
-    await page.setViewportSize({ width: EDITOR_WIDTH, height: VIEWPORT.height });
+    // Its Fill opens Seed on the confirmation of CRM Starter: the org holds
+    // no object of its own. The rest of the flow is Seed's: the panel fills
+    // the frame.
+    await launcher.close();
+    await page.setViewportSize(SEED_FLOW);
     const bridge = await openModule(page, 'seed', [org]);
     await bridge.waitForMessage('seed:template:list', { timeout: 10_000 });
     await respondToAll(page, 'seed:template:list', 'seed:template:list:response', {
       templates: [],
     });
-    const crmStarter = page.getByTestId('template-card-prebuilt-crm-starter');
-    await crmStarter.waitFor();
-    frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS));
+    await sendExtensionMessage(page, {
+      type: 'navigation:intent',
+      payload: { route: 'seed', seedMode: 'fill', targetOrgId: org.id },
+    });
+    await bridge.waitForMessage('seed:own-objects', { timeout: 10_000 });
+    await respondToAll(page, 'seed:own-objects', 'seed:own-objects:response', {
+      orgId: org.id,
+      objects: [],
+    });
+    await page.waitForSelector('[data-testid="quick-seed-confirm"]:has-text("CRM Starter")');
 
-    // Its one confirmation, on the org selected: what the org runs as the
-    // records go in, read first — nothing, in an empty Developer Edition.
-    await crmStarter.getByTestId('btn-use-template').click();
-    await page.waitForSelector('[data-testid="quick-seed-confirm"]');
+    // What the org runs as the records go in, read first: nothing, in an
+    // empty Developer Edition.
     const asked = await bridge.waitForMessage('seed:automation', { timeout: 10_000 });
     const objects = (asked.payload as { objects: string[] }).objects;
     await respondToAll(page, 'seed:automation', 'seed:automation:response', {
@@ -2219,7 +2239,7 @@ test.describe('Marketplace Screenshots', () => {
     await blurFocus(page);
     // Start seeding sits under the fold of the confirmation: the frame shows
     // the panel scrolled down to it, as a user reaches it.
-    frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS, { show: start }));
+    frames.push(await shownFrame(page, FLOW_FRAME_MS, start));
 
     // Start seeding, half way. The run is timed as its results say: started
     // SEED_RUN_MS before FIXED_NOW, ended at it.
@@ -2249,10 +2269,9 @@ test.describe('Marketplace Screenshots', () => {
       { timeout: 10_000 },
     );
     await blurFocus(page);
-    frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS));
+    frames.push(await flowFrame(page, FLOW_FRAME_MS));
 
-    // Its results, and what it created, kept to take it back. The launcher,
-    // told the org's last run filled it, moves on to a checkpoint of it.
+    // Its results, and what it created, kept to take it back.
     await setClock(page, 0);
     await respondToAll(page, 'seed:execute', 'seed:execute:response', {
       templateId: 'prebuilt-crm-starter',
@@ -2285,22 +2304,9 @@ test.describe('Marketplace Screenshots', () => {
       },
     });
     await page.waitForSelector('[data-testid="seed-removal"]');
-    await sendExtensionMessage(launcher, {
-      type: 'sidebar:lastRun',
-      payload: {
-        orgId: org.id,
-        run: {
-          id: operationId,
-          module: 'seed',
-          action: 'seed_execute',
-          outcome: 'success',
-          timestamp: FIXED_NOW.toISOString(),
-        },
-      },
-    });
-    await launcher.waitForSelector('[data-testid="sidepanel-take-checkpoint-hero"]');
     await blurFocus(page);
-    frames.push(await besideFrame(launcher, page, FLOW_FRAME_MS));
+    const results = await flowFrame(page, FLOW_FRAME_MS);
+    frames.push(results);
 
     // And the way back: what removing the run would delete from the org, the
     // last object written first, with what the org runs as they go, read as
@@ -2322,9 +2328,15 @@ test.describe('Marketplace Screenshots', () => {
       steps: { setToDraft: [], delete: deleted },
     });
     await page.waitForSelector('[data-testid="seed-removal-automation-none"]');
-    frames.push(await besideFrame(launcher, page, FLOW_LAST_MS));
+    frames.push(await flowFrame(page, FLOW_LAST_MS));
 
-    writeFileSync(path.resolve(SCREENSHOT_DIR, 'seed-flow.gif'), encodeGif(frames));
+    // The flow opens on what it ends with, the org filled: its first screen is
+    // all a reader sees before they decide to look, and it said no org was
+    // connected.
+    writeFileSync(
+      path.resolve(SCREENSHOT_DIR, 'seed-flow.gif'),
+      encodeGif([{ ...results, delayMs: FLOW_FIRST_MS }, ...frames]),
+    );
     stampGenerator();
   });
 });

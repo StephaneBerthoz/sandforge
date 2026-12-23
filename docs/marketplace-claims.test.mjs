@@ -1869,11 +1869,16 @@ test('both READMEs open on Seed filling an empty org, and show the clone in its 
   // Positive control: the animation is one the screenshot generator draws,
   // through the screens its text names, and not a picture made by hand.
   assert.ok(flow.includes("path.resolve(SCREENSHOT_DIR, 'seed-flow.gif')"), 'no seed-flow test');
+  assert.match(
+    flow,
+    /encodeGif\(\[\{ \.\.\.results, delayMs: FLOW_FIRST_MS \}, \.\.\.frames\]\)/,
+    'the flow opens on another screen than the org filled: it opened on "No organizations connected"',
+  );
   for (const screen of [
     'sidepanel-first-org',
     'cli-org-picker',
     'sidepanel-seed-hero',
-    'template-card-prebuilt-crm-starter',
+    'quick-seed-confirm',
     'btn-quick-seed-start',
     'quick-seed-results',
     'seed-removal',

@@ -34,7 +34,7 @@ npx sandforge seed --target <alias> --template prebuilt-crm-starter --dry-run
 
 **Forge your Salesforce sandboxes.** SandForge fills a sandbox, a scratch org or a Developer Edition org with realistic data: generated from a template, with no AI key, or cloned from a real record of another org, with production guardrails.
 
-[![Seed filling an empty Developer Edition: Connect your first org in the launcher, Import from Salesforce CLI, Fill with demo data, CRM Starter in the gallery, Start seeding, the results, and What this run created, which takes the run back](assets/screenshots/seed-flow.gif)](assets/screenshots/seed-flow.gif)
+[![Seed filling an empty Developer Edition with 295 records, then how: Connect your first org in the launcher, Import from Salesforce CLI, Fill with demo data, CRM Starter's confirmation, Start seeding, the results, and What this run created, which takes the run back](assets/screenshots/seed-flow.gif)](assets/screenshots/seed-flow.gif)
 
 - **Fill an org**: one empty org is enough. Seed's **CRM Starter** writes about 300 linked records, with no AI key.
 - **Copy between orgs**: with two, Forge clones a record and what hangs on it into the one you fill.
