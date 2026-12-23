@@ -539,6 +539,11 @@ export interface CsvValidationResult {
   /** The rows holding at least one error. */
   errorRowCount: number;
   /**
+   * Of these, the rows the import does not send: a number, a date or a
+   * checkbox of theirs cannot be read. Absent when there is none.
+   */
+  unsentRowCount?: number;
+  /**
    * The fields every new record needs that no column goes to and the org gives
    * no value itself: it refuses every row for one, unless its own automation
    * fills it. Absent when there is none.

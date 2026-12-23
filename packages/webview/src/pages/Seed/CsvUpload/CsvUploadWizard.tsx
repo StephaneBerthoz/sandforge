@@ -97,6 +97,9 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
 
   const currentIndex = STEP_INDEX[csv.step];
   const unlisted = csv.validationResult?.unlistedValues ?? [];
+  // What Proceed Anyway leaves of the file: rows not sent, and rows sent in error.
+  const unsentRows = csv.validationResult?.unsentRowCount ?? 0;
+  const doubtfulRows = (csv.validationResult?.errorRowCount ?? 0) - unsentRows;
 
   /** Navigate to previous step. */
   const handleBack = () => {
@@ -341,9 +344,27 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                 <span className="text-sm text-(--sf-text-primary)">
                   {t('seed.csv.wizard.execute')}
                 </span>
-                <Badge variant="default">
-                  {t('common.recordCount', { count: csv.parsedRows.length })}
+                <Badge variant="default" data-testid="csv-rows-to-send">
+                  {t('common.recordCount', { count: csv.parsedRows.length - unsentRows })}
                 </Badge>
+                {unsentRows > 0 && (
+                  <p
+                    className="text-xs text-status-warning max-w-md"
+                    role="note"
+                    data-testid="csv-unsent-rows"
+                  >
+                    {t('seed.csv.wizard.unsentRows', { count: unsentRows })}
+                  </p>
+                )}
+                {doubtfulRows > 0 && (
+                  <p
+                    className="text-xs text-status-warning max-w-md"
+                    role="note"
+                    data-testid="csv-doubtful-rows"
+                  >
+                    {t('seed.csv.wizard.doubtfulRows', { count: doubtfulRows })}
+                  </p>
+                )}
                 {/* What the check let through though no list names it. */}
                 {unlisted.length > 0 && (
                   <p

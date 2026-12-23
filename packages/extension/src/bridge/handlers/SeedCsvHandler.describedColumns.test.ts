@@ -200,4 +200,27 @@ describe('SeedCsvHandler — the columns of a real describe', () => {
       ],
     });
   });
+
+  it('says of a file how many rows Proceed Anyway leaves out, and announces the others alone', async () => {
+    const good = { CloseDate: '2026-12-31', Reviewed__c: 'no' };
+    const payload = await importOf([
+      { Name: 'First', Amount: '10', ...good },
+      // Two cells of one row it cannot read: one row left out.
+      { Name: 'Second', Amount: '12,5', CloseDate: '31/12/2026', Reviewed__c: 'no' },
+      // Empty where a value is needed: sent, for the org to refuse.
+      { Name: '', Amount: '20', ...good },
+    ]);
+
+    await handler.handle(message('seed:csv:validate', payload));
+    expect(posted('seed:csv:validate:response')[0].payload).toMatchObject({
+      errorRowCount: 2,
+      unsentRowCount: 1,
+    });
+
+    await handler.handle(message('seed:csv:execute', payload));
+    await vi.waitFor(() => expect(posted('seed:csv:execute:response')).toHaveLength(1));
+    expect(JSON.stringify(posted('operation:started')[0].payload)).toContain(
+      'CSV import 2 record(s) into Opportunity',
+    );
+  });
 });

@@ -254,8 +254,29 @@ describe('CsvUploadWizard, from the file to the import', () => {
     });
     fireEvent.click(screen.getByTestId('proceed-anyway-button'));
 
+    expect(screen.queryByTestId('csv-unsent-rows')).toBeNull();
     expect(screen.getByTestId('csv-unlisted-values').textContent).toBe(
       "3 values are not in their picklist's list (LeadSource, Rating). These picklists take other values, so the import writes them as the file holds them.",
+    );
+  });
+
+  it('announces before Execute the rows Proceed Anyway sends, not those of the file, and says what becomes of the others', async () => {
+    await openMapStep(99);
+    fireEvent.click(next());
+    await answer('seed:csv:validate', {
+      ...oneError,
+      errorCount: 6,
+      errorRowCount: 5,
+      unsentRowCount: 2,
+    });
+    fireEvent.click(screen.getByTestId('proceed-anyway-button'));
+
+    expect(screen.getByTestId('csv-rows-to-send').textContent).toBe('98 records');
+    expect(screen.getByTestId('csv-unsent-rows').textContent).toBe(
+      '2 rows of the file will not be sent: each holds a number, a date or a checkbox that cannot be read. They will be counted as failed.',
+    );
+    expect(screen.getByTestId('csv-doubtful-rows').textContent).toBe(
+      'The check found an error in 3 of the rows to send: the org may refuse them.',
     );
   });
 

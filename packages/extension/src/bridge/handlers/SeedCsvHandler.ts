@@ -380,6 +380,13 @@ export class SeedCsvHandler implements DomainHandler {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     const parsed = validatePayload(seedCsvPayloadSchema, msg, 'seed:csv:error', this.deps);
     if (!parsed) return;
+    // A row the check found a misread cell in, sent on with Proceed Anyway, is
+    // refused here on its own, and counted with those the org refuses. The
+    // others alone are weighed, asked about and announced.
+    const { rows: sentRows, refused: notSent } = csvRowsToSend(
+      parsed.records,
+      parsed.columnMappings,
+    );
     const operationId = msg.id;
     const failure: OperationFailureContext = {
       module: 'seed',
@@ -462,7 +469,7 @@ export class SeedCsvHandler implements DomainHandler {
         orgTier: guardTierOf(targetOrg),
         operation: (parsed.externalIdField ? 'upsert' : 'insert') as 'upsert' | 'insert',
         objectName: parsed.objectApiName,
-        recordCount: parsed.records.length,
+        recordCount: sentRows.length,
         module: 'seed',
       };
       const { check, decision } = await consultProductionGuard(guard, guardRequest);
@@ -624,13 +631,13 @@ export class SeedCsvHandler implements DomainHandler {
       const storage = storageCheckOf(
         {
           storageBytes: countedStorageBytes(parsed.objectApiName, {
-            rows: parsed.records.length,
+            rows: sentRows.length,
           }),
         },
         limits,
       );
       if (!parsed.externalIdField && storage.verdict === 'exceeds') {
-        const rows = parsed.records.length;
+        const rows = sentRows.length;
         const fitting = rowsThatFit(parsed.objectApiName, rows, storage);
         const counted = storageCountedOf(storage);
         // None fits under half a MB left, what `/limits` may round up: no
@@ -683,7 +690,7 @@ export class SeedCsvHandler implements DomainHandler {
         {
           run:
             importRequestsEstimate(
-              [{ objectApiName: parsed.objectApiName, rows: parsed.records.length }],
+              [{ objectApiName: parsed.objectApiName, rows: sentRows.length }],
               {
                 threshold: robustnessConfigOf(this.deps).bulk.threshold,
                 perCall: this.deps.services?.getSandforgeSetting?.('seed.defaultBatchSize', 200),
@@ -739,7 +746,7 @@ export class SeedCsvHandler implements DomainHandler {
       // is the accord to send them.
       let emailsAccepted = false;
       if (checkpoint || emailsAsked) {
-        const rows = parsed.records.length;
+        const rows = sentRows.length;
         const answer = await guard.confirmRun({
           stage: 'write',
           module: 'seed',
@@ -780,15 +787,15 @@ export class SeedCsvHandler implements DomainHandler {
         this.deps,
         operationId,
         'seed',
-        `CSV import ${parsed.records.length} record(s) into ${parsed.objectApiName}`,
+        `CSV import ${sentRows.length} record(s) into ${parsed.objectApiName}`,
       );
       // Listed in Live Operations while it runs, where Cancel reaches the
       // registry's controller above, as a Sync or a Seed run is.
       this.liveTracker?.register(
         operationId,
         'csv',
-        `CSV import ${parsed.records.length} record(s) into ${parsed.objectApiName}`,
-        parsed.records.length,
+        `CSV import ${sentRows.length} record(s) into ${parsed.objectApiName}`,
+        sentRows.length,
       );
       // What it is about to write, for a gate of the same org to take off
       // until its entry ends it: two runs into one org at once did not see
@@ -868,10 +875,7 @@ export class SeedCsvHandler implements DomainHandler {
         ...splitAllowanceAnswerOf(api),
       });
 
-      // A row the check found a misread cell in, sent on with Proceed Anyway,
-      // is refused here on its own, and counted with those the org refuses.
-      const { rows, refused: notSent } = csvRowsToSend(parsed.records, parsed.columnMappings);
-      const writeRecords = rows.map((row) => buildSalesforceRecord(row, parsed.columnMappings));
+      const writeRecords = sentRows.map((row) => buildSalesforceRecord(row, parsed.columnMappings));
       // Every row's email addresses and phone numbers made unreachable as it
       // goes, the field an upsert matches on left as the file holds it.
       contactPoints.neutralize(writeRecords);

@@ -75,6 +75,8 @@ export class CsvValidator {
     const errors: CsvValidationError[] = [];
     let errorCount = 0;
     const errorRows = new Set<number>();
+    /** The rows the import keeps back (`csvRowsToSend`). */
+    const unsentRows = new Set<number>();
     const report = (error: CsvValidationError): void => {
       errorCount++;
       errorRows.add(error.row);
@@ -115,6 +117,7 @@ export class CsvValidator {
         // Type mismatch: read as the import reads the cell
         const expected = misreadCsvCell(value, field.type);
         if (expected) {
+          unsentRows.add(at.row);
           report({
             ...at,
             errorType: 'type_mismatch',
@@ -185,6 +188,7 @@ export class CsvValidator {
       errors,
       errorCount,
       errorRowCount: errorRows.size,
+      ...(unsentRows.size > 0 ? { unsentRowCount: unsentRows.size } : {}),
       ...(missing.length > 0 ? { requiredUnmapped: missing } : {}),
       ...(unlistedValues.length > 0 ? { unlistedValues } : {}),
       warningCount: unlistedValues.reduce((total, { count }) => total + count, 0),
