@@ -202,7 +202,8 @@ vi.mock('./syncPanels', async () => {
   }: React.ComponentProps<typeof QuickSyncFlow>): React.ReactElement => {
     const [broken, setBroken] = useState(false);
     useEffect(() => {
-      onRunChange?.(quickSyncBreaks.running === true ? 'sent' : 'none');
+      if (quickSyncBreaks.running === true) onRunChange?.('sent', 'op-quick');
+      else onRunChange?.('none');
     }, [onRunChange]);
     if (broken) throw new Error('The flow stopped on an error');
     return (
@@ -3191,6 +3192,41 @@ describe('SyncPage header while Quick Sync is open', () => {
       }
     },
   );
+
+  it.each([
+    ['its answer', 'sync:execute:response'],
+    ['its refusal', 'sync:error'],
+  ])('no longer says the run of a flow that broke goes on once %s has come', (_case, type) => {
+    // The flow alone said its run was over: broken, it left the note, and
+    // Live Operations it names, over a run that had ended.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    quickSyncBreaks.running = true;
+    const said = () => screen.getByTestId('sync-quick-failed').textContent ?? '';
+    const answer = (correlationId: string) =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { id: `resp-${correlationId}`, type, timestamp: 1, correlationId, payload: {} },
+          }),
+        );
+      });
+    try {
+      render(<SyncPage />);
+      fireEvent.click(screen.getByTestId('quick-sync-start-btn'));
+      fireEvent.click(screen.getByTestId('quick-sync-break'));
+      expect(said()).toContain('The run goes on in the extension');
+
+      // Another run's changes nothing.
+      answer('op-other');
+      expect(said()).toContain('The run goes on in the extension');
+
+      answer('op-quick');
+      expect(said()).toContain('This part stopped with an error');
+      expect(said()).not.toContain('The run goes on');
+    } finally {
+      quickSyncBreaks.running = null;
+    }
+  });
 
   it('names the pair Quick Sync copies between when the wizard has no draft', () => {
     draft.value = null;

@@ -40,9 +40,10 @@ export interface QuickSyncFlowProps {
   onOpenInWizard?: (pick: QuickSyncPick) => void;
   /**
    * Where the flow's run is, from Go to its end: what the page keeps from
-   * being opened over it, and what it says if the flow breaks meanwhile.
+   * being opened over it, and what it says if the flow breaks meanwhile. Of a
+   * run sent, the request its answer names, which the page hears without the flow.
    */
-  onRunChange?: (phase: QuickSyncRunPhase) => void;
+  onRunChange?: (phase: QuickSyncRunPhase, operationId?: string) => void;
 }
 
 /**
@@ -73,12 +74,23 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
   }, [pairChanged, state.sourceOrgId, state.targetOrgId]);
   // Once sent, the run goes on in the extension whatever becomes of this flow:
   // the page says so where the flow was, should the flow break while it runs.
+  const { runOperationId } = state;
   const runPhase: QuickSyncRunPhase =
-    state.runOperationId !== null ? 'sent' : state.isExecuting ? 'preparing' : 'none';
+    runOperationId !== null ? 'sent' : state.isExecuting ? 'preparing' : 'none';
   const runChanged = useLatestRef(onRunChange);
   useEffect(() => {
-    runChanged.current?.(runPhase);
-  }, [runChanged, runPhase]);
+    if (runOperationId !== null) runChanged.current?.(runPhase, runOperationId);
+    else runChanged.current?.(runPhase);
+  }, [runChanged, runPhase, runOperationId]);
+  // Broken while it prepares, the flow never sends its run: the page held
+  // every saved configuration's Run for one that was not to come.
+  const phaseNow = useLatestRef(runPhase);
+  useEffect(
+    () => () => {
+      if (phaseNow.current === 'preparing') runChanged.current?.('none');
+    },
+    [phaseNow, runChanged],
+  );
   const navigate = useAppStore((s) => s.navigate);
   /** The target, as the box that mutes its automation names it. */
   const target = useOrgStore((s) => s.orgs.find((o) => o.id === state.targetOrgId));

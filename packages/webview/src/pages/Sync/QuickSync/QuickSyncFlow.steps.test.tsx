@@ -109,12 +109,29 @@ describe('QuickSyncFlow between its screens', () => {
 
     flowState = { ...OBJECTS, step: 'executing', isExecuting: true, runOperationId: 'op-1' };
     rerender(<QuickSyncFlow onBack={vi.fn()} onRunChange={onRunChange} />);
-    expect(onRunChange).toHaveBeenLastCalledWith('sent');
+    // By the request the run was sent by, whose answer the page hears itself.
+    expect(onRunChange).toHaveBeenLastCalledWith('sent', 'op-1');
 
     flowState = { ...OBJECTS, step: 'results' };
     rerender(<QuickSyncFlow onBack={vi.fn()} onRunChange={onRunChange} />);
     expect(onRunChange).toHaveBeenLastCalledWith('none');
     expect(onRunChange).toHaveBeenCalledTimes(4);
+  });
+
+  it('tells the page its run is not to come when it goes while preparing, and nothing of one it sent', () => {
+    // A flow that broke before it sent its run left the page holding every
+    // saved configuration's Run for it, until the panel was reloaded.
+    const onRunChange = vi.fn();
+    flowState = { ...OBJECTS, step: 'executing', isExecuting: true };
+    const preparing = render(<QuickSyncFlow onBack={vi.fn()} onRunChange={onRunChange} />);
+    expect(onRunChange).toHaveBeenLastCalledWith('preparing');
+    preparing.unmount();
+    expect(onRunChange).toHaveBeenLastCalledWith('none');
+
+    flowState = { ...OBJECTS, step: 'executing', isExecuting: true, runOperationId: 'op-1' };
+    const sent = render(<QuickSyncFlow onBack={vi.fn()} onRunChange={onRunChange} />);
+    sent.unmount();
+    expect(onRunChange).toHaveBeenLastCalledWith('sent', 'op-1');
   });
 
   it('draws the arrow of its back link and the chevrons between its steps', () => {

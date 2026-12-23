@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { CopiedAsHeldNotice } from '../shared/CopiedAsHeldNotice';
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
 import { SyncAnonymizedLine } from './SyncAnonymizedLine';
-import type { SyncConflictStrategy, MappingType } from '@sandforge/shared';
+import type { BaseMessage, SyncConflictStrategy, MappingType } from '@sandforge/shared';
 import {
   FILE_COPY_CEILING_MB,
   SYNC_FILES_MAX_RUN_MB,
@@ -36,6 +36,7 @@ import { useGrappeStore } from '../../stores/useGrappeStore';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { useSyncPageData, OFFERED_CONFLICT_STRATEGIES, SYNC_STEP } from './useSyncPageData';
 import { QuickSyncCard } from './QuickSync/QuickSyncCard';
+import { useMessageListener } from '../../hooks/useMessageBus';
 import { useSyncHistoryMessages } from './useSyncHistoryMessages';
 import {
   ConflictListPanel,
@@ -227,6 +228,18 @@ export const SyncPage: React.FC = () => {
   const [quickSyncActive, setQuickSyncActive] = React.useState(false);
   /** Where Quick Sync's run is, as its flow says: what its boundary says if it breaks. */
   const [quickSyncRun, setQuickSyncRun] = React.useState<QuickSyncRunPhase>('none');
+  /** The request that run was sent by, which its answer names. */
+  const quickSyncRunId = React.useRef<string | undefined>(undefined);
+  // The run's answer ends it here too: a flow that broke meanwhile says
+  // nothing more, and the run read as going on until the panel was reloaded,
+  // every saved configuration's Run held for it.
+  const quickSyncAnswered = React.useCallback((answer: BaseMessage) => {
+    if (answer.correlationId !== undefined && answer.correlationId === quickSyncRunId.current) {
+      setQuickSyncRun('none');
+    }
+  }, []);
+  useMessageListener('sync:execute:response', quickSyncAnswered);
+  useMessageListener('sync:error', quickSyncAnswered);
   /** Whether its flow stays behind the other tabs: from Go until this tab has shown how the run ended. */
   const [quickSyncHeld, setQuickSyncHeld] = React.useState(false);
   /** The orgs Quick Sync copies between, as its flow reports them: what the header names while it is open. */
@@ -589,7 +602,8 @@ export const SyncPage: React.FC = () => {
               <PartSuspense fallback={<Skeleton variant="rect" height="140px" />}>
                 <QuickSyncFlow
                   onBack={() => setQuickSyncActive(false)}
-                  onRunChange={(phase) => {
+                  onRunChange={(phase, operationId) => {
+                    quickSyncRunId.current = operationId;
                     setQuickSyncRun(phase);
                     if (phase !== 'none') setQuickSyncHeld(true);
                   }}
