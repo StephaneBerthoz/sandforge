@@ -490,7 +490,7 @@ export class MaskingJournals {
     return (
       !this.runsHere.has(mark.runId) &&
       !writtenElsewhere(
-        { writer: mark.writer, startedAt: mark.startedAt },
+        { writer: mark.writer, startedAt: mark.startedAt, lastWriteAt: mark.lastWriteAt },
         this.deps.self ?? THIS_HOST,
         this.deps.checks,
       )

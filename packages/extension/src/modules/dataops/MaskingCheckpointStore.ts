@@ -187,6 +187,8 @@ const writingMarkSchema = z.object({
   templateId: z.string().min(1).max(200),
   /** When it began writing. */
   startedAt: z.string(),
+  /** When it last said it still writes, once it has written for an hour or more (`FirstWrite`). */
+  lastWriteAt: z.string().optional(),
   /** The process writing, as a journal's head names it. */
   writer: z.object({ pid: z.number().int(), hostStartedAt: z.string() }),
   /**

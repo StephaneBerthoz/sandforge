@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
@@ -19,6 +19,7 @@ import {
   MaskingCheckpointStore,
   sentValuesDigest,
   type MaskingProgress,
+  type MaskingWritingMark,
 } from './MaskingCheckpointStore.js';
 import {
   MaskingJournals,
@@ -1016,6 +1017,66 @@ describe('what a resume reads before it carries a run on', () => {
       journal: 'none',
     });
     expect(checkpoints.markOf('org-1', 'tpl-1', 'run-1')).toEqual(first);
+  });
+
+  it('dates the note as the run goes on writing, so past a day it is held for alive, and for dead a day after its last write', () => {
+    const hour = 60 * 60_000;
+    const began = Date.parse(SELF.startedAt);
+    const run = { runId: 'run-1', orgId: 'org-1', templateId: 'tpl-1' };
+    vi.useFakeTimers({ now: began, toFake: ['Date'] });
+    try {
+      const writing = journalsOf({ self: { pid: 4242, startedAt: SELF.startedAt } }).firstWrite(
+        run,
+        undefined,
+      );
+      writing.before();
+      const first = checkpoints.markOf('org-1', 'tpl-1', 'run-1');
+      vi.setSystemTime(began + 10 * 60_000);
+      writing.before();
+      // Not at each write: one of every two hundred records would rewrite the store.
+      expect(checkpoints.markOf('org-1', 'tpl-1', 'run-1')).toEqual(first);
+      vi.setSystemTime(began + 23 * hour);
+      writing.before();
+
+      vi.setSystemTime(began + 30 * hour);
+      const reader = journalsOf({ checks: { isAlive: () => true, bootedAt: () => began } });
+      expect(reader.reading('org-1', 'tpl-1').refusal).toContain('in process 4242, alive');
+      // Nor does a run of every record take its place while it writes.
+      reader.firstWrite({ ...run, runId: 'run-2' }, undefined).before();
+      expect(checkpoints.markOf('org-1', 'tpl-1', 'run-2')).not.toHaveProperty('replaces');
+
+      vi.setSystemTime(began + 48 * hour);
+      reader.firstWrite({ ...run, runId: 'run-3' }, undefined).before();
+      expect(checkpoints.markOf('org-1', 'tpl-1', 'run-3')).toMatchObject({ replaces: ['run-1'] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('goes on writing when the note cannot be dated again, the first one kept', () => {
+    const began = Date.parse(SELF.startedAt);
+    vi.useFakeTimers({ now: began, toFake: ['Date'] });
+    try {
+      let full = false;
+      const filling = Object.assign(new MaskingCheckpointStore(config), {
+        markWriting: (mark: MaskingWritingMark) => {
+          if (full) throw new Error('disk full');
+          checkpoints.markWriting(mark);
+        },
+      });
+      const write = journalsOf({ checkpoints: () => filling }).firstWrite(
+        { runId: 'run-1', orgId: 'org-1', templateId: 'tpl-1' },
+        undefined,
+      );
+      write.before();
+      full = true;
+      vi.setSystemTime(began + 2 * 60 * 60_000);
+
+      expect(() => write.before()).not.toThrow();
+      expect(checkpoints.markOf('org-1', 'tpl-1', 'run-1')).toMatchObject({ runId: 'run-1' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stops the first write when the note cannot be kept, saying nothing was masked', () => {

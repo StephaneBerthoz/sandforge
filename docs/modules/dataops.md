@@ -491,8 +491,8 @@ mask:
   where it got, or its journal does, their notes go, whether it read to its
   end or stopped short. Read to its end, it takes back the note of a run that
   died even when it had nothing left to write. The note of a run another
-  process is still writing stays, for a day after its first write: past it,
-  that run is taken for dead, even if it still writes. A run that sent no
+  process is still writing stays: the run dates it again every hour it
+  writes, and is taken for dead a day after the last. A run that sent no
   write leaves where the run before it stopped as it was. A note that cannot be kept stops the run before its
   first write, nothing masked. On the command line, `--resume` and its dry
   run say the same refusal, exit 1, and the same line without `--resume`

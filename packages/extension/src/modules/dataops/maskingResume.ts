@@ -189,6 +189,9 @@ export interface JournalOfRun {
   whenGivenUp(listener: () => void): void;
 }
 
+/** How often a run that goes on writing dates its note again: well within the day it is good for. */
+const NOTE_DATED_EVERY_MS = 60 * 60_000;
+
 /**
  * The note a run of whole objects leaves, before its first write, that it
  * writes the org with its template (`MaskingCheckpointStore.markWriting`):
@@ -226,13 +229,17 @@ export class FirstWrite {
   }
 
   /**
-   * Before each write of the run: the first notes that it writes.
+   * Before each write of the run: the first notes that it writes, and one
+   * every hour from then on dates the note again ({@link stillWriting}).
    *
    * @throws When the store cannot keep the note: the write does not go, and
    *   nothing is masked.
    */
   before(): void {
-    if (this.mark !== undefined) return;
+    if (this.mark !== undefined) {
+      this.stillWriting(this.mark);
+      return;
+    }
     const mark: MaskingWritingMark = {
       runId: this.run.runId,
       ...(this.run.carriesOn !== undefined ? { carriesOn: this.run.carriesOn } : {}),
@@ -256,6 +263,23 @@ export class FirstWrite {
     }
     this.mark = mark;
     this.registered();
+  }
+
+  /**
+   * Date the note again, once {@link NOTE_DATED_EVERY_MS} went by since it
+   * was. A run is held for dead a day after its last write
+   * (`WRITER_QUIET_MS`), and dated by its first alone, one that wrote for
+   * longer was: its note went, and a resume was offered while it wrote.
+   */
+  private stillWriting(mark: MaskingWritingMark): void {
+    const now = Date.now();
+    if (now - Date.parse(mark.lastWriteAt ?? mark.startedAt) < NOTE_DATED_EVERY_MS) return;
+    this.mark = { ...mark, lastWriteAt: new Date(now).toISOString() };
+    try {
+      this.store.markWriting(this.mark);
+    } catch {
+      // The note stands as it was, good for the day after: tried again in an hour.
+    }
   }
 
   /** The run's journal was given up: the note says so, once it is taken. */
