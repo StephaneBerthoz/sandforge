@@ -51,3 +51,32 @@ export function writtenUnder(
   if (from) return from;
   return excluded.has(name) || renamed[name] ? [] : [name];
 }
+
+/** A field as the source describes it, as much as a key is picked by. */
+interface DescribedField {
+  readonly name: string;
+  readonly externalId?: boolean;
+  readonly createable: boolean;
+  readonly queryable: boolean;
+}
+
+/**
+ * The names an upsert may match an object's records by, each with the field
+ * whose value the records go with under it: what the values of a whole table
+ * are judged on before its first page. Judged on the name's own values, a key
+ * `--map` writes another field under was taken for unique on values the run
+ * never sent. A name several fields are mapped under is none.
+ */
+export function keysByValueSent<F extends DescribedField>(
+  fields: readonly F[],
+  choices: FieldChoices,
+): Array<{ name: string; from: F }> {
+  const byName = new Map(fields.map((field) => [field.name, field]));
+  const mapped = mappedUnder(byName, choices);
+  return fields.flatMap(({ name, externalId, createable }) => {
+    if (externalId !== true || !createable) return [];
+    const sources = writtenUnder(name, mapped, choices);
+    const from = sources.length === 1 ? byName.get(sources[0] ?? '') : undefined;
+    return from?.queryable === true ? [{ name, from }] : [];
+  });
+}

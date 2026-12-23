@@ -934,6 +934,51 @@ describe('a run of whole tables read page by page', () => {
       expect(outcomeOf(paged.summary)).toEqual(outcomeOf(whole.summary));
     });
 
+    it.each([
+      ['its own values left out', { fieldExclusions: { Contact: ['Ext__c'] } }],
+      ['its own values kept', {}],
+    ])(
+      'judges a key another field is mapped under on that field’s values, %s, as the run read whole does',
+      async (_case, more) => {
+        // Judged on the key's own values, or not at all once they were left
+        // out: the run inserted what its line said it matched by the key.
+        const mapping = (legacy: (n: number) => string) => {
+          const { schema, graph, holds } = keyed();
+          const contacts = schema['Contact'];
+          contacts.fields.push(text('Legacy__c'));
+          contacts.rows.forEach((row, n) => (row['Legacy__c'] = legacy(n)));
+          return { schema, graph, holds };
+        };
+        const options = {
+          upsertMode: 'auto' as const,
+          fieldMappings: { Contact: { Legacy__c: 'Ext__c' } },
+          ...more,
+        };
+        const each = mapping((n) => `contact-key-${n + 1}`);
+        const whole = await runOver(each.schema, each.graph, options, upserting(each.holds));
+        const paged = await runOver(
+          each.schema,
+          each.graph,
+          { ...options, stream: { pageSize: 5 } },
+          upserting(each.holds),
+        );
+        expect(paged.timeline).toContain('page SELECT Id, Legacy__c FROM Contact ORDER BY Id');
+        expect(paged.written()).toEqual(whole.written());
+        expect(paged.summary.updatedCount).toBe(3);
+        expect(paged.insertCalls.filter((call) => call.object === 'Contact')).toEqual([]);
+
+        // The values mapped there repeat across pages: no key, whatever the key's own.
+        const twice = mapping((n) => `contact-key-${n % 6}`);
+        const inserted = await runOver(
+          twice.schema,
+          twice.graph,
+          { ...options, stream: { pageSize: 3 } },
+          upserting(twice.holds),
+        );
+        expect(inserted.upsertCalls.filter((call) => call.object === 'Contact')).toEqual([]);
+      },
+    );
+
     it('judges the external ids of a run it resumes on the rows that run read as well', async () => {
       // The ninth contact's external id is the third's, read before the checkpoint.
       const { schema, graph, holds } = keyed((n) => `contact-key-${n === 9 ? 2 : n}`);

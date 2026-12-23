@@ -816,6 +816,63 @@ describe('cleanNodeRecords', () => {
     expect(out.cleaned).toEqual({});
   });
 
+  it.each([
+    ['before', ['Legacy__c', 'Other__c']],
+    ['after', ['Other__c', 'Legacy__c']],
+  ])(
+    'writes a renamed field over the own value of the name it takes, its column %s that one',
+    (_, columns) => {
+      // The last of the two in the row's columns stayed: an upsert then
+      // matched the target's records by a value the map had replaced.
+      const values: Record<string, string> = { Legacy__c: 'L-1', Other__c: 'O-1' };
+      const clean = (row: Record<string, unknown>, excluded: string[] = []) =>
+        cleanNodeRecords(
+          makeInput({
+            records: [{ Id: '003A', ...row }],
+            fieldInfos: columns.map((name) => ({
+              name,
+              queryable: true,
+              createable: true,
+              isReference: false,
+            })),
+            excludedFields: new Set(excluded),
+            creatableFields: new Set(columns),
+            fieldRename: { Legacy__c: 'Other__c' },
+          }),
+        )[0]?.cleaned;
+      const row = Object.fromEntries(columns.map((name) => [name, values[name]]));
+
+      expect(clean(row)).toEqual({ Other__c: 'L-1' });
+      // Read empty, the field mapped there leaves the name empty.
+      expect(clean({ ...row, Legacy__c: null })).toEqual({});
+      // Left out of the run, it takes nothing's place.
+      expect(clean(row, ['Legacy__c'])).toEqual({ Other__c: 'O-1' });
+    },
+  );
+
+  it('owes the second pass, under a name another lookup takes, that one alone', () => {
+    const lookupAt = (name: string): FieldInfo => ({
+      name,
+      queryable: true,
+      createable: true,
+      isReference: true,
+      referenceTo: ['Account'],
+    });
+    const [out] = cleanNodeRecords(
+      makeInput({
+        records: [{ Id: '003A', AccountId: '001OWN', Buyer__c: '001BUYER' }],
+        fieldInfos: [lookupAt('AccountId'), lookupAt('Buyer__c')],
+        fieldRename: { Buyer__c: 'AccountId' },
+        creatableFields: new Set(['AccountId']),
+        updatableFields: new Set(['AccountId']),
+      }),
+    );
+
+    expect(out.nullifiedFks).toEqual([
+      { field: 'AccountId', sourceRefId: '001BUYER', targetObjects: ['Account'] },
+    ]);
+  });
+
   describe("what the second pass is owed, read from the target's describe", () => {
     /** A lookup the user the run reads as may not set: read-only to it in the source. */
     const readOnlyInTheSource: FieldInfo = {

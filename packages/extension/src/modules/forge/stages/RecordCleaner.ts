@@ -34,6 +34,7 @@ import {
 } from './RecordTypePicklists.js';
 import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
 import { contactPointsDrawn } from '../uniquePersonalFields.js';
+import { mappedUnder } from './mappedNames.js';
 import {
   CURRENCY_FIELD,
   datedRateOf,
@@ -520,6 +521,17 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     outsideTheSample,
     heldByTheRun,
   } = input;
+  /**
+   * Whether a field's own value goes nowhere, another being mapped under its
+   * name: written too, the one of the two that came last in the row's columns
+   * stayed, and an upsert matched the target's records by a value the map had
+   * replaced.
+   */
+  const mapped = mappedUnder(new Set(fieldInfos.filter((f) => f.queryable).map((f) => f.name)), {
+    excluded: excludedFields,
+    renamed: fieldRename,
+  });
+  const replaced = (name: string): boolean => mapped.has(name) && !fieldRename[name];
   const lookupFields = fieldInfos.filter((f) => f.isReference).map((f) => f.name);
   /** The lookups by name: a text field that holds an id is never taken for one. */
   const lookupNames = new Set(lookupFields);
@@ -602,7 +614,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
       if (!field.isReference) continue;
       // Excluded by the user, a field is never written: neither at insert nor
       // by the second pass, which filled it in once its record came after.
-      if (excludedFields.has(field.name)) continue;
+      if (excludedFields.has(field.name) || replaced(field.name)) continue;
       // Found in the target already: no second pass owes it.
       if (resolved?.[field.name] !== undefined) continue;
       // A lookup no write of the run can set is the platform's to fill — a
@@ -746,7 +758,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     /** The owner the row goes without, the target holding that user inactive. */
     let ownerInactive: string | undefined;
     for (const key of Object.keys(remapped)) {
-      if (excludedFields.has(key)) continue;
+      if (excludedFields.has(key) || replaced(key)) continue;
       // Field-mapping path: if the source field is renamed on target,
       // bypass the createable check on the source name and write under
       // the mapped name (which also has to be a real createable target

@@ -125,6 +125,7 @@ import {
 import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
+import { keysByValueSent } from './stages/mappedNames.js';
 import {
   rolesWithTheirOpportunityNote,
   teamLinkedNote,
@@ -7340,9 +7341,10 @@ export class ForgeExecutor {
 
   /**
    * Of a run read page by page that upserts, the external ids an object's
-   * pages may match by: each createable one the rows keep under its own name
-   * — neither excluded nor renamed — whose value every row the run reads of
-   * the object holds, none twice. Read before the first page, the id and those
+   * pages may match by: each createable one whose value, as the rows go with
+   * it — another field's, where one is mapped there (`keysByValueSent`) —,
+   * every row the run reads of the object holds, none twice. Read before the
+   * first page, the id and those
    * fields alone, in the order of the ids, under the object's filter, from
    * the first row, as far as the run reads: the rows of a run it resumes are
    * judged with its own, so the key is the one that run matched by. A run read
@@ -7367,22 +7369,16 @@ export class ForgeExecutor {
     const keys: TableUpsertKeys = { unique: new Set(), sent: new Set() };
     try {
       cursor.described ??= await this.deps.describeFields(sourceOrgId, object);
-      const excluded = new Set(config.fieldExclusions[object] ?? []);
-      const renamed = config.fieldMappings[object] ?? {};
-      const candidates = cursor.described.filter(
-        (f) =>
-          f.externalId === true &&
-          f.createable &&
-          f.queryable &&
-          !excluded.has(f.name) &&
-          renamed[f.name] === undefined,
-      );
+      const candidates = keysByValueSent(cursor.described, {
+        excluded: new Set(config.fieldExclusions[object] ?? []),
+        renamed: config.fieldMappings[object] ?? {},
+      });
       if (candidates.length === 0) return keys;
       const idField = cursor.described.find((f) => f.name === 'Id');
       const query = buildNodeQuery({
         node,
         edges: state.graph.edges,
-        fieldInfos: [...(idField ? [idField] : []), ...candidates],
+        fieldInfos: [...(idField ? [idField] : []), ...new Set(candidates.map(({ from }) => from))],
         scopedBuilder: null,
         scopeCache: null,
         extraWhere: this.filterOf(state, object),
@@ -7391,8 +7387,10 @@ export class ForgeExecutor {
       });
       if (query.kind !== 'query' || query.statements.length !== 1) return keys;
       const most = query.limit ?? Infinity;
-      /** Per key still in the running, the values met. */
-      const met = new Map(candidates.map((f) => [f.name, new Set<string>()]));
+      /** Per key still in the running, the field its rows' values are read from, and those met. */
+      const met = new Map(
+        candidates.map(({ name, from }) => [name, { from: from.name, values: new Set<string>() }]),
+      );
       let read = 0;
       const pages = pagesOfStatement(
         this.deps,
@@ -7407,8 +7405,8 @@ export class ForgeExecutor {
           for (const row of page) {
             if (read >= most) break;
             read++;
-            for (const [name, values] of met) {
-              const value = upsertKeyValue(row[name]);
+            for (const [name, { from, values }] of met) {
+              const value = upsertKeyValue(row[from]);
               if (value === undefined || values.has(value)) {
                 met.delete(name);
               } else {
