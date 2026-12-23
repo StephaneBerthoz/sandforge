@@ -427,6 +427,30 @@ describe('RunVerifier', () => {
     ]);
   });
 
+  it('expects under a name another lookup is written the record that one names, the name’s own where it is empty', async () => {
+    const { source, run } = scenario();
+    const target = fakeOrg({
+      Contact: {
+        fields: CONTACT_FIELDS,
+        rows: new Map([
+          [tid('003', 1), targetRow(tid('003', 1), { AccountId: tid('001', 1) })],
+          // Its own account, tid('001', 1), gave way to the contact it reports to.
+          [tid('003', 2), targetRow(tid('003', 2), { AccountId: tid('003', 1) })],
+        ]),
+      },
+    });
+    const verification = await new RunVerifier({ target, source }).verify(
+      {
+        ...run,
+        records: [run.records[0]],
+        fieldMappings: { Contact: { ReportsToId: 'AccountId' } },
+      },
+      NO_WAIT,
+    );
+
+    expect(objectOf(verification, 'Contact')).toMatchObject({ linksChecked: 2, linksBroken: 0 });
+  });
+
   it('checks the lookups of a sample of each object, twenty records by default', async () => {
     const ids = Array.from({ length: 30 }, (_, i) => i + 1);
     const target = fakeOrg({

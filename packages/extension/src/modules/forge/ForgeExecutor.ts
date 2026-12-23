@@ -126,7 +126,7 @@ import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js'
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
 import { withoutHeldRelations } from './stages/heldRelations.js';
-import { keysByValueSent } from './stages/mappedNames.js';
+import { keysByValueSent, ownValueReplaced } from './stages/mappedNames.js';
 import {
   rolesWithTheirOpportunityNote,
   teamLinkedNote,
@@ -18259,6 +18259,8 @@ export class ForgeExecutor {
         (f.referenceTo ?? []).some((object) => written.has(object)),
     );
     if (lookups.length === 0) return;
+    // As the row was written: owed too, the name's own lookup went over the one mapped there.
+    const replaced = ownValueReplaced(fieldInfos, { excluded, renamed: rename, upserts: false });
     const owe = (owed: PendingFkUpdate): void => {
       if (state.secondPassInStore && state.store) state.store.owe(owed, true);
       else state.owedToRowsWrittenBefore.push(owed);
@@ -18279,7 +18281,7 @@ export class ForgeExecutor {
         config.writtenBefore.byTheRunRetried(sourceId);
       for (const field of lookups) {
         const value = row[field.name];
-        if (typeof value !== 'string' || !value) continue;
+        if (typeof value !== 'string' || !value || replaced(field.name, row)) continue;
         // A lookup at a record written before was filled in by the run that
         // wrote both — but on a row a call under way had written when the run
         // stopped, found since, whose call never said what it went in

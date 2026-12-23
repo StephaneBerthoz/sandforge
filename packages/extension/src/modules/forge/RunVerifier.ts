@@ -48,6 +48,7 @@ import { RECORD_CREATED_POST } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
 import { evenlyKept } from './fitBudget.js';
+import { ownValueReplaced } from './stages/mappedNames.js';
 import { OPPORTUNITY_OBJECT, SYNCED_QUOTE_FIELD } from './stages/SyncedQuoteLines.js';
 
 /** Default pause before the first reading, and between two readings (ms). */
@@ -743,12 +744,14 @@ export class RunVerifier {
         sample.map((id) => sourceOf.get(recordKey(id)) as string),
       );
       const expected = new Map<string, ExpectedLink[]>();
+      const replaced = ownValueReplaced(read.fields, { excluded, renamed, upserts: false });
       for (const row of rows) {
         const sourceId = idOf(row);
         const targetId = sourceId ? targetOf.get(recordKey(sourceId)) : undefined;
         if (!targetId) continue;
         const links: ExpectedLink[] = [];
         for (const { from, to } of pairs) {
+          if (replaced(from, row)) continue;
           const value = row[from];
           const parent = typeof value === 'string' ? targetOf.get(recordKey(value)) : undefined;
           if (parent) links.push({ field: to, expected: parent });

@@ -140,6 +140,41 @@ describe('ForgeExecutor, retrying a run', () => {
     expect(finishedRunStatus(summary)).toBe('success');
   });
 
+  it('fills in, on a row the run it retries wrote, the lookup --map puts under a name, never the name’s own over it', async () => {
+    const BUYER = '001000000000002SRC';
+    const { deps, updated } = orgs(
+      {
+        Account: fields.Account,
+        Contact: [
+          idField,
+          text('LastName'),
+          lookup('AccountId', 'Account', true),
+          lookup('Buyer__c', 'Account', true),
+        ],
+      },
+      {
+        Account: [...tables.Account, { Id: BUYER, Name: 'Buyer' }],
+        Contact: [
+          { Id: KEPT, LastName: 'Kept', Buyer__c: BUYER, AccountId: ACCOUNT },
+          { Id: REFUSED, LastName: 'No buyer', Buyer__c: null, AccountId: ACCOUNT },
+        ],
+      },
+      { Account: ['001000000000001TGT', '001000000000002TGT'] },
+    );
+    const optional = graphOf(graph.nodes, [{ ...graph.edges[0], required: false }]);
+
+    await new ForgeExecutor(deps).execute(optional, 'src', 'tgt', () => undefined, {
+      // The run retried wrote both contacts, and neither account.
+      writtenBefore: { [KEPT]: '003000000000001TGT', [REFUSED]: '003000000000002TGT' },
+      fieldMappings: { Contact: { Buyer__c: 'AccountId' } },
+    });
+
+    expect(updated.flatMap(({ rows }) => rows)).toEqual([
+      { Id: '003000000000001TGT', AccountId: '001000000000002TGT' },
+      { Id: '003000000000002TGT', AccountId: '001000000000001TGT' },
+    ]);
+  });
+
   it('takes back, when removed, only the rows it wrote itself', async () => {
     const { deps } = orgs(fields, tables, { Contact: ['003000000000002TGT'] });
 
