@@ -233,11 +233,11 @@ export class WebviewPanelManager {
   }
 
   /**
-   * Announce `scheme`, the editor's `vscode.env.uriScheme`, to the shell of
+   * Announce `scheme`, the editor's own (`installSchemeOf`), to the shell of
    * each panel opened from now on: the page that offers VS Code's own install
    * link of the MCP server builds it on that scheme.
    */
-  setUriScheme(scheme: string): void {
+  setUriScheme(scheme: string | undefined): void {
     this.uriScheme = scheme;
   }
 

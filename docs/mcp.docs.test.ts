@@ -744,11 +744,11 @@ describe('docs/mcp.md', () => {
 const ADD_LINE = 'claude mcp add sandforge -- npx -y sandforge mcp';
 
 /**
- * The command each one-click link of a page has its editor add, as the line
+ * The command each install link of a page has its editor add, as the line
  * that adds it to Claude Code would write it: VS Code's through its
  * vscode.dev redirect, Cursor's through its install page.
  */
-function oneClickLines(page: string): { vscode: string[]; cursor: string[] } {
+function installLinkLines(page: string): { vscode: string[]; cursor: string[] } {
   const links = [...page.matchAll(/\]\((https:\/\/[^)\s]+)\)/g)].map(
     (m) => new URL(m[1] as string),
   );
@@ -786,9 +786,12 @@ describe('how a person adds the server', () => {
     );
   });
 
-  it('gives one-click links in the guide and on the npm page that add the command the line adds', () => {
+  it('gives links in the guide and on the npm page that carry the command the line adds, no click said to be enough', () => {
     for (const page of ['docs/mcp.md', 'packages/cli/README.md']) {
-      const { vscode, cursor } = oneClickLines(source(page));
+      // VS Code opens the server for the person to review, who installs it.
+      expect(source(page), page).not.toMatch(/\bone click\b/i);
+      expect(source(page), page).toContain('**MCP: Open Remote User Configuration**');
+      const { vscode, cursor } = installLinkLines(source(page));
       expect(vscode, page).toEqual([ADD_LINE]);
       expect(cursor, page).toEqual([ADD_LINE]);
     }

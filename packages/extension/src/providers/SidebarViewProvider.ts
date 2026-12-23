@@ -344,11 +344,11 @@ export class SidebarViewProvider {
   }
 
   /**
-   * Announce `scheme`, the editor's `vscode.env.uriScheme`, to the sidebar's
+   * Announce `scheme`, the editor's own (`installSchemeOf`), to the sidebar's
    * shell: the launcher's agent row offers VS Code's own install link of the
    * MCP server, built on that scheme.
    */
-  setUriScheme(scheme: string): void {
+  setUriScheme(scheme: string | undefined): void {
     this.uriScheme = scheme;
   }
 

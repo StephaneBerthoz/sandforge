@@ -11,7 +11,7 @@ import { StatusBarProvider } from './providers/StatusBarProvider';
 import { WebviewPanelManager } from './providers/WebviewPanelManager';
 import type { UriJoinPath } from './providers/WebviewPanelManager';
 import { SidebarViewProvider, sidebarAfterRefreshSource } from './providers/SidebarViewProvider';
-import { readConfiguredLanguage } from './providers/webviewHtml';
+import { installSchemeOf, readConfiguredLanguage } from './providers/webviewHtml';
 import { postGrappeEvent, readGrappeConfig } from './bridge/handlers/HandlerTypes';
 import { PipelineMarketplace } from './modules/automation/PipelineMarketplace';
 import { LiveOperationTracker } from './modules/monitor/LiveOperationTracker';
@@ -511,7 +511,7 @@ export function activate(context: vscode.ExtensionContext): void {
   // fetch at once.
   panelManager.setFileReader((uri) => readFileSync((uri as vscode.Uri).fsPath, 'utf8'));
   // VS Code's own install link of the MCP server opens on the editor's scheme.
-  panelManager.setUriScheme(vscode.env.uriScheme);
+  panelManager.setUriScheme(installSchemeOf(vscode.env));
   // Each panel's tab is titled as the navigation names its module, in the
   // panels' language.
   panelManager.setTitleOf((moduleId) =>
@@ -637,7 +637,7 @@ export function activate(context: vscode.ExtensionContext): void {
       importOne: (username) => handlers.importCliOrg(username),
     },
   );
-  sidebarProvider.setUriScheme(vscode.env.uriScheme);
+  sidebarProvider.setUriScheme(installSchemeOf(vscode.env));
   const sidebarRegistration = vscode.window.registerWebviewViewProvider(
     SidebarViewProvider.viewType,
     sidebarProvider,

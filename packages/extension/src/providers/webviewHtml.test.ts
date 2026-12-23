@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { buildWebviewHtml, generateNonce, readConfiguredLanguage } from './webviewHtml';
+import {
+  buildWebviewHtml,
+  generateNonce,
+  installSchemeOf,
+  readConfiguredLanguage,
+} from './webviewHtml';
 
 function build(overrides?: Partial<Parameters<typeof buildWebviewHtml>[0]>): string {
   return buildWebviewHtml({
@@ -128,6 +133,15 @@ describe('buildWebviewHtml', () => {
     expect(build({ uriScheme: 'vscode";alert(1);"' })).not.toContain('__SANDFORGE_URI_SCHEME__');
     expect(build({ uriScheme: 'Vscode' })).not.toContain('__SANDFORGE_URI_SCHEME__');
     expect(build({ uriScheme: 'x'.repeat(40) })).not.toContain('__SANDFORGE_URI_SCHEME__');
+  });
+
+  it('announces no scheme in a window open on another machine, whose link would add the server to this one', () => {
+    // The server runs `npx` and `sf` where it is added: on WSL, SSH or in a
+    // container, both are the window's machine's, not the editor's own.
+    expect(installSchemeOf({ uriScheme: 'vscode' })).toBe('vscode');
+    for (const remoteName of ['wsl', 'ssh-remote', 'dev-container', 'codespaces']) {
+      expect(installSchemeOf({ uriScheme: 'vscode', remoteName }), remoteName).toBeUndefined();
+    }
   });
 
   it("links the page's chunks for the webview to fetch at once, on the scripts' nonce", () => {

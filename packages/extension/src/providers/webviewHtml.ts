@@ -72,6 +72,23 @@ const LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/;
 const URI_SCHEME = /^[a-z][a-z0-9+.-]{0,31}$/;
 
 /**
+ * The scheme the page builds the editor's install link of the MCP server on,
+ * or none in a window open on another machine (WSL, SSH, a container): the
+ * server runs `npx` and `sf` on the machine it is added to, and nothing says
+ * the link adds it to the window's rather than to the one the editor runs on.
+ * Such a window keeps the line and the `.mcp.json` entry, read where the
+ * project is.
+ *
+ * @param env - `vscode.env`, or the part of it this reads.
+ */
+export function installSchemeOf(env: {
+  readonly uriScheme: string;
+  readonly remoteName?: string | undefined;
+}): string | undefined {
+  return env.remoteName === undefined ? env.uriScheme : undefined;
+}
+
+/**
  * Extract the configured UI language from the `settings` config category.
  *
  * Layout is historical baggage, same as the webview's `readLanguageCandidate`:

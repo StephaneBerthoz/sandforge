@@ -34,7 +34,7 @@ In Claude Code:
 claude mcp add sandforge -- npx -y sandforge mcp
 ```
 
-Or in one click: [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522sandforge%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522sandforge%2522%252C%2522mcp%2522%255D%257D), for GitHub Copilot, or [Add to Cursor](https://cursor.com/install-mcp?name=sandforge&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsInNhbmRmb3JnZSIsIm1jcCJdfQ%3D%3D). Each adds the same command; VS Code shows you the server before it adds it.
+Or from a link: [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522sandforge%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522sandforge%2522%252C%2522mcp%2522%255D%257D), for GitHub Copilot, or [Add to Cursor](https://cursor.com/install-mcp?name=sandforge&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsInNhbmRmb3JnZSIsIm1jcCJdfQ%3D%3D). Each carries the same command; VS Code opens the server for you to review, and you install it there. In a window open on WSL, SSH or a container, add that command with **MCP: Open Remote User Configuration** in the Command Palette instead: the server runs where it is added, and needs the `sf` signed in to your orgs there.
 
 The tools, the `confirm` rule a write needs, and what each answer carries: [SandForge for AI agents](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md).
 
