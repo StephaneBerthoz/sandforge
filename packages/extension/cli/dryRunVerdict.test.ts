@@ -166,6 +166,28 @@ describe('what a real run would write, in one sentence', () => {
     ).toContain('To run it');
   });
 
+  it('names the objects it would leave out whole, a few of them', () => {
+    const objects = [{ objectApiName: 'Contact', count: 8 }];
+    expect(wouldWriteLine({ verb: 'create', objects, leftOut: ['Case'] })).toBe(
+      'Would create 8 records in 1 object (Contact 8). Left out whole, as said above: Case.',
+    );
+    expect(
+      wouldWriteLine({
+        verb: 'create',
+        objects,
+        failed: 1,
+        leftOut: ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+      }),
+    ).toBe(
+      'Would create 8 records in 1 object (Contact 8). 1 record would fail, as said above. ' +
+        'Left out whole, as said above: A, B, C, D, E, and 2 more.',
+    );
+    // Under --json alone, no line above says why.
+    expect(wouldWriteLine({ verb: 'create', objects, leftOut: ['Case'] }, true)).toBe(
+      'Would create 8 records in 1 object (Contact 8). Left out whole, as the JSON says: Case.',
+    );
+  });
+
   it('says how many records would fail', () => {
     expect(
       wouldWriteLine({

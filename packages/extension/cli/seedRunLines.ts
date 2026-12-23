@@ -80,6 +80,18 @@ export interface SeedDryRun {
  */
 export function seedDryRunVerdict(run: SeedDryRun): DryRunVerdict {
   const seedGiven = run.words.includes('--seed');
+  // Skipped whole, an object has none created and none failed: the counts
+  // named the others, and the line read last said nothing of it. Of a run
+  // that fails, every object is: its verdict says so.
+  const leftOut =
+    run.result.status === 'failure'
+      ? []
+      : run.result.objectResults
+          .filter(
+            ({ recordsCreated, recordsFailed, errors }) =>
+              recordsCreated === 0 && recordsFailed === 0 && errors.length > 0,
+          )
+          .map(({ objectApiName }) => objectApiName);
   return {
     target: run.target,
     writes: {
@@ -89,6 +101,7 @@ export function seedDryRunVerdict(run: SeedDryRun): DryRunVerdict {
         count: recordsCreated,
       })),
       failed: run.result.objectResults.reduce((sum, { recordsFailed }) => sum + recordsFailed, 0),
+      ...(leftOut.length > 0 ? { leftOut } : {}),
     },
     // A template that does not hold, or parents named by id that are gone:
     // nothing was planned, and a real run would fail on the same.

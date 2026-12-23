@@ -37,6 +37,8 @@ export interface DryRunVerdict {
     /** What it would delete, per object, said apart from what it writes: a Sync's. */
     deletes?: readonly DryRunObjectCount[];
     failed?: number;
+    /** The objects it would leave out whole, each with none written and none failed. */
+    leftOut?: readonly string[];
   };
   /** What a real run would do, in the command's own words, where it is no count per object. */
   wouldDo?: string;
@@ -105,13 +107,17 @@ function countsOf(objects: readonly DryRunObjectCount[]): string | undefined {
  * @param inJson - Whether the dry run said why in the JSON it printed alone.
  */
 export function wouldWriteLine(
-  { verb, objects, deletes = [], failed = 0 }: NonNullable<DryRunVerdict['writes']>,
+  { verb, objects, deletes = [], failed = 0, leftOut = [] }: NonNullable<DryRunVerdict['writes']>,
   inJson = false,
 ): string {
+  const saidWhere = inJson ? 'as the JSON says' : 'as said above';
+  const more = leftOut.length - NAMED_OBJECTS;
   const failing =
-    failed > 0
-      ? ` ${plural(failed, 'record')} would fail, as ${inJson ? 'the JSON says' : 'said above'}.`
-      : '';
+    (failed > 0 ? ` ${plural(failed, 'record')} would fail, ${saidWhere}.` : '') +
+    (leftOut.length > 0
+      ? ` Left out whole, ${saidWhere}: ${leftOut.slice(0, NAMED_OBJECTS).join(', ')}` +
+        `${more > 0 ? `, and ${more} more` : ''}.`
+      : '');
   const written = countsOf(objects);
   const deleted = countsOf(deletes);
   if (written === undefined && deleted === undefined) return `Would ${verb} no record.${failing}`;

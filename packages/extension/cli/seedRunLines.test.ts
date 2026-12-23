@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { refusalLines, seedResultLines } from './seedRunLines.js';
+import { refusalLines, seedDryRunVerdict, seedResultLines } from './seedRunLines.js';
+import { dryRunVerdictLines } from './dryRunVerdict.js';
 import { recordErrorText } from '../src/core/common/existingRecordMatch.js';
 
 describe('the refusals the summary prints', () => {
@@ -101,5 +102,49 @@ describe('the lines a seed’s summary ends on', () => {
         false,
       ),
     ).toEqual(['\nstatus:  partial', 'created: 28', '  Task: 28 created, 2 failed']);
+  });
+});
+
+describe('the verdict of a seed’s dry run', () => {
+  const object = (objectApiName: string, recordsCreated: number, errors: string[] = []) => ({
+    objectApiName,
+    recordsCreated,
+    recordsFailed: 0,
+    createdIds: [],
+    errors,
+  });
+  const said = (
+    status: 'success' | 'partial' | 'failure',
+    objectResults: ReturnType<typeof object>[],
+  ): string[] =>
+    dryRunVerdictLines(
+      seedDryRunVerdict({
+        target: 'DEV',
+        words: ['--target', 'DEV', '--dry-run'],
+        seed: 7,
+        result: { status, objectResults },
+        refusals: [],
+      }),
+    );
+
+  it('names the object it skipped, beside the counts of the others', () => {
+    // It counted the others and gave the line to run, the skip said far above.
+    expect(
+      said('partial', [
+        object('Account', 10),
+        object('Case', 0, ['Skipped: this org has no Case object.']),
+      ]),
+    ).toContain(
+      'Would create 10 records in 1 object (Account 10). Left out whole, as said above: Case.',
+    );
+  });
+
+  it('names none of a run that skipped nothing, nor of one that fails whole', () => {
+    expect(said('success', [object('Account', 10), object('Case', 0)])).toContain(
+      'Would create 10 records in 1 object (Account 10).',
+    );
+    const failed = said('failure', [object('Account', 0, ['Data__c: no such field.'])]);
+    expect(failed).toContain('Would create no record.');
+    expect(failed.at(-1)).toContain('A real run would fail too');
   });
 });
