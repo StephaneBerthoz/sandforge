@@ -1863,7 +1863,7 @@
       "settledBy_other": "{{count}} Datensätze weichen in einem Feld, das der Lauf schreibt, vom Ziel ab: „{{strategy}}“ entscheidet, welcher Wert geschrieben wird.",
       "runningNow": "Ein anderer Lauf dieser Konfiguration in diese Org ist noch im Gange, gestartet am {{date}} {{where}}. Die Zahlen unten zeigen, was das Ziel beim Lesen enthielt, bevor dieser Lauf endet: Simulieren Sie erneut, sobald er fertig ist. Ein in der Zwischenzeit gestarteter Lauf wird abgelehnt.",
       "runningFrom": {
-        "editor": "in VS Code",
+        "editor": "in einem VS-Code-Fenster",
         "commandLine": "über die Befehlszeile"
       },
       "conflictFields": "Abweichende Felder: {{fields}}.",
