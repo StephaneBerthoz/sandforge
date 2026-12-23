@@ -84,6 +84,7 @@ import {
   type RunDeliverability,
   type SalesforceOrg,
   CHECKPOINT_REPLAY_FOR_ANOTHER_ORG,
+  lastMaskedAt,
 } from '@sandforge/shared';
 import { createPanelHost } from './panelHost.js';
 import type {
@@ -2213,12 +2214,15 @@ function automationLines(
 export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erasedSince'>): string[] {
   const lines: string[] = [];
   const masked = diff.maskedSince;
+  /** When the last masking of the fields a line names ended: each its own. */
+  const last = (fields: readonly string[]): string =>
+    masked ? whenExactly(lastMaskedAt(masked, fields)) : '';
   if (masked && masked.fields.length > 0) {
     lines.push(
       masked.givenBack
-        ? `  masked by DataOps since it was taken (${whenExactly(masked.at)}), given back as ` +
+        ? `  masked by DataOps since it was taken (${last(masked.fields)}), given back as ` +
             `--accept-unmask asks, the org unmasked: ${masked.fields.join(', ')}`
-        : `  masked by DataOps since it was taken (${whenExactly(masked.at)}), left masked, ` +
+        : `  masked by DataOps since it was taken (${last(masked.fields)}), left masked, ` +
             'neither compared nor written back; rewind --accept-unmask gives back the values ' +
             `it holds from before: ${masked.fields.join(', ')}`,
     );
@@ -2226,7 +2230,7 @@ export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erased
   if (masked?.madeAgain) {
     const prices = masked.madeAgain.join(', ');
     lines.push(
-      `  masked by DataOps since it was taken (${whenExactly(masked.at)}): ` +
+      `  masked by DataOps since it was taken (${last(masked.madeAgain)}): ` +
         (masked.givenBack
           ? `${prices}; as --accept-unmask asks, a product made again gets its price from before ` +
             'the masking, one brought back from the recycle bin the price it was deleted with, ' +
@@ -2238,7 +2242,7 @@ export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erased
   if (masked?.notCompared) {
     const notCompared = `${masked.notCompared.join(', ')}, not compared (you chose)`;
     lines.push(
-      `  masked by DataOps since it was taken (${whenExactly(masked.at)}): ${notCompared}; ` +
+      `  masked by DataOps since it was taken (${last(masked.notCompared)}): ${notCompared}; ` +
         (masked.givenBack
           ? 'as --accept-unmask asks, a record brought back from the recycle bin has the value it ' +
             'was deleted with, which may be from before the masking; one still in the org keeps ' +

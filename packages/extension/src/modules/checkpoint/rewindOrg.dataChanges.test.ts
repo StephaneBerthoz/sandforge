@@ -91,9 +91,11 @@ describe('previewCheckpoint after a masking since the checkpoint', () => {
     const outcome = await preview(t);
 
     if (!outcome.previewed) throw new Error(outcome.refusal.message);
+    const at = new Date(SINCE + 1_000).toISOString();
     expect(outcome.diff.maskedSince).toEqual({
       fields: ['Account.Name', 'Contact.LastName'],
-      at: new Date(SINCE + 1_000).toISOString(),
+      at,
+      maskedAt: { 'Account.Name': at, 'Contact.LastName': at },
     });
     const giveBack = Object.fromEntries(
       outcome.diff.objects
@@ -424,6 +426,7 @@ describe('a rewind after a masking of a field its owner stopped comparing', () =
       fields: [],
       notCompared: ['Contact.LastName'],
       at: new Date(MASKED).toISOString(),
+      maskedAt: { 'Contact.LastName': new Date(MASKED).toISOString() },
     });
     expect(t.org.inBin('Contact').map((row) => row.Id)).toEqual([contact(1)]);
     expect(live(t, contact(3))).toBeDefined();
@@ -481,5 +484,49 @@ describe('a rewind after a masking of a field its owner stopped comparing', () =
     resultOf(await rewound(again, next.previewId, { request: { acceptUnmask: true } }));
 
     expect(t.org.all('Account').map((row) => row.Industry)).toEqual(['Energy', 'Energy', 'Energy']);
+  });
+});
+
+describe('a rewind after two maskings, each of another object', () => {
+  const MINUTE = 60_000;
+
+  /** Accounts' industry not compared, contacts' name compared: `first` masked, a contact deleted, then `second` masked. */
+  async function maskedAround(first: string, second: string): Promise<Taken> {
+    const t = await taken();
+    const checkpoint = await t.store.update(t.checkpoint.checkpointId, (held) => ({
+      ...held,
+      ignoredFields: ['Account.Industry'],
+    }));
+    await masking(t, [first], SINCE);
+    clock.now = SINCE + 10 * MINUTE;
+    t.org.trash('Contact', contact(1), COLLEAGUE);
+    await masking(t, [second], SINCE + 20 * MINUTE);
+    clock.now = SINCE + 30 * MINUTE;
+    return { ...t, checkpoint };
+  }
+  const binned = (t: Taken): string[] => t.org.inBin('Contact').map((row) => String(row.Id));
+
+  it('brings back a contact deleted once the contacts were masked, whatever was masked of the accounts since', async () => {
+    const t = await maskedAround('Contact.LastName', 'Account.Industry');
+
+    const diff = await previewed(t);
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(diff.objects.flatMap((object) => object.cannotUndo)).toEqual([]);
+    expect(binned(t)).toEqual([]);
+    expect(result.status).toBe('success');
+  });
+
+  it('leaves in the recycle bin one deleted before the contacts were masked, whatever was masked of the accounts before', async () => {
+    const t = await maskedAround('Account.Industry', 'Contact.LastName');
+
+    const diff = await previewed(t);
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(diff.objects.find((object) => object.objectApiName === 'Contact')?.cannotUndo).toEqual([
+      { reason: 'deletedBeforeMasking', count: 1 },
+    ]);
+    expect(binned(t)).toEqual([contact(1)]);
+    expect(result.status).toBe('partial');
   });
 });

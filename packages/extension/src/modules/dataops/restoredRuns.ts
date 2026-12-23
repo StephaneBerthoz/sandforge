@@ -22,7 +22,7 @@ import type { AnonymizationTemplateRule } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { ACCOUNT, isPersonAccountField } from '../../core/common/platformRecords.js';
-import type { MaskedAside } from '../checkpoint/dataChangeMarks.js';
+import { maskingEndOf, type MaskedAside } from '../checkpoint/dataChangeMarks.js';
 import { saveAnswersOf } from '../checkpoint/saveAnswers.js';
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import type { DataOpsVoice } from './dataOpsAutomation.js';
@@ -248,7 +248,7 @@ export class RunsPutBack {
    *
    * @param aside - Of a rewind that sets masked fields aside, what it leaves
    *   in the recycle bin: of its objects, it brings back none deleted before
-   *   the last masking it knows of ended.
+   *   the last masking of that object it knows of ended.
    */
   async beforeUndelete(ids: readonly string[], aside?: MaskedAside): Promise<void> {
     const { orgId, checkpoints, sets } = this.deps;
@@ -264,9 +264,7 @@ export class RunsPutBack {
     }
     for (const [prefix, objectApiName] of objects) {
       const rows = ids.filter((id) => id.startsWith(prefix)).map((id) => ({ id }));
-      const wanted = objectApiName.toLowerCase();
-      const known = aside?.objects.some((object) => object.toLowerCase() === wanted);
-      await this.before(objectApiName, rows, true, known ? aside?.endedAt : undefined);
+      await this.before(objectApiName, rows, true, maskingEndOf(aside, objectApiName));
     }
   }
 

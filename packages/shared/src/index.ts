@@ -508,6 +508,7 @@ export {
 } from './utils/sync-match-key.js';
 export { mayKeepEarlierAnonymization } from './utils/sync-conflicts.js';
 export { checksNotMade } from './utils/frozen-verdict.js';
+export { lastMaskedAt } from './utils/masked-since.js';
 export { groupImportNotes, type GroupedImportNote } from './utils/import-notes.js';
 export {
   freeSyncConfigName,

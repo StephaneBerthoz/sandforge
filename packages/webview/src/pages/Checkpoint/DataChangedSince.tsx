@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { RewindErasedSince, RewindMaskedSince } from '@sandforge/shared';
+import { lastMaskedAt, type RewindErasedSince, type RewindMaskedSince } from '@sandforge/shared';
 import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
 
@@ -53,6 +53,9 @@ export const DataChangedSince: React.FC<DataChangedSinceProps> = ({
     formatStoredDate(at, (d) =>
       dateTimeFormat({ dateStyle: 'medium', timeStyle: 'short' }).format(d),
     ) ?? t('common.dateUnknown');
+  /** When the last masking of the fields a line names ended: each line its own. */
+  const last = (masked: RewindMaskedSince, fields: readonly string[]): string =>
+    when(lastMaskedAt(masked, fields));
 
   return (
     <>
@@ -71,7 +74,10 @@ export const DataChangedSince: React.FC<DataChangedSinceProps> = ({
                 maskedSince.givenBack
                   ? 'checkpoint.preview.maskedSince.givenBack'
                   : 'checkpoint.preview.maskedSince.left',
-                { fields: listWords(maskedSince.fields, t), at: when(maskedSince.at) },
+                {
+                  fields: listWords(maskedSince.fields, t),
+                  at: last(maskedSince, maskedSince.fields),
+                },
               )}
             </p>
           )}
@@ -81,7 +87,10 @@ export const DataChangedSince: React.FC<DataChangedSinceProps> = ({
                 maskedSince.givenBack
                   ? 'checkpoint.preview.maskedSince.madeAgainGivenBack'
                   : 'checkpoint.preview.maskedSince.madeAgainLeft',
-                { fields: listWords(maskedSince.madeAgain, t), at: when(maskedSince.at) },
+                {
+                  fields: listWords(maskedSince.madeAgain, t),
+                  at: last(maskedSince, maskedSince.madeAgain),
+                },
               )}
             </p>
           )}
@@ -91,7 +100,10 @@ export const DataChangedSince: React.FC<DataChangedSinceProps> = ({
                 maskedSince.givenBack
                   ? 'checkpoint.preview.maskedSince.notComparedGivenBack'
                   : 'checkpoint.preview.maskedSince.notComparedLeft',
-                { fields: listWords(maskedSince.notCompared, t), at: when(maskedSince.at) },
+                {
+                  fields: listWords(maskedSince.notCompared, t),
+                  at: last(maskedSince, maskedSince.notCompared),
+                },
               )}
             </p>
           )}

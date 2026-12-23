@@ -207,8 +207,8 @@ export interface ChangedSince {
  * What of `marks` ended after `checkpoint` began to be read: the fields it
  * compares that a masking wrote over, as the checkpoint names them, apart
  * from them those it writes on a record made again alone and those its owner
- * stopped comparing, and the objects an erasure wrote to, each with when the
- * last such run ended.
+ * stopped comparing, each field with when the last masking of it ended, and
+ * the objects an erasure wrote to, with when the last such run ended.
  */
 export function changedSince(
   marks: readonly DataChangeMark[],
@@ -256,7 +256,8 @@ export function changedSince(
   const masked = new Set<string>();
   const madeAgain = new Set<string>();
   const notCompared = new Set<string>();
-  let maskedAt: string | undefined;
+  let last: string | undefined;
+  const maskedAt: Record<string, string> = {};
   const erased = new Set<string>();
   let erasedAt: string | undefined;
   for (const mark of since) {
@@ -268,7 +269,11 @@ export function changedSince(
         if (named !== undefined) masked.add(named);
         if (standIn !== undefined) madeAgain.add(standIn);
         if (aside !== undefined) notCompared.add(aside);
-        if ((named ?? standIn ?? aside) !== undefined) maskedAt = latest(maskedAt, mark.at);
+        for (const name of [named, standIn, aside]) {
+          if (name === undefined) continue;
+          maskedAt[name] = latest(maskedAt[name], mark.at);
+          last = latest(last, mark.at);
+        }
       }
     } else {
       for (const object of mark.objects) erased.add(object);
@@ -276,13 +281,14 @@ export function changedSince(
     }
   }
   return {
-    ...(maskedAt !== undefined
+    ...(last !== undefined
       ? {
           maskedSince: {
             fields: [...masked].sort(),
             ...(madeAgain.size > 0 ? { madeAgain: [...madeAgain].sort() } : {}),
             ...(notCompared.size > 0 ? { notCompared: [...notCompared].sort() } : {}),
-            at: maskedAt,
+            at: last,
+            maskedAt,
           },
         }
       : {}),
@@ -320,7 +326,8 @@ export function withMaskedAside<T extends Pick<OrgCheckpoint, 'ignoredFields'>>(
 /**
  * Of the fields masked since and set aside, what tells the records deleted
  * since that a rewind leaves in the recycle bin (`deletedBeforeMasking`,
- * `rewindDiff.ts`): their objects, and when the last of those maskings ended.
+ * `rewindDiff.ts`): their objects, and when the last masking of each ended
+ * ({@link maskingEndOf}).
  */
 export interface MaskedAside {
   /** The objects of the fields, by API name as the checkpoint names them. */
@@ -329,6 +336,21 @@ export interface MaskedAside {
   fields: string[];
   /** When the last of the maskings ended, this machine's clock. */
   endedAt: string;
+  /**
+   * When the last masking of each object ended, by its name in lower case.
+   * One without a date of its own is told by {@link endedAt}.
+   */
+  endedAtOf?: Readonly<Record<string, string>>;
+}
+
+/** When the last masking of `objectApiName` ended, of the fields set aside: undefined when none is its own. */
+export function maskingEndOf(
+  aside: MaskedAside | undefined,
+  objectApiName: string,
+): string | undefined {
+  const wanted = objectApiName.toLowerCase();
+  if (!aside?.objects.some((name) => name.toLowerCase() === wanted)) return undefined;
+  return aside.endedAtOf?.[wanted] ?? aside.endedAt;
 }
 
 /**
@@ -343,11 +365,13 @@ export function maskedAsideOf(
   if (maskedSince === undefined || acceptUnmask) return undefined;
   const { fields: compared, madeAgain = [], notCompared = [] } = maskedSince;
   const fields = [...compared, ...madeAgain, ...notCompared];
-  return {
-    objects: unique(fields.map((field) => field.slice(0, field.indexOf('.')))),
-    fields,
-    endedAt: maskedSince.at,
-  };
+  const objectOf = (field: string): string => field.slice(0, field.indexOf('.'));
+  const endedAtOf: Record<string, string> = {};
+  for (const [field, at] of Object.entries(maskedSince.maskedAt ?? {})) {
+    const object = objectOf(field).toLowerCase();
+    endedAtOf[object] = latest(endedAtOf[object], at);
+  }
+  return { objects: unique(fields.map(objectOf)), fields, endedAt: maskedSince.at, endedAtOf };
 }
 
 /** What a preview says of the fields masked since, as it was asked. */

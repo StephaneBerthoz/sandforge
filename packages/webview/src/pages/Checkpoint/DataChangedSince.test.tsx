@@ -124,6 +124,32 @@ describe('a rewind preview after DataOps masked or erased since the checkpoint',
     expect(given.textContent).not.toContain('the org is unmasked');
   });
 
+  it('dates each list of masked fields by its own last masking, not by the last of all', () => {
+    renderPreview();
+    const hour = (utc: string): string => new Date(`2026-11-21T${utc}:00.000Z`).toISOString();
+    answerPreview({
+      diff: previewDiff({
+        maskedSince: {
+          fields: ['Contact.Email'],
+          madeAgain: ['OpportunityLineItem.TotalPrice'],
+          notCompared: ['Account.Industry'],
+          at: hour('08:43'),
+          maskedAt: {
+            'Contact.Email': hour('08:01'),
+            'OpportunityLineItem.TotalPrice': hour('08:22'),
+            'Account.Industry': hour('08:43'),
+          },
+        },
+      }),
+    });
+
+    const section = screen.getByTestId('checkpoint-preview-masked-since');
+    const minutes = [...section.querySelectorAll('p')].map(
+      (line) => /last on [^)]*:(\d\d)/.exec(line.textContent ?? '')?.[1],
+    );
+    expect(minutes).toEqual(['01', '22', '43']);
+  });
+
   it('says of a masked field its owner stopped comparing what becomes of each record, never that the org is unmasked', () => {
     renderPreview();
     const maskedSince = { fields: [], notCompared: ['Contact.Description'], at: MASKED.at };

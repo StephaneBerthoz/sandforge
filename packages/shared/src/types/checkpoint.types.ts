@@ -1712,6 +1712,13 @@ export interface RewindMaskedSince {
   notCompared?: string[];
   /** When the last of those maskings ended, this machine's clock. */
   at: ISODateString;
+  /**
+   * When the last masking of each of those fields ended, by the name the
+   * lists above give it: two objects masked a day apart have each their own,
+   * and a record deleted in between is told by that of its object. Absent
+   * from what an earlier version read: `at` stands for all of them.
+   */
+  maskedAt?: Record<string, ISODateString>;
   /** The rewind compares them and gives their values back, as it was asked. */
   givenBack?: true;
 }

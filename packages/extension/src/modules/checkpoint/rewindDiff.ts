@@ -264,7 +264,7 @@ import {
   type ObjectRead,
   type PreCheck,
 } from './orgStreams.js';
-import type { MaskedAside } from './dataChangeMarks.js';
+import { maskingEndOf, type MaskedAside } from './dataChangeMarks.js';
 import { ORG_ACCESS, type ActAccess } from './rewindAccess.js';
 import { GoneForGood, NotInBin, SNAPSHOT_CHUNK_IDS, SnapshotIndex } from './snapshotIndex.js';
 
@@ -1137,22 +1137,23 @@ const MASKING_CLOCK_MARGIN_MS = 5 * 60_000;
 /**
  * Of the records deleted since that a rewind would bring back, those a
  * masking since may not have reached, by key: of an object it wrote over
- * fields of, deleted before it ended — a masking reads live records alone,
- * so the bin holds such a record with the values it had, and its undelete
- * puts them back live —, the records whose delete took one along, whose
- * undelete brings it back with them, and what went with any of them. None
- * when no field masked since is set aside.
+ * fields of, deleted before the last masking of that object ended — a masking
+ * reads live records alone, so the bin holds such a record with the values it
+ * had, and its undelete puts them back live —, the records whose delete took
+ * one along, whose undelete brings it back with them, and what went with any
+ * of them. None when no field masked since is set aside.
  */
 function deletedBeforeMaskingOf(
   back: ReadonlyMap<string, ToBringBack>,
   aside: MaskedAside | undefined,
 ): Set<string> {
   if (aside === undefined) return new Set();
-  const objects = new Set(aside.objects.map((name) => name.toLowerCase()));
-  const until = Date.parse(aside.endedAt) + MASKING_CLOCK_MARGIN_MS;
   const seeds = new Set<string>();
   for (const [key, record] of back) {
-    if (objects.has(record.objectApiName.toLowerCase()) && record.stamp < until) seeds.add(key);
+    const end = maskingEndOf(aside, record.objectApiName);
+    if (end !== undefined && record.stamp < Date.parse(end) + MASKING_CLOCK_MARGIN_MS) {
+      seeds.add(key);
+    }
   }
   // Up to the record whose delete took it along: its undelete brings it back.
   for (let grew = seeds.size > 0; grew;) {

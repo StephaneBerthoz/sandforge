@@ -13,6 +13,7 @@ import {
   markDataChange,
   maskedAsideOf,
   maskedSinceSaid,
+  maskingEndOf,
   withMaskedAside,
   type DataChangeMark,
 } from './dataChangeMarks.js';
@@ -146,6 +147,11 @@ describe('changedSince', () => {
       fields: ['Account.Phone', 'Contact.Email'],
       notCompared: ['Contact.Description'],
       at: '2026-11-21T10:00:00.000Z',
+      maskedAt: {
+        'Account.Phone': '2026-11-21T10:00:00.000Z',
+        'Contact.Email': '2026-11-20T10:00:01.000Z',
+        'Contact.Description': '2026-11-20T10:00:01.000Z',
+      },
     });
     expect(since.erasedSince).toBeUndefined();
   });
@@ -160,8 +166,9 @@ describe('changedSince', () => {
       fields: [],
       notCompared: ['Contact.Description'],
       at: '2026-11-21T10:00:00.000Z',
+      maskedAt: { 'Contact.Description': '2026-11-21T10:00:00.000Z' },
     });
-    expect(maskedAsideOf(maskedSince, false)).toEqual({
+    expect(maskedAsideOf(maskedSince, false)).toMatchObject({
       objects: ['Contact'],
       fields: ['Contact.Description'],
       endedAt: '2026-11-21T10:00:00.000Z',
@@ -208,6 +215,7 @@ describe('changedSince', () => {
         fields: [],
         madeAgain: ['OpportunityLineItem.TotalPrice'],
         at: '2026-11-21T10:00:00.000Z',
+        maskedAt: { 'OpportunityLineItem.TotalPrice': '2026-11-21T10:00:00.000Z' },
       });
       expect(withMaskedAside(lines, maskedSince, false).ignoredFields).toEqual([
         'OpportunityLineItem.UnitPrice',
@@ -219,6 +227,42 @@ describe('changedSince', () => {
       });
     },
   );
+
+  it.each([
+    ['first', ['2026-11-21T10:00:00.000Z', '2026-11-21T10:20:00.000Z']],
+    ['last', ['2026-11-21T10:20:00.000Z', '2026-11-21T10:00:00.000Z']],
+  ])(
+    'dates each object by the last masking of its own fields, the contacts masked %s',
+    (_when, [contacts, accounts]) => {
+      const { maskedSince } = changedSince(
+        [
+          // An earlier one, which the last of the object stands for.
+          masked('2026-11-20T11:00:00.000Z', ['Contact.Email', 'Account.Phone']),
+          masked(contacts, ['Contact.Description']),
+          masked(accounts, ['Account.Phone']),
+        ],
+        checkpoint,
+      );
+      const aside = maskedAsideOf(maskedSince, false);
+
+      expect(maskingEndOf(aside, 'contact')).toBe(contacts);
+      expect(maskingEndOf(aside, 'Account')).toBe(accounts);
+      expect(maskingEndOf(aside, 'Lead')).toBeUndefined();
+      expect(maskingEndOf(undefined, 'Contact')).toBeUndefined();
+      // The date of them all stays the last one.
+      expect(maskedSince?.at).toBe('2026-11-21T10:20:00.000Z');
+      expect(maskedSince?.maskedAt).toEqual({
+        'Contact.Email': '2026-11-20T11:00:00.000Z',
+        'Contact.Description': contacts,
+        'Account.Phone': accounts,
+      });
+    },
+  );
+
+  it('dates an object by the last masking of all where it has no date of its own', () => {
+    const aside = { objects: ['Contact'], fields: ['Contact.Email'], endedAt: TAKEN_FROM };
+    expect(maskingEndOf(aside, 'Contact')).toBe(TAKEN_FROM);
+  });
 
   it('counts a masking that ended while the take read, which may have changed rows it read before', () => {
     const since = changedSince([masked(TAKEN_FROM, ['Contact.Email'])], checkpoint);

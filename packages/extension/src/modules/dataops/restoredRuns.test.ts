@@ -252,6 +252,15 @@ describe('a masking run that stopped, once its records are put back', () => {
     expect(await place({ objects: ['Lead'], fields: ['Lead.Email'], endedAt: at })).toBe(
       'forgotten',
     );
+    // Masked before the run went on, another object since: the contact may hold what it had masked.
+    expect(
+      await place({
+        objects: ['Contact', 'Lead'],
+        fields: ['Contact.Email', 'Lead.Email'],
+        endedAt: at,
+        endedAtOf: { contact: '2025-12-31T23:59:59.000Z', lead: at },
+      }),
+    ).toBe('forgotten');
   });
 
   it('forgets a run killed outright too, whose place its journal alone holds', async () => {

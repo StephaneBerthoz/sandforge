@@ -1081,6 +1081,31 @@ describe('previewLines', () => {
     ).toEqual([expect.stringMatching(/: Contact\.Email$/), left[0]]);
   });
 
+  it('dates each list of masked fields by its own last masking, not by the last of all', () => {
+    const maskedSince = {
+      fields: ['Contact.Email'],
+      madeAgain: ['OpportunityLineItem.TotalPrice'],
+      notCompared: ['Account.Industry'],
+      at: '2026-11-21T08:40:00.000Z',
+      maskedAt: {
+        'Contact.Email': '2026-11-21T08:00:00.000Z',
+        'OpportunityLineItem.TotalPrice': '2026-11-21T08:20:00.000Z',
+        'Account.Industry': '2026-11-21T08:40:00.000Z',
+      },
+    };
+
+    for (const givenBack of [undefined, true as const]) {
+      const lines = changedSinceLines({
+        maskedSince: { ...maskedSince, ...(givenBack ? { givenBack } : {}) },
+      });
+      expect(lines.slice(0, 3).map((line) => /\((2026[^)]*)\)/.exec(line)?.[1])).toEqual([
+        expect.stringContaining('08:00'),
+        expect.stringContaining('08:20'),
+        expect.stringContaining('08:40'),
+      ]);
+    }
+  });
+
   it('says a field the user stopped comparing masked since, and what a rewind makes of each record, never the org unmasked', () => {
     const maskedSince = {
       fields: [],
