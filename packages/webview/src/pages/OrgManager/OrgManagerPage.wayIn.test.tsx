@@ -168,6 +168,33 @@ describe('the report of a connection that failed', () => {
     expect(fields.title).toContain('SF_CLI_NOT_FOUND');
     expect(fields.steps).toMatch(/^1\. Which button did you click\?$/m);
   });
+
+  it('is not offered to someone who has yet to install the CLI, at a click that needs it nor back from the install page', async () => {
+    render(<OrgManagerPage />);
+    cliIs('missing');
+    click('org-auth-sfdx_import');
+    refuse('SF_CLI_NOT_FOUND', 'Salesforce CLI (sf) not found on PATH.');
+    await act(async () => undefined);
+    expect(screen.getByTestId('org-cli-missing').textContent).toContain('install it');
+    expect(screen.getByTestId('org-cli-install')).toBeDefined();
+    expect(screen.queryByTestId('org-cli-help')).toBeNull();
+
+    fireEvent.focus(window);
+    cliIs('missing');
+    await act(async () => undefined);
+    expect(screen.getByTestId('org-cli-restart')).toBeDefined();
+    expect(screen.queryByTestId('org-cli-help')).toBeNull();
+  });
+
+  it('comes at once with a CLI too slow for the connection it stopped', async () => {
+    render(<OrgManagerPage />);
+    cliIs('found');
+    click('org-auth-sfdx_import');
+    refuse('SF_CLI_TIMED_OUT');
+
+    const fields = await fieldsOf('org-cli-help-link');
+    expect(fields.title).toContain('SF_CLI_TIMED_OUT');
+  });
 });
 
 describe('a browser sign-in that waits', () => {

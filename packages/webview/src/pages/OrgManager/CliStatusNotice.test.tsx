@@ -22,7 +22,9 @@ describe('CliStatusNotice', () => {
   it('says where to get a missing CLI, and checks again on a click', () => {
     const { onCheck } = show();
 
-    expect(screen.getByTestId('org-cli-missing').textContent).toContain('does not answer');
+    expect(screen.getByTestId('org-cli-missing').textContent).toContain(
+      'finds no Salesforce CLI (sf) it can run',
+    );
     expect(screen.getByTestId('org-cli-install').getAttribute('href')).toContain('salesforcecli');
     // Nothing on restarting before a second check found nothing.
     expect(screen.queryByTestId('org-cli-restart')).toBeNull();

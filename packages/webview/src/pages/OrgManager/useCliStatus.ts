@@ -31,6 +31,9 @@ export interface CliStatus {
   checking: boolean;
   /** Whether the CLI was checked again since the page opened. */
   checkedAgain: boolean;
+  /** Whether it was by the person, who says so that the CLI should be there by now. */
+  askedAgain: boolean;
+  /** Check again, as the person asks. */
   check: () => void;
 }
 
@@ -48,10 +51,15 @@ export function useCliStatus(refused: boolean, onAnswer: () => void): CliStatus 
     timeoutMs: CLI_STATUS_TIMEOUT_MS,
   });
   const [checkedAgain, setCheckedAgain] = useState(false);
+  const [askedAgain, setAskedAgain] = useState(false);
   const check = useCallback(() => {
     setCheckedAgain(true);
     refetch();
   }, [refetch]);
+  const checkAsAsked = useCallback(() => {
+    setAskedAgain(true);
+    check();
+  }, [check]);
 
   const answered = useRef(onAnswer);
   answered.current = onAnswer;
@@ -76,6 +84,7 @@ export function useCliStatus(refused: boolean, onAnswer: () => void): CliStatus 
     orgCount: data?.orgCount ?? 0,
     checking: loading,
     checkedAgain,
-    check,
+    askedAgain,
+    check: checkAsAsked,
   };
 }

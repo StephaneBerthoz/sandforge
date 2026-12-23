@@ -259,7 +259,7 @@
     "openNotFound": "{{alias}} n'est plus enregistrée, elle n'a donc pas été ouverte.",
     "openFailed": "Le navigateur n'a pas ouvert {{alias}} : {{reason}}",
     "moreMethods": "Plus de méthodes",
-    "cliMissing": "La Salesforce CLI (sf) ne répond pas sur cette machine. Importer depuis la Salesforce CLI et Se connecter dans le navigateur passent par elle.",
+    "cliMissing": "SandForge ne trouve sur cette machine aucune Salesforce CLI (sf) qu'il puisse lancer. Importer depuis la Salesforce CLI et Se connecter dans le navigateur en ont besoin : installez-la, puis vérifiez à nouveau.",
     "cliTimedOut": "La Salesforce CLI (sf) a mis plus de 30 secondes à répondre. Vérifiez à nouveau : son premier démarrage peut être lent.",
     "cliRestart": "Vous venez de l'installer ? Quittez complètement VS Code et rouvrez-le : cette fenêtre a démarré avant l'installation.",
     "cliCheckAgain": "Vérifier à nouveau",

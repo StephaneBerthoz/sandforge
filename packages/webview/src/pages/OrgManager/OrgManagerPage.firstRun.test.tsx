@@ -79,12 +79,12 @@ beforeEach(() => {
 });
 
 describe('the Salesforce CLI, said before a click', () => {
-  it('says the CLI does not answer as the page opens, with where to get it', () => {
+  it('says no CLI is found as the page opens, with where to get it', () => {
     cliStatus = { available: false, orgCount: 0 };
     render(<OrgManagerPage />);
 
     const notice = screen.getByTestId('org-cli-missing');
-    expect(notice.textContent).toContain('The Salesforce CLI (sf) does not answer');
+    expect(notice.textContent).toContain('finds no Salesforce CLI (sf) it can run');
     expect(notice.querySelector('a')?.getAttribute('href')).toContain('salesforcecli');
   });
 

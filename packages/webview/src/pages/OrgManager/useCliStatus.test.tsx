@@ -72,7 +72,12 @@ describe('useCliStatus', () => {
     comeBack();
     // One check at a time, however often the window is left meanwhile.
     expect(checks()).toHaveLength(2);
-    expect(result.current).toMatchObject({ state: 'missing', checking: true, checkedAgain: true });
+    expect(result.current).toMatchObject({
+      state: 'missing',
+      checking: true,
+      checkedAgain: true,
+      askedAgain: false,
+    });
 
     answer(found);
     expect(result.current).toMatchObject({ state: 'found', orgCount: 2 });

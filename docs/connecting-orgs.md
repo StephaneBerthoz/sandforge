@@ -5,7 +5,7 @@ Every SandForge panel works on the orgs registered on its Organizations page. [G
 ## The Organizations page
 
 1. Open **Organizations** from the tools at the foot of the launcher, or pick **New organization...** at the bottom of the org switcher
-2. The Organizations page shows a connection banner with its two ways to connect, Username/Password, JWT and Device Flow folded under **More methods** (JWT and Device Flow need a connected app of your own). As the page opens it says when the Salesforce CLI does not answer on this machine, which Import from Salesforce CLI and Log in with your browser both run on ([below](#when-the-salesforce-cli-does-not-answer)):
+2. The Organizations page shows a connection banner with its two ways to connect, Username/Password, JWT and Device Flow folded under **More methods** (JWT and Device Flow need a connected app of your own). As the page opens it says when it finds no Salesforce CLI it can run on this machine, or one too slow to answer, which Import from Salesforce CLI and Log in with your browser both run on ([below](#when-the-salesforce-cli-does-not-answer)):
    - **Import from Salesforce CLI** -- Imports orgs already authenticated via Salesforce CLI, listed to tick when it holds more than one (fastest option)
    - **Log in with your browser** -- Asks which kind of org you log in to, then opens Salesforce's login page in your browser: **Sandbox or scratch org**, or **Developer Edition or production**. The alias is optional: without one, the org is named by its own name, or its Organization Id, never by your username. The page waits up to two minutes for you to log in; **Cancel sign-in** stops the wait and the `sf` behind it, and you can start again at once
    - **Username/Password** -- Direct login with username, password, and security token, for older orgs: new sandboxes, scratch orgs and Developer Editions refuse it by default, and the form says so, with a button to log in with your browser instead ([below](#usernamepassword-is-ending))
@@ -23,7 +23,7 @@ The page says which of the two it is: no `sf` was found, with a link to Salesfor
 
 **Check again** asks once more, and the page asks by itself when you come back to it. Just installed the CLI and it is still missing? Quit VS Code completely and open it again: this window started before the install, and keeps the PATH it had then. On Windows, SandForge also looks where Salesforce's installer puts `sf`, so the restart is often not needed.
 
-When a connection still fails, the page links to [what to check](faq.md#cannot-connect-to-org), then to **Report this connection problem**, which opens the bug form on GitHub with the facts that find the cause and three questions to answer. Nothing is published until you submit it.
+When a connection still fails, the page links to [what to check](faq.md#cannot-connect-to-org), then to **Report this connection problem**, which opens the bug form on GitHub with the facts that find the cause and three questions to answer. Nothing is published until you submit it. For a CLI that is not found, the links come once you clicked **Check again** and it still is not.
 
 ## Reconnecting an org
 

@@ -1054,15 +1054,19 @@ export const OrgManagerPage: React.FC = () => {
             stillMissing={cli.checkedAgain || cliRefusal !== undefined}
             onCheck={cli.check}
           >
-            {/* Once asking again has not helped: the first look at it says
-                what to install, and nothing to report. */}
-            {(cli.checkedAgain || cliRefusal !== undefined) && !cli.checking && (
-              <ConnectionHelp
-                code={cliTrouble === 'timedOut' ? 'SF_CLI_TIMED_OUT' : 'SF_CLI_NOT_FOUND'}
-                method={triedMethod}
-                testId="org-cli-help"
-              />
-            )}
+            {/* Of a CLI that is not found, only once the person asked again: a
+                first click, or a look back at the page, is of someone who has
+                yet to install it, and has nothing to report. */}
+            {(cliTrouble === 'timedOut'
+              ? cli.checkedAgain || cliRefusal !== undefined
+              : cli.askedAgain) &&
+              !cli.checking && (
+                <ConnectionHelp
+                  code={cliTrouble === 'timedOut' ? 'SF_CLI_TIMED_OUT' : 'SF_CLI_NOT_FOUND'}
+                  method={triedMethod}
+                  testId="org-cli-help"
+                />
+              )}
           </CliStatusNotice>
         )}
         {/* A CLI holding no org is how a first run starts, not a failure:
