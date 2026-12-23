@@ -1066,7 +1066,11 @@ describe('previewLines', () => {
     expect(left[0]).toContain('rewind --accept-unmask makes it with its price from before');
 
     const given = changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } });
-    expect(given).toHaveLength(1);
+    // The price from before is back in the org: a masking left open is not told of it either.
+    expect(given).toEqual([
+      expect.any(String),
+      expect.stringContaining('stopped part way is not told of it'),
+    ]);
     expect(given[0]).toContain('a product made again gets its price from before the masking');
     expect(given[0]).toContain('one still in the org keeps the price it has');
     expect(given[0]).not.toContain('unmasked');

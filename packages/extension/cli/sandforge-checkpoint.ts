@@ -2221,14 +2221,6 @@ export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erased
             'neither compared nor written back; rewind --accept-unmask gives back the values ' +
             `it holds from before: ${masked.fields.join(', ')}`,
     );
-    // Kept in another store than the checkpoints: its resume takes these records for masked.
-    if (masked.givenBack) {
-      lines.push(
-        '  a DataOps masking of these records stopped part way is not told of it, and its resume ' +
-          `would leave them unmasked: give it up, ${commandOf('dataops')} anonymize --abandon, and ` +
-          'run it again',
-      );
-    }
   }
   if (masked?.madeAgain) {
     const prices = masked.madeAgain.join(', ');
@@ -2240,6 +2232,14 @@ export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erased
             'and one still in the org keeps the price it has'
           : `${prices}, written only on a product made again: Salesforce refuses it without a ` +
             'price, and rewind --accept-unmask makes it with its price from before'),
+    );
+  }
+  // Kept in another store than the checkpoints: its resume takes these records for masked.
+  if (masked?.givenBack) {
+    lines.push(
+      '  a DataOps masking of these records stopped part way is not told of it, and its resume ' +
+        `would leave them unmasked: give it up, ${commandOf('dataops')} anonymize --abandon, and ` +
+        'run it again',
     );
   }
   const erased = diff.erasedSince;
