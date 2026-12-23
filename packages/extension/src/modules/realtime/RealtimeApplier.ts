@@ -426,7 +426,7 @@ export class RealtimeApplier {
         return { success: false, resolvedValues: {}, error: outcome.errors[0] ?? 'Write refused.' };
       }
       await this.rememberWrites([outcome.id ?? change.targetId]);
-      const written = this.writtenOf(record, outcome);
+      const written = this.writtenOf(record, outcome, false);
       if (written.outcome === 'failed') {
         return { success: false, resolvedValues: {}, error: written.error ?? 'Write refused.' };
       }
@@ -491,15 +491,23 @@ export class RealtimeApplier {
 
   /**
    * What a write the target took came to for a change: a record sent again
-   * without the fields it refused went in without them, and one left with its
-   * key alone wrote nothing of the change.
+   * without the fields it refused went in without them. One left with its key
+   * alone wrote nothing of the change onto a record the target held; onto none,
+   * it created one, which the target now has.
+   *
+   * @param absent - Whether the target held no such record before the write,
+   *   for a write that does not say what it created.
    */
-  private writtenOf(record: Record<string, unknown>, outcome: OperationOutcome): ItemResult {
+  private writtenOf(
+    record: Record<string, unknown>,
+    outcome: OperationOutcome,
+    absent: boolean,
+  ): ItemResult {
     const leftOut = outcome.leftOut ?? [];
     if (leftOut.length === 0) return { outcome: 'applied' };
     const out = new Set(leftOut.map(({ field }) => field));
     const kept = Object.keys(record).filter((f) => f !== this.plan.keyField && !out.has(f));
-    if (kept.length > 0) return { outcome: 'applied', leftOut };
+    if (kept.length > 0 || (outcome.created ?? absent)) return { outcome: 'applied', leftOut };
     const named = leftOut
       .map(
         ({ field, reason }) => `${field} (${reason ?? 'the record it names is not in the target'})`,
@@ -645,7 +653,7 @@ export class RealtimeApplier {
     toWrite.forEach((w, i) => {
       const outcome = outcomes[i];
       if (outcome?.success) {
-        report(w.change, this.writtenOf(w.record, outcome));
+        report(w.change, this.writtenOf(w.record, outcome, w.targetId === undefined));
         const id = outcome.id ?? w.targetId;
         if (id) written.push(id);
       } else {

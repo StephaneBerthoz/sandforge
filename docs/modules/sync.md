@@ -429,7 +429,8 @@ Before execution, the Review step shows:
   validation rule refused, a lookup at a record the target does not have -- is
   written without them, and the feed names each with its reason; one left with
   none of the fields it changed is not written, with the target's refusal of
-  each. A held change decided the same way is not applied, and says why. A change the org
+  each, but for a record the target did not hold: it was created with its key
+  alone, so it is shown written, without those fields. A held change decided the same way is not applied, and says why. A change the org
   could not describe in full arrives without its values and is read back from
   the source, and so is a long text the org sends as a difference from its old
   value rather than as the text; an overflow notice in its place is reported as not written, and a

@@ -564,6 +564,30 @@ describe('RealtimeApplier — what the target refused of a change', () => {
     expect(results).toEqual([{ outcome: 'applied', leftOut: [{ field: 'Partner__c' }] }]);
   });
 
+  // The record was in the target, under its key, and the feed said the change
+  // was not written: read there, it called for nothing to be cleaned up.
+  it('says a record created with its key alone written, and names the fields it went without', async () => {
+    const { sent, write } = refusingTarget();
+    const applying = new RealtimeApplier(plan(), {
+      source: described([sourceLead]),
+      target: described([]),
+      write,
+      conflictStrategy: 'source_wins',
+      ownWrites: new OwnWriteLedger(),
+    });
+
+    const { results } = await applying.apply([
+      event({
+        changeType: 'CREATE',
+        changedFieldNames: [],
+        values: { Ext__c: 'K1', Partner__c: '001SOURCE0000001AA' },
+      }),
+    ]);
+
+    expect(sent.at(-1)).toEqual([{ Ext__c: 'K1' }]);
+    expect(results).toEqual([{ outcome: 'applied', leftOut: [{ field: 'Partner__c' }] }]);
+  });
+
   it('says a decision not applied when the target refused every field it picked', async () => {
     const { write } = refusingTarget();
     const applying = new RealtimeApplier(plan(), {
