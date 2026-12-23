@@ -1330,6 +1330,56 @@ describe('FrozenDatasetHandler', () => {
         expect(posted(deps, 'frozen:verify:result')).toHaveLength(1);
       });
 
+      it('judges a load by its counting contract alone when an extraction started since did not end', async () => {
+        // The extraction takes the manifest away first and writes it last:
+        // the load, done and counted, answered that no dataset was found.
+        const { config, sasDir } = writeDataset();
+        wire(config);
+        loadWritesInto(sasDir, 'org-a', STARTED_A, '001000000000001AAA');
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-a' }));
+        const verify = vi.spyOn(PostLoadVerifier.prototype, 'verify').mockResolvedValue({
+          status: 'passed',
+          checks: [],
+          attempts: 2,
+          objects: [],
+          measuredAt: '2026-09-02T12:00:00.000Z',
+        });
+        onTestFinished(() => verify.mockRestore());
+        fs.rmSync(path.join(sasDir, 'dataset', 'manifest.json'));
+        // The verification the load chained posted its own result.
+        vi.mocked(deps.broker.postToWebview).mockClear();
+
+        await handler.handle(buildMsg('frozen:verify', { targetOrgId: 'org-a' }));
+
+        expect(posted(deps, 'frozen:verify:error')).toEqual([]);
+        const [args] = verify.mock.calls[0];
+        expect(args.dataset).toBeUndefined();
+        expect(args.manifestPath).toBeUndefined();
+        expect(args.datasetNotChecked).toContain('an extraction started there since did not end');
+        expect(posted(deps, 'frozen:verify:result')).toHaveLength(1);
+      });
+
+      it('names the sas a repository holds when it refuses to verify, as a load does', async () => {
+        const { config, sasDir } = writeDataset();
+        const store = wire(config);
+        loadWritesInto(sasDir, 'org-a', STARTED_A, '001000000000001AAA');
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-a' }));
+        store.set(
+          'frozen:config',
+          { ...config, sasDir: path.join(process.cwd(), 'sas') },
+          'frozen',
+        );
+
+        await handler.handle(buildMsg('frozen:verify', { targetOrgId: 'org-a' }));
+
+        expect(posted(deps, 'frozen:verify:error').map((error) => error.payload)).toEqual([
+          expect.objectContaining({
+            code: 'SAS_PATH_REFUSED',
+            path: path.join(process.cwd(), 'sas'),
+          }),
+        ]);
+      });
+
       it('refuses to verify an org no load went into', async () => {
         const { config, sasDir } = writeDataset();
         wire(config);

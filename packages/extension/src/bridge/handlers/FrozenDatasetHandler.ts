@@ -86,6 +86,7 @@ import {
   type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../../modules/forge/ForgeRunRemoval.js';
+import { datasetSince } from '../../modules/frozendataset/datasetSince.js';
 import {
   deactivatedHoldReads,
   heldUnderDeactivated,
@@ -936,17 +937,6 @@ const CONFIG_KEY = 'frozen:config';
 
 /** ConfigStore key of the last load run pointers, whichever org it went to (status). */
 const LAST_RUN_KEY = 'frozen:lastRun';
-
-/** What a verification says before it judges a load whose dataset was extracted again since. */
-const EXTRACTED_SINCE =
-  'The dataset was extracted again since this load: the load is verified by its counting ' +
-  'contract alone, its presence keys and person accounts are not checked, and the new ' +
-  "dataset's manifest is left as it is. Load the new dataset to verify it.";
-
-/** What the verdict of such a verification says in its presence check. */
-const EXTRACTED_SINCE_UNCHECKED =
-  'Not checked: the dataset was extracted again since this load, so its presence keys and ' +
-  'person accounts cannot be checked. Load the new dataset to verify it.';
 
 /**
  * ConfigStore key of the last load run pointers of each target org, by its
@@ -5936,21 +5926,15 @@ export class FrozenDatasetHandler implements DomainHandler {
       // A dataset extracted again into the load's folder since is not the one
       // it loaded: judged by it, a load was failed for keys it never had, and
       // the verdict went into the new dataset's manifest. Verified by the
-      // load's counting contract alone, and said so.
-      const now = lastRun ? await frozenDatasetDigest(lastRun.datasetDir).catch(() => '') : '';
-      const extractedSince =
-        lastRun?.datasetDigest !== undefined && now !== '' && now !== lastRun.datasetDigest;
-      if (extractedSince) {
-        throttledProgress({
-          phase: 'verify',
-          status: 'done',
-          progress: 0,
-          message: EXTRACTED_SINCE,
-        });
+      // load's counting contract alone, and said so: so is a load whose
+      // dataset an extraction took away without an end.
+      const since = lastRun ? await datasetSince(lastRun) : undefined;
+      if (since) {
+        throttledProgress({ phase: 'verify', status: 'done', progress: 0, message: since.said });
       }
       // A replay's records are told by its checkpoint converted again, as the
       // replay asked: its person accounts' contacts are checked with them.
-      const { dataset } = extractedSince
+      const { dataset } = since
         ? { dataset: undefined }
         : lastRun
           ? await readFrozenDataset(lastRun.datasetDir, guard)
@@ -5958,8 +5942,8 @@ export class FrozenDatasetHandler implements DomainHandler {
       await this.runVerification(msg, {
         orgId: parsed.targetOrgId,
         contractPath,
-        ...(lastRun && !extractedSince ? { manifestPath: lastRun.manifestPath } : {}),
-        ...(extractedSince ? { datasetNotChecked: EXTRACTED_SINCE_UNCHECKED } : {}),
+        ...(lastRun && !since ? { manifestPath: lastRun.manifestPath } : {}),
+        ...(since ? { datasetNotChecked: since.unchecked } : {}),
         dataset,
         mappingStore,
         config,
@@ -5968,6 +5952,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'frozen:verify', 'frozen:verify:error', msg, err, {
         code: this.errorCodeFor(err, 'VERIFY_ERROR'),
+        extraPayload: this.errorDetailOf(err),
         retryable: err instanceof TimeoutError,
       });
     }
@@ -6042,6 +6027,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     const err = verified.error;
     sendHandlerError(this.deps, 'frozen:verify', 'frozen:verify:error', msg, err, {
       code: this.errorCodeFor(err, 'VERIFY_ERROR'),
+      extraPayload: this.errorDetailOf(err),
       retryable: err instanceof TimeoutError,
     });
   }
