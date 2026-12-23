@@ -757,7 +757,7 @@ export async function seedSweepInput(
   automation: ForgeTargetAutomation | { error: string },
   signal: AbortSignal | undefined,
   writes: RunWrites | undefined,
-  writtenOver: Created,
+  writtenOver: NonNullable<SweepTies['writtenOver']>,
   kept: SeedSweepKept,
   datingStatements?: number,
 ): Promise<SweepInput> {

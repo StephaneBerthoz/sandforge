@@ -76,10 +76,10 @@ describe('sandforge-sync --remove --sweep-list of a run killed during a call of 
 
   /**
    * The org once the run was killed: the account it created, the case it
-   * wrote over, and the feed item `type` a second after the call went, as
-   * the run's user — or nothing.
+   * wrote over, and the feed item `type` a second after the call went, or
+   * `after` milliseconds, as the run's user — or nothing.
    */
-  const orgAfterRun = (type: string | undefined): void => {
+  const orgAfterRun = (type: string | undefined, after = 1_000): void => {
     org = new MemoryRemovalOrg({
       Case: [{ childSObject: 'FeedItem', field: 'ParentId', cascadeDelete: true }],
     });
@@ -98,7 +98,7 @@ describe('sandforge-sync --remove --sweep-list of a run killed during a call of 
       org.add(
         'FeedItem',
         { Id: POST, CreatedById: MEMORY_ORG_USER, Type: type, ParentId: CASE },
-        new Date(Date.parse(at) + 1_000).toISOString(),
+        new Date(Date.parse(at) + after).toISOString(),
       );
     }
     // The columns the real objects keep: a feed item has no Name and says
@@ -148,8 +148,11 @@ describe('sandforge-sync --remove --sweep-list of a run killed during a call of 
     } as unknown as Connection);
   };
 
-  /** The run's file as the kill left it: the call under way, its answer never kept, no end. */
-  const cutDuring = (object: string): void => {
+  /**
+   * The run's file as the kill left it: the call of `object` under way, its
+   * answer never kept, no end; or, without one, the update of the case itself.
+   */
+  const cutDuring = (object: string | undefined): void => {
     const runs = join(dir, 'journal', SYNC_RUNS_DIR);
     mkdirSync(runs, { recursive: true });
     runFile = join(runs, `${runId}.ndjson`);
@@ -170,8 +173,12 @@ describe('sandforge-sync --remove --sweep-list of a run killed during a call of 
       { sending: { object: 'Account', rows: 1, at } },
       { object: 'Account', created: [ACCOUNT], at },
       { overwriting: { object: 'Case', backup: 'bk-cut-feed', ids: [CASE], at } },
-      { overwrote: { object: 'Case', notWritten: [], at } },
-      { sending: { object, rows: 1, at } },
+      ...(object !== undefined
+        ? [
+            { overwrote: { object: 'Case', notWritten: [], at } },
+            { sending: { object, rows: 1, at } },
+          ]
+        : []),
     ];
     writeFileSync(runFile, lines.map((line) => JSON.stringify(line)).join('\n') + '\n');
   };
@@ -242,4 +249,22 @@ describe('sandforge-sync --remove --sweep-list of a run killed during a call of 
     expect(listing.found.some((found) => found.objectApiName === 'FeedItem')).toBe(false);
     expect(org.all('FeedItem').map((row) => row.Id)).toEqual([POST]);
   });
+
+  it.each([
+    ['whose update the kill cut, dated when it went', undefined, false],
+    ['whose update was answered, half a minute before', 'Account', true],
+  ])(
+    'reads a status post half a minute after the write as the run’s own only for a run %s',
+    async (_, object, listedThere) => {
+      // An update the org was still saving when the run was killed is dated
+      // when it went: its own post, seconds later, was listed as made by the
+      // target's automation, and a sweep deleted it.
+      orgAfterRun('ChangeStatusPost', 30_000);
+      cutDuring(object);
+
+      const { listing } = await listed(object ?? 'Case');
+
+      expect(listing.found.some((found) => found.objectApiName === 'FeedItem')).toBe(listedThere);
+    },
+  );
 });

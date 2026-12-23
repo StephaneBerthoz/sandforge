@@ -151,6 +151,11 @@ export interface SweepAnchor {
    */
   from: number;
   to: number;
+  /**
+   * Set of a record written over by a call the run never had the answer of:
+   * `to` is then no later than when that call went, not when the org saved it.
+   */
+  cut?: true;
 }
 
 /** A lookup of a record found, to a record a sweep knows. */

@@ -930,6 +930,8 @@ export interface SyncRunOverwritten {
   /** The backup of the DataOps store that holds their values from before. */
   backup: string;
   ids: string[];
+  /** Set when a call that wrote some of them was cut short: no line holds its answer. */
+  cut?: true;
 }
 
 /** A run id as it goes into a file name: letters, digits, `_` and `-`, the rest as `_`. */
@@ -1254,9 +1256,11 @@ export class OverwritesRead {
 
   /** The records of each object named and not taken back, in the order first named. */
   read(): SyncRunOverwritten[] {
-    return [...this.byObject].flatMap(([objectApiName, { backup, ids }]) =>
-      ids.size > 0 ? [{ objectApiName, backup, ids: [...ids.values()] }] : [],
-    );
+    return [...this.byObject].flatMap(([objectApiName, { backup, ids }]) => {
+      if (ids.size === 0) return [];
+      const cut = this.pending.get(objectApiName)?.answered === false;
+      return [{ objectApiName, backup, ids: [...ids.values()], ...(cut ? { cut } : {}) }];
+    });
   }
 
   /** How many records are named and not taken back, in all. */

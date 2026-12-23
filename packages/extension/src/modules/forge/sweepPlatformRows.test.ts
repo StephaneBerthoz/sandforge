@@ -113,6 +113,19 @@ describe('runsChangeOf', () => {
     expect(runsChange(post(DATED_CASE, FIRST + 4_001))).toBe(false);
   });
 
+  it('reads a minute past the last write of a record a call cut short was writing, and no more', () => {
+    const cut = runsChangeOf(
+      new Map<string, SweepAnchor>([
+        [CASE, { kind: 'overwritten', from: Number.NaN, to: Number.NaN, cut: true }],
+      ]),
+      { from: FIRST, to: LAST },
+      USER,
+    );
+    expect(cut(post(CASE, LAST + 60_000))).toBe(true);
+    expect(cut(post(CASE, LAST + 60_001))).toBe(false);
+    expect(cut(post(CASE, LAST + 30_000, COLLEAGUE))).toBe(false);
+  });
+
   it('never takes a change of another user, of a record the run created, or of one it never wrote', () => {
     expect(runsChange(post(CASE, LAST, COLLEAGUE))).toBe(false);
     expect(runsChange(post(CREATED_CASE, FIRST + 1_000))).toBe(false);

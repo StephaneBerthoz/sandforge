@@ -30,6 +30,12 @@ import { SAME_SAVE_MS, TIE_LEAD_MS, type SweepAnchor } from './sweepTies.js';
  */
 export const CHANGE_POSTS: ReadonlySet<string> = new Set(['TrackedChange', 'ChangeStatusPost']);
 
+/**
+ * How long after it went a call the run was cut during may still have
+ * written: the minute a sweep reads past a run's last write.
+ */
+const CUT_CALL_MS = 60_000;
+
 /** What tells a row a sweep read as one the platform wrote with a record. */
 export interface PlatformFlags {
   /** A person account's own contact. */
@@ -120,6 +126,9 @@ function postedOn(post: PlatformRow): string | undefined {
  * that record in and the second after — the span of its object's writes
  * where the run dated them, the run's otherwise. What came later, or as the
  * Automated Process user, is an automation's change, and stays in its class.
+ * Of a record a call cut short was writing (`SweepAnchor.cut`), the span ends
+ * a minute later: when the org saved it is not known, and a post left out of
+ * every class is a post no sweep deletes.
  * Which fields the post names is not read: the change of a record the run
  * wrote over, in the span the run wrote it in, is taken for that write's.
  *
@@ -144,6 +153,7 @@ export function runsChangeOf(
     const dated = Number.isFinite(anchor.from + anchor.to);
     const from = dated ? anchor.from : runSpan.from;
     const to = dated ? anchor.to : runSpan.to;
-    return post.created >= from - TIE_LEAD_MS && post.created <= to + SAME_SAVE_MS;
+    const trail = anchor.cut ? CUT_CALL_MS : SAME_SAVE_MS;
+    return post.created >= from - TIE_LEAD_MS && post.created <= to + trail;
   };
 }

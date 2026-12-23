@@ -354,6 +354,8 @@ export interface SweepTies {
     readonly objectApiName: string;
     readonly ids: readonly string[];
     readonly between?: ForgeWrittenBetween;
+    /** Set when the run never had the answer of a call that wrote some of them. */
+    readonly cut?: true;
   }>;
   /**
    * The records of the runs of this machine that wrote to the target within
@@ -1422,12 +1424,12 @@ async function findTied(
       });
     }
   }
-  for (const { objectApiName, ids, between } of ties.writtenOver ?? []) {
+  for (const { objectApiName, ids, between, cut } of ties.writtenOver ?? []) {
     const from = epochOf(between?.first);
     const to = epochOf(between?.last);
     for (const id of ids) {
       if (anchors.has(recordKey(id))) continue;
-      anchors.set(recordKey(id), { kind: 'overwritten', objectApiName, id, from, to });
+      anchors.set(recordKey(id), { kind: 'overwritten', objectApiName, id, from, to, cut });
     }
   }
   const anchorObjects = [

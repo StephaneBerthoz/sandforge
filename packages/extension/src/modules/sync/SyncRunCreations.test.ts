@@ -1243,6 +1243,11 @@ describe('SyncRunCreations — what a run wrote over, named as it goes', () => {
     const lines = [head, over([HELD1, HELD2], '2026-10-14T08:01:00.000Z')];
 
     expect(readRunFile(lines.join('\n'))?.overwritten).toEqual([
+      { objectApiName: 'Account', backup: BACKUP, ids: [HELD1, HELD2], cut: true },
+    ]);
+    // Answered since, its last write is dated: nothing of it was cut.
+    lines.push(answer([], '2026-10-14T08:01:01.000Z'));
+    expect(readRunFile(lines.join('\n'))?.overwritten).toEqual([
       { objectApiName: 'Account', backup: BACKUP, ids: [HELD1, HELD2] },
     ]);
   });
