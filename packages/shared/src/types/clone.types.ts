@@ -229,7 +229,7 @@ export interface ClonePreviewResult {
     heldBack?: { records: number; wholeObject?: true; why: string[] };
     /** Why the source could not count the records per record type, when it had to and could not. */
     recordTypesUnread?: string;
-    /** Sample records from the source org, of those the clone will send */
+    /** Sample records from the source org, of those `recordCount` and `heldBack` count */
     sampleRecords: Record<string, unknown>[];
     /**
      * The lookups to objects of the clone the insert order goes by: one per

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   mapCloneRecordTypes,
   mayHoldRowsBack,
+  recordTypesRead,
   recordTypesWritten,
   rowsHeldBackByRecordType,
 } from './cloneRecordTypes.js';
@@ -167,6 +168,21 @@ describe('mayHoldRowsBack', () => {
 
   it('is true once a type of the source has none in the target', () => {
     expect(mayHoldRowsBack('Case', [type(SOURCE, 'Support')], [type(OTHER, 'Billing')])).toBe(true);
+  });
+});
+
+describe('recordTypesRead', () => {
+  const infos = [{ ...type(SOURCE, 'Support') }];
+
+  it('lists those of one whose records are read with the field, createable or not, and none without it', () => {
+    expect(
+      recordTypesRead({
+        fields: [{ name: 'RecordTypeId', createable: false }],
+        recordTypeInfos: infos,
+      }),
+    ).toMatchObject([{ recordTypeId: SOURCE, developerName: 'Support' }]);
+    expect(recordTypesRead({ fields: [{ name: 'Name' }], recordTypeInfos: infos })).toEqual([]);
+    expect(recordTypesRead(undefined)).toEqual([]);
   });
 });
 

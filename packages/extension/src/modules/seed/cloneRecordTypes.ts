@@ -89,23 +89,35 @@ export function mapCloneRecordTypes(
   });
 }
 
+/** What an org's describe says of an object's record types and of their field. */
+interface RecordTypesDescribed {
+  readonly fields: ReadonlyArray<{ readonly name: string; readonly createable?: boolean }>;
+  readonly recordTypeInfos?: unknown;
+}
+
+const recordTypeFieldOf = (describe: RecordTypesDescribed | undefined) =>
+  describe?.fields.find((field) => field.name === 'RecordTypeId');
+
+/**
+ * The record types an org lists of an object whose records are read with
+ * one: none of one that has no `RecordTypeId`. The source's, which the clone
+ * reads whether or not its user there may create with one.
+ */
+export function recordTypesRead(
+  describe: RecordTypesDescribed | undefined,
+): RecordTypeAvailability[] {
+  return recordTypeFieldOf(describe) ? parseRecordTypeInfos(describe?.recordTypeInfos) : [];
+}
+
 /**
  * The record types an org lists of an object whose records go in with one:
  * none of one that has no `RecordTypeId`, or lets nobody create with it, as
  * the clone then leaves the field out.
  */
 export function recordTypesWritten(
-  describe:
-    | {
-        readonly fields: ReadonlyArray<{ readonly name: string; readonly createable?: boolean }>;
-        readonly recordTypeInfos?: unknown;
-      }
-    | undefined,
+  describe: RecordTypesDescribed | undefined,
 ): RecordTypeAvailability[] {
-  const written = describe?.fields.some(
-    (field) => field.name === 'RecordTypeId' && field.createable !== false,
-  );
-  return written ? parseRecordTypeInfos(describe?.recordTypeInfos) : [];
+  return recordTypeFieldOf(describe)?.createable === false ? [] : recordTypesRead(describe);
 }
 
 /** The records of an object a clone will not write, for the record types they carry. */

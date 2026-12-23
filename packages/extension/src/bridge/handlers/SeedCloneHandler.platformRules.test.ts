@@ -696,6 +696,28 @@ describe('SeedCloneHandler, what a target takes of a copy', () => {
       expect(run.result).toMatchObject({ status: 'failure', totalInserted: 0, totalFailed: 1 });
     });
 
+    it('are counted apart by the preview of a source whose user may read them and create none, as the run holds them back', async () => {
+      const source: Org = {
+        fields: {
+          Case: caseFields().map((field) =>
+            field.name === 'RecordTypeId' ? { ...field, createable: false } : field,
+          ),
+        },
+        rows: { Case: cases('012S00000000001AAA', null) },
+        recordTypes: { Case: [recordType('012S00000000001AAA', 'Billing')] },
+      };
+      const target: Org = {
+        fields: { Case: caseFields() },
+        rows: {},
+        recordTypes: { Case: [recordType('012T00000000009AAA', 'Support')] },
+      };
+
+      const run = await clone(source, target, ['Case']);
+
+      expect(run.preview.objects[0]).toMatchObject({ recordCount: 1, heldBack: { records: 1 } });
+      expect(run.result).toMatchObject({ status: 'partial', totalInserted: 1, totalFailed: 1 });
+    });
+
     it('hold back only the records of a type the target lacks, and say which to create', async () => {
       const source: Org = {
         fields: { Case: caseFields() },

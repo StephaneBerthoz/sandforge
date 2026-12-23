@@ -49,6 +49,7 @@ import { CloneDraftStatuses, startsAsDraft } from '../../modules/seed/cloneDraft
 import {
   mapCloneRecordTypes,
   mayHoldRowsBack,
+  recordTypesRead,
   recordTypesWritten,
   rowsHeldBackByRecordType,
 } from '../../modules/seed/cloneRecordTypes.js';
@@ -775,9 +776,8 @@ export class SeedCloneHandler implements DomainHandler {
         );
         // The records the run holds back for their record type: counted among
         // those to clone, they were announced here and failed by the run.
-        const [sourceTypes, targetTypes] = [sourceDescribes, describeMap].map((org) =>
-          recordTypesWritten(org.get(objectConfig.objectApiName)),
-        );
+        const sourceTypes = recordTypesRead(sourceDescribes.get(objectConfig.objectApiName));
+        const targetTypes = recordTypesWritten(describeMap.get(objectConfig.objectApiName));
         const countsTypes = mayHoldRowsBack(objectConfig.objectApiName, sourceTypes, targetTypes);
         const [sendable, sampleRecords, matched, byType] = await Promise.all([
           fetcher.countRecords(conn, objectConfig.objectApiName, objectConfig.whereClause, sends),
