@@ -20,6 +20,7 @@
 import { createHash, createHmac } from 'node:crypto';
 
 import { redactText, type KnownValue } from '../dataops/textRedaction.js';
+import type { GeneralizingGenerator } from './generalForm.js';
 
 /** Environment variable carrying the pseudonymization salt. */
 export const FROZEN_SALT_ENV_VAR = 'SANDFORGE_FROZEN_SALT';
@@ -249,12 +250,12 @@ function roundedNumber(value: unknown, round: (num: number) => number): unknown 
 }
 
 /**
- * The generators that keep what is general of a value and drop the rest. They
- * take no salt, so the control reads here what each writes: a value already in
- * its general form — a birthdate on the 1st, the postal code 75000 — is
- * written as it was, and is no leak.
+ * The generators that keep what is general of a value and drop the rest. A
+ * value already in its general form — a birthdate on the 1st, the postal code
+ * 75000 — is written as it was. The control holds each to what its rule lets
+ * the dataset say on its own (`isGeneralFormOf`), never by asking here.
  */
-const GENERALIZERS: Partial<Record<PseudonymGenerator, (value: unknown) => unknown>> = {
+const GENERALIZERS: Record<GeneralizingGenerator, (value: unknown) => unknown> = {
   postalCodeGeneralize: (value) => generalizedPostalCode(String(value)),
   dateMonthStart: (value) => monthStart(String(value)),
   // One decimal place: a grid of about 11 km.
@@ -262,11 +263,6 @@ const GENERALIZERS: Partial<Record<PseudonymGenerator, (value: unknown) => unkno
   // A counter, such as a vehicle's mileage, to the nearest ten.
   kmRound10: (value) => roundedNumber(value, (num) => Math.round(num / 10) * 10),
 };
-
-/** What a generalizing generator writes of a value; `undefined` for any other generator. */
-export function generalizedValue(generator: PseudonymGenerator, value: unknown): unknown {
-  return GENERALIZERS[generator]?.(value);
-}
 
 /** A name as two spellings of it compare: 'LEA', 'léa ' and 'Léa' are one name. */
 function nameKey(name: string): string {
@@ -365,7 +361,7 @@ export class DeterministicPseudonymizer {
       case 'dateMonthStart':
       case 'geoRound1':
       case 'kmRound10':
-        return generalizedValue(generator, value);
+        return GENERALIZERS[generator](value);
       case 'dateShift':
         return this.dateShift(value);
       case 'redact':

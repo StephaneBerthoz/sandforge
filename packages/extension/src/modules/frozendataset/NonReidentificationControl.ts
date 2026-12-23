@@ -16,9 +16,10 @@
  *   2. **clear-empty** — fields under the `clear` generator hold zero
  *      residue (present values must be `''`; absence/null are acceptable
  *      because tree exports omit null fields);
- *   3. **formats** — SIV / E.164 / email / generalized postcodes still
- *      match their expected shape, and a redacted text holds no email
- *      address but at `example.invalid`;
+ *   3. **formats** — SIV / E.164 / email still match their expected shape,
+ *      a generalized value says no more of its original than its rule lets it
+ *      (`isGeneralFormOf`), and a redacted text holds no email address but at
+ *      `example.invalid`;
  *   4. **no-residual-id** — no remaining string validates the Salesforce
  *      18-char checksum, and a redacted text holds no record id within it.
  *
@@ -26,13 +27,13 @@
  * refuses to write anything on FAIL.
  */
 
-import {
-  generalizedValue,
-  type DeterministicPseudonymizer,
-  type PseudonymGenerator,
+import type {
+  DeterministicPseudonymizer,
+  PseudonymGenerator,
 } from './DeterministicPseudonymizer.js';
 import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
 import { knownValuesLeftIn } from '../dataops/textRedaction.js';
+import { isGeneralFormOf, isGeneralizing } from './generalForm.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
 import { holdsRecordId, isValidSalesforceId18 } from '../../core/common/salesforceId.js';
 import type { ExtractedDataset, ExtractedRecord, FrozenDataset, FrozenRecord } from './types.js';
@@ -234,7 +235,7 @@ export class NonReidentificationControl {
         continue;
       }
       const anonymized = frozen.fields[field];
-      if (valuesEqual(anonymized, original) && !writtenFrom(generator, original, anonymized)) {
+      if (valuesEqual(anonymized, original) && !isGeneralFormOf(generator, original, anonymized)) {
         violations.push({
           check: 'substitution',
           objectApiName,
@@ -269,7 +270,7 @@ export class NonReidentificationControl {
           // for the assistant that is the contact's own.
           const itsOwn = source.fields[otherField];
           if (
-            writtenFrom(otherGenerator, itsOwn, otherValue) ||
+            isGeneralFormOf(otherGenerator, itsOwn, otherValue) ||
             (itsOwn !== undefined &&
               pseudonymizer?.pseudonymize(otherGenerator, itsOwn) === otherValue)
           ) {
@@ -333,7 +334,8 @@ export class NonReidentificationControl {
           objectApiName,
           referenceId: record.referenceId,
           field,
-          detail: `residual value under "clear" generator: ${JSON.stringify(value)}`,
+          // The value is not repeated: it may be the source's.
+          detail: 'residual value under "clear" generator',
         });
       }
     }
@@ -348,16 +350,10 @@ export class NonReidentificationControl {
     violations: ControlViolation[],
   ): void {
     void frozen;
-    const formatValidators: Partial<
-      Record<PseudonymGenerator, (anonymized: string, original: string) => boolean>
-    > = {
+    const formatValidators: Partial<Record<PseudonymGenerator, (anonymized: string) => boolean>> = {
       registrationSIV: (v) => SIV_REGEX.test(v),
       phoneE164: (v) => E164_REGEX.test(v),
       email: (v) => EMAIL_REGEX.test(v),
-      // Held to its own original's shape, not to five digits: '94043-1351'
-      // becomes '94000-0000', and 'SW1A 1AA' 'SW0X 0XX'.
-      postalCodeGeneralize: (anonymized, original) =>
-        writtenFrom('postalCodeGeneralize', original, anonymized),
       redact: (v) =>
         [...v.matchAll(EMAIL_IN_TEXT)].every(
           (found) => found[1].toLowerCase() === 'example.invalid',
@@ -371,10 +367,29 @@ export class NonReidentificationControl {
           continue;
         }
         for (const [field, original] of Object.entries(sourceRecord.fields)) {
+          const generator = resolveGenerator(rules, objectData.objectApiName, field);
+          if (field !== 'RecordTypeId' && isGeneralizing(generator)) {
+            const written = target.record.fields[field];
+            if (
+              written === undefined ||
+              written === null ||
+              (typeof written === 'string' && frozenByRef.has(written)) ||
+              isGeneralFormOf(generator, original, written)
+            ) {
+              continue;
+            }
+            violations.push({
+              check: 'formats',
+              objectApiName: objectData.objectApiName,
+              referenceId: sourceRecord.referenceId,
+              field,
+              detail: `${generator} left in the value more than it lets the dataset say`,
+            });
+            continue;
+          }
           if (typeof original !== 'string' || original === '') {
             continue;
           }
-          const generator = resolveGenerator(rules, objectData.objectApiName, field);
           const validator = formatValidators[generator];
           if (!validator) {
             continue;
@@ -384,18 +399,18 @@ export class NonReidentificationControl {
           if (typeof anonymized !== 'string' || anonymized === '') {
             continue;
           }
-          if (!validator(anonymized, original)) {
+          if (!validator(anonymized)) {
             violations.push({
               check: 'formats',
               objectApiName: objectData.objectApiName,
               referenceId: sourceRecord.referenceId,
               field,
-              // A text is not repeated: what failed in it is what the report
-              // must not carry.
+              // The value is not repeated, a text or any other: what failed in
+              // it is what the report must not carry.
               detail:
                 generator === 'redact'
                   ? 'an email address outside example.invalid is left in the redacted text'
-                  : `format not conserved for ${generator}: ${JSON.stringify(anonymized)}`,
+                  : `format not conserved for ${generator}`,
             });
           }
         }
@@ -438,18 +453,6 @@ export class NonReidentificationControl {
       }
     }
   }
-}
-
-/**
- * Whether a value is the general form of the field's own original: a birthdate
- * on the 1st under `dateMonthStart` is written as it was, and the postal code
- * 13008 becomes the 13000 another address of the record holds. Neither says
- * more than the rule lets the dataset say.
- */
-function writtenFrom(generator: PseudonymGenerator, original: unknown, written: unknown): boolean {
-  return (
-    original !== null && original !== undefined && generalizedValue(generator, original) === written
-  );
 }
 
 /** Loose equality for substitution comparison (string/number/boolean). */

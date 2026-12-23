@@ -1133,15 +1133,8 @@ async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
-/**
- * Redact one control violation detail for the bridge. The `clear-empty`
- * detail embeds the residual value — which, under a `clear` rule, can be
- * source data. Everything else is truncated to a bounded length.
- */
+/** One control violation's detail, which names no value, cut to a bounded length for the bridge. */
 function sanitizeViolationDetail(violation: ControlViolation): string {
-  if (violation.check === 'clear-empty') {
-    return 'residual value under "clear" generator (value redacted at the bridge)';
-  }
   return violation.detail.length > 200 ? `${violation.detail.slice(0, 200)}…` : violation.detail;
 }
 
@@ -1776,7 +1769,7 @@ function auditedAs(source: Pick<LoadSource, 'replay'>): {
  *    on the command line — its SHA-256 fingerprint is the only salt-derived
  *    value ever surfaced;
  *  - source record IDs never cross the bridge (selection summary redacted);
- *  - control violation details are redacted/truncated (residual values).
+ *  - control violations name the fields, never a value.
  */
 export class FrozenDatasetHandler implements DomainHandler {
   private registry?: BackgroundOperationRegistry;

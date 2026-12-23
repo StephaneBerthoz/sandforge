@@ -150,6 +150,8 @@ describe('NonReidentificationControl — one failure per check', () => {
     const clearEmpty = checkByName(report, 'clear-empty');
     expect(clearEmpty.passed).toBe(false);
     expect(clearEmpty.violations.some((v) => v.field === 'Free__c')).toBe(true);
+    // The value may be the source's: the report names the field alone.
+    expect(clearEmpty.violations[0].detail).toBe('residual value under "clear" generator');
   });
 
   it('check 3 fails when a format is not conserved (SIV)', () => {
@@ -504,6 +506,52 @@ describe('NonReidentificationControl — a value its generalizing rule writes as
       ]);
     },
   );
+
+  it('check 3 fails a value less general than its rule makes it, and repeats none of it', () => {
+    // Each says more of a person than the rule lets it: the control asked the
+    // rule's own code, or nothing, what a general value is.
+    const extracted = makeExtracted();
+    extracted.objects[0].records[0].fields = {
+      Id: SRC_ACCOUNT,
+      Birthdate__c: '1985-06-12',
+      BillingPostalCode: '94043-1351',
+      Latitude__c: 48.8566,
+      Mileage__c: 123456,
+    };
+
+    const report = control.run(
+      extracted,
+      frozenWith({
+        Birthdate__c: '1985-06-11',
+        BillingPostalCode: '94043-0000',
+        Latitude__c: 48.86,
+        Mileage__c: 123455,
+      }),
+      general,
+    );
+
+    const { violations } = checkByName(report, 'formats');
+    expect(violations.map((v) => v.field)).toEqual([
+      'Birthdate__c',
+      'BillingPostalCode',
+      'Latitude__c',
+      'Mileage__c',
+    ]);
+    expect(violations.map((v) => v.detail).join(' ')).not.toMatch(/1985|94043|48\.86|123455/);
+  });
+
+  it('passes a lookup a generalizing rule names, which holds the reference of its record', () => {
+    const extracted = makeExtracted();
+    extracted.objects[0].records[0].fields = { Id: SRC_ACCOUNT, BillingPostalCode: SRC_ACCOUNT };
+
+    const report = control.run(
+      extracted,
+      frozenWith({ BillingPostalCode: 'Account-000001' }),
+      general,
+    );
+
+    expect(report.passed).toBe(true);
+  });
 
   it('still fails a value the rule makes more general, left as it was', () => {
     const extracted = makeExtracted();

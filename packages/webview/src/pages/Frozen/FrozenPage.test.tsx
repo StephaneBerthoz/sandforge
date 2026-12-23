@@ -825,7 +825,7 @@ describe('FrozenPage', () => {
                 objectApiName: 'Case',
                 referenceId: 'Case-000001',
                 field: 'Description',
-                detail: 'residual value under "clear" generator (value redacted at the bridge)',
+                detail: 'residual value under "clear" generator',
               },
             ],
           },
