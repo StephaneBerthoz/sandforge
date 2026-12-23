@@ -365,6 +365,7 @@ export class SeedCsvHandler implements DomainHandler {
         parsed.columnMappings,
         describe.fields as unknown as DescribeField[],
         parsed.externalIdField,
+        parsed.objectApiName,
       );
 
       const response = buildResponse(this.deps, msg, 'seed:csv:validate:response', result);

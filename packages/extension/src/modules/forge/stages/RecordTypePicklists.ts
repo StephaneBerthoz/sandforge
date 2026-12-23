@@ -85,6 +85,14 @@ const VALUES_OF_THEIR_OWN: Readonly<Record<string, readonly string[]>> = {
   WorkOrderLineItem: ['Status'],
 };
 
+/** Whether a picklist's values are records of their own: see {@link VALUES_OF_THEIR_OWN}. */
+export function hasValuesOfItsOwn(objectApiName: string, field: string): boolean {
+  return (
+    Object.prototype.hasOwnProperty.call(VALUES_OF_THEIR_OWN, objectApiName) &&
+    VALUES_OF_THEIR_OWN[objectApiName].includes(field)
+  );
+}
+
 /**
  * The picklist fields of a target describe, by name.
  *
@@ -96,17 +104,12 @@ export function picklistFieldsOf(
   objectApiName?: string,
 ): Map<string, PicklistField> {
   const picklists = new Map<string, PicklistField>();
-  const ofTheirOwn =
-    objectApiName !== undefined &&
-    Object.prototype.hasOwnProperty.call(VALUES_OF_THEIR_OWN, objectApiName)
-      ? VALUES_OF_THEIR_OWN[objectApiName]
-      : [];
   for (const field of fields) {
     const multi = field.type === 'multipicklist';
     if (field.type !== 'picklist' && !multi && !field.picklistValues?.length) continue;
     const anyValue =
       (field.type === 'combobox' || field.restrictedPicklist === false) &&
-      !ofTheirOwn.includes(field.name);
+      !(objectApiName !== undefined && hasValuesOfItsOwn(objectApiName, field.name));
     picklists.set(field.name, {
       multi,
       restricted: field.restrictedPicklist === true,

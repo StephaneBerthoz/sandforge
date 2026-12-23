@@ -173,6 +173,7 @@ describe('SeedCsvHandler', () => {
         expect.any(Array),
         [{ name: 'Name', type: 'string' }],
         undefined,
+        'Account',
       );
       const responses = posted(deps, 'seed:csv:validate:response');
       expect(responses).toHaveLength(1);

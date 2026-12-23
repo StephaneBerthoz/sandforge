@@ -1,14 +1,42 @@
 import type { CsvColumnMapping, CsvValidationError, CsvValidationResult } from '@sandforge/shared';
+import { hasValuesOfItsOwn } from '../forge/stages/RecordTypePicklists.js';
 import { CELL_FORM_WORDS, csvCellValue, misreadCsvCell } from './csvCells.js';
 import type { DescribeField } from './describeField.js';
 
 /** The errors listed, at most: past them they are counted alone. */
 const MAX_LISTED_ERRORS = 100;
 
-/** The values a picklist takes, or undefined for a field that lists none. */
-function listedValues(field: DescribeField): ReadonlySet<string> | undefined {
-  if (field.type.toLowerCase() !== 'picklist' || !field.picklistValues?.length) return undefined;
-  return new Set(field.picklistValues.map((pv) => pv.value));
+/** The field types that list their values. */
+const PICKLIST_TYPES: ReadonlySet<string> = new Set(['picklist', 'multipicklist']);
+
+/** What a picklist holds a cell to. */
+interface ListedValues {
+  /** Its active values: a restricted one refuses a value set inactive too. */
+  values: ReadonlySet<string>;
+  /** Whether the org takes a value outside them. */
+  open: boolean;
+}
+
+/**
+ * The values a picklist lists, or undefined for a field that lists none. The
+ * describe calls a standard status unrestricted, and whether the org takes a
+ * value it does not hold is said nowhere: it is held to its list, as a clone
+ * holds it.
+ */
+function listedValues(field: DescribeField, objectApiName: string): ListedValues | undefined {
+  if (!PICKLIST_TYPES.has(field.type.toLowerCase()) || !field.picklistValues?.length) {
+    return undefined;
+  }
+  return {
+    values: new Set(field.picklistValues.filter((pv) => pv.active !== false).map((pv) => pv.value)),
+    open: field.restrictedPicklist === false && !hasValuesOfItsOwn(objectApiName, field.name),
+  };
+}
+
+/** The values of a picklist's cell: several, `;`-separated, of a multi-select one. */
+function cellValues(cell: string, field: DescribeField): string[] {
+  if (field.type.toLowerCase() !== 'multipicklist') return [cell];
+  return cell.split(';').flatMap((part) => part.trim() || []);
 }
 
 /** Whether a record is refused without a value of the field: the org gives it none itself. */
@@ -59,7 +87,8 @@ export class CsvValidator {
    *    write as one.
    * 2. **Missing required** -- empty value of a non-nillable field the org gives no value itself.
    * 3. **Length exceeded** -- value longer than field's `length` attribute.
-   * 4. **Invalid picklist** -- value not in the values of a restricted picklist (case-sensitive).
+   * 4. **Invalid picklist** -- value not in the active values of a restricted picklist or a
+   *    standard status (case-sensitive), each value of a multi-select picklist on its own.
    *    One outside the list of a picklist that takes others is counted, and refuses nothing.
    * 5. **Duplicate value** -- value an earlier row gives to the same unique field, or to
    *    `externalIdField`.
@@ -71,6 +100,7 @@ export class CsvValidator {
    * @param columnMappings - Mappings from CSV headers to Salesforce fields.
    * @param describeFields - Salesforce field metadata from describe call.
    * @param externalIdField - The external ID the rows are matched on, when they are upserted.
+   * @param objectApiName - The object the rows go to, whose standard statuses are held to their list.
    * @returns Validation result, with the first errors found and the count of all.
    */
   validate(
@@ -78,6 +108,7 @@ export class CsvValidator {
     columnMappings: CsvColumnMapping[],
     describeFields: DescribeField[],
     externalIdField?: string,
+    objectApiName = '',
   ): CsvValidationResult {
     const errors: CsvValidationError[] = [];
     let errorCount = 0;
@@ -99,7 +130,7 @@ export class CsvValidator {
       /** The row each value of a unique field was first met on. */
       const firstRows =
         field.unique || field.name === externalIdField ? new Map<string, number>() : undefined;
-      return [{ mapping, field, listed: listedValues(field), firstRows }];
+      return [{ mapping, field, listed: listedValues(field, objectApiName), firstRows }];
     });
 
     // Per-row, per-column validation
@@ -149,17 +180,18 @@ export class CsvValidator {
         }
 
         // Invalid picklist
-        if (listed && !listed.has(value)) {
-          if (field.restrictedPicklist === false) {
-            unlisted.set(field.name, (unlisted.get(field.name) ?? 0) + 1);
-          } else {
-            report({
-              ...at,
-              errorType: 'invalid_picklist',
-              message: `Invalid picklist value "${value}" for field "${mapping.sfFieldApiName}"`,
-              value,
-            });
-          }
+        const outside = listed
+          ? cellValues(value, field).filter((each) => !listed.values.has(each))
+          : [];
+        if (outside.length > 0 && listed?.open) {
+          unlisted.set(field.name, (unlisted.get(field.name) ?? 0) + outside.length);
+        } else if (outside.length > 0) {
+          report({
+            ...at,
+            errorType: 'invalid_picklist',
+            message: `Invalid picklist value "${outside.join('", "')}" for field "${mapping.sfFieldApiName}"`,
+            value: outside.join(';'),
+          });
         }
 
         // Duplicate value of a unique field

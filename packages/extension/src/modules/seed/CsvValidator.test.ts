@@ -181,6 +181,59 @@ describe('CsvValidator', () => {
     expect(result.warningCount).toBe(2);
   });
 
+  it('checks each value of a multi-select picklist, and holds a restricted list to its active values', () => {
+    const picklistValues = [
+      { value: 'Solar', active: true },
+      { value: 'Wind', active: true },
+      { value: 'Coal', active: false },
+    ];
+    const over = { picklistValues, restrictedPicklist: true };
+    const fields = [
+      makeField({ name: 'Sources__c', type: 'multipicklist', ...over }),
+      makeField({ name: 'Main__c', type: 'picklist', ...over }),
+      makeField({
+        name: 'Others__c',
+        type: 'multipicklist',
+        picklistValues,
+        restrictedPicklist: false,
+      }),
+    ];
+    const mappings = fields.map((f) => makeMapping(f.name, f.name, f.type));
+    const records = [
+      { Sources__c: 'Solar;Wind', Main__c: 'Wind', Others__c: 'Solar' },
+      { Sources__c: 'Solar; Wind;', Main__c: 'Coal', Others__c: 'Tide;Solar;Coal' },
+      { Sources__c: 'Solar;Tide;Coal', Main__c: 'null', Others__c: '' },
+    ];
+
+    const result = validator.validate(records, mappings, fields);
+    expect(result.errors.map((e) => [e.row, e.field, e.errorType, e.value])).toEqual([
+      [2, 'Main__c', 'invalid_picklist', 'Coal'],
+      [3, 'Sources__c', 'invalid_picklist', 'Tide;Coal'],
+    ]);
+    expect(result.unlistedValues).toEqual([{ field: 'Others__c', count: 2 }]);
+  });
+
+  it('holds a standard status to its list though its describe calls it unrestricted, on the object it is the status of', () => {
+    const fields = [
+      makeField({
+        name: 'Status',
+        type: 'picklist',
+        restrictedPicklist: false,
+        picklistValues: [{ value: 'New', active: true }],
+      }),
+    ];
+    const mappings = [makeMapping('Status', 'Status', 'picklist')];
+    const of = (objectApiName: string) =>
+      validator.validate([{ Status: 'Nope' }], mappings, fields, undefined, objectApiName);
+
+    expect(of('Case').errors.map((e) => e.errorType)).toEqual(['invalid_picklist']);
+    expect(of('Case').unlistedValues).toBeUndefined();
+    expect(of('Ticket__c')).toMatchObject({
+      valid: true,
+      unlistedValues: [{ field: 'Status', count: 1 }],
+    });
+  });
+
   it('takes an empty cell of a required field the org fills itself on create', () => {
     // OwnerId, as a describe gives it: the user who imports owns the row.
     const fields = [
