@@ -216,8 +216,8 @@ describe('redactShortText', () => {
     // Or before it.
     expect(redact('Exp 12/27 4111 1111 1111 1111')).toBe('Exp 12/27 [CARD NUMBER]');
     // A year before the card whose digits pass Luhn with the card's first
-    // groups: both runs are taken, never the card's last group left alone.
-    expect(redact('2028 4111 1111 1111 1111')).toBe('[CARD NUMBER]');
+    // groups stays, as one whose digits do not.
+    expect(redact('2028 4111 1111 1111 1111')).toBe('2028 [CARD NUMBER]');
     expect(redact('2027 4111 1111 1111 1111')).toBe('2027 [CARD NUMBER]');
     // A word after the card ends the number: it was replaced already.
     expect(redact('4111 1111 1111 1111, exp 12/27')).toBe('[CARD NUMBER], exp 12/27');
@@ -278,6 +278,32 @@ describe('redactShortText', () => {
     // Four digits that read as no date beside a card that is no Amex, and
     // two groups of four, stay as read.
     for (const text of ['4111 1111 1111 1111 1330', '4111 1111 1111 1111 5678 1227']) {
+      expect(redact(text), text).toBe(text);
+    }
+  });
+
+  it('takes a card a slash, a tab, two spaces or a bracket splits, run into a word, or beside a phone', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+
+    expect(redact('Card 4111/1111/1111/1111')).toBe('Card [CARD NUMBER]');
+    expect(redact('Card 4111  1111  1111  1111')).toBe('Card [CARD NUMBER]');
+    expect(redact('4111\t1111\t1111\t1111')).toBe('[CARD NUMBER]');
+    expect(redact('(4111) 1111 1111 1111')).toBe('[CARD NUMBER]');
+    expect(redact('N\u00ba4111 1111 1111 1111')).toBe('N\u00ba[CARD NUMBER]');
+    expect(redact('4111 1111 1111 1111 01-01-2032 628')).toBe('[CARD NUMBER] 01-01-2032 628');
+    expect(redact('3782 822463 10005 01 2026 0822')).toBe('[CARD NUMBER] 01 2026 0822');
+    expect(redact('4111 1111 1111 1111 123 5500 0000 0000 0004 456')).toBe(
+      '[CARD NUMBER] 123 [CARD NUMBER] 456',
+    );
+    expect(redact('4111 1111 1111 1111 3782 822463 10005 5678')).toBe(
+      '[CARD NUMBER] [CARD NUMBER] 5678',
+    );
+    // A phone the record does not hold stays as read beside the card, its own is replaced.
+    expect(redact('4111 1111 1111 1111 0612345670')).toBe('[CARD NUMBER] 0612345670');
+    expect(redact('4111 1111 1111 1111/04 98 76 54 32')).toBe('[CARD NUMBER]/+33639981234');
+    // A row of years, and codes with as many digits, stay.
+    for (const text of ['FY 2023 2024 2025 2026', '2024/1105/0001/0009', 'SKU-A4111111111111111']) {
       expect(redact(text), text).toBe(text);
     }
   });

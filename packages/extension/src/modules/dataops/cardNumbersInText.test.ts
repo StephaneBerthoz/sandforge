@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+
+import { cardNumbersIn } from './cardNumbersInText.js';
+
+/** What a text's card numbers read as, each as written. */
+const cardsOf = (text: string): string[] =>
+  cardNumbersIn(text).map(([start, end]) => text.slice(start, end));
+
+describe('cardNumbersIn', () => {
+  it('finds a card run together or in its groups, split by a space, a dot or a dash', () => {
+    for (const card of [
+      '4111111111111111',
+      '4111 1111 1111 1111',
+      '4111-1111 1111.1111',
+      '3782 822463 10005',
+      '3782 8224 6310 005',
+      '5500 0000 0000 0004',
+    ]) {
+      expect(cardsOf(`Card ${card} on file`), card).toEqual([card]);
+    }
+    // One digit off, two numbers side by side, a SIRET, an IMEI in its groups.
+    for (const text of [
+      '4111 1111 1111 1112',
+      'Lot 20241105 0001234509',
+      'SIRET 732 829 320 00074',
+      '49-015420-323751-8',
+    ]) {
+      expect(cardsOf(text), text).toEqual([]);
+    }
+  });
+
+  it('finds a card whose groups a slash, a tab, two spaces, an en dash or a bracket split', () => {
+    for (const card of [
+      '4111/1111/1111/1111',
+      '4111 / 1111 / 1111 / 1111',
+      '4111  1111  1111  1111',
+      '4111\t1111\t1111\t1111',
+      '4111\u20131111\u20131111\u20131111',
+      '4111 - 1111 - 1111 - 1111',
+      '(4111) 1111 1111 1111',
+      '4111 1111 1111 (1111)',
+      '3782 / 822463 / 10005',
+    ]) {
+      expect(cardsOf(`Card ${card}, call back`), card).toEqual([card]);
+    }
+    // The bracket of the text around a card is the text's.
+    expect(cardsOf('Paid (4111/1111/1111/1111) today')).toEqual(['4111/1111/1111/1111']);
+  });
+
+  it('takes digits so split for a card only where an issuer gives cards that start so', () => {
+    // Each passes Luhn, as one run of digits in ten does: a row of years, the
+    // columns of a table, a reference.
+    for (const text of [
+      '2023 / 2024 / 2025 / 2026',
+      '2023\t2024\t2025\t2026',
+      // A row of years, however it is split: no issuer's card is one.
+      '2023 2024 2025 2026',
+      '2026-2025-2024-2023',
+      '1000  2000  3000  4000',
+      '2024/1105/0001/0009',
+    ]) {
+      const digits = text.replace(/\D/g, '');
+      expect(luhn(digits), text).toBe(true);
+      expect(cardsOf(text), text).toEqual([]);
+    }
+  });
+
+  it('finds a card run into the word that says it is one, and none in the digits of a code', () => {
+    expect(cardsOf('N\u00ba4111 1111 1111 1111')).toEqual(['4111 1111 1111 1111']);
+    expect(cardsOf('CB4111111111111111')).toEqual(['4111111111111111']);
+    expect(cardsOf('carte4111-1111-1111-1111')).toEqual(['4111-1111-1111-1111']);
+    expect(cardsOf('Visa4111 1111 1111 1111exp 12/27')).toEqual(['4111 1111 1111 1111']);
+    for (const text of ['SKU-A4111111111111111', 'casino4111111111111111', '4111111111111111AB']) {
+      expect(cardsOf(text), text).toEqual([]);
+    }
+  });
+
+  it('finds a card beside its date and its cryptogram, whatever their layout', () => {
+    for (const beside of [
+      '12/27',
+      '12 27 123',
+      '2027',
+      '1227 123',
+      '12-2027 123',
+      '01-01-2032 628',
+      '01/01/2032 628',
+    ]) {
+      expect(cardsOf(`4111 1111 1111 1111 ${beside}`), beside).toEqual(['4111 1111 1111 1111']);
+      expect(cardsOf(`${beside} 4111 1111 1111 1111`), beside).toEqual(['4111 1111 1111 1111']);
+    }
+    // An Amex, its cryptogram of four digits after an expiry whose year has four.
+    expect(cardsOf('3782 822463 10005 5678')).toEqual(['3782 822463 10005']);
+    expect(cardsOf('3782 822463 10005 01 2026 0822')).toEqual(['3782 822463 10005']);
+  });
+
+  it('finds two cards, each beside its expiry or its cryptogram', () => {
+    const [visa, mastercard, amex] = [
+      '4111 1111 1111 1111',
+      '5500 0000 0000 0004',
+      '3782 822463 10005',
+    ];
+    expect(cardsOf(`${visa} ${mastercard}`)).toEqual([visa, mastercard]);
+    expect(cardsOf(`${visa} 123 ${mastercard} 456`)).toEqual([visa, mastercard]);
+    expect(cardsOf(`${visa} 1227 ${mastercard} 1126`)).toEqual([visa, mastercard]);
+    expect(cardsOf(`${visa} ${amex} 5678`)).toEqual([visa, amex]);
+  });
+
+  it('finds a card beside a phone or another long number, never sixteen digits of a longer one by four', () => {
+    for (const beside of ['12345', '0698765432', '06 98 76 54 32', '090-1234-5678', '123456789']) {
+      expect(cardsOf(`4111 1111 1111 1111 ${beside}`), beside).toEqual(['4111 1111 1111 1111']);
+      expect(cardsOf(`4111111111111111 ${beside}`), beside).toEqual(['4111111111111111']);
+    }
+    for (const text of [
+      // Twenty and twenty-four digits by four.
+      '4111 1111 1111 1111 6855',
+      '4111 1111 1111 1111 5678 1227',
+      '4111 1111 1111 1111 2027 5678',
+      '7656 5018 0921 7168 7108 5706',
+      // A French account number by four.
+      '3422 0949 5438 9252 9650 725',
+      '3000 6000 0112 3456 7890 189',
+      // No issuer gives a card that starts so.
+      '1667 3039 1999 1513 123456789',
+    ]) {
+      expect(cardsOf(text), text).toEqual([]);
+    }
+  });
+
+  it('leaves the year before a card, though it passes Luhn with the card’s first groups', () => {
+    expect(luhn('2028411111111111')).toBe(true);
+    expect(cardsOf('2028 4111 1111 1111 1111')).toEqual(['4111 1111 1111 1111']);
+    // The year after it too, though the eighteen digits they make pass Luhn.
+    expect(luhn('550000000000000426')).toBe(true);
+    expect(cardsOf('5500 0000 0000 0004 26')).toEqual(['5500 0000 0000 0004']);
+  });
+
+  it('takes a text of 100,000 characters in one pass, whatever it holds', () => {
+    for (const [name, unit] of [
+      ['cards', '4111 1111 1111 1111 '],
+      ['cards with slashes', '4111/1111/1111/1111/'],
+      ['groups of four', '4111 '],
+      ['digits', '4'],
+      ['digits and three signs', '4 - '],
+      ['spaces', ' '],
+      ['a letter after each group', '4111 1111 1111 1111a '],
+    ]) {
+      const text = `${unit.repeat(Math.ceil(100_000 / unit.length))}x`;
+      const started = performance.now();
+      cardNumbersIn(text);
+      expect(performance.now() - started, name).toBeLessThan(2_000);
+    }
+  });
+});
+
+/** The Luhn check, written apart from the product's. */
+function luhn(digits: string): boolean {
+  return (
+    [...digits]
+      .reverse()
+      .map(Number)
+      .reduce((sum, digit, at) => {
+        const doubled = at % 2 === 1 ? digit * 2 : digit;
+        return sum + (doubled > 9 ? doubled - 9 : doubled);
+      }, 0) %
+      10 ===
+    0
+  );
+}

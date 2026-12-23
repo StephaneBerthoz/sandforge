@@ -562,7 +562,9 @@ mask:
   digits hold (mod 97), and a card number one that passes the Luhn check: a
   product's code of the same shape, as a sample case's subject holds, stays,
   and so does a word written after an IBAN. The personal data inventory reads
-  them so too. It replaces too
+  them so too. A card is found in the layouts a short text's is (see
+  below), and the date or the expiry beside it stays, `[CARD NUMBER] 12/27`;
+  its cryptogram, and a few digits that are nothing alone, go with it. It replaces too
   the values the same run masks in the record's other fields that name the
   person -- the names, emails, phones and addresses -- with what the run
   writes there, so that "Call Jean at jean@example.org" names the record's
@@ -608,17 +610,21 @@ mask:
   Luhn, written as a card is -- run together, or in a card's groups split by
   spaces, dots or dashes, of one kind or several, `4111-1111 1111.1111`, a
   no-break or a thin space read as a space and a no-break hyphen as a
-  hyphen, as in a long text; a
+  hyphen, as in a long text; split otherwise, by slashes, tabs, two spaces or
+  an en dash, `4111/1111/1111/1111`, or run into a word that says a card,
+  `Nº4111 1111 1111 1111`, it is one where its first digits are those a card
+  issuer gives (Visa, Mastercard, American Express, Discover, JCB, UnionPay,
+  Maestro, RuPay, Mir); a
   date, an expiry and a cryptogram written beside it stay as read,
-  `[CARD NUMBER] 12/27`, `[CARD NUMBER] 1227 123` (a card is looked for in
-  a longer number only beside them -- nine digits at most, in groups of two
-  but for four that read as an expiry or a year and three, or any four
-  beside an Amex -- or beside another card; a card beside anything else,
-  five digits or a phone number, stays as read. A reference of twenty-four
+  `[CARD NUMBER] 12/27`, `[CARD NUMBER] 1227 123`, and so does anything else
+  beside a card whose first digits are an issuer's, five digits or a phone
+  number, `[CARD NUMBER] 0612345678` (more digits by four after a card make
+  a longer number: a reference of twenty-four
   digits by four stays as read; one of twenty whose first or last four read
   as an expiry or a year, or of twenty-three whose first four read so or
   whose last seven read as an expiry and a cryptogram, has the rest
-  replaced where it passes Luhn, as a card and its date are written so);
+  replaced where it passes Luhn, as a card and its date are written so); a
+  row of years, `2023 2024 2025 2026`, stays;
   two numbers side by side,
   `Lot 20241105 0001234509`, stay as read --, a number
   written after its country code (`+`), and the name, the

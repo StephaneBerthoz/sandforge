@@ -15,8 +15,7 @@
  * - a French social security number of fifteen characters whose key holds, a
  *   US one as it is written;
  * - a card number of fifteen to nineteen digits that passes Luhn, written as
- *   a card is: run together, or in a card's groups split by a space, a dot or
- *   a dash, a date, an expiry or a cryptogram written beside it read apart;
+ *   a card is, what stands beside it read apart (`cardNumbersIn`);
  * - a number written after its country code, of eight digits or more;
  * - a value the run writes over on the record — a name, an email, a phone —,
  *   a phone in any layout by its last eight digits.
@@ -49,11 +48,8 @@
  * last name is looked for alone.
  */
 
-import {
-  IBAN_PATTERN_SOURCE,
-  ibanLengthAt,
-  passesLuhn,
-} from '../../core/precheck/paymentIdentifiers.js';
+import { IBAN_PATTERN_SOURCE, ibanLengthAt } from '../../core/precheck/paymentIdentifiers.js';
+import { NUMBER_IN_TEXT, cardNumbersIn } from './cardNumbersInText.js';
 import {
   REDACTION_TOKENS,
   besideHeldPhones,
@@ -82,36 +78,11 @@ const IBAN = new RegExp(`\\b${IBAN_PATTERN_SOURCE}\\b`, 'g');
 const NIR_WITH_KEY =
   /(?<![\p{L}\p{N}])[1-478] ?\d{2} ?(?:0[1-9]|1[0-2]|[2-9]\d) ?(?:\d{2}|2[AB]) ?\d{3} ?\d{3} ?\d{2}(?![\p{L}\p{N}])/gu;
 
-/**
- * A number as a text writes one, as redact reads one: digits with a space, a
- * dot or a dash between them, a leading `+`, an area code in brackets.
- */
-const NUMBER =
-  /(?<![\p{L}\p{N}+])(?:\+ ?)?(?:\(\d{1,4}\) ?)?\d(?:[ .-]?\d|[ .-]?\(\d{1,4}\)[ .-]?\d)*(?![\p{L}\p{N}])/gu;
-
 /** A link: what it holds is its own. */
 const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
 
 /** A US social security number as it is written. */
 const US_SSN = /^\d{3}-\d{2}-\d{4}$/;
-
-/** A card number run together. */
-const CARD_RUN = /^\d{15,19}$/;
-
-/**
- * A card number in its groups, split by a space, a dot or a dash, one kind or
- * several: four by four, the last group of one to four; or an Amex's four,
- * six and five. Typed "4111-1111 1111.1111", a card was left whole in the
- * text. Two numbers side by side are no card: "Lot 20241105 0001234509" made
- * eighteen digits that pass Luhn, as one run in ten does.
- */
-const CARD_GROUPS = /^(?:\d{4}[ .-](?:\d{4}[ .-]){2,3}\d{1,4}|\d{4}[ .-]\d{6}[ .-]\d{5})$/;
-
-/** The most digits a card number has. */
-const CARD_MOST_DIGITS = 19;
-
-/** The fewest digits a card number has, as this module proves one. */
-const CARD_FEWEST_DIGITS = 15;
 
 /** A stretch of the text that proves to be personal data. */
 interface Span {
@@ -136,156 +107,18 @@ function nirKeyHolds(written: string): boolean {
 }
 
 /**
- * What proves a number someone's, if anything: written after its country
- * code or the record's phone by its last eight digits, a phone; a US social
- * security number; a card number that passes Luhn, written as a card is
- * ({@link CARD_RUN}, {@link CARD_GROUPS}).
+ * What proves a number someone's, if anything, but for a card's
+ * (`cardNumbersIn`): written after its country code or the record's phone by
+ * its last eight digits, a phone; a US social security number.
  */
 function numberProof(
   number: string,
   phones: ReadonlyMap<string, string>,
-): 'phone' | 'ssn' | 'card' | undefined {
+): 'phone' | 'ssn' | undefined {
   const digits = number.replace(/\D/g, '');
   if (number.startsWith('+')) return digits.length >= 8 ? 'phone' : undefined;
   if (US_SSN.test(number)) return 'ssn';
-  if (digits.length >= 8 && phones.has(digits.slice(-8))) return 'phone';
-  return isCard(number) ? 'card' : undefined;
-}
-
-/** Whether a number proves a card: written as a card is, fifteen to nineteen digits, Luhn passed. */
-function isCard(written: string): boolean {
-  const digits = written.replace(/\D/g, '');
-  return (
-    (CARD_RUN.test(written) || CARD_GROUPS.test(written)) &&
-    digits.length >= CARD_FEWEST_DIGITS &&
-    digits.length <= CARD_MOST_DIGITS &&
-    passesLuhn(digits)
-  );
-}
-
-/**
- * The cards a number holds among its groups, where the number as a whole
- * proves nothing: a date written after a card, "4111 1111 1111 1111 12/27",
- * or before it, is read with the card as one number of seventeen digits or
- * more that fail Luhn, and the card was left whole in the text.
- * Each card is a run of the number's groups written as a card is
- * ({@link isCard}), the longest from each group it can start at, and runs
- * that overlap are taken as one: a year before a card, "2028 4111 1111 1111
- * 1111", passed Luhn with the card's first groups, and the card's last group
- * was left. The groups around them stay as read, and two numbers side by
- * side — "Lot 20241105 0001234509" — hold no card's groups.
- *
- * A card is looked for only where what stands beside it in the number is
- * written as a date, an expiry and a cryptogram are, or is another card
- * ({@link besideADate}): sixteen digits
- * of a longer number by four pass Luhn one time in ten, and a reference of
- * twenty-four digits became "[CARD NUMBER] 7108 5706". A number of twenty
- * digits by four whose first or last four read as an expiry or a year is
- * written as a card and its date are: sixteen of them that pass Luhn are
- * taken for a card.
- *
- * @returns Where each card starts and ends within the number, in order.
- */
-function cardsWithin(number: string): Array<[number, number]> {
-  const groups = [...number.matchAll(/\d+/g)].map((group): [number, number] => [
-    group.index,
-    group.index + group[0].length,
-  ]);
-  // Every run of groups written as a card that passes Luhn, by its first and
-  // last group, whatever stands beside it.
-  const runs: Array<[number, number]> = [];
-  for (let first = 0; first < groups.length; first++) {
-    const [start, startEnd] = groups[first];
-    // A card starts with a group of four, or is one group run together.
-    const run = startEnd - start;
-    if (run !== 4 && (run < CARD_FEWEST_DIGITS || run > CARD_MOST_DIGITS)) continue;
-    let digits = 0;
-    for (let at = first; at < groups.length; at++) {
-      const [from, to] = groups[at];
-      digits += to - from;
-      if (digits > CARD_MOST_DIGITS) break;
-      if (digits >= CARD_FEWEST_DIGITS && isCard(number.slice(start, to))) runs.push([first, at]);
-    }
-  }
-  // A group another card holds is no neighbour of a run it does not
-  // overlap: two cards one after the other. Per group, the latest start and
-  // the earliest end of the runs that hold it.
-  const latestStart = groups.map(() => -1);
-  const earliestEnd = groups.map(() => groups.length);
-  for (const [first, last] of runs) {
-    for (let at = first; at <= last; at++) {
-      latestStart[at] = Math.max(latestStart[at], first);
-      earliestEnd[at] = Math.min(earliestEnd[at], last);
-    }
-  }
-  const cards: Array<[number, number]> = [];
-  for (const [first, last] of runs) {
-    const ofAnotherCard = (at: number): boolean =>
-      at > last ? latestStart[at] > last : earliestEnd[at] < first;
-    const [start] = groups[first];
-    const [, end] = groups[last];
-    const amex = AMEX.test(number.slice(start, end).replace(/\D/g, ''));
-    if (!besideADate(number, groups, [first, last], ofAnotherCard, amex)) continue;
-    const previous = cards[cards.length - 1];
-    if (previous !== undefined && start < previous[1]) previous[1] = Math.max(previous[1], end);
-    else cards.push([start, end]);
-  }
-  return cards;
-}
-
-/**
- * The most digits a date and a cryptogram written beside a card hold: "12 27
- * 123", "12 2027", "12-2027 123".
- */
-const BESIDE_A_CARD_DIGITS = 9;
-
-/** Four digits as a date writes them beside a card: an expiry run together, "1227", or a year, "2027". */
-const DATE_OF_FOUR = /^(?:(?:0[1-9]|1[0-2])\d{2}|(?:19|20)\d{2})$/;
-
-/** An Amex's number: fifteen digits from 34 or 37. Its cryptogram has four digits. */
-const AMEX = /^3[47]\d{13}$/;
-
-/**
- * Whether the groups of a number around a run of them are written as a date,
- * an expiry and a cryptogram beside a card are: nine digits at most, in
- * groups of two at most but for one of four that reads as an expiry or a year
- * ({@link DATE_OF_FOUR}) and one of three, a cryptogram — four beside an
- * Amex, whatever they read as: "12/27", "12 2027", "1227 123", "12-2027
- * 123", "2027", "3782 822463 10005 5678". The groups of another card are no
- * neighbours: two cards one after the other. A reference holds other groups:
- * one of twenty-four digits by four became "[CARD NUMBER] 7108 5706", and a
- * French account number by four, "3000 6000 0112 3456 7890 189", ends with
- * "7890 189", four digits that read as no date.
- *
- * @param run - The run's first and last group.
- * @param ofAnotherCard - Whether a group outside the run belongs to another card.
- * @param amex - Whether the run is an Amex's number.
- */
-function besideADate(
-  number: string,
-  groups: ReadonlyArray<readonly [number, number]>,
-  [first, last]: readonly [number, number],
-  ofAnotherCard: (at: number) => boolean,
-  amex: boolean,
-): boolean {
-  let digits = 0;
-  let dates = 0;
-  let cryptograms = 0;
-  for (let at = 0; at < groups.length; at++) {
-    if ((at >= first && at <= last) || ofAnotherCard(at)) continue;
-    const [from, to] = groups[at];
-    const length = to - from;
-    digits += length;
-    if (length > 4 || digits > BESIDE_A_CARD_DIGITS) return false;
-    if (length === 3) {
-      if (++cryptograms > 1) return false;
-    } else if (length === 4) {
-      if (dates === 0 && DATE_OF_FOUR.test(number.slice(from, to))) dates++;
-      else if (amex && cryptograms === 0) cryptograms++;
-      else return false;
-    }
-  }
-  return true;
+  return digits.length >= 8 && phones.has(digits.slice(-8)) ? 'phone' : undefined;
 }
 
 /**
@@ -558,24 +391,15 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
     else words.push(value);
   }
   const held = heldPhonesIn(text, phones);
-  for (const match of text.matchAll(NUMBER)) {
-    for (const [index, end] of besideHeldPhones(
-      text,
-      match.index,
-      match.index + match[0].length,
-      held,
-    )) {
-      const number = text.slice(index, end);
-      const proof = numberProof(number, phones);
-      if (proof === undefined) {
-        for (const [start, stop] of cardsWithin(number)) {
-          add(index + start, stop - start, REDACTION_TOKENS.card);
-        }
-        continue;
-      }
-      add(index, number.length, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);
+  for (const match of text.matchAll(NUMBER_IN_TEXT)) {
+    const whole: [number, number] = [match.index, match.index + match[0].length];
+    for (const [index, end] of besideHeldPhones(text, whole, held)) {
+      const proof = numberProof(text.slice(index, end), phones);
+      if (proof === undefined) continue;
+      add(index, end - index, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);
     }
   }
+  for (const [start, end] of cardNumbersIn(text)) add(start, end - start, REDACTION_TOKENS.card);
   // The record's phone whatever signs split its digits: a slash, an en dash, two spaces.
   for (const { start, starts, end } of held) spans.push({ start, end, starts });
   for (const value of words) {

@@ -96,16 +96,73 @@ describe('redactText', () => {
   });
 
   it('never leaves a card whose groups mix signs, or that a date or a word follows', () => {
-    // What a short text left whole before 1.91.0. A long text takes each: as a
-    // card, or, read with the date's digits as eighteen that fail Luhn, as an
-    // account number, the date's month with it.
+    // Read with the date's digits as eighteen that fail Luhn, the card became
+    // an account number, and took the date's month with it.
     expect(redactText('4111-1111 1111.1111', { digest })).toBe(REDACTION_TOKENS.card);
     expect(redactText('Card 4111 1111 1111 1111, exp 12/27', { digest })).toBe(
       `Card ${REDACTION_TOKENS.card}, exp 12/27`,
     );
-    expect(redactText('Card 4111 1111 1111 1111 12/27', { digest })).toBe(
-      `Card ${REDACTION_TOKENS.account}/27`,
+    for (const [text, expected] of [
+      ['Card 4111 1111 1111 1111 12/27', 'Card [CARD NUMBER] 12/27'],
+      ['Card 4111 1111 1111 1111 12/2027 on file', 'Card [CARD NUMBER] 12/2027 on file'],
+      ['Card 4111 1111 1111 1111 2027', 'Card [CARD NUMBER] 2027'],
+      ['Exp 12/27 4111 1111 1111 1111', 'Exp 12/27 [CARD NUMBER]'],
+      ['Amex 3782 822463 10005 12/27', 'Amex [CARD NUMBER] 12/27'],
+      // A cryptogram, or a few digits that are no date, go with the card.
+      ['Card 4111 1111 1111 1111 1227 123, thanks', 'Card [CARD NUMBER], thanks'],
+      ['Card 4111 1111 1111 1111 12 2027 123', 'Card [CARD NUMBER]'],
+      ['Amex 3782 822463 10005 01 2026 0822', 'Amex [CARD NUMBER]'],
+      ['Card 4111 1111 1111 1111 12345', 'Card [CARD NUMBER]'],
+      ['Ref 12345 4111 1111 1111 1111', 'Ref [CARD NUMBER]'],
+      // Named an account's, it takes the account's token.
+      ['Account number: 4111 1111 1111 1111', 'Account number: [ACCOUNT NUMBER]'],
+    ]) {
+      expect(redactText(text, { digest }), text).toBe(expected);
+    }
+  });
+
+  it('never leaves a card whose groups a slash, a tab, two spaces or a bracket split, or that is run into a word', () => {
+    for (const card of [
+      '4111/1111/1111/1111',
+      '4111  1111  1111  1111',
+      '4111\t1111\t1111\t1111',
+      '4111\u20131111\u20131111\u20131111',
+      '(4111) 1111 1111 1111',
+    ]) {
+      expect(redactText(`Card ${card} on file`, { digest }), card).toBe(
+        'Card [CARD NUMBER] on file',
+      );
+    }
+    expect(redactText('N\u00ba4111 1111 1111 1111', { digest })).toBe('N\u00ba[CARD NUMBER]');
+    expect(
+      redactText('<p>CB4111&nbsp;&nbsp;1111&nbsp;&nbsp;1111&nbsp;&nbsp;1111</p>', { digest }),
+    ).toBe('<p>CB[CARD NUMBER]</p>');
+    // In a link, the digits are the link's.
+    const link = 'See https://pay.example.org/r/4111/1111/1111/1111 for it';
+    expect(redactText(link, { digest })).toBe(link);
+  });
+
+  it('takes the phone written beside a card for a phone, the record’s own or another', () => {
+    expect(redactText('Card 4111 1111 1111 1111 06 12 34 56 78', { known: CONTACT, digest })).toBe(
+      'Card [CARD NUMBER] *************5678',
     );
+    expect(redactText('Card 4111 1111 1111 1111 0698765432', { digest })).toMatch(
+      /^Card \[CARD NUMBER\] \+3363998\d{4}$/,
+    );
+    expect(redactText('Card 4111  1111  1111  1111 0698765432', { digest })).toMatch(
+      /^Card \[CARD NUMBER\] \+3363998\d{4}$/,
+    );
+    expect(redactText('Card 4111/1111/1111/1111/06/12/34/56/78', { known: CONTACT, digest })).toBe(
+      'Card [CARD NUMBER]/*************5678',
+    );
+  });
+
+  it('leaves a row of years, which pass Luhn as a card does or count as many digits as a phone', () => {
+    for (const text of ['Budgets 2023 2024 2025 2026 validés', 'Seasons 2024-2025-2026 played']) {
+      expect(redactText(text, { digest }), text).toBe(text);
+    }
+    // Two groups of four alone may be a phone of eight digits.
+    expect(redactText('Ring 2012 2034', { digest })).toMatch(/^Ring \+3363998\d{4}$/);
   });
 
   it('leaves a part number shaped like an IBAN whose check fails, as a sample case’s subject holds one', () => {

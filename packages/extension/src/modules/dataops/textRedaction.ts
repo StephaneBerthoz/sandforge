@@ -39,6 +39,7 @@ import {
   ibanLengthAt,
   passesLuhn,
 } from '../../core/precheck/paymentIdentifiers.js';
+import { NUMBER_IN_TEXT, cardNumbersIn } from './cardNumbersInText.js';
 
 /** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
 const UNDELIVERABLE_DOMAIN = 'example.invalid';
@@ -157,14 +158,6 @@ function* ibansOf(text: string): Generator<{ index: number; length: number }> {
  */
 const NIR_IN_TEXT =
   /(?<![\p{L}\p{N}])[1-478] ?\d{2} ?(?:0[1-9]|1[0-2]|[2-9]\d) ?(?:\d{2}|2[AB]) ?\d{3} ?\d{3}(?: ?\d{2})?(?![\p{L}\p{N}])/gu;
-
-/**
- * A number as a text writes one: digits with a space, a dot or a dash between
- * them, a leading `+`, an area code in brackets. It ends at a letter, so the
- * digits of a record id are not one.
- */
-const NUMBER_IN_TEXT =
-  /(?<![\p{L}\p{N}+])(?:\+ ?)?(?:\(\d{1,4}\) ?)?\d(?:[ .-]?\d|[ .-]?\(\d{1,4}\)[ .-]?\d)*(?![\p{L}\p{N}])/gu;
 
 /**
  * The spaces a text may write between the groups of a number besides the
@@ -312,7 +305,17 @@ const DATE_SHAPES: readonly RegExp[] = [
   /^\d{1,2}[-./]\d{1,2}[-./]\d{2,4}$/,
   /^\d{4} ?- ?\d{4}$/,
   /^(?:19|20)\d{2} ?[/\u2013] ?(?:19|20)\d{2}$/,
+  // Three years in a row or more: "2023 2024 2025 2026".
+  /^(?:(?:19|20)\d{2}[ .-]){2,}(?:19|20)\d{2}$/,
 ];
+
+/** A date or an expiry beside a card, which the text keeps: "12", before "/27", "12 27", "01-01-2032", "1227", "2027". */
+const DATE_BESIDE_A_CARD =
+  /^(?:\d{1,2}(?:[ .-]\d{1,2})?(?:[ .-](?:\d{2}|(?:19|20)\d{2}))?|(?:19|20)\d{2}|(?:0[1-9]|1[0-2])\d{2})$/;
+
+/** An expiry or a date, then a cryptogram, beside a card: "1227 123", "12 2027 123", "01 2026 0822". */
+const DATE_AND_CRYPTOGRAM =
+  /^(?:\d{1,2}[ .-](?:\d{1,2}[ .-])?|(?:0[1-9]|1[0-2]))(?:20)?\d{2}[ .-]\d{3,4}$/;
 
 /** A US social security number as it is written. */
 const US_SSN = /^\d{3}-\d{2}-\d{4}$/;
@@ -626,28 +629,19 @@ export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>):
 }
 
 /**
- * A number found in a text, or what stands before and after the record's own
- * phones where one of them takes a part of it: read whole, "12345678 0171"
- * before "/1234567" was one number, and the rest of the phone stayed in
- * clear. A number that holds a phone whole, or none, is one piece.
- *
- * @param start - Where the number starts, and `end` where it ends.
- * @param held - The record's phones in the text ({@link heldPhonesIn}).
- * @returns Where each piece starts and ends, from a digit, its `+` or its bracket, to a digit.
+ * What is left of a stretch of a text once those taken out of it are, in
+ * order: each piece from a digit, its `+` or its bracket, to a digit.
  */
-export function besideHeldPhones(
+function leftOf(
   text: string,
-  start: number,
-  end: number,
-  held: readonly HeldPhone[],
+  [start, end]: readonly [number, number],
+  taken: ReadonlyArray<readonly [number, number]>,
 ): Array<[number, number]> {
   const pieces: Array<[number, number]> = [];
   let from = start;
-  for (const phone of held) {
-    if (phone.start >= end) break;
-    if (phone.end <= start || (phone.start >= start && phone.end <= end)) continue;
-    pieces.push([from, phone.start]);
-    from = phone.end;
+  for (const [first, last] of taken) {
+    pieces.push([from, first]);
+    from = last;
   }
   pieces.push([from, end]);
   return pieces.flatMap(([first, last]): Array<[number, number]> => {
@@ -656,6 +650,37 @@ export function besideHeldPhones(
       ? [[first + piece.index, first + piece.index + piece[0].length]]
       : [];
   });
+}
+
+/**
+ * A number found in a text, or what stands before and after the record's own
+ * phones where one of them takes a part of it: read whole, "12345678 0171"
+ * before "/1234567" was one number, and the rest of the phone stayed in
+ * clear. A number that holds a phone whole, or none, is one piece.
+ *
+ * @param number - Where the number starts and ends.
+ * @param held - The record's phones in the text ({@link heldPhonesIn}).
+ */
+export function besideHeldPhones(
+  text: string,
+  number: readonly [number, number],
+  held: readonly HeldPhone[],
+): Array<[number, number]> {
+  const [start, end] = number;
+  // The phones come in order: the first that ends past the number's start.
+  let low = 0;
+  let high = held.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (held[middle].end <= start) low = middle + 1;
+    else high = middle;
+  }
+  const taken: Array<[number, number]> = [];
+  for (let at = low; at < held.length && held[at].start < end; at++) {
+    const phone = held[at];
+    if (phone.start < start || phone.end > end) taken.push([phone.start, phone.end]);
+  }
+  return leftOf(text, number, taken);
 }
 
 /**
@@ -750,20 +775,47 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
     text,
     new Map([...known.phones].map(([key, { prefix }]) => [key, prefix])),
   );
+  const cards = cardNumbersIn(text).filter(([start]) => !inLink(start));
+  /** Each card with what it takes beside it. */
+  const taken = cards.map(([start, end]): [number, number] => [start, end]);
+  let next = 0;
   for (const { index: at, found: whole } of matchesOf(NUMBER_IN_TEXT, text)) {
     if (inLink(at)) continue;
-    for (const [index, end] of besideHeldPhones(text, at, at + whole.length, held)) {
-      const before = text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index);
-      const replacement = numberReplacement(
-        text.slice(index, end),
-        before,
-        text.slice(end, end + CURRENCY_REACH),
-        known,
-        digest,
-        decoded.slice(index, end),
-      );
-      if (replacement !== undefined) add(index, end - index, 4, replacement);
+    while (next < cards.length && cards[next][1] <= at) next++;
+    let past = next;
+    while (past < cards.length && cards[past][0] < at + whole.length) past++;
+    for (const piece of besideHeldPhones(text, [at, at + whole.length], held)) {
+      const within = cards.slice(next, past);
+      for (const [index, end] of leftOf(text, piece, within)) {
+        const number = text.slice(index, end);
+        // Beside a card, the date stays; a cryptogram goes with the card, and
+        // so do digits that are nothing alone.
+        const beside = within.length > 0;
+        if (beside && DATE_BESIDE_A_CARD.test(number)) continue;
+        const replacement =
+          beside && DATE_AND_CRYPTOGRAM.test(number)
+            ? undefined
+            : numberReplacement(
+                number,
+                text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index),
+                text.slice(end, end + CURRENCY_REACH),
+                known,
+                digest,
+                decoded.slice(index, end),
+              );
+        if (replacement !== undefined) add(index, end - index, 4, replacement);
+        else if (beside) {
+          const before = within.filter(([, stop]) => stop <= index).length;
+          const card = taken[next + Math.max(0, before - 1)];
+          card[0] = Math.min(card[0], index);
+          card[1] = Math.max(card[1], end);
+        }
+      }
     }
+  }
+  for (const [start, end] of taken) {
+    const named = ACCOUNT_BEFORE.test(text.slice(Math.max(0, start - ACCOUNT_LOOKBACK), start));
+    add(start, end - start, 4, named ? REDACTION_TOKENS.account : REDACTION_TOKENS.card);
   }
   for (const { start, starts, end, key } of held) {
     const phone = known.phones.get(key);
