@@ -317,9 +317,8 @@ describe('the values of a clone into an org without a field it was to anonymize'
       { name: 'Id', type: 'id' },
       { name: 'Name', type: 'string' },
     ];
-    const orgOf = (row: Record<string, unknown>, more: typeof fields = []): CloneOrg => ({
-      describe: async () => ({ fields: [...fields, ...more] }),
-      query: async (soql) => ({
+    const orgOf = (row: Record<string, unknown>, more: typeof fields = []): CloneOrg => {
+      const query: CloneOrg['query'] = async (soql) => ({
         totalSize: 1,
         records: [
           Object.fromEntries(
@@ -329,8 +328,13 @@ describe('the values of a clone into an org without a field it was to anonymize'
               .map((c) => [c, row[c] ?? null]),
           ),
         ],
-      }),
-    });
+      });
+      return {
+        describe: async () => ({ fields: [...fields, ...more] }),
+        query,
+        queryAll: query,
+      };
+    };
     const [source, copy] = ['001000000000001SRC', '001000000000001AAA'];
     const summary = runSummary({ anonymizedFields: { Account: ['Name', 'PersonBirthdate'] } });
     (summary.result as Record<string, unknown>).anonymizedAsWritten = [
