@@ -1747,6 +1747,29 @@ export function notTakenCode(exitCode: number, answer: unknown): string {
     : CHECKPOINT_REFUSED;
 }
 
+/**
+ * Why a resource given another kind is not run: its former kind's removal
+ * left records, which the next apply's removal leaves again, as it never
+ * takes back a record changed since its run. A destroy that takes those
+ * too lets the next apply run the new kind.
+ */
+function formerKindLeftWhy(
+  former: EnvResourceState['kind'] | undefined,
+  steps: readonly EnvStepResult[],
+): string {
+  const left = steps
+    .flatMap((step) => step.objects)
+    .filter((object) => object.kept > 0)
+    .map((object) => `${object.object}: ${object.reason ?? `${object.kept} kept`}`);
+  return (
+    `its removal left records of its former kind, ${former ?? 'another kind'}, in the org` +
+    (left.length > 0 ? ` (${left.join('; ')})` : '') +
+    ': its new kind runs once none is left, and the next apply leaves them again. ' +
+    `${commandOf('env')} destroy --include-changed takes them back with the rest of the ` +
+    'environment, records changed since included; apply then creates it as the file says'
+  );
+}
+
 /** The status a run result says, from the exit code an apply or a destroy ends with. */
 export function statusOf(exitCode: number): EnvRunResult['status'] {
   if (exitCode === DONE_EXIT) return 'success';
@@ -2008,6 +2031,9 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
           // The state holds one kind of a resource's runs: another kind runs
           // once every run of the one before is taken back.
           else if (!ended.whole && current.resources[step.resource]?.kind !== resource?.kind) {
+            const why = formerKindLeftWhy(current.resources[step.resource]?.kind, ended.steps);
+            deps.say(`${step.resource}: not run, ${why}`);
+            skipped.push({ resource: step.resource, why });
             stopAt(step);
           }
           continue;

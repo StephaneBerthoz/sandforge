@@ -705,6 +705,67 @@ describe('plan and apply a frozen resource', () => {
     expect(world.records('Account')).toEqual([]);
   });
 
+  it('stops at the removal of a seed whose records were changed since, saying why and the way that loads the frozen resource', async () => {
+    writeFile({
+      version: 1,
+      name: ENV,
+      resources: {
+        claims: {
+          kind: 'seed',
+          seed: 1,
+          objects: [
+            {
+              object: 'Account',
+              count: 3,
+              fields: [
+                {
+                  fieldApiName: 'Name',
+                  ruleType: 'static',
+                  config: { staticValue: 'SFENV seeded' },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect((await apply()).code).toBe(0);
+    const [account] = named('Account', 'seeded');
+    const colleague = '005000000000009AAA';
+    world.org.edit(
+      'Account',
+      String(account?.['Id']),
+      { Name: 'SFENV seeded, renamed' },
+      colleague,
+    );
+    writeFile(file());
+
+    const applied = await apply();
+
+    expect(applied.code).toBe(3);
+    const why = applied.result.skipped?.find((skip) => skip.resource === 'claims')?.why;
+    expect(why).toContain(
+      'its removal left records of its former kind, seed, in the org (Account: 1 changed since ' +
+        'the run, kept): its new kind runs once none is left',
+    );
+    expect(why).toContain('destroy --include-changed');
+    expect(named('Account', 'claim')).toEqual([]);
+
+    const destroyed = await run([
+      'destroy',
+      '--org',
+      'TGT',
+      '--yes',
+      '--include-changed',
+      '--json',
+    ]);
+    expect(destroyed.code, destroyed.said).toBe(0);
+    const again = await apply();
+    expect(again.code, again.said).toBe(0);
+    expect(named('Account', 'seeded')).toEqual([]);
+    expect(named('Account', 'claim')).toHaveLength(2);
+  });
+
   it('takes it back with destroy, the drawing resource first: the org holds none of it after, the state every resource destroyed', async () => {
     await apply();
 
