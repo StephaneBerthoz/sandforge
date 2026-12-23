@@ -577,7 +577,8 @@ mask:
   slashes, dashes, en dashes or brackets between its digits, one or several,
   `0171/1234567`, `06 / 12 34 56 78` --, its extension with it,
   `555-010-4477 x12`, run into a word or not, `tel0612345678`, and however its
-  own field writes it, while a number the record does not
+  own field writes it, two numbers in one field each found by itself,
+  `0171/1234567 / 0172/7654321`, while a number the record does not
   hold is read with one space, dot or dash between its digits, and one a
   slash or an en dash splits stays as read. A no-break, a narrow
   or a thin space, as French typography and a page copied from the web write
@@ -662,7 +663,8 @@ mask:
   whole text, a nickname: a contact named Dean keeps "Dean of Students" as
   his title, and "Martinez, Dean of Students" keeps it too; a middle name,
   `MiddleName` or `Middle_Name__c`, is looked for so too, "Dean James" being
-  a first and a middle name side by side; a first name
+  a first and a middle name side by side, and "Dean J." a first name beside
+  the initial its field holds; a first name
   written alone in a sentence, "Rémi called", stays as written, a rare one
   too; the last name is looked for alone. Never
   read: an External ID, a field the org holds unique, the fields a Sync
@@ -690,7 +692,8 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   last name. SandForge 1.93.0 also replaces a card split by slashes, tabs
   or two spaces, run into the word that names it or written beside a phone,
   the record's own phone where its field writes it with a slash or an
-  extension or the text runs it into a word, a US social security number
+  extension, or beside a second number, or the text runs it into a word, a US
+  social security number
   beside another number, and the first name of a couple, "Dean and Jane
   Martinez"; it leaves an amount beside its currency, "12 500 000 EUR", and
   a placeholder typed for a name, "Unknown". Neither reads an object whole
