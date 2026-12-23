@@ -140,17 +140,31 @@ describe('the summary of an env plan, in Markdown', () => {
     expect(text).not.toContain('An apply now would write');
   });
 
-  it('says a quick plan counted nothing, and a plan of no change says so', () => {
-    const quick = planSummaryMarkdown(
-      plan({
-        quick: true,
-        actions: [action({ resource: 'accounts', action: 'keep', objects: [] })],
-        totals: { create: 0, keep: 1, replace: 0, delete: 0, drifted: 0, blocked: 0 },
-      }),
-    );
+  it('says an apply would change nothing only of a plan that read the org', () => {
+    const kept: Partial<EnvPlan> = {
+      actions: [action({ resource: 'accounts', action: 'keep', objects: [] })],
+      totals: { create: 0, keep: 1, replace: 0, delete: 0, drifted: 0, blocked: 0 },
+    };
+    expect(planSummaryMarkdown(plan(kept))).toContain('An apply now would change nothing.');
+
+    const quick = planSummaryMarkdown(plan({ ...kept, quick: true }));
+
     expect(quick).toContain('| accounts | seed | keep | not counted |');
     expect(quick).toContain('A quick plan: no dry run, no count of what the org holds.');
-    expect(quick).toContain('An apply now would change nothing.');
+    expect(quick).toContain(
+      'Whether an apply now would change anything is not known: plan without --quick.',
+    );
+    expect(quick).not.toContain('would change nothing');
+  });
+
+  it('says of a quick plan that writes what the file asks, not that an apply would go', () => {
+    const quick = planSummaryMarkdown(plan({ quick: true }));
+
+    expect(quick).toContain(
+      'By the file and the state alone, an apply now would write or delete records. Whether it ' +
+        'would be refused is not known: plan without --quick.',
+    );
+    expect(quick).not.toContain('\nAn apply now would write');
   });
 
   it('keeps a pipe or a backslash of a name inside its cell', () => {

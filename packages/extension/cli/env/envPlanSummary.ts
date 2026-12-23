@@ -107,6 +107,15 @@ export function planSummaryMarkdown(plan: EnvPlan): string {
   if (drift !== undefined) lines.push(drift);
   if (plan.refusal !== undefined || plan.actions.some((action) => action.refusal !== undefined)) {
     lines.push("An apply now would be refused: the job's log says why.");
+  } else if (plan.quick === true) {
+    // It ran no dry run and read nothing the org holds: what is kept by the
+    // file and the state may be gone from the org.
+    lines.push(
+      planChanges(plan)
+        ? 'By the file and the state alone, an apply now would write or delete records. Whether ' +
+            'it would be refused is not known: plan without --quick.'
+        : 'Whether an apply now would change anything is not known: plan without --quick.',
+    );
   } else if (planChanges(plan)) {
     lines.push('An apply now would write or delete records.');
   } else if (drift === undefined) {
