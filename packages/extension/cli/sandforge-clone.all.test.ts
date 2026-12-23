@@ -264,6 +264,7 @@ function fakeOrg({
   dieOn,
   dieWith = () => new Error('The org is gone.'),
   dieOnce = false,
+  refuseUpdate,
   firstId = 0,
 }: {
   id: string;
@@ -281,6 +282,8 @@ function fakeOrg({
   dieWith?: () => Error;
   /** Whether the org answers again after that one call. */
   dieOnce?: boolean;
+  /** Why the org refuses every update, while it does. */
+  refuseUpdate?: string;
   /** Where the ids the org gives start: a second run gives ids of its own. */
   firstId?: number;
 }) {
@@ -289,6 +292,7 @@ function fakeOrg({
   const read: string[] = [];
   const creates: Array<{ name: string; rows: Array<Record<string, unknown>> }> = [];
   const jobs: Array<{ object: string; operation: string; rows: number }> = [];
+  const updates: Array<{ name: string; rows: Array<Record<string, unknown>> }> = [];
   let made = firstId;
   let interrupted = false;
   const idOf = (name: string): string =>
@@ -319,6 +323,13 @@ function fakeOrg({
       },
       update: async (records: Array<Record<string, unknown>>) => {
         if (dead) throw dieWith();
+        if (refuseUpdate !== undefined) {
+          const errors = [
+            { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: refuseUpdate },
+          ];
+          return records.map(() => ({ success: false, errors }));
+        }
+        updates.push({ name, rows: records });
         return records.map((record) => ({ id: record['Id'], success: true, errors: [] }));
       },
     }),
@@ -407,7 +418,7 @@ function fakeOrg({
       }),
     },
   };
-  return { conn: conn as unknown as Connection, read, creates, jobs };
+  return { conn: conn as unknown as Connection, read, creates, updates, jobs };
 }
 
 /** Both fake orgs answering for SRC and TGT: the source holds the records, the target none. */
@@ -1356,6 +1367,49 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
         expect(await run(argv('--json', '--yes', '--resume', partial.journal))).toBeUndefined();
         expect(writtenBy(first, second)).toEqual(EVERY_RECORD);
       });
+    });
+
+    it('is taken up for the contracts the target would not take back past Draft', async () => {
+      const statuses = {
+        ContractStatus: [
+          { Id: '1', ApiName: 'Draft', StatusCode: 'Draft' },
+          { Id: '2', ApiName: 'Activated', StatusCode: 'Activated' },
+        ],
+      };
+      const contract = { Id: '800000000000001AAA', Status: 'Activated' };
+      DESCRIBES['Contract'] = object('Contract', '800', [
+        { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
+        { name: 'Status', type: 'picklist', nillable: false },
+      ]);
+      try {
+        const source = {
+          rows: {
+            ...sourceRows(),
+            Contract: [{ ...contract, AccountId: '001000000000001AAA' }],
+          },
+        };
+        const refuseUpdate = 'A contract needs a signature';
+        const first = withFakeOrgs({ source, target: { rows: statuses, refuseUpdate } });
+        expect(await run(argv('--json', '--yes'))).toBe(3);
+
+        const partial = JSON.parse(stdout.join('')) as { journal: string };
+        const written = first.TGT.creates.filter(({ name }) => name === 'Contract');
+        expect(written.flatMap(({ rows }) => rows.map((row) => row['Status']))).toEqual(['Draft']);
+        expect(stderr.join('')).toContain(
+          `Contract: 1 still in Draft in TGT. The same line with --resume ${typedWord(partial.journal)} ` +
+            'gives them their status back, once TGT takes it.',
+        );
+
+        stdout = [];
+        const second = withFakeOrgs({ source, target: { rows: statuses, firstId: 500 } });
+        expect(await run(argv('--json', '--yes', '--resume', partial.journal))).toBeUndefined();
+        expect(second.TGT.creates).toEqual([]);
+        expect(second.TGT.updates).toEqual([
+          { name: 'Contract', rows: [{ Id: expect.any(String), Status: 'Activated' }] },
+        ]);
+      } finally {
+        delete DESCRIBES['Contract'];
+      }
     });
 
     it('keeps the user it wrote as in its journal and its summary, and the removal of its journal takes the duplicate record sets the target made of its records', async () => {

@@ -63,7 +63,7 @@ import { elapsedSince } from './elapsedSince.js';
 import { confirm } from './prompt.js';
 import { FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
-import { cutShortLine, targetLostLine } from './cloneTakeUp.js';
+import { leftToTakeUp, targetLostLine } from './cloneTakeUp.js';
 import { valuesOfSummary, verifyValuesOfRun } from './cloneValues.js';
 import { auditOutcomeOf } from '../src/modules/dataops/maskingVerification.js';
 import { cloneMaskingAuditDetails } from '../src/modules/forge/forgeMaskingVerify.js';
@@ -8613,11 +8613,11 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     interrupts.release?.();
   }
 
-  // Rows a call that threw never sent are left to a run that takes this one
-  // up: ended as done, its journal would have refused it.
-  const { cutShort } = summary;
-  await endJournal(cutShort ? 'failure' : 'success', true);
-  if (cutShort && journalPath) say(cutShortLine(cutShort, args.target, journalPath));
+  // Rows never sent, and drafts, are left to a run that takes this one up:
+  // ended as done, its journal would have refused it.
+  const left = leftToTakeUp(summary, args.target, journalPath);
+  await endJournal(left.length > 0 ? 'failure' : 'success', true);
+  if (journalPath) for (const line of left) say(line);
 
   // The run's entry, as the panel records a run that ended: per object what it
   // created, updated and lost, what it carried from the source, the contact

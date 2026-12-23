@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
-import { cutShortLine, targetLostLine } from './cloneTakeUp.js';
+import { leftToTakeUp, targetLostLine } from './cloneTakeUp.js';
 import { typedWord } from './invocation.js';
 
 describe('how a clone whose rows were not all sent goes on', () => {
@@ -34,10 +34,44 @@ describe('how a clone whose rows were not all sent goes on', () => {
     );
   });
 
+  const again = `The same line with --resume ${typedWord(journal)}`;
+  const orders = {
+    objectApiName: 'Order',
+    stage: 'insert' as const,
+    failedCount: 2,
+    attemptedCount: 5,
+    samples: [],
+  };
+
   it('names the objects of a run that ended without some of their records', () => {
-    expect(cutShortLine(['Contact', 'Case'], 'TGT', journal)).toBe(
+    expect(leftToTakeUp({ cutShort: ['Contact', 'Case'], errors: [] }, 'TGT', journal)).toEqual([
       'Contact, Case: a call to TGT failed, and the records after it were never sent. ' +
-        `The same line with --resume ${typedWord(journal)} sends them, and nothing twice.`,
-    );
+        `${again} sends them, and nothing twice.`,
+    ]);
+  });
+
+  it('says of a file whose answer was lost that the target may hold it, and not that it never went', () => {
+    expect(
+      leftToTakeUp({ cutShort: ['ContentDocument', 'Attachment'], errors: [] }, 'TGT', journal),
+    ).toEqual([
+      'ContentDocument, Attachment: TGT never answered the call of a file, which it may hold. ' +
+        `${again} looks for it there, and sends it only when it is not.`,
+    ]);
+  });
+
+  it('names the orders and contracts left as drafts, and what gives them their status back', () => {
+    const errors = [
+      { ...orders, leftDraft: true },
+      { ...orders, objectApiName: 'Contract', failedCount: 1, leftDraft: true },
+    ];
+    expect(leftToTakeUp({ errors }, 'TGT', journal)).toEqual([
+      `Order: 2, Contract: 1 still in Draft in TGT. ${again} gives them their status back, once ` +
+        'TGT takes it.',
+    ]);
+  });
+
+  it('leaves nothing to a run whose drafts stay so as it was asked, or that was refused records', () => {
+    const errors = [{ ...orders, leftDraftAsAsked: true }, orders];
+    expect(leftToTakeUp({ errors }, 'TGT', journal)).toEqual([]);
   });
 });

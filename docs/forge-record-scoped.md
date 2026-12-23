@@ -272,7 +272,12 @@ its end. The rows that cannot go without one of them are held back with it,
 and an order whose products were left unsent stays a draft, marked `leftDraft`:
 activated, it would take none of them. The run that takes this one up
 (`--resume`), or a retry, writes them all, copies the files they carry, and
-gives the order its status back.
+gives the order its status back. A command line run that ends with drafts the
+target would not activate is taken up the same way, once what refused them is
+settled: its last line says how many of each object, with the `--resume` that
+gives them their status. A file whose call was never answered is said apart: the
+target may hold it, and the run that takes this one up looks for it there before
+it sends it again.
 
 A run asked to copy files reads every object before it writes one, whatever
 its input mode: the files are measured against the target before anything is

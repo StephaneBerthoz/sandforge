@@ -6,6 +6,7 @@
  * refused records of, and its journal as one that had ended.
  */
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
+import type { ExecutionSummary } from '../src/modules/forge/ForgeExecutor.js';
 import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
 import { typedWord } from './invocation.js';
 
@@ -35,10 +36,42 @@ export function targetLostLine(lost: unknown, target: string, journal: string | 
   );
 }
 
-/** The line of a run that went to its end past calls to `target` that threw, rows of `objects` never sent. */
-export function cutShortLine(objects: readonly string[], target: string, journal: string): string {
-  return (
-    `${objects.join(', ')}: a call to ${target} failed, and the records after it were never sent. ` +
-    `The same line with --resume ${typedWord(journal)} sends them, and nothing twice.`
-  );
+/** The files a run copies, by what it names them. */
+const FILES: ReadonlySet<string> = new Set(['ContentDocument', 'Attachment']);
+
+/**
+ * What a run that went to its end leaves to the run that takes it up, a line
+ * each: the records never sent, a call to `target` having thrown; the files
+ * whose answer was lost, each sent, and perhaps in the target; the orders and
+ * contracts still drafts. Nothing of a run that left none of them.
+ */
+export function leftToTakeUp(
+  { cutShort = [], errors }: Pick<ExecutionSummary, 'cutShort' | 'errors'>,
+  target: string,
+  journal: string | undefined,
+): string[] {
+  const again = `The same line with --resume ${typedWord(journal ?? 'its journal')}`;
+  const files = cutShort.filter((object) => FILES.has(object));
+  const records = cutShort.filter((object) => !FILES.has(object));
+  const drafts = errors.filter(({ leftDraft }) => leftDraft === true);
+  return [
+    ...(records.length > 0
+      ? [
+          `${records.join(', ')}: a call to ${target} failed, and the records after it were never ` +
+            `sent. ${again} sends them, and nothing twice.`,
+        ]
+      : []),
+    ...(files.length > 0
+      ? [
+          `${files.join(', ')}: ${target} never answered the call of a file, which it may hold. ` +
+            `${again} looks for it there, and sends it only when it is not.`,
+        ]
+      : []),
+    ...(drafts.length > 0
+      ? [
+          `${drafts.map((of) => `${of.objectApiName}: ${String(of.failedCount)}`).join(', ')} still ` +
+            `in Draft in ${target}. ${again} gives them their status back, once ${target} takes it.`,
+        ]
+      : []),
+  ];
 }
