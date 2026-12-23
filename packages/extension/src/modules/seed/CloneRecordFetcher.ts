@@ -7,6 +7,7 @@ import type { Connection, DescribeSObjectResult } from 'jsforce';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { personAccountFlagOf } from './clonePersonAccounts.js';
+import { parseRecordTypeCounts } from '../../core/metadata/recordTypeAvailability.js';
 
 /**
  * Reject a WHERE clause that is unreasonably long or does more than filter.
@@ -131,6 +132,23 @@ export class CloneRecordFetcher {
     const soql = `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)}${this.whereOf(whereClause, sends)}`;
     const result = await conn.query<Record<string, unknown>>(soql);
     return result.totalSize;
+  }
+
+  /**
+   * Count matching records per record type, as {@link countRecords} counts
+   * them: by `RecordTypeId`, those with none left out.
+   */
+  async countByRecordType(
+    conn: Connection,
+    objectApiName: string,
+    whereClause?: string,
+    sends: readonly string[] = [],
+  ): Promise<Map<string, number>> {
+    const soql =
+      `SELECT RecordTypeId, COUNT(Id) n FROM ${assertSoqlIdentifier(objectApiName)}` +
+      `${this.whereOf(whereClause, sends)} GROUP BY RecordTypeId`;
+    const result = await conn.query<Record<string, unknown>>(soql);
+    return parseRecordTypeCounts(result.records);
   }
 
   /**

@@ -1180,6 +1180,10 @@
         "sampleRecords": "Sample Records",
         "largeWarning": "This clone involves over 10,000 records. It may take several minutes to complete.",
         "leftToThePlatform": "Not sent (the platform writes them, or what they depend on, itself)",
+        "heldBack": "Held back (record type)",
+        "heldBackTitle": "The clone will not write these records, for the record type they carry, and they are not in the counts above:",
+        "heldBackWhole": "No {{object}} record goes in until then, whatever its record type.",
+        "recordTypesUnread": "The records of {{object}} could not be counted per record type ({{reason}}): the target org does not take some of their types, and the run will hold back the records that carry them. Preview again to count them.",
         "execute": "Execute Clone"
       },
       "results": {

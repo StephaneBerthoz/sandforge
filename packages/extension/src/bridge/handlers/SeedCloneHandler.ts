@@ -46,7 +46,12 @@ import { keepRunUser } from '../../modules/sync/runUser.js';
 import { CloneReferenceLinker } from '../../modules/seed/CloneReferenceLinker.js';
 import type { DescribeSObjectResultLike } from '../../modules/seed/CloneReferenceLinker.js';
 import { CloneDraftStatuses, startsAsDraft } from '../../modules/seed/cloneDraftStatuses.js';
-import { mapCloneRecordTypes } from '../../modules/seed/cloneRecordTypes.js';
+import {
+  mapCloneRecordTypes,
+  mayHoldRowsBack,
+  recordTypesWritten,
+  rowsHeldBackByRecordType,
+} from '../../modules/seed/cloneRecordTypes.js';
 import {
   holdsPersonAccounts,
   leaveOutForAccountKind,
@@ -764,7 +769,13 @@ export class SeedCloneHandler implements DomainHandler {
           ),
           copied,
         );
-        const [recordCount, sampleRecords, matched] = await Promise.all([
+        // The records the run holds back for their record type: counted among
+        // those to clone, they were announced here and failed by the run.
+        const [sourceTypes, targetTypes] = [sourceDescribes, describeMap].map((org) =>
+          recordTypesWritten(org.get(objectConfig.objectApiName)),
+        );
+        const countsTypes = mayHoldRowsBack(objectConfig.objectApiName, sourceTypes, targetTypes);
+        const [sendable, sampleRecords, matched, byType] = await Promise.all([
           fetcher.countRecords(conn, objectConfig.objectApiName, objectConfig.whereClause, sends),
           fetcher.fetchSample(
             conn,
@@ -778,13 +789,42 @@ export class SeedCloneHandler implements DomainHandler {
           sends.length > 0
             ? fetcher.countRecords(conn, objectConfig.objectApiName, objectConfig.whereClause)
             : undefined,
+          countsTypes
+            ? fetcher
+                .countByRecordType(
+                  conn,
+                  objectConfig.objectApiName,
+                  objectConfig.whereClause,
+                  sends,
+                )
+                .catch((err: unknown) => extractErrorMessage(err))
+            : new Map<string, number>(),
         ]);
-        const leftToThePlatform = matched === undefined ? 0 : matched - recordCount;
+        const leftToThePlatform = matched === undefined ? 0 : matched - sendable;
+        const heldBack =
+          typeof byType === 'string'
+            ? undefined
+            : rowsHeldBackByRecordType(
+                objectConfig.objectApiName,
+                byType,
+                sendable,
+                sourceTypes,
+                targetTypes,
+              );
+        const recordCount = sendable - (heldBack?.records ?? 0);
+        if (typeof byType === 'string') {
+          this.deps.log(
+            `[WARN] seed:clone:preview ${objectConfig.objectApiName}: its records could not be ` +
+              `counted per record type: ${byType}`,
+          );
+        }
 
         counted.push({
           objectApiName: objectConfig.objectApiName,
           recordCount,
           ...(leftToThePlatform > 0 ? { leftToThePlatform } : {}),
+          ...(heldBack ? { heldBack } : {}),
+          ...(typeof byType === 'string' ? { recordTypesUnread: byType } : {}),
           sampleRecords: sampleRecords.map((r) => trimSampleRecord(r, PREVIEW_SAMPLE_MAX_FIELDS)),
         });
       }

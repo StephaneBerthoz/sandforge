@@ -4,9 +4,12 @@
  */
 
 import {
+  parseRecordTypeInfos,
   partsOfRecordType,
   recordTypeBlockedMessageWithoutMapping,
+  recordTypeBlockedReasonWithoutMapping,
   recordTypesTheTargetLacks,
+  unavailableRecordTypeUses,
   type RecordTypeAvailability,
 } from '../../core/metadata/recordTypeAvailability.js';
 import { recordTypeMatchKey } from '../../core/metadata/recordTypeNames.js';
@@ -17,6 +20,32 @@ const idKey = (id: string): string => id.slice(0, 15);
 
 const matchKey = (type: RecordTypeAvailability): string =>
   recordTypeMatchKey({ id: type.recordTypeId, ...partsOfRecordType(type) });
+
+/**
+ * The target's id of each of the source's record types that goes in under
+ * another: the active one of its API name, by the source id's first fifteen
+ * characters. One the target knows by its id keeps it, and is not here.
+ */
+function targetIdsByName(
+  sourceTypes: readonly RecordTypeAvailability[],
+  targetTypes: readonly RecordTypeAvailability[],
+): Map<string, string> {
+  const known = new Set(targetTypes.map((type) => idKey(type.recordTypeId)));
+  const byName = new Map<string, string | undefined>();
+  for (const type of targetTypes) {
+    if (!type.active || type.master) continue;
+    // Two of one name, a package's and the org's own, are told apart by
+    // neither describe: no guess is made between them.
+    byName.set(matchKey(type), byName.has(matchKey(type)) ? undefined : type.recordTypeId);
+  }
+  const targetIdOf = new Map<string, string>();
+  for (const type of sourceTypes) {
+    if (!type.active || type.master || known.has(idKey(type.recordTypeId))) continue;
+    const mapped = byName.get(matchKey(type));
+    if (mapped !== undefined) targetIdOf.set(idKey(type.recordTypeId), mapped);
+  }
+  return targetIdOf;
+}
 
 /**
  * Put on each record the target's record type of the same API name, as
@@ -38,21 +67,7 @@ export function mapCloneRecordTypes(
   sourceTypes: readonly RecordTypeAvailability[],
   targetTypes: readonly RecordTypeAvailability[],
 ): Array<string | undefined> {
-  const known = new Set(targetTypes.map((type) => idKey(type.recordTypeId)));
-  const byName = new Map<string, string | undefined>();
-  for (const type of targetTypes) {
-    if (!type.active || type.master) continue;
-    // Two of one name, a package's and the org's own, are told apart by
-    // neither describe: no guess is made between them.
-    byName.set(matchKey(type), byName.has(matchKey(type)) ? undefined : type.recordTypeId);
-  }
-  const targetIdOf = new Map<string, string>();
-  for (const type of sourceTypes) {
-    if (!type.active || type.master || known.has(idKey(type.recordTypeId))) continue;
-    const mapped = byName.get(matchKey(type));
-    if (mapped !== undefined) targetIdOf.set(idKey(type.recordTypeId), mapped);
-  }
-
+  const targetIdOf = targetIdsByName(sourceTypes, targetTypes);
   const counts = new Map<string, number>();
   for (const payload of payloads) {
     if (!('RecordTypeId' in withoutMasterRecordType(payload))) delete payload['RecordTypeId'];
@@ -72,4 +87,91 @@ export function mapCloneRecordTypes(
     const value = payload['RecordTypeId'];
     return typeof value === 'string' ? why.get(idKey(value)) : undefined;
   });
+}
+
+/**
+ * The record types an org lists of an object whose records go in with one:
+ * none of one that has no `RecordTypeId`, or lets nobody create with it, as
+ * the clone then leaves the field out.
+ */
+export function recordTypesWritten(
+  describe:
+    | {
+        readonly fields: ReadonlyArray<{ readonly name: string; readonly createable?: boolean }>;
+        readonly recordTypeInfos?: unknown;
+      }
+    | undefined,
+): RecordTypeAvailability[] {
+  const written = describe?.fields.some(
+    (field) => field.name === 'RecordTypeId' && field.createable !== false,
+  );
+  return written ? parseRecordTypeInfos(describe?.recordTypeInfos) : [];
+}
+
+/** The records of an object a clone will not write, for the record types they carry. */
+export interface CloneRowsHeldBack {
+  /** How many. */
+  records: number;
+  /** Set when a type closed to the user holds back every record of the object, whatever its type. */
+  wholeObject?: true;
+  /** Per record type, why and what to change, in words without a code. */
+  why: string[];
+}
+
+/**
+ * What {@link mapCloneRecordTypes} and the check that follows it will hold
+ * back of an object, for the preview, which holds counts and not the records:
+ * counted among those to clone, a record of a type the target lacks was
+ * announced by the preview and failed by the run.
+ *
+ * @param countsById - Records per `RecordTypeId` in the source, ids in either form.
+ * @param total - Every record of the object the clone would send.
+ * @returns undefined when none is held back.
+ */
+export function rowsHeldBackByRecordType(
+  objectApiName: string,
+  countsById: ReadonlyMap<string, number>,
+  total: number,
+  sourceTypes: readonly RecordTypeAvailability[],
+  targetTypes: readonly RecordTypeAvailability[],
+): CloneRowsHeldBack | undefined {
+  const targetIdOf = targetIdsByName(sourceTypes, targetTypes);
+  const sent = new Map<string, number>();
+  for (const [value, count] of countsById) {
+    const id = targetIdOf.get(idKey(value)) ?? value;
+    sent.set(id, (sent.get(id) ?? 0) + count);
+  }
+  const closed = unavailableRecordTypeUses(objectApiName, sent, targetTypes);
+  if (closed.length > 0) {
+    return {
+      records: total,
+      wholeObject: true,
+      why: closed.map(recordTypeBlockedReasonWithoutMapping),
+    };
+  }
+  const absent = recordTypesTheTargetLacks(objectApiName, sent, targetTypes, sourceTypes);
+  if (absent.length === 0) return undefined;
+  return {
+    records: absent.reduce((sum, use) => sum + use.recordCount, 0),
+    why: absent.map(recordTypeBlockedReasonWithoutMapping),
+  };
+}
+
+/**
+ * Whether any record type of the source would hold records back in the
+ * target: what tells the preview to count the records per type. Between two
+ * sandboxes of one org none does, and nothing more is asked of the source.
+ */
+export function mayHoldRowsBack(
+  objectApiName: string,
+  sourceTypes: readonly RecordTypeAvailability[],
+  targetTypes: readonly RecordTypeAvailability[],
+): boolean {
+  const oneOfEach = new Map(
+    sourceTypes.filter((type) => !type.master).map((type) => [type.recordTypeId, 1]),
+  );
+  return (
+    rowsHeldBackByRecordType(objectApiName, oneOfEach, oneOfEach.size, sourceTypes, targetTypes) !==
+    undefined
+  );
 }

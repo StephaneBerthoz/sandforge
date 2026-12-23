@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { mapCloneRecordTypes } from './cloneRecordTypes.js';
+import {
+  mapCloneRecordTypes,
+  mayHoldRowsBack,
+  recordTypesWritten,
+  rowsHeldBackByRecordType,
+} from './cloneRecordTypes.js';
 import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
 
 const type = (
@@ -98,5 +103,93 @@ describe('mapCloneRecordTypes', () => {
       undefined,
     ]);
     expect(payloads).toEqual([{ RecordTypeId: SOURCE }]);
+  });
+});
+
+describe('rowsHeldBackByRecordType', () => {
+  const held = (
+    counts: Array<[string, number]>,
+    source: RecordTypeAvailability[],
+    target: RecordTypeAvailability[],
+  ) => rowsHeldBackByRecordType('Case', new Map(counts), 10, source, target);
+
+  it('counts the records of a type the target lacks, and names it', () => {
+    expect(
+      held(
+        [
+          [SOURCE, 7],
+          ['012S00000000002AAA', 3],
+        ],
+        [type(SOURCE, 'Support'), type('012S00000000002AAA', 'Billing')],
+        [type(TARGET, 'Support')],
+      ),
+    ).toEqual({
+      records: 3,
+      why: [
+        '3 Case records use record type Billing, which has no active Case record type of that ' +
+          'API name in the target org. Create or activate record type Billing on Case in the ' +
+          'target org.',
+      ],
+    });
+  });
+
+  it('holds back every record of an object one of whose types the user cannot use there', () => {
+    const closed = held(
+      [[SOURCE, 7]],
+      [type(SOURCE, 'Support')],
+      [type(TARGET, 'Support', { available: false })],
+    );
+    expect(closed).toMatchObject({ records: 10, wholeObject: true });
+    expect(closed?.why).toHaveLength(1);
+    expect(closed?.why[0]).toContain('which the running user cannot use');
+  });
+
+  it('holds back none of types the target has, by id or by name, nor of the master type', () => {
+    expect(
+      held(
+        [
+          [SOURCE, 7],
+          ['012000000000000AAA', 3],
+        ],
+        [type(SOURCE, 'Support')],
+        [type(TARGET, 'Support')],
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe('mayHoldRowsBack', () => {
+  it('is false between two orgs of the same types, for which nothing is counted', () => {
+    const same = [type(SOURCE, 'Support'), type('012000000000000AAA', 'Master', { master: true })];
+    expect(mayHoldRowsBack('Case', same, same)).toBe(false);
+    expect(mayHoldRowsBack('Case', [], same)).toBe(false);
+  });
+
+  it('is true once a type of the source has none in the target', () => {
+    expect(mayHoldRowsBack('Case', [type(SOURCE, 'Support')], [type(OTHER, 'Billing')])).toBe(true);
+  });
+});
+
+describe('recordTypesWritten', () => {
+  const infos = [{ ...type(SOURCE, 'Support') }];
+
+  it('lists none of an object no record goes in with one', () => {
+    expect(recordTypesWritten(undefined)).toEqual([]);
+    expect(recordTypesWritten({ fields: [{ name: 'Name' }], recordTypeInfos: infos })).toEqual([]);
+    expect(
+      recordTypesWritten({
+        fields: [{ name: 'RecordTypeId', createable: false }],
+        recordTypeInfos: infos,
+      }),
+    ).toEqual([]);
+  });
+
+  it('lists those of one that has the field', () => {
+    expect(
+      recordTypesWritten({
+        fields: [{ name: 'RecordTypeId', createable: true }],
+        recordTypeInfos: infos,
+      }),
+    ).toMatchObject([{ recordTypeId: SOURCE, developerName: 'Support' }]);
   });
 });

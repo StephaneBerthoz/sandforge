@@ -76,6 +76,28 @@ describe('CloneRecordFetcher', () => {
     expect(soql).toContain('SELECT COUNT() FROM Account');
   });
 
+  it('countByRecordType counts per type the rows the clone sends, those with no type left out', async () => {
+    const query = vi.fn(async () => ({
+      records: [
+        { RecordTypeId: '012S00000000001AAA', n: 7 },
+        { RecordTypeId: null, n: 2 },
+      ],
+      totalSize: 2,
+      done: true,
+    }));
+    const conn = { query } as unknown as Connection;
+
+    const counts = await fetcher.countByRecordType(conn, 'Case', "Status = 'New'", [
+      "Origin != 'Web'",
+    ]);
+
+    expect(counts).toEqual(new Map([['012S00000000001AAA', 7]]));
+    expect(query).toHaveBeenCalledWith(
+      "SELECT RecordTypeId, COUNT(Id) n FROM Case WHERE (Status = 'New') AND Origin != 'Web' " +
+        'GROUP BY RecordTypeId',
+    );
+  });
+
   it('countRecords appends WHERE clause', async () => {
     const mockQuery = vi.mocked(conn.query);
     mockQuery.mockResolvedValueOnce({

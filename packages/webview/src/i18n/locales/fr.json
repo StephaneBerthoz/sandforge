@@ -1180,6 +1180,10 @@
         "sampleRecords": "Exemples d'enregistrements",
         "largeWarning": "Ce clonage concerne plus de 10 000 enregistrements. Cela peut prendre plusieurs minutes.",
         "leftToThePlatform": "Non envoyés (la plateforme les écrit elle-même, ou ce dont ils dépendent)",
+        "heldBack": "Retenus (type d'enregistrement)",
+        "heldBackTitle": "Le clonage n'écrira pas ces enregistrements, à cause de leur type d'enregistrement, et ils ne sont pas dans les comptes ci-dessus :",
+        "heldBackWhole": "Aucun enregistrement {{object}} n'est écrit d'ici là, quel que soit son type d'enregistrement.",
+        "recordTypesUnread": "Les enregistrements {{object}} n'ont pas pu être comptés par type d'enregistrement ({{reason}}) : certains types ne passent pas dans l'org cible, et l'exécution retiendra ceux qui les portent. Refaites l'aperçu pour les compter.",
         "execute": "Exécuter le clonage"
       },
       "results": {

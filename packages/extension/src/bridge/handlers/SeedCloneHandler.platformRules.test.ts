@@ -88,6 +88,8 @@ interface Org {
   fields: Record<string, Field[]>;
   rows: Record<string, Row[]>;
   recordTypes?: Record<string, Array<ReturnType<typeof recordType>>>;
+  /** What it answers a count per record type with, when it refuses one. */
+  refusesTheCountPerType?: string;
 }
 
 const KEY_PREFIX: Readonly<Record<string, string>> = {
@@ -134,6 +136,15 @@ function connectionTo(org: Org, takes?: (objectApiName: string, row: Row) => Sav
         (row) => ids === undefined || ids.includes(`'${String(row['Id'])}'`),
       );
       if (asked === 'COUNT()') return { records: [], totalSize: matching.length, done: true };
+      if (asked === 'RecordTypeId, COUNT(Id) n') {
+        if (org.refusesTheCountPerType) throw new Error(org.refusesTheCountPerType);
+        const n = new Map<unknown, number>();
+        for (const row of matching) {
+          n.set(row['RecordTypeId'] ?? null, (n.get(row['RecordTypeId'] ?? null) ?? 0) + 1);
+        }
+        const records = [...n].map(([RecordTypeId, count]) => ({ RecordTypeId, n: count }));
+        return { records, totalSize: records.length, done: true };
+      }
       return {
         records: matching.map((row) =>
           Object.fromEntries(asked.split(', ').map((column) => [column, row[column] ?? null])),
@@ -627,12 +638,38 @@ describe('SeedCloneHandler, what a target takes of a copy', () => {
 
       const run = await clone(source, target, ['Case']);
 
+      // Every type has its own there: none counted apart by the preview.
+      expect(run.preview.objects[0]).toMatchObject({ recordCount: 3 });
+      expect(run.preview.objects[0]).not.toHaveProperty('heldBack');
       expect(run.result).toMatchObject({ status: 'success', totalInserted: 3, totalFailed: 0 });
       expect(run.created('Case')).toEqual([
         { Subject: 'Case 0', RecordTypeId: '012T00000000009AAA' },
         { Subject: 'Case 1', RecordTypeId: '012T00000000008AAA' },
         { Subject: 'Case 2' },
       ]);
+    });
+
+    it('are said uncounted by the preview when the source refuses the count per type, never as all to clone', async () => {
+      const source: Org = {
+        fields: { Case: caseFields() },
+        rows: { Case: cases('012S00000000001AAA') },
+        recordTypes: { Case: [recordType('012S00000000001AAA', 'Billing')] },
+        refusesTheCountPerType: 'QUERY_TIMEOUT: Your query request was running for too long.',
+      };
+      const target: Org = {
+        fields: { Case: caseFields() },
+        rows: {},
+        recordTypes: { Case: [recordType('012T00000000009AAA', 'Support')] },
+      };
+
+      const run = await clone(source, target, ['Case']);
+
+      expect(run.preview.objects[0]).toMatchObject({
+        recordCount: 1,
+        recordTypesUnread: 'QUERY_TIMEOUT: Your query request was running for too long.',
+      });
+      expect(run.preview.objects[0]).not.toHaveProperty('heldBack');
+      expect(run.result).toMatchObject({ status: 'failure', totalInserted: 0, totalFailed: 1 });
     });
 
     it('hold back only the records of a type the target lacks, and say which to create', async () => {
@@ -654,6 +691,18 @@ describe('SeedCloneHandler, what a target takes of a copy', () => {
 
       const run = await clone(source, target, ['Case']);
 
+      // Announced by the preview, as the run ends: it counted both as records to clone.
+      expect(run.preview.objects[0]).toMatchObject({
+        recordCount: 1,
+        heldBack: {
+          records: 1,
+          why: [
+            '1 Case record uses record type Billing, which has no active Case record type of that ' +
+              'API name in the target org. Create or activate record type Billing on Case in the ' +
+              'target org.',
+          ],
+        },
+      });
       expect(run.result).toMatchObject({ status: 'partial', totalInserted: 1, totalFailed: 1 });
       expect(run.created('Case')).toHaveLength(1);
       expect(run.of('Case')?.errors).toEqual([

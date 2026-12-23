@@ -68,6 +68,65 @@ describe('ClonePreviewPanel', () => {
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
+  it('says above Execute the records held back for their record type, apart from those to clone', () => {
+    // Announced among the records to clone, they failed once the run began.
+    const why =
+      '3 Case records use record type Billing, which has no active Case record type of that API ' +
+      'name in the target org.';
+    render(
+      <ClonePreviewPanel
+        previewResult={{
+          insertOrder: ['Case', 'Lead', 'Order'],
+          objects: [
+            {
+              objectApiName: 'Case',
+              recordCount: 7,
+              sampleRecords: [],
+              relationships: [],
+              heldBack: { records: 3, why: [why] },
+            },
+            {
+              objectApiName: 'Lead',
+              recordCount: 0,
+              sampleRecords: [],
+              relationships: [],
+              heldBack: { records: 5, wholeObject: true, why: ['Closed to the user.'] },
+            },
+            {
+              objectApiName: 'Order',
+              recordCount: 2,
+              sampleRecords: [],
+              relationships: [],
+              recordTypesUnread: 'QUERY_TIMEOUT',
+            },
+          ],
+        }}
+        onExecute={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('clone-total-records').textContent).toContain('9 records');
+    expect(
+      screen.getAllByTestId('clone-preview-held-back-count').map((count) => count.textContent),
+    ).toEqual(['Held back (record type): 3', 'Held back (record type): 5']);
+    const said = screen.getByTestId('clone-preview-held-back').textContent;
+    expect(said).toContain('The clone will not write these records');
+    expect(said).toContain(why);
+    expect(said).toContain(
+      'Closed to the user. No Lead record goes in until then, whatever its record type.',
+    );
+    expect(said).toContain(
+      'The records of Order could not be counted per record type (QUERY_TIMEOUT)',
+    );
+  });
+
+  it('says nothing of record types when none holds a record back', () => {
+    render(<ClonePreviewPanel previewResult={mockPreview} onExecute={vi.fn()} onBack={vi.fn()} />);
+    expect(screen.queryByTestId('clone-preview-held-back')).toBeNull();
+    expect(screen.queryByTestId('clone-preview-held-back-count')).toBeNull();
+  });
+
   it('should render insert order list', () => {
     render(<ClonePreviewPanel previewResult={mockPreview} onExecute={vi.fn()} onBack={vi.fn()} />);
 

@@ -218,6 +218,16 @@ export interface ClonePreviewResult {
      * nor the samples. Absent when there are none.
      */
     leftToThePlatform?: number;
+    /**
+     * Records matching the filter the clone will not write for the record
+     * types they carry: ones the target has none of, or, `wholeObject`, one
+     * closed to the user there, which holds back the object whole. Counted
+     * not in `recordCount`; `why` says each type and what to change. Absent
+     * when there are none.
+     */
+    heldBack?: { records: number; wholeObject?: true; why: string[] };
+    /** Why the source could not count the records per record type, when it had to and could not. */
+    recordTypesUnread?: string;
     /** Sample records from the source org, of those the clone will send */
     sampleRecords: Record<string, unknown>[];
     /**

@@ -1180,6 +1180,10 @@
         "sampleRecords": "Beispieldatensätze",
         "largeWarning": "Dieser Klon umfasst über 10.000 Datensätze. Es kann mehrere Minuten dauern.",
         "leftToThePlatform": "Nicht gesendet (die Plattform schreibt sie oder das, wovon sie abhängen, selbst)",
+        "heldBack": "Zurückgehalten (Datensatztyp)",
+        "heldBackTitle": "Der Klonvorgang schreibt diese Datensätze wegen ihres Datensatztyps nicht, und sie sind in den Zahlen oben nicht enthalten:",
+        "heldBackWhole": "Bis dahin wird kein {{object}}-Datensatz geschrieben, gleich welchen Datensatztyps.",
+        "recordTypesUnread": "Die {{object}}-Datensätze konnten nicht nach Datensatztyp gezählt werden ({{reason}}): Manche Typen nimmt die Ziel-Org nicht an, und der Lauf hält die Datensätze damit zurück. Rufen Sie die Vorschau erneut auf, um sie zu zählen.",
         "execute": "Klonen ausführen"
       },
       "results": {

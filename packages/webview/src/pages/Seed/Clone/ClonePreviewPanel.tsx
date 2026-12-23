@@ -10,6 +10,7 @@ import type { DataTableColumn } from '../../../components/ui/DataTable';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
 import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOption';
 import { KeepContactPointsOption } from '../KeepContactPointsOption';
+import { formatNumber } from '../../../utils/formatters';
 import { ArrowDown } from 'lucide-react';
 
 /** Large clone threshold for showing a performance warning. */
@@ -45,9 +46,10 @@ export interface ClonePreviewPanelProps {
  * 2. Record counts per object with totals
  * 3. Sample records per object in expandable accordions
  *
- * and, above Execute, the lookups the target requires that the source does
- * not have, whose records the target will refuse, and whether the clone keeps
- * the email addresses and phone numbers as the source holds them.
+ * and, above Execute, the records held back for a record type the target
+ * does not take, the lookups the target requires that the source does not
+ * have, whose records the target will refuse, and whether the clone keeps the
+ * email addresses and phone numbers as the source holds them.
  */
 export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
   previewResult,
@@ -70,6 +72,14 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
   const draftsFirst = previewResult.draftsFirst ?? [];
   const sourceOnlyLookups = previewResult.sourceOnlyLookups ?? [];
   const targetOnlyRequired = previewResult.targetOnlyRequiredLookups ?? [];
+  const heldBack = previewResult.objects.flatMap((object) =>
+    object.heldBack ? [{ objectApiName: object.objectApiName, ...object.heldBack }] : [],
+  );
+  const typesUnread = previewResult.objects.flatMap((object) =>
+    object.recordTypesUnread !== undefined
+      ? [{ object: object.objectApiName, reason: object.recordTypesUnread }]
+      : [],
+  );
 
   /** Build DataTable columns from sample record keys. */
   const buildSampleColumns = (
@@ -187,6 +197,14 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
                       {t('seed.clone.preview.leftToThePlatform')}: {obj.leftToThePlatform}
                     </span>
                   )}
+                  {obj.heldBack && (
+                    <span
+                      className="text-status-warning"
+                      data-testid="clone-preview-held-back-count"
+                    >
+                      {t('seed.clone.preview.heldBack')}: {formatNumber(obj.heldBack.records)}
+                    </span>
+                  )}
                   {obj.relationships.length > 0 && (
                     <Badge variant="info">
                       {t('common.dependencyCount', { count: obj.relationships.length })}
@@ -239,6 +257,33 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
           />
         </CardBody>
       </Card>
+
+      {/* Records of a type the target has none of, or that is closed to the
+          user there: counted among those to clone, they failed one by one
+          after a preview that said nothing of them. */}
+      {(heldBack.length > 0 || typesUnread.length > 0) && (
+        <div
+          className="flex flex-col gap-1 rounded-sm border border-status-warning px-3 py-2 text-xs text-status-warning"
+          role="alert"
+          data-testid="clone-preview-held-back"
+        >
+          {heldBack.length > 0 && <span>{t('seed.clone.preview.heldBackTitle')}</span>}
+          <ul className="flex flex-col gap-0.5">
+            {heldBack.map((object) => (
+              <li key={object.objectApiName} className="text-(--sf-text-primary)">
+                {object.why.join(' ')}
+                {object.wholeObject &&
+                  ` ${t('seed.clone.preview.heldBackWhole', { object: object.objectApiName })}`}
+              </li>
+            ))}
+            {typesUnread.map((unread) => (
+              <li key={`unread-${unread.object}`} className="text-(--sf-text-primary)">
+                {t('seed.clone.preview.recordTypesUnread', unread)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* A lookup the target requires and the source does not have: the
           clone has no value for it, and the target refuses every record of

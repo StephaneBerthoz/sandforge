@@ -1180,6 +1180,10 @@
         "sampleRecords": "Registros de amostra",
         "largeWarning": "Esta clonagem envolve mais de 10.000 registros. Pode levar vários minutos para concluir.",
         "leftToThePlatform": "Não enviados (a própria plataforma os grava, ou aquilo de que dependem)",
+        "heldBack": "Retidos (tipo de registro)",
+        "heldBackTitle": "A clonagem não gravará estes registros, por causa do tipo de registro que carregam, e eles não estão nas contagens acima:",
+        "heldBackWhole": "Até lá, nenhum registro de {{object}} é gravado, seja qual for o seu tipo de registro.",
+        "recordTypesUnread": "Os registros de {{object}} não puderam ser contados por tipo de registro ({{reason}}): a org de destino não aceita alguns tipos, e a execução reterá os registros que os carregam. Refaça a pré-visualização para contá-los.",
         "execute": "Executar clonagem"
       },
       "results": {
