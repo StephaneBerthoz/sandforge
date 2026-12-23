@@ -8,7 +8,7 @@ Three recipes to copy, and what a step exits with. Your project commits a `sandf
 
 ### A scratch org for each pull request
 
-Nothing to keep from one run to the next: the data goes with the org. The whole file, for GitHub Actions: [`scratch-org.yml`](scratch-org.yml).
+Nothing to keep from one run to the next: the data goes with the org. Log in to your Dev Hub first, and keep its JWT key file until the org is deleted: `sf` reads it again to sign in to the new org. The whole file, for GitHub Actions: [`scratch-org.yml`](scratch-org.yml).
 
 ```bash
 sf org create scratch --definition-file config/project-scratch-def.json \
@@ -144,7 +144,7 @@ sf org login jwt --client-id "$SF_ENV_CLIENT_ID" --jwt-key-file "$key_dir/server
   --username "$SF_ENV_USERNAME" --instance-url https://login.salesforce.com --alias ci-env
 ```
 
-The instance URL is `https://test.salesforce.com` for a sandbox, and `https://login.salesforce.com`, or the org's My Domain, for a Developer Edition; the refresh jobs name the sandbox by its My Domain, `https://<my domain>.sandbox.my.salesforce.com`, which a refresh keeps. The key is written to a private temporary directory (`umask 077`, `mktemp -d`) and a `trap` removes it when that shell exits, a failed login included. Keep the whole sequence in one shell step if you edit it: a trap does not outlive the shell that set it, and self-hosted runners and Jenkins agents keep `/tmp` between runs. GitLab, Jenkins and Azure DevOps hand the job the key as a file of their own -- a File variable, a Secret file, a secure file -- which they write and remove themselves.
+The instance URL is `https://test.salesforce.com` for a sandbox, and `https://login.salesforce.com`, or the org's My Domain, for a Developer Edition; the refresh jobs name the sandbox by its My Domain, `https://<my domain>.sandbox.my.salesforce.com`, which a refresh keeps. The key is written to a private temporary directory (`umask 077`, `mktemp -d`) and a `trap` removes it when that shell exits, a failed login included. Keep the whole sequence in one shell step if you edit it: a trap does not outlive the shell that set it, and self-hosted runners and Jenkins agents keep `/tmp` between runs. `scratch-org.yml` alone keeps the key longer, in the job's own `$RUNNER_TEMP`, and removes it in its last step: `sf org create scratch` reads the file again to sign in to the org it creates. GitLab, Jenkins and Azure DevOps hand the job the key as a file of their own -- a File variable, a Secret file, a secure file -- which they write and remove themselves.
 
 | Variable                                                | Description                                                                                      |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |

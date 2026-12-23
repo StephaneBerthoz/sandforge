@@ -236,14 +236,30 @@ describe('the pipelines a Salesforce project copies', () => {
       ].map((words) => lines.findIndex((line) => line.includes(words)));
       expect(order).not.toContain(-1);
       expect(order).toEqual([...order].sort((a, b) => a - b));
+      // Signed in to but not set up, the org is there and its step failed: only
+      // a create that never ran leaves nothing to delete.
       expect(source).toMatch(
-        /- if: always\(\) && steps\.scratch\.outcome == 'success'\n\s+run: sf org delete scratch/,
+        /- if: always\(\) && steps\.scratch\.outcome != 'skipped'\n\s+run: sf org delete scratch/,
       );
+      // One sf could not sign in to has no alias to be deleted by.
+      expect(source).toContain('expires after its one day');
+      expect(lines.join('\n')).toContain('--duration-days 1 ');
     });
 
-    it('writes the key to a private folder it removes, and keeps no state from one run to the next', () => {
-      expect(source).toContain('umask 077');
-      expect(source).toContain(`trap 'rm -rf "$key_dir"' EXIT`);
+    it('keeps the key private and there until the org is deleted: sf reads it again to sign in to the org it creates', () => {
+      const key = '"$RUNNER_TEMP/hub.key"';
+      const at = (words: string): number => lines.findIndex((line) => line.includes(words));
+      expect(at('umask 077')).toBeLessThan(at(`> ${key}`));
+      expect(lines[at('sf org login jwt')]).toContain(`--jwt-key-file ${key}`);
+      // Nothing removes a file before the last step, which runs whatever the others came to.
+      expect(lines.filter((line) => /\brm\b|\btrap\b|mktemp/.test(line))).toEqual([
+        `run: rm -f ${key}`,
+      ]);
+      expect(at(`rm -f ${key}`)).toBeGreaterThan(at('sf org delete scratch'));
+      expect(source.trimEnd()).toMatch(/- if: always\(\)\n\s+run: rm -f [^\n]+$/);
+    });
+
+    it('keeps no state from one run to the next, nor anything at a fixed path', () => {
       expect(source).not.toMatch(/> ?\/tmp\/|actions\/cache|SANDFORGE_JOURNAL_DIR/);
     });
   });
@@ -277,6 +293,8 @@ describe('the pipelines a Salesforce project copies', () => {
     ]);
     for (const words of calls) expect(() => envArgs(lineOf(words)), words.join(' ')).not.toThrow();
     expect(exits).toEqual([]);
+    // Removed after the login, the key fails the create that reads it again.
+    expect(screen).toContain('keep its JWT key file until the org is deleted');
     // The first apply to an org that stays is refused without it: said before the line.
     expect(screen).toContain('The first time only, add `--accept-no-state` to the apply.');
     for (const file of ['scratch-org.yml', ...PIPELINES]) expect(screen).toContain(`](${file})`);

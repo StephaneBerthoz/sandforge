@@ -2,8 +2,8 @@
 #
 # For your project's repository, which commits a sandforge.yaml at its root:
 # "npx sandforge env init" writes a first one. Each pull request gets a scratch
-# org: your metadata, your test data, your tests, then the org is deleted, and
-# the data with it. Nothing is kept from one run to the next.
+# org: your metadata, your test data, your tests, then the org is deleted. One
+# sf created but could not sign in to is left: it expires after its one day.
 #
 # Repository variable: SF_HUB_USERNAME, the CI user of your Dev Hub. Secrets:
 # SF_HUB_JWT_KEY and SF_HUB_CLIENT_ID. See ci-examples/README.md.
@@ -33,18 +33,18 @@ jobs:
           SF_HUB_USERNAME: ${{ vars.SF_HUB_USERNAME }}
         run: |
           umask 077
-          key_dir=$(mktemp -d)
-          trap 'rm -rf "$key_dir"' EXIT
-          printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
-          sf org login jwt --client-id "$SF_HUB_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
+          printf '%s\n' "$SF_JWT_KEY" > "$RUNNER_TEMP/hub.key"
+          sf org login jwt --client-id "$SF_HUB_CLIENT_ID" --jwt-key-file "$RUNNER_TEMP/hub.key" \
             --username "$SF_HUB_USERNAME" --instance-url https://login.salesforce.com --alias hub
-      - name: Create the scratch org
-        id: scratch
+      - id: scratch
         run: |
           sf org create scratch --definition-file config/project-scratch-def.json \
             --target-dev-hub hub --alias ci --duration-days 1 --wait 20
       - run: sf project deploy start --target-org ci
       - run: npx -y "$SANDFORGE" env apply --org ci --yes
       - run: sf apex run test --target-org ci --test-level RunLocalTests --wait 30
-      - if: always() && steps.scratch.outcome == 'success'
+      - if: always() && steps.scratch.outcome != 'skipped'
         run: sf org delete scratch --target-org ci --no-prompt
+      # Not before: sf reads the key again to sign in to the org it creates.
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/hub.key"
