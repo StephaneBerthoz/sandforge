@@ -564,8 +564,10 @@ export interface RunRemovalOptions {
    * (`ForgeExecutionResult.runUserId`): what the target's automation made
    * under the run's records was created as that user, and the platform's
    * copies of a synced quote's lines too. Absent — a run recorded before it
-   * was kept — the creator of the run's own record each is tied to stands
-   * for it.
+   * was kept, or whose org did not tell it — the creator of the run's own
+   * record each is tied to stands for it; and what someone made under its
+   * records as it wrote stays with them, whoever that is where these do not
+   * tell it either.
    */
   runUserId?: string;
   /**
@@ -1825,6 +1827,20 @@ export async function removeRunRecords(
     const own = await ownLaterWrites(session, objectApiName, modifiedLater, writing);
     for (const key of own) changed.delete(key);
   }
+  // The user of a run that kept none, for its dependents' check: its parents'
+  // records tell it, the last to go. Its duplicate sets are not taken for it.
+  const runUserRead = (): Promise<string | undefined> =>
+    creatorOfRecords(
+      session,
+      handed,
+      order.map((object) => object.objectApiName).reverse(),
+      (key) => spans[partOf(key)],
+    );
+  const whoWrote = options.runUserId
+    ? { runUser: recordKey(options.runUserId) }
+    : options.alongAccepted === true
+      ? {}
+      : { runUserRead };
   // The preview ends here, every record read and nothing written: what the
   // removal goes on to read — the run's other parts, what hangs from each
   // record — is read for its writes.
@@ -1868,7 +1884,7 @@ export async function removeRunRecords(
                 ...(options.goesWithParent ? { goesWithParent: options.goesWithParent } : {}),
                 ...(options.goesWithParentReadBelow ? { goesWithParentReadBelow: true } : {}),
                 ...(options.alongAccepted ? { alongAccepted: options.alongAccepted } : {}),
-                ...(options.runUserId ? { runUser: recordKey(options.runUserId) } : {}),
+                ...whoWrote,
                 ...(otherPartRecords ? { otherPartRecords, otherPartObjects } : {}),
               }),
             },
@@ -1924,7 +1940,7 @@ export async function removeRunRecords(
     ...(options.goesWithParentReadBelow ? { goesWithParentReadBelow: true } : {}),
     ...(options.alongAccepted ? { alongAccepted: options.alongAccepted } : {}),
     ...(options.alongToDraft ? { alongToDraft: options.alongToDraft } : {}),
-    ...(options.runUserId ? { runUser: recordKey(options.runUserId) } : {}),
+    ...whoWrote,
     ...(options.automationMade ? { automationMade: keysAsAsked(options.automationMade) } : {}),
     ...(otherPartRecords ? { otherPartRecords, otherPartObjects } : {}),
   });
@@ -3155,6 +3171,45 @@ async function removalUserOf(org: RemovalOrg): Promise<string | undefined> {
 }
 
 /**
+ * The key of the user a run that kept none wrote as, by who created its own
+ * records: the first of `objects` some of which the org dates within the span
+ * of their part tells it, a page of them read. One dated otherwise was given
+ * its source's dates, and may be written as created by anyone. Undefined when
+ * they name several users, or none says.
+ */
+async function creatorOfRecords(
+  org: RemovalOrg,
+  records: RunRecords,
+  objects: readonly string[],
+  spanOf: (key: string) => PartSpan,
+): Promise<string | undefined> {
+  for (const objectApiName of objects) {
+    const creators = new Set<string>();
+    try {
+      for await (const page of records.pages(objectApiName)) {
+        const ids = page.slice(0, RECORDS_PER_CALL);
+        for (const row of await readRecordsById(
+          org,
+          objectApiName,
+          ['CreatedById', 'CreatedDate'],
+          ids,
+        )) {
+          if (typeof row.Id !== 'string' || typeof row.CreatedById !== 'string') continue;
+          const { start, end } = spanOf(recordKey(row.Id));
+          const created = epochOf(row.CreatedDate);
+          if (created >= start && created <= end) creators.add(recordKey(row.CreatedById));
+        }
+        break;
+      }
+    } catch {
+      // Not told by these: the next object's are asked.
+    }
+    if (creators.size > 0) return creators.size === 1 ? [...creators][0] : undefined;
+  }
+  return undefined;
+}
+
+/**
  * When a removal that wrote ran, for a later one to read what the org
  * created meanwhile as its doing: from its start to the org's time as it
  * ends — this machine's time with the gap measured as it started, give or
@@ -3349,6 +3404,12 @@ interface DependentsContext {
    * creator of the run's record a dependent hangs from stands for it.
    */
   runUser?: string;
+  /**
+   * Reads that user from the run's own records, where the run kept none
+   * ({@link creatorOfRecords}): asked once something was made under one of
+   * them as it wrote. Undefined where they do not tell it either.
+   */
+  runUserRead?: () => Promise<string | undefined>;
   /** Keys of what a granted sweep found made for the run: see {@link RunRemovalOptions.automationMade}. */
   automationMade?: Pick<ReadonlySet<string>, 'has'>;
   /**
@@ -3676,6 +3737,8 @@ class DependentsCheck {
   private readonly creatorsRead = new Set<string>();
   /** Of those, someone else than the run's user, and not one the platform works as. */
   private readonly someoneElse = new Set<string>();
+  /** The user the run wrote as, read from its records once: see {@link DependentsContext.runUserRead}. */
+  private runUserAsked?: Promise<string | undefined>;
   /**
    * Of a run in parts, the record of the run each record read below one goes
    * with, by key: what hangs from it is read against that one's part.
@@ -4631,11 +4694,16 @@ class DependentsCheck {
    * as, never one the platform works as. One the org does not tell of is
    * taken for someone: what it made is kept rather than deleted unsaid.
    *
+   * Where the run kept no user, its own records tell it (`runUserRead`); and
+   * where they do not, anyone who made one may be someone else. Not asked,
+   * the contact a colleague made as such a run wrote went with its account.
+   * A rewind, whose plan reads what goes along, asks nobody.
+   *
    * @param field - The lookup the records were read by.
    */
   private async readWhoAdded(records: readonly unknown[], field: string): Promise<void> {
-    const { runRecords, runUser } = this.context;
-    if (runUser === undefined) return;
+    const { runRecords, runUser, runUserRead } = this.context;
+    if (runUser === undefined && !runUserRead) return;
     const unknown = new Map<string, string>();
     for (const record of records) {
       const row = (record ?? {}) as Record<string, unknown>;
@@ -4650,6 +4718,13 @@ class DependentsCheck {
         (created >= start && created <= end) || linkedLater?.has(recordKey(row.Id)) === true;
       if (!asked || runRecords.has(recordKey(row.Id))) continue;
       unknown.set(creator, row.CreatedById);
+    }
+    if (unknown.size > 0 && runUser === undefined) {
+      const user = await (this.runUserAsked ??= runUserRead?.());
+      if (user !== undefined) {
+        this.creatorsRead.add(user);
+        unknown.delete(user);
+      }
     }
     if (unknown.size === 0) return;
     const ofThePlatform = new Set<string>();

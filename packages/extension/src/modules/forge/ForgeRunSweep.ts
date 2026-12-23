@@ -531,6 +531,8 @@ interface SweepFindings {
   window?: Window;
   /** The run's last write on the org's clock, epoch milliseconds: what a change since is told by. */
   lastWrite?: number;
+  /** The user the run wrote as: the one it kept, or the one its records told. */
+  user?: string;
   /** Per object, the records to sweep: an object past the bound is not among them. */
   rows: Map<string, SweepRow[]>;
   /** Whether a stop came before the reads were through. */
@@ -854,6 +856,7 @@ async function findSweep(
     findings.stopped = stopped();
     return findings;
   }
+  findings.user = told.user;
   return findTied(org, input, input.ties, told.user, findings, window, removalSpans);
 }
 
@@ -2048,7 +2051,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
       taken,
       removalSpans: options.removalSpans,
       includeChanged: options.includeChanged,
-      ...(input.runUserId ? { runUserId: input.runUserId } : {}),
+      ...(findings.user ? { runUserId: findings.user } : {}),
     });
     const order = await removalOrder(
       describing,

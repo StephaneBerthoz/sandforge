@@ -246,9 +246,15 @@ class FakeOrg implements RemovalOrg {
   }
 }
 
-/** A record the run created: written during it, not touched since. */
+/** A record the run created, as its user: written during it, not touched since. */
 function runRow(recordId: string, fields: Record<string, unknown> = {}): Row {
-  return { Id: recordId, CreatedDate: DURING_RUN, LastModifiedDate: DURING_RUN, ...fields };
+  return {
+    Id: recordId,
+    CreatedById: USER,
+    CreatedDate: DURING_RUN,
+    LastModifiedDate: DURING_RUN,
+    ...fields,
+  };
 }
 
 const ACCOUNT_CHILDREN: Relationship[] = [
@@ -3540,7 +3546,7 @@ describe('removeRunRecords', () => {
         const outcome = await removeRunRecords(
           org,
           [{ objectApiName: 'Account', ids: [id('001', 1)] }],
-          part(),
+          part({ runUserId: USER }),
         );
 
         expect(outcome.objects[0]).toMatchObject({ deleted: 1, keptDependents: 0 });
@@ -4448,6 +4454,122 @@ describe('removeRunRecords — what came with the run under its records, and wha
       expect(org.has('Account', ACCOUNT)).toBe(true);
     },
   );
+
+  describe('of a run that did not keep the user it wrote as', () => {
+    const FLOW_ACCOUNT = id('001', 8);
+    const FLOW_TASK = id('00T', 8);
+    const THEIRS = id('003', 7);
+    /**
+     * Two accounts of the run, created at `accountsMade`: a colleague made a
+     * contact under one, at `contactMade`, and a flow of the target's opened
+     * a task under the other, as the user the run wrote as.
+     */
+    const withTheirs = (contactMade: string, accountsMade = DURING_RUN) => {
+      const org = new FakeOrg();
+      org.relationships.set('Account', ACCOUNT_CHILDREN);
+      org.add(
+        'Account',
+        runRow(ACCOUNT, { CreatedDate: accountsMade }),
+        runRow(FLOW_ACCOUNT, { CreatedDate: accountsMade }),
+      );
+      org.add('User', { Id: USER, UserType: 'Standard' }, { Id: COLLEAGUE, UserType: 'Standard' });
+      org.add('Contact', {
+        Id: THEIRS,
+        AccountId: ACCOUNT,
+        CreatedById: COLLEAGUE,
+        LastModifiedById: COLLEAGUE,
+        CreatedDate: contactMade,
+        LastModifiedDate: contactMade,
+      });
+      org.add('Task', runRow(FLOW_TASK, { WhatId: FLOW_ACCOUNT }));
+      return { org, plan: [{ objectApiName: 'Account', ids: [ACCOUNT, FLOW_ACCOUNT] }] };
+    };
+    const linkedByTheResume: Partial<RunRemovalOptions> = {
+      laterParts: [
+        {
+          span: {
+            runStartedAt: new Date('2026-09-20T10:15:00.000Z'),
+            runEndedAt: new Date('2026-09-20T10:25:00.000Z'),
+          },
+          linked: [THEIRS],
+        },
+      ],
+    };
+
+    it.each([
+      ['as the part it stopped in wrote', DURING_RUN, linkedByTheResume],
+      ['as the resume wrote', '2026-09-20T10:17:00.000+0000', linkedByTheResume],
+      ['as a run never cut wrote', DURING_RUN, {}],
+    ])(
+      'reads it from the run’s records: a contact a colleague made %s stays with its account, and what a flow made as that user goes',
+      async (_when, made, later) => {
+        // The run's user untold, nobody was asked who made the contact: it
+        // went with the account, and the removal said nothing of it.
+        const { org, plan } = withTheirs(made);
+
+        const outcome = await removeRunRecords(org, plan, options(later));
+
+        expect(outcome.objects[0]).toMatchObject({
+          objectApiName: 'Account',
+          deleted: 1,
+          keptDependents: 1,
+          heldBy: ['Contact'],
+        });
+        expect(org.has('Contact', THEIRS)).toBe(true);
+        expect(org.has('Account', ACCOUNT)).toBe(true);
+        expect(org.has('Account', FLOW_ACCOUNT)).toBe(false);
+        expect(org.has('Task', FLOW_TASK)).toBe(false);
+      },
+    );
+
+    it('keeps whatever someone made under its records when these do not tell it either, says so, and takes it with what changed', async () => {
+      // Dated from the source, as a run that sets audit fields writes them,
+      // its records may be written as created by anyone.
+      const { org, plan } = withTheirs(DURING_RUN, BEFORE_RUN);
+      org.add('User', { Id: id('005', 9), UserType: 'AutomatedProcess' });
+      const PLATFORM_ACCOUNT = id('001', 9);
+      org.add('Account', runRow(PLATFORM_ACCOUNT, { CreatedDate: BEFORE_RUN }));
+      org.add(
+        'Task',
+        runRow(id('00T', 9), { WhatId: PLATFORM_ACCOUNT, CreatedById: id('005', 9) }),
+      );
+      plan[0].ids.push(PLATFORM_ACCOUNT);
+
+      const outcome = await removeRunRecords(org, plan, options());
+
+      expect(outcome.objects[0]).toMatchObject({
+        objectApiName: 'Account',
+        deleted: 1,
+        keptDependents: 2,
+      });
+      expect([...(outcome.objects[0].heldBy ?? [])].sort()).toEqual(['Contact', 'Task']);
+      expect(org.has('Contact', THEIRS)).toBe(true);
+      expect(org.has('Task', FLOW_TASK)).toBe(true);
+      // What the platform itself made comes with the run whoever it wrote as.
+      expect(org.has('Account', PLATFORM_ACCOUNT)).toBe(false);
+
+      const included = await removeRunRecords(org, plan, options({ includeChanged: true }));
+
+      expect(included.objects[0]).toMatchObject({ deleted: 2, keptDependents: 0 });
+      expect(org.has('Contact', THEIRS)).toBe(false);
+    });
+
+    it('asks nothing of who wrote it where nothing was made under its records, nor for a rewind, whose plan reads what it deletes', async () => {
+      const bare = accountWithContacts();
+      const rewound = withTheirs(DURING_RUN);
+
+      await removeRunRecords(bare.org, bare.plan, options());
+      const outcome = await removeRunRecords(
+        rewound.org,
+        rewound.plan,
+        options({ alongAccepted: true }),
+      );
+
+      expect(bare.org.queries.filter((soql) => /SELECT Id, CreatedById/.test(soql))).toEqual([]);
+      expect(outcome.objects[0]).toMatchObject({ deleted: 2, keptDependents: 0 });
+      expect(rewound.org.queries.filter((soql) => soql.includes('UserType'))).toEqual([]);
+    });
+  });
 
   it('names neither the duplicate rule’s report on a record of the run nor a person account’s own contact among what came along, and both still go', async () => {
     // Each is the record's own other half, which the org deletes with it:

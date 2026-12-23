@@ -3174,6 +3174,24 @@ describe('what a sweep keeps for what someone hung under what it takes', () => {
     });
   });
 
+  it('keeps, of a run that did not keep its user, what a colleague replied under as the run wrote, and lets go what the run’s own user did', async () => {
+    // The user is told by who created the run's records: read without it, a
+    // reply made as the run wrote was taken for the run's own.
+    const repliedBy = async (user: string) => {
+      const org = tiedOrg();
+      org.add(
+        'FeedComment',
+        recWith(id('0D7', 8), 'Reply', user, DURING, { FeedItemId: id('0D5', 1) }),
+      );
+      const parts = sweepParts(org, tiedInput({}, { runUserId: undefined }), NO_SPANS);
+      await parts.first();
+      return [...parts.automationMade];
+    };
+
+    expect(await repliedBy(COLLEAGUE)).not.toContain(id('0D5', 1));
+    expect(await repliedBy(RUN_USER)).toContain(id('0D5', 1));
+  });
+
   it('counts apart what it deletes once the removal is through that still hangs from a record of the run, which the org did not take along', async () => {
     // The removal kept the case: what the sweep left to go with it is still
     // there, and goes then; nothing of the run ever pointed at it.
