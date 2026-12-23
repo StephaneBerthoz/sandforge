@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
 import { sandboxOrg, settle } from '../../hooks/testing/hostDouble';
@@ -118,6 +118,8 @@ async function confirm(name: string): Promise<void> {
 async function emptyUat(): Promise<void> {
   await openOn('emptying');
   await screen.findByTestId('empty-panel');
+  // Asked by an effect of the panel, which a loaded machine runs after it is found.
+  await waitFor(() => expect(host.sent('dataops:empty:scope')).not.toHaveLength(0));
   host.answerLast('dataops:empty:scope', 'dataops:empty:scope:response', scopeAnswer());
   await settle();
   fireEvent.click(screen.getByTestId('empty-pick-option-Contact'));
@@ -186,6 +188,7 @@ describe('DataOpsPage once the tab of a run is left', () => {
   it('finds a cleanup’s delete again, and what it deleted once it ends', async () => {
     await openOn('cleanup');
     await screen.findByTestId('cleanup-panel');
+    await waitFor(() => expect(host.sent('seed:describe-global')).not.toHaveLength(0));
     host.answerLast('seed:describe-global', 'seed:describe-global:response', {
       objects: [{ apiName: 'Account', label: 'Account' }],
     });
