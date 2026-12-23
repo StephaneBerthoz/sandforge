@@ -635,8 +635,7 @@ mask:
   too, it stays there. The record's first name -- a value of one word, of a
   field whose name says a first name, a given name, a prénom or a Vorname,
   its plural's letter ending it, `Prenoms`, and, besides, only a role, an
-  ordinal, a number or which first name it is, `Customer_First_Name__c`,
-  `Preferred_First_Name__c`, `FirstNameLocal`, never a letter alone,
+  ordinal or a number, `Customer_First_Name__c`, never a letter alone,
   `Prenom_N__c`; any other value, a whole name or the value of a
   field whose name says another word, `Nom_Prenom__c` or
   `Prenom_Patronyme__c`, is looked for alone, and there a first name that is

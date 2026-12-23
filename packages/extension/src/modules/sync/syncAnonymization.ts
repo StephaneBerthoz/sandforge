@@ -195,6 +195,20 @@ function addressTreatment(name: string, type: string): SyncFieldTreatment {
   return 'empty';
 }
 
+/**
+ * The words that say which first name a field holds, or whose —
+ * `FirstNameLocal`, `Preferred_First_Name__c`, `Spouse_First_Name__c` —, read
+ * to draw its pseudonym alone: a short text still has such a name taken out
+ * where it stands by itself (`isFirstNameField`).
+ */
+const WHICH_FIRST_NAME: ReadonlySet<string> = new Set([
+  'local',
+  'preferred',
+  'legal',
+  'informal',
+  'spouse',
+]);
+
 /** Puts a field in its category, as a Forge run's anonymization does: made once, when first asked. */
 let categories: ForgeAnonymizer | undefined;
 
@@ -224,10 +238,11 @@ export function syncTreatmentOf(
   if (!TEXT_TYPES.has(type)) return 'empty';
   if (kind === 'company_name') return { generator: 'companyName' };
   if (kind === 'person_name' || category === 'name') {
-    // A first name where a short text reads one, so that a value takes one
+    // A first name where the field's name says one, so that a value takes one
     // pseudonym whatever its field: "first" alone drew a first name for a
     // first applicant's last name, and a last name for a prénom.
-    return { generator: isFirstNameField(field.name) ? 'firstName' : 'lastName' };
+    const first = isFirstNameField(field.name, WHICH_FIRST_NAME);
+    return { generator: first ? 'firstName' : 'lastName' };
   }
   if (category === 'email') return { generator: 'email' };
   if (category === 'phone') return { generator: 'phoneE164' };

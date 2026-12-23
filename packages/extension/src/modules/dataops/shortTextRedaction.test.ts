@@ -543,11 +543,6 @@ describe('redactShortText', () => {
       'Prenom_Conjoint__c',
       'First_Applicant_First_Name__c',
       'Contact2_First_Name__c',
-      'FirstNameLocal',
-      'Preferred_First_Name__c',
-      'Legal_First_Name__c',
-      'Informal_First_Name__c',
-      'Spouse_First_Name__c',
       'acme__First_Name__c',
       'Vornamen__c',
       'Prenoms__c',
@@ -615,6 +610,30 @@ describe('redactShortText', () => {
         'Dean of Students',
       );
       expect(isFirstNameField(field), field).toBe(true);
+    }
+  });
+
+  it("takes out a preferred, legal, informal, local or spouse's first name standing alone", () => {
+    // Read as the record's plain first name, it stayed in the text wherever
+    // no other name of the record stood beside it.
+    for (const field of [
+      'FirstNameLocal',
+      'Preferred_First_Name__c',
+      'Legal_First_Name__c',
+      'Informal_First_Name__c',
+      'Spouse_First_Name__c',
+    ]) {
+      expect(
+        redactShortText('Call Maggie before noon', {
+          known: [
+            { original: 'Maggie', masked: 'Jordan', field },
+            { original: 'Martinez', masked: 'Lane', field: 'LastName' },
+          ],
+          digest,
+          length: 80,
+        }),
+        field,
+      ).toBe('Call Jordan before noon');
     }
   });
 

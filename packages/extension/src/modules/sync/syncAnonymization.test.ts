@@ -114,7 +114,7 @@ describe('syncTreatmentOf', () => {
     });
   });
 
-  it('draws a first name for the fields a short text reads as a first name, and a last name for any other name', () => {
+  it("draws a first name for a first name's fields, whichever and whosever it is, and a last name for any other name", () => {
     // "first" alone drew a first name for a first applicant's last name, and a
     // last name for a prénom: one value took two pseudonyms by its field.
     for (const name of [
@@ -140,6 +140,8 @@ describe('syncTreatmentOf', () => {
       'VornameName__c',
       'Prenom_Patronyme__c',
       'FirstName_Alias__c',
+      'Legal_Last_Name__c',
+      'Spouse_Prenom_Nom__c',
     ]) {
       expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
         generator: 'lastName',

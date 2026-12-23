@@ -395,12 +395,6 @@ const NO_NAME_WORDS: ReadonlySet<string> = new Set([
   'applicant',
   'primary',
   'secondary',
-  'spouse',
-  // Which first name it is: `FirstNameLocal`, `Preferred_First_Name__c`.
-  'local',
-  'preferred',
-  'legal',
-  'informal',
   // An ordinal: what "first" said in "first name" is taken out with it.
   'first',
   'second',
@@ -414,11 +408,14 @@ const NO_NAME_WORDS: ReadonlySet<string> = new Set([
  * for alone in a short text, as in 1.90.0, and a first name of it that is a
  * common word takes "Dean of Students" for the record's again. Sync draws a
  * first name for a person's name in a field that is one, a last name for any
- * other (`syncTreatmentOf`).
+ * other (`syncTreatmentOf`), and reads more words so.
  *
  * @param apiName - The field's API name.
+ * @param alsoNoName - Words that say no name either, in lower case. None is
+ *   given to read a text: a first name of its field standing alone would stay
+ *   in it.
  */
-export function isFirstNameField(apiName: string): boolean {
+export function isFirstNameField(apiName: string, alsoNoName?: ReadonlySet<string>): boolean {
   const bare = apiName.replace(/__(?:c|pc)$/i, '').replace(/^[A-Za-z0-9]+__/, '');
   const rest = bare.replace(
     FIRST_NAME_WORDS,
@@ -430,7 +427,8 @@ export function isFirstNameField(apiName: string): boolean {
     .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
     .split(/[^\p{L}]+/u)
     .filter((word) => word !== '')
-    .every((word) => NO_NAME_WORDS.has(word.toLowerCase()));
+    .map((word) => word.toLowerCase())
+    .every((word) => NO_NAME_WORDS.has(word) || alsoNoName?.has(word) === true);
 }
 
 /**
