@@ -46,6 +46,7 @@ import {
   type SyncRunKept,
   type SyncRunRemovalState,
 } from './SyncRunCreations.js';
+import { withPersonPair, type DataChange } from '../checkpoint/dataChangeMarks.js';
 import type { LimitSplitting } from '../../core/common/governorLimit.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
@@ -692,6 +693,24 @@ export function writtenUntil(
   run: Pick<SyncRunKept, 'lastWriteAt' | 'lastWrittenAt' | 'end'>,
 ): string | undefined {
   return run.lastWriteAt ?? run.lastWrittenAt ?? run.end?.at;
+}
+
+/**
+ * What a removal of `run` keeps for the checkpoints of its target before its
+ * first write (`checkpoint/maskingsLeft.ts`): it gives back what the target
+ * held as the run wrote over and deleted, masked values among them when a
+ * masking held then, given back since. An account goes with its contact,
+ * whichever of the two the run wrote: what it wrote does not say whether the
+ * org has person accounts.
+ */
+export function heldBeforeTheRun(run: SyncRunKept): DataChange {
+  const objects = [...syncRestorePlan(run), ...syncUndeletePlan(run)];
+  return {
+    kind: 'restoring',
+    from: run.startedAt,
+    to: writtenUntil(run) ?? new Date().toISOString(),
+    objects: withPersonPair(objects.map(({ objectApiName }) => objectApiName)),
+  };
 }
 
 /**

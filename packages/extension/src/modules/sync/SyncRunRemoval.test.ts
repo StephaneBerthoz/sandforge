@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { removeSyncRun, type SyncRemovalConfigs } from './SyncRunRemoval';
+import { heldBeforeTheRun, removeSyncRun, type SyncRemovalConfigs } from './SyncRunRemoval';
 import type { SyncRunKept, SyncRunRemovalState } from './SyncRunCreations';
 import { syncRemovalPlan, syncRestorePlan } from './SyncRunCreations';
 import type { BackupReader } from './SyncRunRestore';
@@ -416,6 +416,18 @@ describe('removeSyncRun, of a run that wrote over records of the target', () => 
         'they were not put back, and the next removal offers them again.',
     ]);
     expect(syncRestorePlan({ ...overwriting(), removal: store.state })).toHaveLength(1);
+  });
+
+  it('says, for the checkpoints of the target, that it gives back what the run wrote over, held from its start to its last write, a contact with its account', () => {
+    const over = overwriting();
+    expect(heldBeforeTheRun(over)).toEqual({
+      kind: 'restoring',
+      from: over.startedAt,
+      to: over.lastWriteAt,
+      objects: ['Contact', 'Account'],
+    });
+    // What it created goes, and brings no value back.
+    expect(heldBeforeTheRun(run())).toMatchObject({ objects: [] });
   });
 });
 

@@ -135,7 +135,8 @@ import {
   removalAuditObjects,
   removalStatusWithSweep,
 } from '../src/modules/forge/removalOutcome.js';
-import { removeSyncRun } from '../src/modules/sync/SyncRunRemoval.js';
+import { keepDataChange } from '../src/modules/dataops/dataChangesKept.js';
+import { heldBeforeTheRun, removeSyncRun } from '../src/modules/sync/SyncRunRemoval.js';
 import { withRestoreAudit } from '../src/modules/sync/SyncRunRestore.js';
 import {
   duplicateSetsOfRemoval,
@@ -4672,7 +4673,13 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       onUndeletable: undeletableAnswer(args.leaveUndeletable, args.target, (refused) => {
         undeletableRefused = refused;
       }),
-      beforeFirstWrite: takeTheLease,
+      beforeFirstWrite: async () => {
+        await takeTheLease();
+        if (stop.signal.aborted) return;
+        // What it gives back may be masked: kept for the target's checkpoints.
+        const what = `sandforge sync --remove ${run.runId}`;
+        await keepDataChange({ registered: org.id }, heldBeforeTheRun(run), say, what);
+      },
       signal: stop.signal,
       // The configuration's store, told what the removal took: its
       // watermarks and copied files, and which records its runs wrote.

@@ -14,6 +14,8 @@ import { SyncRemovalHandler } from './SyncRemovalHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { dataChangesOfOrg, markDataChange } from '../../modules/checkpoint/dataChangeMarks.js';
+import { defaultCheckpointStoreRoot } from '../../modules/checkpoint/OrgCheckpointStore.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
@@ -852,6 +854,72 @@ describe('SyncRemovalHandler', () => {
       expect(info()?.putBack).toBeUndefined();
       await handler.handle(buildMsg('sync:remove', { runId: 'run-over' }));
       expect(errors()[0]?.payload.code).toBe('ALREADY_REMOVED');
+    });
+  });
+
+  describe('a run that wrote over masked records, the masking given back since', () => {
+    const ORG_ID = '00D000000000002AAA';
+    const HELD = fakeId('001', 7);
+    const BACKUP = 'sync-before-run-over';
+    const minutesAgo = (minutes: number): Date => new Date(Date.now() - minutes * 60_000);
+    const MASKED = { fields: ['Account.Name'], run: 'run-m', rows: { Account: '1-a1' } };
+
+    beforeEach(async () => {
+      fs.rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
+      vi.mocked(deps.orgManager.getOrg).mockReturnValue({
+        orgType: 'Sandbox',
+        alias: 'TARGET',
+        orgId: ORG_ID,
+      } as never);
+      // Masked, then written over by the run, which kept the masked name.
+      await markDataChange(ORG_ID, { kind: 'masked', ...MASKED }, { now: minutesAgo(20) });
+      const backups = new BackupRecordStore(nodeBackupFiles(dir));
+      await backups.begin(BACKUP, 'Account');
+      await backups.append(BACKUP, 'Account', [{ Id: HELD, Name: 'Masked' }]);
+      const taken = { operationId: BACKUP, timestamp: minutesAgo(11).toISOString() };
+      store.set(`backup:${BACKUP}`, taken, 'backups');
+      handler.setBackupRecordStore(backups);
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(minutesAgo(11));
+      const recorder = creations.recorder({
+        runId: 'run-over',
+        configId: 'cfg-1',
+        configName: 'Accounts',
+        sourceOrgId: 'org-source',
+        targetOrgId: TARGET,
+        startedAt: new Date().toISOString(),
+      });
+      recorder.overwriting?.('Account', BACKUP, [HELD]);
+      recorder.overwrote?.('Account', []);
+      await recorder.end({ status: 'success' });
+      vi.useRealTimers();
+      const target = new MemoryRestoreOrg();
+      target.add('Account', { Id: HELD, Name: 'Acme' }, minutesAgo(11).toISOString());
+      vi.mocked(removalOrg).mockReturnValue(target);
+      // Its snapshot put back: the org held the name already, the run having written it.
+      await markDataChange(ORG_ID, { kind: 'restored', ...MASKED }, { now: minutesAgo(5) });
+      expect(await dataChangesOfOrg(ORG_ID)).toEqual([]);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      fs.rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
+    });
+
+    it('has the masking counted again before the removal gives the masked values back', async () => {
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-over' }));
+
+      expect(answer()?.restored).toMatchObject([{ objectApiName: 'Account', restored: 1 }]);
+      expect(await dataChangesOfOrg(ORG_ID)).toMatchObject([
+        { kind: 'masked', fields: ['Account.Name'] },
+      ]);
+    });
+
+    it('counts nothing again for a removal that gives no value back', async () => {
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-1' }));
+
+      expect(errors()).toEqual([]);
+      expect(await dataChangesOfOrg(ORG_ID)).toEqual([]);
     });
   });
 

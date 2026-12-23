@@ -77,7 +77,8 @@ import {
   type SyncRunKept,
   type SyncRunOverwritten,
 } from '../../modules/sync/SyncRunCreations.js';
-import { removeSyncRun } from '../../modules/sync/SyncRunRemoval.js';
+import { heldBeforeTheRun, removeSyncRun } from '../../modules/sync/SyncRunRemoval.js';
+import { dataChangeOrgOfRegistry, keepDataChange } from '../../modules/dataops/dataChangesKept.js';
 import {
   backupMaxAgeDays,
   putBackKept,
@@ -1480,6 +1481,14 @@ export class SyncRemovalHandler implements DomainHandler {
         held = await prepared.acquire(operationId);
         mutedAutomation = held.outcome;
       };
+      // What it gives back may be masked: kept for the target's checkpoints.
+      const beforeFirstWrite = async (): Promise<void> => {
+        await takeLease();
+        if (abortController.signal.aborted) return;
+        const target = dataChangeOrgOfRegistry(this.deps, orgId);
+        const what = `sync:remove ${operationId}`;
+        await keepDataChange(target, heldBeforeTheRun(run), this.deps.log, what);
+      };
       const {
         result: removed,
         notes,
@@ -1510,7 +1519,7 @@ export class SyncRemovalHandler implements DomainHandler {
           : {}),
         ...(run.runUserId ? { runUserId: run.runUserId } : {}),
         onUndeletable: undeletableAsker(this.deps, orgId, 'sync:remove'),
-        beforeFirstWrite: takeLease,
+        beforeFirstWrite,
         signal: abortController.signal,
         onProgress: (settled, of, objectApiName) => {
           const percent = Math.min(100, Math.round((settled / Math.max(of, 1)) * 100));

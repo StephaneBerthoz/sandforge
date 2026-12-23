@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { SyncConfig, SyncExecutionResult } from '@sandforge/shared';
 import type { SyncOrchestratorDeps } from '../src/modules/sync/SyncOrchestrator.js';
+import { dataChangesOfOrg, markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
+import { defaultCheckpointStoreRoot } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import { MemoryRestoreOrg } from '../src/test/memoryRestoreOrg.js';
 import { SYNC_RUNS_DIR, readRunFile } from '../src/modules/sync/SyncRunCreations.js';
 
@@ -182,10 +184,19 @@ describe('what a run of sandforge-sync writes over, kept before it writes and gi
       overwritten: [{ objectApiName: 'Account', backup, ids: [HELD] }],
     });
 
-    // The target as the run left it, then the removal.
+    // The target as the run left it, a masking of before given back since, then the removal.
     target.add('Account', { Id: HELD, Name: 'After', Ext__c: 'K-1' }, new Date().toISOString());
+    const masking = { fields: ['Account.Name'], run: 'run-m', rows: { Account: '1-a1' } };
+    const before = new Date(Date.now() - 60_000);
+    await markDataChange(ORG_ID, { kind: 'masked', ...masking }, { now: before });
+    await markDataChange(ORG_ID, { kind: 'restored', ...masking });
+    await expect(dataChangesOfOrg(ORG_ID)).resolves.toEqual([]);
     stdout = '';
     await main(argv('--remove', runId, '--target', 'TGT', '--json'));
+
+    // What it gave back was masked: a rewind of the target reads it so again.
+    await expect(dataChangesOfOrg(ORG_ID)).resolves.toMatchObject([{ fields: ['Account.Name'] }]);
+    rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
 
     expect(target.all('Account')).toEqual([expect.objectContaining({ Id: HELD, Name: 'Before' })]);
     expect(JSON.parse(stdout).result).toMatchObject({
