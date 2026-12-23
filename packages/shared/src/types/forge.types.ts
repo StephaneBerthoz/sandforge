@@ -3004,6 +3004,26 @@ export interface ForgeRunRoots {
 }
 
 /**
+ * What a run that took up another where it stopped read of one object before
+ * its first write: the records the parts before it created that were modified
+ * since, by anyone. The org restamps a record when another is written under
+ * it: a removal tells by this whether a person had changed it before the run
+ * wrote under it, or the run alone did. Ids and dates, no value of a record.
+ */
+export interface ForgeFoundAtResume {
+  objectApiName: string;
+  /** Every change the org dates from then on is among `changed`. */
+  from: string;
+  changed: Array<{
+    id: string;
+    /** When it was last modified, as the org dated it. */
+    at: string;
+    /** The id of the user who did. */
+    by: string;
+  }>;
+}
+
+/**
  * Result returned after a Forge operation completes.
  *
  * Includes the final graph state, timing information, and the
@@ -3268,6 +3288,13 @@ export interface ForgeExecutionResult {
    * none, from a run whose ids are in its journal, and from runs recorded before.
    */
   wroteToEarlierParts?: string[];
+  /**
+   * Of such a run, what it found changed as it began among the records the
+   * parts before it created, per object it could read: see
+   * {@link ForgeFoundAtResume}. Absent from a run whose ids are in its
+   * journal, and from runs recorded before.
+   */
+  foundAtResume?: ForgeFoundAtResume[];
   /**
    * The journal the extension keeps of the run while it can be taken up
    * where it stopped — a run stopped by a cancel, a failure or a closed

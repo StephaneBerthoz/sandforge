@@ -1,5 +1,6 @@
 import type { Connection } from 'jsforce';
 import type {
+  ForgeFoundAtResume,
   ForgeRemovalSpan,
   ForgeRunObjectRecords,
   ForgeUndoObjectResult,
@@ -65,6 +66,13 @@ import {
   type QuoteSyncRun,
   type PlatformCopy,
 } from './quoteSyncCopies.js';
+import {
+  foundByObject,
+  ownLaterWrites,
+  type LaterPart,
+  type ModifiedLater,
+  type RunWriting,
+} from './changedAtResume.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { DUPLICATE_SET_OBJECT, duplicateSetsRead, modifiedOf } from './duplicateRecordSets.js';
 
@@ -850,23 +858,28 @@ export interface RunLaterPart {
    * from a record of the plan, goes with it.
    */
   linked?: readonly string[];
+  /**
+   * What it found changed as it began, of the records earlier parts created:
+   * what tells, of one the org restamped as it wrote records under it, that
+   * nobody had changed it before. Absent, such a record reads as changed
+   * since the run: see `ownLaterWrites`.
+   */
+  found?: readonly ForgeFoundAtResume[];
 }
 
 /**
- * The span of the latest of `parts` that names each record in `which`, by
- * record key, on the org's clock: a part whose end cannot be read on it
- * names none.
+ * The span of the latest of `parts` that linked to each record, by record
+ * key, on the org's clock: a part whose end cannot be read on it names none.
  */
-function laterSpansOf(
+function linkedLaterOf(
   parts: readonly RunLaterPart[] | undefined,
-  which: 'wrote' | 'linked',
   orgAheadMs: number,
 ): Map<string, { start: number; end: number }> {
   const spans = new Map<string, { start: number; end: number }>();
   for (const part of parts ?? []) {
     const span = runSpan(part.span, [], orgAheadMs);
     if (!Number.isFinite(span.end)) continue;
-    for (const id of part[which] ?? []) {
+    for (const id of part.linked ?? []) {
       const key = recordKey(id);
       if (!(span.end <= (spans.get(key)?.end ?? Number.NEGATIVE_INFINITY))) spans.set(key, span);
     }
@@ -944,12 +957,32 @@ function snapshotOfParts(
   return whole;
 }
 
-/** {@link laterSpansOf}, each record's end alone. */
-function laterEndsOf(
+/**
+ * `parts` as {@link ownLaterWrites} reads them, on the org's clock, the first
+ * first; one whose end cannot be read on it is left out.
+ */
+function laterPartsRead(
   parts: readonly RunLaterPart[] | undefined,
   orgAheadMs: number,
-): Map<string, number> {
-  return new Map([...laterSpansOf(parts, 'wrote', orgAheadMs)].map(([key, { end }]) => [key, end]));
+): LaterPart[] {
+  return (parts ?? [])
+    .flatMap(({ span, wrote, found }): LaterPart[] => {
+      const { start, end } = runSpan(span, [], orgAheadMs);
+      if (!Number.isFinite(end)) return [];
+      // The leeway a part dated by this machine's clock ends with is for what
+      // its journal says it wrote; what it says nothing of ends with it.
+      const recorded = span.runEndedAt === undefined && span.runRecordedAt !== undefined;
+      return [
+        {
+          start,
+          end,
+          wroteUntil: (recorded ? end - CLOCK_LEEWAY_MS : end) + RESTAMP_LEEWAY_MS,
+          wrote: new Set((wrote ?? []).map(recordKey)),
+          found: foundByObject(found),
+        },
+      ];
+    })
+    .sort((a, b) => a.end - b.end);
 }
 
 /** An object of a run whose records the user a removal runs as may not delete, and how many it holds. */
@@ -1673,7 +1706,7 @@ export async function removeRunRecords(
   // after its own part ended: what someone changed between two parts is no
   // more the run's than what they changed after the last.
   const spans = taken.map((part): PartSpan => {
-    const linkedLater = laterSpansOf(part.laterParts, 'linked', clock.aheadMs);
+    const linkedLater = linkedLaterOf(part.laterParts, clock.aheadMs);
     return {
       ...runSpan(part.span, part.snapshots.values(), clock.aheadMs),
       ...(linkedLater.size > 0 ? { linkedLater } : {}),
@@ -1759,11 +1792,18 @@ export async function removeRunRecords(
     Object.entries(options.removalStamps ?? {}).map(([id, date]) => [recordKey(id), epochOf(date)]),
   );
   // What a later part of the run wrote to a record of an earlier one is the run's doing.
-  const writtenLater = taken.map((part) => laterEndsOf(part.laterParts, clock.aheadMs));
+  const later = taken.map((part) => laterPartsRead(part.laterParts, clock.aheadMs));
+  const writing: RunWriting = {
+    ...(options.runUserId ? { user: options.runUserId } : {}),
+    objects: new Set([...records.objects.map((o) => o.objectApiName), ...otherPartObjects]),
+    has: (key) => records.has(key) || otherPartRecords?.has(key) === true,
+  };
   const changed = new Set<string>();
   for (const { objectApiName } of records.objects) {
     const snapshot = snapshots.get(objectApiName);
     if (!snapshot || snapshot.error !== undefined) continue;
+    /** Those a later part of the run may have written to last. */
+    const modifiedLater: ModifiedLater[] = [];
     let place = 0;
     for await (const page of records.pages(objectApiName)) {
       for (const id of page) {
@@ -1773,12 +1813,17 @@ export async function removeRunRecords(
         const part = partOf(key);
         // A date that cannot be read cannot show the record was left alone.
         const unchanged =
-          modified <= spans[part].end ||
-          modified <= (stampedBefore.get(key) ?? Number.NaN) ||
-          modified <= (writtenLater[part].get(key) ?? Number.NaN);
-        if (!unchanged) changed.add(key);
+          modified <= spans[part].end || modified <= (stampedBefore.get(key) ?? Number.NaN);
+        if (unchanged) continue;
+        changed.add(key);
+        if (later[part].length > 0) {
+          modifiedLater.push({ id, modified, ownEnd: spans[part].end, later: later[part] });
+        }
       }
     }
+    if (modifiedLater.length === 0) continue;
+    const own = await ownLaterWrites(session, objectApiName, modifiedLater, writing);
+    for (const key of own) changed.delete(key);
   }
   // The preview ends here, every record read and nothing written: what the
   // removal goes on to read — the run's other parts, what hangs from each
@@ -1850,6 +1895,7 @@ export async function removeRunRecords(
     session,
     options.otherParts ?? [],
     clock.aheadMs,
+    writing,
     stopped,
   );
   if (!otherParts) return untouched();
@@ -2647,6 +2693,7 @@ async function unchangedOfOtherParts(
   org: RemovalOrg,
   parts: readonly RunPartAlongside[],
   orgAheadMs: number,
+  writing: RunWriting,
   stopped: () => boolean,
 ): Promise<PartUnchanged[] | undefined> {
   const read: PartUnchanged[] = [];
@@ -2659,7 +2706,7 @@ async function unchangedOfOtherParts(
     const stamped = new Map(
       Object.entries(part.removalStamps ?? {}).map(([id, date]) => [recordKey(id), epochOf(date)]),
     );
-    const writtenLater = laterEndsOf(part.laterParts, orgAheadMs);
+    const later = laterPartsRead(part.laterParts, orgAheadMs);
     const marks = new Map<string, PlaceMarks>();
     if (Number.isFinite(end)) {
       for (const { objectApiName } of records.objects) {
@@ -2690,17 +2737,21 @@ async function unchangedOfOtherParts(
               modifiedOf.set(recordKey(row.Id), epochOf(row.LastModifiedDate));
             }
           }
+          const modifiedLater: ModifiedLater[] = [];
           page.forEach((id, offset) => {
             const key = recordKey(id);
             const modified = modifiedOf.get(key);
             if (modified === undefined) return;
-            if (
-              modified <= end ||
-              modified <= (stamped.get(key) ?? Number.NaN) ||
-              modified <= (writtenLater.get(key) ?? Number.NaN)
-            ) {
+            if (modified <= end || modified <= (stamped.get(key) ?? Number.NaN)) {
               unchanged.add(place + offset);
+            } else if (later.length > 0) {
+              modifiedLater.push({ id, modified, ownEnd: end, later });
             }
+          });
+          if (modifiedLater.length === 0) continue;
+          const own = await ownLaterWrites(org, objectApiName, modifiedLater, writing);
+          page.forEach((id, offset) => {
+            if (own.has(recordKey(id))) unchanged.add(place + offset);
           });
         }
         if (!unread) marks.set(objectApiName, unchanged);
@@ -3140,6 +3191,14 @@ function latest(a: number, b: number): number {
  * reads as made at the same time, and cannot be told from it.
  */
 const REST_OF_THE_SECOND_MS = 999;
+
+/**
+ * How long after a later part of the run ended the org may date what that
+ * part restamped: the second the org rounds to, and that of a clock read
+ * across a request. No longer: what someone changes seconds after the run
+ * ended is theirs.
+ */
+const RESTAMP_LEEWAY_MS = 2_000;
 
 /**
  * The latest date the org gave the run's records from `from` to `to`, both

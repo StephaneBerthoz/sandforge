@@ -20,6 +20,27 @@ function freshStore(): { store: ForgeRunStore; file: ReturnType<typeof memoryRun
 }
 
 describe('ForgeRunStore', () => {
+  it('says, to a part that takes the run up, which objects the parts before it created records of, and when the last of them last sent a call', () => {
+    const { store, file } = freshStore();
+    expect(store.createdBefore.size).toBe(0);
+    store.setMapping('created', src('001', 1), tgt('001', 1), 'Account');
+    store.setMapping('existing', src('01t', 1), tgt('01t', 1), 'Product2');
+    store.createdUnattributed('Case', [tgt('500', 1)]);
+    store.flush();
+    expect(ForgeRunStore.open(memoryRunFile(file.text())).lastSentBefore).toBe(at.toISOString());
+
+    const sentAt = new Date('2026-10-14T08:05:00.000Z');
+    store.sent('Account', ['Name'], [{ sourceId: src('001', 2), fingerprint: 'f' }], sentAt);
+    store.foundAsItBegan('["h","Account","2026-10-14T07:55:00.000Z",[]]');
+    store.flush();
+
+    const again = ForgeRunStore.open(memoryRunFile(file.text()));
+    expect([...again.createdBefore]).toEqual(['Account', 'Case']);
+    expect(again.lastSentBefore).toBe(sentAt.toISOString());
+    // What a part found changes nothing of what the journal says the run wrote.
+    expect(again.mappedSize).toBe(2);
+  });
+
   describe('what the run wrote', () => {
     it('reads back what each source id maps onto, its kind and its object', () => {
       const { store } = freshStore();

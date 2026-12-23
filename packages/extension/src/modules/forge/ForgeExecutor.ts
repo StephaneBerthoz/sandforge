@@ -365,6 +365,7 @@ import {
 } from './privateContacts.js';
 import { AnonymizedAsWritten, type AnonymizedWrite } from './anonymizedAsWritten.js';
 import { TargetWatch } from './targetWatch.js';
+import { noteChangedAtResume } from './changedAtResume.js';
 import {
   updatedNote,
   wouldBeWritten,
@@ -5963,6 +5964,8 @@ export class ForgeExecutor {
     const store = config.dryRun ? undefined : config.stream?.store;
     const startedAt = new Date();
     store?.beginPart(startedAt);
+    // Read before the org restamps the earlier parts' records for what is written under them.
+    if (store) await noteChangedAtResume(store, this.deps, targetOrgId, () => this.isAborted);
     // Named in the journal before the first write, as a sample's plan is: a
     // part that takes the run up writes these roots, and reads no query again.
     if (roots && store && !roots.fromTheJournal) {

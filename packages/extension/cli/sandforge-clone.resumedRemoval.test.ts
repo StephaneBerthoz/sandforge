@@ -17,7 +17,10 @@ vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (importOriginal) => {
 });
 
 import { loadOrg, makeConn } from './sfSession.js';
+import { noteChangedAtResume } from '../src/modules/forge/changedAtResume.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
+import { readOrgInventory } from '../src/modules/audit/orgInventory.js';
+import { ForgeRunStore, memoryRunFile } from '../src/modules/forge/ForgeRunStore.js';
 import {
   MEMORY_ORG_USER,
   MemoryRemovalOrg,
@@ -169,6 +172,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
   let lines: unknown[];
   let calls: number;
   let part: number;
+  /** Whether the journal is one 1.92.0 kept, which does not say what a part found as it began. */
+  let journalOf192: boolean;
 
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
   const targetConn = {
@@ -192,12 +197,41 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     vi.setSystemTime(clock);
   }
 
-  /** Begin a part of the run at `time`. */
-  function begin(time: string): void {
+  /** The journal's lines so far, its head first. */
+  const journalText = (): string => {
+    const head = {
+      run: {
+        journalId: JOURNAL_ID,
+        targetOrgId: TARGET_ORG,
+        startedAt: at('10:00:00'),
+        runUserId: MEMORY_ORG_USER,
+      },
+    };
+    return [head, ...lines].map((line) => `${JSON.stringify(line)}\n`).join('');
+  };
+
+  /** Begin a part of the run at `time`, which reads what changed since the one before it stopped. */
+  async function begin(time: string): Promise<void> {
     setClock(at(time));
+    const store = ForgeRunStore.open(memoryRunFile(journalText()));
     part++;
     calls = 0;
     lines.push({ part: { n: part, startedAt: at(time) } });
+    if (journalOf192) return;
+    await noteChangedAtResume(
+      {
+        createdBefore: store.createdBefore,
+        lastSentBefore: store.lastSentBefore,
+        createdTarget: (id) => store.createdTarget(id),
+        foundAsItBegan: (line) => void lines.push(JSON.parse(line)),
+      },
+      {
+        queryRecords: async (_orgId, soql) =>
+          (await org.query(soql)).records as Array<Record<string, unknown>>,
+      },
+      TARGET_ORG,
+      () => false,
+    );
   }
 
   /** End the part at `time`. */
@@ -251,19 +285,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
   }
 
   function keepJournal(): void {
-    const head = {
-      run: {
-        journalId: JOURNAL_ID,
-        targetOrgId: TARGET_ORG,
-        startedAt: at('10:00:00'),
-        runUserId: MEMORY_ORG_USER,
-      },
-    };
-    writeFileSync(
-      journal,
-      [head, ...lines].map((line) => JSON.stringify(line)).join('\n') + '\n',
-      'utf8',
-    );
+    writeFileSync(journal, journalText(), 'utf8');
     writeFileSync(
       journal.replace(/\.ndjson$/, '.end.json'),
       `${JSON.stringify(lines.at(-1))}\n`,
@@ -308,6 +330,28 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     return found;
   }
 
+  /** What `sandforge audit --left` says the run still has in the target, per object. */
+  async function inventoried(): Promise<Record<string, number>> {
+    const { rows } = await readOrgInventory(
+      {
+        panelIds: [],
+        organizationId: TARGET_ORG,
+        formerOrganizationIds: [],
+        names: [],
+        lineAlias: 'TGT',
+      },
+      {
+        journalRoot: join(dir, 'journal'),
+        sasDirs: [],
+        muteLeasesDir: join(dir, 'leases'),
+        trail: [],
+      },
+    );
+    return Object.fromEntries(
+      rows.flatMap((row) => row.objects.map((o) => [o.objectApiName, o.left] as const)),
+    );
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -321,6 +365,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     lines = [];
     calls = 0;
     part = -1;
+    journalOf192 = false;
     vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
       throw new ExitCalled(typeof code === 'number' ? code : undefined);
     });
@@ -362,9 +407,9 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
      * case it had not written, owed that lookup. The resume wrote that case,
      * filled the lookup in, and wrote the case's other task.
      */
-    function casesRun(): void {
+    async function casesRun(): Promise<void> {
       const account = { AccountId: ACCOUNT.target };
-      begin('10:00:00');
+      await begin('10:00:00');
       wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
       wrote('Case', '10:00:02', [[CASES[0], { ...account }]]);
       wrote('Task', '10:00:03', [
@@ -373,7 +418,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       ]);
       lines.push(['o', 'Task', TASKS[1].target, TASKS[1].source, 'WhatId', CASES[1].source, 0]);
       end('cancelled', '10:00:05');
-      begin('10:02:00');
+      await begin('10:02:00');
       wrote('Case', '10:02:01', [[CASES[1], { ...account }]]);
       edited('Task', TASKS[1], '10:02:02', { WhatId: CASES[1].target });
       lines.push(['p', TASKS[1].target, 'WhatId']);
@@ -383,7 +428,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     }
 
     it('takes the tasks of both parts before the cases of either: nothing of the run is left', async () => {
-      casesRun();
+      await casesRun();
 
       const removed = await remove('10:05:00');
 
@@ -398,7 +443,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     });
 
     it('keeps the case a colleague changed between the parts, and what it hangs from, and takes the rest', async () => {
-      casesRun();
+      await casesRun();
       edited('Case', CASES[0], '10:01:00', { Priority: 'High' }, COLLEAGUE);
 
       const removed = await remove('10:05:00');
@@ -413,7 +458,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     });
 
     it('takes the task the automation opened on the account as the resume wrote its case, and names it', async () => {
-      casesRun();
+      await casesRun();
       setClock(at('10:02:01'));
       org.add('Task', {
         Id: copied('00T', 8).target,
@@ -434,7 +479,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     });
 
     it('keeps the account a task was opened on by hand between the parts, as the run’s user even', async () => {
-      casesRun();
+      await casesRun();
       setClock(at('10:01:00'));
       org.add('Task', {
         Id: copied('00T', 8).target,
@@ -455,7 +500,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     });
 
     it('asks once, before the first delete, for the records of both parts its user may not delete', async () => {
-      casesRun();
+      await casesRun();
       org.undeletable.add('Case');
 
       setClock(at('10:05:00'));
@@ -474,7 +519,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     });
 
     it('keeps the case of the resume a colleague added a task under, and takes it with --include-changed', async () => {
-      casesRun();
+      await casesRun();
       setClock(at('10:03:00'));
       org.add('Task', {
         Id: copied('00T', 9).target,
@@ -513,8 +558,11 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
      * and two orders in Draft, those `activated` owed their status. The resume
      * wrote the items of both, then gave those orders their status back.
      */
-    function ordersRun(activated: readonly number[]): void {
-      begin('10:00:00');
+    async function ordersRun(
+      activated: readonly number[],
+      betweenTheParts: () => void = () => {},
+    ): Promise<void> {
+      await begin('10:00:00');
       wrote('Pricebook2', '10:00:01', [[PRICEBOOK, { Name: 'Book' }]]);
       wrote(
         'Product2',
@@ -546,7 +594,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         ),
       );
       end('cancelled', '10:00:05');
-      begin('10:02:00');
+      betweenTheParts();
+      await begin('10:02:00');
       wrote(
         'OrderItem',
         '10:02:01',
@@ -571,7 +620,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     }
 
     it('sets the orders the resume activated again back to Draft before it takes their items: nothing of the run is left', async () => {
-      ordersRun([0, 1]);
+      await ordersRun([0, 1]);
 
       const removed = await remove('10:05:00');
 
@@ -589,7 +638,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     });
 
     it('keeps the order a colleague changed after the resume, activated as it was, with its items and what they use', async () => {
-      ordersRun([0, 1]);
+      await ordersRun([0, 1]);
       edited('Order', ORDERS[1], '10:04:00', { Description: 'Call first' }, COLLEAGUE);
 
       const removed = await remove('10:05:00');
@@ -606,6 +655,98 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       expect(org.all('Order').map((order) => [order.Id, order.Status])).toEqual([
         [ORDERS[1].target, 'Activated'],
       ]);
+    });
+
+    it('takes the order still in Draft too, which the org dated anew as the resume wrote its items', async () => {
+      await ordersRun([1]);
+
+      const removed = await remove('10:05:00');
+
+      expect(removed.objects.reduce((sum, o) => sum + o.deleted, 0)).toBe(14);
+      expect(removed.status).toBe('success');
+      expect(removed.exit).toBeUndefined();
+      expect(left()).toEqual({});
+    });
+
+    /** The order `n` stays, with its items and what they use; the other one goes. */
+    async function expectKept(n: number): Promise<void> {
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toContainEqual(['Order', 2, 1, 1, 0]);
+      expect(org.all('Order').map((order) => order.Id)).toEqual([ORDERS[n].target]);
+      expect(removed.exit).toBe(3);
+
+      expect((await remove('10:06:00', '--include-changed')).status).toBe('success');
+      expect(left()).toEqual({});
+    }
+
+    it.each([
+      ['a colleague', COLLEAGUE],
+      ['the user the run writes as', MEMORY_ORG_USER],
+    ])(
+      'keeps the order in Draft %s changed before the resume wrote its items, until told to take it',
+      async (_who, by) => {
+        await ordersRun([1], () =>
+          edited('Order', ORDERS[0], '10:01:00', { Description: 'Call first' }, by),
+        );
+
+        await expectKept(0);
+      },
+    );
+
+    it('keeps the order a colleague changed before the resume gave it its status back', async () => {
+      await ordersRun([1], () =>
+        edited('Order', ORDERS[1], '10:01:00', { Description: 'Call first' }, COLLEAGUE),
+      );
+
+      await expectKept(1);
+    });
+
+    it('keeps the order in Draft the run’s user changed seconds after the resume ended', async () => {
+      await ordersRun([1]);
+      edited('Order', ORDERS[0], '10:02:13', { Description: 'Call first' });
+
+      await expectKept(0);
+    });
+
+    it('keeps the order in Draft of a journal that does not say what the resume found as it began', async () => {
+      journalOf192 = true;
+      await ordersRun([1]);
+
+      await expectKept(0);
+    });
+
+    it('leaves nothing of the run in the inventory once the items went with an order it kept', async () => {
+      await ordersRun([0, 1]);
+      edited('Order', ORDERS[1], '10:04:00', { Description: 'Call first' }, COLLEAGUE);
+      await remove('10:05:00');
+      expect(await inventoried()).toMatchObject({ Order: 1, OrderItem: 2 });
+
+      // By hand, the order, which takes its items along.
+      edited('Order', ORDERS[1], '10:06:00', { Status: 'Draft' }, COLLEAGUE);
+      await org.destroy('Order', [ORDERS[1].target]);
+      expect(left()).not.toHaveProperty('OrderItem');
+      const again = await remove('10:07:00');
+
+      expect(again.status).toBe('success');
+      expect(again.objects.find((o) => o.objectApiName === 'OrderItem')).toMatchObject({
+        planned: 2,
+        alreadyGone: 2,
+        keptDependents: 0,
+      });
+      expect(await inventoried()).toEqual({});
+    });
+
+    it('leaves nothing of the run in the inventory once --include-changed took what a removal had kept', async () => {
+      await ordersRun([0, 1]);
+      edited('Order', ORDERS[1], '10:04:00', { Description: 'Call first' }, COLLEAGUE);
+      await remove('10:05:00');
+
+      const again = await remove('10:06:00', '--include-changed');
+
+      expect(again.status).toBe('success');
+      expect(again.exit).toBeUndefined();
+      expect(await inventoried()).toEqual({});
     });
   });
 });

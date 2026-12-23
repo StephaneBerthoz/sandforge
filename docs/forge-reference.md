@@ -438,7 +438,14 @@ resumed part wrote to the records of the parts before it — a lookup they
 owed, filled in, such as the quote an opportunity syncs — and a record it
 linked to that the platform wrote as the run went, such as the contact role
 written with an opportunity: the resumed part's entry keeps which records it
-wrote to once its journal is dropped. The removals of every part read when
+wrote to once its journal is dropped. And so is a record the org dated anew as
+a resumed part wrote others under it, such as an order still in Draft whose
+items the resume wrote: before its first write, that part reads what changed
+in the target since the part before it stopped, one query for each object that
+part created records of, and what it found is kept with the run. A record
+someone changed in that time stays, whatever the resume wrote to it after, and
+so does one the resume of an earlier version wrote under, as it read nothing.
+The removals of every part read when
 each of the others ran: the tracked change one part's removal had the org
 write on another part's opportunity holds nothing back. A record someone
 else changed, or made between two parts, stays. Each part's removal takes

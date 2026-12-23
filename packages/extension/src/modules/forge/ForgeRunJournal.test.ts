@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/pro
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { ForgeGraph } from '@sandforge/shared';
+import { foundAtResumeLine } from './changedAtResume.js';
 import {
   ForgeRunJournal,
   nodeRunJournal,
@@ -274,6 +275,32 @@ describe("a run's journal", () => {
     await journal.end('run');
     expect(await journal.lastEnd('run')).toBeUndefined();
     expect(await journal.read('run')).toBeUndefined();
+  });
+
+  it('says what a part wrote to the records of the parts before it, and found changed of them as it began', async () => {
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    await runThatWrote(journal, 'run', RESUME);
+    await journal.stop('run', 'cancelled', 'forge-first');
+    await journal.resuming('run');
+    const found = {
+      objectApiName: 'Account',
+      from: '2026-10-13T09:50:00.000Z',
+      changed: [{ id: NEW_ACCOUNT_A, at: '2026-10-13T10:01:00.000Z', by: '005000000000001AAA' }],
+    };
+    const store = journal.open('run');
+    store.beginPart(STARTED);
+    store.foundAsItBegan(foundAtResumeLine(found));
+    store.patched(NEW_CONTACT_A, 'AccountId');
+    store.gaveStatus('Order', '801000000000001AAA');
+    store.close();
+
+    expect(await journal.saidOfEarlierParts('run', 1)).toEqual({
+      wrote: [NEW_CONTACT_A, '801000000000001AAA'],
+      found: [found],
+    });
+    expect(await journal.saidOfEarlierParts('run', 0)).toEqual({ wrote: [], found: [] });
+    expect(await journal.saidOfEarlierParts('another', 1)).toEqual({ wrote: [], found: [] });
   });
 
   it('names the run each ended part of the journal was kept as, and none of a journal that is gone', async () => {

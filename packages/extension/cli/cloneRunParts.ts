@@ -13,9 +13,10 @@
  * what the run's later parts wrote, is read here for every removal of the run.
  */
 import { existsSync } from 'node:fs';
-import type { ForgeRunObjectRecords } from '@sandforge/shared';
+import type { ForgeFoundAtResume, ForgeRunObjectRecords } from '@sandforge/shared';
 import { fileLines } from '../src/core/common/fileLines.js';
 import type { ForgeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
+import { foundAtResumeOf } from '../src/modules/forge/changedAtResume.js';
 import type { RunLaterPart, RunPartAlongside } from '../src/modules/forge/ForgeRunRemoval.js';
 import { jobEndedTimesOf } from '../src/modules/forge/ForgeRunStore.js';
 
@@ -38,6 +39,8 @@ export interface RunPart {
    * lookup an earlier part's record owed, filled in, a status given back.
    */
   wrote: string[];
+  /** What it found changed as it began, of the records earlier parts created: see `changedAtResume`. */
+  found?: ForgeFoundAtResume[];
   /** When it began, on the clock of the machine that ran it. */
   startedAt?: string;
   /** When it ended, or its last line, on that clock. */
@@ -55,6 +58,7 @@ interface PartLines {
   endedAt?: string;
   jobEndedAt?: string;
   wrote: string[];
+  found?: ForgeFoundAtResume[];
 }
 
 /**
@@ -62,7 +66,7 @@ interface PartLines {
  * ended — its end, its last call, or the end of a Bulk API job it had under
  * way, read back since (`jobEndedLine`) — and what its second pass wrote to
  * (`["p", id, field]`, a lookup filled in; `["g", object, id]`, a status
- * given). A line that does not read is passed over, as the journal's own
+ * given), and what it found changed as it began (`foundAtResumeLine`). A line that does not read is passed over, as the journal's own
  * reader passes it.
  */
 async function partLinesOf(path: string): Promise<PartLines[]> {
@@ -109,6 +113,11 @@ async function partLinesOf(path: string): Promise<PartLines[]> {
       }
       continue;
     }
+    const found = foundAtResumeOf(line);
+    if (found) {
+      (current.found ??= []).push(found);
+      continue;
+    }
     if (!line.startsWith('["x"') && !line.startsWith('["p"') && !line.startsWith('["g"')) continue;
     let value: unknown;
     try {
@@ -151,6 +160,7 @@ export async function runPartsOf(path: string, journals: ForgeRunJournal): Promi
         return target !== undefined ? [target] : [];
       }),
       wrote: said.wrote,
+      ...(said.found ? { found: said.found } : {}),
       ...(said.startedAt ? { startedAt: said.startedAt } : {}),
       ...(said.endedAt ? { endedAt: said.endedAt } : {}),
       ...(said.jobEndedAt ? { jobEndedAt: said.jobEndedAt } : {}),
@@ -188,19 +198,20 @@ export function machineSpanOf(part: RunPart): RunPartAlongside['span'] | undefin
 }
 
 /**
- * The parts after `part`, each with what it wrote to and linked to, for the
- * removal of `part`, or of another part's records alongside it, to read as
+ * The parts after `part`, each with what it wrote to and linked to, and what
+ * it found changed as it began, for the removal of `part`, or of another part's records alongside it, to read as
  * the run's doing (`RunRemovalOptions.laterParts`). A part whose end its
  * lines do not say is left out: what it wrote then reads as a change.
  */
 export function laterPartsOf(parts: readonly RunPart[], part: number): RunLaterPart[] {
   return parts.flatMap((later) => {
-    if (later.part <= part || (later.wrote.length === 0 && later.linked.length === 0)) return [];
+    const { wrote, linked, found } = later;
+    if (later.part <= part || (wrote.length === 0 && linked.length === 0 && !found)) return [];
     const span = machineSpanOf(later);
     if (!span) return [];
     // Read against its recorded end: see `RunLaterPart.span`.
     const recorded = { runRecordedAt: span.runRecordedAt, runDurationMs: span.runDurationMs };
-    return [{ span: recorded, wrote: later.wrote, linked: later.linked }];
+    return [{ span: recorded, wrote, linked, ...(found ? { found } : {}) }];
   });
 }
 
