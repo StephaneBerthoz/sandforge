@@ -59,8 +59,8 @@ export class OnboardingService {
   }
 
   /**
-   * Whether to say "Worked on your org?" now: yes the first time on the
-   * machine, recorded at once, and no ever after, from any window. Two asks
+   * Whether to ask "Did it do what you expected?" now: yes the first time on
+   * the machine, recorded at once, and no ever after, from any window. Two asks
    * at once get one yes. A global state that will not keep the answer is
    * answered no: asked now, the line would be asked again at the next start.
    *
