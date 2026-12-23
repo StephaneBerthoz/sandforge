@@ -861,7 +861,7 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
     expect(outcome.refusal.code).toBe('REWIND_PREDATES_ERASURE');
     expect(outcome.refusal.message).toBe(
       "DataOps erased a person's records from DEV-ED (Lead) on 2026-10-22 14:09 UTC, after this " +
-        'rewind: its undo would bring them back from the recycle bin or give them their values ' +
+        'rewind: its undo may bring them back from the recycle bin or give them their values ' +
         'back. Undo refused; accept it in the Undo box of the Checkpoint panel, or give ' +
         '--accept-erased to sandforge checkpoint undo, to undo the rewind all the same. No ' +
         'record was written.',

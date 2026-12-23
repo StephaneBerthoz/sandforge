@@ -9745,7 +9745,7 @@
       "acceptAutomation": "Rückgängig machen, auch wenn {{org}} Automatisierungen ausführt, wenn Datensätze aktualisiert, gelöscht oder zurückgeholt werden",
       "acceptEmails": "Rückgängig machen, auch wenn {{org}} jede E-Mail zustellt, die ihre Automatisierungen beim Schreiben des Rückgängigmachens senden, oder nicht sagt, ob sie sie zustellt",
       "maskedSince": "DataOps hat auf diesem Rechner {{fields}} nach diesem Zurücksetzen maskiert (zuletzt am {{at}}). Das Rückgängigmachen würde die Werte von vor der Maskierung zurückholen.",
-      "erasedSince": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} nach diesem Zurücksetzen gelöscht (zuletzt am {{at}}). Das Rückgängigmachen würde die zurückholen, die das Zurücksetzen gelöscht oder überschrieben hat.",
+      "erasedSince": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} nach diesem Zurücksetzen gelöscht (zuletzt am {{at}}). Das Rückgängigmachen kann sie zurückholen: die, die das Zurücksetzen gelöscht oder überschrieben hat.",
       "sinceHeld": "Das Rückgängigmachen wird abgelehnt, bis Sie akzeptieren, was es zurückholt: Setzen Sie oben jedes Häkchen zu DataOps."
     },
     "stopComparing": {

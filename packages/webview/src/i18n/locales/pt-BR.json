@@ -9745,7 +9745,7 @@
       "acceptAutomation": "Desfazer mesmo que {{org}} execute automações quando registros são atualizados, excluídos ou recuperados",
       "acceptEmails": "Desfazer mesmo que {{org}} entregue todos os e-mails que suas automações enviam quando o desfazer grava, ou não diga se os entrega",
       "maskedSince": "O DataOps mascarou nesta máquina {{fields}} depois deste retrocesso (a última vez em {{at}}). Desfazê-lo traria de volta os valores de antes do mascaramento.",
-      "erasedSince": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois deste retrocesso (a última vez em {{at}}). Desfazê-lo traria de volta os que o retrocesso excluiu ou sobrescreveu.",
+      "erasedSince": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois deste retrocesso (a última vez em {{at}}). Desfazê-lo pode trazê-los de volta: os que o retrocesso excluiu ou sobrescreveu.",
       "sinceHeld": "O retrocesso só é desfeito depois que você aceita o que volta: marque acima cada caixa sobre o DataOps."
     },
     "stopComparing": {

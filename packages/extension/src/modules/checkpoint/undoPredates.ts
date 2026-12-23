@@ -212,7 +212,7 @@ export function undoPredatesRefusal(
         : '') +
       (erased
         ? `DataOps erased a person's records from ${orgName} (${erased.objects.join(', ')}) on ` +
-          `${minuteOf(erased.at)}, after this rewind: its undo would bring them back from the ` +
+          `${minuteOf(erased.at)}, after this rewind: its undo may bring them back from the ` +
           'recycle bin or give them their values back. '
         : '') +
       `Undo refused; accept it in the Undo box of the Checkpoint panel, or give ${flags} to ` +
