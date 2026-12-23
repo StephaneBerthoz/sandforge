@@ -402,7 +402,9 @@ test('Home may fetch no more than 45 files before it paints, where Sync, whose f
   assert.equal(gaps.length, 1, gaps.join('\n'));
   assert.match(gaps[0], /"home" page fetches 50 files before it paints, past the 45 it may/);
   assert.match(gaps[0], /20 of them under 1 kB/);
-  assert.match(gaps[0], /vite\.config\.ts codeSplitting/);
+  // What cures it, and not a group of what a few pages share, which made the others heavier.
+  assert.match(gaps[0], /Load what its first screen does not draw once it is asked for/);
+  assert.match(gaps[0], /No chunk group for what a few pages share/);
 
   const later = fileCountGaps([page('home', 45, 5), page('sync', 91, 37), ...others]);
   assert.equal(later.length, 1, later.join('\n'));

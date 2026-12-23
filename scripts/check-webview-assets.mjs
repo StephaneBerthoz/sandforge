@@ -285,8 +285,8 @@ export function panelShellNamespaces(source) {
  * 960.5 kB to 824 by fetching zod and the rules of pipeline steps after it
  * paints (PAGES_THAT_VALIDATE). Under 970 kB, Automation had 9.5 kB of room:
  * 10 kB more in the panel bundle every page parses would have failed this
- * check on a page no change had touched. Sync, now the heaviest at 951 kB,
- * stays below 960, and Automation as it was fails it.
+ * check on a page no change had touched. Sync, then the heaviest at 951 kB,
+ * stayed below 960, and Automation as it was fails it.
  */
 export const PAGE_FIRST_PAINT_BUDGET = 960_000;
 
@@ -344,8 +344,11 @@ export function fileCountGaps(
       const small = [...sizes.values()].filter((size) => size < 1000).length;
       return (
         `the "${route}" page fetches ${sizes.size} files before it paints, past the ${most} it ` +
-        `may, ${small} of them under 1 kB: each is a request the editor relays. Put the ` +
-        'modules the pages share in a group of their own (vite.config.ts codeSplitting)'
+        `may, ${small} of them under 1 kB: each is a request the editor relays. Load what its ` +
+        'first screen does not draw once it is asked for (packages/webview/src/utils/loadOnce.ts), ' +
+        'or keep a module no other page needs in the page. No chunk group for what a few pages ' +
+        'share (vite.config.ts codeSplitting): it takes out 3 to 12 files and adds 50 to 92 kB to ' +
+        'the pages that need little of it'
       );
     });
 }
