@@ -3591,11 +3591,17 @@ describe('ForgeResults', () => {
     const [refused, drafts] = screen
       .getAllByTestId('forge-errors-row')
       .map((row) => within(row).getByRole('button'));
-    fireEvent.click(refused);
-
+    // The first reason is read as the page opens.
     expect(refused.getAttribute('aria-expanded')).toBe('true');
     expect(drafts.getAttribute('aria-expanded')).toBe('false');
     expect(screen.getAllByTestId('forge-errors-samples')).toHaveLength(1);
+
+    fireEvent.click(drafts);
+    fireEvent.click(refused);
+
+    expect(refused.getAttribute('aria-expanded')).toBe('false');
+    expect(drafts.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('forge-errors-samples').textContent).toContain('Left a draft');
   });
 
   describe('the notes of the run', () => {
@@ -3787,8 +3793,6 @@ describe('ForgeResults', () => {
       mockResult = Object.assign(makeMockResult(), { errors: [notInTarget] });
       render(<ForgeResults />);
 
-      fireEvent.click(within(screen.getByTestId('forge-errors-row')).getByRole('button'));
-
       const hint = screen.getByTestId('error-hint');
       expect(hint.textContent).toContain(i18n.t('errors.notInTarget.explanation'));
       expect(hint.textContent).toContain(i18n.t('errors.notInTarget.action'));
@@ -3797,8 +3801,6 @@ describe('ForgeResults', () => {
     it("links a refused row's hint to its code's row in the guide", () => {
       mockResult = Object.assign(makeMockResult(), { errors: [refused] });
       render(<ForgeResults />);
-
-      fireEvent.click(within(screen.getByTestId('forge-errors-row')).getByRole('button'));
 
       const hint = screen.getByTestId('error-hint');
       const link = within(hint).getByRole('link', {
@@ -3813,8 +3815,6 @@ describe('ForgeResults', () => {
     it('links no hint whose code the guide has no row for', () => {
       mockResult = Object.assign(makeMockResult(), { errors: [notInTarget, lookupsLeftEmpty] });
       render(<ForgeResults />);
-
-      fireEvent.click(within(screen.getByTestId('forge-errors-row')).getByRole('button'));
 
       expect(screen.getAllByTestId('error-hint')).toHaveLength(2);
       expect(screen.queryByTestId('error-hint-link')).toBeNull();
@@ -4304,7 +4304,7 @@ describe('ForgeResults', () => {
       render(<ForgeResults />);
 
       expect(screen.getByTestId('forge-results-outcome-sentence').textContent).toBe(
-        'Nothing was written to QA-SANDBOX. 2 records failed.',
+        'Nothing was written to QA-SANDBOX. 1 record was already there and was linked. 2 records failed.',
       );
       expect(screen.getByTestId('forge-results-outcome-header').getAttribute('data-tone')).toBe(
         'failed',

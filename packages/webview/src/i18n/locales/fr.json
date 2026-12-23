@@ -6558,6 +6558,8 @@
       "currencies_other": "{{formatted}} enregistrements ont été écrits dans une autre devise que celle où ils ont été lus. Détail dans « Ce que l'exécution a fait, en détail ».",
       "failed_one": "{{formatted}} enregistrement en échec.",
       "failed_other": "{{formatted}} enregistrements en échec.",
+      "linked_one": "{{formatted}} enregistrement y était déjà et a été lié.",
+      "linked_other": "{{formatted}} enregistrements y étaient déjà et ont été liés.",
       "leftDrafts_one": "{{formatted}} enregistrement est resté en brouillon.",
       "leftDrafts_other": "{{formatted}} enregistrements sont restés en brouillon."
     }

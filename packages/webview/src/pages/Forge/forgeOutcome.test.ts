@@ -70,6 +70,21 @@ describe('forgeOutcomeSentence', () => {
     );
   });
 
+  it('says how many records a run that wrote nothing found already there', () => {
+    expect(forgeOutcomeSentence(t, { ...COPIED, written: 0, toWrite: 0, linked: 4 })).toBe(
+      'Nothing was written to QASandbox. 4 records were already there and were linked.',
+    );
+    expect(
+      forgeOutcomeSentence(t, { ...COPIED, written: 0, toWrite: 2, linked: 1, failed: 2 }),
+    ).toBe(
+      'Nothing was written to QASandbox. 1 record was already there and was linked. 2 records failed.',
+    );
+    // Said on the Linked count of a run that wrote some.
+    expect(forgeOutcomeSentence(t, { ...COPIED, linked: 4 })).toBe(
+      'Copied 8 records into QASandbox.',
+    );
+  });
+
   it('says a run a cancel or an error stopped stopped, after how many', () => {
     expect(forgeOutcomeSentence(t, { ...COPIED, stopped: true, written: 120, toWrite: 400 })).toBe(
       'Stopped after copying 120 records into QASandbox.',

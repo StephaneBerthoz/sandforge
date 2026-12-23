@@ -6558,6 +6558,8 @@
       "currencies_other": "{{formatted}} Datensätze wurden in einer anderen Währung geschrieben, als sie gelesen wurden. Details unter „Was der Lauf getan hat, im Detail“.",
       "failed_one": "{{formatted}} Datensatz fehlgeschlagen.",
       "failed_other": "{{formatted}} Datensätze fehlgeschlagen.",
+      "linked_one": "{{formatted}} Datensatz war dort schon vorhanden und wurde verknüpft.",
+      "linked_other": "{{formatted}} Datensätze waren dort schon vorhanden und wurden verknüpft.",
       "leftDrafts_one": "{{formatted}} Datensatz blieb ein Entwurf.",
       "leftDrafts_other": "{{formatted}} Datensätze blieben Entwürfe."
     }

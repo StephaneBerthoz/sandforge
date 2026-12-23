@@ -6558,6 +6558,8 @@
       "currencies_other": "{{formatted}} registros foram gravados em uma moeda diferente daquela em que foram lidos. Detalhes em “O que a execução fez, em detalhe”.",
       "failed_one": "{{formatted}} registro com falha.",
       "failed_other": "{{formatted}} registros com falha.",
+      "linked_one": "{{formatted}} registro já estava lá e foi vinculado.",
+      "linked_other": "{{formatted}} registros já estavam lá e foram vinculados.",
       "leftDrafts_one": "{{formatted}} registro permaneceu como rascunho.",
       "leftDrafts_other": "{{formatted}} registros permaneceram como rascunhos."
     }

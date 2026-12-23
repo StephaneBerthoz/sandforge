@@ -1056,6 +1056,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     written,
     toWrite: Math.max(0, plannedRecords - linkedAll),
     failed,
+    linked,
     drafts: draftsLeftOf(failures),
     org: targetOrgName ?? '',
   });
@@ -2275,16 +2276,8 @@ const LEFT_DRAFT_STYLE = {
  */
 const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors }) => {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
-
-  const toggleExpand = useCallback((key: string) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }, []);
+  /** The rows opened or closed by hand; any other is closed, but the first. */
+  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
 
   /*
    * The failed records and their objects, then apart, as the copied report
@@ -2348,13 +2341,15 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
           // insert, and the statuses it was not given back — so its name and
           // the stage do not tell the rows apart; their place in the list does.
           const key = `${err.objectApiName}__${err.stage}__${index}`;
-          const isOpen = expanded.has(key);
+          // The first reason is read without a click: the objects after it
+          // often failed for it.
+          const isOpen = toggled.get(key) ?? index === 0;
           const stage = isDraftsReport(err) ? LEFT_DRAFT_STYLE : stageStyles[err.stage];
           return (
             <li key={key} data-testid="forge-errors-row" className="px-4 py-2">
               <button
                 type="button"
-                onClick={() => toggleExpand(key)}
+                onClick={() => setToggled((prev) => new Map(prev).set(key, !isOpen))}
                 className="w-full flex items-center gap-2 text-left text-sm hover:text-text-primary transition-colors"
                 aria-expanded={isOpen}
               >

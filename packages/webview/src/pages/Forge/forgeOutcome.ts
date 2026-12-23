@@ -107,6 +107,8 @@ export interface ForgeOutcomeSentenceInput {
   toWrite: number;
   /** The records the run failed. */
   failed: number;
+  /** The records it linked to one the target held before it, writing nothing. */
+  linked?: number;
   /** Of those it wrote, the records left drafts, the status of the source not given back. */
   drafts?: number;
   /** The org it wrote to, as the user knows it; empty when the page does not know it. */
@@ -116,11 +118,22 @@ export interface ForgeOutcomeSentenceInput {
 /**
  * The run's results, in one sentence: what it wrote and where, and how many
  * records failed. "Of" only when it wrote fewer than it set out to, so a run
- * that wrote all it read does not read short.
+ * that wrote all it read does not read short. A run that wrote nothing because
+ * the target held the records already says how many it linked: run a second
+ * time, it read as one that had done nothing.
  */
 export function forgeOutcomeSentence(
   t: TFunction,
-  { simulation, stopped, written, toWrite, failed, drafts = 0, org }: ForgeOutcomeSentenceInput,
+  {
+    simulation,
+    stopped,
+    written,
+    toWrite,
+    failed,
+    linked = 0,
+    drafts = 0,
+    org,
+  }: ForgeOutcomeSentenceInput,
 ): string {
   const where = org || t('forgeRun.outcome.theTarget');
   const count = { count: written, formatted: formatNumber(written), org: where };
@@ -140,6 +153,9 @@ export function forgeOutcomeSentence(
         : t('forgeRun.outcome.copied', count);
   return [
     said,
+    ...(written === 0 && linked > 0
+      ? [t('forgeRun.outcome.linked', { count: linked, formatted: formatNumber(linked) })]
+      : []),
     ...(failed > 0
       ? [t('forgeRun.outcome.failed', { count: failed, formatted: formatNumber(failed) })]
       : []),

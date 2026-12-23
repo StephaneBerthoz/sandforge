@@ -6112,6 +6112,7 @@
       "numbersExhausted_other": "{{formatted}}件の電話番号が空のまま入りました：架空番号 10,000 件はすべて使用済みです。「実行の詳細」に記載しています。",
       "currencies_other": "{{formatted}}件のレコードが、読み取ったときとは別の通貨で書き込まれました。「実行の詳細」に記載しています。",
       "failed_other": "{{formatted}}件のレコードが失敗しました。",
+      "linked_other": "{{formatted}}件のレコードはすでに存在していたため、リンクされました。",
       "leftDrafts_other": "{{formatted}}件のレコードがドラフトのまま残りました。"
     }
   },

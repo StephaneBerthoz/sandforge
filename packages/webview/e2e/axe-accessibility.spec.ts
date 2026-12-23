@@ -3676,13 +3676,15 @@ for (const theme of SCANNED_THEMES) {
       await expect(errors.getByTestId('forge-errors-row')).toHaveCount(2);
       await expect(notes.getByTestId('forge-notes-row')).toHaveCount(2);
       await expect(notes.getByTestId('error-hint')).toHaveCount(1);
-      // The object skipped whole opened, with the hint that says why.
+      // The first refusal is open already; the object skipped whole opened,
+      // with the hint that says why.
+      await expect(errors.getByTestId('error-hint')).toHaveCount(1);
       await errors
         .getByTestId('forge-errors-row')
         .filter({ hasText: 'Visit__c' })
         .getByRole('button')
         .click();
-      await expect(errors.getByTestId('error-hint')).toHaveCount(1);
+      await expect(errors.getByTestId('error-hint')).toHaveCount(2);
 
       const results = await checkAccessibility(page);
       expectNoViolations(results);
@@ -3788,7 +3790,8 @@ for (const theme of SCANNED_THEMES) {
       ]);
       await expect(errors).not.toContainText('__pass2__');
       await expect(errors).not.toContainText('__expandOrphanParents__');
-      // Opened, each pass shows what it was refused with, and its hint.
+      // Opened, each pass shows what it was refused with, and its hint, as the
+      // first refusal already does.
       for (const name of ['Auto-fetch parents', 'Second pass']) {
         await errors
           .getByTestId('forge-errors-row')
@@ -3796,7 +3799,7 @@ for (const theme of SCANNED_THEMES) {
           .getByRole('button')
           .click();
       }
-      await expect(errors.getByTestId('forge-errors-samples')).toHaveCount(2);
+      await expect(errors.getByTestId('forge-errors-samples')).toHaveCount(3);
 
       const results = await checkAccessibility(page);
       expectNoViolations(results);
@@ -3953,7 +3956,6 @@ for (const theme of SCANNED_THEMES) {
       ).toBeGreaterThan(0);
 
       const errors = page.getByTestId('forge-errors-panel');
-      await errors.getByTestId('forge-errors-row').getByRole('button').click();
       const rowGuide = errors.getByTestId('error-hint-link');
       await expect(rowGuide).toHaveCount(1);
       await rowGuide.scrollIntoViewIfNeeded();

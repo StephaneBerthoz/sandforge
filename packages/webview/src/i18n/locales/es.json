@@ -6558,6 +6558,8 @@
       "currencies_other": "{{formatted}} registros se escribieron en una divisa distinta de aquella en la que se leyeron. Detalle en «Lo que hizo la ejecución, en detalle».",
       "failed_one": "{{formatted}} registro fallido.",
       "failed_other": "{{formatted}} registros fallidos.",
+      "linked_one": "{{formatted}} registro ya estaba allí y se vinculó.",
+      "linked_other": "{{formatted}} registros ya estaban allí y se vincularon.",
       "leftDrafts_one": "{{formatted}} registro quedó como borrador.",
       "leftDrafts_other": "{{formatted}} registros quedaron como borradores."
     }

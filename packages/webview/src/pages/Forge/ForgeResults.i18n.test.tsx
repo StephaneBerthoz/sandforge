@@ -81,7 +81,6 @@ describe('ForgeResults — translated stage badges', () => {
     errors[0].samples = [{ recordSummary: 'Account 001', messages: ['REQUIRED_FIELD_MISSING'] }];
     try {
       render(<ForgeResults />);
-      fireEvent.click(within(screen.getAllByTestId('forge-errors-row')[0]).getByRole('button'));
       const message = screen.getByText('└ REQUIRED_FIELD_MISSING');
       expect(message.className).toContain('text-status-error');
       expect(message.className).not.toMatch(/\btext-red-\d+\b/);
