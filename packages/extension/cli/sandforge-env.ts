@@ -1211,7 +1211,7 @@ async function prepare(
     !targets.kinds.includes('sandbox') &&
     (await store.read(target.organizationId, resolved.checked.file.name).catch(() => null)) ===
       undefined &&
-    !(await envRunsKept({ store, journalDir }, { resolved, target })) &&
+    (await envRunsKept({ store, journalDir }, { resolved, target })) === 'none' &&
     (await store.refreshedOf(target, resolved.checked.file.name)) === undefined;
   const refused = targetRefusal(targets, target, { env: resolved.checked.file.name, firstApply });
   if (refused !== undefined) throw stopWith(refused);
@@ -1243,7 +1243,7 @@ async function prepare(
     const before = await store.refreshedOf(target, resolved.checked.file.name);
     // A first apply on a terminal asks the alias, which accepts it: a job
     // with --yes, --json or no terminal, its cache lost, stays refused.
-    const first = !args.acceptNoState && !runsKept && target.kind !== 'scratch';
+    const first = !args.acceptNoState && runsKept === 'none' && target.kind !== 'scratch';
     const asked = first && asksOnTerminal(args, deps);
     const guarded = noStateGuard(
       target,

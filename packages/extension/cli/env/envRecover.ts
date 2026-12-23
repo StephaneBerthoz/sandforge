@@ -107,6 +107,7 @@ import {
   stateRefusal,
   type EnvRefusal,
   type EnvRefusalCode,
+  type EnvRunsKept,
   type EnvTarget,
 } from './envGuards.js';
 import { acquireEnvLock } from './envLock.js';
@@ -350,25 +351,27 @@ async function findRuns(
  * Whether the journal directory keeps a run of the environment on the org:
  * what the refusal of an apply with no state says `state recover` rebuilds
  * the state from. A run file that does not read counts: the recover names it.
+ * A folder that cannot be listed is said, never taken for one with no run: a
+ * first apply then asked the alias alone, and wrote its records twice.
  */
 export async function envRunsKept(
   deps: Pick<EnvRecoverDeps, 'store' | 'journalDir'>,
   input: EnvRecoverInput,
-): Promise<boolean> {
+): Promise<EnvRunsKept> {
   try {
     const found = await findRuns(deps, input);
-    return (
+    const kept =
       found.unclaimed.length > 0 ||
       found.frozen.size > 0 ||
       found.dataops.size > 0 ||
       [...found.ranks.values()].some((ranks) =>
         [...ranks.values()].some((rank) => rank.summary !== undefined || rank.seedRuns.length > 0),
-      )
-    );
+      );
+    return kept ? 'kept' : 'none';
   } catch (err: unknown) {
-    // A hint of the refusal it is said in: a folder that cannot be listed
-    // keeps the refusal as it was, and never stops the plan.
-    return err instanceof Refused;
+    if (err instanceof Refused) return 'kept';
+    const { path, code, message } = err as NodeJS.ErrnoException;
+    return { unread: `${path ?? deps.journalDir} cannot be read (${code ?? message})` };
   }
 }
 

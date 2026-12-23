@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -1131,6 +1139,46 @@ describe('the guards, as the command line meets them', () => {
       expect(stdout.join('')).not.toContain('on a terminal, apply asks you');
       expect(world.records('Account')).toHaveLength(2);
     });
+
+    // A folder's mode stops neither Windows nor root from listing it.
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+      'still refuses it, the alias asked for nothing, where the folder of its runs cannot be listed, which it names: runs there are not known to be none',
+      async () => {
+        worldOf();
+        expect((await run(['apply', '--org', 'DEV', '--yes', '--accept-no-state'])).code).toBe(0);
+        const folder = join(journalDir, 'env', ORG_ID, 'case-flow');
+        rmSync(join(folder, 'state.json'));
+        const { asked, ask } = terminal('DEV');
+        const unlisted = join(folder, 'runs');
+        chmodSync(unlisted, 0o300);
+        try {
+          const planned = await run(['plan', '--org', 'DEV', '--json', '--quick']);
+          expect(envPlanSchema.parse(planned.answer).refusalCodes).toEqual(['NO_STATE']);
+
+          const again = await run(['apply', '--org', 'DEV'], { ask });
+          expect(again.code).toBe(1);
+          expect(asked).toEqual([]);
+          expect(stdout.join('')).toContain(
+            `whether it keeps runs of case-flow on DEV is not known: ${unlisted} cannot be read (EACCES)`,
+          );
+          expect(world.records('Account')).toHaveLength(2);
+
+          // Nor does a destroy say that no run of it is kept.
+          const destroyed = await run(['destroy', '--org', 'DEV', '--yes', '--json']);
+          expect(destroyed.code).toBe(1);
+          expect(envRunResultSchema.parse(destroyed.answer)).toMatchObject({
+            status: 'failure',
+            refusalCodes: ['NO_STATE'],
+            refusal: expect.stringContaining(`${unlisted} cannot be read (EACCES)`),
+          });
+        } finally {
+          chmodSync(unlisted, 0o700);
+        }
+        // Readable again, the runs are found, and the way on is theirs.
+        expect((await run(['apply', '--org', 'DEV'], { ask })).code).toBe(1);
+        expect(stdout.join('')).toContain('state recover rebuilds the state from them');
+      },
+    );
   });
 
   it('applies again to a Developer Edition org a destroy took everything back from, without --accept-no-state', async () => {

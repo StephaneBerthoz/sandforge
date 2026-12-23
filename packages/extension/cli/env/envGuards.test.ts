@@ -14,6 +14,7 @@ import {
   storeRefusal,
   targetRefusal,
   targetsYamlOf,
+  type EnvRunsKept,
   type EnvTarget,
 } from './envGuards.js';
 import { checkEnvFile, documentOf } from './envFile.js';
@@ -504,16 +505,33 @@ describe('no state of the environment on this machine', () => {
   it('says state recover rebuilds the state when the journal directory keeps runs of the environment, and nothing of it when it keeps none', () => {
     const hint =
       'it keeps runs of case-flow on TGT, and pnpm exec tsx packages/extension/cli/sandforge-env.ts state recover rebuilds the state from them';
-    const kept = noStateGuard(target('developer'), 'case-flow', false, true);
+    const kept = noStateGuard(target('developer'), 'case-flow', false, 'kept');
     expect('refusal' in kept && kept.refusal.message).toContain(hint);
     expect('refusal' in kept && kept.refusal.message).toContain('--accept-no-state');
     // An apply ran here: its state is rebuilt, never accepted at a question.
     expect('refusal' in kept && kept.refusal.message).not.toContain('on a terminal');
-    expect(noStateGuard(target('scratch'), 'case-flow', false, true)).toEqual({
+    expect(noStateGuard(target('scratch'), 'case-flow', false, 'kept')).toEqual({
       warning: expect.stringContaining(hint),
     });
     const none = noStateGuard(target('developer'), 'case-flow', false);
     expect('refusal' in none && none.refusal.message).not.toContain('state recover');
+  });
+
+  it('names the folder that could not be read where runs of the environment are not known to be none, and never offers the question', () => {
+    const unread = { unread: '/home/dev/.sandforge/seed-runs cannot be read (EACCES)' };
+    const refused = noStateGuard(target('developer'), 'case-flow', false, unread);
+
+    expect('refusal' in refused && refused.refusal.code).toBe('NO_STATE');
+    const message = 'refusal' in refused ? refused.refusal.message : '';
+    expect(message).toContain(
+      '; whether it keeps runs of case-flow on TGT is not known: ' +
+        '/home/dev/.sandforge/seed-runs cannot be read (EACCES). Make it readable, then apply ' +
+        'again; or, when no apply ran there before, give --accept-no-state. Nothing was written.',
+    );
+    expect(message).not.toContain('on a terminal');
+    expect(noStateGuard(target('developer'), 'case-flow', true, unread)).toEqual({
+      warning: expect.stringContaining('/seed-runs cannot be read (EACCES)'),
+    });
   });
 
   const keptBefore = {
@@ -525,7 +543,7 @@ describe('no state of the environment on this machine', () => {
   };
 
   it('asks no --accept-no-state of a sandbox refreshed since the last apply, proven by the state kept under its former Id on the same host, and names that state, set aside', () => {
-    const guarded = noStateGuard(sandboxOn(SANDBOX_HOST), 'case-flow', false, false, keptBefore);
+    const guarded = noStateGuard(sandboxOn(SANDBOX_HOST), 'case-flow', false, 'none', keptBefore);
 
     expect(guarded).toEqual({
       warning:
@@ -540,22 +558,28 @@ describe('no state of the environment on this machine', () => {
       },
     });
     expect(refreshedStateWords('TGT', keptBefore)).toBe('warning' in guarded && guarded.warning);
-    expect(noStateGuard(sandboxOn(SANDBOX_HOST), 'case-flow', true, false, keptBefore)).toEqual(
+    expect(noStateGuard(sandboxOn(SANDBOX_HOST), 'case-flow', true, 'none', keptBefore)).toEqual(
       guarded,
     );
   });
 
-  it('asks it as before when nothing proves the refresh: the same Id, another host, no host, runs of this Id kept, or another kind of org', () => {
-    const cases: Array<[string, EnvTarget, typeof keptBefore, boolean]> = [
-      ['the same Id', sandboxOn(SANDBOX_HOST, OTHER), keptBefore, false],
-      ['another host', sandboxOn('acme--qa.sandbox.my.salesforce.com'), keptBefore, false],
-      ['no host for the org', sandboxOn(undefined), keptBefore, false],
-      ['runs of this Id kept: its state lost', sandboxOn(SANDBOX_HOST), keptBefore, true],
+  it('asks it as before when nothing proves the refresh: the same Id, another host, no host, runs of this Id kept or not known, or another kind of org', () => {
+    const cases: Array<[string, EnvTarget, typeof keptBefore, EnvRunsKept]> = [
+      ['the same Id', sandboxOn(SANDBOX_HOST, OTHER), keptBefore, 'none'],
+      ['another host', sandboxOn('acme--qa.sandbox.my.salesforce.com'), keptBefore, 'none'],
+      ['no host for the org', sandboxOn(undefined), keptBefore, 'none'],
+      ['runs of this Id kept: its state lost', sandboxOn(SANDBOX_HOST), keptBefore, 'kept'],
+      [
+        'runs of this Id that could not be listed',
+        sandboxOn(SANDBOX_HOST),
+        keptBefore,
+        { unread: '/home/dev/.sandforge/seed-runs cannot be read (EACCES)' },
+      ],
       [
         'a Developer Edition org',
         { ...target('developer'), host: SANDBOX_HOST },
         keptBefore,
-        false,
+        'none',
       ],
     ];
     for (const [why, org, kept, runsKept] of cases) {

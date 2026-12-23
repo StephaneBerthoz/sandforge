@@ -501,6 +501,13 @@ export function stateTargetRefusal(
 }
 
 /**
+ * Whether the journal directory keeps a run of the environment on the org;
+ * `unread` names what could not be read of it, and why: runs there are not
+ * known to be none.
+ */
+export type EnvRunsKept = 'kept' | 'none' | { unread: string };
+
+/**
  * What a verb meets with no state of the environment for the target: on a
  * Developer Edition org or a sandbox, a refusal unless `--accept-no-state` —
  * an earlier apply's records, if there were any, cannot be told from the
@@ -508,7 +515,8 @@ export function stateTargetRefusal(
  * the journal directory still keeps runs of the environment on the org — the
  * state alone lost, or set aside — it says `state recover` rebuilds the state
  * from them; when it keeps none, that an apply on a terminal asks the alias
- * instead, which the caller passes as `acceptNoState` once it will ask.
+ * instead, which the caller passes as `acceptNoState` once it will ask; when
+ * it could not be read, what to make readable.
  *
  * A sandbox whose state this machine kept under its former Organization Id,
  * on the same host, was refreshed since (`refreshed`, from
@@ -522,12 +530,12 @@ export function noStateGuard(
   target: Pick<EnvTarget, 'alias' | 'kind' | 'organizationId' | 'host'>,
   env: string,
   acceptNoState: boolean,
-  runsKept = false,
+  runsKept: EnvRunsKept = 'none',
   refreshed?: EnvStateRefreshed,
 ): { refusal: EnvRefusal } | { warning: string; refreshed?: EnvPlanRefreshed } {
   if (
     refreshed !== undefined &&
-    !runsKept &&
+    runsKept === 'none' &&
     refreshedSince({ ...refreshed, kind: 'sandbox' }, target)
   ) {
     const { organizationId, serial, updatedAt, setAside } = refreshed;
@@ -538,18 +546,24 @@ export function noStateGuard(
     `this machine keeps no state of ${env} on ${target.alias}: records an earlier apply ` +
     'left there, from another machine or a cache that was not restored, cannot be told from ' +
     'the org’s own, and would be created twice' +
-    (runsKept
+    (runsKept === 'kept'
       ? `; it keeps runs of ${env} on ${target.alias}, and ${commandOf('env')} state recover ` +
         'rebuilds the state from them'
-      : '');
+      : runsKept !== 'none'
+        ? `; whether it keeps runs of ${env} on ${target.alias} is not known: ${runsKept.unread}`
+        : '');
   if (target.kind === 'scratch' || acceptNoState) return { warning: said };
   // Runs kept say an apply ran here: the state is rebuilt, never accepted at a question.
-  const wayOn = runsKept
-    ? `On ${KIND_WORDS[target.kind]} that lives on, apply asks --accept-no-state to go ahead: ` +
-      'restore the journal directory of the apply before it, or give the flag.'
-    : 'If no apply ran there before, go ahead: on a terminal, apply asks you to type the ' +
-      'alias; with --yes, it takes --accept-no-state. If one did, restore the journal ' +
-      'directory it kept.';
+  const wayOn =
+    runsKept === 'kept'
+      ? `On ${KIND_WORDS[target.kind]} that lives on, apply asks --accept-no-state to go ahead: ` +
+        'restore the journal directory of the apply before it, or give the flag.'
+      : runsKept === 'none'
+        ? 'If no apply ran there before, go ahead: on a terminal, apply asks you to type the ' +
+          'alias; with --yes, it takes --accept-no-state. If one did, restore the journal ' +
+          'directory it kept.'
+        : 'Make it readable, then apply again; or, when no apply ran there before, give ' +
+          '--accept-no-state.';
   return {
     refusal: {
       code: 'NO_STATE',

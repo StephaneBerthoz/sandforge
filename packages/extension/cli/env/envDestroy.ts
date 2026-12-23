@@ -172,7 +172,17 @@ export async function destroyEnvironment(
     // "There is nothing to take back", exit 0, was said with the records of
     // an apply still in the org, its state lost with a cache the job did not
     // restore: the runs the journal directory keeps rebuild it.
-    if (await envRunsKept(deps, { resolved, target })) {
+    const kept = await envRunsKept(deps, { resolved, target });
+    if (kept !== 'none' && kept !== 'kept') {
+      return refused(
+        `This machine keeps no state of ${env} on ${target.alias}, and whether it keeps runs of ` +
+          `it is not known: ${kept.unread}. The records of an apply may still be in the org, and ` +
+          'destroy reaches only what a state names. Make it readable, then destroy again. ' +
+          'Nothing was deleted.',
+        ['NO_STATE'],
+      );
+    }
+    if (kept === 'kept') {
       return refused(
         `This machine keeps no state of ${env} on ${target.alias}, but keeps runs of it: the ` +
           'records they wrote are still in the org, and destroy reaches only what a state ' +
