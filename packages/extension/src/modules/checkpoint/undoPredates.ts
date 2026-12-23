@@ -152,6 +152,21 @@ function named(objects: ReadonlyArray<{ objectApiName: string; count: number }>)
 }
 
 /**
+ * The objects whose records an undo gives back as the rewind found them: those
+ * it gives their values back, and those that come back from the recycle bin,
+ * with the ones the journal names by no Id.
+ */
+export function objectsGivenBack({
+  bringBack,
+  comesWithParent,
+  comesUnnamed: { outside, unseen },
+  giveBack,
+}: UndoWrites): string[] {
+  const plans = [bringBack, comesWithParent, giveBack];
+  return [...new Set([...plans.flatMap(({ objects }) => named(objects)), ...outside, ...unseen])];
+}
+
+/**
  * As {@link changedSinceRewind}, for a rewind no undo is under way of: what the
  * list and a command line say before they ask. Its plans are read only when a
  * masking or an erasure ended since it began.

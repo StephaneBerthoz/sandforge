@@ -19,7 +19,8 @@
  * counts it again (P-A8, `FILE_STORAGE`). Nor does it bring back, unless
  * accepted, what a DataOps masking or erasure of the org since the rewind
  * took away (`undoPredates.ts`, `REWIND_PREDATES_ERASURE`). Each refusal
- * names why, and writes nothing.
+ * names why, and writes nothing. A masking given back since, that held as the
+ * rewind ran, counts again from its first write (`markUndoBegun`).
  *
  * What the undo writes is what the rewind's journal says it did, read before
  * the gates: what it deleted comes back from the recycle bin, what it wrote
@@ -73,7 +74,7 @@ import { setBackToDraftOf, type RunRemovalOptions } from '../forge/ForgeRunRemov
 import type { UndeleteCall } from '../sync/SyncRunUndelete.js';
 import { guardCheckpoint, type CheckpointGuardConnection } from './checkpointGuard.js';
 import { OrgReadStopped, compositeReader } from './compositeQueries.js';
-import type { ChangedSince } from './dataChangeMarks.js';
+import { markUndoBegun, type ChangedSince } from './dataChangeMarks.js';
 import type { CheckpointFolder, OrgCheckpointStore, OrgLockHolder } from './OrgCheckpointStore.js';
 import { actAccessOf, type ActAccess } from './rewindAccess.js';
 import { firedCount } from './rewindBounds.js';
@@ -105,7 +106,7 @@ import {
 } from './rewindOrg.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { rewindWriters } from './rewindPlan.js';
-import { changedSinceRewind, undoPredatesRefusal } from './undoPredates.js';
+import { changedSinceRewind, objectsGivenBack, undoPredatesRefusal } from './undoPredates.js';
 import { undoRewind, type UndoResidual, type UndoRewindOutcome } from './undoRewind.js';
 
 /** How far an undo is. */
@@ -389,6 +390,14 @@ function leftToUndo(
   );
 }
 
+/** When the rewind `rewindId` of `checkpoint` ended; undefined of one stopped part way. */
+function rewindEndOf(
+  { lastRewind }: Pick<OrgCheckpoint, 'lastRewind'>,
+  rewindId: string,
+): string | undefined {
+  return lastRewind?.rewindId === rewindId ? lastRewind.endedAt : undefined;
+}
+
 /**
  * What still differs once the undo was through, as a rewind names it: of the
  * records of an object whose last change is by the undo's own users, kept by
@@ -446,6 +455,7 @@ export async function undoCheckpoint(
 ): Promise<UndoCheckpointOutcome> {
   const { checkpoint, folder, orgName, rewindId } = request;
   const signal = deps.signal;
+  const now = deps.now ?? (() => new Date());
   const stopped = (): boolean => signal?.aborted === true;
   const progress = (percentage: number, step: string): void =>
     deps.onProgress?.({ percentage, step });
@@ -678,7 +688,7 @@ export async function undoCheckpoint(
       undone = await heldWhile<UndoRewindOutcome | { relit: CheckpointRefusal }>(
         runMute,
         `undo ${checkpoint.checkpointId} ${rewindId}`,
-        (held) => {
+        async (held) => {
           // The lease read back against its plan: a set it does not hold
           // leaves a sender running that no one was asked about.
           const relit =
@@ -695,7 +705,20 @@ export async function undoCheckpoint(
                   accepted: acceptEmails,
                 })
               : undefined;
-          if (relit) return Promise.resolve({ relit });
+          if (relit) return { relit };
+          // What it gives back may be masked: read as the rewind ran, before
+          // the masking's own restore gave its values back.
+          await markUndoBegun(
+            folder,
+            {
+              undoes: rewindId,
+              from: plans.beganAt,
+              to: rewindEndOf(checkpoint, rewindId) ?? now().toISOString(),
+              objects: objectsGivenBack(plans),
+            },
+            checkpoint.objects,
+            { now: now() },
+          );
           return undoRewind({
             folder,
             rewindId,
@@ -734,7 +757,7 @@ export async function undoCheckpoint(
     const status = statusOf(outcome, residual);
     const notes = [...outcome.notes];
     if (status !== 'cancelled' && status !== 'failure') {
-      const undoneAt = (deps.now ?? (() => new Date()))().toISOString();
+      const undoneAt = now().toISOString();
       if (leftToUndo(outcome)) {
         notes.push(
           'The org refused part of this undo, which stays offered: undo again once what refused ' +

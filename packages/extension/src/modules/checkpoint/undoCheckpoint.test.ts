@@ -19,7 +19,12 @@ import {
   type CheckpointFolder,
   type OrgCheckpointStore,
 } from './OrgCheckpointStore.js';
-import { markDataChange, type DataChange } from './dataChangeMarks.js';
+import {
+  dataChangesOf,
+  markDataChange,
+  type DataChange,
+  type DataChangeMark,
+} from './dataChangeMarks.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
 import { rewindOrg } from './rewindOrg.js';
 import { takeCheckpoint, type TakeOrg } from './takeCheckpoint.js';
@@ -963,6 +968,35 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
     if (outcome.undone) throw new Error('undone');
     expect(outcome.refusal.message).toContain('DataOps masked Account.Name in DEV-ED');
     expect(outcome.refusal.message).not.toContain('Contact');
+  });
+
+  it('counts a masking again that held as the rewind ran, given back since, before it writes the masked values back, and not when it is refused', async () => {
+    const r = await rewound();
+    const masking = {
+      fields: ['Contact.LastName', 'Account.Name', 'Lead.Email'],
+      run: 'run-1',
+      rows: { Contact: '3-a1', Account: '3-a1', Lead: '1-a1' },
+    };
+    await kept(r, { kind: 'masked', ...masking }, PREVIEWED);
+    await kept(r, { kind: 'restored', ...masking }, MASKED_AT);
+    const marks = (): Promise<DataChangeMark[]> => dataChangesOf(r.folder, r.store.root);
+    const unread = { unread: [{ part: 'flows' as const, reason: 'no answer' }] };
+    const refused = await undone(r, { deps: { readAutomation: automationOf(unread) } });
+    expect(refused.undone).toBe(false);
+    await expect(marks()).resolves.toEqual([]);
+
+    let atFirstWrite: DataChangeMark[] = [];
+    const undelete = async (ids: readonly string[]): ReturnType<typeof r.org.undelete> => {
+      if (atFirstWrite.length === 0) atFirstWrite = await marks();
+      return r.org.undelete([...ids]);
+    };
+    resultOf(await undone(r, { deps: { undelete } }));
+
+    expect(stateOf(r.org)).toEqual(r.beforeRewind);
+    // The leads it writes nothing of are left out.
+    const counted = [{ kind: 'masked', fields: ['Contact.LastName', 'Account.Name'] }];
+    expect(atFirstWrite).toMatchObject(counted);
+    await expect(marks()).resolves.toMatchObject(counted);
   });
 
   it('goes through as before once the masking’s own restore put every record back', async () => {

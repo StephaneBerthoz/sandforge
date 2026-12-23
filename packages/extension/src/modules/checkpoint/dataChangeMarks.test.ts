@@ -15,6 +15,7 @@ import {
   markDataChange,
   maskedAsideOf,
   markRewindBegun,
+  markUndoBegun,
   maskedSinceSaid,
   maskingEndOf,
   withMaskedAside,
@@ -224,6 +225,19 @@ describe('dataChangesOf', () => {
 
       await expect(dataChangesOf(folder, root)).resolves.toMatchObject([
         { at: day(4).toISOString(), fields: ['Contact.Email'], broughtBackBy: 'rw-1' },
+      ]);
+    });
+
+    it('counts it again for an undo that gives back what the org held as the rewind ran', async () => {
+      const { root, folder } = await givenBack(['Contact.Email', 'Account.Phone']);
+
+      const { objects } = readMasked({ Contact: ['Id', 'Email'], Account: ['Id', 'Phone'] });
+      const [from, to] = [day(2).toISOString(), day(2).toISOString()];
+      const undo = { undoes: 'rw-1', from, to, objects: ['Contact'] };
+      await markUndoBegun(folder, undo, objects, { now: day(4), defaultRoot: root });
+
+      await expect(dataChangesOf(folder, root)).resolves.toMatchObject([
+        { at: day(4).toISOString(), fields: ['Contact.Email'] },
       ]);
     });
 

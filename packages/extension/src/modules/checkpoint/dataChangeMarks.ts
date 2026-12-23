@@ -307,6 +307,24 @@ export async function markRewindBegun(
   );
 }
 
+/**
+ * Keep, before the undo of the rewind `undoes` writes, that it gives back what
+ * the org held as that rewind ran, `from` its beginning `to` its end, of
+ * `objects`: as {@link markRewindBegun} does of a checkpoint's. `held` are the
+ * checkpoint's objects.
+ *
+ * @throws When it cannot be written: the undo has written nothing yet.
+ */
+export async function markUndoBegun(
+  folder: OrgFolder,
+  { undoes, from, to, objects }: { undoes: string; from: string; to: string; objects: string[] },
+  held: OrgCheckpoint['objects'],
+  where: KeptWhere = {},
+): Promise<void> {
+  const change = { from, to, objects: writtenTogether(objects, held), undoes };
+  await markWrittenBack(folder, { kind: 'restoring', ...change }, where);
+}
+
 /** Keep `change` in each store the changes of the org of `folder` are read from. */
 async function markWrittenBack(
   folder: OrgFolder,
