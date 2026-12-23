@@ -31,7 +31,8 @@ test('the scripts tsconfig includes cli/ and tools/', () => {
 });
 
 test('the extension typecheck runs the scripts tsconfig', () => {
-  assert.match(extensionPkg.scripts.typecheck, /tsc -p tsconfig\.scripts\.json/);
+  assert.match(extensionPkg.scripts.typecheck, /\btsrs -p tsconfig\.scripts\.json/);
+  assert.match(extensionPkg.scripts['typecheck:tsc'], /\btsc -p tsconfig\.scripts\.json/);
 });
 
 test('the extension lint reads cli/ and tools/', () => {

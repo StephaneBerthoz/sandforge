@@ -1,9 +1,10 @@
 import { defineConfig } from 'oxlint';
 
 /**
- * The lint `pnpm lint` runs. Oxlint reads the types through `oxlint-tsgolint`,
- * which carries its own TypeScript 7 and takes the nearest `tsconfig.json` that
- * includes a file: packages/tsconfig.json for the extension's tests and scripts.
+ * The lint `pnpm lint` runs. Oxlint reads the types through `tsrs-lint`,
+ * which comes with `tsrs`, the Rust port of TypeScript 7, and takes the nearest
+ * `tsconfig.json` that includes a file: packages/tsconfig.json for the
+ * extension's tests and scripts.
  *
  * Two plugins run ESLint's own code inside it:
  * - `eslint-js`: the rules of ESLint itself that Oxlint has no native twin for

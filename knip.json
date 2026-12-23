@@ -2,7 +2,8 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.test.{ts,mjs}", "scripts/*.d.mts"]
+      "entry": ["scripts/*.test.{ts,mjs}", "scripts/*.d.mts"],
+      "ignoreDependencies": ["tsrs"]
     },
     "packages/shared": {
       "project": ["src/**/*.ts"]

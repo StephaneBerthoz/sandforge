@@ -493,7 +493,8 @@
   },
   "scripts": {
     "build": "pnpm run clean && esbuild ./src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --external:@anthropic-ai/sdk \"--external:@anthropic-ai/sdk/*\" --external:./jsforceEntry.js --alias:@sandforge/shared=../shared/src/index.ts --format=cjs --platform=node --sourcemap=external --minify && esbuild ./src/core/connection/jsforceEntry.ts --bundle --outfile=dist/jsforceEntry.js --format=cjs --platform=node --minify && node ../../scripts/vendor-ai-sdk.mjs",
-    "typecheck": "tsc -p tsconfig.test.json && tsc -p tsconfig.scripts.json && tsc -p tsconfig.smoke.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.test.json && tsrs -p tsconfig.scripts.json && tsrs -p tsconfig.smoke.json --noEmit",
+    "typecheck:tsc": "tsc -p tsconfig.test.json && tsc -p tsconfig.scripts.json && tsc -p tsconfig.smoke.json --noEmit",
     "lint": "oxlint src/ cli/ tools/",
     "lint:fix": "oxlint src/ cli/ tools/ --fix",
     "lint:eslint": "eslint src/ && eslint cli/ tools/",
@@ -528,6 +529,7 @@
     "eslint": "catalog:",
     "fast-check": "catalog:",
     "oxlint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "yaml": "^2.9.1"
