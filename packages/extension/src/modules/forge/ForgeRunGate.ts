@@ -337,6 +337,11 @@ export interface WritePlanLeftOut {
    */
   outsideFilter?: Array<{ objectApiName: string; rows: number }>;
   /**
+   * The relations of contacts to accounts held back, their contact going in
+   * without its account, which the target refuses. Absent when none.
+   */
+  withoutAccount?: Array<{ objectApiName: string; rows: number }>;
+  /**
    * Per object, the rows the platform writes itself with a record the run
    * creates, which the write links to and never sends. Absent when none.
    */
@@ -453,6 +458,7 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
       | 'withoutParent'
       | 'noParentInSource'
       | 'outsideFilter'
+      | 'withoutAccount'
       | 'linkedToTarget'
       | 'currencyReplaced',
   ) =>
@@ -463,6 +469,7 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
   const withoutParent = rowsOf('withoutParent');
   const noParentInSource = rowsOf('noParentInSource');
   const outsideFilter = rowsOf('outsideFilter');
+  const withoutAccount = rowsOf('withoutAccount');
   const linkedToTarget = rowsOf('linkedToTarget');
   const currencyReplaced = rowsOf('currencyReplaced');
   const leftEmpty = objects.flatMap(({ objectApiName, leftEmpty: empty = [] }) =>
@@ -482,6 +489,7 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
     withoutParent.length > 0 ||
     noParentInSource.length > 0 ||
     outsideFilter.length > 0 ||
+    withoutAccount.length > 0 ||
     linkedToTarget.length > 0 ||
     currencyReplaced.length > 0
       ? {
@@ -494,6 +502,7 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
             ...(withoutParent.length > 0 ? { withoutParent } : {}),
             ...(noParentInSource.length > 0 ? { noParentInSource } : {}),
             ...(outsideFilter.length > 0 ? { outsideFilter } : {}),
+            ...(withoutAccount.length > 0 ? { withoutAccount } : {}),
             ...(linkedToTarget.length > 0 ? { linkedToTarget } : {}),
             ...(currencyReplaced.length > 0 ? { currencyReplaced } : {}),
           },
@@ -4346,6 +4355,13 @@ export function leftOutLines(leftOut: WritePlanLeftOut | undefined): string[] {
     lines.push(
       `  not counted: ${objectApiName}, ${rows} record(s) left aside: a lookup they may not ` +
         "leave empty names a record outside its object's filter, which the run does not copy",
+    );
+  }
+  for (const { objectApiName, rows } of leftOut.withoutAccount ?? []) {
+    lines.push(
+      `  not counted: ${objectApiName}, ${rows} record(s) held back: their contact goes in ` +
+        'without its account, outside the clone, and the target refuses the relation of a ' +
+        'contact without an account',
     );
   }
   for (const { objectApiName, rows } of leftOut.byThePlatform ?? []) {

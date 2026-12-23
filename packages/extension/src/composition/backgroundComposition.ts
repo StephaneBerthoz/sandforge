@@ -1675,6 +1675,15 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
+  for (const { objectApiName, rows } of leftOut?.withoutAccount ?? []) {
+    lines.push(
+      vscode.l10n.t(
+        'Not counted: {0}, {1} records held back: their contact goes in without its account, outside the clone, and the target refuses the relation of a contact without an account.',
+        objectApiName,
+        rows,
+      ),
+    );
+  }
   // What the platform writes itself with a record the run creates: linked
   // to, never sent, as the line of each object says once written. An
   // email's task is counted, the run sending it for an email refused.

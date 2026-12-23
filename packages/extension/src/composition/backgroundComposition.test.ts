@@ -1316,6 +1316,21 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     );
   });
 
+  it('says apart the relations held back for a contact that goes in without its account', () => {
+    const lines = runQuestionDetail({
+      ...write,
+      leftOut: {
+        writtenBefore: 0,
+        heldBack: [],
+        withoutAccount: [{ objectApiName: 'AccountContactRelation', rows: 2 }],
+      },
+    }).split('\n');
+
+    expect(lines).toContain(
+      'Not counted: AccountContactRelation, 2 records held back: their contact goes in without its account, outside the clone, and the target refuses the relation of a contact without an account.',
+    );
+  });
+
   it('says apart the records the target holds by a unique value, which the run links to', () => {
     const lines = runQuestionDetail({
       ...write,

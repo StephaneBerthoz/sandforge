@@ -125,6 +125,7 @@ import {
 import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
+import { withoutHeldRelations } from './stages/heldRelations.js';
 import { keysByValueSent } from './stages/mappedNames.js';
 import {
   rolesWithTheirOpportunityNote,
@@ -1361,6 +1362,11 @@ export interface ForgeRowsLeftOut {
    * outside the filter its object is read through, or one so left aside.
    */
   outsideFilter?: number;
+  /**
+   * Relations of contacts to accounts the write holds back, their contact
+   * going in without its account: counted as failed. See `withoutHeldRelations`.
+   */
+  withoutAccount?: number;
   /**
    * Rows the platform writes itself with a record the run creates — the
    * owner's member and split of an opportunity, a person account's contact
@@ -6940,7 +6946,13 @@ export class ForgeExecutor {
       // them: see `pricesTheGateCounts`.
       const pricesForLines = await this.pricesTheGateCounts(state);
       const capped = cappedObjectsOf(state).cappedObjects;
-      const objects = await this.withoutWhatTheTargetHoldsByValue(
+      const targetOf = (name: string): NonNullable<PrereadNode['targetSetsPending']> =>
+        state.preread.get(name)?.targetSetsPending ??
+        describeTargetFieldSets(this.deps.describeFields, state.targetOrgId, name).then(
+          (sets) => ({ ok: true as const, sets }),
+          (error: unknown) => ({ ok: false as const, error }),
+        );
+      const counted = await this.withoutWhatTheTargetHoldsByValue(
         state,
         await this.withoutWhatThePlatformWrites(
           state,
@@ -6956,6 +6968,7 @@ export class ForgeExecutor {
           ),
         ),
       );
+      const objects = await withoutHeldRelations(counted, state, targetOf);
       const readBack = config.dryRun ? 0 : await this.readBackRequests(state, objects);
       // Read before the gate prices the run, the read of why the target will
       // take none of some fields' values is among what it counts as sent.
@@ -6963,12 +6976,7 @@ export class ForgeExecutor {
         objects,
         {
           sourceOf: (name) => state.preread.get(name)?.createableSet,
-          targetOf: (name) =>
-            state.preread.get(name)?.targetSetsPending ??
-            describeTargetFieldSets(this.deps.describeFields, state.targetOrgId, name).then(
-              (sets) => ({ ok: true as const, sets }),
-              (error: unknown) => ({ ok: false as const, error }),
-            ),
+          targetOf,
           choices: config,
         },
         definitionsOfOrg(this.deps.queryTooling, state.targetOrgId),

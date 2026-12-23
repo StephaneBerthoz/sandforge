@@ -17,7 +17,7 @@ import type {
   InsertResult,
   TargetObjectInfo,
 } from './ForgeExecutor.js';
-import { writePlanOf, type WritePlan } from './ForgeRunGate.js';
+import { leftOutLines, writePlanOf, type WritePlan } from './ForgeRunGate.js';
 import type {
   RecordTypePicklist,
   RecordTypePicklists,
@@ -1976,6 +1976,28 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     expect(real.summary.failedCount).toBe(1);
     expect(relationErrors(real.summary)).toEqual(relationErrors(dry.summary));
     expect(lineOf(real.events)).toBe(lineOf(dry.events));
+  });
+
+  it('is left out of what the gate counts, and said beside it, in the dry run as in the run, which writes as many records', async () => {
+    // Counted, it held the run to --max-total and to the target's storage for
+    // a row it never sent: "3 record(s)" where the run wrote 2.
+    for (const dryRun of [true, false]) {
+      let shown: ForgeWriteBoundary | undefined;
+      const { summary } = await cloneRoot(source(false), dryRun, false, undefined, {
+        beforeWrite: async (boundary) => {
+          shown = boundary;
+        },
+      });
+
+      const plan = writePlanOf(shown?.objects ?? []);
+      expect(plan.totalRows).toBe(2);
+      expect(dryRun ? summary.wouldInsertCount : summary.successCount).toBe(2);
+      expect(leftOutLines(plan.leftOut)).toEqual([
+        '  not counted: AccountContactRelation, 1 record(s) held back: their contact goes in ' +
+          'without its account, outside the clone, and the target refuses the relation of a ' +
+          'contact without an account',
+      ]);
+    }
   });
 
   it('says it held back beside the relations it writes, in the dry run as in a run of whole tables', async () => {
