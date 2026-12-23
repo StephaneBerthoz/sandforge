@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { HANDSHAKE_VERSIONS, INSTRUCTIONS, serve, type CommandRunner } from './sandforge-mcp.js';
-import { refusalLines } from './sandforge-seed.js';
+import { refusalLines } from './seedRunLines.js';
 import {
   EMAIL_LEFT_OUT,
   MESSAGE_LEFT_OUT,
