@@ -63,6 +63,19 @@ const HEAD =
 const ASIDE = 'upsert keys set aside, by which no record of TGT is matched:';
 
 describe('upsertKeysOf', () => {
+  it('names a text key before a number, the order the writer tries them in', async () => {
+    const fields = [field('A_No__c', 'double'), field('Z_Key__c', 'string')];
+
+    const { keys } = await upsertKeysOf(['Asset'], {
+      sourceFields: async () => fields,
+      targetFields: async () => fields,
+      excluded: {},
+      renamed: {},
+    });
+
+    expect(keys.map((key) => key.field)).toEqual(['Z_Key__c', 'A_No__c']);
+  });
+
   it('names every external id the run may set of each object it writes, those it neutralizes with their kind, in the order the writer takes them', async () => {
     const keys = await keysOf(['Account', 'Contact', 'Case']);
 

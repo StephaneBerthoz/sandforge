@@ -124,7 +124,12 @@ import {
   type UnreachableField,
 } from './contactPointForms.js';
 import type { OwedAtInsert } from '../ForgeRunStore.js';
-import { notLinkedNote, refusedOnAValueWritten, upsertKeyOfRows } from '../uniquePersonalFields.js';
+import {
+  notLinkedNote,
+  refusedOnAValueWritten,
+  upsertKeyNames,
+  upsertKeyOfRows,
+} from '../uniquePersonalFields.js';
 import {
   anonymizedOfTheRow,
   fieldsMatchedOn,
@@ -3131,8 +3136,8 @@ export class BatchWriter {
    * external Id field that's *unique per record in the batch* — picking
    * non-unique fields blows up with DUPLICATE_EXTERNAL_ID. When multiple
    * candidates exist (legacy + new), we prefer the one whose values are all
-   * present and unique in the current batch; alphabetical fallback ensures
-   * determinism across describe-version drift.
+   * present and unique in the current batch, tried in an order that does not
+   * change from one describe to the next (`upsertKeyNames`).
    *
    * Of a node written a page at a time, the key is the first candidate whose
    * values were present and unique over every row the run reads of it
@@ -3172,16 +3177,15 @@ export class BatchWriter {
       }
       return written;
     };
-    const candidates = fieldInfos
-      .filter(
+    const candidates = upsertKeyNames(
+      fieldInfos.filter(
         (f) =>
           f.externalId &&
           creatable.has(f.name) &&
           (only === undefined || f.name === only) &&
           asRead(f.name),
-      )
-      .map((f) => f.name)
-      .sort((a, b) => a.localeCompare(b));
+      ),
+    );
     const chosen = upsertKeyOfRows(candidates, records, table);
     if (chosen.key === undefined) {
       if (chosen.why === 'empty-or-repeated' || chosen.why === 'sent-before') {

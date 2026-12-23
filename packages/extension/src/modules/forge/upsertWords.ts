@@ -11,8 +11,8 @@
  * ways a row may go in.
  *
  * The key is the one the writer would match by: of the external ids the
- * target lets the run set under their own name, in the order of their names,
- * the first whose value every row holds, none of them twice
+ * target lets the run set under their own name, the text ones first, then the
+ * numbers, each in the order of their names, the first whose value every row holds, none of them twice
  * (`upsertKeyOfRows`). A read says it of the rows it brings, before they are
  * cleaned; the write stage of the simulation of the key it chose on the rows
  * as sent. No key, every row is inserted, and the dry run says so.
@@ -26,7 +26,7 @@
  */
 
 import type { TableUpsertKeys } from './stages/BatchWriter.js';
-import { upsertKeyOfRows, type UpsertCandidate } from './uniquePersonalFields.js';
+import { upsertKeyNames, upsertKeyOfRows, type UpsertCandidate } from './uniquePersonalFields.js';
 
 /** How the rows an upsert matches go in: said beside the key. */
 export const INSERTED_OR_UPDATED = '(inserted, or updated where the target holds the value)';
@@ -80,16 +80,15 @@ export function upsertKeyAtTheRead(
   table?: Pick<TableUpsertKeys, 'unique' | 'sent'>,
 ): string | undefined {
   if (!run.upserts || rows.length === 0) return undefined;
-  const candidates = fields
-    .filter(
+  const candidates = upsertKeyNames(
+    fields.filter(
       (f) =>
         f.externalId === true &&
         f.createable !== false &&
         creatable.has(f.name) &&
         run.renamed?.[f.name] === undefined,
-    )
-    .map((f) => f.name)
-    .sort((a, b) => a.localeCompare(b));
+    ),
+  );
   return upsertKeyOfRows(candidates, rows, table).key;
 }
 

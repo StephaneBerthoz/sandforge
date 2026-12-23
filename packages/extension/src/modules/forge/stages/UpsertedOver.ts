@@ -18,7 +18,7 @@
  */
 
 import type { FieldInfo } from '../ForgeExecutor.js';
-import { upsertKeyValue } from '../uniquePersonalFields.js';
+import { holdsNumbers, upsertKeyValue } from '../uniquePersonalFields.js';
 import { keyBatches, soqlLiteral } from '../../sync/SyncSimulation.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import {
@@ -28,9 +28,6 @@ import {
 } from '../../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { logger } from '../../../logger.js';
-
-/** The describe types whose values a statement compares bare. */
-const NUMBER_TYPES: ReadonlySet<string> = new Set(['double', 'int', 'long', 'currency', 'percent']);
 
 /** The rows of one upsert, and what their target says of itself. */
 export interface UpsertedOverInput {
@@ -69,7 +66,8 @@ export async function fitToTheRecordsHeld(input: UpsertedOverInput): Promise<Rea
   if (concerned.length === 0) return statusAsSent;
 
   const field = fields.find((f) => f.name === key);
-  const isNumber = field?.type !== undefined && NUMBER_TYPES.has(field.type);
+  // A statement compares a number bare.
+  const isNumber = holdsNumbers(field?.type);
   /** A value of the key as the target compares it: letter case counts only where it says so. */
   const compared = (value: unknown): string | undefined => {
     const text = upsertKeyValue(value);

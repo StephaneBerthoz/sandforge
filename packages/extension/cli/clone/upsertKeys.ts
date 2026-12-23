@@ -11,6 +11,7 @@
 import type { ForgeContactPointKind } from '@sandforge/shared';
 import { contactPointOf } from '../../src/core/precheck/PIIDetector.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
+import { upsertKeyNames } from '../../src/modules/forge/uniquePersonalFields.js';
 
 /** A field as the source describes it, what the keys are read from. */
 export interface UpsertKeyField {
@@ -94,7 +95,7 @@ async function fieldsRead(
  * The external ids `--upsert` may match the target's records by: of each
  * object the run writes, in its order, the createable external ids the source
  * describes, the fields the writer picks its key among, in the order it tries
- * them (the alphabet's); those that hold an email address or a phone number
+ * them (`upsertKeyNames`); those that hold an email address or a phone number
  * with their kind. One the run leaves out, writes under another name, or that
  * the target holds no field of the run may set is set aside, with why: it was
  * said a key the run matched by, and the writer inserted what it would have
@@ -116,9 +117,12 @@ export async function upsertKeysOf(
       continue;
     }
     const object = each.objectApiName;
-    const named = each.fields
-      .filter((field) => field.externalId === true && field.createable !== false)
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const candidates = each.fields.filter(
+      (field) => field.externalId === true && field.createable !== false,
+    );
+    const named = upsertKeyNames(candidates).flatMap(
+      (name) => candidates.find((field) => field.name === name) ?? [],
+    );
     if (named.length === 0) continue;
     const excluded = new Set(run.excluded[object] ?? []);
     const renamed = run.renamed[object] ?? {};

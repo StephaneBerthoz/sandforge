@@ -235,6 +235,44 @@ describe('ForgeExecutor, run again with --upsert, on a Number External ID', () =
   });
 });
 
+describe('ForgeExecutor, run with --upsert, on an object of a Number and a text External ID', () => {
+  // The Number comes first by name; the target's records hold the text alone.
+  const fields = {
+    Account: [idField, text('Name'), text('A_No__c', { externalId: true, type: 'double' }), key()],
+  };
+  const accounts = [
+    { Id: idOf('Account', 'S', 1), Name: 'Acme', A_No__c: 1001, Ext__c: 'A-1' },
+    { Id: idOf('Account', 'S', 2), Name: 'Globex', A_No__c: 1002, Ext__c: 'A-2' },
+  ];
+
+  it.each([
+    ['written whole', {}],
+    ['read page by page', { stream: { pageSize: 1 } }],
+  ])(
+    'goes by the text one as before, and writes over what the target holds (%s)',
+    async (_, by) => {
+      const { clone, held, upserted } = twoOrgs(fields, { Account: accounts });
+      held('Account').push({ Id: idOf('Account', 'T', 1), Name: 'Acme', Ext__c: 'A-1' });
+
+      const { summary } = await clone(graphOf([node('Account')]), by);
+
+      expect([...new Set(upserted.map(({ field }) => field))]).toEqual(['Ext__c']);
+      expect(summary).toMatchObject({ successCount: 1, updatedCount: 1 });
+      expect(held('Account')).toHaveLength(2);
+    },
+  );
+
+  it('goes by the Number where a row has no text one', async () => {
+    const { clone, upserted } = twoOrgs(fields, {
+      Account: [accounts[0], { ...accounts[1], Ext__c: null }],
+    });
+
+    await clone(graphOf([node('Account')]));
+
+    expect(upserted.map(({ field }) => field)).toEqual(['A_No__c']);
+  });
+});
+
 describe('ForgeExecutor, run again with --upsert, over records that hold a field only an insert sets', () => {
   const createOnly = { updateable: false };
   const fields = {

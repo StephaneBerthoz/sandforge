@@ -92,8 +92,36 @@ export function keyedFieldOf(field: {
 /** A field of the source's describe, as much as an upsert key is chosen by. */
 export interface UpsertCandidate {
   name: string;
+  type?: string;
   externalId?: boolean;
   createable?: boolean;
+}
+
+/** The describe types whose values are numbers. */
+const NUMBER_TYPES: ReadonlySet<string> = new Set(['double', 'int', 'long', 'currency', 'percent']);
+
+/** Whether a field holds numbers, as its describe types it. */
+export function holdsNumbers(type: string | undefined): boolean {
+  return type !== undefined && NUMBER_TYPES.has(type.toLowerCase());
+}
+
+/**
+ * The External IDs an upsert may go by, in the order it tries them: the
+ * personal ones after every other, a number after a text one, then by name.
+ *
+ * A number was no key for long, and an object of both went by its text one.
+ * Tried by name alone, a number that comes first matched none of the records
+ * the target holds under the text one, and the run created each a second time.
+ */
+export function upsertKeyNames(
+  candidates: readonly Pick<UpsertCandidate, 'name' | 'type'>[],
+  personal: ReadonlySet<string> = new Set(),
+): string[] {
+  const rank = ({ name, type }: Pick<UpsertCandidate, 'name' | 'type'>): number =>
+    (personal.has(name) ? 2 : 0) + (holdsNumbers(type) ? 1 : 0);
+  return [...candidates]
+    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+    .map(({ name }) => name);
 }
 
 /**
@@ -314,7 +342,7 @@ export interface UpsertOfThePage {
   /**
    * The key the writer upserts the page by (`BatchWriter.pickUpsertField`):
    * of the External IDs the target lets the write set and the rows hold as
-   * read, the first in the alphabet whose value each row holds once — the
+   * read, the first ({@link upsertKeyNames}) whose value each row holds once — the
    * personal key chosen, alone, when one was. None when the run does not
    * upsert, or no key holds: the page is inserted. What a simulation, which
    * sends nothing, tells the rows an upsert would write over by.
@@ -366,17 +394,17 @@ export class KeysAsRead {
       keyAsRead: (personal, rows, fields, rename) => {
         if (!options.upserts) return undefined;
         const mine = new Set(personal);
-        const candidates = fields
-          .filter(
+        const candidates = upsertKeyNames(
+          fields.filter(
             (f) =>
               f.externalId === true &&
               f.createable !== false &&
               options.creatable.has(f.name) &&
               rename[f.name] === undefined &&
               options.cut?.has(f.name) !== true,
-          )
-          .map((f) => f.name)
-          .sort((a, b) => Number(mine.has(a)) - Number(mine.has(b)) || a.localeCompare(b));
+          ),
+          mine,
+        );
         const { key } = upsertKeyOfRows(candidates, rows, options.table);
         if (key === undefined || !mine.has(key)) return undefined;
         chosen = key;
@@ -389,16 +417,15 @@ export class KeysAsRead {
       writes: () => (chosen === undefined ? {} : { upsertKey: chosen }),
       writerKey: (fields, rows, read) => {
         if (!options.upserts) return undefined;
-        const candidates = fields
-          .filter(
+        const candidates = upsertKeyNames(
+          fields.filter(
             (f) =>
               f.externalId === true &&
               options.creatable.has(f.name) &&
               (chosen === undefined || f.name === chosen) &&
               rows.every((row, i) => row[f.name] === read[i]?.cleaned[f.name]),
-          )
-          .map((f) => f.name)
-          .sort((a, b) => a.localeCompare(b));
+          ),
+        );
         return upsertKeyOfRows(candidates, rows, options.table).key;
       },
     };
