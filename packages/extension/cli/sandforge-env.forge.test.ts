@@ -35,6 +35,8 @@ vi.mock('../src/modules/forge/RunVerifier.js', async (original) => ({
 import { commandOf, typedWord } from './invocation.js';
 import type { CommandRunner } from './scriptRunner.js';
 import { refusedLine, refusedSummary } from './runRefused.js';
+import { ORG_UNKNOWN } from './jsonFailure.js';
+import { SfSessionError, doctorSentence } from './sfFailure.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { EnvWorld } from './testing/envWorld.js';
 import { openEnvStore } from './env/envState.js';
@@ -618,6 +620,28 @@ describe('a forge resource of one record', () => {
     ]);
     expect(applied.code).toBe(1);
     expect(world.records('Account')).toEqual([]);
+  });
+
+  it('names the command that checks the machine once, however many resources one unknown source blocks', async () => {
+    const one = file();
+    const { cloned } = one['resources'] as Record<string, unknown>;
+    writeFileSync(fileOf, JSON.stringify({ ...one, resources: { cloned, again: cloned } }));
+    const known = vi.mocked(loadOrg).getMockImplementation();
+    vi.mocked(loadOrg).mockImplementation(async (alias, ...rest) => {
+      if (alias !== 'SRC' && known !== undefined) return known(alias, ...rest);
+      throw new SfSessionError(
+        alias,
+        `sf does not know ${alias}. ${doctorSentence()}`,
+        ORG_UNKNOWN,
+      );
+    });
+
+    const { plan: planned } = await plan();
+
+    expect(planned.actions.map((action) => action.refusal)).toEqual([
+      `the uat org: sf does not know SRC. ${doctorSentence()}`,
+      'the uat org: sf does not know SRC.',
+    ]);
   });
 
   it('refuses the verbs that reach an org when its role’s variable is not set, naming it', async () => {

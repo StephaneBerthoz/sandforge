@@ -101,7 +101,7 @@ import {
 } from './scriptRunner.js';
 import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
-import { SfSessionError } from './sfFailure.js';
+import { SfSessionError, withoutDoctor } from './sfFailure.js';
 import {
   applyPlan,
   removalSubjectOf,
@@ -1360,6 +1360,8 @@ async function readSources(
 ): Promise<Record<string, EnvSourceRead>> {
   const reached = new Map<string, Promise<Reached>>();
   const sources: Record<string, EnvSourceRead> = {};
+  // The command that checks the machine is named once, not under each resource.
+  let doctorSaid = false;
   for (const resource of resolved.resources) {
     if (resource.kind !== 'forge') continue;
     const { role, alias } = resource.source;
@@ -1376,9 +1378,10 @@ async function readSources(
       sources[resource.name] = {
         refusal:
           err instanceof SfSessionError
-            ? `the ${role} org: ${err.reason}`
+            ? `the ${role} org: ${doctorSaid ? withoutDoctor(err.reason) : err.reason}`
             : `the ${role} org (${alias}) could not be reached: ${err instanceof Error ? err.message : String(err)}`,
       };
+      doctorSaid ||= err instanceof SfSessionError;
       continue;
     }
     const read = await readForgeSource(conn, resource.run, role, alias, relay);
