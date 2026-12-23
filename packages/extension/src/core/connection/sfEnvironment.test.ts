@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  countSfInstalls,
   describeSfVariables,
   firstLineOf,
   hasProxyVariable,
@@ -320,5 +321,28 @@ describe('locateSf', () => {
     const found = await locateSf();
 
     expect(found).toEqual({ sf: [], node: [], failure: 'spawn /bin/sh ENOENT' });
+  });
+
+  it.each([
+    ['linux', { code: 1, stdout: '', stderr: '' }],
+    ['win32', { code: 1, stdout: '', stderr: 'INFO: Could not find files for the pattern(s).' }],
+  ])('on %s, counts no sf when the search ran and found neither name', async (platform, ended) => {
+    Object.defineProperty(process, 'platform', { value: platform });
+    const nothing = Object.assign(new Error('Command failed'), ended);
+    mockExec.mockRejectedValueOnce(nothing as never).mockRejectedValueOnce(nothing as never);
+
+    expect(await locateSf()).toEqual({ sf: [], node: [] });
+    expect(await countSfInstalls()).toBe(0);
+  });
+
+  it.each([
+    ['linux', { code: 127, stdout: '', stderr: '/bin/sh: 1: which: not found' }],
+    ['linux', { killed: true, code: null, stdout: '', stderr: '' }],
+    ['win32', { code: 1, stdout: '', stderr: "'where' n'est pas reconnu en tant que commande" }],
+  ])('on %s, counts nothing at all when the search could not run: %o', async (platform, ended) => {
+    Object.defineProperty(process, 'platform', { value: platform });
+    mockExec.mockRejectedValueOnce(Object.assign(new Error('Command failed'), ended) as never);
+
+    expect(await countSfInstalls()).toBeUndefined();
   });
 });

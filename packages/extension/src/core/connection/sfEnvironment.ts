@@ -199,7 +199,18 @@ function runByTheShell(paths: string[], env: NodeJS.ProcessEnv): string | undefi
 
 /** Error from exec, which carries what the command printed before it failed. */
 interface ExecFailure extends Error {
+  code?: unknown;
   stdout?: unknown;
+  stderr?: unknown;
+}
+
+/**
+ * Whether the search ran and found neither name: `where` and `which` both
+ * exit 1 then. So does `cmd.exe` where there is no `where`, which it names
+ * between quotes, whatever its language.
+ */
+function foundNeither(err: ExecFailure): boolean {
+  return err.code === 1 && !String(err.stderr ?? '').includes("'where'");
 }
 
 /**
@@ -227,7 +238,9 @@ export async function locateSf(timeoutMs = 10_000): Promise<SfLocation> {
     // printing the paths of the other.
     const execErr = err as ExecFailure;
     printed = String(execErr.stdout ?? '');
-    if (printed.trim() === '') failure = withoutPersonalDetails(execErr.message ?? String(err));
+    if (printed.trim() === '' && !foundNeither(execErr)) {
+      failure = withoutPersonalDetails(execErr.message ?? String(err));
+    }
   }
   const lines = printed
     .split(/\r?\n/)
@@ -244,4 +257,14 @@ export async function locateSf(timeoutMs = 10_000): Promise<SfLocation> {
     ...(runs !== undefined ? { runs } : {}),
     ...(failure ? { failure } : {}),
   };
+}
+
+/**
+ * In how many folders the window finds an `sf` ({@link sfInstallsIn}), or
+ * undefined when the search could not run: that finds nothing, which a bug
+ * report said as 0, a machine with no `sf`.
+ */
+export async function countSfInstalls(): Promise<number | undefined> {
+  const location = await locateSf();
+  return location.failure === undefined ? sfInstallsIn(location) : undefined;
 }

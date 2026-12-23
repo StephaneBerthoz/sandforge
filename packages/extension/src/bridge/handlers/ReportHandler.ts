@@ -1,6 +1,6 @@
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
 import { buildResponse } from './HandlerTypes.js';
-import { hasProxyVariable, locateSf, sfInstallsIn } from '../../core/connection/sfEnvironment.js';
+import { countSfInstalls, hasProxyVariable } from '../../core/connection/sfEnvironment.js';
 import { OnboardingService } from '../../core/onboarding/OnboardingService.js';
 
 /** Message types handled by ReportHandler. */
@@ -37,8 +37,8 @@ export interface ReportHostFacts {
   keptCliLine: () => string | undefined;
   /** The connection's check of the CLI, which keeps the line it printed. */
   checkCli: () => Promise<unknown>;
-  /** In how many folders of the window's PATH an `sf` is found. */
-  sfInstalls: () => Promise<number>;
+  /** In how many folders of the window's PATH an `sf` is found; undefined when it could not look. */
+  sfInstalls: () => Promise<number | undefined>;
   /** Whether a proxy variable is set where the extension runs. */
   proxySet: () => boolean;
   /** Where the review's ask is recorded on the machine; undefined when nowhere. */
@@ -63,7 +63,7 @@ function hostFactsOf(deps: HandlerDeps): ReportHostFacts {
     },
     keptCliLine: () => deps.sfdxBridge.cliVersionLine(),
     checkCli: () => deps.sfdxBridge.isCliAvailable(),
-    sfInstalls: async () => sfInstallsIn(await locateSf()),
+    sfInstalls: () => countSfInstalls(),
     proxySet: () => hasProxyVariable(),
     globalState: () => deps.services?.context.globalState,
   };
