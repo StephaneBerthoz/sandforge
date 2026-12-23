@@ -535,6 +535,7 @@ async function loadCheckpointModules() {
     replays,
     loads,
     marks,
+    predates,
   ] = await Promise.all([
     import('../../modules/checkpoint/OrgCheckpointStore.js'),
     import('../../modules/checkpoint/takeCheckpoint.js'),
@@ -550,11 +551,13 @@ async function loadCheckpointModules() {
     import('../../modules/checkpoint/replay/replayStore.js'),
     import('../../modules/frozendataset/loadRecords.js'),
     import('../../modules/checkpoint/dataChangeMarks.js'),
+    import('../../modules/checkpoint/undoPredates.js'),
   ]);
   return {
     changedSince: marks.changedSince,
     dataChangesOf: marks.dataChangesOf,
     maskedAsideOf: marks.maskedAsideOf,
+    undoChangedSince: predates.undoChangedSince,
     pageEmailsRefusal: emails.pageEmailsRefusal,
     planSelection: plan.planSelection,
     snapshotRowsOf: plan.snapshotRowsOf,
@@ -2567,6 +2570,39 @@ export class CheckpointHandler implements DomainHandler {
   }
 
   /**
+   * The checkpoints listed, the one whose rewind can be undone with what a
+   * DataOps masking or erasure since would have its undo bring back: what the
+   * page asks about before it asks to undo. Read from this machine's files;
+   * one that cannot be read is left out here, and the undo itself refuses it.
+   */
+  private async withUndoSince(
+    store: OrgCheckpointStore,
+    entries: CheckpointListEntry[],
+  ): Promise<CheckpointListEntry[]> {
+    const m = await this.modules();
+    return Promise.all(
+      entries.map(async (entry) => {
+        if (!entry.undo || !entry.checkpoint) return entry;
+        try {
+          const folder = store.folderOf(entry.organizationId, entry.checkpointId);
+          const since = await m.undoChangedSince(
+            folder,
+            entry.undo.rewindId,
+            entry.checkpoint.objects,
+          );
+          return { ...entry, undo: { ...entry.undo, ...since } };
+        } catch (err: unknown) {
+          this.deps.log(
+            `[WARN] checkpoint:list: what was masked or erased since the rewind ` +
+              `${entry.undo.rewindId} was not read: ${extractErrorMessage(err)}`,
+          );
+          return entry;
+        }
+      }),
+    );
+  }
+
+  /**
    * The checkpoints listed, each with its replays into other orgs this
    * machine keeps: read from the replays' own files, outside the checkpoints'
    * folders, no org asked. Each replay names the registered org that answers
@@ -2832,7 +2868,7 @@ export class CheckpointHandler implements DomainHandler {
         parsed?.orgId === undefined
           ? await store.list({ refreshedAt: (organizationId) => this.refreshedAt(organizationId) })
           : await this.listOfOrg(store, parsed.orgId);
-      const checkpoints = await this.withReplays(listed);
+      const checkpoints = await this.withUndoSince(store, await this.withReplays(listed));
       this.respond(msg, 'checkpoint:list:response', { checkpoints });
     } catch (err: unknown) {
       this.fail(msg, err, 'LIST_ERROR');
@@ -3342,6 +3378,8 @@ export class CheckpointHandler implements DomainHandler {
               acceptAutomation: parsed.acceptAutomation,
               acceptEmails: parsed.acceptEmails === true,
               canMute: true,
+              ...(parsed.acceptUnmask === true ? { acceptUnmask: true } : {}),
+              ...(parsed.acceptErased === true ? { acceptErased: true } : {}),
             },
           );
           if (outcome.undone) return writtenOutcome(outcome);

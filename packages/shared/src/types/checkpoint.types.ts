@@ -894,7 +894,21 @@ export interface CheckpointListEntry {
    * The org's latest rewind, when it was made to this checkpoint and can still
    * be undone: Undo is offered for an org's latest rewind only.
    */
-  undo?: { rewindId: string; until: ISODateString };
+  undo?: {
+    rewindId: string;
+    until: ISODateString;
+    /**
+     * The fields a DataOps masking on this machine wrote over since the rewind
+     * began, that its undo would bring back values of: refused unless accepted
+     * (`acceptUnmask`). Absent when there is none, or when it was not read.
+     */
+    maskedSince?: RewindMaskedSince;
+    /**
+     * A subject erasure of DataOps on this machine since the rewind began:
+     * refused unless accepted (`acceptErased`).
+     */
+    erasedSince?: RewindErasedSince;
+  };
   /**
    * Its replays into other orgs this machine keeps, each org's once, newest
    * first: read from the replays' own files, which a deletion of the

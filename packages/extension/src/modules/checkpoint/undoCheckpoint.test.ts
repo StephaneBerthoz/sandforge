@@ -18,6 +18,7 @@ import {
   type CheckpointFolder,
   type OrgCheckpointStore,
 } from './OrgCheckpointStore.js';
+import { markDataChange, type DataChange } from './dataChangeMarks.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
 import { rewindOrg } from './rewindOrg.js';
 import { takeCheckpoint, type TakeOrg } from './takeCheckpoint.js';
@@ -784,5 +785,111 @@ describe('undoCheckpoint: stopped', () => {
     expect(rest.status).toBe('success');
     expect(stateOf(r.org)).toEqual(r.beforeRewind);
     expect((await lastRewindOf(r))?.undoneAt).toBeDefined();
+  });
+});
+
+/*
+ * An undo after a DataOps masking or erasure of the org: what the rewind
+ * deleted sat in the recycle bin while it ran, and comes back as it was.
+ */
+describe('undoCheckpoint, after a masking or an erasure since the rewind', () => {
+  const MASKED_AT = REWOUND + 60_000;
+
+  /** What a DataOps run of the org kept as it ended, `at` on this machine's clock. */
+  async function kept(r: Rewound, change: DataChange, at = MASKED_AT): Promise<void> {
+    await markDataChange(ORG_ID, change, { root: r.store.root, now: new Date(at) });
+  }
+
+  it('is refused before its first write, naming the fields it would bring back and none it does not write, with the way to accept it', async () => {
+    const r = await rewound();
+    // The rewind deleted an account and its contact made since, and gave an account its name back.
+    await kept(r, { kind: 'masked', fields: ['Contact.LastName', 'Account.Name', 'Lead.Email'] });
+    const before = stateOf(r.org);
+    const writes = writesOf(r.org);
+
+    const outcome = await undone(r);
+
+    if (outcome.undone) throw new Error('undone');
+    expect(outcome.refusal).toEqual({
+      code: 'REWIND_PREDATES_ERASURE',
+      message:
+        'DataOps masked Account.Name, Contact.LastName in DEV-ED on 2026-10-22 14:09 UTC, after ' +
+        'this rewind: its undo would bring back values from before the masking. Undo refused; ' +
+        'accept it in the Undo box of the Checkpoint panel, or give --accept-unmask to ' +
+        'sandforge checkpoint undo, to undo the rewind all the same. No record was written.',
+    });
+    expect(outcome.alsoRefused).toBeUndefined();
+    expect(writes()).toEqual({ updates: 0, deletes: 0, undeletes: 0 });
+    expect(stateOf(r.org)).toEqual(before);
+    expect((await lastRewindOf(r))?.undoneAt).toBeUndefined();
+  });
+
+  it('goes through once the masking is accepted, which an erasure’s acceptance is not', async () => {
+    const r = await rewound();
+    await kept(r, { kind: 'masked', fields: ['Contact.LastName'] });
+
+    const other = await undone(r, { request: { acceptErased: true } });
+    expect(other.undone).toBe(false);
+
+    resultOf(await undone(r, { request: { acceptUnmask: true } }));
+    expect(stateOf(r.org)).toEqual(r.beforeRewind);
+  });
+
+  it('is refused after an erasure, whatever objects it found the person in: the recycle bin was not looked at', async () => {
+    const r = await rewound();
+    await kept(r, { kind: 'erased', objects: ['Lead'] });
+
+    const outcome = await undone(r, { request: { acceptUnmask: true } });
+
+    if (outcome.undone) throw new Error('undone');
+    expect(outcome.refusal.code).toBe('REWIND_PREDATES_ERASURE');
+    expect(outcome.refusal.message).toBe(
+      "DataOps erased a person's records from DEV-ED (Lead) on 2026-10-22 14:09 UTC, after this " +
+        'rewind: its undo would bring them back from the recycle bin or give them their values ' +
+        'back. Undo refused; accept it in the Undo box of the Checkpoint panel, or give ' +
+        '--accept-erased to sandforge checkpoint undo, to undo the rewind all the same. No ' +
+        'record was written.',
+    );
+    resultOf(await undone(r, { request: { acceptErased: true } }));
+  });
+
+  it('says both at once, with both options, and what else its gate refuses it for', async () => {
+    const r = await rewound();
+    await kept(r, { kind: 'masked', fields: ['Contact.LastName'] });
+    await kept(r, { kind: 'erased', objects: ['Contact'] });
+
+    const outcome = await undone(r, {
+      deps: { readAutomation: automationOf({ unread: [{ part: 'flows', reason: 'no answer' }] }) },
+    });
+
+    if (outcome.undone) throw new Error('undone');
+    expect(outcome.refusal.message).toContain(
+      'or give --accept-unmask and --accept-erased to sandforge checkpoint undo',
+    );
+    expect(outcome.alsoRefused?.map((refusal) => refusal.code)).toEqual(['AUTOMATION']);
+  });
+
+  it.each([
+    [
+      'that ended before the rewind began: its undo gives masked values',
+      PREVIEWED,
+      'Contact.LastName',
+    ],
+    ['of an object it writes nothing of', MASKED_AT, 'Lead.Email'],
+  ])('goes through as before after a masking %s', async (_, at, field) => {
+    const r = await rewound();
+    await kept(r, { kind: 'masked', fields: [field] }, at);
+
+    resultOf(await undone(r));
+    expect(stateOf(r.org)).toEqual(r.beforeRewind);
+  });
+
+  it('goes through as before once the masking’s own restore put every record back', async () => {
+    const r = await rewound();
+    await kept(r, { kind: 'masked', fields: ['Contact.LastName'], run: 'run-1' });
+    await kept(r, { kind: 'unmasked', run: 'run-1' }, MASKED_AT + 60_000);
+
+    resultOf(await undone(r));
+    expect(stateOf(r.org)).toEqual(r.beforeRewind);
   });
 });

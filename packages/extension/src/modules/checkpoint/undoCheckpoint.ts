@@ -16,8 +16,10 @@
  * before the first write leaving none running unaccepted —, and the files
  * the rewind deleted, which the undo brings back, fit the file storage the
  * org has left: a file in the recycle bin takes none, and its undelete
- * counts it again (P-A8, `FILE_STORAGE`). Each refusal names why, and writes
- * nothing.
+ * counts it again (P-A8, `FILE_STORAGE`). Nor does it bring back, unless
+ * accepted, what a DataOps masking or erasure of the org since the rewind
+ * took away (`undoPredates.ts`, `REWIND_PREDATES_ERASURE`). Each refusal
+ * names why, and writes nothing.
  *
  * What the undo writes is what the rewind's journal says it did, read before
  * the gates: what it deleted comes back from the recycle bin, what it wrote
@@ -71,6 +73,7 @@ import { setBackToDraftOf, type RunRemovalOptions } from '../forge/ForgeRunRemov
 import type { UndeleteCall } from '../sync/SyncRunUndelete.js';
 import { guardCheckpoint, type CheckpointGuardConnection } from './checkpointGuard.js';
 import { OrgReadStopped, compositeReader } from './compositeQueries.js';
+import type { ChangedSince } from './dataChangeMarks.js';
 import type { CheckpointFolder, OrgCheckpointStore, OrgLockHolder } from './OrgCheckpointStore.js';
 import { actAccessOf, type ActAccess } from './rewindAccess.js';
 import { firedCount } from './rewindBounds.js';
@@ -102,6 +105,7 @@ import {
 } from './rewindOrg.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { rewindWriters } from './rewindPlan.js';
+import { changedSinceRewind, undoPredatesRefusal } from './undoPredates.js';
 import { undoRewind, type UndoResidual, type UndoRewindOutcome } from './undoRewind.js';
 
 /** How far an undo is. */
@@ -171,6 +175,17 @@ export interface UndoCheckpointRequest {
    * `acceptAutomation`.
    */
   acceptEmails?: boolean;
+  /**
+   * Undo even though DataOps masked, since the rewind began, fields it brings
+   * back values of (`REWIND_PREDATES_ERASURE`). Not given, not accepted.
+   */
+  acceptUnmask?: boolean;
+  /**
+   * Undo even though DataOps erased a person's records since the rewind
+   * began, whom it may bring back (`REWIND_PREDATES_ERASURE`). Not given, not
+   * accepted; never lifted by `acceptUnmask`, nor it by this.
+   */
+  acceptErased?: boolean;
   /**
    * Whether the undo could have been asked to mute the org's automation, as
    * the page and the command line can: not muting, its refusal for the
@@ -504,7 +519,10 @@ export async function undoCheckpoint(
       ...((links?.reinsert.count ?? 0) > 0 ? { recreate: [FILE_LINK_OBJECT] } : {}),
     };
     let files: { files: number; bytes: number };
+    // What DataOps masked or erased since the rewind that the undo brings back.
+    let since: ChangedSince;
     try {
+      since = await changedSinceRewind(folder, rewindId, plans);
       files = await bringBackFiles(count.org, plans);
     } finally {
       await plans.dispose();
@@ -590,7 +608,11 @@ export async function undoCheckpoint(
     // Every refusal of its gate, in order, each read from what is read
     // already: refused for its automation alone, an undo was refused for its
     // emails only once their automation was accepted.
-    const refusals: CheckpointRefusal[] = muteRefused ? [muteRefused.refusal] : [];
+    const predates = undoPredatesRefusal(orgName, since, request, NOTHING_WRITTEN);
+    const refusals: CheckpointRefusal[] = [
+      ...(predates ? [predates] : []),
+      ...(muteRefused ? [muteRefused.refusal] : []),
+    ];
     if (
       automation &&
       !request.acceptAutomation &&

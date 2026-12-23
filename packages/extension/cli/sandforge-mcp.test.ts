@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BUILT_IN_SCENARIO_PACKS, PREBUILT_SEED_TEMPLATES } from '@sandforge/shared';
 
 import { archiveKeyText } from '../src/modules/checkpoint/checkpointArchive.js';
+import { undoPredatesRefusal } from '../src/modules/checkpoint/undoPredates.js';
 import { removalAutomationRefusal } from '../src/modules/forge/ForgeRunGate.js';
 import type { ClonePlanReceipt } from './mcpClonePlans.js';
 import { refusedLine } from './runRefused.js';
@@ -709,7 +710,10 @@ describe('sandforge-mcp: confirm', () => {
       confirm: 'DEV',
       acceptAutomation: true,
       acceptEmails: true,
+      acceptUnmask: true,
+      acceptErased: true,
     });
+    await c.call('checkpoint_undo', { org: 'DEV', checkpoint: 'Before UAT', confirm: 'DEV' });
     await c.call('checkpoint_delete', { org: 'DEV', checkpoint: 'Before UAT', confirm: 'DEV' });
     await c.call('env_apply', { file: 'sandforge.yaml', org: 'SB', confirm: 'SB' });
     await c.call('env_apply', {
@@ -828,8 +832,14 @@ describe('sandforge-mcp: confirm', () => {
           '--yes',
           '--accept-automation',
           '--accept-emails',
+          '--accept-unmask',
+          '--accept-erased',
           '--json',
         ],
+      },
+      {
+        script: 'sandforge-checkpoint',
+        args: ['undo', '--org', 'DEV', '--checkpoint', 'Before UAT', '--yes', '--json'],
       },
       {
         script: 'sandforge-checkpoint',
@@ -1077,6 +1087,43 @@ describe("sandforge-mcp: a script's answer", () => {
       "--accept-erased, named above, is this tool's acceptErased: true. Give it only once the " +
         'person using you has accepted what it lets through.',
     );
+    await c.close();
+  });
+
+  it('names acceptUnmask and acceptErased as what an undo refused for a masking and an erasure since its rewind stands for, never given on its own', async () => {
+    const { message, code } = undoPredatesRefusal(
+      'DEV',
+      {
+        maskedSince: { fields: ['Contact.Email'], at: '2026-11-22T08:15:00.000Z' },
+        erasedSince: { objects: ['Contact'], at: '2026-11-22T09:15:00.000Z' },
+      },
+      {},
+      'No record was written.',
+    ) as { code: string; message: string };
+    const { run } = scripts(() => ({
+      code: 1,
+      stdout: JSON.stringify({ refusal: { code, message } }),
+      stderr: `${message}\n`,
+    }));
+    const c = client(run);
+    await c.initialized();
+
+    const result = await c.call('checkpoint_undo', {
+      org: 'DEV',
+      checkpoint: 'baseline',
+      confirm: 'DEV',
+    });
+
+    expect(result.isError).toBe(true);
+    for (const [flag, param] of [
+      ['--accept-unmask', 'acceptUnmask'],
+      ['--accept-erased', 'acceptErased'],
+    ]) {
+      expect(textOf(result)).toContain(
+        `${flag}, named above, is this tool's ${param}: true. Give it only once the person ` +
+          'using you has accepted what it lets through.',
+      );
+    }
     await c.close();
   });
 

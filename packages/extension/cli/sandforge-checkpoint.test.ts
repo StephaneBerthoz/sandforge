@@ -327,6 +327,8 @@ describe('parseArgs', () => {
       command: 'undo',
       acceptAutomation: false,
       acceptEmails: false,
+      acceptUnmask: false,
+      acceptErased: false,
       yes: false,
     });
     expect('checkpoint' in plain).toBe(false);
@@ -341,6 +343,8 @@ describe('parseArgs', () => {
           '--yes',
           '--accept-automation',
           '--accept-emails',
+          '--accept-unmask',
+          '--accept-erased',
         ),
       ),
     ).toMatchObject({
@@ -348,6 +352,8 @@ describe('parseArgs', () => {
       yes: true,
       acceptAutomation: true,
       acceptEmails: true,
+      acceptUnmask: true,
+      acceptErased: true,
     });
   });
 

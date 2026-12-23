@@ -324,7 +324,8 @@ export function changedSince(
   };
 }
 
-function latest(a: string | undefined, b: string): string {
+/** The later of two moments, the first when there is one alone to compare. */
+export function latest(a: string | undefined, b: string): string {
   return a === undefined || Date.parse(b) > Date.parse(a) ? b : a;
 }
 

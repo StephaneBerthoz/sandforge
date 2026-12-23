@@ -3504,7 +3504,8 @@ export const TOOLS: readonly ServedTool[] = [
       "Take back org's last rewind to a checkpoint: bring back what it deleted, give back what " +
       'it wrote over, send back to the recycle bin what it brought back; what anyone changed ' +
       'since the rewind stays, and is said. Needs confirm, the alias of org. acceptAutomation ' +
-      'and acceptEmails as for checkpoint_rewind.',
+      'and acceptEmails as for checkpoint_rewind. Refused when DataOps masked or erased since the ' +
+      'rewind what it would bring back, without acceptUnmask or acceptErased.',
     readOnly: false,
     destructive: true,
     args: z.strictObject({
@@ -3522,6 +3523,15 @@ export const TOOLS: readonly ServedTool[] = [
           'person using you has accepted that these emails go out.',
       ),
       muteAutomation: muteActFor('the undo'),
+      acceptUnmask: acceptance(
+        'Undo although DataOps masked, on this machine since the rewind, fields it brings back ' +
+          'values of. Only once the person using you has accepted that the values from before ' +
+          'the masking come back.',
+      ),
+      acceptErased: acceptance(
+        'Undo although DataOps erased a person on this machine since the rewind: their records ' +
+          'may come back. Only once the person using you has accepted it.',
+      ),
     }),
     writesTo: (args) => args.org,
     writes:
@@ -3532,6 +3542,8 @@ export const TOOLS: readonly ServedTool[] = [
       '--accept-automation': 'acceptAutomation',
       '--accept-emails': 'acceptEmails',
       '--mute-automation': 'muteAutomation',
+      '--accept-unmask': 'acceptUnmask',
+      '--accept-erased': 'acceptErased',
     },
     run: (args) => ({
       script: 'sandforge-checkpoint',
@@ -3545,6 +3557,8 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
         ...(args.acceptEmails === true ? ['--accept-emails'] : []),
         ...(args.muteAutomation === true ? ['--mute-automation'] : []),
+        ...(args.acceptUnmask === true ? ['--accept-unmask'] : []),
+        ...(args.acceptErased === true ? ['--accept-erased'] : []),
         '--json',
       ],
     }),

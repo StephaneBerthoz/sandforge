@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   BaseMessage,
+  CheckpointListEntry,
   ForgeTargetAutomation,
   OrgCheckpoint,
   RunCheckpointTaken,
@@ -44,7 +45,7 @@ import {
 } from '../../modules/checkpoint/OrgCheckpointStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { newArchiveKey, parseArchiveKey } from '../../modules/checkpoint/checkpointArchive.js';
-import { markDataChange } from '../../modules/checkpoint/dataChangeMarks.js';
+import { markDataChange, type DataChange } from '../../modules/checkpoint/dataChangeMarks.js';
 import { appendToRewindLedger, rewindLedgerFileOf } from '../../modules/checkpoint/rewindLedger.js';
 import { ReplayStore } from '../../modules/checkpoint/replay/replayStore.js';
 import {
@@ -1676,6 +1677,71 @@ function operationMessages(h: Harness, type: string, operationId: string): Poste
       (message.payload as { operationId?: unknown }).operationId === operationId,
   );
 }
+
+describe('CheckpointHandler — the undo of a rewind DataOps masked or erased after', () => {
+  /** Keep what a DataOps run of the org, ended a minute after the rewind, changed. */
+  const kept = (h: Harness, change: DataChange): Promise<void> =>
+    markDataChange(ORG_ID, change, { root: h.store.root, now: new Date(clock + 60_000) });
+
+  async function rewoundOrg(h: Harness): Promise<{ checkpointId: string; rewindId: string }> {
+    noAutomation(h);
+    const checkpointId = await taken(h);
+    changedSince(h);
+    const previewId = await previewed(h, checkpointId, 'wv-preview-1');
+    h.org.ticking = true;
+    await h.send('wv-rewind-1', 'checkpoint:rewind', rewindOf(checkpointId, previewId));
+    const { rewindId } = resultOf(h, 'wv-rewind-1', 'checkpoint:rewind:response');
+    return { checkpointId, rewindId };
+  }
+
+  async function listedUndo(h: Harness, requestId: string): Promise<unknown> {
+    await h.send(requestId, 'checkpoint:list', {});
+    const { checkpoints } = answerOf(h, requestId).payload as {
+      checkpoints: CheckpointListEntry[];
+    };
+    return checkpoints[0]?.undo;
+  }
+
+  it('lists what the undo would bring back, for the page to ask about, and refuses the undo until it is accepted', async () => {
+    const h = harness();
+    const undo = await rewoundOrg(h);
+    expect(await listedUndo(h, 'wv-list-1')).toEqual({
+      rewindId: undo.rewindId,
+      until: expect.any(String) as unknown,
+    });
+
+    await kept(h, { kind: 'masked', fields: ['Case.Subject', 'Lead.Email'] });
+    await kept(h, { kind: 'erased', objects: ['Contact'] });
+
+    expect(await listedUndo(h, 'wv-list-2')).toMatchObject({
+      maskedSince: { fields: ['Case.Subject'], at: expect.any(String) as unknown },
+      erasedSince: { objects: ['Contact'], at: expect.any(String) as unknown },
+    });
+    await h.send('wv-undo-1', 'checkpoint:undo', {
+      ...undo,
+      acceptAutomation: false,
+      acceptUnmask: true,
+      fromPage: true,
+    });
+    expect(answerOf(h, 'wv-undo-1').payload).toMatchObject({
+      code: 'REWIND_PREDATES_ERASURE',
+      message: expect.stringContaining("DataOps erased a person's records") as unknown,
+    });
+    expect(h.trail()[0]).toMatchObject({
+      action: 'checkpoint_undo',
+      operationId: 'wv-undo-1',
+      outcome: 'stopped',
+    });
+
+    await h.send('wv-undo-2', 'checkpoint:undo', {
+      ...undo,
+      acceptAutomation: false,
+      acceptUnmask: true,
+      acceptErased: true,
+    });
+    expect(resultOf(h, 'wv-undo-2', 'checkpoint:undo:response').status).toBe('success');
+  });
+});
 
 describe('CheckpointHandler — the rewind and its undo', () => {
   it('rewinds the org on the preview it names, under the id of its request: progress on that id, in the registry and in Live Operations, recorded in the audit trail; then undoes it, once', async () => {

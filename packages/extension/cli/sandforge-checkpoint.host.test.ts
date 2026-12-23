@@ -21,6 +21,7 @@ import {
   type MemoryRow,
 } from '../src/test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../src/test/memoryRestoreOrg.js';
+import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
 
 vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
   ...(await original<typeof import('../src/core/connection/ConnectionHelper.js')>()),
@@ -2846,6 +2847,48 @@ describe('sandforge-checkpoint undo', () => {
     const again = await h.run('undo', '--org', 'DEV-SB', '--json');
     expect(again.code).toBe(1);
     expect(JSON.parse(again.stdout)).toMatchObject({ refusal: { code: 'NOT_FOUND' } });
+  });
+
+  it('is refused once DataOps masked what it would bring back: before the question, exit 1, and with --yes beside every other refusal, nothing written; --accept-unmask lets it through', async () => {
+    const h = harness();
+    await taken(h, '--name', 'Before UAT');
+    demo(h);
+    const beforeRewind = stateOf(h.org);
+    const line = ['--org', 'DEV-SB', '--checkpoint', 'Before UAT', '--yes'];
+    const rewound = await h.run('rewind', ...line, '--accept-automation', '--json');
+    expect(rewound.code, rewound.stderr).toBe(0);
+    clock += 60_000;
+    // The case the rewind deleted was in the recycle bin while cases were masked.
+    await markDataChange(
+      ORG_ID,
+      { kind: 'masked', fields: ['Case.Subject', 'Lead.Email'] },
+      { root: h.store.root, now: new Date(clock) },
+    );
+    const before = stateOf(h.org);
+
+    const asked = await h.run('undo', '--org', 'DEV-SB', '--json');
+    expect(asked.code).toBe(1);
+    expect(asked.stderr).not.toContain('Type DEV-SB');
+    const refusal = {
+      code: 'REWIND_PREDATES_ERASURE',
+      message: expect.stringMatching(
+        /^DataOps masked Case\.Subject in DEV-SB on .* UTC, after this rewind: .* give --accept-unmask to sandforge checkpoint undo, to undo the rewind all the same\. No record was written\.$/,
+      ) as unknown,
+    };
+    expect(JSON.parse(asked.stdout)).toEqual({ refusal });
+
+    const scripted = await h.run('undo', ...line, '--json');
+    expect(scripted.code).toBe(1);
+    expect(JSON.parse(scripted.stdout)).toMatchObject({
+      refusal,
+      wouldBeRefusedCodes: ['REWIND_PREDATES_ERASURE', 'AUTOMATION'],
+    });
+    expect(stateOf(h.org)).toEqual(before);
+
+    const accepted = await h.run('undo', ...line, '--accept-automation', '--accept-unmask');
+    expect(accepted.code, accepted.stderr).toBe(0);
+    expect(accepted.stdout).toContain('brought back as --accept-unmask asks: Case.Subject');
+    expect(stateOf(h.org).live).toEqual(beforeRewind.live);
   });
 
   it('says, before it asks, the record its rewind said Undo couldn’t bring back apart from those it brings back', async () => {

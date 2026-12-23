@@ -237,6 +237,18 @@ export interface CheckpointUndoRequest extends BaseMessage {
      */
     acceptEmails?: boolean;
     /**
+     * Undo even though DataOps masked, since the rewind, fields it brings back
+     * values of (`CheckpointListEntry.undo.maskedSince`). Absent, such an undo
+     * is refused (`REWIND_PREDATES_ERASURE`).
+     */
+    acceptUnmask?: boolean;
+    /**
+     * Undo even though DataOps erased a person's records since the rewind
+     * (`CheckpointListEntry.undo.erasedSince`), whom it may bring back.
+     * Absent, such an undo is refused (`REWIND_PREDATES_ERASURE`).
+     */
+    acceptErased?: boolean;
+    /**
      * Mute the target's automation for the run: assign the user it writes as,
      * for its duration, the permission sets holding the bypasses the target's
      * flows, processes and workflow rules test to stay quiet, and take them

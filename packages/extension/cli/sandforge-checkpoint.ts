@@ -110,7 +110,10 @@ import {
   storeRefusalWords,
   type OrgCheckpointStore,
 } from '../src/modules/checkpoint/OrgCheckpointStore.js';
-import { erasedSinceRefusal } from '../src/modules/checkpoint/dataChangeMarks.js';
+import {
+  erasedSinceRefusal,
+  type ChangedSince,
+} from '../src/modules/checkpoint/dataChangeMarks.js';
 import { objectsWrittenBy } from '../src/modules/checkpoint/previewCheckpoint.js';
 import {
   acceptanceRefusal as acceptanceOf,
@@ -131,6 +134,7 @@ import { DUPLICATE_SET_OBJECT } from '../src/modules/checkpoint/rewindDuplicateS
 import { sourceDataOf } from '../src/modules/checkpoint/replay/replaySourceGuard.js';
 import { rewindWriters } from '../src/modules/checkpoint/rewindPlan.js';
 import { readRewindJournal, undoPlansOf } from '../src/modules/checkpoint/rewindJournal.js';
+import { undoChangedSince, undoPredatesRefusal } from '../src/modules/checkpoint/undoPredates.js';
 import {
   REWIND_AUTOMATION_LIFTED_BY,
   undoCannotOfJournal,
@@ -304,6 +308,14 @@ undo:
   --accept-automation            as for rewind
   --accept-emails                as for rewind
   --mute-automation              as for rewind
+  --accept-unmask                undo even though a DataOps masking on this machine ended since the
+                                 rewind and wrote over fields it brings back values of: a record
+                                 the rewind deleted was in the recycle bin, unmasked, and comes
+                                 back with its values. Without it such an undo writes nothing,
+                                 exit 1 (REWIND_PREDATES_ERASURE)
+  --accept-erased                undo even though a DataOps subject erasure on this machine ended
+                                 since the rewind: what it brings back may be the person's. Without
+                                 it such an undo writes nothing, exit 1 (REWIND_PREDATES_ERASURE)
   --yes                          as for rewind
 delete:
   --all                          every checkpoint of the org
@@ -730,6 +742,8 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-automation',
       '--accept-emails',
       '--mute-automation',
+      '--accept-unmask',
+      '--accept-erased',
       '--yes',
     ],
     values: [...COMMON.values, '--checkpoint'],
@@ -878,6 +892,10 @@ export type CliArgs =
       acceptEmails: boolean;
       /** Mute the org's automation for the undo, through its own bypass. */
       muteAutomation: boolean;
+      /** Undo even though it brings back values a masking of DataOps wrote over since the rewind. */
+      acceptUnmask: boolean;
+      /** Undo even though a subject erasure of DataOps ended since the rewind. */
+      acceptErased: boolean;
       yes: boolean;
     })
   | (CommonArgs & {
@@ -1119,6 +1137,8 @@ export function parseArgs(argv: readonly string[], now: Date = new Date()): CliA
         acceptAutomation: args.includes('--accept-automation'),
         acceptEmails: args.includes('--accept-emails'),
         muteAutomation: args.includes('--mute-automation'),
+        acceptUnmask: args.includes('--accept-unmask'),
+        acceptErased: args.includes('--accept-erased'),
         yes: args.includes('--yes'),
       };
     }
@@ -4924,6 +4944,33 @@ export function undoLine(
 }
 
 /**
+ * The lines an undo says, before its question, of what DataOps masked or
+ * erased since the rewind that it brings back: what it was accepted for. What
+ * was not is its refusal's to say.
+ */
+export function undoChangedSinceLines(
+  since: ChangedSince,
+  accepted: { acceptUnmask: boolean; acceptErased: boolean },
+): string[] {
+  const { maskedSince, erasedSince } = since;
+  return [
+    ...(maskedSince && accepted.acceptUnmask
+      ? [
+          `  masked by DataOps since the rewind (${whenExactly(maskedSince.at)}), brought back as ` +
+            `--accept-unmask asks: ${maskedSince.fields.join(', ')}`,
+        ]
+      : []),
+    ...(erasedSince && accepted.acceptErased
+      ? [
+          `  a person's records were erased by DataOps since the rewind ` +
+            `(${whenExactly(erasedSince.at)}): ${erasedSince.objects.join(', ')}; it may bring ` +
+            'them back, as --accept-erased asks',
+        ]
+      : []),
+  ];
+}
+
+/**
  * What an undo of the rewind `rewindId` takes back, read from its journal on
  * this machine, or nothing when the journal cannot be read: the handler then
  * refuses the undo itself.
@@ -5002,6 +5049,19 @@ async function undo(
   const { rewindId, until } = entry.undo;
   const counts = await undoCounts(context.store, entry, checkpoint, rewindId);
   say(undoLine(args.org, checkpoint, rewindId, until, counts));
+  // One that cannot be read is the undo's own to refuse, in its words.
+  const since: ChangedSince = await undoChangedSince(
+    context.store.folderOf(entry.organizationId, entry.checkpointId),
+    rewindId,
+    checkpoint.objects,
+  ).catch(() => ({}));
+  for (const line of undoChangedSinceLines(since, args)) say(line);
+  // Asked, a person would type the org's name for an undo then refused: the
+  // refusal comes first. With --yes, the undo says it beside every other.
+  const predates = args.yes
+    ? undefined
+    : undoPredatesRefusal(args.org, since, args, 'No record was written.');
+  if (predates) throw new Stop(predates);
   const org = await context.connect(args.org);
   sameOrgOrStop(org, entry, checkpoint, args.org, 'undo');
   if (!args.yes) {
@@ -5021,6 +5081,8 @@ async function undo(
           acceptAutomation: args.acceptAutomation,
           ...(args.acceptEmails ? { acceptEmails: true } : {}),
           ...(args.muteAutomation ? { muteAutomation: true } : {}),
+          ...(args.acceptUnmask ? { acceptUnmask: true } : {}),
+          ...(args.acceptErased ? { acceptErased: true } : {}),
         },
         timeoutMs: WRITE_TIMEOUT_MS,
       }),

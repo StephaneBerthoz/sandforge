@@ -1961,6 +1961,8 @@ function pairsFileOf(dir: string, objectApiName: string): string {
  * record.
  */
 export interface SpooledUndoPlans {
+  /** When the rewind's first pass began, on the org's clock. */
+  beganAt: string;
   /**
    * What the rewind brought back, which goes back to the recycle bin on its
    * own, and what it made again with new Ids, which goes there too: children
@@ -2441,6 +2443,7 @@ export async function spoolUndoPlans(
       }
     }
     return {
+      beganAt: facts.head.startedAt,
       remove: await SpooledRunRecords.of(remove, readingOrder(objects, false)),
       bringBack: await back.finish(readingOrder(objects, true)),
       giveBack,
@@ -2491,6 +2494,32 @@ export async function undoPlansOf(
   const kept = await keptJournal(folder, rewindId);
   if (!kept) throw new CheckpointStoreError('notFound', 'No journal of this rewind is kept.');
   return spoolUndoPlans(kept.dir, kept.facts, objects);
+}
+
+/**
+ * When the rewind `rewindId` of a checkpoint began, on the org's clock: its
+ * journal's first line, read alone. Undefined when no journal of it is kept.
+ */
+export async function rewindBeganAt(
+  folder: CheckpointFolder,
+  rewindId: string,
+): Promise<string | undefined> {
+  try {
+    for await (const line of fileLines(join(rewindDirOf(folder, rewindId), JOURNAL_FILE))) {
+      return headLineSchema.parse(JSON.parse(line)).startedAt;
+    }
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+  return undefined;
+}
+
+/**
+ * The values the rewind `rewindId` of a checkpoint wrote over, as its journal
+ * keeps them, read without opening it: under the backup its plans name.
+ */
+export function rewindValuesOf(folder: CheckpointFolder, rewindId: string): BackupReader {
+  return new BackupRecordStore(nodeBackupFiles(rewindDirOf(folder, rewindId)));
 }
 
 /** What an undo's plans take back, per object: what its estimate is made from (`undoEstimate`). */

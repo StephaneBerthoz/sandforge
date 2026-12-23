@@ -1903,6 +1903,9 @@ export const checkpointUndoPayloadSchema = z.object({
   muteAutomation: z.boolean().optional(),
   // The emails the org delivers as the undo writes: never lifted by acceptAutomation.
   acceptEmails: z.boolean().optional(),
+  // What a masking or an erasure of DataOps took away since the rewind: refused unless said.
+  acceptUnmask: z.boolean().optional(),
+  acceptErased: z.boolean().optional(),
   // Sent by the page alone: the command line replays this request and names its flags.
   fromPage: z.literal(true).optional(),
 });
