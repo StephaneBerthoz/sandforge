@@ -150,7 +150,7 @@ Frozen loads in ~/.sandforge-sas and the --sas-dir given, the replays of
 checkpoints, the runs of sandforge users, the environments not destroyed, with
 the runs they applied under them, and the permission set assignments a mute
 made that no release took back, which --release-mute takes back. The replays of
-a checkpoint kept with --store are in that store, read when --sas-dir names it.
+a checkpoint kept in another store are in it, read when --sas-dir names it.
 The removal of a sync of a saved configuration is given the store folder its
 file names while that folder still holds the configuration, for it to be told
 what the removal took. A run of a seed or a sync stopped during a call names
