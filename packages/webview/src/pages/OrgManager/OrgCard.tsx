@@ -71,7 +71,7 @@ export const OrgCard: React.FC<OrgCardProps> = ({
     // keyboard selects it with the button on its name. The card was a button
     // itself, holding Reconnect, Open, Edit and Disconnect: buttons inside a
     // button, which a screen reader does not announce (axe nested-interactive).
-    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    // eslint-disable-next-line a11y/click-events-have-key-events, a11y/no-static-element-interactions
     <div
       className={cn(
         'rounded-lg border p-3 cursor-pointer transition-all',

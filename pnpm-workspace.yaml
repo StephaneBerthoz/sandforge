@@ -4,13 +4,16 @@ packages:
 # Shared devDependency versions — referenced as "catalog:" from the package
 # manifests. Bump here, once. Only deps with a strictly identical range in
 # every consuming package belong here. @vitest/coverage-v8 is one of them: it
-# has to match vitest exactly, since each release peers on its own version.
+# has to match vitest exactly, since each release peers on its own version. So
+# is oxlint-plugin-eslint, released with the oxlint that runs it.
 catalog:
   '@eslint/js': '^9.39.5'
   eslint: '^9.39.5'
   eslint-config-prettier: '^10.1.8'
   eslint-plugin-react-hooks: '^7.1.1'
   fast-check: '^4.10.2'
+  oxlint: '^1.99.0'
+  oxlint-plugin-eslint: '^1.99.0'
   typescript: '~6.0.3'
   typescript-eslint: '^8.70.1'
   vitest: '^5.0.3'

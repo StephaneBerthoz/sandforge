@@ -163,7 +163,7 @@ Knip run from their own workflows. All of them run Node 24, which is what
 - **TypeScript strict** everywhere (`tsconfig.base.json`: `strict`,
   `noImplicitReturns`, `noUnusedLocals/Parameters`,
   `noFallthroughCasesInSwitch`).
-- **`@typescript-eslint/no-explicit-any` is an error**: type the boundary
+- **`typescript/no-explicit-any` is an error**: type the boundary
   or use `unknown` + narrowing.
 - **i18n**: any user-facing UI string must go through i18next in all
   **6 languages** (`en`, `fr`, `de`, `es`, `ja`, `pt-BR`) in
@@ -213,14 +213,17 @@ shipping a change to the UI — `pnpm validate` does not, and an `aria-controls`
 pointing at an element that does not exist got through that way once.
 
 A handful of sites carry an `eslint-disable-next-line` with a reason written
-next to it. They are all the same shape: a mouse shortcut on a surface whose
+next to it, its rule written `a11y/…`. They are all the same shape: a mouse shortcut on a surface whose
 keyboard equivalent is elsewhere — Escape on a modal backdrop, focus and blur
 on a tooltip wrapper. If you add one, name the keyboard path that makes it a
 shortcut rather than the only way in. If you cannot, it is not an exception.
 
 ## Linting / formatting
 
-- ESLint runs via `pnpm lint`; auto-fix with `pnpm lint:fix`.
+- Oxlint runs via `pnpm lint` (`oxlint.config.mts`); auto-fix with
+  `pnpm lint:fix`. It reads types through `oxlint-tsgolint`.
+- ESLint stays for one release as a net under it: `pnpm lint:eslint` reads the
+  same files with the same rules, in `pnpm validate` and in CI.
 - Prettier runs via `pnpm format` (writes) or `pnpm format:check` (CI-style).
 
 ## README and changelog

@@ -109,7 +109,7 @@ export const FileDropZone: React.FC<FileDropZoneProps> = ({
 
   return (
     <div className="flex flex-col gap-2" data-testid="file-drop-zone">
-      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- drag and drop is a mouse gesture; its keyboard equivalent is the Browse button this zone contains, and making the zone itself a control nests one inside another. */}
+      {/* eslint-disable-next-line a11y/no-static-element-interactions -- drag and drop is a mouse gesture; its keyboard equivalent is the Browse button this zone contains, and making the zone itself a control nests one inside another. */}
       <div
         className={cn(
           'border-2 border-dashed rounded-lg p-8 text-center transition-colors',

@@ -28,8 +28,9 @@
     "prebuild": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
     "build": "tsc",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
-    "lint": "eslint src/",
-    "lint:fix": "eslint src/ --fix",
+    "lint": "oxlint src/",
+    "lint:fix": "oxlint src/ --fix",
+    "lint:eslint": "eslint src/",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:coverage-part": "vitest run --coverage --reporter=default --reporter=blob --coverage.reporter=text-summary --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0",
@@ -43,6 +44,7 @@
   "devDependencies": {
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
+    "oxlint": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

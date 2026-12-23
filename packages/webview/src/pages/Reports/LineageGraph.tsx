@@ -177,7 +177,7 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({ lineage, className }
                 <div
                   role="region"
                   aria-label={t('reports.lineage')}
-                  // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a graph wider than the panel scrolls, and the drawing pans by no key: the region takes the focus itself, so the keyboard can scroll it (axe scrollable-region-focusable).
+                  // eslint-disable-next-line a11y/no-noninteractive-tabindex -- a graph wider than the panel scrolls, and the drawing pans by no key: the region takes the focus itself, so the keyboard can scroll it (axe scrollable-region-focusable).
                   tabIndex={0}
                   className={cn(
                     'overflow-x-auto rounded border border-[var(--sf-border)]',

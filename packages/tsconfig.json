@@ -1,0 +1,23 @@
+// The project of the extension's files that packages/extension/tsconfig.json
+// leaves out, that one being the list of what ships: the tests, the smoke
+// suite, cli/ and tools/. An editor and Oxlint's typed rules take the nearest
+// tsconfig.json that includes a file, by that name alone, and look for it
+// upwards. Without this one they guess a project that has no Node types, and a
+// promise from `node:fs/promises` left unawaited in a test goes unreported.
+// `pnpm typecheck` reads the tsconfig.*.json beside the extension's, not this.
+{
+  "extends": "./extension/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "typeRoots": ["./extension/node_modules/@types"],
+    "types": ["node", "mocha"]
+  },
+  "include": [
+    "extension/src/**/*.test.ts",
+    "extension/src/test/smoke/**/*.ts",
+    "extension/cli/**/*.ts",
+    "extension/tools/**/*.ts"
+  ],
+  "exclude": []
+}

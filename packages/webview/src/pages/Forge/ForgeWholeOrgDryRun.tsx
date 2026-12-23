@@ -375,7 +375,7 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
         <div
           role="region"
           aria-labelledby={`${tableId}-caption`}
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the list of objects scrolls, and none of its rows is a control to reach it by: the region takes the focus itself, so the keyboard can scroll it.
+          // eslint-disable-next-line a11y/no-noninteractive-tabindex -- the list of objects scrolls, and none of its rows is a control to reach it by: the region takes the focus itself, so the keyboard can scroll it.
           tabIndex={0}
           data-testid="forge-whole-org-dry-run-objects"
           className="max-h-72 overflow-y-auto rounded-md border border-subtle focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-(--sf-accent)"

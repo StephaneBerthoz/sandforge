@@ -494,8 +494,9 @@
   "scripts": {
     "build": "pnpm run clean && esbuild ./src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --external:@anthropic-ai/sdk \"--external:@anthropic-ai/sdk/*\" --external:./jsforceEntry.js --alias:@sandforge/shared=../shared/src/index.ts --format=cjs --platform=node --sourcemap=external --minify && esbuild ./src/core/connection/jsforceEntry.ts --bundle --outfile=dist/jsforceEntry.js --format=cjs --platform=node --minify && node ../../scripts/vendor-ai-sdk.mjs",
     "typecheck": "tsc -p tsconfig.test.json && tsc -p tsconfig.scripts.json && tsc -p tsconfig.smoke.json --noEmit",
-    "lint": "eslint src/ && eslint cli/ tools/",
-    "lint:fix": "eslint src/ --fix && eslint cli/ tools/ --fix",
+    "lint": "oxlint src/ cli/ tools/",
+    "lint:fix": "oxlint src/ cli/ tools/ --fix",
+    "lint:eslint": "eslint src/ && eslint cli/ tools/",
     "test": "vitest run --exclude \"src/bridge/handlerErrorChannels*.test.ts\"",
     "test:coverage": "vitest run --coverage --exclude \"src/bridge/handlerErrorChannels*.test.ts\"",
     "test:coverage-part": "vitest run --coverage --reporter=default --reporter=blob --coverage.reporter=text-summary --coverage.thresholds.lines=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.statements=0 --exclude \"src/bridge/handlerErrorChannels*.test.ts\"",
@@ -525,6 +526,7 @@
     "esbuild": "^0.28.2",
     "eslint": "catalog:",
     "fast-check": "catalog:",
+    "oxlint": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "yaml": "^2.9.1"

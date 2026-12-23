@@ -164,7 +164,7 @@ export const ForgeExecutionTable = memo(function ForgeExecutionTable({
       data-testid="forge-execution-table"
       role="region"
       aria-label={t('forgeRun.executionTable.label')}
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a table of hundreds of rows scrolls, and none of its cells is a control to reach it by: the region takes the focus itself, so the keyboard can scroll it (axe scrollable-region-focusable).
+      // eslint-disable-next-line a11y/no-noninteractive-tabindex -- a table of hundreds of rows scrolls, and none of its cells is a control to reach it by: the region takes the focus itself, so the keyboard can scroll it (axe scrollable-region-focusable).
       tabIndex={0}
       className={cn(
         'overflow-auto focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-(--sf-accent)',

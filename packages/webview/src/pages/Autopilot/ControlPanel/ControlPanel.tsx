@@ -357,7 +357,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         role="tabpanel"
         id={`control-tabpanel-${activeTab}`}
         aria-labelledby={`control-tab-${activeTab}`}
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the panel scrolls, and Live stats holds no control to reach it by: it takes the focus itself so the keyboard can scroll it, as the tab pattern gives a panel with no control (axe scrollable-region-focusable).
+        // eslint-disable-next-line a11y/no-noninteractive-tabindex -- the panel scrolls, and Live stats holds no control to reach it by: it takes the focus itself so the keyboard can scroll it, as the tab pattern gives a panel with no control (axe scrollable-region-focusable).
         tabIndex={0}
       >
         {activeTab === 'stats' && (

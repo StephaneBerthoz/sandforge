@@ -180,7 +180,7 @@ export const ForgeSampleResult: React.FC<ForgeSampleResultProps> = ({ sample, so
       <div
         role="region"
         aria-label={t('forgeRun.sampleResult.byObject')}
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the list of objects scrolls, and none of its lines is a control to reach it by: the region takes the focus itself, so the keyboard can scroll it.
+        // eslint-disable-next-line a11y/no-noninteractive-tabindex -- the list of objects scrolls, and none of its lines is a control to reach it by: the region takes the focus itself, so the keyboard can scroll it.
         tabIndex={0}
         className="max-h-72 overflow-y-auto rounded-md border border-subtle px-2 py-1 focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-(--sf-accent)"
       >

@@ -245,7 +245,7 @@ const RunResult: React.FC<{
         <div
           role="region"
           aria-label={t('dataopsEmpty.result.perObject')}
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a whole org's objects scroll, and none of the cells is a control to reach them by: the region takes the focus itself, so the keyboard can scroll it (axe scrollable-region-focusable).
+          // eslint-disable-next-line a11y/no-noninteractive-tabindex -- a whole org's objects scroll, and none of the cells is a control to reach them by: the region takes the focus itself, so the keyboard can scroll it (axe scrollable-region-focusable).
           tabIndex={0}
           className="max-h-80 overflow-auto rounded-sm border border-subtle focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-(--sf-accent)"
         >

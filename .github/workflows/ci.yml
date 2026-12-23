@@ -132,13 +132,16 @@ jobs:
         run: pnpm test:correlation
 
       - name: Lint
-        # Typed linting of the extension holds about 4 GB for src/ alone since
-        # 1.79.0 (measured: 4.0 GB resident under a 4 GB heap, 5.6 GB when
-        # src/, cli/ and tools/ shared one run and it ran out of memory). The
-        # package lints src/ apart from cli/ and tools/; 6 GB leaves room.
+        run: pnpm lint
+
+      - name: Lint again with ESLint, the net under Oxlint
+        # Its typed linting of the extension holds about 4 GB for src/ alone
+        # since 1.79.0 (measured: 4.0 GB resident under a 4 GB heap, 5.6 GB when
+        # src/, cli/ and tools/ shared one run and it ran out of memory). It
+        # reads src/ apart from cli/ and tools/; 6 GB leaves room.
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: pnpm lint
+        run: pnpm lint:eslint
 
   # Every unit test, with coverage, in parts dealt by the time their files take
   # (scripts/testParts.mjs). A part measures the tests it ran, so it gates no

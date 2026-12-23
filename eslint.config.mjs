@@ -4,6 +4,13 @@ import prettier from 'eslint-config-prettier';
 import reactHooks from 'eslint-plugin-react-hooks';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
 
+/*
+ * `pnpm lint` runs Oxlint (oxlint.config.mts). This configuration is the net
+ * under it for one release: `pnpm lint:eslint`, in `validate` and in CI, reads
+ * the same files with the same rules, so a finding of ESLint's that Oxlint
+ * misses still fails.
+ */
+
 /** Message shared by both token-gate selectors (webview design-system rule). */
 const VSCODE_VAR_MSG =
   'Hardcoded var(--vscode-*) is forbidden outside the design system. Use token classes (bg-surface-*, text-text-*, border-subtle) or var(--sf-*) — see src/styles/design-system.css.';
@@ -136,14 +143,19 @@ export default tseslint.config(
     // Not test files: what they render is a stand-in for a real component —
     // a bare div standing where a chart goes — and nobody navigates it.
     ignores: ['packages/webview/src/**/*.test.tsx'],
-    plugins: { 'jsx-a11y': jsxA11y },
+    // Named as Oxlint names it, where `jsx-a11y` is reserved: one comment turns
+    // a rule off for both.
+    plugins: { a11y: jsxA11y },
     rules: {
       ...Object.fromEntries(
-        Object.entries(jsxA11y.flatConfigs.recommended.rules).map(([rule]) => [rule, 'error']),
+        Object.keys(jsxA11y.flatConfigs.recommended.rules).map((rule) => [
+          rule.replace('jsx-a11y/', 'a11y/'),
+          'error',
+        ]),
       ),
       // Deprecated by the plugin itself, and still in its recommended set.
       // label-has-associated-control, which is on above, is what replaced it.
-      'jsx-a11y/label-has-for': 'off',
+      'a11y/label-has-for': 'off',
       // Off because it cannot see the thing the panel actually does. The
       // pattern throughout is `<label><span>{t(key)}</span><input/></label>`,
       // where the control's accessible name comes from the label that wraps
@@ -154,12 +166,12 @@ export default tseslint.config(
       // translation. What it claims to check is checked for real by
       // `e2e/axe-accessibility.spec.ts`, which runs the WCAG 2.1 AA rule set
       // over every page in four VS Code themes.
-      'jsx-a11y/control-has-associated-label': 'off',
+      'a11y/control-has-associated-label': 'off',
       // Same blind spot, smaller: the rule looks two elements deep for the
       // label's text, and a label that wraps a radio plus an icon, a title
       // and a description puts its text three or four deep. The control and
       // the text are both there; only the nesting is beyond the default.
-      'jsx-a11y/label-has-associated-control': ['error', { depth: 5 }],
+      'a11y/label-has-associated-control': ['error', { depth: 5 }],
     },
   },
   {

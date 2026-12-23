@@ -265,13 +265,13 @@ export function DataTable<T extends Record<string, unknown>>({
           <table
             className="w-full border-collapse"
             style={{ fontSize: 'var(--sf-font-size)' }}
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- a table that implements the grid keyboard pattern is what the grid role is for — see handleTableKeyDown below.
+            // eslint-disable-next-line a11y/no-noninteractive-element-to-interactive-role -- a table that implements the grid keyboard pattern is what the grid role is for — see handleTableKeyDown below.
             role="grid"
             // Only the rows in view are in the page: the count says how many there are.
             aria-rowcount={sortedData.length + 1}
           >
             {renderHeader()}
-            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the grid role the table carries promises arrow-key navigation, and this is where it is implemented. */}
+            {/* eslint-disable-next-line a11y/no-noninteractive-element-interactions -- the grid role the table carries promises arrow-key navigation, and this is where it is implemented. */}
             <tbody ref={tbodyRef} onKeyDown={handleTableKeyDown}>
               {sortedData.length === 0 ? (
                 renderEmptyRow()
@@ -342,7 +342,7 @@ export function DataTable<T extends Record<string, unknown>>({
       <table
         className="w-full border-collapse"
         style={{ fontSize: 'var(--sf-font-size)' }}
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- a table that implements the grid keyboard pattern is what the grid role is for — see handleTableKeyDown above.
+        // eslint-disable-next-line a11y/no-noninteractive-element-to-interactive-role -- a table that implements the grid keyboard pattern is what the grid role is for — see handleTableKeyDown above.
         role="grid"
       >
         {renderHeader()}

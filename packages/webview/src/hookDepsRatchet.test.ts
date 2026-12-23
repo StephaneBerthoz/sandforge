@@ -23,9 +23,11 @@ import { describe, it, expect } from 'vitest';
 const SRC_DIR = join(__dirname);
 /**
  * Any `eslint-disable`, `eslint-disable-line` or `eslint-disable-next-line`
- * directive that names the rule, wherever it sits in the directive's rule list.
+ * directive that names the rule, wherever it sits in the directive's rule list,
+ * and the same three under Oxlint's own names for itself and for the plugin.
  */
-const SUPPRESSION = /eslint-disable(?:-next-line|-line)?\s[^\n]*\breact-hooks\/exhaustive-deps\b/;
+const SUPPRESSION =
+  /(?:eslint|oxlint)-disable(?:-next-line|-line)?\s[^\n]*\breact(?:-hooks)?\/exhaustive-deps\b/;
 
 /**
  * The suppressions that are allowed to remain, each with the reason the
@@ -68,7 +70,7 @@ const MAX_SUPPRESSIONS = 1;
 
 describe('react-hooks/exhaustive-deps ratchet', () => {
   describe('the suppression scan', () => {
-    // Every way eslint accepts to switch the rule off must be counted, or a
+    // Every way the linters accept to switch the rule off must be counted, or a
     // suppression written in another form walks past the ceiling unseen.
     it.each([
       ['next-line comment', '    // eslint-disable-next-line react-hooks/exhaustive-deps'],
@@ -83,6 +85,8 @@ describe('react-hooks/exhaustive-deps ratchet', () => {
         'rule named before a reason',
         '// eslint-disable-next-line react-hooks/exhaustive-deps -- mount only',
       ],
+      ["comment in Oxlint's name", '// oxlint-disable-next-line react-hooks/exhaustive-deps'],
+      ["rule under Oxlint's plugin name", '/* oxlint-disable react/exhaustive-deps */'],
     ])('counts a %s', (_form, line) => {
       expect(SUPPRESSION.test(line)).toBe(true);
     });
