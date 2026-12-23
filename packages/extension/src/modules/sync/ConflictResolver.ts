@@ -51,11 +51,15 @@ export class ConflictResolver {
    * whatever its case, as the platform matches a text External ID: a target
    * record under `k1` was no match of the source's `K1`, which the upsert
    * then wrote over it.
+   *
+   * @param caseSensitive - Whether the target tells keys apart by their case:
+   *   `k1` is then another record, and the upsert of `K1` creates its own.
    */
   detectConflicts(
     source: Record<string, unknown>[],
     target: Record<string, unknown>[],
     matchField: string,
+    caseSensitive = false,
   ): ConflictRecord[] {
     const asWritten = new Set(source.map((record) => String(record[matchField] ?? '')));
     const targetMap = new Map<string, Record<string, unknown>>();
@@ -64,7 +68,7 @@ export class ConflictResolver {
       const key = String(record[matchField] ?? '');
       if (key) {
         targetMap.set(key, record);
-        if (!asWritten.has(key)) inAnyCase.set(key.toLowerCase(), record);
+        if (!caseSensitive && !asWritten.has(key)) inAnyCase.set(key.toLowerCase(), record);
       }
     }
 

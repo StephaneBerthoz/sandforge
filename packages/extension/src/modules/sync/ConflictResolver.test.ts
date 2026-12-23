@@ -106,6 +106,20 @@ describe('ConflictResolver', () => {
   });
 
   describe('detectConflicts', () => {
+    it.each([
+      ['one record on a key whose case the target does not tell apart', false, 1],
+      ['two records on a key whose case it does', true, 0],
+    ])('reads K1 and k1 as %s', (_what, caseSensitive, conflicts) => {
+      const found = resolver.detectConflicts(
+        [{ Ext__c: 'K1', Name: 'Source' }],
+        [{ Ext__c: 'k1', Name: 'Target' }],
+        'Ext__c',
+        caseSensitive,
+      );
+
+      expect(found).toHaveLength(conflicts);
+    });
+
     it('should detect conflicting fields between matching records', () => {
       const source = [{ Id: '001', Name: 'Source', Industry: 'Tech' }];
       const target = [{ Id: '001', Name: 'Target', Industry: 'Tech' }];

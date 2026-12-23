@@ -4941,10 +4941,14 @@ export class SyncOrchestrator {
         for (const field of encryptedLeftOut) delete record[field];
       }
 
+      const described = await this.deps
+        .describeTargetFields?.(objectConfig.objectApiName)
+        .catch(() => undefined);
       conflicts = this.deps.conflictResolver.detectConflicts(
         recordsWithAddOns,
         targetRecords,
         addressedField,
+        described?.fields?.find((field) => field.name === addressedField)?.caseSensitive === true,
       );
 
       if (conflicts.length > 0) {

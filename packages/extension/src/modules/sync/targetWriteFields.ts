@@ -93,6 +93,7 @@ interface DescribedField {
   scale?: number;
   digits?: number;
   unique?: boolean;
+  caseSensitive?: boolean;
   referenceTo?: readonly string[] | null;
   externalId?: boolean;
   idLookup?: boolean;
@@ -126,6 +127,8 @@ function fieldInfoOf(field: DescribedField): FieldInfo {
       : {}),
     ...(digits !== undefined ? { digits } : {}),
     ...(field.unique === true ? { unique: true as const } : {}),
+    // `ABC` and `abc` are two keys of a field that says so, one of any other.
+    ...(field.caseSensitive === true ? { caseSensitive: true as const } : {}),
     ...(field.referenceTo ? { referenceTo: [...field.referenceTo] } : {}),
   };
 }

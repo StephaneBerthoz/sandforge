@@ -93,7 +93,12 @@ const config = (
  * A run from `source` over `target`: the rows it sent and the statements it
  * read the target with, each refused with `refusal` when one is given.
  */
-function wired(source: readonly Row[], target: readonly Row[], refusal?: string) {
+function wired(
+  source: readonly Row[],
+  target: readonly Row[],
+  refusal?: string,
+  account = ACCOUNT,
+) {
   const sent: Row[] = [];
   const statements: string[] = [];
   const write = async (rows: Row[]) =>
@@ -101,7 +106,7 @@ function wired(source: readonly Row[], target: readonly Row[], refusal?: string)
       sent.push({ ...row });
       return { id: fakeId('001', 901), success: true, errors: [], created: false };
     });
-  const describeTargetFields = async () => ACCOUNT;
+  const describeTargetFields = async () => account;
   const orchestrator = new SyncOrchestrator({
     dataSync: new DataSync({
       insert: vi.fn(),
@@ -232,6 +237,27 @@ describe('the target record a row finds, on a bidirectional run', () => {
     await orchestrator.execute(config());
 
     expect(sent[0]).not.toMatchObject({ Name: 'Acme' });
+  });
+
+  it('is another one when the target tells keys apart by their case, and the new record goes whole', async () => {
+    const { orchestrator, sent } = wired(
+      [source()],
+      [held({ Ext_Id__c: 'k1' })],
+      undefined,
+      targetWriteFieldsOf({
+        name: 'Account',
+        createable: true,
+        updateable: true,
+        fields: FIELDS.map((field) =>
+          field.name === 'Ext_Id__c' ? { ...field, unique: true, caseSensitive: true } : field,
+        ),
+      }),
+    );
+
+    await orchestrator.execute(config());
+
+    // Left to the target under target wins, the record created had neither.
+    expect(sent[0]).toMatchObject({ Ext_Id__c: 'K1', Name: 'Acme', Status__c: 'Open' });
   });
 
   it('is the one an update writes: its id, not the External ID the object also names', async () => {
