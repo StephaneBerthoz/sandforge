@@ -34,12 +34,12 @@ describe('SyncRunControls', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('asks before cancelling a run, then cancels it as Live Operations does', () => {
+  it('asks before cancelling a run, then cancels it as Live Operations does', async () => {
     render(<SyncRunControls operationId="wv-run-1" kind="run" />);
 
     fireEvent.click(screen.getByTestId('sync-cancel'));
     expect(sentOf('execution:abort')).toEqual([]);
-    expect(screen.getByText(/records already written stay in the target org/)).toBeDefined();
+    expect(await screen.findByText(/records already written stay in the target org/)).toBeDefined();
 
     // A question, not a word to type: stopping the run writes nothing. It
     // asked to type "Cancel", the label of the button that stops nothing.

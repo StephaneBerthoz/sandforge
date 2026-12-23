@@ -1,8 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/Button';
-import { DangerConfirm } from '../../components/ui/DangerConfirm';
+import { PartBoundary } from '../../components/ui/PartBoundary';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { withEnglish } from '../../i18n/englishNamespaces';
+import { lazyOnce, loadOnce } from '../../utils/loadOnce';
 import { useSyncRunControls } from './useSyncRunControls';
+
+/**
+ * The question Stop asks, loaded once for its `lazy` and its preload alike:
+ * the dialog and what it is built on are 15 kB the page parsed before it
+ * painted, for a run not started yet. Fetched as a run starts rather than at
+ * the click, it is drawn on the spot when Stop is pressed on a run that
+ * writes.
+ */
+const loadStopQuestion = loadOnce(() =>
+  withEnglish(() => import('../../components/ui/DangerConfirm'), [])().then((module) => ({
+    default: module.DangerConfirm,
+  })),
+);
+const StopQuestion = lazyOnce(loadStopQuestion);
 
 /** Props for {@link SyncRunControls}. */
 export interface SyncRunControlsProps {
@@ -31,6 +48,22 @@ export const SyncRunControls: React.FC<SyncRunControlsProps> = ({ operationId, k
     kind,
   );
   const [confirming, setConfirming] = useState(false);
+  /** Asked once, the question stays: taken off as it closes, it would not play its way out. */
+  const [asked, setAsked] = useState(false);
+  const askToStop = (): void => {
+    setAsked(true);
+    setConfirming(true);
+  };
+
+  // A fetch that fails here is run again when Stop asks for the question.
+  const writes = kind === 'run' && operationId !== null;
+  useEffect(() => {
+    if (!writes) return;
+    loadStopQuestion().then(
+      () => undefined,
+      () => undefined,
+    );
+  }, [writes]);
 
   if (!operationId) return null;
 
@@ -72,7 +105,7 @@ export const SyncRunControls: React.FC<SyncRunControlsProps> = ({ operationId, k
         <Button
           variant="danger"
           size="sm"
-          onClick={kind === 'run' ? () => setConfirming(true) : cancel}
+          onClick={kind === 'run' ? askToStop : cancel}
           disabled={cancelRequested}
           focusableWhenDisabled
           data-testid="sync-cancel"
@@ -88,19 +121,25 @@ export const SyncRunControls: React.FC<SyncRunControlsProps> = ({ operationId, k
       >
         {state}
       </p>
-      <DangerConfirm
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        onConfirm={() => {
-          setConfirming(false);
-          cancel();
-        }}
-        title={t('common.stopRun')}
-        description={t('sync.runControls.cancelConfirm')}
-        // Stopping writes nothing: a question, not a word to type.
-        confirmLabel={t('common.stopRun')}
-        dismissLabel={t('common.keepRunning')}
-      />
+      {asked && (
+        <PartBoundary note={t('errorBoundary.runGoesOn')} data-testid="sync-stop-failed">
+          <PartSuspense fallback={null}>
+            <StopQuestion
+              open={confirming}
+              onClose={() => setConfirming(false)}
+              onConfirm={() => {
+                setConfirming(false);
+                cancel();
+              }}
+              title={t('common.stopRun')}
+              description={t('sync.runControls.cancelConfirm')}
+              // Stopping writes nothing: a question, not a word to type.
+              confirmLabel={t('common.stopRun')}
+              dismissLabel={t('common.keepRunning')}
+            />
+          </PartSuspense>
+        </PartBoundary>
+      )}
     </div>
   );
 };
