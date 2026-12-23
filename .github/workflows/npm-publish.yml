@@ -104,6 +104,10 @@ jobs:
       contents: read
       # The OIDC token npm exchanges for the right to publish this package.
       id-token: write
+    outputs:
+      # What the registry waits for: sandforge itself, whatever became of the
+      # redirects published after it.
+      on-npm: ${{ steps.sandforge.outputs.on-npm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -158,13 +162,15 @@ jobs:
       # npm versions are immutable: a version already there (published by hand,
       # or by an earlier run of this workflow) is left as it is.
       - name: Publish to npm
+        id: sandforge
         run: |
           VERSION=$(node -p "require('./packages/cli/dist/package.json').version")
           if npm view "sandforge@$VERSION" version > /dev/null 2>&1; then
             echo "::notice::sandforge $VERSION is already on npm: nothing to publish"
-            exit 0
+          else
+            npm publish packages/cli/dist --provenance --access public
           fi
-          npm publish packages/cli/dist --provenance --access public
+          echo "on-npm=true" >> "$GITHUB_OUTPUT"
 
       # The names the commands went by, sandforge-clone, sandforge-checkpoint…:
       # each kept by a package that says what runs now and runs nothing
@@ -177,9 +183,13 @@ jobs:
           node scripts/npm-package.mjs redirects
           node scripts/npm-package.mjs check-redirects
 
+      # Each stands alone: one npm refuses keeps none of the others back. They
+      # are all tried, what npm said of each stays in the log, and the job fails
+      # at the end on the names it refused.
       - name: Publish the redirects to npm
         run: |
           VERSION=$(node -p "require('./packages/cli/dist/package.json').version")
+          REFUSED=()
           for folder in dist/npm-redirects/sandforge-*; do
             NAME=$(basename "$folder")
             if npm view "$NAME@$VERSION" version > /dev/null 2>&1; then
@@ -188,17 +198,28 @@ jobs:
             fi
             # A redirect npm does not hold yet (a tool new in this release) has no
             # trusted publisher: it is published once by hand, then given one.
-            # Any other failure of npm stops the job.
-            if ! held=$(npm view "$NAME" name 2>&1); then
-              if grep -q E404 <<< "$held"; then
+            if ! HELD=$(npm view "$NAME" name 2>&1); then
+              if grep -q E404 <<< "$HELD"; then
                 echo "::warning::$NAME is not on npm yet: publish it once by hand (npm publish dist/npm-redirects/$NAME --access public), then give it this workflow as its trusted publisher"
                 continue
               fi
-              echo "$held"
-              exit 1
+              echo "$HELD"
+              echo "npm did not say whether it holds $NAME: on to the next"
+              REFUSED+=("$NAME")
+              continue
             fi
-            npm publish "$folder" --provenance --access public
+            if ! npm publish "$folder" --provenance --access public; then
+              echo "npm refused $NAME $VERSION: on to the next"
+              REFUSED+=("$NAME")
+            fi
           done
+          # One line for them all: GitHub shows ten errors of a step, no more.
+          if [ "${#REFUSED[@]}" -gt 0 ]; then
+            WHICH="${#REFUSED[@]} redirects are"
+            if [ "${#REFUSED[@]}" -eq 1 ]; then WHICH="1 redirect is"; fi
+            echo "::error::$WHICH not on npm at $VERSION: ${REFUSED[*]}. The log says why for each. A 404 or ENEEDAUTH on a publish means npm does not take this workflow for a trusted publisher of that package: one given and not used within two days has expired, so delete it and create it again. Then re-run the failed jobs: what is on npm already is left as it is."
+            exit 1
+          fi
 
   # The server's entry in the MCP registry, the catalogue MCP clients and the
   # directories that copy it read, published once npm holds the version it
@@ -206,11 +227,16 @@ jobs:
   # job of its own, out of the environment `npm`: the registry's publisher, a
   # binary of a third party, never runs where npm would take the token, and a
   # refusal of the registry, still a preview, leaves npm's release as it is.
+  # It waits for `publish` and asks one thing of it, sandforge on npm: a job
+  # that failed on a redirect does not keep the server off the registry.
   # It runs no dependency of the repository: Node, the script that writes the
   # entry, and the publisher, pinned and verified.
   registry:
     needs: publish
-    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    if: >-
+      !cancelled() &&
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
+      needs.publish.outputs.on-npm == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

@@ -25,7 +25,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -308,19 +308,139 @@ test('the publish workflow checks the package on its Node floor, and publishes w
     publishes !== -1 && redirected > publishes,
     'the redirects are not published after sandforge',
   );
-  // A redirect whose package npm does not hold yet has no trusted publisher to
-  // publish it by: the job says how to publish it once by hand and goes on,
-  // and any other failure of npm stops it.
-  const loop = workflow.slice(workflow.indexOf('for folder in dist/npm-redirects/'));
-  assert.match(loop, /E404/, 'the redirect loop does not tell a package npm does not hold yet');
-  assert.match(
-    loop,
-    /::warning::/,
-    'the redirect loop does not warn of a package to publish by hand',
-  );
-  assert.match(loop, /npm publish dist\/npm-redirects\/\$NAME --access public/);
-  assert.match(loop, /exit 1/, 'the redirect loop goes on past a failure of npm that is not E404');
 });
+
+/**
+ * What a step of the publishing workflow does with npm as `npm` answers here:
+ * its script, run as GitHub runs it, in a folder that holds the package and
+ * three redirects at 1.2.3.
+ */
+function publishStep(t, name, npm) {
+  const workflow = readFileSync(join(root, '.github', 'workflows', 'npm-publish.yml'), 'utf8');
+  const [, step] = workflow.split(`- name: ${name}\n`);
+  assert.ok(step, `npm-publish.yml has no step called ${name}`);
+  const block = /^ {8}run: \|\n((?: {10}.*\n|\n)+)/m.exec(step.split('\n      - ')[0]);
+  assert.ok(block, `the step ${name} runs no script`);
+
+  const at = mkdtempSync(join(folder, 'publish-step-'));
+  t.after(() => rmSync(at, { recursive: true, force: true }));
+  mkdirSync(join(at, 'packages', 'cli', 'dist'), { recursive: true });
+  writeFileSync(join(at, 'packages', 'cli', 'dist', 'package.json'), '{"version":"1.2.3"}');
+  for (const tool of ['one', 'two', 'three']) {
+    mkdirSync(join(at, 'dist', 'npm-redirects', `sandforge-${tool}`), { recursive: true });
+  }
+  mkdirSync(join(at, 'bin'));
+  writeFileSync(
+    join(at, 'bin', 'npm'),
+    `#!/usr/bin/env bash\necho "$*" >> "$NPM_CALLS"\ncase "$*" in\n${npm}\nesac\n`,
+    { mode: 0o755 },
+  );
+  writeFileSync(join(at, 'step.sh'), block[1].replace(/^ {10}/gm, ''));
+  writeFileSync(join(at, 'calls'), '');
+  writeFileSync(join(at, 'output'), '');
+  const ran = spawnSync('bash', ['-e', 'step.sh'], {
+    cwd: at,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      PATH: `${join(at, 'bin')}:${process.env.PATH}`,
+      NPM_CALLS: join(at, 'calls'),
+      GITHUB_OUTPUT: join(at, 'output'),
+    },
+  });
+  const calls = readFileSync(join(at, 'calls'), 'utf8').split('\n');
+  return {
+    status: ran.status,
+    said: ran.stdout + ran.stderr,
+    output: readFileSync(join(at, 'output'), 'utf8'),
+    published: calls
+      .filter((call) => call.startsWith('publish '))
+      .map((call) => call.split(' ')[1].split('/').at(-1)),
+  };
+}
+
+/** The steps run on ubuntu; their scripts are played wherever bash is the system's own. */
+const noBash = process.platform === 'win32' && 'the steps are bash scripts of an ubuntu runner';
+const NOT_THIS_VERSION = `"view "*@1.2.3" version") exit 1 ;;`;
+
+test(
+  'a redirect npm refuses stops none of those after it: all are tried, each refused one is named, and the job fails',
+  { skip: noBash },
+  (t) => {
+    const refused = publishStep(
+      t,
+      'Publish the redirects to npm',
+      `${NOT_THIS_VERSION}
+"publish dist/npm-redirects/sandforge-one "*) echo "npm error code E404" >&2; exit 1 ;;`,
+    );
+    assert.deepEqual(refused.published, ['sandforge-one', 'sandforge-three', 'sandforge-two']);
+    assert.equal(refused.status, 1, refused.said);
+    assert.match(refused.said, /npm error code E404/);
+    const [error, ...others] = refused.said.split('\n').filter((line) => /^::error::/.test(line));
+    assert.deepEqual(others, [], 'GitHub shows ten errors of a step: one names them all');
+    assert.match(error, /1 redirect is not on npm at 1\.2\.3: sandforge-one\./);
+    assert.match(error, /trusted publisher/);
+    assert.match(error, /[Rr]e-run/);
+
+    // A registry that does not say whether it holds a name is a refusal too.
+    const unread = publishStep(
+      t,
+      'Publish the redirects to npm',
+      `${NOT_THIS_VERSION}
+"view sandforge-one name") echo "npm error code E503" >&2; exit 1 ;;
+"publish dist/npm-redirects/sandforge-two "*) exit 1 ;;`,
+    );
+    assert.deepEqual(unread.published, ['sandforge-three', 'sandforge-two']);
+    assert.equal(unread.status, 1, unread.said);
+    assert.match(unread.said, /npm error code E503/);
+    assert.match(
+      unread.said,
+      /2 redirects are not on npm at 1\.2\.3: sandforge-one sandforge-two\./,
+    );
+  },
+);
+
+test(
+  'a redirect npm does not hold yet is left to a first publish by hand, and one already at the version is left alone, without failing the job',
+  { skip: noBash },
+  (t) => {
+    const ran = publishStep(
+      t,
+      'Publish the redirects to npm',
+      `"view sandforge-two@1.2.3 version") ;;
+${NOT_THIS_VERSION}
+"view sandforge-one name") echo "npm error code E404" >&2; exit 1 ;;`,
+    );
+    assert.equal(ran.status, 0, ran.said);
+    assert.deepEqual(ran.published, ['sandforge-three']);
+    assert.match(
+      ran.said,
+      /::warning::sandforge-one is not on npm yet: .*npm publish dist\/npm-redirects\/sandforge-one --access public/,
+    );
+    assert.match(ran.said, /::notice::sandforge-two 1\.2\.3 is already on npm/);
+    assert.doesNotMatch(ran.said, /::error::/);
+  },
+);
+
+test(
+  'the step that publishes sandforge says npm holds it, just published or already there, and says nothing when npm refuses it',
+  { skip: noBash },
+  (t) => {
+    const step = 'Publish to npm';
+    const published = publishStep(t, step, NOT_THIS_VERSION);
+    assert.equal(published.status, 0, published.said);
+    assert.deepEqual(published.published, ['dist']);
+    assert.equal(published.output, 'on-npm=true\n');
+
+    const there = publishStep(t, step, '"view sandforge@1.2.3 version") ;;');
+    assert.deepEqual(there.published, []);
+    assert.equal(there.output, 'on-npm=true\n');
+
+    const refused = publishStep(t, step, `${NOT_THIS_VERSION}\n"publish "*) exit 1 ;;`);
+    assert.notEqual(refused.status, 0);
+    assert.equal(refused.output, '');
+  },
+);
 
 test('the publish workflow checks the package as an sf plugin on each leg, with a pinned sf, the oldest one on the Node floor', () => {
   const workflow = readFileSync(join(root, '.github', 'workflows', 'npm-publish.yml'), 'utf8');
@@ -377,10 +497,14 @@ test('a release tag lists the server in the MCP registry once npm holds it, by a
   // After npm, on the tag only: the registry reads the npm version it names,
   // and a run dispatched by hand publishes nothing.
   assert.match(job, /^ {4}needs: publish$/m);
-  assert.match(
-    job,
-    /^ {4}if: \$\{\{ github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/v'\) \}\}$/m,
-  );
+  assert.match(job, /github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  // It asks for sandforge on npm, and nothing of the redirects: a job that
+  // needs a failed one is skipped unless its condition says otherwise.
+  assert.match(job, /^ {6}!cancelled\(\) &&$/m);
+  assert.match(job, /^ {6}needs\.publish\.outputs\.on-npm == 'true'$/m);
+  const publish = workflow.slice(workflow.indexOf('\n  publish:'), start);
+  assert.match(publish, /^ {6}on-npm: \$\{\{ steps\.sandforge\.outputs\.on-npm \}\}$/m);
+  assert.match(publish, /- name: Publish to npm\n {8}id: sandforge\n/);
   // Out of the environment npm takes its token in: the third party's binary
   // never runs where npm can be published, and a refusal leaves npm's release.
   assert.doesNotMatch(job, /environment:/, 'the publisher runs in the environment of npm');
