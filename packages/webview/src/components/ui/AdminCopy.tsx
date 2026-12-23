@@ -12,6 +12,8 @@ export interface AdminCopyProps {
   statusTestId?: string;
   /** The words of the button; absent, those of a list for the target's admin. */
   labelKey?: string;
+  /** The button's accessible name, where several on a page show the same words; absent, its words. */
+  namedKey?: string;
   /** What the words of the button are given, such as how many objects the list names. */
   labelValues?: Record<string, string | number>;
   /** The word said once copied; absent, the admin list's, `adminCopy.copied`. */
@@ -34,6 +36,7 @@ export const AdminCopy: React.FC<AdminCopyProps> = ({
   testId,
   statusTestId = `${testId}-copied`,
   labelKey = 'adminCopy.copy',
+  namedKey,
   labelValues,
   copiedKey = 'adminCopy.copied',
 }) => {
@@ -62,7 +65,13 @@ export const AdminCopy: React.FC<AdminCopyProps> = ({
   }, [text]);
   return (
     <span className="flex items-center gap-2">
-      <Button variant="secondary" size="sm" data-testid={testId} onClick={copy}>
+      <Button
+        variant="secondary"
+        size="sm"
+        data-testid={testId}
+        onClick={copy}
+        aria-label={namedKey === undefined ? undefined : t(namedKey, labelValues)}
+      >
         {t(labelKey, labelValues)}
       </Button>
       <span role="status" data-testid={statusTestId} className="text-text-secondary">

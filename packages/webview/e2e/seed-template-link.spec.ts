@@ -1,0 +1,111 @@
+import { test, expect, type Page } from '@playwright/test';
+import { MockBridge } from './helpers';
+import { DEV_SANDBOX } from './fixtures';
+import { sendExtensionMessage } from './mocks/vscode-api';
+
+/**
+ * A link of a guide or a post that opens Seed on a template
+ * (`vscode://…/seed?template=<id>`), as the extension hands it to the page:
+ * the template's confirmation, and nothing sent that writes, signs in or
+ * chooses an org.
+ */
+
+/** What the page may ask while it opens on a confirmation: to read, never to write or sign in. */
+const WRITES_OR_SIGNS_IN =
+  /^(?:org:(?:connect|import|select|reconnect|disconnect|delete)|.*:(?:execute|run|start|take|restore|rewind|delete|remove|save|import|apply))$/;
+
+/** The types of every message the page has sent. */
+async function sentTypes(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const sent = (window as unknown as Record<string, unknown[]>).__SANDFORGE_MESSAGES__ ?? [];
+    return sent.map((message) => {
+      const envelope = message as { type?: string; payload?: { type?: string } };
+      return envelope.payload?.type ?? envelope.type ?? '';
+    });
+  });
+}
+
+/** Open the Seed panel, in an editor whose links start with `base`. */
+async function openSeed(page: Page): Promise<MockBridge> {
+  const bridge = new MockBridge();
+  await bridge.setup(page);
+  await page.addInitScript(() => {
+    const shell = window as unknown as Record<string, unknown>;
+    shell.__SANDFORGE_MODULE__ = 'seed';
+    shell.__SANDFORGE_LINK_BASE__ = 'vscode://Publisher.sandforge';
+  });
+  await page.goto('/');
+  return bridge;
+}
+
+/** The link's ask, as the extension posts it. */
+async function followLink(page: Page, seedTemplateId: string): Promise<void> {
+  await sendExtensionMessage(page, {
+    type: 'navigation:intent',
+    id: `intent-${seedTemplateId}`,
+    payload: { route: 'seed', seedTemplateId },
+  });
+}
+
+test('opens the confirmation of its template on the org the panel has, and sends nothing that writes', async ({
+  page,
+}) => {
+  const bridge = await openSeed(page);
+  await bridge.seedOrgs([DEV_SANDBOX]);
+  await expect(page.getByTestId('template-gallery')).toBeVisible();
+
+  await followLink(page, 'prebuilt-service-cloud-starter');
+
+  await expect(page.getByTestId('quick-seed-confirm')).toContainText('Service Cloud Starter');
+  await expect(page.getByTestId('btn-quick-seed-start')).toBeVisible();
+  const sent = await sentTypes(page);
+  // Positive control: the page did talk to the extension.
+  expect(sent.length).toBeGreaterThan(3);
+  expect(sent.filter((type) => WRITES_OR_SIGNS_IN.test(type))).toEqual([]);
+});
+
+test('keeps the confirmation being read when a second link names another template, and says so', async ({
+  page,
+}) => {
+  const bridge = await openSeed(page);
+  await bridge.seedOrgs([DEV_SANDBOX]);
+  await followLink(page, 'prebuilt-crm-starter');
+  await expect(page.getByTestId('quick-seed-confirm')).toContainText('CRM Starter');
+
+  await followLink(page, 'prebuilt-sales-cloud-starter');
+
+  await expect(page.getByTestId('seed-link-kept')).toContainText('Sales Cloud Starter');
+  await expect(page.getByTestId('quick-seed-confirm')).toContainText('CRM Starter');
+  await page.getByTestId('btn-quick-seed-back').click();
+  await expect(page.getByTestId('seed-link-kept')).toHaveCount(0);
+  await expect(page.getByTestId('template-gallery')).toBeVisible();
+});
+
+test('shows how to connect an org when none is, then its template once one is there', async ({
+  page,
+}) => {
+  const bridge = await openSeed(page);
+  await followLink(page, 'prebuilt-crm-starter');
+  await expect(page.getByRole('button', { name: 'Connect an org' })).toBeVisible();
+
+  await bridge.seedOrgs([DEV_SANDBOX]);
+
+  await expect(page.getByTestId('quick-seed-confirm')).toContainText('CRM Starter');
+});
+
+test('a card copies the link to its template, beside Use this and Export', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const bridge = await openSeed(page);
+  await bridge.seedOrgs([DEV_SANDBOX]);
+  const card = page.getByTestId('template-card-prebuilt-crm-starter');
+
+  await card.getByRole('button', { name: 'Copy link: CRM Starter' }).click();
+
+  await expect(card.getByRole('status')).toHaveText('Link copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'vscode://Publisher.sandforge/seed?template=prebuilt-crm-starter',
+  );
+});

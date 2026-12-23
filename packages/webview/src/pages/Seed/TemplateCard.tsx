@@ -1,7 +1,9 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { seedTemplateLink } from '@sandforge/shared';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+import { AdminCopy } from '../../components/ui/AdminCopy';
 import { Button } from '../../components/ui/Button';
 import type { TemplateGalleryItem } from './useTemplateGallery';
 
@@ -35,12 +37,20 @@ const BUILT_IN_TAG_KEYS: Readonly<Record<string, string>> = {
   demo: 'seed.gallery.tags.demo',
 };
 
+/** What the links that open SandForge start with, as the panel's shell announces it. */
+function linkBase(): string | undefined {
+  const base = (window as { __SANDFORGE_LINK_BASE__?: unknown }).__SANDFORGE_LINK_BASE__;
+  return typeof base === 'string' ? base : undefined;
+}
+
 /** Renders a single seed template as a card in the gallery grid. */
 export const TemplateCard: React.FC<TemplateCardProps> = ({ item, onUseThis, onExport }) => {
   const { t } = useTranslation();
 
   const displayName = item.isPrebuilt ? t(item.name) : item.name;
   const displayDescription = item.isPrebuilt ? t(item.description) : item.description;
+  // A saved template is on this machine alone: a link to it opens nothing elsewhere.
+  const base = item.isPrebuilt ? linkBase() : undefined;
   const tagWord = (tag: string): string => {
     const key = item.isPrebuilt ? BUILT_IN_TAG_KEYS[tag] : undefined;
     return key === undefined ? tag : t(key);
@@ -104,6 +114,16 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({ item, onUseThis, onE
               >
                 {t('seed.gallery.export')}
               </Button>
+            )}
+            {base !== undefined && (
+              <AdminCopy
+                text={seedTemplateLink(base, item.id)}
+                testId="btn-copy-template-link"
+                labelKey="seed.gallery.copyLink"
+                namedKey="seed.gallery.copyLinkNamed"
+                labelValues={{ name: displayName }}
+                copiedKey="seed.gallery.linkCopied"
+              />
             )}
           </div>
         </div>

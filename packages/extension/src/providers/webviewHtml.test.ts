@@ -135,6 +135,21 @@ describe('buildWebviewHtml', () => {
     expect(build({ uriScheme: 'x'.repeat(40) })).not.toContain('__SANDFORGE_URI_SCHEME__');
   });
 
+  it('announces what the links that open SandForge start with, and nothing of another shape', () => {
+    const base = 'vscode-insiders://Publisher.sandforge';
+    expect(build({ linkBase: base })).toContain(`window.__SANDFORGE_LINK_BASE__="${base}";`);
+    expect(build()).not.toContain('__SANDFORGE_LINK_BASE__');
+    for (const linkBase of [
+      'vscode://Publisher.sandforge";alert(1);"',
+      'vscode://Publisher.sandforge</script>',
+      'vscode://Publisher',
+      'vscode:Publisher.sandforge',
+      `vscode://${'x'.repeat(400)}.sandforge`,
+    ]) {
+      expect(build({ linkBase }), linkBase.slice(0, 40)).not.toContain('__SANDFORGE_LINK_BASE__');
+    }
+  });
+
   it('announces no scheme in a window open on another machine, whose link would add the server to this one', () => {
     // The server runs `npx` and `sf` where it is added: on WSL, SSH or in a
     // container, both are the window's machine's, not the editor's own.

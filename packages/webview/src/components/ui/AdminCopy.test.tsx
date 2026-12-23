@@ -47,6 +47,22 @@ describe('AdminCopy', () => {
     expect(screen.queryByTestId('gaps-admin-copy-copied')).toBeNull();
   });
 
+  it('names its button apart from others of the same words, when given the words for that', () => {
+    render(
+      <AdminCopy
+        text="x"
+        testId="link"
+        labelKey="seed.gallery.copyLink"
+        namedKey="seed.gallery.copyLinkNamed"
+        labelValues={{ name: 'CRM Starter' }}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Copy link: CRM Starter' }).textContent).toBe(
+      'Copy link',
+    );
+  });
+
   it('says it copied in the words it is given for that', async () => {
     vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
     render(

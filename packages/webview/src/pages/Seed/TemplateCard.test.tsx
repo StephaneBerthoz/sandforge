@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import i18n from '../../i18n';
 import { MINIMAL_DEMO, PREBUILT_SEED_TEMPLATES } from '@sandforge/shared';
 import en from '../../i18n/locales/en.json';
@@ -70,6 +70,45 @@ describe('TemplateCard', () => {
 
     expect(onUseThis).toHaveBeenCalledTimes(1);
     expect(onUseThis).toHaveBeenCalledWith(mockItem);
+  });
+
+  describe('Copy link', () => {
+    const shell = window as { __SANDFORGE_LINK_BASE__?: unknown };
+    afterEach(() => {
+      delete shell.__SANDFORGE_LINK_BASE__;
+      vi.unstubAllGlobals();
+    });
+
+    it('copies the link that opens Seed on a built-in template, on the scheme of this editor', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      shell.__SANDFORGE_LINK_BASE__ = 'vscode-insiders://Publisher.sandforge';
+      render(<TemplateCard item={mockItem} onUseThis={vi.fn()} />);
+
+      const button = screen.getByRole('button', { name: 'Copy link: Sales Cloud Starter' });
+      expect(button.textContent).toBe('Copy link');
+      await act(async () => {
+        fireEvent.click(button);
+      });
+
+      expect(writeText).toHaveBeenCalledWith(
+        'vscode-insiders://Publisher.sandforge/seed?template=prebuilt-sales-cloud-starter',
+      );
+      expect(screen.getByRole('status').textContent).toBe('Link copied');
+    });
+
+    it('is not offered for a saved template, which only this machine holds', () => {
+      shell.__SANDFORGE_LINK_BASE__ = 'vscode://Publisher.sandforge';
+      render(<TemplateCard item={savedItem} onUseThis={vi.fn()} />);
+
+      expect(screen.queryByTestId('btn-copy-template-link')).toBeNull();
+    });
+
+    it('is not offered where the page was not told what a link starts with', () => {
+      render(<TemplateCard item={mockItem} onUseThis={vi.fn()} />);
+
+      expect(screen.queryByTestId('btn-copy-template-link')).toBeNull();
+    });
   });
 
   it('renders saved template name as plain text', () => {

@@ -90,6 +90,8 @@ export class WebviewPanelManager {
   private pagePreload?: ReadonlyMap<string, readonly string[]>;
   /** The editor's URI scheme, announced to each shell (`setUriScheme`). */
   private uriScheme?: string;
+  /** What the links that open SandForge start with, announced to each shell (`setLinkBase`). */
+  private linkBase?: string;
 
   /**
    * @param broker - MessageBroker for webview communication
@@ -239,6 +241,16 @@ export class WebviewPanelManager {
    */
   setUriScheme(scheme: string | undefined): void {
     this.uriScheme = scheme;
+  }
+
+  /**
+   * Announce `base`, what the links that open SandForge start with
+   * (`editorLinkBase`), to the shell of each panel opened from now on: Seed's
+   * gallery copies the link to a template. A window open on another machine
+   * has one too, since the editor hands a link to the window it is opened in.
+   */
+  setLinkBase(base: string): void {
+    this.linkBase = base;
   }
 
   /** The files of `webview-dist` the page of `moduleId` needs before it paints. */
@@ -403,6 +415,7 @@ export class WebviewPanelManager {
       lang: this.languageGetter?.(),
       editorLanguage: this.editorLanguageGetter?.(),
       uriScheme: this.uriScheme,
+      linkBase: this.linkBase,
       // The page's chunks, fetched as the shell is read rather than one round
       // of imports after another once index.js runs.
       preloadUris: this.preloadOf(moduleId).map((file) =>

@@ -47,6 +47,13 @@ export interface WebviewHtmlAssets {
    */
   uriScheme?: string;
   /**
+   * What the links that open SandForge start with (`editorLinkBase`):
+   * `vscode://<publisher>.<name>` in VS Code. Announced as
+   * `window.__SANDFORGE_LINK_BASE__` for the page that copies such a link.
+   * Omitted unless it is a scheme and an extension's id.
+   */
+  linkBase?: string;
+  /**
    * Resolved URIs of the chunks the page needs before it paints, linked as
    * `<link rel="modulepreload">` on the scripts' nonce: the webview fetches
    * them all as the shell is read, where it found each chunk's imports only
@@ -70,6 +77,9 @@ const LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/;
 
 /** A URI scheme, short: what keeps the editor's scheme safe inside the inline script. */
 const URI_SCHEME = /^[a-z][a-z0-9+.-]{0,31}$/;
+
+/** A scheme and an extension's id, short, for the same reason. */
+const LINK_BASE = /^[a-z][a-z0-9+.-]{0,31}:\/\/[A-Za-z0-9-]{1,64}\.[A-Za-z0-9-]{1,64}$/;
 
 /**
  * The scheme the page builds the editor's install link of the MCP server on,
@@ -135,6 +145,7 @@ export function buildWebviewHtml(assets: WebviewHtmlAssets): string {
     lang,
     editorLanguage,
     uriScheme,
+    linkBase,
     preloadUris = [],
   } = assets;
   const nonce = generateNonce();
@@ -154,6 +165,10 @@ export function buildWebviewHtml(assets: WebviewHtmlAssets): string {
     typeof uriScheme === 'string' && URI_SCHEME.test(uriScheme)
       ? `window.__SANDFORGE_URI_SCHEME__="${uriScheme}";`
       : '';
+  const linkBaseScript =
+    typeof linkBase === 'string' && LINK_BASE.test(linkBase)
+      ? `window.__SANDFORGE_LINK_BASE__="${linkBase}";`
+      : '';
 
   return `<!DOCTYPE html>
 <html lang="${htmlLang}">
@@ -166,7 +181,7 @@ export function buildWebviewHtml(assets: WebviewHtmlAssets): string {
 </head>
 <body>
   <div id="root"></div>
-  <script nonce="${nonce}">window.__SANDFORGE_MODULE__="${moduleId}";${editorLanguageScript}${uriSchemeScript}</script>
+  <script nonce="${nonce}">window.__SANDFORGE_MODULE__="${moduleId}";${editorLanguageScript}${uriSchemeScript}${linkBaseScript}</script>
   <script nonce="${nonce}"${moduleScript ? ' type="module"' : ''} src="${String(scriptUri)}"></script>
 </body>
 </html>`;

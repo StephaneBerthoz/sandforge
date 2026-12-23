@@ -199,6 +199,15 @@ describe('WebviewPanelManager', () => {
       expect(lastCreatedPanel.webview.html).toContain('window.__SANDFORGE_URI_SCHEME__="vscode"');
     });
 
+    it('should announce to the panel shell what the links that open SandForge start with', () => {
+      managerWithUri.setLinkBase('vscode://Publisher.sandforge');
+      managerWithUri.openPanel({ viewType: 'sandforge.seed', title: 'Seed', moduleId: 'seed' });
+
+      expect(lastCreatedPanel.webview.html).toContain(
+        'window.__SANDFORGE_LINK_BASE__="vscode://Publisher.sandforge"',
+      );
+    });
+
     it('should generate HTML with moduleId injection when moduleId is provided', () => {
       managerWithUri.openPanel({
         viewType: 'sandforge.monitor',

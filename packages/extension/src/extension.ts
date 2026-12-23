@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { orgDisplayName, type OrgStatus } from '@sandforge/shared';
+import { editorLinkBase, orgDisplayName, type OrgStatus } from '@sandforge/shared';
 import * as fs from 'fs/promises';
 import { readFileSync } from 'fs';
 import { MessageBroker } from './bridge/MessageBroker';
@@ -513,6 +513,8 @@ export function activate(context: vscode.ExtensionContext): void {
   panelManager.setFileReader((uri) => readFileSync((uri as vscode.Uri).fsPath, 'utf8'));
   // VS Code's own install link of the MCP server opens on the editor's scheme.
   panelManager.setUriScheme(installSchemeOf(vscode.env));
+  // The links that open SandForge, which Seed's gallery copies.
+  panelManager.setLinkBase(editorLinkBase(vscode.env.uriScheme, context.extension.id));
   // Each panel's tab is titled as the navigation names its module, in the
   // panels' language.
   panelManager.setTitleOf((moduleId) =>
