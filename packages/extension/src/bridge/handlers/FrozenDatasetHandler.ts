@@ -211,7 +211,7 @@ import { currentUserName } from '../../core/connection/sfEnvironment.js';
 import { orgCurrencyOf } from '../../core/common/recordCurrencies.js';
 import { queryAll } from '../../core/common/soqlQueryHelper.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
-import { loadWriters } from '../../modules/frozendataset/loadWriters.js';
+import { loadWriters, type LoadWriters } from '../../modules/frozendataset/loadWriters.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import {
   DEFAULT_MAX_NODES,
@@ -4389,6 +4389,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     let automationJudged: FrozenLoadAutomationInfo | undefined;
     /** What its gate made of the API requests it takes of the target, once judged. */
     let apiJudged: FrozenLoadApiRequests | undefined;
+    let writers: LoadWriters | undefined;
     const recordLoad = (
       outcome: AuditOutcome,
       objects?: AuditObjectCounts[],
@@ -4473,7 +4474,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       );
       const robustnessConfig = robustnessConfigOf(this.deps);
       // A call a limit of the target's automation refuses goes again smaller, within its gate.
-      const writers = loadWriters({
+      writers = loadWriters({
         connection: conn,
         threshold: robustnessConfig.bulk.threshold,
         bulkManager: bulkManagerOf(this.deps),
@@ -5002,6 +5003,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             ...withMute,
             ...writtenPerObjectPart(err.written),
             ...lockResentPart(err.written),
+            ...writers?.smallerCallsPart(),
           },
         });
         settle();
@@ -5059,6 +5061,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         ...(wroteNothing ? { written: 0 } : {}),
         ...(failed ? writtenPerObjectPart(failed.written) : {}),
         ...(failed ? lockResentPart(failed.written) : {}),
+        ...(failed ? writers?.smallerCallsPart() : {}),
       };
       sendHandlerError(this.deps, 'frozen:load', 'frozen:load:error', msg, err, {
         code,

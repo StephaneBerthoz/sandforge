@@ -14,6 +14,8 @@ import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import {
+  FrozenLoadCancelledError,
+  FrozenLoadFailedError,
   buildFrozenManifest,
   type FrozenLoadOptions,
   type FrozenDatasetLoaderDeps,
@@ -293,6 +295,44 @@ describe('a Frozen load into an org whose trigger passes a Salesforce limit on a
         '60 not sent in smaller calls: the run had spent the 3 smaller calls it allows itself.',
       ]),
     );
+  });
+
+  it.each([
+    ['a cancel', (written: never) => new FrozenLoadCancelledError(written), 'LOAD_CANCELLED'],
+    [
+      'a failure',
+      (written: never) => new FrozenLoadFailedError(new Error('the org went away'), written),
+      'LOAD_ERROR',
+    ],
+  ])('says what they cost a load %s stopped, which no report follows', async (_, stop, code) => {
+    loaderLoad.mockImplementation(
+      async (options: FrozenLoadOptions, built: FrozenDatasetLoaderDeps) => {
+        await built.writer.insert(options.orgId, 'Account', accounts(150));
+        throw stop({
+          perObject: loadReport(150, 0).perObject,
+          placeholders: [],
+          purge: { deleted: {}, deactivated: {}, failures: [] },
+        } as never);
+      },
+    );
+
+    await load();
+
+    expect(errors()).toEqual([
+      expect.objectContaining({
+        code,
+        smallerCalls: [
+          {
+            objectApiName: 'Account',
+            write: 'insert',
+            // Halved until the org took it: 75, then 37.
+            notes: [
+              'Ledger_Trigger hit Too many SOQL queries on a call of 150: sent 37 at a time, 7 calls more.',
+            ],
+          },
+        ],
+      }),
+    ]);
   });
 
   it('says nothing of smaller calls when no limit refused a call', async () => {

@@ -393,6 +393,45 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
       expect(within(sent).queryByText('Case')).toBeNull();
     });
 
+    it('says what a limit of the target cost a load it stopped, beside its error', () => {
+      render(<FrozenLoadTab onRefetchStatus={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('frozen-load-run'));
+      const load = lastSent('frozen:load');
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'err-7',
+              type: 'frozen:load:error',
+              timestamp: Date.now(),
+              correlationId: load?.id,
+              payload: {
+                message: 'The load was cancelled after it had created 4 record(s) (Contact: 4).',
+                code: 'LOAD_CANCELLED',
+                written: 4,
+                smallerCalls: [
+                  {
+                    objectApiName: 'Contact',
+                    write: 'insert',
+                    notes: ['Contact_Trigger hit Too many SOQL queries on a call of 200.'],
+                  },
+                  { objectApiName: 'Case', write: 'nothing it knows', notes: ['?'] },
+                  { objectApiName: 'Order', write: 'update' },
+                ],
+              },
+            },
+          }),
+        );
+      });
+      const said = screen.getByTestId('frozen-load-error-smaller-calls');
+      expect(said).toHaveTextContent('Large calls refused for a Salesforce limit');
+      expect(
+        within(said).getByTestId('frozen-load-error-smaller-calls-insert-Contact'),
+      ).toHaveTextContent('Contact_Trigger hit Too many SOQL queries on a call of 200.');
+      expect(within(said).queryByText('Case')).toBeNull();
+      expect(within(said).queryByText('Order')).toBeNull();
+    });
+
     it('says what a load it stopped wrote per object before it, beside its error', () => {
       // No report follows such a load: what it created per object was in
       // the extension's English alone, and the panel said its count.

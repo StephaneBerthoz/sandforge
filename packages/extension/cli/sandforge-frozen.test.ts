@@ -2123,6 +2123,30 @@ describe('messageLines', () => {
     ).not.toContain('smaller calls');
   });
 
+  it('says what a limit cost a load a cancel or a failure stopped, whose error carries it', () => {
+    const lines = messageLines({
+      type: 'frozen:load:error',
+      payload: {
+        message: 'The load was cancelled.',
+        code: 'LOAD_CANCELLED',
+        smallerCalls: [
+          {
+            objectApiName: 'Account',
+            write: 'insert',
+            notes: [
+              'Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time.',
+            ],
+          },
+        ],
+      },
+    });
+
+    const at = lines.findIndex((line) => line.startsWith('large calls refused'));
+    expect(lines[at + 1]).toBe(
+      '  Account, inserts: Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time.',
+    );
+  });
+
   it("says per object the updates and the purge's deletes sent again for a record lock, and what became of them", () => {
     // Said of the inserts alone, a load whose pass 2 or purge met the lock
     // read as one that never met it: the writer's log alone said them.

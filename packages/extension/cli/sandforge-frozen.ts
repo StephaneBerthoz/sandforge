@@ -1861,7 +1861,13 @@ export function messageLines(
       // before it, its inserts' among them: no report follows it, and they
       // were in the writer's log alone.
       ...(type === 'frozen:load:error'
-        ? lockResentLines((p.sentAgainForALock as FrozenSentAgainForALock[] | undefined) ?? [])
+        ? [
+            ...lockResentLines(
+              (p.sentAgainForALock as FrozenSentAgainForALock[] | undefined) ?? [],
+            ),
+            // Nor is what a limit of the target's automation cost it.
+            ...smallerCallsLines((p.smallerCalls as FrozenSmallerCalls[] | undefined) ?? []),
+          ]
         : []),
       ...(refused ? [refusedLine(refused)] : []),
     ];

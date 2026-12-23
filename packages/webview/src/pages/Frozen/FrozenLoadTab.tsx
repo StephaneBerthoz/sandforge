@@ -14,6 +14,7 @@ import type {
   FrozenReloadSweep as FrozenReloadSwept,
   FrozenReloadSweepListing,
   FrozenSentAgainForALock,
+  FrozenSmallerCalls,
   FrozenVerifyVerdict,
   FrozenWrittenBeforeStop,
   MutedAutomation,
@@ -104,6 +105,32 @@ function lockResentAfterErrorOf(value: unknown): FrozenSentAgainForALock[] {
       rows > 0 &&
       typeof written === 'number' &&
       typeof stillLocked === 'number'
+    );
+  });
+}
+
+/** The kinds of write a limit of the target's automation may refuse a call of. */
+const SMALLER_CALL_WRITES: ReadonlyArray<unknown> = [
+  'insert',
+  'update',
+  'delete',
+] satisfies ReadonlyArray<FrozenSmallerCalls['write']>;
+
+/**
+ * What a limit of the target's automation cost a load a cancel or a failure
+ * stopped, as its error carries it (`smallerCalls`): each kept only when it
+ * reads as one.
+ */
+function smallerCallsAfterErrorOf(value: unknown): FrozenSmallerCalls[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is FrozenSmallerCalls => {
+    if (typeof entry !== 'object' || entry === null) return false;
+    const { objectApiName, write, notes } = entry as Record<string, unknown>;
+    return (
+      typeof objectApiName === 'string' &&
+      SMALLER_CALL_WRITES.includes(write) &&
+      Array.isArray(notes) &&
+      notes.every((note) => typeof note === 'string')
     );
   });
 }
@@ -390,6 +417,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
    * again were in the writer's log alone.
    */
   const [lockResentAfterError, setLockResentAfterError] = useState<FrozenSentAgainForALock[]>([]);
+  const [smallerCallsAfterError, setSmallerCallsAfterError] = useState<FrozenSmallerCalls[]>([]);
   /**
    * What a load a cancel or a failure stopped had written per object before
    * it, as the error says: no report follows such a load, and what it
@@ -432,6 +460,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
         sweeps?: unknown;
         mutedAutomation?: unknown;
         sentAgainForALock?: unknown;
+        smallerCalls?: unknown;
         writtenPerObject?: unknown;
       };
     }
@@ -441,6 +470,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
       setSweepsAfterError(reloadSweepsOf(msg.payload?.sweeps));
       setMutedAfterError(mutedAfterErrorOf(msg.payload?.mutedAutomation));
       setLockResentAfterError(lockResentAfterErrorOf(msg.payload?.sentAgainForALock));
+      setSmallerCallsAfterError(smallerCallsAfterErrorOf(msg.payload?.smallerCalls));
       setWrittenAfterError(writtenAfterErrorOf(msg.payload?.writtenPerObject));
     }
   });
@@ -540,6 +570,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
     setSweepsAfterError([]);
     setMutedAfterError(undefined);
     setLockResentAfterError([]);
+    setSmallerCallsAfterError([]);
     setWrittenAfterError([]);
     previewMutation.reset();
     loadMutation.mutate({ ...loadOptions(), ...sweepAsked });
@@ -1265,6 +1296,12 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 ))}
               </ul>
             </div>
+          )}
+          {!loadReport && (
+            <SmallerCallsList
+              entries={smallerCallsAfterError}
+              testId="frozen-load-error-smaller-calls"
+            />
           )}
           {verifyMutation.error && (
             <ErrorBanner message={verifyMutation.error} code={verifyMutation.errorCode} />
