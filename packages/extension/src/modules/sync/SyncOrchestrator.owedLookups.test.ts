@@ -11,7 +11,7 @@
  * empty, and said `success`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -1325,6 +1325,43 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
         fields: [PRIMARY],
       });
       expect((await owedOnDisk(config)).get('Account')).toHaveLength(2);
+    });
+
+    it('ends partial in its file’s words, never a success nor cancelled, when the file refuses the line of the update that sets them', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      const before = target.updated.length;
+      // A contact the source gained: the run writes, and its file is begun.
+      const source = sourceOrg();
+      source.Contact.push({
+        Id: fakeId('003', 4),
+        LastName: 'Contact 4',
+        [KEY]: 'C-4',
+        AccountId: fakeId('001', 1),
+      });
+      // A folder stands where the file was once the contact is in.
+      const file = runs.pathOf('run-2');
+      target.state.created = () => {
+        rmSync(file, { force: true });
+        mkdirSync(file);
+      };
+
+      const second = await runOf(target, 'run-2', source).execute(CONFIG);
+
+      expect(second.status).toBe('partial');
+      expect(second.cancelled).toBeUndefined();
+      expect(second.error).toMatch(
+        /^The run's file could not take the line of a call \(E\w+.*\): the call was not sent, nor any after it, and the run stopped there\.$/,
+      );
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toEqual({
+        set: 0,
+        held: 0,
+        kept: [{ records: 3, reason: 'notReached' }],
+        fields: [PRIMARY],
+      });
+      // Nothing sent past the line, and every lookup owed still.
+      expect(target.updated).toHaveLength(before);
+      expect((await owedOnDisk()).get('Account')).toHaveLength(3);
     });
 
     it('says on the accounts’ result the payments its pairs would not keep', async () => {
