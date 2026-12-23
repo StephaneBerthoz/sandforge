@@ -7446,6 +7446,10 @@
         "explanation": "Le jeu de données laisse vides des champs obligatoires que la configuration ne couvre pas, et rien n'a été écrit.",
         "action": "Déclarez-les tous dans la configuration, puis chargez de nouveau : {{gaps}}"
       },
+      "uncomparableKey": {
+        "explanation": "{{object}}.{{field}} ne peut pas être une clé d'identité : la cible lui donne le type {{type}}, sur lequel aucun enregistrement ne peut être recherché, et rien n'a été écrit.",
+        "action": "Donnez pour clé à {{object}} un identifiant externe ou des champs texte dans identityKeys de la configuration, puis chargez de nouveau."
+      },
       "timeout": {
         "explanation": "Cette étape a manqué de temps et s'est arrêtée.",
         "action": "Réessayez."

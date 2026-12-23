@@ -1047,6 +1047,25 @@ describe('FrozenDatasetHandler', () => {
         ]);
       });
 
+      it('names the identity key no statement compares beside its refusal', async () => {
+        const { config } = writeDataset();
+        wire(config);
+        const uncomparableKey = {
+          objectApiName: 'Contact',
+          field: 'LastSeen__c',
+          type: 'datetime',
+        };
+        loaderPlan.mockRejectedValueOnce(
+          new LoadConfigError('Not a key', undefined, undefined, uncomparableKey),
+        );
+
+        await handler.handle(buildMsg('frozen:load:preview', { targetOrgId: 'org-2' }));
+
+        expect(posted(deps, 'frozen:load:preview:error').map((error) => error.payload)).toEqual([
+          expect.objectContaining({ code: 'LOAD_CONFIG', uncomparableKey }),
+        ]);
+      });
+
       it('validates its payload as a load does', async () => {
         const { config } = writeDataset();
         wire(config);

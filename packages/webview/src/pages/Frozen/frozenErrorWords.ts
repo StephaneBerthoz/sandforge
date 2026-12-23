@@ -49,6 +49,8 @@ export interface FrozenErrorPayload {
   reason?: unknown;
   /** The record types a load could not tell apart, with `LOAD_CONFIG`. */
   recordTypesUntold?: unknown;
+  /** The identity key no record can be looked up by, with `LOAD_CONFIG`. */
+  uncomparableKey?: unknown;
   /** What a load's gate found of the emails, with `EMAILS_NOT_ACCEPTED` and `FROZEN_EMAILS_EXCEEDED`. */
   emails?: unknown;
   /** What a load's question found the target runs as it writes, with `AUTOMATION_NOT_ACCEPTED`. */
@@ -225,7 +227,8 @@ export function frozenErrorWords(
         ? `${t('frozen.refusal.loadConfig.explanation')} ${t('frozen.refusal.loadConfig.action', {
             gaps: payload.gaps.join('; '),
           })}`
-        : recordTypesWords(payload.recordTypesUntold, t);
+        : (recordTypesWords(payload.recordTypesUntold, t) ??
+            uncomparableKeyWords(payload.uncomparableKey, t));
     case 'TIMEOUT':
       return `${t('frozen.refusal.timeout.explanation')} ${t('frozen.refusal.timeout.action')}`;
     // Out of time, an extraction would be again: it reads the same roots.
@@ -492,6 +495,22 @@ function recordTypesWords(
     )}`;
   }
   return undefined;
+}
+
+/** An identity key of a type no record can be looked up by, as the host names it; undefined without it. */
+function uncomparableKeyWords(
+  key: unknown,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string | undefined {
+  if (typeof key !== 'object' || key === null) return undefined;
+  const { objectApiName, field, type } = key as Record<string, unknown>;
+  if (typeof objectApiName !== 'string' || typeof field !== 'string' || typeof type !== 'string') {
+    return undefined;
+  }
+  return `${t('frozen.refusal.uncomparableKey.explanation', { object: objectApiName, field, type })} ${t(
+    'frozen.refusal.uncomparableKey.action',
+    { object: objectApiName },
+  )}`;
 }
 
 /** What refused a load at its entry, by the guard the host names; undefined when it names too little. */

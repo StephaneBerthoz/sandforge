@@ -466,6 +466,12 @@ describe('a Frozen reload keyed on a lookup or a date', () => {
         'reload cannot look a record up by. Nothing was written. Key Contact on an external id ' +
         'or on text fields in identityKeys of the configuration, then load again.',
     );
+    // What the panel words in the interface language.
+    expect((outcome as LoadConfigError).uncomparableKey).toEqual({
+      objectApiName: 'Contact',
+      field: 'LastSeen__c',
+      type: 'datetime',
+    });
     expect(org.asked.filter((soql) => soql.includes('FROM Contact WHERE ('))).toEqual([]);
     expect(org.writes()).toBe(before);
 

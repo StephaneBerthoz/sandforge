@@ -7446,6 +7446,10 @@
         "explanation": "El dataset deja vacíos campos obligatorios que la configuración no cubre, y no se escribió nada.",
         "action": "Declárelos todos en la configuración y cargue de nuevo: {{gaps}}"
       },
+      "uncomparableKey": {
+        "explanation": "{{object}}.{{field}} no puede ser una clave de identidad: el destino le da el tipo {{type}}, por el que no se puede buscar ningún registro, y no se escribió nada.",
+        "action": "Dé a {{object}} como clave un Id. externo o campos de texto en identityKeys de la configuración y vuelva a cargar."
+      },
       "timeout": {
         "explanation": "Este paso se quedó sin tiempo y se detuvo.",
         "action": "Inténtelo de nuevo."

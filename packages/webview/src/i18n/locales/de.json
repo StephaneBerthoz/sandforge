@@ -7446,6 +7446,10 @@
         "explanation": "Das Dataset lässt Pflichtfelder leer, die die Konfiguration nicht abdeckt, und nichts wurde geschrieben.",
         "action": "Deklarieren Sie alle in der Konfiguration und laden Sie dann erneut: {{gaps}}"
       },
+      "uncomparableKey": {
+        "explanation": "{{object}}.{{field}} kann kein Identitätsschlüssel sein: Das Ziel gibt ihm den Typ {{type}}, über den sich kein Datensatz suchen lässt, und nichts wurde geschrieben.",
+        "action": "Geben Sie {{object}} in identityKeys der Konfiguration eine externe ID oder Textfelder als Schlüssel und laden Sie dann erneut."
+      },
       "timeout": {
         "explanation": "Für diesen Schritt reichte die Zeit nicht, und er wurde angehalten.",
         "action": "Versuchen Sie es erneut."

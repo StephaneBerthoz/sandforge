@@ -179,6 +179,8 @@ import {
   keysSharedSaid,
   leftEmpty,
   uncomparableKey,
+  uncomparableKeyMessage,
+  type UncomparableKey,
   type KeyedLookupBy,
   type KeyedRecord,
   type KeysShared,
@@ -468,6 +470,8 @@ export class LoadConfigError extends Error {
     readonly gaps?: readonly string[],
     /** The record types the dataset cannot tell apart, when that is what refused the load. */
     readonly recordTypesUntold?: RecordTypesUntold,
+    /** The identity key no statement compares, when that is what refused the load. */
+    readonly uncomparableKey?: UncomparableKey,
   ) {
     super(message);
     this.name = 'LoadConfigError';
@@ -3723,7 +3727,9 @@ export class FrozenDatasetLoader {
     const access = this.deps.orgAccess;
     const described = await access.describe(orgId, objectApiName).catch(() => undefined);
     const refused = uncomparableKey(objectApiName, keyFields, described);
-    if (refused !== undefined) throw new LoadConfigError(refused);
+    if (refused !== undefined) {
+      throw new LoadConfigError(uncomparableKeyMessage(refused), undefined, undefined, refused);
+    }
     const reads = { query: (soql: string) => access.query(orgId, soql) };
     return findRecordsByKeys(reads, described, objectApiName, keyFields, records, mapping, by);
   }

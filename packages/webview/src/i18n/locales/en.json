@@ -7446,6 +7446,10 @@
         "explanation": "The dataset leaves required fields empty that the configuration does not cover, and nothing was written.",
         "action": "Declare them all in the configuration, then load again: {{gaps}}"
       },
+      "uncomparableKey": {
+        "explanation": "{{object}}.{{field}} cannot be an identity key: the target gives it the type {{type}}, by which no record can be looked up, and nothing was written.",
+        "action": "Key {{object}} on an external id or on text fields in identityKeys of the configuration, then load again."
+      },
       "timeout": {
         "explanation": "This step ran out of time and stopped.",
         "action": "Try it again."

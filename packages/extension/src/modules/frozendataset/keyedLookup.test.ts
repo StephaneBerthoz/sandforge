@@ -5,6 +5,7 @@ import {
   findByKeys,
   keysSharedOf,
   uncomparableKey,
+  uncomparableKeyMessage,
   type KeyedLookupReads,
   type KeysShared,
 } from './keyedLookup.js';
@@ -208,7 +209,10 @@ describe('findByKeys, as the target types its fields', () => {
 
 describe('uncomparableKey', () => {
   it('names the first key field of a type no statement compares, and the way out', () => {
-    expect(uncomparableKey('Contact', ['LastName', 'LastSeen__c'], CONTACT)).toBe(
+    const key = uncomparableKey('Contact', ['LastName', 'LastSeen__c'], CONTACT);
+
+    expect(key).toEqual({ objectApiName: 'Contact', field: 'LastSeen__c', type: 'datetime' });
+    expect(uncomparableKeyMessage(key!)).toBe(
       'Contact.LastSeen__c cannot be an identity key: the target types it datetime, which a ' +
         'reload cannot look a record up by. Nothing was written. Key Contact on an external id ' +
         'or on text fields in identityKeys of the configuration, then load again.',

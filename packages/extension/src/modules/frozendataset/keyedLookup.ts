@@ -28,8 +28,15 @@ const UNCOMPARABLE: ReadonlySet<string> = new Set([
   'address',
 ]);
 
+/** A key field no statement compares, with the type the target gives it. */
+export interface UncomparableKey {
+  objectApiName: string;
+  field: string;
+  type: string;
+}
+
 /**
- * Why `keyFields` cannot be the identity keys of the object, as the target
+ * What of `keyFields` cannot be an identity key of the object, as the target
  * describes it: the first of them of a type no statement compares a value to
  * as the dataset holds it. Undefined when each can be.
  */
@@ -37,17 +44,21 @@ export function uncomparableKey(
   objectApiName: string,
   keyFields: readonly string[],
   described: TargetObjectDescribe | undefined,
-): string | undefined {
-  for (const name of keyFields) {
-    const type = described?.fields.find((f) => f.name === name)?.type;
-    if (type === undefined || !UNCOMPARABLE.has(type)) continue;
-    return (
-      `${objectApiName}.${name} cannot be an identity key: the target types it ${type}, which a ` +
-      `reload cannot look a record up by. Nothing was written. Key ${objectApiName} on an ` +
-      'external id or on text fields in identityKeys of the configuration, then load again.'
-    );
+): UncomparableKey | undefined {
+  for (const field of keyFields) {
+    const type = described?.fields.find((f) => f.name === field)?.type;
+    if (type !== undefined && UNCOMPARABLE.has(type)) return { objectApiName, field, type };
   }
   return undefined;
+}
+
+/** The refusal of a load over a key {@link uncomparableKey} names, and the way out. */
+export function uncomparableKeyMessage({ objectApiName, field, type }: UncomparableKey): string {
+  return (
+    `${objectApiName}.${field} cannot be an identity key: the target types it ${type}, which a ` +
+    `reload cannot look a record up by. Nothing was written. Key ${objectApiName} on an ` +
+    'external id or on text fields in identityKeys of the configuration, then load again.'
+  );
 }
 
 /** Records one statement names at most, however short their keys. */

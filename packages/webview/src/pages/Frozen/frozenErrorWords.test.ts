@@ -344,6 +344,23 @@ describe('frozenErrorWords', () => {
     );
   });
 
+  it('says a field no reload can look a record up by, and what to key the object on', () => {
+    expect(
+      frozenErrorWords(
+        {
+          code: 'LOAD_CONFIG',
+          uncomparableKey: { objectApiName: 'Contact', field: 'LastSeen__c', type: 'datetime' },
+        },
+        t,
+        aliasOf,
+      ),
+    ).toBe(
+      'Contact.LastSeen__c cannot be an identity key: the target gives it the type datetime, by ' +
+        'which no record can be looked up, and nothing was written. Key Contact on an external ' +
+        'id or on text fields in identityKeys of the configuration, then load again.',
+    );
+  });
+
   it("leaves what the org or the disk said in the host's words, and a refusal that names too little", () => {
     for (const payload of [
       { code: 'GUARD_REFUSED', guard: 'non-sandbox' },
@@ -359,6 +376,7 @@ describe('frozenErrorWords', () => {
       { code: 'LOAD_CANCELLED', message: 'The load was cancelled before it had written…' },
       { code: 'SAS_CHANGED', message: 'The sas changed since the last load…' },
       { code: 'LOAD_CONFIG', recordTypesUntold: { reason: 'label', objectApiName: 'Account' } },
+      { code: 'LOAD_CONFIG', uncomparableKey: { objectApiName: 'Contact' } },
       undefined,
     ]) {
       expect(frozenErrorWords(payload, t, aliasOf)).toBeUndefined();

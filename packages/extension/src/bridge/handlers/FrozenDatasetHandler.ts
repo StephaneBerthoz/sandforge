@@ -2766,6 +2766,9 @@ export class FrozenDatasetHandler implements DomainHandler {
     if (err instanceof LoadConfigError && err.recordTypesUntold) {
       return { recordTypesUntold: err.recordTypesUntold };
     }
+    if (err instanceof LoadConfigError && err.uncomparableKey) {
+      return { uncomparableKey: err.uncomparableKey };
+    }
     if (err instanceof LoadEmailsStop) return { emails: err.emails, orgId: err.orgId };
     if (err instanceof LoadAutomationStop) {
       return { automation: err.automation, orgId: err.orgId };
