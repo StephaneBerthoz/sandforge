@@ -182,7 +182,7 @@ export interface KeyedLookupBy {
 }
 
 /** Whether a field of a record holds no value. */
-function leftEmpty(value: unknown): boolean {
+export function leftEmpty(value: unknown): boolean {
   return value === undefined || value === null || value === '';
 }
 

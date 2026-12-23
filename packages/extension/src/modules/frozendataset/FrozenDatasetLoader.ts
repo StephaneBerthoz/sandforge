@@ -56,7 +56,6 @@ import {
   STANDARD_PRICEBOOK_SOQL,
   exclusiveFieldsToDrop,
   isPricebookEntry,
-  isRequiredLookup,
 } from '@sandforge/shared';
 import type {
   ForgeWrittenBetween,
@@ -136,9 +135,6 @@ import {
   rolesThePlatformWrites,
   standardPriceIds,
   statusCategories,
-  type LeftToThePlatform,
-  type RowsLeftOut,
-  type PlatformWrittenRows,
   tasksWrittenWithEmails,
   waitsForItsTask,
   withTheRelationItIs,
@@ -181,11 +177,21 @@ import {
   findByKeys as findRecordsByKeys,
   keysSharedOf,
   keysSharedSaid,
+  leftEmpty,
   uncomparableKey,
   type KeyedLookupBy,
   type KeyedRecord,
   type KeysShared,
 } from './keyedLookup.js';
+import {
+  heldForAnExcludedParent,
+  heldForExcludedParentsOf,
+  heldForExclusionNote,
+  lookupsAtExcludedObjects,
+  untypedFeedItem,
+  untypedFeedItemNote,
+  type ExcludedParentLookup,
+} from './rowsLeftOut.js';
 import {
   ReloadTakesAlongError,
   foundUnderThePurge as readUnderThePurge,
@@ -221,7 +227,6 @@ import {
   type SchemaAlignObjectResult,
   type SchemaAlignmentReport,
   type SkippedDuplicate,
-  type TargetObjectDescribe,
   type TargetOrgAccess,
 } from './loadTypes.js';
 
@@ -6290,11 +6295,6 @@ function isParentRefused(errors: readonly string[]): boolean {
   return errors.length === 1 && errors[0].startsWith('PARENT_REFUSED:');
 }
 
-/** Whether a field of a record holds no value: what a placeholder or a default fills. */
-function leftEmpty(value: unknown): boolean {
-  return value === undefined || value === null || value === '';
-}
-
 /** A token a declared default carries, replaced per record: its rank, or its referenceId. */
 const DEFAULT_TOKEN = /\{(n|referenceId)\}/g;
 
@@ -6817,119 +6817,6 @@ function leaveWhatHangsFrom(
       changed = true;
     }
   }
-}
-
-/** A lookup of an object's records the target will not take empty, at an object the configuration excludes. */
-interface ExcludedParentLookup {
-  field: string;
-  excludedObject: string;
-}
-
-/**
- * The lookups of `objectApiName` the target will not take empty — required
- * as its describe says, or as the platform has it (`isRequiredLookup`) —
- * that name only objects `excludedObjects` leaves out, and for which no
- * placeholder is declared: a declared one is the configuration offering it.
- */
-function lookupsAtExcludedObjects(
-  objectApiName: string,
-  describe: TargetObjectDescribe,
-  config: FrozenLoadConfig,
-): ExcludedParentLookup[] {
-  const excluded = new Set(config.excludedObjects ?? []);
-  if (excluded.size === 0) return [];
-  const lookups: ExcludedParentLookup[] = [];
-  for (const field of describe.fields) {
-    const targets = field.referenceTo ?? [];
-    if (targets.length === 0 || !targets.every((target) => excluded.has(target))) continue;
-    if (!field.createable || field.defaultedOnCreate) continue;
-    if (!isRequiredLookup(objectApiName, field.name, field.nillable)) continue;
-    if (config.requiredLookupPlaceholders?.[`${objectApiName}.${field.name}`]) continue;
-    lookups.push({ field: field.name, excludedObject: targets[0] });
-  }
-  return lookups;
-}
-
-/**
- * The rows a load leaves out for a parent the configuration excludes: a row
- * that leaves empty a lookup of {@link lookupsAtExcludedObjects} — the
- * dataset holds no record of an excluded object, so every such lookup is
- * empty. The rows' `noun` names the object excluded.
- */
-function heldForAnExcludedParent(
-  lookups: ReadonlyMap<string, readonly ExcludedParentLookup[]>,
-): (objectApiName: string, row: Record<string, unknown>) => PlatformWrittenRows | undefined {
-  return (objectApiName, row) => {
-    for (const { field, excludedObject } of lookups.get(objectApiName) ?? []) {
-      if (leftEmpty(row[field])) return { field, value: '', noun: excludedObject };
-    }
-    return undefined;
-  };
-}
-
-/**
- * What a load says of `count` records of one object it left out for a parent
- * the configuration excludes: `3 left out: InsurancePolicyId names an
- * InsurancePolicy record, which excludedObjects leaves out — declare a
- * placeholder …`, or for records that hang from those, `1 left out: ParentId
- * names a record left out for the InsurancePolicy excludedObjects leaves out`.
- */
-function heldForExclusionNote(count: number, why: LeftToThePlatform): string {
-  if (why.through) {
-    return `${count} left out: ${why.through} names a record left out for the ${why.rows.noun} excludedObjects leaves out`;
-  }
-  return `${count} left out: ${why.rows.field ?? 'a lookup'} names ${/^[AEIOU]/i.test(why.rows.noun) ? 'an' : 'a'} ${why.rows.noun} record, which excludedObjects leaves out — declare a placeholder in requiredLookupPlaceholders to load them`;
-}
-
-/** The records a load left out for a parent the configuration excludes, per object and reason, as its report says them. */
-function heldForExcludedParentsOf(counts: readonly RowsLeftOut[]): FrozenLeftToThePlatform[] {
-  return counts.map(({ objectApiName, why, count }) => ({
-    objectApiName,
-    count,
-    note: heldForExclusionNote(count, why),
-  }));
-}
-
-/**
- * Feed items whose type the dataset does not carry.
- *
- * An extraction cleared every field its rules named no generator for, the
- * type of a feed item among them, and until 1.38.2 it kept the tracked
- * changes. A load of such a dataset cannot tell a tracked change, which the
- * platform writes itself, from a post: sent untyped, a feed item goes in as a
- * post, and run for real, a tracked change was refused as one — "Required
- * fields are missing: [Body]". Left out, with what hangs from them, and the
- * report says to extract the dataset again.
- */
-const UNTYPED_FEED_ITEMS: PlatformWrittenRows = {
-  field: 'Type',
-  value: '',
-  noun: 'feed item whose type the dataset does not carry',
-};
-
-/** {@link UNTYPED_FEED_ITEMS} when `row` is one of them. */
-function untypedFeedItem(
-  objectApiName: string,
-  row: Record<string, unknown>,
-): PlatformWrittenRows | undefined {
-  if (objectApiName !== 'FeedItem') return undefined;
-  const type = row['Type'];
-  return typeof type === 'string' && type !== '' ? undefined : UNTYPED_FEED_ITEMS;
-}
-
-/**
- * What a load report says of `count` records of one object it left out for a
- * feed item whose type the dataset does not carry.
- */
-function untypedFeedItemNote(count: number, why: LeftToThePlatform): string {
-  const again = 'extract the dataset again, with rules that keep FeedItem.Type';
-  if (why.through) {
-    return `${count} left out: ${why.through} names a feed item whose type the dataset does not carry — ${again}`;
-  }
-  return (
-    `${count} feed item${count === 1 ? '' : 's'} left out: the dataset does not carry ` +
-    `${count === 1 ? 'its' : 'their'} type, and a tracked change cannot be told from a post — ${again}`
-  );
 }
 
 /** referenceId → objectApiName for every record of the dataset. */
