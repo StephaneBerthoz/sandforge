@@ -892,7 +892,7 @@ describe('whatever the records and the budget', () => {
 
   it('keeps no record whose holding lookup names a record cut, nor one the source does not hold', async () => {
     await fc.assert(
-      fc.asyncProperty(planArb, async ({ rows, bytes }) => {
+      fc.property(planArb, async ({ rows, bytes }) => {
         const chosen = await choose(ORDER, rows, { budget: budgetOf(bytes) });
         if (chosen.cannotFit !== undefined) return;
         for (const link of holds) {
@@ -913,7 +913,7 @@ describe('whatever the records and the budget', () => {
 
   it('never takes more than the budget, the same rows keeping the same records', async () => {
     await fc.assert(
-      fc.asyncProperty(planArb, async ({ rows, bytes }) => {
+      fc.property(planArb, async ({ rows, bytes }) => {
         const chosen = await choose(ORDER, rows, { budget: budgetOf(bytes) });
         if (chosen.cannotFit !== undefined) return;
         expect(chosen.report.estimateMB * BYTES_PER_MB).toBeLessThanOrEqual(bytes);
@@ -936,7 +936,7 @@ describe('whatever the records and the budget', () => {
     // n accounts keeps what a share of n out of all of them keeps, and caps
     // alone refuse what is past the budget.
     await fc.assert(
-      fc.asyncProperty(planArb, async ({ rows, bytes }) => {
+      fc.property(planArb, async ({ rows, bytes }) => {
         const held = {
           Account: rows.Account,
           Contact: rows.Contact,

@@ -190,7 +190,7 @@ describe('a clone from the records a query chooses', () => {
   it('copies at least every record the clone of each root copies, whatever the roots', async () => {
     const fc = await import('fast-check');
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(fc.boolean(), { minLength: 1, maxLength: 6 }),
         fc.array(fc.nat({ max: 5 }), { maxLength: 8 }),
         fc.array(fc.tuple(fc.nat({ max: 5 }), fc.nat({ max: 7 })), { maxLength: 6 }),

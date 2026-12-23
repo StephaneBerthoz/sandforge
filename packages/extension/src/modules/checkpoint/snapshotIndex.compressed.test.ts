@@ -152,7 +152,7 @@ const anyText = fc.oneof(
 describe('the index of a compressed snapshot', () => {
   it('gives back, by any of their ids, exactly the records it was given, and every one of them in its order, whatever their values and pages', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(fc.record({ note: anyText, size: fc.integer({ min: 0, max: 3 }) }), {
           minLength: 0,
           maxLength: 400,

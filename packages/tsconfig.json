@@ -9,6 +9,9 @@
   "extends": "./extension/tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
+    // As the tests' own: fast-check 5 is an ES module, which they require.
+    "module": "Node20",
+    "moduleResolution": "Node16",
     "rootDir": ".",
     "typeRoots": ["./extension/node_modules/@types"],
     "types": ["node", "mocha"]

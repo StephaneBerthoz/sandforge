@@ -142,8 +142,8 @@ const PARENT_OF: Record<string, string> = {
 };
 
 describe('compileScenario — property-based', () => {
-  it('draws only packs the schema takes', () => {
-    fc.assert(
+  it('draws only packs the schema takes', async () => {
+    await fc.assert(
       fc.property(caseArb, ({ pack }) => {
         const parsed = scenarioPackSchema.safeParse(pack);
         expect(parsed.success ? [] : parsed.error.issues).toEqual([]);
@@ -152,9 +152,9 @@ describe('compileScenario — property-based', () => {
     );
   });
 
-  it('compiles every pack into a template the schema and the run validator take', () => {
+  it('compiles every pack into a template the schema and the run validator take', async () => {
     const validator = new SeedValidator();
-    fc.assert(
+    await fc.assert(
       fc.property(caseArb, ({ pack, options }) => {
         const { template } = compileScenario(pack, options);
         const parsed = seedTemplatePayloadSchema.safeParse(template);
@@ -165,8 +165,8 @@ describe('compileScenario — property-based', () => {
     );
   });
 
-  it('places every child row under a row of its parent, each key once, as many records as rows', () => {
-    fc.assert(
+  it('places every child row under a row of its parent, each key once, as many records as rows', async () => {
+    await fc.assert(
       fc.property(caseArb, ({ pack, options }) => {
         const { template } = compileScenario(pack, options);
         const keysOf = (name: string) =>
@@ -189,8 +189,8 @@ describe('compileScenario — property-based', () => {
     );
   });
 
-  it('writes as many records as the pack and the options declare', () => {
-    fc.assert(
+  it('writes as many records as the pack and the options declare', async () => {
+    await fc.assert(
       fc.property(caseArb, ({ pack, options }) => {
         const compiled = compileScenario(pack, options);
         const customers = options.customers ?? pack.customers.count;
@@ -215,8 +215,8 @@ describe('compileScenario — property-based', () => {
     );
   });
 
-  it('reaches nobody: no value, no utterance, holds an address or a number someone has', () => {
-    fc.assert(
+  it('reaches nobody: no value, no utterance, holds an address or a number someone has', async () => {
+    await fc.assert(
       fc.property(caseArb, ({ pack, options }) => {
         for (const text of textsOf(compileScenario(pack, options))) {
           expect(reachesNobody(text)).toBe(true);
@@ -228,8 +228,8 @@ describe('compileScenario — property-based', () => {
 
   it.each(BUILT_IN_SCENARIO_PACKS.map((pack) => [pack.id, pack] as const))(
     'reaches nobody from the built-in pack %s, whatever the seed',
-    (_id, pack) => {
-      fc.assert(
+    async (_id, pack) => {
+      await fc.assert(
         fc.property(fc.integer({ min: 0, max: 2 ** 32 - 1 }), (seed) => {
           for (const text of textsOf(compileScenario(pack, { seed }))) {
             expect(reachesNobody(text)).toBe(true);
@@ -240,8 +240,8 @@ describe('compileScenario — property-based', () => {
     },
   );
 
-  it('asks each test about a case written open, under the contact the test names', () => {
-    fc.assert(
+  it('asks each test about a case written open, under the contact the test names', async () => {
+    await fc.assert(
       fc.property(caseArb, ({ pack, options }) => {
         const compiled = compileScenario(pack, options);
         const rows = (name: string) =>
@@ -271,8 +271,8 @@ describe('compileScenario — property-based', () => {
     );
   });
 
-  it('gives the same template, byte for byte, for the same pack and options', () => {
-    fc.assert(
+  it('gives the same template, byte for byte, for the same pack and options', async () => {
+    await fc.assert(
       fc.property(caseArb, ({ pack, options }) => {
         const once = JSON.stringify(compileScenario(pack, options));
         expect(JSON.stringify(compileScenario(structuredClone(pack), { ...options }))).toBe(once);
@@ -281,8 +281,8 @@ describe('compileScenario — property-based', () => {
     );
   });
 
-  it('keeps every key and link under another seed', () => {
-    fc.assert(
+  it('keeps every key and link under another seed', async () => {
+    await fc.assert(
       fc.property(caseArb, fc.integer({ min: 0, max: 2 ** 32 - 1 }), ({ pack, options }, seed) => {
         const shape = (compiled: CompiledScenario) =>
           compiled.template.objects.map((o) => (o.rows ?? []).map((r) => [r.key, r.parentKey]));

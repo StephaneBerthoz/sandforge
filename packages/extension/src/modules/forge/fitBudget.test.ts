@@ -203,8 +203,8 @@ describe('fitBudgetOf', () => {
     ).toMatchObject({ requestsUnread: 'refused' });
   });
 
-  it('keeps a run within its requests, whatever the parts, as its gate judges them', () => {
-    fc.assert(
+  it('keeps a run within its requests, whatever the parts, as its gate judges them', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1_000, max: 100_000 }),
         fc.integer({ min: 0, max: 100_000 }),
@@ -314,8 +314,8 @@ describe('storageFitBudgetOf', () => {
 });
 
 describe('evenlyKept', () => {
-  it('keeps exactly k positions, never further apart than ⌈n / k⌉, the same ones every time', () => {
-    fc.assert(
+  it('keeps exactly k positions, never further apart than ⌈n / k⌉, the same ones every time', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 5_000 }),
         fc.integer({ min: 1, max: 5_000 }),

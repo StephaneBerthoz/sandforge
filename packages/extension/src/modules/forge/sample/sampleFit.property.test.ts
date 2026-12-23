@@ -122,7 +122,7 @@ function idsOf(cut: SampleCut): Set<string> {
 describe('a sample of the whole org, on orgs drawn at random', () => {
   it('holds every record a record of it cannot be written without, and says every other lookup it leaves empty', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
+      fc.property(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
         const objects = randomOrg(seed);
         const { source, links, cut } = await drawFakeSample(objects, optionsOf(seed));
         if (cut.kind !== 'sample') return;
@@ -136,7 +136,7 @@ describe('a sample of the whole org, on orgs drawn at random', () => {
 
   it('never takes more than the bytes it may, nor more records than --max-total', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.integer({ min: 1, max: 1_000_000 }),
         fc.integer({ min: 1, max: 60 }),
         async (seed, maxTotal) => {
@@ -153,7 +153,7 @@ describe('a sample of the whole org, on orgs drawn at random', () => {
 
   it('keeps of a smaller budget a part of what a larger one keeps, the room the same', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.integer({ min: 1, max: 1_000_000 }),
         fc.integer({ min: 2, max: 60 }),
         fc.integer({ min: 1, max: 200 }),
@@ -176,7 +176,7 @@ describe('a sample of the whole org, on orgs drawn at random', () => {
 
   it('draws the same plan from the same seed, whatever order the source answers in', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.integer({ min: 1, max: 1_000_000 }),
         fc.integer({ min: 2, max: 50 }),
         async (seed, order) => {

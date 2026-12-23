@@ -1033,8 +1033,8 @@ describe('emailsUncountedOf', () => {
       ] as const),
     });
 
-    it('says nothing exactly when every flow, process and rule that may send on a write made was read, and names only those that were not', () => {
-      fc.assert(
+    it('says nothing exactly when every flow, process and rule that may send on a write made was read, and names only those that were not', async () => {
+      await fc.assert(
         fc.property(caseArb, (drawn) => {
           let n = 0;
           // Labels of one width, none inside another.

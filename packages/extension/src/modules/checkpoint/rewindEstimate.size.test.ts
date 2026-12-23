@@ -319,8 +319,8 @@ function entryWith(records: number, fields: readonly string[]): CheckpointObject
 }
 
 describe('takeBytes', () => {
-  it('grows with the records, the fields and the prints of what a take holds, and with what it leaves out', () => {
-    fc.assert(
+  it('grows with the records, the fields and the prints of what a take holds, and with what it leaves out', async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.record({ records: fc.nat(10_000), fields: fc.nat(200) }), {
           minLength: 1,
