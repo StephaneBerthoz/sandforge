@@ -15,6 +15,7 @@ import {
   outsideTheCloneReason,
 } from './privateContacts.js';
 import { IdRemapper } from './IdRemapper.js';
+import type { ExecutionObjectError } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { SimulationGaps } from './stages/SimulationGaps.js';
 import type { NullifiedFk } from './stages/RecordCleaner.js';
@@ -864,20 +865,40 @@ describe('PrivateContacts', () => {
     ]);
   });
 
-  it('lets the relation go when the target will not say, for it to answer', async () => {
+  it('lets the relation go when the target will not say, for it to answer, and says once it was not checked', async () => {
+    // The dry run promised the relation, and the run had it refused, without
+    // a word that the target had not been read.
     const kept = new PrivateContacts(
       WITH_RELATIONS,
       { queryRecords: vi.fn(async () => Promise.reject(new Error('INVALID_SESSION_ID'))) },
       'tgt',
     );
+    const errors: ExecutionObjectError[] = [];
+    const run = { ...aRun(written({}, { [FAR]: TARGET_COPY })), errors };
 
-    const held = await kept.held(
-      'AccountContactRelation',
-      [{ ContactId: FAR }],
-      aRun(written({}, { [FAR]: TARGET_COPY })),
-    );
+    for (const page of [1, 2]) {
+      const held = await kept.held('AccountContactRelation', [{ ContactId: FAR }], run);
+      expect(held.size, `page ${page}`).toBe(0);
+    }
 
-    expect(held.size).toBe(0);
+    expect(errors).toEqual([
+      {
+        objectApiName: 'AccountContactRelation',
+        stage: 'scope',
+        failedCount: 0,
+        attemptedCount: 0,
+        samples: [
+          {
+            recordSummary: 'Not checked: whether their contacts have an account in the target',
+            messages: [
+              'The target did not let 1 contact(s) it holds be read (INVALID_SESSION_ID), and it ' +
+                'refuses the relation of a contact without an account: those of such a contact ' +
+                'fail as they are written.',
+            ],
+          },
+        ],
+      },
+    ]);
   });
 
   it('forgets a contact a later row sends with its account', async () => {

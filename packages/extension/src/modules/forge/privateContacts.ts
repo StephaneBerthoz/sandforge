@@ -54,6 +54,8 @@
 import { FORGE_ROOTS_MAX, type ForgeGraphNode } from '@sandforge/shared';
 import type { FoundGap } from './stages/SimulationGaps.js';
 import type { CleanedRecord } from './stages/RecordCleaner.js';
+import type { ExecutionObjectError } from './ForgeExecutor.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
@@ -363,6 +365,8 @@ export class PrivateContacts {
    */
   private readonly toThePlatform = new WeakSet<object>();
   private leftToThePlatform = false;
+  /** Whether a read of the target's contacts was refused, and said. */
+  private notChecked = false;
   /** The accounts outside the clone, and the target's contacts without one, held for so far. */
   private readonly toAdd = new Set<string>();
   private readonly ofTheTarget = new Set<string>();
@@ -472,8 +476,9 @@ export class PrivateContacts {
    *   it simulates (`simulated`), whether it reads every object before it
    *   writes one (`readsEverythingFirst`), where a simulation counts what the
    *   target would refuse (`gaps`, none for a run), the journal of a run
-   *   that keeps one (`store`), which says what its earlier parts owe, and the
-   *   fields it leaves out or renames (`config`).
+   *   that keeps one (`store`), which says what its earlier parts owe, the
+   *   fields it leaves out or renames (`config`), and where its notes go
+   *   (`errors`).
    */
   async held(
     objectApiName: string,
@@ -485,6 +490,7 @@ export class PrivateContacts {
       readsEverythingFirst: boolean;
       gaps: { add(found: FoundGap): void } | null;
       store?: OwedInTheJournal;
+      errors?: ExecutionObjectError[];
       config?: {
         readonly fieldExclusions: Readonly<Record<string, readonly string[]>>;
         readonly fieldMappings: Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -747,11 +753,12 @@ export class PrivateContacts {
    * simulation, whose ids are its own, by the unique value it linked the
    * contact by or the key it would upsert it by — one it did neither for, it
    * knows nothing of. A read the target refuses says none: the relation goes
-   * as it did, for the target to answer.
+   * as it did, for the target to answer, and a note says it was not checked,
+   * which the dry run promised without a word.
    */
   private async askTheTarget(
     contacts: readonly string[],
-    run: { remapper: RunWrites; simulated: unknown },
+    run: { remapper: RunWrites; simulated: unknown; errors?: ExecutionObjectError[] },
   ): Promise<Map<string, TargetContact>> {
     const answered = new Map<string, TargetContact>();
     /** Per field, what is asked by it, and the source contacts of each value as rows match it. */
@@ -800,10 +807,37 @@ export class PrivateContacts {
           }
         }
       }
-    } catch {
+    } catch (error: unknown) {
+      this.sayNotChecked(contacts.length, error, run.errors);
       return new Map();
     }
     return answered;
+  }
+
+  /** Note, once a run, that the target would not say whether the contacts of relations have an account. */
+  private sayNotChecked(
+    contacts: number,
+    error: unknown,
+    errors: ExecutionObjectError[] | undefined,
+  ): void {
+    if (errors === undefined || this.notChecked) return;
+    this.notChecked = true;
+    errors.push({
+      objectApiName: ACCOUNT_CONTACT_RELATION,
+      stage: 'scope',
+      failedCount: 0,
+      attemptedCount: 0,
+      samples: [
+        {
+          recordSummary: 'Not checked: whether their contacts have an account in the target',
+          messages: [
+            `The target did not let ${contacts} contact(s) it holds be read ` +
+              `(${extractErrorMessage(error)}), and it refuses the relation of a contact ` +
+              'without an account: those of such a contact fail as they are written.',
+          ],
+        },
+      ],
+    });
   }
 
   /**
