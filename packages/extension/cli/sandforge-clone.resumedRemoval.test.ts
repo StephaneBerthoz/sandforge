@@ -442,6 +442,38 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       expect(left()).toEqual({});
     });
 
+    it('takes the case a Bulk API job of the cut part wrote that no row was matched to, and knows it gone after', async () => {
+      await casesRun();
+      const unmatched = copied('500', 3);
+      clock = Date.parse(at('10:00:03'));
+      org.add('Case', {
+        Id: unmatched.target,
+        AccountId: ACCOUNT.target,
+        CreatedById: MEMORY_ORG_USER,
+        LastModifiedById: MEMORY_ORG_USER,
+      });
+      // The cut part's, before the line that says it ended.
+      const ended = lines.findIndex(
+        (line) => typeof line === 'object' && 'end' in (line as object),
+      );
+      lines.splice(ended, 0, ['n', 'Case', [unmatched.target]]);
+      keepJournal();
+
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toEqual([
+        ['Task', 3, 3, 0, 0],
+        ['Case', 3, 3, 0, 0],
+        ['Account', 1, 1, 0, 0],
+      ]);
+      expect(removed.status).toBe('success');
+      expect(left()).toEqual({});
+      // What that removal took is read again by the next, under the run it names.
+      const again = await remove('10:10:00');
+      expect(again.objects).toEqual([]);
+      expect(await inventoried()).toEqual({});
+    });
+
     it('keeps the case a colleague changed between the parts, and what it hangs from, and takes the rest', async () => {
       await casesRun();
       edited('Case', CASES[0], '10:01:00', { Priority: 'High' }, COLLEAGUE);

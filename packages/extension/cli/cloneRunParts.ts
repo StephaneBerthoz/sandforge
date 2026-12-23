@@ -15,7 +15,11 @@
 import { existsSync } from 'node:fs';
 import type { ForgeFoundAtResume, ForgeRunObjectRecords } from '@sandforge/shared';
 import { fileLines } from '../src/core/common/fileLines.js';
-import type { ForgeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
+import {
+  withUnattributed,
+  type ForgeRunJournal,
+  type ForgeRunJournalRead,
+} from '../src/modules/forge/ForgeRunJournal.js';
 import { foundAtResumeOf } from '../src/modules/forge/changedAtResume.js';
 import type { RunLaterPart, RunPartAlongside } from '../src/modules/forge/ForgeRunRemoval.js';
 import { jobEndedTimesOf } from '../src/modules/forge/ForgeRunStore.js';
@@ -30,7 +34,10 @@ const ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 export interface RunPart {
   /** Its place in the journal, from 0. */
   part: number;
-  /** What it created, by target id, children before their parents. */
+  /**
+   * What it created, by target id, children before their parents, with what a
+   * Bulk API job of it wrote that no row was matched to (`withUnattributed`).
+   */
   created: ForgeRunObjectRecords[];
   /** The target ids of the records it linked to: the target held them, or the org made them as the run wrote. */
   linked: string[];
@@ -137,7 +144,9 @@ async function partLinesOf(path: string): Promise<PartLines[]> {
 /**
  * The parts of the run whose journal is at `path`, each with what it created
  * and linked to, as the journal's reader gives them, and what its lines say
- * beside: see {@link RunPart}. None when the journal is not there, or cannot
+ * beside: see {@link RunPart}. A record no row was matched to is counted
+ * once, to the first part that names it, and not at all when a row of any
+ * part was matched to it since. None when the journal is not there, or cannot
  * be read as a run's.
  */
 export async function runPartsOf(path: string, journals: ForgeRunJournal): Promise<RunPart[]> {
@@ -148,13 +157,30 @@ export async function runPartsOf(path: string, journals: ForgeRunJournal): Promi
   } catch {
     return [];
   }
-  const parts: RunPart[] = [];
+  const reads: Array<{ part: number; said: PartLines; read: ForgeRunJournalRead }> = [];
   for (const [part, said] of lines.entries()) {
     const read = await journals.readAt(path, part).catch(() => undefined);
     if (!read) return [];
+    reads.push({ part, said, read });
+  }
+  const counted = new Set<string>();
+  for (const { read } of reads) {
+    for (const { ids } of read.created) for (const id of ids) counted.add(id.slice(0, 15));
+  }
+  /** Of what no row was matched to, what neither a row nor an earlier part names. */
+  const unmatchedOf = (read: ForgeRunJournalRead): ForgeRunObjectRecords[] =>
+    (read.unattributed ?? []).map(({ objectApiName, ids }) => ({
+      objectApiName,
+      ids: ids.filter((id) => {
+        const key = id.slice(0, 15);
+        return !counted.has(key) && counted.add(key);
+      }),
+    }));
+  const parts: RunPart[] = [];
+  for (const { part, said, read } of reads) {
     parts.push({
       part,
-      created: read.created,
+      created: withUnattributed(read.created, unmatchedOf(read)),
       linked: read.remap.linked.flatMap((sourceId) => {
         const target = read.remap.table[sourceId];
         return target !== undefined ? [target] : [];

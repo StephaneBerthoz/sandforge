@@ -76,6 +76,30 @@ describe('the parts of a run cut and taken up, read from its journal', () => {
     ]);
   });
 
+  it('counts to a part what a Bulk API job of it wrote that no row was matched to, once, and not what a row was matched to since', async () => {
+    const path = journal([
+      { run: { journalId: 'run', targetOrgId: '00D000000000002AAA', startedAt: at('10:00:00') } },
+      { part: { n: 0, startedAt: at('10:00:00') } },
+      ['c', id('500', 1), id('500', 901), 'Case'],
+      ['n', 'Case', [id('500', 902), id('500', 903)]],
+      ['n', 'Task', [id('00T', 901)]],
+      { end: { status: 'cancelled', forgeId: 'run#0', at: at('10:00:05') } },
+      { part: { n: 1, startedAt: at('10:02:00') } },
+      ['c', id('500', 3), id('500', 903), 'Case'],
+      ['n', 'Case', [id('500', 902)]],
+    ]);
+
+    const parts = await runPartsOf(path, nodeRunJournal(dir));
+
+    expect(parts.map((part) => part.created)).toEqual([
+      [
+        { objectApiName: 'Task', ids: [id('00T', 901)] },
+        { objectApiName: 'Case', ids: [id('500', 901), id('500', 902)] },
+      ],
+      [{ objectApiName: 'Case', ids: [id('500', 903)] }],
+    ]);
+  });
+
   it('ends a part killed once its Bulk API job was closed no earlier than the job, read back since', async () => {
     // Killed as the org said the job closed; the job wrote its cases for 30
     // seconds more, and the resume kept when it ended, on the org's clock

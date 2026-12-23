@@ -669,7 +669,9 @@ export async function runInPartsOf(
       };
     }
   }
-  const key = runKey(whole.created);
+  // As the journal's own removal names the run, with what no row was matched to.
+  const created = journalRemovalPlan(whole);
+  const key = runKey(created);
   const read = readEarlierRemovals(text, key);
   if ('refusal' in read) return { refusal: `${file} ${read.refusal}` };
   return {
@@ -677,7 +679,7 @@ export async function runInPartsOf(
     ...(summary.part !== undefined ? { part: summary.part } : {}),
     file,
     key,
-    created: whole.created,
+    created,
     ...(read.earlier ? { earlier: read.earlier } : {}),
   };
 }
