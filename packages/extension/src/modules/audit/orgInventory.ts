@@ -378,7 +378,6 @@ function runFileRow(
     self: RunWriterHost;
     checks: RunWriterChecks;
   },
-  configStore?: string,
 ): HeldRow | undefined {
   const { objects, ids } = objectsOf(syncRemovalPlan(run));
   const restoreLeft = syncRestorePlan(run).reduce((sum, object) => sum + object.ids.length, 0);
@@ -466,17 +465,12 @@ function runFileRow(
                   // it ties to the run: once nothing of the call is left
                   // there, it is settled in the run's file, which names it
                   // no more.
-                  // A run of a saved configuration names the folder it was
-                  // kept in, given as --store, for the configuration to be
-                  // told what the removal took: without it, the line left
-                  // the links of the records it deleted in that store.
                   words: [
                     '--remove',
                     file,
                     '--target',
                     context.org.lineAlias,
-                    ...(configStore !== undefined ? ['--store', configStore] : []),
-                    ...(callAlone ? ['--sweep-list'] : ['--preview']),
+                    callAlone ? '--sweep-list' : '--preview',
                   ],
                 },
               },
@@ -533,6 +527,37 @@ async function configurationsOf(dir: string): Promise<SyncConfigStore> {
   return new SyncConfigStore(store);
 }
 
+/**
+ * The row of a Sync run with the folder its saved configuration is kept in on
+ * its line, given as `--store` for the configuration to be told what the
+ * removal took: without it, the line left the links of the records it deleted
+ * in that store. The folder is read only for a row whose removal is a line: a
+ * run taken back whole whose folder no longer reads was said unread, for a
+ * line nobody was given, and each folder of a run that left nothing was
+ * parsed.
+ */
+async function withItsConfiguration(
+  row: HeldRow,
+  run: SyncRunKept,
+  configurations: Configurations,
+): Promise<HeldRow> {
+  const { command } = row.takeBack;
+  if (row.module !== 'sync' || command === undefined || run.configStore === undefined) return row;
+  const saved = await configurations(run.configStore);
+  if (saved?.isSaved(run.configId) !== true) return row;
+  const { tool, words } = command;
+  return {
+    ...row,
+    // Before the last word, which says what the line does: --preview, --sweep-list.
+    takeBack: {
+      command: {
+        tool,
+        words: [...words.slice(0, -1), '--store', run.configStore, ...words.slice(-1)],
+      },
+    },
+  };
+}
+
 /** The Seed and Sync runs of one root: the panel's storage, or the journal folder. */
 async function runFileRows(
   root: string,
@@ -555,15 +580,8 @@ async function runFileRows(
         : cliRunOf(org, run);
       if (matched === undefined) continue;
       const file = join(root, dir, `${run.runId.replace(/[^A-Za-z0-9_-]/g, '_')}.ndjson`);
-      const store =
-        module === 'sync' &&
-        !panel &&
-        run.configStore !== undefined &&
-        (await configurations(run.configStore))?.isSaved(run.configId) === true
-          ? run.configStore
-          : undefined;
-      const row = runFileRow(run, file, matched, panel, module, context, store);
-      if (row) rows.push(row);
+      const row = runFileRow(run, file, matched, panel, module, context);
+      if (row) rows.push(await withItsConfiguration(row, run, configurations));
     }
   }
   return rows;

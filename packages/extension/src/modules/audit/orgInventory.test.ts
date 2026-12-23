@@ -331,6 +331,51 @@ describe('readOrgInventory: Seed and Sync runs', () => {
     expect(unread).toHaveLength(1);
   });
 
+  it('reads no saved configurations for a Sync run that leaves nothing, or whose removal is not offered', async () => {
+    // Taken back whole, a run named a folder that no longer read: it was said
+    // unread, and the inventory of an org with nothing left in it exited 3.
+    const head = {
+      targetOrgId: ORG,
+      targetAlias: 'TGT',
+      targetOrganizationId: ORG,
+      configId: 'cfg-accounts',
+    };
+    for (const name of ['taken-back', 'running']) {
+      mkdirSync(join(dir, name), { recursive: true });
+      writeFileSync(join(dir, name, 'configStore.json'), '{ not json');
+    }
+    runFile(
+      journal,
+      'sync-runs',
+      'taken-back',
+      { ...head, configStore: join(dir, 'taken-back') },
+      [['Account', [fakeId('001', 1)]]],
+      { removal: { removalLeft: [] } },
+    );
+    runFile(
+      journal,
+      'sync-runs',
+      'running',
+      {
+        ...head,
+        configStore: join(dir, 'running'),
+        writer: { pid: 4242, hostStartedAt: '2026-12-04T11:00:00.000Z' },
+      },
+      [['Account', [fakeId('001', 2)]]],
+      {
+        ended: false,
+        lines: [{ object: 'Account', created: [fakeId('001', 3)], at: '2026-12-04T11:59:00.000Z' }],
+      },
+    );
+
+    const { rows, unread } = await read({
+      checks: { isAlive: (pid) => pid === 4242, bootedAt: () => 0, now: () => NOW },
+    });
+
+    expect(rows.map((row) => [row.runId, row.state])).toEqual([['running', 'running']]);
+    expect(unread).toEqual([]);
+  });
+
   it('says a session of Real-Time as such', async () => {
     runFile(
       journal,
