@@ -231,6 +231,7 @@ import {
   type SkippedDuplicate,
   type TargetOrgAccess,
 } from './loadTypes.js';
+import { ENTRY_GUARDS_STARTED, endOfACheck, sayGuardsRefused } from './loadTierGate.js';
 
 /** Mapping store access required by the loader (engine interface + read). */
 export interface LoadMappingStore extends ReferenceIdMappingStore {
@@ -1244,38 +1245,6 @@ function endOfAStep(refused: number, keptBack: number): FrozenLoadProgressEvent[
 }
 
 /**
- * The line that ends a check the load makes before its first write — the
- * entry guards, the mapping of earlier loads, the pilot's root folder, what a
- * reload reuses, the catalog the target holds, the alignment of the schema,
- * the required fields — when it refuses the load or a read of it throws: what
- * the check could not say (`notDone`: `Schema not aligned`), and why. Nothing
- * is written by then, so nothing is kept back. Left at the step that began
- * it, a check that stopped the load read as one still going beside the error
- * the load ended on.
- */
-function endOfACheck(
-  phase: FrozenLoadProgressEvent['phase'],
-  progress: number,
-  notDone: string,
-  cause: unknown,
-): FrozenLoadProgressEvent {
-  return {
-    phase,
-    status: 'error',
-    progress,
-    message: `${notDone} — ${extractErrorMessage(cause)}`,
-  };
-}
-
-/** The line that begins the entry guards. */
-const ENTRY_GUARDS_STARTED: FrozenLoadProgressEvent = {
-  phase: 'guards',
-  status: 'started',
-  progress: 0,
-  message: 'Running the safety checks',
-};
-
-/**
  * A step of the load — a reload's purge, the placeholders, a pass after the
  * inserts — as the line that ends it says it.
  */
@@ -1529,8 +1498,7 @@ export class FrozenDatasetLoader {
       await this.passEntryGuards(options);
     } catch (err: unknown) {
       // Said here, a load that passes its guards says them once, as it starts.
-      options.onProgress?.(ENTRY_GUARDS_STARTED);
-      options.onProgress?.(endOfACheck('guards', 2, 'Safety checks not passed', err));
+      sayGuardsRefused(options.onProgress, err);
       throw err;
     }
     // What the dataset alone refuses, before the mute and the checkpoint are

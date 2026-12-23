@@ -336,6 +336,7 @@ import {
   type LoadRequestsInput,
 } from '../../modules/frozendataset/loadRequests.js';
 import { loadAutomationOf } from '../../modules/frozendataset/loadAutomation.js';
+import { gateLoadTier } from '../../modules/frozendataset/loadTierGate.js';
 import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
 import { makeFolderOf } from '../../modules/frozendataset/sasFolder.js';
 import { newDatasetDir, newSasDir, sasRefusalDetail } from './frozenSasPlace.js';
@@ -4466,6 +4467,18 @@ export class FrozenDatasetHandler implements DomainHandler {
       const { dataset, manifest, datasetDir, label } = await source.read(guard);
       datasetLabel = label;
 
+      // The first entry guard before anything is read of the target: an org
+      // no load goes into, a production one first, was asked what it runs.
+      const orgTier = this.targetTier(parsed.targetOrgId);
+      gateLoadTier(
+        {
+          orgId: parsed.targetOrgId,
+          orgName: this.orgNameOf(parsed.targetOrgId),
+          orgTier,
+          ...(replay?.stagingReplay ? { stagingReplay: true } : {}),
+        },
+        throttledProgress,
+      );
       const orgAccess = this.buildTargetOrgAccess();
       const conn = await getJsforceConnection(
         parsed.targetOrgId,
@@ -4582,7 +4595,6 @@ export class FrozenDatasetHandler implements DomainHandler {
       // What stands in the load's way, before anything is taken for it: the
       // entry guards, and Production Guard's question about the whole load,
       // once. The batches it judges still take that answer, and ask nothing.
-      const orgTier = this.targetTier(parsed.targetOrgId);
       const answer = await loader.gateLoad({
         orgId: parsed.targetOrgId,
         orgName: this.orgNameOf(parsed.targetOrgId),

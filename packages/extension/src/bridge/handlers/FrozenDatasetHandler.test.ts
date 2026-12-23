@@ -1162,6 +1162,24 @@ describe('FrozenDatasetHandler', () => {
         expect(posted(deps, 'frozen:load:response')).toEqual([]);
         expect(posted(deps, 'frozen:load:preview:response')).toEqual([]);
       });
+
+      it('refuses it before anything is read of it, what it runs included', async () => {
+        const { config } = writeDataset();
+        wire(config);
+        loaderLoad.mockReset();
+        vi.mocked(deps.orgManager.getOrg).mockReturnValue(enterpriseEdition as never);
+        const read = vi.fn();
+        handler.setTargetAutomation({ read });
+        vi.mocked(getJsforceConnection).mockClear();
+
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-2' }));
+
+        expect(posted(deps, 'frozen:load:error').map((error) => error.payload.code)).toEqual([
+          'GUARD_REFUSED',
+        ]);
+        expect(read).not.toHaveBeenCalled();
+        expect(getJsforceConnection).not.toHaveBeenCalled();
+      });
     });
 
     describe('into two orgs', () => {
