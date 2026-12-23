@@ -805,8 +805,9 @@ describe('sandforge-clone target automation', () => {
       expect(said).toBeGreaterThan(-1);
       expect(printed.slice(said + 1, said + 7)).toEqual([
         '  Contact',
-        '    warning: duplicate rule "Contact rule": blocks an insert it matches: a row it ' +
-          'matches is refused, whatever allowSave says',
+        '    warning: duplicate rule "Contact rule": blocks an insert it matches, whatever ' +
+          'allowSave says: 200 rows of the object at most are linked to the record it matched, ' +
+          'each only if it matched on values written as read, and the others are refused',
         '    warning: validation rule "Name_Format" on LastName: "Use capitals" (not when ' +
           '$Permission.Load_Data; a row it refuses goes again without LastName)',
         '      Load_Data: no permission set of TGT holds it: an admin creates one that includes it',

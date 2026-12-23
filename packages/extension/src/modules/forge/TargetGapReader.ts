@@ -98,7 +98,7 @@ import {
 import { fieldsReadBy, holdsOnlyOnChange } from './validationRuleFormula.js';
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { contactPointRuleWords } from './stages/contactPointForms.js';
-import { objectsARuleMayBlock } from './ruledRows.js';
+import { objectsARuleMayBlock, ROWS_SENT_ALONE } from './ruledRows.js';
 
 /**
  * The most validation rule formulas a read reads one request each, when it is
@@ -1755,7 +1755,11 @@ function gapWords(gap: ForgeGap, lifted = false): string {
     case 'duplicate_rule': {
       const name = `duplicate rule "${text(detail.rule)}"`;
       if (detail.action === 'block') {
-        return `${name}: blocks an insert it matches: a row it matches is refused, whatever allowSave says`;
+        return (
+          `${name}: blocks an insert it matches, whatever allowSave says: ${ROWS_SENT_ALONE} rows ` +
+          'of the object at most are linked to the record it matched, each only if it matched on ' +
+          'values written as read, and the others are refused'
+        );
       }
       if (detail.action === 'allow') {
         const with_ = [

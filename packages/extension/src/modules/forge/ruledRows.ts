@@ -144,6 +144,6 @@ export class RuledRowsSent {
 export function ruledRowsWords(parts: { readonly duplicates?: number } | undefined): string {
   const requests = parts?.duplicates ?? 0;
   return requests > 0
-    ? `, up to ${requests} of them to send again, each on its own, the records a duplicate rule refuses`
+    ? `, counting up to ${requests} to send again, each on its own, the records a duplicate rule refuses`
     : '';
 }

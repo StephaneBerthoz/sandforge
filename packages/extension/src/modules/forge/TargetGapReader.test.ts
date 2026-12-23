@@ -1993,8 +1993,9 @@ describe('gapLines', () => {
         'does not write it (the source has no such field): every row is refused unless it is given a value',
     );
     expect(lines).toContain(
-      '    warning: duplicate rule "Account Block": blocks an insert it matches: a row it matches ' +
-        'is refused, whatever allowSave says',
+      '    warning: duplicate rule "Account Block": blocks an insert it matches, whatever ' +
+        'allowSave says: 200 rows of the object at most are linked to the record it matched, each ' +
+        'only if it matched on values written as read, and the others are refused',
     );
     expect(lines).toContain(
       '    warning: validation rule "Phone_Format" on Phone: "Phone_Format message" (not when ' +

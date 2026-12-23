@@ -862,7 +862,7 @@ describe('sandforge-autopilot — the plan', () => {
         'TGT',
       ),
     ).toBe(
-      '  API requests: about 63, of the 14000 TGT has left of its 15000 a day, up to 60 of them ' +
+      '  API requests: about 63, of the 14000 TGT has left of its 15000 a day, counting up to 60 ' +
         'to send again, each on its own, the records a duplicate rule refuses',
     );
     expect(apiRequestsLine({ verdict: 'unread', estimate: 3, unread: 'refused' }, 'TGT')).toBe(

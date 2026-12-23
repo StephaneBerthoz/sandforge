@@ -80,7 +80,7 @@ describe('the requests of the rows sent again on their own', () => {
 
   it('is said on the line of the requests when it is counted', () => {
     expect(ruledRowsWords({ duplicates: 12 })).toBe(
-      ', up to 12 of them to send again, each on its own, the records a duplicate rule refuses',
+      ', counting up to 12 to send again, each on its own, the records a duplicate rule refuses',
     );
     expect(ruledRowsWords({})).toBe('');
     expect(ruledRowsWords(undefined)).toBe('');
