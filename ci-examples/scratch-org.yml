@@ -1,9 +1,9 @@
 # Tests in a scratch org of their own — GitHub Actions (EXAMPLE)
 #
 # For your project's repository, which commits a sandforge.yaml at its root:
-# "npx sandforge env init" writes a first one. Each pull request gets a scratch
-# org: your metadata, your test data, your tests, then the org is deleted. One
-# sf created but could not sign in to is left: it expires after its one day.
+# "npx sandforge env init" writes a first one. Each pull request, but a fork's or
+# Dependabot's, gets a scratch org: your metadata, your data, your tests, then it
+# is deleted. An org sf could not sign in to is left: it expires after its one day.
 #
 # Repository variable: SF_HUB_USERNAME, the CI user of your Dev Hub. Secrets:
 # SF_HUB_JWT_KEY and SF_HUB_CLIENT_ID. See ci-examples/README.md.
@@ -17,7 +17,7 @@ env:
 
 jobs:
   scratch-org:
-    if: vars.SF_HUB_USERNAME != ''
+    if: vars.SF_HUB_USERNAME != '' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

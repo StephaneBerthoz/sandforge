@@ -259,6 +259,20 @@ describe('the pipelines a Salesforce project copies', () => {
       expect(source.trimEnd()).toMatch(/- if: always\(\)\n\s+run: rm -f [^\n]+$/);
     });
 
+    it('is skipped for the pull requests GitHub gives no secret, from a fork and from Dependabot, where its login would have an empty key', () => {
+      const condition = /^ {4}if: (.+)$/m.exec(source)?.[1] ?? '';
+      expect(condition.split(' && ')).toEqual([
+        "vars.SF_HUB_USERNAME != ''",
+        'github.event.pull_request.head.repo.full_name == github.repository',
+        "github.actor != 'dependabot[bot]'",
+      ]);
+      const guide = read('README.md');
+      const recipe = guide.slice(guide.indexOf('### A scratch org for each pull request'));
+      expect(recipe.slice(0, recipe.indexOf('```'))).toContain(
+        'A pull request from a fork, or from Dependabot, is skipped: GitHub gives it none of the secrets.',
+      );
+    });
+
     it('keeps no state from one run to the next, nor anything at a fixed path', () => {
       expect(source).not.toMatch(/> ?\/tmp\/|actions\/cache|SANDFORGE_JOURNAL_DIR/);
     });

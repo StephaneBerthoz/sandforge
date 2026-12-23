@@ -8,7 +8,7 @@ Three recipes to copy, and what a step exits with. Your project commits a `sandf
 
 ### A scratch org for each pull request
 
-Nothing to keep from one run to the next: the data goes with the org. Log in to your Dev Hub first, and keep its JWT key file until the org is deleted: `sf` reads it again to sign in to the new org. The whole file, for GitHub Actions: [`scratch-org.yml`](scratch-org.yml).
+Nothing to keep from one run to the next: the data goes with the org. Log in to your Dev Hub first, and keep its JWT key file until the org is deleted: `sf` reads it again to sign in to the new org. A pull request from a fork, or from Dependabot, is skipped: GitHub gives it none of the secrets. The whole file, for GitHub Actions: [`scratch-org.yml`](scratch-org.yml).
 
 ```bash
 sf org create scratch --definition-file config/project-scratch-def.json \
