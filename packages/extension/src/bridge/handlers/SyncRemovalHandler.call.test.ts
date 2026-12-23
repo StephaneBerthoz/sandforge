@@ -798,6 +798,36 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect(getJsforceConnection).not.toHaveBeenCalled();
   });
 
+  it('says that a run into a production org gives back what it wrote over, but that the sweep of its call is refused there', async () => {
+    // Judged by the values it gives back alone, the removal was offered with
+    // its sweep ticked: the sweep was refused and the call stayed named.
+    config.set('backup:bk-1', { timestamp: new Date().toISOString() });
+    runFileOf(
+      { overwriting: { object: 'Account', backup: 'bk-1', ids: [ACCOUNT], at: WRITTEN_AT } },
+      { overwrote: { object: 'Account', notWritten: [], at: WRITTEN_AT } },
+      { sending: { object: 'Invoice__c', rows: 2, at: CALL_AT } },
+    );
+
+    // A sandbox takes the sweep: nothing said.
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+    expect(infoAnswered()?.putBack).toEqual([{ objectApiName: 'Account', count: 1 }]);
+    expect(infoAnswered()).not.toHaveProperty('sweepRefused');
+
+    vi.mocked(deps.orgManager.getOrg).mockReturnValue({
+      orgType: 'Production',
+      alias: 'PROD',
+      metadata: { edition: 'Enterprise Edition' },
+    } as never);
+    await handler.handle(buildMsg('sync:removal:info', { runId: 'run-killed' }));
+
+    expect(infoAnswered()).toMatchObject({
+      inFlight: { objectApiName: 'Invoice__c', rows: 2 },
+      runFile: runs.pathOf('run-killed'),
+      sweepRefused: true,
+    });
+    expect(infoAnswered()).not.toHaveProperty('refusal');
+  });
+
   it('tells the page a run whose user nothing tells, kept nowhere, created nothing and wrote over nothing, and no other', async () => {
     // Offered the list for its call in a production org, the card sent the
     // person to a listing that refuses for want of a user, and to a word it

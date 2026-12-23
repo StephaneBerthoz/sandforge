@@ -444,7 +444,14 @@ export class SyncRemovalHandler implements DomainHandler {
       return refusal ? { ...listed, refusal } : listed;
     }
     const refusal = this.refusalOf(run, offered, [...back, ...bringBack]);
-    return refusal ? { ...listed, refusal } : listed;
+    if (refusal) return { ...listed, refusal };
+    // A removal that only gives values back goes in a production org, where
+    // the sweep of its call is a delete: offered ticked, the sweep was refused
+    // there, and the call stayed named with no way out said.
+    const sweepRefused =
+      callOpen !== undefined &&
+      this.refusalOf(run, [], [], this.sweepGuardRequestOf(run))?.code === 'GUARD_BLOCKED';
+    return sweepRefused ? { ...listed, sweepRefused } : listed;
   }
 
   /**

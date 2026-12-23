@@ -571,6 +571,13 @@ export interface SyncRunRemovalInfo {
    */
   userUntold?: true;
   /**
+   * Set, with `inFlight`, for a run whose removal goes while the sweep that
+   * settles its call would be refused: a production org takes back what the
+   * run wrote over, and no delete. The command line lists the call's window
+   * there (`runFile`).
+   */
+  sweepRefused?: true;
+  /**
    * The Bulk API jobs the run's file names that no line of it answers, and
    * no read back answered yet: what the org created by them is read back by
    * their id as the run is listed, and a job the org can no longer be asked

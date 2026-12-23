@@ -818,6 +818,17 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
   // its first call, or removed once without the sweep, had no way out here,
   // and the next run of its configuration stayed refused (`earlierRunOpen`).
   const callNamed = kept.inFlight !== undefined;
+  // In a production org the call is settled from the command line, whether the
+  // removal is refused with its sweep or goes without it.
+  const callProduction = kept.inFlight && kept.runFile !== undefined && (
+    <ProductionCall
+      call={kept.inFlight}
+      userUntold={kept.userUntold === true}
+      runFile={kept.runFile}
+      targetWord={targetWord}
+      org={org}
+    />
+  );
   const offered = removing.length > 0 || putBack.length > 0 || bringBack.length > 0 || callNamed;
   const kind = kindOf(kept);
   const words = KIND_KEYS[kind];
@@ -833,15 +844,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           {t(REFUSAL_KEYS[kept.refusal.code], { org })}
         </p>
         <p className="text-[10px] text-text-secondary wrap-break-word">{kept.refusal.message}</p>
-        {kept.refusal.code === 'GUARD_BLOCKED' && kept.inFlight && kept.runFile !== undefined && (
-          <ProductionCall
-            call={kept.inFlight}
-            userUntold={kept.userUntold === true}
-            runFile={kept.runFile}
-            targetWord={targetWord}
-            org={org}
-          />
-        )}
+        {kept.refusal.code === 'GUARD_BLOCKED' && callProduction}
       </div>
     );
   } else if (offered) {
@@ -855,7 +858,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
         onClick={() => {
           setIncludeChanged(false);
           // Ticked for a run that stopped during a call: its sweep is what settles it.
-          setSweep(callNamed);
+          setSweep(callNamed && !kept.sweepRefused);
           setMuteAutomation(false);
           setConfirming(true);
         }}
@@ -966,6 +969,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
         </p>
       )}
       {action}
+      {kept.sweepRefused && callProduction}
       {removal.loading && (
         <div className="flex flex-wrap items-center gap-2">
           <p
@@ -1016,7 +1020,9 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
               result={result}
               org={org}
               {...(titleKey ? { titleKey } : {})}
-              {...(offered && !kept.refusal ? { onTakeBackMade: askSweep } : {})}
+              {...(offered && !kept.refusal && !kept.sweepRefused
+                ? { onTakeBackMade: askSweep }
+                : {})}
             />
           )}
           {result.undeleted && (
@@ -1151,16 +1157,19 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           />
           {t('runRemoval.sync.includeChanged')}
         </label>
-        {/* Never ticked unasked but for a call to settle: a sweep deletes records the run did not write. */}
-        <label className="flex items-center gap-2 mt-1 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={sweep}
-            onChange={(e) => setSweep(e.target.checked)}
-            data-testid="sync-removal-sweep-toggle"
-          />
-          {t('runRemoval.removeSweep')}
-        </label>
+        {/* Never ticked unasked but for a call to settle: a sweep deletes records the run did not write.
+            Not offered where Production Guard refuses it. */}
+        {!kept.sweepRefused && (
+          <label className="flex items-center gap-2 mt-1 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={sweep}
+              onChange={(e) => setSweep(e.target.checked)}
+              data-testid="sync-removal-sweep-toggle"
+            />
+            {t('runRemoval.removeSweep')}
+          </label>
+        )}
         {sweep && confirming && (
           <SyncRemovalSweep
             runId={runId}

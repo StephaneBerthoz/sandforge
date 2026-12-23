@@ -237,6 +237,38 @@ describe('SyncRunRemoval', () => {
     expect(screen.queryByTestId('sync-removal-created')).toBeNull();
   });
 
+  it('gives back what a run wrote over in a production org without the sweep it refuses there, its call named with the command line that settles it', () => {
+    // The removal goes, only giving values back: offered with its sweep
+    // ticked, the sweep was refused and the call stayed named, no way out said.
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: {
+        ...KEPT,
+        created: 0,
+        left: [],
+        overwritten: 4,
+        putBack: [{ objectApiName: 'Account', count: 4 }],
+        inFlight: { objectApiName: 'Invoice__c', rows: 2, at: '2026-10-14T08:00:06.000Z' },
+        sweepRefused: true,
+        runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
+      },
+    });
+
+    const call = screen.getByTestId('sync-removal-call-production').textContent ?? '';
+    expect(call).toContain('no sweep deletes in DEV-SANDBOX, a production org.');
+    expect(call).toContain(
+      'sandforge sync --remove /home/someone/storage/sync-runs/run-1.ndjson --target ' +
+        'DEV-SANDBOX --sweep-list',
+    );
+
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+    expect(screen.queryByTestId('sync-removal-sweep-toggle')).toBeNull();
+    expect(sentAll('sync:remove:sweep')).toEqual([]);
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    expect(sentAll('sync:remove').pop()?.payload).toEqual({ runId: 'run-1' });
+  });
+
   it('says in French that what the list holds is to delete in the org itself if the call wrote it, never even if it did', async () => {
     // "même si l'appel l'a écrit" read "even if the call wrote it": the
     // opposite of what is asked.
