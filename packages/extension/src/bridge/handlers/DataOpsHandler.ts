@@ -77,7 +77,6 @@ import {
   archivedAmong,
   archivedReadOf,
   archivedRowsOf,
-  byIdReads,
   countArchived,
   liveRowsOf,
   maskedRowsOf,
@@ -4736,12 +4735,6 @@ export class DataOpsHandler implements DomainHandler {
         if (forgetRunsPutBack(stopped, this.journals, payload.orgId, safeObj)) runForgotten = true;
         await broughtBack.before(obj);
 
-        /** What the org holds of the rows, read by Id before a write and after it. */
-        const heldReads = byIdReads(
-          async (...read: [string, { scanAll?: boolean }?]) =>
-            conn.query<Record<string, unknown>>(...read),
-          safeObj,
-        );
         type JsforceResult = { success: boolean; id?: string; errors?: Array<{ message: string }> };
         failure.batchSize = RESTORE_BATCH_SIZE;
         let successCount = 0;
@@ -4763,7 +4756,7 @@ export class DataOpsHandler implements DomainHandler {
           // the restore was asked to write every row back.
           let toWrite = cleaned;
           if (payload.rewriteAll !== true) {
-            const diff = await rowsToRestore(heldReads, safeObj, cleaned);
+            const diff = await rowsToRestore(orgRows, safeObj, cleaned);
             if (diff.unread !== undefined) {
               this.deps.log(
                 `[WARN] Rollback on ${safeObj}: the org's values could not be read, so ` +
@@ -4813,7 +4806,7 @@ export class DataOpsHandler implements DomainHandler {
           // Read again, by Id, what the org said it saved: a before-save Flow,
           // a trigger or a field update answers success and holds another value.
           const after = await heldAfterWrite(
-            heldReads,
+            orgRows,
             safeObj,
             arr.flatMap((r, at) => (r.success && toWrite[at] ? [toWrite[at]] : [])),
           );

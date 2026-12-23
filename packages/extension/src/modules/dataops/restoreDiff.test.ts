@@ -172,6 +172,43 @@ describe('heldAfterWrite', () => {
   });
 });
 
+describe('the reads of a restore, of the tasks an org archived', () => {
+  const taskId = `00T${'0'.repeat(11)}1AAA`;
+
+  /** An org whose one task is archived: a plain query leaves it out. */
+  function archivedOrg(task: Record<string, unknown>) {
+    return {
+      query: vi.fn(async (soql: string, options?: { scanAll?: boolean }) => {
+        const found = options?.scanAll === true && !soql.includes('IsDeleted = true');
+        return { totalSize: found ? 1 : 0, records: found ? [task] : [] };
+      }),
+    };
+  }
+
+  it('find them before a write, after it, and once changed since a Sync run', async () => {
+    const backup = [{ Id: taskId, Subject: 'As it was' }];
+    const same = archivedOrg({ Id: taskId, Subject: 'As it was' });
+    expect(await rowsToRestore(same, 'Task', backup)).toEqual({ write: [], unchanged: 1 });
+
+    const other = archivedOrg({
+      Id: taskId,
+      Subject: 'Set by a flow',
+      LastModifiedDate: '2026-10-21T00:00:00.000Z',
+    });
+    expect(await heldAfterWrite(other, 'Task', backup)).toEqual({
+      notHeld: 1,
+      fields: { Subject: 1 },
+    });
+    const changed = await changedSinceRun(
+      other,
+      'Task',
+      [taskId],
+      Date.parse('2026-10-20T00:00:00.000Z'),
+    );
+    expect([...changed]).toEqual([taskId.slice(0, 15)]);
+  });
+});
+
 describe('NotHeldTally', () => {
   it('adds up, per object, the rows held otherwise and the fields, and says them with the likely cause', () => {
     const tally = new NotHeldTally();

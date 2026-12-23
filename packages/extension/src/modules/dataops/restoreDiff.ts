@@ -9,10 +9,15 @@
  * write, and only the rows where one of them differs are sent. A row the read
  * does not find — deleted for good, out of the user's sight — goes as before,
  * and the org's answer says what became of it.
+ *
+ * Every read here finds the tasks and events the org archived (`byIdReads`),
+ * whichever caller asks: a plain query leaves them out, and one left out was
+ * written over as if nothing were known of it.
  */
 
 import type { OrgSession } from './RecordRemoval.js';
 import { RECORDS_PER_CALL, idLists, isRecordId, readRecordsById } from './RecordRemoval.js';
+import { byIdReads } from './archivedActivities.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 
@@ -120,9 +125,10 @@ async function heldNow(
   );
   if (ids.length === 0 || fields.length === 0) return undefined;
   const now = new Map<string, Record<string, unknown>>();
+  const byId = byIdReads((soql, options) => conn.query(soql, options), objectApiName);
   try {
     for (const group of columnGroups(fields)) {
-      for (const row of await readRecordsById(conn, objectApiName, group, ids)) {
+      for (const row of await readRecordsById(byId, objectApiName, group, ids)) {
         if (typeof row.Id !== 'string') continue;
         now.set(keyOf(row.Id), { ...now.get(keyOf(row.Id)), ...row });
       }
@@ -258,11 +264,12 @@ export async function changedSinceRun(
   const object = assertSoqlIdentifier(objectApiName);
   const changed = new Set<string>();
   const named = ids.filter(isRecordId);
+  const byId = byIdReads((soql, options) => conn.query(soql, options), object);
   for (let at = 0; at < named.length; at += RECORDS_PER_CALL) {
     const batch = named.slice(at, at + RECORDS_PER_CALL);
     const [list] = idLists(batch, batch.length);
     const held = new Set<string>();
-    const answer = await conn.query(
+    const answer = await byId.query(
       `SELECT Id, LastModifiedDate FROM ${object} WHERE Id IN (${list})`,
     );
     for (const row of answer.records as Array<Record<string, unknown>>) {

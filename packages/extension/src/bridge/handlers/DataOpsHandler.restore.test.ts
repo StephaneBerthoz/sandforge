@@ -187,6 +187,7 @@ class RestoreOrg {
         upsert: (batch: Row[]) => this.write(this.object(name), batch),
       }),
       soap: {
+        getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }),
         undelete: async (ids: string[]) => {
           const answers = ids.map((id) => this.undelete(id));
           this.afterUndelete();
@@ -544,6 +545,29 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         status: 'success',
         totalRestored: 1,
         totalUnchanged: 2,
+      });
+    });
+
+    it('are left as they are by the restore of what a Sync run wrote over, once changed since the run', async () => {
+      const { org, tasks } = await backedUp();
+      const day = (n: number): string => `2026-10-0${n}T00:00:00.000Z`;
+      // The run wrote on the 2nd; the archived task and a live one were changed on the 3rd.
+      const kept = deps.configStore.get<Record<string, unknown>>('backup:bk-1');
+      deps.configStore.set('backup:bk-1', { ...kept, origin: 'sync', runId: 'run-1' }, 'backups');
+      handler.setSyncRuns({ get: async () => ({ lastWriteAt: day(2) }) as never });
+      tasks.forEach((task, at) => {
+        task.Subject = `written since ${at + 1}`;
+        task.LastModifiedDate = at === 0 ? day(2) : day(3);
+      });
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(org.sent.flatMap(({ rows }) => rows.map((row) => row.Id))).toEqual([tasks[0].Id]);
+      expect(tasks[2].Subject).toBe('written since 3');
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'partial',
+        totalRestored: 1,
+        keptChanged: { total: 2, objects: [{ objectApiName: 'Task', count: 2 }] },
       });
     });
   });
