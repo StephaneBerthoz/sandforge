@@ -1329,6 +1329,10 @@ describe('SyncPage', () => {
       const { unmount } = render(<SyncPage />);
       const toggle = screen.getByTestId('sync-contact-points-toggle') as HTMLInputElement;
       expect(toggle.checked).toBe(true);
+      // Said before the way to keep them all: an address of a key goes as read.
+      expect(screen.getByTestId('sync-contact-points-details').textContent).toContain(
+        'but for the fields records are matched on, up to three per object, written as read.',
+      );
       fireEvent.click(toggle);
       expect(toggle.checked).toBe(false);
       unmount();

@@ -1747,7 +1747,7 @@
       },
       "eventCount_one": "{{count}} événement",
       "eventCount_other": "{{count}} événements",
-      "contactPointsHint": "Chaque adresse e-mail qu'un changement écrit passe sous .invalid et chaque numéro de téléphone devient fictif, pour que ce que l'automatisation de l'org cible leur envoie n'atteigne personne. Cela ne couvre ni les propriétaires des enregistrements, ni les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte. Un objet trouvé par le mapping d'une sync enregistrée suit le choix de cette configuration.",
+      "contactPointsHint": "Chaque adresse e-mail qu'un changement écrit passe sous .invalid et chaque numéro de téléphone devient fictif, pour que ce que l'automatisation de l'org cible leur envoie n'atteigne personne. Cela ne couvre ni les propriétaires des enregistrements, ni les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte. L'ID externe par lequel un enregistrement est trouvé est tout de même écrit tel que lu. Un objet trouvé par le mapping d'une sync enregistrée suit le choix de cette configuration.",
       "kept": "Ce qu'une session écrit est conservé à mesure qu'elle l'écrit : une fois arrêtée, Sessions précédentes, plus bas, la liste, et son retrait rend ce qu'elle a écrasé, rétablit depuis la corbeille ce qu'elle a supprimé et supprime ce qu'elle a créé.",
       "writtenWithout": "Écrit dans la cible sans {{fields}}",
       "lookupNotInTarget": "l'enregistrement qu'il désigne n'est pas dans la cible"
@@ -2004,7 +2004,7 @@
     },
     "contactPoints": {
       "toggle": "Neutraliser les e-mails et les numéros de téléphone (recommandé)",
-      "toggleDetails": "Activé sauf si décoché. Chaque adresse e-mail est écrite sous .invalid et chaque numéro de téléphone sous la forme d'un numéro fictif : ce que l'automatisation de l'org cible leur envoie n'atteint personne. Cela ne couvre ni les propriétaires des enregistrements, ni les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte. Décoché, ils sont copiés tels que la source les contient, et les Flows de la cible peuvent écrire et envoyer des SMS à de vraies personnes. Le champ sur lequel l'écriture fait correspondre est gardé tel que lu.",
+      "toggleDetails": "Activé sauf si décoché. Chaque adresse e-mail est écrite sous .invalid et chaque numéro de téléphone sous la forme d'un numéro fictif : ce que l'automatisation de l'org cible leur envoie n'atteint personne, sauf les champs sur lesquels les enregistrements sont appariés, jusqu'à trois par objet, écrits tels que lus. Cela ne couvre pas non plus les propriétaires des enregistrements, les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte. Décoché, ils sont tous copiés tels que la source les contient, et les Flows de la cible peuvent écrire et envoyer des SMS à de vraies personnes.",
       "toggleHint": "Écrit chaque e-mail sous .invalid et chaque numéro de téléphone comme un numéro fictif, pour que ce que l'automatisation de la cible leur envoie n'atteigne personne."
     },
     "anonymize": {

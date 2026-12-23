@@ -59,7 +59,7 @@ Download [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/release
 - **No config file to author.** Paste a record ID: BFS discovery walks the relationship graph for you and lookups are remapped on write (a record type with no active one of the same API name on the target keeps its source Id, and the SandForge log names it).
 - **No mandatory CSV round-trip.** Records move org to org over the API. CSV import is still there when you want it.
 - **Production Guard on by default.** Forge refuses a production org as a target, and so do a Frozen Dataset load and Checkpoints, which does not even take a checkpoint of one; Seed, Sync, Autopilot and DataOps ask you before every write to one, and DELETE there is blocked outright. A clone from a production org anonymizes its people's personal data unless you untick Anonymize PII.
-- **Your SFDMU config comes with you.** The SFDMU Import page imports an `export.json` into a Sync config, each object matched on its own `externalId`, and names first what Sync will not do as SFDMU would.
+- **Your SFDMU config comes with you.** The SFDMU Import page imports an `export.json` into a Sync config, each object matched on its `externalId` where Sync can, and names first what Sync will not do as SFDMU would.
 
 Side by side, with sources: [SandForge, SFDMU and Data Loader compared](https://sandforge.fr/en/compare/).
 

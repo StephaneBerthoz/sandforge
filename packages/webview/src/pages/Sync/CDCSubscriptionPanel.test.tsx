@@ -199,6 +199,10 @@ describe('CDCSubscriptionPanel', () => {
     render(<CDCSubscriptionPanel objects={OBJECTS} />);
     const toggle = screen.getByTestId('cdc-contact-points-toggle') as HTMLInputElement;
     expect(toggle.checked).toBe(true);
+    // Kept as read, or the next change of the record would not find it.
+    expect(screen.getByTestId('cdc-contact-points-hint').textContent).toContain(
+      'The external id a record is found by is written as read all the same.',
+    );
     expect(screen.getByTestId('cdc-contact-points-hint').textContent).toContain(
       'follows that configuration',
     );

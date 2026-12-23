@@ -1747,7 +1747,7 @@
       },
       "eventCount_one": "{{count}} event",
       "eventCount_other": "{{count}} events",
-      "contactPointsHint": "Every email address a change writes goes in under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names. An object found by the mapping of a saved Sync configuration follows that configuration's choice.",
+      "contactPointsHint": "Every email address a change writes goes in under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names. The external id a record is found by is written as read all the same. An object found by the mapping of a saved Sync configuration follows that configuration's choice.",
       "kept": "What a session writes is kept as it writes it: once it has stopped, Earlier sessions, below, lists it, and its removal gives back what it wrote over, brings back from the recycle bin what it deleted, and deletes what it created.",
       "writtenWithout": "Written to the target without {{fields}}",
       "lookupNotInTarget": "the record it names is not in the target"
@@ -2004,7 +2004,7 @@
     },
     "contactPoints": {
       "toggle": "Neutralize emails and phone numbers (recommended)",
-      "toggleDetails": "On unless unticked. Every email address is written under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names. Unticked, they are copied as the source holds them, and the target's flows can email and text real people. The field a write matches on is kept as read.",
+      "toggleDetails": "On unless unticked. Every email address is written under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one, but for the fields records are matched on, up to three per object, written as read. That leaves out the records' owners, the records already in the target org and an address an alert names too. Unticked, they are all copied as the source holds them, and the target's flows can email and text real people.",
       "toggleHint": "Writes every email under .invalid and every phone number as a fictional one, so what the target's automation sends to them reaches no one."
     },
     "anonymize": {

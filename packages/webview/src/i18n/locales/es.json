@@ -1747,7 +1747,7 @@
       },
       "eventCount_one": "{{count}} evento",
       "eventCount_other": "{{count}} eventos",
-      "contactPointsHint": "Cada dirección de correo que escribe un cambio pasa a .invalid y cada número de teléfono a uno ficticio, para que lo que la automatización de la org de destino les envíe no llegue a nadie. Eso no cubre a los propietarios de los registros, los registros que ya están en la org de destino ni una dirección que nombre una alerta. Un objeto encontrado por la asignación de una sync guardada sigue la elección de esa configuración.",
+      "contactPointsHint": "Cada dirección de correo que escribe un cambio pasa a .invalid y cada número de teléfono a uno ficticio, para que lo que la automatización de la org de destino les envíe no llegue a nadie. Eso no cubre a los propietarios de los registros, los registros que ya están en la org de destino ni una dirección que nombre una alerta. El ID externo por el que se encuentra un registro se escribe de todos modos tal como se lee. Un objeto encontrado por la asignación de una sync guardada sigue la elección de esa configuración.",
       "kept": "Lo que una sesión escribe se conserva a medida que lo escribe: una vez detenida, Sesiones anteriores, más abajo, la lista, y quitarla devuelve lo que sobrescribió, recupera de la papelera lo que eliminó y borra lo que creó.",
       "writtenWithout": "Escrito en el destino sin {{fields}}",
       "lookupNotInTarget": "el registro al que apunta no está en el destino"
@@ -2004,7 +2004,7 @@
     },
     "contactPoints": {
       "toggle": "Neutralizar los correos y los números de teléfono (recomendado)",
-      "toggleDetails": "Activado salvo que se desmarque. Cada dirección de correo se escribe bajo .invalid y cada número de teléfono como uno ficticio, de modo que lo que la automatización de la org de destino les envía no llega a nadie. Eso no cubre a los propietarios de los registros, los registros que ya están en la org de destino ni una dirección que nombre una alerta. Desmarcado, se copian tal como los tiene el origen, y los flujos del destino pueden enviar correos y SMS a personas reales. El campo con el que la escritura empareja se conserva tal como se leyó.",
+      "toggleDetails": "Activado salvo que se desmarque. Cada dirección de correo se escribe bajo .invalid y cada número de teléfono como uno ficticio, de modo que lo que la automatización de la org de destino les envía no llega a nadie, salvo los campos por los que se emparejan los registros, hasta tres por objeto, que se escriben tal como se leen. Tampoco cubre a los propietarios de los registros, los registros que ya están en la org de destino ni una dirección que nombre una alerta. Desmarcado, se copian todos tal como los tiene el origen, y los flujos del destino pueden enviar correos y SMS a personas reales.",
       "toggleHint": "Escribe cada email bajo .invalid y cada número de teléfono como uno ficticio, para que lo que la automatización del destino les envíe no llegue a nadie."
     },
     "anonymize": {

@@ -1747,7 +1747,7 @@
       },
       "eventCount_one": "{{count}} Ereignis",
       "eventCount_other": "{{count}} Ereignisse",
-      "contactPointsHint": "Jede E-Mail-Adresse, die eine Änderung schreibt, kommt unter .invalid und jede Telefonnummer als fiktive Nummer an, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt. Ein Objekt, das über die Zuordnung einer gespeicherten Sync gefunden wird, folgt der Wahl dieser Konfiguration.",
+      "contactPointsHint": "Jede E-Mail-Adresse, die eine Änderung schreibt, kommt unter .invalid und jede Telefonnummer als fiktive Nummer an, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt. Die externe ID, über die ein Datensatz gefunden wird, wird dennoch wie gelesen geschrieben. Ein Objekt, das über die Zuordnung einer gespeicherten Sync gefunden wird, folgt der Wahl dieser Konfiguration.",
       "kept": "Was eine Sitzung schreibt, wird beim Schreiben aufbewahrt: Sobald sie gestoppt ist, führt „Frühere Sitzungen“ weiter unten sie auf, und ihr Entfernen gibt zurück, was sie überschrieben hat, stellt aus dem Papierkorb wieder her, was sie gelöscht hat, und löscht, was sie erstellt hat.",
       "writtenWithout": "Ohne {{fields}} in das Ziel geschrieben",
       "lookupNotInTarget": "der Datensatz, auf den es verweist, ist nicht im Ziel"
@@ -2004,7 +2004,7 @@
     },
     "contactPoints": {
       "toggle": "E-Mail-Adressen und Telefonnummern neutralisieren (empfohlen)",
-      "toggleDetails": "An, sofern nicht abgewählt. Jede E-Mail-Adresse wird unter .invalid geschrieben und jede Telefonnummer als fiktive Nummer, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt. Abgewählt werden sie so kopiert, wie die Quelle sie enthält, und die Flows des Ziels können echten Personen E-Mails und SMS senden. Das Feld, auf das das Schreiben abgleicht, bleibt wie gelesen.",
+      "toggleDetails": "An, sofern nicht abgewählt. Jede E-Mail-Adresse wird unter .invalid geschrieben und jede Telefonnummer als fiktive Nummer, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Ausgenommen sind die Felder, über die Datensätze abgeglichen werden, bis zu drei je Objekt: Sie werden wie gelesen geschrieben. Es gilt auch nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt. Abgewählt werden sie alle so kopiert, wie die Quelle sie enthält, und die Flows des Ziels können echten Personen E-Mails und SMS senden.",
       "toggleHint": "Schreibt jede E-Mail-Adresse unter .invalid und jede Telefonnummer als fiktive, sodass das, was die Automatisierung des Ziels an sie sendet, niemanden erreicht."
     },
     "anonymize": {
