@@ -575,11 +575,12 @@ describe('docs/modules/sync.md', () => {
   it('says the texts 1.92.0 redacts otherwise are read whole by no run, and kept in the target by a delta configuration or target wins', () => {
     // Positive control: the rule a watermark records is still that of 1.91.0,
     // a bidirectional run compares the target's records at every run, and
-    // target wins writes the target's values back.
+    // target wins leaves every field of a conflict to the target, out of the
+    // write.
     expect(SYNC_DELTA).toContain("const ANONYMIZATION_RULE = 'shorttexts';");
     expect(SYNC_ORCHESTRATOR).toContain('this.deps.conflictResolver.detectConflicts(');
     expect(CONFLICT_RESOLVER).toMatch(
-      /case 'target_wins':\s+return \{\s+recordId: conflict\.recordId,\s+resolvedValues: \{ \.\.\.conflict\.targetValues \}/,
+      /case 'target_wins':\s+return settled\(conflict, effectiveStrategy, \(\) => true\);/,
     );
     // Read as one line: the DataOps page wraps its lines, this one does not.
     const flat = (doc: string): string => doc.replace(/\s+/g, ' ');
