@@ -134,9 +134,11 @@ import {
   anonymizedOfTheRow,
   fieldsMatchedOn,
   matchedOnTheRunsOwn,
+  refusedByADuplicateRule,
+} from '../../../core/common/ruleMatchedFields.js';
+import {
   matchedOnTheRunsOwnNote,
   mayBeLeftOutOf,
-  refusedByADuplicateRule,
   uncheckedRuleMatchNote,
 } from '../duplicateRuleMatch.js';
 import { MatchingRuleItems } from '../matchingRuleItems.js';
@@ -145,7 +147,7 @@ import {
   refusedWithoutARecord,
   RuledRowsSent,
   type NotAlone,
-} from '../ruledRows.js';
+} from '../../../core/common/rowsSentAlone.js';
 import type { PicklistField } from './RecordTypePicklists.js';
 import type { IdRemapper } from '../IdRemapper.js';
 
@@ -731,7 +733,7 @@ interface NodeWrite {
   readonly locked: RefusedRow[];
   /**
    * Rows a duplicate rule refused in an answer that names no record, to send
-   * again each on its own once the others are through: see `ruledRows.ts`.
+   * again each on its own once the others are through: see `rowsSentAlone.ts`.
    */
   readonly ruled: RefusedRow[];
   /** The external id the rows are upserted by, which a row never goes without. */
@@ -1184,7 +1186,7 @@ export class BatchWriter {
    */
   private readonly matchingRules: MatchingRuleItems;
 
-  /** The rows the run sent again on their own, or is to, and what pays for them: see `ruledRows.ts`. */
+  /** The rows the run sent again on their own, or is to, and what pays for them: see `rowsSentAlone.ts`. */
   readonly ruledRows: RuledRowsSent;
 
   /**
@@ -2453,7 +2455,7 @@ export class BatchWriter {
       existing.kind === 'linked'
         ? refusedOnAValueWritten(result.errors, payload, built?.cleaned, ownValues)
         : undefined;
-    // And a duplicate rule that matched it on one: see `duplicateRuleMatch.ts`.
+    // And a duplicate rule that matched it on one: see `ruleMatchedFields.ts`.
     const byRule =
       existing.kind === 'linked' && written === undefined && built
         ? this.matchedOnTheRunsOwn(write, result, payload, built, drawn)

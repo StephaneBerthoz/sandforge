@@ -108,7 +108,7 @@ import { changeEventsBeside, changeEventsLines } from './changeEventsRead.js';
 import { quietStepsWords, REMOVAL_STEP_WORDS } from './removalStepsQuiet.js';
 import type { SampleRefusalCode } from './sample/sampleDrawing.js';
 import { noteStorageSaid, uncountedWritesOf } from './storageWritten.js';
-import { requestsForRuledRows } from './ruledRows.js';
+import { requestsForRuledRows } from '../../core/common/rowsSentAlone.js';
 import { heldReadsOf } from './stages/UpsertedOver.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 

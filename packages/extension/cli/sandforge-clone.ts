@@ -222,11 +222,8 @@ import {
   toSaveOutcomes,
 } from '../src/core/common/existingRecordMatch.js';
 import { insertAlone } from '../src/core/common/insertAlone.js';
-import {
-  allowanceAnswerOf,
-  objectsARuleMayBlock,
-  ruledRowsWords,
-} from '../src/modules/forge/ruledRows.js';
+import { ruledRowsWords } from '../src/core/common/rowsSentAlone.js';
+import { allowanceAnswerOf, objectsARuleMayBlock } from '../src/modules/forge/ruledRows.js';
 import { parseRecordTypeInfos } from '../src/core/metadata/recordTypeAvailability.js';
 import { readRecordTypePicklists } from '../src/core/metadata/recordTypePicklists.js';
 import { readAsNoted } from '../src/core/metadata/readAs.js';

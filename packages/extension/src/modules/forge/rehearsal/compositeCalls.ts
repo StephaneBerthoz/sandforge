@@ -8,7 +8,7 @@ import {
   type SaveOutcome,
 } from '../../../core/common/existingRecordMatch.js';
 import { ACCOUNT, PERSON_CONTACT_FIELD } from '../../../core/common/platformRecords.js';
-import { refusedWithoutARecord } from '../ruledRows.js';
+import { refusedWithoutARecord } from '../../../core/common/rowsSentAlone.js';
 import type { RehearsedRow } from './RehearsalWriter.js';
 import { ancestorsOf, type LinkedTo, type RowFamily } from './rehearsalSample.js';
 

@@ -13,7 +13,7 @@ import {
 } from '@sandforge/shared';
 import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
 import type { RehearsedRow } from './RehearsalWriter.js';
-import { ROWS_SENT_ALONE } from '../ruledRows.js';
+import { ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
 import { fieldQuotedIn } from '../uniquePersonalFields.js';
 
 /** The code a save error carries when Salesforce gave none. */
@@ -297,7 +297,7 @@ function recordTypeOf(
  * warning whether or not the refusal names the field, since the run's writer
  * links the row to that record when the row went with the values read — not
  * when the refusal is on a value the run wrote itself, which names another
- * person's record (`refusedOnAValueWritten`, `duplicateRuleMatch.ts`). A
+ * person's record (`refusedOnAValueWritten`, `ruleMatchedFields.ts`). A
  * unique value's refusal is the collision the simulation reports
  * (`unique_value_collision`), and the simulation's gap of a value the run
  * writes, which links no row, wins on merge (`mergeGaps`); the target's own
@@ -307,7 +307,7 @@ function recordTypeOf(
  *
  * A duplicate rule's refusal, in a run that writes values of its own, is
  * linked only when the rule matched the row on values written as read, and
- * refused otherwise (`duplicateRuleMatch.ts`): the rows a rehearsal sends do
+ * refused otherwise (`ruleMatchedFields.ts`): the rows a rehearsal sends do
  * not say which values are the run's, so the gap says the condition, with no
  * default. It said each row was linked, over a default of going on, of rows
  * the run then refused.

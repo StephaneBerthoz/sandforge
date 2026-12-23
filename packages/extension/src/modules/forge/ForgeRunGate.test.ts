@@ -72,7 +72,7 @@ import {
   writePlanOf,
 } from './ForgeRunGate.js';
 import { noteStorageWritten } from './storageWritten.js';
-import { ROWS_SENT_ALONE } from './ruledRows.js';
+import { ROWS_SENT_ALONE } from '../../core/common/rowsSentAlone.js';
 import type { WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
 
 const KB = 1024;

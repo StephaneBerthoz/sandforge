@@ -98,7 +98,8 @@ import {
 import { fieldsReadBy, holdsOnlyOnChange } from './validationRuleFormula.js';
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { contactPointRuleWords } from './stages/contactPointForms.js';
-import { objectsARuleMayBlock, ROWS_SENT_ALONE } from './ruledRows.js';
+import { ROWS_SENT_ALONE } from '../../core/common/rowsSentAlone.js';
+import { objectsARuleMayBlock } from './ruledRows.js';
 
 /**
  * The most validation rule formulas a read reads one request each, when it is

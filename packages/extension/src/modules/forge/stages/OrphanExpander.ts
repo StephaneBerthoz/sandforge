@@ -87,13 +87,12 @@ import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
 import {
   fieldsMatchedOn,
   matchedOnTheRunsOwn,
-  matchedOnTheRunsOwnNote,
-  mayBeLeftOutOf,
   refusedByADuplicateRule,
   type MatchedField,
-} from '../duplicateRuleMatch.js';
+} from '../../../core/common/ruleMatchedFields.js';
+import { matchedOnTheRunsOwnNote, mayBeLeftOutOf } from '../duplicateRuleMatch.js';
 import { MatchingRuleItems } from '../matchingRuleItems.js';
-import { refusedWithoutARecord } from '../ruledRows.js';
+import { refusedWithoutARecord } from '../../../core/common/rowsSentAlone.js';
 import {
   CURRENCY_FIELD,
   currencyFieldsOf,

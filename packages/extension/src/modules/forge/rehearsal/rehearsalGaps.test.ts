@@ -7,7 +7,7 @@ import {
   writesValuesOfItsOwn,
   type RefusedRow,
 } from './rehearsalGaps.js';
-import { ROWS_SENT_ALONE } from '../ruledRows.js';
+import { ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
 import { collisionGapOf } from '../uniquePersonalFields.js';
 
 function refused(
