@@ -11,9 +11,17 @@
 import { z } from 'zod';
 import type { JsonFailure } from './jsonFailure.js';
 
-/** A failure's answer, as `failureAnswer` gives it and nothing else beside. */
+/**
+ * A failure's answer, as `failureAnswer` gives it, or as a clone that could
+ * not type its target does, naming its orgs beside: nothing else. A run's own
+ * refused summary gives no exit code.
+ */
 const jsonFailureSchema = z.strictObject({
   tool: z.string(),
+  source: z.string().optional(),
+  target: z.string().optional(),
+  dryRun: z.boolean().optional(),
+  elapsedMs: z.number().optional(),
   exitCode: z.number().int(),
   refused: z.strictObject({ code: z.string().min(1), message: z.string() }),
 });

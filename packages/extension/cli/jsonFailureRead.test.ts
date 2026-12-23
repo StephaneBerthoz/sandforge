@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { failureAnswer } from './jsonFailure.js';
 import { refusalOfFailure } from './jsonFailureRead.js';
+import { refusedSummary } from './runRefused.js';
 
 describe('a failure’s answer read back', () => {
   it('gives its refusal, and nothing for a run’s own answer that carries one', () => {
@@ -14,11 +15,22 @@ describe('a failure’s answer read back', () => {
       code: 'ROOTS_QUERY_REFUSED',
       message: 'a GROUP BY reads other records.',
     });
-    // A run refused by its gate says more than its refusal: its own answer.
-    expect(
-      refusalOfFailure({ ...answer, target: 'DEV', dryRun: false, elapsedMs: 3 }),
-    ).toBeUndefined();
+    // A run refused by its gate says more than its refusal: its own answer,
+    // which gives no exit code.
+    const ofItsGate = refusedSummary(
+      { tool: 'sandforge-clone', source: 'SRC', target: 'DEV', elapsedMs: 3 },
+      answer.refused,
+    );
+    expect(refusalOfFailure(JSON.parse(ofItsGate))).toBeUndefined();
     expect(refusalOfFailure({ refusal: answer.refused })).toBeUndefined();
     expect(refusalOfFailure(undefined)).toBeUndefined();
+  });
+
+  it('gives that of a clone that could not type its target, which names its orgs beside', () => {
+    const refused = { code: 'ORG_UNTYPED', message: 'DEV did not answer.' };
+    const answer = { tool: 'sandforge-clone', source: 'SRC', target: 'DEV', dryRun: true };
+
+    expect(refusalOfFailure({ ...answer, exitCode: 1, refused, elapsedMs: 3 })).toEqual(refused);
+    expect(refusalOfFailure({ ...answer, exitCode: 1, refused, result: {} })).toBeUndefined();
   });
 });
