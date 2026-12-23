@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ForgeWrittenBetween } from '@sandforge/shared';
 import {
   keepLoadDates,
@@ -54,6 +54,14 @@ function keeping(): LoadWindowReads['keepIn'] & { kept: Array<[string, ForgeWrit
     }),
   };
 }
+
+// The clock stands still. The window is set by how far the org's clock is from
+// this machine's, read one after the other: a millisecond gone by between the
+// two put the org's behind, and the window started a millisecond early. The
+// shared setup gives the real clock back after each test.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+});
 
 describe('the window of a Frozen load the target did not date', () => {
   it('is the target’s own for a load that ended, nothing read', async () => {
