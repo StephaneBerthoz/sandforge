@@ -363,8 +363,13 @@ export function automationNamedOf(read: UsersAutomationRead): UsersAutomation | 
   return { fired, ...(unread.length > 0 ? { unread } : {}) };
 }
 
-/** Whose words a refusal of the automation names what lifts it in: a command line's, or a page's. */
-export type UsersAutomationVoice = 'flags' | 'page';
+/**
+ * Whose words a refusal of the automation names what lifts it in: a command
+ * line's, a removal's on a command line, or a page's. A removal is refused by
+ * the line alone: the file of its environment may list the resource no
+ * longer, whose accept it named all the same.
+ */
+export type UsersAutomationVoice = 'flags' | 'removal' | 'page';
 
 /**
  * Why a run, or a removal, will not write without its automation accepted:
@@ -384,8 +389,11 @@ export function usersAutomationRefusal(
     voice === 'page'
       ? 'Nothing was written. Accept it on the page to write all the same, or turn that ' +
         `automation off in ${orgName} first.`
-      : 'Nothing was written. Add --accept-automation to write all the same (accept: { automation: ' +
-        `true } on the users resource of sandforge.yaml), or turn that automation off in ${orgName} first.`;
+      : voice === 'removal'
+        ? 'Nothing was written. Add --accept-automation to put them back all the same, or turn ' +
+          `that automation off in ${orgName} first.`
+        : 'Nothing was written. Add --accept-automation to write all the same (accept: { automation: ' +
+          `true } on the users resource of sandforge.yaml), or turn that automation off in ${orgName} first.`;
   const automation = automationNamedOf(read);
   if (read.kind === 'unread') {
     return {

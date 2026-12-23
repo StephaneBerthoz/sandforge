@@ -418,6 +418,12 @@ describe('a users resource taken back while the org runs automation on User', ()
       code: 1,
       accounts: 2,
     });
+    // The file lists the resource no longer: its own accept is no way out, the line's flag is.
+    const { message } = applied.answer['refused'] as { message: string };
+    expect(message).toContain('Add --accept-automation to put them back all the same');
+    expect(message).not.toContain('sandforge.yaml');
+    expect((await env('apply', '--file', file, '--yes', '--accept-automation')).code).toBe(0);
+    expect(user(ACME.users.paul).isActive).toBe(false);
   });
 
   it('blocks destroy before anything is deleted, the first apply having accepted it on the line', async () => {

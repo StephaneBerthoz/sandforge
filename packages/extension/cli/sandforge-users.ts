@@ -980,6 +980,7 @@ async function remove(args: UsersArgs): Promise<void> {
       args.org,
       'users are put back',
       args.acceptAutomation,
+      'removal',
     );
     if (automation.kind !== 'none') {
       for (const line of automationLines(automation, args.org, 'users are put back')) say(line);
