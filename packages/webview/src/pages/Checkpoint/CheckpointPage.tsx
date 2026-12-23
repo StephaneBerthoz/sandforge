@@ -44,6 +44,8 @@ import {
   TakeCheckpoint,
 } from './checkpointParts';
 import { undoCannotReasonOf, usableCheckpoints } from './checkpointFacts';
+import { NOTHING_ACCEPTED, UndoChangedSince, undoWaits } from './UndoChangedSince';
+import type { ChangedSinceRewind } from './UndoChangedSince';
 import type { RewindAcceptances } from './RewindPreview';
 import type { RunShown } from './RewindRun';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
@@ -268,6 +270,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
   const [undoAcceptsAutomation, setUndoAcceptsAutomation] = useState(false);
   const [undoAcceptsEmails, setUndoAcceptsEmails] = useState(false);
   const [undoMutesAutomation, setUndoMutesAutomation] = useState(false);
+  const [undoAcceptsSince, setUndoAcceptsSince] = useState(NOTHING_ACCEPTED);
   const [stopComparing, setStopComparing] = useState<OrgCheckpoint | null>(null);
   // The checkpoint whose replay in another org is open, and the one whose
   // row takes the keyboard back once it is left.
@@ -349,13 +352,20 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
   ) : null;
 
   // Undo is asked for from a rewind's result, or from the list's line of the
-  // org's last rewind; it starts unticked every time.
+  // org's last rewind; it starts unticked every time. The list is read again
+  // for it: DataOps may have masked or erased since the page read it.
   const askUndo = (asked: UndoAsked): void => {
     setUndoAcceptsAutomation(false);
     setUndoAcceptsEmails(false);
     setUndoMutesAutomation(false);
+    setUndoAcceptsSince(NOTHING_ACCEPTED);
     setUndoAsked(asked);
+    refetchList.current();
   };
+  const undoSince: ChangedSinceRewind =
+    listQuery.data?.checkpoints.find(
+      (entry) => entry.undo !== undefined && entry.undo.rewindId === undoAsked?.rewindId,
+    )?.undo ?? {};
   const confirmUndo = (): void => {
     if (!undoAsked) return;
     undoing.mutate({
@@ -363,6 +373,8 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
       rewindId: undoAsked.rewindId,
       acceptAutomation: undoAcceptsAutomation,
       ...(undoAcceptsEmails ? { acceptEmails: true } : {}),
+      ...(undoSince.maskedSince && undoAcceptsSince.unmask ? { acceptUnmask: true } : {}),
+      ...(undoSince.erasedSince && undoAcceptsSince.erased ? { acceptErased: true } : {}),
       ...(undoMutesAutomation ? { muteAutomation: true } : {}),
       fromPage: true,
     });
@@ -382,6 +394,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
       title={t('checkpoint.undo.title', { org: orgName })}
       description={t('checkpoint.undo.description', { org: orgName })}
       confirmText={orgName}
+      {...(undoWaits(undoSince, undoAcceptsSince) ? { held: t('checkpoint.undo.sinceHeld') } : {})}
     >
       {undoAsked.cannot.length > 0 && (
         <ul className="mb-2 ml-4 list-disc" data-testid="checkpoint-undo-cannot">
@@ -399,6 +412,11 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
           })}
         </ul>
       )}
+      <UndoChangedSince
+        since={undoSince}
+        accepted={undoAcceptsSince}
+        onAccepted={setUndoAcceptsSince}
+      />
       {/* Never ticked unasked: without it, an org that runs automation as
           the undo writes refuses it before it writes, and says what runs. */}
       <label className="flex items-start gap-2">

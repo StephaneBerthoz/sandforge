@@ -149,7 +149,12 @@ export function everyListLine(): CheckpointListEntry[] {
     listEntry(expiring, { expiresSoon: true }),
     listEntry(rewound, {
       binReachSince: daysFromNow(-15),
-      undo: { rewindId: 'rw-last', until: daysFromNow(14) },
+      undo: {
+        rewindId: 'rw-last',
+        until: daysFromNow(14),
+        maskedSince: { fields: ['Contact.Email', 'Contact.Phone'], at: daysFromNow(0) },
+        erasedSince: { objects: ['Contact'], at: daysFromNow(0) },
+      },
     }),
     listEntry(refreshed, { valid: false, why: 'refreshed', refreshedAt: daysFromNow(-5) }),
     listEntry(null, { valid: false, why: 'damaged' }),

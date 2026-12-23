@@ -9740,7 +9740,10 @@
       "title": "Undo the last rewind of {{org}}?",
       "description": "Brings back from the recycle bin what the rewind deleted, gives what it wrote over its values from before, sends back to the recycle bin what it brought back, and deletes again what it made again, an order past Draft set back to Draft first, the one way Salesforce deletes one. What anyone changed in {{org}} since the rewind stays as it is.",
       "acceptAutomation": "Undo even though {{org}} runs automation as records are updated, deleted or brought back",
-      "acceptEmails": "Undo even though {{org}} delivers every email its automation sends as the undo writes, or would not say whether it does"
+      "acceptEmails": "Undo even though {{org}} delivers every email its automation sends as the undo writes, or would not say whether it does",
+      "maskedSince": "DataOps on this machine masked {{fields}} after this rewind (last on {{at}}). The undo would bring back the values from before the masking.",
+      "erasedSince": "DataOps on this machine erased a person's records from {{objects}} after this rewind (last on {{at}}). The undo would bring back those the rewind deleted or wrote over.",
+      "sinceHeld": "The undo is refused until you accept what it brings back: tick each box about DataOps above."
     },
     "stopComparing": {
       "title": "Stop comparing fields of “{{name}}”",

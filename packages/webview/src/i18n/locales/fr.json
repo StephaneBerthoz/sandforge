@@ -9740,7 +9740,10 @@
       "title": "Annuler le dernier retour arrière de {{org}} ?",
       "description": "Rétablit depuis la corbeille ce que le retour arrière a supprimé, rend à ce qu'il a écrasé ses valeurs d'avant, renvoie à la corbeille ce qu'il a rétabli et supprime de nouveau ce qu'il a recréé, une commande au-delà du Brouillon remise d'abord en Brouillon, la seule façon dont Salesforce en supprime une. Ce que chacun a modifié dans {{org}} depuis le retour arrière reste tel quel.",
       "acceptAutomation": "Annuler même si {{org}} exécute des automatisations quand des enregistrements sont modifiés, supprimés ou rétablis",
-      "acceptEmails": "Annuler même si {{org}} délivre tous les e-mails que ses automatisations envoient quand l'annulation écrit, ou ne dit pas s'ils partent"
+      "acceptEmails": "Annuler même si {{org}} délivre tous les e-mails que ses automatisations envoient quand l'annulation écrit, ou ne dit pas s'ils partent",
+      "maskedSince": "DataOps a masqué sur cette machine {{fields}} après ce retour arrière (dernière fois le {{at}}). L'annulation ferait revenir les valeurs d'avant le masquage.",
+      "erasedSince": "DataOps a effacé sur cette machine les enregistrements d'une personne dans {{objects}} après ce retour arrière (dernière fois le {{at}}). L'annulation ferait revenir ceux que le retour arrière a supprimés ou écrasés.",
+      "sinceHeld": "L'annulation est refusée tant que vous n'acceptez pas ce qu'elle fait revenir : cochez chaque case sur DataOps ci-dessus."
     },
     "stopComparing": {
       "title": "Ne plus comparer des champs de « {{name}} »",

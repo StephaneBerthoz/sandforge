@@ -625,6 +625,81 @@ describe('CheckpointPage', () => {
       });
     });
 
+    it('names what DataOps masked and erased since the rewind, and waits for their boxes', () => {
+      const rewindId = 'rw-20261022-100000-beef';
+      const listed = (undo: object = {}) => [
+        listEntry(
+          readyCheckpoint({
+            lastRewind: {
+              rewindId,
+              endedAt: '2026-10-22T12:05:00.000Z',
+              undoUntil: '2026-11-06T10:05:00.000Z',
+            },
+          }),
+          { undo: { rewindId, until: '2026-11-06T10:05:00.000Z', ...undo } },
+        ),
+      ];
+      const since = {
+        maskedSince: { fields: ['Contact.Email'], at: '2026-10-22T14:09:00.000Z' },
+        erasedSince: { objects: ['Contact'], at: '2026-10-22T15:00:00.000Z' },
+      };
+      render(<CheckpointPage />);
+      answerList(listed());
+      const asked = host.current?.sent('checkpoint:list').length ?? 0;
+      fireEvent.click(screen.getByTestId(`checkpoint-undo-${ID}`));
+      expect(screen.queryByTestId('checkpoint-undo-masked-since')).toBeNull();
+      // Masked after the page read its list: Undo reads it again.
+      expect(host.current?.sent('checkpoint:list')).toHaveLength(asked + 1);
+      answerList(listed(since));
+      expect(screen.getByTestId('checkpoint-undo-masked-since')).toHaveTextContent('Contact.Email');
+      expect(screen.getByTestId('checkpoint-undo-erased-since')).toHaveTextContent('Contact');
+      confirmTyped();
+      expect(host.current?.sent('checkpoint:undo')).toEqual([]);
+      expect(screen.getByTestId('danger-held')).toHaveTextContent('tick each box about DataOps');
+      fireEvent.click(screen.getByTestId('checkpoint-undo-accept-unmask'));
+      expect(screen.getByTestId('danger-confirm-btn')).toBeDisabled();
+      fireEvent.click(screen.getByTestId('checkpoint-undo-accept-erased'));
+      expect(screen.queryByTestId('danger-held')).toBeNull();
+      confirmTyped();
+      expect(host.current?.lastPayload('checkpoint:undo')).toEqual({
+        fromPage: true,
+        checkpointId: ID,
+        rewindId,
+        acceptAutomation: false,
+        acceptUnmask: true,
+        acceptErased: true,
+      });
+    });
+
+    it('asks again unticked, what was accepted of one undo said of no other', () => {
+      render(<CheckpointPage />);
+      const entries = [
+        listEntry(
+          readyCheckpoint({
+            lastRewind: {
+              rewindId: 'rw-20261022-100000-beef',
+              endedAt: '2026-10-22T12:05:00.000Z',
+              undoUntil: '2026-11-06T10:05:00.000Z',
+            },
+          }),
+          {
+            undo: {
+              rewindId: 'rw-20261022-100000-beef',
+              until: '2026-11-06T10:05:00.000Z',
+              maskedSince: { fields: ['Contact.Email'], at: '2026-10-22T14:09:00.000Z' },
+            },
+          },
+        ),
+      ];
+      answerList(entries);
+      fireEvent.click(screen.getByTestId(`checkpoint-undo-${ID}`));
+      fireEvent.click(screen.getByTestId('checkpoint-undo-accept-unmask'));
+      expect(screen.getByTestId('checkpoint-undo-accept-unmask')).toBeChecked();
+      fireEvent.click(screen.getByTestId('danger-dismiss-btn'));
+      fireEvent.click(screen.getByTestId(`checkpoint-undo-${ID}`));
+      expect(screen.getByTestId('checkpoint-undo-accept-unmask')).not.toBeChecked();
+    });
+
     it('undoes muted once the box of its confirmation is ticked, read as the undo starts', () => {
       render(<CheckpointPage />);
       answerList([

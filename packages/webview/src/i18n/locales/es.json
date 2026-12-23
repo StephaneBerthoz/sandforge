@@ -9740,7 +9740,10 @@
       "title": "¿Deshacer el último retroceso de {{org}}?",
       "description": "Recupera de la papelera lo que el retroceso eliminó, devuelve a lo que sobrescribió sus valores de antes, envía de nuevo a la papelera lo que recuperó y elimina de nuevo lo que creó de nuevo; un pedido más allá de Borrador vuelve antes a Borrador, la única forma en que Salesforce elimina uno. Lo que cualquiera haya cambiado en {{org}} desde el retroceso se queda como está.",
       "acceptAutomation": "Deshacer aunque {{org}} ejecute automatizaciones cuando se actualizan, eliminan o recuperan registros",
-      "acceptEmails": "Deshacer aunque {{org}} entregue todos los correos que envían sus automatizaciones cuando el deshacer escribe, o no diga si los entrega"
+      "acceptEmails": "Deshacer aunque {{org}} entregue todos los correos que envían sus automatizaciones cuando el deshacer escribe, o no diga si los entrega",
+      "maskedSince": "DataOps enmascaró en este equipo {{fields}} después de este retroceso (la última vez el {{at}}). Deshacerlo traería de vuelta los valores de antes del enmascaramiento.",
+      "erasedSince": "DataOps borró en este equipo los registros de una persona en {{objects}} después de este retroceso (la última vez el {{at}}). Deshacerlo traería de vuelta los que el retroceso eliminó o sobrescribió.",
+      "sinceHeld": "El retroceso no se deshace hasta que acepte lo que vuelve: marque arriba cada casilla sobre DataOps."
     },
     "stopComparing": {
       "title": "Dejar de comparar campos de «{{name}}»",

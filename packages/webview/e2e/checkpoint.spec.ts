@@ -637,7 +637,19 @@ for (const theme of THEMES) {
       await expect(page.getByTestId('danger-confirm-btn')).toBeDisabled();
       await page.getByTestId('danger-input').fill(ORG.toLowerCase());
       await expect(page.getByTestId('danger-confirm-btn')).toBeDisabled();
+      // DataOps masked and erased since the rewind: held, the name typed, until both are ticked.
+      await expect(page.getByTestId('checkpoint-undo-masked-since')).toContainText(
+        'Contact.Email and Contact.Phone',
+      );
+      await expect(page.getByTestId('checkpoint-undo-erased-since')).toContainText('Contact');
       await expectReadable(page, theme, '[role="dialog"]');
+      await page.getByTestId('danger-input').fill(ORG);
+      await page.getByTestId('checkpoint-undo-accept-unmask').check();
+      await expect(page.getByTestId('danger-held')).toBeVisible();
+      await expect(page.getByTestId('danger-confirm-btn')).toBeDisabled();
+      await page.getByTestId('checkpoint-undo-accept-erased').check();
+      await expect(page.getByTestId('danger-held')).toHaveCount(0);
+      await expect(page.getByTestId('danger-confirm-btn')).toBeEnabled();
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('danger-title')).toHaveCount(0);
       await expect(undo).toBeFocused();
