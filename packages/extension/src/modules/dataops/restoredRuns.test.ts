@@ -308,5 +308,65 @@ describe('a masking run that stopped, once its records are put back', () => {
       expect(entry().slices.map((s) => s.putBack)).toEqual([1, 1]);
       expect(entry().done).toBe(false);
     });
+
+    it('lists a record back from the recycle bin past where it stopped in a slice, unless its snapshot holds it', async () => {
+      open({ done: false, slices: [slice(1, 1, 200, { state: 'masking', masked: 150 })] });
+      stopped(
+        'tpl-1',
+        [
+          {
+            objectApiName: 'Contact',
+            done: false,
+            afterId: idOf(150),
+            refused: [idOf(170)],
+            slice: { setId: 'set-1', index: 1 },
+          },
+        ],
+        { setId: 'set-1' },
+      );
+      await files().begin('set-1-s0001', 'Contact');
+      await files().append('set-1-s0001', 'Contact', [
+        { Id: `${idOf(160)}AAA` },
+        { Id: `${idOf(170)}AAA` },
+      ]);
+
+      await putBack().before('Contact', rows(160, 170, 180), true);
+
+      expect(await new RefusedRows(files(), 'Contact').idsOf(entry().slices[0]!)).toEqual([
+        idOf(180),
+      ]);
+    });
+
+    it('of a run held to a filter, says once how many back from the recycle bin its slices do not hold, and lists those a slice of late rows holds', async () => {
+      const late = slice(3, 1, 100, { snapshotId: 'set-1-s0003', late: true, lateOf: 1 });
+      open({
+        where: "Department = 'Sales'",
+        slices: [slice(1, 1, 100), slice(2, 101, 200), late],
+      });
+      for (const [snapshotId, n] of [
+        ['set-1-s0001', 5],
+        ['set-1-s0002', 105],
+        ['set-1-s0003', 7],
+      ] as const) {
+        await files().begin(snapshotId, 'Contact');
+        await files().append(snapshotId, 'Contact', [{ Id: `${idOf(n)}AAA` }]);
+      }
+
+      const restore = putBack();
+      await restore.before('Contact', rows(6, 7, 106), true);
+      await restore.before('Contact', rows(6, 7, 106));
+
+      expect(entry().slices.map((s) => s.refused)).toEqual([1, 0, 0]);
+      expect(await new RefusedRows(files(), 'Contact').idsOf(entry().slices[0]!)).toEqual([
+        idOf(7),
+      ]);
+      expect(restore.touched).toBe(true);
+      expect(restore.lines(undefined, true)).toEqual([
+        expect.stringContaining('1 of the records it had handled hold their values again'),
+        '2 Contact records came back from the recycle bin that the masking in slices set-1, held ' +
+          'to a filter, never read: its resume leaves them as they are, and once it is done, a ' +
+          'new run with the same filter masks those the filter keeps',
+      ]);
+    });
   });
 });

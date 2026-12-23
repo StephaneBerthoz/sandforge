@@ -617,6 +617,65 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       expect(addressesInClear(org)).toBe(0);
     });
 
+    it('are the deleted ones too past where it stopped in a slice, whose snapshot never held them', async () => {
+      let updates = 0;
+      const org = orgOf(contactsOf(2500), {
+        afterUpdate: () => {
+          updates += 1;
+          if (updates === 7) registry.abort('run-1');
+        },
+      });
+      await backedUp(org);
+      org.delete(idOf(1900));
+      await send('dataops:anonymize', MASK, 'run-1');
+      const inProgress = new BackupSetStore(config).get('run-1')?.objects[0]?.slices[1];
+      expect(inProgress).toMatchObject({ state: 'masking', masked: 400 });
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'bk-1' }, 'restore-1');
+      expect(org.row(idOf(1900))?.Email).toBe('person1900@example.com');
+
+      expect(await resumed()).toMatchObject({ status: 'success', recordsNotMasked: 0 });
+      expect(org.row(idOf(1900))?.Email).not.toBe('person1900@example.com');
+      expect(addressesInClear(org)).toBe(0);
+      expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
+    });
+
+    it('are said, not masked, when a masking held to a filter never read them: a new run under it masks them', async () => {
+      const org = orgOf(contactsOf(2500));
+      const FILTERED = { ...MASK, where: "LastName LIKE 'Even%'" };
+      const evenInClear = (): string[] =>
+        org.rows
+          .filter((row) => Number(row.Id.slice(3, 15)) % 2 === 0)
+          .filter((row) => String(row.Email).endsWith('@example.com'))
+          .map((row) => row.Id);
+      await backedUp(org);
+      org.delete(idOf(4));
+      org.delete(idOf(5));
+      await send('dataops:anonymize', { ...FILTERED, maxRequests: 12 }, 'run-1');
+      expect(new BackupSetStore(config).get('run-1')?.objects[0]?.slices).toHaveLength(1);
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'bk-1' }, 'restore-1');
+
+      const said = String(last('dataops:rollback:response')?.payload.message);
+      expect(said).toContain('1000 of the records it had handled hold their values again');
+      expect(said).toContain(
+        '2 Contact records came back from the recycle bin that the masking in slices run-1, held ' +
+          'to a filter, never read: its resume leaves them as they are, and once it is done, a ' +
+          'new run with the same filter masks those the filter keeps',
+      );
+      // The page reads what a restore left only from a notification.
+      expect(last('notification')?.payload).toMatchObject({ level: 'warning' });
+
+      await send('dataops:anonymize', { ...FILTERED, resumeFrom: 'run-1' }, 'run-2');
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+      expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
+      expect(evenInClear()).toEqual([idOf(4)]);
+
+      await send('dataops:anonymize', FILTERED, 'run-3');
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+      expect(evenInClear()).toEqual([]);
+    });
+
     it('are left out when only fields it does not mask are put back', async () => {
       const org = orgOf(contactsOf(2500));
       await send('dataops:anonymize', { ...MASK, maxRequests: 12 }, 'run-1');

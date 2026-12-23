@@ -11,13 +11,19 @@
  * - of a run in slices, it goes on the list of its slice (`refusedRows.ts`),
  *   which the resume of the set masks before anything else, with the key the
  *   slice was masked with;
- * - a record a run has still to reach is masked by its resume as it is.
+ * - a record a run has still to reach is masked by its resume as it is. In
+ *   the rest of the slice a run stopped in, that is one its snapshot holds: a
+ *   record that was in the recycle bin as it was taken goes on the list too.
  */
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import type { DataOpsVoice } from './dataOpsAutomation.js';
-import { behindOf, type MaskingCheckpointStore } from './MaskingCheckpointStore.js';
+import {
+  behindOf,
+  type MaskingCheckpointStore,
+  type MaskingProgress,
+} from './MaskingCheckpointStore.js';
 import type { MaskingJournals } from './maskingWriteAhead.js';
 import type {
   BackupSet,
@@ -79,10 +85,15 @@ export class RunsPutBack {
   private forgotten = false;
   /** Per slice, by its snapshot, the records on its list, by their first fifteen characters. */
   private readonly listed = new Map<string, Set<string>>();
-  /** Per slice of a set held to a filter, the records its snapshot holds. */
+  /** Per slice, by its snapshot, the records the snapshots of its range hold, once read. */
   private readonly held = new Map<string, Set<string>>();
   /** Per set, how many of its records are to be masked again. */
   private readonly toMaskAgain = new Map<string, number>();
+  /** Per object of a set held to a filter, the records back from the recycle bin none of its slices holds. */
+  private readonly neverRead = new Map<
+    string,
+    { setId: string; object: string; ids: Set<string> }
+  >();
 
   constructor(private readonly deps: RunsPutBackDeps) {}
 
@@ -128,9 +139,9 @@ export class RunsPutBack {
     }
   }
 
-  /** Whether a run is to start over, or a set to mask again what was put back. */
+  /** Whether a run is to start over, a set to mask again what was put back, or to leave some of it. */
   get touched(): boolean {
-    return this.forgotten || this.toMaskAgain.size > 0;
+    return this.forgotten || this.toMaskAgain.size > 0 || this.neverRead.size > 0;
   }
 
   /** What the result of a restore adds, `; …`; empty when it touched no run. */
@@ -147,7 +158,16 @@ export class RunsPutBack {
         `the masking in slices ${setId} is still open, and ${count} of the records it had ` +
         `handled hold their values again: ${waysOf(voice, onCommandLine)}`,
     );
-    return [...(this.forgotten ? [RUN_FORGOTTEN] : []), ...sets];
+    const left = [...this.neverRead.values()].map(({ setId, object, ids }) => {
+      const one = ids.size === 1;
+      return (
+        `${ids.size} ${object} record${one ? '' : 's'} came back from the recycle bin that the ` +
+        `masking in slices ${setId}, held to a filter, never read: its resume leaves ` +
+        `${one ? 'it as it is' : 'them as they are'}, and once it is done, a new run with the ` +
+        `same filter masks ${one ? 'it if the filter keeps it' : 'those the filter keeps'}`
+      );
+    });
+    return [...(this.forgotten ? [RUN_FORGOTTEN] : []), ...sets, ...left];
   }
 
   /**
@@ -186,7 +206,8 @@ export class RunsPutBack {
     if (!entry || !files) return;
     const masked = entry.select?.split(',').map((field) => field.trim().toLowerCase());
     const progress = checkpoints.progressInSet(set, entry.objectApiName);
-    const perSlice = new Map<BackupSlice, { ids: string[]; handled: (id: string) => boolean }>();
+    const key = `${set.setId}/${wanted}`;
+    const perSlice = new Map<BackupSlice, PutBackIn>();
     let past = 0;
     for (const { id, fields } of rows) {
       // Put back in fields the run does not mask, it stays masked.
@@ -200,45 +221,51 @@ export class RunsPutBack {
         continue;
       }
       if (slice.state === 'pending') continue;
-      const of = perSlice.get(slice) ?? {
-        ids: [],
-        // Of the slice the run stopped in, the rows past its position are masked from its snapshot.
-        handled: behindOf({
-          refused: progress?.refused ?? [],
-          unconfirmed: progress?.unconfirmed,
-          ...(slice.state === 'masking' && progress
-            ? {
-                done: false,
-                afterId: progress.slice?.index === slice.index ? progress.afterId : undefined,
-              }
-            : { done: true }),
-        }),
-      };
+      const of = perSlice.get(slice) ?? putBackIn(slice, progress);
       perSlice.set(slice, of);
       if (of.handled(id)) of.ids.push(id);
+      else if (undeleted && !of.sentAgain(id)) of.toCome.push(id);
     }
     let noted = past;
     if (past > 0) entry.done = false;
     const lists = new RefusedRows(files, entry.objectApiName);
-    for (const [slice, { ids }] of perSlice) {
-      const fresh = await this.notListed(lists, files, entry, slice, ids);
-      if (fresh.length === 0) continue;
-      await lists.add(slice, fresh);
-      for (const id of fresh) this.listed.get(slice.snapshotId)?.add(idKey(id));
-      slice.putBack = (slice.putBack ?? 0) + fresh.length;
-      takeOff(slice, fresh.length, undeleted);
-      noted += fresh.length;
+    for (const [slice, of] of perSlice) {
+      const held =
+        entry.where !== undefined || of.toCome.length > 0
+          ? await this.heldIn(files, entry, slice)
+          : undefined;
+      // The rest of the slice is masked from its snapshot, which holds no
+      // record that was in the recycle bin as it was taken.
+      const ids = [...of.ids, ...of.toCome.filter((id) => !held?.has(idKey(id)))];
+      const fresh = await this.notListed(lists, slice, ids);
+      // Held to a filter, a run masks the rows its snapshots hold, and no
+      // other of their range: whether one that comes back meets the filter
+      // is not known here.
+      const mine = entry.where === undefined ? fresh : fresh.filter((id) => held?.has(idKey(id)));
+      if (undeleted && mine.length < fresh.length) {
+        const left = this.neverRead.get(key) ?? {
+          setId: set.setId,
+          object: entry.objectApiName,
+          ids: new Set<string>(),
+        };
+        this.neverRead.set(key, left);
+        for (const id of fresh) if (!held?.has(idKey(id))) left.ids.add(idKey(id));
+      }
+      if (mine.length === 0) continue;
+      await lists.add(slice, mine);
+      for (const id of mine) this.listed.get(slice.snapshotId)?.add(idKey(id));
+      slice.putBack = (slice.putBack ?? 0) + mine.length;
+      takeOff(slice, mine.length, undeleted);
+      noted += mine.length;
     }
     if (noted === 0) return;
     this.deps.sets.save(set);
     this.toMaskAgain.set(set.setId, (this.toMaskAgain.get(set.setId) ?? 0) + noted);
   }
 
-  /** Of `ids`, those of the run's filter that its slice's list does not name yet. */
+  /** Of `ids`, those a slice's list does not name yet. */
   private async notListed(
     lists: RefusedRows,
-    files: RefusedRowsFiles,
-    entry: BackupSetObject,
     slice: BackupSlice,
     ids: readonly string[],
   ): Promise<string[]> {
@@ -247,23 +274,60 @@ export class RunsPutBack {
       listed = new Set((await lists.idsOf(slice)).map(idKey));
       this.listed.set(slice.snapshotId, listed);
     }
-    let held: Set<string> | undefined;
-    if (entry.where !== undefined) {
-      // Held to a filter, a run masks the rows its snapshots hold, and no other of their range.
-      held = this.held.get(slice.snapshotId);
-      if (!held) {
-        held = new Set();
-        const rows = await files.batches(slice.snapshotId, entry.objectApiName, ROWS_PER_READ);
-        for await (const batch of rows ?? []) {
-          for (const row of batch) if (typeof row.Id === 'string') held.add(idKey(row.Id));
-        }
-        this.held.set(slice.snapshotId, held);
+    const known = listed;
+    return ids.filter((id) => !known.has(idKey(id)));
+  }
+
+  /** The records the snapshots of a slice's range hold: its own, and those of its rows created late. */
+  private async heldIn(
+    files: RefusedRowsFiles,
+    entry: BackupSetObject,
+    slice: BackupSlice,
+  ): Promise<ReadonlySet<string>> {
+    const known = this.held.get(slice.snapshotId);
+    if (known) return known;
+    const held = new Set<string>();
+    for (const one of entry.slices) {
+      if ((one !== slice && one.lateOf !== slice.index) || one.state === 'pending') continue;
+      const rows = await files.batches(one.snapshotId, entry.objectApiName, ROWS_PER_READ);
+      for await (const batch of rows ?? []) {
+        for (const row of batch) if (typeof row.Id === 'string') held.add(idKey(row.Id));
       }
     }
-    return ids.filter(
-      (id) => !listed.has(idKey(id)) && (held === undefined || held.has(idKey(id))),
-    );
+    this.held.set(slice.snapshotId, held);
+    return held;
   }
+}
+
+/** What is put back in the range of one slice, by what its set's resume does with it. */
+interface PutBackIn {
+  /** The records it is done with, which it would leave in clear. */
+  ids: string[];
+  /** The records back from the recycle bin it has still to come to, if its snapshot holds them. */
+  toCome: string[];
+  handled: (id: string) => boolean;
+  /** Whether it reads a record again by Id, wherever it stopped. */
+  sentAgain: (id: string) => boolean;
+}
+
+/** Nothing put back yet in the range of a slice, whose run got as far as `progress` says. */
+function putBackIn(slice: BackupSlice, progress: MaskingProgress | undefined): PutBackIn {
+  const again = { refused: progress?.refused ?? [], unconfirmed: progress?.unconfirmed };
+  const handledOnceDone = behindOf({ ...again, done: true });
+  return {
+    ids: [],
+    toCome: [],
+    // Of the slice the run stopped in, up to its position alone.
+    handled:
+      slice.state === 'masking' && progress
+        ? behindOf({
+            ...again,
+            done: false,
+            afterId: progress.slice?.index === slice.index ? progress.afterId : undefined,
+          })
+        : handledOnceDone,
+    sentAgain: (id) => !handledOnceDone(id),
+  };
 }
 
 /** The slice of an object a record's Id falls in, those of late rows left out: their range is another's. */

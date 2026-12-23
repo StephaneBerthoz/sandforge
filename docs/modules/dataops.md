@@ -1037,8 +1037,11 @@ sends no Bulk API batch.
   written, unless only fields it does not mask are put back: the result of
   the restore says how many, the Masking tab and the dry run of the resume
   say them too, and the resume masks them again with the key they were
-  masked with. A disk that cannot keep that note stops the restore before
-  it writes them
+  masked with. Of a set held to a filter, a record back from the recycle bin
+  that none of its slices holds is not masked by the resume, as nothing says
+  whether the filter keeps it: the result counts them, and a new run with
+  the same filter, once the set is done, masks those it keeps. A disk that
+  cannot keep that note stops the restore before it writes them
 - **Retention.** A set is never one of the ten backups of an org
   `sandforge.backup.maxCount` keeps: it goes whole -- its slices, its
   manifest and its key together -- once `sandforge.backup.maxAgeDays` days
