@@ -117,6 +117,8 @@ import {
   type SweepClassArgs,
 } from './sandforge-clone.js';
 import { relayTakes, relayedBy } from './relayWords.js';
+import { sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
+import { frozenLoadVerdict } from './moduleVerdicts.js';
 import {
   UNREAD_CALL_READABLE,
   acceptLoadCalls,
@@ -3012,14 +3014,18 @@ export function checkInWords(
 
 /** Run one step; exported so its parsing can be tested. */
 export async function main(argv: string[] = process.argv): Promise<void> {
-  await runFrozen(parseArgs(argv));
+  await runFrozen(parseArgs(argv), undefined, argv.slice(2));
 }
 
 /**
  * Run one step as the line settled it: of the project's dataset, or of the
  * checkpoint `replay` names. Exported for `sandforge checkpoint replay`.
  */
-export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promise<void> {
+export async function runFrozen(
+  args: CliArgs,
+  replay?: FrozenReplayRun,
+  lineTyped: readonly string[] = [],
+): Promise<void> {
   const t0 = Date.now();
   // On stderr with --json, where stdout carries the JSON alone. Dropped there,
   // a configuration the schema refused, and the guard's refusal, exited 1
@@ -3307,6 +3313,8 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
   let sweepListRefused = false;
   /** What a dry run or a preview asked to mute says a real step's mute would do. */
   let dryRunMute: FrozenAnswerContext['mute'];
+  /** What the dry run of a load ends on. */
+  let loadVerdict: DryRunVerdict | undefined;
   /** The checkpoint the load took first, or of a dry run, what a real load's would hold and cost. */
   let checkpointAnswer: FrozenAnswerContext['checkpoint'];
   /**
@@ -3431,11 +3439,9 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         ? PARTIAL_EXIT
         : frozenStepExit(args.step, posted),
   );
-  if (args.json) {
-    await emit();
-    return;
-  }
-  log(`done in ${elapsedSince(t0)}ms`);
+  if (args.json) await emit();
+  else log(`done in ${elapsedSince(t0)}ms`);
+  if (loadVerdict !== undefined) sayDryRunVerdict(loadVerdict, log);
 
   /**
    * What the target runs as records of a load go, read as `asked` and said as
@@ -4081,7 +4087,17 @@ export async function runFrozen(args: CliArgs, replay?: FrozenReplayRun): Promis
         // A reload replaces the loads before it: refused before anything is
         // written when their removal would leave records.
         if (args.dryRun) {
-          await previewTheLoad(true);
+          const plan = await previewTheLoad(true);
+          // Said last, once the step is through; a replay says its own line.
+          if (!replay) {
+            loadVerdict = frozenLoadVerdict(
+              lineTyped,
+              args.target ?? 'the target',
+              plan,
+              refusals,
+              failed,
+            );
+          }
           // A replay's line, once each refusal is said: none when one refused it.
           if (replay && !failed) for (const line of replay.dryRunEnd(refusals)) log(line);
           break;

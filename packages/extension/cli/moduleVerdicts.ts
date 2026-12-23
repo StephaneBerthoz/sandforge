@@ -1,0 +1,209 @@
+/**
+ * What the dry runs of `cleanup`, `empty`, `users`, `frozen load` and
+ * `checkpoint rewind` end on (`dryRunVerdict.ts`): what a real run would do,
+ * then its line, what refuses it, or that it would change nothing.
+ *
+ * Each ended on its last count or its last refusal. The dry run of a cleanup
+ * ended `would delete 12 record(s) in 900ms` in a production org too, where
+ * the cleanup deletes nothing.
+ */
+
+import type {
+  DataOpsEmptyPreview,
+  FrozenLoadPlanInfo,
+  OrgCheckpoint,
+  UsersPlanAnswer,
+} from '@sandforge/shared';
+import type { PreviewTotals } from '../src/modules/checkpoint/rewindBounds.js';
+import { realRunWords, type DryRunVerdict } from './dryRunVerdict.js';
+import type { RunRefusal } from './runRefused.js';
+
+const count = (n: number): string => n.toLocaleString('en-US');
+
+const plural = (n: number, word: string): string => `${count(n)} ${word}${n === 1 ? '' : 's'}`;
+
+/** What a real run that would go asks first, unless its line says `--yes`. */
+function asks(words: readonly string[], what: string): Pick<DryRunVerdict, 'asksFirst'> {
+  if (words.includes('--yes')) return {};
+  return { asksFirst: `A real run would go. It ${what} before it writes: in CI, add --yes.` };
+}
+
+/** What a cleanup found of one object. */
+export interface CleanupFound {
+  objectApiName: string;
+  found: number;
+  /** The object could not be read. */
+  error?: string;
+  /** The object holds more records than `--max` lets it delete. */
+  pastMax?: true;
+}
+
+/**
+ * What a cleanup's dry run ends on.
+ *
+ * @param words - The dry run's line after the program and the script.
+ * @param refusals - What refuses the cleanup: the org, then what it runs.
+ */
+export function cleanupVerdict(
+  words: readonly string[],
+  target: string,
+  objects: readonly CleanupFound[],
+  refusals: readonly RunRefusal[],
+): DryRunVerdict {
+  const failing = objects.some((object) => object.error !== undefined);
+  const past = objects.filter((object) => object.pastMax === true);
+  return {
+    target,
+    writes: {
+      verb: 'delete',
+      objects: objects.map(({ objectApiName, found }) => ({ objectApiName, count: found })),
+    },
+    refusals,
+    ...(failing ? { fails: true } : {}),
+    ...(objects.every((object) => object.found === 0)
+      ? { nothingToDo: ['A real run would delete nothing: none of these records was found.'] }
+      : {}),
+    ...(past.length > 0
+      ? {
+          notes: [
+            `It leaves what is past --max (${past.map((each) => each.objectApiName).join(', ')}): ` +
+              'run it again, or give a higher --max.',
+          ],
+        }
+      : {}),
+    realRun: { tool: 'cleanup', words: realRunWords(words) },
+  };
+}
+
+/** What an emptying's dry run ends on: its line takes `--yes`, which stands for the question it asks nowhere. */
+export function emptyVerdict(
+  words: readonly string[],
+  target: string,
+  preview: Pick<DataOpsEmptyPreview, 'total' | 'deleteMode'>,
+  refusals: readonly RunRefusal[],
+): DryRunVerdict {
+  const { records, objects, uncounted, atLeast } = preview.total;
+  const nothing = records === 0 && uncounted.length === 0 && atLeast !== true;
+  return {
+    target,
+    wouldDo: nothing
+      ? 'Would delete no record.'
+      : `Would delete ${atLeast ? 'at least ' : ''}${plural(records, 'record')} in ` +
+        `${plural(objects, 'object')}` +
+        (uncounted.length > 0 ? `, and those of ${uncounted.join(', ')}, not counted` : '') +
+        `, ${preview.deleteMode === 'hard' ? 'for good' : 'to the recycle bin'}.`,
+    refusals,
+    refusalsSaidAbove: true,
+    ...(nothing
+      ? { nothingToDo: ['A real run would delete nothing: these objects hold no record it takes.'] }
+      : {}),
+    realRun: { tool: 'empty', words: realRunWords(words, { add: ['--yes'] }) },
+  };
+}
+
+/** What a plan of the users of an org ends on, and the dry run of its apply. */
+export function usersVerdict(
+  words: readonly string[],
+  target: string,
+  answer: Pick<UsersPlanAnswer, 'users' | 'emailsToPeople' | 'refusals'>,
+): DryRunVerdict {
+  const changing = answer.users.filter((user) => user.changes.length > 0).length;
+  const refusals = answer.refusals ?? [];
+  const mailed = answer.emailsToPeople;
+  return {
+    ...(words[0] === 'plan' ? { label: 'Plan' } : {}),
+    target,
+    // Refused, a plan names what it would have changed of nobody.
+    ...(refusals.length === 0 && changing > 0
+      ? {
+          wouldDo:
+            `Would set up ${plural(changing, 'user')}` +
+            `${mailed > 0 ? `, Salesforce emailing ${count(mailed)} ${mailed === 1 ? 'person' : 'people'}` : ''}.`,
+        }
+      : {}),
+    refusals: refusals.map(({ code, message }) => ({ code, message })),
+    refusalsSaidAbove: true,
+    ...(changing === 0
+      ? { nothingToDo: ['An apply would change nothing: each user is as the lines above say.'] }
+      : asks(words, 'asks')),
+    realRun: { tool: 'users', words: realRunWords(words, { firstWord: 'apply' }) },
+  };
+}
+
+/**
+ * What the dry run of a Frozen load ends on.
+ *
+ * @param plan - What it read of the load: none when it could not.
+ * @param failed - Whether it stopped on an error, as its lines say.
+ */
+export function frozenLoadVerdict(
+  words: readonly string[],
+  target: string,
+  plan: Pick<FrozenLoadPlanInfo, 'perObject'> | undefined,
+  refusals: readonly RunRefusal[],
+  failed: boolean,
+): DryRunVerdict {
+  const objects = (plan?.perObject ?? []).map(({ objectApiName, toInsert }) => ({
+    objectApiName,
+    count: toInsert,
+  }));
+  const reload = words.includes('--reload');
+  return {
+    target,
+    ...(plan !== undefined ? { writes: { verb: 'create', objects } } : {}),
+    refusals,
+    refusalsSaidAbove: true,
+    ...(failed || plan === undefined ? { fails: true } : {}),
+    // A reload that creates nothing still purges what the loads before it created.
+    ...(!reload && objects.every((object) => object.count === 0)
+      ? { nothingToDo: ['A load would create nothing, as the lines above say.'] }
+      : asks(words, 'asks')),
+    ...(reload
+      ? { notes: ['--reload deletes what the loads before it created, then loads again.'] }
+      : {}),
+    realRun: { tool: 'frozen', words: realRunWords(words) },
+  };
+}
+
+/**
+ * What the dry run of a rewind ends on.
+ *
+ * @param totals - What the rewind would do, as its preview leads with.
+ * @param writes - Whether it writes anything, a link between a file and a
+ *   record among them, which no total counts.
+ */
+export function rewindVerdict(
+  words: readonly string[],
+  target: string,
+  checkpoint: Pick<OrgCheckpoint, 'name'>,
+  totals: PreviewTotals,
+  writes: boolean,
+  refusals: readonly RunRefusal[],
+): DryRunVerdict {
+  const does = [
+    ...(totals.toDelete > 0 ? [`delete ${plural(totals.toDelete, 'record')}`] : []),
+    ...(totals.toGiveBack > 0
+      ? [`give ${plural(totals.toGiveBack, 'record')} their values back`]
+      : []),
+    ...(totals.toBringBack > 0
+      ? [`bring ${plural(totals.toBringBack, 'record')} back from the recycle bin`]
+      : []),
+    ...(totals.toRecreate > 0
+      ? [`make ${plural(totals.toRecreate, 'record')} again, with new Ids`]
+      : []),
+  ];
+  return {
+    target,
+    ...(does.length > 0 ? { wouldDo: `Would ${does.join(', ')}.` } : {}),
+    refusals: refusals.map(({ code, message }) => ({ code, message })),
+    refusalsSaidAbove: true,
+    ...(writes
+      ? asks(words, `asks you to type ${target}`)
+      : {
+          nothingToDo: [
+            `A rewind to '${checkpoint.name}' would change nothing, as the lines above say.`,
+          ],
+        }),
+    realRun: { tool: 'checkpoint', words: realRunWords(words) },
+  };
+}

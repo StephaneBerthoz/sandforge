@@ -38,6 +38,8 @@ export interface DryRunVerdict {
     deletes?: readonly DryRunObjectCount[];
     failed?: number;
   };
+  /** What a real run would do, in the command's own words, where it is no count per object. */
+  wouldDo?: string;
   /**
    * Whether a real run would fail as the dry run did, writing nothing, as
    * the lines above say why: a seed whose template does not hold. So would
@@ -177,6 +179,7 @@ export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
   // these, on stderr, says it.
   const inJson = verdict.realRun.words.includes('--json');
   if (verdict.writes) lines.push(wouldWriteLine(verdict.writes, inJson));
+  if (verdict.wouldDo !== undefined) lines.push(verdict.wouldDo);
   const { refusals } = verdict;
   const also = verdict.alsoRefused ?? [];
   if (verdict.unfinished !== undefined) {

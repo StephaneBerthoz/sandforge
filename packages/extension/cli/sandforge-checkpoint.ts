@@ -147,6 +147,8 @@ import { formatMB } from '../src/modules/forge/ForgeRunGate.js';
 import { setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
 import { STATUS_LIFECYCLES } from '../src/core/common/platformRecords.js';
 import { muteLines, planMute } from '../src/modules/forge/AutomationMuteLease.js';
+import { sayDryRunVerdict } from './dryRunVerdict.js';
+import { rewindVerdict } from './moduleVerdicts.js';
 import { refusedLine } from './runRefused.js';
 import { removalStepsWrites } from '@sandforge/shared';
 import { holdOutputWhole } from './wholeOutput.js';
@@ -4002,6 +4004,7 @@ export async function main(
           listAll,
           connect,
           userIdOf,
+          typed: argv.slice(2),
           say,
           answerJson,
         };
@@ -4532,6 +4535,8 @@ const WRITE_TIMEOUT_MS = 12 * 60 * 60_000;
 
 /** What a rewind and an undo are run with, beside their line. */
 interface WriteContext {
+  /** The line as typed, after the program and the script: what a dry run gives back to run. */
+  typed: readonly string[];
   host: PanelHost;
   registry: BackgroundOperationRegistry;
   store: OrgCheckpointStore;
@@ -4715,6 +4720,17 @@ async function rewind(
           }
         : {}),
     });
+    sayDryRunVerdict(
+      rewindVerdict(
+        context.typed,
+        args.org,
+        checkpoint,
+        previewTotals(preview.diff),
+        writes,
+        refused,
+      ),
+      say,
+    );
     return;
   }
   // Refused, it names every one, as its dry run does, the first its refusal:

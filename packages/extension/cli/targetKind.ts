@@ -31,6 +31,7 @@ import {
   type TypedTarget,
 } from '../src/core/precheck/orgKindLive.js';
 import { noteRefusal, ORG_UNTYPED, PRODUCTION_TARGET } from './jsonFailure.js';
+import type { RunRefusal } from './runRefused.js';
 
 export { isProductionTarget, typeTarget, type TypedTarget };
 
@@ -105,6 +106,26 @@ export function untypedTargetRefusal(
     );
   }
   return `${alias} did not say what org it is (${why}), and ${refuses}. ${nothing}`;
+}
+
+/**
+ * What a real run of `command` would be refused for by the org a dry run
+ * reads, with its code, or undefined when it would write there: for a dry run
+ * that reads any org, one it cannot type included.
+ */
+export async function targetRefusal(
+  conn: Pick<Connection, 'query'>,
+  alias: string,
+  command: RefusingCommand,
+): Promise<RunRefusal | undefined> {
+  let org: TypedTarget;
+  try {
+    org = await typeTarget(conn);
+  } catch (err: unknown) {
+    return { code: ORG_UNTYPED, message: untypedTargetRefusal(alias, err, command) };
+  }
+  const refusal = productionTargetRefusal(alias, org, command);
+  return refusal === undefined ? undefined : { code: PRODUCTION_TARGET, message: refusal };
 }
 
 /** The exit code of a run refused before it wrote or deleted anything. */

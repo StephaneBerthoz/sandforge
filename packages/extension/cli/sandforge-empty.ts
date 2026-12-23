@@ -69,6 +69,9 @@ import {
   dataOpsAutomationHelp,
   DATAOPS_AUTOMATION_SWITCHES,
 } from './dataOpsAutomationCli.js';
+import { sayDryRunVerdict } from './dryRunVerdict.js';
+import { emptyVerdict } from './moduleVerdicts.js';
+import { relayedBy } from './relayWords.js';
 import { refusedLine, wouldBeRefusedLine } from './runRefused.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf, nameOf, typedWord } from './invocation.js';
@@ -1253,7 +1256,10 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
     const estimate = preview.preview.cost.api.estimate;
     if (args.dryRun) {
       for (const each of refusals) say(`  ${wouldBeRefusedLine(each)}`);
-      if (refusals.length === 0) say('  a real run would not be refused');
+      // Relayed, the verdict below is not said: its reader runs another line.
+      if (refusals.length === 0 && relayedBy() !== undefined) {
+        say('  a real run would not be refused');
+      }
       answerJson({
         ...summary,
         ...apiRequestsJson(estimate, connecting(), preview.requestsSent),
@@ -1264,6 +1270,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
             }
           : {}),
       });
+      sayDryRunVerdict(emptyVerdict(argv.slice(2), args.target, preview.preview, refusals), say);
       endWith(refusals.length > 0 ? FAILED_EXIT : DONE_EXIT);
       return;
     }

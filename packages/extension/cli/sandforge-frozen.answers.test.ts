@@ -1167,6 +1167,23 @@ describe('sandforge-frozen load --dry-run --max-total', () => {
     expect(dryRunAnswer.parse(JSON.parse(printed.join(''))).refusals).toBeUndefined();
   });
 
+  it('ends on the line that loads, after all else it says', async () => {
+    targetOrg();
+    vi.spyOn(FrozenDatasetLoader.prototype, 'planLoad').mockResolvedValue(PLAN);
+
+    await main(argv('load', '--config', configPath, '--target', 'TGT', '--dry-run'));
+
+    expect(printed.join('').trimEnd().split('\n').slice(-7)).toEqual([
+      expect.stringMatching(/^done in \d+ms$/),
+      '',
+      'Dry run: nothing was written to TGT.',
+      expect.stringMatching(/^Would create 3 records in 2 objects \(/),
+      'A real run would go. It asks before it writes: in CI, add --yes.',
+      'To run it:',
+      expect.stringMatching(/ load --config \S+ --target TGT$/),
+    ]);
+  });
+
   describe('with --mute-automation, by a user who cannot assign permission sets', () => {
     /** The objects the permission org answers for: a mute's reads of the permission sets. */
     const PERMISSION_OBJECTS =

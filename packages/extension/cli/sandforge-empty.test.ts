@@ -9,6 +9,7 @@ import type {
   ForgeTargetAutomation,
 } from '@sandforge/shared';
 
+import { commandOf } from './invocation.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { createPanelHost, orgFromIdentity } from './panelHost.js';
 import type { PanelHost, PanelHostOptions, PanelHostWiring, PanelRequest } from './panelHost.js';
@@ -472,7 +473,13 @@ describe('sandforge-empty: the dry run', () => {
     expect(answer.wouldBeRefusedCodes).toBeUndefined();
     expect(stderr).toContain('Emptied, in the order the run takes them:');
     expect(stderr).toContain('Going along, deleted by the org with a record emptied:');
-    expect(stderr).toContain('a real run would not be refused');
+    // Its last lines, on stderr beside the JSON: what it would do, and the line that does it.
+    expect(stderr.trimEnd().split('\n').slice(-4)).toEqual([
+      'Dry run: nothing was written to DEV.',
+      expect.stringMatching(/^Would delete [\d,]+ records? in \d+ objects?, to the recycle bin\.$/),
+      'A real run would go. To run it:',
+      `  ${commandOf('empty')} --target DEV --objects Account --accept-no-undo --json --yes`,
+    ]);
     expect(h.org.sent).toEqual([]);
     expect(journals(h)).toEqual([]);
   });
@@ -495,6 +502,9 @@ describe('sandforge-empty: the dry run', () => {
     expect(answer.wouldBeRefusedCodes).toContain('HARD_DELETE_NOT_PERMITTED');
     expect(stderr).toContain('a real run would be refused (HARD_DELETE_NOT_PERMITTED)');
     expect(stderr).toContain('the user does not hold Bulk API Hard Delete');
+    expect(stderr.trimEnd().split('\n').at(-1)).toMatch(
+      /^A real run would be refused, \d+ reasons?, said above: .*HARD_DELETE_NOT_PERMITTED/,
+    );
     expect(h.org.sent).toEqual([]);
     // It names no one, and says what it did: it read, it deleted nothing.
     expect(`${stdout}${stderr}`).not.toContain('tester@example.com');

@@ -36,7 +36,9 @@ import { whatTheWriteLeft } from '../src/core/common/thrownWrite.js';
 import { queryAllPages } from '../src/modules/forge/queryAllPages.js';
 import { elapsedSince } from './elapsedSince.js';
 import { loadOrg, makeConn } from './sfSession.js';
-import { refuseProductionTarget } from './targetKind.js';
+import { sayDryRunVerdict } from './dryRunVerdict.js';
+import { cleanupVerdict } from './moduleVerdicts.js';
+import { refuseProductionTarget, targetRefusal } from './targetKind.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { endWith } from './exitCodes.js';
 import { holdOutputWhole } from './wholeOutput.js';
@@ -62,7 +64,6 @@ import {
   TargetAutomationReader,
   targetAutomationQueries,
 } from '../src/modules/forge/TargetAutomationReader.js';
-import { isProductionTarget, typeTarget } from '../src/core/precheck/orgKindLive.js';
 import { auditCleanupRun } from './cleanupAudit.js';
 
 /** SF user/record ID. */
@@ -426,8 +427,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         action: 'delete',
         readOnly: '--dry-run',
       });
-  const production =
-    typedTarget === undefined ? await typeTarget(conn).then(isProductionTarget, () => true) : false;
+  /** What refuses the real run of a dry run before anything else: the org it would delete from. */
+  const orgRefused = args.dryRun
+    ? await targetRefusal(conn, args.target, {
+        tool: 'sandforge cleanup',
+        action: 'delete',
+        readOnly: '--dry-run',
+      })
+    : undefined;
+  const production = orgRefused !== undefined;
   // sf CLI doesn't surface User.Id directly — query it via SOQL using the
   // authenticated username.
   const userQuery = await conn.query<{ Id: string }>(
@@ -616,6 +624,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const failed = objects.reduce((sum, o) => sum + o.failed, 0);
   const elapsedMs = elapsedSince(t0);
   endWith(cleanupExitCode(objects));
+  /** What a dry run ends on, last on stderr under --json. */
+  const sayVerdict = (): void => {
+    if (!args.dryRun) return;
+    const refusals = [...(orgRefused ? [orgRefused] : []), ...automation.refusals];
+    sayDryRunVerdict(cleanupVerdict(argv.slice(2), args.target, objects, refusals), say);
+  };
   if (args.json) {
     process.stdout.write(
       `${JSON.stringify(
@@ -642,6 +656,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         2,
       )}\n`,
     );
+    sayVerdict();
     return;
   }
   const pastMax = objects.filter((o) => o.pastMax === true).length;
@@ -650,6 +665,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       `${failed > 0 ? `, ${failed} refused` : ''}` +
       `${pastMax > 0 ? `; ${pastMax} object(s) hold more past --max ${args.max}` : ''} in ${elapsedMs}ms`,
   );
+  sayVerdict();
 }
 
 // Only when run as a script: importing the module must not start a cleanup.

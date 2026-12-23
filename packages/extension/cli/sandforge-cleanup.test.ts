@@ -376,6 +376,29 @@ describe('sandforge-cleanup', () => {
 
       expect(destroyed).not.toHaveBeenCalled();
       expect(printed).toContain(`  ${'Case'.padEnd(40)} 2  [dry-run]`);
+      // It ended on "would delete 2 record(s)", where the cleanup deletes nothing.
+      const verdict = printed.join('\n').split('Dry run: nothing was written to TGT.')[1] ?? '';
+      expect(verdict).toMatch(
+        /A real run would be refused, 1 reason:\n {2}PRODUCTION_TARGET: TGT is a production org/,
+      );
+    });
+
+    it('ends its dry run on the line that deletes, last on stderr under --json', async () => {
+      org({ IsSandbox: true });
+      const beside: string[] = [];
+      vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
+        beside.push(String(line));
+      });
+
+      await run(argv('--objects', 'Case', '--dry-run', '--json'));
+
+      expect(JSON.parse(stdout)).toMatchObject({ dryRun: true, found: 2 });
+      expect(beside.slice(-4)).toEqual([
+        'Dry run: nothing was written to TGT.',
+        'Would delete 2 records in 1 object (Case 2).',
+        'A real run would go. To run it:',
+        expect.stringMatching(/ --target TGT --objects Case --json$/),
+      ]);
     });
 
     it('selects the records created since the start of the day named, an ISO date at midnight UTC', async () => {

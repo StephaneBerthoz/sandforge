@@ -90,7 +90,10 @@ import { auditCliRun } from './auditTrail.js';
 import { SF_ALIAS_RE, unreadArgument, type CommandFlags } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, endWith } from './exitCodes.js';
 import { commandOf, nameOf } from './invocation.js';
+import { sayDryRunVerdict } from './dryRunVerdict.js';
+import { usersVerdict } from './moduleVerdicts.js';
 import { confirm } from './prompt.js';
+import { relayedBy } from './relayWords.js';
 import { refusedLine, wouldBeRefusedLine } from './runRefused.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
@@ -839,7 +842,11 @@ function stopAfterStep(): {
 }
 
 /** plan, and apply: see the verbs of {@link HELP}. */
-async function planOrApply(args: UsersArgs, users: readonly UsersConfigUser[]): Promise<void> {
+async function planOrApply(
+  args: UsersArgs,
+  users: readonly UsersConfigUser[],
+  typed: readonly string[],
+): Promise<void> {
   const say = sayer(args.json);
   const reached = await reachOrg(args.org);
   const { conn, org, organization } = reached;
@@ -886,8 +893,10 @@ async function planOrApply(args: UsersArgs, users: readonly UsersConfigUser[]): 
   }
 
   if (args.verb === 'plan' || args.dryRun) {
-    if (args.dryRun) say('a dry run: nothing was written');
+    // Relayed, the verdict below is not said: its reader runs another line.
+    if (args.dryRun && relayedBy() !== undefined) say('a dry run: nothing was written');
     if (args.json) printAnswer(answer);
+    sayDryRunVerdict(usersVerdict(typed, args.org, answer), say);
     endWith(refusals.length > 0 ? FAILED_EXIT : DONE_EXIT);
     return;
   }
@@ -1055,7 +1064,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     await remove(args);
     return;
   }
-  await planOrApply(args, readConfig(args.config ?? ''));
+  await planOrApply(args, readConfig(args.config ?? ''), words);
 }
 
 // Only when run as a script: importing the module must start nothing.

@@ -582,6 +582,15 @@ describe('a plan, and the dry run of an apply', () => {
     expect(dry.org.writes).toEqual([]);
     expect(dry.org.emailsSent()).toBe(0);
     expect(existsSync(join(journal, 'users'))).toBe(false);
+    // Its last lines, on stderr beside the JSON: what it would do, and the line that does it.
+    const lines = stderr.trimEnd().split('\n').slice(-5);
+    expect(lines.slice(0, 4)).toEqual([
+      'Dry run: nothing was written to uat.',
+      expect.stringMatching(/^Would set up \d+ users?, Salesforce emailing 1 person\.$/),
+      'A real run would go. It asks before it writes: in CI, add --yes.',
+      'To run it:',
+    ]);
+    expect(lines[4]).toMatch(/ apply --org uat --config \S+ --accept-user-emails --json$/);
 
     // The same org, applied: it sends what the dry run said it would.
     const real = reach(acmeSetup());

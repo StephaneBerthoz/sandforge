@@ -728,6 +728,11 @@ describe('sandforge-checkpoint take', () => {
     expect(dry.code, dry.stderr).toBe(0);
     expect(JSON.parse(dry.stdout)).not.toHaveProperty('kept');
     expect(dry.stderr).not.toContain('unless --accept-outside');
+    expect(dry.stderr.trimEnd().split('\n').slice(-3)).toEqual([
+      'A real run would go. It asks you to type DEV-SB before it writes: in CI, add --yes.',
+      'To run it:',
+      expect.stringMatching(/ rewind --org DEV-SB --json --store \S+$/),
+    ]);
 
     const rewound = await h.run(
       'rewind',
@@ -1127,6 +1132,9 @@ describe('sandforge-checkpoint preview', () => {
       wouldBeRefusedCodes: string[];
     };
     expect(wouldBeRefusedCodes).toEqual(['RECREATE', 'AUTOMATION', 'EMAILS_DELIVERED']);
+    expect(dry.stderr.trimEnd().split('\n').at(-1)).toBe(
+      'A real run would be refused, 3 reasons, said above: RECREATE, AUTOMATION, EMAILS_DELIVERED.',
+    );
     const said = preview.stderr
       .split('\n')
       .filter((each) => each.startsWith('  a rewind now would be refused ('))
