@@ -90,7 +90,7 @@ describe('selectionStore', () => {
 
 describe('a selection held to its source', () => {
   const source = { sourceOrgId: 'org-1', rootObject: 'Dossier__c' };
-  const nameOf = (orgId: string): string => (orgId === 'org-1' ? 'UAT' : 'QA');
+  const nameOf = (orgId: string): string => ({ 'org-1': 'UAT', 'org-2': 'QA' })[orgId] ?? orgId;
 
   async function kept(made?: typeof source) {
     const dir = makeTmpDir();
@@ -112,6 +112,19 @@ describe('a selection held to its source', () => {
       message:
         "The selection kept was made in UAT, not in QA, and its root records are that org's. " +
         'Nothing was written. Run the selection again in QA, or name UAT as the source.',
+    });
+  });
+
+  it('says how to find the alias of an org it knows by its Organization Id alone, which sf takes for no org', async () => {
+    // A command line knows the org it was given: the one of the selection has no name there.
+    const readFor = await kept({ ...source, sourceOrgId: 'org-9' });
+    await expect(readFor(source)).rejects.toMatchObject({
+      code: 'SELECTION_OF_ANOTHER_SOURCE',
+      message:
+        'The selection kept was made in another org (Organization Id org-9), not in UAT, and its ' +
+        "root records are that org's. Nothing was written. Run the selection again in UAT, or " +
+        'give the org it was made in as the source, by its alias: "sf org list" shows the ' +
+        'Organization Id beside each.',
     });
   });
 

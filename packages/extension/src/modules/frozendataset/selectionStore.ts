@@ -114,11 +114,19 @@ export async function readSelectionFor(
 ): Promise<CoverageSelectionResult> {
   const { sourceOrgId, rootObject, selection } = await readSelectionFile(sasDir, guard);
   if (sourceOrgId !== undefined && sourceOrgId !== wanted.sourceOrgId) {
+    const here = nameOf(wanted.sourceOrgId);
+    const there = nameOf(sourceOrgId);
+    // Its name is its Organization Id where nothing else is known of it, on a
+    // command line above all: sf takes that Id for no org.
+    const unnamed = there === sourceOrgId;
     throw new SelectionRefusedError(
-      `The selection kept was made in ${nameOf(sourceOrgId)}, not in ` +
-        `${nameOf(wanted.sourceOrgId)}, and its root records are that org's. Nothing was ` +
-        `written. Run the selection again in ${nameOf(wanted.sourceOrgId)}, or name ` +
-        `${nameOf(sourceOrgId)} as the source.`,
+      `The selection kept was made in ${unnamed ? `another org (Organization Id ${there})` : there}, ` +
+        `not in ${here}, and its root records are that org's. Nothing was written. Run the ` +
+        `selection again in ${here}, or ` +
+        (unnamed
+          ? 'give the org it was made in as the source, by its alias: "sf org list" shows the ' +
+            'Organization Id beside each.'
+          : `name ${there} as the source.`),
       'SELECTION_OF_ANOTHER_SOURCE',
       { selectionOrgId: sourceOrgId },
     );

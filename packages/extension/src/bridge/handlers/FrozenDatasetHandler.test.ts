@@ -3424,7 +3424,9 @@ describe('FrozenDatasetHandler', () => {
             code: 'SELECTION_OF_ANOTHER_SOURCE',
             selectionOrgId: 'org-1',
           });
-          expect(String(error?.payload.message)).toContain('made in org-1, not in org-2');
+          expect(String(error?.payload.message)).toContain(
+            'made in another org (Organization Id org-1), not in org-2',
+          );
           expect([data, rules].map((file) => fs.readFileSync(file, 'utf8'))).toEqual(before);
 
           // The way out it names: a selection of that org, or the first org again.
