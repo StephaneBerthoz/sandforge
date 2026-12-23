@@ -420,6 +420,22 @@ describe('CsvUploadWizard, from the file to the import', () => {
     read.mockRestore();
   });
 
+  it('leaves behind, with the org, why the fields of one of its objects could not be read', async () => {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickFile('Name,City\nAcme,Lyon\n"Chez Paul" SARL,Paris\n', /line 3/);
+    fireEvent.change(await screen.findByTestId('csv-object-selector'), {
+      target: { value: 'Account' },
+    });
+    await answer('seed:describe-object', { message: 'The org did not answer.' }, 'seed:error');
+    expect(screen.getByTestId('csv-error')).toBeDefined();
+
+    await pickOrg('org-two');
+    expect(screen.queryByTestId('csv-error')).toBeNull();
+    // Said of the file, which is the same.
+    expect(screen.getByTestId('csv-file-refusal').textContent).toContain('line 3');
+  });
+
   it('says why the fields of an object could not be read, and asks for the object again', async () => {
     render(<CsvUploadWizard onBack={vi.fn()} />);
     await pickOrg();

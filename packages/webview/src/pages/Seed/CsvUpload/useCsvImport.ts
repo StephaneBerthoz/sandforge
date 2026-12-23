@@ -365,6 +365,8 @@ export function useCsvImport(t: TFunction): CsvImportState {
       setTargetOrgId(orgId);
       setTargetObjectApiName('');
       setDescribeFields([]);
+      // What the fields of an object of the org left said.
+      setError(null);
       describeMutation.reset();
     },
     [describeMutation],
