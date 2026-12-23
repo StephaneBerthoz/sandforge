@@ -48,28 +48,37 @@ function refusalsIn(thrown: unknown): unknown[] | undefined {
 }
 
 /**
- * Create `record` in a call of its own.
+ * Create `record` in a call of its own, and hand back its answer as an entry
+ * of a call of several: the record's id, or what the org refused it with.
  *
  * @param writes - What the run asks of the target's rules, sent with the same
  *   headers as its other writes: the duplicate rule's says to list the fields
  *   it compared.
  * @throws What the call threw, when it says nothing of the record.
  */
+export async function createAlone(
+  conn: CreatesOne,
+  objectApiName: string,
+  record: Record<string, unknown>,
+  writes: ForgeWriteOptions,
+): Promise<unknown> {
+  try {
+    return await conn.sobject(objectApiName).create(record, {
+      headers: forgeWriteHeaders(writes),
+    });
+  } catch (thrown) {
+    const errors = refusalsIn(thrown);
+    if (!errors) throw thrown;
+    return { success: false, errors };
+  }
+}
+
+/** {@link createAlone}, its answer read as a save result. */
 export async function insertAlone(
   conn: CreatesOne,
   objectApiName: string,
   record: Record<string, unknown>,
   writes: ForgeWriteOptions,
 ): Promise<SaveOutcome> {
-  let answer: unknown;
-  try {
-    answer = await conn.sobject(objectApiName).create(record, {
-      headers: forgeWriteHeaders(writes),
-    });
-  } catch (thrown) {
-    const errors = refusalsIn(thrown);
-    if (!errors) throw thrown;
-    answer = { success: false, errors };
-  }
-  return toSaveOutcome(answer, objectApiName);
+  return toSaveOutcome(await createAlone(conn, objectApiName, record, writes), objectApiName);
 }

@@ -12,7 +12,11 @@ import {
 } from '../../core/engine/BulkApiManager.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
 import { createBulkDmlWriter } from '../frozendataset/BulkDmlWriterAdapter.js';
-import { duplicateRuleOrg, type DuplicateRuleOrg } from '../../test/duplicateRuleOrg.js';
+import {
+  duplicateRuleOrg,
+  MATCHING_RULE,
+  type DuplicateRuleOrg,
+} from '../../test/duplicateRuleOrg.js';
 import { lockedParentOrg, type LockedParentOrg } from '../../test/lockedParentOrg.js';
 
 /**
@@ -243,38 +247,37 @@ describe('BulkDataWriter', () => {
       });
     });
 
-    it('names the single record a blocking duplicate rule matched', async () => {
+    it('sends again on its own a row a blocking duplicate rule refused, for the insert that links it alone', async () => {
+      // Of a call of several records, the org says the rule refused the row
+      // and nothing else: the record it matched comes with a record created on
+      // its own.
+      const held = '001Fk00000AbCdEIAV';
+      const org = duplicateRuleOrg({ blocks: true, twinOf: held });
       const h = createHarness();
-      h.sobject.create.mockResolvedValue([
-        {
-          success: false,
-          errors: [
-            {
-              statusCode: 'DUPLICATES_DETECTED',
-              message: 'Use one of these records?',
-              fields: [],
-              duplicateResult: {
-                allowSave: false,
-                matchResults: [
-                  {
-                    entityType: 'Account',
-                    matchRecords: [
-                      {
-                        matchConfidence: 100,
-                        record: { attributes: { type: 'Account' }, Id: '001Fk00000AbCdEIAV' },
-                      },
-                    ],
-                  },
-                ],
-              },
-            },
-          ],
+      h.deps.connection = org.connection as unknown as Connection;
+      h.deps.keyPrefixOf = () => '001';
+      const rows = [{ Name: 'Acme' }, { Name: 'Twin' }];
+
+      const [, unlinked] = await h.writer.insert('Account', rows, 200);
+      const answers: Array<[number, OperationOutcome]> = [];
+      const [, linked] = await h.writer.insert('Account', rows, 200, {
+        sending: () => undefined,
+        answered: () => undefined,
+        ruledAlone: (at, answer) => {
+          answers.push([at, answer]);
+          return answer;
         },
+      });
+
+      expect(unlinked.existingId).toBeUndefined();
+      expect(linked.existingId).toBe(held);
+      expect(linked.duplicateMatch).toEqual({ fields: ['Name'], rules: [MATCHING_RULE] });
+      expect(new Set(answers.map(([at]) => at))).toEqual(new Set([1]));
+      expect(org.rest.map((call) => [call.rows.length, call.alone === true])).toEqual([
+        [2, false],
+        [2, false],
+        [1, true],
       ]);
-
-      const outcomes = await h.writer.insert('Account', makeRecords(1), 200);
-
-      expect(outcomes[0].existingId).toBe('001Fk00000AbCdEIAV');
     });
 
     it('names no record whose id belongs to another object', async () => {

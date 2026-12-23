@@ -410,6 +410,31 @@ describe('SyncWriteCheckCard', () => {
     expect(screen.queryByTestId('sync-write-check-api-reads-again')).toBeNull();
   });
 
+  it('says how many of the requests are for the records a duplicate rule may refuse, and nothing when none is', () => {
+    const card = (duplicates?: number) => (
+      <SyncWriteCheckCard
+        check={{
+          ...PAST_EMAILS,
+          apiRequests: {
+            verdict: 'fits',
+            estimate: 1_215,
+            remaining: 14_000,
+            max: 15_000,
+            parts: { run: 15, ...(duplicates !== undefined ? { duplicates } : {}) },
+          },
+        }}
+      />
+    );
+    const { rerender } = render(card(1_200));
+
+    expect(screen.getByTestId('sync-write-check-api-ruled-rows').textContent).toBe(
+      'Up to 1,200 of these requests are for the records a duplicate rule of the target org ' +
+        'refuses: each goes again on its own, the only call that names the record the rule matched.',
+    );
+    rerender(card());
+    expect(screen.queryByTestId('sync-write-check-api-ruled-rows')).toBeNull();
+  });
+
   it('says that a run both ways sends its whole read of the target again past a passing failure, on top of the estimate', () => {
     // The panel's read of the target goes through its retry, describe and
     // pages sent again whole, and the estimate priced it once without a word.

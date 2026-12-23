@@ -1397,9 +1397,11 @@ export interface SyncWriteCheck {
     /**
      * `estimate` said apart, as seed's and clone's `--json` give it: the
      * run's own requests, then the checkpoint taken first, the mute's lease,
-     * the read-backs, the deliverability read and `observe`, the command
-     * line's read of what the target's automation did after the run. Absent
-     * when the run's own are all there is.
+     * the read-backs, the deliverability read, `observe`, the command line's
+     * read of what the target's automation did after the run, and
+     * `duplicates`, the records a duplicate rule of the target may refuse,
+     * each sent again on its own to learn the record it matched, at most.
+     * Absent when the run's own are all there is.
      */
     parts?: {
       run: number;
@@ -1409,6 +1411,7 @@ export interface SyncWriteCheck {
       deliverability?: number;
       fit?: number;
       observe?: number;
+      duplicates?: number;
     };
   };
   /**

@@ -56,6 +56,7 @@ import type {
   WriteConfirmation,
 } from '../../core/precheck/ProductionGuard.js';
 import { largeVolumeThreshold } from '../../core/precheck/ProductionGuard.js';
+import { requestsForRuledRows } from '../../core/common/rowsSentAlone.js';
 import {
   API_BUDGET_EXCEEDED,
   CHECKPOINT_REFUSED,
@@ -90,7 +91,7 @@ import {
 } from '../forge/ForgeRunGate.js';
 import { emailsRefusalWords, runEmailsSaidOf, type RunEmailsSaid } from '../forge/runEmailsSaid.js';
 import { duplicateRulesOf } from '../seed/seedDuplicateRules.js';
-import { importRequestsEstimate, importRunReads } from '../seed/seedStorage.js';
+import { importRequestsEstimate, importRunReads, watchedBy } from '../seed/seedStorage.js';
 import {
   ID_KEY_CHARACTERS,
   overwriteReadsOf,
@@ -290,6 +291,29 @@ export function syncRequestsEstimate(
       threshold: path.bulkThreshold ?? SYNC_BULK_THRESHOLD,
       ...(path.duplicateRules ? { duplicateRules: path.duplicateRules } : {}),
     },
+  );
+}
+
+/**
+ * The requests a run may take to send again, each on its own, the records it
+ * inserts that a duplicate rule of the target refuses, at most: those of an
+ * object a rule watches, or that the read of the rules did not say of. What
+ * the target answers of its rules does not say which of them block: one that
+ * only alerts refuses nothing, and is counted. An update names its record, and
+ * an upsert the one its key found: neither is sent so.
+ */
+function ruledInsertRequests(
+  objects: ReadonlyArray<Pick<SyncCountedObject, 'objectApiName' | 'operation' | 'rows'>>,
+  duplicateRules: ReadonlyMap<string, boolean> | undefined,
+): number {
+  const inserts = objects.filter((object) => object.operation === 'insert' && object.rows > 0);
+  return requestsForRuledRows(
+    inserts,
+    new Set(
+      inserts
+        .map((object) => object.objectApiName)
+        .filter((objectApiName) => watchedBy(duplicateRules, objectApiName) !== false),
+    ),
   );
 }
 
@@ -860,6 +884,7 @@ export async function measureSyncWrite(
           leaseAssigns: (measures.mutePlan?.()?.assign.length ?? 0) > 0,
           compares,
         });
+  const duplicates = total === 0 ? 0 : ruledInsertRequests(counted.objects, duplicateRules);
   const api: ApiBudgetCheck = apiBudgetCheckOf(
     {
       run:
@@ -876,6 +901,7 @@ export async function measureSyncWrite(
         : {}),
       ...deliverability,
       ...(total > 0 && (measures.observe ?? 0) > 0 ? { observe: measures.observe } : {}),
+      ...(duplicates > 0 ? { duplicates } : {}),
     },
     budget,
   );

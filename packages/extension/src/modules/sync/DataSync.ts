@@ -11,7 +11,7 @@ import type {
 } from '@sandforge/shared';
 import type { CrudFlsGuard, CrudOperation } from '../../core/metadata/CrudFlsGuard.js';
 import { RECORD_TYPE_READ_BACK_IDS } from '../../core/metadata/recordTypeGiven.js';
-import type { SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
+import type { DuplicateMatch, SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
 import {
   addWrittenWithoutFields,
@@ -21,6 +21,7 @@ import {
 } from '../../core/common/refusedFields.js';
 import {
   addressedBy,
+  applyMappingsAndAddOns,
   namedTargetRecordTypes,
   prepareSyncRows,
   recordTypeGivenOfRows,
@@ -58,6 +59,7 @@ import {
 import { WriteCancelledError } from './WriteCancelledError.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import { callsAtPlaces } from './callPlaces.js';
+import { ruledRowLink } from './ruledRowLink.js';
 import { CONTACT_FIELD } from '../../core/common/platformRecords.js';
 
 /**
@@ -134,6 +136,12 @@ export interface OperationOutcome {
    * not can leave it alone.
    */
   existingId?: string;
+  /**
+   * What a duplicate rule of the target matched the record on, by field and
+   * rule names, when its refusal named the record it matched: whether the
+   * record may be linked to it (`ruledRowLink`).
+   */
+  duplicateMatch?: DuplicateMatch;
   /**
    * For an upsert the org wrote: whether it created the record (true) or
    * updated the one it found (false). Absent when the write does not say.
@@ -592,6 +600,48 @@ export class DataSync {
         },
       );
     };
+    /**
+     * An insert's calls, a row a duplicate rule refused going again on its
+     * own, which names the record the target holds: linked to it when the
+     * rule matched the row on what the source holds alone (`ruledRowLink`).
+     * An insert alone: a row an upsert's key finds no record for is, by that
+     * key, another record than the one the rule matched.
+     */
+    const insertCallsOf = (
+      payloads: readonly Record<string, unknown>[],
+      places: readonly number[],
+    ): WriterCalls | undefined => {
+      const calls = callsOf(places);
+      if (!run || config.operation !== 'insert') return calls;
+      const contactPointOf =
+        contactPoints && target?.fields ? unreachableFieldsOf(target.fields) : undefined;
+      const described = target?.fields
+        ? new Set(target.fields.map(({ name }) => name.toLowerCase()))
+        : undefined;
+      return {
+        ...(calls ?? { sending: () => undefined, answered: () => undefined }),
+        ruledAlone: (at, answer) => {
+          const index = prepared.sentAt[places[at]];
+          return ruledRowLink(
+            {
+              sent: payloads[at],
+              made: applyMappingsAndAddOns(
+                sourceRecords[index],
+                config.fieldMappings,
+                config.addOnFields,
+                null,
+                null,
+              ),
+              source: run.sources[index] ?? {},
+              mappings: run.mappings ?? config.fieldMappings,
+              contactPoint: (field) => contactPointOf?.(field) !== undefined,
+              ...(described ? { described } : {}),
+            },
+            answer,
+          );
+        },
+      };
+    };
     const send = (
       payloads: Record<string, unknown>[],
       places: readonly number[],
@@ -604,7 +654,7 @@ export class DataSync {
             payloads,
             config.batchSize,
             config.externalIdField,
-            callsOf(places),
+            insertCallsOf(payloads, places),
           );
     const everyPlace = prepared.payloads.map((_, at) => at);
     try {

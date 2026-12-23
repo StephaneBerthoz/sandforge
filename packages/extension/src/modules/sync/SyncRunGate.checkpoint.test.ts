@@ -59,11 +59,13 @@ const AUTOMATION: ForgeTargetAutomation = {
         flowOf('Contact asset', ['Asset']),
       ],
       triggers: [],
+      duplicateRules: [],
     },
     {
       objectApiName: 'Account',
       flows: [flowOf('Account entitlement', ['Entitlement'])],
       triggers: [],
+      duplicateRules: [],
     },
   ],
   bypassGrants: [

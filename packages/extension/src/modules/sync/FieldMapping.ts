@@ -140,6 +140,25 @@ export function mapFields(
   return result;
 }
 
+/**
+ * What the source holds for the target field a write sends: the field a
+ * mapping takes there, or the one of the same name. Nothing for a field a
+ * constant or a formula writes, whose value the source holds nowhere.
+ */
+export function valueReadFor(
+  record: Record<string, unknown>,
+  mappings: readonly FieldMapping[],
+  targetField: string,
+): unknown {
+  const wanted = nameKey(targetField);
+  // The last one to write the field, as `mapFields` has it.
+  const mapping = mappings
+    .filter((one) => one.type !== 'exclude' && nameKey(one.targetField) === wanted)
+    .at(-1);
+  if (!mapping) return valueOf(record, targetField);
+  return MOVES_ITS_SOURCE.has(mapping.type) ? valueOf(record, mapping.sourceField) : undefined;
+}
+
 /** The value of `field` in `record`, matched whatever its case. */
 function valueOf(record: Record<string, unknown>, field: string): unknown {
   if (field in record) return record[field];

@@ -48,6 +48,7 @@ const WELCOME_FLOW: ForgeTargetAutomation = {
         },
       ],
       triggers: [],
+      duplicateRules: [],
     },
   ],
   unread: [],
@@ -563,6 +564,46 @@ describe('the API requests of a run, priced as its writer sends them', () => {
     const accounts = [{ objectApiName: 'Account', operation: 'insert' as const, rows: 300 }];
     expect(await estimateOf(accounts, { bulkThreshold: 500 })).toBe(2 + SENT_AGAIN);
     expect(await estimateOf(accounts)).toBe(3 + 7 + 3 + SENT_AGAIN);
+  });
+
+  it('counts apart the records it inserts that a duplicate rule may refuse, each sent again on its own, 200 an object at most', async () => {
+    const written: SyncCountedWrite['objects'] = [
+      { objectApiName: 'Account', operation: 'insert', rows: 30 },
+      { objectApiName: 'Contact', operation: 'insert', rows: 1000 },
+      { objectApiName: 'Lead', operation: 'upsert', rows: 40 },
+    ];
+    const priced = async (
+      readAutomation: SyncWriteMeasures['readAutomation'],
+      objects = written,
+    ): Promise<Awaited<ReturnType<typeof measureSyncWrite>>> =>
+      measureSyncWrite(counted(objects), measures({ readAutomation }));
+
+    // An upsert is not sent so, whatever watches its object.
+    const { api, check } = await priced(async () => ruledBy('Contact', 'Lead'));
+    expect(api.parts?.duplicates).toBe(200);
+    expect(check.apiRequests?.parts).toMatchObject({ duplicates: 200 });
+    expect(api.estimate).toBe((api.parts?.run ?? 0) + 200);
+    // Rules that could not be read may refuse any of them.
+    const unread = await priced(async () => Promise.reject(new Error('INSUFFICIENT_ACCESS')));
+    expect(unread.api.parts?.duplicates).toBe(30 + 200);
+    // No rule watches them.
+    expect((await priced(async () => ruledBy())).api.parts).toBeUndefined();
+    const lead = await priced(async () => ruledBy('Lead'), [written[2]]);
+    expect(lead.api.parts).toBeUndefined();
+  });
+
+  it('never refuses a run for the records a duplicate rule may refuse: past what is left, it is judged without them', async () => {
+    const contacts = [{ objectApiName: 'Contact', operation: 'insert' as const, rows: 150 }];
+    const left = (remaining: number): Partial<SyncWriteMeasures> => ({
+      readAutomation: async () => ruledBy('Contact'),
+      readStorage: async () => Promise.reject(new Error('INSUFFICIENT_ACCESS')),
+      readApiBudget: async () => ({ max: 15_000, remaining }),
+    });
+    const { check } = await measureSyncWrite(counted(contacts), measures(left(100)));
+
+    expect(check.verdict).not.toBe('refused');
+    expect(check.apiRequests?.estimate).toBeLessThan(100);
+    expect(check.apiRequests?.parts?.duplicates ?? 0).toBe(0);
   });
 });
 

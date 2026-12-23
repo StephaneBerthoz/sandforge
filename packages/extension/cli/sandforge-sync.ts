@@ -105,6 +105,7 @@ import {
 } from '../src/modules/sync/SyncFiles.js';
 import { toSaveOutcomes } from '../src/core/common/existingRecordMatch.js';
 import { readColumnsApart } from '../src/core/common/wideRead.js';
+import { ruledRowsWords } from '../src/core/common/rowsSentAlone.js';
 import { ProductionGuard } from '../src/core/precheck/ProductionGuard.js';
 import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
 import {
@@ -1759,7 +1760,7 @@ export function writeCheckLines(check: SyncWriteCheck, target: string, source?: 
       api.verdict === 'unread'
         ? `  API requests: about ${api.estimate}; what ${target} has left today could not be read (${api.unread ?? ''})`
         : `  API requests: about ${api.estimate}, of the ${api.remaining ?? '?'} ${target} has left ` +
-            `of its ${api.max ?? '?'} a day` +
+            `of its ${api.max ?? '?'} a day${ruledRowsWords(api.parts)}` +
             (api.verdict === 'exceeds'
               ? ': more than it has left'
               : api.verdict === 'near'

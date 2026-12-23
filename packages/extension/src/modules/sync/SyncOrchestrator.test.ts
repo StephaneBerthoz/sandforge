@@ -740,6 +740,8 @@ describe('a cancel stops the run before what it has not reached', () => {
       'Account',
       [{ Name: 'Initech', RecordTypeId: CUSTOMER }],
       200,
+      // What the insert is told of each call, and of a row a duplicate rule refused.
+      expect.objectContaining({ ruledAlone: expect.any(Function) }),
     ]);
     expect(result).toMatchObject({ cancelled: true, totalProcessed: 2, totalSuccess: 1 });
     expect(result.objectResults).toEqual([

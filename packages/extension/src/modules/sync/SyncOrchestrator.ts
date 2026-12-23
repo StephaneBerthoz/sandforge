@@ -4566,6 +4566,8 @@ export class SyncOrchestrator {
     const noteLinksOfCall = run.noteLinksOfCall;
     const writeRun: SyncWriteRun = {
       ...(await writeRunOf(run, records, sources, objectConfig.objectApiName)),
+      // The write is handed the rows once mapped, without their mappings.
+      mappings: objectConfig.fieldMappings,
       ...(settled.standardFirst > 0 ? { standardFirst: settled.standardFirst } : {}),
       ...(noteLinksOfCall
         ? {

@@ -121,6 +121,7 @@ const ACCOUNT_TASK = automationOf([
       },
     ],
     triggers: [],
+    duplicateRules: [],
   },
 ]);
 
@@ -362,7 +363,8 @@ describe('sandforge-sync --checkpoint-first', () => {
       throw new Exited(code);
     }) as never);
     readAutomation.mockReset();
-    readAutomation.mockResolvedValue(automationOf([]));
+    // Nothing of the target runs on the accounts, no duplicate rule either.
+    readAutomation.mockResolvedValue({ ...automationOf([]), objectsRead: ['Account'] });
   });
 
   afterEach(() => {

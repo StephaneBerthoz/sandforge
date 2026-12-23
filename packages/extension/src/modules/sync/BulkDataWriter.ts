@@ -45,12 +45,18 @@ import {
 } from '../../core/engine/lockedRows.js';
 import {
   bulkSaveErrorDetail,
-  duplicateRuleMatchIds,
   existingRecordOf,
   formatSaveError,
   saveErrorDetail,
+  toSaveOutcome,
   type SaveErrorDetail,
 } from '../../core/common/existingRecordMatch.js';
+import { createAlone, type CreatesOne } from '../../core/common/insertAlone.js';
+import {
+  notSentAloneNote,
+  refusedWithoutARecord,
+  RuledRowsSent,
+} from '../../core/common/rowsSentAlone.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { PauseGate } from './PauseGate.js';
 import type { SyncCreationRecorder } from './SyncRunCreations.js';
@@ -313,6 +319,16 @@ export interface WriterCalls {
     outcomes: readonly OperationOutcome[],
     at?: readonly number[],
   ): void;
+  /**
+   * Set by an insert that links its rows to the records the target holds: a
+   * row a blocking duplicate rule of the target refused goes again in a call
+   * of its own, the only one whose refusal names the record the rule matched
+   * (`rowsSentAlone.ts`), and this hands back that answer as the write takes
+   * it, linked to the record or not. Absent, no row goes again so.
+   *
+   * @param at - The place of the row among the write's records.
+   */
+  ruledAlone?(at: number, answer: OperationOutcome): OperationOutcome;
 }
 
 /**
@@ -368,6 +384,8 @@ function bothCalls(
       own.answered(objectName, operation, outcomes, at);
       more.answered(objectName, operation, outcomes, at);
     },
+    // The one insert's own: a run's recorder links nothing.
+    ...(more.ruledAlone ? { ruledAlone: more.ruledAlone.bind(more) } : {}),
   };
 }
 
@@ -494,9 +512,13 @@ export class BulkDataWriter {
    */
   private lineRefused?: RunFileLineError;
 
+  /** The rows sent again on their own for a duplicate rule, and what pays for them. */
+  private readonly ruledRows: RuledRowsSent;
+
   /** @param deps - Injected writer dependencies. */
   constructor(private readonly deps: BulkDataWriterDeps) {
     this.splitting = deps.splitting ?? limitSplitting(deps.splitAllowance);
+    this.ruledRows = new RuledRowsSent(this.splitting.allowance);
     this.wait = deps.wait ?? ((ms) => waitUnlessStopped(ms, deps.signal));
     this.retryOp = new RetryableOperation({
       retryConfig: deps.retryConfig,
@@ -517,11 +539,18 @@ export class BulkDataWriter {
    * Grant no more smaller calls than a gate that read the target's daily
    * requests once the writer was built allows (`splitAllowanceAnswerOf`):
    * half of what they leave past what the run was priced at. A check that
-   * could not read them changes nothing, and none raises the allowance.
+   * could not read them changes nothing, and none raises the allowance. The
+   * requests it counted for the rows a duplicate rule refuses are kept for
+   * them, apart from those smaller calls.
    */
-  limitSmallerCallsBy(check: { readonly estimate: number; readonly remaining?: number }): void {
+  limitSmallerCallsBy(check: {
+    readonly estimate: number;
+    readonly remaining?: number;
+    readonly parts?: { readonly duplicates?: number };
+  }): void {
     const { splitAllowance } = splitAllowanceAnswerOf(check);
     if (splitAllowance !== undefined) this.splitting.allowance.limitTo(splitAllowance);
+    this.ruledRows.keep(check.parts?.duplicates ?? 0);
   }
 
   /**
@@ -711,7 +740,13 @@ export class BulkDataWriter {
           failure,
           told,
         );
-    return this.locksAgain('insert', objectName, records, outcomes, create, failure, told);
+    return this.ruledAgain(
+      objectName,
+      records,
+      await this.locksAgain('insert', objectName, records, outcomes, create, failure, told),
+      failure,
+      told,
+    );
   }
 
   /**
@@ -1278,6 +1313,91 @@ export class BulkDataWriter {
   }
 
   /**
+   * The rows of an insert a blocking duplicate rule of the target refused,
+   * sent again each in a call of its own when the insert links them
+   * (`WriterCalls.ruledAlone`): each outcome in its place, but theirs, which
+   * that call answers — refused with the record the rule matched, or created,
+   * the rule matching it no more. A call of several says the rule refused the
+   * row and nothing else, header or not: every contact a rule stopped stayed
+   * refused, and what hangs from it was held back, though the target held it.
+   *
+   * A request a row, `ROWS_SENT_ALONE` rows of an object at most, paid by the
+   * requests the run's gate counted for them, then by its smaller calls. A
+   * row past that says why it was not sent. A cancel that came meanwhile
+   * sends nothing more: the rows not sent keep the answer they had.
+   */
+  private async ruledAgain(
+    objectName: string,
+    records: Record<string, unknown>[],
+    outcomes: OperationOutcome[],
+    failureMessage: string,
+    calls: WriterCalls | undefined,
+  ): Promise<OperationOutcome[]> {
+    const ruledAlone = calls?.ruledAlone?.bind(calls);
+    if (!calls || !ruledAlone) return outcomes;
+    const conn = this.deps.connection as unknown as CreatesOne;
+    const create = async ([row]: Record<string, unknown>[]): Promise<JsforceResult[]> => [
+      (await createAlone(conn, objectName, row, { applyAssignmentRules: false })) as JsforceResult,
+    ];
+    const merged = [...outcomes];
+    const count = { sent: 0, linked: 0, created: 0, notSent: 0 };
+    for (const [at, outcome] of outcomes.entries()) {
+      if (at >= records.length || outcome.existingId || !refusedWithoutARecord(outcome)) continue;
+      if (this.deps.signal?.aborted || this.lineRefused) break;
+      const taken = this.ruledRows.take(callKeyOf(objectName, 'insert'));
+      if (taken !== true) {
+        const [first = '', ...rest] = outcome.errors;
+        merged[at] = { ...outcome, errors: [`${first} ${notSentAloneNote(taken)}`, ...rest] };
+        count.notSent++;
+        continue;
+      }
+      // Told to the run as the insert takes it: linked, or not.
+      const told: WriterCalls = {
+        ...calls,
+        answered: (name, operation, answers, places) =>
+          calls.answered(
+            name,
+            operation,
+            answers.map((answer) => ruledAlone(at, answer)),
+            places,
+          ),
+      };
+      let again: OperationOutcome[];
+      try {
+        again = await this.executeRestBatches(
+          'insert',
+          objectName,
+          [records[at]],
+          1,
+          create,
+          failureMessage,
+          told,
+          undefined,
+          [at],
+        );
+      } catch (err: unknown) {
+        if (!(err instanceof WriteCancelledError)) throw err;
+        break;
+      }
+      const [answer] = again;
+      if (!answer) continue;
+      merged[at] = ruledAlone(at, answer);
+      count.sent++;
+      if (answer.success) count.created++;
+      else if (merged[at].existingId) count.linked++;
+    }
+    if (count.sent + count.notSent > 0) {
+      this.deps.log(
+        `[INFO] insert ${objectName}: ${count.sent} row(s) a duplicate rule refused went again, ` +
+          `each on its own, to learn the record it matched: ${count.linked} linked, ` +
+          `${count.created} created` +
+          (count.notSent > 0 ? `; ${count.notSent} not sent again` : ''),
+      );
+    }
+    return merged;
+  }
+
+  /**
    * Log every id of a record the job wrote that no row could be matched to.
    * The rows left without a result name ten of them; the log keeps them all,
    * as they are the only trace of records no row maps.
@@ -1578,21 +1698,18 @@ export class BulkDataWriter {
     // dropped, the audit trail could only count the records as "upserted".
     if (r.success) return { id: r.id, success: true, errors: [], ...createdOf(r) };
     const errors: unknown[] = r.errors ?? [];
-    const formatted = errors.map(formatSaveError);
+    const read = toSaveOutcome({ success: false, errors }, objectName);
     const outcome: OperationOutcome = {
       id: r.id,
       success: false,
-      errors: [formatted[0] ?? 'Unknown error'],
+      errors: [read.errors[0] ?? 'Unknown error'],
       ...detailsOf(errors.map(saveErrorDetail)),
+      // What a duplicate rule matched the row on, by the fields' names.
+      ...(read.duplicateMatchIds
+        ? { duplicateMatch: read.duplicateMatch ?? { fields: [], rules: [] } }
+        : {}),
     };
-    const existing = existingRecordOf(
-      {
-        success: false,
-        errors: formatted,
-        duplicateMatchIds: errors.flatMap((e) => duplicateRuleMatchIds(e, objectName)),
-      },
-      this.deps.keyPrefixOf?.(objectName),
-    );
+    const existing = existingRecordOf(read, this.deps.keyPrefixOf?.(objectName));
     return existing.kind === 'linked' ? { ...outcome, existingId: existing.id } : outcome;
   }
 }

@@ -1862,6 +1862,32 @@ describe('what a run says before its first write', () => {
     );
   });
 
+  it('says how many of the API requests are for the records a duplicate rule may refuse', () => {
+    const lines = writeCheckLines(
+      {
+        objects: [{ objectApiName: 'Contact', rows: 40 }],
+        total: 40,
+        alreadyCopied: 0,
+        storage: { verdict: 'fits', estimateMB: 0.08, maxMB: 5, remainingMB: 3 },
+        emails: [],
+        apiRequests: {
+          verdict: 'fits',
+          estimate: 55,
+          remaining: 9_000,
+          max: 15_000,
+          parts: { run: 15, duplicates: 40 },
+        },
+        verdict: 'writes',
+      },
+      'TRAP',
+    );
+
+    expect(lines).toContain(
+      '  API requests: about 55, of the 9000 TRAP has left of its 15000 a day, counting up to 40 ' +
+        'to send again, each on its own, the records a duplicate rule refuses',
+    );
+  });
+
   it('says a dry run of a run past the storage would be refused, with the write order and what an earlier run copied', () => {
     const lines = simulationLines(
       {

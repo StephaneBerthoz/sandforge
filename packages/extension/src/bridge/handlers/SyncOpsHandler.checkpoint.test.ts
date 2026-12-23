@@ -167,6 +167,7 @@ function contactAutomation(objects: readonly string[]): ForgeTargetAutomation {
           },
         ],
         triggers: [],
+        duplicateRules: [],
       },
     ],
     unread: [],

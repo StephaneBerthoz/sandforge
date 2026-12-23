@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { insertAlone, type CreatesOne } from './insertAlone.js';
+import { createAlone, insertAlone, type CreatesOne } from './insertAlone.js';
 
 const WRITES = { applyAssignmentRules: false };
 const HELD = '003Fk00000AbCdEIAV';
@@ -105,5 +105,45 @@ describe('insertAlone', () => {
       });
       await expect(insertAlone(conn, 'Contact', {}, WRITES)).rejects.toBe(failure);
     }
+  });
+});
+
+describe('createAlone', () => {
+  it('answers as an entry of a call of several: what the org said of the record, thrown or not', async () => {
+    const saved = { id: HELD, success: true, errors: [] };
+
+    expect(
+      await createAlone(
+        answering(() => saved),
+        'Contact',
+        { LastName: 'Doe' },
+        WRITES,
+      ),
+    ).toBe(saved);
+    expect(
+      await createAlone(
+        answering(() => {
+          throw thrownBy([DUPLICATE]);
+        }),
+        'Contact',
+        { LastName: 'Doe' },
+        WRITES,
+      ),
+    ).toEqual({ success: false, errors: [DUPLICATE] });
+  });
+
+  it('throws what the call threw when it says nothing of the record', async () => {
+    const lost = new Error('socket hang up');
+
+    await expect(
+      createAlone(
+        answering(() => {
+          throw lost;
+        }),
+        'Contact',
+        { LastName: 'Doe' },
+        WRITES,
+      ),
+    ).rejects.toBe(lost);
   });
 });

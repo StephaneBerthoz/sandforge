@@ -216,6 +216,12 @@ export interface SyncWriteRun {
    * which the run's links are kept by, and whether it is a person account's.
    */
   sources: ReadonlyArray<Record<string, unknown> | undefined>;
+  /**
+   * The mappings the records went through before they were handed over, under
+   * the target's names: what says which field of its source a value was read
+   * from (`ruledRowLink`). Absent, those of the configuration the write is given.
+   */
+  mappings?: readonly FieldMapping[];
   /** The record types of both orgs; absent, `RecordTypeId` goes as it was read. */
   recordTypes?: SyncRecordTypes;
   /**

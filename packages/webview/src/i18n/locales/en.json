@@ -1959,6 +1959,8 @@
         "unread": "API requests: about {{estimate}}. What the target org has left today could not be read ({{reason}}).",
         "readsAgain_one": "A read of the target org that fails for a passing reason is sent again whole, up to {{count}} more time: its requests come on top of this estimate.",
         "readsAgain_other": "A read of the target org that fails for a passing reason is sent again whole, up to {{count}} more times: its requests come on top of this estimate.",
+        "ruledRows_one": "Up to {{requests}} of these requests is for a record a duplicate rule of the target org refuses: it goes again on its own, the only call that names the record the rule matched.",
+        "ruledRows_other": "Up to {{requests}} of these requests are for the records a duplicate rule of the target org refuses: each goes again on its own, the only call that names the record the rule matched.",
         "lockResends": "Rows the target org refuses for a record lock go again on their own, up to 3 times each: up to 3 more requests for every 200 of them, which this estimate cannot count before the write."
       }
     },

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { FieldMappingService } from './FieldMapping';
+import { FieldMappingService, valueReadFor } from './FieldMapping';
 import type { FieldMapping, AddOnField } from '@sandforge/shared';
 
 describe('FieldMappingService', () => {
@@ -353,5 +353,40 @@ describe('FieldMappingService.apply: a mapping renames its field, and every othe
     ]);
 
     expect(result).toEqual({ Phone: '+33123' });
+  });
+});
+
+describe('valueReadFor', () => {
+  const record = { Name: 'Acme', Town__c: 'Lyon', Site__c: 'Nice' };
+
+  it('gives what the source holds for a field: under its own name, or the one a mapping takes there', () => {
+    expect(valueReadFor(record, [], 'name')).toBe('Acme');
+    expect(
+      valueReadFor(
+        record,
+        [{ sourceField: 'Town__c', targetField: 'Site__c', type: 'rename' }],
+        'Site__c',
+      ),
+    ).toBe('Lyon');
+  });
+
+  it('gives nothing for a field a constant or a formula writes, whatever the source holds under its name', () => {
+    for (const type of ['constant', 'formula'] as const) {
+      expect(
+        valueReadFor(record, [{ sourceField: 'Paris', targetField: 'Site__c', type }], 'Site__c'),
+      ).toBeUndefined();
+    }
+  });
+
+  it('takes the last mapping that writes the field, as the write does, and none that excludes it', () => {
+    const service = new FieldMappingService();
+    const mappings: FieldMapping[] = [
+      { sourceField: 'Name', targetField: 'Site__c', type: 'rename' },
+      { sourceField: 'Town__c', targetField: 'Site__c', type: 'rename' },
+      { sourceField: 'Site__c', targetField: 'Site__c', type: 'exclude' },
+    ];
+
+    expect(valueReadFor(record, mappings, 'Site__c')).toBe('Lyon');
+    expect(service.apply(record, mappings.slice(0, 2))).toMatchObject({ Site__c: 'Lyon' });
   });
 });

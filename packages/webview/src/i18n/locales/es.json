@@ -1959,6 +1959,8 @@
         "unread": "Solicitudes de API: unas {{estimate}}. Lo que le queda hoy a la org de destino no se pudo leer ({{reason}}).",
         "readsAgain_one": "Una lectura de la org de destino que falla por un motivo pasajero se envía de nuevo entera, hasta {{count}} vez más: sus solicitudes se suman a esta estimación.",
         "readsAgain_other": "Una lectura de la org de destino que falla por un motivo pasajero se envía de nuevo entera, hasta {{count}} veces más: sus solicitudes se suman a esta estimación.",
+        "ruledRows_one": "Hasta {{requests}} de estas solicitudes es para un registro que una regla de duplicados de la org de destino rechaza: se envía de nuevo por sí solo, la única llamada que nombra el registro que la regla encontró.",
+        "ruledRows_other": "Hasta {{requests}} de estas solicitudes son para los registros que una regla de duplicados de la org de destino rechaza: cada uno se envía de nuevo por sí solo, la única llamada que nombra el registro que la regla encontró.",
         "lockResends": "Las filas que la org de destino rechaza por un bloqueo de registro se envían de nuevo por sí solas, hasta 3 veces cada una: hasta 3 solicitudes más por cada 200 de ellas, que esta estimación no puede contar antes de la escritura."
       }
     },

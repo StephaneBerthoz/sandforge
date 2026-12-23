@@ -1,0 +1,280 @@
+/**
+ * What an insert of a Sync run does of a row a blocking duplicate rule of the
+ * target refuses: sent again on its own, the only call whose refusal names the
+ * record the rule matched, and linked to it when the rule matched the row on
+ * what the source holds. Through the real writer, over an org that answers as
+ * Salesforce does (`duplicateRuleOrg`).
+ */
+import { describe, expect, it } from 'vitest';
+import type { Connection } from 'jsforce';
+import type { SyncObjectConfig } from '@sandforge/shared';
+import { ROWS_SENT_ALONE } from '../../core/common/rowsSentAlone.js';
+import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
+import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
+import { duplicateRuleOrg, type DuplicateRuleOrg } from '../../test/duplicateRuleOrg.js';
+import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
+import { BulkDataWriter, syncWriterCalls } from './BulkDataWriter.js';
+import { DataSync, type OperationOutcome } from './DataSync.js';
+import { SyncRunLinks, type SyncWriteRun } from './syncRowPreparation.js';
+import { targetWriteFieldsOf } from './targetWriteFields.js';
+
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+/** The record the target holds, which its rule matches every twin to. */
+const HELD = fakeId('003', 7);
+
+/** A run's write of contacts into `org`, and what it told as it went. */
+function syncInto(
+  org: DuplicateRuleOrg,
+  options: { bulkThreshold?: number; signal?: AbortSignal } = {},
+) {
+  const created: string[] = [];
+  const logged: string[] = [];
+  const told: Array<{ place: number; outcome: OperationOutcome }> = [];
+  const writer = new BulkDataWriter({
+    connection: org.connection as unknown as Connection,
+    bulkExecutor: new BulkApiExecutor(options.bulkThreshold ?? 200),
+    bulkManager: new BulkApiManager(5),
+    retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+    ...(options.signal ? { signal: options.signal } : {}),
+    onProgress: () => {},
+    log: (line) => logged.push(line),
+    splitOnLimits: true,
+    calls: syncWriterCalls({
+      sending: () => {},
+      answered: (_object, ids) => created.push(...ids),
+      writing: () => {},
+    }),
+  });
+  const dataSync = new DataSync({
+    insert: (name, records, size, calls) => writer.insert(name, records, size, calls),
+    upsert: (name, key, records, size, calls) => writer.upsert(name, key, records, size, calls),
+    update: (name, records, size) => writer.update(name, records, size),
+    delete: (name, ids, size) => writer.delete(name, ids, size),
+    describeTargetFields: async (name) =>
+      targetWriteFieldsOf({
+        name,
+        createable: true,
+        updateable: true,
+        fields: [
+          { name: 'Id', type: 'id', createable: false, updateable: false, filterable: true },
+          { name: 'LastName', type: 'string', createable: true, updateable: true },
+          { name: 'Phone', type: 'phone', createable: true, updateable: true },
+          { name: 'Department', type: 'string', createable: true, updateable: true },
+          { name: 'Key__c', type: 'string', createable: true, updateable: true, externalId: true },
+        ],
+      }),
+  });
+  const write = (
+    sources: Array<Record<string, unknown>>,
+    over: {
+      config?: Partial<SyncObjectConfig>;
+      run?: Partial<SyncWriteRun>;
+      /** The rows as the run made them; the source's by default. */
+      made?: Array<Record<string, unknown>>;
+    } = {},
+  ) =>
+    dataSync.write(
+      {
+        objectApiName: 'Contact',
+        operation: 'insert',
+        fieldMappings: [],
+        transformRules: [],
+        excludedFields: [],
+        addOnFields: [],
+        batchSize: 200,
+        insertOrder: 0,
+        ...over.config,
+      },
+      over.made ?? sources,
+      {
+        links: new SyncRunLinks(),
+        sources,
+        answered: (places, outcomes) =>
+          places.forEach((place, k) => told.push({ place, outcome: outcomes[k] })),
+        ...over.run,
+      },
+    );
+  return { writer, write, created, logged, told };
+}
+
+/** `count` contacts of the source, those of `twins` ones the target's rule matches. */
+const contacts = (count: number, twins: readonly number[], over: Record<string, unknown> = {}) =>
+  Array.from({ length: count }, (_, n) => ({
+    Id: fakeId('003', 900 + n),
+    LastName: twins.includes(n) ? `Twin ${n}` : `Person ${n}`,
+    ...over,
+  }));
+
+const alone = (org: DuplicateRuleOrg) => org.rest.filter((call) => call.alone === true);
+
+describe('a row of an insert a blocking duplicate rule refuses', () => {
+  it('is sent again on its own and linked to the record the rule matched, its children following it there', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: HELD });
+    const sync = syncInto(org);
+    const links = new SyncRunLinks();
+    const sources = contacts(5, [1, 3]);
+
+    const { outcomes } = await sync.write(sources, { run: { links } });
+
+    expect(outcomes.map((o) => o.success)).toEqual([true, false, true, false, true]);
+    expect([outcomes[1].existingId, outcomes[3].existingId]).toEqual([HELD, HELD]);
+    expect(links.targetOf(sources[1].Id)).toBe(HELD);
+    // One call for the five, then one for each of the two refused in it.
+    expect(org.rest.map((call) => call.rows.length)).toEqual([5, 1, 1]);
+    expect(alone(org).map((call) => call.rows[0].LastName)).toEqual(['Twin 1', 'Twin 3']);
+    expect(alone(org)[0].headers).toMatchObject({
+      'Sforce-Duplicate-Rule-Header': 'allowSave=true; includeRecordDetails=true',
+      'Sforce-Auto-Assign': 'FALSE',
+    });
+    // The run is told the pair as the call answers, and no record of it as created.
+    expect(
+      sync.told.filter(({ outcome }) => outcome.existingId === HELD).map((t) => t.place),
+    ).toEqual([1, 3]);
+    expect(sync.created).toHaveLength(3);
+    expect(sync.logged.join('\n')).toContain('2 row(s) a duplicate rule refused went again');
+  });
+
+  it('is sent again on its own past a Bulk API job and the call that sent its refusals again', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: HELD });
+    const sync = syncInto(org);
+
+    const { outcomes } = await sync.write(contacts(250, [40, 210]));
+
+    expect(org.jobs).toHaveLength(1);
+    expect(org.rest.map((call) => [call.rows.length, call.alone === true])).toEqual([
+      [2, false],
+      [1, true],
+      [1, true],
+    ]);
+    expect([outcomes[40].existingId, outcomes[210].existingId]).toEqual([HELD, HELD]);
+  });
+
+  it('stays refused when the rule matched it on a value the run anonymized, and says so and what to do', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: HELD });
+    const sync = syncInto(org);
+    const links = new SyncRunLinks();
+    const sources = contacts(2, []);
+    const made = [{ ...sources[0], LastName: 'Twin drawn by the run' }, sources[1]];
+
+    const { outcomes } = await sync.write(sources, { made, run: { links } });
+
+    expect(outcomes[0].success).toBe(false);
+    expect(outcomes[0].existingId).toBeUndefined();
+    expect(links.targetOf(sources[0].Id)).toBeUndefined();
+    expect(links.refusedObjectOf(sources[0].Id)).toBe('Contact');
+    expect(sync.told.every(({ outcome }) => outcome.existingId === undefined)).toBe(true);
+    expect(outcomes[0].errors).toHaveLength(1);
+    expect(outcomes[0].errors[0]).toMatch(/^DUPLICATES_DETECTED: .* matched this one on LastName/);
+    expect(outcomes[0].errors[0]).toContain("Turn the target's duplicate rule off");
+    // No value of either record is said.
+    expect(outcomes[0].errors[0]).not.toContain('drawn by the run');
+    expect(outcomes[0].errors[0]).not.toContain('Twin of another person');
+
+    // The way out it names: the rule off, the record is written as its own.
+    const off = syncInto(duplicateRuleOrg());
+    const again = await off.write(sources, { made });
+    expect(again.outcomes.map((o) => o.success)).toEqual([true, true]);
+  });
+
+  it('is linked whatever number the run drew it, unless the rule matched it on that number', async () => {
+    const phones = { Phone: '+33 1 23 45 67 89' };
+    const onName = duplicateRuleOrg({
+      blocks: true,
+      twinOf: HELD,
+      compares: ['LastName', 'Phone'],
+      differs: ['Phone'],
+    });
+    const onPhone = duplicateRuleOrg({ blocks: true, twinOf: HELD, compares: ['Phone'] });
+    const run = { contactPoints: new ContactPointNeutralizer() };
+
+    const byName = await syncInto(onName).write(contacts(2, [0], phones), { run });
+    const byPhone = await syncInto(onPhone).write(contacts(2, [0], phones), { run });
+
+    expect(onName.rest[0].rows[0].Phone).not.toBe(phones.Phone);
+    expect(byName.outcomes[0].existingId).toBe(HELD);
+    expect(byPhone.outcomes[0].existingId).toBeUndefined();
+    expect(byPhone.outcomes[0].errors[0]).toContain('Phone');
+    // The way out it names first: the numbers kept as read, the row is linked.
+    expect(byPhone.outcomes[0].errors[0]).toContain('--keep-contact-points');
+    const kept = await syncInto(
+      duplicateRuleOrg({ blocks: true, twinOf: HELD, compares: ['Phone'] }),
+    ).write(contacts(2, [0], phones));
+    expect(kept.outcomes[0].existingId).toBe(HELD);
+  });
+
+  it('is linked by a field a mapping renames, and not by one a constant writes', async () => {
+    const compares = ['LastName', 'Department'];
+    const sources = contacts(1, [0], { Team__c: 'Sales' });
+    const made = [{ Id: sources[0].Id, LastName: 'Twin 0', Department: 'Sales' }];
+    const target = () => duplicateRuleOrg({ blocks: true, twinOf: HELD, compares });
+    const mapping = (type: 'rename' | 'constant', sourceField: string) => [
+      { sourceField, targetField: 'Department', type },
+    ];
+
+    const renamed = await syncInto(target()).write(sources, {
+      made,
+      run: { mappings: mapping('rename', 'Team__c') },
+    });
+    const constant = await syncInto(target()).write(sources, {
+      made,
+      run: { mappings: mapping('constant', 'Sales') },
+    });
+
+    expect(renamed.outcomes[0].existingId).toBe(HELD);
+    expect(constant.outcomes[0].existingId).toBeUndefined();
+    expect(constant.outcomes[0].errors[0]).toContain('Department');
+  });
+
+  it('is not sent on its own by an upsert, whose key says it is another record', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: HELD });
+
+    const { outcomes } = await syncInto(org).write(
+      contacts(2, [0]).map((row, n) => ({ ...row, Key__c: `key ${n}` })),
+      { config: { operation: 'upsert', externalIdField: 'Key__c' } },
+    );
+
+    expect(outcomes[0].existingId).toBeUndefined();
+    expect(alone(org)).toEqual([]);
+  });
+
+  it('is sent on its own for 200 records of an object at most, each of the others saying so', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: HELD });
+    const count = ROWS_SENT_ALONE + 3;
+    const sync = syncInto(org);
+    // The requests the run's gate counted for them.
+    sync.writer.limitSmallerCallsBy({
+      estimate: ROWS_SENT_ALONE,
+      remaining: ROWS_SENT_ALONE,
+      parts: { duplicates: ROWS_SENT_ALONE },
+    });
+
+    const { outcomes } = await sync.write(contacts(count, [...Array(count).keys()]));
+
+    expect(alone(org)).toHaveLength(ROWS_SENT_ALONE);
+    expect(outcomes.filter((o) => o.existingId === HELD)).toHaveLength(ROWS_SENT_ALONE);
+    expect(outcomes.at(-1)?.errors[0]).toContain('Not sent again on its own');
+  });
+
+  it('keeps the refusal it had when the run is cancelled before it is sent on its own', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: HELD });
+    const cancel = new AbortController();
+    const create = org.connection.sobject;
+    org.connection.sobject = (name) => {
+      const calls = create(name);
+      return {
+        ...calls,
+        create: ((rows: never, options: never) => {
+          if (Array.isArray(rows)) cancel.abort();
+          return calls.create(rows, options);
+        }) as typeof calls.create,
+      };
+    };
+
+    const { outcomes } = await syncInto(org, { signal: cancel.signal }).write(contacts(3, [1]));
+
+    expect(alone(org)).toEqual([]);
+    expect(outcomes.map((o) => o.success)).toEqual([true, false, true]);
+    expect(outcomes[1].errors[0]).toMatch(/^DUPLICATES_DETECTED/);
+  });
+});

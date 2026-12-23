@@ -200,6 +200,14 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
                       })}
                 </p>
               )}
+              {(check.apiRequests?.parts?.duplicates ?? 0) > 0 && (
+                <p className="text-text-secondary" data-testid="sync-write-check-api-ruled-rows">
+                  {t('sync.writeCheck.apiRequests.ruledRows', {
+                    count: check.apiRequests?.parts?.duplicates,
+                    requests: formatNumber(check.apiRequests?.parts?.duplicates ?? 0),
+                  })}
+                </p>
+              )}
               {/* What the count cannot know before the write: the rows a
                   lock refuses, sent again on their own past it. */}
               {check.apiRequests && (

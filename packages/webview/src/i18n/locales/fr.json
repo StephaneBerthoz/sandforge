@@ -1959,6 +1959,8 @@
         "unread": "Requêtes d'API : environ {{estimate}}. Ce qu'il reste aujourd'hui à l'org cible n'a pas pu être lu ({{reason}}).",
         "readsAgain_one": "Une lecture de l'org cible qui échoue pour une raison passagère est renvoyée en entier, jusqu'à {{count}} fois de plus : ses requêtes s'ajoutent à cette estimation.",
         "readsAgain_other": "Une lecture de l'org cible qui échoue pour une raison passagère est renvoyée en entier, jusqu'à {{count}} fois de plus : ses requêtes s'ajoutent à cette estimation.",
+        "ruledRows_one": "Jusqu'à {{requests}} de ces requêtes est pour un enregistrement qu'une règle de doublons de l'org cible refuse : il repart seul, le seul appel qui nomme l'enregistrement que la règle a reconnu.",
+        "ruledRows_other": "Jusqu'à {{requests}} de ces requêtes sont pour les enregistrements qu'une règle de doublons de l'org cible refuse : chacun repart seul, le seul appel qui nomme l'enregistrement que la règle a reconnu.",
         "lockResends": "Les lignes que l'org cible refuse pour un verrou d'enregistrement repartent seules, jusqu'à 3 fois chacune : jusqu'à 3 requêtes de plus pour 200 d'entre elles, que cette estimation ne peut compter avant l'écriture."
       }
     },
