@@ -122,7 +122,9 @@ describe('SeedOrchestrator', () => {
       expect(result.objectResults[0].errors).toEqual([
         'Account.ParentId: Reference rule requires a referenceObject',
         // The place is in the sentence already.
-        expect.stringMatching(/^Faker method "nothing\.known" in objects\[Account\]/),
+        expect.stringMatching(
+          /^Faker method "nothing\.known" of Account\.Phone is not implemented/,
+        ),
       ]);
     });
 

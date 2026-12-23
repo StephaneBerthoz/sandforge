@@ -176,7 +176,7 @@ function validateObjectConfig(
   }
 
   for (const rule of obj.fieldRules) {
-    validateFieldRule(rule, prefix, errors);
+    validateFieldRule(rule, obj.objectApiName, errors);
   }
 
   if (obj.rows !== undefined) validateRows(obj.rows, prefix, errors);
@@ -290,8 +290,12 @@ function validateKeyedRows(template: SeedTemplate, errors: ValidationError[]): v
 }
 
 /** Validate a single field rule */
-function validateFieldRule(rule: FieldRule, parentPrefix: string, errors: ValidationError[]): void {
-  const prefix = `${parentPrefix}.fieldRules[${rule.fieldApiName}]`;
+function validateFieldRule(
+  rule: FieldRule,
+  objectApiName: string,
+  errors: ValidationError[],
+): void {
+  const prefix = `objects[${objectApiName}].fieldRules[${rule.fieldApiName}]`;
 
   if (!rule.fieldApiName || rule.fieldApiName.trim().length === 0) {
     errors.push({ field: prefix, message: 'Field API name is required' });
@@ -304,14 +308,19 @@ function validateFieldRule(rule: FieldRule, parentPrefix: string, errors: Valida
     });
   }
 
-  validateRuleConfig(rule, prefix, parentPrefix, errors);
+  validateRuleConfig(rule, prefix, `${objectApiName}.${rule.fieldApiName}`, errors);
 }
 
-/** Validate rule-specific configuration requirements */
+/**
+ * Validate rule-specific configuration requirements.
+ *
+ * @param prefix - Where the rule stands in the template, for a file's reader.
+ * @param named - The field as a person names it, which a message says.
+ */
 function validateRuleConfig(
   rule: FieldRule,
   prefix: string,
-  parentPrefix: string,
+  named: string,
   errors: ValidationError[],
 ): void {
   switch (rule.ruleType) {
@@ -346,7 +355,7 @@ function validateRuleConfig(
         errors.push({
           field: `${prefix}.config.fakerMethod`,
           message:
-            `Faker method "${rule.config.fakerMethod}" in ${prefix} is not implemented: ` +
+            `Faker method "${rule.config.fakerMethod}" of ${named} is not implemented: ` +
             'choose a method SandForge generates. No record was written.',
         });
       }
@@ -359,7 +368,7 @@ function validateRuleConfig(
         errors.push({
           field: `${prefix}.ruleType`,
           message:
-            `AI generation in ${prefix} writes text, which a "${rule.fieldType}" field cannot hold: ` +
+            `AI generation of ${named} writes text, which a "${rule.fieldType}" field cannot hold: ` +
             'choose another rule for this field. No record was written.',
         });
       }
@@ -369,13 +378,15 @@ function validateRuleConfig(
       if (!rule.config.regexPattern) {
         errors.push({
           field: `${prefix}.config.regexPattern`,
-          message: 'Regex rule requires a regexPattern',
+          message:
+            `The Regex rule of ${named} holds no pattern: write the value as it should look, ` +
+            'such as ABC-#### for three letters and four digits. No record was written.',
         });
       } else if (REGEX_SYNTAX.test(rule.config.regexPattern)) {
         errors.push({
           field: `${prefix}.config.regexPattern`,
           message:
-            `The pattern "${rule.config.regexPattern}" in ${prefix} is a regular expression, ` +
+            `The pattern "${rule.config.regexPattern}" of ${named} is a regular expression, ` +
             'and would be written as it stands: only # is replaced, by a digit. Write the value ' +
             'as it should look, such as ABC-#### for three letters and four digits. No record ' +
             'was written.',
@@ -389,7 +400,7 @@ function validateRuleConfig(
         errors.push({
           field: `${prefix}.config.formula`,
           message:
-            `The Formula rule of ${rule.fieldApiName} in ${parentPrefix} holds no text, and ` +
+            `The Formula rule of ${named} holds no text, and ` +
             'nothing computes one: the field would stay empty on every record. Give the field ' +
             'another rule, such as Static Value. No record was written.',
         });
@@ -397,7 +408,7 @@ function validateRuleConfig(
         errors.push({
           field: `${prefix}.config.formula`,
           message:
-            `The formula "${rule.config.formula}" of ${rule.fieldApiName} in ${parentPrefix} ` +
+            `The formula "${rule.config.formula}" of ${named} ` +
             'would be written as it stands: nothing computes it. Give the field another rule: ' +
             'static for one value on every record, random, sequence or faker for one that ' +
             'changes. No record was written.',
@@ -409,7 +420,7 @@ function validateRuleConfig(
       errors.push({
         field: `${prefix}.ruleType`,
         message:
-          `The rule of ${rule.fieldApiName} in ${parentPrefix} takes a column of a CSV, and a run ` +
+          `The rule of ${named} takes a column of a CSV, and a run ` +
           'reads no file: the field would stay empty on every record. Import the file with CSV ' +
           'Upload in the Seed panel, or give the field another rule. No record was written.',
       });

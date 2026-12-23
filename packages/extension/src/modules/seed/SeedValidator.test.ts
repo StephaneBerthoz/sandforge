@@ -496,7 +496,7 @@ describe('SeedValidator', () => {
     it('refuses a rule that takes a column of a CSV, which no run reads, and names CSV Upload', () => {
       for (const config of [{}, { csvColumn: 'Region' }]) {
         expect(refusalsOf('from_csv', config)).toEqual([
-          'The rule of Data__c in objects[Account] takes a column of a CSV, and a run reads no ' +
+          'The rule of Account.Data__c takes a column of a CSV, and a run reads no ' +
             'file: the field would stay empty on every record. Import the file with CSV Upload ' +
             'in the Seed panel, or give the field another rule. No record was written.',
         ]);
@@ -505,7 +505,7 @@ describe('SeedValidator', () => {
 
     it('refuses a formula with nothing to write, or one that waits to be computed', () => {
       expect(refusalsOf('formula', {})).toEqual([
-        expect.stringContaining('The Formula rule of Data__c in objects[Account] holds no text'),
+        expect.stringContaining('The Formula rule of Account.Data__c holds no text'),
       ]);
       for (const formula of ['Qty__c * 2', '{!Account.Name}', 'TODAY() + 30', 'Owner__r.Name']) {
         expect(refusalsOf('formula', { formula }), formula).toEqual([
@@ -918,6 +918,40 @@ describe('SeedValidator — rows and relations by key', () => {
   });
 });
 
+describe('what a refused rule is said of', () => {
+  it('names the object and the field, never where the rule stands in the template', () => {
+    const rules = [
+      { ruleType: 'faker', config: { fakerMethod: 'nope.nope' } },
+      { ruleType: 'ai_generate', fieldType: 'double', config: {} },
+      { ruleType: 'regex', config: {} },
+      { ruleType: 'regex', config: { regexPattern: '[A-Z]{3}' } },
+      { ruleType: 'formula', config: {} },
+      { ruleType: 'formula', config: { formula: 'TODAY()' } },
+      { ruleType: 'from_csv', config: {} },
+      { ruleType: 'reference', config: {} },
+      { ruleType: 'picklist_random', config: {} },
+    ].map((rule) => ({ fieldApiName: 'Data__c', ...rule }));
+
+    for (const rule of rules) {
+      const { errors } = new SeedValidator().validate({
+        ...createValidTemplate(),
+        objects: [
+          {
+            objectApiName: 'Account',
+            recordCount: 1,
+            fieldRules: [rule],
+            excludedFields: [],
+            insertOrder: 0,
+            batchSize: 200,
+          },
+        ],
+      } as never);
+      expect(errors.map(refusalText)).toEqual([expect.stringContaining('Account.Data__c')]);
+      expect(errors.map(refusalText)[0]).not.toMatch(/objects\[|fieldRules/);
+    }
+  });
+});
+
 describe('refusalText', () => {
   it('puts the object and the field before a message that names neither', () => {
     expect(
@@ -942,7 +976,7 @@ describe('refusalText', () => {
       ['name', 'Template name is required'],
       ['objects[]', 'Object API name is required'],
       ['objects[Account].fieldRules', 'Account asks for 5 record(s) and names no field to fill'],
-      ['objects[Account].fieldRules[Fax].ruleType', 'The rule of Fax in objects[Account] is …'],
+      ['objects[Account].fieldRules[Fax].ruleType', 'The rule of Account.Fax is …'],
       ['objects[Case].rows[9].parentKey', 'Case row "stray" is placed under Contact "c9", which …'],
       ['relations[Contact.AccountId]', 'Contact has more than one relation'],
     ]) {
