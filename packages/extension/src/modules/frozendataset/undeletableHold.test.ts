@@ -262,6 +262,41 @@ describe('keptUnderDeactivated', () => {
     expect(residuals.has('Account')).toBe(false);
   });
 
+  it('keeps every parent the target did not describe, at any height', async () => {
+    // Taken for one nothing hangs from, the region was deleted, and the
+    // account kept a level below went with it, its contact too.
+    const undescribed = (lost: string): DeactivatedHoldReads => {
+      const reads = tiedTarget(
+        {
+          Region__c: { cascadeChildren: [{ childSObject: 'Account', field: 'Region__c' }] },
+          Account: { cascadeChildren: [{ childSObject: 'Contact', field: 'AccountId' }] },
+        },
+        { Contact: [{ Id: CONTACT, AccountId: ACCOUNT_1 }] },
+      );
+      return {
+        ...reads,
+        describe: async (name) => {
+          if (name === lost) throw new Error('REQUEST_LIMIT_EXCEEDED');
+          return reads.describe(name);
+        },
+      };
+    };
+    const residuals = () =>
+      new Map([
+        ['Region__c', ['a02000000000001AAA']],
+        ['Account', [ACCOUNT_1, ACCOUNT_2]],
+        ['Contact', [CONTACT]],
+      ]);
+
+    expect(await keptUnderDeactivated(undescribed('Region__c'), residuals(), DECLARED)).toEqual({
+      Account: 1,
+      Region__c: 1,
+    });
+    expect(await keptUnderDeactivated(undescribed('Account'), residuals(), DECLARED)).toEqual({
+      Account: 2,
+    });
+  });
+
   it('keeps nothing when no record of that object hangs from what it purges', async () => {
     const residuals = new Map([['Account', [ACCOUNT_1]]]);
 
@@ -393,6 +428,8 @@ describe('deactivatedHoldReads', () => {
 
     await reads.describe('Account');
     await reads.query('SELECT Id FROM Contact');
+    // Asked of again at each height the purge climbs, it is described once.
+    await reads.describe('Account');
 
     expect(asked).toEqual(['org-dev Account', 'org-dev SELECT Id FROM Contact']);
   });

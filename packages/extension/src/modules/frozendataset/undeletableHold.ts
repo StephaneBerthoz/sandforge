@@ -126,13 +126,18 @@ export interface DeactivatedHoldReads {
   query(soql: string): Promise<Array<Record<string, unknown>>>;
 }
 
-/** The reads of {@link DeactivatedHoldReads} on the org `orgId` names. */
+/** The reads of {@link DeactivatedHoldReads} on the org `orgId` names, each object described once. */
 export function deactivatedHoldReads(
   access: Pick<TargetOrgAccess, 'describe' | 'query'>,
   orgId: string,
 ): DeactivatedHoldReads {
+  const described = new Map<string, Promise<TargetObjectDescribe>>();
   return {
-    describe: (objectApiName) => access.describe(orgId, objectApiName),
+    describe: (objectApiName) => {
+      const asked = described.get(objectApiName) ?? access.describe(orgId, objectApiName);
+      described.set(objectApiName, asked);
+      return asked;
+    },
     query: (soql) => access.query(orgId, soql),
   };
 }
@@ -216,26 +221,19 @@ interface DeclaredRecord {
  * contact made by hand under an account, or one an earlier reload
  * deactivated, is none of those, and the account deleted takes it along.
  *
- * @returns `undescribed` when the parent's describe failed, `unread` when a
- *   read of what hangs from it did.
+ * @returns `unread` when the parent's describe, or a read of what hangs from
+ *   it, failed.
  */
 async function declaredUnder(
   reads: DeactivatedHoldReads,
   parent: string,
   ids: readonly string[],
   declared: Readonly<Record<string, string>>,
-): Promise<Map<string, DeclaredRecord[]> | 'undescribed' | 'unread'> {
-  let children: ReadonlyArray<{ childSObject: string; field: string }>;
-  try {
-    children = tiesOf(await reads.describe(parent)).filter(({ childSObject }) =>
-      isDeclared(declared, childSObject),
-    );
-  } catch {
-    return 'undescribed';
-  }
+): Promise<Map<string, DeclaredRecord[]> | 'unread'> {
   const under = new Map<string, DeclaredRecord[]>();
   try {
-    for (const { childSObject, field } of children) {
+    for (const { childSObject, field } of tiesOf(await reads.describe(parent))) {
+      if (!isDeclared(declared, childSObject)) continue;
       const flag = declared[childSObject];
       for (const row of await rowsBy(reads, childSObject, field, ids, [field, flag])) {
         const points = row[field];
@@ -258,9 +256,10 @@ async function declaredUnder(
  * purge deactivates, one an earlier reload deactivated and kept under it, or
  * one made by hand since —, or the target would refuse its delete over that
  * record, at every reload. What a record so kept hangs from in turn is kept
- * with it, up to the top, for the same two reasons. A parent whose
- * children could not be read is left in place too. Kept so at every reload:
- * each one leaves the parent beside the one it inserts.
+ * with it, up to the top, for the same two reasons. A parent the target did
+ * not describe, or whose children could not be read, is left in place too.
+ * Kept so at every reload: each one leaves the parent beside the one it
+ * inserts.
  *
  * @returns Per object, how many it left in place; empty when none.
  */
@@ -288,7 +287,6 @@ export async function keptUnderDeactivated(
   for (const [parent, ids] of [...residuals]) {
     if (isDeclared(declared, parent) || ids.length === 0) continue;
     const under = await declaredUnder(reads, parent, ids, declared);
-    if (under === 'undescribed') continue;
     const held = keep(parent, under === 'unread' ? under : new Set(under.keys()));
     if (held.length > 0) justKept.set(parent, held);
   }
@@ -306,9 +304,8 @@ export async function keptUnderDeactivated(
 
 /**
  * The keys of the records of `parent` that a record of `children`, per
- * object, hangs from ({@link tiesOf}).
- * `unread` when a read of those records failed; none when the target does not
- * describe the parent.
+ * object, hangs from ({@link tiesOf}); `unread` when the describe of the
+ * parent, or a read of those records, failed.
  */
 async function parentsOf(
   reads: DeactivatedHoldReads,
@@ -316,9 +313,8 @@ async function parentsOf(
   children: ReadonlyMap<string, readonly string[]>,
 ): Promise<Set<string> | 'unread'> {
   const parents = new Set<string>();
-  const described = await reads.describe(parent).catch(() => undefined);
   try {
-    for (const { childSObject, field } of described ? tiesOf(described) : []) {
+    for (const { childSObject, field } of tiesOf(await reads.describe(parent))) {
       const rows = await rowsBy(reads, childSObject, 'Id', children.get(childSObject) ?? [], [
         field,
       ]);
@@ -372,7 +368,7 @@ export async function deactivatedInPlace(
   }
   for (const [parent, byKey] of byObject) {
     const under = await declaredUnder(reads, parent, [...byKey.values()], declared);
-    if (typeof under === 'string') continue;
+    if (under === 'unread') continue;
     for (const { key, active } of [...under.values()].flat()) {
       if (goneFirst.has(key) || loads.has(key)) continue;
       if (active) stillActive.add(parent);
