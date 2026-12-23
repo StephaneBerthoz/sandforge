@@ -288,8 +288,9 @@ export interface WritePlan {
    */
   leftOut?: WritePlanLeftOut;
   /**
-   * Of a sample of the whole org, the run it retries or takes up wrote some of
-   * it: a count read from where that run stopped leaves no row out to say so.
+   * The run it retries or takes up wrote some of it, though no row is left out
+   * to say so: of a sample of the whole org, and of an object counted from
+   * where that run stopped reading it (`ForgeCountedObject.takenUp`).
    */
   takenUp?: true;
   /**
@@ -467,6 +468,7 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
   );
   return {
     objects: measured,
+    ...(objects.some(({ counted }) => counted?.takenUp) ? { takenUp: true as const } : {}),
     ...(leftEmpty.length > 0 ? { leftEmpty } : {}),
     totalRows: measured.reduce((sum, object) => sum + object.rows, 0),
     storageBytes: measured.reduce((sum, object) => sum + object.storageBytes, 0),

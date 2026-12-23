@@ -158,6 +158,18 @@ describe('writePlanOf', () => {
     expect(plan.storageBytes).toBe(7 * 2 * KB + 2 * 8 * KB);
   });
 
+  it('says it is what the run it takes up left, of an object counted from where that run stopped, none of it left too', () => {
+    const read = { objectApiName: 'Contact', rows: [], counted: { rows: 4 } };
+    const done = {
+      objectApiName: 'Account',
+      rows: [],
+      counted: { rows: 0, takenUp: true as const },
+    };
+
+    expect(writePlanOf([read])).not.toHaveProperty('takenUp');
+    expect(writePlanOf([done, read])).toMatchObject({ totalRows: 4, takenUp: true });
+  });
+
   it('measures an object a run read page by page by its count, person accounts apart', () => {
     const plan = writePlanOf([
       { objectApiName: 'Account', rows: [], counted: { rows: 10, personAccounts: 4 } },

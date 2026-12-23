@@ -1293,6 +1293,8 @@ export interface ForgeCountedObject {
   rows: number;
   /** Of them, person accounts (`Account`) or the contacts of person accounts (`Contact`). */
   personAccounts?: number;
+  /** Counted from where the run this one takes up stopped reading the object: what that run left. */
+  takenUp?: true;
 }
 
 /**
@@ -9718,8 +9720,9 @@ export class ForgeExecutor {
             ...(linkedToTarget > 0 ? { linkedToTarget } : {}),
           }
         : undefined;
+    const takenUp = resumed ? { takenUp: true as const } : {};
     const counted = (personAccounts?: number): ForgeCountedObject =>
-      personAccounts === undefined ? { rows } : { rows, personAccounts };
+      personAccounts === undefined ? { rows, ...takenUp } : { rows, personAccounts, ...takenUp };
     const partial = read < total;
     const answer = (personAccounts?: number) => ({
       read,
@@ -9755,6 +9758,7 @@ export class ForgeExecutor {
       counted: {
         rows: rows - byThePlatform,
         ...(others > 0 ? { personAccounts: others } : {}),
+        ...takenUp,
       },
       leftOut: { ...leftOut, byThePlatform },
       ...(capped ? { capped: true as const } : {}),

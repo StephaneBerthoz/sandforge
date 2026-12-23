@@ -1300,6 +1300,37 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
         expect(writtenBy(first, third)).toEqual(EVERY_RECORD);
       });
 
+      it('is still taken up once the target has room again, refused for its storage in between', async () => {
+        const first = withFakeOrgs({ target: { dieOn: 'Contact', dieWith: sessionExpired } });
+        expect(await run(argv('--json', '--yes'))).toBe(1);
+        const { journal } = JSON.parse(stdout.join('')) as { journal: string };
+        const kept = readFileSync(journal, 'utf8');
+
+        stdout = [];
+        stderr = [];
+        const full = withFakeOrgs({
+          target: { limits: { ...LIMITS, DataStorageMB: { Max: 1_000, Remaining: 0 } } },
+        });
+        expect(await run(argv('--json', '--yes', '--resume', journal))).toBe(1);
+        const { refused } = JSON.parse(stdout.join('')) as {
+          refused: { code: string; message: string };
+        };
+        expect(refused.code).toBe('STORAGE_EXCEEDED');
+        // Neither a sample nor fewer objects: a run taken up is written as it began.
+        expect(refused.message).toContain(
+          'free data storage in TGT, then take the run up again. Nothing was written.',
+        );
+        expect(refused.message).toContain('What the run has left to write takes about');
+        expect(full.TGT.creates).toEqual([]);
+        // What the run its target left wrote stays its journal's, to take up.
+        expect(readFileSync(journal, 'utf8').startsWith(kept)).toBe(true);
+
+        stdout = [];
+        const third = withFakeOrgs({ target: { firstId: 900 } });
+        expect(await run(argv('--json', '--yes', '--resume', journal))).toBeUndefined();
+        expect(writtenBy(first, third)).toEqual(EVERY_RECORD);
+      });
+
       it('keeps the journal of a run whose call went without an answer before its session ended, and names it to take the run up', async () => {
         let calls = 0;
         const first = withFakeOrgs({
