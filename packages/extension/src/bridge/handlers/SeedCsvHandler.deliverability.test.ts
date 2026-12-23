@@ -223,6 +223,39 @@ describe('SeedCsvHandler — an import on the emails of what runs', () => {
     });
   });
 
+  it('weighs and asks about the rows it sends alone, not one left out for a number it cannot read', async () => {
+    const consulted = vi.spyOn(guard, 'check');
+
+    await handler.handle(
+      buildMsg({
+        records: [
+          { name: 'Acme', revenue: '10' },
+          { name: 'Globex', revenue: 'ten' },
+          { name: 'Initech', revenue: '30' },
+        ],
+        columnMappings: [
+          { csvHeader: 'name', sfFieldApiName: 'Name', sfFieldType: 'string', sfFieldLength: 255 },
+          {
+            csvHeader: 'revenue',
+            sfFieldApiName: 'AnnualRevenue',
+            sfFieldType: 'currency',
+            sfFieldLength: 0,
+          },
+        ],
+      }),
+    );
+
+    expect(consulted.mock.calls[0]?.[0]).toMatchObject({ recordCount: 2 });
+    expect(question()).toMatchObject({
+      total: 2,
+      objects: [{ objectApiName: 'Account', rows: 2 }],
+    });
+    expect(posted('seed:csv:execute:response')[0]?.payload).toMatchObject({
+      insertedCount: 2,
+      failedCount: 1,
+    });
+  });
+
   it('writes nothing when the answer is no', async () => {
     answering('declined');
 
