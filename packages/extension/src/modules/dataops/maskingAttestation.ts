@@ -71,8 +71,8 @@ export interface MaskingAttestation {
   template: { id?: string; name: string } | null;
   /**
    * What the masking anonymized by default: `everything` for the automatic
-   * template, every personal field of its objects; `standard` for the rules
-   * of a template. Null when the template was not recorded.
+   * template, the fields of its objects SandForge recognizes as personal;
+   * `standard` for the rules of a template. Null when the template was not recorded.
    */
   anonymizationMode: RunAnonymizationMode | null;
   rules: MaskingVerifiedRule[];
@@ -247,7 +247,7 @@ export function attestationMarkdown(verification: MaskingVerification): string {
       : [`- Template: ${attested.template?.name ?? 'not recorded'}`]),
     `- Anonymization: ${
       attested.anonymizationMode === 'everything'
-        ? 'everything, every personal field of its objects'
+        ? 'everything: the fields of its objects SandForge recognizes as personal, and no other'
         : attested.anonymizationMode === 'standard'
           ? clone
             ? 'standard, the personal fields its selection named'

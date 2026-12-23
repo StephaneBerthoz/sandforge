@@ -874,8 +874,8 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
     templateId: string;
     /**
      * What the run anonymized by default: `everything` for the automatic
-     * template, every personal field of its objects; `standard` for a
-     * template's own rules. Absent from a run before the setting.
+     * template, the fields of its objects SandForge recognizes as personal;
+     * `standard` for a template's own rules. Absent from a run before the setting.
      */
     anonymizationMode?: RunAnonymizationMode;
     /** Of the automatic template, the rules the run masked with. */

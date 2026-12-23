@@ -141,7 +141,7 @@ describe('the attestation of a masking', () => {
     );
     expect(attestationOf(everything).anonymizationMode).toBe('everything');
     expect(attestationMarkdown(everything)).toContain(
-      '- Anonymization: everything, every personal field of its objects',
+      '- Anonymization: everything: the fields of its objects SandForge recognizes as personal, and no other',
     );
   });
 
@@ -263,7 +263,9 @@ describe('the attestation of a clone', () => {
 
     expect(markdown).toContain('- Copied from: Production copy (Sandbox)');
     expect(markdown).toContain('- Clone run: forge-run-1');
-    expect(markdown).toContain('- Anonymization: everything, every personal field of its objects');
+    expect(markdown).toContain(
+      '- Anonymization: everything: the fields of its objects SandForge recognizes as personal, and no other',
+    );
     expect(markdown).toContain(
       '| Records copied | Verified | Values left | Found elsewhere | Gone from the copy | Not read | Gone from the source | Changed in the source | Reaching someone |',
     );
