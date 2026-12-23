@@ -282,6 +282,7 @@ import {
 } from './stages/TargetHolds.js';
 import {
   OwnersInTarget,
+  OwnersRead,
   countOwners,
   emptyOwnersTally,
   ownersNamed,
@@ -2666,6 +2667,8 @@ interface ExecutionState {
   readonly sameOwners?: OwnersInTarget;
   /** Whose the rows the run sent went in as, counted as they are cleaned: see `ExecutionSummary.owners`. */
   readonly ownersSent: OwnersTally;
+  /** The owners of the rows the run read: what its owner mappings are held against. */
+  readonly ownersRead: OwnersRead;
   /**
    * Per object, the rows written with the user the run writes as for owner,
    * the target holding the one they named inactive, and those owners: said
@@ -3359,8 +3362,9 @@ function namedSinceItsRead(cache: RecordScopeCache, objectApiName: string): Set<
   return new Set([...named].filter((id) => !taken?.has(id)));
 }
 
-/** Keep the source id of each row a read took: see `ExecutionState.idsRead`. */
+/** Keep the source id and the owner of each row a read took: see `ExecutionState.idsRead`. */
 function noteIdsRead(state: ExecutionState, rows: readonly Record<string, unknown>[]): void {
+  state.ownersRead.add(rows);
   for (const row of rows) {
     const id = row['Id'];
     if (typeof id === 'string' && id !== '') state.idsRead.add(id);
@@ -6047,6 +6051,7 @@ export class ForgeExecutor {
           }
         : {}),
       ownersSent: emptyOwnersTally(),
+      ownersRead: new OwnersRead(),
       ownersInactive: new Map<string, OwnersInactive>(),
       lookupsOutsideTheRun: new Map<string, Map<string, LookupOutsideTheRun>>(),
       lookupsHeldBack: new Map<string, Map<string, LookupOutsideTheRun>>(),
@@ -6917,6 +6922,7 @@ export class ForgeExecutor {
       }
     }
 
+    state.ownersRead.end(state);
     if (twoPhase) await sayWhatIsLeftOut(state, this.deps.countRecords);
     // What the read of a clone from records sent, once every row is read:
     // what its bound on requests to the source weighed (`reads.source`).

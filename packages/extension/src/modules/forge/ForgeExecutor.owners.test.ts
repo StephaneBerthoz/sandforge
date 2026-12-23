@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type { ExecuteOptions, FieldInfo, ForgeExecutorDeps } from './ForgeExecutor.js';
+import { partialSummaryOf } from './interruptedRun.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { TeamSellingOrg } from '../../test/teamSellingOrg.js';
@@ -331,6 +332,105 @@ describe('ForgeExecutor, a case owned by a queue', () => {
       toRunningUser: 1,
       reasons: { notInTarget: 0, inactive: 0, queueMissing: 1 },
     });
+  });
+});
+
+describe('ForgeExecutor, an owner mapped that owns none of the records of a clone', () => {
+  const ADA = '005SRC000000001AAA';
+  const BEN = '005SRC000000002AAA';
+  const MISTYPED = '005SRC000000009AAA';
+  const owner: FieldInfo = {
+    ...lookup('OwnerId', 'User', { required: true }),
+    defaultedOnCreate: true,
+  };
+  const OWNED: Record<string, FieldInfo[]> = {
+    Account: [idField, text('Name'), owner],
+    Case: [idField, text('Subject'), lookup('AccountId', 'Account', { required: true }), owner],
+  };
+  const NONE = { totalRecords: 0, estimatedSizeMB: 0, estimatedDurationSeconds: 0 };
+  const FROM_THE_ACCOUNT = { rootRecordId: ACCOUNT, rootObjectApiName: 'Account' };
+
+  /** Clone Ada's account and Ben's case under it; `insertAccount` answers for the account. */
+  async function cloneTheAccount(
+    options: ExecuteOptions,
+    insertAccount: (executor: ForgeExecutor) => string[] = () => [],
+    unreadable?: string,
+  ) {
+    const tables: Record<string, FakeRow[]> = {
+      Account: [{ Id: ACCOUNT, Name: 'Customer', OwnerId: ADA }],
+      Case: [{ Id: '500SRC000000001AAA', Subject: 'Printer', AccountId: ACCOUNT, OwnerId: BEN }],
+    };
+    const deps = {
+      describeFields: vi.fn(async (_org: string, object: string) => OWNED[object] ?? [idField]),
+      queryRecords: vi.fn(async (org: string, soql: string) => {
+        // The target holds the user the owners are mapped to, and nothing else.
+        if (org !== 'src') {
+          return soql.includes(' FROM User') ? [{ Id: TARGET_REP, IsActive: true }] : [];
+        }
+        if (unreadable && soql.includes(` FROM ${unreadable}`)) throw new Error('QUERY_TIMEOUT');
+        const statement = parseSoql(soql);
+        return selectFrom(tables[statement.object] ?? [], statement).map((row) => ({ ...row }));
+      }),
+      insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) =>
+        rows.map(() => {
+          const errors = object === 'Account' ? insertAccount(executor) : [];
+          return errors.length > 0
+            ? { id: '', success: false, errors }
+            : { id: `${object.slice(0, 3)}TGT000000001AAA`, success: true, errors: [] };
+        }),
+      ),
+      updateRecords: vi.fn(async () => []),
+    } satisfies ForgeExecutorDeps;
+    const executor: ForgeExecutor = new ForgeExecutor(deps);
+    const graph: ForgeGraph = {
+      nodes: [node('Account', 0), node('Case', 1)],
+      edges: [edge('Account', 'Case', true)],
+      ...NONE,
+    };
+    return executor
+      .execute(graph, 'src', 'tgt', () => undefined, {
+        ownerMappings: { [BEN]: TARGET_REP, [MISTYPED]: TARGET_REP },
+        ...options,
+      })
+      .catch((err: unknown) => partialSummaryOf(err));
+  }
+
+  it('is named, and never one whose record was read and went no further: the account refused, the case is skipped', async () => {
+    const summary = await cloneTheAccount(FROM_THE_ACCOUNT, () => [
+      'REQUIRED_FIELD_MISSING: [Industry]',
+    ]);
+
+    expect(summary?.errors.some((error) => error.skipped === true)).toBe(true);
+    expect(summary?.owners?.mappedNotMet).toEqual([MISTYPED]);
+  });
+
+  it('is named of a run stopped as it wrote its first records, every row read by then', async () => {
+    const summary = await cloneTheAccount(FROM_THE_ACCOUNT, (executor) => {
+      executor.abort();
+      return [];
+    });
+
+    expect(summary?.successCount).toBe(1);
+    expect(summary?.owners?.mappedNotMet).toEqual([MISTYPED]);
+  });
+
+  it.each([
+    ['stopped before the next object’s read', {}, true, undefined],
+    ['whose next object was skipped before its read', {}, false, undefined],
+    ['that could not read an object', FROM_THE_ACCOUNT, undefined, 'Case'],
+  ])('is not known of a run %s', async (_case, options, stops, unreadable) => {
+    // Whole tables are written as they are read: what comes after was never read.
+    const summary = await cloneTheAccount(
+      options,
+      (executor) => {
+        if (stops) executor.abort();
+        return stops === false ? ['REQUIRED_FIELD_MISSING: [Industry]'] : [];
+      },
+      unreadable,
+    );
+
+    expect(summary?.owners).toBeDefined();
+    expect(summary?.owners).not.toHaveProperty('mappedNotMet');
   });
 });
 

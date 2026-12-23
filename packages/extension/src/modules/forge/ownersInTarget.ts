@@ -317,8 +317,6 @@ export interface OwnersTally {
   toRunningUser: number;
   reasons: { notInTarget: number; inactive: number; queueMissing: number };
   userLookups: { kept: number; leftEmpty: number };
-  /** The source's owners those rows named: what an owner mapping is held against. */
-  owners: Set<string>;
 }
 
 /** A tally of no row. */
@@ -329,7 +327,6 @@ export function emptyOwnersTally(): OwnersTally {
     toRunningUser: 0,
     reasons: { notInTarget: 0, inactive: 0, queueMissing: 0 },
     userLookups: { kept: 0, leftEmpty: 0 },
-    owners: new Set(),
   };
 }
 
@@ -338,14 +335,11 @@ export interface RowOwner {
   readonly owner?:
     'kept' | 'byUsername' | 'toRunningUser' | 'notInTarget' | 'inactive' | 'queueMissing';
   readonly userLookups?: { readonly kept: number; readonly leftEmpty: number };
-  /** The row as read. */
-  readonly source?: Readonly<Record<string, unknown>>;
 }
 
 /** Add `rows` to `tally`, each by what became of its owner and of its other lookups at a user. */
 export function countOwners(tally: OwnersTally, rows: readonly RowOwner[]): void {
-  for (const { owner, userLookups, source } of rows) {
-    if (typeof source?.['OwnerId'] === 'string') tally.owners.add(source['OwnerId']);
+  for (const { owner, userLookups } of rows) {
     if (owner === 'kept' || owner === 'byUsername') {
       tally.kept++;
       if (owner === 'byUsername') tally.byUsername++;
@@ -360,38 +354,92 @@ export function countOwners(tally: OwnersTally, rows: readonly RowOwner[]): void
   }
 }
 
-/** What {@link ownersReportOf} reads of a run: its choices of owners, and whether it goes on from another. */
+/** What {@link OwnersRead.end} reads of a run whose reads are over. */
+interface RunRead {
+  readonly config: { readonly writtenBefore: { readonly size: number } };
+  readonly errors: ReadonlyArray<{
+    readonly objectApiName: string;
+    readonly stage: string;
+    readonly skipped?: boolean;
+  }>;
+  /** The objects whose rows were not all read or sent. */
+  readonly cutShort: { readonly size: number };
+  /** The objects read. */
+  readonly readByObject: { has(objectApiName: string): boolean };
+  /** The journal of the run, which may take up another's. */
+  readonly store?: { readonly resumes: boolean } | null;
+}
+
+/**
+ * The owners of the rows a run read, whatever became of the rows: what an
+ * owner mapping is held against. Held against the rows it wrote, an owner
+ * whose one record was held back, skipped with its parent or not reached when
+ * the run stopped was said to own none, and its id, which was right, sent to
+ * be checked.
+ */
+export class OwnersRead {
+  private readonly owners = new Set<string>();
+  /** Whether the run read every row it set out to: until then, an owner not met may still be. */
+  private whole = false;
+
+  /** Note the owners `rows` name, as read. */
+  add(rows: ReadonlyArray<Readonly<Record<string, unknown>>>): void {
+    for (const row of rows) {
+      const owner = row['OwnerId'];
+      if (typeof owner === 'string') this.owners.add(owner);
+    }
+  }
+
+  /**
+   * The run reads no more of its records: every row it set out to read was,
+   * but of one that takes up or retries another, whose rows that one may have
+   * read, or that failed, stopped or skipped the read of an object.
+   */
+  end({ config, errors, cutShort, readByObject, store }: RunRead): void {
+    this.whole =
+      config.writtenBefore.size === 0 &&
+      store?.resumes !== true &&
+      cutShort.size === 0 &&
+      !errors.some(
+        ({ objectApiName, stage, skipped }) =>
+          stage === 'query' || (skipped === true && !readByObject.has(objectApiName)),
+      );
+  }
+
+  /** Of the owners mapped, those that own no row of the run; none while that is not known. */
+  notMet(ownerMappings: Readonly<Record<string, string>>): string[] {
+    return this.whole ? Object.keys(ownerMappings).filter((id) => !this.owners.has(id)) : [];
+  }
+}
+
+/** What {@link ownersReportOf} reads of a run: its choices of owners, and those of the rows it read. */
 export interface OwnersRun {
   readonly config: {
     readonly owners: ForgeOwnersChoice;
     readonly ownerMappings: Readonly<Record<string, string>>;
-    readonly writtenBefore: { readonly size: number };
   };
+  readonly ownersRead: Pick<OwnersRead, 'notMet'>;
 }
 
 /**
  * What a run says of whose its records went in as (`ForgeOwnersReport`):
  * nothing when it sent no row with an owner, nor any other lookup at a user
- * it looked for the same of. An owner mapped that none of its rows named is
- * named: an Id mistyped, or of a user who owns nothing here, left the records
- * it was meant for to another owner without a word. Not of a run that takes
- * up or retries another, whose first part may have met it.
+ * it looked for the same of. An owner mapped that owns none of the rows it
+ * read is named: an Id mistyped, or of a user who owns nothing here, left the
+ * records it was meant for to another owner without a word.
  *
  * @param looked - Whether the run looked for the same users in the target
  *   (`same`): it says of the other lookups at a user even that it met none,
  *   where a run under `me` says only those it left empty.
  */
 export function ownersReportOf(
-  { config }: OwnersRun,
+  { config, ownersRead }: OwnersRun,
   tally: OwnersTally,
   looked: boolean,
 ): ForgeOwnersReport | undefined {
   const users = tally.userLookups.kept + tally.userLookups.leftEmpty;
   if (tally.kept + tally.toRunningUser === 0 && users === 0) return undefined;
-  const mappedNotMet =
-    config.writtenBefore.size > 0
-      ? []
-      : Object.keys(config.ownerMappings).filter((id) => !tally.owners.has(id));
+  const mappedNotMet = ownersRead.notMet(config.ownerMappings);
   return {
     choice: config.owners,
     kept: tally.kept,

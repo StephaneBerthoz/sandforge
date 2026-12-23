@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   OwnersInTarget,
+  OwnersRead,
   countOwners,
   emptyOwnersTally,
   ownersNamed,
@@ -209,31 +210,65 @@ describe('ownersNamed', () => {
 });
 
 describe('the count of whose the records went in as', () => {
-  /** A run whose choice is `owners`, mapping `ownerMappings`, that takes up `before` records. */
-  const runOf = (
-    owners: 'same' | 'me',
-    ownerMappings: Record<string, string> = {},
-    before = 0,
-  ) => ({
-    config: { owners, ownerMappings, writtenBefore: { size: before } },
+  /** A run whose choice is `owners`, that read no owner. */
+  const runOf = (owners: 'same' | 'me') => ({
+    config: { owners, ownerMappings: {} },
+    ownersRead: new OwnersRead(),
   });
 
-  it('names an owner mapped that no record had, but of a run that takes up another', () => {
+  /** A run that read every row it set out to, but for what `over` says. */
+  const readWhole = (over: Partial<Parameters<OwnersRead['end']>[0]> = {}) => ({
+    config: { writtenBefore: { size: 0 } },
+    errors: [],
+    cutShort: { size: 0 },
+    readByObject: new Map([['Case', 2]]),
+    ...over,
+  });
+
+  it('names an owner mapped that owns none of the rows read, in whatever became of them', () => {
     const tally = emptyOwnersTally();
-    countOwners(tally, [
-      { owner: 'kept', source: { OwnerId: SOURCE_ADA } },
-      { owner: 'toRunningUser', source: { OwnerId: SOURCE_BEN } },
-    ]);
+    countOwners(tally, [{ owner: 'kept' }]);
+    const ownersRead = new OwnersRead();
+    ownersRead.add([{ OwnerId: SOURCE_ADA }, { OwnerId: null }, {}]);
+    ownersRead.add([{ OwnerId: SOURCE_BEN }]);
+    const said = (ownerMappings: Record<string, string>) =>
+      ownersReportOf({ config: { owners: 'me', ownerMappings }, ownersRead }, tally, false);
     const mappings = { [SOURCE_ADA]: TARGET_BEN, [SOURCE_CY]: TARGET_BEN };
 
-    expect(ownersReportOf(runOf('me', mappings), tally, false)?.mappedNotMet).toEqual([SOURCE_CY]);
-    expect(
-      ownersReportOf(runOf('me', { [SOURCE_ADA]: TARGET_BEN }), tally, false),
-    ).not.toHaveProperty('mappedNotMet');
-    // The part it takes up may have met it.
-    expect(ownersReportOf(runOf('me', mappings, 1), tally, false)).not.toHaveProperty(
-      'mappedNotMet',
+    // A run still reading may meet it yet.
+    expect(said(mappings)).not.toHaveProperty('mappedNotMet');
+    ownersRead.end(readWhole());
+    expect(said(mappings)?.mappedNotMet).toEqual([SOURCE_CY]);
+    expect(said({ [SOURCE_ADA]: TARGET_BEN })).not.toHaveProperty('mappedNotMet');
+  });
+
+  it.each([
+    [
+      'takes up or retries another, which may have met it',
+      { config: { writtenBefore: { size: 1 } } },
+    ],
+    ['takes up the journal of another', { store: { resumes: true } }],
+    ['read an object in part', { cutShort: { size: 1 } }],
+    [
+      'could not read rows of an object',
+      { errors: [{ objectApiName: 'Case', stage: 'query' as const }] },
+    ],
+    [
+      'skipped an object before its read',
+      { errors: [{ objectApiName: 'Asset', stage: 'scope' as const, skipped: true }] },
+    ],
+  ])('names none of a run that %s', (_case, over) => {
+    const ownersRead = new OwnersRead();
+    ownersRead.end(readWhole(over));
+    expect(ownersRead.notMet({ [SOURCE_CY]: TARGET_BEN })).toEqual([]);
+  });
+
+  it('names it of a run that skipped an object it had read', () => {
+    const ownersRead = new OwnersRead();
+    ownersRead.end(
+      readWhole({ errors: [{ objectApiName: 'Case', stage: 'scope', skipped: true }] }),
     );
+    expect(ownersRead.notMet({ [SOURCE_CY]: TARGET_BEN })).toEqual([SOURCE_CY]);
   });
 
   it('counts each row by its owner, the reasons among those given to the user the run writes as', () => {
