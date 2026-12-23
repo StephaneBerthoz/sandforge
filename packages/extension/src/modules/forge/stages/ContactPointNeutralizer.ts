@@ -46,7 +46,7 @@
  * values already neutralized.
  */
 
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 
 import type {
   ForgeContactPointField,
@@ -59,6 +59,7 @@ import { DeterministicPseudonymizer } from '../../frozendataset/DeterministicPse
 import type { FieldInfo } from '../ForgeExecutor.js';
 import {
   NEUTRALIZED_ADDRESS,
+  keyShortAddressOf,
   type FormOutcome,
   type UnreachableField,
 } from './contactPointForms.js';
@@ -530,16 +531,12 @@ export class ContactPointNeutralizer {
 
   /**
    * `user-XXXXXXXX@example.invalid`, the same for the same address throughout
-   * the run. For an external id an upsert matches by, `user-` and sixteen hex
-   * characters of the address's own hash, unsalted: the same in every run.
+   * the run. For an external id an upsert matches by, the same in every run:
+   * see `keyShortAddressOf`.
    */
   private shortAddress(address: string, key = false): string {
-    const lower = address.toLowerCase();
-    if (key) {
-      const hash = createHash('sha256').update(lower).digest('hex').slice(0, 16);
-      return `user-${hash}@example.invalid`;
-    }
-    return String(this.pseudonymizer.pseudonymize('email', lower));
+    if (key) return keyShortAddressOf(address);
+    return String(this.pseudonymizer.pseudonymize('email', address.toLowerCase()));
   }
 
   private count(objectApiName: string, point: ContactPointField): void {

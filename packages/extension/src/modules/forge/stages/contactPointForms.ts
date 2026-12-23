@@ -28,6 +28,7 @@
  * another form of: the row takes the path it took before.
  */
 
+import { createHash } from 'node:crypto';
 import type {
   ForgeContactPointKind,
   ForgeContactPointRead,
@@ -49,6 +50,18 @@ export const TEST_TLD = '.test';
  * reaches nobody, and a run leaves it as it is.
  */
 export const NEUTRALIZED_ADDRESS = /\.(?:invalid|test)$/i;
+
+/**
+ * The short address of an External ID an upsert matches by, too long for
+ * `.invalid` after it: `user-` and sixteen hex characters of the address's
+ * own hash, unsalted, the same in every run. The stage writes it and a
+ * refusal is read by it (`contactPointsDrawn`): derived in two places, one
+ * changed alone would have a second clone refuse the parent its first copied.
+ */
+export function keyShortAddressOf(address: string): string {
+  const hash = createHash('sha256').update(address.trim().toLowerCase()).digest('hex');
+  return `user-${hash.slice(0, 16)}@example.invalid`;
+}
 
 /** The reserved top-level domains the second form puts `.test` in place of. */
 const REPLACED_TLD = /\.(?:invalid|example)$/i;

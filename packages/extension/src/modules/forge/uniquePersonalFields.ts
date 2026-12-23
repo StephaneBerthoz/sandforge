@@ -30,7 +30,7 @@
  *   as read, they went to the target unsaid.
  */
 
-import { createHash, createHmac } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 
 import {
   ALREADY_EXISTS_ERROR,
@@ -42,6 +42,7 @@ import type { ForgeProgressEvent } from './ForgeExecutor.js';
 import { uniqueCollisionGapOf, type FoundGap } from './stages/SimulationGaps.js';
 import type { BatchWriteResult, TableUpsertKeys } from './stages/BatchWriter.js';
 import type { CleanedRecord } from './stages/RecordCleaner.js';
+import { keyShortAddressOf } from './stages/contactPointForms.js';
 import { uniqueValueKey, type FieldBounds } from './describeBounds.js';
 import { namedFields, waysOut, type WaysOutFacts } from './refusalWaysOut.js';
 
@@ -738,19 +739,6 @@ export function contactPointsDrawn(
     if (!asRead) drawn.add(field);
   }
   return drawn;
-}
-
-/**
- * The short address the contact point stage gives an External ID an upsert
- * matches by, too long for `.invalid` after it: drawn from the address alone,
- * unsalted, the same in every run (`ContactPointNeutralizer.shortAddress`).
- * Like the suffix, it leaves two addresses two, and the record the target
- * holds under it is the copy a run before wrote of the same address: counted
- * drawn, a second clone refused the parent its first had copied.
- */
-function keyShortAddressOf(address: string): string {
-  const hash = createHash('sha256').update(address.trim().toLowerCase()).digest('hex');
-  return `user-${hash.slice(0, 16)}@example.invalid`;
 }
 
 /**

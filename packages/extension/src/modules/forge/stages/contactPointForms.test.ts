@@ -8,6 +8,7 @@ import {
   contactPointsReadBy,
   drawnFieldsOf,
   formsOutcome,
+  keyShortAddressOf,
   nextForms,
   otherFormsOf,
   refusedFormsLines,
@@ -319,5 +320,15 @@ describe('NEUTRALIZED_ADDRESS', () => {
     expect(NEUTRALIZED_ADDRESS.test('jane@acme.com.test')).toBe(true);
     expect(NEUTRALIZED_ADDRESS.test('jane@acme.com')).toBe(false);
     expect(NEUTRALIZED_ADDRESS.test('jane@test.com')).toBe(false);
+  });
+});
+
+describe('keyShortAddressOf', () => {
+  it('is the same for the same address in every run, whatever its case and the spaces around it', () => {
+    // The derivation is pinned: a record written by an earlier version is
+    // found by the address it was given then.
+    expect(keyShortAddressOf('jane@acme.com')).toBe('user-7bb9e30283184c3b@example.invalid');
+    expect(keyShortAddressOf(' Jane@Acme.com ')).toBe(keyShortAddressOf('jane@acme.com'));
+    expect(keyShortAddressOf('john@acme.com')).not.toBe(keyShortAddressOf('jane@acme.com'));
   });
 });
