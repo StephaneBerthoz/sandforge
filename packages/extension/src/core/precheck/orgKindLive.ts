@@ -16,6 +16,7 @@ import type { Connection } from 'jsforce';
 import { orgTypeOf, orgTypeToGuardTier } from '@sandforge/shared';
 import { isAuthError } from '../common/isAuthError.js';
 import { isNetworkError } from '../common/isNetworkError.js';
+import { SANDBOX_HOST_WORDS, signInLine } from '../connection/signInLine.js';
 
 /** An org as a live read types it: a sandbox, or not and its edition. */
 export interface TypedTarget {
@@ -103,8 +104,8 @@ export function untypedWords(orgName: string, err: unknown, cause: UntypedCause)
     case 'auth':
       return (
         `${orgName} refused the session SandForge holds for it (${why}): reconnect it — ` +
-        `Reconnect on the Organizations page, or "sf org login web --alias ${orgName}" for a ` +
-        'command line — then try again.'
+        `Reconnect on the Organizations page, or "${signInLine(orgName)}" for a command line, ` +
+        `${SANDBOX_HOST_WORDS} — then try again.`
       );
     case 'network':
       return `${orgName} did not answer (${why}): try again once it answers.`;

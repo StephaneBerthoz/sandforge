@@ -678,7 +678,8 @@ describe('sandforge-cleanup', () => {
         new SfSessionError(
           'TGT',
           'sf does not know TGT: "sf alias list" names the aliases it knows; "sf org login web --alias ' +
-            'TGT" adds it (in a CI job, "sf org login jwt" or "sf org login sfdx-url").',
+            'TGT" adds it, with "--instance-url https://test.salesforce.com" added for a sandbox or a ' +
+            'scratch org (in a CI job, "sf org login jwt" or "sf org login sfdx-url").',
         ),
       );
 
@@ -686,7 +687,8 @@ describe('sandforge-cleanup', () => {
 
       expect(stderr).toBe(
         'sf does not know TGT: "sf alias list" names the aliases it knows; "sf org login web --alias ' +
-          'TGT" adds it (in a CI job, "sf org login jwt" or "sf org login sfdx-url"). Nothing was ' +
+          'TGT" adds it, with "--instance-url https://test.salesforce.com" added for a sandbox or a ' +
+          'scratch org (in a CI job, "sf org login jwt" or "sf org login sfdx-url"). Nothing was ' +
           'read from TGT.\n',
       );
     });

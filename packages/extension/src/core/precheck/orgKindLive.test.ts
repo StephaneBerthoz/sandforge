@@ -88,7 +88,8 @@ describe('why an org could not be typed', () => {
     expect(untypedWords('DEV-SB', refused, 'auth')).toBe(
       'DEV-SB refused the session SandForge holds for it (Session expired or invalid): ' +
         'reconnect it — Reconnect on the Organizations page, or "sf org login web --alias ' +
-        'DEV-SB" for a command line — then try again.',
+        'DEV-SB" for a command line, with "--instance-url https://test.salesforce.com" added for ' +
+        'a sandbox or a scratch org — then try again.',
     );
     expect(untypedWords('DEV-SB', failing('socket hang up'), 'network')).toBe(
       'DEV-SB did not answer (socket hang up): try again once it answers.',

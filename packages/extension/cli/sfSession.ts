@@ -32,8 +32,8 @@ import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import { askSf, quoted, type SfAnswer } from '../src/core/connection/sfRun.js';
 import { SF_ALIAS_RE } from './commandLine.js';
 import { sessionRefusal, sfDisplayFailure, SfSessionError } from './sfFailure.js';
-import { kindShown, signInLine } from './signInLine.js';
 import { proxyFor } from '../src/core/connection/proxyFor.js';
+import { kindShown, signInLine } from '../src/core/connection/signInLine.js';
 import { withTokenFreeIdentity } from '../src/core/connection/tokenFreeIdentity.js';
 import { startFirstCountAt } from '../src/core/precheck/orgKindLive.js';
 

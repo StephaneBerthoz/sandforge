@@ -244,7 +244,13 @@ describe('a pipeline exported as a file', () => {
       }),
     );
     expect(out.notes).toContainEqual(
-      expect.objectContaining({ code: 'ORG_NOT_SIGNED_IN', org: 'org-dev' }),
+      expect.objectContaining({
+        code: 'ORG_NOT_SIGNED_IN',
+        org: 'org-dev',
+        text: expect.stringMatching(
+          /"sf org login web --alias \S+ --instance-url https:\/\/test\.salesforce\.com"\.$/,
+        ),
+      }),
     );
     expect(out.orgs.find((org) => org.key === 'org-uat')).toEqual({
       key: 'org-uat',

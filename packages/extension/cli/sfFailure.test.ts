@@ -51,7 +51,8 @@ describe('what sf said when it could not show an org', () => {
     expect(refusal.stack).toBe(refusal.message);
     expect(refusal.message).toBe(
       'sf does not know DEV: "sf alias list" names the aliases it knows; "sf org login web --alias ' +
-        `DEV" adds it (in a CI job, "sf org login jwt" or "sf org login sfdx-url"). ${DOCTOR} ` +
+        'DEV" adds it, with "--instance-url https://test.salesforce.com" added for a sandbox or a ' +
+        `scratch org (in a CI job, "sf org login jwt" or "sf org login sfdx-url"). ${DOCTOR} ` +
         'Nothing was read from DEV.',
     );
     expect(refusal.message).not.toMatch(/Command failed/);
@@ -125,7 +126,8 @@ describe('what sf said when it could not show an org', () => {
       'Salesforce CLI (sf) not found on PATH. SandForge reads each org through the Salesforce ' +
         'CLI: install it with "npm install -g @salesforce/cli" ' +
         '(https://developer.salesforce.com/tools/salesforcecli), sign in to the org with ' +
-        `"sf org login web --alias DEV", and run again. ${DOCTOR} Nothing was read from DEV.`,
+        '"sf org login web --alias DEV", with "--instance-url https://test.salesforce.com" added ' +
+        `for a sandbox or a scratch org, and run again. ${DOCTOR} Nothing was read from DEV.`,
     );
     expect(refusal.message).not.toMatch(/ENOENT/);
   });

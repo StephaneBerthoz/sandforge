@@ -86,7 +86,8 @@ describe('guardEmpty', () => {
         message:
           'dev refused the session SandForge holds for it (INVALID_SESSION_ID: Session expired ' +
           'or invalid): reconnect it — Reconnect on the Organizations page, or "sf org login web ' +
-          '--alias dev" for a command line — then try again. SandForge empties no org it cannot ' +
+          '--alias dev" for a command line, with "--instance-url https://test.salesforce.com" ' +
+          'added for a sandbox or a scratch org — then try again. SandForge empties no org it cannot ' +
           'tell from a production one. No record was read or deleted.',
       },
     });

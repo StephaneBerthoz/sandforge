@@ -7,8 +7,11 @@ describe('the line that signs in to an org', () => {
 
     expect(signInLine('UAT', 'sandbox')).toBe(there);
     expect(signInLine('UAT', 'scratch')).toBe(there);
+    // The registry's own words for them.
+    expect(signInLine('UAT', 'Sandbox')).toBe(there);
+    expect(signInLine('UAT', 'Scratch')).toBe(there);
     expect(there).toContain(SANDBOX_HOST_WORDS.split('"')[1]);
-    for (const kind of [undefined, 'developer', 'production', 'unknown']) {
+    for (const kind of [undefined, 'developer', 'Developer', 'production', 'unknown']) {
       expect(signInLine('UAT', kind), kind).toBe('sf org login web --alias UAT');
     }
   });

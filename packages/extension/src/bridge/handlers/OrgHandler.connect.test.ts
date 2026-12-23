@@ -404,8 +404,8 @@ describe('org:connect answers on every branch', () => {
           return [];
         },
       });
-      cancel = () =>
-        handler.handle(
+      cancel = async () => {
+        await handler.handle(
           inboundRequest({
             id: 'req-cancel',
             type: 'org:connect:cancel',
@@ -413,6 +413,7 @@ describe('org:connect answers on every branch', () => {
             payload: { requestId: 'req-connect' },
           }),
         );
+      };
 
       await handler.handle(connectMsg({ authMethod: 'oauth_web' }));
 

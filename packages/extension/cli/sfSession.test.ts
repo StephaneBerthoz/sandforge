@@ -263,7 +263,7 @@ describe('loadOrg', () => {
     await expect(refusal).rejects.toBeInstanceOf(SfSessionError);
     await expect(refusal).rejects.toThrow(
       'sf does not know NOPE: "sf alias list" names the aliases it knows; "sf org login web --alias ' +
-        'NOPE" adds it',
+        'NOPE" adds it, with "--instance-url https://test.salesforce.com" added for a sandbox or a scratch org',
     );
     await expect(refusal).rejects.not.toThrow(/Command failed/);
     expect(readToken).not.toHaveBeenCalled();

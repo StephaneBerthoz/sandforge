@@ -295,7 +295,8 @@ describe('guardCheckpoint: never a production org', () => {
         message:
           'DEV-SB refused the session SandForge holds for it (Session expired or invalid): ' +
           'reconnect it — Reconnect on the Organizations page, or "sf org login web --alias ' +
-          'DEV-SB" for a command line — then try again. SandForge takes a checkpoint of no org ' +
+          'DEV-SB" for a command line, with "--instance-url https://test.salesforce.com" added for ' +
+          'a sandbox or a scratch org — then try again. SandForge takes a checkpoint of no org ' +
           'it cannot tell from a production one. No record was read or written.',
       },
     });

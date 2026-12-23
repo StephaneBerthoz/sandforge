@@ -123,7 +123,8 @@ describe('the refusal before a command writes or deletes', () => {
       'CI-TARGET refused the session sf gave for it (INVALID_SESSION_ID: Session expired or ' +
         'invalid), and sandforge seed writes to no org it cannot tell from a production one. ' +
         '"sf org display --target-org CI-TARGET" says what sf holds for it; "sf org login web ' +
-        '--alias CI-TARGET" signs in again (in a CI job, "sf org login jwt" or "sf org login ' +
+        '--alias CI-TARGET" signs in again, with "--instance-url https://test.salesforce.com" ' +
+        'added for a sandbox or a scratch org (in a CI job, "sf org login jwt" or "sf org login ' +
         'sfdx-url"); then run the command again. Nothing was written.\n',
     );
   });

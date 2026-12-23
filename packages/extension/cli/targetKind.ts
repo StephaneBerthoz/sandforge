@@ -23,6 +23,7 @@
 import type { Connection } from 'jsforce';
 import { isAuthError } from '../src/core/common/isAuthError.js';
 import { isNetworkError } from '../src/core/common/isNetworkError.js';
+import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
 import {
   isProductionTarget,
   organizationRefused,
@@ -88,9 +89,9 @@ export function untypedTargetRefusal(
   if (isAuthError(err)) {
     return (
       `${alias} refused the session sf gave for it (${why}), and ${refuses}. ` +
-      `"sf org display --target-org ${alias}" says what sf holds for it; "sf org login web ` +
-      `--alias ${alias}" signs in again (in a CI job, "sf org login jwt" or "sf org login ` +
-      `sfdx-url"); then run the command again. ${nothing}`
+      `"sf org display --target-org ${alias}" says what sf holds for it; ` +
+      `"${signInLine(alias)}" signs in again, ${SANDBOX_HOST_WORDS} (in a CI job, "sf org login ` +
+      `jwt" or "sf org login sfdx-url"); then run the command again. ${nothing}`
     );
   }
   if (isNetworkError(err)) {

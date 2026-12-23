@@ -975,8 +975,9 @@ describe('asking before it writes', () => {
       code: 'NOT_CONNECTED',
       message:
         'sf does not know admin@example.com: "sf alias list" names the aliases it knows; "sf org ' +
-        'login web --alias admin@example.com" adds it (in a CI job, "sf org login jwt" or "sf ' +
-        'org login sfdx-url"). "pnpm exec tsx packages/extension/cli/sandforge.ts doctor" ' +
+        'login web --alias admin@example.com" adds it, with "--instance-url ' +
+        'https://test.salesforce.com" added for a sandbox or a scratch org (in a CI job, "sf org ' +
+        'login jwt" or "sf org login sfdx-url"). "pnpm exec tsx packages/extension/cli/sandforge.ts doctor" ' +
         'checks the Salesforce CLI and lists the orgs it holds. Nothing was read from ' +
         'admin@example.com.',
     });

@@ -112,7 +112,9 @@ describe('createPanelHost', () => {
       renewSessionsFrom('panel');
       createPanelHost({ storeDir: dir, log: () => undefined, waitMs: 5_000 });
 
-      expect(sessionRenewalWords('DEV')).toMatch(/^Sign in to it again with "sf org login web/);
+      expect(sessionRenewalWords('DEV', 'Developer')).toMatch(
+        /^Sign in to it again with "sf org login web/,
+      );
       expect(expiredScratchWords()).toMatch(/sf org create scratch/);
     } finally {
       renewSessionsFrom('panel');

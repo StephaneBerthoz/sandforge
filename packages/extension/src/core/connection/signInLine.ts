@@ -7,7 +7,7 @@
  */
 
 import type { CliOrgPresumedKind } from '@sandforge/shared';
-import { presumedKindOf } from '../src/core/connection/sfCliOrgs.js';
+import { presumedKindOf } from './sfCliOrgs.js';
 
 /** What the line takes for a sandbox or a scratch org. */
 const SANDBOX_HOST = '--instance-url https://test.salesforce.com';
@@ -31,10 +31,11 @@ export function kindShown(shown: ShownOrg): CliOrgPresumedKind {
  * The line that signs in to an org.
  *
  * @param alias - Its alias, as a shell takes it.
- * @param kind - What it is, when it is known: any word but `sandbox` and
- *   `scratch` signs in where `sf` opens by itself.
+ * @param kind - What it is, when it is known, as the CLI's list or the
+ *   registry (`OrgType`) calls it: any word but `sandbox` and `scratch` signs in
+ *   where `sf` opens by itself.
  */
 export function signInLine(alias: string, kind?: string): string {
   const line = `sf org login web --alias ${alias}`;
-  return kind === 'sandbox' || kind === 'scratch' ? `${line} ${SANDBOX_HOST}` : line;
+  return /^(?:sandbox|scratch)$/i.test(kind ?? '') ? `${line} ${SANDBOX_HOST}` : line;
 }

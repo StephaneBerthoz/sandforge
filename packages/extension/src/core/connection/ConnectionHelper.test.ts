@@ -353,8 +353,9 @@ describe('ConnectionHelper', () => {
         expect((err as OrgConnectionError).code).toBe('ORG_AUTH_EXPIRED');
         expect((err as Error).message).toContain(
           'The session with "test-org" has expired and could not be renewed. Sign in to it ' +
-            'again with "sf org login web --alias test-org" (in a CI job, "sf org login jwt" or ' +
-            '"sf org login sfdx-url"), then run the command again, with its --resume if it ' +
+            'again with "sf org login web --alias test-org --instance-url ' +
+            'https://test.salesforce.com" (in a CI job, "sf org login jwt" or "sf org login ' +
+            'sfdx-url"), then run the command again, with its --resume if it ' +
             'stopped a run part way.',
         );
         expect((err as Error).message).not.toMatch(/Organizations page|Reconnect/);
@@ -383,13 +384,15 @@ describe('ConnectionHelper', () => {
     });
 
     it('says what renews a session and replaces a scratch org on the surface that reads it', () => {
-      expect(sessionRenewalWords('DEV', 'panel')).toBe(
+      expect(sessionRenewalWords('DEV', 'Developer', 'panel')).toBe(
         'Reconnect it on the Organizations page (Try Reconnect on its card).',
       );
-      expect(sessionRenewalWords('DEV', 'command line')).toMatch(
+      expect(sessionRenewalWords('DEV', 'Developer', 'command line')).toMatch(
         /^Sign in to it again with "sf org login web --alias DEV"/,
       );
-      expect(sessionRenewalWords('DEV')).toBe(sessionRenewalWords('DEV', 'panel'));
+      expect(sessionRenewalWords('DEV', 'Developer')).toBe(
+        sessionRenewalWords('DEV', 'Developer', 'panel'),
+      );
       expect(expiredScratchWords('panel')).toBe('Create a new one and import it.');
       expect(expiredScratchWords('command line')).toMatch(/sf org create scratch/);
     });

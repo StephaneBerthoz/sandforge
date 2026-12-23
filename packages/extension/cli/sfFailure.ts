@@ -12,6 +12,7 @@ import { isNetworkError } from '../src/core/common/isNetworkError.js';
 import { cliLoginEnded } from '../src/core/connection/cliLoginEnded.js';
 import { sfDocumentOf } from '../src/core/connection/sfDocument.js';
 import { SfNoAnswerError, sfIsMissing } from '../src/core/connection/SfNoAnswerError.js';
+import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
 import { doctorCommand } from './invocation.js';
 import {
   noteRefusal,
@@ -22,7 +23,6 @@ import {
   SF_TIMEOUT,
   type NotedCode,
 } from './jsonFailure.js';
-import { SANDBOX_HOST_WORDS, signInLine } from './signInLine.js';
 
 export { sfIsMissing };
 
@@ -64,6 +64,11 @@ export class SfSessionError extends Error {
  */
 export function doctorSentence(): string {
   return `"${doctorCommand()}" checks the Salesforce CLI and lists the orgs it holds.`;
+}
+
+/** `text` without {@link doctorSentence}, where it is said already, or read in that report. */
+export function withoutDoctor(text: string): string {
+  return text.replace(` ${doctorSentence()}`, '');
 }
 
 /** `reason`, closed as a sentence, then {@link doctorSentence}. */
@@ -138,7 +143,7 @@ export function sfDisplayFailure(
       withDoctor(
         `${SF_CLI_MISSING_MESSAGE} SandForge reads each org through the Salesforce CLI: install it ` +
           `with "npm install -g @salesforce/cli" (${SF_CLI_INSTALL_URL}), sign in to the org with ` +
-          `"sf org login web --alias ${alias}", and run again.`,
+          `"${signInLine(alias)}", ${SANDBOX_HOST_WORDS}, and run again.`,
       ),
       SF_MISSING,
     );
@@ -156,8 +161,8 @@ export function sfDisplayFailure(
       alias,
       withDoctor(
         `sf does not know ${alias}: "sf alias list" names the aliases it knows; ` +
-          `"sf org login web --alias ${alias}" adds it (in a CI job, "sf org login jwt" or ` +
-          '"sf org login sfdx-url").',
+          `"${signInLine(alias)}" adds it, ${SANDBOX_HOST_WORDS} (in a CI job, ` +
+          '"sf org login jwt" or "sf org login sfdx-url").',
       ),
       ORG_UNKNOWN,
     );

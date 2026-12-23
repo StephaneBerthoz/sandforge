@@ -1,5 +1,5 @@
 import type { Connection } from 'jsforce';
-import type { ConnectionConfig, SalesforceOrg, UUID } from '@sandforge/shared';
+import type { ConnectionConfig, OrgType, SalesforceOrg, UUID } from '@sandforge/shared';
 import { SF_LIMITS } from '@sandforge/shared';
 import type { OrgRegistry } from './OrgRegistry';
 import type { OrgManager } from './OrgManager';
@@ -12,6 +12,7 @@ import { connectionCheck } from './connectionChecks.js';
 import { OrgConnectionError } from './OrgConnectionError.js';
 import { sessionNotRenewed, sfDocumentOf } from './sfDocument.js';
 import { SfNoAnswerError } from './SfNoAnswerError.js';
+import { signInLine } from './signInLine.js';
 import { askSf } from './sfRun.js';
 import { expiredScratchDate } from '@sandforge/shared';
 import { logger } from '../../logger.js';
@@ -155,11 +156,12 @@ export function renewSessionsFrom(renewer: SessionRenewer): void {
  */
 export function sessionRenewalWords(
   alias: string,
+  orgType: OrgType,
   renewer: SessionRenewer = sessionRenewer,
 ): string {
   return renewer === 'panel'
     ? 'Reconnect it on the Organizations page (Try Reconnect on its card).'
-    : `Sign in to it again with "sf org login web --alias ${alias}" (in a CI job, ` +
+    : `Sign in to it again with "${signInLine(alias, orgType)}" (in a CI job, ` +
         '"sf org login jwt" or "sf org login sfdx-url"), then run the command again, with its ' +
         '--resume if it stopped a run part way.';
 }
@@ -662,7 +664,7 @@ async function checkedConnection(
           'ORG_AUTH_EXPIRED',
           orgId,
           `The session with "${org.alias}" has expired and could not be renewed. ` +
-            `${sessionRenewalWords(org.alias)} (cause: ${cause})`,
+            `${sessionRenewalWords(org.alias, org.orgType)} (cause: ${cause})`,
         );
       }
     }

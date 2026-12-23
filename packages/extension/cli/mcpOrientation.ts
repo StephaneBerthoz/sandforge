@@ -37,6 +37,7 @@ import {
 } from '@sandforge/shared';
 import { readOutputFiles, type OutputFilePaths } from '../src/core/connection/sfOutputFiles.js';
 import { sfChildEnv, withoutPersonalDetails } from '../src/core/connection/sfEnvironment.js';
+import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
 import { stopProcessTree } from '../src/core/connection/stopProcessTree.js';
 import { loadsElsewhereWords } from '../src/modules/audit/loadsElsewhere.js';
 import { leavesSome, runningApartWords } from '../src/modules/audit/orgInventory.js';
@@ -454,8 +455,8 @@ function unreadAnswer(
       SF_MISSING,
       `${SF_CLI_MISSING_MESSAGE} SandForge reaches each org through the Salesforce CLI: the ` +
         'person using you installs it with "npm install -g @salesforce/cli" ' +
-        `(${SF_CLI_INSTALL_URL}) and signs in to an org with "sf org login web --alias ` +
-        `<alias>". ${doctorSentence()} Nothing was read.`,
+        `(${SF_CLI_INSTALL_URL}) and signs in to an org with ` +
+        `"${signInLine('<alias>')}", ${SANDBOX_HOST_WORDS}. ${doctorSentence()} Nothing was read.`,
     );
   }
   const said = (text: string | undefined): string | undefined => {
@@ -536,7 +537,7 @@ export async function orgsAnswer(
     ...(orgs.length === 0
       ? [
           'The CLI holds no org a tool can name. The person using you signs one in with ' +
-            '"sf org login web --alias <alias>".',
+            `"${signInLine('<alias>')}", ${SANDBOX_HOST_WORDS}.`,
         ]
       : orgs.map((org) => `  ${org.alias}: SandForge ${WRITES_WORDS[org.writes]} — ${org.why}.`)),
     ...(has((org) => org.writes === 'yes') ? [VERDICT_WORDS.yes] : []),

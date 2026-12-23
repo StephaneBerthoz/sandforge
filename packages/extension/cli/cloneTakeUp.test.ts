@@ -15,7 +15,11 @@ describe('how a clone whose rows were not all sent goes on', () => {
   const takeUp = `Then the same line with --resume ${typedWord(journal)} writes what is left, and nothing twice.`;
 
   it.each([
-    ['session', 'The session of TGT is over: "sf org login web --alias TGT" signs in again.'],
+    [
+      'session',
+      'The session of TGT is over: "sf org login web --alias TGT" signs in again, with ' +
+        '"--instance-url https://test.salesforce.com" added for a sandbox or a scratch org.',
+    ],
     ['unreached', 'No call reaches TGT: wait until it answers.'],
     [
       'requests',
@@ -30,7 +34,7 @@ describe('how a clone whose rows were not all sent goes on', () => {
 
   it('has a run that wrote nothing run again, which kept no journal', () => {
     expect(targetLostLine(lost('session'), 'TGT', undefined)).toMatch(
-      /signs in again\. Then run the clone again\.$/,
+      /signs in again, with .* a scratch org\. Then run the clone again\.$/,
     );
   });
 

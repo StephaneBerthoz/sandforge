@@ -8,11 +8,12 @@
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import type { ExecutionSummary } from '../src/modules/forge/ForgeExecutor.js';
 import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
+import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
 import { typedWord } from './invocation.js';
 
 /** What there is to do in a terminal before a run stopped by `lost` goes on. */
 function firstOf(lost: unknown, target: string): string {
-  const signIn = `"sf org login web --alias ${typedWord(target)}" signs in again.`;
+  const signIn = `"${signInLine(typedWord(target))}" signs in again, ${SANDBOX_HOST_WORDS}.`;
   switch (lost instanceof ForgeTargetLostError ? lost.loss : undefined) {
     case 'session':
       return `The session of ${target} is over: ${signIn}`;

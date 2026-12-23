@@ -44,6 +44,7 @@ import {
   registeredOrgType,
   writePipelineFile,
 } from '@sandforge/shared';
+import { signInLine } from '../../core/connection/signInLine.js';
 import { pipelineLaunchers, type LauncherOrg, type LauncherVariable } from './pipelineRunners.js';
 import { grantRefusalWords } from './RewindGrants.js';
 
@@ -565,13 +566,12 @@ function otherNotes(input: PipelineExportInput, gathered: Gathered): PipelineFil
       );
     }
     if (gathered.cliHolds.get(key) === false) {
-      const loginUrl = org.kind === 'sandbox' ? ' --instance-url https://test.salesforce.com' : '';
       notes.push(
         note(
           'ORG_NOT_SIGNED_IN',
           `The Salesforce CLI of this machine does not hold org "${labelOf(key, org)}": SandForge ` +
             'connected it with a username and password. Sign in to it on the machine of the run: ' +
-            `"sf org login web --alias ${org.alias ?? '<alias>'}${loginUrl}".`,
+            `"${signInLine(org.alias ?? '<alias>', org.kind)}".`,
           { org: key },
         ),
       );
