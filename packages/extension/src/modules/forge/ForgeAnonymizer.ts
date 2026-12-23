@@ -509,7 +509,7 @@ export class ForgeAnonymizer {
    * fake was a number of no range kept for fiction.
    *
    * @returns The rows anonymized, in the same order; the rows passed in are
-   *   not mutated, and none gains or loses an `Id`.
+   *   not mutated, and none gains a field, nor loses its `Id`.
    */
   anonymize(request: ForgeAnonymizeRequest): Record<string, unknown>[] {
     const redact = request.redact ?? [];
@@ -552,7 +552,10 @@ export class ForgeAnonymizer {
         this.everythingOverrides(request, original, written);
       }
       if ('Id' in original) written['Id'] = original['Id'];
-      else delete written['Id'];
+      // The fields asked are those of the source: one the row does not hold,
+      // because the target lacks it or it was left out, stays out of it. The
+      // org refused the whole record for a birthdate emptied so.
+      for (const name of Object.keys(written)) if (!(name in original)) delete written[name];
       return written;
     });
   }
