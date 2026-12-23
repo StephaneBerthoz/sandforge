@@ -129,9 +129,11 @@ import {
   changedSinceRun,
   heldAfterWrite,
   mergedById,
+  rowsPutBack,
   rowsToRestore,
   withoutRecords,
   type MergedRows,
+  type RowsToRestore,
 } from '../../modules/dataops/restoreDiff.js';
 import {
   PartsBroughtBack,
@@ -140,7 +142,7 @@ import {
 } from '../../modules/dataops/restoreBin.js';
 import { fieldsToBackUp } from '../../modules/dataops/backupFields.js';
 import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
-import { forgetRunsPutBack, RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
+import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
 import { leftMaskedByOrder, slicesToRestore } from '../../modules/dataops/slices/restoreOrder.js';
 import { templateInUseMessage } from '../../modules/dataops/slices/templateInUse.js';
@@ -4098,6 +4100,17 @@ export class DataOpsHandler implements DomainHandler {
     return undefined;
   }
 
+  /** The masking runs of an org that stopped part way, for what puts records of it back. */
+  runsPutBack(orgId: string): RunsPutBack {
+    return new RunsPutBack({
+      orgId,
+      checkpoints: new MaskingCheckpointStore(this.deps.configStore),
+      journals: this.journals,
+      sets: this.sliceSets,
+      ...(this.backupRecords ? { files: this.backupRecords } : {}),
+    });
+  }
+
   private pruneBackups(orgId: string): void {
     const maxCount = this.deps.services?.getSandforgeSetting?.('backup.maxCount', 10) ?? 10;
     const metas: Array<{ key: string; timestamp: string }> = [];
@@ -4623,8 +4636,8 @@ export class DataOpsHandler implements DomainHandler {
           lastWriteAt,
         );
       }
-      /** Whether a masking that had stopped part way starts over, its records put back. */
-      let runForgotten = false;
+      /** The maskings of the org that stopped part way, told of each record before it is put back. */
+      const putBack = this.runsPutBack(payload.orgId);
       /** Per object, the records left as they are, changed since the Sync run. */
       const keptChanged: Array<{ objectApiName: string; count: number }> = [];
       const orgRows = {
@@ -4691,6 +4704,12 @@ export class DataOpsHandler implements DomainHandler {
           const back = await bringBackDeleted(conn, safeObj, batches, {
             stopped: () => stop.signal.aborted,
             log: (line) => this.deps.log(line),
+            before: (ids) =>
+              putBack.before(
+                safeObj,
+                ids.map((id) => ({ id })),
+                true,
+              ),
           });
           if (back === 0) return 0;
           this.deps.log(
@@ -4728,8 +4747,6 @@ export class DataOpsHandler implements DomainHandler {
         const { leftOut, said } = await fieldsToRestore(crudFlsGuard, safeObj, first, fields);
         for (const line of said) this.deps.log(`[INFO] Rollback on ${safeObj}: ${line}`);
 
-        const stopped = new MaskingCheckpointStore(this.deps.configStore);
-        if (forgetRunsPutBack(stopped, this.journals, payload.orgId, safeObj)) runForgotten = true;
         await broughtBack.before(obj);
 
         type JsforceResult = { success: boolean; id?: string; errors?: Array<{ message: string }> };
@@ -4752,6 +4769,7 @@ export class DataOpsHandler implements DomainHandler {
           // Only the rows the org no longer holds as the backup does, unless
           // the restore was asked to write every row back.
           let toWrite = cleaned;
+          let differs: RowsToRestore['differs'];
           if (payload.rewriteAll !== true) {
             const diff = await rowsToRestore(orgRows, safeObj, cleaned);
             if (diff.unread !== undefined) {
@@ -4761,9 +4779,11 @@ export class DataOpsHandler implements DomainHandler {
               );
             }
             toWrite = diff.write;
+            differs = diff.differs;
             unchangedCount += diff.unchanged;
           }
           if (toWrite.length === 0) continue;
+          await putBack.before(safeObj, rowsPutBack(toWrite, differs));
           duplicatesWatch.beforeWrite(safeObj);
           let results: JsforceResult[];
           try {
@@ -4951,7 +4971,7 @@ export class DataOpsHandler implements DomainHandler {
               : '') +
             'unless the restore includes them'
           : '') +
-        (runForgotten ? RUN_FORGOTTEN : '');
+        putBack.sentence(dataOpsVoiceOf(payload), this.onCommandLine);
       const leaves =
         restoreSet &&
         (await leftMaskedByOrder(restoreSet, parts, (id, object) =>
@@ -5011,6 +5031,7 @@ export class DataOpsHandler implements DomainHandler {
         totalKeptChanged > 0 ||
         notHeld.total() > 0 ||
         leaves !== undefined ||
+        putBack.touched ||
         duplicatesLeft(duplicates)
       ) {
         sendNotification(
@@ -7275,7 +7296,7 @@ export class DataOpsHandler implements DomainHandler {
                 const gone = part.length - rows.length;
                 slice.deletedSince += gone;
                 tally.deletedSince = (tally.deletedSince ?? 0) + gone;
-                await refusals.settle(slice, part, refusedNow);
+                await refusals.settle(slice, part, refusedNow, ids.length - i - part.length);
               }
               keepSlicePosition();
             }
@@ -8384,8 +8405,11 @@ export class DataOpsHandler implements DomainHandler {
         // What the resume reads back, read now as it will read it, so both say the same number.
         ...(checkpoint && resumeRefused === undefined
           ? {
-              checkpoint: await resumeSaidOf(checkpoint, countPast, (name, rows) =>
-                resumes.heldInOrg((soql) => rowsById(conn, name, soql), name, rows),
+              checkpoint: await resumeSaidOf(
+                checkpoint,
+                countPast,
+                (name, rows) => resumes.heldInOrg((soql) => rowsById(conn, name, soql), name, rows),
+                openSet,
               ),
             }
           : {}),

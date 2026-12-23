@@ -107,6 +107,19 @@ describe('bringBackDeleted', () => {
     expect(undelete).not.toHaveBeenCalled();
   });
 
+  it('says the records of each call before it goes, and brings none back when that fails', async () => {
+    const { conn, undelete } = orgOf(['a', 'b']);
+    const before = vi.fn(async (ids: readonly string[]) => {
+      expect(undelete).not.toHaveBeenCalled();
+      if (ids.includes('b')) throw new Error('ENOSPC');
+    });
+    await expect(
+      bringBackDeleted(conn, 'Contact', batchesOf(['a', 'b']), { ...hooks(), before }),
+    ).rejects.toThrow('ENOSPC');
+    expect(before).toHaveBeenCalledWith(['a', 'b']);
+    expect(undelete).not.toHaveBeenCalled();
+  });
+
   it('brings nothing back once stopped', async () => {
     const { conn, undelete } = orgOf(['a']);
     const stopped = { stopped: () => true, log: vi.fn() };

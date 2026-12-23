@@ -3077,6 +3077,8 @@
         "notice": "Ein Lauf dieser Vorlage in Abschnitten ist in dieser Org offen: {{done}} von {{total}} Abschnitten mit höchstens {{size}} Datensätzen maskiert, zuletzt bewegt am {{date}}.",
         "ways": "„Anwenden“ wartet, bis er bis zum Ende fortgesetzt oder aufgegeben ist.",
         "abandonOnly": "Er lässt sich hier nicht mehr fortsetzen, weil sich die Regeln seiner Vorlage seitdem geändert haben: „Anwenden“ wartet, bis er aufgegeben ist.",
+        "putBack_one": "{{formatted}} Datensatz, den seine Abschnitte maskiert hatten, wurde seitdem zurückgeschrieben: Fortgesetzt maskiert er ihn erneut.",
+        "putBack_other": "{{formatted}} Datensätze, die seine Abschnitte maskiert hatten, wurden seitdem zurückgeschrieben: Fortgesetzt maskiert er sie erneut.",
         "resume": "Den Lauf in Abschnitten fortsetzen",
         "abandon": "Den Lauf aufgeben",
         "abandonTitle": "Den Lauf von „{{name}}“ in Abschnitten in {{org}} aufgeben?",

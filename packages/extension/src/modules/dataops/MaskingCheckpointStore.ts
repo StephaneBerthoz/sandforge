@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import * as z from 'zod';
 import type { AnonymizationTemplateRule, MaskingResumeObject } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import { archivesRows } from './archivedActivities.js';
+import { sliceDone, type BackupSet } from './slices/backupSet.js';
 
 /** Key prefix for masking checkpoints in the config store. */
 const CHECKPOINT_PREFIX = 'anonymization:checkpoint:';
@@ -318,29 +320,56 @@ export function unconfirmedRowOf(row: Readonly<Record<string, unknown>>): Unconf
  *   the org holds as the call sent them, read back by Id as the resume reads
  *   them (`maskingResume.ts`); null when the org would not read them. Without
  *   it, no count is said.
+ * @param set - Of a run in slices, its set: what its slices left, the rows
+ *   the org refused and those put back since, is on their lists, and an
+ *   object read to its end by the run is not when they hold any.
  */
 export async function resumeSaidOf(
   checkpoint: MaskingCheckpoint,
   countPast: (objectApiName: string, afterId: string | undefined) => Promise<number | null>,
   heldOf?: (objectApiName: string, rows: readonly UnconfirmedRow[]) => Promise<number | null>,
+  set?: Pick<BackupSet, 'objects'>,
 ): Promise<{ id: string; savedAt: string; objects: MaskingResumeObject[] }> {
   const objects: MaskingResumeObject[] = [];
   for (const o of checkpoint.objects) {
     // Of a run in slices, `afterId` is a row of a slice's file, not of the org.
     const counted = !o.done && checkpoint.setId === undefined;
     const unconfirmed = o.unconfirmed ?? [];
+    const inSet = set?.objects.find((entry) => entry.objectApiName === o.objectApiName);
+    const slices = inSet?.slices ?? [];
+    const putBack = slices.reduce((sum, slice) => sum + (slice.putBack ?? 0), 0);
+    const listed = slices.reduce((sum, slice) => sum + slice.refused, 0);
     objects.push({
       objectApiName: o.objectApiName,
-      done: o.done,
+      done: inSet
+        ? inSet.done && slices.every((slice) => sliceDone(slice) && (slice.lateLeft ?? 0) === 0)
+        : o.done,
       toReadBack: unconfirmed.length,
       ...(heldOf && unconfirmed.length > 0
         ? { alreadyMasked: await heldOf(o.objectApiName, unconfirmed) }
         : {}),
-      toRetry: o.refused.length,
+      toRetry: o.refused.length + Math.max(0, listed - putBack),
+      ...(putBack > 0 ? { putBack } : {}),
       ...(counted ? { toRead: await countPast(o.objectApiName, o.afterId) } : {}),
     });
   }
   return { id: checkpoint.id, savedAt: checkpoint.savedAt, objects };
+}
+
+/**
+ * Whether a record is one a run is done with, by where it stopped in its
+ * object: read, and neither refused nor left without an answer, whose rows a
+ * resume reads again by Id. By the order the org reads them in (`compareIds`).
+ *
+ * @param o - How far the run got; of a run in slices, in the slice it was masking.
+ */
+export function behindOf(
+  o: Pick<MaskingProgress, 'done' | 'afterId' | 'refused' | 'unconfirmed'>,
+): (id: string) => boolean {
+  const again = new Set([...o.refused, ...(o.unconfirmed ?? []).map((row) => row.id)].map(idKey));
+  return (id) =>
+    !again.has(idKey(id)) &&
+    (o.done || (o.afterId !== undefined && compareIds(id, o.afterId) <= 0));
 }
 
 /** Rows the org refused that a set of objects' progress holds. */
@@ -491,25 +520,49 @@ export class MaskingCheckpointStore {
   }
 
   /**
-   * Forget where the last run of a template stopped once the records of
-   * `objectApiName` it went through are put back: a resume would read on past
-   * them, and leave them in clear. A run that never reached the object keeps
-   * its place, and so does a set of slices: its restore is refused while it is
-   * open, and giving it up forgets it.
+   * Forget where the last run of a template stopped once records of
+   * `objectApiName` it is done with are put back: a resume would read on past
+   * them, and leave them in clear. Records it has still to read, or to try
+   * again by Id, are masked by its resume as they are, and it keeps its place
+   * — as does a set of slices, which notes them slice by slice
+   * (`restoredRuns.ts`).
    *
+   * @param ids - The records about to be put back.
    * @returns Whether there was such a place to forget.
    */
-  forgetPutBack(orgId: string, templateId: string, objectApiName: string): boolean {
+  forgetPutBack(
+    orgId: string,
+    templateId: string,
+    objectApiName: string,
+    ids: readonly string[],
+  ): boolean {
     const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
     if (!parsed.success || parsed.data.setId !== undefined) return false;
     const wanted = objectApiName.toLowerCase();
-    const reached = parsed.data.objects.some(
-      (o) =>
-        o.objectApiName.toLowerCase() === wanted &&
-        (o.done || o.afterId !== undefined || (o.unconfirmed?.length ?? 0) > 0),
+    const behind = parsed.data.objects.some((o) => {
+      if (o.objectApiName.toLowerCase() !== wanted) return false;
+      const isBehind = behindOf(o);
+      return ids.some(isBehind);
+    });
+    if (behind) this.clear(orgId, templateId);
+    return behind;
+  }
+
+  /**
+   * How far the last run in slices of set `setId` got through an object, as
+   * its checkpoint keeps it: nothing when none is kept, or it is another's.
+   */
+  progressInSet(
+    set: { orgId: string; templateId?: string; setId: string },
+    objectApiName: string,
+  ): MaskingProgress | undefined {
+    if (set.templateId === undefined) return undefined;
+    const parsed = checkpointSchema.safeParse(
+      this.configStore.get(this.key(set.orgId, set.templateId)),
     );
-    if (reached) this.clear(orgId, templateId);
-    return reached;
+    if (!parsed.success || parsed.data.setId !== set.setId) return undefined;
+    const wanted = objectApiName.toLowerCase();
+    return parsed.data.objects.find((o) => o.objectApiName.toLowerCase() === wanted);
   }
 
   /**

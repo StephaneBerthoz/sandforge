@@ -656,6 +656,11 @@ export interface SliceSetOpen {
   state: SliceSetState;
   /** Rows per slice. */
   size: number;
+  /**
+   * Rows its slices had masked that a restore or a rewind put back since,
+   * which a resume masks again. Absent when none.
+   */
+  putBack?: number;
 }
 
 /** One slice as a run's result, a listing and a restore say it. */
@@ -667,6 +672,11 @@ export interface SliceSummary {
   rows: number;
   masked: number;
   refused: number;
+  /**
+   * Rows it had masked that a restore or a rewind put back since, which the
+   * resume of its set masks again. Absent when none.
+   */
+  putBack?: number;
   /** Rows of its snapshot deleted from the org since, which nothing masks or puts back. */
   deletedSince: number;
   nothingToMask: number;

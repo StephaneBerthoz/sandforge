@@ -1393,6 +1393,27 @@ describe('AnonymizePanel', () => {
       expect(onResume).toHaveBeenCalledWith('tpl-1', 'ck-1', undefined, { slices: true });
     });
 
+    it('says how many records put back since the open run masks again, once it can be resumed', () => {
+      const panel = (coverage: typeof open & { sliceSet: { putBack?: number } }) => (
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          coverage={coverage}
+          onResume={vi.fn()}
+          onAbandon={vi.fn()}
+        />
+      );
+      const { rerender } = render(panel(open));
+      expect(screen.getByTestId('slices-open').textContent).not.toContain('put back');
+
+      rerender(panel({ ...open, sliceSet: { ...open.sliceSet, putBack: 1_200 } }));
+      expect(screen.getByTestId('slices-open').textContent).toContain(
+        '1,200 records its slices had masked were put back since: resumed, it masks them again. ' +
+          'Apply waits until it is resumed to its end or abandoned.',
+      );
+    });
+
     it('gives the open run up only once its question is answered', () => {
       const onAbandon = vi.fn();
       render(

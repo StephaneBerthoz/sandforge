@@ -37,6 +37,12 @@ export interface RowsToRestore {
   unchanged: number;
   /** Why the org's values could not be read, when they could not: every row is then written. */
   unread?: string;
+  /**
+   * Of the rows to write whose record was read, the fields the org holds
+   * otherwise, by the record's first fifteen characters: what the write puts
+   * back. Absent when there are none.
+   */
+  differs?: Map<string, string[]>;
 }
 
 /** A record by its first fifteen characters, whichever length its Id is written in. */
@@ -98,14 +104,38 @@ export async function rowsToRestore(
   if ('unread' in read) return { write: [...rows], unchanged: 0, unread: read.unread };
   const now = read.now;
 
+  const differs = new Map<string, string[]>();
   const write = rows.filter((row) => {
-    const held = isRecordId(row.Id) ? now.get(keyOf(row.Id)) : undefined;
+    if (!isRecordId(row.Id)) return true;
+    const held = now.get(keyOf(row.Id));
     if (!held) return true;
-    return Object.keys(row).some(
+    const fields = Object.keys(row).filter(
       (field) => field.toLowerCase() !== 'id' && !sameValue(row[field], held[field]),
     );
+    if (fields.length > 0) differs.set(keyOf(row.Id), fields);
+    return fields.length > 0;
   });
-  return { write, unchanged: rows.length - write.length };
+  return {
+    write,
+    unchanged: rows.length - write.length,
+    ...(differs.size > 0 ? { differs } : {}),
+  };
+}
+
+/**
+ * The records a write of a restore puts back, each with the fields it changes
+ * when they were read (`RowsToRestore.differs`): what a masking run still open
+ * is told of just before (`restoredRuns.ts`).
+ */
+export function rowsPutBack(
+  write: ReadonlyArray<Record<string, unknown>>,
+  differs: RowsToRestore['differs'],
+): Array<{ id: string; fields?: string[] }> {
+  return write.flatMap(({ Id }) => {
+    if (!isRecordId(Id)) return [];
+    const fields = differs?.get(keyOf(Id));
+    return [{ id: Id, ...(fields ? { fields } : {}) }];
+  });
 }
 
 /**

@@ -341,6 +341,42 @@ describe('resumeSaidOf', () => {
     expect(held).toEqual([{ objectApiName: 'Contact', ids: [recordId(1), recordId(2)] }]);
   });
 
+  it('says of a run in slices what is on the lists of its slices, and an object read to its end only once they are empty', async () => {
+    const slice = {
+      index: 1,
+      rows: 100,
+      snapshotId: 'set-1-s0001',
+      state: 'masked' as const,
+      masked: 88,
+      refused: 12,
+      putBack: 9,
+      deletedSince: 0,
+      nothingToMask: 0,
+      sizeUsed: 100,
+    };
+    const said = await resumeSaidOf(
+      checkpoint({
+        setId: 'set-1',
+        objects: [
+          { objectApiName: 'Contact', done: true, refused: [] },
+          { objectApiName: 'Lead', done: true, refused: [] },
+        ],
+      }),
+      async () => 40,
+      undefined,
+      {
+        objects: [
+          { objectApiName: 'Contact', done: true, slices: [slice] },
+          { objectApiName: 'Lead', done: true, slices: [{ ...slice, lateLeft: 2 }] },
+        ],
+      },
+    );
+    expect(said.objects).toEqual([
+      { objectApiName: 'Contact', done: true, toReadBack: 0, toRetry: 3, putBack: 9 },
+      { objectApiName: 'Lead', done: false, toReadBack: 0, toRetry: 3, putBack: 9 },
+    ]);
+  });
+
   it('says no count of rows that hold what the call sent when no one reads them', async () => {
     const said = await resumeSaidOf(
       checkpoint({

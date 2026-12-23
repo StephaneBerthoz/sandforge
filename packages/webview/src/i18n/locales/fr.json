@@ -3077,6 +3077,8 @@
         "notice": "Une exécution de ce modèle par tranches est ouverte sur cette org : {{done}} tranches masquées sur {{total}}, de {{size}} enregistrements au plus, dernier mouvement le {{date}}.",
         "ways": "Appliquer attend qu'elle soit reprise jusqu'au bout ou abandonnée.",
         "abandonOnly": "Elle ne peut plus être reprise d'ici, les règles de son modèle ayant changé depuis : Appliquer attend qu'elle soit abandonnée.",
+        "putBack_one": "{{formatted}} enregistrement que ses tranches avaient masqué a été restauré depuis : reprise, elle le masque à nouveau.",
+        "putBack_other": "{{formatted}} enregistrements que ses tranches avaient masqués ont été restaurés depuis : reprise, elle les masque à nouveau.",
         "resume": "Reprendre l'exécution par tranches",
         "abandon": "Abandonner l'exécution",
         "abandonTitle": "Abandonner l'exécution par tranches de « {{name}} » sur {{org}} ?",

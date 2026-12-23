@@ -929,6 +929,13 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                         formatStoredDate(openSet.savedAt, (d) => d.toLocaleString(uiLocale())) ??
                         t('common.dateUnknown'),
                     })}{' '}
+                    {/* What a restore put back behind it, which its resume masks too. */}
+                    {checkpoint &&
+                      openSet.putBack !== undefined &&
+                      `${t('dataops.slices.open.putBack', {
+                        count: openSet.putBack,
+                        formatted: formatNumber(openSet.putBack),
+                      })} `}
                     {/* With no checkpoint of it for the template's rules as
                         they are, the run cannot be resumed: given up only. */}
                     {t(checkpoint ? 'dataops.slices.open.ways' : 'dataops.slices.open.abandonOnly')}

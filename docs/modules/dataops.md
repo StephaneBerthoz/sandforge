@@ -226,11 +226,13 @@ What a restore does, in order:
   backup saved belonged to the org it was, and the restore cannot put them
   back. Declined, nothing is written. A backup that recorded no org id is
   restored without the question
-- Forgets, before it writes an object, where a masking of whole objects that
-  stopped part way had got on it: a resume would read on past the records
-  just put back, and leave them unmasked. The result says so, no Resume is
-  offered any more, and the next run of the template masks every record. A
-  masking in slices keeps its place: see
+- Forgets, before it puts back a record a masking of whole objects had
+  handled, where that masking stopped: a resume would read on past it, and
+  leave it unmasked. The result says so, no Resume is offered any more, and
+  the next run of the template masks every record. A masking that has still
+  to reach every record put back keeps its place, and its resume masks them.
+  A masking in slices left open keeps its place too, and its resume masks
+  again the records put back: see
   [Restoring and keeping a set](#restoring-and-keeping-a-set)
 - Brings back from the recycle bin the records of the backup deleted since it
   was taken, so they return with their `Id` and what pointed at them, parents
@@ -962,7 +964,8 @@ sends no Bulk API batch.
 - **Resume the run in slices** carries it on, in this order: the records of
   an update whose answer never came, read back by `Id` as any resume reads
   them; the records the org refused, which each slice keeps beside its
-  backup, however many; the rest of the slice it stopped in, from its
+  backup, however many, and those put back since a slice masked them; the
+  rest of the slice it stopped in, from its
   backup's file past the last record it handled; then the records created
   late and the slices it did not reach, each slice backed up first. A run
   whose template's rules changed since cannot be resumed: the tab then
@@ -1026,6 +1029,14 @@ sends no Bulk API batch.
   names the slices to restore after it
 - **A masking set still open is not restored**: resumed, its run would mask
   again what a restore puts back. Resume it to its end, or abandon it, first
+- **Another backup restored while a masking set is open** puts its values
+  back as it always does. The records that set had masked, or that come back
+  from the recycle bin among them, are noted slice by slice before they are
+  written, unless only fields it does not mask are put back: the result of
+  the restore says how many, the Masking tab and the dry run of the resume
+  say them too, and the resume masks them again with the key they were
+  masked with. A disk that cannot keep that note stops the restore before
+  it writes them
 - **Retention.** A set is never one of the ten backups of an org
   `sandforge.backup.maxCount` keeps: it goes whole -- its slices, its
   manifest and its key together -- once `sandforge.backup.maxAgeDays` days

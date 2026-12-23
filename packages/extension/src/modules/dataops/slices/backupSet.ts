@@ -66,7 +66,13 @@ const sliceSchema = z.object({
   readSince: ISO_DATE.optional(),
   state: z.enum(['pending', 'snapshotted', 'masking', 'masked', 'restored']),
   masked: countSchema,
+  /** Rows on its list (`refusedRows.ts`): those the org refused, and those put back since. */
   refused: countSchema,
+  /**
+   * Of those, the rows a restore or a rewind put back once the slice had
+   * masked them, for the resume of the set to mask again.
+   */
+  putBack: countSchema.optional(),
   /** Rows of its snapshot the org no longer had when the run wrote them. */
   deletedSince: countSchema,
   nothingToMask: countSchema,
@@ -214,7 +220,8 @@ export function sliceSummaryOf(
     snapshotId: slice.snapshotId,
     rows: slice.rows,
     masked: slice.masked,
-    refused: slice.refused,
+    refused: Math.max(0, slice.refused - (slice.putBack ?? 0)),
+    ...(slice.putBack ? { putBack: slice.putBack } : {}),
     deletedSince: slice.deletedSince,
     nothingToMask: slice.nothingToMask,
     state: slice.state,
@@ -292,6 +299,7 @@ export function backupSetSummaryOf(set: BackupSet): BackupSetSummary {
 /** A set open on an org, as a coverage names it. */
 export function sliceSetOpenOf(set: BackupSet): SliceSetOpen {
   const slices = slicesOf(set);
+  const putBack = slices.reduce((sum, slice) => sum + (slice.putBack ?? 0), 0);
   return {
     setId: set.setId,
     savedAt: set.lastActivityAt,
@@ -299,6 +307,7 @@ export function sliceSetOpenOf(set: BackupSet): SliceSetOpen {
     total: slices.length,
     state: set.state,
     size: set.size,
+    ...(putBack > 0 ? { putBack } : {}),
   };
 }
 

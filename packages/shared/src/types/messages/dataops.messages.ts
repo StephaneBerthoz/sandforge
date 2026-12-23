@@ -395,6 +395,8 @@ export interface MaskingResumeObject {
   alreadyMasked?: number | null;
   /** Rows the org refused, which hold their values. */
   toRetry: number;
+  /** Of a run in slices, the rows put back since a slice masked them, masked again. Absent when none. */
+  putBack?: number;
   /**
    * Rows past where it stopped, as the org counts them now; null when the
    * org would not count them. Absent for an object read to its end, and of

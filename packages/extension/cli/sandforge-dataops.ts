@@ -936,7 +936,8 @@ export function sliceSetLines(set: SliceSetResult, restoreLine: (id: string) => 
       (s) =>
         `  slice ${s.index}  ${s.objectApiName.padEnd(20)} ${s.state.padEnd(8)} ` +
         `${s.rows} record(s)  masked ${s.masked}  refused ${s.refused}  deleted since ` +
-        `${s.deletedSince}${s.late ? '  created during the run' : ''}` +
+        `${s.deletedSince}${s.putBack ? `  put back since ${s.putBack}` : ''}` +
+        `${s.late ? '  created during the run' : ''}` +
         `${s.sizeUsed !== undefined ? `  read ${s.sizeUsed} at a time` : ''}  snapshot ${s.snapshotId}`,
     ),
   ];
@@ -1415,6 +1416,7 @@ export function resumeDryRunLines(offered: ResumeOffered): string[] {
     const does: string[] = [];
     if (o.toReadBack > 0) does.push(readBackSaid(o.toReadBack, o.alreadyMasked));
     if (o.toRetry > 0) does.push(`tries again the ${o.toRetry} record(s) the org refused`);
+    if (o.putBack) does.push(`masks again the ${o.putBack} record(s) put back since`);
     if (!o.done) {
       does.push(
         o.toRead === undefined
@@ -1446,7 +1448,7 @@ function resumeWrites(
     objectApiName: o.objectApiName,
     records:
       typeof o.toRead === 'number' || o.done
-        ? o.toReadBack + o.toRetry + (o.toRead ?? 0)
+        ? o.toReadBack + o.toRetry + (o.putBack ?? 0) + (o.toRead ?? 0)
         : (counted.find((c) => c.objectApiName === o.objectApiName)?.records ?? 0),
   }));
 }

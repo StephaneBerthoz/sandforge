@@ -107,13 +107,19 @@ export class PartsBroughtBack<Part extends { objectApiName: string }> {
  * @param batches - The backup's records of the object, read a batch at a
  *   time: every one is brought back before any is written, so a row pointing
  *   at another of the same object finds it there.
+ * @param hooks - `before` is told the records of a call just before it goes:
+ *   they come back with the values they were deleted with.
  * @returns How many came back.
  */
 export async function bringBackDeleted(
   conn: Pick<Connection, 'query' | 'soap'>,
   objectApiName: string,
   batches: AsyncIterable<readonly BackupRecord[]>,
-  hooks: { stopped: () => boolean; log: (line: string) => void },
+  hooks: {
+    stopped: () => boolean;
+    log: (line: string) => void;
+    before?: (ids: readonly string[]) => Promise<void>;
+  },
 ): Promise<number> {
   const deleted: string[] = [];
   for await (const batch of batches) {
@@ -136,7 +142,9 @@ export async function bringBackDeleted(
   }
   let back = 0;
   for (let at = 0; at < deleted.length && !hooks.stopped(); at += RECORDS_PER_CALL) {
-    const answers = await conn.soap.undelete(deleted.slice(at, at + RECORDS_PER_CALL));
+    const call = deleted.slice(at, at + RECORDS_PER_CALL);
+    await hooks.before?.(call);
+    const answers = await conn.soap.undelete(call);
     back += answers.filter((answer) => answer.success).length;
   }
   return back;

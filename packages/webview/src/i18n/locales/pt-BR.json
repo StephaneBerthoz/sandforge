@@ -3077,6 +3077,8 @@
         "notice": "Uma execução deste modelo em partes está aberta nesta org: {{done}} de {{total}} partes de no máximo {{size}} registros mascaradas, último movimento em {{date}}.",
         "ways": "Aplicar espera até que ela seja retomada até o fim ou abandonada.",
         "abandonOnly": "Ela não pode mais ser retomada daqui, porque as regras do seu modelo mudaram desde então: Aplicar espera até que ela seja abandonada.",
+        "putBack_one": "{{formatted}} registro que suas partes haviam mascarado foi restaurado desde então: ao ser retomada, ela o mascara de novo.",
+        "putBack_other": "{{formatted}} registros que suas partes haviam mascarado foram restaurados desde então: ao ser retomada, ela os mascara de novo.",
         "resume": "Retomar a execução em partes",
         "abandon": "Abandonar a execução",
         "abandonTitle": "Abandonar a execução em partes de “{{name}}” em {{org}}?",

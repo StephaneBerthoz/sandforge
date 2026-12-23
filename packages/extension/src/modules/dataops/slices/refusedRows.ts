@@ -1,7 +1,7 @@
 /**
- * The rows of a slice that still hold their values once it is masked: those
- * the org refused, kept by Id in a file beside the slice's snapshot, for the
- * resume of its set to mask.
+ * The rows of a slice that hold their values once it is masked: those the org
+ * refused, and those a restore put back since, kept by Id in a file beside the
+ * slice's snapshot, for the resume of its set to mask.
  *
  * The file is only ever added to, a row settled by a line of its own. It was
  * written again after each call of a resume, emptied first: a disk that
@@ -81,14 +81,21 @@ export class RefusedRows {
    * org refused once more: the others were masked, hold nothing to mask, or
    * are gone.
    *
+   * @param untried - How many rows of the list the resume has still to try:
+   *   those put back come last in it, and once tried, a row still on it is
+   *   one the org refused.
    * @throws When the disk refuses the write: the list then holds them all
    *   still, and none of them is left behind.
    */
   async settle(
-    slice: Pick<BackupSlice, 'snapshotId' | 'refused'>,
+    slice: Pick<BackupSlice, 'snapshotId' | 'refused' | 'putBack'>,
     tried: readonly string[],
     refusedAgain: readonly string[],
+    untried = 0,
   ): Promise<void> {
+    const putBack = Math.min(slice.putBack ?? 0, untried);
+    if (putBack > 0) slice.putBack = putBack;
+    else delete slice.putBack;
     const again = new Set(refusedAgain);
     const settled = tried.filter((id) => !again.has(id));
     if (settled.length === 0) return;

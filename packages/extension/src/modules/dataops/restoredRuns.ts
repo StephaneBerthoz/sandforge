@@ -1,40 +1,259 @@
 /**
- * What a restore does to the masking runs that stopped part way.
+ * What putting records back does to the masking runs that stopped part way.
  *
  * A run that stopped keeps where it got, and a resume reads on from there: it
- * takes every record behind it for masked. A restore puts the values of those
- * records back, so a resume would leave them in clear and say it completed.
- * The place is forgotten before the restore writes, and the next run of the
- * template masks every record.
+ * takes every record behind it for masked. A restore, or a rewind, puts the
+ * values of some of those back, so a resume would leave them in clear and say
+ * it completed. Each record is looked at just before it is written:
+ *
+ * - of a run of whole objects that is done with it, the place is forgotten,
+ *   and the next run of the template masks every record;
+ * - of a run in slices, it goes on the list of its slice (`refusedRows.ts`),
+ *   which the resume of the set masks before anything else, with the key the
+ *   slice was masked with;
+ * - a record a run has still to reach is masked by its resume as it is.
  */
 
-import type { MaskingCheckpointStore } from './MaskingCheckpointStore.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { compareIds, idKey } from '../forge/sample/sampleRank.js';
+import type { DataOpsVoice } from './dataOpsAutomation.js';
+import { behindOf, type MaskingCheckpointStore } from './MaskingCheckpointStore.js';
 import type { MaskingJournals } from './maskingWriteAhead.js';
+import type {
+  BackupSet,
+  BackupSetObject,
+  BackupSetStore,
+  BackupSlice,
+} from './slices/backupSet.js';
+import { RefusedRows, type RefusedRowsFiles } from './slices/refusedRows.js';
 
 /** What the result of a restore says once it made a masking run start over. */
 export const RUN_FORGOTTEN =
   '; where a masking of these records had stopped is forgotten: run it again, and it masks ' +
   'every record';
 
-/**
- * Forget where the masking runs of an org stopped that went through an object
- * a restore is about to write.
- *
- * @param checkpoints - The handler's checkpoints, which name the templates.
- * @param journals - Its journals: that of a run killed outright is adopted
- *   first, or the next reading would bring its place back.
- * @returns Whether a run was there to forget.
- */
-export function forgetRunsPutBack(
-  checkpoints: MaskingCheckpointStore,
-  journals: Pick<MaskingJournals, 'adopted'>,
-  orgId: string,
-  objectApiName: string,
-): boolean {
-  let forgotten = false;
-  for (const templateId of checkpoints.templatesOf(orgId)) {
-    const kept = journals.adopted(orgId, templateId);
-    if (kept.forgetPutBack(orgId, templateId, objectApiName)) forgotten = true;
+/** Rows of a slice's snapshot read at a time, to tell those it holds. */
+const ROWS_PER_READ = 1000;
+
+/** A record about to be put back. */
+export interface RowPutBack {
+  id: string;
+  /** The fields the org holds otherwise, which the write puts back; absent when they were not read. */
+  fields?: readonly string[];
+}
+
+/** Where the masking runs of an org that stopped are kept. */
+export interface RunsPutBackDeps {
+  orgId: string;
+  /** The handler's checkpoints, which name the templates. */
+  checkpoints: MaskingCheckpointStore;
+  /** Its journals: that of a run killed outright is adopted first, or the next reading would bring its place back. */
+  journals: Pick<MaskingJournals, 'adopted'>;
+  sets: Pick<BackupSetStore, 'list' | 'get' | 'save'>;
+  /** The backups' files, which a set of slices needs: without them, no set was ever taken. */
+  files?: RefusedRowsFiles;
+}
+
+/** How the resume and the giving up of a set are asked for, in the words of whoever reads it. */
+function waysOf(voice: DataOpsVoice | undefined, onCommandLine: boolean): string {
+  if (voice === 'page') {
+    return 'Resume, on the Masking tab, masks them, and Abandon leaves them as they are now';
   }
-  return forgotten;
+  if (onCommandLine) {
+    return 'its own line with --resume masks them, and --abandon leaves them as they are now';
+  }
+  return (
+    'Resume on the DataOps panel, or sandforge dataops anonymize --resume, masks them, and ' +
+    'giving it up leaves them as they are now'
+  );
+}
+
+/** The masking runs of an org that stopped, as one restore puts records back. */
+export class RunsPutBack {
+  /** The sets of slices of the org left open: no other opens while a restore holds the org. */
+  private open: string[] | undefined;
+  private readonly adopted = new Set<string>();
+  private forgotten = false;
+  /** Per slice, by its snapshot, the records on its list, by their first fifteen characters. */
+  private readonly listed = new Map<string, Set<string>>();
+  /** Per slice of a set held to a filter, the records its snapshot holds. */
+  private readonly held = new Map<string, Set<string>>();
+  /** Per set, how many of its records are to be masked again. */
+  private readonly toMaskAgain = new Map<string, number>();
+
+  constructor(private readonly deps: RunsPutBackDeps) {}
+
+  /**
+   * Note records of an object just before they are put back.
+   *
+   * @param undeleted - Whether they come back from the recycle bin, with the
+   *   values they were deleted with.
+   * @throws When what a resume needs could not be kept: the records are then
+   *   not to be written, or the resume would leave them in clear.
+   */
+  async before(
+    objectApiName: string,
+    rows: readonly RowPutBack[],
+    undeleted = false,
+  ): Promise<void> {
+    if (rows.length === 0) return;
+    const { orgId, checkpoints, journals, sets } = this.deps;
+    const ids = rows.map((row) => row.id);
+    for (const templateId of checkpoints.templatesOf(orgId)) {
+      if (!this.adopted.has(templateId)) journals.adopted(orgId, templateId);
+      this.adopted.add(templateId);
+      if (checkpoints.forgetPutBack(orgId, templateId, objectApiName, ids)) this.forgotten = true;
+    }
+    this.open ??= sets
+      .list(orgId)
+      .filter((set) => set.kind === 'masking' && set.state === 'open')
+      .map((set) => set.setId);
+    for (const setId of this.open) {
+      const set = sets.get(setId);
+      if (!set) continue;
+      try {
+        await this.noteInSet(set, objectApiName, rows, undeleted);
+      } catch (err: unknown) {
+        throw new Error(
+          `No more ${objectApiName} records were put back: the masking in slices ${setId} is ` +
+            'still open, and those it has to mask again could not be noted — ' +
+            `${extractErrorMessage(err)}. Free room on the disk and restore again, or give ` +
+            'that masking up first.',
+          { cause: err },
+        );
+      }
+    }
+  }
+
+  /** Whether a run is to start over, or a set to mask again what was put back. */
+  get touched(): boolean {
+    return this.forgotten || this.toMaskAgain.size > 0;
+  }
+
+  /** What the result of the restore adds, `; …`; empty when it touched no run. */
+  sentence(voice: DataOpsVoice | undefined, onCommandLine: boolean): string {
+    const sets = [...this.toMaskAgain].map(
+      ([setId, count]) =>
+        `; the masking in slices ${setId} is still open, and ${count} of the records it had ` +
+        `handled hold their values again: ${waysOf(voice, onCommandLine)}`,
+    );
+    return (this.forgotten ? RUN_FORGOTTEN : '') + sets.join('');
+  }
+
+  /** Put on the lists of a set's slices the records of `rows` they had masked. */
+  private async noteInSet(
+    set: BackupSet,
+    objectApiName: string,
+    rows: readonly RowPutBack[],
+    undeleted: boolean,
+  ): Promise<void> {
+    const wanted = objectApiName.toLowerCase();
+    const entry = set.objects.find((o) => o.objectApiName.toLowerCase() === wanted);
+    const { files, checkpoints } = this.deps;
+    if (!entry || !files) return;
+    const masked = entry.select?.split(',').map((field) => field.trim().toLowerCase());
+    const progress = checkpoints.progressInSet(set, entry.objectApiName);
+    const perSlice = new Map<BackupSlice, { ids: string[]; handled: (id: string) => boolean }>();
+    let past = 0;
+    for (const { id, fields } of rows) {
+      // Put back in fields the run does not mask, it stays masked.
+      if (masked && fields && !fields.some((field) => masked.includes(field.toLowerCase()))) {
+        continue;
+      }
+      const slice = sliceHolding(entry, id);
+      if (slice === undefined) {
+        // Past its last slice: read by the resume, unless every row was in a slice.
+        if (entry.done) past += 1;
+        continue;
+      }
+      if (slice.state === 'pending') continue;
+      const of = perSlice.get(slice) ?? {
+        ids: [],
+        // Of the slice the run stopped in, the rows past its position are masked from its snapshot.
+        handled: behindOf({
+          refused: progress?.refused ?? [],
+          unconfirmed: progress?.unconfirmed,
+          ...(slice.state === 'masking' && progress
+            ? {
+                done: false,
+                afterId: progress.slice?.index === slice.index ? progress.afterId : undefined,
+              }
+            : { done: true }),
+        }),
+      };
+      perSlice.set(slice, of);
+      if (of.handled(id)) of.ids.push(id);
+    }
+    let noted = past;
+    if (past > 0) entry.done = false;
+    const lists = new RefusedRows(files, entry.objectApiName);
+    for (const [slice, { ids }] of perSlice) {
+      const fresh = await this.notListed(lists, files, entry, slice, ids);
+      if (fresh.length === 0) continue;
+      await lists.add(slice, fresh);
+      for (const id of fresh) this.listed.get(slice.snapshotId)?.add(idKey(id));
+      slice.putBack = (slice.putBack ?? 0) + fresh.length;
+      takeOff(slice, fresh.length, undeleted);
+      noted += fresh.length;
+    }
+    if (noted === 0) return;
+    this.deps.sets.save(set);
+    this.toMaskAgain.set(set.setId, (this.toMaskAgain.get(set.setId) ?? 0) + noted);
+  }
+
+  /** Of `ids`, those of the run's filter that its slice's list does not name yet. */
+  private async notListed(
+    lists: RefusedRows,
+    files: RefusedRowsFiles,
+    entry: BackupSetObject,
+    slice: BackupSlice,
+    ids: readonly string[],
+  ): Promise<string[]> {
+    let listed = this.listed.get(slice.snapshotId);
+    if (!listed) {
+      listed = new Set((await lists.idsOf(slice)).map(idKey));
+      this.listed.set(slice.snapshotId, listed);
+    }
+    let held: Set<string> | undefined;
+    if (entry.where !== undefined) {
+      // Held to a filter, a run masks the rows its snapshots hold, and no other of their range.
+      held = this.held.get(slice.snapshotId);
+      if (!held) {
+        held = new Set();
+        const rows = await files.batches(slice.snapshotId, entry.objectApiName, ROWS_PER_READ);
+        for await (const batch of rows ?? []) {
+          for (const row of batch) if (typeof row.Id === 'string') held.add(idKey(row.Id));
+        }
+        this.held.set(slice.snapshotId, held);
+      }
+    }
+    return ids.filter(
+      (id) => !listed.has(idKey(id)) && (held === undefined || held.has(idKey(id))),
+    );
+  }
+}
+
+/** The slice of an object a record's Id falls in, those of late rows left out: their range is another's. */
+function sliceHolding(entry: BackupSetObject, id: string): BackupSlice | undefined {
+  return entry.slices.find(
+    (slice) =>
+      !slice.late &&
+      (slice.lastId === undefined || compareIds(id, slice.lastId) <= 0) &&
+      (slice.afterId === undefined || compareIds(id, slice.afterId) > 0),
+  );
+}
+
+/** Take rows now on a slice's list off the counts they were in: each row of a slice is in one. */
+function takeOff(slice: BackupSlice, rows: number, undeleted: boolean): void {
+  let left = rows;
+  const counts = [
+    ...(undeleted ? (['deletedSince'] as const) : []),
+    'masked' as const,
+    'nothingToMask' as const,
+  ];
+  for (const count of counts) {
+    const taken = Math.min(left, slice[count]);
+    slice[count] -= taken;
+    left -= taken;
+  }
 }

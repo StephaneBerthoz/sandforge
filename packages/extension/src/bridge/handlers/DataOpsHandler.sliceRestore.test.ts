@@ -510,6 +510,169 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     expect(inClear()).toBe(0);
   });
 
+  const WHOLE = { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects: ['Contact'] };
+
+  /** The contacts that hold the address they had. */
+  function addressesInClear(org: SlicedOrg): number {
+    return org.rows.filter((row) => String(row.Email).endsWith('@example.com')).length;
+  }
+
+  it('keeps the resume of a masking of whole objects when what is put back lies past where it stopped', async () => {
+    let updates = 0;
+    const org = orgOf(contactsOf(600), {
+      afterUpdate: () => {
+        updates += 1;
+        if (updates === 1) registry.abort('run-1');
+      },
+    });
+    await send('dataops:anonymize', WHOLE, 'run-1');
+    await send('backup:execute', { orgId: 'org-1', objects: ['Contact'] }, 'bk-1');
+    Object.assign(org.row(idOf(500)) as SlicedRow, { Email: 'changed@example.org' });
+
+    await send('dataops:rollback', { orgId: 'org-1', operationId: 'bk-1' }, 'restore-1');
+
+    expect(org.row(idOf(500))?.Email).toBe('person500@example.com');
+    expect(String(last('dataops:rollback:response')?.payload.message)).not.toContain('forgotten');
+    await send('dataops:anonymize', { ...WHOLE, resumeFrom: 'run-1' }, 'run-2');
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+    expect(addressesInClear(org)).toBe(0);
+  });
+
+  describe('put back from another backup while a masking in slices is open', () => {
+    const MASK = { ...WHOLE, snapshot: true, slices: true };
+
+    /** Back 2,500 contacts up as `bk-1`, as they are. */
+    async function backedUp(org: SlicedOrg): Promise<void> {
+      settings['backup.maxRecordsPerObject'] = 5000;
+      await send('backup:execute', { orgId: 'org-1', objects: ['Contact'] }, 'bk-1');
+      expect(last('dataops:backup:response')?.payload).toMatchObject({
+        totalRecords: org.rows.length,
+      });
+      settings['backup.maxRecordsPerObject'] = 1000;
+    }
+
+    async function resumed(): Promise<Record<string, unknown> | undefined> {
+      await send('dataops:anonymize', { ...MASK, resumeFrom: 'run-1' }, 'run-2');
+      return last('dataops:anonymize:response')?.payload;
+    }
+
+    /** What the coverage says a resume does, and the set left open. */
+    async function coverage(): Promise<Record<string, unknown> | undefined> {
+      await send('dataops:anonymize:coverage', WHOLE, 'cov-1');
+      return last('dataops:anonymize:coverage:response')?.payload;
+    }
+
+    it('are masked again by its resume, which its dry run and the result of the restore say', async () => {
+      const org = orgOf(contactsOf(2500));
+      await backedUp(org);
+      await send('dataops:anonymize', { ...MASK, maxRequests: 12 }, 'run-1');
+      expect(new BackupSetStore(config).get('run-1')?.state).toBe('open');
+      const masked = 2500 - addressesInClear(org);
+      expect(masked).toBe(1000);
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'bk-1' }, 'restore-1');
+
+      expect(addressesInClear(org)).toBe(2500);
+      expect(String(last('dataops:rollback:response')?.payload.message)).toContain(
+        'the masking in slices run-1 is still open, and 1000 of the records it had handled ' +
+          'hold their values again: its own line with --resume masks them, and --abandon leaves ' +
+          'them as they are now',
+      );
+      expect(await coverage()).toMatchObject({
+        sliceSet: { setId: 'run-1', putBack: 1000 },
+        checkpoint: { objects: [{ objectApiName: 'Contact', putBack: 1000, toRetry: 0 }] },
+      });
+
+      expect(await resumed()).toMatchObject({ status: 'success', recordsNotMasked: 0 });
+      expect(addressesInClear(org)).toBe(0);
+      const set = new BackupSetStore(config).get('run-1');
+      expect(set?.state).toBe('done');
+      expect(set?.objects[0]?.slices.map((slice) => [slice.masked, slice.putBack])).toEqual([
+        [1000, undefined],
+        [1000, undefined],
+        [500, undefined],
+      ]);
+    });
+
+    it('are those before where it stopped in a slice, and no other', async () => {
+      let updates = 0;
+      const org = orgOf(contactsOf(2500), {
+        afterUpdate: () => {
+          updates += 1;
+          if (updates === 7) registry.abort('run-1');
+        },
+      });
+      await backedUp(org);
+      await send('dataops:anonymize', MASK, 'run-1');
+      expect(2500 - addressesInClear(org)).toBe(1400);
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'bk-1' }, 'restore-1');
+
+      const slices = new BackupSetStore(config).get('run-1')?.objects[0]?.slices;
+      expect(slices?.map((slice) => [slice.state, slice.putBack])).toEqual([
+        ['masked', 1000],
+        ['masking', 400],
+      ]);
+      expect(await resumed()).toMatchObject({ status: 'success', recordsNotMasked: 0 });
+      expect(addressesInClear(org)).toBe(0);
+    });
+
+    it('are left out when only fields it does not mask are put back', async () => {
+      const org = orgOf(contactsOf(2500));
+      await send('dataops:anonymize', { ...MASK, maxRequests: 12 }, 'run-1');
+      settings['backup.maxRecordsPerObject'] = 5000;
+      await send('backup:execute', { orgId: 'org-1', objects: ['Contact'] }, 'bk-1');
+      Object.assign(org.row(idOf(3)) as SlicedRow, { Department: 'Changed' });
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'bk-1' }, 'restore-1');
+
+      expect(org.row(idOf(3))?.Department).toBe('Unmasked');
+      expect(String(last('dataops:rollback:response')?.payload.message)).not.toContain('open');
+      expect(new BackupSetStore(config).get('run-1')?.objects[0]?.slices[0]).not.toHaveProperty(
+        'putBack',
+      );
+    });
+
+    it('are the deleted ones brought back too, with the values the masking never read', async () => {
+      const org = orgOf(contactsOf(2500));
+      await backedUp(org);
+      org.delete(idOf(5));
+      org.delete(idOf(2500));
+      await send('dataops:anonymize', MASK, 'run-0');
+      expect(new BackupSetStore(config).get('run-0')?.state).toBe('done');
+      // The next masking is stopped, and the backup put back over it.
+      await send('dataops:anonymize', { ...MASK, maxRequests: 12 }, 'run-1');
+      for (const row of org.rows) Object.assign(row, { Email: `kept-${row.Id}@example.org` });
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'bk-1' }, 'restore-1');
+      expect(org.row(idOf(5))?.Email).toBe('person5@example.com');
+
+      expect(await resumed()).toMatchObject({ status: 'success' });
+      expect(org.row(idOf(5))?.Email).not.toBe('person5@example.com');
+      expect(org.row(idOf(2500))?.Email).not.toBe('person2500@example.com');
+      expect(addressesInClear(org)).toBe(0);
+    });
+
+    it('stop the restore before they are written when the disk cannot keep which they are', async () => {
+      const org = orgOf(contactsOf(2500));
+      await backedUp(org);
+      await send('dataops:anonymize', { ...MASK, maxRequests: 12 }, 'run-1');
+      const set = files.set.bind(files);
+      const full = vi.spyOn(files, 'set').mockImplementation((file, content) => {
+        if (file.includes('_refused_')) throw new Error('ENOSPC: no space left on device');
+        return set(file, content);
+      });
+
+      await send('dataops:rollback', { orgId: 'org-1', operationId: 'bk-1' }, 'restore-1');
+      full.mockRestore();
+
+      expect(String(last('dataops:error')?.payload.message)).toMatch(
+        /masking in slices run-1 is still open.*could not be noted — ENOSPC.*restore again/,
+      );
+      expect(addressesInClear(org)).toBe(1500);
+    });
+  });
+
   it('keeps with a set of slices that it was read as a user without View All Data, asked once and counted, and lists the set so', async () => {
     const org = orgOf(contactsOf(2500));
     // The connection the handler is given, its user without View All Data.

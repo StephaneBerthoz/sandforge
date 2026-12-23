@@ -2043,6 +2043,7 @@ describe('sandforge-dataops', () => {
           { objectApiName: 'Lead', done: true, toReadBack: 0, toRetry: 3 },
           { objectApiName: 'Account', done: false, toReadBack: 0, toRetry: 0, toRead: null },
           { objectApiName: 'Case', done: true, toReadBack: 0, toRetry: 0 },
+          { objectApiName: 'Asset', done: true, toReadBack: 0, toRetry: 0, putBack: 12 },
         ],
       });
       expect(lines).toEqual([
@@ -2053,6 +2054,7 @@ describe('sandforge-dataops', () => {
         '  Lead: tries again the 3 record(s) the org refused',
         '  Account: masks the records past where it stopped, which the org did not count',
         '  Case: read to its end, nothing left',
+        '  Asset: masks again the 12 record(s) put back since',
         'a dry run writes nothing',
       ]);
     });

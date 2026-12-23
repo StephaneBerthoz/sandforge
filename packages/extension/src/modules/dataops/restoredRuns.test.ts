@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
@@ -8,7 +8,10 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { MaskingCheckpointStore, type MaskingProgress } from './MaskingCheckpointStore.js';
 import { MaskingJournals, maskingJournalFile } from './maskingWriteAhead.js';
-import { forgetRunsPutBack } from './restoredRuns.js';
+import { BackupRecordStore, nodeBackupFiles } from './BackupRecordStore.js';
+import { BackupSetStore, type BackupSet, type BackupSlice } from './slices/backupSet.js';
+import { RefusedRows } from './slices/refusedRows.js';
+import { RUN_FORGOTTEN, RunsPutBack } from './restoredRuns.js';
 
 const FINGERPRINT = 'a'.repeat(64);
 
@@ -61,15 +64,54 @@ describe('a masking run that stopped, once its records are put back', () => {
     return checkpoints.load(orgId, templateId, FINGERPRINT) !== undefined;
   }
 
-  it('forgets every template a run of which went through the object, whatever the case of its name', () => {
+  /** What a restore into `org-1` is told of the runs it puts records back behind. */
+  function putBack(by: Pick<MaskingJournals, 'adopted'> = journals): RunsPutBack {
+    return new RunsPutBack({
+      orgId: 'org-1',
+      checkpoints,
+      journals: by,
+      sets: new BackupSetStore(config),
+      files: new BackupRecordStore(nodeBackupFiles(folder)),
+    });
+  }
+
+  /** Records by their numbers. */
+  function rows(...numbers: number[]): Array<{ id: string }> {
+    return numbers.map((n) => ({ id: idOf(n) }));
+  }
+
+  it('forgets every template a run of which is done with a record, whatever the case of its object', async () => {
     stopped('tpl-1', [{ objectApiName: 'Contact', done: false, afterId: idOf(200), refused: [] }]);
     stopped('tpl-2', [{ objectApiName: 'Contact', done: true, refused: [] }]);
 
-    expect(forgetRunsPutBack(checkpoints, journals, 'org-1', 'contact')).toBe(true);
+    const restore = putBack();
+    await restore.before('contact', rows(200, 201));
+
     expect([kept('tpl-1'), kept('tpl-2')]).toEqual([false, false]);
+    expect(restore.touched).toBe(true);
+    expect(restore.sentence(undefined, true)).toBe(RUN_FORGOTTEN);
   });
 
-  it('keeps the place of a run that never reached the object, of a set of slices and of another org', () => {
+  it('keeps the place of a run that has still to read, or to try again, the records put back', async () => {
+    stopped('tpl-1', [
+      {
+        objectApiName: 'Contact',
+        done: false,
+        afterId: idOf(200),
+        refused: [idOf(7)],
+        unconfirmed: [{ id: idOf(200), fields: ['Email'], digest: 'b'.repeat(64) }],
+      },
+    ]);
+
+    const restore = putBack();
+    await restore.before('Contact', rows(7, 200, 201, 5000));
+
+    expect(kept('tpl-1')).toBe(true);
+    expect(restore.touched).toBe(false);
+    expect(restore.sentence('page', false)).toBe('');
+  });
+
+  it('keeps the place of a run that never reached the object, of a set of slices and of another org', async () => {
     stopped('tpl-1', [
       { objectApiName: 'Contact', done: false, refused: [] },
       { objectApiName: 'Lead', done: true, refused: [] },
@@ -79,12 +121,20 @@ describe('a masking run that stopped, once its records are put back', () => {
     });
     stopped('tpl-3', [{ objectApiName: 'Contact', done: true, refused: [] }], { orgId: 'org-10' });
 
-    expect(forgetRunsPutBack(checkpoints, journals, 'org-1', 'Contact')).toBe(false);
+    const restore = putBack();
+    await restore.before('Contact', rows(1, 9));
+
+    expect(restore.touched).toBe(false);
     expect([kept('tpl-1'), kept('tpl-2'), kept('tpl-3', 'org-10')]).toEqual([true, true, true]);
   });
 
-  it('forgets a run killed outright too, whose place its journal alone holds', () => {
-    const progress: MaskingProgress = { objectApiName: 'Contact', done: false, refused: [] };
+  it('forgets a run killed outright too, whose place its journal alone holds', async () => {
+    const progress: MaskingProgress = {
+      objectApiName: 'Contact',
+      done: false,
+      afterId: idOf(9),
+      refused: [],
+    };
     const run = { runId: 'run-1', orgId: 'org-1', templateId: 'tpl-1' };
     const dead = {
       checkpoints: () => checkpoints,
@@ -99,7 +149,7 @@ describe('a masking run that stopped, once its records are put back', () => {
       { namesGiven: () => 'AAAA' },
     );
     killed.firstWrite(run, journal).before();
-    journal?.sent(progress, [{ Id: idOf(1), Email: 'masked-1@example.invalid' }]);
+    journal?.sent(progress, [{ Id: idOf(10), Email: 'masked-1@example.invalid' }]);
     const file = maskingJournalFile(path.join(folder, 'masking-journal'), 'org-1', 'tpl-1');
     expect(existsSync(file)).toBe(true);
 
@@ -108,10 +158,132 @@ describe('a masking run that stopped, once its records are put back', () => {
       self: { pid: 2, startedAt: '2026-01-01T00:00:00.000Z' },
       checks: { isAlive: () => false },
     });
-    expect(forgetRunsPutBack(checkpoints, next, 'org-1', 'Contact')).toBe(true);
+    const restore = putBack(next);
+    await restore.before('Contact', rows(3));
+    expect(restore.touched).toBe(true);
 
     expect(existsSync(file)).toBe(false);
     expect(kept('tpl-1')).toBe(false);
     expect(next.reading('org-1', 'tpl-1').refusal).toBeUndefined();
+  });
+
+  describe('in slices, its set still open', () => {
+    const files = (): BackupRecordStore => new BackupRecordStore(nodeBackupFiles(folder));
+
+    function slice(index: number, first: number, last: number, over: Partial<BackupSlice> = {}) {
+      return {
+        index,
+        ...(first > 1 ? { afterId: idOf(first - 1) } : {}),
+        lastId: idOf(last),
+        rows: last - first + 1,
+        snapshotId: `set-1-s000${index}`,
+        state: 'masked' as const,
+        masked: last - first + 1,
+        refused: 0,
+        deletedSince: 0,
+        nothingToMask: 0,
+        sizeUsed: 100,
+        ...over,
+      };
+    }
+
+    /** Keep a set of two slices of a hundred contacts masked, every row of them in a slice. */
+    function open(over: Partial<BackupSet['objects'][number]> = {}): void {
+      // Where its snapshots are.
+      mkdirSync(path.join(folder, 'backups'), { recursive: true });
+      new BackupSetStore(config).save({
+        setId: 'set-1',
+        kind: 'masking',
+        orgId: 'org-1',
+        templateId: 'tpl-1',
+        size: 100,
+        state: 'open',
+        startedAt: '2026-01-01T00:00:00.000Z',
+        lastActivityAt: '2026-01-01T00:00:00.000Z',
+        requestsSpent: 10,
+        objects: [
+          {
+            objectApiName: 'Contact',
+            select: 'Id, Email',
+            done: true,
+            slices: [slice(1, 1, 100), slice(2, 101, 200)],
+            ...over,
+          },
+        ],
+      });
+    }
+
+    function entry(): BackupSet['objects'][number] {
+      const kept = new BackupSetStore(config).get('set-1')?.objects[0];
+      if (!kept) throw new Error('no set');
+      return kept;
+    }
+
+    it('lists each record on its slice once, in the order they are put back', async () => {
+      open();
+      const restore = putBack();
+      await restore.before('Contact', rows(5), true);
+      await restore.before('Contact', rows(5, 6, 150));
+
+      expect(entry().slices.map((s) => [s.masked, s.refused, s.putBack])).toEqual([
+        [98, 2, 2],
+        [99, 1, 1],
+      ]);
+      const lists = new RefusedRows(files(), 'Contact');
+      expect(await lists.idsOf(entry().slices[0]!)).toEqual([idOf(5), idOf(6)]);
+      expect(restore.sentence('page', false)).toContain(
+        'set-1 is still open, and 3 of the records it had handled hold their values again: ' +
+          'Resume, on the Masking tab, masks them',
+      );
+      expect(restore.sentence(undefined, false)).toContain('sandforge dataops anonymize --resume');
+    });
+
+    it('has a record past its last slice read by its resume, once every one was in a slice', async () => {
+      open();
+      const restore = putBack();
+      await restore.before('Contact', rows(300), true);
+
+      expect(entry().done).toBe(false);
+      expect(entry().slices.map((s) => s.refused)).toEqual([0, 0]);
+      expect(restore.touched).toBe(true);
+    });
+
+    it('leaves out a record its filter kept out of its slices, a field it does not mask and another object', async () => {
+      open({ where: "Department = 'Sales'" });
+      await files().begin('set-1-s0001', 'Contact');
+      await files().append('set-1-s0001', 'Contact', [{ Id: `${idOf(5)}AAA` }]);
+      const restore = putBack();
+      await restore.before('Lead', rows(5));
+      await restore.before('Contact', [
+        { id: idOf(4) },
+        { id: idOf(5), fields: ['Email'] },
+        { id: idOf(6), fields: ['Title'] },
+      ]);
+
+      expect(await new RefusedRows(files(), 'Contact').idsOf(entry().slices[0]!)).toEqual([
+        idOf(5),
+      ]);
+    });
+
+    it('leaves out the rows of the slice it stopped in that it has still to mask', async () => {
+      open({ done: false, slices: [slice(1, 1, 100), slice(2, 101, 200, { state: 'masking' })] });
+      stopped(
+        'tpl-1',
+        [
+          {
+            objectApiName: 'Contact',
+            done: false,
+            afterId: idOf(150),
+            refused: [],
+            slice: { setId: 'set-1', index: 2 },
+          },
+        ],
+        { setId: 'set-1' },
+      );
+      await putBack().before('Contact', rows(1, 150, 151, 250));
+
+      expect(entry().slices.map((s) => s.putBack)).toEqual([1, 1]);
+      expect(entry().done).toBe(false);
+    });
   });
 });
