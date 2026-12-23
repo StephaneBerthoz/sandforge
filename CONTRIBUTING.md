@@ -125,6 +125,10 @@ Knip run from their own workflows. All of them run Node 24, which is what
 - Run per package: `pnpm -C packages/shared test`,
   `pnpm -C packages/extension test`, `pnpm -C packages/webview test`.
   Targeted: `pnpm -C packages/extension exec vitest run <pattern>`.
+- `pnpm test:correlation`, from the root, when you touch how a handler answers a
+  request: it type-checks the whole extension to hold every error a handler
+  posts to the request it answers. `pnpm -C packages/extension test` leaves it
+  out; CI runs it once, in its lint job, and `pnpm validate` does too.
 - Coverage: `pnpm test:coverage` (v8 provider, per package).
 - E2E tests live in `packages/webview/e2e/` (Playwright):
   `pnpm --filter @sandforge/webview e2e`. The run builds the panel once
