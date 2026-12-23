@@ -87,7 +87,14 @@ const config = (): SyncConfig => ({
 
 /** The two orgs once the source moved the contact and deleted its first account, a run before. */
 function orgs(
-  given: { refuse?: Name; cut?: Name; cancelDeletes?: boolean; describes?: boolean } = {},
+  given: {
+    refuse?: Name;
+    cut?: Name;
+    /** Whether a higher bound would have the read cut short read more. */
+    raisable?: boolean;
+    cancelDeletes?: boolean;
+    describes?: boolean;
+  } = {},
 ) {
   const source: Record<Name, Row[]> = {
     Account: [{ Id: B, Ext_Id__c: 'B', Name: 'B' }],
@@ -189,7 +196,7 @@ function orgs(
       transformPipeline: new TransformPipeline(),
       querySource: async (_org, { objectApiName }, asked) => {
         if (given.cut === objectApiName) {
-          asked?.onBoundReached?.();
+          asked?.onBoundReached?.(given.raisable === true);
           return [];
         }
         return source[objectApiName as Name].map((row) => ({ ...row }));
@@ -275,10 +282,26 @@ describe('the deletions of a delta run', () => {
     expect(pair.target.has(CT)).toBe(true);
     expect(result.status).toBe('partial');
     expect(pair.marks.get('Account')?.watermark).toBe(FIRST);
-    // Nothing was refused: there is a bound to raise, no refusal to fix.
+    // Nothing was refused, and no setting reads more: neither is offered.
     const said = result.objectResults[0].delta?.deletionError;
-    expect(said).toContain('the read of Contact stopped at the most records a run reads');
+    expect(said).toContain('the read of Contact stopped at the most a run reads of an object');
     expect(said).not.toContain('refused');
+    expect(said).not.toContain('maxRecordsPerObject');
+  });
+
+  it('kept below the most a run reads name the bound to raise, and raised, the next run carries them', async () => {
+    const given: Parameters<typeof orgs>[0] = { cut: 'Contact', raisable: true };
+    const pair = orgs(given);
+
+    const [accounts] = (await pair.run()).objectResults;
+
+    expect(accounts.delta?.deletionError).toContain('Raise that bound');
+    expect(pair.target.has(AT)).toBe(true);
+
+    given.cut = undefined;
+    await pair.run();
+    expect(pair.target.has(AT)).toBe(false);
+    expect(pair.target.get(CT)).toMatchObject({ AccountId: BT, Kept__c: 'by hand' });
   });
 
   it('go on under an object that names none of them: a refused account holds no contact back', async () => {

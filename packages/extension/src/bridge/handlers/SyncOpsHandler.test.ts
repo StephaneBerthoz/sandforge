@@ -2847,7 +2847,8 @@ describe('SyncOpsHandler', () => {
         onBoundReached,
       });
 
-      expect(onBoundReached).toHaveBeenCalledTimes(1);
+      // At the highest bound: none to raise.
+      expect(onBoundReached.mock.calls).toEqual([[false]]);
       expect(conn.query.mock.calls[0][0]).toMatch(
         /^SELECT Id, IsDeleted, .+, LastActivityDate FROM Account WHERE SystemModstamp > 2026-10-13T08:55:00Z$/,
       );

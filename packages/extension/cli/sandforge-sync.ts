@@ -268,6 +268,7 @@ import {
   SYNC_READ_CAP_DEFAULT,
   SYNC_READ_CAP_MAX,
   SYNC_READ_CAP_MIN,
+  higherBoundReadsMore,
   readCutRemedy,
 } from '../src/modules/sync/syncReadCap.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -1482,7 +1483,7 @@ export function buildQueryFn(
       },
     );
     if (truncated) {
-      read?.onBoundReached?.();
+      read?.onBoundReached?.(higherBoundReadsMore(bound, records.length));
       onCut?.(object, records.length);
     }
     return records;

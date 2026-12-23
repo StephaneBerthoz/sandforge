@@ -93,6 +93,7 @@ import type { FieldDescriptor } from '../../modules/sync/FieldTypeValidator.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import {
   PANEL_READ_CUT_WORDS,
+  higherBoundReadsMore,
   readCutRemedy,
   syncReadCapOf,
 } from '../../modules/sync/syncReadCap.js';
@@ -2075,7 +2076,7 @@ export class SyncOpsHandler implements DomainHandler {
         if (boundCutTheRead) {
           // A delta configuration keeps the object's watermark where it was:
           // what the bound left unread is read by the next run.
-          read?.onBoundReached?.();
+          read?.onBoundReached?.(higherBoundReadsMore(readCap, records.length));
           // The bound that stopped it: the setting's records, or, short of
           // them, the pages a cursor of small pages ran into. Both were said,
           // "1000 records … / 500 pages", of a read the pages never reached.

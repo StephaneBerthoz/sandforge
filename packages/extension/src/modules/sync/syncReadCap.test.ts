@@ -4,6 +4,7 @@ import {
   SYNC_READ_CAP_DEFAULT,
   SYNC_READ_CAP_MAX,
   heavyReadAdvice,
+  higherBoundReadsMore,
   readCutRemedy,
   runReadCutSaid,
   syncReadCapOf,
@@ -23,6 +24,15 @@ describe('the bound a sync reads an object to', () => {
     expect(syncReadCapOf(1_234.9)).toBe(1_234);
     expect(syncReadCapOf('20000')).toBe(SYNC_READ_CAP_DEFAULT);
     expect(syncReadCapOf(Number.NaN)).toBe(SYNC_READ_CAP_DEFAULT);
+  });
+});
+
+describe('whether a higher bound would read more of an object cut short', () => {
+  it('does where the records of a bound below the most a run holds stopped it', () => {
+    expect(higherBoundReadsMore(1_000, 1_000)).toBe(true);
+    expect(higherBoundReadsMore(SYNC_READ_CAP_MAX, SYNC_READ_CAP_MAX)).toBe(false);
+    // Short of its bound, the pages of the cursor stopped it.
+    expect(higherBoundReadsMore(20_000, 4_000)).toBe(false);
   });
 });
 

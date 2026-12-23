@@ -203,8 +203,11 @@ export interface SourceRead {
    * SOQL datetime, as `sourceReadWhere` combines it with the filter.
    */
   changedSince?: string;
-  /** Told when a bound stopped the read before the source was exhausted. */
-  onBoundReached?: () => void;
+  /**
+   * Told when a bound stopped the read before the source was exhausted, and
+   * whether a higher one would read more (`higherBoundReadsMore`).
+   */
+  onBoundReached?: (raisable: boolean) => void;
 }
 
 /** Function to query records from an org */
@@ -744,6 +747,8 @@ interface ObjectRead {
   readonly changedSince?: string;
   rows: number;
   cut: boolean;
+  /** On a read cut short: whether a higher bound would read more. */
+  raisable?: boolean;
   /**
    * Of the records the object's write wrote, those its second pass — the
    * lookups at rows of the same write — left without some of them: the
@@ -751,6 +756,9 @@ interface ObjectRead {
    */
   lookupsUnset?: number;
 }
+
+/** Why an object of a run was not read whole, as the deletions kept for it say it. */
+type NotReadWhole = Extract<NotCarriedBecause, 'cut' | 'cutAtMost' | 'leftOut'>;
 
 /** What a deletion pass carried to the target. */
 interface CarriedDeletions {
@@ -1941,7 +1949,7 @@ export class SyncOrchestrator {
      */
     const deletionsWaiting = new Map<string, WaitingDeletions>();
     /** The objects whose read stopped at its bound, or that the write gate left out. */
-    const notReadWhole = new Map<string, 'cut' | 'leftOut'>(
+    const notReadWhole = new Map<string, NotReadWhole>(
       [...leftOutOfRun.keys()].map((name) => [name, 'leftOut']),
     );
     /** An object's result, pushed already, with what became of the source's deletions. */
@@ -2498,7 +2506,9 @@ export class SyncOrchestrator {
       // every record written, every lookup it was to set set, every deletion
       // carried, nothing left past a read bound. Anything else reads again
       // from the same point next time.
-      if (read.cut) notReadWhole.set(objectConfig.objectApiName, 'cut');
+      if (read.cut) {
+        notReadWhole.set(objectConfig.objectApiName, read.raisable ? 'cut' : 'cutAtMost');
+      }
       const lookupsOwed = read.lookupsUnset ?? 0;
       const clean = result.failed === 0 && filesComplete && !read.cut && lookupsOwed === 0;
       /** The object's watermark, recorded: its value, or nothing when it could not be saved. */
@@ -3138,7 +3148,7 @@ export class SyncOrchestrator {
   private async leftHangingUnder(
     objectApiName: string,
     results: readonly SyncObjectResult[],
-    notReadWhole: ReadonlyMap<string, 'cut' | 'leftOut'>,
+    notReadWhole: ReadonlyMap<string, NotReadWhole>,
   ): Promise<HangingUnder> {
     const hanging = new Map<NotCarriedBecause, string[]>();
     for (const result of results) {
@@ -4864,8 +4874,9 @@ export class SyncOrchestrator {
     const read = asked
       ? await this.deps.querySource(config.sourceOrgId, objectConfig, {
           changedSince: asked.changedSince,
-          onBoundReached: () => {
+          onBoundReached: (raisable) => {
             asked.cut = true;
+            asked.raisable = raisable;
           },
         })
       : (atTheGate ?? (await this.deps.querySource(config.sourceOrgId, objectConfig)));

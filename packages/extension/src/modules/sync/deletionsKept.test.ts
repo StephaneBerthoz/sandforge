@@ -17,11 +17,36 @@ describe('deletionsKeptWords', () => {
   it('names a read that stopped at its bound, and the bound to raise, with no refusal to fix', () => {
     const said = words(['cut', ['Contact']]);
 
-    expect(said).toContain('the read of Contact stopped at the most records a run reads');
-    expect(said).toContain('sandforge.sync.maxRecordsPerObject');
-    expect(said).toContain('--max-records-per-object');
+    expect(said).toContain('the read of Contact stopped at the bound of the run');
+    expect(said).toContain(
+      'Raise that bound (sandforge.sync.maxRecordsPerObject, --max-records-per-object on the ' +
+        'command line; 50000 at most) so that the run reads Contact whole. Then run again',
+    );
     expect(said).not.toContain('refused');
   });
+
+  it('offers no bound to raise at the most a run reads: the deletions stay, or are made by hand', () => {
+    const said = words(['cutAtMost', ['Contact']]);
+
+    expect(said).toContain('the read of Contact stopped at the most a run reads of an object');
+    expect(said).toContain('They stay there until a run can read Contact whole.');
+    expect(said).toContain(
+      'Delete them there by hand once nothing the source still holds hangs from them.',
+    );
+    expect(said).not.toContain('maxRecordsPerObject');
+    expect(said).not.toContain('Then run again');
+  });
+
+  it.each(['cut', 'cutAtMost'] as const)(
+    'says of a read cut short (%s) that a filter is no way around it',
+    (why) => {
+      expect(words([why, ['Contact']])).toContain(
+        'Do not filter Contact to get there: a record the filter leaves out would be deleted ' +
+          'with them.',
+      );
+      expect(words(['refused', ['Contact']])).not.toContain('filter');
+    },
+  );
 
   it('gives each reason its own way out when there are several', () => {
     const said = words(['withoutLookup', ['Case']], ['leftOut', ['Contact']]);

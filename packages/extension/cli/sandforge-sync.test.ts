@@ -1000,7 +1000,8 @@ describe('the bound a read stops at, and what the command says of it', () => {
 
     expect(rows).toHaveLength(1_000);
     expect(cut).toHaveBeenCalledWith('Account', 1_000);
-    expect(onBoundReached).toHaveBeenCalledTimes(1);
+    // Below the most a run reads: a higher bound reads more.
+    expect(onBoundReached.mock.calls).toEqual([[true]]);
   });
 
   it('says nothing of an object read to its end', async () => {
@@ -1245,7 +1246,8 @@ describe('the read of an object', () => {
 
     await buildQueryFn(conn as unknown as Connection)('SRC', account, { onBoundReached });
 
-    expect(onBoundReached).toHaveBeenCalledTimes(1);
+    // Stopped at its pages, at the highest bound: none to raise.
+    expect(onBoundReached.mock.calls).toEqual([[false]]);
   });
 });
 

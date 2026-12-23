@@ -35,6 +35,18 @@ export function syncReadCapOf(asked: unknown): number {
 }
 
 /**
+ * Whether a higher bound would have a read cut short read more: `read`
+ * records of it filled a bound below the most a run holds. Short of the
+ * bound, the pages of the cursor stopped it, which no setting raises.
+ *
+ * @param cap - The bound the run reads to.
+ * @param read - The records the read returned.
+ */
+export function higherBoundReadsMore(cap: number, read: number): boolean {
+  return read >= cap && cap < SYNC_READ_CAP_MAX;
+}
+
+/**
  * The codes Salesforce answers a read too heavy for it with: a query that ran
  * past its time, typically a filter on a field no index holds over a large
  * object; and one that touched more rows than the sharing of a user without

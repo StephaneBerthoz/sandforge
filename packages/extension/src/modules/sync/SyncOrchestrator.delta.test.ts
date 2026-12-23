@@ -70,7 +70,7 @@ class OrgPair {
   querySource = vi.fn(async (_org: string, oc: SyncObjectConfig, read?: SourceRead) => {
     this.calls.push('read');
     this.reads.push(read?.changedSince);
-    if (this.cutReads) read?.onBoundReached?.();
+    if (this.cutReads) read?.onBoundReached?.(false);
     return this.live()
       .filter((r) => (oc.where ? r.Type === /'(.*)'/.exec(oc.where)?.[1] : true))
       .filter((r) => !read?.changedSince || r.SystemModstamp > toIso(read.changedSince))
