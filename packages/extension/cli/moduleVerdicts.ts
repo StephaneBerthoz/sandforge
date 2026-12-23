@@ -62,8 +62,25 @@ export function cleanupVerdict(
   objects: readonly CleanupFound[],
   refusals: readonly RunRefusal[],
 ): DryRunVerdict {
-  const failing = objects.some((object) => object.error !== undefined);
+  const unread = objects.filter((object) => object.error !== undefined);
   const past = objects.filter((object) => object.pastMax === true);
+  const none = objects.every((object) => object.found === 0);
+  const notes = [
+    // The cleanup goes on past an object it cannot read, and exits on it.
+    ...(unread.length > 0
+      ? [
+          `${named(unread.map((each) => each.objectApiName))} could not be read, as said above, ` +
+            `and ${unread.length === 1 ? 'is' : 'are'} not counted. A real run that cannot read ` +
+            `${unread.length === 1 ? 'it' : 'them'} either deletes the others and exits 1.`,
+        ]
+      : []),
+    ...(past.length > 0
+      ? [
+          `It leaves what is past --max (${past.map((each) => each.objectApiName).join(', ')}): ` +
+            'run it again, or give a higher --max.',
+        ]
+      : []),
+  ];
   return {
     target,
     writes: {
@@ -71,18 +88,11 @@ export function cleanupVerdict(
       objects: objects.map(({ objectApiName, found }) => ({ objectApiName, count: found })),
     },
     refusals,
-    ...(failing ? { fails: true } : {}),
-    ...(objects.every((object) => object.found === 0)
+    ...(unread.length > 0 && none ? { fails: true } : {}),
+    ...(none
       ? { nothingToDo: ['A real run would delete nothing: none of these records was found.'] }
       : {}),
-    ...(past.length > 0
-      ? {
-          notes: [
-            `It leaves what is past --max (${past.map((each) => each.objectApiName).join(', ')}): ` +
-              'run it again, or give a higher --max.',
-          ],
-        }
-      : {}),
+    ...(notes.length > 0 ? { notes } : {}),
     realRun: { tool: 'cleanup', words: realRunWords(words) },
   };
 }
@@ -215,9 +225,9 @@ export function rewindVerdict(
     ...(does.length > 0 ? { wouldDo: `Would ${does.join(', ')}.` } : {}),
     refusals: refusals.map(({ code, message }) => ({ code, message })),
     refusalsSaidAbove: true,
-    ...(writes
-      ? asks(words, `asks you to type ${target}`)
-      : {
+    ...(writes ? asks(words, `asks you to type ${target}`) : {}),
+    ...(!writes && unread.length === 0
+      ? {
           nothingToDo: [
             `A rewind to '${checkpoint.name}' would change nothing, as the lines above say.`,
           ],

@@ -38,12 +38,12 @@ describe("what a cleanup's dry run ends on", () => {
     ]);
   });
 
-  it('gives no line where the org or what it runs refuses it, an object could not be read, or nothing was found', () => {
+  it('gives no line where the org or what it runs refuses it, none of its objects could be read, or nothing was found', () => {
     expect(said(cleanupVerdict(words, 'DEV', found, [REFUSED])).slice(2)).toEqual([
       'A real run would be refused, 1 reason:',
       '  AUTOMATION_NOT_ACCEPTED: a flow runs as records go',
     ]);
-    const broken = [{ objectApiName: 'Case', found: 0, error: 'no such column' }, found[1]];
+    const broken = [{ objectApiName: 'Case', found: 0, error: 'no such column' }];
     expect(said(cleanupVerdict(words, 'DEV', broken, [])).at(-1)).toMatch(
       /^A real run would fail too: /,
     );
@@ -52,6 +52,18 @@ describe("what a cleanup's dry run ends on", () => {
       'Dry run: nothing was written to DEV.',
       'Would delete no record.',
       'A real run would delete nothing: none of these records was found.',
+    ]);
+  });
+
+  it('gives the line of a cleanup that deletes what it could read, and says that it exits 1 for the rest', () => {
+    const some = [{ objectApiName: 'Case', found: 0, error: 'timed out' }, found[1]];
+    expect(said(cleanupVerdict(words, 'DEV', some, []))).toEqual([
+      'Dry run: nothing was written to DEV.',
+      'Would delete 1 record in 1 object (Contact 1).',
+      'A real run would go. To run it:',
+      `  ${commandOf('cleanup')} --target DEV --objects Case,Contact`,
+      'Case could not be read, as said above, and is not counted. A real run that cannot read ' +
+        'it either deletes the others and exits 1.',
     ]);
   });
 
