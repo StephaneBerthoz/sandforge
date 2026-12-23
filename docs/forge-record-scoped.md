@@ -27,7 +27,10 @@ out: each names one of them in ParentId, and a clone does not go down a lookup
 of an object at itself. A query that chooses those Account records as well
 brings them, each under its parent.` Records the clone reads another way — the
 child cases of a case, when both are the account's — are cloned, and their
-lookup is set.
+lookup is set. Only what is under a record you chose, or under one of its
+children, is counted: not the child accounts of an account the clone read
+because a contact names it. When the source refuses the count, the note says
+that those records were left out and could not be counted.
 
 Tasks and events are read with those the org archived, which a query no longer
 answers: through `queryAll`, `IsDeleted = false` keeping the recycle bin out.

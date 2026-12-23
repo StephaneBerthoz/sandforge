@@ -190,6 +190,7 @@ describe('leftOutUnderItself', () => {
       objectApiName: 'Case',
       field: 'ParentId',
       records: [{ Id: '500A' }, { Id: '500B', ParentId: '500A' }],
+      reached: new Set(['500A', '500B']),
       count: async () => 3,
       isRoot: true,
       ...overrides,
@@ -220,14 +221,39 @@ describe('leftOutUnderItself', () => {
     ]);
   });
 
-  it('says nothing when none is left out, when none was cloned, or when the org refuses the count', async () => {
+  it('says nothing when none is left out, or when none was cloned', async () => {
+    expect(await said({ count: async () => 1 })).toBeUndefined();
+    expect(await said({ records: [] })).toBeUndefined();
+  });
+
+  it('asks nothing of the records under one the clone only read because another names it', async () => {
+    const count = vi.fn(async () => 3);
+
+    expect(await said({ reached: new Set(), count })).toBeUndefined();
+    expect(await said({ reached: undefined, count })).toBeUndefined();
+    expect(count).not.toHaveBeenCalled();
+  });
+
+  it('says it could not count them when the org refuses the count, and how to have them', async () => {
     const refused = vi.fn(async () => {
       throw new Error('QUERY_TIMEOUT');
     });
 
-    expect(await said({ count: async () => 1 })).toBeUndefined();
-    expect(await said({ records: [] })).toBeUndefined();
-    expect(await said({ count: refused })).toBeUndefined();
+    const note = await said({ count: refused });
+    const child = await said({ count: refused, isRoot: false });
+
+    expect(note).toMatchObject({ stage: 'scope', failedCount: 0 });
+    expect(note?.samples).toEqual([
+      {
+        recordSummary: 'Case: left out under ParentId, not counted',
+        messages: [
+          'The Case records that name one of those cloned in ParentId could not be counted: any ' +
+            'there is was left out, as a clone does not go down a lookup of an object at itself. ' +
+            'A query that chooses them as well brings them, each under its parent.',
+        ],
+      },
+    ]);
+    expect(child?.samples[0].messages[0]).toMatch(/A clone that starts from them brings them\.$/);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('(ParentId) could not be counted'));
   });
 
@@ -237,7 +263,7 @@ describe('leftOutUnderItself', () => {
     }));
     const count = vi.fn(async () => 1);
 
-    const note = await said({ records, count });
+    const note = await said({ records, count, reached: new Set(records.map((r) => r.Id)) });
 
     expect(count).toHaveBeenCalledTimes(10);
     expect(note?.samples[0].recordSummary).toBe('Case: at least 10 left out under ParentId');

@@ -129,6 +129,12 @@ export interface UnderItselfInput extends Pick<
   field: string;
   /** Whether the clone starts from records of the object: the way to have more of them is its query. */
   isRoot: boolean;
+  /**
+   * The ids of the rows the clone reached from above: a root, or a row under
+   * a record in scope. One read because a record names it — the account of the
+   * contact cloned — was not asked for, and neither was what is under it.
+   */
+  reached: ReadonlySet<string> | undefined;
 }
 
 /**
@@ -140,8 +146,10 @@ export interface UnderItselfInput extends Pick<
 export async function leftOutUnderItself(
   input: UnderItselfInput,
 ): Promise<ExecutionObjectError | undefined> {
-  const { objectApiName, field, records, filter, count, isRoot } = input;
-  const ids = new Set(records.flatMap((r) => (typeof r['Id'] === 'string' ? [r['Id']] : [])));
+  const { objectApiName, field, records, filter, count, isRoot, reached } = input;
+  const ids = new Set(
+    records.flatMap((r) => (typeof r['Id'] === 'string' && reached?.has(r['Id']) ? [r['Id']] : [])),
+  );
   if (ids.size === 0) return undefined;
   const under = { field, ids };
   let left = 0;
@@ -158,7 +166,17 @@ export async function leftOutUnderItself(
     logger.warn(
       `[forge] the ${objectApiName} records under those cloned (${field}) could not be counted: ${extractErrorMessage(err)}`,
     );
-    return undefined;
+    // Said all the same, as of those left out for a parent.
+    return noteOf(
+      objectApiName,
+      `left out under ${field}, not counted`,
+      `The ${objectApiName} records that name one of those cloned in ${field} could not be ` +
+        `counted: any there is was left out, as a clone does not go down a lookup of an object at ` +
+        `itself. ` +
+        (isRoot
+          ? 'A query that chooses them as well brings them, each under its parent.'
+          : 'A clone that starts from them brings them.'),
+    );
   }
   left -= records.filter(holds(under)).length;
   if (left <= 0) return undefined;
@@ -226,8 +244,9 @@ export async function sayWhatIsLeftOut(
             !config.fieldExclusions[objectApiName]?.includes(f.name),
         );
     const isRoot = objectApiName === config.rootObjectApiName;
+    const reached = run.scopeCache.reachedOf(objectApiName);
     for (const { name } of atItself) {
-      notes.push(await leftOutUnderItself({ ...about, field: name, isRoot }));
+      notes.push(await leftOutUnderItself({ ...about, field: name, isRoot, reached }));
     }
     run.errors.push(...notes.filter((note) => note !== undefined));
   }

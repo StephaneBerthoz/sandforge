@@ -807,6 +807,18 @@ describe('the records under a record of their own object', () => {
     expect(notesOf(summary, 'Account')).toEqual([]);
   });
 
+  it('says nothing of the accounts under the one a contact cloned names, nobody having asked for it', async () => {
+    const org = tree();
+    const { summary } = await run(
+      org,
+      queryRootsGraph(org, 'Contact', ['Contact', 'Account']),
+      recordsConfig(`SELECT Id FROM Contact WHERE AccountId = '${account(3)}'`),
+    );
+
+    expect(org.inserted.get('Account')?.map((r) => r['Name'])).toEqual(['A3']);
+    expect(notesOf(summary, 'Account')).toEqual([]);
+  });
+
   it('counts within the filter on the object, and says so in a dry run as well', async () => {
     const org = tree();
     const config = (objectSoqlFilters: Record<string, string>): ForgeConfig =>
