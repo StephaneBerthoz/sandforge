@@ -421,6 +421,36 @@ function removalRefusalCodesOf(held: Held, refusals = removalRefusalsOf(held)): 
   return [...new Set(refusals.flatMap((refusal) => held.codes.get(refusal) || []))];
 }
 
+/**
+ * What would refuse a replace of `name` now, in words, and the codes the plan
+ * would refuse it under: the removal of its own runs, and of those of what
+ * depends on it at any remove, which runs again with it. A masking writes over
+ * the same records: nothing runs again for it.
+ */
+function replaceRefusedFor(
+  input: Pick<EnvPlanInput, 'resolved' | 'previews'>,
+  name: string,
+): { refusals: string[]; codes: string[] } {
+  const again = new Set([name]);
+  // In the order apply runs them: what a resource depends on comes before it.
+  for (const resource of input.resolved.resources) {
+    if (resource.kind !== 'mask' && resource.dependsOn.some((dep) => again.has(dep))) {
+      again.add(resource.name);
+    }
+  }
+  const refused = [...again].flatMap((each) => {
+    const { refusals, codes } = heldOf(input.previews?.[each] ?? []);
+    return refusals.map((refusal) => ({
+      said: each === name ? refusal : `${each}, which runs again with it: ${refusal}`,
+      code: codes.get(refusal) || RESOURCE_BLOCKED,
+    }));
+  });
+  return {
+    refusals: refused.map(({ said }) => said),
+    codes: [...new Set(refused.map(({ code }) => code))],
+  };
+}
+
 /** `codes` as a draft or an action carries them: none when there are none. */
 function codedWith(codes: readonly string[]): { refusalCodes?: string[] } {
   return codes.length > 0 ? { refusalCodes: [...new Set(codes)] } : {};
@@ -737,14 +767,19 @@ export function classifyResources(
         ...codedWith(unreadCodes),
       });
     } else if (drift !== undefined) {
+      const refused = replaceRefusedFor(input, resource.name);
       actions.set(resource.name, {
         resource: resource.name,
         kind,
         action: 'drifted',
         why:
-          `its records changed since it was applied: ${drift}. Left as they are: ` +
-          `--replace ${resource.name} or --replace-drifted replaces it`,
+          `its records changed since it was applied: ${drift}. Left as they are` +
+          (refused.refusals.length > 0
+            ? ', the other resources applied all the same: replacing it would be refused now: ' +
+              refused.refusals.join(' ')
+            : `: --replace ${resource.name} or --replace-drifted replaces it`),
         objects,
+        ...(refused.codes.length > 0 ? { replaceRefusalCodes: refused.codes } : {}),
       });
     } else {
       const records = objects.reduce((sum, object) => sum + (object.present ?? 0), 0);

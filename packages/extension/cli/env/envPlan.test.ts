@@ -945,6 +945,77 @@ describe('the plan, on the memory org', () => {
     expect(planChanges(changed)).toBe(true);
   });
 
+  it('says of a drifted resource whose replace would be refused now what refuses it, under a code even where its script gave none', async () => {
+    const state = await applied();
+    const [contact] = world.records('Contact');
+    world.org.trash('Contact', String(contact?.['Id']), OTHER_USER);
+    const refusal = 'TGT runs a flow as contacts are deleted: --accept-automation.';
+    const refusing = async (codes?: string[]) => {
+      const previews = await previewsOf(state);
+      const run = previews['contacts']?.[0];
+      if (run === undefined || !('preview' in run)) throw new Error('no preview');
+      run.preview = {
+        ...run.preview,
+        refusals: [refusal],
+        ...(codes ? { refusalCodes: codes } : {}),
+      };
+      return previews;
+    };
+    const contactsOf = (plan: EnvPlan) => plan.actions.find((a) => a.resource === 'contacts');
+
+    const coded = await refusing(['AUTOMATION_NOT_ACCEPTED']);
+    const plan = await planOf(resolvedOf(document()), state, { previews: coded });
+
+    expect(contactsOf(plan)).toMatchObject({
+      action: 'drifted',
+      why:
+        'its records changed since it was applied: Contact 1 gone. Left as they are, the other ' +
+        `resources applied all the same: replacing it would be refused now: ${refusal}`,
+      replaceRefusalCodes: ['AUTOMATION_NOT_ACCEPTED'],
+    });
+    // It refuses the replace alone: the plan goes, and says the drift.
+    expect(plan.refusal).toBeUndefined();
+    expect(planDrifts(plan)).toBe(true);
+    // Asked, the replace is refused in the same words.
+    const asked = { previews: coded, replaceDrifted: true };
+    expect(contactsOf(await planOf(resolvedOf(document()), state, asked))).toMatchObject({
+      action: 'blocked',
+      refusal: `a removal of its runs would be refused now: ${refusal}`,
+      refusalCodes: ['AUTOMATION_NOT_ACCEPTED'],
+    });
+    const uncoded = await planOf(resolvedOf(document()), state, { previews: await refusing() });
+    expect(contactsOf(uncoded)?.replaceRefusalCodes).toEqual(['RESOURCE_BLOCKED']);
+  });
+
+  it('says of a drifted resource that its replace would be refused for what depends on it, which runs again with it', async () => {
+    const state = await applied();
+    const [account] = world.records('Account');
+    world.org.edit('Account', String(account?.['Id']), { Name: 'Renamed' }, OTHER_USER);
+    const previews = await previewsOf(state);
+    const run = previews['contacts']?.[0];
+    if (run === undefined || !('preview' in run)) throw new Error('no preview');
+    const refusal = 'TGT runs a flow as contacts are deleted: --accept-automation.';
+    run.preview = {
+      ...run.preview,
+      refusals: [refusal],
+      refusalCodes: ['AUTOMATION_NOT_ACCEPTED'],
+    };
+
+    const plan = await planOf(resolvedOf(document()), state, { previews });
+
+    expect(plan.actions.map((a) => [a.resource, a.action])).toEqual([
+      ['accounts', 'drifted'],
+      ['contacts', 'keep'],
+    ]);
+    expect(plan.actions[0]?.why).toContain(
+      `replacing it would be refused now: contacts, which runs again with it: ${refusal}`,
+    );
+    expect(plan.actions[0]?.replaceRefusalCodes).toEqual(['AUTOMATION_NOT_ACCEPTED']);
+    // Asked, the replace is refused for it: the control of what the plan said.
+    const asked = await planOf(resolvedOf(document()), state, { previews, replace: ['accounts'] });
+    expect(asked.refusalCodes).toEqual(['AUTOMATION_NOT_ACCEPTED']);
+  });
+
   it('holds a kept resource whose records could not be read to be no proof the org holds it, unless the whole org is read', async () => {
     const state = await applied();
     const read = await previewsOf(state);

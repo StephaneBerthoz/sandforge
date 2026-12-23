@@ -572,6 +572,45 @@ describe('plan, apply, plan again, destroy', () => {
     ).toEqual([{ accounts: 'destroyed', contacts: 'destroyed' }]);
   });
 
+  it('offers no --replace of a drifted seed its org would refuse to take back, and names the way out, which works', async () => {
+    worldOf({ sandbox: true, scratch: true });
+    await run(['apply', '--org', 'TGT', '--yes']);
+    const [contact] = world.records('Contact');
+    world.org.trash('Contact', String(contact?.['Id']));
+    world.automation = {
+      objectsRead: ['Account', 'Contact'],
+      objects: [
+        {
+          objectApiName: 'Contact',
+          flows: [],
+          triggers: [{ name: 'ContactGuard', events: ['beforeDelete'] }],
+        },
+      ],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 0,
+      requests: 1,
+    } as unknown as typeof world.automation;
+
+    const planned = await run(['plan', '--org', 'TGT', '--fail-on-drift']);
+
+    expect(planned.code).toBe(3);
+    const said = stdout.join('');
+    expect(said).toContain('Contact 1 gone. Left as they are, the other resources applied all');
+    expect(said).toMatch(/replacing it would be refused now: .*ContactGuard.*--accept-automation/);
+    expect(said).toContain(
+      'env apply with --replace contacts would be refused now (AUTOMATION_NOT_ACCEPTED): do ' +
+        'first what its line above names.',
+    );
+    expect(said).not.toContain('To apply it again');
+    expect(said).not.toContain('--replace-drifted');
+
+    const again = ['--org', 'TGT', '--replace', 'contacts', '--yes'];
+    expect((await run(['apply', ...again])).code).toBe(1);
+    expect((await run(['apply', ...again, '--accept-automation'])).code).toBe(0);
+    expect(world.records('Contact')).toHaveLength(2);
+  });
+
   it('reads no run a removal took back whole: plan, apply and destroy preview the current runs alone', async () => {
     // Each plan previewed every run a replace had taken back, a script
     // started and the org read for each: on a resource replaced at every

@@ -1043,6 +1043,8 @@ $ echo $?
 
 `--fail-on-drift` exits `3` when the org no longer holds the environment as applied: a record deleted or changed since. It exits `3` too when what the org holds of a resource applied could not be read -- the plan blocks it, `heldUnread` on its action with `--json` --: whether it is as applied is not known. `--fail-on-change` exits `3` when `apply` would write or delete anything. Without them, a plan exits `0` whatever it found.
 
+A drifted resource whose runs could not be taken back now -- the org runs automation on what would be deleted, not accepted --, or those of a resource that depends on it and runs again with it, is offered no `--replace`. Its line says what would refuse it and the way out, the plan ends on `env apply with --replace contacts would be refused now (AUTOMATION_NOT_ACCEPTED)`, and its action holds the codes under `replaceRefusalCodes` with `--json`.
+
 ### When the file moved
 
 `accounts` now asks for four accounts:
