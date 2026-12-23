@@ -241,9 +241,23 @@ describe('SeedCsvHandler', () => {
         limitInfo: undefined,
       } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>);
       vi.mocked(deps.orgManager.getOrg).mockReturnValue({ alias: 'my-dev-org' } as never);
-      const records = Array.from({ length: 3000 }, (_, i) => ({ name: `Acme ${i}` }));
+      // The last row holds a number the import cannot read: it is not sent,
+      // so it takes no room.
+      const records = [
+        ...Array.from({ length: 3000 }, (_, i) => ({ name: `Acme ${i}`, revenue: '10' })),
+        { name: 'Globex', revenue: 'ten' },
+      ];
+      const columnMappings = [
+        { csvHeader: 'name', sfFieldApiName: 'Name', sfFieldType: 'string', sfFieldLength: 255 },
+        {
+          csvHeader: 'revenue',
+          sfFieldApiName: 'AnnualRevenue',
+          sfFieldType: 'currency',
+          sfFieldLength: 0,
+        },
+      ];
 
-      await handler.handle(buildMsg('seed:csv:execute', csvPayload({ records })));
+      await handler.handle(buildMsg('seed:csv:execute', csvPayload({ records, columnMappings })));
 
       expect(writer.insert).not.toHaveBeenCalled();
       const [error] = posted(deps, 'seed:csv:error');
