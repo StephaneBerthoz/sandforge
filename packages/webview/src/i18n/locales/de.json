@@ -953,6 +953,7 @@
         "title": "CSV-Datei hier ablegen",
         "subtitle": "oder klicken Sie auf die Schaltfläche zum Durchsuchen",
         "browse": "Dateien durchsuchen",
+        "chosen": "Ausgewählte Datei: {{name}}",
         "maxSize": "Diese Datei ist {{size}} MB groß, mehr als die {{max}} MB, die der CSV-Upload auf einmal liest: Teilen Sie sie in kleinere Dateien auf oder speichern Sie sie ohne die Spalten, die Sie nicht importieren, und laden Sie dann jeden Teil hoch."
       },
       "mapper": {

@@ -320,6 +320,20 @@ describe('CsvUploadWizard, from the file to the import', () => {
     expect(next().disabled).toBe(false);
   });
 
+  it('names in the zone the file chosen last, one refused too, still there once back from the mapping', async () => {
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    expect(screen.queryByTestId('dropzone-chosen')).toBeNull();
+    await pickFile('', /This file is empty/);
+    expect(screen.getByTestId('dropzone-chosen').textContent).toBe('File chosen: export.csv');
+
+    await pickObject('Account', [field('Name')]);
+    await pickFile('Name\nAcme\n', 'Acme');
+    fireEvent.click(next());
+    fireEvent.click(screen.getByTestId('csv-back-button'));
+    expect(screen.getByTestId('dropzone-chosen').textContent).toBe('File chosen: export.csv');
+  });
+
   it('keeps saying why a file was refused once the object is chosen after it, until another file is chosen', async () => {
     // Choosing the object emptied the message: no preview, Next off, and
     // nothing on the page said why.

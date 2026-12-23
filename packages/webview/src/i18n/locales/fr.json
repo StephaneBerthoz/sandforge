@@ -953,6 +953,7 @@
         "title": "Glissez-déposez votre fichier CSV ici",
         "subtitle": "ou cliquez sur le bouton ci-dessous pour parcourir",
         "browse": "Parcourir les fichiers",
+        "chosen": "Fichier choisi : {{name}}",
         "maxSize": "Ce fichier fait {{size}} Mo, plus que les {{max}} Mo que l'import CSV lit en une fois : découpez-le en fichiers plus petits, ou enregistrez-le sans les colonnes que vous n'importez pas, puis importez chaque partie."
       },
       "mapper": {

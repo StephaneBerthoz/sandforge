@@ -953,6 +953,7 @@
         "title": "Arrastre y suelte su archivo CSV aquí",
         "subtitle": "o haga clic en el botón para buscar",
         "browse": "Buscar archivos",
+        "chosen": "Archivo seleccionado: {{name}}",
         "maxSize": "Este archivo ocupa {{size}} MB, más que los {{max}} MB que la carga CSV lee de una vez: divídalo en archivos más pequeños, o guárdelo sin las columnas que no importa, y cargue cada parte."
       },
       "mapper": {

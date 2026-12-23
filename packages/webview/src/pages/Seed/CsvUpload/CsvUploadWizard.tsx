@@ -254,6 +254,7 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
               onFileSelected={csv.handleFileSelected}
               accept=".csv"
               disabled={!csv.targetOrgId}
+              fileName={csv.file?.name}
             />
 
             {/* Why none of the file was kept, under the zone it was chosen in:

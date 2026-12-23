@@ -16,6 +16,8 @@ export interface FileDropZoneProps {
   maxSizeMB?: number;
   /** Whether the drop zone is disabled. */
   disabled?: boolean;
+  /** The name of the file chosen last, shown in the zone. */
+  fileName?: string;
 }
 
 /** Default maximum file size in MB. */
@@ -33,6 +35,7 @@ export const FileDropZone: React.FC<FileDropZoneProps> = ({
   accept = '.csv',
   maxSizeMB = DEFAULT_MAX_SIZE_MB,
   disabled = false,
+  fileName,
 }) => {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -146,6 +149,15 @@ export const FileDropZone: React.FC<FileDropZoneProps> = ({
             >
               {t('seed.csv.dropzone.subtitle')}
             </p>
+            {fileName && (
+              <p
+                className="text-xs font-medium text-text-primary break-all"
+                role="status"
+                data-testid="dropzone-chosen"
+              >
+                {t('seed.csv.dropzone.chosen', { name: fileName })}
+              </p>
+            )}
           </div>
           <Button
             variant="secondary"

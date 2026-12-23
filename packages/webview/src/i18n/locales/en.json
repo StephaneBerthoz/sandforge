@@ -953,6 +953,7 @@
         "title": "Drag & drop your CSV file here",
         "subtitle": "or click the button below to browse",
         "browse": "Browse Files",
+        "chosen": "File chosen: {{name}}",
         "maxSize": "This file takes {{size}} MB, more than the {{max}} MB CSV Upload reads at once: split it into smaller files, or save it without the columns you do not import, then upload each part."
       },
       "mapper": {

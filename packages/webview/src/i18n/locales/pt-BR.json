@@ -953,6 +953,7 @@
         "title": "Arraste e solte seu arquivo CSV aqui",
         "subtitle": "ou clique no botão para procurar",
         "browse": "Procurar arquivos",
+        "chosen": "Arquivo escolhido: {{name}}",
         "maxSize": "Este arquivo ocupa {{size}} MB, mais que os {{max}} MB que o upload de CSV lê de uma vez: divida-o em arquivos menores, ou salve-o sem as colunas que você não importa, e envie cada parte."
       },
       "mapper": {
