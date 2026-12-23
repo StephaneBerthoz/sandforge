@@ -22,6 +22,8 @@ describe('conflictsSettledLines', () => {
       read: 'full' as const,
       reason: 'anonymization_rule_changed' as const,
       changed: 3,
+      deleted: 0,
+      deleteFailed: 0,
       deletionsChecked: false,
     };
 
@@ -49,6 +51,8 @@ describe('simulatedConflictLines', () => {
         read: 'full' as const,
         reason: 'anonymization_changed' as const,
         changed: 3,
+        deleted: 0,
+        deleteFailed: 0,
         deletionsChecked: false,
       },
     };

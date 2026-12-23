@@ -469,6 +469,8 @@ describe('SyncSimulationResults', () => {
                   read: 'full',
                   reason: 'anonymization_rule_changed',
                   changed: 5,
+                  deleted: 0,
+                  deleteFailed: 0,
                   deletionsChecked: false,
                 },
               },

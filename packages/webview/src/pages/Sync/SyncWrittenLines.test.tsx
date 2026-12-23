@@ -67,6 +67,8 @@ describe('SyncWrittenLines', () => {
       read: 'full' as const,
       reason: 'anonymization_changed' as const,
       changed: 2,
+      deleted: 0,
+      deleteFailed: 0,
       deletionsChecked: false,
     };
     rerender(<SyncWrittenLines result={{ conflictsSettled, delta }} testId="lines" />);
