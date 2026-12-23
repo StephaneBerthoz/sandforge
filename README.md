@@ -21,13 +21,13 @@
 
 <!-- badges:end -->
 
-**Forge your Salesforce sandboxes.** SandForge fills a sandbox, a scratch org or a Developer Edition org with realistic data: generated from a template, with no AI key, or cloned from a real record of another org, with production guardrails. One WebView UI, no Command Palette required.
+**Forge your Salesforce sandboxes.** SandForge fills a sandbox, a scratch org or a Developer Edition org with realistic data: generated from a template, with no AI key, or cloned from a real record of another org, with production guardrails.
+
+[![Seed filling an empty Developer Edition: Connect your first org in the launcher, Import from Salesforce CLI, Fill with demo data, CRM Starter in the gallery, Start seeding, the results, and What this run created, which takes the run back](assets/screenshots/seed-flow.gif)](assets/screenshots/seed-flow.gif)
 
 - **Fill an org**: one empty org is enough. Seed's **CRM Starter** writes about 300 linked records, with no AI key.
 - **Copy between orgs**: with two, Forge clones a record and what hangs on it into the one you fill.
 - **Protect and restore**: take a checkpoint before you test, and **Rewind…** returns the org's data to it.
-
-![Seed filling an empty Developer Edition: Connect your first org in the launcher, Import from Salesforce CLI, Fill with demo data, CRM Starter in the gallery, Start seeding, the results, and What this run created, which takes the run back](assets/screenshots/seed-flow.gif)
 
 Website: [sandforge.fr](https://sandforge.fr/en/) · [en français](https://sandforge.fr/)
 
@@ -64,7 +64,7 @@ Side by side, with sources: [SandForge, SFDMU and Data Loader compared](https://
 
 Two orgs, one holding real records (a UAT or partial-copy sandbox, say) and one to fill? Forge copies a record and everything around it from the first into the second.
 
-![A Forge clone from start to finish: a record Id, its relationship graph, the automation the target runs, a simulation, the gaps decided, the run, its results, and the removal of what it created](assets/screenshots/forge-flow.gif)
+[![A Forge clone from start to finish: a record Id, its relationship graph, the automation the target runs, a simulation, the gaps decided, the run, its results, and the removal of what it created](assets/screenshots/forge-flow.gif)](assets/screenshots/forge-flow.gif)
 
 1. **Connect your orgs**: in the launcher's org dropdown, choose **New organization...**, then **Import from Salesforce CLI**.
 2. **Open Forge**: click the flame icon in the sidebar.

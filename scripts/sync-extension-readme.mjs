@@ -15,11 +15,13 @@
  *   - a block between `<!-- github-only:start -->` and `<!-- github-only:end -->`
  *     is dropped: the logo the listing header already shows, and what only a
  *     contributor needs (building from source, the architecture, the commands);
- *   - in the badge block `sync-readme-badges.mjs` writes into the root README,
- *     the badges of its workflows are dropped and the version badge links to the
- *     listing;
- *   - a relative image becomes a raw.githubusercontent.com URL, and a relative
- *     link a github.com `blob/` URL for a file or `tree/` URL for a directory:
+ *   - the page's title and the badge block `sync-readme-badges.mjs` writes into
+ *     the root README are dropped: the listing's header already gives the name,
+ *     the version and the licence above the page, so the page opens on what the
+ *     product does and the animation that shows it;
+ *   - a relative image, and a relative link to one, becomes a
+ *     raw.githubusercontent.com URL, and any other relative link a github.com
+ *     `blob/` URL for a file or `tree/` URL for a directory:
  *     the Marketplace resolves a relative path against packages/extension/,
  *     where none of them exists, and fetches anonymously, so only an absolute
  *     public URL reaches a visitor (`check-public-links.mjs` checks they do);
@@ -45,8 +47,6 @@ const REPO = 'StephaneBerthoz/sandforge';
 export const RAW_BASE = `https://raw.githubusercontent.com/${REPO}/master/`;
 export const BLOB_BASE = `https://github.com/${REPO}/blob/master/`;
 export const TREE_BASE = `https://github.com/${REPO}/tree/master/`;
-export const MARKETPLACE =
-  'https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge';
 
 export const GITHUB_ONLY_START = '<!-- github-only:start -->';
 export const GITHUB_ONLY_END = '<!-- github-only:end -->';
@@ -94,31 +94,42 @@ export function dropGithubOnly(markdown) {
   return out.join('\n');
 }
 
-/** A badge GitHub draws from the last run of a workflow. */
-const WORKFLOW_BADGE = /^\[!\[[^\]]*\]\(https:\/\/github\.com\/[^)\s]+\/badge\.svg[^)\s]*\)/;
-
 /**
- * The badge block as the listing shows it. The badge of a workflow, CI's or
- * the weekly run's, is left out: it reports the repository's branch, which is
- * a contributor's question, while the listing describes the release a visitor
- * installs — and the listing shows a broken image whenever GitHub does not
- * serve the badge anonymously. The version badge links to the listing itself.
- * Nothing outside the block is touched.
+ * The page as the listing opens it: the badge block, markers included, and the
+ * page's title left out. The listing's header shows the extension's name, its
+ * version, its licence and its install count right above the README, so the
+ * same title again and a row of badges pushed the first picture of the product
+ * below the fold of a laptop. A badge of a workflow also reports the
+ * repository's branch, a contributor's question, and shows a broken image
+ * whenever GitHub does not serve it anonymously. Only the first `# ` line
+ * outside a fenced block goes: inside one it is code, and the sections are `## `.
  */
-export function marketplaceBadges(markdown) {
+export function marketplaceOpening(markdown) {
   const start = markdown.indexOf(BADGES_START);
   const end = markdown.indexOf(BADGES_END);
-  if (start === -1 || end === -1 || end < start) return markdown;
-  const block = markdown
-    .slice(start, end)
+  const withoutBadges =
+    start === -1 || end === -1 || end < start
+      ? markdown
+      : markdown.slice(0, start) + markdown.slice(end + BADGES_END.length);
+  let fence = null;
+  let titled = false;
+  return withoutBadges
     .split('\n')
-    .filter((line) => !WORKFLOW_BADGE.test(line.trim()))
-    .map((line) => {
-      const version = /^!\[Version\]\(([^)\s]+)\)$/.exec(line.trim());
-      return version ? `[![Version](${version[1]})](${MARKETPLACE})` : line;
+    .filter((line) => {
+      const opener = /^\s*(`{3,}|~{3,})/.exec(line);
+      if (fence !== null) {
+        if (opener && opener[1][0] === fence[0] && opener[1].length >= fence.length) fence = null;
+        return true;
+      }
+      if (opener) {
+        fence = opener[1];
+        return true;
+      }
+      if (titled || !/^# /.test(line)) return true;
+      titled = true;
+      return false;
     })
     .join('\n');
-  return markdown.slice(0, start) + block + markdown.slice(end);
 }
 
 /** A URL the Marketplace would resolve against packages/extension/. */
@@ -168,9 +179,12 @@ function rewriteProse(text, options) {
         /!\[([^\]]*)\]\(([^)\s]+)((?:\s+"[^"]*")?)\)/g,
         (_, alt, url, title) => `![${alt}](${absolute(url, { ...options, image: true })}${title})`,
       )
+      // A link to a picture, the one around an animation the listing shrinks,
+      // opens the picture itself at its own size, not GitHub's page for it.
       .replace(
         /\]\(([^)\s]+)((?:\s+"[^"]*")?)\)/g,
-        (_, url, title) => `](${absolute(url, { ...options, image: false })}${title})`,
+        (_, url, title) =>
+          `](${absolute(url, { ...options, image: IMAGE_EXTENSION.test(url.split('#')[0]) })}${title})`,
       )
       // HTML: `src` and `srcset` load an image, `href` opens a page.
       .replace(
@@ -221,14 +235,14 @@ async function prettierMarkdown(markdown, root) {
 }
 
 /**
- * The Marketplace README for a root README: github-only blocks dropped, the
- * listing's badges, absolute URLs, the generated notice, formatted.
+ * The Marketplace README for a root README: github-only blocks, the title and
+ * the badges dropped, absolute URLs, the generated notice, formatted.
  */
 export async function marketplaceReadme(
   rootReadme,
   { root = ROOT, isDirectory = directoryIn(root) } = {},
 ) {
-  const body = rewriteRelativeUrls(marketplaceBadges(dropGithubOnly(rootReadme)), {
+  const body = rewriteRelativeUrls(marketplaceOpening(dropGithubOnly(rootReadme)), {
     isDirectory,
   });
   return prettierMarkdown(`${GENERATED_NOTICE}\n\n${body.replace(/^\s+/, '')}`, root);

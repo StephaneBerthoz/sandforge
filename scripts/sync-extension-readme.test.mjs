@@ -5,8 +5,8 @@
  * The two READMEs were kept by hand and drifted apart, each holding sentences
  * the other had corrected. The generator makes one of them a derivative; this
  * gate makes sure nobody edits the derivative instead, and that the rewriting
- * the listing depends on — absolute URLs, github-only blocks left out, the
- * listing's own badges — does what it says.
+ * the listing depends on — absolute URLs, github-only blocks, the title and
+ * the badges left out — does what it says.
  *
  * Run: node --test scripts/sync-extension-readme.test.mjs
  */
@@ -29,12 +29,11 @@ import { fileURLToPath } from 'node:url';
 import {
   BLOB_BASE,
   GENERATED_NOTICE,
-  MARKETPLACE,
   RAW_BASE,
   TREE_BASE,
   dropGithubOnly,
   expectedFiles,
-  marketplaceBadges,
+  marketplaceOpening,
   rewriteRelativeUrls,
 } from './sync-extension-readme.mjs';
 
@@ -64,6 +63,13 @@ test('a relative link to a file becomes a blob URL, its anchor kept', () => {
   assert.equal(rewrite('[Changelog](./changelog.md)'), `[Changelog](${BLOB_BASE}changelog.md)`);
 });
 
+test('a relative link to a picture opens the picture itself, as an image does', () => {
+  assert.equal(
+    rewrite('[![The flow](assets/screenshots/seed-flow.gif)](assets/screenshots/seed-flow.gif)'),
+    `[![The flow](${RAW_BASE}assets/screenshots/seed-flow.gif)](${RAW_BASE}assets/screenshots/seed-flow.gif)`,
+  );
+});
+
 test('a relative link to a directory becomes a tree URL', () => {
   assert.equal(rewrite('[the guides](docs/modules)'), `[the guides](${TREE_BASE}docs/modules)`);
   assert.equal(rewrite('[the docs](docs/)'), `[the docs](${TREE_BASE}docs)`);
@@ -74,7 +80,7 @@ test('absolute URLs, anchors and mail links are left alone', () => {
     '[Releases](https://github.com/StephaneBerthoz/sandforge/releases)',
     '[below](#first-steps-safely)',
     '[mail](mailto:someone@example.invalid)',
-    `[![Version](https://img.shields.io/badge/version-1.0.0-blue)](${MARKETPLACE})`,
+    '[![Version](https://img.shields.io/badge/version-1.0.0-blue)](https://marketplace.visualstudio.com/items?itemName=o.r)',
   ].join('\n');
   assert.equal(rewrite(untouched), untouched);
 });
@@ -129,32 +135,55 @@ test('an unpaired github-only marker is an error', () => {
   );
 });
 
-test("the listing drops the badges of the repository's workflows and links the version badge to itself", () => {
-  const block = [
+test('the listing opens on the page itself: its title and the whole badge block left out', () => {
+  const page = [
+    '# Title',
+    '',
     '<!-- badges:start -->',
     '',
-    '![Version](https://img.shields.io/badge/version-1.2.3-blue)',
+    '[![Version](https://img.shields.io/badge/version-1.2.3-blue)](https://example.test/listing)',
     '[![CI](https://github.com/o/r/actions/workflows/ci.yml/badge.svg)](https://github.com/o/r/actions/workflows/ci.yml)',
-    '[![Weekly real-org run](https://github.com/o/r/actions/workflows/canary.yml/badge.svg?event=schedule)](https://github.com/o/r/actions/workflows/canary.yml)',
     '![License](https://img.shields.io/badge/license-MIT-green)',
     '',
     '<!-- badges:end -->',
     '',
+    '**The pitch.**',
+    '',
     '[![CI](elsewhere)](kept)',
   ].join('\n');
   assert.equal(
-    marketplaceBadges(block),
+    marketplaceOpening(page),
+    ['', '', '', '**The pitch.**', '', '[![CI](elsewhere)](kept)'].join('\n'),
+  );
+});
+
+test('the listing drops the first title alone, and never a line of code', () => {
+  const page = [
+    '```bash',
+    '# a comment, not a title',
+    '```',
+    '',
+    '# Title',
+    '',
+    '## A section',
+    '',
+    '# A second title stays',
+  ].join('\n');
+  assert.equal(
+    marketplaceOpening(page),
     [
-      '<!-- badges:start -->',
+      '```bash',
+      '# a comment, not a title',
+      '```',
       '',
-      `[![Version](https://img.shields.io/badge/version-1.2.3-blue)](${MARKETPLACE})`,
-      '![License](https://img.shields.io/badge/license-MIT-green)',
       '',
-      '<!-- badges:end -->',
+      '## A section',
       '',
-      '[![CI](elsewhere)](kept)',
+      '# A second title stays',
     ].join('\n'),
   );
+  // A page with no badge block and no title is left as it is.
+  assert.equal(marketplaceOpening('## Only a section\n'), '## Only a section\n');
 });
 
 // ── drift: the committed files are the generator's ─────────────────────────
@@ -185,10 +214,12 @@ test('the Marketplace README carries no relative URL and nothing github-only', (
   ].filter((url) => !/^(?:https:\/\/|mailto:|#)/.test(url));
   assert.deepEqual(relative, [], 'the Marketplace resolves these against packages/extension/');
   assert.doesNotMatch(listing, /github-only/);
-  assert.doesNotMatch(listing, /actions\/workflows\/ci\.yml\/badge\.svg/);
-  // Positive control: the root README does hold a github-only block and the
-  // CI badge, so the two checks above have something to find.
+  assert.doesNotMatch(listing, /badges:|img\.shields\.io|\/badge\.svg/);
+  assert.doesNotMatch(listing, /^# /m, 'the listing header already gives the name');
+  // Positive control: the root README does hold a github-only block, a title
+  // and the badges, so the checks above have something to find.
   assert.match(read('README.md'), /<!-- github-only:start -->/);
+  assert.match(read('README.md'), /^# SandForge/m);
   assert.match(read('README.md'), /actions\/workflows\/ci\.yml\/badge\.svg/);
 });
 
@@ -236,7 +267,7 @@ test('--check fails on a hand-edited copy, and a sync writes the copies --check 
       assert.equal(sync().status, 0);
       assert.equal(
         readTree('packages/extension/README.md'),
-        `${GENERATED_NOTICE}\n\n# Title\n\nSee [the FAQ](${BLOB_BASE}docs/faq.md).\n`,
+        `${GENERATED_NOTICE}\n\nSee [the FAQ](${BLOB_BASE}docs/faq.md).\n`,
       );
       assert.equal(readTree('packages/extension/CHANGELOG.md'), '# Changelog\n\n## [1.0.0]\n');
       assert.equal(sync('--check').status, 0);

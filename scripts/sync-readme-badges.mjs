@@ -27,8 +27,8 @@
  * README. It was also the least informative of the set.
  *
  * The badges are written into the root README only. The Marketplace README is
- * generated from it by `sync-extension-readme.mjs`, which drops the CI badge
- * and links the version badge to the listing, so run this script first.
+ * generated from it by `sync-extension-readme.mjs`, which leaves the whole
+ * block out: the listing's header shows the version and the licence itself.
  *
  * SECURITY.md's supported-versions table is derived here too, from the same
  * version. It promises fixes to "the latest minor" and was typed by hand, so it
@@ -67,7 +67,6 @@ function buildBlock({ languages }) {
   const lines = [
     `![Version](https://img.shields.io/badge/version-${esc(version)}-blue)`,
     // Live, not asserted: this one goes red on its own when CI does.
-    // `sync-extension-readme.mjs` leaves it out of the Marketplace README.
     `[![CI](https://github.com/${REPO}/actions/workflows/ci.yml/badge.svg)](https://github.com/${REPO}/actions/workflows/ci.yml)`,
     `![TypeScript](https://img.shields.io/badge/typescript-strict-blue)`,
     `![License](https://img.shields.io/badge/license-MIT-green)`,
