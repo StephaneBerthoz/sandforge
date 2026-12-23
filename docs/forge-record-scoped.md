@@ -262,10 +262,10 @@ the run that takes this one up, or its Status set in the target. The statuses go
 in smaller calls when a limit refused them together, again after a wait when a
 record was locked, and once more at the end when the target went and came back. A
 run that stops before giving them back names its drafts the same way; an
-activated order a retry could not set back to Draft before its target went is not
-one of them: it keeps its status. Those left drafts because the run
-excludes what their status needs are named the same way, unmarked: the run
-does not end partial for what you chose.
+activated order a retry had not set back to Draft when its target went, or when
+you cancelled it, is not one of them: it keeps its status, and Resume sets it
+back. Those left drafts because the run excludes what their status needs are
+named the same way, unmarked: the run does not end partial for what you chose.
 
 A call that throws can leave rows of an object unsent while the run goes on to
 its end. The rows that cannot go without one of them are held back with it,
