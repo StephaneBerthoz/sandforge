@@ -123,6 +123,31 @@ export function leftByRemovalOf(
   }));
 }
 
+/**
+ * The way past a refusal of {@link leftByRemovalOf} for records held by
+ * records of declared objects still active: those deactivated, the purge
+ * keeps what they hang from in place, as it does for one a reload before
+ * deactivated. A removal alone does not take them when the user may not
+ * delete them. Empty when none holds any.
+ */
+export function deactivateWhatHoldsThem(
+  previews: ReadonlyArray<{ objects: readonly PreviewedObject[] }>,
+  { declared, heldByOthers }: DeactivatedHolders,
+): string {
+  const held = previews
+    .flatMap(({ objects }) => objects)
+    .filter((o) => (heldByOthers[o.objectApiName] ?? 0) > 0 && heldByDeclared(o, declared));
+  if (held.length === 0) return '';
+  const parents = [...new Set(held.map((o) => o.objectApiName))].join(', ');
+  const holders = [...new Set(held.flatMap((o) => o.heldBy ?? []))]
+    .map((holder) => `${holder}, by ${declared[holder]}`)
+    .join('; ');
+  return (
+    ` Or, for ${parents}, deactivate what stays under them and is still active (${holders}): the ` +
+    'reload then keeps each in place with what it hangs from, beside the one it writes.'
+  );
+}
+
 /** What {@link keptUnderDeactivated} and {@link heldUnderDeactivated} read of the target. */
 export interface DeactivatedHoldReads {
   describe(objectApiName: string): Promise<TargetObjectDescribe>;

@@ -89,6 +89,7 @@ import {
 import {
   deactivatedHoldReads,
   heldUnderDeactivated,
+  deactivateWhatHoldsThem,
   leftByRemovalOf,
 } from '../../modules/frozendataset/undeletableHold.js';
 import {
@@ -6540,7 +6541,8 @@ export class FrozenDatasetHandler implements DomainHandler {
           declared,
           goingKeys,
         );
-        const left = leftByRemovalOf(previews, request.sweep === true, { declared, heldByOthers });
+        const holders = { declared, heldByOthers };
+        const left = leftByRemovalOf(previews, request.sweep === true, holders);
         if (left.length > 0) {
           const total = left.reduce((sum, object) => sum + object.left, 0);
           refusal =
@@ -6550,7 +6552,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             'was changed since, and what stays under them along with them. Nothing was written. ' +
             'Take the load back first with a removal — records changed since, and what was ' +
             'added under them since, go too when it is told to include them — then load the ' +
-            'dataset again.';
+            `dataset again.${deactivateWhatHoldsThem(previews, holders)}`;
         }
       }
     } catch (err: unknown) {

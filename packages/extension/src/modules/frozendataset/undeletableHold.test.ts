@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  deactivateWhatHoldsThem,
   deactivatedHoldReads,
   heldUnderDeactivated,
   keptUnderDeactivated,
@@ -114,6 +115,30 @@ describe('leftByRemovalOf', () => {
         why: ['2 kept for records that stay under them (Contact, Case)'],
       },
     ]);
+  });
+});
+
+describe('deactivateWhatHoldsThem', () => {
+  const previews = [
+    {
+      objects: [
+        previewed('Account', { keptDependents: 1, heldBy: ['Contact'] }),
+        previewed('Opportunity', { keptDependents: 1, heldBy: ['Quote'] }),
+      ],
+    },
+  ];
+
+  it('names what to deactivate, by the field the configuration gives', () => {
+    expect(
+      deactivateWhatHoldsThem(previews, { declared: DECLARED, heldByOthers: { Account: 1 } }),
+    ).toContain('for Account, deactivate what stays under them and is still active (Contact, by');
+  });
+
+  it('says nothing when no active record of a declared object holds one', () => {
+    expect(
+      deactivateWhatHoldsThem(previews, { declared: DECLARED, heldByOthers: { Account: 0 } }),
+    ).toBe('');
+    expect(deactivateWhatHoldsThem(previews, { declared: {}, heldByOthers: {} })).toBe('');
   });
 });
 

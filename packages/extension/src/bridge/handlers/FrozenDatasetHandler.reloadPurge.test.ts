@@ -314,6 +314,8 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
       expect(refusal?.message).toContain(
         'records changed since, and what was added under them since, go too when it is told to include them',
       );
+      // Nothing here is deactivated: no other way out is offered.
+      expect(refusal?.message).not.toContain('deactivate');
       expect(
         new AuditTrailStore(store).list().entries.find((entry) => entry.action === 'frozen_load'),
       ).toMatchObject({ outcome: 'stopped', details: { code: 'REPLACE_LEAVES_RECORDS' } });
@@ -477,6 +479,25 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
           expect(tied.ids('Contact')).toEqual([CONTACT, BY_HAND]);
         },
       );
+
+      it('goes on once that contact is deactivated, which its refusal says', async () => {
+        // The removal the refusal named alone does not take a contact its
+        // user may not delete: the load's account stayed held, and the
+        // reload refused.
+        await reload();
+        const [refusal] = errors();
+        vi.mocked(deps.broker.postToWebview).mockClear();
+        tied.row('Contact', BY_HAND)!.IsActive__c = false;
+        await reload();
+
+        expect(refusal?.message).toContain(
+          'Or, for Account, deactivate what stays under them and is still active (Contact, by ' +
+            'IsActive__c): the reload then keeps each in place with what it hangs from, beside ' +
+            'the one it writes.',
+        );
+        expect(errors()).toEqual([]);
+        expect(loaderLoad).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('goes on when what hangs from its account is a contact an earlier reload deactivated', async () => {
