@@ -991,10 +991,14 @@ a resume does: a row it finds is the run's, linked to and not written again; a
 row that is not there is written; before it writes one it cannot tell, it says
 how many the target may then hold twice, and asks. A target that cannot be
 read refuses the retry, which works again once the org is reconnected. A call
-the target refuses whole for its API request limit
-(`REQUEST_LIMIT_EXCEEDED`) stops the object without a retry, and its sample
-says so; one it refuses for anything else stops it as before, its rows not
-written.
+the target refuses whole because it has given the API requests of its 24 hours
+(`REQUEST_LIMIT_EXCEEDED`) stops the whole run there, as a session that expired
+does: nothing after it is sent, what the run wrote is kept, and it is taken up
+where it stopped (**Resume**, or `--resume`) once the target gives requests
+again. One refused for too many requests at once, which carries the same code,
+stops its object alone, without a retry, and its sample says so: the next call
+may well pass. One refused for anything else stops its object as before, its
+rows not written.
 
 A picklist value the target refused under a record type is kept for the run:
 a later row of the same object holding that value under that record type is
