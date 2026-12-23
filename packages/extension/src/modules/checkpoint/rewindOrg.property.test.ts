@@ -641,7 +641,7 @@ describe('a rewind on the memory org, over random histories since the checkpoint
         'undeleteRestoresLookups',
       ])) {
         await fc.assert(
-          fc.asyncProperty(historyArb(), async (history) => {
+          fc.property(historyArb(), async (history) => {
             const t = await since(facts, history);
             clock.now = Math.max(clock.now, SINCE + 60_000);
             const preview = await previewCheckpoint({ org: t.org, store: t.store }, request(t));
@@ -683,7 +683,7 @@ describe('a rewind on the memory org, over random histories since the checkpoint
         'childDeletedAloneThenParentLimbo',
       ])) {
         await fc.assert(
-          fc.asyncProperty(historyArb(), async (history) => {
+          fc.property(historyArb(), async (history) => {
             await undoneAfter(facts, history, 'exactly');
           }),
           { numRuns: RUNS, seed: SEED, endOnFailure: true },
@@ -710,7 +710,7 @@ describe('a rewind on the memory org, over random histories since the checkpoint
         'childDeletedAloneStays',
       ])) {
         await fc.assert(
-          fc.asyncProperty(historyArb(), async (history) => {
+          fc.property(historyArb(), async (history) => {
             await undoneAfter(facts, [...family, ...history], 'orSaysWhy', made);
           }),
           { numRuns: RUNS, seed: SEED, endOnFailure: true },
@@ -737,7 +737,7 @@ describe('a rewind on the memory org, over random histories since the checkpoint
         'childDeletedAloneStays',
       ])) {
         await fc.assert(
-          fc.asyncProperty(historyArb(), async (history) => {
+          fc.property(historyArb(), async (history) => {
             const limbo = facts.childDeletedAloneThenParentLimbo;
             const result = await undoneAfter(
               facts,
@@ -778,7 +778,7 @@ describe('a rewind on the memory org, over random histories since the checkpoint
         /** Rewinds that brought carriers back for a moment, under these facts. */
         let carrying = 0;
         await fc.assert(
-          fc.asyncProperty(historyArb(), async (random) => {
+          fc.property(historyArb(), async (random) => {
             const history = [...carried, ...random];
             const t = await since(facts, history);
             const result = resultOf(await rewindNow(t));
@@ -806,7 +806,7 @@ describe('a rewind on the memory org, over random histories since the checkpoint
           carrying: RUNS,
         });
         await fc.assert(
-          fc.asyncProperty(historyArb(), async (random) => {
+          fc.property(historyArb(), async (random) => {
             await undoneAfter(facts, [...carried, ...random], 'orSaysWhy');
           }),
           { numRuns: RUNS, seed: SEED, endOnFailure: true },
@@ -824,7 +824,7 @@ describe('a rewind on the memory org, over random histories since the checkpoint
         cascadeChildComesBackAlone: true,
       }))) {
         await fc.assert(
-          fc.asyncProperty(historyArb(), async (history) => {
+          fc.property(historyArb(), async (history) => {
             await undoneAfter(facts, history, 'orSaysWhy');
           }),
           { numRuns: RUNS, seed: SEED, endOnFailure: true },
@@ -839,7 +839,7 @@ describe('a rewind on the memory org, over random histories since the checkpoint
     async () => {
       for (const facts of factCombinations(['undeleterIsLastModifier', 'clearedLookupRestamps'])) {
         await fc.assert(
-          fc.asyncProperty(
+          fc.property(
             historyArb(),
             fc.double({ min: 0, max: 1, noNaN: true }),
             async (history, at) => {
@@ -940,7 +940,7 @@ describe('a rewind on the memory org, over random histories since the checkpoint
         'emptiedStillListed',
       ])) {
         await fc.assert(
-          fc.asyncProperty(historyArb(true), async (random) => {
+          fc.property(historyArb(true), async (random) => {
             const history = [...gone, ...random];
             const t = await since(facts, history);
             const before = keptOf(t.org, t.checkpoint);

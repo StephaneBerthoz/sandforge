@@ -102,8 +102,8 @@ const runOf = (drawn: Drawn, start: number, length: number): RewoundRun => ({
 });
 
 describe('rewoundMarkOf — property-based', () => {
-  it('never marks a run that ended before the take began, less the margin: the checkpoint holds it', () => {
-    fc.assert(
+  it('never marks a run that ended before the take began, less the margin: the checkpoint holds it', async () => {
+    await fc.assert(
       fc.property(
         rewindArb(anyStatus),
         fc.integer({ min: 1, max: 30 * 24 * 60 * MINUTE }),
@@ -119,8 +119,8 @@ describe('rewoundMarkOf — property-based', () => {
     );
   });
 
-  it('marks rewound whole a run between the end of the take and the start of the rewind, margins aside', () => {
-    fc.assert(
+  it('marks rewound whole a run between the end of the take and the start of the rewind, margins aside', async () => {
+    await fc.assert(
       fc.property(
         rewindArb(wentThrough),
         fc.double({ min: 0, max: 1, noNaN: true }),
@@ -139,8 +139,8 @@ describe('rewoundMarkOf — property-based', () => {
     );
   });
 
-  it('marks in part a run that reaches into the take or into the rewind, margins included', () => {
-    fc.assert(
+  it('marks in part a run that reaches into the take or into the rewind, margins included', async () => {
+    await fc.assert(
       fc.property(
         rewindArb(wentThrough),
         fc.boolean(),
@@ -162,8 +162,8 @@ describe('rewoundMarkOf — property-based', () => {
     );
   });
 
-  it('never marks a run that began after the rewind ended, less the margin', () => {
-    fc.assert(
+  it('never marks a run that began after the rewind ended, less the margin', async () => {
+    await fc.assert(
       fc.property(
         rewindArb(anyStatus),
         fc.integer({ min: 1, max: 30 * 24 * 60 * MINUTE }),
@@ -177,8 +177,8 @@ describe('rewoundMarkOf — property-based', () => {
     );
   });
 
-  it('says stopped part way of a run any rewind stopped part way covers, and left some of one that left records', () => {
-    fc.assert(
+  it('says stopped part way of a run any rewind stopped part way covers, and left some of one that left records', async () => {
+    await fc.assert(
       fc.property(
         rewindArb(anyStatus),
         fc.integer({ min: 0, max: 3 * 24 * 60 * MINUTE }),
@@ -200,8 +200,8 @@ describe('rewoundMarkOf — property-based', () => {
     );
   });
 
-  it('marks a run the same whatever the org’s clock read, once the reading moves with it', () => {
-    fc.assert(
+  it('marks a run the same whatever the org’s clock read, once the reading moves with it', async () => {
+    await fc.assert(
       fc.property(
         rewindArb(anyStatus),
         fc.integer({ min: -60 * MINUTE, max: 60 * MINUTE }),
@@ -225,8 +225,8 @@ describe('rewoundMarkOf — property-based', () => {
     );
   });
 
-  it('never marks another org’s run, and says the undo of the rewind that marks one', () => {
-    fc.assert(
+  it('never marks another org’s run, and says the undo of the rewind that marks one', async () => {
+    await fc.assert(
       fc.property(
         rewindArb(wentThrough),
         fc.double({ min: 0, max: 1, noNaN: true }),
@@ -254,8 +254,8 @@ describe('rewoundMarkOf — property-based', () => {
     );
   });
 
-  it('names as outside exactly the run’s objects the checkpoint did not hold, and marks none when it held none', () => {
-    fc.assert(
+  it('names as outside exactly the run’s objects the checkpoint did not hold, and marks none when it held none', async () => {
+    await fc.assert(
       fc.property(
         rewindArb(wentThrough),
         fc.subarray([...OBJECTS, 'Task'], { minLength: 1 }),
@@ -273,8 +273,8 @@ describe('rewoundMarkOf — property-based', () => {
     );
   });
 
-  it('names the oldest of two rewinds that went through and cover a run: the later found its writes gone', () => {
-    fc.assert(
+  it('names the oldest of two rewinds that went through and cover a run: the later found its writes gone', async () => {
+    await fc.assert(
       fc.property(
         rewindArb(wentThrough),
         fc.integer({ min: 0, max: 24 * 60 * MINUTE }),

@@ -220,7 +220,7 @@ function unreadRootsOf(
 describe('the draws that choose the roots of a sample, on orgs drawn at random', () => {
   it('holds every record a record of it cannot be written without, and says every other lookup it leaves empty', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
+      fc.property(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
         const objects = randomOrg(seed);
         const { source, links, cut } = await drawFakeSample(objects, optionsOf(seed, objects));
         if (cut.kind !== 'sample') return;
@@ -234,7 +234,7 @@ describe('the draws that choose the roots of a sample, on orgs drawn at random',
 
   it('keeps of a smaller budget a part of what a larger one keeps, the draw the same', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.integer({ min: 1, max: 1_000_000 }),
         fc.integer({ min: 2, max: 60 }),
         fc.integer({ min: 1, max: 200 }),
@@ -257,7 +257,7 @@ describe('the draws that choose the roots of a sample, on orgs drawn at random',
 
   it('draws the same plan whatever order the source answers and its roots are scanned in', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.integer({ min: 1, max: 1_000_000 }),
         fc.integer({ min: 2, max: 50 }),
         async (seed, order) => {
@@ -274,7 +274,7 @@ describe('the draws that choose the roots of a sample, on orgs drawn at random',
 
   it('draws its roots among those in the window and chosen by the filter on the roots alone', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
+      fc.property(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
         const objects = randomOrg(seed);
         const options = optionsOf(seed, objects);
         const { source, draw, cut } = await drawFakeSample(objects, options);
@@ -291,7 +291,7 @@ describe('the draws that choose the roots of a sample, on orgs drawn at random',
 
   it('ranks every root it holds, and its share, below every root of the draw it left unread', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
+      fc.property(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
         const objects = randomOrg(seed);
         const options = optionsOf(seed, objects);
         const { links, draw, cut } = await drawFakeSample(objects, options);
@@ -310,7 +310,7 @@ describe('the draws that choose the roots of a sample, on orgs drawn at random',
 
   it('reads enough of each stratum that every root read gives the same sample', async () => {
     await fc.assert(
-      fc.asyncProperty(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
+      fc.property(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
         const objects = randomOrg(seed);
         const options = optionsOf(seed, objects);
         const taken = await drawFakeSample(objects, options);

@@ -25,8 +25,8 @@ catalogs:
       specifier: ^7.1.1
       version: 7.1.1
     fast-check:
-      specifier: ^4.11.1
-      version: 4.11.1
+      specifier: ^5.0.1
+      version: 5.0.1
     oxlint:
       specifier: ^1.99.0
       version: 1.99.0
@@ -145,7 +145,7 @@ importers:
         version: 5.11.0
       jsforce:
         specifier: ^3
-        version: 3.10.14(@types/node@20.19.43)(supports-color@7.2.0)
+        version: 3.10.14(@types/node@20.19.43)(supports-color@8.1.1)
       pino:
         specifier: ^10.4.0
         version: 10.4.0
@@ -185,7 +185,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@8.1.1)
       fast-check:
         specifier: 'catalog:'
-        version: 4.11.1
+        version: 5.0.1
       oxlint:
         specifier: 'catalog:'
         version: 1.99.0
@@ -3264,9 +3264,9 @@ packages:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
 
-  fast-check@4.11.1:
-    resolution: {integrity: sha512-Kj5b8mS4aSm19XLX0jMewF+uixh57G8Uw2kE5vhjXETUuJzAQ6r3j3c3intUplKjbw4q8nq9UkBHeSHw4gw5tA==}
-    engines: {node: '>=12.17.0'}
+  fast-check@5.0.1:
+    resolution: {integrity: sha512-QhqzI5HwDBlYie0+RelgFvb/M8vadSaq23nAGsVU8KDYrVAog+2xMJ7OOLLhQEsCR4hjQ+UMSNMXaBBnKjZ7fA==}
+    engines: {node: '>=22.12.0'}
 
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
@@ -7251,9 +7251,9 @@ snapshots:
 
   acorn@8.19.2: {}
 
-  agent-base@6.0.2(supports-color@7.2.0):
+  agent-base@6.0.2(supports-color@8.1.1):
     dependencies:
-      debug: 4.4.3(supports-color@7.2.0)
+      debug: 4.4.3(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
@@ -7679,12 +7679,6 @@ snapshots:
     optionalDependencies:
       supports-color: 10.2.2
 
-  debug@4.4.3(supports-color@7.2.0):
-    dependencies:
-      ms: 2.1.3
-    optionalDependencies:
-      supports-color: 7.2.0
-
   debug@4.4.3(supports-color@8.1.1):
     dependencies:
       ms: 2.1.3
@@ -8073,7 +8067,7 @@ snapshots:
 
   expect-type@1.4.0: {}
 
-  fast-check@4.11.1:
+  fast-check@5.0.1:
     dependencies:
       pure-rand: 8.4.2
 
@@ -8316,10 +8310,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  https-proxy-agent@5.0.1(supports-color@7.2.0):
+  https-proxy-agent@5.0.1(supports-color@8.1.1):
     dependencies:
-      agent-base: 6.0.2(supports-color@7.2.0)
-      debug: 4.4.3(supports-color@7.2.0)
+      agent-base: 6.0.2(supports-color@8.1.1)
+      debug: 4.4.3(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
@@ -8611,7 +8605,7 @@ snapshots:
 
   jsesc@3.1.0: {}
 
-  jsforce@3.10.14(@types/node@20.19.43)(supports-color@7.2.0):
+  jsforce@3.10.14(@types/node@20.19.43)(supports-color@8.1.1):
     dependencies:
       '@babel/runtime': 7.29.20
       '@babel/runtime-corejs3': 7.29.20
@@ -8623,7 +8617,7 @@ snapshots:
       csv-stringify: 6.9.0
       faye: 1.5.1
       form-data: 4.0.7
-      https-proxy-agent: 5.0.1(supports-color@7.2.0)
+      https-proxy-agent: 5.0.1(supports-color@8.1.1)
       inquirer: 8.2.7(@types/node@20.19.43)
       multistream: 3.1.0
       node-fetch: 2.7.0

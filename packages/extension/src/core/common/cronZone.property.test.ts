@@ -62,9 +62,9 @@ const scheduleArb = fc.record({
 });
 
 describe("convertCronZone against the triggers' own parser", () => {
-  it('converts a schedule into a line that runs at the same moments, or refuses it as no line can', () => {
+  it('converts a schedule into a line that runs at the same moments, or refuses it as no line can', async () => {
     let converted = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(scheduleArb, ({ minutes, hours, daysOfWeek, from, to, reference }) => {
         const cron = `${minutes} ${hours} * * ${daysOfWeek}`;
         const result = convertCronZone(cron, from, to, reference);

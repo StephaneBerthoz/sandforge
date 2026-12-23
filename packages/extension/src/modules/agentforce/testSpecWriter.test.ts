@@ -157,8 +157,8 @@ describe('yamlOf', () => {
       .map((parts) => parts.join('')),
   );
 
-  it('writes any text so that YAML reads it back as the same text', () => {
-    fc.assert(
+  it('writes any text so that YAML reads it back as the same text', async () => {
+    await fc.assert(
       fc.property(fc.array(textArb, { maxLength: 4 }), textArb, (list, text) => {
         const value = { text, list, nested: [{ text, list }] };
         expect(parse(yamlOf(value))).toEqual(value);
@@ -175,8 +175,8 @@ describe('yamlOf', () => {
    */
   const PRINTABLE = /^[\t\n\r\x20-\x7e\xa0-‧‪-퟿-﻾＀-�\u{10000}-\u{10ffff}]*$/u;
 
-  it('writes only what every YAML reader prints, escaping the rest', () => {
-    fc.assert(
+  it('writes only what every YAML reader prints, escaping the rest', async () => {
+    await fc.assert(
       fc.property(textArb, (text) => {
         expect(yamlOf({ text })).toMatch(PRINTABLE);
       }),
@@ -224,14 +224,14 @@ describe('agentTestApiName', () => {
     );
   });
 
-  it('cuts the agent part of a name past eighty characters, and starts one with a letter', () => {
+  it('cuts the agent part of a name past eighty characters, and starts one with a letter', async () => {
     const long = agentTestApiName(`A${'b'.repeat(120)}`, 'broadband-support');
     expect(long).toHaveLength(80);
     expect(long.endsWith('_broadband_support_SandForge')).toBe(true);
     expect(agentTestApiName('2nd_Agent', 'retail-orders')).toBe(
       'Agent_2nd_Agent_retail_orders_SandForge',
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.string({ maxLength: 120 }),
         fc.stringMatching(/^[a-z][a-z0-9]{0,8}(?:-[a-z0-9]{1,8}){0,3}$/),

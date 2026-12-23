@@ -405,7 +405,7 @@ describe('the preview of a checkpoint that holds files, over random histories of
     'never deletes a file no record of the checkpoint links to, and what it says done twice leaves nothing of the files and their links to do',
     async () => {
       await fc.assert(
-        fc.asyncProperty(
+        fc.property(
           fc.array(fileArb, { minLength: 1, maxLength: 5 }),
           fc.array(actArb, { maxLength: 8 }),
           async (before, since) => {

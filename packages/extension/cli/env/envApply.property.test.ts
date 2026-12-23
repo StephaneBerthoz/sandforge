@@ -1553,7 +1553,7 @@ beforeEach(() => {
   journalBefore = process.env['SANDFORGE_JOURNAL_DIR'];
 });
 
-afterEach(() => {
+afterEach(async () => {
   process.env['SANDFORGE_JOURNAL_DIR'] = journalBefore;
   rmSync(root, { recursive: true, force: true });
   vi.useRealTimers();
@@ -1607,7 +1607,7 @@ async function played(
 /** A property over random files and histories, each held to `checks`. */
 async function overHistories(checks: readonly Check[], end?: (h: History) => void): Promise<void> {
   await fc.assert(
-    fc.asyncProperty(fileArb, historyArb, async (file, ops) => {
+    fc.property(fileArb, historyArb, async (file, ops) => {
       const history = await played(file, ops, checks);
       end?.(history);
     }),
@@ -1663,7 +1663,7 @@ describe('an environment on the memory org, over random files and histories', ()
     'stopped before, during or after any script it spawns, then applied again, ends where an apply never stopped ends',
     async () => {
       await fc.assert(
-        fc.asyncProperty(fileArb, quietHistoryArb, applyArb(stopArb), async (file, ops, last) => {
+        fc.property(fileArb, quietHistoryArb, applyArb(stopArb), async (file, ops, last) => {
           if (last.op !== 'apply' || last.stop === undefined) return;
           // One history at a time: the world a history runs its scripts
           // against is the last one made. The one never stopped first, to

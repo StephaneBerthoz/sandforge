@@ -171,7 +171,7 @@ describe('fieldsGoneOf: a field gone from the describe, deleted or hidden by fie
       refused: fc.subarray(['Account', 'Contact', 'Case']),
     });
     await fc.assert(
-      fc.asyncProperty(caseArb, async (drawn) => {
+      fc.property(caseArb, async (drawn) => {
         const reader = definitionsReader(
           drawn.defined,
           Object.fromEntries(drawn.refused.map((object) => [object, 'REFUSED'])),
@@ -351,7 +351,7 @@ describe('fieldsGoneOf from another org’s describe: what a clone’s target do
       ]),
     });
     await fc.assert(
-      fc.asyncProperty(caseArb, async (drawn) => {
+      fc.property(caseArb, async (drawn) => {
         const reader = definitionsReader({ Account: drawn.defined });
 
         const { gone } = await fieldsGoneOf(reader, new Map([['Account', drawn.missing]]), ACROSS);

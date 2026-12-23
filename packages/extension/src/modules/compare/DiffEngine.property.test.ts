@@ -10,8 +10,8 @@ import { DiffEngine } from './DiffEngine';
 import { componentMapArb, metadataComponentTypeArb } from '../../test/arbitraries';
 
 describe('DiffEngine — property-based', () => {
-  it('identity: diff(m, m, type) produces only unchanged items', () => {
-    fc.assert(
+  it('identity: diff(m, m, type) produces only unchanged items', async () => {
+    await fc.assert(
       fc.property(componentMapArb, metadataComponentTypeArb, (m, type) => {
         const engine = new DiffEngine();
         const snapshot = new Map(m);
@@ -30,8 +30,8 @@ describe('DiffEngine — property-based', () => {
     );
   });
 
-  it('count invariant: result length equals union of source + target keys', () => {
-    fc.assert(
+  it('count invariant: result length equals union of source + target keys', async () => {
+    await fc.assert(
       fc.property(
         componentMapArb,
         componentMapArb,
@@ -50,8 +50,8 @@ describe('DiffEngine — property-based', () => {
     );
   });
 
-  it('commutativity up to swap: diff(a,b) vs diff(b,a) mirror added <-> removed', () => {
-    fc.assert(
+  it('commutativity up to swap: diff(a,b) vs diff(b,a) mirror added <-> removed', async () => {
+    await fc.assert(
       fc.property(componentMapArb, componentMapArb, metadataComponentTypeArb, (a, b, type) => {
         const engine = new DiffEngine();
         const forward = engine.diff(a, b, type);
@@ -72,8 +72,8 @@ describe('DiffEngine — property-based', () => {
     );
   });
 
-  it('not read: a key both hold that was not read is not_compared, never modified nor unchanged', () => {
-    fc.assert(
+  it('not read: a key both hold that was not read is not_compared, never modified nor unchanged', async () => {
+    await fc.assert(
       fc.property(componentMapArb, componentMapArb, metadataComponentTypeArb, (a, b, type) => {
         const engine = new DiffEngine();
         const inBoth = [...a.keys()].filter((key) => b.has(key));
@@ -88,8 +88,8 @@ describe('DiffEngine — property-based', () => {
     );
   });
 
-  it('disjoint keys: source-only keys are removed, target-only keys are added', () => {
-    fc.assert(
+  it('disjoint keys: source-only keys are removed, target-only keys are added', async () => {
+    await fc.assert(
       fc.property(componentMapArb, componentMapArb, metadataComponentTypeArb, (a, b, type) => {
         const engine = new DiffEngine();
         const result = engine.diff(a, b, type);

@@ -1,7 +1,7 @@
 /**
  * Property-based tests for ErrorClassifier.
  *
- * Each property is wrapped in `fc.assert(fc.property(...), { numRuns: 100 })`.
+ * Each property is wrapped in `await fc.assert(fc.property(...), { numRuns: 100 })`.
  * A fresh `ErrorClassifier` is constructed inside every property body to avoid
  * shared-state bleed across runs.
  */
@@ -11,8 +11,8 @@ import { ErrorClassifier } from './ErrorClassifier';
 import { salesforceApiErrorArb } from '../../test/arbitraries';
 
 describe('ErrorClassifier — property-based', () => {
-  it('classification is deterministic for a given statusCode', () => {
-    fc.assert(
+  it('classification is deterministic for a given statusCode', async () => {
+    await fc.assert(
       fc.property(salesforceApiErrorArb, (err) => {
         const classifier = new ErrorClassifier();
         const first = classifier.classify(err);
@@ -25,8 +25,8 @@ describe('ErrorClassifier — property-based', () => {
     );
   });
 
-  it('batch classification matches per-element classification', () => {
-    fc.assert(
+  it('batch classification matches per-element classification', async () => {
+    await fc.assert(
       fc.property(fc.array(salesforceApiErrorArb, { minLength: 0, maxLength: 25 }), (errors) => {
         const classifier = new ErrorClassifier();
         const { classified } = classifier.classifyBatch(errors);
@@ -41,8 +41,8 @@ describe('ErrorClassifier — property-based', () => {
     );
   });
 
-  it('summary totals never lie (totalErrors + retryable/non-retryable + byCategory)', () => {
-    fc.assert(
+  it('summary totals never lie (totalErrors + retryable/non-retryable + byCategory)', async () => {
+    await fc.assert(
       fc.property(fc.array(salesforceApiErrorArb, { minLength: 0, maxLength: 50 }), (errors) => {
         const classifier = new ErrorClassifier();
         const { summary } = classifier.classifyBatch(errors);
@@ -65,8 +65,8 @@ describe('ErrorClassifier — property-based', () => {
     );
   });
 
-  it('byErrorCode maps every input statusCode to its occurrence count', () => {
-    fc.assert(
+  it('byErrorCode maps every input statusCode to its occurrence count', async () => {
+    await fc.assert(
       fc.property(fc.array(salesforceApiErrorArb, { minLength: 0, maxLength: 30 }), (errors) => {
         const classifier = new ErrorClassifier();
         const { summary } = classifier.classifyBatch(errors);
