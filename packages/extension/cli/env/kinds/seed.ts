@@ -1068,19 +1068,32 @@ const seedNotesSchema = z.object({
   }),
 });
 
+/** The most notes of one object a step says, the others counted. */
+const NOTES_SAID = 5;
+
 /**
  * The lines a step of a seed's run says under its objects, of how a limit
  * made the seed cut its calls (`notes`), each as the seed said it, which
  * names its object first; none for an answer that does not read as a
  * seed's. Kept apart from the reason of an object, which says what the org
  * refused: once out of the errors, the note was said nowhere by an apply.
+ * Past {@link NOTES_SAID} of one object, the others are counted: a seed whose
+ * every call was cut buried what the other steps did. `--json` holds them all.
  */
 export function seedNoteLines(answer: unknown): string[] {
   const read = seedNotesSchema.safeParse(answer);
   if (!read.success) return [];
-  return read.data.result.objectResults.flatMap((object) =>
-    (object.notes ?? []).map((note) => `      ${note}`),
-  );
+  return read.data.result.objectResults.flatMap(({ objectApiName, notes = [] }) => {
+    // A line that would count one note says it instead.
+    const said = notes.length > NOTES_SAID + 1 ? notes.slice(0, NOTES_SAID) : notes;
+    const more = notes.length - said.length;
+    return [
+      ...said.map((note) => `      ${note}`),
+      ...(more > 0
+        ? [`      ${objectApiName}: and ${more} more like these, which --json lists`]
+        : []),
+    ];
+  });
 }
 
 /**

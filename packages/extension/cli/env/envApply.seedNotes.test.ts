@@ -87,6 +87,26 @@ describe('an apply of a seed a limit made cut its calls', () => {
     expect(step.objects[0]).not.toHaveProperty('reason');
   });
 
+  it('names five notes of an object and counts the others, all of them kept in the step', () => {
+    const notes = Array.from({ length: 40 }, (_, at) => `Contact: note ${at + 1}`);
+    const step = stepOf(summary({ notes }));
+
+    expect(runResultLines(resultOf(step), 'apply')).toEqual([
+      '',
+      '  contacts run 1: exit 0, applied  Contact 200 created',
+      '      Contact: note 1',
+      '      Contact: note 2',
+      '      Contact: note 3',
+      '      Contact: note 4',
+      '      Contact: note 5',
+      '      Contact: and 35 more like these, which --json lists',
+      'apply: success; state serial 2',
+    ]);
+    expect(step.answer).toMatchObject({ result: { objectResults: [{ notes }] } });
+    // Six are said whole: a line that counts one note is no shorter than the note.
+    expect(seedNoteLines(readSeedRun(summary({ notes: notes.slice(0, 6) })))).toHaveLength(6);
+  });
+
   it('says nothing more of a seed that cut none, nor of an answer that is not a seed’s', () => {
     expect(runResultLines(resultOf(stepOf(summary({}))), 'apply')).toEqual([
       '',
