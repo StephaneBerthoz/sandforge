@@ -110,6 +110,27 @@ describe('upsertKeyAtTheRead', () => {
     },
   );
 
+  it.each([
+    ['as read', undefined],
+    ['where a field is mapped onto one of them', { Alt__c: 'Ext__c' }],
+  ] as Array<[string, Record<string, string> | undefined]>)(
+    'takes a text key before a number whose name comes first, as the writer does, %s',
+    (_case, renamed) => {
+      const fields = [
+        { name: 'A_Number__c', type: 'double', createable: true, externalId: true },
+        ...FIELDS,
+      ];
+      const creatable = new Set([...CREATABLE, 'A_Number__c']);
+      const rows = [
+        { A_Number__c: 1, Ext__c: 'a', Alt__c: 'x' },
+        { A_Number__c: 2, Ext__c: 'a', Alt__c: 'y' },
+      ];
+      expect(upsertKeyAtTheRead({ upserts: true, renamed }, fields, creatable, rows)).toBe(
+        renamed ? 'Ext__c' : 'Alt__c',
+      );
+    },
+  );
+
   it('takes nothing of a field left out of the run, whatever it is renamed to', () => {
     const rows = [{ Ext__c: 'a', Alt__c: null }];
     const run = { upserts: true, renamed: { Alt__c: 'Ext__c' }, excluded: ['Alt__c'] };
