@@ -508,10 +508,15 @@ function handleExtensionMessage(event: MessageEvent): void {
         const replayId = String(p.replayId ?? Date.now());
         const targetLastModified = String(p.targetLastModified ?? new Date().toISOString());
 
+        // A change the org sent as a gap, without its values, is held as the
+        // change it stands for: the host decides a held GAP_DELETE as a deletion.
         const conflictTypeMap: Record<string, ConflictType> = {
           UPDATE: 'edit/edit',
           DELETE: 'delete/edit',
           CREATE: 'create/edit',
+          GAP_UPDATE: 'edit/edit',
+          GAP_DELETE: 'delete/edit',
+          GAP_CREATE: 'create/edit',
         };
 
         const conflictFields = Object.keys(sourceValues).filter(

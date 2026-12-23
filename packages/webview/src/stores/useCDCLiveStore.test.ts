@@ -549,4 +549,35 @@ describe('useCDCLiveStore', () => {
     expect(conflicts[0].resolved).toBe(false);
     expect(conflicts[0].timestamp).toBe('2026-03-27T12:00:00Z');
   });
+
+  // A change the org sent as a gap, values left out, is held as the change it
+  // stands for: a held GAP_DELETE showed as an edit, whose Apply resolution
+  // the host refuses for a deletion.
+  it.each([
+    ['GAP_DELETE', 'delete/edit'],
+    ['GAP_CREATE', 'create/edit'],
+    ['GAP_UPDATE', 'edit/edit'],
+    ['DELETE', 'delete/edit'],
+  ])('shows a held %s as a %s conflict', (changeType, conflictType) => {
+    useConflictStore.setState({ conflicts: [] });
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'realtime:conflict',
+          payload: {
+            objectApiName: 'Account',
+            recordIds: ['001000000000001'],
+            changeType,
+            sourceValues: {},
+            targetValues: {},
+            replayId: 43,
+            targetLastModified: '2026-03-27T12:00:00Z',
+          },
+        },
+      }),
+    );
+
+    expect(useConflictStore.getState().conflicts[0]?.conflictType).toBe(conflictType);
+  });
 });
