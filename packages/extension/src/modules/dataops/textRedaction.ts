@@ -264,9 +264,44 @@ function readable(written: string): {
 /**
  * Thousands split by a no-break, a narrow or a thin space: an amount as
  * French typography writes one, "12 500 000 €". Read as split by spaces, it
- * became a phone number.
+ * became a phone number. No amount starts with a zero: a national number
+ * typed so, "030 123 456", stayed in clear.
  */
-const AMOUNT_IN_THOUSANDS = /^\d{1,3}(?:[\u00a0\u202f\u2007\u2009]\d{3})+$/;
+const AMOUNT_IN_THOUSANDS = /^[1-9]\d{0,2}(?:[\u00a0\u202f\u2007\u2009]\d{3})+$/;
+
+/**
+ * Thousands split by a space or a dot, "12 500 000", "12.500.000", its cents
+ * after them: an amount where a currency is beside it
+ * ({@link besideItsCurrency}), and else as often a phone, "612 345 678".
+ */
+const THOUSANDS = /^[1-9]\d{0,2}([ .])\d{3}(?:\1\d{3})*(?:\.\d{1,2})?$/;
+
+/** A currency, by its sign, its code or its name. A code that is a common word, TRY or ALL, is left out. */
+const CURRENCY_SIGN = String.raw`(?:\p{Sc}|&(?:euro|pound|yen);)`;
+const CURRENCY_NAME =
+  '(?:EUR|USD|GBP|CHF|CAD|AUD|NZD|JPY|CNY|RMB|INR|BRL|MXN|ZAR|SEK|NOK|DKK|ISK|PLN|CZK|HUF|RON|BGN|RUB|UAH|ILS|' +
+  'AED|SAR|QAR|KWD|EGP|MAD|TND|DZD|XOF|XAF|FCFA|CFA|SGD|HKD|TWD|KRW|THB|IDR|MYR|PHP|VND|CLP|ARS|COP|' +
+  '[Ee]uros?|EUROS?|[Dd]ollars?|DOLLARS?|[Pp]ounds?|[Ff]rancs?|[Yy]ens?|[Pp]esos?|[Rr]upees?|[Dd]irhams?|[Kk]r|z\u0142|K\u010d|Ft)';
+
+/** A currency just after an amount, its cents between them: no other number's, "612 345 678 EUR 50". */
+const CURRENCY_AFTER = new RegExp(
+  String.raw`^(?:,\d{1,2})?\s?[kKM]?(?:${CURRENCY_SIGN}|${CURRENCY_NAME}(?![\p{L}\p{N}]))(?!\s*\d)`,
+  'u',
+);
+
+/** A currency just before an amount, a minus sign between them: not that of a number before, "50 EUR 612 345 678". */
+const CURRENCY_BEFORE = new RegExp(
+  String.raw`(?:(?<!\d\s?)${CURRENCY_SIGN}|(?<![\p{L}\p{N}]|\d\s)${CURRENCY_NAME})\s?[-\u2212]?$`,
+  'u',
+);
+
+/** How far around a number its currency is looked for. */
+const CURRENCY_REACH = 16;
+
+/** Whether a currency stands just before a number or just after it, and is no other number's. */
+function besideItsCurrency(before: string, after: string): boolean {
+  return CURRENCY_AFTER.test(after) || CURRENCY_BEFORE.test(before);
+}
 
 /** A link: its digits are its own, never a phone. */
 const LINK_IN_TEXT = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
@@ -405,11 +440,13 @@ function* matchesOf(pattern: RegExp, text: string): Generator<{ index: number; f
  *
  * @param number - The number, its spaces and hyphens written as such ({@link withPlainSeparators}).
  * @param before - The text just before it, where the words that name an account are.
+ * @param after - The text just after it, where an amount's currency is.
  * @param asWritten - The number as the text writes it, a space written as an entity read as one.
  */
 function numberReplacement(
   number: string,
   before: string,
+  after: string,
   known: Known,
   digest: (input: string) => string,
   asWritten: string,
@@ -422,6 +459,7 @@ function numberReplacement(
   const held = known.phones.get(phoneKey(digits));
   if (held !== undefined) return held.replacement;
   if (AMOUNT_IN_THOUSANDS.test(asWritten)) return undefined;
+  if (THOUSANDS.test(number) && besideItsCurrency(before, after)) return undefined;
   const written = number.startsWith('+') || /[ .()-]/.test(number);
   if (!number.startsWith('+') && !number.includes('(') && digits.length >= 13) {
     if (digits.length <= 19 && passesLuhn(digits)) return REDACTION_TOKENS.card;
@@ -692,6 +730,7 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
       const replacement = numberReplacement(
         text.slice(index, end),
         before,
+        text.slice(end, end + CURRENCY_REACH),
         known,
         digest,
         decoded.slice(index, end),

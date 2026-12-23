@@ -198,6 +198,50 @@ describe('redactText', () => {
     }
   });
 
+  it('leaves an amount of eight digits or more beside its currency, whatever splits its thousands', () => {
+    // Read as a phone number, the amount of a deal became one of the range
+    // kept for fiction: "+33639982823 EUR".
+    for (const text of [
+      'Budget 12 500 000 EUR validé',
+      'Budget de 12 500 000 € validé',
+      'Marge 12 500 000,00 € HT',
+      'Umsatz 12.500.000 EUR',
+      'Umsatz 12.500.000,00 € netto',
+      'Revenue $12 500 000, up from $10 000 000',
+      'Revenue US$12 500 000, C$ 12 500 000',
+      'EUR 12 500 000 signed',
+      'Valued at 1 250 000 000 dollars',
+      'Valued at 12 500 000.00 USD.',
+      'Perte de -12 500 000 euros',
+      'Investi 12 500 000 k€',
+      'Omsetning 12 500 000 kr',
+      '<p>Budget <b>12 500 000&nbsp;&euro;</b></p>',
+    ]) {
+      expect(redactText(text, { known: CONTACT, digest }), text).toBe(text);
+    }
+  });
+
+  it('takes digits in groups of three for a phone where no currency is theirs, the record’s own beside one too', () => {
+    const phone = String.raw`\+3363998\d{4}`;
+    for (const [text, expected] of [
+      // A Spanish and a German number, by groups of three, one behind no-break spaces.
+      ['Llamar al 612 345 679 mañana', `^Llamar al ${phone} mañana$`],
+      ['Tel 030 123 456', `^Tel ${phone}$`],
+      ['Tel 030\u00a0123\u00a0456', `^Tel ${phone}$`],
+      ['Tel 030\u202f123\u202f456\u202f7', `^Tel ${phone}$`],
+      // A number no amount starts with, a currency beside it or not.
+      ['Tel 030 123 456 EUR', `^Tel ${phone} EUR$`],
+      // The currency is the next number's, or the one before's.
+      ['Call 612 345 679 EUR 50 due', `^Call ${phone} EUR 50 due$`],
+      ['Paid 50 EUR 612 345 679', `^Paid 50 EUR ${phone}$`],
+      // A word that starts as a currency does is none.
+      ['Call 612 345 679 Europe', `^Call ${phone} Europe$`],
+      ['Call 612 345 678 EUR', String.raw`^Call \*{13}5678 EUR$`],
+    ]) {
+      expect(redactText(text, { known: CONTACT, digest }), text).toMatch(new RegExp(expected));
+    }
+  });
+
   it('finds the record’s phone by its digits whatever signs split them: a slash, an en dash, two spaces', () => {
     const german: KnownValue[] = [
       { original: '+49 171 1234567', masked: '**********4567', field: 'Phone' },

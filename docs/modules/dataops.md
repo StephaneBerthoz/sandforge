@@ -576,7 +576,9 @@ mask:
   or a thin space, as French typography and a page copied from the web write
   them, is read as a space, and a no-break hyphen as a hyphen: a phone, an
   IBAN or a card pasted so is replaced as when typed, and an amount whose
-  thousands such a space splits stays. Under one key, the same
+  thousands such a space splits stays, and so does one beside its currency,
+  `12 500 000 EUR`, `$12.500.000`, where digits in groups of three with no
+  currency are read as a phone, `612 345 678`, `030 123 456`. Under one key, the same
   address or number gets the same replacement wherever it appears in the run,
   and another in the next window, as Fake and Hash. The markup of a rich text
   stays as it is, and so do its entities, a space written as one, `&nbsp;` or
