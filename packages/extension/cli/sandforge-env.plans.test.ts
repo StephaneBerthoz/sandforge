@@ -37,7 +37,7 @@ import { loadOrg } from './sfSession.js';
 import { OUTPUT_DESTROYED_WHY } from './env/envOutput.js';
 import { EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
 import { main, parseArgs, type EnvCliDeps } from './sandforge-env.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 
 /*
  * Saved plans and outputs on the command line, on the memory org: each verb
@@ -379,7 +379,15 @@ describe('what a plan ends on', () => {
   it('gives apply --plan of the plan --out kept, on stderr under --json', async () => {
     const planned = await planOut();
 
-    expect(lineOf(planned.said)).toEqual(['apply', '--org', 'TGT', '--json', '--plan', planFile]);
+    // The path as the machine types it: a Windows one goes in double quotes.
+    expect(lineOf(planned.said)).toEqual([
+      'apply',
+      '--org',
+      'TGT',
+      '--json',
+      '--plan',
+      typedWord(planFile),
+    ]);
   });
 
   it('gives no line when an apply would be refused, but the code of each reason its lines end on', async () => {
