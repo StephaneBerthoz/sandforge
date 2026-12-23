@@ -190,7 +190,7 @@ describe("what a rewind's dry run ends on", () => {
 
   it('says what it would do, the alias it asks for, and its line, the name of the checkpoint one word', () => {
     const totals = { toDelete: 2, toGiveBack: 1, toBringBack: 0, toRecreate: 1 };
-    const verdict = rewindVerdict(words, 'DEV', checkpoint, totals, true, []);
+    const verdict = rewindVerdict(words, 'DEV', checkpoint, totals, true, [], []);
     expect(said(verdict)).toEqual([
       'Dry run: nothing was written to DEV.',
       'Would delete 2 records, give 1 record their values back, make 1 record again, with new Ids.',
@@ -202,16 +202,35 @@ describe("what a rewind's dry run ends on", () => {
   });
 
   it('gives no line when it is refused, or would change nothing', () => {
-    expect(said(rewindVerdict(words, 'DEV', checkpoint, none, true, [REFUSED])).at(-1)).toMatch(
+    expect(said(rewindVerdict(words, 'DEV', checkpoint, none, true, [], [REFUSED])).at(-1)).toMatch(
       /said above: AUTOMATION_NOT_ACCEPTED\.$/,
     );
-    expect(said(rewindVerdict(words, 'DEV', checkpoint, none, false, []))).toEqual([
+    expect(said(rewindVerdict(words, 'DEV', checkpoint, none, false, [], []))).toEqual([
       'Dry run: nothing was written to DEV.',
       "A rewind to 'Before UAT' would change nothing, as the lines above say.",
     ]);
     // Links between files and records alone: no total counts them, and it writes.
-    expect(said(rewindVerdict(words, 'DEV', checkpoint, none, true, [])).at(-1)).toContain(
+    expect(said(rewindVerdict(words, 'DEV', checkpoint, none, true, [], [])).at(-1)).toContain(
       ' rewind --org DEV',
     );
+  });
+
+  it('never says that a rewind changes nothing, nor counts it whole, where an object could not be read', () => {
+    expect(said(rewindVerdict(words, 'DEV', checkpoint, none, false, ['Case'], []))).toEqual([
+      'Dry run: nothing was written to DEV.',
+      "What a rewind to 'Before UAT' would do is not known: Case could not be read, as said " +
+        'above. Nothing else would change. Run the dry run again once it can be read.',
+    ]);
+    const totals = { ...none, toDelete: 2 };
+    const many = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    expect(said(rewindVerdict(words, 'DEV', checkpoint, totals, true, many, []))).toEqual([
+      'Dry run: nothing was written to DEV.',
+      'Would delete 2 records.',
+      'A real run would go. It asks you to type DEV before it writes: in CI, add --yes.',
+      'To run it:',
+      expect.stringContaining(' rewind --org DEV'),
+      'A, B, C, D, E and 2 more could not be read, and are not counted: a rewind that reads ' +
+        'them may write there too. Run the dry run again once they can be read.',
+    ]);
   });
 });

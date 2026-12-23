@@ -4727,6 +4727,7 @@ async function rewind(
         checkpoint,
         previewTotals(preview.diff),
         writes,
+        preview.diff.unread.map((each) => each.objectApiName),
         refused,
       ),
       say,

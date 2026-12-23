@@ -22,6 +22,18 @@ const count = (n: number): string => n.toLocaleString('en-US');
 
 const plural = (n: number, word: string): string => `${count(n)} ${word}${n === 1 ? '' : 's'}`;
 
+/** The objects a sentence names one by one; the rest are counted. */
+const NAMED_OBJECTS = 5;
+
+/** `Case and Contact`, in the order given: a whole org's are named five at most. */
+function named(objects: readonly string[]): string {
+  if (objects.length > NAMED_OBJECTS) {
+    const more = count(objects.length - NAMED_OBJECTS);
+    return `${objects.slice(0, NAMED_OBJECTS).join(', ')} and ${more} more`;
+  }
+  return objects.join(', ').replace(/, ([^,]+)$/, ' and $1');
+}
+
 /** What a real run that would go asks first, unless its line says `--yes`. */
 function asks(words: readonly string[], what: string): Pick<DryRunVerdict, 'asksFirst'> {
   if (words.includes('--yes')) return {};
@@ -171,6 +183,8 @@ export function frozenLoadVerdict(
  * @param totals - What the rewind would do, as its preview leads with.
  * @param writes - Whether it writes anything, a link between a file and a
  *   record among them, which no total counts.
+ * @param unread - The objects the preview could not read, which are in neither:
+ *   the rewind reads them again, and may write to them.
  */
 export function rewindVerdict(
   words: readonly string[],
@@ -178,8 +192,11 @@ export function rewindVerdict(
   checkpoint: Pick<OrgCheckpoint, 'name'>,
   totals: PreviewTotals,
   writes: boolean,
+  unread: readonly string[],
   refusals: readonly RunRefusal[],
 ): DryRunVerdict {
+  const them = unread.length === 1 ? 'it' : 'them';
+  const again = `Run the dry run again once ${unread.length === 1 ? 'it' : 'they'} can be read.`;
   const does = [
     ...(totals.toDelete > 0 ? [`delete ${plural(totals.toDelete, 'record')}`] : []),
     ...(totals.toGiveBack > 0
@@ -203,7 +220,23 @@ export function rewindVerdict(
           nothingToDo: [
             `A rewind to '${checkpoint.name}' would change nothing, as the lines above say.`,
           ],
-        }),
+        }
+      : {}),
+    ...(!writes && unread.length > 0
+      ? {
+          notKnown:
+            `What a rewind to '${checkpoint.name}' would do is not known: ${named(unread)} could ` +
+            `not be read, as said above. Nothing else would change. ${again}`,
+        }
+      : {}),
+    ...(writes && unread.length > 0
+      ? {
+          notes: [
+            `${named(unread)} could not be read, and ${unread.length === 1 ? 'is' : 'are'} not ` +
+              `counted: a rewind that reads ${them} may write there too. ${again}`,
+          ],
+        }
+      : {}),
     realRun: { tool: 'checkpoint', words: realRunWords(words) },
   };
 }

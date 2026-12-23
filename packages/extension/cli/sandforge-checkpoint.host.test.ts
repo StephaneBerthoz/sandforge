@@ -2103,6 +2103,23 @@ describe('sandforge-checkpoint rewind', () => {
     expect(stateOf(h.org)).toEqual(before);
   });
 
+  it('ends the dry run on what it does not know where an object could not be read, never on a rewind that would change nothing', async () => {
+    const h = harness();
+    await taken(h, '--name', 'Before');
+    h.org.refuseRead.set('Case', { errorCode: 'QUERY_TIMEOUT', message: 'too long' });
+
+    const dry = await h.run('rewind', '--org', 'DEV-SB', '--dry-run', '--json');
+
+    expect(dry.code, dry.stderr).toBe(0);
+    expect(JSON.parse(dry.stdout)).toMatchObject({ differs: true });
+    expect(dry.stderr).toContain('could not be read: Case — ');
+    expect(dry.stderr).not.toContain('would change nothing');
+    expect(dry.stderr.trimEnd().split('\n').at(-1)).toBe(
+      "What a rewind to 'Before' would do is not known: Case could not be read, as said above. " +
+        'Nothing else would change. Run the dry run again once it can be read.',
+    );
+  });
+
   describe('--dry-run --mute-automation', () => {
     /** A flow a bypass keeps quiet, that emails the owner, and one nothing keeps quiet, that sends nothing. */
     const AUTOMATION: ForgeTargetAutomation = {
