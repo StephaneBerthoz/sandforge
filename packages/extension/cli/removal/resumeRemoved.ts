@@ -59,11 +59,11 @@ export async function resumeRemovedRefusal(
   if (read && created.every((id) => left.has(id.slice(0, 15)))) return undefined;
   const last = kept.earlier.removalSpans.at(-1)?.last;
   return refused(
-    `a removal took records of this run back${last ? ` (${last})` : ''}, and what is left to ` +
-      'write goes under them. ' +
+    `a removal deleted records this run had created${last ? ` (it ended ${last})` : ''}, and the ` +
+      'records the run had still to write may belong under them. ' +
       (left.size > 0
-        ? `Take the rest back with --remove ${typedWord(journalPath)}, then run the clone again `
-        : 'Run the clone again ') +
-      'without --resume.',
+        ? `Remove what is left of the run with --remove ${typedWord(journalPath)}, then clone again `
+        : 'Clone again ') +
+      'without --resume, which writes them all.',
   );
 }

@@ -943,9 +943,10 @@ describe('sandforge-clone --summary', () => {
         expect(await run(argv('--resume', journal))).toBe(1);
 
         expect(stderr).toContain(
-          `refused (RESUME_UNAVAILABLE): --resume ${journal}: a removal took records of this run ` +
-            `back (${SPAN.last}), and what is left to write goes under them. Run the clone again ` +
-            'without --resume. Nothing was written.',
+          `refused (RESUME_UNAVAILABLE): --resume ${journal}: a removal deleted records this run ` +
+            `had created (it ended ${SPAN.last}), and the records the run had still to write may ` +
+            'belong under them. Clone again without --resume, which writes them all. Nothing was ' +
+            'written.',
         );
         expect(orgs.TGT.written).toEqual(['Account']);
         expect(await run(argv())).toBeUndefined();
@@ -964,7 +965,8 @@ describe('sandforge-clone --summary', () => {
         expect(await run(argv('--resume', journal))).toBe(1);
 
         expect(stderr).toContain(
-          `Take the rest back with --remove ${typedWord(journal)}, then run the clone again without --resume.`,
+          `Remove what is left of the run with --remove ${typedWord(journal)}, then clone again ` +
+            'without --resume, which writes them all.',
         );
       });
 

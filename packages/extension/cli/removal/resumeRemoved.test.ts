@@ -59,7 +59,7 @@ describe('resumeRemovedRefusal', () => {
     expect(await resumeRemovedRefusal(journals, path)).toMatchObject({
       code: 'RESUME_UNAVAILABLE',
       message: expect.stringContaining(
-        `a removal took records of this run back (${taken.span.last})`,
+        `a removal deleted records this run had created (it ended ${taken.span.last})`,
       ),
     });
   });
