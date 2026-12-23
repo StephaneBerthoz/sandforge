@@ -6,7 +6,7 @@ import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAppStore } from '../../../stores/useAppStore';
 import { developerOrg, productionOrg } from '../../Checkpoint/testing/checkpointFixtures';
 import { CloneResultsPanel } from './CloneResultsPanel';
-import type { CloneExecutionResult } from '@sandforge/shared';
+import type { CloneExecutionResult, CloneObjectResult } from '@sandforge/shared';
 
 // The removal card is the seed's, tested with it: here, which run it is handed.
 vi.mock('../SeedRunRemoval', () => ({
@@ -164,10 +164,10 @@ describe('CloneResultsPanel', () => {
     render(<CloneResultsPanel result={mockSuccessResult} onDone={vi.fn()} />);
 
     expect(screen.getByTestId('clone-results-panel')).toBeDefined();
-    expect(screen.getByTestId('clone-results-summary')).toBeDefined();
-
-    const summary = screen.getByTestId('clone-results-summary');
-    expect(summary.textContent).toContain('Clone complete');
+    expect(screen.getByTestId('clone-result-sentence').textContent).toBe(
+      'Created 200 records in the org.',
+    );
+    expect(screen.getByTestId('clone-result').dataset.outcome).toBe('done');
 
     const counts = screen.getByTestId('clone-results-counts');
     expect(counts.textContent).toContain('200');
@@ -189,27 +189,152 @@ describe('CloneResultsPanel', () => {
     expect(screen.getByText('Account — 1,500/2,000 inserted')).toBeDefined();
   });
 
-  it.each([
-    ['success', 'Clone complete'],
-    ['partial', 'Partially complete'],
-    ['failure', 'Clone failed'],
-  ] as const)('names a %s clone in words, not by the code the host sent', (status, words) => {
-    // The badge read `success`, `partial` or `failure`, in every language.
-    render(<CloneResultsPanel result={{ ...mockPartialResult, status }} onDone={vi.fn()} />);
+  it('opens on one sentence naming the org, then the refusals by reason, the next steps and the objects under them', () => {
+    // It opened on a badge and four counts, and what the target refused was
+    // at the bottom, one closed line an object.
+    useOrgStore.setState({ orgs: [developerOrg()] });
+    render(
+      <CloneResultsPanel
+        result={{
+          ...mockPartialResult,
+          runId: 'clone-1',
+          objectResults: [
+            mockPartialResult.objectResults[0],
+            {
+              ...mockPartialResult.objectResults[1],
+              errors: [
+                { sourceId: '003xx002', message: 'DUPLICATE_VALUE: Email' },
+                { sourceId: '003xx003', message: 'DUPLICATE_VALUE: Email' },
+              ],
+            },
+          ],
+        }}
+        targetOrgId="org-dev"
+        onDone={vi.fn()}
+      />,
+    );
 
-    const summary = screen.getByTestId('clone-results-summary');
-    expect(summary.textContent).toContain(words);
-    expect(summary.textContent).not.toContain(status);
+    const sentence = screen.getByTestId('clone-result-sentence');
+    expect(sentence.textContent).toBe(
+      `Created 80 of 100 records in ${developerOrg().alias}. 20 records failed.`,
+    );
+    expect(screen.getByTestId('clone-result').dataset.outcome).toBe('short');
+    // Grouped by reason, with how many of the refusals it lists.
+    const refusals = screen.getByTestId('clone-result-refusals');
+    expect(within(refusals).getByText('Contact')).toBeDefined();
+    expect(within(refusals).queryByText('Account')).toBeNull();
+    expect(
+      within(refusals).getByTestId('clone-result-error-group-Contact-0').textContent,
+    ).toContain('2 × DUPLICATE_VALUE');
+    expect(within(refusals).getByTestId('clone-result-errors-listed-Contact')).toBeDefined();
+
+    const inOrder = [
+      sentence,
+      refusals,
+      screen.getByTestId('clone-result-next'),
+      screen.getByText('Account — 50/50 inserted'),
+      screen.getByTestId('clone-results-counts'),
+    ];
+    for (const [index, part] of inOrder.slice(1).entries()) {
+      expect(
+        inOrder[index]!.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
   });
 
-  it('names how the clone ended in the language the panel is set to', async () => {
+  it('draws a clone whose every record was refused as failed, and one the target already held whole as one that had nothing to create', () => {
+    const { rerender } = render(
+      <CloneResultsPanel result={mockManyErrorsResult} onDone={vi.fn()} />,
+    );
+    expect(screen.getByTestId('clone-result-header').dataset.tone).toBe('failed');
+    expect(screen.getByTestId('clone-result-sentence').textContent).toBe(
+      'Nothing was created in the org. 30 records failed.',
+    );
+
+    rerender(
+      <CloneResultsPanel
+        result={{ ...mockSuccessResult, totalInserted: 0, totalLinked: 200 }}
+        onDone={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('clone-result-header').dataset.tone).toBe('quiet');
+    expect(screen.getByTestId('clone-results-linked').textContent).toContain('200');
+  });
+
+  it.each<[string, Partial<CloneExecutionResult>, Partial<CloneObjectResult>, string]>([
+    [
+      'a field the target lacks',
+      {},
+      { fieldsNotInTarget: ['Legacy__c'] },
+      'clone-results-fields-not-in-target',
+    ],
+    [
+      'an owner the target lacks',
+      {},
+      { lookupsNotCarried: [{ field: 'OwnerId', records: 50 }] },
+      'clone-results-lookups-not-carried',
+    ],
+    [
+      'a record left a draft',
+      {},
+      { statusesLeftDraft: { records: 1, reasons: [] } },
+      'clone-results-left-drafts',
+    ],
+    ['an encrypted field', {}, { encryptedLeftOut: ['SSN__c'] }, 'clone-results-encrypted'],
+    [
+      'a lookup its second pass left empty',
+      { secondPass: { owed: 3, filled: 2, samples: [] } },
+      {},
+      'clone-results-second-pass',
+    ],
+  ])(
+    'never draws a clone that went in without %s in the success colour, and says it under the sentence',
+    (_case, ofRun, ofAccount, said) => {
+      // Its status is a success all the same: every record went in.
+      const [account, contact] = mockSuccessResult.objectResults;
+      render(
+        <CloneResultsPanel
+          result={{
+            ...mockSuccessResult,
+            ...ofRun,
+            objectResults: [{ ...account!, ...ofAccount }, contact!],
+          }}
+          onDone={vi.fn()}
+        />,
+      );
+
+      const header = screen.getByTestId('clone-result-header');
+      expect(header.dataset.tone).toBe('short');
+      expect(within(header).getByTestId(said)).toBeDefined();
+    },
+  );
+
+  it('counts neither the records linked nor those the platform writes among the ones it was to create', () => {
+    render(
+      <CloneResultsPanel
+        result={{
+          ...mockSuccessResult,
+          totalInserted: 140,
+          totalLinked: 50,
+          totalLeftToThePlatform: 10,
+        }}
+        onDone={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('clone-result-sentence').textContent).toBe(
+      'Created 140 records in the org.',
+    );
+  });
+
+  it('says how the clone ended in the language the panel is set to', async () => {
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
     try {
       render(<CloneResultsPanel result={mockPartialResult} onDone={vi.fn()} />);
 
-      expect(screen.getByTestId('clone-results-summary').textContent).toContain(
-        fr.seed.clone.results.statusPartial,
+      expect(screen.getByTestId('clone-result-sentence').textContent).toContain(
+        fr.seed.results.outcome.failed_other.replace('{{formatted}}', '20'),
       );
     } finally {
       await i18n.changeLanguage('en');
@@ -219,8 +344,7 @@ describe('CloneResultsPanel', () => {
   it('should show duration', () => {
     render(<CloneResultsPanel result={mockSuccessResult} onDone={vi.fn()} />);
 
-    const summary = screen.getByTestId('clone-results-summary');
-    expect(summary.textContent).toContain('12.5');
+    expect(screen.getByTestId('clone-results-duration').textContent).toContain('12.5');
   });
 
   it('should show per-object results in accordion', () => {
@@ -241,9 +365,6 @@ describe('CloneResultsPanel', () => {
 
   it('should show failed count for partial results', () => {
     render(<CloneResultsPanel result={mockPartialResult} onDone={vi.fn()} />);
-
-    const summary = screen.getByTestId('clone-results-summary');
-    expect(summary.textContent).toContain('Partially complete');
 
     const counts = screen.getByTestId('clone-results-counts');
     expect(counts.textContent).toContain('80');
@@ -501,9 +622,9 @@ describe('CloneResultsPanel', () => {
       // with failures, and nothing said the records it wrote stay in the org.
       render(<CloneResultsPanel result={cancelled} onDone={vi.fn()} />);
 
-      const summary = screen.getByTestId('clone-results-summary');
-      expect(summary.textContent).toContain('Cancelled');
-      expect(summary.textContent).not.toContain('partial');
+      expect(screen.getByTestId('clone-result-sentence').textContent).toBe(
+        'Stopped after creating 16 records in the org.',
+      );
       expect(screen.getByTestId('clone-results-cancelled').textContent).toBe(
         'The clone was cancelled before it finished. By then it had created 16 records in the target org; they stay there.',
       );
@@ -522,13 +643,14 @@ describe('CloneResultsPanel', () => {
       );
     });
 
-    it('reads as partially complete, never as cancelled, when its own file stopped it, and says what to do', () => {
+    it('reads as stopped, never as cancelled, when its own file stopped it, and says what to do', () => {
       const why = "The run's file could not take the line of a call of Contact (ENOSPC).";
       render(<CloneResultsPanel result={{ ...cancelled, stoppedByFile: why }} onDone={vi.fn()} />);
 
-      const summary = screen.getByTestId('clone-results-summary');
-      expect(summary.textContent).toContain('Partially complete');
-      expect(summary.textContent).not.toContain('Cancelled');
+      expect(screen.getByTestId('clone-result').dataset.outcome).toBe('short');
+      expect(screen.getByTestId('clone-result-sentence').textContent).toBe(
+        'Stopped after creating 16 records in the org.',
+      );
       const said = screen.getByTestId('clone-results-cancelled').textContent;
       expect(said).toContain('its own file, which lists what it creates, could not be written');
       expect(said).toContain(why);
@@ -584,8 +706,10 @@ describe('CloneResultsPanel', () => {
       await i18n.changeLanguage('fr');
       render(<CloneResultsPanel result={beforeItsSecondPass} onDone={vi.fn()} />);
 
-      expect(screen.getByTestId('clone-results-summary').textContent).toContain(
-        fr.home.opStatus.cancelled,
+      expect(screen.getByTestId('clone-result-sentence').textContent).toBe(
+        fr.seed.results.outcome.stopped_other
+          .replace('{{formatted}}', '16')
+          .replace('{{org}}', fr.seed.results.outcome.theOrg),
       );
       expect(screen.getByTestId('clone-results-cancelled').textContent).toBe(
         fr.seed.clone.results.cancelled_other.replace('{{count}}', '16'),
@@ -599,7 +723,7 @@ describe('CloneResultsPanel', () => {
       render(<CloneResultsPanel result={mockPartialResult} onDone={vi.fn()} />);
 
       expect(screen.queryByTestId('clone-results-cancelled')).toBeNull();
-      expect(screen.getByTestId('clone-results-summary').textContent).not.toContain('Cancelled');
+      expect(screen.getByTestId('clone-result-sentence').textContent).not.toContain('Stopped');
     });
   });
 

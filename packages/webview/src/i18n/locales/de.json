@@ -1190,10 +1190,6 @@
         "execute": "Klonen ausführen"
       },
       "results": {
-        "title": "Klon-Ergebnisse",
-        "statusSuccess": "Klonen abgeschlossen",
-        "statusPartial": "Teilweise abgeschlossen",
-        "statusFailure": "Klonen fehlgeschlagen",
         "summary": "Quelldatensätze",
         "inserted": "Eingefügt",
         "linked": "Mit Vorhandenem verknüpft",

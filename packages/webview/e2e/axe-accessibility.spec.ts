@@ -5812,7 +5812,7 @@ for (const theme of SCANNED_THEMES) {
         await contrastMeasuredIn(page, results, '[data-testid="clone-results-second-pass"]'),
       ).toBeGreaterThan(0);
       expect(
-        await contrastMeasuredIn(page, results, '[data-testid="clone-results-summary"]'),
+        await contrastMeasuredIn(page, results, '[data-testid="clone-result-header"]'),
       ).toBeGreaterThan(0);
     });
 

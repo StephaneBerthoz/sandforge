@@ -1,9 +1,8 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { useFileSave } from '../../../hooks/useFileSave';
 import { useTranslation } from 'react-i18next';
+import { orgDisplayName } from '@sandforge/shared';
 import type { CloneExecutionResult, CloneObjectResult } from '@sandforge/shared';
-import { Badge } from '../../../components/ui/Badge';
-import type { BadgeVariant } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Accordion } from '../../../components/ui/Accordion';
 import { DataTable } from '../../../components/ui/DataTable';
@@ -11,29 +10,16 @@ import type { DataTableColumn } from '../../../components/ui/DataTable';
 import { Pagination } from '../../../components/ui/Pagination';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
 import { SeedRunRemoval } from '../SeedRunRemoval';
+import { seedOutcomeSentence } from '../SeedOutcome';
+import { RecordErrorGroups } from '../../../components/ui/RecordErrorGroups';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
+import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../../components/ui/RunOutcome';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
+import { useOrgStore } from '../../../stores/useOrgStore';
 import { formatNumber } from '../../../utils/formatters';
 
 /** Page size for ID mapping tables. */
 const MAPPING_PAGE_SIZE = 25;
-
-/** Status to Badge variant mapping. */
-const STATUS_VARIANT: Record<string, BadgeVariant> = {
-  success: 'success',
-  partial: 'warning',
-  failure: 'error',
-};
-
-/**
- * Status to the words its badge shows, as the Seed results name theirs: the
- * badge read the code the host sent, `success` or `partial`, in every language.
- */
-const STATUS_LABEL: Record<CloneExecutionResult['status'], string> = {
-  success: 'seed.clone.results.statusSuccess',
-  partial: 'seed.clone.results.statusPartial',
-  failure: 'seed.clone.results.statusFailure',
-};
 
 /** Props for the CloneResultsPanel component. */
 export interface CloneResultsPanelProps {
@@ -46,8 +32,9 @@ export interface CloneResultsPanelProps {
 }
 
 /**
- * Displays clone execution results: overall status, per-object
- * results with ID mapping tables, error lists, and an export button.
+ * The results of a copy in the order every run's are read in: one sentence of
+ * what it created, what it is short of, the refusals by reason, the next
+ * steps, then each object with its Id mapping and its errors record by record.
  */
 export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
   result,
@@ -228,268 +215,341 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
     );
   };
 
+  const target = useOrgStore((s) => s.orgs.find((org) => org.id === targetOrgId));
+  const orgName = targetOrgId ? orgDisplayName(target, targetOrgId) : '';
+  const stopped = result.cancelled === true;
+  const secondPassShort = secondPass !== undefined && secondPass.filled < secondPass.owed;
+  const refused = result.objectResults.filter(({ errors }) => errors.length > 0);
+
+  /*
+   * The lookups written empty and filled in once the record they point at was
+   * in: how many were, and why the others were not.
+   */
+  const secondPassNote = secondPass && (
+    <div
+      className={`rounded border px-3 py-2 text-xs ${
+        secondPassShort
+          ? 'border-status-warning text-status-warning'
+          : 'border-(--sf-border) text-(--sf-text-secondary)'
+      }`}
+      role="status"
+      data-testid="clone-results-second-pass"
+    >
+      <p>
+        {t('seed.clone.results.secondPass', {
+          filled: secondPass.filled,
+          owed: secondPass.owed,
+        })}
+      </p>
+      {/* A pass the cancel came before never ran: its one sample says so
+          in English, and this says it in the reader's language. */}
+      {secondPass.cancelledBefore ? (
+        <p className="mt-1">
+          {t(
+            fileStoppedIt
+              ? 'seed.clone.results.secondPassStopped'
+              : 'seed.clone.results.secondPassCancelled',
+            { count: secondPass.owed },
+          )}
+        </p>
+      ) : (
+        secondPass.samples.length > 0 && (
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {/* Two batches of one object refused whole read the same: keyed by place. */}
+            {secondPass.samples.map((sample, index) => (
+              <li key={index}>
+                <span className="font-mono">{sample.record}</span>
+                {` — ${sample.messages.join(' ')}`}
+              </li>
+            ))}
+          </ul>
+        )
+      )}
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-(--sf-space-4)" data-testid="clone-results-panel">
-      {/* Overall status */}
-      <div className="flex items-center gap-3" data-testid="clone-results-summary">
-        <span className="text-sm font-semibold text-(--sf-text-primary)">
-          {t('seed.clone.results.title')}
-        </span>
-        {/* A clone the Cancel stopped reads as cancelled, as a seed does, not
-            as one that ran to its end with failures; one its own file
-            stopped is no cancel of anyone's. */}
-        {result.cancelled && !fileStoppedIt ? (
-          <Badge variant="default">{t('home.opStatus.cancelled')}</Badge>
-        ) : (
-          <Badge variant={STATUS_VARIANT[result.status] ?? 'default'}>
-            {t(STATUS_LABEL[result.status])}
-          </Badge>
-        )}
-        <span className="text-xs text-(--sf-text-secondary)">
-          {t('seed.clone.results.duration')}: {formattedDuration}s
-        </span>
-      </div>
+      <RunOutcome
+        kind={runOutcomeOf({
+          status: result.status,
+          stopped,
+          simulation: false,
+          written: result.totalInserted,
+          // Its status counts none of these: each is said under the sentence.
+          shortfalls:
+            fieldsNotInTarget.length +
+            lookupsNotCarried.length +
+            statusesLeftDraft.length +
+            encryptedLeftOut.length +
+            (secondPassShort ? 1 : 0),
+        })}
+        failed={runDrawnAsFailed({
+          status: result.status,
+          cancelled: stopped && !fileStoppedIt,
+          failedRecords: result.totalFailed,
+        })}
+        sentence={seedOutcomeSentence(t, {
+          stopped,
+          created: result.totalInserted,
+          failed: result.totalFailed,
+          // Neither a record linked to one the target held nor one the
+          // platform writes itself was to be created.
+          planned: Math.max(
+            result.totalSourceRecords -
+              (result.totalLinked ?? 0) -
+              (result.totalLeftToThePlatform ?? 0),
+            result.totalInserted + result.totalFailed,
+          ),
+          org: orgName,
+        })}
+        testId="clone-result"
+        lines={
+          <>
+            {/* What a cancelled clone created stays in the target until it is
+                removed below, and the objects it never reached are not listed. */}
+            {stopped && (
+              <div
+                className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
+                role="status"
+                data-testid="clone-results-cancelled"
+              >
+                <p>
+                  {fileStoppedIt
+                    ? t('seed.clone.results.stoppedByFile')
+                    : result.totalInserted > 0
+                      ? t('seed.clone.results.cancelled', { count: result.totalInserted })
+                      : t('seed.clone.results.cancelledNothing')}
+                </p>
+                {/* What the disk said, as the run was told it. */}
+                {fileStoppedIt && <p className="mt-1">{result.stoppedByFile}</p>}
+              </div>
+            )}
 
-      {/* Summary counts */}
-      <div className="flex items-center gap-4 text-xs" data-testid="clone-results-counts">
-        <span className="text-(--sf-text-primary)">
-          {t('seed.clone.results.summary')}:{' '}
-          {t('common.recordCount', { count: result.totalSourceRecords })}
-        </span>
-        <span className="text-status-success">
-          {t('seed.clone.results.inserted')}: {result.totalInserted}
-        </span>
-        {/* Records the target already held, linked to rather than written:
-            neither inserted nor failed, so counted on their own. */}
-        {(result.totalLinked ?? 0) > 0 && (
-          <span className="text-status-success" data-testid="clone-results-linked">
-            {t('seed.clone.results.linked')}: {result.totalLinked}
-          </span>
-        )}
-        {/* Records read and never sent: neither inserted nor failed. */}
-        {(result.totalLeftToThePlatform ?? 0) > 0 && (
-          <span
-            className="text-(--sf-text-secondary)"
-            data-testid="clone-results-left-to-the-platform"
-          >
-            {t('seed.clone.results.leftToThePlatform')}: {result.totalLeftToThePlatform}
-          </span>
-        )}
-        {result.totalFailed > 0 && (
-          <span className="text-status-error">
-            {t('seed.clone.results.failed')}: {result.totalFailed}
-          </span>
-        )}
-      </div>
+            {secondPassShort && secondPassNote}
 
-      {/* What a cancelled clone created stays in the target until it is
-          removed below, and the objects it never reached are not listed. */}
-      {result.cancelled && (
-        <div
-          className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
-          role="status"
-          data-testid="clone-results-cancelled"
-        >
-          <p>
-            {fileStoppedIt
-              ? t('seed.clone.results.stoppedByFile')
-              : result.totalInserted > 0
-                ? t('seed.clone.results.cancelled', { count: result.totalInserted })
-                : t('seed.clone.results.cancelledNothing')}
-          </p>
-          {/* What the disk said, as the run was told it. */}
-          {fileStoppedIt && <p className="mt-1">{result.stoppedByFile}</p>}
-        </div>
-      )}
-
-      {/* What the clone did with the email addresses and phone numbers it
-          wrote, said as Forge says it: neutralized field by field, or kept as
-          the source holds them, as the run was asked. */}
-      {result.contactPoints && <ForgeContactPointsResult report={result.contactPoints} />}
-
-      {/* What the clone created in the target, kept as a seed's is: taken
-          back from here, or later from Earlier seeds. What it linked to was
-          the target's, and stays. */}
-      {result.runId && <SeedRunRemoval runId={result.runId} />}
-      {/* Under the removal, which takes back what the clone created alone. */}
-      <RewindBeforeRun
-        checkpoint={result.checkpoint}
-        orgId={targetOrgId}
-        beside="run"
-        testId="clone-results-checkpoint"
-      />
-
-      {/* The lookups written empty and filled in once the record they point
-          at was in: how many were, and why the others were not. */}
-      {secondPass && (
-        <div
-          className={`rounded border px-3 py-2 text-xs ${
-            secondPass.filled < secondPass.owed
-              ? 'border-status-warning text-status-warning'
-              : 'border-(--sf-border) text-(--sf-text-secondary)'
-          }`}
-          role="status"
-          data-testid="clone-results-second-pass"
-        >
-          <p>
-            {t('seed.clone.results.secondPass', {
-              filled: secondPass.filled,
-              owed: secondPass.owed,
-            })}
-          </p>
-          {/* A pass the cancel came before never ran: its one sample says so
-              in English, and this says it in the reader's language. */}
-          {secondPass.cancelledBefore ? (
-            <p className="mt-1">
-              {t(
-                fileStoppedIt
-                  ? 'seed.clone.results.secondPassStopped'
-                  : 'seed.clone.results.secondPassCancelled',
-                { count: secondPass.owed },
-              )}
-            </p>
-          ) : (
-            secondPass.samples.length > 0 && (
-              <ul className="mt-1 flex flex-col gap-0.5">
-                {/* Two batches of one object refused whole read the same: keyed by place. */}
-                {secondPass.samples.map((sample, index) => (
-                  <li key={index}>
-                    <span className="font-mono">{sample.record}</span>
-                    {` — ${sample.messages.join(' ')}`}
+            {/* Written as drafts, and still drafts: inserted all the same, so
+                neither count above says it. */}
+            {statusesLeftDraft.length > 0 && (
+              <ul
+                className="rounded-sm border border-status-warning px-3 py-2 text-xs text-status-warning flex flex-col gap-0.5"
+                role="status"
+                data-testid="clone-results-left-drafts"
+              >
+                {statusesLeftDraft.map(({ objectApiName, records, reasons, cancelled }) => (
+                  <li key={objectApiName}>
+                    {[
+                      t('seed.clone.results.statusesLeftDraft', {
+                        object: objectApiName,
+                        count: records,
+                      }),
+                      ...(cancelled
+                        ? [
+                            t(
+                              fileStoppedIt
+                                ? 'seed.clone.results.statusesLeftDraftStopped'
+                                : 'seed.clone.results.statusesLeftDraftCancelled',
+                            ),
+                          ]
+                        : []),
+                      ...reasons,
+                    ].join(' ')}
                   </li>
                 ))}
               </ul>
-            )
+            )}
+
+            {/* Read from the source and not in the target: left out of every
+                record, which the target would have refused whole. */}
+            {fieldsNotInTarget.length > 0 && (
+              <div
+                className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
+                role="status"
+                data-testid="clone-results-fields-not-in-target"
+              >
+                <p>{t('seed.clone.results.fieldsNotInTarget')}</p>
+                <ul className="mt-1 flex flex-col gap-0.5">
+                  {fieldsNotInTarget.map(({ objectApiName, fields }) => (
+                    <li key={objectApiName}>
+                      <span className="font-mono text-(--sf-text-primary)">{objectApiName}</span>
+                      {` — ${fields.join(', ')}`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* A user or a queue of the source the target does not have: the
+                records went in without it, owned by the user the clone writes as,
+                where the target refused every one of them. */}
+            {lookupsNotCarried.length > 0 && (
+              <div
+                className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
+                role="status"
+                data-testid="clone-results-lookups-not-carried"
+              >
+                <p>{t('seed.clone.results.lookupsNotCarried')}</p>
+                <ul className="mt-1 flex flex-col gap-0.5">
+                  {lookupsNotCarried.map(({ objectApiName, lookups }) => (
+                    <li key={objectApiName}>
+                      <span className="font-mono text-(--sf-text-primary)">{objectApiName}</span>
+                      {` — ${lookups
+                        .map(({ field, records }) =>
+                          t('seed.clone.results.lookupNotCarried', { field, count: records }),
+                        )
+                        .join(', ')}`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Read without View Encrypted Data, an encrypted field gives its
+                mask: left out of every record rather than copied as the value. */}
+            {encryptedLeftOut.length > 0 && (
+              <ul
+                className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-status-warning flex flex-col gap-0.5"
+                data-testid="clone-results-encrypted"
+              >
+                {encryptedLeftOut.map(({ objectApiName, fields }) => (
+                  <li key={objectApiName}>
+                    {t('runResults.encryptedLeftOut', {
+                      fields: fields.map((field) => `${objectApiName}.${field}`).join(', '),
+                    })}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        }
+        refusals={
+          refused.length > 0 && (
+            <div className="flex flex-col gap-3" data-testid="clone-result-refusals">
+              {refused.map((objResult) => (
+                <div
+                  key={objResult.objectApiName}
+                  className="flex flex-col gap-1 rounded-sm border border-status-error/30 px-3 py-2"
+                >
+                  <span className="font-mono text-xs text-(--sf-text-primary)">
+                    {objResult.objectApiName}
+                  </span>
+                  <RecordErrorGroups
+                    objectApiName={objResult.objectApiName}
+                    errors={objResult.errors.map(({ message }) => message)}
+                    recordsFailed={objResult.failedCount}
+                    testIdPrefix="clone-result"
+                  />
+                </div>
+              ))}
+            </div>
+          )
+        }
+        next={
+          (result.totalInserted > 0 ||
+            result.runId !== undefined ||
+            result.checkpoint !== undefined) && (
+            <section
+              aria-labelledby="clone-next-steps-title"
+              className="flex flex-col gap-(--sf-space-2)"
+              data-testid="clone-result-next"
+            >
+              <h3
+                id="clone-next-steps-title"
+                className="text-xs font-semibold text-(--sf-text-primary)"
+              >
+                {t('common.runOutcome.nextSteps')}
+              </h3>
+              {/* The target as the clone filled it, kept before the testers start. */}
+              <TakeCheckpointNow
+                orgId={targetOrgId}
+                wrote={result.totalInserted > 0}
+                testId="clone-checkpoint-now"
+              />
+              {/* What the clone created in the target, kept as a seed's is: taken
+                  back from here, or later from Earlier seeds. What it linked to was
+                  the target's, and stays. */}
+              {result.runId && <SeedRunRemoval runId={result.runId} />}
+              {/* Under the removal, which takes back what the clone created alone. */}
+              <RewindBeforeRun
+                checkpoint={result.checkpoint}
+                orgId={targetOrgId}
+                beside="run"
+                testId="clone-results-checkpoint"
+              />
+            </section>
+          )
+        }
+      >
+        {/* Per-object accordion */}
+        <Accordion
+          items={result.objectResults.map((objResult) => ({
+            title: `${objResult.objectApiName} — ${t('seed.clone.results.insertedOf', {
+              inserted: formatNumber(objResult.insertedCount),
+              count: objResult.sourceCount,
+            })}`,
+            content: buildObjectContent(objResult),
+          }))}
+        />
+
+        {!secondPassShort && secondPassNote}
+
+        {/* What the clone did with the email addresses and phone numbers it
+            wrote, said as Forge says it: neutralized field by field, or kept as
+            the source holds them, as the run was asked. */}
+        {result.contactPoints && <ForgeContactPointsResult report={result.contactPoints} />}
+
+        <div
+          className="flex flex-wrap items-center gap-4 text-xs"
+          data-testid="clone-results-counts"
+        >
+          <span className="text-(--sf-text-primary)">
+            {t('seed.clone.results.summary')}:{' '}
+            {t('common.recordCount', { count: result.totalSourceRecords })}
+          </span>
+          <span className="text-(--sf-text-primary)">
+            {t('seed.clone.results.inserted')}: {result.totalInserted}
+          </span>
+          {/* Records the target already held, linked to rather than written:
+              neither inserted nor failed, so counted on their own. */}
+          {(result.totalLinked ?? 0) > 0 && (
+            <span className="text-(--sf-text-primary)" data-testid="clone-results-linked">
+              {t('seed.clone.results.linked')}: {result.totalLinked}
+            </span>
           )}
+          {/* Records read and never sent: neither inserted nor failed. */}
+          {(result.totalLeftToThePlatform ?? 0) > 0 && (
+            <span
+              className="text-(--sf-text-secondary)"
+              data-testid="clone-results-left-to-the-platform"
+            >
+              {t('seed.clone.results.leftToThePlatform')}: {result.totalLeftToThePlatform}
+            </span>
+          )}
+          {result.totalFailed > 0 && (
+            <span className="text-status-error">
+              {t('seed.clone.results.failed')}: {result.totalFailed}
+            </span>
+          )}
+          <span className="text-(--sf-text-secondary)" data-testid="clone-results-duration">
+            {t('seed.clone.results.duration')}: {formattedDuration}s
+          </span>
         </div>
-      )}
 
-      {/* Written as drafts, and still drafts: inserted all the same, so
-          neither count above says it. */}
-      {statusesLeftDraft.length > 0 && (
-        <ul
-          className="rounded-sm border border-status-warning px-3 py-2 text-xs text-status-warning flex flex-col gap-0.5"
-          role="status"
-          data-testid="clone-results-left-drafts"
-        >
-          {statusesLeftDraft.map(({ objectApiName, records, reasons, cancelled }) => (
-            <li key={objectApiName}>
-              {[
-                t('seed.clone.results.statusesLeftDraft', {
-                  object: objectApiName,
-                  count: records,
-                }),
-                ...(cancelled
-                  ? [
-                      t(
-                        fileStoppedIt
-                          ? 'seed.clone.results.statusesLeftDraftStopped'
-                          : 'seed.clone.results.statusesLeftDraftCancelled',
-                      ),
-                    ]
-                  : []),
-                ...reasons,
-              ].join(' ')}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {/* Read from the source and not in the target: left out of every
-          record, which the target would have refused whole. */}
-      {fieldsNotInTarget.length > 0 && (
-        <div
-          className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
-          role="status"
-          data-testid="clone-results-fields-not-in-target"
-        >
-          <p>{t('seed.clone.results.fieldsNotInTarget')}</p>
-          <ul className="mt-1 flex flex-col gap-0.5">
-            {fieldsNotInTarget.map(({ objectApiName, fields }) => (
-              <li key={objectApiName}>
-                <span className="font-mono text-(--sf-text-primary)">{objectApiName}</span>
-                {` — ${fields.join(', ')}`}
-              </li>
-            ))}
-          </ul>
+        {/* Actions */}
+        <div className="flex justify-between items-center pt-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleExportMapping}
+            data-testid="clone-export-mapping"
+          >
+            {t('seed.clone.results.exportMapping')}
+          </Button>
+          <Button variant="primary" size="sm" onClick={onDone} data-testid="clone-results-done">
+            {t('seed.clone.results.done')}
+          </Button>
         </div>
-      )}
-
-      {/* A user or a queue of the source the target does not have: the
-          records went in without it, owned by the user the clone writes as,
-          where the target refused every one of them. */}
-      {lookupsNotCarried.length > 0 && (
-        <div
-          className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
-          role="status"
-          data-testid="clone-results-lookups-not-carried"
-        >
-          <p>{t('seed.clone.results.lookupsNotCarried')}</p>
-          <ul className="mt-1 flex flex-col gap-0.5">
-            {lookupsNotCarried.map(({ objectApiName, lookups }) => (
-              <li key={objectApiName}>
-                <span className="font-mono text-(--sf-text-primary)">{objectApiName}</span>
-                {` — ${lookups
-                  .map(({ field, records }) =>
-                    t('seed.clone.results.lookupNotCarried', { field, count: records }),
-                  )
-                  .join(', ')}`}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Read without View Encrypted Data, an encrypted field gives its
-          mask: left out of every record rather than copied as the value. */}
-      {encryptedLeftOut.length > 0 && (
-        <ul
-          className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-status-warning flex flex-col gap-0.5"
-          data-testid="clone-results-encrypted"
-        >
-          {encryptedLeftOut.map(({ objectApiName, fields }) => (
-            <li key={objectApiName}>
-              {t('runResults.encryptedLeftOut', {
-                fields: fields.map((field) => `${objectApiName}.${field}`).join(', '),
-              })}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {/* Per-object accordion */}
-      <Accordion
-        items={result.objectResults.map((objResult) => ({
-          title: `${objResult.objectApiName} — ${t('seed.clone.results.insertedOf', {
-            inserted: formatNumber(objResult.insertedCount),
-            count: objResult.sourceCount,
-          })}`,
-          content: buildObjectContent(objResult),
-        }))}
-      />
-
-      {/* The target as the clone filled it, kept before the testers start:
-          above Done, which leaves the results. */}
-      <TakeCheckpointNow
-        orgId={targetOrgId}
-        wrote={result.totalInserted > 0}
-        testId="clone-checkpoint-now"
-      />
-
-      {/* Actions */}
-      <div className="flex justify-between items-center pt-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={handleExportMapping}
-          data-testid="clone-export-mapping"
-        >
-          {t('seed.clone.results.exportMapping')}
-        </Button>
-        <Button variant="primary" size="sm" onClick={onDone} data-testid="clone-results-done">
-          {t('seed.clone.results.done')}
-        </Button>
-      </div>
+      </RunOutcome>
     </div>
   );
 };

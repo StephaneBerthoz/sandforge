@@ -1190,10 +1190,6 @@
         "execute": "Execute Clone"
       },
       "results": {
-        "title": "Clone Results",
-        "statusSuccess": "Clone complete",
-        "statusPartial": "Partially complete",
-        "statusFailure": "Clone failed",
         "summary": "Source records",
         "inserted": "Inserted",
         "linked": "Linked to existing",

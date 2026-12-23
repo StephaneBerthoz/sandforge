@@ -70,7 +70,6 @@ export const CloneWizard = lazyPart(() =>
       'anonymizationMode',
       'automationMute',
       'checkpointNotes',
-      'home',
       'orgAutomation',
       'pagination',
       'runRemoval',

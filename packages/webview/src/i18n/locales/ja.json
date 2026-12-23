@@ -1107,10 +1107,6 @@
         "execute": "クローン実行"
       },
       "results": {
-        "title": "クローン結果",
-        "statusSuccess": "クローン完了",
-        "statusPartial": "一部完了",
-        "statusFailure": "クローン失敗",
         "summary": "ソースレコード",
         "inserted": "挿入済み",
         "linked": "既存にリンク",

@@ -1190,10 +1190,6 @@
         "execute": "Exécuter le clonage"
       },
       "results": {
-        "title": "Résultats du clonage",
-        "statusSuccess": "Clonage terminé",
-        "statusPartial": "Partiellement terminé",
-        "statusFailure": "Échec du clonage",
         "summary": "Enregistrements source",
         "inserted": "Insérés",
         "linked": "Rattachés à l'existant",
