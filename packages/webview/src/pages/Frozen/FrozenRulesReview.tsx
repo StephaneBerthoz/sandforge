@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { CheckCheck, Wand2 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import type {
+  BaseMessage,
   FrozenRuleReviewRow,
   FrozenRulesApproveResult,
   FrozenRulesDraftResult,
@@ -11,6 +12,9 @@ import type {
 
 import { Button } from '../../components/ui/Button';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { useMessageListener } from '../../hooks/useMessageBus';
+import type { FrozenErrorPayload } from './frozenErrorWords';
+import { useFrozenErrorWords } from './useFrozenBridge';
 
 /** Props for {@link FrozenRulesReview}. */
 export interface FrozenRulesReviewProps {
@@ -72,6 +76,24 @@ export const FrozenRulesReview: React.FC<FrozenRulesReviewProps> = ({
     errorType: 'frozen:rules:approve:error',
     timeoutMs: DRAFT_TIMEOUT_MS,
   });
+  /*
+   * A refusal of the draft, said in the interface language as the extraction's
+   * is, for the request it answers. The mutation holds the host's English,
+   * written for the command line: "name A as the source", where the panel's
+   * field is Source org.
+   */
+  const wordError = useFrozenErrorWords();
+  const [draftWords, setDraftWords] = useState<{ requestId: string; words: string }>();
+  useMessageListener('frozen:rules:draft:error', (msg: BaseMessage) => {
+    const { requestId } = draft;
+    if (requestId === null || msg.correlationId !== requestId) return;
+    const words = wordError((msg as BaseMessage & { payload?: FrozenErrorPayload }).payload);
+    setDraftWords(words === undefined ? undefined : { requestId, words });
+  });
+  const draftError =
+    draft.error !== null && draftWords?.requestId === draft.requestId
+      ? draftWords.words
+      : draft.error;
   /** The proposals left unticked: every one is ticked until someone unticks it. */
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const drafted = draft.data;
@@ -174,13 +196,13 @@ export const FrozenRulesReview: React.FC<FrozenRulesReviewProps> = ({
           )}
         </div>
       )}
-      {draft.error && (
+      {draftError && (
         <p
           role="alert"
           className="text-[11px] text-status-error"
           data-testid="frozen-rules-draft-error"
         >
-          {t('frozen.rulesReview.draftFailed', { reason: draft.error })}
+          {t('frozen.rulesReview.draftFailed', { reason: draftError })}
         </p>
       )}
       {review.length > 0 && (

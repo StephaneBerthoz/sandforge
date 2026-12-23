@@ -1,13 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import type {
   FrozenRulesApproveResult,
   FrozenRulesDraftResult,
   FrozenRulesFileInfo,
+  SalesforceOrg,
 } from '@sandforge/shared';
 import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import ja from '../../i18n/locales/ja.json';
 import type { BridgeMutationState } from '../../hooks/useBridgeMutation';
+import { useOrgStore } from '../../stores/useOrgStore';
 import { FrozenRulesReview } from './FrozenRulesReview';
 
 /** What each mutation answers, by its request, set by each test; `mutate` records what it is sent. */
@@ -15,7 +18,7 @@ const mutations = vi.hoisted(() => ({
   mutate: vi.fn(),
   state: {} as Record<
     string,
-    Partial<Pick<BridgeMutationState<unknown>, 'data' | 'loading' | 'error'>>
+    Partial<Pick<BridgeMutationState<unknown>, 'data' | 'loading' | 'error' | 'requestId'>>
   >,
 }));
 
@@ -24,11 +27,11 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
     data: null,
     loading: false,
     error: null,
+    requestId: null,
     ...mutations.state[requestType],
     mutate: (payload?: Record<string, unknown>) => mutations.mutate(requestType, payload),
     errorCode: null,
     reset: vi.fn(),
-    requestId: null,
   }),
 }));
 
@@ -231,6 +234,65 @@ describe('FrozenRulesReview', () => {
     expect(screen.getByTestId('frozen-rules-approve-error').textContent).toBe(
       'Nothing was approved: Refused',
     );
+  });
+
+  it('says in the interface language that the selection was made in another org, and to pick it as Source org', async () => {
+    useOrgStore.setState({
+      orgs: [
+        { id: 'org-a', alias: 'Dev A', username: 'a@example.com', tags: [] },
+        { id: 'org-b', alias: 'Dev B', username: 'b@example.com', tags: [] },
+      ] as unknown as SalesforceOrg[],
+    });
+    // What the mutation holds once the host's error arrived: its English.
+    const english =
+      'The selection kept was made in Dev A, not in Dev B, and its root records are that ' +
+      "org's. Nothing was written. Run the selection again in Dev B, or name Dev A as the source.";
+    mutations.state['frozen:rules:draft'] = {
+      data: null,
+      loading: false,
+      error: english,
+      requestId: 'wv-draft-1',
+    };
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      renderReview({ sourceOrgId: 'org-b' });
+      const answer = (correlationId: string): void =>
+        act(() => {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: {
+                id: 'host-error',
+                type: 'frozen:rules:draft:error',
+                timestamp: Date.now(),
+                correlationId,
+                payload: {
+                  message: english,
+                  code: 'SELECTION_OF_ANOTHER_SOURCE',
+                  retryable: false,
+                  selectionOrgId: 'org-a',
+                },
+              },
+            }),
+          );
+        });
+
+      // The answer to another request leaves the host's words to this one.
+      answer('wv-another-panel');
+      expect(screen.getByTestId('frozen-rules-draft-error').textContent).toBe(
+        `Les règles n'ont pas été rédigées : ${english}`,
+      );
+
+      answer('wv-draft-1');
+      expect(screen.getByTestId('frozen-rules-draft-error').textContent).toBe(
+        "Les règles n'ont pas été rédigées : La sélection a été faite dans Dev A, et ses " +
+          "enregistrements racines sont ceux de cette org : rien n'a été écrit. Cliquez de " +
+          'nouveau sur Lancer la sélection, ou choisissez Dev A comme Org source.',
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+      useOrgStore.setState({ orgs: [] });
+    }
   });
 
   it('speaks Japanese with 組織 for the org and 項目 for a field', async () => {

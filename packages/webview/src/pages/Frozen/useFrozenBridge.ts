@@ -20,6 +20,32 @@ import type { FrozenErrorPayload } from './frozenErrorWords';
 import { orgDisplayName } from '@sandforge/shared';
 
 /**
+ * Words a `frozen:*:error` payload in the interface language, or `undefined`
+ * to show the host's English: the host words its refusals for its log and the
+ * command line. A load asked to mute that could not be, and every refusal
+ * {@link frozenErrorWords} knows, each naming an org as the panel does.
+ */
+export function useFrozenErrorWords(): (
+  payload: FrozenErrorPayload | undefined,
+) => string | undefined {
+  const orgs = useOrgStore((s) => s.orgs);
+  return (payload) => {
+    if (!i18n.isInitialized) return undefined;
+    const translate = (key: string, options?: Record<string, unknown>): string =>
+      i18n.t(key, options);
+    const aliasOf = (orgId: string): string =>
+      orgDisplayName(
+        orgs.find((org) => org.id === orgId),
+        orgId,
+      );
+    return (
+      muteRefusalWords(payload?.code, payload?.message, translate) ??
+      frozenErrorWords(payload, translate, aliasOf)
+    );
+  };
+}
+
+/**
  * Bridge mutation bound to a `frozen:*` request type. Extends
  * `useBridgeMutation` with a listener on the `{requestType}:error` channel:
  * handler errors (`{message, code, retryable}`) surface in `error` and
@@ -37,7 +63,7 @@ export function useFrozenMutation<T>(
   const setLastError = useFrozenStore((s) => s.setLastError);
   const replaceActiveRequestId = useFrozenStore((s) => s.replaceActiveRequestId);
   const removeActiveRequestId = useFrozenStore((s) => s.removeActiveRequestId);
-  const orgs = useOrgStore((s) => s.orgs);
+  const wordError = useFrozenErrorWords();
 
   /*
    * The push channels carry no request of their own, only the correlationId of
@@ -77,17 +103,7 @@ export function useFrozenMutation<T>(
     // A load asked to mute that could not be, and the refusals a first run
     // meets — nothing saved, no rules file, the source as the target — are
     // said in the interface language: the host words them in English.
-    const translate = (key: string, options?: Record<string, unknown>): string =>
-      i18n.t(key, options);
-    const aliasOf = (orgId: string): string =>
-      orgDisplayName(
-        orgs.find((org) => org.id === orgId),
-        orgId,
-      );
-    const words = i18n.isInitialized
-      ? (muteRefusalWords(payload?.code, payload?.message, translate) ??
-        frozenErrorWords(payload, translate, aliasOf))
-      : undefined;
+    const words = wordError(payload);
     setLastError({
       source: requestType,
       message: words ?? payload?.message ?? 'Unknown error',
