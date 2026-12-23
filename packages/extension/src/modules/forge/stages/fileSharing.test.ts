@@ -77,8 +77,7 @@ describe('shareAsTheSource', () => {
     ]);
     const note =
       'Those who see it from the record it was published on may view it, where the source lets ' +
-      `them do with it what they may do with the record: ${ACCOUNT_REFUSAL} To change it in the ` +
-      'target, open the file there, then Share.';
+      `them do with it what they may do with the record: ${ACCOUNT_REFUSAL}`;
     expect(said).toEqual([[note], [note]]);
   });
 

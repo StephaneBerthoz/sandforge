@@ -842,7 +842,7 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
     return linked;
   };
 
-  /** Why the target keeps what a link to a kind of record lets do: asked once a run. */
+  /** Why the target keeps what a link to a kind of record lets do: asked once, not of each file. */
   const refusedAccess = new Map<string, string>();
   /**
    * Share the file `documentId` as the source does on the record it was

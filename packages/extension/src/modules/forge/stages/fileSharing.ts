@@ -34,7 +34,10 @@ const MAY_DO: Record<string, string> = {
  */
 const REFUSED_FOR_ITS_KIND = /sharing type cannot be updated/i;
 
-/** What to do of a file shared otherwise than in the source. */
+/**
+ * What to do of a file shared otherwise than in the source: not said of an
+ * access Salesforce changes on no link to a record of that object.
+ */
 const BY_HAND = 'To change it in the target, open the file there, then Share.';
 
 /** `reason`, closed by one full stop. */
@@ -63,7 +66,7 @@ export interface ShareAsTheSourceInput {
   /**
    * By the key prefix of a record, why the target refused to change what a
    * link to it lets do: it refuses that of every link to such a record — an
-   * account's among them — so it is asked once a run.
+   * account's among them — so it is not asked again of the next file.
    */
   refusedAccess: Map<string, string>;
 }
@@ -128,11 +131,13 @@ export async function shareAsTheSource(input: ShareAsTheSourceInput): Promise<st
     const kind = publishedOn.slice(0, 3);
     const why = refusedAccess.get(kind) ?? (await set('ShareType', source.shareType));
     if (why !== undefined) {
-      if (REFUSED_FOR_ITS_KIND.test(why)) refusedAccess.set(kind, why);
+      const forItsKind = REFUSED_FOR_ITS_KIND.test(why);
+      if (forItsKind) refusedAccess.set(kind, why);
       said.push(
         `Those who see it from the record it was published on may ${MAY_DO[mayDo] ?? mayDo}, ` +
           `where the source lets them ${MAY_DO[source.shareType] ?? source.shareType}: ` +
-          `${sentence(why)} ${BY_HAND}`,
+          sentence(why) +
+          (forItsKind ? '' : ` ${BY_HAND}`),
       );
     }
   }
