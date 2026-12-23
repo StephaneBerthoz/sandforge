@@ -448,13 +448,15 @@ state: none on this machine
 totals: 1 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
 API requests: about 0, 14000 left; not counted: the requests of the run of customers, which its script does not estimate
 data storage: about 0 MB, 5 MB left
-an apply now asks you to type uat first; with --yes, it would be refused (NO_STATE): This machine keeps no state of uat-masked on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. If no apply ran there before, go ahead: on a terminal, apply asks you to type the alias; with --yes, it takes --accept-no-state. If one did, restore the journal directory it kept. Nothing was written.
 
 Plan: nothing was written to uat.
-A real run would be refused, 1 reason, said above: NO_STATE.
+No earlier apply of uat-masked to uat is known on this machine: the first one asks you to type uat before it writes.
+To run it:
+  pnpm exec tsx packages/extension/cli/sandforge-env.ts apply --file ../uat-masked/sandforge.yaml --org uat
+In CI, the first time only, add --yes --accept-no-state.
 ```
 
-On a sandbox the machine keeps no state of, the apply asks `--accept-no-state`:
+As a CI job runs it the first time, no state kept yet:
 
 <!-- replay: then -->
 
@@ -658,10 +660,10 @@ API requests: about 45, 14000 left
 data storage: about 0 MB, 5 MB left
 emails to people: 2, which the line accepts with --accept-user-emails
 warning: uat: listed by its My Domain
-an apply now asks you to type uat first; with --yes, it would be refused (NO_STATE): This machine keeps no state of uat-testers on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. If no apply ran there before, go ahead: on a terminal, apply asks you to type the alias; with --yes, it takes --accept-no-state. If one did, restore the journal directory it kept. Nothing was written.
+an apply now would be refused (USERS_EMAILS_NOT_ACCEPTED): testers has Salesforce email 2 people (the confirmation of 2 addresses asked back), which only the line accepts: --accept-user-emails. Nothing was written.
 
 Plan: nothing was written to uat.
-A real run would be refused, 1 reason, said above: NO_STATE.
+A real run would be refused, 1 reason, said above: USERS_EMAILS_NOT_ACCEPTED.
 ```
 
 The emails are said, and only the line accepts them:
@@ -2128,18 +2130,22 @@ $ echo $?
 1
 ```
 
-**A kind of org the file does not allow.** Scratch orgs and Developer Edition orgs unless `targets.kinds` says otherwise. A scratch org says it is a sandbox, as a sandbox does: only the sf CLI tells them apart, by the Dev Hub `sf org display` names for it. One logged in with an auth URL alone, whose display names none, is taken for a sandbox. A sandbox the file neither allows nor lists is refused for both at once, and the refusal ends on the `targets` that let it through, to paste into the file:
+**A kind of org the file does not allow.** Scratch orgs and Developer Edition orgs unless `targets.kinds` says otherwise. A scratch org says it is a sandbox, as a sandbox does: only the sf CLI tells them apart, by the Dev Hub `sf org display` names for it. One logged in with an auth URL alone, whose display names none, is taken for a sandbox. A sandbox the file neither allows nor lists is refused for both at once, with the `targets` that let it through, to paste into the file:
 
 <!-- replay: sandbox -->
 
 ```console
 $ sandforge env plan --file ../case-flow/sandforge.yaml --org uat
-uat is a sandbox, and the file's targets.kinds allows scratch, developer. A sandbox is written to once the file allows the kind and lists it: nothing Salesforce says tells a sandbox that holds a client's records from a developer's. Nothing was read or written. If it is a scratch org, the sf CLI did not say so: its display names no Dev Hub for it, as when the org was logged in with an auth URL alone. Log its Dev Hub in on this machine. This machine keeps no state of case-flow on it: once it is listed, its first apply asks you to type the alias on a terminal, or takes --accept-no-state with --yes. To apply it there, put this in the file, in place of any targets it has:
+uat is a sandbox, and the file's targets.kinds allows scratch, developer. Nothing was read or written. To apply it there, put this in the file, in place of any targets it has:
 
 targets:
   kinds: [scratch, developer, sandbox]
   sandboxes:
     - { myDomain: acme--uat }
+
+A new file with them in it: pnpm exec tsx packages/extension/cli/sandforge-env.ts init --org uat --file <new file>
+This machine keeps no state of case-flow on uat: its first apply asks you to type uat on a terminal, or takes --accept-no-state with --yes.
+If it is a scratch org, log its Dev Hub in on this machine instead: sf names none for it.
 ```
 
 **A sandbox the file does not list**, by its Organization Id or by its My Domain, under `targets.sandboxes`, with `sandbox` among the kinds. Nothing Salesforce says tells a sandbox holding a client's records from a developer's, so each one is listed, and reviewed with the file. A refresh changes the Id: a sandbox listed by it is refused after a refresh until it is listed again, where one listed by its My Domain is not ([After a sandbox refresh](#after-a-sandbox-refresh)). Reached on a sandbox's My Domain host, the refusal gives the line that lists it so:
@@ -2151,7 +2157,7 @@ $ sandforge env plan --file ../case-flow/sandforge.yaml --org uat
 uat is a sandbox, and its Organization Id 00Dxx0000001gPLEAY is not listed under targets.sandboxes, nor its My Domain acme--uat: nothing Salesforce says tells a sandbox that holds a client's records from a developer's, so each one the file writes to is listed, reviewed with the file. A refresh changes the Id: a sandbox listed by it before its refresh is listed again, or listed by its My Domain, which a refresh keeps: { myDomain: acme--uat }. Nothing was read or written.
 ```
 
-**No state, on a Developer Edition org or a sandbox, without `--accept-no-state`.** Records an earlier apply left there cannot be told from the org's own, and would be created twice; a plan says what an apply would meet, and the apply refuses. On a terminal, without `--yes`, a first apply asks instead: its question says so first -- `No earlier apply of case-flow to my-de is known on this machine: if one ran elsewhere, its records would be created twice.` --, and the alias typed accepts it. With `--yes`, `--json` or no terminal, it refuses, so a CI job whose cache was lost stays stopped; and so it does, on a terminal too, while the journal directory keeps runs of the environment on the org, whose state `state recover` rebuilds, or holds a folder that cannot be read, which it names. On a scratch org, which usually lives as long as the job that fills it, it is a warning, as in the plan above:
+**No state, on a Developer Edition org or a sandbox, without `--accept-no-state`.** Records an earlier apply left there cannot be told from the org's own, and would be created twice; a plan says what an apply would meet, and the apply refuses. On a terminal, without `--yes`, a first apply asks instead, as its plan ends on saying: its question says so first -- `No earlier apply of case-flow to my-de is known on this machine: if one ran elsewhere, its records would be created twice.` --, and the alias typed accepts it. With `--yes`, `--json` or no terminal, it refuses, so a CI job whose cache was lost stays stopped; and so it does, on a terminal too, while the journal directory keeps runs of the environment on the org, whose state `state recover` rebuilds, or holds a folder that cannot be read, which it names. On a scratch org, which usually lives as long as the job that fills it, it is a warning, as in the plan above:
 
 <!-- replay: developer -->
 

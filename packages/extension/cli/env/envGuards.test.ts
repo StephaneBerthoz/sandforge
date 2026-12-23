@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EnvTargets } from '@sandforge/shared';
+import { commandOf } from '../invocation.js';
 import {
   checkpointActRefusal,
   envTargetOf,
@@ -137,31 +138,31 @@ describe('the kind of org', () => {
 
   it('says of a sandbox refused by kind that a scratch org the CLI named no Dev Hub for reads as one', () => {
     expect(targetRefusal(targets(), target('sandbox'))?.message).toContain(
-      'If it is a scratch org, the sf CLI did not say so',
+      'If it is a scratch org, log its Dev Hub in on this machine instead: sf names none for it.',
     );
   });
 
-  it('refuses a sandbox the file neither allows nor lists once, both said, and ends on the targets that let it through, which the file then reads', () => {
+  it('refuses a sandbox the file neither allows nor lists once, the targets that let it through first, which the file then reads, then the other ways on', () => {
     const refused = targetRefusal(targets(), sandboxOn(SANDBOX_HOST), {
       env: 'demo-data',
       firstApply: true,
     });
 
     expect(refused).toMatchObject({ code: 'KIND', exit: 1 });
-    const message = refused?.message ?? '';
-    expect(message).toMatch(
-      /^TGT is a sandbox, and the file's targets\.kinds allows scratch, developer\. A sandbox is written to once the file allows the kind and lists it/,
-    );
-    expect(message).toContain(
-      'This machine keeps no state of demo-data on it: once it is listed, its first apply asks ' +
-        'you to type the alias on a terminal, or takes --accept-no-state with --yes.',
-    );
     const block =
       'targets:\n' +
       '  kinds: [scratch, developer, sandbox]\n' +
       '  sandboxes:\n' +
       '    - { myDomain: acme--uat }';
-    expect(message.endsWith(`in place of any targets it has:\n\n${block}`)).toBe(true);
+    expect(refused?.message).toBe(
+      "TGT is a sandbox, and the file's targets.kinds allows scratch, developer. Nothing was " +
+        'read or written. To apply it there, put this in the file, in place of any targets it ' +
+        `has:\n\n${block}\n\n` +
+        `A new file with them in it: ${commandOf('env')} init --org TGT --file <new file>\n` +
+        'This machine keeps no state of demo-data on TGT: its first apply asks you to type TGT ' +
+        'on a terminal, or takes --accept-no-state with --yes.\n' +
+        'If it is a scratch org, log its Dev Hub in on this machine instead: sf names none for it.',
+    );
 
     // Pasted into the README's file, the block lets that sandbox through, and nothing more.
     const file = [
@@ -190,7 +191,7 @@ describe('the kind of org', () => {
     const refused = targetRefusal(file, sandboxOn(undefined));
 
     expect(refused?.message).not.toContain('This machine keeps no state');
-    expect(refused?.message.split('\n\n').at(-1)).toBe(
+    expect(refused?.message.split('\n\n')[1]).toBe(
       'targets:\n' +
         '  kinds: [scratch, sandbox]\n' +
         '  sandboxes:\n' +

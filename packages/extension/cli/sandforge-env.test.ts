@@ -935,18 +935,23 @@ describe('the guards, as the command line meets them', () => {
     expect(message).toContain('PROD is a production org');
   });
 
-  it('refuses a sandbox the file neither allows nor lists once, ending on the targets to paste, which then let it through to a first apply asked on a terminal', async () => {
+  it('refuses a sandbox the file neither allows nor lists once, with the targets to paste, which then let it through to a first apply asked on a terminal, and the line of a new file that holds them', async () => {
     worldOf({ sandbox: true });
     const message = await refused(['plan', '--org', 'SBX'], 'KIND');
     expect(message).toContain(
-      'This machine keeps no state of case-flow on it: once it is listed, its first apply asks ' +
-        'you to type the alias on a terminal',
+      'This machine keeps no state of case-flow on SBX: its first apply asks you to type SBX',
     );
-    const block = message.split('\n\n').at(-1) ?? '';
+    const block = message.split('\n\n')[1] ?? '';
     // The memory org answers on no sandbox's host: listed by its Organization Id.
     expect(block).toBe(
       `targets:\n  kinds: [scratch, developer, sandbox]\n  sandboxes:\n    - ${ORG_ID}`,
     );
+
+    // The other way: the line it gives writes a new file that holds them.
+    const words = / init (.+) <new file>\n/.exec(message)?.[1]?.split(' ') ?? [];
+    const made = join(project, 'new.yaml');
+    expect((await run(['init', ...words, made])).code).toBe(0);
+    expect(readFileSync(made, 'utf8')).toContain(`\n${block}\n`);
 
     // Pasted as the refusal says, above the file's resources.
     writeFileSync(
@@ -1115,7 +1120,9 @@ describe('the guards, as the command line meets them', () => {
       await run(['plan', '--org', 'DEV'], { ask });
 
       expect(stdout.join('')).toContain('an apply now would be refused (ENV_STORAGE_EXCEEDED): ');
-      expect(stdout.join('')).toMatch(/said above: SEED_STORAGE_EXCEEDED, ENV_STORAGE_EXCEEDED\.\n$/);
+      expect(stdout.join('')).toMatch(
+        /said above: SEED_STORAGE_EXCEEDED, ENV_STORAGE_EXCEEDED\.\n$/,
+      );
       expect(stdout.join('')).not.toContain('To run it');
     });
 

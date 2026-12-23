@@ -58,7 +58,7 @@ import {
   sandboxMyDomainOf,
 } from './envTargetHost.js';
 import { envLockRefusal, type EnvLockHolder } from './envLock.js';
-import { commandOf } from '../invocation.js';
+import { commandOf, typedWord } from '../invocation.js';
 import { untypedTargetRefusal } from '../targetKind.js';
 
 /**
@@ -400,9 +400,10 @@ export function targetsYamlOf(
 
 /**
  * The refusal of a sandbox whose kind the file does not allow, which it
- * then does not list either: both said at once, and the `targets` that let it
- * through last, to paste. Said one at a time, the file's first apply to a
- * sandbox was refused for its kind, then for its listing.
+ * then does not list either: both said at once, with the `targets` that let
+ * it through, to paste, then what else may be of use, a line each. Said one at
+ * a time, the file's first apply to a sandbox was refused for its kind, then
+ * for its listing.
  *
  * @param firstApply - This machine keeps no state of the environment on it
  *   and no run: what its first apply will ask is said too.
@@ -413,21 +414,26 @@ function sandboxKindRefusal(
   env: string,
   firstApply: boolean,
 ): EnvRefusal {
-  const scratchHint =
-    ' If it is a scratch org, the sf CLI did not say so: its display names no Dev Hub for it, ' +
-    'as when the org was logged in with an auth URL alone. Log its Dev Hub in on this machine.';
-  const first = firstApply
-    ? ` This machine keeps no state of ${env} on it: once it is listed, its first apply asks ` +
-      'you to type the alias on a terminal, or takes --accept-no-state with --yes.'
-    : '';
+  const { alias } = target;
   return {
     code: 'KIND',
-    message:
-      `${target.alias} is a sandbox, and the file's targets.kinds allows ` +
-      `${targets.kinds.join(', ')}. A sandbox is written to once the file allows the kind and ` +
-      "lists it: nothing Salesforce says tells a sandbox that holds a client's records from a " +
-      `developer's. Nothing was read or written.${scratchHint}${first} To apply it there, put ` +
-      `this in the file, in place of any targets it has:\n\n${targetsYamlOf(targets, target)}`,
+    message: [
+      `${alias} is a sandbox, and the file's targets.kinds allows ${targets.kinds.join(', ')}. ` +
+        'Nothing was read or written. To apply it there, put this in the file, in place of any ' +
+        'targets it has:',
+      '',
+      targetsYamlOf(targets, target),
+      '',
+      `A new file with them in it: ${commandOf('env')} init --org ${typedWord(alias)} ` +
+        '--file <new file>',
+      ...(firstApply
+        ? [
+            `This machine keeps no state of ${env} on ${alias}: its first apply asks you to type ` +
+              `${alias} on a terminal, or takes --accept-no-state with --yes.`,
+          ]
+        : []),
+      'If it is a scratch org, log its Dev Hub in on this machine instead: sf names none for it.',
+    ].join('\n'),
     exit: 1,
   };
 }

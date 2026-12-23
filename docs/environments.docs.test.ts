@@ -828,6 +828,10 @@ async function command(replay: Replay, args: string[]): Promise<{ said: string; 
       locksDir: join(replay.dir, 'locks'),
       onStop: () => () => undefined,
       cwd: join(replay.dir, 'sandforge'),
+      // A reader types them on a terminal, and each that writes gives --yes.
+      ask: async (question) => {
+        throw new Error(`a session of the page stops at a question: ${question}`);
+      },
       ...(replay.reach !== undefined ? { reach: replay.reach } : {}),
     });
   } catch (error: unknown) {
