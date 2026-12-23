@@ -16,7 +16,10 @@
  *   record that was in the recycle bin as it was taken goes on the list too.
  */
 
+import type { AnonymizationTemplateRule } from '@sandforge/shared';
+
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { ACCOUNT, isPersonAccountField } from '../../core/common/platformRecords.js';
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import type { DataOpsVoice } from './dataOpsAutomation.js';
 import {
@@ -25,6 +28,7 @@ import {
   type MaskingProgress,
 } from './MaskingCheckpointStore.js';
 import type { MaskingJournals } from './maskingWriteAhead.js';
+import { personAccountRules } from './personAccountMasking.js';
 import type {
   BackupSet,
   BackupSetObject,
@@ -58,6 +62,8 @@ export interface RunsPutBackDeps {
   checkpoints: MaskingCheckpointStore;
   /** Its journals: that of a run killed outright is adopted first, or the next reading would bring its place back. */
   journals: Pick<MaskingJournals, 'adopted'>;
+  /** The rules a run of a template masks with, when they are known: it keeps its place when none of their fields is put back. */
+  rulesOf?: (templateId: string) => readonly AnonymizationTemplateRule[] | undefined;
   sets: Pick<BackupSetStore, 'list' | 'get' | 'save'>;
   /** The backups' files, which a set of slices needs: without them, no set was ever taken. */
   files?: RefusedRowsFiles;
@@ -117,10 +123,13 @@ export class RunsPutBack {
   ): Promise<void> {
     if (rows.length === 0) return;
     const { orgId, checkpoints, journals, sets } = this.deps;
-    const ids = rows.map((row) => row.id);
     for (const templateId of checkpoints.templatesOf(orgId)) {
       if (!this.adopted.has(templateId)) journals.adopted(orgId, templateId);
       this.adopted.add(templateId);
+      const rules = this.deps.rulesOf?.(templateId) ?? [];
+      const ids = rows
+        .filter(({ fields }) => !fields || mayMask(rules, objectApiName, fields))
+        .map(({ id }) => id);
       if (checkpoints.forgetPutBack(orgId, templateId, objectApiName, ids)) this.forgotten = true;
     }
     this.open ??= sets
@@ -336,6 +345,33 @@ function putBackIn(slice: BackupSlice, progress: MaskingProgress | undefined): P
         : handledOnceDone,
     sentAgain: (id) => !handledOnceDone(id),
   };
+}
+
+/**
+ * Whether a run of these rules may write one of `fields` of an object, by
+ * their names: as far as is known, when the rules are not. Of an account, the
+ * fields its person accounts hold as contacts, and every field only they
+ * hold: a run masks some of those its template never names.
+ */
+function mayMask(
+  rules: readonly AnonymizationTemplateRule[],
+  objectApiName: string,
+  fields: readonly string[],
+): boolean {
+  if (rules.length === 0) return true;
+  const prefix = `${objectApiName.toLowerCase()}.`;
+  const patterns = [...rules, ...personAccountRules(rules)].map((r) =>
+    r.fieldPattern.toLowerCase(),
+  );
+  const isAccount = objectApiName.toLowerCase() === ACCOUNT.toLowerCase();
+  return (
+    patterns.includes('*') ||
+    fields.some(
+      (field) =>
+        patterns.includes(`${prefix}${field.toLowerCase()}`) ||
+        (isAccount && isPersonAccountField(field)),
+    )
+  );
 }
 
 /** The slice of an object a record's Id falls in, those of late rows left out: their range is another's. */

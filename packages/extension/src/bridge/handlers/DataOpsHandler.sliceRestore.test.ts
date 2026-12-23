@@ -538,6 +538,27 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     expect(addressesInClear(org)).toBe(0);
   });
 
+  it('keeps the resume of a masking of whole objects when only fields it does not mask are put back', async () => {
+    let updates = 0;
+    const org = orgOf(contactsOf(600), {
+      afterUpdate: () => {
+        updates += 1;
+        if (updates === 1) registry.abort('run-1');
+      },
+    });
+    await send('dataops:anonymize', WHOLE, 'run-1');
+    await send('backup:execute', { orgId: 'org-1', objects: ['Contact'] }, 'bk-1');
+    Object.assign(org.row(idOf(3)) as SlicedRow, { Department: 'Changed' });
+
+    await send('dataops:rollback', { orgId: 'org-1', operationId: 'bk-1' }, 'restore-1');
+
+    expect(org.row(idOf(3))?.Department).toBe('Unmasked');
+    expect(String(last('dataops:rollback:response')?.payload.message)).not.toContain('forgotten');
+    await send('dataops:anonymize', { ...WHOLE, resumeFrom: 'run-1' }, 'run-2');
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+    expect(addressesInClear(org)).toBe(0);
+  });
+
   describe('put back from another backup while a masking in slices is open', () => {
     const MASK = { ...WHOLE, snapshot: true, slices: true };
 

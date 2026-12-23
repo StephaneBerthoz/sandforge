@@ -230,7 +230,8 @@ What a restore does, in order:
   handled, where that masking stopped: a resume would read on past it, and
   leave it unmasked. The result says so, no Resume is offered any more, and
   the next run of the template masks every record. A masking that has still
-  to reach every record put back keeps its place, and its resume masks them.
+  to reach every record put back keeps its place, and its resume masks them;
+  so does one that masks none of the fields put back.
   A masking in slices left open keeps its place too, and its resume masks
   again the records put back: see
   [Restoring and keeping a set](#restoring-and-keeping-a-set)

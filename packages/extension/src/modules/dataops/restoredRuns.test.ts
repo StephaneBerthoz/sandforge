@@ -65,8 +65,14 @@ describe('a masking run that stopped, once its records are put back', () => {
   }
 
   /** What a restore into `org-1` is told of the runs it puts records back behind. */
-  function putBack(by: Pick<MaskingJournals, 'adopted'> = journals): RunsPutBack {
+  function putBack(by: Pick<MaskingJournals, 'adopted'> = journals, rules?: string[]): RunsPutBack {
     return new RunsPutBack({
+      ...(rules
+        ? {
+            rulesOf: () =>
+              rules.map((fieldPattern) => ({ fieldPattern, ruleType: 'hash', description: '' })),
+          }
+        : {}),
       orgId: 'org-1',
       checkpoints,
       journals: by,
@@ -109,6 +115,37 @@ describe('a masking run that stopped, once its records are put back', () => {
     expect(kept('tpl-1')).toBe(true);
     expect(restore.touched).toBe(false);
     expect(restore.sentence('page', false)).toBe('');
+  });
+
+  it('keeps the place of a run when only fields its template does not mask are put back', async () => {
+    const at = (): void =>
+      stopped('tpl-1', [
+        { objectApiName: 'Contact', done: true, refused: [] },
+        { objectApiName: 'Account', done: true, refused: [] },
+      ]);
+    /** Whether the run keeps its place once `fields` of a record are put back. */
+    const keeps = async (
+      objectApiName: string,
+      fields: string[] | undefined,
+      rules?: string[],
+    ): Promise<boolean> => {
+      at();
+      await putBack(journals, rules).before(objectApiName, [
+        { id: idOf(1), ...(fields ? { fields } : {}) },
+      ]);
+      return kept('tpl-1');
+    };
+    const rules = ['contact.Email', 'Contact.Phone'];
+
+    expect(await keeps('Contact', ['Title', 'Department'], rules)).toBe(true);
+    expect(await keeps('Contact', ['Title', 'email'], rules)).toBe(false);
+    // Which fields were put back, or what the template masks, is not known.
+    expect(await keeps('Contact', undefined, rules)).toBe(false);
+    expect(await keeps('Contact', ['Title'])).toBe(false);
+    // A person account holds its contact's fields, and others the run masks unnamed.
+    expect(await keeps('Account', ['Industry'], rules)).toBe(true);
+    expect(await keeps('Account', ['Phone'], rules)).toBe(false);
+    expect(await keeps('Account', ['PersonBirthdate'], rules)).toBe(false);
   });
 
   it('keeps the place of a run that never reached the object, of a set of slices and of another org', async () => {

@@ -4113,10 +4113,12 @@ export class DataOpsHandler implements DomainHandler {
 
   /** The masking runs of an org that stopped part way, for what puts records of it back. */
   runsPutBack(orgId: string): RunsPutBack {
+    const checkpoints = new MaskingCheckpointStore(this.deps.configStore);
     return new RunsPutBack({
       orgId,
-      checkpoints: new MaskingCheckpointStore(this.deps.configStore),
+      checkpoints,
       journals: this.journals,
+      rulesOf: (id) => checkpoints.keptRules(orgId, id) ?? this.findTemplate(id)?.rules,
       sets: this.sliceSets,
       ...(this.backupRecords ? { files: this.backupRecords } : {}),
     });
