@@ -987,7 +987,7 @@
           "type_mismatch": "Type Mismatch",
           "missing_required": "Missing Required",
           "length_exceeded": "Length Exceeded",
-          "duplicate_external_id": "Duplicate External ID",
+          "duplicate_external_id": "Duplicate Value in a Unique Field",
           "invalid_picklist": "Invalid Picklist Value"
         },
         "expected": {

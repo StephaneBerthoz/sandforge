@@ -987,7 +987,7 @@
           "type_mismatch": "Tipo incompatible",
           "missing_required": "Campo obligatorio faltante",
           "length_exceeded": "Longitud excedida",
-          "duplicate_external_id": "ID externo duplicado",
+          "duplicate_external_id": "Valor duplicado en un campo único",
           "invalid_picklist": "Valor de lista de selección inválido"
         },
         "expected": {

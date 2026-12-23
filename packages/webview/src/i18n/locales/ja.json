@@ -921,7 +921,7 @@
           "type_mismatch": "型の不一致",
           "missing_required": "必須項目が未入力",
           "length_exceeded": "文字数超過",
-          "duplicate_external_id": "外部 ID の重複",
+          "duplicate_external_id": "一意の項目の値の重複",
           "invalid_picklist": "無効な選択リスト値"
         },
         "expected": {

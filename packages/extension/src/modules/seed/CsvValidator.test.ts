@@ -220,6 +220,35 @@ describe('CsvValidator', () => {
     expect(dupError?.row).toBe(3);
   });
 
+  it('names a value given twice to a field the org keeps unique, an External ID or not, case aside', () => {
+    // Only the field of an upsert was read, which the page never names.
+    const fields = [
+      makeField({ name: 'Ext__c', type: 'string', externalId: true, unique: true }),
+      makeField({ name: 'Badge__c', type: 'double', unique: true }),
+      makeField({ name: 'Token__c', type: 'string', unique: true, caseSensitive: true }),
+      makeField({ name: 'City', type: 'string' }),
+    ];
+    const mappings = [
+      makeMapping('Ext', 'Ext__c', 'string'),
+      makeMapping('Badge', 'Badge__c', 'double'),
+      makeMapping('Token', 'Token__c', 'string'),
+      makeMapping('City', 'City', 'string'),
+    ];
+    const records = [
+      { Ext: 'A-1', Badge: '7', Token: 'k', City: 'Lyon' },
+      { Ext: 'a-1', Badge: '', Token: 'K', City: 'Lyon' },
+      { Ext: 'A-2', Badge: '7.0', Token: 'null', City: 'Lyon' },
+      { Ext: '', Badge: '', Token: 'null', City: 'Lyon' },
+    ];
+
+    const result = validator.validate(records, mappings, fields);
+    expect(result.errors.map((e) => [e.row, e.field, e.errorType])).toEqual([
+      [2, 'Ext__c', 'duplicate_external_id'],
+      [3, 'Badge__c', 'duplicate_external_id'],
+    ]);
+    expect(result.errors[0].message).toContain('row 1');
+  });
+
   it('lists the first 100 errors, and counts every error and every row that holds one', () => {
     const fields = [
       makeField({ name: 'Revenue', type: 'currency' }),

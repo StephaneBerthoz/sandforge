@@ -1,5 +1,5 @@
 import type { CsvColumnMapping, CsvValidationError, CsvValidationResult } from '@sandforge/shared';
-import { CELL_FORM_WORDS, misreadCsvCell } from './csvCells.js';
+import { CELL_FORM_WORDS, csvCellValue, misreadCsvCell } from './csvCells.js';
 import type { DescribeField } from './describeField.js';
 
 /** The errors listed, at most: past them they are counted alone. */
@@ -36,11 +36,17 @@ function requiredUnmapped(
     .map(({ name, label }) => ({ field: name, label }));
 }
 
+/** A cell of a unique field as the org compares it: as written, letters in any case for one. */
+function uniqueValue(cell: string, field: DescribeField): string {
+  const written = String(csvCellValue(cell, field.type));
+  return field.caseSensitive ? written : written.toLowerCase();
+}
+
 /**
  * Validates CSV records against Salesforce field metadata.
  *
  * Checks for type mismatches, missing required fields, length violations,
- * invalid picklist values, and duplicate external IDs. Every row is read and
+ * invalid picklist values, and values given twice to a unique field. Every row is read and
  * every error counted, the first {@link MAX_LISTED_ERRORS} listed: a file is
  * judged on the share of its rows in error.
  */
@@ -55,15 +61,16 @@ export class CsvValidator {
    * 3. **Length exceeded** -- value longer than field's `length` attribute.
    * 4. **Invalid picklist** -- value not in the values of a restricted picklist (case-sensitive).
    *    One outside the list of a picklist that takes others is counted, and refuses nothing.
+   * 5. **Duplicate value** -- value an earlier row gives to the same unique field, or to
+   *    `externalIdField`.
    *
    * Of the file as a whole, the fields every new record needs that no column goes to, unless
-   * the rows update records by `externalIdField`; and, if that field is provided, duplicate
-   * values of it across all rows.
+   * the rows update records by `externalIdField`.
    *
    * @param records - Array of CSV rows as key-value objects (string values).
    * @param columnMappings - Mappings from CSV headers to Salesforce fields.
    * @param describeFields - Salesforce field metadata from describe call.
-   * @param externalIdField - Optional external ID field to check for duplicates.
+   * @param externalIdField - The external ID the rows are matched on, when they are upserted.
    * @returns Validation result, with the first errors found and the count of all.
    */
   validate(
@@ -88,14 +95,18 @@ export class CsvValidator {
     const fieldMap = new Map(describeFields.map((f) => [f.name, f]));
     const columns = columnMappings.flatMap((mapping) => {
       const field = fieldMap.get(mapping.sfFieldApiName);
-      return field ? [{ mapping, field, listed: listedValues(field) }] : [];
+      if (!field) return [];
+      /** The row each value of a unique field was first met on. */
+      const firstRows =
+        field.unique || field.name === externalIdField ? new Map<string, number>() : undefined;
+      return [{ mapping, field, listed: listedValues(field), firstRows }];
     });
 
     // Per-row, per-column validation
     for (let rowIndex = 0; rowIndex < records.length; rowIndex++) {
       const record = records[rowIndex];
 
-      for (const { mapping, field, listed } of columns) {
+      for (const { mapping, field, listed, firstRows } of columns) {
         const value = record[mapping.csvHeader] ?? '';
         const at = { row: rowIndex + 1, column: mapping.csvHeader, field: mapping.sfFieldApiName };
         // The import empties the field of a cell that says `null`.
@@ -150,31 +161,21 @@ export class CsvValidator {
             });
           }
         }
-      }
-    }
 
-    // Duplicate external ID check
-    const extMapping = externalIdField
-      ? columnMappings.find((m) => m.sfFieldApiName === externalIdField)
-      : undefined;
-    if (extMapping) {
-      const seen = new Map<string, number>();
-      for (let rowIndex = 0; rowIndex < records.length; rowIndex++) {
-        const value = records[rowIndex][extMapping.csvHeader] ?? '';
-        if (value === '') continue;
-
-        const prevRow = seen.get(value);
-        if (prevRow !== undefined) {
-          report({
-            row: rowIndex + 1,
-            column: extMapping.csvHeader,
-            field: extMapping.sfFieldApiName,
-            errorType: 'duplicate_external_id',
-            message: `Duplicate external ID "${value}" (also in row ${prevRow})`,
-            value,
-          });
-        } else {
-          seen.set(value, rowIndex + 1);
+        // Duplicate value of a unique field
+        if (firstRows) {
+          const written = uniqueValue(value, field);
+          const firstRow = firstRows.get(written);
+          if (firstRow === undefined) {
+            firstRows.set(written, at.row);
+          } else {
+            report({
+              ...at,
+              errorType: 'duplicate_external_id',
+              message: `Field "${mapping.sfFieldApiName}" takes a value once, and row ${firstRow} gives it this one too`,
+              value,
+            });
+          }
         }
       }
     }

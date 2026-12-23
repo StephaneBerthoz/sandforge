@@ -19,7 +19,10 @@ export interface DescribeField {
   restrictedPicklist?: boolean;
   picklistValues?: Array<{ value: string; active: boolean }>;
   referenceTo?: string[];
+  /** Whether the org refuses a value of the field another record holds. */
   unique: boolean;
+  /** Whether a unique field takes two values of the same letters in another case for two. */
+  caseSensitive?: boolean;
   externalId: boolean;
   length?: number;
   relationshipName?: string;
