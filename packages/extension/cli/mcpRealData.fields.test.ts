@@ -393,8 +393,7 @@ describe('what a clone an agent starts from a production org sends the target, f
   });
 
   it('asked to anonymize everything, replaces besides the companies, the addresses and the texts, and leaves websites and custom addresses', async () => {
-    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
-    const all = await replacedOf();
+    const all = await replacedOf({ anonymizeEverything: true });
 
     expect(without(all, BY_DEFAULT)).toEqual(WITH_EVERYTHING);
     expect(without(BY_DEFAULT, all)).toEqual({ Account: [], Case: [], Contact: [], Lead: [] });
@@ -406,8 +405,7 @@ describe('what a clone an agent starts from a production org sends the target, f
   });
 
   it("reads the texts for the record's own person, and leaves the name of someone else there", async () => {
-    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
-    await clone(LEAD);
+    await clone(LEAD, { anonymizeEverything: true });
 
     const description = String(
       creates.find(({ name }) => name === 'Lead')?.rows[0]?.['Description'],
@@ -432,8 +430,7 @@ describe('what a clone an agent starts from a production org sends the target, f
         'Contact 16, Account 15, Case 3 (--json names each); --anonymize-everything replaces them too',
     );
 
-    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
-    await clone(CASE);
+    await clone(CASE, { anonymizeEverything: true });
     expect(answered()).toMatchObject({
       anonymizationMode: 'everything',
       personalFieldsCopied: {},

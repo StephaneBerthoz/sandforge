@@ -31,6 +31,7 @@ import {
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 import { runInProcess } from './testing/envWorld.js';
 import { undeletableRefusal } from './undeletableAnswer.js';
+import { anonymizationWords } from './anonymizationWords.js';
 import { commandOf } from './invocation.js';
 import { STRUCTURED_BUDGET, TEXT_BUDGET } from './mcpAnswerDigest.js';
 
@@ -3078,7 +3079,9 @@ describe('sandforge-mcp: what the tools reach', () => {
     expect(said).not.toContain('--depth all --fit share');
     expect(said).toContain(
       'clone_org_plan, show the person the question its plan comes back with, then clone_org ' +
-        'with that plan and confirm; its personal fields are always anonymized.',
+        'with that plan and confirm. Every clone of the whole org is anonymized, and so are ' +
+        'those clone_record and clone_records make of a production source: no parameter turns ' +
+        `it off. ${anonymizationWords('standard', 'anonymizeEverything: true')}`,
     );
     expect(said).toContain(
       'A call still running after 45 seconds hands back a run: run_status follows it, run_stop ' +
@@ -3109,7 +3112,7 @@ describe('sandforge-mcp: a production source, cloned by clone_record and clone_r
     for (const { args } of ran) expect(args).not.toContain('--no-anonymize');
     expect(textOf(record)).toContain(
       "--no-anonymize, named above, is no parameter of any tool. An agent's clone of a " +
-        'production source always anonymizes its personal fields',
+        'production source is always anonymized: no tool turns that off.',
     );
     expect(textOf(record)).toContain(
       `${commandOf('clone')} --record <id> --source <alias> --target <alias> --no-anonymize ` +
@@ -3137,7 +3140,7 @@ describe('sandforge-mcp: a production source, cloned by clone_record and clone_r
         expect(refused.isError, `${tool} ${JSON.stringify(asked)}`).toBe(true);
         expect(refused.structuredContent).toMatchObject({ refusal: { code: 'ARGUMENTS' } });
         expect(textOf(refused)).toContain(
-          `${tool}: the personal fields of a production source cannot be left as they are.`,
+          `${tool}: the anonymization of the source cannot be turned off.`,
         );
         expect(textOf(refused)).toContain('--no-anonymize after its --dry-run');
         expect(textOf(refused)).toContain('Nothing was run.');
@@ -3175,7 +3178,7 @@ describe('sandforge-mcp: a production source, cloned by clone_record and clone_r
     await c.close();
   });
 
-  it('says in the description of each that a production source is anonymized, always', async () => {
+  it('says in the description of each what is replaced and what is not, and to ask the person', async () => {
     const c = client();
     await c.initialized();
 
@@ -3186,13 +3189,101 @@ describe('sandforge-mcp: a production source, cloned by clone_record and clone_r
     for (const name of ['clone_record', 'clone_records']) {
       const description = tools.find((tool) => tool.name === name)?.description ?? '';
       expect(description, name).toContain(
-        'A source that is a production org, or will not say whether it is one, has its ' +
-          'personal fields anonymized, always',
+        'A source that is a production org, or will not say whether it is one, is anonymized, ' +
+          `always. ${anonymizationWords('standard', 'anonymizeEverything: true')} The dry run ` +
+          'names the fields it would copy as they are: ask the person using you which they want ' +
+          'before you confirm.',
       );
     }
-    expect(INSTRUCTIONS).toContain(
-      'clone_record and clone_records anonymize those of a production source, always.',
-    );
+    await c.close();
+  });
+
+  // What the clone's --json says of a production source anonymized as it is by default.
+  const DEFAULT_ANSWER = {
+    tool: 'sandforge-clone',
+    dryRun: true,
+    anonymize: true,
+    anonymizationMode: 'standard',
+    personalFieldsCopied: { Account: ['BillingCity', 'Name'], Lead: ['Company'] },
+    writePlan: { objects: [{ objectApiName: 'Account', rows: 1 }] },
+  };
+  const ASKS = 'Ask the person using you before you confirm, and wait for the answer: ';
+
+  it('names the fields a dry run would copy as they are and asks the person, whether or not a real run would be refused', async () => {
+    for (const code of [0, 1]) {
+      const { run } = scripts(() => ({ code, stdout: JSON.stringify(DEFAULT_ANSWER) }));
+      const c = client(run);
+      await c.initialized();
+      for (const [tool, base] of [
+        ['clone_record', RECORD],
+        ['clone_records', RECORDS],
+      ] as const) {
+        const lines = textOf(await c.call(tool, base)).split('\n');
+        expect(lines, `${tool} ${code}`).toContain('  Account: BillingCity, Name');
+        // The lead is an object the clone reaches and writes no record of.
+        expect(lines.some((line) => line.includes('Company'))).toBe(false);
+        expect(lines.filter((line) => line.startsWith(ASKS))).toHaveLength(1);
+      }
+      await c.close();
+    }
+  });
+
+  it('asks nothing once the clone has written, and says what it left all the same', async () => {
+    const { run } = scripts(() => ({
+      stdout: JSON.stringify({ ...DEFAULT_ANSWER, dryRun: false, writePlan: undefined }),
+    }));
+    const c = client(run);
+    await c.initialized();
+
+    const said = textOf(await c.call('clone_record', { ...RECORD, dryRun: false, confirm: 'SB' }));
+
+    expect(said).toContain('Copied as they are: company names');
+    expect(said).toContain('  Account: BillingCity, Name');
+    expect(said).not.toContain(ASKS);
+    await c.close();
+  });
+
+  it('hands the clone --anonymize-everything when asked to, or when the server is set to, and refuses anonymizeEverything: false', async () => {
+    const { ran, run } = scripts(() => ({
+      stdout: JSON.stringify({
+        ...DEFAULT_ANSWER,
+        anonymizationMode: 'everything',
+        personalFieldsCopied: {},
+      }),
+    }));
+    const c = client(run);
+    await c.initialized();
+
+    for (const [tool, base] of [
+      ['clone_record', RECORD],
+      ['clone_records', RECORDS],
+    ] as const) {
+      ran.length = 0;
+      const asked = textOf(await c.call(tool, { ...base, anonymizeEverything: true }));
+      expect(ran[0]?.args).toContain('--anonymize-everything');
+      expect(asked).toContain(anonymizationWords('everything'));
+      expect(asked).not.toContain('set for this server');
+      expect(asked).not.toContain(ASKS);
+
+      const refused = await c.call(tool, { ...base, anonymizeEverything: false });
+      expect(refused.structuredContent).toMatchObject({ refusal: { code: 'ARGUMENTS' } });
+      expect(textOf(refused)).toContain(`${tool}: anonymizeEverything takes true alone.`);
+      expect(ran).toHaveLength(1);
+      await c.call(tool, base);
+      expect(ran[1]?.args).not.toContain('--anonymize-everything');
+    }
+
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+    try {
+      ran.length = 0;
+      const set = textOf(await c.call('clone_record', RECORD));
+      expect(ran[0]?.args).toContain('--anonymize-everything');
+      expect(set).toContain(
+        'SANDFORGE_ANONYMIZATION=everything, set for this server, asks for it.',
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
     await c.close();
   });
 });
@@ -3824,7 +3915,7 @@ describe('sandforge-mcp: the draw of a sample of the whole org', () => {
       "a sample of SRC, 25 % of each object's roots, its roots drawn oldest first, within a " +
         'window of their dates, by strata (plan.sample.roots says how), held by draw,',
     );
-    expect(planLines(uniform)[0]).toContain("50 % of each object's roots, every personal field");
+    expect(planLines(uniform)[0]).toContain("50 % of each object's roots, anonymized");
     expect(uniform.sample?.roots).toBeUndefined();
   });
 });

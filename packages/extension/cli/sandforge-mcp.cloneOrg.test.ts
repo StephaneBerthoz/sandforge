@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   SamplePlan,
@@ -461,7 +461,7 @@ describe('clone_org_plan', () => {
     for (const asked of [{ anonymize: false }, { acceptRealData: true }, { noAnonymize: true }]) {
       const refused = await c.call('clone_org_plan', { source: 'SRC', target: 'TGT', ...asked });
       expect(refused.structuredContent.refusal?.code, JSON.stringify(asked)).toBe('ARGUMENTS');
-      expect(textOf(refused)).toContain('always anonymizes its personal fields');
+      expect(textOf(refused)).toContain('is always anonymized: no tool turns that off');
       expect(textOf(refused)).toContain(
         'pnpm exec tsx packages/extension/cli/sandforge-clone.ts --depth all --source <alias> --target <alias> --no-anonymize',
       );
@@ -476,6 +476,97 @@ describe('clone_org_plan', () => {
     expect(ran).toHaveLength(1);
     expect(ran[0]?.args).toContain('--anonymize');
     expect(ran[0]?.args).not.toContain('--no-anonymize');
+    await c.close();
+  });
+});
+
+describe('how far a clone of the whole org is anonymized', () => {
+  /** The dry run of a clone that copies two fields as they are, or none with everything asked for. */
+  const anonymizing = (args: readonly string[]) => {
+    if (!args.includes('--dry-run')) return {};
+    const everything = args.includes('--anonymize-everything');
+    return {
+      stdout: JSON.stringify({
+        ...dryRunAnswer(),
+        anonymizationMode: everything ? 'everything' : 'standard',
+        personalFieldsCopied: everything ? {} : { Account: ['Name'], Contact: ['Description'] },
+      }),
+    };
+  };
+  const ASKS = 'Ask the person using you before you confirm, and wait for the answer: ';
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('says in the plan which fields go as they are, and asks the person before clone_org', async () => {
+    const { run } = cloneScript(anonymizing);
+    const c = client(run);
+
+    const { result } = await planned(c);
+
+    expect(result.structuredContent.plan).toMatchObject({
+      anonymizationMode: 'standard',
+      personalFieldsCopied: { objects: 2, fields: 2 },
+    });
+    const lines = textOf(result).split('\n');
+    expect(lines).toContain('  Account: Name');
+    expect(lines).toContain('  Contact: Description');
+    expect(lines).toContain(
+      `${ASKS}should these fields be replaced too (clone_org_plan again with ` +
+        'anonymizeEverything: true, for another plan), or copied as they are?',
+    );
+    expect(textOf(result)).not.toContain('every personal field');
+    await c.close();
+  });
+
+  it('keeps a plan with everything anonymized when asked, whose run writes by it, and takes no other choice', async () => {
+    const { ran, run } = cloneScript(anonymizing);
+    const c = client(run);
+
+    const { id, result } = await planned(c, { anonymizeEverything: true });
+
+    expect(ran[0]?.args).toContain('--anonymize-everything');
+    expect(result.structuredContent.plan).toMatchObject({
+      anonymizationMode: 'everything',
+      personalFieldsCopied: { objects: 0, fields: 0 },
+    });
+    expect(textOf(result)).toContain(', every personal field anonymized');
+    expect(textOf(result)).not.toContain(ASKS);
+
+    const other = await c.call('clone_org', {
+      plan: id,
+      confirm: 'TGT',
+      anonymizeEverything: true,
+    });
+    expect(other.structuredContent.refusal?.code).toBe('ARGUMENTS');
+    expect(textOf(other)).toContain(
+      "clone_org takes a plan, not its scope: anonymizeEverything is clone_org_plan's to give.",
+    );
+    const written = await c.call('clone_org', { plan: id, confirm: 'TGT' });
+    expect(written.isError, textOf(written)).toBe(false);
+    expect(ran[1]?.args).toContain('--anonymize-everything');
+    await c.close();
+  });
+
+  it('plans with everything when this server is set to, and refuses a plan made before it was, until planned again', async () => {
+    const { ran, run } = cloneScript(anonymizing);
+    const c = client(run);
+    const { id: before } = await planned(c);
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+
+    const refused = await c.call('clone_org', { plan: before, confirm: 'TGT' });
+
+    expect(refused.structuredContent.refusal?.code).toBe('PLAN_GONE');
+    expect(textOf(refused)).toContain('clone_org_plan again with the same parameters');
+    expect(ran).toHaveLength(1);
+
+    // The way out it names.
+    const { id, result } = await planned(c);
+    expect(result.structuredContent.plan?.anonymizationMode).toBe('everything');
+    expect(textOf(result)).toContain(
+      'SANDFORGE_ANONYMIZATION=everything, set for this server, asks for it.',
+    );
+    const written = await c.call('clone_org', { plan: id, confirm: 'TGT' });
+    expect(written.isError, textOf(written)).toBe(false);
     await c.close();
   });
 });

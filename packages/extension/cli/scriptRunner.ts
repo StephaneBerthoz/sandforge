@@ -150,7 +150,8 @@ export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
       const relayedBy = run.relayedBy ?? options.relayedBy;
       // What a script anonymizes is said by the file of an environment or the
       // parameters of a tool call that runs it: the variable a person sets for
-      // the command lines they run would change it with nothing said.
+      // the command lines they run would change it with nothing said. The MCP
+      // server reads it itself, and gives the lines of its clones the flag.
       const inherited: NodeJS.ProcessEnv = { ...process.env };
       delete inherited[ANONYMIZATION_ENV];
       const env: NodeJS.ProcessEnv = {

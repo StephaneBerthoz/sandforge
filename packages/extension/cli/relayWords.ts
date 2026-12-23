@@ -46,9 +46,9 @@ export const CLONE_ORG_RELAY = 'sandforge mcp clone_org';
  * The options of a script a command that relays its lines takes itself, and
  * hands it: `sandforge-env destroy --sweep --include-changed`; the MCP
  * server's `seed_run`, `clone_record` and `run_remove` take
- * `muteAutomation`, `run_remove` its `leaveUndeletable`, its
- * `includeChanged`, its `preview` and, for a Sync run, its `store`; `env_destroy` its
- * `includeChanged`. Its `clone_org_plan` takes what narrows, fits and
+ * `muteAutomation`, `clone_record` its `anonymizeEverything`, `run_remove`
+ * its `leaveUndeletable`, its `includeChanged`, its `preview` and, for a Sync
+ * run, its `store`; `env_destroy` its `includeChanged`. Its `clone_org_plan` takes what narrows, fits and
  * accepts a clone of the whole org, as parameters of the same names; its
  * `clone_org` takes a plan and nothing of what it writes. Any other relay —
  * an apply or a plan of `sandforge-env` — takes none of them: a removal an
@@ -60,7 +60,14 @@ const TAKEN_BY_THE_RELAY: ReadonlyMap<string, readonly string[]> = new Map([
   ['sandforge env, relayed by sandforge mcp', ['--include-changed']],
   [
     'sandforge mcp',
-    ['--mute-automation', '--leave-undeletable', '--store', '--include-changed', '--preview'],
+    [
+      '--mute-automation',
+      '--leave-undeletable',
+      '--store',
+      '--include-changed',
+      '--preview',
+      '--anonymize-everything',
+    ],
   ],
   [
     CLONE_ORG_PLAN_RELAY,
@@ -78,6 +85,7 @@ const TAKEN_BY_THE_RELAY: ReadonlyMap<string, readonly string[]> = new Map([
       '--fit-whole',
       '--fit-floor',
       '--anonymize',
+      '--anonymize-everything',
       '--accept-automation',
       '--accept-emails',
       '--mute-automation',

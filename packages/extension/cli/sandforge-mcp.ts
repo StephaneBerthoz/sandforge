@@ -49,6 +49,7 @@ import { join, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { z } from 'zod';
 import {
+  ANONYMIZATION_ENV,
   BUILT_IN_SCENARIO_PACKS,
   CHECKPOINT_BEFORE_RUN_KEEP_DAYS,
   FORGE_ROOTS_MAX,
@@ -86,9 +87,20 @@ import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
 import { attestedVerificationOf } from './mcpDataopsVerify.js';
 import { valuesLeftOut } from './withoutRecordValues.js';
 import {
+  ANONYMIZED_ORG_WORDS,
   ANONYMIZED_SOURCE_WORDS,
+  ANONYMIZE_EVERYTHING_WORDS,
+  ANONYMIZE_ORG_WORDS,
   ANONYMIZE_WORDS,
+  CLONES_ANONYMIZE_WORDS,
   CLONE_RECORDS_QUERY_WORDS,
+  EVERYTHING_PARAMETER,
+  REAL_DATA_WORDS,
+  anonymizationLines,
+  anonymizationOf,
+  everythingFlagOf,
+  modeOfPlan,
+  planBelowTheServer,
   realDataRefusalOf,
   scopedRealDataWords,
 } from './mcpRealData.js';
@@ -224,8 +236,7 @@ export const INSTRUCTIONS =
   '{count, first, truncated: true}, never a refusal, a question, a total, a cost or a journal: ' +
   'answer_read gives the rest. A clone of the whole org, or of a sample of it that fits the ' +
   'target: clone_org_plan, show the person the question its plan comes back with, then ' +
-  'clone_org with that plan and confirm; its personal fields are always anonymized. ' +
-  'clone_record and clone_records anonymize those of a production source, always. A call ' +
+  `clone_org with that plan and confirm. ${CLONES_ANONYMIZE_WORDS} A call ` +
   `still running after ${Math.round(holdMsOf() / 1000)} seconds hands back a run: run_status ` +
   'follows it, run_stop stops it. pipeline_plan says what a run of a pipeline exported from the ' +
   'Automation page would do and refuse, writing nothing; no tool runs one: its run is the ' +
@@ -1359,6 +1370,7 @@ interface CloneRecordsArgs {
   maxReadTotal?: number | undefined;
   dryRun: boolean;
   anonymize?: boolean | undefined;
+  anonymizeEverything?: true | undefined;
   acceptAutomation?: boolean | undefined;
   acceptEmails?: boolean | undefined;
   muteAutomation?: boolean | undefined;
@@ -1425,6 +1437,7 @@ export function cloneRecordsLine(args: CloneRecordsArgs): string[] {
     ...(args.maxReadTotal !== undefined ? ['--max-read-total', String(args.maxReadTotal)] : []),
     ...(args.dryRun ? ['--dry-run'] : []),
     ...(args.anonymize === true ? ['--anonymize'] : []),
+    ...everythingFlagOf(args),
     ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
     ...(args.acceptEmails === true ? ['--accept-emails'] : []),
     ...(args.muteAutomation === true ? ['--mute-automation'] : []),
@@ -1596,19 +1609,6 @@ const REMOVAL_SCRIPT: Readonly<Record<'seed' | 'forge' | 'sync', Script>> = {
 
 // ─── A clone of the whole org ────────────────────────────────────────────────
 
-/**
- * Where a person copies the personal data of a whole org as its source holds
- * it, since no tool does: an agent's clone of the whole org always
- * anonymizes, the choice being the person's alone, made on a terminal or in
- * a file the repository's reviewers read.
- */
-const REAL_DATA_WORDS =
-  "An agent's clone of the whole org always anonymizes its personal fields: no tool copies " +
-  'them as the source holds them. A person who means to does it on a terminal, ' +
-  `${commandOf('clone')} --depth all --source <alias> --target <alias> --no-anonymize after ` +
-  'its --dry-run, or in a sandforge.yaml whose depth: all resource says accept: { realData: ' +
-  `true }, applied there with ${commandOf('env')} apply: env_apply refuses it (REAL_DATA_NOT_ALLOWED).`;
-
 /** An object and one of its fields, `Account.Description`, as `--exclude` takes them. */
 const OBJECT_FIELD = /^[A-Za-z][A-Za-z0-9_]{0,79}\.[A-Za-z][A-Za-z0-9_]{0,79}$/;
 
@@ -1745,6 +1745,7 @@ interface CloneOrgPlanArgs {
   excludedObjects?: string[] | undefined;
   excludedFields?: string[] | undefined;
   filters?: Array<{ objectApiName: string; where: string }> | undefined;
+  anonymizeEverything?: true | undefined;
   acceptAutomation?: boolean | undefined;
   acceptEmails?: boolean | undefined;
   muteAutomation?: boolean | undefined;
@@ -1787,6 +1788,7 @@ export function cloneOrgPlanLine(args: CloneOrgPlanArgs): string[] {
       `${filter.objectApiName}=${filter.where}`,
     ]),
     '--anonymize',
+    ...everythingFlagOf(args),
     ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
     ...(args.acceptEmails === true ? ['--accept-emails'] : []),
     ...(args.muteAutomation === true ? ['--mute-automation'] : []),
@@ -1839,6 +1841,9 @@ export interface PlanSummary {
   durationSeconds?: number;
   question?: string;
   anonymize: boolean;
+  /** How far it anonymizes, and how many fields of how many objects it copies as they are. */
+  anonymizationMode: 'standard' | 'everything';
+  personalFieldsCopied?: { objects: number; fields: number };
   accepted: string[];
   sample?: {
     share?: number;
@@ -1875,6 +1880,8 @@ export function planSummaryOf(receipt: ClonePlanReceipt, answer: unknown): PlanS
   };
   const limitedBy = stringOf(objectOf(sample.budget).limitedBy);
   const roots = objectOf(sample.roots);
+  const said = anonymizationOf(answer, objectsTheCloneWrites(answer));
+  const copied = said ? Object.values(said.copied) : undefined;
   return {
     id: receipt.id,
     expiresAt: receipt.expiresAt,
@@ -1892,6 +1899,10 @@ export function planSummaryOf(receipt: ClonePlanReceipt, answer: unknown): PlanS
     ...(receipt.question !== undefined ? { question: receipt.question } : {}),
     // Asked of every plan; said as the dry run read it.
     anonymize: dry.anonymize !== false,
+    anonymizationMode: modeOfPlan(receipt),
+    ...(copied !== undefined
+      ? { personalFieldsCopied: { objects: copied.length, fields: copied.flat().length } }
+      : {}),
     accepted: [...receipt.accepted],
     ...(receipt.mode === 'sample'
       ? {
@@ -1943,7 +1954,8 @@ export function planLines(plan: PlanSummary, writeOrgs: WriteOrgs = ANY_ORG): st
       : `every record of ${plan.source} it can take`;
   return [
     `The plan "${plan.id}": ${plan.records} records of ${plan.objects} objects into ` +
-      `${plan.target}, ${what}, every personal field anonymized` +
+      `${plan.target}, ${what}, ` +
+      (plan.anonymizationMode === 'everything' ? 'every personal field anonymized' : 'anonymized') +
       (plan.durationSeconds !== undefined
         ? `; its writes take about ${plan.durationSeconds} seconds`
         : '') +
@@ -1961,13 +1973,34 @@ export function planLines(plan: PlanSummary, writeOrgs: WriteOrgs = ANY_ORG): st
 }
 
 /**
+ * A clone's answer with what it says of its anonymization, whatever a dry
+ * run found: one a real run would be refused for is asked about too. A run
+ * refused wrote nothing, and has nothing to say of it.
+ */
+function withAnonymization(
+  call: { source: string; anonymizeEverything?: true | undefined; dryRun: boolean },
+  { ran, parts }: Settling,
+  how?: string,
+): ResultParts {
+  if (!call.dryRun && ran.code === FAILED_EXIT) return parts;
+  const said = anonymizationOf(parts.answer, objectsTheCloneWrites(parts.answer));
+  const lines = anonymizationLines(said, { ...call, asks: call.dryRun }, how);
+  return { ...parts, added: [...parts.added, ...lines] };
+}
+
+/**
  * Keep the plan of a dry run of a clone of the whole org that would go: its
  * receipt, and of a sample a copy of the ids it drew. A dry run refused, or
  * one with nothing to write, keeps none; its lines say why, and the
  * parameters that lift each refusal are named by the tool's flags.
  */
 async function keepThePlan(args: CloneOrgPlanArgs, settling: Settling): Promise<ResultParts> {
-  const { ran, run, parts, context } = settling;
+  const { ran, run, context } = settling;
+  const parts = withAnonymization(
+    { ...args, dryRun: true },
+    settling,
+    `clone_org_plan again with ${EVERYTHING_PARAMETER}, for another plan`,
+  );
   if (ran.code !== DONE_EXIT) return parts;
   const planned = dryRunPlanOf(parts.answer);
   if (!planned) {
@@ -2092,6 +2125,8 @@ async function planToWrite(
       },
     };
   }
+  const below = planBelowTheServer(receipt, opened.state === 'written');
+  if (below) return { refusal: below };
   return {
     prepared: {
       receipt,
@@ -2280,8 +2315,13 @@ function verificationWords(said: VerificationSaid, target: string): string {
  * run up or back, by its code.
  */
 async function settleCloneOrg(prepared: PlanToWrite, settling: Settling): Promise<ResultParts> {
-  const { ran, launch, parts, context } = settling;
+  const { ran, launch, context } = settling;
   const { receipt } = prepared;
+  // Its plan said who asked for its mode.
+  const parts = withAnonymization(
+    { source: receipt.source, anonymizeEverything: true, dryRun: false },
+    settling,
+  );
   const answer = objectOf(parts.answer);
   const journal =
     journalOfAnswer(answer) ?? (await readRunSummary(launch.summary))?.journal ?? prepared.journal;
@@ -2565,8 +2605,10 @@ export const TOOLS: readonly ServedTool[] = [
       muteAutomation: muteFor('the clone'),
       checkpointFirst: checkpointFirst('the clone'),
       anonymize: z.boolean().optional().describe(ANONYMIZE_WORDS),
+      anonymizeEverything: z.literal(true).optional().describe(ANONYMIZE_EVERYTHING_WORDS),
     }),
-    refuseFirst: (raw) => realDataRefusalOf('clone_record', '--record <id>', raw),
+    refuseFirst: (raw) =>
+      realDataRefusalOf('clone_record', scopedRealDataWords('--record <id>'), raw),
     writesTo: (args) => (args.dryRun ? undefined : args.target),
     writes: 'creates the records of the clone in it',
     readFirst: 'a dry run of the same clone says what it would write and meet',
@@ -2577,6 +2619,7 @@ export const TOOLS: readonly ServedTool[] = [
     },
     named: {
       '--no-anonymize': `is no parameter of any tool. ${scopedRealDataWords('--record <id>')}`,
+      '--anonymize-everything': `is this tool's ${EVERYTHING_PARAMETER}.`,
     },
     after: (args, answer) =>
       args.dryRun ? [] : [...removalHint('forge', answer), ...rewindHint(answer)],
@@ -2597,6 +2640,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.maxNodes !== undefined ? ['--max-nodes', String(args.maxNodes)] : []),
         ...(args.dryRun ? ['--dry-run'] : []),
         ...(args.anonymize === true ? ['--anonymize'] : []),
+        ...everythingFlagOf(args),
         ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
         ...(args.acceptEmails === true ? ['--accept-emails'] : []),
         ...(args.muteAutomation === true ? ['--mute-automation'] : []),
@@ -2604,6 +2648,7 @@ export const TOOLS: readonly ServedTool[] = [
         '--json',
       ],
     }),
+    settle: async (args, _prepared, settling) => withAnonymization(args, settling),
   }),
   tool({
     name: 'clone_records',
@@ -2711,9 +2756,11 @@ export const TOOLS: readonly ServedTool[] = [
         muteAutomation: muteFor('the clone'),
         checkpointFirst: checkpointFirst('the clone'),
         anonymize: z.boolean().optional().describe(ANONYMIZE_WORDS),
+        anonymizeEverything: z.literal(true).optional().describe(ANONYMIZE_EVERYTHING_WORDS),
       })
       .superRefine(refuseCloneRecords),
-    refuseFirst: (raw) => realDataRefusalOf('clone_records', CLONE_RECORDS_QUERY_WORDS, raw),
+    refuseFirst: (raw) =>
+      realDataRefusalOf('clone_records', scopedRealDataWords(CLONE_RECORDS_QUERY_WORDS), raw),
     writesTo: (args) => (args.dryRun ? undefined : args.target),
     writes: 'creates the records of the clone in it',
     readFirst: 'a dry run of the same clone says the records it chose and what it would write',
@@ -2731,6 +2778,7 @@ export const TOOLS: readonly ServedTool[] = [
         'is clone_org_plan\'s fit: "share", a sample of the whole org, whose fitWhere draws ' +
         "an object's roots among the records a condition keeps.",
       '--no-anonymize': `is no parameter of any tool. ${scopedRealDataWords(CLONE_RECORDS_QUERY_WORDS)}`,
+      '--anonymize-everything': `is this tool's ${EVERYTHING_PARAMETER}.`,
     },
     exits: {
       [NO_TERMINAL_EXIT]:
@@ -2744,6 +2792,7 @@ export const TOOLS: readonly ServedTool[] = [
       ...(args.dryRun ? [] : [...removalHint('forge', answer), ...rewindHint(answer)]),
     ],
     run: (args) => ({ script: 'sandforge-clone', args: cloneRecordsLine(args) }),
+    settle: async (args, _prepared, settling) => withAnonymization(args, settling),
   }),
   tool({
     name: 'clone_org_plan',
@@ -2758,7 +2807,7 @@ export const TOOLS: readonly ServedTool[] = [
       "machine for a day, its owner's alone — of a sample, the ids of the records it drew — and " +
       'comes back with its id and the question a terminal would ask before the first write: ' +
       'show the person both; clone_org with that plan and confirm writes it and nothing else. ' +
-      'Every personal field is anonymized, always. acceptAutomation, acceptEmails, ' +
+      `${ANONYMIZED_ORG_WORDS} acceptAutomation, acceptEmails, ` +
       'muteAutomation and checkpointFirst are given here, to the plan, which says what was ' +
       'accepted; maxTotal bounds the records, excludedObjects, excludedFields and filters narrow ' +
       'the clone. A production target is refused.',
@@ -2877,13 +2926,8 @@ export const TOOLS: readonly ServedTool[] = [
           .max(50)
           .optional()
           .describe('Conditions that narrow an object, each added to what the clone reads of it.'),
-        anonymize: z
-          .literal(true)
-          .optional()
-          .describe(
-            'Always on, whether given or not: every personal field is anonymized by its ' +
-              "category's default method. false is refused: no tool copies them as they are.",
-          ),
+        anonymize: z.literal(true).optional().describe(ANONYMIZE_ORG_WORDS),
+        anonymizeEverything: z.literal(true).optional().describe(ANONYMIZE_EVERYTHING_WORDS),
         acceptAutomation: acceptance(
           'Plan the run with --accept-automation: it writes although the target runs flows, ' +
             'Apex triggers, processes or workflow rules as the records go in. Only once the ' +
@@ -2914,11 +2958,7 @@ export const TOOLS: readonly ServedTool[] = [
           ].every((value) => value === undefined),
         { message: 'the fit* parameters go with fit: "share"', path: ['fit'] },
       ),
-    refuseFirst: (raw) =>
-      raw.anonymize === false || ['acceptRealData', 'noAnonymize', 'realData'].some((k) => k in raw)
-        ? `clone_org_plan: the personal fields cannot be left as they are. ${REAL_DATA_WORDS} ` +
-          'Nothing was run.'
-        : undefined,
+    refuseFirst: (raw) => realDataRefusalOf('clone_org_plan', REAL_DATA_WORDS, raw),
     // The plans past their day and the runs whose journal is gone, swept as
     // a new plan is made: a receipt holds the ids of a production's records.
     prepare: async (_args, context) => {
@@ -2954,6 +2994,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--filter': "is this tool's filters, an objectApiName and its where.",
       '--checkpoint-first': "is this tool's checkpointFirst: {} takes it with the defaults.",
       '--no-anonymize': `is no parameter of any tool. ${REAL_DATA_WORDS}`,
+      '--anonymize-everything': `is this tool's ${EVERYTHING_PARAMETER}.`,
       '--yes':
         "is clone_org's to give: once the person has said yes to the plan's question, " +
         'clone_org with the plan and confirm writes it without asking again.',
@@ -3032,6 +3073,7 @@ export const TOOLS: readonly ServedTool[] = [
         "is no parameter of clone_org, which holds a run to the count its plan's dry run gave: " +
         'clone_org_plan again plans with the source as it is now.',
       '--no-anonymize': `is no parameter of any tool. ${REAL_DATA_WORDS}`,
+      '--anonymize-everything': `is clone_org_plan's ${EVERYTHING_PARAMETER}: a plan made with it.`,
     },
     beforeStart: async (args, prepared, launch, context) => {
       // Kept in the receipt before the script starts: a server ended in the
@@ -5360,7 +5402,7 @@ nothing, and the question comes back as the call's error.
 
 A clone of the whole org is planned first: clone_org_plan runs its dry run and keeps the plan,
 for a day, in mcp-plans/ under the journal directory, its owner's alone; clone_org writes that
-plan and nothing else, its personal fields always anonymized. A call whose script still runs
+plan and nothing else, anonymized as the plan says. A call whose script still runs
 after the hold answers with the handle of its run, which goes on: run_status follows it,
 run_stop stops it, and the server stops it as it ends. What a later server reads of it is kept
 in mcp-runs/ under the journal directory. An answer past ${BUDGET_WORDS} is cut to fit
@@ -5395,6 +5437,9 @@ Environment:
   ${WRITE_ORGS_VARIABLE}=<aliases>
                                 as ${WRITE_ORGS_FLAG}, for a client whose configuration sets
                                 variables
+  ${ANONYMIZATION_ENV}=everything
+                                every clone of a tool goes as with ${EVERYTHING_PARAMETER},
+                                and none asks for less
   ${READ_ONLY_VARIABLE}=1     as ${READ_ONLY_FLAG}
 
   --help                        this text
