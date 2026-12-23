@@ -67,6 +67,7 @@ import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { exclusiveFieldsToDrop, isRequiredLookup, isUncopyableObject } from '@sandforge/shared';
 import {
   ACTIVITY_OF_RELATION,
+  ACCOUNT,
   CONTACT,
   CONTACT_FIELD,
   EMAIL_MESSAGE,
@@ -1601,6 +1602,8 @@ export class SeedCloneHandler implements DomainHandler {
       let cancelled = false;
       /** The task each email read names, by the email's source id. */
       const taskOfEmail = new Map<string, string>();
+      /** The accounts read from the source, by their id there; undefined until they are. */
+      let accountsRead: ReadonlySet<string> | undefined;
       /**
        * The emails on a case read and held back until the tasks are written:
        * each names its task, which has no id in the target before. See
@@ -2068,6 +2071,9 @@ export class SeedCloneHandler implements DomainHandler {
           continue;
         }
 
+        if (objectApiName === ACCOUNT) {
+          accountsRead = new Set(read.map((account) => String(account['Id'])));
+        }
         // What the platform writes itself is never sent — see
         // `writtenByThePlatform` — and neither is what cannot go in without
         // it. Sent, a tracked change is refused, "Cannot directly insert
@@ -2191,6 +2197,7 @@ export class SeedCloneHandler implements DomainHandler {
           rows: sourceRecords,
           target: describeMap.get(objectApiName),
           copied: objectSet,
+          ...(accountsRead ? { accountsRead } : {}),
           writtenAs: (sourceId) => globalIdMap.get(sourceId),
           query: readTarget,
         });

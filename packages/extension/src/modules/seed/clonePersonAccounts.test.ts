@@ -147,6 +147,32 @@ describe('personContactsOfTheClone', () => {
     expect(why).toContain('Remove what this run created');
   });
 
+  it('tells an account the target refused from one the filter on Account left out', async () => {
+    const held = async (accountsRead: ReadonlySet<string>): Promise<string | undefined> => {
+      const { heldBack } = await personContactsOfTheClone({
+        objectApiName: 'Contact',
+        rows,
+        target,
+        copied: new Set(['Account', 'Contact']),
+        accountsRead,
+        writtenAs: () => undefined,
+        query: async () => [],
+      });
+      return heldBack.get('003a');
+    };
+
+    const refused = await held(new Set(['001a', '001b']));
+    expect(refused).toMatch(/^PERSON_ACCOUNT_NOT_WRITTEN: /);
+    expect(refused).toContain('Under Account, these results say why the account was not written.');
+    expect(refused).not.toContain('filter');
+
+    // Sent to the results under Account, a person found nothing of it there.
+    const filtered = await held(new Set(['001b']));
+    expect(filtered).toMatch(/^PERSON_ACCOUNT_NOT_WRITTEN: /);
+    expect(filtered).toContain('the filter on Account left out of this clone');
+    expect(filtered).not.toContain('these results say why');
+  });
+
   it('asks nothing of a target without person accounts, nor for another object', async () => {
     const query = vi.fn(async () => []);
     const said = { rows, copied: new Set(['Contact']), writtenAs: () => undefined, query };

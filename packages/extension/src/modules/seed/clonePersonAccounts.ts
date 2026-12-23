@@ -89,6 +89,9 @@ export interface PersonContactsFound {
  * @param copied - The objects of the clone: one that copies Account and did not
  *   write the account had it refused or filtered out, and adding Account would
  *   change nothing.
+ * @param accountsRead - The source ids of the accounts the clone read, which
+ *   tell one the target refused from one the filter on Account left out;
+ *   absent when they could not be read, and then both are named.
  * @param writtenAs - The target's id of a source record the clone wrote or linked.
  */
 export async function personContactsOfTheClone(input: {
@@ -96,6 +99,7 @@ export async function personContactsOfTheClone(input: {
   rows: readonly Record<string, unknown>[];
   target: Described | undefined;
   copied: ReadonlySet<string>;
+  accountsRead?: ReadonlySet<string>;
   writtenAs: (sourceId: string) => string | undefined;
   query: SoqlQuery;
 }): Promise<PersonContactsFound> {
@@ -106,7 +110,7 @@ export async function personContactsOfTheClone(input: {
     if (typeof id !== 'string' || !isPersonAccountRow({ ...row })) return [];
     const account = typeof row['AccountId'] === 'string' ? row['AccountId'] : '';
     const written = input.writtenAs(account);
-    return [{ id, account: written ?? account, written: written !== undefined }];
+    return [{ id, account: written ?? account, source: account, written: written !== undefined }];
   });
   const asked = [...new Set(persons.map((person) => person.account))].filter((id) => id !== '');
   if (persons.length === 0) return found;
@@ -119,13 +123,15 @@ export async function personContactsOfTheClone(input: {
     for (const { id } of persons) found.heldBack.set(id, contactNotLookedUp(why));
     return found;
   }
-  const notWritten = input.copied.has(ACCOUNT)
-    ? ACCOUNT_NOT_WRITTEN_BY_THE_CLONE
-    : ACCOUNT_NOT_COPIED;
-  for (const { id, account, written } of persons) {
+  const notWritten = (account: string): string => {
+    if (!input.copied.has(ACCOUNT)) return ACCOUNT_NOT_COPIED;
+    if (!input.accountsRead) return ACCOUNT_NOT_WRITTEN_BY_THE_CLONE;
+    return input.accountsRead.has(account) ? ACCOUNT_REFUSED : ACCOUNT_FILTERED_OUT;
+  };
+  for (const { id, account, source, written } of persons) {
     const contact = contacts.get(account);
     if (contact !== undefined) found.linked.set(id, contact);
-    else if (!written) found.heldBack.set(id, notWritten);
+    else if (!written) found.heldBack.set(id, notWritten(source));
   }
   return found;
 }
@@ -136,7 +142,21 @@ const ACCOUNT_NOT_COPIED =
   'target. Salesforce creates it with its account and takes no copy of it alone. Add Account to ' +
   'the clone, with a filter that keeps that account, and preview again.';
 
-/** Why it is not sent when the clone copies Account and did not write that account. */
+/** Why it is not sent when the clone read its account and could not write it. */
+const ACCOUNT_REFUSED =
+  'PERSON_ACCOUNT_NOT_WRITTEN: this is the contact of a person account this clone read and could ' +
+  'not write. Salesforce creates it with its account and takes no copy of it alone. Under ' +
+  'Account, these results say why the account was not written. Correct that, click Remove what ' +
+  'this run created, then run the clone again.';
+
+/** Why it is not sent when the filter of the clone on Account left its account out. */
+const ACCOUNT_FILTERED_OUT =
+  'PERSON_ACCOUNT_NOT_WRITTEN: this is the contact of a person account the filter on Account left ' +
+  'out of this clone. Salesforce creates it with its account and takes no copy of it alone. ' +
+  'Click Remove what this run created, change the filter on Account to keep that account, or ' +
+  'the one on Contact to leave this contact out, then preview and run the clone again.';
+
+/** Why it is not sent when the clone copies Account and the accounts could not be read. */
 const ACCOUNT_NOT_WRITTEN_BY_THE_CLONE =
   'PERSON_ACCOUNT_NOT_WRITTEN: this is the contact of a person account this clone did not ' +
   'write. Salesforce creates it with its account and takes no copy of it alone. Under Account, ' +

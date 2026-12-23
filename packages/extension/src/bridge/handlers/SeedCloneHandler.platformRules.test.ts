@@ -473,7 +473,31 @@ describe('SeedCloneHandler, what a target takes of a copy', () => {
       expect(held?.message).toMatch(/^PERSON_ACCOUNT_NOT_WRITTEN: /);
       expect(held?.message).not.toContain('Add Account to the clone');
       expect(held?.message).toContain('Under Account, these results say why');
+      // Read, and refused: the filter on Account has nothing to do with it.
+      expect(held?.message).not.toContain('filter');
       expect(run.created('Contact').map((row) => row['LastName'])).toEqual(['Doe']);
+    });
+
+    it('says the filter on Account left the account out when the clone never read it', async () => {
+      const target: Org = {
+        fields: { Account: accountFields(), Contact: contactFields() },
+        rows: {},
+        recordTypes: types(),
+      };
+      const filtered = source();
+      filtered.rows['Account'] = filtered.rows['Account'].filter((row) => row['Id'] !== ADA);
+
+      const run = await clone(filtered, target, ['Account', 'Contact']);
+
+      expect(run.of('Account')?.errors).toEqual([]);
+      expect(run.of('Contact')?.errors).toEqual([
+        {
+          sourceId: ADA_CONTACT,
+          message: expect.stringContaining(
+            'the filter on Account left out of this clone',
+          ) as string,
+        },
+      ]);
     });
 
     it('says the same of a person account whose record type the target lacks', async () => {
