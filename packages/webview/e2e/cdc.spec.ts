@@ -314,12 +314,14 @@ test.describe('Real-time CDC — starting a subscription', () => {
     expect(starts[0].sourceOrgId).toBe(DEV_SANDBOX.id);
     expect(starts[0].targetOrgId).toBe(QA_SANDBOX.id);
     expect(starts[0].watchedObjects).toEqual(['Account', 'Contact']);
-    // Account is written, found by its external id; Contact is only watched.
+    // Account is written, found by its external id, each collision settled by the
+    // strategy picked for it; Contact is only watched.
     expect(starts[0].apply).toEqual([
       {
         objectApiName: 'Account',
         match: { kind: 'externalId', field: 'Legacy_Key__c' },
         applyDeletes: true,
+        conflictStrategy: 'source_wins',
       },
     ]);
     expect(starts[0].flushIntervalMs).toBe(150);

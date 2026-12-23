@@ -1734,7 +1734,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           )}
           {/* And rows the platform wrote itself with the run's records, which
               were never in the target before it. A simulation's in the
- conditional: it wrote nothing, nor did the platform. */}
+              conditional: it wrote nothing, nor did the platform. */}
           {byThePlatform > 0 && (
             <KPICard
               icon="link"

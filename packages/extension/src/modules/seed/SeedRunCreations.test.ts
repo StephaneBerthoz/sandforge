@@ -65,7 +65,9 @@ describe('SeedRunCreations', () => {
   });
 
   afterEach(() => {
-    rmSync(dir, { recursive: true, force: true });
+    // A recorder writes its lines on its own time: one can still land while the
+    // folder goes, and the removal takes it at the next try.
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
   });
 
   it("says a call's line was refused, and why, though the run created nothing and leaves no file", async () => {
