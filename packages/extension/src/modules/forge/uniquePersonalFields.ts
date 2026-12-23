@@ -926,14 +926,30 @@ export function refusedOnAValueWritten(
   });
 }
 
+/** The code a refusal is written after: see `formatSaveError`. */
+const STATUS_CODE = /^[A-Z][A-Z0-9_]*: /;
+
+/**
+ * What a unique index's refusal says, in any language: words up to a colon,
+ * the fields it is on or `<unknown>`, words again, and the fields it lists.
+ */
+const UNIQUE_REFUSAL =
+  /^[^:：]*[:：]\s*(<[^>]*>|[A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)[^]*?(\[[^\]]*\])?$/;
+
 /**
  * Whether one of `refusals` names `field`: by the fields it lists, or by the
- * API name its message quotes.
+ * API name its message quotes. Read where the sentence names its fields: a
+ * field named `Value` was read in "duplicates value on record". A sentence of
+ * another shape is read whole.
  */
 function names(refusals: readonly string[], field: string): boolean {
   if (!API_NAME.test(field)) return false;
   const named = new RegExp(`(?<![A-Za-z0-9_])${field}(?![A-Za-z0-9_])`, 'i');
-  return refusals.some((error) => named.test(error));
+  return refusals.some((error) => {
+    const said = error.replace(STATUS_CODE, '');
+    const [, on, listed = ''] = UNIQUE_REFUSAL.exec(said) ?? [];
+    return named.test(on === undefined ? said : `${on} ${listed}`);
+  });
 }
 
 /**

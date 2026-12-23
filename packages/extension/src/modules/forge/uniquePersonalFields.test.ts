@@ -374,6 +374,34 @@ describe('writtenUnderAnUnnamedRefusal', () => {
     ).toEqual(['Name', 'Code__c']);
   });
 
+  it('takes no word of the sentence around the field for a field of that name', () => {
+    // A field named Value was read in "duplicates value on record": the
+    // refusal passed for one that names it, and the parent was linked.
+    const holds = { Name: 'Acme', Value: '12' };
+    const wrote = { Name: 'Redacted', Value: '12' };
+    const unnamed = (sentence: string) =>
+      writtenUnderAnUnnamedRefusal([`DUPLICATE_VALUE: ${sentence}`], wrote, holds);
+
+    expect(
+      unnamed('duplicate value found: <unknown> duplicates value on record with id: x'),
+    ).toEqual(['Name']);
+    expect(unnamed('duplicate value found: Code__c duplicates value on record with id: x')).toEqual(
+      ['Name'],
+    );
+    // Named where the sentence names one, listed beside it, or in a sentence
+    // of another shape, it is one.
+    expect(unnamed('Value and Code__c hold a value of another record')).toBeUndefined();
+    expect(
+      unnamed('duplicate value found: Value duplicates value on record with id: x'),
+    ).toBeUndefined();
+    expect(
+      unnamed('duplicate value found: Code__c, Value duplicates value on record with id: x'),
+    ).toBeUndefined();
+    expect(
+      unnamed('duplicate value found: <unknown> duplicates value on record with id: x [Value]'),
+    ).toBeUndefined();
+  });
+
   it('says five of the fields, and counts the rest, and the fields to leave out to have it linked', () => {
     expect(
       unnamedRefusalNote('Account', ['A', 'B', 'C', 'D', 'E', 'F', 'G'], {
