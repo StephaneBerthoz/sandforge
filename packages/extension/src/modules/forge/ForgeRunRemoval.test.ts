@@ -4671,6 +4671,51 @@ describe('removeRunRecords — what came with the run under its records, and wha
       heldBy: ['Contact', 'CampaignMember', 'Detail__c', 'Subdetail__c'],
     });
   });
+
+  it.each([
+    [
+      'takes the post its automation left on the account as a call landed, unchanged since',
+      43,
+      true,
+    ],
+    ['keeps one changed five seconds after, which does not say by whom', 48, false],
+  ])('of a run killed during a call, %s', async (_what, changed, goes) => {
+    const user = id('005', 1);
+    const at = (seconds: number) =>
+      new Date(Date.parse('2026-11-13T20:00:00.000Z') + seconds * 1_000).toISOString();
+    const org = new FakeOrg();
+    org.relationships.set('Account', [
+      { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+      { childSObject: 'FeedItem', field: 'ParentId', cascadeDelete: true },
+    ]);
+    const post = ['Id', 'ParentId', 'Type', 'CreatedDate', 'LastModifiedDate', 'CreatedById'];
+    org.columns.set('FeedItem', [...post, 'SystemModstamp']);
+    const made = (seconds: number) => ({
+      CreatedDate: at(seconds),
+      LastModifiedDate: at(seconds),
+      CreatedById: user,
+    });
+    const account = id('001', 1);
+    org.add('Account', { Id: account, ...made(2), LastModifiedById: user });
+    const contact = { Id: id('003', 1), AccountId: account };
+    org.add('Contact', { ...contact, ...made(43), LastModifiedById: user });
+    const feedItem = { Id: id('0D5', 1), ParentId: account, Type: 'TextPost', ...made(43) };
+    org.add('FeedItem', { ...feedItem, LastModifiedDate: at(changed) });
+    const found = { objectApiName: 'Contact', ids: [contact.Id] };
+
+    await removeRunRecords(org, [found, { objectApiName: 'Account', ids: [account] }], {
+      // Its last line says the call went, two seconds in; it landed forty after.
+      runRecordedAt: new Date(at(3)),
+      runDurationMs: 3_000,
+      endedByItsWrites: true,
+      foundSince: [found],
+      runUserId: user,
+      includeChanged: false,
+    });
+
+    expect(org.has('Contact', contact.Id)).toBe(false);
+    expect(org.has('Account', account)).toBe(!goes);
+  });
 });
 
 describe('removeRunRecords — the duplicate record sets the target’s rules made of the run’s records', () => {

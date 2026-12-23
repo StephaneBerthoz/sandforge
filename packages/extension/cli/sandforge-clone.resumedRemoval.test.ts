@@ -1052,19 +1052,36 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           MEMORY_ORG_USER,
           { Account: 1, Task: 1 },
         ],
-      ])('reads the task %s under the account for what it is', async (_what, time, by, stays) => {
+        [
+          'the platform made as it landed and a colleague changed five seconds after',
+          '10:00:43',
+          MEMORY_ORG_USER,
+          { Account: 1, Task: 1 },
+          COLLEAGUE,
+        ],
+        [
+          'the platform made as it landed and its automation changed five seconds after, as the run’s user',
+          '10:00:43',
+          MEMORY_ORG_USER,
+          {},
+          MEMORY_ORG_USER,
+        ],
+      ])('reads the task %s under the account for what it is', async (...made) => {
+        const [, time, by, stays, changedBy] = made;
+        const task = copied('00T', 8);
         await ordersRun(
           [1],
           {
             betweenTheParts: () => {
               setClock(at(time));
               org.add('Task', {
-                Id: copied('00T', 8).target,
+                Id: task.target,
                 AccountId: ACCOUNT.target,
                 WhatId: null,
                 CreatedById: by,
                 LastModifiedById: by,
               });
+              if (changedBy) edited('Task', task, '10:00:48', { Subject: 'Call first' }, changedBy);
             },
           },
           '10:00:43',

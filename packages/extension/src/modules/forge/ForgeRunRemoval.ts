@@ -5077,12 +5077,16 @@ class DependentsCheck {
     // Made by the run's user as another part of the run taken with this one
     // wrote, and unchanged since: the run's, as what is made while a run
     // never cut writes is — the task a flow opened on an account for the case
-    // the resume wrote under it. One made between the parts is someone's.
+    // the resume wrote under it. One made between the parts is someone's, and
+    // so is one someone else changed as that part wrote, or as a call that
+    // landed late did. A feed item keeps no word of who changed it: only one
+    // never changed is the run's.
     const madeWith =
       runUser !== undefined && creator === runUser
         ? this.context.spans.find(({ start, end }) => created >= start && created <= end)
         : undefined;
-    if (madeWith && modified <= madeWith.end) return false;
+    const leftAsMade = modifier === undefined ? modified <= created : modifier === runUser;
+    if (madeWith && leftAsMade && modified <= madeWith.end) return false;
     if (asRemoval(creator, created)) {
       if (asked) asked.byRemoval = true;
       return false;
