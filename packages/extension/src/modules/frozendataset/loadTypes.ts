@@ -21,6 +21,7 @@ import type {
   RecordTypeGiven,
   SentAgainForALock,
 } from '@sandforge/shared';
+import type { CallLine } from '../../core/engine/callLines.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import type { SafetyTier } from '../../core/precheck/ProductionGuard.js';
 import type { PersonContactLink } from './types.js';
@@ -154,7 +155,8 @@ export interface FrozenDmlWriter {
    *   batch at a time (`LoadJournal`).
    * @param onSending - Told of each call of the insert before it goes, and
    *   again before it is tried again, with the rows it sends: what the load
-   *   writes down first, for a load killed during the call to name it.
+   *   writes down first, for a load killed during the call to name it. The
+   *   promise it hands back is waited on, and the call goes once it settled.
    */
   insert(
     orgId: string,
@@ -165,7 +167,7 @@ export interface FrozenDmlWriter {
       outcomes: readonly OperationOutcome[],
       at?: readonly number[],
     ) => void,
-    onSending?: (rows: number) => void,
+    onSending?: (rows: number) => CallLine,
   ): Promise<OperationOutcome[]>;
   update(
     orgId: string,

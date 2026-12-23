@@ -188,7 +188,9 @@ describe('createBulkDmlWriter', () => {
       'Contact',
       Array.from({ length: 3 }, (_, i) => ({ LastName: `Doe ${i}` })),
       (offset, outcomes) => told.push(`answered ${offset} ${outcomes.length}`),
-      (rows) => told.push(`sending ${rows}`),
+      (rows) => {
+        told.push(`sending ${rows}`);
+      },
     );
 
     await vi.waitFor(() => expect(sent).toHaveLength(2));
@@ -229,7 +231,9 @@ describe('createBulkDmlWriter', () => {
       'Contact',
       [{ LastName: 'Doe' }, { LastName: 'Roe' }],
       (offset, answered) => told.push(`answered ${offset} ${answered.length}`),
-      (rows) => told.push(`sending ${rows}`),
+      (rows) => {
+        told.push(`sending ${rows}`);
+      },
     );
 
     expect(tries).toBe(2);
