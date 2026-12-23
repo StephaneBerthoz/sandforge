@@ -62,11 +62,11 @@ A template you saved is on your machine alone, so no link opens it: share its fi
 
 A link names a page and a template, nothing else. An org, a record or an option written in it is not read. It signs in to no org, starts no run and writes nothing.
 
-The page opens as it does from the launcher, and reads what it reads then. On a template, Seed proposes the org it would propose from its gallery. Check the org and the counts; nothing is written before you click **Start seeding**.
+The page opens as it does from the launcher, and reads what it reads then. On a template, Seed proposes the org it would propose from its gallery, and reads what that org runs when records are created. Check the org and the counts; nothing is written before you click **Start seeding**.
 
 ## What the reader sees
 
-- **A question first.** VS Code asks before it opens a link in an extension.
+- **A question first.** VS Code asks before it opens a link in an extension. **Do not ask me again** is undone with **Extensions: Manage Authorized Extension URIs...** in its Command Palette.
 - **SandForge is not installed.** VS Code offers to install it, then opens the link.
 - **No org is connected.** Seed shows how to connect one, and keeps the template: it opens once an org is connected, or when you go back to Seed from Organizations.
 - **Something is open in Seed.** It is kept, and Seed says that a link asked for a template. Finish or go back, then open the link again.
