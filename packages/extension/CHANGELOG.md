@@ -38,10 +38,10 @@ Take back in one go a clone you stopped and resumed, save a record as an Apex te
 - **Forge**: removing a clone that was stopped, then resumed, takes back all it wrote in one go, and a record refused as a duplicate among others is linked to its match.
 - **Sync**: after a refresh of the target sandbox, a delta run reads every record again, and a parent account refused once is set by the next run.
 - **Seed**: CSV Upload says why an empty file goes no further, and generated data takes only active picklist values.
-- **DataOps**: resuming a masking masks again the records a restore put back meanwhile, and a full disk no longer spoils a backup.
+- **DataOps**: resuming a masking masks again the records a restore or a rewind put back meanwhile, and a full disk no longer spoils a backup.
 - **Checkpoints**: a rewind can make an opportunity product again when its unit price is not compared, and an undo no longer depends on your machine's clock.
 - **Frozen Dataset**: a dataset in several currencies loads into an org that has one, and a reload finds again the records keyed on a price book.
-- **Anonymization**: phone numbers with an extension, card numbers split by slashes and the first names of a couple are redacted.
+- **Anonymization**: phone numbers with an extension, card numbers split by slashes and the first names of a couple are redacted, and a clone takes a contact's own phone out of its description however it is typed there.
 - **Organizations**: Cancel while an org is being read adds no org, and a network failure no longer marks an org as expired.
 - **MCP**: answers keep the case and order numbers, dates and counts they took for phone numbers.
 - **VS Code panel**: secondary buttons show under the Dark 2026 and Dark Modern themes.
