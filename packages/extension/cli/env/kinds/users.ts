@@ -511,7 +511,7 @@ const RUN_ALONE_REFUSALS: ReadonlySet<string> = new Set([
  * it has nothing to change, and is kept; one a run would change again —
  * frozen again, an assignment taken away, a profile changed back — is
  * drift, named with what a run would do, and what would refuse that run
- * now (`refused`). A plan refused for anything else leaves it unread: a user
+ * now (`refused`, and its codes). A plan refused for anything else leaves it unread: a user
  * not found, a name the org does not hold.
  */
 export function usersHeldOf(answer: UsersDryRunAnswer): {
@@ -519,6 +519,7 @@ export function usersHeldOf(answer: UsersDryRunAnswer): {
   users: number;
   drift?: string;
   refused?: string;
+  refusedCodes?: string[];
   unread?: string;
 } {
   const refusals = answer.refusals ?? [];
@@ -538,7 +539,9 @@ export function usersHeldOf(answer: UsersDryRunAnswer): {
     objects: [{ object: 'User', present: held }],
     users: held,
     ...(drift.length > 0 ? { drift: drift.join('; ') } : {}),
-    ...(drift.length > 0 && refusals.length > 0 ? { refused: said } : {}),
+    ...(drift.length > 0 && refusals.length > 0
+      ? { refused: said, refusedCodes: [...new Set(refusals.map((r) => r.code))] }
+      : {}),
   };
 }
 

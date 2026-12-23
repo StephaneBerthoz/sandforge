@@ -286,6 +286,27 @@ describe('a users resource kept', () => {
     const [testers] = planned.answer['actions'] as Array<{ action: string; why: string }>;
     expect(testers?.action).toBe('drifted');
     expect(testers?.why).toContain('USERS_LICENSE');
+    // The plan ends on what refuses the replace, and offers none.
+    expect(planned.said).toContain(
+      'env apply with --replace testers would be refused now (USERS_LICENSE): do first what its ' +
+        'line above names.',
+    );
+    expect(planned.said).not.toContain('To apply it again');
+    expect(planned.said).not.toContain('--replace-drifted');
+  });
+
+  it('is not said to hold the environment for plan --fail-on-drift when its users could not be read', async () => {
+    const file = write('uat', { testers: users(JANE) });
+    expect((await env('apply', '--file', file, '--yes')).code).toBe(0);
+    expect((await env('plan', '--file', file, '--fail-on-drift')).code).toBe(0);
+    // Renamed in the org since: whether she is as the last run left her, nobody read.
+    user(ACME.users.jane).username = 'someone.else@acme.com.uat';
+
+    const planned = await env('plan', '--file', file, '--fail-on-drift');
+
+    expect(planned.answer['refusalCodes']).toEqual(['RESOURCE_BLOCKED']);
+    expect(planned.code).toBe(3);
+    expect((await env('plan', '--file', file)).code).toBe(0);
   });
 });
 

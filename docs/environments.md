@@ -771,7 +771,7 @@ $ echo $?
 
 `--replace testers`, or `--replace-drifted`, sets the users up again, converging from what the last run left.
 
-A user to set up again that the run would be refused for -- no license left (`USERS_LICENSE`), an org that now delivers all email (`USERS_EMAILS_OPEN`), automation not accepted -- is drift all the same: the plan says what would refuse the run, and the other resources of the file apply. Only `--replace` or `--replace-drifted` runs it, and the plan blocks that run until the way out it names is taken.
+A user to set up again that the run would be refused for -- no license left (`USERS_LICENSE`), an org that now delivers all email (`USERS_EMAILS_OPEN`), automation not accepted -- is drift all the same: the plan says what would refuse the run, and the other resources of the file apply. Only `--replace` or `--replace-drifted` runs it, and the plan blocks that run until the way out it names is taken: the plan then ends on `env apply with --replace testers would be refused now (USERS_LICENSE)`, the codes under `replaceRefusalCodes` on its action with `--json`.
 
 `output` names the users it set up, by username and Id:
 
@@ -1041,7 +1041,7 @@ $ echo $?
 3
 ```
 
-`--fail-on-drift` exits `3` when the org no longer holds the environment as applied: a record deleted or changed since. `--fail-on-change` exits `3` when `apply` would write or delete anything. Without them, a plan exits `0` whatever it found.
+`--fail-on-drift` exits `3` when the org no longer holds the environment as applied: a record deleted or changed since. It exits `3` too when what the org holds of a resource applied could not be read -- the plan blocks it, `heldUnread` on its action with `--json` --: whether it is as applied is not known. `--fail-on-change` exits `3` when `apply` would write or delete anything. Without them, a plan exits `0` whatever it found.
 
 ### When the file moved
 
@@ -1910,7 +1910,8 @@ init:
 plan:
   --fail-on-change           exit 3 when apply would write or delete anything
   --fail-on-drift            exit 3 when the org no longer holds the environment as applied:
-                             records deleted or changed since
+                             records deleted or changed since, or those of a resource
+                             applied that could not be read
   --quick                    skip the dry runs and the removal previews: no counts, and no word
                              on what the org holds
   --replace <resource>, --replace-drifted, --accept-automation, --accept-emails,

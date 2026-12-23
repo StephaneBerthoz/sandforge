@@ -250,6 +250,10 @@ export interface EnvActionDraft {
   refusal?: string;
   /** The codes of what `refusal` says, where its script gave them. */
   refusalCodes?: string[];
+  /** What the org holds of it could not be read, though it was applied. */
+  heldUnread?: true;
+  /** Of a drifted resource, the codes of what would refuse its replace now. */
+  replaceRefusalCodes?: string[];
 }
 
 const WRITES: ReadonlySet<EnvActionKind> = new Set(['create', 'replace', 'delete']);
@@ -657,6 +661,7 @@ export function classifyResources(
       reasons.push(`its records drifted (${drift}), and --replace-drifted asks it`);
     }
     const objects = heldObjects(held);
+    const heldUnread = held.failed.length > 0 ? { heldUnread: true as const } : {};
     const refusal =
       unread ??
       (held.refusals.length > 0
@@ -677,6 +682,7 @@ export function classifyResources(
         action: 'replace',
         why: `replaced: ${reasons.join('; ')}`,
         objects,
+        ...heldUnread,
         ...(refusal !== undefined ? { refusal, ...codedWith(removalCodes) } : {}),
       });
     } else if (quick) {
@@ -695,6 +701,7 @@ export function classifyResources(
         action: 'keep',
         why: 'applied from the same file',
         objects,
+        ...heldUnread,
         refusal:
           unread ??
           `what the org holds of it could not be read (${held.failed.join('; ')}): plan again`,
@@ -794,7 +801,8 @@ function maskDraft(
     action,
     why,
     objects,
-    ...(refusal !== undefined ? { refusal } : {}),
+    // Refused here for nothing but what it could not read of the org.
+    ...(refusal !== undefined ? { refusal, heldUnread: true } : {}),
   });
   if (reasons.length > 0) {
     return draft('replace', `replaced: ${reasons.join('; ')}; ${maskReplaceWords(kept)}`);
@@ -876,7 +884,8 @@ function usersDraft(
     action,
     why,
     objects,
-    ...(refusal !== undefined ? { refusal } : {}),
+    // Refused here for nothing but what it could not read of the org.
+    ...(refusal !== undefined ? { refusal, heldUnread: true } : {}),
   });
   // Its last run stopped before it answered, and nobody can say which run
   // of the script it was: said, never guessed.
@@ -916,7 +925,10 @@ function usersDraft(
       held.objects,
     );
   }
-  return draft('drifted', usersDriftWhy(name, held.drift, held.refused), held.objects);
+  return {
+    ...draft('drifted', usersDriftWhy(name, held.drift, held.refused), held.objects),
+    ...(held.refusedCodes !== undefined ? { replaceRefusalCodes: held.refusedCodes } : {}),
+  };
 }
 
 /** Where a plan says a mask resource's store is, and the org a restore of it would name. */
@@ -1348,6 +1360,10 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
       ...(draws !== undefined && draws.draws.length > 0 ? { draws: draws.draws } : {}),
       ...(gates !== undefined ? { gates } : {}),
       ...(refusal !== undefined ? { refusal, ...codedWith(codes) } : {}),
+      ...(draft.heldUnread !== undefined ? { heldUnread: draft.heldUnread } : {}),
+      ...(draft.replaceRefusalCodes !== undefined
+        ? { replaceRefusalCodes: draft.replaceRefusalCodes }
+        : {}),
       ...(notes.length > 0 ? { notes } : {}),
       ...(users !== undefined ? { users } : {}),
     };
@@ -1567,9 +1583,29 @@ export function planChanges(plan: Pick<EnvPlan, 'actions'>): boolean {
  * `--fail-on-drift` exits 3 on. With a checkpoint taken after the last apply,
  * the whole org is held to it, and one that could not be compared with it is
  * not taken for one that holds it; records a reset gave back their values
- * are kept, as their resource is.
+ * are kept, as their resource is. A resource applied whose records could not
+ * be read is not taken for one the org holds either.
  */
 export function planDrifts(plan: Pick<EnvPlan, 'actions' | 'drift'>): boolean {
+  return planMoved(plan) || unreadResourcesOf(plan).length > 0;
+}
+
+/**
+ * The resources whose records could not be read, by name. None where the
+ * whole org was read against the checkpoint taken after the last apply, but
+ * for users, of whom no checkpoint holds the activation nor the accesses.
+ */
+export function unreadResourcesOf(plan: Pick<EnvPlan, 'actions' | 'drift'>): string[] {
+  return plan.actions
+    .filter(
+      (action) =>
+        action.heldUnread === true && (plan.drift === undefined || action.kind === 'users'),
+    )
+    .map(({ resource }) => resource);
+}
+
+/** Whether the org was read, and no longer holds the environment as applied; or the whole org was not compared. */
+export function planMoved(plan: Pick<EnvPlan, 'actions' | 'drift'>): boolean {
   const drift = plan.drift;
   if (drift !== undefined && (drift.differs || drift.unread !== undefined)) return true;
   // The whole org holds what the checkpoint after the apply holds: so does what it keeps.

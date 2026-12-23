@@ -904,6 +904,26 @@ describe('the plan, on the memory org', () => {
     expect(planChanges(changed)).toBe(true);
   });
 
+  it('holds a kept resource whose records could not be read to be no proof the org holds it, unless the whole org is read', async () => {
+    const state = await applied();
+    const read = await previewsOf(state);
+    const previews = { ...read, accounts: [{ n: 1, failed: 'exit 1: ECONNRESET' }] };
+
+    const plan = await planOf(resolvedOf(document()), state, { previews });
+
+    expect(plan.actions.find((action) => action.resource === 'accounts')).toMatchObject({
+      action: 'blocked',
+      heldUnread: true,
+    });
+    expect(plan.actions.find((action) => action.resource === 'contacts')).not.toHaveProperty(
+      'heldUnread',
+    );
+    expect(planDrifts(plan)).toBe(true);
+    // The whole org holds what the checkpoint after the apply holds, those records among it.
+    const drift = { checkpoint: 'ck-20261025-090330-a1b2', differs: false };
+    expect(planDrifts({ ...plan, drift })).toBe(false);
+  });
+
   it('prints each action with why, the totals, the gates and the refusal a real apply would meet', async () => {
     const plan = await planOf(resolvedOf(document()), undefined, {
       budget: { ...BUDGET, apiRequests: { remaining: 1, max: 15_000 } },

@@ -6,7 +6,7 @@
  * what the plan counted and carries its choices itself.
  */
 
-import type { EnvPlan } from '@sandforge/shared';
+import type { EnvAction, EnvPlan } from '@sandforge/shared';
 import { realRunWords, type DryRunVerdict } from '../dryRunVerdict.js';
 import { planChanges, planDrifts, planRefusals } from './envPlan.js';
 
@@ -45,6 +45,38 @@ export function applyWords(words: readonly string[], out?: string): string[] {
 }
 
 /**
+ * How to apply drifted resources again. One whose replace would be refused
+ * now is given no line but what refuses it, by its codes, which its own line
+ * of the plan says in words; `--replace-drifted`, which would take it too and
+ * refuse the apply whole, is then not offered for the others.
+ */
+function replaceWays(drifted: readonly EnvAction[]): string[] {
+  const refused = drifted.filter((action) => (action.replaceRefusalCodes ?? []).length > 0);
+  const free = drifted.filter((action) => !refused.includes(action));
+  const again = (count: number): string => `To apply ${count === 1 ? 'it' : 'them'} again:`;
+  if (refused.length === 0) {
+    return [
+      free.length === 1
+        ? `${again(1)} env apply with --replace ${free[0]?.resource} or --replace-drifted.`
+        : `${again(free.length)} env apply with --replace-drifted, or --replace and one of them.`,
+    ];
+  }
+  return [
+    ...(free.length > 0
+      ? [
+          `${again(free.length)} env apply with ` +
+            `${free.map(({ resource }) => `--replace ${resource}`).join(' ')}.`,
+        ]
+      : []),
+    ...refused.map(
+      ({ resource, replaceRefusalCodes }) =>
+        `env apply with --replace ${resource} would be refused now ` +
+        `(${(replaceRefusalCodes ?? []).join(', ')}): do first what its line above names.`,
+    ),
+  ];
+}
+
+/**
  * What a plan that would change nothing ends on: that the org holds the
  * environment as the file says — unless it drifted from it, which an apply
  * leaves as it is: then what moved, and the way to apply it again or to take
@@ -54,9 +86,8 @@ function nothingToDoLines(plan: EnvPlan, target: string): string[] {
   if (!planDrifts(plan)) {
     return [`An apply would change nothing: ${target} holds the environment as the file says.`];
   }
-  const drifted = plan.actions
-    .filter((action) => action.action === 'drifted')
-    .map(({ resource }) => resource);
+  const actions = plan.actions.filter((action) => action.action === 'drifted');
+  const drifted = actions.map(({ resource }) => resource);
   const { drift } = plan;
   if (drifted.length === 0 && drift?.unread !== undefined) {
     return [
@@ -73,11 +104,7 @@ function nothingToDoLines(plan: EnvPlan, target: string): string[] {
       `${drifted.length} resource${one ? '' : 's'} drifted (${drifted.join(', ')}), which an ` +
         `apply leaves as ${one ? 'it is' : 'they are'}`,
     );
-    ways.push(
-      one
-        ? `To apply it again: env apply with --replace ${drifted[0]} or --replace-drifted.`
-        : 'To apply them again: env apply with --replace-drifted, or --replace and one of them.',
-    );
+    ways.push(...replaceWays(actions));
   }
   if (drift?.unread !== undefined) {
     moved.push('the whole org could not be compared with the checkpoint after the last apply');

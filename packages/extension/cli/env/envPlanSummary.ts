@@ -19,7 +19,7 @@ import { appendFile, writeFile } from 'node:fs/promises';
 import { BYTES_PER_MB, type EnvPlan } from '@sandforge/shared';
 import { formatMB } from '../../src/modules/forge/ForgeRunGate.js';
 import { markdownCell } from '../../src/modules/dataops/maskingAttestation.js';
-import { actionCountsOf, planChanges, planDrifts } from './envPlan.js';
+import { actionCountsOf, planChanges, planMoved, unreadResourcesOf } from './envPlan.js';
 
 /** The plan's state on this machine, in the words a reader of the pull request needs. */
 function stateWords(plan: EnvPlan): string {
@@ -43,8 +43,15 @@ function driftLine(plan: EnvPlan): string | undefined {
       'the checkpoint after the last apply.'
     );
   }
-  if (planDrifts(plan)) {
+  if (planMoved(plan)) {
     return 'The org no longer holds the environment as applied: records of it are gone or changed.';
+  }
+  const unread = unreadResourcesOf(plan);
+  if (unread.length > 0) {
+    return (
+      `What the org holds of ${unread.join(', ')} could not be read: whether it is as applied ` +
+      "is not known, and the job's log says why."
+    );
   }
   return undefined;
 }

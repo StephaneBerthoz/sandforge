@@ -332,7 +332,8 @@ init:
 plan:
   --fail-on-change           exit 3 when apply would write or delete anything
   --fail-on-drift            exit 3 when the org no longer holds the environment as applied:
-                             records deleted or changed since
+                             records deleted or changed since, or those of a resource
+                             applied that could not be read
   --quick                    skip the dry runs and the removal previews: no counts, and no word
                              on what the org holds
   --replace <resource>, --replace-drifted, --accept-automation, --accept-emails,

@@ -1923,6 +1923,10 @@ export const envActionSchema = z.strictObject({
   refusal: z.string().min(1).max(2_000).optional(),
   /** The codes of what `refusal` says, where its scripts give them. */
   refusalCodes: envRefusalCodesSchema.optional(),
+  /** What the org holds of it could not be read: whether it holds it as applied is not known. */
+  heldUnread: z.literal(true).optional(),
+  /** Of a drifted resource, the codes of what would refuse its replace now, where something would. */
+  replaceRefusalCodes: envRefusalCodesSchema.optional(),
   /** What the plan says of it beside why: a production source's data, and what is done to it. */
   notes: z.array(z.string().min(1).max(2_000)).max(20).optional(),
   /** A users resource's: each user, its address as read, and what applying would change. */

@@ -145,6 +145,29 @@ describe('the summary of an env plan, in Markdown', () => {
     expect(text).not.toContain('An apply now would write');
   });
 
+  it('names a kept resource whose records could not be read, never as gone or changed', () => {
+    const text = planSummaryMarkdown(
+      plan({
+        actions: [
+          action({
+            resource: 'accounts',
+            action: 'blocked',
+            refusal: 'what the org holds of it could not be read (run 1: Jane): plan again',
+            heldUnread: true,
+          }),
+        ],
+        refusal: 'A resource is blocked',
+        refusalCodes: ['RESOURCE_BLOCKED'],
+      }),
+    );
+    expect(text).toContain(
+      'What the org holds of accounts could not be read: whether it is as applied is not known, ' +
+        "and the job's log says why.",
+    );
+    expect(text).not.toContain('gone or changed');
+    expect(text).not.toContain('Jane');
+  });
+
   it('says an apply would change nothing only of a plan that read the org', () => {
     const kept: Partial<EnvPlan> = {
       actions: [action({ resource: 'accounts', action: 'keep', objects: [] })],

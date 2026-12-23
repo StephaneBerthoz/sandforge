@@ -767,6 +767,13 @@ export interface EnvAction {
    * (`AUTOMATION_NOT_ACCEPTED`), where its scripts give them: a destroy's.
    */
   refusalCodes?: string[];
+  /**
+   * What the org holds of it could not be read: whether it holds it as
+   * applied is not known, which `--fail-on-drift` takes for drift.
+   */
+  heldUnread?: true;
+  /** Of a drifted resource, the codes of what would refuse its replace now, where something would. */
+  replaceRefusalCodes?: string[];
   /** What the plan says of it beside why: a production source's data, and what is done to it. */
   notes?: string[];
   /** A users resource's: each user, its address as read, and what applying would change. */

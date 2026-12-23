@@ -101,6 +101,49 @@ describe('what a plan that would change nothing ends on', () => {
     ]);
   });
 
+  it('offers no --replace of a resource whose replace would be refused now, and names the others one by one', () => {
+    // `--replace-drifted` was offered under a line that said it would be refused.
+    const refused = (codes: string[]): EnvAction => ({
+      ...action('testers', 'drifted'),
+      kind: 'users',
+      replaceRefusalCodes: codes,
+    });
+    expect(endOf(plan({ actions: [refused(['USERS_LICENSE'])] }))).toEqual([
+      'An apply would change nothing, but uat no longer holds the environment as applied: ' +
+        '1 resource drifted (testers), which an apply leaves as it is.',
+      'env apply with --replace testers would be refused now (USERS_LICENSE): do first what its ' +
+        'line above names.',
+    ]);
+    expect(
+      endOf(
+        plan({
+          actions: [
+            action('accounts', 'drifted'),
+            refused(['USERS_LICENSE', 'AUTOMATION_NOT_ACCEPTED']),
+          ],
+        }),
+      ).at(-1),
+    ).toBe(
+      'To apply it again: env apply with --replace accounts. env apply with --replace testers ' +
+        'would be refused now (USERS_LICENSE, AUTOMATION_NOT_ACCEPTED): do first what its line ' +
+        'above names.',
+    );
+    expect(
+      endOf(
+        plan({
+          actions: [
+            action('accounts', 'drifted'),
+            action('contacts', 'drifted'),
+            refused(['USERS_LICENSE']),
+          ],
+        }),
+      ).at(-1),
+    ).toContain(
+      'To apply them again: env apply with --replace accounts --replace contacts. env apply with ' +
+        '--replace testers would be refused now',
+    );
+  });
+
   it('says a whole org that differs from the checkpoint after the last apply, and the reset that takes it back', () => {
     const differs = {
       checkpoint: CHECKPOINT,

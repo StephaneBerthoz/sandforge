@@ -383,7 +383,11 @@ describe('what the script answers', () => {
         planOf({ refusals: [{ code: 'USERS_LICENSE', message: 'Salesforce Platform: 3 of 3' }] }),
       ),
     );
-    expect(full).toEqual({ ...moved, refused: 'Salesforce Platform: 3 of 3 (USERS_LICENSE)' });
+    expect(full).toEqual({
+      ...moved,
+      refused: 'Salesforce Platform: 3 of 3 (USERS_LICENSE)',
+      refusedCodes: ['USERS_LICENSE'],
+    });
     expect(usersDriftWhy('testers', full.drift ?? '', full.refused)).toBe(
       `its users changed since it was applied: ${moved.drift}. Left as they are, the other ` +
         'resources applied all the same: setting them up again would be refused now: ' +
