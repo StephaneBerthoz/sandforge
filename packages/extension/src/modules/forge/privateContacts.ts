@@ -512,6 +512,8 @@ export class PrivateContacts {
       run.config?.fieldMappings[CONTACT]?.[ACCOUNT_OF_A_CONTACT] === undefined;
     /** The rows whose contact the target is asked about, and the contact. */
     const asked = new Map<number, string>();
+    /** Of the rows asked about, those whose contact an earlier part of the run wrote without its account. */
+    const withoutIt = new Set<number>();
     /** Of the rows asked about, those whose contact the simulation counted created without one. */
     const created = new Map<number, SentWithout>();
     const ofItsAccount = (index: number, { account, owed, insertOnly }: SentWithout): void => {
@@ -550,13 +552,15 @@ export class PrivateContacts {
       if (remapper.wasCreated(contact)) {
         // Created by an earlier part of the run taken up: held as one of this
         // part's while the journal still owes it its account. Past the bound
-        // of the read, one it did not keep is asked of the target.
+        // of the read, one it did not keep is asked of the target; so is one
+        // of a run that does not write the account, whose journal owes none.
         const earlier = run.store && this.sentByAnEarlierPart(run.store);
         const sent = earlier && earlier.sent.get(idKey(contact));
         if (sent) {
           if (!givenFirst(sent)) ofItsAccount(index, sent);
-        } else if (earlier && earlier.bounded) {
+        } else if (earlier && (earlier.bounded || !writesTheAccount)) {
           asked.set(index, contact);
+          if (!writesTheAccount) withoutIt.add(index);
         }
         return;
       }
@@ -574,7 +578,11 @@ export class PrivateContacts {
         // Upserted by a key the target holds no contact under: created, as counted.
         if (sent !== undefined) ofItsAccount(index, sent);
       } else if (!found.withAccount) {
-        withoutAccount.set(index, found.id);
+        if (withoutIt.has(index)) {
+          neverGiven.notWritten.set(index, String(rows[index]?.[ACCOUNT_OF_A_CONTACT]));
+        } else {
+          withoutAccount.set(index, found.id);
+        }
       }
     }
     this.holdFor(held, outside, outsideTheCloneReason);

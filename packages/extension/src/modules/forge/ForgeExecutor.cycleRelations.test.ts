@@ -787,6 +787,53 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
       expect(lineOf(events)).toBe(lineOf(whole.events));
     });
 
+    it('holds back the relations of contacts an earlier part sent without an AccountId left out of the run, whose journal owes them nothing', async () => {
+      // Nothing owed, nothing was known of them: the part taken up sent their
+      // relations, and the target refused each, "private contact".
+      const left: ExecuteOptions = { fieldExclusions: { Contact: ['AccountId'] } };
+      const disk = memoryRunFile();
+      const target = { Account: [], Contact: [], AccountContactRelation: [] };
+      let waiting: () => void = () => {};
+      const killed = new Promise<void>((resolve) => (waiting = resolve));
+      const first = cycleOrgs(tables(), target, {
+        hangsOn: (soql) => {
+          const hangs = soql.includes('FROM AccountContactRelation');
+          if (hangs) waiting();
+          return hangs;
+        },
+      });
+      void new ForgeExecutor(first.deps).execute(TAKEN_UP, 'src', 'tgt', () => {}, {
+        ...left,
+        stream: { store: ForgeRunStore.open(disk) },
+      });
+      await killed;
+      await vi.waitFor(() => expect(disk.text()).toContain(OTHER));
+      expect(target.Contact).toHaveLength(2);
+
+      const second = cycleOrgs(tables(), target, { givenBefore: 50 });
+      const resumed = await new ForgeExecutor(second.deps).execute(
+        TAKEN_UP,
+        'src',
+        'tgt',
+        () => {},
+        { ...left, stream: { store: ForgeRunStore.open(memoryRunFile(disk.text())) } },
+      );
+
+      expect(second.sent['AccountContactRelation'] ?? []).toEqual([]);
+      expect(relationErrors(resumed)).toEqual([
+        expect.objectContaining({
+          stage: 'scope',
+          failedCount: 2,
+          samples: [
+            {
+              recordSummary: 'ContactId → Contact (2 records)',
+              messages: [`Not written: ${neverGivenReason(new Set([FIRST]))}`],
+            },
+          ],
+        }),
+      ]);
+    });
+
     it('fails the page whose read of the journal fails, and holds back the relation on the next, never sending it', async () => {
       // Taken for read, the memory a failed read left empty let the next page
       // send the relation of the other contact, which the target refused.
