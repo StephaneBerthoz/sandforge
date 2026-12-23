@@ -858,11 +858,12 @@ describe('the lookups a plan says a table cut short leaves empty', () => {
 
     expect(lines.slice(1)).toEqual([
       '  not told: the lookups of Opportunity, whose read did not finish (INVALID_TYPE); the ' +
-        'run says those it leaves empty',
+        'run says those it leaves empty, and the records the target refuses for want of one',
       '  not told: the lookups at Account records, whose read did not finish (INVALID_TYPE); ' +
-        'the run says those it leaves empty',
+        'the run says those it leaves empty, and the records the target refuses for want of one',
       '  not told: the lookups of Contact and those at its records, whose read did not finish ' +
-        '(the read stopped at 2 of the 5 records copied); the run says those it leaves empty',
+        '(the read stopped at 2 of the 5 records copied); the run says those it leaves empty, ' +
+        'and the records the target refuses for want of one',
     ]);
   });
 });

@@ -1751,7 +1751,7 @@ export function lookupsOutsideRunLines(
   for (const { objectApiName, why, untold } of unread) {
     lines.push(
       `  not told: ${untoldWords[untold](objectApiName)}, whose read did not finish (${why}); ` +
-        'the run says those it leaves empty',
+        'the run says those it leaves empty, and the records the target refuses for want of one',
     );
   }
   return lines;
