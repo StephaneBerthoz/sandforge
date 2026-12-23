@@ -398,6 +398,8 @@
     "alertHistory": "アラート履歴",
     "alertHistoryTimeline": "タイムライン",
     "noAlertHistory": "アラート履歴はまだありません",
+    "alertNoLongerOpen": "すでに終了",
+    "alertEndUnknown": "履歴が更新されていない間に、閉じられたか解決されました。どちらかは分かりません。",
     "alertValue": "値",
     "alertThreshold": "しきい値",
     "ack": "確認",

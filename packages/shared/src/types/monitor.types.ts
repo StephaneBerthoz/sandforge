@@ -62,6 +62,11 @@ export interface AlertInstance {
   acknowledgedAt?: ISODateString;
   resolvedAt?: ISODateString;
   /**
+   * Set on an entry of the history closed without anyone seeing how it ended:
+   * its `dismissed` says it is no longer open, not that someone dismissed it.
+   */
+  endUnknown?: true;
+  /**
    * UI badge variant. `'anomaly'` is set by
    * AnomalyEngine bridge so AlertsPanel can render the synthetic instance
    * with a distinct visual treatment without inspecting `definitionId`.

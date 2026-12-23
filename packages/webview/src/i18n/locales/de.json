@@ -423,6 +423,8 @@
     "alertHistory": "Warnungsverlauf",
     "alertHistoryTimeline": "Zeitleiste",
     "noAlertHistory": "Noch kein Warnungsverlauf",
+    "alertNoLongerOpen": "Nicht mehr offen",
+    "alertEndUnknown": "Sie wurde verworfen oder behoben, während ihr Verlauf nicht gepflegt wurde: welches von beidem, ist nicht bekannt.",
     "alertValue": "Wert",
     "alertThreshold": "Schwellenwert",
     "ack": "Bestätigen",

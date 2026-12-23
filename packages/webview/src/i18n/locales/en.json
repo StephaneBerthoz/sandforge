@@ -423,6 +423,8 @@
     "alertHistory": "Alert History",
     "alertHistoryTimeline": "Timeline",
     "noAlertHistory": "No alert history yet",
+    "alertNoLongerOpen": "No longer open",
+    "alertEndUnknown": "It was dismissed or resolved while its history was not kept up: which of the two is not known.",
     "alertValue": "Value",
     "alertThreshold": "threshold",
     "ack": "Ack",

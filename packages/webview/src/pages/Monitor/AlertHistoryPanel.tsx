@@ -202,14 +202,32 @@ export const AlertHistoryPanel: React.FC<AlertHistoryPanelProps> = ({
                   >
                     {/* Left: Status icon */}
                     <div className="mt-0.5 shrink-0">
-                      <StatusIcon status={alert.status} />
+                      {alert.endUnknown ? (
+                        <Clock className="h-3.5 w-3.5 text-text-secondary" />
+                      ) : (
+                        <StatusIcon status={alert.status} />
+                      )}
                     </div>
 
                     {/* Center: Alert details */}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span data-testid={`status-badge-${alert.id}`}>
-                          <Badge variant={statusBadgeVariant(alert.status)}>{alert.status}</Badge>
+                        <span
+                          data-testid={`status-badge-${alert.id}`}
+                          title={
+                            alert.endUnknown
+                              ? t(
+                                  'monitor.alertEndUnknown',
+                                  'It was dismissed or resolved while its history was not kept up: which of the two is not known.',
+                                )
+                              : undefined
+                          }
+                        >
+                          <Badge variant={statusBadgeVariant(alert.status)}>
+                            {alert.endUnknown
+                              ? t('monitor.alertNoLongerOpen', 'No longer open')
+                              : alert.status}
+                          </Badge>
                         </span>
                         <span data-testid={`severity-badge-${alert.id}`}>
                           <Badge variant={severityBadgeVariant(alert.severity)}>

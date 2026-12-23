@@ -131,6 +131,19 @@ describe('AlertHistoryPanel', () => {
     expect(screen.getByTestId('severity-badge-h2').textContent).toBe('warning');
   });
 
+  it('says of an alert nobody dismissed, whose end was not seen, that it is no longer open', () => {
+    mockData = {
+      alerts: [],
+      history: [makeAlert({ id: 'unseen', status: 'dismissed', endUnknown: true })],
+    };
+    render(<AlertHistoryPanel />);
+
+    expect(screen.getByTestId('status-badge-unseen').textContent).toBe('No longer open');
+    expect(screen.getByTestId('status-badge-unseen').getAttribute('title')).toBe(
+      'It was dismissed or resolved while its history was not kept up: which of the two is not known.',
+    );
+  });
+
   it('sorts entries by triggeredAt descending (newest first)', () => {
     mockData = { alerts: [], history: historyAlerts };
     render(<AlertHistoryPanel />);

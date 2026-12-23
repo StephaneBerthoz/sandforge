@@ -94,7 +94,8 @@ export class AlertStateStore {
    * Close the entries the history holds as open that are open no more. Earlier
    * versions wrote an alert there when it was raised and never again: it read
    * active for good. Which of its two ends it had is not known; "dismissed"
-   * claims no date, where "resolved" would.
+   * claims no date, where "resolved" would, and `endUnknown` marks it as an
+   * alert nobody is known to have dismissed.
    *
    * @param openIds - The alerts still open.
    */
@@ -105,7 +106,9 @@ export class AlertStateStore {
     if (!existing.some(isStale)) return;
     this.configStore.set(
       `${ALERT_PREFIX}history`,
-      existing.map((a) => (isStale(a) ? { ...a, status: 'dismissed' as const } : a)),
+      existing.map((a) =>
+        isStale(a) ? { ...a, status: 'dismissed' as const, endUnknown: true as const } : a,
+      ),
       ALERT_CATEGORY,
     );
   }

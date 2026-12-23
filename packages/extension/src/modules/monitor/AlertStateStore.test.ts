@@ -190,6 +190,20 @@ describe('AlertStateStore', () => {
       expect(configStore.set).not.toHaveBeenCalled();
     });
 
+    it('marks an alert it closes itself, which nobody dismissed', () => {
+      store.saveHistory([
+        createAlert({ id: 'closed-unseen' }),
+        createAlert({ id: 'dismissed', status: 'dismissed' }),
+      ]);
+
+      store.closeHistory(new Set());
+
+      expect(store.loadHistory().map((a) => [a.id, a.endUnknown])).toEqual([
+        ['closed-unseen', true],
+        ['dismissed', undefined],
+      ]);
+    });
+
     it('should preserve ordering: oldest first, newest last', () => {
       store.saveHistory([createAlert({ id: 'first' })]);
       store.saveHistory([createAlert({ id: 'second' })]);

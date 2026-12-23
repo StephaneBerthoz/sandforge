@@ -423,6 +423,8 @@
     "alertHistory": "Histórico de alertas",
     "alertHistoryTimeline": "Linha do tempo",
     "noAlertHistory": "Ainda não há histórico de alertas",
+    "alertNoLongerOpen": "Não está mais aberto",
+    "alertEndUnknown": "Foi dispensado ou resolvido enquanto o histórico não era mantido: não se sabe qual dos dois.",
     "alertValue": "Valor",
     "alertThreshold": "limite",
     "ack": "Reconhecer",
