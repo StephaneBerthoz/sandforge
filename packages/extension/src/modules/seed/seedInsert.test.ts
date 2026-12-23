@@ -1196,12 +1196,20 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
       const told: string[] = [];
       /** What the run's file named under way as each call went, read before it answered. */
       const underWay: Array<{ rows?: number; job?: string } | undefined> = [];
+      /** The records the calls before were answered an id for. */
+      let answered = 0;
       org.hooks.answering = async (rows) => {
-        // Read as `sandforge seed --remove` reads a run killed now (`inFlight`).
-        await vi.waitFor(async () =>
-          expect((await runs.get('op-job-limit'))?.inFlight?.rows).toBe(rows),
-        );
-        const inFlight = (await runs.get('op-job-limit'))?.inFlight;
+        let inFlight: { rows?: number; job?: string } | undefined;
+        // Read as `sandforge seed --remove` reads a run killed now (`inFlight`),
+        // once the file holds what the calls before answered: two calls of 50
+        // follow each other, and the first, still in the file, passed for the
+        // second, gone from it a read later.
+        await vi.waitFor(async () => {
+          const kept = await runs.get('op-job-limit');
+          expect(kept?.created.flatMap((object) => object.ids) ?? []).toHaveLength(answered);
+          expect(kept?.inFlight?.rows).toBe(rows);
+          inFlight = kept?.inFlight;
+        });
         underWay.push(inFlight && { rows: inFlight.rows, job: inFlight.job });
       };
       const { insert } = jobWriter(org, {
@@ -1212,6 +1220,7 @@ describe('the write path of a seed, a Bulk API job whose chunks a trigger refuse
           },
           answered: (object, ids) => {
             told.push(`answered ${object} ${ids.length}`);
+            answered += ids.length;
             recorder.answered(object, ids);
           },
         },
