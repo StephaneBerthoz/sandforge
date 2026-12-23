@@ -510,6 +510,89 @@ describe('ForgeExecutor, an order the run retried wrote and left a draft', () =>
   });
 });
 
+describe('ForgeExecutor, an order whose status went back in a call the run never had the answer of', () => {
+  /** A clone whose last call lost its answer, the target having applied it or not; its journal. */
+  async function answerLost(applied: boolean) {
+    const org = activatedOrder();
+    const { updateRecords } = org.deps;
+    org.deps.updateRecords = async (at, name, rows) => {
+      if (applied) await updateRecords(at, name, rows);
+      throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    };
+    const file = memoryRunFile();
+    const first = await clones(org, orderGraph).run({
+      ...ROOT,
+      stream: { store: ForgeRunStore.open(file) },
+    });
+    org.deps.updateRecords = updateRecords;
+    org.sent.length = 0;
+    expect(first.errors).toEqual([
+      expect.objectContaining({ objectApiName: 'Order', failedCount: 1, perhapsDraft: 1 }),
+    ]);
+    return { org, file };
+  }
+  const takenUp = (org: Org, file: RunFile) => {
+    const store = ForgeRunStore.open(file);
+    store.beginPart(new Date());
+    return clones(org, orderGraph).run({ ...ROOT, stream: { store } });
+  };
+  const activated = (org: Org) => [
+    {
+      op: 'update',
+      objectApiName: 'Order',
+      rows: [{ Id: org.rowsOf('Order')[0]?.['Id'], Status: 'Activated' }],
+    },
+  ];
+
+  it('is sent nothing by the run that takes this one up when the target activated it', async () => {
+    const { org, file } = await answerLost(true);
+
+    const second = await takenUp(org, file);
+
+    expect(org.sent).toEqual([]);
+    expect(org.rowsOf('Order')[0]?.['Status']).toBe('Activated');
+    expect(finishedRunStatus(second)).toBe('success');
+  });
+
+  it('gets its status from the run that takes this one up when it is still a draft', async () => {
+    const { org, file } = await answerLost(false);
+
+    const second = await takenUp(org, file);
+
+    expect(org.sent).toEqual(activated(org));
+    expect(finishedRunStatus(second)).toBe('success');
+  });
+
+  it('is sent nothing while the target does not say whether it is, and stays owed its status', async () => {
+    const { org, file } = await answerLost(false);
+    const query = org.deps.queryRecords;
+    org.deps.queryRecords = async (at, soql) => {
+      if (at === 'tgt' && soql.includes('FROM Order ')) throw new Error('SERVER_UNAVAILABLE: no');
+      return query(at, soql);
+    };
+
+    const second = await takenUp(org, file);
+
+    expect(org.sent).toEqual([]);
+    expect(second.errors).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Order',
+        failedCount: 1,
+        leftDraft: true,
+        perhapsDraft: 1,
+        samples: [
+          expect.objectContaining({
+            messages: [expect.stringContaining('SERVER_UNAVAILABLE: no'), expect.anything()],
+          }),
+        ],
+      }),
+    ]);
+    org.deps.queryRecords = query;
+    expect(finishedRunStatus(await takenUp(org, file))).toBe('success');
+    expect(org.sent).toEqual(activated(org));
+  });
+});
+
 describe('ForgeExecutor, the products of an order the run retried activated', () => {
   /** The first run is refused one item, and activates the order on the other. */
   async function oneItemRefused() {

@@ -43,7 +43,8 @@ const FILES: ReadonlySet<string> = new Set(['ContentDocument', 'Attachment']);
  * What a run that went to its end leaves to the run that takes it up, a line
  * each: the records never sent, a call to `target` having thrown; the files
  * whose answer was lost, each sent, and perhaps in the target; the orders and
- * contracts still drafts. Nothing of a run that left none of them.
+ * contracts still drafts, and those that may be, the target not having said.
+ * Nothing of a run that left none of them.
  */
 export function leftToTakeUp(
   { cutShort = [], errors }: Pick<ExecutionSummary, 'cutShort' | 'errors'>,
@@ -53,7 +54,14 @@ export function leftToTakeUp(
   const again = `The same line with --resume ${typedWord(journal ?? 'its journal')}`;
   const files = cutShort.filter((object) => FILES.has(object));
   const records = cutShort.filter((object) => !FILES.has(object));
-  const drafts = errors.filter(({ leftDraft }) => leftDraft === true);
+  /** The orders and contracts left drafts, counted by object as `of` counts a report's. */
+  const drafts = (of: (report: (typeof errors)[number]) => number): string =>
+    errors
+      .filter((report) => report.leftDraft === true && of(report) > 0)
+      .map((report) => `${report.objectApiName}: ${String(of(report))}`)
+      .join(', ');
+  const still = drafts(({ failedCount, perhapsDraft = 0 }) => failedCount - perhapsDraft);
+  const perhaps = drafts(({ perhapsDraft = 0 }) => perhapsDraft);
   return [
     ...(records.length > 0
       ? [
@@ -67,10 +75,16 @@ export function leftToTakeUp(
             `${again} looks for it there, and sends it only when it is not.`,
         ]
       : []),
-    ...(drafts.length > 0
+    ...(still
       ? [
-          `${drafts.map((of) => `${of.objectApiName}: ${String(of.failedCount)}`).join(', ')} still ` +
-            `in Draft in ${target}. ${again} gives them their status back, once ${target} takes it.`,
+          `${still} still in Draft in ${target}. ${again} gives them their status back, once ` +
+            `${target} takes it.`,
+        ]
+      : []),
+    ...(perhaps
+      ? [
+          `${perhaps} with their status, or still in Draft: ${target} did not say. ${again} looks ` +
+            `at each in ${target}, and gives it to those still in Draft alone.`,
         ]
       : []),
   ];

@@ -275,7 +275,11 @@ activated, it would take none of them. The run that takes this one up
 gives the order its status back. A command line run that ends with drafts the
 target would not activate is taken up the same way, once what refused them is
 settled: its last line says how many of each object, with the `--resume` that
-gives them their status. A file whose call was never answered is said apart: the
+gives them their status. One whose status went in a call the target never
+answered may have it: it is counted apart (`perhapsDraft`). A run taken up reads
+in the target which of the records the run before it owed a status are still
+drafts, and gives it to those alone: what an update of an order fires never
+fires twice for it. A file whose call was never answered is said apart: the
 target may hold it, and the run that takes this one up looks for it there before
 it sends it again.
 

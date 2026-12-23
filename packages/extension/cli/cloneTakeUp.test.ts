@@ -70,6 +70,18 @@ describe('how a clone whose rows were not all sent goes on', () => {
     ]);
   });
 
+  it('says apart those whose status it never had the answer for, which may not be drafts', () => {
+    const errors = [
+      { ...orders, failedCount: 5, leftDraft: true, perhapsDraft: 3 },
+      { ...orders, objectApiName: 'Contract', failedCount: 1, leftDraft: true, perhapsDraft: 1 },
+    ];
+    expect(leftToTakeUp({ errors }, 'TGT', journal)).toEqual([
+      `Order: 2 still in Draft in TGT. ${again} gives them their status back, once TGT takes it.`,
+      'Order: 3, Contract: 1 with their status, or still in Draft: TGT did not say. ' +
+        `${again} looks at each in TGT, and gives it to those still in Draft alone.`,
+    ]);
+  });
+
   it('leaves nothing to a run whose drafts stay so as it was asked, or that was refused records', () => {
     const errors = [{ ...orders, leftDraftAsAsked: true }, orders];
     expect(leftToTakeUp({ errors }, 'TGT', journal)).toEqual([]);

@@ -1481,6 +1481,12 @@ export interface ForgeExecutionError {
    */
   leftDraft?: boolean;
   /**
+   * Of the records of a `leftDraft` report, how many may have their status:
+   * the answer to the call that wrote it never came, or the target did not
+   * say whether they are still drafts. Absent when it said so of each.
+   */
+  perhapsDraft?: number;
+  /**
    * Set on the report of records left drafts because the run excludes what
    * their status needs: they are in the target, as those of `leftDraft` are,
    * and the run, which did as it was asked, ends no less a success for them.

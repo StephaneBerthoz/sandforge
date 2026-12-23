@@ -144,7 +144,7 @@ import {
 } from './stages/SyncedQuoteLines.js';
 import { inPagesOf, pagesOfStatement, readingInColumnGroups } from './stages/PagedRows.js';
 import { fitToTheRecordsHeld } from './stages/UpsertedOver.js';
-import { StatusRestorer, type OwedStatus } from './stages/StatusRestorer.js';
+import { giveBackTheJournals, StatusRestorer } from './stages/StatusRestorer.js';
 import { firstColumns, idsPerStatement } from '../../core/common/wideRead.js';
 import { FORGE_QUERY_MAX_RECORDS } from './queryAllPages.js';
 import {
@@ -198,7 +198,6 @@ import {
 } from './stages/PriceCurrencies.js';
 import {
   BatchWriter,
-  WRITE_API_MAX_BATCH,
   addWrittenWithoutFields,
   carriesRecordTypeId,
   emptyBatchWriteResult,
@@ -214,7 +213,6 @@ import {
 import {
   draftsAgainFor,
   draftsLeftAtAStop,
-  DraftsWaitingForRows,
   oweStatusesWrittenBefore,
   StatusesLookedAt,
   type StatusOrg,
@@ -1659,6 +1657,8 @@ export interface ExecutionObjectError {
    * other report.
    */
   leftDraft?: boolean;
+  /** Of those, how many may have their status: see `ForgeExecutionError.perhapsDraft`. */
+  perhapsDraft?: number;
   /** Those left drafts because the run excludes what their status needs: see `ForgeExecutionError.leftDraftAsAsked`. */
   leftDraftAsAsked?: boolean;
 }
@@ -11272,10 +11272,18 @@ export class ForgeExecutor {
       splitting: state.splitting,
       stopped: () => this.isAborted,
       targetGone: () => this.target.gone,
-      ...(store ? { onGiven: (object, id) => store.gaveStatus(object, id) } : {}),
+      ...(store
+        ? {
+            onGiven: (object, id) => store.gaveStatus(object, id),
+            onAnswerLost: (object, id) => store.noteHeldAs(object, id, 'unknown'),
+          }
+        : {}),
     });
     if (store) {
-      await this.restoreStatusesFromTheJournal(state, store, restorer);
+      if (state.statusesGiven || store.statusesOwed().size === 0) return;
+      // Taken off: a run that stops from here on owes none of them.
+      state.statusesGiven = true;
+      await giveBackTheJournals(state, this.statusOrg(state), store, restorer);
     } else {
       // Taken off the list: a run that stops from here on owes none of them.
       const owed = state.deferredStatuses.splice(0, state.deferredStatuses.length);
@@ -11284,43 +11292,6 @@ export class ForgeExecutor {
       }
     }
     await restorer.finish(state.onProgress, state.errors);
-  }
-
-  /**
-   * Give back the statuses the journal owes — this part's, and those of the
-   * parts before it — read in the order owed, a call per object every
-   * {@link WRITE_API_MAX_BATCH} records, each object's said once at the end
-   * as a run that holds them says it.
-   *
-   * Each status the target took back is marked in the journal as its call is
-   * answered (`ForgeRunStore.gaveStatus`), and one an earlier part marked is
-   * not sent again: unmarked, a part taking up a run stopped while it gave
-   * them back sent each one again, and what fires on an order's update in
-   * the target fired twice.
-   */
-  private async restoreStatusesFromTheJournal(
-    state: ExecutionState,
-    store: ForgeRunStore,
-    restorer: StatusRestorer,
-  ): Promise<void> {
-    if (state.statusesGiven || store.statusesOwed().size === 0) return;
-    // Taken off: a run that stops from here on owes none of them.
-    state.statusesGiven = true;
-    const batches = new Map<string, OwedStatus[]>();
-    const waiting = new DraftsWaitingForRows(state.cutShort);
-    for (const { objectApiName, id, status } of store.statusLines()) {
-      // Given back already, by a part this one takes up.
-      if (state.leftDrafts.has(id) || store.statusGiven(id)) continue;
-      if (waiting.keep({ objectApiName, id, status })) continue;
-      const batch = batches.get(objectApiName) ?? [];
-      batch.push({ id, status });
-      batches.set(objectApiName, batch);
-      if (batch.length < WRITE_API_MAX_BATCH.rest) continue;
-      batches.set(objectApiName, []);
-      await restorer.give(objectApiName, batch);
-    }
-    for (const [objectApiName, batch] of batches) await restorer.give(objectApiName, batch);
-    state.errors.push(...waiting.reports());
   }
 
   /**

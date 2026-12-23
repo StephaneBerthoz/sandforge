@@ -31,12 +31,16 @@ export interface StatusOwed {
   status: string;
 }
 
-/** The records of an object left drafts, as the run reports them. */
+/**
+ * The records of an object left drafts, as the run reports them; `perhaps` of
+ * them may have their status, the target having said neither.
+ */
 export function leftDraft(
   objectApiName: string,
   failedCount: number,
   attemptedCount: number,
   samples: ExecutionErrorSample[],
+  perhaps = 0,
 ): ExecutionObjectError {
   // Marked: these records are in the target, and counted among the created.
   // Without the mark, a run that left every order a draft ended a success.
@@ -47,6 +51,7 @@ export function leftDraft(
     attemptedCount,
     samples,
     leftDraft: true,
+    ...(perhaps > 0 ? { perhapsDraft: perhaps } : {}),
   };
 }
 
@@ -60,14 +65,16 @@ const named = ({ objectApiName, id, status }: StatusOwed): string =>
  *
  * @param count - How many they are.
  * @param some - Some of them, to name.
- * @param perhaps - Those that may be drafts, a call that wrote their status
- *   never having had its answer.
+ * @param perhaps - Those of `some` that may be drafts, a call that wrote
+ *   their status never having had its answer.
+ * @param perhapsCount - How many such records there are in all.
  */
 export function draftsLeftByAStop(
   objectApiName: string,
   count: number,
   some: readonly Omit<StatusOwed, 'objectApiName'>[],
   perhaps: ReadonlySet<string> = new Set(),
+  perhapsCount = 0,
 ): ExecutionObjectError {
   const child = STATUS_NEEDS_CHILDREN[objectApiName];
   const once = child ? `, once its ${child.object} records are in` : '';
@@ -86,6 +93,7 @@ export function draftsLeftByAStop(
           `Status to ${status} in the target${once}.`,
       ],
     })),
+    perhapsCount,
   );
 }
 
@@ -100,7 +108,10 @@ export function draftsLeftAtAStop(
   run: Pick<StatusRun, 'store' | 'deferredStatuses' | 'statusesLookedAt'>,
 ): ExecutionObjectError[] {
   const { store, statusesLookedAt } = run;
-  const left = new Map<string, { count: number; samples: Omit<StatusOwed, 'objectApiName'>[] }>();
+  const left = new Map<
+    string,
+    { count: number; samples: Omit<StatusOwed, 'objectApiName'>[]; perhaps?: number }
+  >();
   const perhaps = new Set<string>();
   if (store?.owesDraftsAlone) {
     for (const [objectApiName, owed] of store.statusesOwed()) left.set(objectApiName, owed);
@@ -112,13 +123,14 @@ export function draftsLeftAtAStop(
       const of = left.get(objectApiName) ?? { count: 0, samples: [] };
       left.set(objectApiName, of);
       of.count++;
+      if (as === 'unknown') of.perhaps = (of.perhaps ?? 0) + 1;
       if (of.samples.length === 3) continue;
       of.samples.push({ id, status });
       if (as === 'unknown') perhaps.add(id);
     }
   }
-  return [...left].map(([objectApiName, { count, samples }]) =>
-    draftsLeftByAStop(objectApiName, count, samples, perhaps),
+  return [...left].map(([objectApiName, { count, samples, perhaps: inAll }]) =>
+    draftsLeftByAStop(objectApiName, count, samples, perhaps, inAll),
   );
 }
 
@@ -200,6 +212,7 @@ export async function stillDrafts(
             'it was not given this status back. Retry once it answers.',
         ],
       })),
+      notSaid.length,
     ),
   };
 }

@@ -6,7 +6,9 @@ import type {
   UpdateResult,
 } from '../ForgeExecutor.js';
 import { GOVERNOR_LIMIT_ALONE, limitSplitting } from '../../../core/common/governorLimit.js';
-import { StatusRestorer, type OwedStatus } from './StatusRestorer.js';
+import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
+import type { StatusOrg } from './DraftStatuses.js';
+import { giveBackTheJournals, StatusRestorer, type OwedStatus } from './StatusRestorer.js';
 
 vi.mock('../../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -216,12 +218,14 @@ describe('StatusRestorer', () => {
       {
         failedCount: 2,
         attemptedCount: 2,
+        perhapsDraft: 2,
         samples: [
           {
             messages: [
               'socket hang up',
-              'The answer never came: it has this status, or is still a draft. Look at it in the ' +
-                'target, and set its Status to Activated if it is.',
+              'The answer never came: it has this status, or is still a draft. The run that takes ' +
+                'this one up, or a retry, looks at it in the target, and gives it this status if ' +
+                'it is; so does setting its Status to Activated there.',
             ],
           },
           {},
@@ -273,5 +277,117 @@ describe('StatusRestorer', () => {
         samples: [{ messages: ['No result returned for the status update', HOW] }],
       },
     ]);
+  });
+});
+
+describe('giveBackTheJournals', () => {
+  /**
+   * A part that takes up a run owing `Order` 1 to 4, and owes 5 itself: the
+   * target holds 1 activated, 2 and 3 as drafts, and 4 no more.
+   */
+  async function takenUp(over: {
+    lifecycleOf?: StatusOrg['lifecycleOf'];
+    queryRecords?: StatusOrg['queryRecords'];
+    cutShort?: string[];
+  }) {
+    const file = memoryRunFile();
+    const first = ForgeRunStore.open(file);
+    for (const n of [1, 2, 3, 4]) first.oweStatus(ORDER, orderId(n), 'Activated');
+    first.close();
+    const store = ForgeRunStore.open(file);
+    store.beginPart(new Date());
+    store.oweStatus(ORDER, orderId(5), 'Activated');
+    const sent: string[] = [];
+    const update: Update = async (_org, _object, rows) => {
+      sent.push(...rows.map((row) => String(row['Id'])));
+      return rows.map((row) =>
+        row['Id'] === orderId(4)
+          ? refused(row, 'ENTITY_IS_DELETED: entity is deleted')
+          : taken(row),
+      );
+    };
+    const errors: ExecutionObjectError[] = [];
+    const restorer = new StatusRestorer({
+      update,
+      targetOrgId: 'tgt',
+      splitting: limitSplitting(),
+    });
+    const asked: string[] = [];
+    await giveBackTheJournals(
+      {
+        targetOrgId: 'tgt',
+        errors,
+        cutShort: new Set(over.cutShort ?? []),
+        leftDrafts: new Set(),
+      },
+      {
+        lifecycleOf:
+          over.lifecycleOf ??
+          (async () => ({
+            draft: 'Draft',
+            categoryOf: new Map([
+              ['Draft', 'Draft'],
+              ['Activated', 'Activated'],
+            ]),
+          })),
+        queryRecords:
+          over.queryRecords ??
+          (async (_org, soql) => {
+            asked.push(soql);
+            return [
+              { Id: orderId(1), Status: 'Activated' },
+              { Id: orderId(2), Status: 'Draft' },
+              { Id: orderId(3), Status: 'Draft' },
+            ];
+          }),
+      },
+      store,
+      restorer,
+    );
+    await restorer.finish(() => undefined, errors);
+    return { store, sent, asked, errors };
+  }
+
+  it('gives theirs to those a part before it owed that are drafts still, and to its own unasked', async () => {
+    const { store, sent, asked, errors } = await takenUp({});
+
+    expect(sent).toEqual([orderId(2), orderId(3), orderId(4), orderId(5)]);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).not.toContain(orderId(5));
+    expect(store.heldAs(orderId(1))).toBe('past');
+    // The one deleted since is said, with the target's words.
+    expect(errors).toMatchObject([
+      { failedCount: 1, samples: [{ messages: ['ENTITY_IS_DELETED: entity is deleted', HOW] }] },
+    ]);
+    expect(errors[0]).not.toHaveProperty('perhapsDraft');
+  });
+
+  it.each([
+    ['its records', { queryRecords: async () => Promise.reject(new Error('SERVER_UNAVAILABLE')) }],
+    ['which statuses are drafts', { lifecycleOf: async () => undefined }],
+  ])(
+    'sends nothing to them while the target does not tell %s, and says so',
+    async (_what, over) => {
+      const { sent, errors } = await takenUp(over);
+
+      expect(sent).toEqual([orderId(5)]);
+      expect(errors).toMatchObject([
+        {
+          objectApiName: ORDER,
+          failedCount: 4,
+          attemptedCount: 5,
+          leftDraft: true,
+          perhapsDraft: 4,
+        },
+      ]);
+      expect(errors[0]?.samples[0]?.messages[0]).toMatch(/^The target did not say whether/);
+    },
+  );
+
+  it('leaves as drafts those whose products were never sent, but for one past Draft already', async () => {
+    const { sent, errors } = await takenUp({ cutShort: ['OrderItem'] });
+
+    expect(sent).toEqual([]);
+    expect(errors).toMatchObject([{ failedCount: 4, leftDraft: true }]);
   });
 });
