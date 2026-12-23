@@ -109,6 +109,7 @@ describe('removalPreviewJson', () => {
       refusals: [],
       notes: [],
       elapsedMs: 3,
+      sent: 7,
     };
 
     expect(JSON.parse(removalPreviewJson(answer))).toMatchObject({
@@ -124,6 +125,7 @@ describe('removalPreviewJson', () => {
       },
       refusals: [],
       refusalCodes: [],
+      apiRequests: { sent: 7 },
     });
   });
 });

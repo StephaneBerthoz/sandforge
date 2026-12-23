@@ -3740,6 +3740,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
             ...inFlightCallJson(call),
             ...jobsJson(jobs),
             listing,
+            apiRequests: { sent: requestsSent() },
             elapsedMs: elapsedSince(t0),
           },
           null,

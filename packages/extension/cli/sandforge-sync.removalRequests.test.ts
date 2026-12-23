@@ -145,4 +145,30 @@ describe('sandforge-sync --remove --json, the requests it sent its target', () =
     });
     expect(exit).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['--preview', 'remove-preview'],
+    ['--sweep-list', 'sweep-list'],
+  ])('says them of %s too, which only reads', async (flag, action) => {
+    // A listing the memory org cannot date ends on its exit 3, its JSON said.
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+    await main([
+      'node',
+      'sandforge-sync.ts',
+      '--remove',
+      file,
+      '--target',
+      'TGT',
+      flag,
+      '--json',
+    ]).catch((err: unknown) => expect(String(err)).toMatch(/exit 3$/));
+
+    expect(sentThrough.length).toBeGreaterThan(0);
+    expect(JSON.parse(stdout)).toMatchObject({
+      action,
+      apiRequests: { sent: 3 + sentThrough.length },
+    });
+  });
 });

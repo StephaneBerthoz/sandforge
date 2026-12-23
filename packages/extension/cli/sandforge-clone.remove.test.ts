@@ -760,6 +760,37 @@ describe('sandforge-clone --remove', () => {
       });
     });
 
+    it.each([
+      ['--preview', 'remove-preview'],
+      ['--sweep-list', 'sweep-list'],
+    ])('says them of %s too, which only reads', async (flag, action) => {
+      const { sentThrough } = countedTarget();
+      vi.mocked(listSweep).mockResolvedValue({
+        window: { from: '2026-10-01T09:59:59Z', to: '2026-10-01T10:01:05Z' },
+        looked: ['Account'],
+        found: [],
+        unread: [],
+        handWork: [],
+      });
+      vi.mocked(removeRunRecords).mockResolvedValue({
+        objects: [],
+        cancelled: false,
+        gone: [],
+        stamps: {},
+        left: noneLeft,
+        preview: { objects: [], userNames: {} },
+      });
+
+      await run(['--remove', file(runSummary()), '--target', 'TGT', flag, '--json']);
+
+      const tooling = sentThrough.filter((url) => url.startsWith('/tooling/')).length;
+      expect(sentThrough.length).toBeGreaterThan(0);
+      expect(JSON.parse(stdout.join(''))).toMatchObject({
+        action,
+        apiRequests: { sent: 3 + sentThrough.length + tooling },
+      });
+    });
+
     it('says it sent the target nothing when it never reached it', async () => {
       countedTarget();
       const path = file(runSummary());

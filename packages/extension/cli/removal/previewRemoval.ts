@@ -61,6 +61,7 @@ import {
   type SweepClassArgs,
 } from '../sandforge-clone.js';
 import { acceptedJobsIn } from '../unreadJobs.js';
+import { countRequests } from '../../src/core/precheck/orgKindLive.js';
 import { loadOrg, makeConn } from '../sfSession.js';
 import { typeTarget, type TypedTarget } from '../targetKind.js';
 import { relayTakes } from '../relayWords.js';
@@ -158,6 +159,8 @@ export function removalPreviewJson(answer: {
   refusals: readonly RunRefusal[];
   notes: readonly string[];
   elapsedMs: number;
+  /** Every request the preview sent the target, as the org counts them: none when it reached none. */
+  sent: number;
   /** With `--sweep`, what the sweep would take, as `--sweep-list` lists it. */
   sweepListing?: ForgeSweepListing;
   /** The REST call the run stopped during, whose records its file does not name. */
@@ -176,6 +179,7 @@ export function removalPreviewJson(answer: {
       refusals: answer.refusals.map(({ message }) => message),
       refusalCodes: answer.refusals.map(({ code }) => code),
       notes: answer.notes,
+      apiRequests: { sent: answer.sent },
       elapsedMs: answer.elapsedMs,
     },
     null,
@@ -340,6 +344,8 @@ export async function previewRemoval(
   const notes: string[] = [];
   /** With --sweep, what the sweep would take, once read. */
   let sweepListing: ForgeSweepListing | undefined;
+  /** Every request the preview sent the target, as the org counts them: none until it is reached. */
+  let requestsSent: () => number = () => 0;
   /** The REST call the run stopped during: a preview names it, and settles nothing. */
   const call = restCallUnderWay(run);
   const listingWords = sweepOptionWords('--sweep-list');
@@ -373,6 +379,7 @@ export async function previewRemoval(
           refusals,
           notes,
           elapsedMs: elapsedSince(t0),
+          sent: requestsSent(),
           ...(sweepListing ? { sweepListing } : {}),
           ...(call ? { inFlightCall: call } : {}),
         }),
@@ -403,6 +410,7 @@ export async function previewRemoval(
 
   const session = await loadOrg(args.target);
   const conn = makeConn(session);
+  requestsSent = countRequests(conn);
   const org = await typeTarget(conn);
   if (
     subject.targetOrgId !== undefined &&

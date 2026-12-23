@@ -252,6 +252,7 @@ describe('sandforge-seed --remove --preview', () => {
       refusals: [],
       refusalCodes: [],
       notes: [PREVIEW_UNREAD],
+      apiRequests: { sent: expect.any(Number) },
       elapsedMs: expect.any(Number),
     });
     // Asked what fires as a removal would delete, as the removal asks.

@@ -1630,6 +1630,7 @@ async function removeUnderItsLock(
             target: args.target,
             targetOrgId: org.id,
             listing,
+            apiRequests: { sent: requestsSent() },
             elapsedMs: elapsedSince(t0),
           },
           null,
@@ -2245,6 +2246,8 @@ export function clonePreviewJson(answer: {
   refusals: readonly RunRefusal[];
   notes: readonly string[];
   elapsedMs: number;
+  /** Every request the preview sent the target, as the org counts them: none when it reached none. */
+  sent: number;
   /** With `--sweep`, what the sweep would take, as `--sweep-list` lists it. */
   sweepListing?: ForgeSweepListing;
 }): string {
@@ -2262,6 +2265,7 @@ export function clonePreviewJson(answer: {
       refusals: answer.refusals.map(({ message }) => message),
       refusalCodes: answer.refusals.map(({ code }) => code),
       notes: answer.notes,
+      apiRequests: { sent: answer.sent },
       elapsedMs: answer.elapsedMs,
     },
     null,
@@ -2333,6 +2337,8 @@ async function previewRemoval(
   const notes: string[] = [];
   /** With --sweep, what the sweep would take, once read. */
   let sweepListing: ForgeSweepListing | undefined;
+  /** Every request the preview sent the target, as the org counts them: none until it is reached. */
+  let requestsSent: () => number = () => 0;
   const answer = (
     preview: CloneRemovalPreview,
     refusals: readonly RunRefusal[],
@@ -2350,6 +2356,7 @@ async function previewRemoval(
           refusals,
           notes,
           elapsedMs: elapsedSince(t0),
+          sent: requestsSent(),
           ...(sweepListing ? { sweepListing } : {}),
         }),
       );
@@ -2378,6 +2385,7 @@ async function previewRemoval(
   const reach = async (): Promise<{ conn: Connection; org: TypedOrg }> => {
     if (reached) return reached;
     const conn = makeConn(await loadOrg(args.target));
+    requestsSent = countRequests(conn);
     const org = await typeRunOrg(conn, args.target, 'read');
     if (summary.targetOrgId !== undefined && !sameRecord(summary.targetOrgId, org.id)) {
       const refused = {
