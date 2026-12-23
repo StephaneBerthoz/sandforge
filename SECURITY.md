@@ -107,8 +107,13 @@ untrusted:
   ships. Anything else in the link is not read: no org, record, option or
   command.
 - It runs the command that opens the page, and nothing more: no sign-in, no
-  run, no write. A confirmation already open is never replaced by a link's.
-- What the link holds is repeated in no log, message or page.
+  run, no write.
+- It never leaves what a panel shows. A panel that went on to another page
+  stays on it, with the run under way and its Stop, the key shown once or the
+  draft it holds, and a confirmation open in Seed is not replaced by the
+  link's. SandForge says what the link asked for, without a button to go there.
+- Its text is repeated in no log, message or page: the page and the template
+  are named by SandForge's own words for them.
 - VS Code asks before it hands a link to an extension, until the user ticks
   "Do not ask me again". SandForge does not count on that question.
 

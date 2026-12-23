@@ -4311,6 +4311,10 @@
       "other": "SandForge dropped a request from this panel. The SandForge output channel says why."
     },
     "runOutlivedWait": "SandForge stopped waiting for {{request}} after {{hours}} h, but the run may still be writing. Monitor's Live Operations shows where it is; starting it again would write its records twice.",
+    "linkKept": {
+      "title": "A link asks for {{page}}",
+      "message": "{{shown}} is open here, and stays. When you are done with it, go to {{page}} from the command palette (Ctrl+K), then open the link again."
+    },
     "sessionExpired": {
       "title": "Session expired",
       "message": "The session with {{org}} has expired. Reconnect it to go on.",

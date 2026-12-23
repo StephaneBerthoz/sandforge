@@ -808,7 +808,7 @@ describe('BridgeProvider', () => {
   });
 
   it('opens Seed on the template a link names, and on no org the message would add', () => {
-    useAppStore.setState({ currentRoute: 'home', navigationIntent: null });
+    useAppStore.setState({ currentRoute: 'seed', navigationIntent: null });
     render(
       <BridgeProvider>
         <div />
@@ -821,6 +821,7 @@ describe('BridgeProvider', () => {
       timestamp: Date.now(),
       payload: {
         route: 'seed',
+        fromLink: true,
         seedTemplateId: 'prebuilt-service-cloud-starter',
         targetOrgId: 'org-dev',
       },

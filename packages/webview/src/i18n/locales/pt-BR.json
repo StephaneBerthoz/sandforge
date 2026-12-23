@@ -4311,6 +4311,10 @@
       "other": "O SandForge descartou uma solicitação deste painel. O canal de saída do SandForge informa o motivo."
     },
     "runOutlivedWait": "O SandForge parou de esperar por {{request}} após {{hours}} h, mas a execução pode ainda estar gravando. As Operações ao vivo do Monitor mostram em que ponto ela está; iniciá-la de novo gravaria seus registros duas vezes.",
+    "linkKept": {
+      "title": "Um link pede {{page}}",
+      "message": "{{shown}} está aberto aqui e continua aberto. Quando terminar, vá para {{page}} pela paleta de comandos (Ctrl+K) e abra o link de novo."
+    },
     "sessionExpired": {
       "title": "Sessão expirada",
       "message": "A sessão com {{org}} expirou. Reconecte-a para continuar.",

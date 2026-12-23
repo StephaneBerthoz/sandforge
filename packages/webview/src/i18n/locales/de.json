@@ -4311,6 +4311,10 @@
       "other": "SandForge hat eine Anfrage dieses Panels verworfen. Der SandForge-Ausgabekanal nennt den Grund."
     },
     "runOutlivedWait": "SandForge hat nach {{hours}} h aufgehört, auf {{request}} zu warten, doch der Lauf schreibt möglicherweise noch. Die Live-Operationen im Monitor zeigen, wo er steht; ein erneuter Start würde seine Datensätze doppelt schreiben.",
+    "linkKept": {
+      "title": "Ein Link verlangt {{page}}",
+      "message": "{{shown}} ist hier geöffnet und bleibt es. Wenn Sie damit fertig sind, gehen Sie über die Befehlspalette (Strg+K) zu {{page}} und öffnen Sie den Link dann erneut."
+    },
     "sessionExpired": {
       "title": "Sitzung abgelaufen",
       "message": "Die Sitzung mit {{org}} ist abgelaufen. Verbinden Sie sie erneut, um fortzufahren.",

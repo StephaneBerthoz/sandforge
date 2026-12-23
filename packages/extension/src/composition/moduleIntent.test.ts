@@ -173,20 +173,30 @@ describe('intentMessageFor', () => {
     });
   });
 
-  it('hands Seed a template SandForge ships, and refuses any other id, or one with an org beside it', () => {
+  it('says a page is asked by a link, on Seed with a template SandForge ships, and refuses any other id, or an org beside it', () => {
+    expect(intentMessageFor('forge', { fromLink: true }, 'intent-16')).toMatchObject({
+      type: 'navigation:intent',
+      payload: { route: 'forge', fromLink: true },
+    });
     expect(PREBUILT_SEED_TEMPLATES.length).toBeGreaterThan(3);
     for (const { id } of PREBUILT_SEED_TEMPLATES) {
-      expect(intentMessageFor('seed', { seedTemplateId: id }, 'intent-17')).toMatchObject({
+      const asked = { fromLink: true, seedTemplateId: id };
+      expect(intentMessageFor('seed', asked, 'intent-17')).toMatchObject({
         type: 'navigation:intent',
-        payload: { route: 'seed', seedTemplateId: id },
+        payload: { route: 'seed', ...asked },
       });
     }
     const [{ id }] = PREBUILT_SEED_TEMPLATES;
     for (const refused of [
-      { seedTemplateId: 'saved-uat-refresh' },
-      { seedTemplateId: '' },
-      { seedTemplateId: id, targetOrgId: '00DXX0000000001' },
-      { seedTemplateId: id, seedMode: 'fill', targetOrgId: '00DXX0000000001' },
+      // Without the mark of a link, the page would leave what it shows.
+      { seedTemplateId: id },
+      { fromLink: false, seedTemplateId: id },
+      { fromLink: true, seedTemplateId: 'saved-uat-refresh' },
+      { fromLink: true, seedTemplateId: '' },
+      { fromLink: true, targetOrgId: '00DXX0000000001' },
+      { fromLink: true, seedTemplateId: id, targetOrgId: '00DXX0000000001' },
+      { fromLink: true, seedMode: 'fill', targetOrgId: '00DXX0000000001' },
+      { fromLink: true, orgAction: 'login-web' },
     ]) {
       expect(intentMessageFor('seed', refused, 'intent-18')).toBeUndefined();
     }

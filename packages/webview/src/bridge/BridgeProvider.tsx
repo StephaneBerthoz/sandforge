@@ -19,6 +19,7 @@ import { useGrappeStore } from '../stores/useGrappeStore';
 import { useForgeViewStore } from '../stores/useForgeViewStore';
 import { useAnonymizationModeStore } from '../stores/useAnonymizationModeStore';
 import { importLanguageFromSettings } from '../i18n';
+import { followLink } from './followLink';
 import { buildMessage } from './messageHelpers';
 import { scratchExpiredOn } from '../utils/orgFormatters';
 import { isRequestFromHere } from './sendBridgeMessage';
@@ -281,9 +282,14 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
       targetOrgId,
       fillAgain,
       seedSection,
+      fromLink,
       seedTemplateId,
     } = msg.payload;
     if (!(ALL_ROUTES as readonly string[]).includes(route)) return;
+    if (fromLink === true) {
+      followLink(route as ModuleRoute, seedTemplateId);
+      return;
+    }
     useAppStore.getState().navigate(route as ModuleRoute, {
       ...(orgAction ? { orgAction } : {}),
       ...(reconnectOrgId ? { reconnectOrgId } : {}),
@@ -291,8 +297,6 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
         ? { seedMode, targetOrgId, ...(fillAgain === true ? { fillAgain } : {}) }
         : {}),
       ...(seedSection ? { seedSection } : {}),
-      // A link's template: no org comes with it, whatever the message holds.
-      ...(seedTemplateId ? { seedMode: 'quick-seed' as const, seedTemplateId } : {}),
     });
   });
 

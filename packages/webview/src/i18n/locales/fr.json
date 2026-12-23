@@ -4311,6 +4311,10 @@
       "other": "SandForge a abandonné une requête de ce panneau. Le canal de sortie SandForge en donne la raison."
     },
     "runOutlivedWait": "SandForge a cessé d'attendre {{request}} au bout de {{hours}} h, mais l'exécution écrit peut-être encore. Les Opérations en cours du Moniteur montrent où elle en est ; la relancer écrirait ses enregistrements deux fois.",
+    "linkKept": {
+      "title": "Un lien demande {{page}}",
+      "message": "{{shown}} est ouvert ici et le reste. Quand vous avez fini, allez à {{page}} par la palette de commandes (Ctrl+K), puis ouvrez le lien à nouveau."
+    },
     "sessionExpired": {
       "title": "Session expirée",
       "message": "La session avec {{org}} a expiré. Reconnectez-la pour continuer.",

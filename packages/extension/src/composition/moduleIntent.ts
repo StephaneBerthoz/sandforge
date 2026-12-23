@@ -2,16 +2,20 @@ import * as z from 'zod';
 import { PREBUILT_SEED_TEMPLATES, type NavigationIntentMessage } from '@sandforge/shared';
 
 /**
- * Seed opened on the confirmation of a template SandForge ships, as a link
- * asks it (`editorLink.ts`). A closed list: a link comes from anyone, and an
- * id outside it is refused here, whoever runs the command.
+ * A page asked for by a link (`editorLink.ts`), and on Seed the template
+ * SandForge ships it names. A closed list: a link comes from anyone, and an id
+ * outside it is refused here, whoever runs the command. The page is told it is
+ * a link that asks, so that a panel showing something else stays on it.
  */
-export const seedTemplateIntentSchema = z
-  .object({ seedTemplateId: z.enum(PREBUILT_SEED_TEMPLATES.map((template) => template.id)) })
+export const linkIntentSchema = z
+  .object({
+    fromLink: z.literal(true),
+    seedTemplateId: z.enum(PREBUILT_SEED_TEMPLATES.map((template) => template.id)).optional(),
+  })
   .strict();
 
-/** Seed asked for one of the templates SandForge ships. */
-export type SeedTemplateIntent = z.infer<typeof seedTemplateIntentSchema>;
+/** What a page is told when a link asks for it. */
+export type LinkIntent = z.infer<typeof linkIntentSchema>;
 
 /**
  * What a `sandforge.open*` command may be asked to start on the page it
@@ -24,9 +28,9 @@ export type SeedTemplateIntent = z.infer<typeof seedTemplateIntentSchema>;
  * Fill an org opens Seed on its test data for an Agentforce agent, which sat
  * under the template gallery with nothing outside Seed naming it. Its hero of
  * an org whose session ended opens Organizations on the Reconnect of that org,
- * which it named and left to be clicked again on its card. A link opens Seed
- * on a template. A command can be run from anywhere with any argument, so
- * anything else is refused: the page opens as it always does.
+ * which it named and left to be clicked again on its card. A link opens a
+ * page, and Seed on a template. A command can be run from anywhere with any
+ * argument, so anything else is refused: the page opens as it always does.
  */
 export const moduleIntentSchema = z.union([
   z.object({ orgAction: z.enum(['import-cli', 'login-web']) }).strict(),
@@ -40,7 +44,7 @@ export const moduleIntentSchema = z.union([
     })
     .strict(),
   z.object({ seedSection: z.enum(['scenario']) }).strict(),
-  seedTemplateIntentSchema,
+  linkIntentSchema,
 ]);
 
 /** A start the page is asked for, as the schema lets it through. */

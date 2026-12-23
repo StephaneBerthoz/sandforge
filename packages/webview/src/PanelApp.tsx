@@ -17,7 +17,7 @@ import { useRouteFocus } from './hooks/useRouteFocus';
 import { useKonamiCode } from './hooks/useKonamiCode';
 import { useSendMessage } from './hooks/useMessageBus';
 import { buildMessage } from './bridge/messageHelpers';
-import { useAppStore } from './stores/useAppStore';
+import { useAppStore, type ModuleRoute } from './stores/useAppStore';
 import { useNotificationStore } from './stores/useNotificationStore';
 import { reloadPanel } from './bridge/reloadPanel';
 import { sendBridgeMessage } from './bridge/sendBridgeMessage';
@@ -153,15 +153,16 @@ const PanelInner: React.FC<PanelAppProps> = ({ moduleId }) => {
   /**
    * The panel renders its own module until something navigates the shared
    * store (global shortcuts, command palette, welcome wizard). The store
-   * defaults to 'home', so it cannot be trusted as the initial route source:
-   * follow store *changes* from `moduleId` onwards instead of reading it
-   * directly.
+   * starts on 'home' whatever the panel, so it is put on the panel's own page
+   * first: left on 'home', it could not say what the panel shows, which a link
+   * must not leave, and going Home changed nothing.
    */
   const { t } = useTranslation();
 
   const [route, setRoute] = useState(moduleId);
   useEffect(() => {
     setRoute(moduleId);
+    useAppStore.setState({ currentRoute: moduleId as ModuleRoute });
     return useAppStore.subscribe((state, prev) => {
       if (state.currentRoute !== prev.currentRoute) {
         setRoute(state.currentRoute);

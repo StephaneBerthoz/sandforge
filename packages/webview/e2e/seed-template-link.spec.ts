@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { MockBridge } from './helpers';
 import { DEV_SANDBOX } from './fixtures';
+import { listEntry, plainPreview, readyCheckpoint } from './fixtures/checkpoints';
 import { checkAccessibility, formatViolations } from './helpers/axe-helper';
 import { clipboardText } from './helpers/clipboard';
 import { sendExtensionMessage } from './mocks/vscode-api';
@@ -45,8 +46,18 @@ async function followLink(page: Page, seedTemplateId: string): Promise<void> {
   await sendExtensionMessage(page, {
     type: 'navigation:intent',
     id: `intent-${seedTemplateId}`,
-    payload: { route: 'seed', seedTemplateId },
+    payload: { route: 'seed', fromLink: true, seedTemplateId },
   });
+}
+
+/** Answer each request of `type` the page has sent, once it sent one: a development build asks twice. */
+async function answer(bridge: MockBridge, type: string, payload: object): Promise<string> {
+  await expect.poll(async () => (await bridge.getMessages(type)).length).toBeGreaterThan(0);
+  const requests = await bridge.getMessages(type);
+  for (const { id } of requests) {
+    await bridge.respond(`${type}:response`, payload as Record<string, unknown>, String(id));
+  }
+  return String(requests[requests.length - 1].id);
 }
 
 /** What a link adds to the page, held to the rules the other pages are. */
@@ -88,6 +99,35 @@ test('keeps the confirmation being read when a second link names another templat
   await page.getByTestId('btn-quick-seed-back').click();
   await expect(page.getByTestId('seed-link-kept')).toHaveCount(0);
   await expect(page.getByTestId('template-gallery')).toBeVisible();
+});
+
+test('leaves a rewind under way in the Seed panel, its Stop with it, and says how to follow the link', async ({
+  page,
+}) => {
+  const bridge = await openSeed(page);
+  await bridge.seedOrgs([DEV_SANDBOX]);
+  await expect(page.getByTestId('template-gallery')).toBeVisible();
+  await page.keyboard.press('g');
+  await page.keyboard.press('k');
+  const checkpoint = readyCheckpoint();
+  await answer(bridge, 'checkpoint:list', { checkpoints: [listEntry(checkpoint)] });
+  await page.getByTestId(`checkpoint-rewind-${checkpoint.checkpointId}`).click();
+  await answer(bridge, 'checkpoint:preview', plainPreview(checkpoint.checkpointId, 'pv-1'));
+  await page.getByTestId('checkpoint-preview-rewind').click();
+  await page.getByTestId('danger-input').fill(DEV_SANDBOX.alias);
+  await page.getByTestId('danger-confirm-btn').click();
+  await expect(page.getByTestId('checkpoint-run-stop')).toBeVisible();
+
+  await followLink(page, 'prebuilt-crm-starter');
+
+  await expect(page.getByTestId('floating-toasts')).toContainText('A link asks for Seed');
+  await expect(page.getByTestId('checkpoint-run')).toBeVisible();
+  await expect(page.getByTestId('checkpoint-run-stop')).toBeEnabled();
+  await expect(page.getByTestId('quick-seed-confirm')).toHaveCount(0);
+  await expectAccessible(page);
+  // Stop still stops that rewind.
+  await page.getByTestId('checkpoint-run-stop').click();
+  await expect.poll(async () => (await bridge.getMessages('execution:abort')).length).toBe(1);
 });
 
 test('shows how to connect an org when none is, then its template once one is there', async ({

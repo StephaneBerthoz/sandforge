@@ -45,10 +45,12 @@ describe('registerLinkHandler', () => {
     expect(manifest.activationEvents).toContain('onUri');
   });
 
-  it('opens the page a link names, with no argument and no word said', () => {
+  it('opens the page a link names, told only that a link asks for it, and says no word', () => {
     open('/checkpoint');
 
-    expect(host.executeCommand.mock.calls).toEqual([['sandforge.openCheckpoints']]);
+    expect(host.executeCommand.mock.calls).toEqual([
+      ['sandforge.openCheckpoints', { fromLink: true }],
+    ]);
     expect(host.showInformationMessage).not.toHaveBeenCalled();
   });
 
@@ -56,7 +58,7 @@ describe('registerLinkHandler', () => {
     open('/seed', 'template=prebuilt-crm-starter&targetOrgId=00DXX0000000001');
 
     expect(host.executeCommand.mock.calls).toEqual([
-      ['sandforge.openSeed', { seedTemplateId: 'prebuilt-crm-starter' }],
+      ['sandforge.openSeed', { fromLink: true, seedTemplateId: 'prebuilt-crm-starter' }],
     ]);
     expect(host.showInformationMessage).not.toHaveBeenCalled();
   });

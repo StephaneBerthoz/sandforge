@@ -101,9 +101,14 @@ export interface NavigationIntentMessage extends BaseMessage {
     /** The part of Seed the launcher's row under Fill an org opens it on. */
     seedSection?: 'scenario';
     /**
-     * The built-in template whose confirmation Seed opens on, as a link of a
-     * guide or a post names it. No org comes with it: the page proposes the one
-     * it would have proposed on a click of the template's Use this.
+     * The page is asked for by a link of a guide or a post, which anyone can
+     * write: a panel that shows another page stays on it, and says so.
+     */
+    fromLink?: true;
+    /**
+     * With `fromLink`, the built-in template whose confirmation Seed opens on.
+     * No org comes with it: the page proposes the one it would have proposed on
+     * a click of the template's Use this.
      */
     seedTemplateId?: string;
   };
