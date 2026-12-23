@@ -306,6 +306,20 @@ describe('docs/launcher-and-home.md', () => {
     );
   });
 
+  it('says where that button is not offered, and how the server is added there', () => {
+    const HOST = read('packages/extension/src/extension.ts');
+    // Positive control: both views are given no scheme to build the button's link on in such a window.
+    expect(HOST.match(/setUriScheme\(installSchemeOf\(vscode\.env\)\)/g)).toHaveLength(2);
+    const automate = bullet(body, EN.sidePanel.group.automate);
+    const said =
+      'In a window open on WSL, SSH, a container or a codespace, that button is not there';
+
+    expect(automate).toContain(said);
+    expect(automate.slice(automate.indexOf(said))).toContain(
+      '**MCP: Open Remote User Configuration**',
+    );
+  });
+
   it('names no section the launcher no longer has', () => {
     for (const gone of [
       'Advanced',

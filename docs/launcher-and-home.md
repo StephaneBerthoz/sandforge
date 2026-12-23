@@ -23,7 +23,7 @@ The modules come next, in five groups named by what they are for, always in this
 - **Copy between orgs** -- Forge, Sync, Autopilot, SFDMU Import. While fewer than two orgs are connected, **Needs a second org** under them opens Organizations.
 - **Protect and restore** -- Back into service, listed once a sandbox is registered, then Checkpoints and DataOps.
 - **Watch and compare** -- Monitor, Compare Org, Reports.
-- **Automate** -- Automation, AI Assistant. Under them, **Use SandForge from your AI agent** opens in place: in VS Code, first **Add to VS Code for GitHub Copilot**, which opens VS Code's own page to add the server; then the line that adds SandForge's [MCP server](mcp.md) to Claude Code and the entry of a project's `.mcp.json`, each with a button that copies it.
+- **Automate** -- Automation, AI Assistant. Under them, **Use SandForge from your AI agent** opens in place: in VS Code, first **Add to VS Code for GitHub Copilot**, which opens VS Code's own page to add the server; then the line that adds SandForge's [MCP server](mcp.md) to Claude Code and the entry of a project's `.mcp.json`, each with a button that copies it. In a window open on WSL, SSH, a container or a codespace, that button is not there: add the server with **MCP: Open Remote User Configuration** in the Command Palette, as [the guide](mcp.md) says.
 
 At the foot:
 
