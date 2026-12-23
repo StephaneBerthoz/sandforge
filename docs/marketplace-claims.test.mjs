@@ -1499,7 +1499,8 @@ function firstSteps(relPath) {
     quickStart < start && start < modules,
     `${relPath}: the first steps go after the quick start and before the module table`,
   );
-  return text.slice(start, modules).replace(/\]\([^)]*\/([^/)]+\.png)\)/g, ']($1)');
+  const section = text.slice(start, text.indexOf('\n## ', start + 1));
+  return section.replace(/\]\([^)]*\/([^/)]+\.png)\)/g, ']($1)');
 }
 
 test('both READMEs give the same first steps, in the same order', () => {
@@ -2063,6 +2064,29 @@ test('both READMEs start the empty-org steps with installing SandForge from the 
       /^1\. \*\*Connect your org\*\*/,
       `${relPath}: the connection is not next`,
     );
+  }
+});
+
+test('both READMEs open their agent section on the panel that adds the server, then its line and three requests', () => {
+  const { agent } = catalogue().sidePanel;
+  // The section starts from what a reader has on screen, by the panel's title.
+  for (const name of ['GitHub Copilot', 'VS Code']) {
+    assert.ok(agent.addToVsCode.includes(name), `the panel's button no longer names ${name}`);
+  }
+  const requests = read('docs', 'mcp.md')
+    .split('\n## ')[0]
+    .match(/^- "[^"]+"$/gm);
+  assert.equal(requests?.length, 3, 'docs/mcp.md opens on other requests: re-point this gate');
+  for (const relPath of READMES) {
+    const section = sectionOf(read(...relPath.split('/')), '## From an AI agent');
+    assert.ok(section.startsWith(`## From an AI agent\n\n**${agent.title}**`), relPath);
+    assert.match(section, /\]\([^)\s]*docs\/mcp\.md\)/, `${relPath}: the guide is not linked`);
+    assert.ok(
+      section.includes('\n```bash\nclaude mcp add sandforge -- npx -y sandforge mcp\n```\n'),
+      `${relPath}: the line that adds the server is not there to copy`,
+    );
+    assert.deepEqual(section.match(/^- "[^"]+"$/gm), requests, `${relPath}: the three requests`);
+    assert.ok(section.includes('`--write-orgs <alias>`'), `${relPath}: how to hold its writes`);
   }
 });
 

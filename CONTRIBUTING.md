@@ -230,11 +230,12 @@ Edit `README.md` and `changelog.md` at the root, never their copies in
 `packages/extension/README.md` and `packages/extension/CHANGELOG.md`, and
 `pnpm sync:readme` (`node scripts/sync-extension-readme.mjs`) writes both from
 the root files. On the way it drops what sits between
-`<!-- github-only:start -->` and `<!-- github-only:end -->`, drops the CI badge
-and links the version badge to the listing, and turns every relative link and
-image into an absolute GitHub URL, since the Marketplace would resolve them
-against `packages/extension/`. `pnpm test:gates` fails while a copy differs from
-what the script makes, and `pnpm package` runs it after `sync-readme-badges.mjs`.
+`<!-- github-only:start -->` and `<!-- github-only:end -->`, drops the title and
+the badges, which the listing's header already shows, and turns every relative
+link and image into an absolute GitHub URL, since the Marketplace would resolve
+them against `packages/extension/`. `pnpm test:gates` fails while a copy differs
+from what the script makes, and `pnpm package` runs it after
+`sync-readme-badges.mjs`.
 
 The README is the landing page of GitHub and of the Marketplace: what a reader
 needs to decide and to start. Reference material goes under `docs/`: the

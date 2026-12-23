@@ -24,7 +24,7 @@
 
 **[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge)**, or in a terminal: `code --install-extension StephaneBerthoz.sandforge`. Website: [sandforge.fr](https://sandforge.fr/en/) · [en français](https://sandforge.fr/)
 
-Try it before you install anything, with the Salesforce CLI logged in to your org. This line writes nothing: it lists what it would create.
+Try it before you install anything, with the Salesforce CLI logged in to your org: this line writes nothing, and lists what it would create.
 
 ```bash
 npx sandforge seed --target <alias> --template prebuilt-crm-starter --dry-run
@@ -69,7 +69,7 @@ Testing an Agentforce agent? **Test data for an Agentforce agent**, under **Fill
 
 The [command-line scripts](ci-examples/README.md) need neither VS Code nor the extension.
 
-- **From the `sandforge` npm package**, with Node.js 20.19 or later and no checkout: `npx sandforge --help`, and `claude mcp add sandforge -- npx -y sandforge mcp` for the [MCP server](docs/mcp.md).
+- **From the `sandforge` npm package**, with Node.js 20.19 or later and no checkout: `npx sandforge --help`.
 - **As an sf plugin**, on sf's own Node: `sf plugins trust allowlist add --name sandforge`, `sf plugins install sandforge`, then `sf sandforge --help` ([why the allowlist](packages/cli/README.md#as-an-sf-plugin)).
 - **From a checkout of this repository**, with Node.js 24 and pnpm 11, once `pnpm install` and `pnpm build:shared` have run.
 
@@ -109,7 +109,7 @@ pnpm package
 - **No config file to author.** Paste a record ID: BFS discovery walks the relationship graph for you and lookups are remapped on write (a record type the target does not have keeps its source Id, and the SandForge log names it).
 - **No mandatory CSV round-trip.** Records move org to org over the API. CSV import is still there when you want it.
 - **Production Guard on by default.** Forge refuses a production org as a target, and so do a Frozen Dataset load and Checkpoints, which does not even take a checkpoint of one; Seed, Sync, Autopilot and DataOps ask you before every write to one, and DELETE there is blocked outright. A clone from a production org anonymizes its people's personal data unless you untick Anonymize PII.
-- **Your SFDMU config comes with you.** The SFDMU Import page imports an `export.json` into a Sync config, each object matched on its own `externalId`, and names first what Sync will not do as SFDMU would. `npx sandforge sync --sfdmu export.json` runs it from a terminal or a pipeline.
+- **Your SFDMU config comes with you.** The SFDMU Import page imports an `export.json` into a Sync config, each object matched on its own `externalId`, and names first what Sync will not do as SFDMU would.
 
 Side by side, with sources: [SandForge, SFDMU and Data Loader compared](https://sandforge.fr/en/compare/).
 
@@ -143,9 +143,27 @@ Every Monday, the code on `master` seeds, clones, masks, syncs and takes back it
 
 ---
 
+## From an AI agent
+
+**Use SandForge from your AI agent**, in the launcher and on Home, adds SandForge's [MCP server](docs/mcp.md) to GitHub Copilot in VS Code, or copies the line for Claude Code, which needs Node.js 20.19 or later and the Salesforce CLI, not the extension:
+
+```bash
+claude mcp add sandforge -- npx -y sandforge mcp
+```
+
+Then ask it:
+
+- "Fill this scratch org to test the Case flow."
+- "Clone the records of this bug from UAT into my dev sandbox."
+- "Rewind the org to before the tests."
+
+A dry run first, shown to you, and never a write to production. Ending the line with `--write-orgs <alias>` keeps its writes to the orgs you name.
+
+---
+
 ## Modules
 
-SandForge ships 14 modules in a single extension, under the five groups of its launcher:
+SandForge ships 14 modules, under the five groups of its launcher:
 
 ### Fill an org
 
@@ -208,7 +226,7 @@ Before a test session or a demo, take a checkpoint of the org; afterwards, Rewin
 
 Checkpoints never takes a checkpoint of a production org nor rewinds one. It rewinds data, the files attached to the records it holds among them, not metadata, users or the content of files: [the guide](docs/modules/checkpoint.md) says what a rewind leaves as it is.
 
-From the `sandforge` npm package or a checkout of this repository, [`sandforge checkpoint`](docs/modules/checkpoint.md#from-the-command-line) takes, previews, rewinds and undoes the same way without the editor.
+[`npx sandforge checkpoint`](docs/modules/checkpoint.md#from-the-command-line) takes, previews, rewinds and undoes the same way, without the editor.
 
 ![Checkpoints — an org's checkpoints, one about to expire, one kept until deleted, and a rewind that can still be undone](assets/screenshots/checkpoints.png)
 
@@ -258,29 +276,29 @@ The scripts run from the `sandforge` npm package, as an sf plugin or from a chec
 
 ## Documentation
 
-| Guide                                                     | Description                                                                                                                                                                                      |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Getting Started](docs/getting-started.md)                | Install, connect an org and fill it                                                                                                                                                              |
-| [Forge: Dev Sandbox Quickstart](docs/forge-quickstart.md) | Clone a record graph into your dev sandbox                                                                                                                                                       |
-| [Forge: Reference](docs/forge-reference.md)               | Every check, decision and file of a run                                                                                                                                                          |
-| [Checkpoint & Rewind](docs/modules/checkpoint.md)         | Take a checkpoint, preview a rewind, rewind the org whoever changed it since (with View All Data and Modify All Data), and undo the rewind                                                       |
-| [Environments as code](docs/environments.md)              | `sandforge.yaml`, its resources, and a sandbox handed back after a refresh                                                                                                                       |
-| [Command line & CI](ci-examples/README.md)                | Sixteen scripts, from the `sandforge` npm package or a checkout: seed, clone, sync, mask, take a checkpoint, rewind the org and undo the rewind, apply a `sandforge.yaml`; and four CI pipelines |
-| [MCP server](docs/mcp.md)                                 | The tools an AI agent reaches                                                                                                                                                                    |
-| [Configuration](docs/configuration.md)                    | Every setting, the keyboard shortcuts and the languages                                                                                                                                          |
-| [FAQ & Troubleshooting](docs/faq.md)                      | Common questions and solutions to frequent issues                                                                                                                                                |
+| Guide                                                     | Description                                                                                                           |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| [Getting Started](docs/getting-started.md)                | Install, connect an org and fill it                                                                                   |
+| [Forge: Dev Sandbox Quickstart](docs/forge-quickstart.md) | Clone a record graph into your dev sandbox                                                                            |
+| [Forge: Reference](docs/forge-reference.md)               | Every check, decision and file of a run                                                                               |
+| [Checkpoint & Rewind](docs/modules/checkpoint.md)         | Take a checkpoint, preview a rewind, rewind the org, undo the rewind                                                  |
+| [Environments as code](docs/environments.md)              | `sandforge.yaml`, its resources, and a sandbox handed back after a refresh                                            |
+| [Command line & CI](ci-examples/README.md)                | Sixteen scripts: seed, clone, sync, mask, rewind and undo the rewind, apply a `sandforge.yaml`; and four CI pipelines |
+| [MCP server](docs/mcp.md)                                 | The tools an AI agent reaches                                                                                         |
+| [Configuration](docs/configuration.md)                    | Every setting, the keyboard shortcuts and the languages                                                               |
+| [FAQ & Troubleshooting](docs/faq.md)                      | Common questions and solutions to frequent issues                                                                     |
 
 ---
 
 ## Support
 
-- [Website and guides: sandforge.fr](https://sandforge.fr/en/)
+- [Website and guides: sandforge.fr](https://sandforge.fr/en/) · [en français](https://sandforge.fr/)
 - [Report an issue](https://github.com/StephaneBerthoz/sandforge/issues)
 - [Ask a question (Q&A)](https://github.com/StephaneBerthoz/sandforge/discussions/new?category=q-a)
 - [Changelog](changelog.md)
 - [Security policy](SECURITY.md)
 
-Missing a feature? [Open a feature request](https://github.com/StephaneBerthoz/sandforge/issues/new?template=feature_request.yml) — responses are fast.
+Missing a feature? [Open a feature request](https://github.com/StephaneBerthoz/sandforge/issues/new?template=feature_request.yml).
 
 <!-- github-only:start -->
 

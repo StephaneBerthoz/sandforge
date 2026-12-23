@@ -1274,7 +1274,7 @@ describe('the README lines of the module', () => {
       const docs = section(source(path), '## Documentation');
       expect(docs).toMatch(/\| \[Checkpoint & Rewind\]\([^)]*docs\/modules\/checkpoint\.md\)/);
       const cli = docs.split('\n').find((line) => line.includes('ci-examples/README.md'));
-      expect(cli).toContain('rewind the org and undo the rewind');
+      expect(cli).toContain('rewind and undo the rewind');
     }
   });
 
@@ -1355,9 +1355,6 @@ describe('the README lines of the module', () => {
         'whoever changed it since — you, your testers, flows or integrations — when the user ' +
           'SandForge connects as has View All Data and Modify All Data.',
       );
-      expect(section(text, '## Documentation')).toContain(
-        'rewind the org whoever changed it since (with View All Data and Modify All Data)',
-      );
       // Every line that promises it says for whom it holds.
       const unqualified = text
         .split('\n')
@@ -1393,9 +1390,9 @@ describe('the README lines of the module', () => {
     );
 
     expect(section(source('README.md'), '## Rewind an org to a checkpoint')).toContain(
-      'From the `sandforge` npm package or a checkout of this repository, [`sandforge checkpoint`]' +
-        '(docs/modules/checkpoint.md#from-the-command-line) takes, previews, rewinds and ' +
-        'undoes the same way without the editor',
+      // npx runs it from the npm package: the extension alone has no such line.
+      '[`npx sandforge checkpoint`](docs/modules/checkpoint.md#from-the-command-line) takes, ' +
+        'previews, rewinds and undoes the same way, without the editor',
     );
   });
 });
