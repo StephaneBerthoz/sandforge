@@ -109,6 +109,18 @@ describe('what a run prints of an object', () => {
         writtenByThePlatform: { records: 2, given: 2 },
       }),
     ).toBe('OpportunityContactRole: 2 processed, 1 succeeded, 0 failed, 1 skipped, 3 linked');
+    // And beside those linked to a record this run created.
+    expect(
+      objectCountsLine({
+        objectApiName: 'Account',
+        processed: 4,
+        success: 1,
+        failed: 0,
+        skipped: 3,
+        linkedToExisting: { records: 1 },
+        linkedToCreated: { records: 2 },
+      }),
+    ).toBe('Account: 4 processed, 1 succeeded, 0 failed, 0 skipped, 3 linked');
   });
 
   it('prints the contact roles linked to the ones the platform wrote with their opportunity, and what an update gave them', () => {
@@ -170,6 +182,18 @@ describe('what a run prints of an object', () => {
       '2 record(s) written again without the fields the target refused them on:',
       '  2 without Phone: a validation rule of the target refused it, ' +
         'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be French.',
+    ]);
+  });
+
+  it('prints the records linked to one this run created on a line of their own, which says a removal deletes it', () => {
+    expect(
+      objectWrittenLines({
+        linkedToCreated: { records: 2, refusal: 'DUPLICATES_DETECTED: Use one of these records?' },
+      }),
+    ).toEqual([
+      '2 record(s) linked to a record this run created, not written: the target refused them as ' +
+        'copies of it (DUPLICATES_DETECTED: Use one of these records?); what the run writes under ' +
+        'them points at that record, which removing the run deletes.',
     ]);
   });
 

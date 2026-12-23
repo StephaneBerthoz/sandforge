@@ -94,6 +94,8 @@ export const MATCHING_RULE = 'Twin_Name_Match';
  * @param options.blocks - Whether the rule blocks, refusing a twin over REST whatever the header.
  * @param options.twinOf - The id of the record the org holds that the rule matches each twin to:
  *   named to a record created on its own alone.
+ * @param options.matchesItsOwn - In place of `twinOf`: the org starts empty, and the rule matches
+ *   a twin to the record of the same name a call before took, the first of them going in.
  * @param options.compares - The fields its matching rule compares; its name field by default.
  * @param options.differs - Of those, the ones the record it matches holds another value of:
  *   `Different` in the answer, the others `Same`.
@@ -102,6 +104,7 @@ export function duplicateRuleOrg(
   options: {
     blocks?: boolean;
     twinOf?: string;
+    matchesItsOwn?: boolean;
     compares?: readonly string[];
     differs?: readonly string[];
   } = {},
@@ -110,8 +113,16 @@ export function duplicateRuleOrg(
   const rest: DuplicateRuleOrg['rest'] = [];
   let made = 0;
   const newId = (): string => `001${String(++made).padStart(12, '0')}AAA`;
+  /** The twins it took, by name, with `matchesItsOwn`. */
+  const held = new Map<unknown, string>();
+  const nameOf = (row: SentRow): unknown => row['Name'] ?? row['LastName'];
+  /** The record the rule matches `row` to, when the org names one. */
+  const twinOf = (row: SentRow): string | undefined =>
+    options.matchesItsOwn === true ? held.get(nameOf(row)) : options.twinOf;
   const refused = (row: SentRow, headers: Record<string, string> | undefined): boolean =>
-    isTwin(row) && (options.blocks === true || !headerPairs(headers).includes('allowSave=true'));
+    isTwin(row) &&
+    (options.matchesItsOwn !== true || twinOf(row) !== undefined) &&
+    (options.blocks === true || !headerPairs(headers).includes('allowSave=true'));
   /** What the rule matched, as the answer to a record created on its own says it. */
   const matched = (object: string, row: SentRow, details: boolean) => ({
     allowSave: false,
@@ -131,7 +142,7 @@ export function duplicateRuleOrg(
               : [],
             record: {
               attributes: { type: object },
-              Id: options.twinOf,
+              Id: twinOf(row),
               ...(details ? { Name: 'Twin of another person' } : {}),
             },
           },
@@ -148,16 +159,21 @@ export function duplicateRuleOrg(
     (object: string) =>
     async (rows: SentRow[], headers: Record<string, string> | undefined): Promise<unknown[]> => {
       rest.push({ object, rows, headers });
-      return rows.map((row) =>
+      const answers = rows.map((row) =>
         refused(row, headers)
           ? {
-              success: false,
+              success: false as const,
               errors: [
                 { statusCode: 'DUPLICATES_DETECTED', message: DUPLICATE_RULE_MESSAGE, fields: [] },
               ],
             }
           : saved(row),
       );
+      // Seen by the calls after this one.
+      answers.forEach((answer, i) => {
+        if (answer.success && !held.has(nameOf(rows[i]))) held.set(nameOf(rows[i]), answer.id);
+      });
+      return answers;
     };
   /** A record created on its own (`POST /sobjects/<object>`): refused, the call throws. */
   const createdAlone = async (
@@ -170,7 +186,7 @@ export function duplicateRuleOrg(
     const details = headerPairs(headers).includes('includeRecordDetails=true');
     const data = {
       // Spelled so in the answer to a record created on its own.
-      ...(options.twinOf !== undefined ? { duplicateResut: matched(object, row, details) } : {}),
+      ...(twinOf(row) !== undefined ? { duplicateResut: matched(object, row, details) } : {}),
       errorCode: 'DUPLICATES_DETECTED',
       message: DUPLICATE_RULE_MESSAGE,
     };

@@ -16,6 +16,7 @@ type WrittenResult = Pick<
   | 'conflictsSettled'
   | 'delta'
   | 'linkedToExisting'
+  | 'linkedToCreated'
   | 'writtenByThePlatform'
   | 'lookupsLeftOut'
   | 'lookupsSetAfter'
@@ -65,6 +66,7 @@ export function hasWrittenLines(result: WrittenResult): boolean {
   return (
     result.conflictsSettled !== undefined ||
     result.linkedToExisting !== undefined ||
+    result.linkedToCreated !== undefined ||
     result.writtenByThePlatform !== undefined ||
     (result.lookupsLeftOut?.length ?? 0) > 0 ||
     result.lookupsSetAfter !== undefined ||
@@ -78,14 +80,19 @@ export function hasWrittenLines(result: WrittenResult): boolean {
 
 /**
  * Of an object's records its result counts skipped, those the run linked
- * rather than wrote: refused as a duplicate of a record the target holds, or
+ * rather than wrote: refused as a duplicate of a record the target holds, one
+ * this run created included, or
  * the contact roles the platform wrote with their opportunity. Counted apart
  * from what it skipped, as the lines under the counts say them.
  */
 export function linkedOf(
-  result: Pick<SyncObjectResult, 'linkedToExisting' | 'writtenByThePlatform'>,
+  result: Pick<SyncObjectResult, 'linkedToExisting' | 'linkedToCreated' | 'writtenByThePlatform'>,
 ): number {
-  return (result.linkedToExisting?.records ?? 0) + (result.writtenByThePlatform?.records ?? 0);
+  return (
+    (result.linkedToExisting?.records ?? 0) +
+    (result.linkedToCreated?.records ?? 0) +
+    (result.writtenByThePlatform?.records ?? 0)
+  );
 }
 
 /**
@@ -112,6 +119,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
   if (!hasWrittenLines(result)) return null;
   const conflicts = result.conflictsSettled;
   const linked = result.linkedToExisting;
+  const toCreated = result.linkedToCreated;
   const byThePlatform = result.writtenByThePlatform;
   const setAfter = result.lookupsSetAfter;
   const owed = result.lookupsFromEarlierRuns;
@@ -155,6 +163,12 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
         <li data-testid={`${testId}-linked`}>
           {t('sync.written.linked', { count: linked.records })}
           {words(linked.refusal)}
+        </li>
+      )}
+      {toCreated && (
+        <li data-testid={`${testId}-linkedToCreated`}>
+          {t('sync.written.linkedToCreated', { count: toCreated.records })}
+          {words(toCreated.refusal)}
         </li>
       )}
       {byThePlatform && (

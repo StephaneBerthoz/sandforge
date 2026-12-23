@@ -891,6 +891,54 @@ describe('buildObjectResult', () => {
     expect(result.errors).toHaveLength(2);
     expect(result).not.toHaveProperty('refusalsDropped');
   });
+
+  /** A record refused as a duplicate of `existingId`, whose words name `value`. */
+  const duplicateOf = (existingId: string, value: string): OperationOutcome => ({
+    success: false,
+    errors: [`DUPLICATE_VALUE: duplicate value found: ${value}`],
+    existingId,
+  });
+
+  it('counts a record linked to one the run created apart from those linked to one the target held', () => {
+    const created: OperationOutcome = { id: '003000000000901AAA', success: true, errors: [] };
+
+    const result = buildObjectResult('Contact', 'insert', [
+      // Named in fifteen characters, before the record's own answer.
+      duplicateOf('003000000000901', 'Own'),
+      created,
+      duplicateOf('003000000000777AAA', 'Held'),
+      duplicateOf('003000000000901AAA', 'Own again'),
+    ]);
+
+    expect(result).toMatchObject({ processed: 4, success: 1, failed: 0, skipped: 3 });
+    expect(result.linkedToCreated).toEqual({
+      records: 2,
+      refusal: 'DUPLICATE_VALUE: duplicate value found: Own',
+    });
+    expect(result.linkedToExisting).toEqual({
+      records: 1,
+      refusal: 'DUPLICATE_VALUE: duplicate value found: Held',
+    });
+  });
+
+  it('counts a record linked to one an upsert only updated as linked to one the target held', () => {
+    const upserted = (id: string, created: boolean): OperationOutcome => ({
+      id,
+      success: true,
+      errors: [],
+      created,
+    });
+
+    const result = buildObjectResult('Contact', 'upsert', [
+      upserted('003000000000901AAA', false),
+      upserted('003000000000902AAA', true),
+      duplicateOf('003000000000901AAA', 'Updated'),
+      duplicateOf('003000000000902AAA', 'Created'),
+    ]);
+
+    expect(result.linkedToExisting?.refusal).toContain('Updated');
+    expect(result.linkedToCreated?.refusal).toContain('Created');
+  });
 });
 
 describe('DataSync.write — the records created without a record type, kept for the run', () => {

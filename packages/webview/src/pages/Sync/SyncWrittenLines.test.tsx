@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
-import { SyncWrittenLines, hasWrittenLines } from './SyncWrittenLines';
+import { SyncWrittenLines, hasWrittenLines, linkedOf } from './SyncWrittenLines';
 
 describe('SyncWrittenLines', () => {
   afterEach(async () => {
@@ -99,6 +99,22 @@ describe('SyncWrittenLines', () => {
       />,
     );
     expect(screen.queryByTestId('lines-conflictsAnonymized')).toBeNull();
+  });
+
+  it('says apart the records linked to one this run created, which removing the run deletes', () => {
+    const result = {
+      linkedToCreated: { records: 2, refusal: 'DUPLICATES_DETECTED: Use one of these records?' },
+    };
+    render(<SyncWrittenLines result={result} testId="lines" />);
+
+    expect(hasWrittenLines(result)).toBe(true);
+    expect(linkedOf({ ...result, linkedToExisting: { records: 1 } })).toBe(3);
+    expect(screen.queryByTestId('lines-linked')).toBeNull();
+    expect(screen.getByTestId('lines-linkedToCreated').textContent).toBe(
+      '2 records linked to records this run created, not written: the target refused them as ' +
+        'copies of those records. What the run writes under them points there, and removing the ' +
+        "run deletes those records. The target's words: DUPLICATES_DETECTED: Use one of these records?",
+    );
   });
 
   it('says the contact roles linked to the ones the platform wrote with their opportunity, and how many an update gave their fields', async () => {

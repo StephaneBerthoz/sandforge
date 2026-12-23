@@ -2109,7 +2109,13 @@ export function objectCountsLine(
     Partial<
       Pick<
         SyncObjectResult,
-        'processed' | 'success' | 'failed' | 'skipped' | 'writtenByThePlatform' | 'linkedToExisting'
+        | 'processed'
+        | 'success'
+        | 'failed'
+        | 'skipped'
+        | 'writtenByThePlatform'
+        | 'linkedToExisting'
+        | 'linkedToCreated'
       >
     >,
 ): string {
@@ -2124,9 +2130,14 @@ export function objectCountsLine(
 
 /** Of an object's records counted skipped, those the run linked rather than wrote. */
 function linkedOfTheResult(
-  result: Partial<Pick<SyncObjectResult, 'writtenByThePlatform' | 'linkedToExisting'>>,
+  result: Partial<
+    Pick<SyncObjectResult, 'writtenByThePlatform' | 'linkedToExisting' | 'linkedToCreated'>
+  >,
 ): number {
-  return (result.writtenByThePlatform?.records ?? 0) + (result.linkedToExisting?.records ?? 0);
+  return [result.writtenByThePlatform, result.linkedToExisting, result.linkedToCreated].reduce(
+    (sum, linked) => sum + (linked?.records ?? 0),
+    0,
+  );
 }
 
 /**
@@ -2140,6 +2151,7 @@ export function objectWrittenLines(
   result: Pick<
     SyncObjectResult,
     | 'linkedToExisting'
+    | 'linkedToCreated'
     | 'writtenByThePlatform'
     | 'lookupsLeftOut'
     | 'lookupsSetAfter'
@@ -2162,6 +2174,14 @@ export function objectWrittenLines(
       `${linked.records} record(s) linked to a record the target holds, not written: the ` +
         `target refused them as a duplicate of it${linked.refusal ? ` (${linked.refusal})` : ''}; ` +
         'what the run writes under them points at that record.',
+    );
+  }
+  const toCreated = result.linkedToCreated;
+  if (toCreated) {
+    lines.push(
+      `${toCreated.records} record(s) linked to a record this run created, not written: the ` +
+        `target refused them as copies of it${toCreated.refusal ? ` (${toCreated.refusal})` : ''}; ` +
+        'what the run writes under them points at that record, which removing the run deletes.',
     );
   }
   const byThePlatform = result.writtenByThePlatform;

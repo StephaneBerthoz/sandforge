@@ -2108,6 +2108,8 @@
       "conflictsAfterAnonymization": "Das Objekt wird vollständig gelesen, weil sich seine Anonymisierung geändert hat: Einige dieser Datensätze weichen vielleicht nur deshalb ab, und ein im Ziel behaltener Wert bleibt dann, wie er war, möglicherweise mit personenbezogenen Daten. Um ihn zu ersetzen, führen Sie die Konfiguration vollständig mit „{{strategy}}“ aus.",
       "linked_one": "{{count}} Datensatz mit einem Datensatz verknüpft, den die Ziel-Org bereits enthält, nicht geschrieben: Das Ziel hat ihn als Duplikat dieses Datensatzes abgelehnt, und was der Lauf darunter schreibt, verweist dorthin.",
       "linked_other": "{{count}} Datensätze mit Datensätzen verknüpft, die die Ziel-Org bereits enthält, nicht geschrieben: Das Ziel hat sie als Duplikate dieser Datensätze abgelehnt, und was der Lauf darunter schreibt, verweist dorthin.",
+      "linkedToCreated_one": "{{count}} Datensatz mit einem von diesem Lauf erstellten Datensatz verknüpft, nicht geschrieben: Das Ziel hat ihn als dessen Kopie abgelehnt. Was der Lauf darunter schreibt, verweist dorthin, und das Entfernen des Laufs löscht diesen Datensatz.",
+      "linkedToCreated_other": "{{count}} Datensätze mit von diesem Lauf erstellten Datensätzen verknüpft, nicht geschrieben: Das Ziel hat sie als deren Kopien abgelehnt. Was der Lauf darunter schreibt, verweist dorthin, und das Entfernen des Laufs löscht diese Datensätze.",
       "refusal": "Die Worte des Ziels:",
       "notInTarget_one": "{{count}} Datensatz ohne {{fields}} geschrieben: Er verwies auf einen Datensatz, den die Ziel-Org nicht hat.",
       "notInTarget_other": "{{count}} Datensätze ohne {{fields}} geschrieben: Sie verwiesen auf Datensätze, die die Ziel-Org nicht hat.",

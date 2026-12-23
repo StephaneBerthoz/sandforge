@@ -1,5 +1,6 @@
 import type {
   CurrencyReplaced,
+  SyncLinkedToExisting,
   SyncLookupsLeftOut,
   SyncLookupsSetAfter,
   SyncMatchKeyOutcome,
@@ -1715,6 +1716,45 @@ export function withCurrencies(
   return currencies.length > 0 ? { ...result, currenciesReplaced: [...currencies] } : result;
 }
 
+/** A record's id in the form both a refusal and a write's answer name it by: its first fifteen characters. */
+const sameId = (id: string): string => id.slice(0, 15);
+
+/** A row linked to a record of the target, and what the target refused it with. */
+interface LinkedRow {
+  readonly target: string;
+  readonly refusal: string | undefined;
+}
+
+/**
+ * The rows a write linked, as its result says them: those whose record these
+ * same outcomes created — two of the source's records the target takes for
+ * one —, which removing the run deletes, apart from those whose record the
+ * target held before.
+ */
+function linkedRowsOf(
+  operation: SyncOperation,
+  outcomes: readonly OperationOutcome[],
+  linked: readonly LinkedRow[],
+): Pick<SyncObjectResult, 'linkedToExisting' | 'linkedToCreated'> {
+  if (linked.length === 0) return {};
+  const created = new Set(
+    outcomes
+      .filter(({ success, created }) => success && (operation === 'insert' || created === true))
+      .map(({ id }) => sameId(id ?? '')),
+  );
+  const said = (rows: readonly LinkedRow[]): SyncLinkedToExisting | undefined => {
+    if (rows.length === 0) return undefined;
+    const refusal = rows[0].refusal;
+    return { records: rows.length, ...(refusal ? { refusal } : {}) };
+  };
+  const toExisting = said(linked.filter(({ target }) => !created.has(sameId(target))));
+  const toCreated = said(linked.filter(({ target }) => created.has(sameId(target))));
+  return {
+    ...(toExisting ? { linkedToExisting: toExisting } : {}),
+    ...(toCreated ? { linkedToCreated: toCreated } : {}),
+  };
+}
+
 /** Refused records of one object whose refusals a run's result keeps. */
 export const MAX_RESULT_REFUSALS_PER_OBJECT = 1_000;
 
@@ -1725,8 +1765,8 @@ export const MAX_RESULT_REFUSALS_PER_OBJECT = 1_000;
  *
  * A row linked to a record the target holds (`linkedRecordOf`) is neither
  * written nor failed: counted skipped, as Forge counts it apart from its
- * failures, and said once with how many (`linkedToExisting`), apart from the
- * refusals, as are the rows written without lookups (`lookupsLeftOut`) and
+ * failures, and said once with how many (`linkedToExisting`; those linked to
+ * a record these outcomes created, `linkedToCreated`), apart from the refusals, as are the rows written without lookups (`lookupsLeftOut`) and
  * those written again without the fields the target refused them on
  * (`writtenWithoutFields`). All were sentences among the errors, which the
  * results list as refusals, in red and in English.
@@ -1741,14 +1781,14 @@ export function buildObjectResult(
 ): SyncObjectResult {
   let success = 0;
   let failed = 0;
-  let linked = 0;
-  let linkedBy: string | undefined;
+  const linked: LinkedRow[] = [];
   const errors: string[] = [];
   let refused = 0;
   const split = { created: 0, updated: 0 };
   const lockResent = { rows: 0, written: 0, stillLocked: 0 };
 
   for (const outcome of outcomes) {
+    const target = linkedRecordOf(operation, outcome);
     // Sent again for a lock: written, still refused for it, or refused for
     // another reason, as the log line of its write counts them.
     if (outcome.lockResends !== undefined) {
@@ -1760,9 +1800,8 @@ export function buildObjectResult(
       success++;
       if (outcome.created === true) split.created++;
       else if (outcome.created === false) split.updated++;
-    } else if (linkedRecordOf(operation, outcome) !== undefined) {
-      linked++;
-      linkedBy ??= outcome.errors[0];
+    } else if (target !== undefined) {
+      linked.push({ target, refusal: outcome.errors[0] });
     } else {
       failed++;
       // A record held back is said once per reason, counted, in the notes.
@@ -1782,13 +1821,11 @@ export function buildObjectResult(
     processed: outcomes.length,
     success,
     failed,
-    skipped: linked,
+    skipped: linked.length,
     conflictCount: 0,
     // Notices last: what was refused matters more than what was recovered.
     errors: [...errors, ...notes],
-    ...(linked > 0
-      ? { linkedToExisting: { records: linked, ...(linkedBy ? { refusal: linkedBy } : {}) } }
-      : {}),
+    ...linkedRowsOf(operation, outcomes, linked),
     ...(lookupsLeftOut.length > 0 ? { lookupsLeftOut: [...lookupsLeftOut] } : {}),
     ...(writtenWithoutFields ? { writtenWithoutFields } : {}),
     ...(lockResent.rows > 0 ? { sentAgainForALock: lockResent } : {}),

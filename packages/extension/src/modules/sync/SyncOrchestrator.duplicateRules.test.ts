@@ -83,6 +83,7 @@ async function runInto(
   org: DuplicateRuleOrg,
   visitors: Partial<SyncObjectConfig> = {},
   anonymization?: SyncAnonymizationDeps,
+  source = SOURCE,
 ) {
   const writer = new BulkDataWriter({
     connection: org.connection as unknown as Connection,
@@ -120,7 +121,7 @@ async function runInto(
     fieldMapping: new FieldMappingService(),
     transformPipeline: new TransformPipeline(),
     querySource: async (_org, { objectApiName }) =>
-      SOURCE[objectApiName].map((record) => ({ ...record })),
+      source[objectApiName].map((record) => ({ ...record })),
     queryTarget: async () => [],
     describeTargetFields,
     ...(anonymization ? { anonymization } : {}),
@@ -168,6 +169,26 @@ describe('SyncOrchestrator — the records a duplicate rule of the target refuse
     expect(visitors.failed).toBe(1);
     expect(visitors.errors.join(' ')).toContain('the rule matched this one on Email__c');
     expect(visits.map(([name]) => name)).toEqual(['Second']);
+  });
+
+  it('counts apart a record linked to one this run created, which its removal deletes', async () => {
+    const org = duplicateRuleOrg({ blocks: true, matchesItsOwn: true });
+    const twins = SOURCE['Visitor__c'].map((visitor) => ({ ...visitor, Name: 'Twin 1' }));
+
+    const { visitors, visits } = await runInto(org, { batchSize: 1 }, undefined, {
+      ...SOURCE,
+      Visitor__c: twins,
+    });
+
+    expect(visitors).toMatchObject({ processed: 2, success: 1, failed: 0, skipped: 1 });
+    expect(visitors.linkedToExisting).toBeUndefined();
+    expect(visitors.linkedToCreated).toEqual({
+      records: 1,
+      refusal: expect.stringContaining('DUPLICATES_DETECTED'),
+    });
+    // Both visits go under the one record of that name the run created.
+    expect(visits.map(([name]) => name)).toEqual(['First', 'Second']);
+    expect(visits[1][1]).toBe(visits[0][1]);
   });
 
   it('reads a field a mapping renames under its name in the source, and a transformed one as the run’s own', async () => {

@@ -173,6 +173,24 @@ describe('duplicateRuleOrg', () => {
     ]);
   });
 
+  it('holding nothing at first, matches a twin to the record of its name a call before took', async () => {
+    const org = duplicateRuleOrg({ blocks: true, matchesItsOwn: true });
+    const visitors = org.connection.sobject('Visitor__c');
+
+    const [first] = (await visitors.create([{ Name: 'Twin A' }])) as Array<{ id: string }>;
+    const later = (await visitors.create([{ Name: 'Twin A' }, { Name: 'Twin B' }])) as Array<{
+      success: boolean;
+    }>;
+
+    expect(first.id).toHaveLength(18);
+    expect(later.map(({ success }) => success)).toEqual([false, true]);
+    await expect(visitors.create({ Name: 'Twin A' })).rejects.toMatchObject({
+      data: {
+        duplicateResut: { matchResults: [{ matchRecords: [{ record: { Id: first.id } }] }] },
+      },
+    });
+  });
+
   it('makes a new id for every record it saves', async () => {
     const org = duplicateRuleOrg();
 

@@ -972,9 +972,18 @@ export interface SyncObjectResult {
    * it, and that the run linked to that record rather than writing: counted
    * among `skipped`, neither written nor failed. Said apart from `errors`,
    * as `pricesSettled` is: the sentence saying so was listed among the
-   * refusals, in red under a run that had succeeded. Absent when none.
+   * refusals, in red under a run that had succeeded. Absent when none. The
+   * records linked to one this run created are {@link linkedToCreated}.
    */
   linkedToExisting?: SyncLinkedToExisting;
+  /**
+   * Of the records linked so, those the target refused as a duplicate of one
+   * this run created: two of the source's hold the same value. Counted among
+   * `skipped` too, and apart from {@link linkedToExisting}: removing the run
+   * deletes the record they are linked to, where one the target held stays.
+   * Absent when none.
+   */
+  linkedToCreated?: SyncLinkedToExisting;
   /**
    * The contact roles linked to the one the platform wrote itself as it took
    * an opportunity the run created, for the contact the opportunity went in
@@ -1065,7 +1074,7 @@ export interface SyncLookupsSetAfter {
   after: ApiName[];
 }
 
-/** See {@link SyncObjectResult.linkedToExisting}. */
+/** See {@link SyncObjectResult.linkedToExisting} and {@link SyncObjectResult.linkedToCreated}. */
 export interface SyncLinkedToExisting {
   /** The records linked. */
   records: number;

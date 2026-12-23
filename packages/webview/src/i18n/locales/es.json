@@ -2108,6 +2108,8 @@
       "conflictsAfterAnonymization": "El objeto se lee completo porque cambió su anonimización: algunos de estos registros pueden diferir solo por eso, y un valor que el destino conserva queda entonces como estaba, quizá con datos personales. Para reemplazarlo, ejecute la configuración completa con «{{strategy}}».",
       "linked_one": "{{count}} registro vinculado a un registro que la org de destino ya tiene, no escrito: el destino lo rechazó como duplicado de ese registro, y lo que la ejecución escribe debajo apunta allí.",
       "linked_other": "{{count}} registros vinculados a registros que la org de destino ya tiene, no escritos: el destino los rechazó como duplicados de esos registros, y lo que la ejecución escribe debajo apunta allí.",
+      "linkedToCreated_one": "{{count}} registro vinculado a un registro creado por esta ejecución, no escrito: el destino lo rechazó como copia de ese registro. Lo que la ejecución escribe debajo apunta allí, y eliminar la ejecución borra también ese registro.",
+      "linkedToCreated_other": "{{count}} registros vinculados a registros creados por esta ejecución, no escritos: el destino los rechazó como copias de esos registros. Lo que la ejecución escribe debajo apunta allí, y eliminar la ejecución borra también esos registros.",
       "refusal": "Las palabras del destino:",
       "notInTarget_one": "{{count}} registro escrito sin {{fields}}: indicaba un registro que la org de destino no tiene.",
       "notInTarget_other": "{{count}} registros escritos sin {{fields}}: indicaban registros que la org de destino no tiene.",

@@ -2108,6 +2108,8 @@
       "conflictsAfterAnonymization": "L'objet est relu en entier parce que son anonymisation a changé : certains de ces enregistrements peuvent ne différer que pour cela, et une valeur gardée dans la cible reste alors telle quelle, données personnelles peut-être comprises. Pour la remplacer, exécutez la configuration en entier avec « {{strategy}} ».",
       "linked_one": "{{count}} enregistrement lié à un enregistrement que l'org cible détient déjà, non écrit : la cible l'a refusé comme doublon de cet enregistrement, et ce que l'exécution écrit sous lui pointe vers celui-ci.",
       "linked_other": "{{count}} enregistrements liés à des enregistrements que l'org cible détient déjà, non écrits : la cible les a refusés comme doublons de ces enregistrements, et ce que l'exécution écrit sous eux pointe vers ceux-ci.",
+      "linkedToCreated_one": "{{count}} enregistrement lié à un enregistrement créé par cette exécution, non écrit : la cible l'a refusé comme copie de celui-ci. Ce que l'exécution écrit sous lui pointe vers cet enregistrement, et supprimer l'exécution l'efface aussi.",
+      "linkedToCreated_other": "{{count}} enregistrements liés à des enregistrements créés par cette exécution, non écrits : la cible les a refusés comme copies de ceux-ci. Ce que l'exécution écrit sous eux pointe vers ces enregistrements, et supprimer l'exécution les efface aussi.",
       "refusal": "Les mots de la cible :",
       "notInTarget_one": "{{count}} enregistrement écrit sans {{fields}} : il désignait un enregistrement que l'org cible n'a pas.",
       "notInTarget_other": "{{count}} enregistrements écrits sans {{fields}} : ils désignaient des enregistrements que l'org cible n'a pas.",

@@ -2108,6 +2108,8 @@
       "conflictsAfterAnonymization": "The object is read whole because the way it is anonymized changed: some of these records may differ for that alone, and a value the target keeps then stays as it was, personal data perhaps included. To replace it, run the configuration in full with “{{strategy}}”.",
       "linked_one": "{{count}} record linked to a record the target org already holds, not written: the target refused it as a duplicate of that record, and what the run writes under it points there.",
       "linked_other": "{{count}} records linked to records the target org already holds, not written: the target refused them as duplicates of those records, and what the run writes under them points there.",
+      "linkedToCreated_one": "{{count}} record linked to a record this run created, not written: the target refused it as a copy of that record. What the run writes under it points there, and removing the run deletes that record.",
+      "linkedToCreated_other": "{{count}} records linked to records this run created, not written: the target refused them as copies of those records. What the run writes under them points there, and removing the run deletes those records.",
       "refusal": "The target's words:",
       "notInTarget_one": "{{count}} record written without {{fields}}: it named a record the target org does not have.",
       "notInTarget_other": "{{count}} records written without {{fields}}: they named records the target org does not have.",
