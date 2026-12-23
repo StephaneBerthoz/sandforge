@@ -716,9 +716,11 @@ export class ForgeAnonymizer {
       return {
         objectApiName,
         fieldApiName: field.name,
-        // No method writes a value a picklist, a date or a number takes: a
+        // No method writes a value a picklist, a date, a number or a checkbox takes: a
         // digest in a card's expiry date cost the row.
         method: takesNoText(field.type) ? ('nullify' as const) : categoryRules[category],
+        // Its type alone says a checkbox is unticked, not emptied.
+        ...(field.type === 'boolean' ? { fieldType: field.type } : {}),
         piiCategory: 'PII' as const,
         aiConfidence: 1,
         userOverridden: false,

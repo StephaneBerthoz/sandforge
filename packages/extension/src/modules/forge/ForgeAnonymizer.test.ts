@@ -222,6 +222,20 @@ describe('ForgeAnonymizer', () => {
     });
   });
 
+  it('unticks a checkbox a personal attribute names, whatever the method of its category', () => {
+    for (const other of ['nullify', 'fake', 'hash'] as const) {
+      const [row] = anonymizer.anonymize({
+        objectApiName: 'Contact',
+        records: [{ Id: '003000000000001AAA', Disability__c: true }],
+        sourceIds: ['003000000000001AAA'],
+        fields: [{ name: 'Disability__c', type: 'boolean' }],
+        methods: { other },
+      });
+
+      expect(row, other).toEqual({ Id: '003000000000001AAA', Disability__c: false });
+    }
+  });
+
   describe('anonymize', () => {
     it('anonymizes each field with the method of its category, the default where none is given', () => {
       const [row] = anonymizer.anonymize({

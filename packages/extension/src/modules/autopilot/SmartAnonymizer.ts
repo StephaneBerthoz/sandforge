@@ -26,23 +26,32 @@ const DATE_TYPES: ReadonlySet<string> = new Set(['date', 'datetime']);
 /** The field types that hold a number. */
 const NUMBER_TYPES: ReadonlySet<string> = new Set(['int', 'long', 'double', 'currency', 'percent']);
 
+/** The field type of a checkbox: ticked or not, never empty. */
+const CHECKBOX_TYPE = 'boolean';
+
 /** Characters of the token `fake` writes where a persona has no value: `fake_` and 8 hex digits. */
 const FAKE_TOKEN_LENGTH = 13;
 
 /**
- * Whether a field of the type takes no text: a picked value, a date, a number.
+ * Whether a field of the type takes no text: a picked value, a date, a number,
+ * a checkbox.
  * Every method but `nullify` writes a text — a token, a mask, a digest, a band
  * of years — which a picklist or a date refuses with the record, and a number
  * with the whole call: the detector names a birthdate, a gender or a count of
  * emails by the words of its name, and a framework that requires `fake` of a
- * person's data wrote `fake_…` into it. Such a field is emptied, and a plan
- * says so.
+ * person's data wrote `fake_…` into it. Such a field is emptied, a checkbox
+ * unticked, and a plan says so.
  *
  * @param fieldType - The field's Salesforce type, as the describe gives it.
  */
 export function takesNoText(fieldType: string | undefined): boolean {
   const type = fieldType?.toLowerCase() ?? '';
-  return CHOICE_TYPES.has(type) || DATE_TYPES.has(type) || NUMBER_TYPES.has(type);
+  return (
+    CHOICE_TYPES.has(type) ||
+    DATE_TYPES.has(type) ||
+    NUMBER_TYPES.has(type) ||
+    type === CHECKBOX_TYPE
+  );
 }
 
 /** Field name mapping from Salesforce API names to persona properties */
@@ -461,9 +470,12 @@ export class SmartAnonymizer {
         // method makes up is refused by a restricted one, with the record that
         // carries it, and no method can draw one of a set it does not read.
         // Emptied, the field says nothing of the person — a gender, a marital
-        // status the detector names. A date and a number are emptied too.
+        // status the detector names. A date and a number are emptied too, and
+        // a checkbox — a disability declared — unticked, as it is never empty.
         record[rule.fieldApiName] = takesNoText(rule.fieldType)
-          ? null
+          ? rule.fieldType?.toLowerCase() === CHECKBOX_TYPE
+            ? false
+            : null
           : fitted(this.applyMethod(rule, String(value), recordId), rule.fieldLength);
       }
     }

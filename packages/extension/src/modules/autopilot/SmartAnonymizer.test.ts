@@ -326,6 +326,23 @@ describe('SmartAnonymizer', () => {
       }
     });
 
+    it('unticks a checkbox whatever the method, where the target refuses a text', () => {
+      for (const method of ['fake', 'hash', 'mask', 'nullify', 'redact', 'constant'] as const) {
+        const records = [
+          { Id: '003xx000001', Disability__c: true },
+          { Id: '003xx000002', Disability__c: false },
+        ];
+        const rules = [makeRule({ fieldApiName: 'Disability__c', method, fieldType: 'boolean' })];
+
+        anonymizer.anonymize(records, rules, 'Contact' as ApiName);
+
+        expect(records, method).toEqual([
+          { Id: '003xx000001', Disability__c: false },
+          { Id: '003xx000002', Disability__c: false },
+        ]);
+      }
+    });
+
     it('leaves the token of a rule that does not say its field type, as Forge sends them', () => {
       const records = [{ Id: '003xx000001', Backup_Email__c: 'ops@source.test' }];
       const rules = [makeRule({ fieldApiName: 'Backup_Email__c', method: 'fake' })];
