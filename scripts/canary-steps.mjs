@@ -205,6 +205,17 @@ export function changedRows(before, after, fields) {
 }
 
 /**
+ * How many rows of `before` a restore left with other values on `fields`.
+ * Undefined once one of them was not read back, or none was read before: what
+ * is not known to be as it was is never said to be.
+ */
+export function stillMasked(before, after, fields) {
+  const back = new Set((after ?? []).map((row) => row.Id));
+  if (!before?.length || before.some((row) => !back.has(row.Id))) return undefined;
+  return changedRows(before, after, fields);
+}
+
+/**
  * A window around dates, as SOQL literals: from `leadMs` before the first,
  * down to its second, to `trailMs` after the last, up to its second.
  * Undefined when no date reads as one.

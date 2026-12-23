@@ -57,7 +57,8 @@ test("says a removal was the weekly run's own where the module has none, and rea
     'autopilot run': { written: 16 },
     'autopilot remove': { left: 0 },
     'dataops anonymize': { masked: 3 },
-    'dataops restore': { restored: 2, failed: 1 },
+    // A record can be neither restored nor failed: what is still masked says so.
+    'dataops restore': { restored: 2, failed: 0, stillMasked: 1 },
     'dataops cleanup': { left: 0 },
   });
 

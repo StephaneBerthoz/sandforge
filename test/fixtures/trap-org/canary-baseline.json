@@ -110,6 +110,7 @@
   "dataops restore": {
     "restored": 3,
     "failed": 0,
+    "stillMasked": 0,
     "checksumsEqual": true
   },
   "sync simulation": {

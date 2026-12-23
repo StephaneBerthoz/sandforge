@@ -51,8 +51,9 @@ export const MODULES = [
   {
     module: 'DataOps masking',
     wrote: ['dataops anonymize', 'masked'],
-    // Taken back by the restore: the contacts the canary then deletes are its own.
-    left: [['dataops restore', 'failed']],
+    // Taken back by the restore: the contacts the canary then deletes are its
+    // own. Read off their values: one can be neither restored nor failed.
+    left: [['dataops restore', 'stillMasked']],
   },
   { module: 'Sync', wrote: ['sync first run', 'created'], left: [['sync remove', 'left']] },
 ];

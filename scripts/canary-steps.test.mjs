@@ -16,6 +16,7 @@ import {
   seedWrittenAgain,
   soqlDate,
   stillHeld,
+  stillMasked,
   windowAround,
 } from './canary-steps.mjs';
 
@@ -242,6 +243,21 @@ test('counts the rows whose values changed, by Id, on the named fields only', ()
     { Id: ACCOUNT_1, FirstName: 'Unknown', Email: 'x@example.invalid' },
   ];
   assert.equal(changedRows(before, after, FIELDS), 1);
+});
+
+test('counts the contacts a restore left masked, and says nothing of them once one was not read back', () => {
+  const before = [
+    { Id: CONTACT_1, FirstName: 'Lin', Email: 'lin@example.invalid' },
+    { Id: CONTACT_2, FirstName: 'Ada', Email: 'ada@example.invalid' },
+  ];
+  const masked = { ...before[1], FirstName: 'Nova' };
+
+  assert.equal(stillMasked(before, [before[1], before[0]], FIELDS), 0);
+  assert.equal(stillMasked(before, [before[0], masked], FIELDS), 1);
+  assert.equal(stillMasked(before, [before[0]], FIELDS), undefined);
+  // A read that failed gives no row, whether before the masking or after its restore.
+  assert.equal(stillMasked(before, undefined, FIELDS), undefined);
+  assert.equal(stillMasked([], before, FIELDS), undefined);
 });
 
 test("adds up what an environment's plan would write, per object over its resources", () => {

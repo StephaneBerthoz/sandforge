@@ -52,6 +52,7 @@ import {
   seedWrittenAgain,
   soqlDate,
   stillHeld,
+  stillMasked,
   windowAround,
 } from './canary-steps.mjs';
 import { acquireBypass, releaseBypass, sfOrg as trapOrg } from './trap-bypass.mjs';
@@ -1288,7 +1289,8 @@ function dataopsAnonymize() {
     ]);
     const restoreDoc = jsonOf(restore.stdout);
     const restored = postedOf(restoreDoc, 'dataops:rollback:response')?.payload;
-    const equal = fieldsChecksum(read('dataops-restored'), DATAOPS_FIELDS) === was;
+    const after = read('dataops-restored');
+    const equal = fieldsChecksum(after, DATAOPS_FIELDS) === was;
     return record(
       'dataops restore',
       restore.status === 0 &&
@@ -1300,7 +1302,12 @@ function dataopsAnonymize() {
             `masked fields ${equal ? 'equal to' : 'DIFFERENT from'} the one taken before the masking`
         : (postedError(restoreDoc) ?? why(restore.stderr)),
       restored
-        ? { restored: restored.totalRestored, failed: restored.totalFailed, checksumsEqual: equal }
+        ? {
+            restored: restored.totalRestored,
+            failed: restored.totalFailed,
+            stillMasked: stillMasked(before, after, DATAOPS_FIELDS) ?? null,
+            checksumsEqual: equal,
+          }
         : undefined,
     );
   } finally {
