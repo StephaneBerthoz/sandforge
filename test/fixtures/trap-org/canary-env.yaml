@@ -1,0 +1,17 @@
+# What the canary plans, applies and takes back with the npm package: three
+# accounts, told from the others by the field trap 6 requires.
+version: 1
+name: canary-env
+resources:
+  accounts:
+    kind: seed
+    objects:
+      - object: Account
+        count: 3
+        fields:
+          - { fieldApiName: Name, ruleType: faker, config: { fakerMethod: company.name } }
+          - {
+              fieldApiName: Trap_Target_Only__c,
+              ruleType: static,
+              config: { staticValue: canary-env },
+            }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   autopilotCreated,
   changedRows,
+  envPlanned,
   fieldsChecksum,
   frozenCreated,
   frozenLoadCounts,
@@ -214,6 +215,29 @@ test('counts the rows whose values changed, by Id, on the named fields only', ()
     { Id: ACCOUNT_1, FirstName: 'Unknown', Email: 'x@example.invalid' },
   ];
   assert.equal(changedRows(before, after, FIELDS), 1);
+});
+
+test("adds up what an environment's plan would write, per object over its resources", () => {
+  assert.deepEqual(
+    envPlanned({
+      actions: [
+        { action: 'create', objects: [{ object: 'Account', wouldCreate: 3 }] },
+        { action: 'keep', objects: [{ object: 'Account', present: 5 }] },
+        {
+          action: 'create',
+          objects: [
+            { object: 'Account', wouldCreate: 1 },
+            { object: 'Contact', wouldCreate: 2, atMost: true },
+          ],
+        },
+        { action: 'blocked' },
+      ],
+    }),
+    { Account: 4, Contact: 2 },
+  );
+  // A refusal's answer holds no plan: nothing planned, never a crash of the run.
+  assert.deepEqual(envPlanned({ refusal: { code: 'NO_STATE' } }), {});
+  assert.deepEqual(envPlanned(undefined), {});
 });
 
 test('widens a window around dates to whole seconds, as SOQL takes them', () => {

@@ -138,6 +138,17 @@ export function seedCreated(result) {
   return byObject;
 }
 
+/** The records an environment's plan would write, per object, over its resources. */
+export function envPlanned(plan) {
+  const planned = {};
+  for (const action of plan?.actions ?? []) {
+    for (const { object, wouldCreate } of action.objects ?? []) {
+      planned[object] = (planned[object] ?? 0) + (wouldCreate ?? 0);
+    }
+  }
+  return planned;
+}
+
 /**
  * The records an Autopilot run created, per object, from the ids its
  * `--json` summary prints: nothing else tells them from the target's own.

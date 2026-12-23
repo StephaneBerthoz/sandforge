@@ -41,6 +41,11 @@ export const MODULES = [
   },
   { module: 'Seed', wrote: ['seed run', 'written'], left: [['seed remove', 'left']] },
   {
+    module: 'An environment, from npm',
+    wrote: ['env apply', 'written'],
+    left: [['env destroy', 'left']],
+  },
+  {
     module: 'DataOps masking',
     wrote: ['dataops anonymize', 'masked'],
     left: [['dataops cleanup', 'left']],

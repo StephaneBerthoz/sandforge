@@ -123,7 +123,7 @@ Each is one short file for the repository of your project, which commits a `sand
 3. **The state outside the repository, kept from one job to the next**, as [An environment as code](#an-environment-as-code) says: a cache keyed by the org on GitHub Actions, GitLab and Azure DevOps, a folder of the agent on Jenkins.
 4. **A plan before an apply.** A pull request runs `env plan`, which writes nothing; `--summary` writes the plan in Markdown, names and counts only, which GitHub Actions appends to the run's page.
 
-None runs the quality gates of this repository or packages its VSIX: its own workflows, under `.github/workflows/`, do. No file here has run on its platform yet: the commands are the package's, held to its help by the gates of this repository, and each platform's own keys -- its triggers, its cache, its credentials -- are not yet proven.
+None runs the quality gates of this repository or packages its VSIX: its own workflows, under `.github/workflows/`, do. [Every Monday](https://github.com/StephaneBerthoz/sandforge/actions/workflows/canary.yml), `env plan`, `apply` and `destroy` run from the npm package on a Developer Edition, logged in with a JWT. No file here has run on its platform yet: each platform's own keys -- its triggers, its cache, its credentials -- are not yet proven, nor is the scratch org of `scratch-org.yml`.
 
 ## Setup
 

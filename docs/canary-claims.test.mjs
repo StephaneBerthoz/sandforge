@@ -49,6 +49,22 @@ test('both READMEs say what the weekly run does, each word of it a step the run 
   }
 });
 
+test('the CI guide says the environment commands run every Monday from npm, as the run does, and that no file of its own has', () => {
+  const guide = read('ci-examples/README.md');
+  assert.ok(
+    guide.includes(
+      '[Every Monday](https://github.com/StephaneBerthoz/sandforge/actions/workflows/canary.yml), ' +
+        '`env plan`, `apply` and `destroy` run from the npm package on a Developer Edition, logged in with a JWT.',
+    ),
+  );
+  assert.ok(guide.includes('No file here has run on its platform yet'));
+  for (const step of ['env plan', 'env apply', 'env destroy']) assert.ok(records(step), step);
+  // From npm, outside the checkout: a run of this repository's code proves nothing of the package.
+  assert.match(CANARY, /const NPM_PACKAGE = 'sandforge@latest';/);
+  assert.match(CANARY, /\['-y', NPM_PACKAGE, 'env', [^\]]+\],\n[^\n]+\n\s+work,/);
+  assert.match(WORKFLOW, /sf org login jwt/);
+});
+
 test('the run is on Mondays, from master, against two orgs, and the link is to it', () => {
   // A schedule runs the default branch, and the job checks nothing else out.
   const crons = [...WORKFLOW.matchAll(/^\s+- cron: '([^']+)'$/gm)].map(([, cron]) => cron);

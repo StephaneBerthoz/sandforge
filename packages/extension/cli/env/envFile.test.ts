@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -231,6 +231,25 @@ describe('documentOf', () => {
 });
 
 describe('checking the file', () => {
+  it('reads the file the weekly run on a real org applies: three accounts, the count the run waits for', () => {
+    const repository = resolve(__dirname, '..', '..', '..', '..');
+    const read = documentOf(
+      readFileSync(join(repository, 'test', 'fixtures', 'trap-org', 'canary-env.yaml'), 'utf8'),
+    );
+    if (!('document' in read)) throw new Error(read.refusal);
+    const found = checkEnvFile(read.document, FOLDER);
+    if (!('checked' in found)) throw new Error(JSON.stringify(found.refusals));
+
+    const run = found.checked.runs['accounts'];
+    expect(found.checked.order).toEqual(['accounts']);
+    expect(run && objectsOfRun(run)).toEqual([{ object: 'Account', count: 3 }]);
+    const weekly = readFileSync(join(repository, 'scripts', 'canary.mjs'), 'utf8');
+    expect(weekly).toContain('const ENV_RECORDS = 3;');
+    // The value it finds its accounts by is the one the file writes.
+    const tag = /const ENV_TAG = '([^']+)';/.exec(weekly)?.[1];
+    expect(JSON.stringify(read.document)).toContain(`"staticValue":"${tag}"`);
+  });
+
   it('reads a file of seed resources into what each runs, in the order apply runs them', () => {
     const { order, runs, variables, folder } = checked();
 

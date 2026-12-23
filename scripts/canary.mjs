@@ -39,6 +39,7 @@ import { moduleTable } from './canary-report.mjs';
 import {
   autopilotCreated,
   changedRows,
+  envPlanned,
   fieldsChecksum,
   frozenCreated,
   frozenLoadCounts,
@@ -134,6 +135,13 @@ const DATAOPS_RECORDS = 3;
  */
 const DATAOPS_TAG = `CANARY-DATAOPS-${Date.now().toString(36).toUpperCase()}`;
 
+/** The published package the environment steps run: what a user gets, never this checkout. */
+const NPM_PACKAGE = 'sandforge@latest';
+/** Its file, and what the accounts it asks for carry in the field trap 6 requires. */
+const ENV_FILE = join(FIXTURES, 'canary-env.yaml');
+const ENV_TAG = 'canary-env';
+const ENV_RECORDS = 3;
+
 const args = new Set(process.argv.slice(2));
 const startedAt = Date.now();
 const work = mkdtempSync(join(tmpdir(), 'sandforge-canary-'));
@@ -151,9 +159,9 @@ function record(name, ok, detail, measured) {
 }
 
 /** A command, its output kept in the work directory rather than printed. */
-function run(label, command, commandArgs, env = {}) {
+function run(label, command, commandArgs, env = {}, cwd = ROOT) {
   const result = spawnSync(command, commandArgs, {
-    cwd: ROOT,
+    cwd,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
     env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=4096', ...env },
@@ -1055,6 +1063,82 @@ function seedRemove(summaryPath, created, user, window) {
   );
 }
 
+// ─── An environment, from the npm package ────────────────────────────────────
+
+/**
+ * `sandforge env` as a CI job runs it: the published package, started by npx
+ * outside this checkout, plans three accounts, applies them and takes them
+ * back, the target counted before and after. A first apply, its journal
+ * folder new, takes `--accept-no-state`, as on any Developer Edition.
+ */
+function envFromNpm() {
+  const env = (label, ...words) => {
+    const ran = run(
+      label,
+      'npx',
+      ['-y', NPM_PACKAGE, 'env', ...words, '--file', ENV_FILE, '--org', TARGET, '--json'],
+      { SANDFORGE_JOURNAL_DIR: join(work, 'env-journal') },
+      work,
+    );
+    return { ...ran, doc: jsonOf(ran.stdout) };
+  };
+  const version = run('env-version', 'npx', ['-y', NPM_PACKAGE, '--version'], {}, work);
+  const held = (label) =>
+    rows(label, TARGET, `SELECT Id FROM Account WHERE Trap_Target_Only__c = '${ENV_TAG}'`);
+  const before = held('env-before')?.length;
+
+  const planned = env('env-plan', 'plan', '--accept-no-state');
+  const accounts = envPlanned(planned.doc).Account ?? 0;
+  const planOk = record(
+    'env plan',
+    planned.status === 0 &&
+      before !== undefined &&
+      accounts === ENV_RECORDS &&
+      held('env-after-plan')?.length === before,
+    planned.doc?.actions
+      ? `${accounts} account(s) to write, planned by ${NPM_PACKAGE} ` +
+          `(${version.stdout.trim() || 'version unknown'}); nothing written`
+      : why(planned.stderr),
+    planned.doc?.actions ? { toWrite: accounts } : undefined,
+  );
+  if (!planOk) return false;
+
+  try {
+    const applied = env('env-apply', 'apply', '--accept-no-state', '--yes');
+    const now = held('env-applied')?.length;
+    record(
+      'env apply',
+      applied.status === 0 && applied.doc?.status === 'success' && now === before + ENV_RECORDS,
+      applied.doc?.status
+        ? `${applied.doc.status}, ${now ?? 'unknown'} account(s) in the target, ${before} before it`
+        : why(applied.stderr),
+      { written: now === undefined ? null : now - before },
+    );
+  } finally {
+    // What was applied goes, whatever the apply came to.
+    const destroyed = env('env-destroy', 'destroy', '--accept-automation', '--yes');
+    const strays = held('env-strays');
+    if ((strays?.length ?? 0) > 0) {
+      destroy(
+        'env-strays',
+        TARGET,
+        strays.map((row) => row.Id),
+      );
+    }
+    const left = strays === undefined ? undefined : strays.length - before;
+    record(
+      'env destroy',
+      destroyed.status === 0 && destroyed.doc?.status === 'success' && left === 0,
+      destroyed.doc?.status
+        ? `${destroyed.doc.status}, ${left ?? 'unknown'} of the environment's account(s) left` +
+            ((left ?? 0) > 0 ? ' (deleted after it)' : '')
+        : why(destroyed.stderr),
+      { left: left ?? null },
+    );
+  }
+  return true;
+}
+
 // ─── DataOps ─────────────────────────────────────────────────────────────────
 
 function dataopsBackup() {
@@ -1678,6 +1762,8 @@ try {
     guarded('autopilot', autopilotRun);
     guarded('seed', () => withBypass('seed', user, () => seedRun(user)));
   }
+  // Accounts alone, which none of the target's messages answers: no bypass to take.
+  guarded('env', envFromNpm);
   dataopsBackup();
   // After the backup, which counts the source's contacts: the masking adds its own for a while.
   guarded('dataops anonymize', dataopsAnonymize);
