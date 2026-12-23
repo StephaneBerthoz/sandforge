@@ -554,6 +554,29 @@ describe('the plan, on the memory org', () => {
     expect(drafts[0]?.why).toContain('; its last run was partial; its kind changed from seed');
   });
 
+  it('says of a seed turned into a clone that the file changed, never what a clone it never was cloned', async () => {
+    const state = await applied(resolvedOf(document({ contacts: false })));
+    const resolved = resolvedOf({
+      version: 1,
+      name: 'case-flow',
+      orgs: { uat: { alias: 'SRC' } },
+      resources: {
+        accounts: {
+          kind: 'forge',
+          source: 'uat',
+          records: { object: 'Account', where: 'Id != null', limit: 5 },
+        },
+      },
+    });
+
+    const drafts = classifyResources({ resolved, state, previews: await previewsOf(state) });
+
+    expect(drafts[0]?.why).toContain(
+      'replaced: what it writes changed in the file since it was applied; its kind changed from ' +
+        'seed to forge',
+    );
+  });
+
   it('replaces a resource state recover rebuilt, saying so, and never as a change in the file; one applied from the same file stays kept', async () => {
     const state = await applied();
     // Control: the state as the apply left it, every resource kept.

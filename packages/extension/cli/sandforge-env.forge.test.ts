@@ -35,7 +35,7 @@ vi.mock('../src/modules/forge/RunVerifier.js', async (original) => ({
 import { commandOf, typedWord } from './invocation.js';
 import type { CommandRunner } from './scriptRunner.js';
 import { refusedLine, refusedSummary } from './runRefused.js';
-import { makeConn } from './sfSession.js';
+import { loadOrg, makeConn } from './sfSession.js';
 import { EnvWorld } from './testing/envWorld.js';
 import { openEnvStore } from './env/envState.js';
 import { main, type EnvCliDeps } from './sandforge-env.js';
@@ -394,7 +394,9 @@ describe('plan and apply a forge resource', () => {
 
     expect(replanned.plan.actions[0]).toMatchObject({
       action: 'replace',
-      why: 'replaced: what it writes changed in the file since it was applied',
+      why:
+        'replaced: what it clones changed since it was applied: in the file, or in the org its ' +
+        'uat role reaches',
     });
     expect(applied.code, applied.said).toBe(0);
     expect(marked('Contact')).toEqual([]);
@@ -423,6 +425,31 @@ describe('plan and apply a forge resource', () => {
     seedTheSource();
     const moved = await plan();
     expect(moved.plan.actions[0]).toMatchObject({ action: 'replace' });
+    // The file is as it was applied: never said to have changed alone.
+    expect(moved.plan.actions[0]?.why).toContain(', or in the org its uat role reaches');
+  });
+
+  it('says of a source not reached that whether what it clones changed is not known, never that the file did', async () => {
+    await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state']);
+    const load = vi.mocked(loadOrg).getMockImplementation();
+    vi.mocked(loadOrg).mockImplementation(async (alias) => {
+      if (alias === 'SRC') throw new Error('getaddrinfo ENOTFOUND src.example.com');
+      if (load === undefined) throw new Error('no org');
+      return load(alias);
+    });
+
+    const notKnown =
+      'applied before; whether what it clones changed since is not known until its source can ' +
+      'be read';
+    expect((await plan()).plan.actions[0]).toMatchObject({
+      action: 'blocked',
+      why: notKnown,
+      refusal: expect.stringContaining('the uat org (SRC) could not be reached') as unknown,
+    });
+    expect((await plan('--quick')).plan.actions[0]).toMatchObject({
+      action: 'blocked',
+      why: `${notKnown}; what the org holds of it was not read (--quick)`,
+    });
   });
 
   it('reads its drift: a cloned record deleted since is said, and plan --fail-on-drift exits 3', async () => {

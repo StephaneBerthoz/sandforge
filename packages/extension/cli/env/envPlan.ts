@@ -91,7 +91,7 @@ import {
   planCheckpointsOf,
   type CheckpointEstimateRead,
 } from './envCheckpoints.js';
-import { changedWhys } from './envChangedWhy.js';
+import { appliedFrom, CHANGED_IN_FILE, changedWhys } from './envChangedWhy.js';
 import type { EnvFileResolved, EnvFileResource } from './envFile.js';
 import {
   drawnCountsOf,
@@ -610,15 +610,18 @@ export function classifyResources(
     } else {
       // A fingerprint is chained through what the resource depends on: one it
       // depends on changed moves it too, which is said as that one's change.
+      // Another kind is the file's own change, whatever this one reads outside it.
       reasons.push(
-        ...changedWhys(
-          resource,
-          kept.fingerprint,
-          Object.fromEntries(
-            resource.dependsOn.map((dep) => [dep, state?.resources[dep]?.fingerprint]),
-          ),
-          input.replayed?.[resource.name],
-        ),
+        ...(kept.kind !== kind
+          ? [CHANGED_IN_FILE]
+          : changedWhys(
+              resource,
+              kept.fingerprint,
+              Object.fromEntries(
+                resource.dependsOn.map((dep) => [dep, state?.resources[dep]?.fingerprint]),
+              ),
+              input.replayed?.[resource.name],
+            )),
       );
     }
     const statusWhy = statusWhyOf(kept, kind);
@@ -714,7 +717,9 @@ export function classifyResources(
         resource: resource.name,
         kind,
         action: 'keep',
-        why: 'applied from the same file; what the org holds of it was not read (--quick)',
+        why:
+          `${appliedFrom(resource, input.replayed?.[resource.name])}; what the org holds of it ` +
+          'was not read (--quick)',
         objects,
         ...(unread !== undefined ? { refusal: unread, ...codedWith(unreadCodes) } : {}),
       });
@@ -723,7 +728,7 @@ export function classifyResources(
         resource: resource.name,
         kind,
         action: 'keep',
-        why: 'applied from the same file',
+        why: appliedFrom(resource, input.replayed?.[resource.name]),
         objects,
         ...heldUnread,
         refusal:

@@ -1113,6 +1113,38 @@ describe('a replay resource', () => {
     expect(await whyOf()).toBe('replaced: what it writes changed in the file since it was applied');
   });
 
+  it('says which checkpoint it was applied from when this machine keeps it no more, never a change in the file nobody touched', async () => {
+    await kept();
+    writeFile({
+      version: 1,
+      name: ENV,
+      orgs: { former: { alias: 'DEV1' } },
+      resources: {
+        'test-data': {
+          kind: 'replay',
+          checkpoint: { name: 'uat-before-refresh' },
+          from: 'former',
+        },
+      },
+    });
+    const applied = await apply();
+    expect(applied.code, applied.said).toBe(0);
+    rmSync(join(journalDir, 'checkpoints'), { recursive: true });
+
+    const from = `applied from the checkpoint ${CHECKPOINT}`;
+    expect((await plan()).plan.actions[0]).toMatchObject({
+      action: 'blocked',
+      why: from,
+      refusal: expect.stringContaining(
+        "no checkpoint of DEV1 named 'uat-before-refresh' is kept on this machine",
+      ) as unknown,
+      refusalCodes: ['REPLAY_CHECKPOINT_NOT_FOUND'],
+    });
+    expect((await plan('--quick')).plan.actions[0]?.why).toBe(
+      `${from}; what the org holds of it was not read (--quick)`,
+    );
+  });
+
   it('is blocked when the MCP server relays a file that keeps the contact points of its checkpoint, before any replay runs', async () => {
     await kept();
     writeFile({
