@@ -112,9 +112,13 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
   ].filter(({ values }) => values.length > 0);
   const stoppedFor = csv.executionResult?.stoppedFor ?? [];
   const rowErrors = (csv.executionResult?.errors ?? []).filter((why) => !stoppedFor.includes(why));
-  // What Proceed Anyway leaves of the file: rows not sent, and rows sent in error.
+  // What Proceed Anyway leaves of the file: rows not sent, and rows sent in
+  // error, which all are when no column goes to a field every record needs.
   const unsentRows = csv.validationResult?.unsentRowCount ?? 0;
-  const doubtfulRows = (csv.validationResult?.errorRowCount ?? 0) - unsentRows;
+  const rowsInError = csv.validationResult?.requiredUnmapped?.length
+    ? csv.parsedRows.length
+    : (csv.validationResult?.errorRowCount ?? 0);
+  const doubtfulRows = rowsInError - unsentRows;
 
   /** Navigate to previous step. */
   const handleBack = () => {

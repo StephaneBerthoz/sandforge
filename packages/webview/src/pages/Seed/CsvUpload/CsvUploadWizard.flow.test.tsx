@@ -284,6 +284,24 @@ describe('CsvUploadWizard, from the file to the import', () => {
     expect(screen.getByTestId('execute-button')).toBeDefined();
   });
 
+  it('says before Execute that every row may be refused, once sent on without a field every record needs', async () => {
+    await openMapStep(2);
+    fireEvent.click(next());
+    await answer('seed:csv:validate', {
+      valid: false,
+      errors: [],
+      errorCount: 0,
+      errorRowCount: 0,
+      warningCount: 0,
+      requiredUnmapped: [{ field: 'CloseDate', label: 'Close Date' }],
+    });
+    fireEvent.click(screen.getByTestId('proceed-anyway-button'));
+
+    expect(screen.getByTestId('csv-doubtful-rows').textContent).toBe(
+      'The check found an error in 3 of the rows to send: the org may refuse them.',
+    );
+  });
+
   it('announces before Execute the rows Proceed Anyway sends, not those of the file, and says what becomes of the others', async () => {
     await openMapStep(99);
     fireEvent.click(next());
