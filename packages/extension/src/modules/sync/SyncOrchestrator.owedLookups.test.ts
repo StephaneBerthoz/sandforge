@@ -1415,6 +1415,26 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       expect((await owedOnDisk()).get('Account')).toHaveLength(3);
     });
 
+    it('ends as it went when the stop came once every lookup owed was set', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      const stop = new AbortController();
+      target.state.refuseUpdate = (record) => {
+        if (record.Name === 'Account 3') stop.abort();
+        return undefined;
+      };
+
+      const second = await runOf(target, 'run-2', sourceOrg(), { signal: stop.signal }).execute(
+        CONFIG,
+      );
+
+      // Said cancelled, "those not set stay owed", with none left to set.
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ set: 3, kept: [] });
+      expect(second.cancelled).toBeUndefined();
+      expect(second.status).toBe('success');
+      expect((await owedOnDisk()).size).toBe(0);
+    });
+
     it('says on the accounts’ result the payments its pairs would not keep', async () => {
       const target = targetOrg();
       await stoppedAfterTheContacts(target);

@@ -2601,11 +2601,9 @@ export class SyncOrchestrator {
     for (const paid of owedPaid) amendOwed(paid);
     owedSaid = true;
     // Stopped while it paid them: a run cancelled, never a success, its
-    // results saying what was set and what stays owed.
-    if (
-      owedPaid.length > 0 &&
-      (this.deps.signal?.aborted || owedPaid.some((paid) => paid.stopped === true))
-    ) {
+    // results saying what was set and what stays owed. A stop that came once
+    // the last was set left none unset: it is the next write's to honour.
+    if (owedPaid.some((paid) => paid.stopped === true)) {
       return stopHere(
         [],
         'Cancelled while the lookups earlier runs left owed were set: those not set stay owed.',
