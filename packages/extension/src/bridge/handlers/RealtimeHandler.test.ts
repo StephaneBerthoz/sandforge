@@ -42,6 +42,7 @@ const LEAD_FIELDS: DescribedField[] = [
   { name: 'Id', type: 'id', createable: false, updateable: false },
   { name: 'Ext__c', type: 'string', createable: true, updateable: true },
   { name: 'Title', type: 'string', createable: true, updateable: true },
+  { name: 'Company', type: 'string', createable: true, updateable: true },
   { name: 'LastModifiedDate', type: 'datetime', createable: false, updateable: false },
 ];
 
@@ -857,6 +858,63 @@ describe('RealtimeHandler', () => {
     // One notification for the decisions not applied, not one each.
     expect(ofType('notification').map((m) => String(m.payload.message))).toEqual([
       expect.stringContaining('1 decision was not applied'),
+    ]);
+  });
+
+  it('applies a held change without the fields a later one wrote, and names them', async () => {
+    const { handler, transport, writes, ofType } = setup({
+      targetRows: [
+        {
+          Id: '00QTARGET0000001AA',
+          Ext__c: 'K1',
+          Title: 'Edited',
+          LastModifiedDate: '2026-09-23T11:00:00.000+0000',
+        },
+      ],
+    });
+    await handler.handle(start({ conflictStrategy: 'manual' }));
+    const change = (replayId: number, fields: Record<string, unknown>, at: string) => ({
+      event: { replayId },
+      payload: {
+        ChangeEventHeader: {
+          entityName: 'Lead',
+          changeType: 'UPDATE',
+          recordIds: ['00QSOURCE0000001AA'],
+          commitTimestamp: Date.parse(at),
+          changedFields: Object.keys(fields),
+        },
+        ...fields,
+      },
+    });
+    // Held: the target was edited an hour after it. The next is made since.
+    transport.send(
+      '/data/LeadChangeEvent',
+      change(9, { Title: 'Buyer', Company: 'Acme' }, '2026-09-23T10:00:00.000Z'),
+    );
+    await vi.advanceTimersByTimeAsync(150);
+    transport.send(
+      '/data/LeadChangeEvent',
+      change(10, { Title: 'Owner' }, '2026-09-23T12:00:00.000Z'),
+    );
+    await vi.advanceTimersByTimeAsync(150);
+    expect(ofType('realtime:conflict')).toHaveLength(1);
+    expect(writes.map((write) => write.records)).toEqual([[{ Title: 'Owner', Ext__c: 'K1' }]]);
+
+    await handler.handle(
+      request('realtime:resolve-conflicts', {
+        conflictIds: ['Lead:00QSOURCE0000001AA:9'],
+        resolution: 'source_wins',
+      }),
+    );
+
+    expect(writes.at(-1)?.records).toEqual([{ Company: 'Acme', Ext__c: 'K1' }]);
+    expect(ofType('realtime:conflict-resolved')[0].payload).toMatchObject({
+      success: true,
+      overtaken: ['Title'],
+    });
+    expect(ofType('notification').map((m) => String(m.payload.message))).toEqual([
+      'Applied in part: Lead:00QSOURCE0000001AA:9 without Title. A later change of the same ' +
+        'record, already written to the target, carries these fields.',
     ]);
   });
 

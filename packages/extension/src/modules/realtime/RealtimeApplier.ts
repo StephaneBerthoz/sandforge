@@ -17,6 +17,7 @@ import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutra
 import { FieldMappingService } from '../sync/FieldMapping.js';
 import { TransformPipeline } from '../sync/TransformPipeline.js';
 import type { ChangeEvent } from './changeEvent.js';
+import type { WrittenChange } from './laterWrites.js';
 
 /** How the changes of one object are written to the target. */
 export interface ApplyPlan {
@@ -171,6 +172,11 @@ export interface Resolution {
   /** What was written, key included; empty when nothing was. */
   resolvedValues: Record<string, unknown>;
   error?: string;
+  /**
+   * The fields the decision asked for and went without, as a later change of
+   * the record, already written, carries them. Absent when it went whole.
+   */
+  overtaken?: string[];
 }
 
 /**
@@ -300,13 +306,15 @@ export class RealtimeApplier {
    * Write the changes of a flush, in the order they were made.
    *
    * @param events - Change events of this object, oldest first.
-   * @returns One result per event, and the changes held for a decision.
+   * @returns One result per event, the changes held for a decision, and what
+   *   was written of each record.
    */
   async apply(
     events: readonly ChangeEvent[],
-  ): Promise<{ results: EventResult[]; held: HeldChange[] }> {
+  ): Promise<{ results: EventResult[]; held: HeldChange[]; written: WrittenChange[] }> {
     const perEvent: ItemResult[][] = events.map(() => []);
     const held: HeldChange[] = [];
+    const written: WrittenChange[] = [];
     const maskedOf = this.deps.maskedSourceFields;
     if (maskedOf) {
       this.masked = new Set(
@@ -369,8 +377,8 @@ export class RealtimeApplier {
         for (const index of change.eventIndexes) perEvent[index].push(result);
       };
       try {
-        if (segment.kind === 'upsert') await this.applyUpserts(changes, report, held);
-        else await this.applyDeletes(changes, report, held);
+        if (segment.kind === 'upsert') await this.applyUpserts(changes, report, held, written);
+        else await this.applyDeletes(changes, report, held, written);
       } catch (err: unknown) {
         // A read or a describe the org refused: every change of the segment
         // is reported with that answer rather than dropped.
@@ -379,7 +387,7 @@ export class RealtimeApplier {
       }
     }
 
-    return { results: perEvent.map(summarize), held };
+    return { results: perEvent.map(summarize), held, written };
   }
 
   /**
@@ -537,6 +545,7 @@ export class RealtimeApplier {
     changes: Change[],
     report: (change: Change, result: ItemResult) => void,
     held: HeldChange[],
+    written: WrittenChange[],
   ): Promise<void> {
     const object = this.plan.objectApiName;
     const fields = new Map(
@@ -649,13 +658,19 @@ export class RealtimeApplier {
       toWrite.map((w) => w.record),
       this.contactPoints,
     );
-    const written: string[] = [];
+    const writtenIds: string[] = [];
     toWrite.forEach((w, i) => {
       const outcome = outcomes[i];
       if (outcome?.success) {
-        report(w.change, this.writtenOf(w.record, outcome, w.targetId === undefined));
+        const result = this.writtenOf(w.record, outcome, w.targetId === undefined);
+        report(w.change, result);
+        if (result.outcome === 'applied') {
+          const { recordId, replayId } = w.change;
+          const fields = Object.keys(w.record).filter((field) => field !== this.plan.keyField);
+          written.push({ recordId, replayId, fields });
+        }
         const id = outcome.id ?? w.targetId;
-        if (id) written.push(id);
+        if (id) writtenIds.push(id);
       } else {
         report(w.change, {
           outcome: 'failed',
@@ -663,7 +678,7 @@ export class RealtimeApplier {
         });
       }
     });
-    await this.rememberWrites(written);
+    await this.rememberWrites(writtenIds);
   }
 
   /** Deletions, when the plan applies them. */
@@ -671,6 +686,7 @@ export class RealtimeApplier {
     changes: Change[],
     report: (change: Change, result: ItemResult) => void,
     held: HeldChange[],
+    written: WrittenChange[],
   ): Promise<void> {
     const object = this.plan.objectApiName;
     const fields = new Map(
@@ -695,6 +711,7 @@ export class RealtimeApplier {
       if (!row) {
         // Nothing left to delete: the target is where the source is.
         report(change, { outcome: 'applied' });
+        written.push({ recordId: change.recordId, replayId: change.replayId });
         continue;
       }
       const targetId = String(row['Id']);
@@ -720,6 +737,9 @@ export class RealtimeApplier {
     );
     toDelete.forEach((d, i) => {
       const outcome = outcomes[i];
+      if (outcome?.success) {
+        written.push({ recordId: d.change.recordId, replayId: d.change.replayId });
+      }
       report(
         d.change,
         outcome?.success

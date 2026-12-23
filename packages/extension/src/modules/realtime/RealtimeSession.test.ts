@@ -196,6 +196,7 @@ describe('RealtimeSession', () => {
           : { outcome: 'applied' as const },
       ),
       held: [],
+      written: [],
     }));
     const { subject, transport, out, store } = session({ appliers: new Map([['Lead', applier]]) });
     await subject.start();
@@ -225,6 +226,7 @@ describe('RealtimeSession', () => {
     const applier = applying(async (events) => ({
       results: events.map(() => ({ outcome: 'applied' as const, leftOut })),
       held: [],
+      written: [],
     }));
     const { subject, transport, out } = session({ appliers: new Map([['Lead', applier]]) });
     await subject.start();
@@ -346,6 +348,7 @@ describe('RealtimeSession', () => {
     const applier = applying(async (events) => ({
       results: events.map(() => ({ outcome: 'applied' as const })),
       held: [],
+      written: [],
     }));
     const { subject, transport, out } = session({ appliers: new Map([['Lead', applier]]) });
     await subject.start();
@@ -392,7 +395,11 @@ describe('RealtimeSession', () => {
 
   it('pushes a held change and decides it through the applier that held it', async () => {
     const applier: ChangeApplier = {
-      apply: vi.fn(async () => ({ results: [{ outcome: 'held' as const }], held: [heldLead] })),
+      apply: vi.fn(async () => ({
+        results: [{ outcome: 'held' as const }],
+        held: [heldLead],
+        written: [],
+      })),
       resolve: vi.fn(async () => ({
         success: true,
         resolvedValues: { Title: 'Buyer', Ext__c: 'K1' },
@@ -419,8 +426,12 @@ describe('RealtimeSession', () => {
     const applier: ChangeApplier = {
       apply: vi.fn(async (events: readonly ChangeEvent[]) =>
         events[0].replayId === 3
-          ? { results: [{ outcome: 'held' as const }], held: [heldLead] }
-          : { results: [{ outcome: 'applied' as const }], held: [] },
+          ? { results: [{ outcome: 'held' as const }], held: [heldLead], written: [] }
+          : {
+              results: [{ outcome: 'applied' as const }],
+              held: [],
+              written: [{ recordId: heldLead.recordId, replayId: 4, fields: ['Title'] }],
+            },
       ),
       resolve: vi.fn(async () => ({ success: true, resolvedValues: {} })),
     };
@@ -455,6 +466,7 @@ describe('RealtimeSession', () => {
       apply: vi.fn(async (events: readonly ChangeEvent[]) => ({
         results: [{ outcome: 'held' as const }],
         held: [events[0].replayId === 3 ? heldLead : later],
+        written: [],
       })),
       resolve: vi.fn(async (change: HeldChange, resolution: string) => ({
         success: true,
@@ -476,9 +488,127 @@ describe('RealtimeSession', () => {
     expect(applier.resolve).toHaveBeenCalledTimes(1);
   });
 
+  describe('a held change some of whose fields a later change wrote', () => {
+    const change: HeldChange = {
+      ...heldLead,
+      record: { Title: 'Buyer', Company: 'Acme', Ext__c: 'K1' },
+      targetValues: { Title: 'Old', Company: 'Old Co' },
+    };
+
+    /** The change held, then a later one of its record written with `fields`, or deleted. */
+    async function overtakenBy(fields: string[] | undefined, held: HeldChange = change) {
+      const applier: ChangeApplier = {
+        apply: vi.fn(async (events: readonly ChangeEvent[]) =>
+          events[0].replayId === 3
+            ? { results: [{ outcome: 'held' as const }], held: [held], written: [] }
+            : {
+                results: [{ outcome: 'applied' as const }],
+                held: [],
+                written: [
+                  {
+                    recordId: held.recordId,
+                    replayId: 4,
+                    ...(fields === undefined ? {} : { fields }),
+                  },
+                ],
+              },
+        ),
+        resolve: vi.fn(async (decided: HeldChange) => ({
+          success: true,
+          resolvedValues: { ...decided.record },
+        })),
+      };
+      const { subject, transport } = session({ appliers: new Map([['Lead', applier]]) });
+      await subject.start();
+      for (const replayId of [3, 4]) {
+        transport.send(
+          '/data/LeadChangeEvent',
+          wire(replayId, 'Lead', { recordIds: [held.recordId] }),
+        );
+        await vi.advanceTimersByTimeAsync(150);
+      }
+      return { subject, resolve: vi.mocked(applier.resolve) };
+    }
+
+    // One field of the later change refused the whole decision: the other,
+    // which nothing wrote since, could never reach the target.
+    it('is written without them, and names them', async () => {
+      const { subject, resolve } = await overtakenBy(['Title']);
+
+      const decided = await subject.resolveConflict(change.conflictId, 'source_wins');
+
+      expect(resolve.mock.calls[0][0].record).toEqual({ Company: 'Acme', Ext__c: 'K1' });
+      expect(decided).toEqual({
+        success: true,
+        resolvedValues: { Company: 'Acme', Ext__c: 'K1' },
+        overtaken: ['Title'],
+      });
+    });
+
+    it('is written whole when the later change wrote other fields', async () => {
+      const { subject, resolve } = await overtakenBy(['Phone']);
+
+      const decided = await subject.resolveConflict(change.conflictId, 'source_wins');
+
+      expect(resolve).toHaveBeenCalledWith(change, 'source_wins', undefined);
+      expect(decided).not.toHaveProperty('overtaken');
+    });
+
+    it('is refused when the fields picked are among them, and written when another is picked', async () => {
+      const { subject, resolve } = await overtakenBy(['Title']);
+
+      const title = await subject.resolveConflict(change.conflictId, 'manual', {
+        Title: { value: 'Old', source: 'target' },
+      });
+      expect(title.success).toBe(false);
+      expect(title.error).toMatch(/^A later change of this record was written to the target/);
+      expect(resolve).not.toHaveBeenCalled();
+
+      const company = await subject.resolveConflict(change.conflictId, 'manual', {
+        Company: { value: 'Acme', source: 'source' },
+      });
+      expect(company.success).toBe(true);
+    });
+
+    it('is refused when merging leaves nothing but them', async () => {
+      const cleared: HeldChange = {
+        ...change,
+        record: { Title: 'Buyer', Company: null, Ext__c: 'K1' },
+      };
+      const { subject, resolve } = await overtakenBy(['Title'], cleared);
+
+      expect((await subject.resolveConflict(cleared.conflictId, 'merge')).success).toBe(false);
+      expect(resolve).not.toHaveBeenCalled();
+    });
+
+    it('is refused whole once the record was deleted, and a held deletion once it was written', async () => {
+      const deletedSince = await overtakenBy(undefined);
+      expect(
+        (await deletedSince.subject.resolveConflict(change.conflictId, 'source_wins')).success,
+      ).toBe(false);
+
+      const deletion: HeldChange = {
+        ...change,
+        kind: 'delete',
+        changeType: 'DELETE',
+        record: { Ext__c: 'K1' },
+        targetValues: {},
+      };
+      const writtenSince = await overtakenBy(['Phone'], deletion);
+      expect(
+        (await writtenSince.subject.resolveConflict(deletion.conflictId, 'source_wins')).success,
+      ).toBe(false);
+      expect(writtenSince.resolve).not.toHaveBeenCalled();
+    });
+  });
+
   it('stops without processing what it had not got to, so the next session replays it', async () => {
     const applier: ChangeApplier = {
-      apply: vi.fn(async () => ({ results: [{ outcome: 'held' as const }], held: [heldLead] })),
+      apply: vi.fn(async () => ({
+        results: [{ outcome: 'held' as const }],
+        held: [heldLead],
+        written: [],
+      })),
       resolve: vi.fn(),
     };
     const { subject, transport, out, store } = session({ appliers: new Map([['Lead', applier]]) });

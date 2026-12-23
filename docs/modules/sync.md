@@ -395,12 +395,13 @@ Before execution, the Review step shows:
   decided field by field or all at once; a held deletion is decided whole,
   **Delete it in the target** -- armed by typing the target org's name -- or
   **Keep it in the target**. Once a later change of the same
-  record has been written, a held one can only be kept as the target holds
-  it: written, it would put older values over the later change. A held change is decided while its session runs,
-  from any panel: one closed and opened again lists those still held, the
-  latest 500, once its Real-Time tab is opened.
-  stopping the session drops it, and a notification says how many were
-  dropped.
+  record has been written, a held one is written without the fields that
+  change carries, as it would put older values over them, and a notification
+  names them; with no other field left, or the record deleted since, it can
+  only be kept as the target holds it. A held change is decided while its
+  session runs, from any panel: one closed and opened again lists those still
+  held, the latest 500, once its Real-Time tab is opened. Stopping the session
+  drops them, and a notification says how many were dropped.
 - **Its own writes** -- Every write of a session announces itself to the org
   as the `SandForgeRealtime` client, and the org records that in the change it
   causes. Such a change is shown as written by the session and never applied

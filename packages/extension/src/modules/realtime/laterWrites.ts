@@ -1,0 +1,101 @@
+/**
+ * What a session wrote of a record since a change of it was held.
+ *
+ * A held change is written as it was held, so a field a later change wrote
+ * would go back to an older value. The whole decision was refused for one such
+ * field, and the others, which nothing wrote since, could not reach the target.
+ */
+
+import type { ConflictStrategy, FieldResolution } from '@sandforge/shared';
+import type { HeldChange } from './RealtimeApplier.js';
+
+/** One record a change wrote, with what it carried. */
+export interface WrittenChange {
+  /** The source record. */
+  recordId: string;
+  /** The latest change written. */
+  replayId: number;
+  /**
+   * The target's fields the change carried, those the target refused
+   * included: an older value of one is no better. Absent when the record was
+   * deleted.
+   */
+  fields?: string[];
+}
+
+/** A decision on a held change, as far as later writes let it go. */
+export type StillToWrite =
+  | { refused: true }
+  | {
+      refused: false;
+      /** The change without the fields a later one wrote. */
+      change: HeldChange;
+      /** The fields the decision asked for and goes without. */
+      overtaken: string[];
+    };
+
+/** The latest change that wrote each field of the records held changes are about. */
+export class LaterWrites {
+  private readonly records = new Map<string, { deleted: number; fields: Map<string, number> }>();
+
+  /** Note a change written of `record`: see {@link WrittenChange}. */
+  note(record: string, { replayId, fields }: Omit<WrittenChange, 'recordId'>): void {
+    const known = this.records.get(record) ?? { deleted: 0, fields: new Map<string, number>() };
+    if (fields === undefined) known.deleted = Math.max(known.deleted, replayId);
+    for (const field of fields ?? []) {
+      known.fields.set(field, Math.max(known.fields.get(field) ?? 0, replayId));
+    }
+    this.records.set(record, known);
+  }
+
+  /** Forget every record. */
+  clear(): void {
+    this.records.clear();
+  }
+
+  /**
+   * What a decision on a held change can still write: the change less the
+   * fields a later one wrote. Refused when none is left of those it asks for,
+   * when the record was deleted since, and for a deletion once anything of the
+   * record was written.
+   *
+   * @param record - The record, as {@link note} was given it.
+   * @param change - The change as it was held.
+   * @param resolution - A decision that writes.
+   * @param picks - The fields of a `manual` one.
+   */
+  stillToWrite(
+    record: string,
+    change: HeldChange,
+    resolution: ConflictStrategy,
+    picks?: Record<string, FieldResolution>,
+  ): StillToWrite {
+    const known = this.records.get(record);
+    const later = (replayId: number | undefined): boolean => (replayId ?? 0) > change.replayId;
+    if (known === undefined) return { refused: false, change, overtaken: [] };
+    if (later(known.deleted)) return { refused: true };
+    if (change.kind === 'delete') {
+      return [...known.fields.values()].some(later)
+        ? { refused: true }
+        : { refused: false, change, overtaken: [] };
+    }
+    const asked = Object.keys(change.targetValues).filter((field) =>
+      resolution === 'manual'
+        ? picks !== undefined && field in picks
+        : resolution !== 'merge' || change.record[field] !== null,
+    );
+    const overtaken = asked.filter((field) => later(known.fields.get(field)));
+    if (overtaken.length === 0) return { refused: false, change, overtaken };
+    if (overtaken.length === asked.length) return { refused: true };
+    return {
+      refused: false,
+      change: {
+        ...change,
+        record: Object.fromEntries(
+          Object.entries(change.record).filter(([field]) => !overtaken.includes(field)),
+        ),
+      },
+      overtaken,
+    };
+  }
+}

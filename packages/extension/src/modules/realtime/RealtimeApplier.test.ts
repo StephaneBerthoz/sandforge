@@ -855,6 +855,33 @@ describe('RealtimeApplier — deletions', () => {
     expect(calls[0].records).toEqual([{ Id: '00QTARGET0000001AA' }]);
   });
 
+  // What a held change of the record can no longer write, once this one went.
+  it('says which fields it wrote of each record, those the target refused included, and none for a deletion', async () => {
+    const target = new MemoryOrg([targetTwin]);
+    const { write } = recordingWrite((record) =>
+      record['Title'] === 'Refused' ? 'ENTITY_IS_LOCKED: locked' : undefined,
+    );
+    const subject = applier(new MemoryOrg([sourceLead], [sourceLead]), target, write, {
+      plan: { applyDeletes: true },
+    });
+
+    const updated = await subject.apply([
+      event({ replayId: 10 }),
+      event({ replayId: 11, changedFieldNames: ['Company'], values: { Company: 'Beta' } }),
+    ]);
+    expect(updated.written).toEqual([
+      { recordId: '00QSOURCE0000001AA', replayId: 11, fields: ['Title', 'Company'] },
+    ]);
+
+    const refused = await subject.apply([event({ replayId: 12, values: { Title: 'Refused' } })]);
+    expect(refused.written).toEqual([]);
+
+    const deleted = await subject.apply([
+      event({ replayId: 13, changeType: 'DELETE', values: {} }),
+    ]);
+    expect(deleted.written).toEqual([{ recordId: '00QSOURCE0000001AA', replayId: 13 }]);
+  });
+
   it('leaves the target alone when deletes are not applied', async () => {
     const { write } = recordingWrite();
 

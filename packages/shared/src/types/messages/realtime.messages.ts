@@ -285,6 +285,11 @@ export interface RealTimeConflictResolvedResponse extends BaseMessage {
     resolution: string;
     success: boolean;
     resolvedValues?: Record<string, unknown>;
+    /**
+     * The fields a decision that was applied went without, as a later change
+     * of the record, already written, carries them. Absent when it went whole.
+     */
+    overtaken?: string[];
     error?: string;
   };
 }

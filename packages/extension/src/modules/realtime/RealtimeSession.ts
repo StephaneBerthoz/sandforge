@@ -9,6 +9,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { CdcSubscription, type SubscribeOutcome } from './CdcSubscription.js';
 import { isOwnWrite, type ChangeEvent } from './changeEvent.js';
 import type { CometdTransport } from './cometdTransport.js';
+import { LaterWrites, type WrittenChange } from './laterWrites.js';
 import type { EventResult, HeldChange, RealtimeApplier, Resolution } from './RealtimeApplier.js';
 import type { ReplayStore } from './ReplayStore.js';
 
@@ -113,11 +114,8 @@ export class RealtimeSession {
   private flushing: Promise<void> = Promise.resolve();
 
   private readonly held = new Map<string, { change: HeldChange; applier: ChangeApplier }>();
-  /**
-   * Per record a change of it is held for, `${objectApiName}:${recordId}`, the
-   * latest change of it written since.
-   */
-  private readonly lastWritten = new Map<string, number>();
+  /** What was written since of the records a change is held for, by {@link recordOf}. */
+  private readonly laterWrites = new LaterWrites();
 
   private startedAt = 0;
   private lastEventAt: number | undefined;
@@ -199,7 +197,7 @@ export class RealtimeSession {
     await this.flushing;
     const dropped = this.held.size;
     this.held.clear();
-    this.lastWritten.clear();
+    this.laterWrites.clear();
     return dropped;
   }
 
@@ -262,12 +260,15 @@ export class RealtimeSession {
           'already decided.',
       };
     }
-    // A held change is written as it was held: once a later change of its
-    // record reached the target, it would put older values over it.
+    // A held change is written as it was held: over a field a later change of
+    // its record wrote, it would put an older value.
+    const { replayId, kind } = entry.change;
+    const record = recordOf(entry.change);
     const writes = resolution !== 'target_wins' && resolution !== 'newest_wins';
-    const record = `${entry.change.objectApiName}:${entry.change.recordId}`;
-    const later = this.lastWritten.get(record);
-    if (writes && later !== undefined && later > entry.change.replayId) {
+    const still = writes
+      ? this.laterWrites.stillToWrite(record, entry.change, resolution, fieldResolutions)
+      : { refused: false as const, change: entry.change, overtaken: [] };
+    if (still.refused) {
       return {
         success: false,
         resolvedValues: {},
@@ -277,18 +278,19 @@ export class RealtimeSession {
           'later change.',
       };
     }
-    const result = await entry.applier.resolve(entry.change, resolution, fieldResolutions);
+    const result = await entry.applier.resolve(still.change, resolution, fieldResolutions);
     if (!result.success) return result;
     this.held.delete(conflictId);
     // Written by its decision, it is a later change for an older one of its
     // record still held, as a change written as it came is.
-    const stillHeld = [...this.held.values()].some(
-      ({ change }) => `${change.objectApiName}:${change.recordId}` === record,
-    );
-    if (Object.keys(result.resolvedValues).length > 0 && stillHeld) {
-      this.lastWritten.set(record, Math.max(later ?? 0, entry.change.replayId));
+    const written = Object.keys(result.resolvedValues);
+    if (written.length > 0 && this.heldChanges().some((change) => recordOf(change) === record)) {
+      this.laterWrites.note(record, {
+        replayId,
+        ...(kind === 'delete' ? {} : { fields: written }),
+      });
     }
-    return result;
+    return still.overtaken.length > 0 ? { ...result, overtaken: still.overtaken } : result;
   }
 
   private closeSubscription(): void {
@@ -392,6 +394,7 @@ export class RealtimeSession {
   private async process(batch: ChangeEvent[]): Promise<void> {
     const results: EventResult[] = batch.map(() => ({ outcome: 'watched' }));
     const byObject = new Map<string, number[]>();
+    const writes: Array<WrittenChange & { objectApiName: string }> = [];
     batch.forEach((event, index) => {
       if (isOwnWrite(event)) {
         results[index] = { outcome: 'own-write' };
@@ -404,7 +407,12 @@ export class RealtimeSession {
       const applier = this.config.appliers.get(objectApiName);
       if (!applier) continue;
       try {
-        const { results: applied, held } = await applier.apply(indexes.map((i) => batch[i]));
+        const {
+          results: applied,
+          held,
+          written,
+        } = await applier.apply(indexes.map((i) => batch[i]));
+        for (const write of written) writes.push({ ...write, objectApiName });
         applied.forEach((result, j) => {
           results[indexes[j]] = result;
         });
@@ -420,19 +428,13 @@ export class RealtimeSession {
 
     const processedAt = this.now();
     const positions = new Map<string, number>();
-    const heldRecords = new Set(
-      [...this.held.values()].map(({ change }) => `${change.objectApiName}:${change.recordId}`),
-    );
+    const heldRecords = new Set(this.heldChanges().map(recordOf));
+    for (const write of writes) {
+      if (heldRecords.has(recordOf(write))) this.laterWrites.note(recordOf(write), write);
+    }
     batch.forEach((event, index) => {
       const result = results[index];
-      if (result.outcome === 'applied') {
-        this.applied++;
-        for (const recordId of event.recordIds) {
-          const key = `${event.objectApiName}:${recordId}`;
-          if (!heldRecords.has(key)) continue;
-          this.lastWritten.set(key, Math.max(this.lastWritten.get(key) ?? 0, event.replayId));
-        }
-      }
+      if (result.outcome === 'applied') this.applied++;
       if (result.outcome === 'failed') this.failed++;
       const lag = Math.max(0, processedAt - event.commitTimestamp);
       this.lagTotal += lag;
@@ -444,6 +446,11 @@ export class RealtimeSession {
     this.deps.sink.events(batch.map((event, index) => feedEvent(event, results[index])));
     this.deps.replayStore.save(positions);
   }
+}
+
+/** The source record a change is about, as the session tells records apart. */
+function recordOf(change: { objectApiName: string; recordId: string }): string {
+  return `${change.objectApiName}:${change.recordId}`;
 }
 
 /** A change as the feed shows it. */

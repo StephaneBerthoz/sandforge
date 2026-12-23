@@ -52,6 +52,7 @@ import {
   OwnWriteLedger,
   RealtimeApplier,
   type OrgReader,
+  type Resolution,
   type TargetWrite,
 } from '../../modules/realtime/RealtimeApplier.js';
 import {
@@ -213,6 +214,9 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
 function targetNamed(targetOrgId: string): { targetOrgId?: string } {
   return targetOrgId !== '' ? { targetOrgId } : {};
 }
+
+/** Most decisions applied in part a notification names; the others are counted. */
+const DECISIONS_NAMED_MAX = 3;
 
 /** Most held changes a status carries, the latest: as many as the Conflicts list keeps. */
 const HELD_SHOWN_MAX = 500;
@@ -886,8 +890,9 @@ export class RealtimeHandler implements DomainHandler {
     );
     if (!parsed) return;
     const failed: string[] = [];
+    const inPart: Array<{ conflictId: string; overtaken: readonly string[] }> = [];
     for (const conflictId of parsed.conflictIds) {
-      const result = this.current
+      const result: Resolution = this.current
         ? await this.current.session.resolveConflict(conflictId, parsed.resolution)
         : {
             success: false,
@@ -896,12 +901,14 @@ export class RealtimeHandler implements DomainHandler {
               'No real-time session is running: the change it held was dropped when it stopped.',
           };
       if (!result.success) failed.push(result.error ?? 'refused');
+      else if (result.overtaken) inPart.push({ conflictId, overtaken: result.overtaken });
       this.post(
         buildResponse(this.deps, msg, 'realtime:conflict-resolved', {
           conflictId,
           resolution: parsed.resolution,
           success: result.success,
           resolvedValues: result.resolvedValues,
+          ...(result.overtaken ? { overtaken: result.overtaken } : {}),
           ...(result.error ? { error: result.error } : {}),
         }),
       );
@@ -915,6 +922,7 @@ export class RealtimeHandler implements DomainHandler {
           `${failed[0]}${failed.length > 1 ? ' (the first reason)' : ''}`,
       );
     }
+    this.sayDecidedInPart(inPart);
   }
 
   private async handleResolve(msg: InboundRequest): Promise<void> {
@@ -925,7 +933,7 @@ export class RealtimeHandler implements DomainHandler {
       this.deps,
     );
     if (!parsed) return;
-    const result = this.current
+    const result: Resolution = this.current
       ? await this.current.session.resolveConflict(
           parsed.conflictId,
           parsed.resolution,
@@ -951,6 +959,8 @@ export class RealtimeHandler implements DomainHandler {
         'Real-time sync',
         `The decision on ${parsed.conflictId} was not applied: ${result.error ?? 'refused'}`,
       );
+    } else if (result.overtaken) {
+      this.sayDecidedInPart([{ conflictId: parsed.conflictId, overtaken: result.overtaken }]);
     }
     this.post(
       buildResponse(this.deps, msg, 'realtime:conflict-resolved', {
@@ -958,8 +968,27 @@ export class RealtimeHandler implements DomainHandler {
         resolution: parsed.resolution,
         success: result.success,
         resolvedValues: result.resolvedValues,
+        ...(result.overtaken ? { overtaken: result.overtaken } : {}),
         ...(result.error ? { error: result.error } : {}),
       }),
+    );
+  }
+
+  /** Name the fields decisions went without: the Conflicts list shows each as taken whole. */
+  private sayDecidedInPart(
+    inPart: ReadonlyArray<{ conflictId: string; overtaken: readonly string[] }>,
+  ): void {
+    if (inPart.length === 0) return;
+    const named = inPart
+      .slice(0, DECISIONS_NAMED_MAX)
+      .map(({ conflictId, overtaken }) => `${conflictId} without ${overtaken.join(', ')}`);
+    const others = inPart.length - named.length;
+    sendNotification(
+      this.deps,
+      'warning',
+      'Real-time sync',
+      `Applied in part: ${named.join('; ')}${others > 0 ? `; and ${others} more` : ''}. ` +
+        'A later change of the same record, already written to the target, carries these fields.',
     );
   }
 }
