@@ -972,19 +972,22 @@ function issueOf(refusal: EnvFileRefusal): EnvIssue {
   };
 }
 
-/** The line that runs a command of `sandforge env` on the file this one reads, as it is typed here. */
-function envLine(command: Command, args: Pick<CliArgs, 'file' | 'fileGiven'>): string {
-  return `${commandOf('env')} ${command}${args.fileGiven ? ` --file ${typedWord(args.file)}` : ''}`;
+/** The line that runs a command of `sandforge env` on this one's file and org, as it is typed here. */
+function envLine(command: Command, args: Pick<CliArgs, 'file' | 'fileGiven' | 'org'>): string {
+  const file = args.fileGiven ? ` --file ${typedWord(args.file)}` : '';
+  const org = args.org !== undefined ? ` --org ${typedWord(args.org)}` : '';
+  return `${commandOf('env')} ${command}${file}${org}`;
 }
 
 /** The file read and checked offline, or the stop it ends the command with. */
-function readDocument(args: Pick<CliArgs, 'command' | 'file' | 'fileGiven'>): unknown {
+function readDocument(args: Pick<CliArgs, 'command' | 'file' | 'fileGiven' | 'org'>): unknown {
   const { command, file } = args;
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
   } catch (err: unknown) {
-    // A first file is of use to the commands that start from one.
+    // A first file is of use to the commands that start from one. Its line
+    // names their org: written without it, the file refused their sandbox.
     const starts = command === 'validate' || command === 'plan' || command === 'apply';
     const message =
       (err as NodeJS.ErrnoException).code === 'ENOENT'
@@ -2149,13 +2152,8 @@ async function init(
   const template = args.template ?? INIT_TEMPLATE;
   const unwritten = writeInitFile(args.file, initFileText(template, target));
   if (unwritten !== undefined) throw new Stop({ refusal: unwritten }, 2);
-  const alias = target !== undefined ? typedWord(target.alias) : '<alias>';
-  const result = initResultOf(
-    args.file,
-    template,
-    `${envLine('plan', args)} --org ${alias}`,
-    target,
-  );
+  const plan = `${envLine('plan', args)}${target === undefined ? ' --org <alias>' : ''}`;
+  const result = initResultOf(args.file, template, plan, target);
   for (const line of initLines(result)) say(line);
   return result;
 }

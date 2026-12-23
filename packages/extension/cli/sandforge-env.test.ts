@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+  PREBUILT_SEED_TEMPLATES,
   envInitResultSchema,
   envPlanSchema,
   envRefusalAnswerSchema,
@@ -47,6 +48,8 @@ import {
 const ORG_ID = '00D000000000009EAA';
 const OTHER_ORG = '00D000000000008AAA';
 const T0 = Date.parse('2026-10-25T09:00:00.000Z');
+/** The template a first file names. */
+const CRM_STARTER = PREBUILT_SEED_TEMPLATES.find((t) => t.id === 'prebuilt-crm-starter');
 
 /** The file of two resources: accounts, then contacts drawn from them. */
 function file(over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -311,12 +314,16 @@ describe('init', () => {
     expect(existsSync(fileOf)).toBe(false);
   });
 
-  it.each([['validate'], ['plan', '--org', 'DEV'], ['apply', '--org', 'DEV']])(
+  it.each([
+    ['validate', ''],
+    ['plan', ' --org DEV'],
+    ['apply', ' --org DEV'],
+  ])(
     'is named by %s in a folder with no sandforge.yaml, in place of a file error of Node’s',
-    async (...args) => {
+    async (command, org) => {
       rmSync(fileOf);
 
-      const { code, answer } = await run([...args, '--json']);
+      const { code, answer } = await run([command, ...org.split(' ').slice(1), '--json']);
 
       expect(code).toBe(2);
       const { refusal } = envRefusalAnswerSchema.parse(answer);
@@ -324,13 +331,34 @@ describe('init', () => {
         code: 'FILE_UNREAD',
         message:
           `There is no sandforge.yaml in ${project}. To read one from another folder, name it ` +
-          `with --file. To write a first one there: ${COMMAND} init`,
+          `with --file. To write a first one there: ${COMMAND} init${org}`,
       });
       // The way out it names works.
-      expect((await run(['init'])).code).toBe(0);
+      expect((await run(['init', ...org.split(' ').slice(1)])).code).toBe(0);
       expect((await run(['validate'])).code).toBe(0);
     },
   );
+
+  it('is named with the org and the file of the line, so that a sandbox is listed in the file and the plan then goes through', async () => {
+    worldOf({ sandbox: true, template: CRM_STARTER });
+    const named = join(project, 'test data.yaml');
+    const plan = ['plan', '--org', 'My SBX', '--file', named, '--json'];
+
+    const { code, answer } = await run(plan);
+
+    expect(code).toBe(2);
+    expect(envRefusalAnswerSchema.parse(answer).refusal.message).toBe(
+      `There is no file ${named}. To write a first one there: ` +
+        `${COMMAND} init --file ${typedWord(named)} --org ${typedWord('My SBX')}`,
+    );
+    expect((await run(['init', '--file', named, '--org', 'My SBX'])).code).toBe(0);
+    const planned = await run(plan);
+    expect(planned.code).toBe(0);
+    expect(envPlanSchema.parse(planned.answer).org).toMatchObject({
+      alias: 'My SBX',
+      kind: 'sandbox',
+    });
+  });
 
   it('is not offered by a destroy, which takes back what an applied file made', async () => {
     rmSync(fileOf);
