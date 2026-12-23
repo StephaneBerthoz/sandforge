@@ -24,7 +24,7 @@
 
 **[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge)**, or in a terminal: `code --install-extension StephaneBerthoz.sandforge`. Website: [sandforge.fr](https://sandforge.fr/en/) · [en français](https://sandforge.fr/)
 
-Try it before you install anything, with the Salesforce CLI logged in to your org: this line writes nothing, and lists what it would create.
+With Node.js 20.19 or later and the Salesforce CLI logged in to your org, try it first: this line writes nothing, and lists what it would create.
 
 ```bash
 npx sandforge seed --target <alias> --template prebuilt-crm-starter --dry-run
@@ -144,7 +144,7 @@ Every Monday, the code on `master` seeds, clones, masks, syncs and takes back it
 
 ## From an AI agent
 
-**Use SandForge from your AI agent**, in the launcher and on Home, adds SandForge's [MCP server](docs/mcp.md) to GitHub Copilot in VS Code, or copies the line for Claude Code, which needs Node.js 20.19 or later and the Salesforce CLI, not the extension:
+**Use SandForge from your AI agent**, in the launcher and on Home, adds SandForge's [MCP server](docs/mcp.md) to GitHub Copilot in VS Code, or copies the line for Claude Code. Either way the server needs Node.js 20.19 or later and the Salesforce CLI. This line works without the extension:
 
 ```bash
 claude mcp add sandforge -- npx -y sandforge mcp

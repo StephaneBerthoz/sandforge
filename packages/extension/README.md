@@ -95,7 +95,7 @@ Every Monday, the code on `master` seeds, clones, masks, syncs and takes back it
 
 ## From an AI agent
 
-**Use SandForge from your AI agent**, in the launcher and on Home, adds SandForge's [MCP server](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md) to GitHub Copilot in VS Code, or copies the line for Claude Code, which needs Node.js 20.19 or later and the Salesforce CLI, not the extension:
+**Use SandForge from your AI agent**, in the launcher and on Home, adds SandForge's [MCP server](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md) to GitHub Copilot in VS Code, or copies the line for Claude Code. Either way the server needs Node.js 20.19 or later and the Salesforce CLI. This line works without the extension:
 
 ```bash
 claude mcp add sandforge -- npx -y sandforge mcp

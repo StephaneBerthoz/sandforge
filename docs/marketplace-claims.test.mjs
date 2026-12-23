@@ -2017,6 +2017,15 @@ test('the GitHub page links the listing and the install command in its first 150
   assert.ok(!listing.includes('code --install-extension'), 'the install command is on the listing');
 });
 
+/** The oldest Node.js the `sandforge` npm package runs on, as a page writes it. */
+const nodeNeeded = () => {
+  const floor = /export const NODE_FLOOR = '(\d+\.\d+)\.\d+';/.exec(
+    read('scripts', 'npm-package.mjs'),
+  );
+  assert.ok(floor, 'NODE_FLOOR moved: re-point this gate');
+  return `Node.js ${floor[1]} or later`;
+};
+
 test('the GitHub page offers a dry run of the first template before its first picture, as the seed script reads it', () => {
   const text = read('README.md');
   const trial =
@@ -2032,6 +2041,7 @@ test('the GitHub page offers a dry run of the first template before its first pi
   const said = before.slice(before.lastIndexOf('\n\n'));
   assert.match(said, /writes nothing/, 'the line to try does not say it writes nothing');
   assert.match(said, /Salesforce CLI/, 'the line to try does not say it needs the Salesforce CLI');
+  assert.ok(said.includes(nodeNeeded()), 'the line to try does not say it needs Node.js for npx');
   // The template is the one the quick start names, and every flag is one the
   // seed script's help gives.
   const templates = read('packages', 'shared', 'src', 'constants', 'seed-templates.ts');
@@ -2087,6 +2097,14 @@ test('both READMEs open their agent section on the panel that adds the server, t
     );
     assert.deepEqual(section.match(/^- "[^"]+"$/gm), requests, `${relPath}: the three requests`);
     assert.ok(section.includes('`--write-orgs <alias>`'), `${relPath}: how to hold its writes`);
+    // Both ways start the server with npx: what it needs is said of both.
+    const needs = section.split(/(?<=[.:])\s/).find((said) => said.includes(nodeNeeded()));
+    assert.match(needs ?? '', /Salesforce CLI/, `${relPath}: what the server needs is not said`);
+    assert.doesNotMatch(
+      needs,
+      /Copilot|Claude Code/,
+      `${relPath}: what the server needs is said of one client alone`,
+    );
   }
 });
 
