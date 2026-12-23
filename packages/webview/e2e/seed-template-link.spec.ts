@@ -101,6 +101,29 @@ test('keeps the confirmation being read when a second link names another templat
   await expect(page.getByTestId('template-gallery')).toBeVisible();
 });
 
+test('waits for a fill reading its org, then keeps the confirmation the fill opened, and says so', async ({
+  page,
+}) => {
+  const bridge = await openSeed(page);
+  await bridge.seedOrgs([DEV_SANDBOX]);
+  await expect(page.getByTestId('template-gallery')).toBeVisible();
+  await sendExtensionMessage(page, {
+    type: 'navigation:intent',
+    id: 'intent-fill',
+    payload: { route: 'seed', seedMode: 'fill', targetOrgId: DEV_SANDBOX.id },
+  });
+  await expect(page.getByTestId('seed-fill-reading')).toBeVisible();
+
+  await followLink(page, 'prebuilt-sales-cloud-starter');
+  await answer(bridge, 'seed:own-objects', {
+    orgId: DEV_SANDBOX.id,
+    objects: [{ apiName: 'Invoice__c', label: 'Invoice', records: 4 }],
+  });
+
+  await expect(page.getByTestId('quick-seed-confirm')).toContainText('CRM Starter');
+  await expect(page.getByTestId('seed-link-kept')).toContainText('Sales Cloud Starter');
+});
+
 test('leaves a rewind under way in the Seed panel, its Stop with it, and says how to follow the link', async ({
   page,
 }) => {

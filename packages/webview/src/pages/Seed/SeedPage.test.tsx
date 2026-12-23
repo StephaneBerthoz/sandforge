@@ -945,6 +945,67 @@ describe('SeedPage', () => {
       expect(screen.getByTestId('seed-link-kept')).toBeDefined();
     });
 
+    describe('followed while a fill reads its org', () => {
+      /** A page up on a fill whose org is still being read, a link followed meanwhile. */
+      const followWhileReading = (fillAgain?: true) => {
+        useAppStore.setState({
+          navigationIntent: {
+            route: 'seed',
+            seedMode: 'fill',
+            targetOrgId: 'org-2',
+            ...(fillAgain ? { fillAgain } : {}),
+          },
+        });
+        mockOwnObjectsState = { ...mockOwnObjectsState, data: null, loading: true };
+        const page = render(<SeedPage />);
+        expect(screen.getByTestId('seed-fill-reading')).toBeDefined();
+        follow();
+        return {
+          /** The org's answer: its own objects, by the records each holds. */
+          read: (records: number[]) => {
+            mockOwnObjectsState = {
+              ...mockOwnObjectsState,
+              loading: false,
+              data: {
+                orgId: 'org-2',
+                objects: records.map((count, at) => ({
+                  apiName: ['Agency__c', 'Invoice__c'][at],
+                  label: 'Agency',
+                  records: count,
+                })),
+              },
+            };
+            page.rerender(<SeedPage />);
+          },
+        };
+      };
+
+      it('says the link was kept for later when the fill opens a confirmation, and goes on saying it', () => {
+        followWhileReading().read([]);
+        expect(openTemplate()).toBe('prebuilt-crm-starter');
+        expect(screen.getByTestId('seed-link-kept')).toBeDefined();
+
+        fireEvent.click(screen.getByTestId('mock-open-named'));
+
+        expect(screen.getByTestId('quick-seed-confirm')).toBeDefined();
+        expect(screen.getByTestId('seed-link-kept').textContent).toContain('Service Cloud Starter');
+      });
+
+      it('says it when the fill opens the wizard', () => {
+        followWhileReading().read([0]);
+
+        expect(screen.queryByTestId('template-gallery')).toBeNull();
+        expect(screen.getByTestId('seed-link-kept')).toBeDefined();
+      });
+
+      it('is followed when the fill lands on the gallery, where nothing is open', () => {
+        followWhileReading(true).read([]);
+
+        expect(openTemplate()).toBe(asked);
+        expect(screen.queryByTestId('seed-link-kept')).toBeNull();
+      });
+    });
+
     it('waits for the first org: the page shows how to connect one, then the template', () => {
       useOrgStore.setState({ orgs: [], selectedOrgId: null });
       useAppStore.setState({

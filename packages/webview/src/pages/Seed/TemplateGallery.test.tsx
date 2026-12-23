@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '../../i18n';
 import { TemplateGallery } from './TemplateGallery';
 
@@ -173,6 +173,40 @@ describe('TemplateGallery', () => {
 
       expect(mockLoadFullTemplate).toHaveBeenCalledTimes(1);
       expect(onOpenSettled).toHaveBeenCalledTimes(1);
+    });
+
+    it('is settled once handed over, not while it loads: until then the start is not free', async () => {
+      let loaded: (template: unknown) => void = () => undefined;
+      mockLoadFullTemplate.mockReturnValue(new Promise((resolve) => (loaded = resolve)));
+      const order: string[] = [];
+      render(
+        <TemplateGallery
+          onSelectTemplate={() => order.push('handed')}
+          openTemplateId="prebuilt-sales-cloud-starter"
+          onOpenSettled={() => order.push('settled')}
+        />,
+      );
+      expect(mockLoadFullTemplate).toHaveBeenCalledTimes(1);
+      expect(order).toEqual([]);
+
+      await act(async () => loaded(mockItems[0].template));
+
+      expect(order).toEqual(['handed', 'settled']);
+    });
+
+    it('opens a second one asked on the same gallery, the first gone', async () => {
+      mockGalleryState = { ...mockGalleryState, loading: false, listed: true };
+      const onSelectTemplate = vi.fn();
+      const gallery = (openTemplateId?: string) => (
+        <TemplateGallery onSelectTemplate={onSelectTemplate} openTemplateId={openTemplateId} />
+      );
+      const { rerender } = render(gallery('saved-gone'));
+      rerender(gallery());
+      mockLoadFullTemplate.mockResolvedValue(mockItems[0].template);
+
+      rerender(gallery('prebuilt-sales-cloud-starter'));
+
+      await waitFor(() => expect(onSelectTemplate).toHaveBeenCalledTimes(1));
     });
 
     it('waits for the saved templates before it says the one named is gone', () => {

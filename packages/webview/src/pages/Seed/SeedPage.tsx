@@ -246,8 +246,17 @@ export const SeedPage: React.FC = () => {
    */
   const pendingIntent = useAppStore((s) => s.navigationIntent);
   const quickSeedIdle = quickSeed.phase === 'idle';
-  /** Whether the start shows with nothing under way in its place. */
-  const startFree = seedMode === 'start' && quickSeedIdle && scenario === null && fillLanded;
+  /**
+   * Whether the start shows with nothing under way in its place, nor a
+   * template about to open: the one a fill chose, or a link's. With no org to
+   * open it on, that one waits, and a later link's takes its place.
+   */
+  const startFree =
+    seedMode === 'start' &&
+    quickSeedIdle &&
+    scenario === null &&
+    fillLanded &&
+    (templateToOpen === undefined || orgs.length === 0);
   /** The template whose confirmation is open; none once its run started. */
   const confirmedTemplateId =
     quickSeed.phase === 'confirm' ? quickSeed.selectedTemplate?.id : undefined;
@@ -289,8 +298,10 @@ export const SeedPage: React.FC = () => {
      * is the one the click would write.
      */
     if (pendingIntent.seedTemplateId !== undefined) {
+      // A fill being read says first what it opens: the link waits for it.
+      if (!fillLanded) return;
       clearNavigationIntent();
-      if (pendingIntent.seedTemplateId === confirmedTemplateId) return;
+      if (pendingIntent.seedTemplateId === (confirmedTemplateId ?? templateToOpen)) return;
       if (startFree) setTemplateToOpen(pendingIntent.seedTemplateId);
       else setLinkKept(pendingIntent.seedTemplateId);
       return;
@@ -312,6 +323,7 @@ export const SeedPage: React.FC = () => {
     fillLanded,
     startFree,
     confirmedTemplateId,
+    templateToOpen,
   ]);
   /*
    * Back from a scenario, the gallery is drawn in its place and the button

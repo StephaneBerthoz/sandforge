@@ -17,7 +17,7 @@ export interface TemplateGalleryProps {
    * soon as the gallery lists it, as if its Use this were pressed, once.
    */
   openTemplateId?: string;
-  /** Told once the template named was opened, or found gone. */
+  /** Told once the template named was handed over, or found gone. */
   onOpenSettled?: () => void;
 }
 
@@ -64,12 +64,12 @@ export const TemplateGallery: React.FC<TemplateGalleryProps> = ({
   const [namedGone, setNamedGone] = useState(false);
   const openSettled = useRef(false);
   useEffect(() => {
+    if (!openTemplateId) openSettled.current = false;
     if (!openTemplateId || openSettled.current) return;
     const item = items.find((candidate) => candidate.id === openTemplateId);
     if (item) {
       openSettled.current = true;
-      void handleUseThis(item);
-      onOpenSettled?.();
+      void handleUseThis(item).finally(() => onOpenSettled?.());
     } else if (listed && !loading) {
       openSettled.current = true;
       setNamedGone(true);
