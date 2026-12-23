@@ -358,7 +358,7 @@ describe('the built-in templates on a new Developer Edition', () => {
 
     expect(written(CRM_STARTER, result)).toMatchObject({ Account: 25, Contact: 75, Case: 50 });
     expect(org.rowsOf('Account').every((a) => typeof a['Region__c'] === 'string')).toBe(true);
-    expect(result.objectResults.find((r) => r.objectApiName === 'Account')?.errors).toEqual([
+    expect(result.objectResults.find((r) => r.objectApiName === 'Account')?.notes).toEqual([
       'Written with Region__c, which this org requires and the template names no rule for.',
     ]);
     // The template's own name rule stands.

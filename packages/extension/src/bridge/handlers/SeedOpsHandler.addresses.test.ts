@@ -177,7 +177,7 @@ describe('SeedOpsHandler — an org with state and country picklists', () => {
       expect(account).not.toHaveProperty('BillingState');
     }
     expect(result.objectResults[0]).toMatchObject({ recordsCreated: 5, recordsFailed: 0 });
-    expect(result.objectResults[0].errors).toEqual([
+    expect(result.objectResults[0].notes).toEqual([
       'Drawn without BillingState on 5 records: this org takes a state only from its ' +
         'picklist (BillingStateCode), which lists no state for France (5).',
     ]);

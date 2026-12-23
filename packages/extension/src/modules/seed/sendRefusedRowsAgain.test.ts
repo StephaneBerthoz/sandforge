@@ -199,6 +199,27 @@ describe('sendRefusedRowsAgain', () => {
     ]);
   });
 
+  it("keeps why the run's file stopped the rows sent again, and what that insert said of them", async () => {
+    const send = ruledTarget();
+    const records = [
+      { LastName: 'A', Phone: '+44 20 7946 0100' },
+      { LastName: 'B', Phone: '+44 20 7946 0101' },
+    ];
+    const first = await send(records);
+    send.mockResolvedValueOnce(
+      answer([{ id: '003000000000000099' }], {
+        stopped: true,
+        stoppedBecause: 'The file could not take the line of a call.',
+        notes: ['Contact: 1 row sent again for a lock.'],
+      }),
+    );
+
+    const { result, notes } = await sendRefusedRowsAgain(send, records, first, new Set());
+
+    expect(result.stoppedBecause).toBe('The file could not take the line of a call.');
+    expect(notes).toEqual(['Contact: 1 row sent again for a lock.']);
+  });
+
   it('counts what a cancel let through of the rows sent again, and says the insert stopped', async () => {
     const send = ruledTarget();
     const records = [

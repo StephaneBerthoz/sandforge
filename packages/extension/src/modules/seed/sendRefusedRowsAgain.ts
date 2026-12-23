@@ -74,7 +74,7 @@ export interface SentAgain {
   forms?: DrawnFormsOutcome[];
   /** Why refused rows could not be sent again, when sending them failed outright. */
   unsent: string[];
-  /** What the first insert said of how it sent the records (`InsertResult.notes`). */
+  /** What the inserts said of how they sent the records (`InsertResult.notes`), each once. */
   notes?: string[];
 }
 
@@ -112,7 +112,9 @@ export async function sendRefusedRowsAgain(
     (field: string): ReturnType<typeof drawnContactPointOf> =>
       drawnContactPointOf(records[index][field]);
   const unsent: string[] = [];
+  const notes = new Set<string>();
   let cancelled = false;
+  let stoppedBecause: string | undefined;
 
   for (let pass = 0; pass < MAX_PASSES + PHONE_FORMS && !stopped(); pass++) {
     const at: number[] = [];
@@ -145,6 +147,7 @@ export async function sendRefusedRowsAgain(
       );
       break;
     }
+    for (const note of second.notes ?? []) notes.add(note);
     const back = answeredRows(second, again.length);
     back.forEach((row, position) => {
       const index = at[position];
@@ -154,6 +157,7 @@ export async function sendRefusedRowsAgain(
     });
     if (second.stopped) {
       cancelled = true;
+      stoppedBecause = second.stoppedBecause;
       break;
     }
   }
@@ -183,10 +187,12 @@ export async function sendRefusedRowsAgain(
       errors: rows.flatMap((row) => (row.id ? [] : [row.error ?? 'Unknown insert error'])),
       rows,
       ...(cancelled ? { stopped: true } : {}),
+      ...(stoppedBecause !== undefined ? { stoppedBecause } : {}),
     },
     ...(written ? { written } : {}),
     ...(forms.size > 0 ? { forms: [...forms.values()] } : {}),
     unsent,
+    ...(notes.size > 0 ? { notes: [...notes] } : {}),
   };
 }
 

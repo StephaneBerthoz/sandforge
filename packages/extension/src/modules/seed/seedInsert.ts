@@ -948,19 +948,15 @@ export function seedInsert(deps: SeedInsertDeps): SeedInsert {
 
   /**
    * An insert stopped as a cancel stops it once the run's file refused the
-   * line of a call: what it wrote before, `stopped`, and why in its notes. A
-   * job whose line was refused before it was created, or before it was
-   * closed, was aborted open: nothing of it was written. An insert after it
-   * sends nothing.
+   * line of a call: what it wrote before, `stopped`, and why. A job whose line
+   * was refused before it was created, or before it was closed, was aborted
+   * open: nothing of it was written. An insert after it sends nothing.
    */
   const stoppingOnARefusedLine: SeedInsert = async (orgId, objectApiName, records, batchSize) => {
     const stopped = (answer: InsertResult): InsertResult => ({
       ...answer,
       stopped: true,
-      notes: [
-        ...(answer.notes ?? []),
-        lineRefusedNote(objectApiName, lineRefused as RunFileLineError),
-      ],
+      stoppedBecause: lineRefusedNote(objectApiName, lineRefused as RunFileLineError),
     });
     if (lineRefused) return stopped({ successIds: [], errors: [] });
     let answer: InsertResult;

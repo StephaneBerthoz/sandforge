@@ -160,7 +160,7 @@ describe('a seed from the command line into an org with state and country pickli
 
     expect(org.sent).toEqual([]);
     expect(stdout).toContain(
-      '1 × Drawn without BillingState on 5 records: this org takes a state only from its ' +
+      '\n      Drawn without BillingState on 5 records: this org takes a state only from its ' +
         'picklist (BillingStateCode), which lists no state for France (5).',
     );
   });

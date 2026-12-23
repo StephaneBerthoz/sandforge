@@ -115,6 +115,11 @@ export interface InsertResult {
   /** What the object's result says of how its records were sent. Absent when nothing is. */
   notes?: string[];
   /**
+   * Why the insert stopped when no cancel asked for it: the run's file refused
+   * the line of a call. An error of the object, unlike its notes.
+   */
+  stoppedBecause?: string;
+  /**
    * What the run says so far of the calls of the object a limit of the
    * target's automation refused — every insert of it, earlier slices and the
    * rows sent again without a field included —, in place of what an earlier
@@ -494,7 +499,7 @@ export class SeedOrchestrator {
           run,
           obj,
           withUnwritten(written, ready),
-          [...readyNotes(ready), ...notesOf(sentAgain)],
+          saidOf(ready, sentAgain),
           { ...fallback, ...drawnFormsOf(sentAgain) },
           keys,
         );
@@ -621,7 +626,7 @@ export class SeedOrchestrator {
       if (placement.parentIds.length === 0 && placement.unwritten) {
         // Every row's parent went unwritten: none of them is sent, each named.
         const { lines, keys } = placement.unwritten;
-        recordWrite(run, obj, { successIds: [], errors: lines }, [], {}, keys);
+        recordWrite(run, obj, { successIds: [], errors: lines }, NOTHING_SAID, {}, keys);
         return null;
       }
       placed = placement;
@@ -822,7 +827,9 @@ export class SeedOrchestrator {
       run.platformRoles.opportunitiesWritten(toSend, sent.result);
     }
     const answered = linked.size > 0 ? withTheLinkedRows(sent, records.length, linked) : sent;
-    return first.notes && first.notes.length > 0 ? { ...answered, notes: first.notes } : answered;
+    // What the rows sent again said beside it, each note once.
+    const notes = [...new Set([...(first.notes ?? []), ...(sent.notes ?? [])])];
+    return notes.length > 0 ? { ...answered, notes } : answered;
   }
 
   /** The run's account of the roles the platform writes with its opportunities. */
@@ -1102,6 +1109,9 @@ export class SeedOrchestrator {
         }
         objSentAgain.forms = addDrawnForms(objSentAgain.forms, sent.forms);
         objSentAgain.unsent.push(...sent.unsent);
+        if (insertResult.stoppedBecause !== undefined) {
+          objSentAgain.result.stoppedBecause = insertResult.stoppedBecause;
+        }
         for (const note of sent.notes ?? []) {
           if (!(objSentAgain.notes ?? []).includes(note)) {
             objSentAgain.notes = [...(objSentAgain.notes ?? []), note];
@@ -1154,7 +1164,7 @@ export class SeedOrchestrator {
             run,
             obj,
             withUnwritten({ successIds: objCreatedIds, errors: objErrors }, ready),
-            [...readyNotes(ready), ...notesOf(objSentAgain)],
+            saidOf(ready, objSentAgain),
             { ...fallback, ...drawnFormsOf(objSentAgain) },
             keys,
           );
@@ -1172,7 +1182,7 @@ export class SeedOrchestrator {
         run,
         obj,
         withUnwritten({ successIds: objCreatedIds, errors: objErrors }, ready),
-        [...readyNotes(ready), ...notesOf(objSentAgain)],
+        saidOf(ready, objSentAgain),
         { ...fallback, ...drawnFormsOf(objSentAgain) },
         keys,
       );
@@ -1336,18 +1346,34 @@ function settledFields(ready: ReadyObject): ReadonlySet<string> {
   ]);
 }
 
+/** What an object's result says besides what the org answered for each record. */
+interface ObjectSaid {
+  /** Beside its refusals: why refused rows could not go again, why the insert stopped. */
+  errors: readonly string[];
+  /** How its records were written, which refused none of them. */
+  notes: readonly string[];
+}
+
+const NOTHING_SAID: ObjectSaid = { errors: [], notes: [] };
+
 /**
- * What an object's result says of its rows sent again: the fields left out,
- * the addresses and numbers written under another form, then what could not go.
+ * What an object's result says of how it was written: where a relation
+ * stopped, the fields left out, the addresses and numbers written under
+ * another form. Kept among its errors, a seed that wrote every record drew
+ * them as refusals. What kept a record from going stays an error.
  */
-function notesOf(sent: Pick<SentAgain, 'written' | 'forms' | 'unsent' | 'notes'>): string[] {
+function saidOf(ready: ReadyObject, sent: SentAgain): ObjectSaid {
   const forms = drawnFormsNote(sent.forms);
-  return [
-    ...(sent.notes ?? []),
-    ...(sent.written ? [fieldsLeftOutNote(sent.written)] : []),
-    ...(forms ? [forms] : []),
-    ...sent.unsent,
-  ];
+  const { stoppedBecause } = sent.result;
+  return {
+    errors: [...sent.unsent, ...(stoppedBecause !== undefined ? [stoppedBecause] : [])],
+    notes: [
+      ...readyNotes(ready),
+      ...(sent.notes ?? []),
+      ...(sent.written ? [fieldsLeftOutNote(sent.written)] : []),
+      ...(forms ? [forms] : []),
+    ],
+  };
 }
 
 /** The forms an object's result counts field by field (`SeedObjectResult.contactPointForms`). */
@@ -1372,7 +1398,7 @@ function recordWrite(
   run: SeedRun,
   obj: SeedTemplate['objects'][number],
   written: InsertResult,
-  notes: string[],
+  said: ObjectSaid,
   fallback: Pick<SeedObjectResult, 'aiFallback' | 'contactPointForms'>,
   keys?: ReadonlyMap<string, KeyedRow>,
 ): void {
@@ -1388,16 +1414,20 @@ function recordWrite(
   if (obj.recordCount > 0 && held.length === 0) {
     run.wroteNothing.add(obj.objectApiName);
   }
-  // How a limit made it cut its calls is no error: among the errors, a seed
-  // that wrote every record had one, which an agent counting them saw.
-  const limitNotes = run.limitNotes.get(obj.objectApiName) ?? [];
+  // How it was written is no error: among the errors, a seed that wrote every
+  // record had one, which an agent counting them saw.
+  const notes = [
+    ...said.notes,
+    ...platform.notes,
+    ...(run.limitNotes.get(obj.objectApiName) ?? []),
+  ];
   run.objectResults.push({
     objectApiName: obj.objectApiName,
     recordsCreated: written.successIds.length,
     recordsFailed: written.errors.length,
     createdIds: written.successIds,
-    errors: [...written.errors, ...notes, ...platform.notes],
-    ...(limitNotes.length > 0 ? { notes: [...limitNotes] } : {}),
+    errors: [...written.errors, ...said.errors],
+    ...(notes.length > 0 ? { notes } : {}),
     ...fallback,
     ...(platform.writtenByThePlatform
       ? { writtenByThePlatform: platform.writtenByThePlatform }
@@ -1758,6 +1788,9 @@ function keepWhatASliceWrote(kept: SentAgain, sent: SentAgain): void {
   if (sent.written) kept.written = addWrittenWithoutFields(kept.written, sent.written);
   kept.forms = addDrawnForms(kept.forms, sent.forms);
   kept.unsent.push(...sent.unsent);
+  if (sent.result.stoppedBecause !== undefined) {
+    kept.result.stoppedBecause = sent.result.stoppedBecause;
+  }
   // What an insert said of how it sent the records, once however many slices said it.
   for (const note of sent.notes ?? []) {
     if (!(kept.notes ?? []).includes(note)) kept.notes = [...(kept.notes ?? []), note];

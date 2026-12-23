@@ -203,7 +203,7 @@ describe('SeedOrchestrator — an org with state and country picklists', () => {
     );
 
     expect(resultOf(result, 'Account')).toMatchObject({ recordsCreated: 30, recordsFailed: 0 });
-    expect(resultOf(result, 'Account').errors).toEqual([REPLACED]);
+    expect(resultOf(result, 'Account').notes).toEqual([REPLACED]);
   });
 
   it('writes every account of a wizard template whose state the user fixed', async () => {
@@ -273,7 +273,7 @@ describe('SeedOrchestrator — an org with state and country picklists', () => {
     );
 
     expect(resultOf(result, 'Account')).toMatchObject({ recordsCreated: 40, recordsFailed: 0 });
-    expect(resultOf(result, 'Account').errors[0]).toMatch(
+    expect(resultOf(result, 'Account').notes?.[0]).toMatch(
       /^Drawn without PersonMailingState on \d+ records: this org takes a state only from its picklist \(PersonMailingStateCode\)/,
     );
   });
@@ -301,7 +301,7 @@ describe('SeedOrchestrator — an org with state and country picklists', () => {
     for (const account of org.sent.get('Account') ?? []) {
       expect(Object.keys(account).filter((key) => /Billing(Country|State)/.test(key))).toEqual([]);
     }
-    expect(resultOf(result, 'Account').errors).toEqual([
+    expect(resultOf(result, 'Account').notes).toEqual([
       "Drawn without BillingCountry or BillingState on 5 records: this org's picklist " +
         '(BillingCountryCode) does not list France (5).',
     ]);
@@ -311,11 +311,11 @@ describe('SeedOrchestrator — an org with state and country picklists', () => {
     const org = target({ picklists: true });
     const result = await new SeedOrchestrator(seedDeps(org, 'de_DE')).execute(MINIMAL_DEMO, 'org');
 
-    expect(resultOf(result, 'Account').errors).toContain(
+    expect(resultOf(result, 'Account').notes).toContain(
       'Drawn without BillingState on 50 records: this org takes a state only from its ' +
         'picklist (BillingStateCode), which lists no state for Germany (50).',
     );
-    expect(resultOf(result, 'Contact').errors).toContain(
+    expect(resultOf(result, 'Contact').notes).toContain(
       'Drawn without MailingState on 100 records: this org takes a state only from its ' +
         'picklist (MailingStateCode), which lists no state for Germany (100).',
     );
@@ -344,7 +344,7 @@ describe('SeedOrchestrator — an org with state and country picklists', () => {
       'org',
     );
 
-    expect(resultOf(result, 'Account').errors).toEqual([
+    expect(resultOf(result, 'Account').notes).toEqual([
       'Drawn without BillingState on 50 records: this org takes a state only from its ' +
         'picklist (BillingStateCode), which lists no state for France (50).',
     ]);

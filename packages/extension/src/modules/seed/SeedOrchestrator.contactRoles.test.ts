@@ -428,7 +428,7 @@ describe('SeedOrchestrator — the contact role the platform writes with an oppo
     const roles = result.objectResults.find((r) => r.objectApiName === 'OpportunityContactRole');
     expect(roles?.recordsCreated).toBe(2);
     expect(roles?.writtenByThePlatform).toBeUndefined();
-    expect(roles?.errors).toEqual([rolesMadeAlikeWords(1, 'generated')]);
+    expect(roles?.notes).toEqual([rolesMadeAlikeWords(1, 'generated')]);
   });
 
   it('sends the roles as generated when the target cannot be read, and says an opportunity may hold the role of its contact twice', async () => {
@@ -439,7 +439,7 @@ describe('SeedOrchestrator — the contact role the platform writes with an oppo
     const roles = result.objectResults.find((r) => r.objectApiName === 'OpportunityContactRole');
     expect(roles?.recordsCreated).toBe(2);
     expect(roles?.writtenByThePlatform).toBeUndefined();
-    expect(roles?.errors).toEqual([
+    expect(roles?.notes).toEqual([
       "The contact roles the platform wrote with the run's opportunities were not looked up, " +
         'so written as generated: an opportunity may hold the role of its contact twice. ' +
         'INVALID_SESSION_ID: Session expired',
@@ -454,7 +454,7 @@ describe('SeedOrchestrator — the contact role the platform writes with an oppo
     expect(target.readTarget).not.toHaveBeenCalled();
     const roles = result.objectResults.find((r) => r.objectApiName === 'OpportunityContactRole');
     expect(roles?.recordsCreated).toBe(2);
-    expect(roles?.errors).toEqual([
+    expect(roles?.notes).toEqual([
       "The contact roles the platform wrote with the run's opportunities were not looked up, " +
         'so written as generated: an opportunity may hold the role of its contact twice. ' +
         "The opportunities' insert did not say which record each id it answered is.",

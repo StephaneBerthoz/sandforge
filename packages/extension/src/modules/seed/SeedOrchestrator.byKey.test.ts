@@ -446,7 +446,7 @@ describe('SeedOrchestrator — rows placed by key', () => {
 
     const [account, contact] = result.objectResults;
     expect(target.recordOf(account.createdIds[0])).toEqual({ Name: 'Acme' });
-    expect(account.errors).toEqual([
+    expect(account.notes).toEqual([
       'Written without Tier__c: this org does not have that field, or field-level security ' +
         'hides it from the user SandForge connects as.',
     ]);

@@ -298,7 +298,7 @@ describe('a seed whose file refuses the line of a call', () => {
     const result = await insert('org', 'Contact', contacts(5), 2);
 
     expect(org.gestures).toEqual(['create 2']);
-    expect(result).toMatchObject({ stopped: true, notes: [NOTE] });
+    expect(result).toMatchObject({ stopped: true, stoppedBecause: NOTE });
     expect(result.successIds).toHaveLength(2);
     // The next insert sends nothing either.
     expect(await insert('org', 'Contact', contacts(1), 2)).toMatchObject({
@@ -315,7 +315,7 @@ describe('a seed whose file refuses the line of a call', () => {
     const result = await insertOver(org, disk, 2)('org', 'Contact', contacts(3), 200);
 
     expect(org.gestures).toEqual([]);
-    expect(result).toMatchObject({ successIds: [], stopped: true, notes: [NOTE] });
+    expect(result).toMatchObject({ successIds: [], stopped: true, stoppedBecause: NOTE });
   });
 
   it('aborts, never closed, a Bulk API job whose line naming it by its id the disk refused', async () => {
@@ -325,6 +325,6 @@ describe('a seed whose file refuses the line of a call', () => {
     const result = await insertOver(org, disk, 2)('org', 'Contact', contacts(3), 200);
 
     expect(org.gestures).toEqual(['createJob', 'open', 'upload', 'abort']);
-    expect(result).toMatchObject({ successIds: [], stopped: true, notes: [NOTE] });
+    expect(result).toMatchObject({ successIds: [], stopped: true, stoppedBecause: NOTE });
   });
 });

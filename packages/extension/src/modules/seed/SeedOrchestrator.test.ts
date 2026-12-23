@@ -665,7 +665,7 @@ describe('SeedOrchestrator — a field the org does not have', () => {
       mapFields.mock.calls[0][0].fieldRules.map((r: { fieldApiName: string }) => r.fieldApiName),
     ).toEqual(['Name']);
     expect(result.objectResults[0].recordsCreated).toBe(2);
-    expect(result.objectResults[0].errors.join(' ')).toContain('AnnualRevenue');
+    expect(result.objectResults[0].notes?.join(' ')).toContain('AnnualRevenue');
   });
 
   it('skips an object when the org has none of the fields it names', async () => {
@@ -713,7 +713,7 @@ describe('SeedOrchestrator — a field the org does not have', () => {
       mapFields.mock.calls[0][0].fieldRules.map((r: { fieldApiName: string }) => r.fieldApiName),
     ).toEqual(['Name']);
     expect(result.objectResults[0].recordsCreated).toBe(2);
-    expect(result.objectResults[0].errors).toEqual([
+    expect(result.objectResults[0].notes).toEqual([
       'Written without AnnualRevenue: this org does not have that field, or field-level security hides it from the user SandForge connects as.',
     ]);
   });
@@ -757,7 +757,7 @@ describe('SeedOrchestrator — a field the org does not have', () => {
       'org',
     );
 
-    expect(result.objectResults[0].errors).toEqual([
+    expect(result.objectResults[0].notes).toEqual([
       'Written without AnnualRevenue: this org does not have that field, or field-level ' +
         'security hides it from the user SandForge connects as.',
       'Written without Rating: it exists, but the user SandForge connects as may not set it: ' +
@@ -789,7 +789,7 @@ describe('SeedOrchestrator — a field the org does not have', () => {
       'org',
     );
 
-    expect(result.objectResults[0].errors).toEqual([
+    expect(result.objectResults[0].notes).toEqual([
       'Written without Score__c: a formula or auto-number field, which the org fills itself and ' +
         'no user sets: take its rule out of the template.',
       'Written without Rating: it exists, but the user SandForge connects as may not set it: ' +
@@ -826,7 +826,44 @@ describe('SeedOrchestrator — how an insert sent its records', () => {
       'org',
     );
 
-    expect(result.objectResults[0].errors).toContain(note);
+    expect(result.objectResults[0].notes).toContain(note);
+    expect(result.objectResults[0].errors).toEqual([]);
+  });
+
+  it("says why the run's file stopped an insert among the object's errors, and counts no record failed for it", async () => {
+    const why = "The run's file could not take the line of a call of Account (ENOSPC).";
+    const insert = vi.fn().mockResolvedValue({
+      successIds: ['001000000000001AAA'],
+      errors: [],
+      stopped: true,
+      stoppedBecause: why,
+    });
+    const orchestrator = new SeedOrchestrator({ ...createMockDeps(), insert: insert as never });
+
+    const result = await orchestrator.execute(
+      createTemplate({
+        objects: [
+          {
+            objectApiName: 'Account',
+            recordCount: 2,
+            fieldRules: [
+              { fieldApiName: 'Name', ruleType: 'faker', config: { fakerMethod: 'company.name' } },
+            ],
+            excludedFields: [],
+            insertOrder: 0,
+            batchSize: 200,
+          },
+        ],
+      }) as never,
+      'org',
+    );
+
+    expect(result).toMatchObject({ status: 'partial', cancelled: true });
+    expect(result.objectResults[0]).toMatchObject({
+      recordsCreated: 1,
+      recordsFailed: 0,
+      errors: [why],
+    });
   });
 });
 
@@ -1191,7 +1228,7 @@ describe('SeedOrchestrator — relations', () => {
     ]);
     const contact = result.objectResults.find((r) => r.objectApiName === 'Contact');
     expect(contact?.recordsFailed).toBe(0);
-    expect(contact?.errors).toEqual([
+    expect(contact?.notes).toEqual([
       'Stopped at 4 Contact records, the most the template asks for: the relation spreads 6 over 2 Account records.',
     ]);
   });

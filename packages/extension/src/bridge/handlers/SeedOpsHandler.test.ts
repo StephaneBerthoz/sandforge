@@ -3228,7 +3228,7 @@ describe('SeedOpsHandler', () => {
       const accounts = org.sent.find((call) => call.objectApiName === 'Account')?.records ?? [];
       expect(accounts).toHaveLength(2);
       expect(accounts.some((r) => 'AnnualRevenue' in r)).toBe(false);
-      expect(result?.objectResults[0].errors).toEqual([
+      expect(result?.objectResults[0].notes).toEqual([
         'Written without AnnualRevenue: this org does not have that field, or field-level security hides it from the user SandForge connects as.',
       ]);
     });

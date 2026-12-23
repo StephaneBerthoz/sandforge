@@ -119,7 +119,7 @@ describe('SeedOrchestrator — a target that refuses the phone it is given', () 
     expect(contact.recordsFailed).toBe(0);
     expect(contact.createdIds).toHaveLength(10);
     expect(result.status).toBe('success');
-    expect(contact.errors).toEqual([
+    expect(contact.notes).toEqual([
       '10 record(s) written again without the fields the target refused them on, 10 written ' +
         'without Phone: a validation rule of the target refused it, ' +
         'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33 X XX XX XX XX.',
@@ -160,7 +160,7 @@ describe('SeedOrchestrator — a target that refuses the phone it is given', () 
     expect(contact.contactPointForms).toEqual([
       { field: 'Phone', kind: 'phone', otherForm: 3, withoutField: 0 },
     ]);
-    expect(contact.errors).toEqual([
+    expect(contact.notes).toEqual([
       'A validation rule of the target refused the first form of an address or a phone ' +
         'number the seed drew, which reaches no one — Phone: 3 written in another layout of ' +
         'the same fictional number, 0 without it.',
@@ -247,9 +247,9 @@ describe('SeedOrchestrator — a target that refuses the phone it is given', () 
 
     const [contact] = result.objectResults;
     expect(contact.recordsCreated).toBe(10);
-    expect(contact.errors).toHaveLength(2);
-    expect(contact.errors[0]).toMatch(/^10 record\(s\) written again without the fields/);
-    expect(contact.errors[1]).toMatch(/Phone: 0 written in another layout .*, 10 without it\.$/);
+    expect(contact.notes).toHaveLength(2);
+    expect(contact.notes?.[0]).toMatch(/^10 record\(s\) written again without the fields/);
+    expect(contact.notes?.[1]).toMatch(/Phone: 0 written in another layout .*, 10 without it\.$/);
     expect(contact.contactPointForms).toEqual([
       { field: 'Phone', kind: 'phone', otherForm: 0, withoutField: 10 },
     ]);
