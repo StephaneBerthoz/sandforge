@@ -207,10 +207,10 @@ interface ExecFailure extends Error {
 /**
  * Whether the search ran and found neither name: `where` and `which` both
  * exit 1 then. So does `cmd.exe` where there is no `where`, which it names
- * between quotes, whatever its language.
+ * between quotes, single or double by its language.
  */
 function foundNeither(err: ExecFailure): boolean {
-  return err.code === 1 && !String(err.stderr ?? '').includes("'where'");
+  return err.code === 1 && !/['"]where['"]/.test(String(err.stderr ?? ''));
 }
 
 /**

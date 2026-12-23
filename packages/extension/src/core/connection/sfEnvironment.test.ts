@@ -339,6 +339,10 @@ describe('locateSf', () => {
     ['linux', { code: 127, stdout: '', stderr: '/bin/sh: 1: which: not found' }],
     ['linux', { killed: true, code: null, stdout: '', stderr: '' }],
     ['win32', { code: 1, stdout: '', stderr: "'where' n'est pas reconnu en tant que commande" }],
+    [
+      'win32',
+      { code: 1, stdout: '', stderr: 'Der Befehl "where" ist entweder falsch geschrieben' },
+    ],
   ])('on %s, counts nothing at all when the search could not run: %o', async (platform, ended) => {
     Object.defineProperty(process, 'platform', { value: platform });
     mockExec.mockRejectedValueOnce(Object.assign(new Error('Command failed'), ended) as never);
