@@ -1125,6 +1125,19 @@ describe('the guards, as the command line meets them', () => {
       expect(world.records('Account')).toHaveLength(2);
     });
 
+    it('still refuses it under --yes alone on a terminal, as a runner with a pseudo-terminal has one: nothing asked, no record written', async () => {
+      worldOf();
+      const { asked, ask } = terminal('DEV');
+
+      const applied = await run(['apply', '--org', 'DEV', '--yes'], { ask });
+
+      expect(applied.code).toBe(1);
+      expect(stdout.join('')).toContain('refused (NO_STATE): This machine keeps no state');
+      expect(asked).toEqual([]);
+      expect(world.records('Account')).toEqual([]);
+      expect(existsSync(join(journalDir, 'env', ORG_ID))).toBe(false);
+    });
+
     it('still refuses it, the alias asked for nothing, where the journal directory keeps runs of the environment: state recover rebuilds its state', async () => {
       worldOf();
       expect((await run(['apply', '--org', 'DEV', '--yes', '--accept-no-state'])).code).toBe(0);
