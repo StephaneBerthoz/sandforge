@@ -190,6 +190,11 @@ export interface AppState {
   currentRoute: ModuleRoute;
   /** Landing instructions for the page `navigate` last opened, until it reads them. */
   navigationIntent: NavigationIntent | null;
+  /**
+   * The built-in template a link named while no org was connected: Seed opens
+   * it once one is, on the way back from the page the org was connected on.
+   */
+  linkedSeedTemplateId?: string;
   sidebarCollapsed: boolean;
   isLoading: boolean;
   extensionReady: boolean;
@@ -213,6 +218,8 @@ export interface AppState {
   navigate: (route: ModuleRoute, intent?: Omit<NavigationIntent, 'route'>) => void;
   /** Called by the page that read the intent, so a later visit opens normally. */
   clearNavigationIntent: () => void;
+  /** Keep the template of a link for when an org is connected, or let go of it. */
+  keepLinkedSeedTemplate: (templateId: string | undefined) => void;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   setLoading: (loading: boolean) => void;
@@ -244,6 +251,10 @@ export const useAppStore = create<AppState>((set) => ({
 
   clearNavigationIntent(): void {
     set({ navigationIntent: null });
+  },
+
+  keepLinkedSeedTemplate(templateId: string | undefined): void {
+    set({ linkedSeedTemplateId: templateId });
   },
 
   toggleSidebar(): void {

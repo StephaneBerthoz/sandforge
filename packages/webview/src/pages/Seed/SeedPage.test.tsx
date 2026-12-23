@@ -886,7 +886,7 @@ describe('SeedPage', () => {
 
     beforeEach(() => {
       useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' });
-      useAppStore.setState({ navigationIntent: null });
+      useAppStore.setState({ navigationIntent: null, linkedSeedTemplateId: undefined });
     });
 
     it('opens on a page already up, from its gallery, and starts nothing', () => {
@@ -1018,6 +1018,55 @@ describe('SeedPage', () => {
       act(() => useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' }));
 
       expect(openTemplate()).toBe(asked);
+    });
+
+    it.each([
+      ['by itself', undefined, 'org-1'],
+      ['by the fill Organizations offers', { seedMode: 'fill', targetOrgId: 'org-2' }, 'org-2'],
+    ] as const)(
+      'is there on the way back from Organizations, %s, and once only',
+      (_way, back, org) => {
+        useOrgStore.setState({ orgs: [], selectedOrgId: null });
+        useAppStore.setState({
+          navigationIntent: { route: 'seed', seedMode: 'quick-seed', seedTemplateId: asked },
+        });
+        const first = render(<SeedPage />);
+        fireEvent.click(screen.getByRole('button', { name: en.emptyState.connectOrg }));
+        expect(useAppStore.getState().currentRoute).toBe('orgs');
+        first.unmount();
+        act(() => useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' }));
+
+        act(() => useAppStore.getState().navigate('seed', back));
+        const second = render(<SeedPage />);
+
+        expect(openTemplate()).toBe(asked);
+        expect(screen.queryByTestId('seed-fill-reading')).toBeNull();
+        fireEvent.click(screen.getByTestId('mock-open-named'));
+        expect((screen.getByTestId('quick-seed-org-selector') as HTMLSelectElement).value).toBe(
+          org,
+        );
+        expect(mockExecuteSeedMutate).not.toHaveBeenCalled();
+        second.unmount();
+
+        act(() => useAppStore.getState().navigate('seed'));
+        render(<SeedPage />);
+        expect(openTemplate()).toBe('');
+      },
+    );
+
+    it('gives way to another way to seed asked on the way back', () => {
+      useOrgStore.setState({ orgs: [], selectedOrgId: null });
+      useAppStore.setState({
+        navigationIntent: { route: 'seed', seedMode: 'quick-seed', seedTemplateId: asked },
+      });
+      const first = render(<SeedPage />);
+      first.unmount();
+      act(() => useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' }));
+
+      act(() => useAppStore.getState().navigate('seed', { seedMode: 'csv' }));
+      render(<SeedPage />);
+
+      expect(screen.queryByTestId('template-gallery')).toBeNull();
     });
   });
 

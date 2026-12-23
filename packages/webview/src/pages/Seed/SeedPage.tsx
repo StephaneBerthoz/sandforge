@@ -5,7 +5,7 @@ import type { SeedTemplate } from '@sandforge/shared';
 import { PREBUILT_SEED_TEMPLATES, emptyOwnObjects, orgDisplayName } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
-import type { NavigationIntent } from '../../stores/useAppStore';
+import type { AppState, NavigationIntent } from '../../stores/useAppStore';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Card, CardBody } from '../../components/ui/Card';
@@ -60,6 +60,34 @@ const STEP_CONTENT_OF_MODE: Record<Exclude<SeedMode, 'start'>, string> = {
 const FLOW_LOADING = <div aria-busy="true" data-testid="seed-flow-loading" />;
 
 /**
+ * What the page opens on: what it was asked, or the template a link named
+ * while no org was connected. That one gives way to another way to seed, not
+ * to the fill of the org just connected, whose click named the org: its
+ * confirmation opens on that org.
+ */
+function openingIntent({
+  navigationIntent,
+  linkedSeedTemplateId,
+}: Pick<AppState, 'navigationIntent' | 'linkedSeedTemplateId'>): {
+  asked: NavigationIntent | null;
+  intent: NavigationIntent | null;
+} {
+  const asked = navigationIntent?.route === 'seed' ? navigationIntent : null;
+  if (linkedSeedTemplateId === undefined || (asked && asked.seedMode !== 'fill')) {
+    return { asked, intent: asked };
+  }
+  return {
+    asked,
+    intent: {
+      route: 'seed',
+      seedMode: 'quick-seed',
+      seedTemplateId: linkedSeedTemplateId,
+      targetOrgId: asked?.targetOrgId,
+    },
+  };
+}
+
+/**
  * Main Seed page. It opens on the template gallery, the one-click way to fill
  * an empty org, with the other ways to seed listed under it.
  *
@@ -80,10 +108,7 @@ export const SeedPage: React.FC = () => {
   // Home's recommendation, read once on open: the page lands on the mode it
   // names, the clone wizard on its source org and the template gallery on the
   // org the confirmation named.
-  const [intent] = useState<NavigationIntent | null>(() => {
-    const pending = useAppStore.getState().navigationIntent;
-    return pending?.route === 'seed' ? pending : null;
-  });
+  const [{ asked, intent }] = useState(() => openingIntent(useAppStore.getState()));
   const quickSeed = useQuickSeed({
     initialOrgId:
       intent?.seedMode === 'quick-seed' || intent?.seedMode === 'fill'
@@ -92,8 +117,8 @@ export const SeedPage: React.FC = () => {
   });
   const clearNavigationIntent = useAppStore((s) => s.clearNavigationIntent);
   useEffect(() => {
-    if (intent) clearNavigationIntent();
-  }, [intent, clearNavigationIntent]);
+    if (asked) clearNavigationIntent();
+  }, [asked, clearNavigationIntent]);
   const [seedMode, setSeedMode] = useState<SeedMode>(() => modeForIntent(intent));
   /*
    * The fill of an org, as its hero asks it: the org's own objects are read
@@ -123,6 +148,10 @@ export const SeedPage: React.FC = () => {
     modeForIntent(intent) === 'start' ? intent?.seedTemplateId : undefined,
   );
   const templateOpened = useCallback(() => setTemplateToOpen(undefined), []);
+  // With no org, connecting one leaves this page: the template is kept for the way back.
+  const keepLinkedSeedTemplate = useAppStore((s) => s.keepLinkedSeedTemplate);
+  const templateKept = orgs.length === 0 ? templateToOpen : undefined;
+  useEffect(() => keepLinkedSeedTemplate(templateKept), [keepLinkedSeedTemplate, templateKept]);
   /** The org CRM Starter's confirmation opens on, when a fill opened it. */
   const fillTemplateOrg = useRef<string | null>(null);
   useEffect(() => {
@@ -275,7 +304,7 @@ export const SeedPage: React.FC = () => {
    */
   const [scenariosAsked, setScenariosAsked] = useState(0);
   useEffect(() => {
-    if (pendingIntent === intent || pendingIntent?.route !== 'seed') return;
+    if (pendingIntent === asked || pendingIntent?.route !== 'seed') return;
     /*
      * The row on a Seed panel already open: its ask reached the page and was
      * left in the store, the page where it was. It is taken from the start,
@@ -314,7 +343,7 @@ export const SeedPage: React.FC = () => {
     setFillLanded(false);
   }, [
     pendingIntent,
-    intent,
+    asked,
     clearNavigationIntent,
     seedMode,
     quickSeedIdle,

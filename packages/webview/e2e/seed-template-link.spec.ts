@@ -165,6 +165,21 @@ test('shows how to connect an org when none is, then its template once one is th
   await expect(page.getByTestId('quick-seed-confirm')).toContainText('CRM Starter');
 });
 
+test('keeps its template for the way back from Organizations, where the first org was connected', async ({
+  page,
+}) => {
+  const bridge = await openSeed(page);
+  await followLink(page, 'prebuilt-service-cloud-starter');
+  await page.getByRole('button', { name: 'Connect an org' }).click();
+  await expect(page.getByTestId('quick-seed-confirm')).toHaveCount(0);
+  await bridge.seedOrgs([DEV_SANDBOX]);
+
+  await page.keyboard.press('g');
+  await page.keyboard.press('s');
+
+  await expect(page.getByTestId('quick-seed-confirm')).toContainText('Service Cloud Starter');
+});
+
 test('a card copies the link to its template, beside Use this and Export', async ({
   page,
   context,

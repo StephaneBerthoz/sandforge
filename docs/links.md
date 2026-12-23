@@ -68,7 +68,7 @@ The page opens as it does from the launcher, and reads what it reads then. On a 
 
 - **A question first.** VS Code asks before it opens a link in an extension.
 - **SandForge is not installed.** VS Code offers to install it, then opens the link.
-- **No org is connected.** Seed shows how to connect one. Connect it from the launcher with Seed left open, and the template opens. If you connected it from Seed itself, open the link again.
+- **No org is connected.** Seed shows how to connect one, and keeps the template: it opens once an org is connected, or when you go back to Seed from Organizations.
 - **Something is open in Seed.** It is kept, and Seed says that a link asked for a template. Finish or go back, then open the link again.
 - **The panel went on to another page.** A panel can show another page than its own: Checkpoints in Seed's panel, after **Take a checkpoint now**. It stays there, a run under way with its **Stop**, and a notice says what the link asked for. When you are done, go to that page from the command palette (`Ctrl+K`), then open the link again.
 - **Several windows are open.** The one used last answers. In a window open on WSL, SSH or a container, SandForge has to be installed there.
