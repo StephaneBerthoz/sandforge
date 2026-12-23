@@ -9,7 +9,7 @@
 
 <!-- github-only:end -->
 
-# SandForge: Realistic Data for Salesforce Sandboxes
+# SandForge: Salesforce Sandbox Test Data & Seeding
 
 <!-- badges:start -->
 

@@ -406,6 +406,29 @@ test('every surface that remaps IDs says what happens to a record type the targe
 
 // ── what the store search and the palette show ────────────────────────────
 
+/** What the listing's title says in each language: the phrases a search looks for. */
+const TITLE_SAYS = {
+  en: [/Salesforce Sandbox/, /Test Data/, /Seeding/],
+  fr: [/sandboxes Salesforce/, /données de test/, /seeding/],
+  de: [/Salesforce-Sandboxes/, /Testdaten/, /Seeding/],
+  es: [/sandboxes de Salesforce/, /datos de prueba/, /seeding/],
+  ja: [/Salesforce Sandbox/, /テストデータ/, /シード/],
+  'pt-br': [/sandboxes do Salesforce/, /dados de teste/, /seeding/],
+};
+
+test('the title names Salesforce sandboxes, test data and seeding, and the README opens on the same one', () => {
+  const titles = resolveNls(manifest().displayName);
+  for (const [locale, title] of Object.entries(titles)) {
+    assert.ok(TITLE_SAYS[locale], `${locale}: no rule written for this locale`);
+    assert.match(title, /^SandForge ?: /, `${locale}: the title does not open on SandForge`);
+    for (const phrase of TITLE_SAYS[locale]) {
+      // A search puts first the titles that hold its words side by side.
+      assert.match(title, phrase, `${locale}: "${title}" does not say ${phrase}`);
+    }
+  }
+  assert.equal(/^# (.+)$/m.exec(read('README.md'))?.[1], titles.en, "the README's own title");
+});
+
 /**
  * The Marketplace sorts by category and matches the first keywords hardest,
  * and the Command Palette shows every command that is not hidden. All three
