@@ -570,7 +570,9 @@ mask:
   becomes `[REDACTED]`. A name is found as a whole word, whatever its case; a
   phone by its last eight digits, whatever its layout -- spaces, dots,
   slashes, dashes, en dashes or brackets between its digits, one or several,
-  `0171/1234567`, `06 / 12 34 56 78` --, while a number the record does not
+  `0171/1234567`, `06 / 12 34 56 78` --, its extension with it,
+  `555-010-4477 x12`, run into a word or not, `tel0612345678`, and however its
+  own field writes it, while a number the record does not
   hold is read with one space, dot or dash between its digits, and one a
   slash or an en dash splits stays as read. A no-break, a narrow
   or a thin space, as French typography and a page copied from the web write

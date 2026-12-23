@@ -8,6 +8,7 @@ import {
   REDACTION_TOKENS,
   REDACTED_VALUE_TOKEN,
   RECORD_ID_TOKEN,
+  isContactPointValue,
   knownValuesLeftIn,
   redactText,
   withinLength,
@@ -285,6 +286,79 @@ describe('redactText', () => {
     // Closed within the number, the bracket is its area code's, replaced with it.
     expect(redact('Anruf (0171) 1234567 morgen', german)).toBe('Anruf **********4567 morgen');
     expect(redact('Anruf +49 (0)171 1234567 morgen', german)).toBe('Anruf **********4567 morgen');
+  });
+
+  it('finds the record’s phone in any layout where its own field writes it with a slash, an en dash or a no-break hyphen', () => {
+    // Read as no phone, it was looked for as it is typed alone, and the text
+    // written otherwise kept it or took a number of nobody's.
+    for (const original of [
+      '0171/1234567',
+      '0171 / 123 45 67',
+      '0171\u20131234567',
+      '0171\u20111234567',
+    ]) {
+      const known: KnownValue[] = [{ original, masked: '**********4567', field: 'Phone' }];
+      for (const written of [original, '0171 1234567', '+49 171 1234567', '01711234567']) {
+        expect(
+          redactText(`Rufen Sie ${written} an`, { known, digest }),
+          `${original} as ${written}`,
+        ).toBe('Rufen Sie **********4567 an');
+      }
+      expect(knownValuesLeftIn('Rufen Sie 0171 1234567 an', known), original).toEqual(known);
+    }
+    // A birth date and a span of years, typed with slashes, are no phone.
+    const dated: KnownValue[] = [
+      { original: '09/03/1984', masked: null, field: 'Birthdate__c' },
+      { original: '2023/2024', masked: null, field: 'Season__c' },
+    ];
+    expect(isContactPointValue('09/03/1984')).toBe(false);
+    expect(isContactPointValue('2023/2024')).toBe(false);
+    expect(isContactPointValue('0171/1234567')).toBe(true);
+    expect(redactText('Born 09/03/1984, not 9031984 or 20232024', { known: dated, digest })).toBe(
+      `Born ${REDACTED_VALUE_TOKEN}, not 9031984 or 20232024`,
+    );
+  });
+
+  it('finds the record’s phone where its own field writes an extension after it, and takes the extension a text writes', () => {
+    for (const original of ['(555) 010-4477 x12', '555-010-4477 ext. 12', '555.010.4477x12']) {
+      const known: KnownValue[] = [{ original, masked: '(555) 555-0199', field: 'Phone' }];
+      for (const written of [
+        original,
+        '555 010 4477',
+        '+1 555 010 4477 x12',
+        '5550104477 ext 12',
+      ]) {
+        expect(
+          redactText(`Call ${written} today`, { known, digest }),
+          `${original} as ${written}`,
+        ).toBe('Call (555) 555-0199 today');
+      }
+    }
+    expect(redactText('Call 06 12 34 56 78, extra 12 34', { known: CONTACT, digest })).toBe(
+      'Call *************5678, extra 12 34',
+    );
+  });
+
+  it('takes the whole of the record’s phone run into a word, and leaves any other digits so written', () => {
+    for (const text of [
+      'tel06/12/34/56/78',
+      'tel06 12 34 56 78',
+      'tel0612345678',
+      'tel+33612345678',
+      'tel+33 (0)6 12 34 56 78',
+    ]) {
+      expect(redactText(`${text} !`, { known: CONTACT, digest }), text).toBe(
+        'tel*************5678 !',
+      );
+      expect(knownValuesLeftIn(text, CONTACT), text).toEqual([CONTACT[3]]);
+    }
+    for (const text of [
+      'REF0612345679 and tel06/98/76/54/32',
+      // Digits a letter follows are a code's or a record id's.
+      'a0612345678b, 0036123456785kLmQAE',
+    ]) {
+      expect(redactText(text, { known: CONTACT, digest }), text).toBe(text);
+    }
   });
 
   it('leaves no digit of the record’s phone in clear where another number stands a space away from it', () => {

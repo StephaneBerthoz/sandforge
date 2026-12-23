@@ -123,6 +123,23 @@ describe('redactShortText', () => {
     expect(redact('Ref 2024/1105/0001')).toBe('Ref 2024/1105/0001');
   });
 
+  it('takes the record’s phone run into a word, or typed with a slash in its own field', () => {
+    const redact = (text: string, known: readonly KnownValue[] = KNOWN): string =>
+      redactShortText(text, { known, digest, length: 80 });
+
+    expect(redact('tel04/98/76/54/32')).toBe('tel+33639981234');
+    expect(redact('tel0498765432')).toBe('tel+33639981234');
+    expect(redact('T+33498765432')).toBe('T+33639981234');
+    // A code run into a word that is no phone of the record's stays.
+    expect(redact('CMD0498765433')).toBe('CMD0498765433');
+    const german: KnownValue[] = [
+      { original: '0171/1234567', masked: '+33639981234', field: 'Phone' },
+    ];
+    expect(redact('Tel 0171 1234567', german)).toBe('Tel +33639981234');
+    expect(redact('Tel 0171-123 45 67', german)).toBe('Tel +33639981234');
+    expect(redact('Tel 0171/1234567', german)).toBe('Tel +33639981234');
+  });
+
   it('leaves no digit of the record’s phone in clear where a number after its country code stands a space away', () => {
     const redact = (text: string): string =>
       redactShortText(text, { known: KNOWN, digest, length: 80 });

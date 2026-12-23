@@ -311,6 +311,7 @@ const DATE_SHAPES: readonly RegExp[] = [
   /^\d{4}[-./]\d{1,2}[-./]\d{1,2}$/,
   /^\d{1,2}[-./]\d{1,2}[-./]\d{2,4}$/,
   /^\d{4} ?- ?\d{4}$/,
+  /^(?:19|20)\d{2} ?[/\u2013] ?(?:19|20)\d{2}$/,
 ];
 
 /** A US social security number as it is written. */
@@ -371,16 +372,39 @@ function phoneKey(digits: string): string {
  * its field writes them.
  */
 export function phoneParts(value: string): { key: string; prefix: string } {
-  const digits = value.replace(/\D/g, '');
+  const digits = value.trim().replace(EXTENSION_AT_END, '').replace(/\D/g, '');
   return { key: phoneKey(digits), prefix: digits.slice(0, -8) };
 }
 
-/** Whether a value is a phone number: eight digits or more, and nothing but a number's characters. */
+/** An extension after a phone number: "x12", "ext. 12", "poste 12". */
+const EXTENSION = String.raw`\s*(?:x|ext\.?|extension|poste)\s*\d{1,6}`;
+
+/** That extension, at the end of a field's value. */
+const EXTENSION_AT_END = new RegExp(`${EXTENSION}$`, 'i');
+
+/** That extension, just after a number in a text. */
+const EXTENSION_AFTER = new RegExp(`^${EXTENSION}(?![\\p{L}\\p{N}])`, 'iu');
+
+/** How far after a number its extension is looked for. */
+const EXTENSION_REACH = 20;
+
+/** The longest a phone field writes its number, a custom text one among them: past it, a value is a text. */
+const PHONE_VALUE_LENGTH = 80;
+
+/**
+ * Whether a value is a phone number: eight digits or more, its extension left
+ * out, and nothing but a number's characters, a slash and an en dash among
+ * them. "0171/1234567" and "555-010-4477 x12", read as no phone, were looked
+ * for as their field writes them alone.
+ */
 function isPhoneValue(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length > PHONE_VALUE_LENGTH) return false;
+  const written = withPlainSeparators(trimmed).replace(EXTENSION_AT_END, '');
   return (
-    /^[\d\s+().-]+$/.test(value) &&
-    value.replace(/\D/g, '').length >= 8 &&
-    !DATE_SHAPES.some((shape) => shape.test(value.trim()))
+    /^[\d\s+()./\-\u2013]+$/.test(written) &&
+    written.replace(/\D/g, '').length >= 8 &&
+    !DATE_SHAPES.some((shape) => shape.test(written))
   );
 }
 
@@ -485,9 +509,9 @@ function linksOf(text: string): Array<[number, number]> {
  * slash, a dash, an en dash, a bracket —, a leading `+` and an area code in
  * brackets with them: where one of the record's phones may stand, in a layout
  * the shape of a number does not take, "0171/1234567", "0171 / 1234567",
- * "06–12–34–56–78", "06  12  34  56  78".
+ * "06–12–34–56–78", "06  12  34  56  78", or run into a word, "tel0612345678".
  */
-const DIGITS_AND_SIGNS = /(?<![\p{L}\p{N}+])(?:\+ ?)?\(?\d(?:[ \t./()\-\u2013]{0,3}\d)*/gu;
+const DIGITS_AND_SIGNS = /(?<![\p{N}+])(?:\+ ?)?\(?\d(?:[ \t./()\-\u2013]{0,3}\d)*/gu;
 
 /**
  * The most digits a phone number is written with: fifteen, the longest the
@@ -546,8 +570,9 @@ function isItsPrefix(written: string, prefix: string, plus: boolean): boolean {
  * clear though the record holds it. Each runs back from those eight digits
  * over its country code, its area code and its trunk prefix
  * ({@link isItsPrefix}), as far as a phone number runs
- * ({@link PHONE_MOST_DIGITS}), and ends where a group of digits ends, never at
- * one a letter follows; one in a link, or that reads as a date, is none.
+ * ({@link PHONE_MOST_DIGITS}), and ends where a group of digits ends, its
+ * extension with it, never at one any other letter follows; one in a link, or
+ * that reads as a date, is none.
  *
  * @param text - Its spaces and hyphens written as such ({@link withPlainSeparators}).
  * @param phones - The record's phones, by {@link phoneParts}: the digits before the last eight.
@@ -565,8 +590,9 @@ export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>):
     // The first group a phone may start at: those before it are the previous one's.
     let floor = 0;
     for (let last = 0; last < groups.length; last++) {
-      const end = groups[last][1];
-      if (/[\p{L}\p{N}]/u.test(text.charAt(end))) continue;
+      let end = groups[last][1];
+      const extension = EXTENSION_AFTER.exec(text.slice(end, end + EXTENSION_REACH));
+      if (extension === null && /[\p{L}\p{N}]/u.test(text.charAt(end))) continue;
       let first = last;
       let digits = text.slice(...groups[last]);
       while (digits.length < 8 && first > floor) digits = text.slice(...groups[--first]) + digits;
@@ -591,6 +617,7 @@ export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>):
       if (inLink(start) || inLink(core)) continue;
       if (DATE_SHAPES.some((shape) => shape.test(text.slice(start, end)))) continue;
       const starts = groups.slice(from + 1, first + 1).map(([groupStart]) => groupStart);
+      if (extension !== null) end += extension[0].length;
       held.push({ start, starts, end, key });
       floor = last + 1;
     }
