@@ -214,6 +214,14 @@ describe('a language names one thing with one word', () => {
     expect(offenders('fr', /\bmodèles?\b/i).length).toBeGreaterThan(5);
   });
 
+  /* German calls the record a clone or a dataset starts from a
+     "Stammdatensatz", in Forge and in Frozen's selection, hint and help: three
+     Frozen refusals said "Wurzeldatensatz" for the same record. */
+  it('German names a root record "Stammdatensatz"', () => {
+    expect(offenders('de', /Wurzeldatens/)).toEqual([]);
+    expect(offenders('de', /Stammdatens/).length).toBeGreaterThan(5);
+  });
+
   /* A sandbox refreshed read "actualisée" in three refusals, where every other
      value says "rafraîchie": "Actualiser" is the button that reads a view
      again, never the refresh of a sandbox. */
