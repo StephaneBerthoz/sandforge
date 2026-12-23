@@ -33,6 +33,7 @@ import {
   withoutPersonalDetails,
   type SfLocation,
 } from '../src/core/connection/sfEnvironment.js';
+import { signInLine } from '../src/core/connection/signInLine.js';
 import {
   SF_READ_TIMEOUT_MS,
   askSf,
@@ -52,7 +53,7 @@ import {
   type OrgListReader,
   type OrgListRun,
 } from './mcpOrientation.js';
-import { doctorSentence } from './sfFailure.js';
+import { withoutDoctor } from './sfFailure.js';
 
 /** What a line says of what it read: fine, worth a look, or in the way of a run. */
 export type DoctorStatus = 'ok' | 'warn' | 'fix';
@@ -445,7 +446,8 @@ async function journalLine(env: NodeJS.ProcessEnv, named: boolean): Promise<Doct
 /**
  * The `sandforge.yaml` of the folder, checked offline as `sandforge env
  * validate` checks it. A refusal quotes the file: off a terminal only its
- * count is said.
+ * count is said. A file that does not validate is in the way of `sandforge
+ * env` alone, so it never blocks: every other command runs without it.
  */
 async function envFileLine(
   cwd: string,
@@ -467,8 +469,10 @@ async function envFileLine(
     }
     return {
       check: 'envFile',
-      status: 'fix',
-      said: `The sandforge.yaml of this folder cannot be read (${codeOf(err)}).`,
+      status: 'warn',
+      said:
+        `The sandforge.yaml of this folder cannot be read (${codeOf(err)}). Only sandforge env ` +
+        'reads one: every other command runs without it.',
       fix: validate,
     };
   }
@@ -476,10 +480,10 @@ async function envFileLine(
     await import('./env/envFile.js');
   const invalid = (refusals: readonly string[]): DoctorLine => ({
     check: 'envFile',
-    status: 'fix',
+    status: 'warn',
     said:
-      `The sandforge.yaml of this folder does not validate, ${refusals.length} ` +
-      `${refusals.length === 1 ? 'issue' : 'issues'}` +
+      'Only sandforge env reads the sandforge.yaml of this folder, and it does not validate, ' +
+      `${refusals.length} ${refusals.length === 1 ? 'issue' : 'issues'}` +
       (shown && refusals[0] !== undefined ? `: ${refusals[0]}` : '.'),
     fix: validate,
   });
@@ -644,6 +648,11 @@ function orgsRead(run: OrgListRun, shown: boolean): OrgsRead {
   return { line: { check: 'orgs', status: 'ok', said: held }, under, counts, aliases: byKind };
 }
 
+/** What `sf` lists the org `alias` as, when it lists it. */
+function listedKindOf(orgs: OrgsRead | undefined, alias: string): OrgKind | undefined {
+  return KIND_ORDER.find((kind) => orgs?.aliases[kind].includes(alias));
+}
+
 /** The words of an org's kind, once its session worked. */
 const ORG_READ_WORDS: Readonly<
   Record<OrgKind, { status: DoctorStatus; said: string; fix?: string }>
@@ -664,11 +673,16 @@ const ORG_READ_WORDS: Readonly<
   },
 };
 
-/** What `--org` read of an org, its alias hidden off a terminal. */
+/**
+ * What `--org` read of an org, its alias hidden off a terminal.
+ *
+ * @param listed - What `sf org list` says the org is, when it lists it.
+ */
 async function orgLine(
   alias: string,
   read: OrgReader,
   shown: boolean,
+  listed: OrgKind | undefined,
 ): Promise<{ line: DoctorLine; kind?: OrgKind }> {
   const named = shown ? alias : '<alias>';
   const hidden = shown ? [] : [alias];
@@ -686,25 +700,34 @@ async function orgLine(
     };
   } catch (err: unknown) {
     // A refusal of sf names this report, which needs not name itself.
-    const message = (err instanceof Error ? err.message : String(err)).replace(
-      ` ${doctorSentence()}`,
-      '',
-    );
+    const message = withoutDoctor(err instanceof Error ? err.message : String(err));
     return {
       line: {
         check: 'org',
         status: 'fix',
         said: fitToPaste(firstLineOf(message) ?? message, hidden).slice(0, 400),
-        fix: orgFixOf(err, message, shown ? typedWord(alias) : '<alias>'),
+        fix: orgFixOf(err, message, shown ? typedWord(alias) : '<alias>', listed),
       },
     };
   }
 }
 
+/** A sign-in a message gives whole, for an org whose users sign in at test.salesforce.com. */
+const SANDBOX_SIGN_IN = /"sf org login web [^"]*--instance-url https:\/\/test\.salesforce\.com"/;
+
 /** What deals with an org `--org` could not read: a sign-in only for a session it refused. */
-function orgFixOf(err: unknown, message: string, aliasWord: string): string {
+function orgFixOf(
+  err: unknown,
+  message: string,
+  aliasWord: string,
+  listed: OrgKind | undefined,
+): string {
   const code = (err as { code?: unknown } | null)?.code;
-  const signIn = `sf org login web --alias ${aliasWord}`;
+  // Where the list does not hold the org, the refusal may have read its host.
+  const signIn = signInLine(
+    aliasWord,
+    listed ?? (SANDBOX_SIGN_IN.test(message) ? 'sandbox' : undefined),
+  );
   if (code === SF_MISSING) return INSTALL_SF;
   // sf said its version before the org was read: what it did not say is the org's.
   if (code === SF_SILENT || code === SF_TIMEOUT) {
@@ -717,11 +740,11 @@ function orgFixOf(err: unknown, message: string, aliasWord: string): string {
       'HTTPS_PROXY names, and the line of the variables above says whether it is set.'
     );
   }
-  if (isAuthError(err) || code === ORG_UNKNOWN || code === SESSION_REFUSED) return signIn;
-  // Otherwise the way out the message names: Salesforce deletes a scratch org that expired.
+  // Salesforce deletes a scratch org that expired, and no sign-in brings it back.
   if (message.includes('"sf org create scratch"')) {
     return `sf org create scratch --edition developer --alias ${aliasWord}`;
   }
+  if (isAuthError(err) || code === ORG_UNKNOWN || code === SESSION_REFUSED) return signIn;
   if (/"sf org login\b/.test(message)) return signIn;
   return 'Deal with what sf or the org said above, then run this again.';
 }
@@ -905,7 +928,12 @@ export async function runDoctor(
       said: 'The org --org names was not read: sf did not answer.',
     });
   } else if (asked.org !== undefined) {
-    const { line, kind } = await orgLine(asked.org, deps.readOrg, shown);
+    const { line, kind } = await orgLine(
+      asked.org,
+      deps.readOrg,
+      shown,
+      listedKindOf(orgs, asked.org),
+    );
     read = { alias: asked.org, ...(kind !== undefined ? { kind } : {}) };
     report(line);
   }
@@ -921,9 +949,11 @@ export async function runDoctor(
   deps.say(`${'next'.padEnd(STATUS_WIDTH)}${next.line}`);
   deps.say(`${' '.repeat(STATUS_WIDTH)}${next.said}`);
   deps.say(
-    blocking.length === 0
-      ? 'Nothing here blocks a run.'
-      : `${blocking.length} ${blocking.length === 1 ? 'line marked fix blocks' : 'lines marked fix block'} a run.`,
+    blocking.length > 0
+      ? `${blocking.length} ${blocking.length === 1 ? 'line marked fix blocks' : 'lines marked fix block'} a run.`
+      : read?.kind !== undefined && !WRITTEN_KINDS.includes(read.kind)
+        ? `Nothing here blocks a run into another org: SandForge writes nothing to ${shown ? read.alias : '<alias>'}.`
+        : 'Nothing here blocks a run.',
   );
 
   if (asked.json) {

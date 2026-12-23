@@ -14,7 +14,7 @@ import {
 import { commandOf } from './invocation.js';
 import { ORG_UNKNOWN, SESSION_REFUSED, SF_TIMEOUT } from './jsonFailure.js';
 import type { OrgListRun } from './mcpOrientation.js';
-import { SfSessionError, doctorSentence, sfDisplayFailure } from './sfFailure.js';
+import { SfSessionError, doctorSentence, sessionRefusal, sfDisplayFailure } from './sfFailure.js';
 
 /** The orgs of the fixtures, as `sf org list --json` gives them: what no pasted output may hold. */
 const DE = {
@@ -430,17 +430,22 @@ describe('sandforge doctor', () => {
   it('checks the sandforge.yaml of the folder as env validate does, its issue quoted on a terminal alone', async () => {
     writeFileSync(join(folder, 'sandforge.yaml'), 'version: 9\nname: demo\n');
     const code = await runDoctor({ json: false }, deps());
-    expect(code).toBe(1);
     expect(lineOf('sandforge.yaml')).toMatch(
-      /^fix {3}The sandforge\.yaml of this folder does not validate, \d+ issues?: /,
+      /^warn {2}Only sandforge env reads the sandforge\.yaml of this folder, and it does not validate, \d+ issues?: /,
     );
     expect(said).toContain(`        ${commandOf('env')} validate`);
+    // A seed, a clone or a Sync reads no such file: the report goes on to its first line.
+    expect(code).toBe(0);
+    expect(lineOf('next')).toContain(`${commandOf('seed')} --target acme-dev`);
+    expect(said.at(-1)).toBe('Nothing here blocks a run.');
 
     said = [];
     await runDoctor({ json: true }, deps());
     expect(answer().checks.find((line) => line.check === 'envFile')?.said).toMatch(
-      /^The sandforge\.yaml of this folder does not validate, \d+ issues?\.$/,
+      /^Only sandforge env reads the sandforge\.yaml of this folder, and it does not validate, \d+ issues?\.$/,
     );
+    expect(statuses().envFile).toBe('warn');
+    expect(answer().ready).toBe(true);
   });
 
   it('says a valid sandforge.yaml, and the variables it reads that are not set', async () => {
@@ -560,12 +565,17 @@ describe('sandforge doctor', () => {
     });
 
     /** The line `--org` gave of an org whose read failed with `failure`, under --json. */
-    async function orgFailing(failure: Error): Promise<DoctorLine | undefined> {
+    async function orgFailing(
+      failure: Error,
+      org: string = UAT.alias,
+      over: Partial<DoctorDeps> = {},
+    ): Promise<DoctorLine | undefined> {
       said = [];
       answered = [];
       await runDoctor(
-        { json: true, org: UAT.alias },
+        { json: true, org },
         deps({
+          ...over,
           readOrg: async () => {
             throw failure;
           },
@@ -606,6 +616,44 @@ describe('sandforge doctor', () => {
       expect(line?.fix).toBe('sf org create scratch --edition developer --alias <alias>');
     });
 
+    it('signs in to a sandbox and a scratch org at test.salesforce.com, as sf lists them or as the refusal names them', async () => {
+      const there = 'sf org login web --alias <alias> --instance-url https://test.salesforce.com';
+      const ended = new SfSessionError(
+        UAT.alias,
+        `sf could not show ${UAT.alias}: expired access/refresh token`,
+        SESSION_REFUSED,
+      );
+      expect((await orgFailing(ended))?.fix).toBe(there);
+      const list = { listOrgs: async () => listOf([DE, SCRATCH]) };
+      expect((await orgFailing(ended, SCRATCH.alias, list))?.fix).toBe(there);
+      expect((await orgFailing(ended, DE.alias, list))?.fix).toBe(
+        'sf org login web --alias <alias>',
+      );
+      // Not on the list: the refusal read the host sf holds for it.
+      const unlisted = sessionRefusal('acme-qa', 'acme-qa refused the session', 'sandbox');
+      expect((await orgFailing(unlisted, 'acme-qa', list))?.fix).toBe(there);
+      expect(answer().next.line).toBe(there);
+    });
+
+    it('says it writes nothing to the org --org names, where the kind of that org refuses it', async () => {
+      for (const kind of ['production', 'unknown'] as const) {
+        said = [];
+        const code = await runDoctor(
+          { json: false, org: PROD.alias },
+          deps({ readOrg: async () => kind }),
+        );
+        expect(code).toBe(0);
+        // The line above it fills the Developer Edition org, never the one it refuses.
+        expect(lineOf('next')).toContain('--target acme-dev ');
+        expect(said.at(-1)).toBe(
+          'Nothing here blocks a run into another org: SandForge writes nothing to acme-prod.',
+        );
+      }
+      said = [];
+      await runDoctor({ json: true, org: PROD.alias }, deps({ readOrg: async () => 'production' }));
+      expect(said.at(-1)).toMatch(/SandForge writes nothing to <alias>\.$/);
+    });
+
     it('signs in again where the message itself sends to a sign-in, as one with no usable token does', async () => {
       const line = await orgFailing(
         new Error(
@@ -613,7 +661,9 @@ describe('sandforge doctor', () => {
             `again with "sf org login web --alias ${UAT.alias}" where a browser opens.`,
         ),
       );
-      expect(line?.fix).toBe('sf org login web --alias <alias>');
+      expect(line?.fix).toBe(
+        'sf org login web --alias <alias> --instance-url https://test.salesforce.com',
+      );
     });
 
     it('sends an sf that did not answer for the org to its display, the line of sf above being fine', async () => {

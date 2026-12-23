@@ -286,7 +286,7 @@ Yes. SandForge uses Salesforce CLI (`sf`) for authentication and supports all or
 
 ### The command line says sf is missing, prints nothing, or does not know my org
 
-Run `npx sandforge doctor`. It reads in one run what this machine lacks: Node, the Salesforce CLI (`sf`) it finds, with its version and how long it took to answer, the names of the proxy and `SF_` variables set, the folder SandForge keeps its run files in, the `sandforge.yaml` of the folder, and the orgs `sf` holds, by kind. Each line says `ok`, `warn` or `fix`, with what to do under it, and the last one is the first line to run, a seed dry run. It writes to no org, and reads one only when `--org <alias>` names it; it ends on `0` when nothing blocks a run, `1` when a line marked `fix` does.
+Run `npx sandforge doctor`. It reads in one run what this machine lacks: Node, the Salesforce CLI (`sf`) it finds, with its version and how long it took to answer, the names of the proxy and `SF_` variables set, the folder SandForge keeps its run files in, the `sandforge.yaml` of the folder, and the orgs `sf` holds, by kind. Each line says `ok`, `warn` or `fix`, with what to do under it, and `next`, at the end, is the line to run first: what mends the first `fix`, or a seed dry run when no line is marked `fix`. A `sandforge.yaml` that does not validate is a `warn`: only `sandforge env` reads it. It writes to no org, and reads one only when `--org <alias>` names it; it ends on `0` when nothing blocks a run, `1` when a line marked `fix` does.
 
 On a terminal it lists the aliases of your orgs, and an alias can name a client: hide them before you paste the output. `npx sandforge doctor --json` holds no alias, username, URL or Organization Id: a bug report asks for it.
 
