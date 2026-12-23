@@ -577,8 +577,8 @@ Before execution, the Review step shows:
   wrote anything is queued, and run again once the org answers. One that had
   written, or that mutes the target's automation, is not: run again whole, it
   would write its first objects a second time, or run with the automation on.
-  The failure of one that had written says so: look at what it wrote before
-  you run it again.
+  The failure of one that had written says so, beside Run on the page and in
+  the run's history: look at what it wrote before you run it again.
 
 ## Tips
 

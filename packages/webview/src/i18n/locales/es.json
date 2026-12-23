@@ -1549,6 +1549,7 @@
     "configSaved": "Configuración guardada: la pestaña Guardadas la lista, y una programación puede ejecutarla.",
     "execute": "Simular y ejecutar",
     "executeDesc": "Ejecutar la operación de sincronización",
+    "wroteBeforeCut": "La ejecución no vuelve a empezar por sí sola cuando la org responda: algunos de sus registros ya están en el destino. Revise lo que escribió antes de volver a ejecutarla.",
     "results": "Resultados",
     "newSync": "Nueva sincronización",
     "seeInHistory": "Ver en el historial",

@@ -182,6 +182,11 @@ export interface SyncErrorResponse extends BaseMessage {
     checkpointRefusal?: string;
     /** What became of the checkpoint the run took first, when it took one before it stopped. */
     checkpoint?: RunCheckpointInfo;
+    /**
+     * A run the network cut once it had written: it is not run again by
+     * itself, some of its records being in the target already.
+     */
+    wroteBeforeCut?: boolean;
   };
 }
 

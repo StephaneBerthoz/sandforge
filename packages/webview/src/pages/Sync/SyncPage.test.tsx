@@ -972,6 +972,37 @@ describe('SyncPage', () => {
       );
     });
 
+    it('says beside Run that a run the network cut once it had written is not run again, under the connection’s own error', () => {
+      draft.value = {
+        currentStep: 4,
+        direction: 'source_to_target',
+        mode: 'full',
+        conflictStrategy: 'source_wins',
+        sourceOrgId: 'org-1',
+        targetOrgId: 'org-2',
+        objectEntries: [upsertEntry],
+        mappingsByObject: {},
+        transforms: [],
+      };
+      mockExecuteMutationState.requestId = 'run-1';
+      useOrgStore.setState({ orgs: mockOrgs });
+      render(<SyncPage />);
+      expect(screen.queryByTestId('sync-error-wrote-before-cut')).toBeNull();
+
+      fromHost({
+        id: 'e1',
+        type: 'sync:error',
+        correlationId: 'run-1',
+        payload: { message: 'read ECONNRESET', code: 'UNKNOWN', wroteBeforeCut: true },
+      });
+
+      // Run again, it inserted its first objects a second time.
+      expect(screen.getByTestId('sync-error-wrote-before-cut').textContent).toBe(
+        'The run does not start again by itself once the org answers: some of its records are ' +
+          'already in the target. Look at what it wrote before you run it again.',
+      );
+    });
+
     it('names under the removal the checkpoint the run took, with the way to rewind to it', () => {
       draft.value = {
         currentStep: 5,

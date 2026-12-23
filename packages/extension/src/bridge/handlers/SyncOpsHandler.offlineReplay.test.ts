@@ -225,5 +225,12 @@ describe('a Sync run the network cut once it had written', () => {
       'It is not run again by itself once the org answers: some of its records are already in ' +
         'the target.',
     );
+    // The page settles its run on this one, and words it in its language.
+    const error = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([m]) => m as BaseMessage & { payload: Record<string, unknown> })
+      .find((m) => m.type === 'sync:error');
+    expect(error?.correlationId).toBe('run-cut');
+    expect(error?.payload).toMatchObject({ message: 'read ECONNRESET', wroteBeforeCut: true });
   });
 });

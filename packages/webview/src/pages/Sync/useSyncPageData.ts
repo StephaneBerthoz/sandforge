@@ -26,7 +26,11 @@ import type {
   SyncEncryptedFieldsMasked,
   SyncFilterNotFollowed,
 } from '@sandforge/shared';
-import type { PIIScanResponse, SyncDescribeGlobalResponse } from '@sandforge/shared';
+import type {
+  PIIScanResponse,
+  SyncDescribeGlobalResponse,
+  SyncErrorResponse,
+} from '@sandforge/shared';
 import {
   FILE_COPY_CEILING_MB,
   FILE_COPY_DEFAULT_MAX_MB,
@@ -38,6 +42,7 @@ import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { useLatestRef } from '../../hooks/useLatestRef';
 import { useStoppedRunCheckpoint } from '../../hooks/useStoppedRunCheckpoint';
+import { useMessageListener } from '../../hooks/useMessageBus';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
@@ -291,6 +296,8 @@ export interface SyncPageData {
   setCheckpointFirst: (first: boolean) => void;
   /** What became of the checkpoint the last run took first, when its error says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
+  /** Whether the network cut the last run once it had written, which is not run again by itself. */
+  wroteBeforeCut: boolean;
   /** Execute the sync with current configuration. */
   handleExecute: () => void;
   /** Simulate the sync with current configuration: read, compare, write nothing. */
@@ -792,6 +799,16 @@ export function useSyncPageData(): SyncPageData {
   });
 
   const stoppedCheckpoint = useStoppedRunCheckpoint('sync:error', executeMutation.requestId);
+  // A run the network cut once it had written is not run again by itself, and
+  // Run would write its first objects again: its error says so beside the
+  // connection's own words and code, which the banner explains.
+  const [cutAfterWrite, setCutAfterWrite] = useState<string | null>(null);
+  useMessageListener<SyncErrorResponse>('sync:error', (message) => {
+    const runId = executeMutation.requestId;
+    if (runId === null || message.correlationId !== runId) return;
+    if (message.payload?.wroteBeforeCut === true) setCutAfterWrite(runId);
+  });
+  const wroteBeforeCut = cutAfterWrite !== null && cutAfterWrite === executeMutation.requestId;
 
   // Bridge mutation: simulate sync — the same reads, nothing written
   const simulateMutation = useBridgeMutation<SyncSimulationResult>('sync:simulate', {
@@ -1593,6 +1610,7 @@ export function useSyncPageData(): SyncPageData {
     checkpointFirst,
     setCheckpointFirst,
     stoppedCheckpoint,
+    wroteBeforeCut,
     handleExecute,
     handleSimulate,
     handleSaveConfig,

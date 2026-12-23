@@ -3229,8 +3229,13 @@ export class SyncOpsHandler implements DomainHandler {
         : replayable && wrote
           ? new Error(`${extractErrorMessage(err)} ${NOT_REPLAYED_WROTE_WORDS}`)
           : err;
+      // The page says a run cut after it wrote is not run again in its
+      // language, beside the connection's words and code, which it explains.
       sendHandlerError(this.deps, 'sync:execute', 'sync:error', msg, err, {
-        ...(kept ? { extraPayload: { checkpoint: kept } } : {}),
+        extraPayload: {
+          ...(kept ? { checkpoint: kept } : {}),
+          ...(replayable && wrote ? { wroteBeforeCut: true } : {}),
+        },
       });
       sendOperationFailed(this.deps, operationId, extractErrorMessage(failed), true, {
         context: { module: 'sync', operation: msg.type, ...objectsFailureContext(config.objects) },

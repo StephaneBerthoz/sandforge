@@ -318,6 +318,7 @@ export const SyncPage: React.FC = () => {
     checkpointFirst,
     setCheckpointFirst,
     stoppedCheckpoint,
+    wroteBeforeCut,
     handleExecute,
     handleSimulate,
     handleSaveConfig,
@@ -1140,6 +1141,14 @@ export const SyncPage: React.FC = () => {
                     compact
                     testId="sync-error-checkpoint"
                   />
+                )}
+                {!busy && wroteBeforeCut && (
+                  <p
+                    className="text-xs text-status-warning"
+                    data-testid="sync-error-wrote-before-cut"
+                  >
+                    {t('sync.wroteBeforeCut')}
+                  </p>
                 )}
                 {/* While it runs: back on this step afterwards, Run is the
                   wizard's, unless another page opened a saved configuration
