@@ -19,7 +19,7 @@ const masking = (
 const masked = (
   minute: number,
   fields: string[],
-  of: { run?: string; set?: string; rows?: Record<string, string> } = {},
+  of: { run?: string; set?: string; rows?: Record<string, string>; whole?: string[] } = {},
 ): DataChangeLine => ({ kind: 'masked', at: at(minute), fields, ...of });
 const restoring = (
   minute: number,
@@ -31,6 +31,11 @@ const restored = (
   fields: string[],
   of: { run?: string; set?: string; rows?: Record<string, string> },
 ): DataChangeLine => ({ kind: 'restored', at: at(minute), fields, ...of });
+const finished = (minute: number, of: string): DataChangeLine => ({
+  kind: 'finished',
+  at: at(minute),
+  of,
+});
 /** The digests of the rows of an object: the same ones, and others. */
 const ROWS = { Contact: '3-a1' };
 const MORE = { Contact: '4-b2' };
@@ -143,6 +148,58 @@ describe('changesStanding', () => {
       erased,
       { kind: 'masked', at: at(4), fields: ['Contact.Email'] },
     ]);
+  });
+
+  describe('of a masking killed on its way', () => {
+    const CONTACT = ['Contact.Email'];
+    const killed = [
+      masking(1, CONTACT, { run: 'run-1' }),
+      masking(2, ['Lead.Email'], { run: 'run-1' }),
+    ];
+
+    it('ends it when a resume of it goes through, what it had left to write or not, whichever resumes were killed too', () => {
+      expect(
+        changesStanding([
+          ...killed,
+          masking(3, ['Lead.Email'], { run: 'run-2', set: 'run-1' }),
+          masking(4, ['Lead.Email'], { run: 'run-3', set: 'run-1' }),
+          masked(5, ['Lead.Email'], { run: 'run-3', set: 'run-1' }),
+          finished(6, 'run-1'),
+        ]),
+      ).toEqual([
+        { kind: 'masked', at: at(6), fields: CONTACT },
+        { kind: 'masked', at: at(6), fields: ['Lead.Email'] },
+        { kind: 'masked', at: at(6), fields: ['Lead.Email'] },
+        { kind: 'masked', at: at(5), fields: ['Lead.Email'] },
+      ]);
+      expect(changesStanding([...killed, finished(6, 'run-9')])).toEqual(changesStanding(killed));
+    });
+
+    it('ends it when a run of its own masks every record of the object, for the fields it masks', () => {
+      const ends = (fields: string[], whole: string[]): string[] =>
+        changesStanding([...killed, masked(5, fields, { run: 'run-2', whole })]).flatMap((mark) =>
+          mark.kind === 'masked' && mark.unfinished ? mark.fields : [],
+        );
+
+      expect(ends(['Contact.Email', 'Contact.Phone'], ['Contact'])).toEqual(['Lead.Email']);
+      // Another field of it, or a part of its records: what the run killed left is as it was.
+      expect(ends(['Contact.Phone'], ['Contact'])).toEqual(['Contact.Email', 'Lead.Email']);
+      expect(ends(CONTACT, ['Lead'])).toEqual(['Contact.Email', 'Lead.Email']);
+    });
+
+    it('ends it when its snapshot is put back whole, without knowing which rows it masked', () => {
+      expect(
+        changesStanding([
+          ...killed,
+          masking(3, CONTACT, { run: 'run-2', set: 'run-1' }),
+          restored(6, ['Contact.Email', 'Lead.Email'], { run: 'run-1', rows: ROWS }),
+        ]),
+      ).toEqual([
+        { kind: 'masked', at: at(6), fields: CONTACT },
+        { kind: 'masked', at: at(6), fields: ['Lead.Email'] },
+        { kind: 'masked', at: at(6), fields: CONTACT },
+      ]);
+    });
   });
 
   describe('once values kept earlier are written back', () => {

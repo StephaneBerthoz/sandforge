@@ -178,6 +178,7 @@ describe('MaskingKept', () => {
         fields: ['Contact.Email', 'Contact.Phone', 'Lead.Email'],
         run: 'run-1',
         rows: { Contact: read.toString() },
+        whole: ['Contact'],
       },
     ]);
   });
@@ -191,8 +192,46 @@ describe('MaskingKept', () => {
 
     expect(mark.mock.calls.map(([, change]) => change)).toEqual([
       { kind: 'masking', fields: ['Lead.Email'], run: 'run-1', set: 'set-1' },
-      { kind: 'masked', fields: ['Lead.Email'], run: 'run-1', set: 'set-1' },
+      { kind: 'masked', fields: ['Lead.Email'], run: 'run-1', set: 'set-1', whole: ['Lead'] },
+      { kind: 'finished', of: 'set-1' },
     ]);
+  });
+
+  it('says a resume went through though it had nothing left to write, and not one stopped again', async () => {
+    const done = { objectApiName: 'Contact', masked: 0, unanswered: 0, done: true };
+    const nothingLeft = keeping();
+    await nothingLeft.run.ended([done], 'run-0');
+    expect(nothingLeft.mark.mock.calls.map(([, change]) => change)).toEqual([
+      { kind: 'finished', of: 'run-0' },
+    ]);
+
+    const stopped = keeping();
+    await stopped.run.beforeWrite('Lead', 'run-0');
+    await stopped.run.ended(
+      [done, { objectApiName: 'Lead', masked: 1, unanswered: 0, done: false }],
+      'run-0',
+    );
+    // Refused before it counted what it had left.
+    const refused = keeping();
+    await refused.run.ended([], 'run-0');
+    expect(refused.mark).not.toHaveBeenCalled();
+    expect(stopped.mark.mock.calls.map(([, change]) => (change as { kind: string }).kind)).toEqual([
+      'masking',
+      'masked',
+    ]);
+  });
+
+  it('says whole no object it held to a filter', async () => {
+    const { mark, run } = keeping();
+    run.reads('Contact', 'Id, Email', true);
+    await run.beforeWrite('Contact');
+    await run.ended([{ objectApiName: 'Contact', masked: 1, unanswered: 0, done: true }]);
+
+    expect(mark.mock.calls.at(-1)?.[1]).toEqual({
+      kind: 'masked',
+      fields: ['Contact.Email'],
+      run: 'run-1',
+    });
   });
 
   it('says nothing of it is left once the org refused every record it sent, and keeps nothing of a run that sent none', async () => {

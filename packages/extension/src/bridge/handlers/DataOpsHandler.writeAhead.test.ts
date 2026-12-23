@@ -21,6 +21,8 @@ import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
+import { dataChangesOfOrg } from '../../modules/checkpoint/dataChangeMarks.js';
+import { defaultCheckpointStoreRoot } from '../../modules/checkpoint/OrgCheckpointStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { readRefusal, realColumns, writeRefusal } from '../../test/realDescribes.js';
@@ -282,14 +284,20 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
    * posted; with `store: false`, a host that keeps no backups on its disk,
    * and so writes no journal.
    */
-  function processOver(options: { store?: boolean } = {}) {
+  function processOver(options: { store?: boolean; orgId?: string } = {}) {
     let ids = 0;
     const posted: Posted[] = [];
     const deps = {
       log: vi.fn(),
       broker: { postToWebview: (message: Posted) => posted.push(message) },
       stateSync: {},
-      orgManager: { getOrg: () => ({ alias: 'ORG', orgType: 'Sandbox' }) },
+      orgManager: {
+        getOrg: () => ({
+          alias: 'ORG',
+          orgType: 'Sandbox',
+          ...(options.orgId ? { orgId: options.orgId } : {}),
+        }),
+      },
       orgRegistry: {},
       configStore: config,
       secretVault: {},
@@ -419,6 +427,51 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     expect(journals()).toEqual([]);
     await next.send('dataops:anonymize:coverage', MASK, 'coverage-after');
     expect(next.last('dataops:anonymize:coverage:response')?.payload.checkpoint).toBeUndefined();
+  });
+
+  it('leaves beside the org’s checkpoints no masking without an end once a resume of the run killed, or a run of every record, went through', async () => {
+    const orgId = '00D000000000001AAA';
+    const unfinished = async (): Promise<string[]> =>
+      (await dataChangesOfOrg(orgId)).flatMap((mark) =>
+        mark.kind === 'masked' && mark.unfinished ? mark.fields : [],
+      );
+    for (const resumes of [true, false]) {
+      rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
+      const org = contactsOrg(600, 2);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      const killed = processOver({ orgId });
+      void killed.send('dataops:anonymize', MASK, `run-1-${resumes}`);
+      await org.hung;
+      expect(await unfinished()).toContain('Contact.Email');
+
+      const next = processOver({ orgId });
+      const offered = await offeredBy(next, MASK, 'coverage');
+      const resumed = resumes ? { resumeFrom: offered?.id } : {};
+      const began = Date.now();
+      await next.send('dataops:anonymize', { ...MASK, ...resumed }, `run-2-${resumes}`);
+
+      expect(next.last('dataops:anonymize:response')?.payload.status).toBe('success');
+      expect(await unfinished()).toEqual([]);
+      const marks = await dataChangesOfOrg(orgId);
+      expect(marks.length).toBeGreaterThan(1);
+      for (const { at } of marks) expect(Date.parse(at)).toBeGreaterThanOrEqual(began);
+    }
+  });
+
+  it('leaves the run killed without an end when the run after it masked a part of the records alone', async () => {
+    const orgId = '00D000000000001AAA';
+    rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
+    const org = contactsOrg(600, 2);
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    void processOver({ orgId }).send('dataops:anonymize', MASK, 'run-1');
+    await org.hung;
+
+    const next = processOver({ orgId });
+    await next.send('dataops:anonymize', { ...MASK, where: "MailingCity = 'Paris'" }, 'run-2');
+
+    expect(next.last('dataops:anonymize:response')?.payload.status).toBe('success');
+    const marks = await dataChangesOfOrg(orgId);
+    expect(marks.filter((mark) => mark.kind === 'masked' && mark.unfinished)).toHaveLength(1);
   });
 
   it('says, before and after the resume, that none of the rows read back held what a call that never reached the org had sent', async () => {

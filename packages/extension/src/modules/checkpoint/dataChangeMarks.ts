@@ -106,12 +106,17 @@ const lineSchema = z.discriminatedUnion('kind', [
     ...maskedLine,
     /** Of each object a run read to its end, the rows it read. */
     rows: rowsSchema.optional(),
+    /** The objects every record of which it read, held to no filter. */
+    whole: z.array(objectNameSchema).max(1_000).optional(),
   }),
   // Before a masking's first write of an object. An earlier version leaves
   // the line out, as any it does not know.
   z.object({ kind: z.literal('masking'), ...maskedLine }),
   // The org refused every record the run `run` sent: it masked none.
   z.object({ kind: z.literal('unmasked'), at: atSchema, run: runIdSchema }),
+  // The run or the set `of`, which was stopped or killed, is masked to its
+  // end by the one that went on with it.
+  z.object({ kind: z.literal('finished'), at: atSchema, of: runIdSchema }),
   // Before values kept earlier are written back, whatever comes of it.
   z.object({
     kind: z.literal('restoring'),
@@ -163,8 +168,10 @@ export type DataChange =
       run?: string;
       set?: string;
       rows?: Readonly<Record<string, string>>;
+      whole?: readonly string[];
     }
   | { kind: 'unmasked'; run: string }
+  | { kind: 'finished'; of: string }
   | {
       kind: 'restoring';
       from: string;

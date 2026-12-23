@@ -7,6 +7,9 @@
  * ends. Killed between the two, it had left no word of what it wrote over: an
  * undo and a replay had nothing to be refused by. Ended, its last line stands
  * for the ones before, and names only the objects whose records it wrote.
+ * Killed, it has no end until what it left is masked: by a resume of it that
+ * went through, or by a run of its own over every record; or until its own
+ * snapshot is put back whole, after which nothing goes on from it.
  *
  * A masking is lifted by its own restore alone, and only of what that restore
  * proved: every row the masking read put back, each field written, each value
@@ -75,18 +78,25 @@ export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMar
       standing.push({ mark: line, begun: false, since: line.at, of: {} });
     } else if (line.kind === 'unmasked') {
       ended(line.run);
+    } else if (line.kind === 'finished') {
+      standing = standing.map((one) => (goesOnFrom(one, line.of) ? endedAt(one, line.at) : one));
     } else if (line.kind === 'restoring') {
       standing.push(...givenBack.flatMap((one) => broughtBack(one, line)));
     } else if (line.kind === 'restored') {
       standing = standing.flatMap((one) => {
         const fields = fieldsGivenBack(one, line);
-        if (fields.length === 0 || one.mark.kind !== 'masked') return [one];
+        if (fields.length === 0 || one.mark.kind !== 'masked') {
+          return [goesOnFrom(one, line.run) ? endedAt(one, line.at) : one];
+        }
         givenBack.push({ one, fields, at: line.at });
         const left = one.mark.fields.filter((field) => !fields.includes(field));
         return left.length > 0 ? [{ ...one, mark: { ...one.mark, fields: left } }] : [];
       });
     } else {
       const began = line.kind === 'masked' ? ended(line.run) : undefined;
+      if (line.kind === 'masked') {
+        standing = standing.map((one) => (masksAllOf(line, one) ? endedAt(one, line.at) : one));
+      }
       standing.push({
         mark: {
           kind: 'masked',
@@ -105,6 +115,29 @@ export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMar
     }
   }
   return standing.map(({ mark }) => mark);
+}
+
+/** `one`, ended at `at` when it was begun and not ended. */
+function endedAt(one: Standing, at: string): Standing {
+  if (!one.begun || one.mark.kind !== 'masked') return one;
+  return { ...one, begun: false, mark: { kind: 'masked', at, fields: one.mark.fields } };
+}
+
+/** Whether `one` is of the run or the set `id`, or of a resume of it. */
+function goesOnFrom({ of }: Standing, id: string | undefined): boolean {
+  return id !== undefined && (of.run === id || of.set === id);
+}
+
+/** Whether a run masked every record of what `one` was masking, each field of it. */
+function masksAllOf(
+  { fields, whole = [] }: Extract<DataChangeLine, { kind: 'masked' }>,
+  one: Standing,
+): boolean {
+  if (whole.length === 0 || one.mark.kind !== 'masked') return false;
+  const masked = lowered(fields);
+  return one.mark.fields.every(
+    (field) => masked.has(field.toLowerCase()) && whole.includes(objectOf(field)),
+  );
 }
 
 /**

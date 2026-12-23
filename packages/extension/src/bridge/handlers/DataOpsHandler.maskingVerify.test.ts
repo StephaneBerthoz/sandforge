@@ -574,6 +574,71 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       expect(await maskedFields()).toContain('Contact.Email');
     });
 
+    /** The fields of the maskings killed on their way that nothing ended since. */
+    const unfinished = async (): Promise<string[]> =>
+      (await dataChangesOfOrg(ORG_ID)).flatMap((mark) =>
+        mark.kind === 'masked' && mark.unfinished ? mark.fields : [],
+      );
+
+    it('is a masking without an end still, when its resume stopped before it had counted what was left', async () => {
+      const { query, describe: described, update } = orgOf(contactsOf(3));
+      // The same people as leads, whose address goes by names of its own.
+      const [text] = contactDescribe.fields.slice(-1);
+      const address = ['Street', 'City', 'PostalCode'].map((name) => ({ ...text, name }));
+      described.mockResolvedValue({
+        ...contactDescribe,
+        fields: [...contactDescribe.fields, ...address],
+      });
+      const objects = ['Contact', 'Lead'];
+      const asked = { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects };
+      const write = update.getMockImplementation();
+      let updates = 0;
+      update.mockImplementation(async (batch) => {
+        if (++updates > 1) throw Object.assign(new Error('INVALID_SESSION_ID'), { code: 'X' });
+        return write ? write(batch) : [];
+      });
+      await send(handler, 'dataops:anonymize', asked, 'req-first');
+      // As a process killed at the same point leaves it: no line of its end.
+      rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
+      await markDataChange(ORG_ID, {
+        kind: 'masking',
+        fields: ['Contact.Email'],
+        run: 'req-first',
+      });
+      const answer = query.getMockImplementation();
+      query.mockImplementation(async (soql) => {
+        if (soql.startsWith('SELECT COUNT() FROM Lead')) throw new Error('QUERY_TIMEOUT');
+        return answer ? answer(soql) : { records: [], done: true, totalSize: 0 };
+      });
+
+      await send(handler, 'dataops:anonymize', { ...asked, resumeFrom: 'req-first' }, 'req-second');
+
+      expect(String(last('dataops:error')?.payload.message)).toContain('QUERY_TIMEOUT');
+      expect(await unfinished()).toEqual(['Contact.Email']);
+    });
+
+    it('has an end once the set of slices it was killed in is given up', async () => {
+      const { update } = orgOf(contactsOf(250));
+      let killed: () => void = () => undefined;
+      const hung = new Promise<void>((resolve) => (killed = resolve));
+      update.mockImplementationOnce(() => {
+        killed();
+        return new Promise<never>(() => undefined);
+      });
+      void maskInSlices().catch(() => undefined);
+      await hung;
+      expect(await unfinished()).toContain('Contact.Email');
+
+      const next = new DataOpsHandler(deps);
+      next.setBackupRecordStore(memoryBackups(backupFiles));
+      const asked = { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects: ['Contact'] };
+      await send(next, 'dataops:anonymize', { ...asked, abandon: true }, 'req-give-up');
+
+      expect(String(last('dataops:anonymize:response')?.payload.message)).toContain('given up');
+      expect(await unfinished()).toEqual([]);
+      expect(await maskedFields()).toContain('Contact.Email');
+    });
+
     it('is the first masking again once the snapshot of a second is put back over the values the first gave back', async () => {
       const contacts = contactsOf(3);
       orgOf(contacts);

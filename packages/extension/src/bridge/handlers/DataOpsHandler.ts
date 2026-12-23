@@ -191,7 +191,11 @@ import {
   type MaskingWriteAhead,
 } from '../../modules/dataops/maskingWriteAhead.js';
 import * as resumes from '../../modules/dataops/maskingResume.js';
-import { dataChangeOrgOfRegistry, MaskingKept } from '../../modules/dataops/dataChangesKept.js';
+import {
+  dataChangeOrgOfRegistry,
+  keepDataChange,
+  MaskingKept,
+} from '../../modules/dataops/dataChangesKept.js';
 import { RestoreKept } from '../../modules/dataops/restoreKept.js';
 import { maskingRunDetails } from '../../modules/recovery/recoveryRuns.js';
 import {
@@ -6064,6 +6068,8 @@ export class DataOpsHandler implements DomainHandler {
     set.state = 'abandoned';
     set.lastActivityAt = new Date().toISOString();
     this.sliceSets.save(set);
+    const org = dataChangeOrgOfRegistry(this.deps, payload.orgId);
+    await keepDataChange(org, { kind: 'finished', of: set.setId }, this.deps.log, set.setId);
     new MaskingCheckpointStore(this.deps.configStore).clear(payload.orgId, payload.templateId);
     await this.runKeys?.delete(set.setId).catch((err: unknown) => {
       this.deps.log(
@@ -7611,7 +7617,7 @@ export class DataOpsHandler implements DomainHandler {
           this.maskingRules(objectName, objectRules, runKey),
           this.maskingRules(objectName, personRules, runKey),
         );
-        forCheckpoints.reads(safeObj, fields);
+        forCheckpoints.reads(safeObj, fields, objectWhere !== undefined);
         const inSet = sliceSet?.objects.find((o) => o.objectApiName === safeObj);
         if (inSet) keepMaskedOfSet(inSet, fields, maskedRules);
         failure.batchSize = MASKING_BATCH_SIZE;
@@ -8136,7 +8142,7 @@ export class DataOpsHandler implements DomainHandler {
       }
       // However it ended, what it wrote over is kept for the org's
       // checkpoints: a rewind to one taken before sets it aside unless asked.
-      await forCheckpoints.ended(tallies, sliceSet?.setId ?? carriesOn);
+      await forCheckpoints.ended(counted ? tallies : [], sliceSet?.setId ?? carriesOn);
       settleRun(runError);
       pending?.release();
       signal?.removeEventListener('abort', onStepAbort);

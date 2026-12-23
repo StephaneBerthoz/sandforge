@@ -154,6 +154,8 @@ export class MaskingKept {
   /** Per object, the rows it read to mask them. */
   private readonly read = new Map<string, RowsDigest>();
   private readonly begun = new Set<string>();
+  /** The objects it holds to a filter: it masks a part of their records. */
+  private readonly filtered = new Set<string>();
 
   /**
    * @param org - The org it writes to, asked for as each line is kept.
@@ -167,8 +169,9 @@ export class MaskingKept {
   ) {}
 
   /** The fields it reads of `objectApiName` and writes back masked, as its SELECT names them. */
-  reads(objectApiName: string, select: string): void {
+  reads(objectApiName: string, select: string, filtered = false): void {
     this.selects.set(objectApiName, select);
+    if (filtered) this.filtered.add(objectApiName);
   }
 
   /** Rows of `objectApiName` it read, to write back those that hold anything to mask. */
@@ -194,15 +197,30 @@ export class MaskingKept {
    * As it ends, however it ended: what it wrote over, or that it wrote over
    * nothing. A run of whole objects says the rows of each it read to its end:
    * its snapshot gives back what it masked when it holds the same ones. A
-   * resume, which goes on from where a run stopped, read a part of them.
+   * resume, which goes on from where a run stopped, read a part of them; once
+   * it went through, it says so of the run or the set `set` it went on with.
+   *
+   * @param objects - Every object it addresses; none of a run that ended
+   *   before it had counted them all.
    */
   async ended(objects: readonly MaskedObject[], set?: string): Promise<void> {
-    if (this.begun.size === 0) return;
+    if (this.begun.size > 0) await this.saidOfItself(objects, set);
+    if (set !== undefined && objects.length > 0 && objects.every(({ done }) => done)) {
+      await this.line({ kind: 'finished', of: set });
+    }
+  }
+
+  private async saidOfItself(objects: readonly MaskedObject[], set?: string): Promise<void> {
     const fields = maskedFieldsOfRun(objects, this.selects);
     const rows = objects.flatMap(({ objectApiName, done }): Array<[string, string]> => {
       const read = this.read.get(objectApiName);
       return set === undefined && done && read ? [[objectApiName, read.toString()]] : [];
     });
+    const whole = objects.flatMap(({ objectApiName, done }) =>
+      done && this.selects.has(objectApiName) && !this.filtered.has(objectApiName)
+        ? [objectApiName]
+        : [],
+    );
     await this.line(
       fields.length > 0
         ? {
@@ -210,6 +228,7 @@ export class MaskingKept {
             fields,
             ...this.named(set),
             ...(rows.length > 0 ? { rows: Object.fromEntries(rows) } : {}),
+            ...(whole.length > 0 ? { whole } : {}),
           }
         : { kind: 'unmasked', run: this.run },
     );
