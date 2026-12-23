@@ -79,19 +79,18 @@ export async function keepDataChange(
   what: string,
   mark: typeof markDataChange = markDataChange,
 ): Promise<void> {
-  const named =
-    change.kind === 'erased' || change.kind === 'masked' || change.kind === 'masking'
-      ? change.kind === 'erased'
-        ? change.objects
-        : change.fields
+  const erases = change.kind === 'erased' || change.kind === 'erasing';
+  const named = erases
+    ? change.objects
+    : change.kind === 'masked' || change.kind === 'masking'
+      ? change.fields
       : undefined;
   if (named?.length === 0) return;
   const unkept = (why: string): void =>
     log(
       `[WARN] ${what}: not kept beside the org's checkpoints (${why}): a rewind to one taken ` +
         (named
-          ? `before it would not know it ${change.kind === 'erased' ? 'erased' : 'masked'} ` +
-            named.join(', ')
+          ? `before it would not know it ${erases ? 'erased' : 'masked'} ` + named.join(', ')
           : change.kind === 'restoring'
             ? 'before a masking it brings values back of would not know them masked again'
             : 'before the masking still reads its fields as masked'),

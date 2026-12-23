@@ -11,7 +11,11 @@ import type {
 } from '@sandforge/shared';
 
 import { DataOpsComplianceHandler } from './DataOpsComplianceHandler.js';
-import { dataChangesFileOf } from '../../modules/checkpoint/dataChangeMarks.js';
+import {
+  dataChangesFileOf,
+  dataChangesOfOrg,
+  type DataChangeMark,
+} from '../../modules/checkpoint/dataChangeMarks.js';
 import { defaultCheckpointStoreRoot } from '../../modules/checkpoint/OrgCheckpointStore.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
@@ -519,7 +523,16 @@ describe('DataOpsComplianceHandler', () => {
 
     const file = dataChangesFileOf(defaultCheckpointStoreRoot(), '00D000000000001AAA');
     const kept = readFileSync(file, 'utf8');
-    expect(JSON.parse(kept.trim())).toMatchObject({ kind: 'erased', objects: ['Contact'] });
+    const lines = kept
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as object);
+    // One before its first write, for an erasure killed on its way, and one as it ends.
+    expect(lines).toMatchObject([
+      { kind: 'erasing', objects: ['Contact'] },
+      { kind: 'erased', objects: ['Contact'] },
+    ]);
+    await expect(dataChangesOfOrg('00D000000000001AAA')).resolves.toHaveLength(1);
     expect(kept).not.toContain('003000000000001');
     expect(kept).not.toContain(JANE);
 
@@ -537,6 +550,42 @@ describe('DataOpsComplianceHandler', () => {
       }),
     );
     expect(existsSync(file)).toBe(false);
+  });
+
+  it('is known before the first record is erased, one killed there leaving its objects, and no more once the org refused them all', async () => {
+    rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
+    vi.mocked(deps.orgManager.getOrg).mockReturnValue({
+      orgType: 'Sandbox',
+      alias: 'dev',
+      orgId: '00D000000000001AAA',
+    } as never);
+    const { requestId } = await searchJane();
+    let atFirstWrite: DataChangeMark[] = [];
+    org.update.mockImplementationOnce(async (records: Array<Record<string, unknown>>) => {
+      atFirstWrite = await dataChangesOfOrg('00D000000000001AAA');
+      return records.map((r) => ({
+        success: false,
+        id: r.Id,
+        errors: [{ statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'Locked.' }],
+      }));
+    });
+
+    await handler.handle(
+      request('dataops:dsr:erase', {
+        orgId: 'org-1',
+        requestId,
+        mode: 'anonymize',
+        records: [{ objectApiName: 'Contact', ids: ['003000000000001AAA'] }],
+        dryRun: false,
+      }),
+    );
+
+    expect(atFirstWrite).toMatchObject([{ kind: 'erased', objects: ['Contact'] }]);
+    expect(answer<{ outcome: unknown }>('dataops:dsr:erase:response').outcome).toMatchObject({
+      done: 0,
+      failed: 1,
+    });
+    await expect(dataChangesOfOrg('00D000000000001AAA')).resolves.toEqual([]);
   });
 
   it('says what the duplicate rules wrote for the records it overwrote, as a masking says it, and removes none of it', async () => {

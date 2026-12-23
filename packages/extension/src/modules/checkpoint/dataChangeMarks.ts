@@ -100,6 +100,8 @@ const maskedLine = {
   set: runIdSchema.optional(),
 };
 
+const erasedLine = { at: atSchema, objects: z.array(objectNameSchema).min(1).max(1_000) };
+
 const lineSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('masked'),
@@ -112,7 +114,7 @@ const lineSchema = z.discriminatedUnion('kind', [
   // Before a masking's first write of an object. An earlier version leaves
   // the line out, as any it does not know.
   z.object({ kind: z.literal('masking'), ...maskedLine }),
-  // The org refused every record the run `run` sent: it masked none.
+  // The org refused every record the run `run` sent: it changed none.
   z.object({ kind: z.literal('unmasked'), at: atSchema, run: runIdSchema }),
   // The run or the set `of`, which was stopped or killed, is masked to its
   // end by the one that went on with it.
@@ -141,11 +143,9 @@ const lineSchema = z.discriminatedUnion('kind', [
     /** The rows put back, by object. */
     rows: rowsSchema.optional(),
   }),
-  z.object({
-    kind: z.literal('erased'),
-    at: atSchema,
-    objects: z.array(objectNameSchema).min(1).max(1_000),
-  }),
+  z.object({ kind: z.literal('erased'), ...erasedLine, run: runIdSchema.optional() }),
+  // Before an erasure's first write.
+  z.object({ kind: z.literal('erasing'), ...erasedLine, run: runIdSchema }),
 ]);
 
 /** One line of the file. */
@@ -187,10 +187,11 @@ export type DataChange =
       set?: string;
       rows?: Readonly<Record<string, string>>;
     }
-  | { kind: 'erased'; objects: readonly string[] };
+  | { kind: 'erased'; objects: readonly string[]; run?: string }
+  | { kind: 'erasing'; objects: readonly string[]; run: string };
 
 /** The lines that add a change; the others say something of one kept before them. */
-const ADDS: ReadonlySet<DataChange['kind']> = new Set(['masked', 'masking', 'erased']);
+const ADDS: ReadonlySet<DataChange['kind']> = new Set(['masked', 'masking', 'erased', 'erasing']);
 
 /** Where an org's changes are kept in the store at `root`. */
 export function dataChangesFileOf(root: string, organizationId: string): string {

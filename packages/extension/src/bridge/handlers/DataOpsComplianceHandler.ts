@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import type {
   MaskingDuplicatesWritten,
@@ -68,6 +68,7 @@ import {
   erasedObjectsOfRun,
   keepDataChange,
 } from '../../modules/dataops/dataChangesKept.js';
+import type { DataChange } from '../../modules/checkpoint/dataChangeMarks.js';
 import { searchSubject } from '../../modules/dataops/SubjectSearch.js';
 import {
   HISTORY_NOT_DELETABLE,
@@ -731,17 +732,31 @@ export class DataOpsComplianceHandler implements DomainHandler {
           ? new HistoryPurge(historyOrgOf(conn), history.filter(historyHoldsValues))
           : undefined;
       const writing = watch ? watchedSession(session, watch) : session;
+      // What it erases from is kept for the org's checkpoints, before its
+      // first write for one killed on its way, then as it ends: a rewind to
+      // one taken before would bring the person back, and is refused unless
+      // asked.
+      const erasure = randomUUID();
+      const keptOfErasure = (change: DataChange): Promise<void> =>
+        keepDataChange(
+          dataChangeOrgOfRegistry(this.deps, orgId),
+          change,
+          this.deps.log,
+          `dataops:dsr:erase of request ${requestId}`,
+        );
+      const actingObjects = acting.map((p) => p.objectApiName);
       const result = await runGuardedRemoval(
         this.deps,
         {
           orgId,
           operation: mode === 'delete' ? 'delete' : 'update',
-          objectNames: acting.map((p) => p.objectApiName),
+          objectNames: actingObjects,
           recordCount,
           action: 'subject_erase',
           description: `Erase ${recordCount} record(s) of a subject request`,
           origin: 'dataops:dsr:erase',
           run: async (onObject, signal) => {
+            await keptOfErasure({ kind: 'erasing', objects: actingObjects, run: erasure });
             const done = await runErasure(
               purge ? historyWrittenSession(writing, purge) : writing,
               engine,
@@ -777,20 +792,15 @@ export class DataOpsComplianceHandler implements DomainHandler {
         );
         return;
       }
-      // What it erased from is kept for the org's checkpoints: a rewind to one
-      // taken before would bring the person back, and is refused unless asked.
-      await keepDataChange(
-        dataChangeOrgOfRegistry(this.deps, orgId),
-        {
-          kind: 'erased',
-          objects: erasedObjectsOfRun(
-            result.outcome,
-            acting.map((p) => p.objectApiName),
-            result.error !== undefined,
-          ),
-        },
-        this.deps.log,
-        `dataops:dsr:erase ${result.operationId}`,
+      const erasedFrom = erasedObjectsOfRun(
+        result.outcome,
+        actingObjects,
+        result.error !== undefined,
+      );
+      await keptOfErasure(
+        erasedFrom.length > 0
+          ? { kind: 'erased', objects: erasedFrom, run: erasure }
+          : { kind: 'unmasked', run: erasure },
       );
       // The fields the org classifies that the user it ran as could not see
       // were left as they are: counted with the request, as evidence of what

@@ -1,7 +1,8 @@
 /**
  * Of the lines DataOps keeps of an org (`dataChangeMarks.ts`), the maskings
  * that still hold: those it began and never ended, and those it ended, less
- * what was proven given back.
+ * what was proven given back. An erasure holds from then on: one killed on
+ * its way is known by the line it wrote before its first write.
  *
  * A masking writes a line before its first write of an object, and one as it
  * ends. Killed between the two, it had left no word of what it wrote over: an
@@ -34,7 +35,7 @@ interface OfRun {
 /** A change an org holds, with what its lines say of it. */
 interface Standing {
   mark: DataChangeMark;
-  /** Of a masking begun, and not ended. */
+  /** Of one begun, and not ended. */
   begun: boolean;
   /** When it began, as far as its lines say. */
   since: string;
@@ -74,8 +75,14 @@ export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMar
     return began?.since;
   };
   for (const line of lines) {
-    if (line.kind === 'erased') {
-      standing.push({ mark: line, begun: false, since: line.at, of: {} });
+    if (line.kind === 'erased' || line.kind === 'erasing') {
+      if (line.kind === 'erased') ended(line.run);
+      standing.push({
+        mark: { kind: 'erased', at: line.at, objects: line.objects },
+        begun: line.kind === 'erasing',
+        since: line.at,
+        of: line.run !== undefined ? { run: line.run } : {},
+      });
     } else if (line.kind === 'unmasked') {
       ended(line.run);
     } else if (line.kind === 'finished') {

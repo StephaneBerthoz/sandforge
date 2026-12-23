@@ -150,6 +150,34 @@ describe('changesStanding', () => {
     ]);
   });
 
+  it('keeps an erasure killed on its way from when it began, lets its last line stand for it, and leaves out one that erased nothing', () => {
+    const erasing = (minute: number, run: string): DataChangeLine => ({
+      kind: 'erasing',
+      at: at(minute),
+      objects: ['Contact', 'Lead'],
+      run,
+    });
+    const erased: DataChangeLine = {
+      kind: 'erased',
+      at: at(4),
+      objects: ['Contact'],
+      run: 'run-2',
+    };
+
+    expect(
+      changesStanding([
+        erasing(1, 'run-1'),
+        erasing(2, 'run-2'),
+        erasing(3, 'run-3'),
+        erased,
+        unmasked(5, 'run-3'),
+      ]),
+    ).toEqual([
+      { kind: 'erased', at: at(1), objects: ['Contact', 'Lead'] },
+      { kind: 'erased', at: at(4), objects: ['Contact'] },
+    ]);
+  });
+
   describe('of a masking killed on its way', () => {
     const CONTACT = ['Contact.Email'];
     const killed = [
