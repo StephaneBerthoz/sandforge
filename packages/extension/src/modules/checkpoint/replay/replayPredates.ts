@@ -15,13 +15,15 @@
  * counts whatever its objects, as for a rewind: it names those it found the
  * person in that day, and the checkpoint is of a day before.
  *
- * Replayed into the sandbox its org became once refreshed, the checkpoint
- * would bring a person erased there since back into it: that sandbox's own
- * erasures count too. Its maskings do not: they wrote over the records the
- * refresh copied, never those the checkpoint holds, and a sandbox is masked
- * after a refresh, then given its testers' records back, in that order. That
- * holds of those kept under the Organization Id it had before as well, as they
- * are while the registry still holds it.
+ * What the other org went through counts too, for its erasures: a person
+ * erased there is in the checkpoint still, whose own org nobody erased them
+ * from, and an earlier replay may be what had set them up. Its date says
+ * nothing: read before or after, the checkpoint holds them. Its maskings do
+ * not count: they wrote over records of its own, never those the checkpoint
+ * holds. Of the sandbox the checkpoint's org became once refreshed, masked
+ * then given its testers' records back in that order, that holds of those
+ * kept under the Organization Id it had before as well, as they are while the
+ * registry still holds it.
  */
 
 import { dirname, join } from 'node:path';
@@ -30,6 +32,7 @@ import type {
   CheckpointReplayChoices,
   CheckpointReplayRefusal,
   OrgCheckpoint,
+  RewindErasedSince,
 } from '@sandforge/shared';
 import { PIIDetector } from '../../../core/precheck/PIIDetector.js';
 import {
@@ -69,9 +72,10 @@ export interface ReplayPredatesInput {
 }
 
 /**
- * What of the maskings and erasures ended since the checkpoint began to be
- * read a replay would set up again, with its refusal unless accepted;
- * undefined when nothing. Read from this machine's files alone.
+ * What a replay would set up again of the maskings and erasures ended since
+ * the checkpoint began to be read, and of the erasures of the org it goes
+ * into, with its refusal unless accepted; undefined when nothing. Read from
+ * this machine's files alone.
  *
  * @throws When they cannot be read: a replay that cannot tell writes nothing.
  */
@@ -79,8 +83,9 @@ export async function replayChangedSince(
   input: ReplayPredatesInput,
 ): Promise<CheckpointReplayChangedSince | undefined> {
   const from = Date.parse(input.checkpoint.readFrom);
-  const since = (await marksOf(input)).filter((mark) => !(Date.parse(mark.at) <= from));
-  if (since.length === 0) return undefined;
+  const { own, target } = await marksOf(input);
+  const since = own.filter((mark) => !(Date.parse(mark.at) <= from));
+  if (since.length === 0 && target.length === 0) return undefined;
 
   const { dataset, summary } = input.converted.conversion;
   const written = fieldsWithAValue(dataset.objects);
@@ -89,21 +94,17 @@ export async function replayChangedSince(
     writtenAs(field).some((name) => written.has(name) && !maskedAgain.has(name));
   const masked = new Map<string, string>();
   let maskedAt: string | undefined;
-  const erased = new Set<string>();
-  let erasedAt: string | undefined;
   for (const mark of since) {
-    if (mark.kind === 'erased') {
-      for (const object of mark.objects) erased.add(object);
-      erasedAt = latest(erasedAt, mark.at);
-      continue;
-    }
+    if (mark.kind === 'erased') continue;
     for (const field of mark.fields.filter(goesAsRead)) {
       const key = field.toLowerCase();
       if (!masked.has(key)) masked.set(key, field);
       maskedAt = latest(maskedAt, mark.at);
     }
   }
-  if (maskedAt === undefined && erasedAt === undefined) return undefined;
+  const erasedSince = erasedOf(since);
+  const erasedInTarget = erasedOf(target);
+  if (maskedAt === undefined && !erasedSince && !erasedInTarget) return undefined;
   const said: CheckpointReplayChangedSince = {
     ...(maskedAt !== undefined
       ? {
@@ -114,9 +115,8 @@ export async function replayChangedSince(
           },
         }
       : {}),
-    ...(erasedAt !== undefined
-      ? { erasedSince: { objects: [...erased].sort(), at: erasedAt } }
-      : {}),
+    ...(erasedSince ? { erasedSince } : {}),
+    ...(erasedInTarget ? { erasedInTarget } : {}),
   };
   const refusal = refusalOf(said, input, written);
   return { ...said, ...(refusal ? { refusal } : {}) };
@@ -129,29 +129,43 @@ export function replaySinceAudit(
   if (since === undefined || since.refusal !== undefined) return {};
   return {
     ...(since.maskedSince ? { replayUnmaskAccepted: true as const } : {}),
-    ...(since.erasedSince ? { replayErasedAccepted: true as const } : {}),
+    ...(since.erasedSince || since.erasedInTarget ? { replayErasedAccepted: true as const } : {}),
   };
 }
 
 /**
- * The maskings and erasures kept for the checkpoint's org, and the erasures of
- * the sandbox it became once refreshed when the replay goes into it.
+ * The maskings and erasures kept for the checkpoint's own org, and those kept
+ * for the org the replay goes into.
  */
 async function marksOf({
   folder,
   checkpoint,
   target,
-}: Pick<ReplayPredatesInput, 'folder' | 'checkpoint' | 'target'>): Promise<DataChangeMark[]> {
-  if (sameSandboxRefreshed(checkpoint.org, target) === undefined) return dataChangesOf(folder);
+}: Pick<ReplayPredatesInput, 'folder' | 'checkpoint' | 'target'>): Promise<{
+  own: DataChangeMark[];
+  target: DataChangeMark[];
+}> {
   const organizationId = organizationKey(target.organizationId);
   // `dir` is that of a checkpoint of the org: its marks are beside it.
   const dir = join(dirname(dirname(folder.dir)), organizationId, 'checkpoint');
-  const itself = { dir, organizationId };
-  const refreshed = await dataChangesOf(itself);
-  return [
-    ...(await dataChangesBeforeRefresh(folder, itself)),
-    ...refreshed.filter((mark) => mark.kind === 'erased'),
-  ];
+  const into = { dir, organizationId };
+  const refreshed = sameSandboxRefreshed(checkpoint.org, target) !== undefined;
+  return {
+    own: await (refreshed ? dataChangesBeforeRefresh(folder, into) : dataChangesOf(folder)),
+    target: await dataChangesOf(into),
+  };
+}
+
+/** The objects `marks` say a person was erased from, and when the last time was. */
+function erasedOf(marks: readonly DataChangeMark[]): RewindErasedSince | undefined {
+  const objects = new Set<string>();
+  let at: string | undefined;
+  for (const mark of marks) {
+    if (mark.kind !== 'erased') continue;
+    for (const object of mark.objects) objects.add(object);
+    at = latest(at, mark.at);
+  }
+  return at === undefined ? undefined : { objects: [...objects].sort(), at };
 }
 
 /** The fields a record of the replay holds a value of, `object.field`, lowercased. */
@@ -188,15 +202,17 @@ function refusalOf(
   const { checkpoint, target, accepted } = input;
   const masked = accepted.acceptUnmask === true ? undefined : since.maskedSince;
   const erased = accepted.acceptErased === true ? undefined : since.erasedSince;
-  if (!masked && !erased) return undefined;
+  const erasedThere = accepted.acceptErased === true ? undefined : since.erasedInTarget;
+  const person = erased !== undefined || erasedThere !== undefined;
+  if (!masked && !person) return undefined;
   const org = checkpoint.org.alias ?? checkpoint.org.username;
   const taken = `after checkpoint '${checkpoint.name}' was taken`;
   const flags = [
     ...(masked ? ['--accept-unmask'] : []),
-    ...(erased ? ['--accept-erased'] : []),
+    ...(person ? ['--accept-erased'] : []),
   ].join(' and ');
   // What leaves the masked fields out says nothing of the person erased.
-  const without = masked && !erased ? waysWithout(masked.fields, input, written) : undefined;
+  const without = masked && !person ? waysWithout(masked.fields, input, written) : undefined;
   const leftOut = without?.leaveOut ?? [];
   const ways =
     (without?.masks ? '; or replay it masked (--mask)' : '') +
@@ -217,6 +233,11 @@ function refusalOf(
           `${minuteOf(erased.at)}, ${taken}: it may still hold them, and its replay would create ` +
           `them again in ${target.name}. `
         : '') +
+      (erasedThere
+        ? `DataOps erased a person's records from ${target.name} ` +
+          `(${erasedThere.objects.join(', ')}) on ${minuteOf(erasedThere.at)}: checkpoint ` +
+          `'${checkpoint.name}' may hold them, and its replay would create them again there. `
+        : '') +
       'Replay refused; accept it under its simulation in the Checkpoint panel, or give ' +
       `${flags} to sandforge checkpoint replay, to replay it all the same${ways}. ` +
       'Nothing was written.',
@@ -224,6 +245,7 @@ function refusalOf(
       target: target.name,
       ...(masked ? { fields: masked.fields.join(', ') } : {}),
       ...(erased ? { objects: erased.objects.join(', ') } : {}),
+      ...(erasedThere ? { objectsThere: erasedThere.objects.join(', ') } : {}),
       ...(without?.masks ? { masks: 1 } : {}),
       ...(leftOut.length > 0 ? { leaveOut: leftOut.join(', ') } : {}),
     },

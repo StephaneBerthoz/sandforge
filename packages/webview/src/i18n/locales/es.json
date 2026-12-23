@@ -7746,6 +7746,7 @@
         "automationUnread": "No se pudo leer lo que {{org}} ejecuta cuando la reproducción escribe, y no se escribió nada. Marque «Reproducir aunque {{org}} ejecute automatizaciones al entrar los registros», o marque el silencio de la automatización.",
         "maskedSince": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control: la reproducción montaría en {{target}} los valores de antes del enmascaramiento.",
         "erasedSince": "DataOps borró en este equipo los registros de una persona en {{objects}} después de tomar este punto de control: la reproducción los crearía de nuevo en {{target}} si aún los guarda.",
+        "erasedInTarget": "DataOps borró en este equipo los registros de una persona en {{objects}} de {{target}}: la reproducción los crearía allí de nuevo si este punto de control los guarda.",
         "acceptSince": "No se escribió nada. Simule de nuevo y marque la casilla correspondiente bajo la simulación para reproducir de todos modos."
       }
     }
@@ -9969,13 +9970,15 @@
         "masked": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). La reproducción montaría en {{target}} los valores de antes del enmascaramiento.",
         "acceptUnmask": "Reproducir en {{target}} los valores de antes del enmascaramiento",
         "erased": "DataOps borró en este equipo los registros de una persona en {{objects}} después de tomar este punto de control (la última vez el {{at}}). El punto de control puede guardarlos aún: la reproducción los crearía de nuevo en {{target}}.",
-        "acceptErased": "Reproducir en {{target}} a las personas borradas desde entonces",
+        "erasedInTarget": "DataOps borró en este equipo los registros de una persona en {{objects}} de {{target}} (la última vez el {{at}}). El punto de control puede guardarlos: la reproducción los crearía allí de nuevo.",
+        "acceptErased": "Reproducir en {{target}} a las personas borradas",
         "withoutMask": "Para reproducir sin estos valores, marque arriba Enmascarar los datos personales y simule de nuevo.",
         "withoutObjects": "Para reproducir sin estos valores, desmarque arriba {{objects}} y simule de nuevo.",
         "withoutEither": "Para reproducir sin estos valores, marque arriba Enmascarar los datos personales o desmarque {{objects}}, y simule de nuevo.",
         "held": "La reproducción se rechaza hasta que acepte lo que vuelve a montar: marque abajo cada casilla sobre DataOps.",
         "maskedWent": "DataOps enmascaró {{fields}} después de tomar este punto de control: como usted aceptó, la reproducción dio a sus registros en {{target}} los valores de antes del enmascaramiento.",
-        "erasedWent": "DataOps borró los registros de una persona en {{objects}} después de tomar este punto de control: como usted aceptó, la reproducción pudo crearlos de nuevo en {{target}}."
+        "erasedWent": "DataOps borró los registros de una persona en {{objects}} después de tomar este punto de control: como usted aceptó, la reproducción pudo crearlos de nuevo en {{target}}.",
+        "erasedInTargetWent": "DataOps borró los registros de una persona en {{objects}} de {{target}}: como usted aceptó, la reproducción pudo crearlos allí de nuevo."
       }
     }
   },

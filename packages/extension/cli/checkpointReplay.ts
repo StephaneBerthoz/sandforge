@@ -840,11 +840,12 @@ export function replayDetailLines(info: FrozenReplayInfo): string[] {
 }
 
 /**
- * What DataOps masked or erased since that the replay sets up again, as it was
- * accepted: what was not is said by the refusal beside the plan.
+ * What DataOps masked or erased since, or erased from the other org, that the
+ * replay sets up again, as it was accepted: what was not is said by the
+ * refusal beside the plan.
  */
 function changedSinceLines({ changedSince }: FrozenReplayInfo): string[] {
-  const { maskedSince, erasedSince, refusal } = changedSince ?? {};
+  const { maskedSince, erasedSince, erasedInTarget, refusal } = changedSince ?? {};
   return [
     ...(maskedSince?.givenBack
       ? [
@@ -856,6 +857,12 @@ function changedSinceLines({ changedSince }: FrozenReplayInfo): string[] {
       ? [
           `as accepted, with what the checkpoint holds of a person DataOps erased on ` +
             `${when(erasedSince.at)}: ${someOf(erasedSince.objects)}`,
+        ]
+      : []),
+    ...(erasedInTarget && refusal === undefined
+      ? [
+          `as accepted, with what the checkpoint holds of a person DataOps erased there on ` +
+            `${when(erasedInTarget.at)}: ${someOf(erasedInTarget.objects)}`,
         ]
       : []),
   ];

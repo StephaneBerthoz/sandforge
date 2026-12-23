@@ -977,6 +977,7 @@ describe('sandforge checkpoint replay --dry-run, every refusal and the line it h
     const now = new Date(Date.now() + 60_000);
     await markDataChange(SOURCE_ORG_ID, { kind: 'masked', fields: ['Contact.Email'] }, { now });
     await markDataChange(SOURCE_ORG_ID, { kind: 'erased', objects: ['Contact'] }, { now });
+    await markDataChange(TARGET_ORG_ID, { kind: 'erased', objects: ['Lead'] }, { now });
     interface Answer {
       refusalCodes?: string[];
       refused?: { code: string; message: string };
@@ -1007,6 +1008,7 @@ describe('sandforge checkpoint replay --dry-run, every refusal and the line it h
       /as accepted, with the values from before DataOps masked .*: Contact\.Email/,
     );
     expect(stdout).toMatch(/as accepted, with what the checkpoint holds of a person .*: Contact/);
+    expect(stdout).toMatch(/as accepted, .* of a person DataOps erased there on .*: Lead/);
     expect(stdout).toContain('--target DEV2 --accept-unmask --accept-erased');
     expect(await run(world, ...of(world, '--yes', ...accepted))).toBe(0);
     expect(held(world).contacts).toBeGreaterThan(0);

@@ -619,13 +619,19 @@ function replayErrorWords(
       const target = nameIn(params.target);
       const fields = nameIn(params.fields);
       const objects = nameIn(params.objects);
-      if (target === undefined || (fields === undefined && objects === undefined)) return undefined;
+      const objectsThere = nameIn(params.objectsThere);
+      if (target === undefined || (fields ?? objects ?? objectsThere) === undefined) {
+        return undefined;
+      }
       return [
         ...(fields !== undefined
           ? [t('frozen.replay.refusal.maskedSince', { fields, target })]
           : []),
         ...(objects !== undefined
           ? [t('frozen.replay.refusal.erasedSince', { objects, target })]
+          : []),
+        ...(objectsThere !== undefined
+          ? [t('frozen.replay.refusal.erasedInTarget', { objects: objectsThere, target })]
           : []),
         t('frozen.replay.refusal.acceptSince'),
       ].join(' ');

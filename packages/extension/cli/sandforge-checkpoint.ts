@@ -630,8 +630,9 @@ JSON (--json), one value on stdout:
                       mutedAutomation?, mutePlan?, checkpointFirst?, removeWith, ended?, exit}:
                      plan, result and removal as a Frozen load and its removal answer them;
                      changedSince, of a checkpoint read before a DataOps masking or erasure of
-                     its org: {maskedSince?: {fields, at, givenBack?}, erasedSince?: {objects,
-                     at}, refusal?: {code, message}}, refusal until it is accepted;
+                     its org, or of an erasure in the org replayed into: {maskedSince?:
+                     {fields, at, givenBack?}, erasedSince?: {objects, at}, erasedInTarget?:
+                     {objects, at}, refusal?: {code, message}}, refusal until it is accepted;
                      objects, status, verdict and refusals as a Frozen step gives them
   replays            [{checkpointId, checkpointName?, sourceOrganizationId, takenAt?, target:
                       {organizationId, name?}, choices?, replayedAt?, inPlace, inPlaceByObject,

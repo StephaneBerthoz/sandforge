@@ -655,6 +655,24 @@ describe('a checkpoint replayed that DataOps masked or erased its org after', ()
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
   });
 
+  it('is refused when it goes again over an earlier one, of an org DataOps erased a person from in between', async () => {
+    const world = await worldOf();
+    const first = await send(world, 'frozen:load', { replay: replayOf(), maxRecords: 6 });
+    expect(first('frozen:load:error').map((error) => error.payload.message)).toEqual([]);
+    await markDataChange(TARGET_ORG_ID, ERASED, { root: join(world.dir, 'checkpoints') });
+
+    const again = { replay: replayOf(), maxRecords: 6, reload: true };
+    const answers = await send(world, 'frozen:load', again);
+
+    const [error] = answers('frozen:load:error');
+    expect(error.payload.code).toBe(REFUSED);
+    expect(String(error.payload.message)).toMatch(
+      /^DataOps erased a person's records from TARGET \(Contact\) /,
+    );
+    // The records of the first are as it left them: nothing was removed for the second either.
+    expect(held(world)).toEqual({ accounts: 2, contacts: 4 });
+  });
+
   it('asks nothing of the sandbox its org became, refreshed then masked while the registry still names it by the Organization Id it had', async () => {
     const world = await worldOf({ orgType: 'Sandbox' });
     // The registry as a refresh leaves it: the entry keeps the Organization Id

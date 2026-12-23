@@ -7746,6 +7746,7 @@
         "automationUnread": "What {{org}} runs as the replay writes could not be read, and nothing was written. Tick “Replay although {{org}} runs automation as the records go in”, or tick Mute automation.",
         "maskedSince": "DataOps on this machine masked {{fields}} after this checkpoint was taken: the replay would set {{target}} up with the values from before the masking.",
         "erasedSince": "DataOps on this machine erased a person's records from {{objects}} after this checkpoint was taken: the replay would create them again in {{target}} if it still holds them.",
+        "erasedInTarget": "DataOps on this machine erased a person's records from {{objects}} in {{target}}: the replay would create them again there if this checkpoint holds them.",
         "acceptSince": "Nothing was written. Simulate again, then tick the box about it under the simulation to replay all the same."
       }
     }
@@ -9969,13 +9970,15 @@
         "masked": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). The replay would set {{target}} up with the values from before the masking.",
         "acceptUnmask": "Replay the values from before the masking into {{target}}",
         "erased": "DataOps on this machine erased a person's records from {{objects}} after this checkpoint was taken (last on {{at}}). The checkpoint may still hold them: the replay would create them again in {{target}}.",
-        "acceptErased": "Replay the people erased since into {{target}}",
+        "erasedInTarget": "DataOps on this machine erased a person's records from {{objects}} in {{target}} (last on {{at}}). The checkpoint may hold them: the replay would create them again there.",
+        "acceptErased": "Replay the erased people into {{target}}",
         "withoutMask": "To replay without these values, tick Mask personal data above, then simulate again.",
         "withoutObjects": "To replay without these values, untick {{objects}} above, then simulate again.",
         "withoutEither": "To replay without these values, tick Mask personal data or untick {{objects}} above, then simulate again.",
         "held": "The replay is refused until you accept what it sets up again: tick each box about DataOps below.",
         "maskedWent": "DataOps masked {{fields}} after this checkpoint was taken: as you accepted, the replay gave its records in {{target}} the values from before the masking.",
-        "erasedWent": "DataOps erased a person's records from {{objects}} after this checkpoint was taken: as you accepted, the replay may have created them again in {{target}}."
+        "erasedWent": "DataOps erased a person's records from {{objects}} after this checkpoint was taken: as you accepted, the replay may have created them again in {{target}}.",
+        "erasedInTargetWent": "DataOps erased a person's records from {{objects}} in {{target}}: as you accepted, the replay may have created them again there."
       }
     }
   },

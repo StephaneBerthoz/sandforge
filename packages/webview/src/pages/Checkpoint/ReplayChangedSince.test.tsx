@@ -3,11 +3,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import i18n from '../../i18n';
 import type { CheckpointReplayChangedSince } from '@sandforge/shared';
-import { NOTHING_ACCEPTED } from './ChangedSinceBoxes';
+import { NOTHING_ACCEPTED, sinceAccepted, sinceWaits } from './ChangedSinceBoxes';
 import { ReplayChangedSince, replaySinceLines } from './ReplayChangedSince';
 
 const MASKED = { fields: ['Contact.Email', 'Lead.Phone'], at: '2026-10-22T14:09:00.000Z' };
 const ERASED = { objects: ['Case', 'Contact'], at: '2026-10-23T08:00:00.000Z' };
+const THERE = { objects: ['Lead'], at: '2026-10-20T08:00:00.000Z' };
 
 /** What a simulation says of a masking, with the ways out its refusal found. */
 function maskedWith(ways: Record<string, string | number>): CheckpointReplayChangedSince {
@@ -51,12 +52,39 @@ describe('what a replay would set up from before a masking or an erasure', () =>
     expect(screen.getByTestId('checkpoint-replay-erased-since')).toHaveTextContent(
       'the replay would create them again in QA',
     );
-    fireEvent.click(screen.getByLabelText('Replay the people erased since into QA'));
+    fireEvent.click(screen.getByLabelText('Replay the erased people into QA'));
     expect(onAccepted).toHaveBeenCalledWith({ unmask: false, erased: true });
     fireEvent.click(screen.getByLabelText('Replay the values from before the masking into QA'));
     expect(onAccepted).toHaveBeenLastCalledWith({ unmask: true, erased: false });
     // Neither masking nor an object left out answers for the person erased.
     expect(screen.queryByTestId('checkpoint-replay-since-without')).toBeNull();
+  });
+
+  it('says apart the person erased from the org replayed into, under the one box about the erased people', () => {
+    const { onAccepted, unmount } = renderSince({ erasedSince: ERASED, erasedInTarget: THERE });
+    const box = screen.getByTestId('checkpoint-replay-erased-since');
+    expect(box).toHaveTextContent("a person's records from Case and Contact after this checkpoint");
+    expect(box).toHaveTextContent("a person's records from Lead in QA (last on");
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    fireEvent.click(screen.getByLabelText('Replay the erased people into QA'));
+    expect(onAccepted).toHaveBeenCalledWith({ unmask: false, erased: true });
+    unmount();
+
+    const since = { erasedInTarget: THERE };
+    renderSince(since);
+    expect(screen.getByTestId('checkpoint-replay-erased-since')).not.toHaveTextContent('Contact');
+    // Refused without its box, sent with it, and said once it went.
+    expect(sinceWaits(since, NOTHING_ACCEPTED)).toBe(true);
+    const accepted = { unmask: false, erased: true };
+    expect(sinceWaits(since, accepted)).toBe(false);
+    expect(sinceAccepted(since, accepted)).toEqual({ acceptErased: true });
+    expect(replaySinceLines(since, 'QA', i18n.t)).toEqual([
+      {
+        id: 'erased-in-target',
+        text: "DataOps erased a person's records from Lead in QA: as you accepted, the replay may have created them again there.",
+        warn: true,
+      },
+    ]);
   });
 
   it('says how the replay goes without the values, only as the simulation found it can', () => {

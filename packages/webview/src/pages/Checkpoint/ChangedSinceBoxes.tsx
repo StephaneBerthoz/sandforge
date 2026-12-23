@@ -5,7 +5,10 @@ import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
 
 /** What DataOps masked and erased on this machine since, as the extension says it. */
-export type ChangedSince = Pick<CheckpointReplayChangedSince, 'maskedSince' | 'erasedSince'>;
+export type ChangedSince = Pick<
+  CheckpointReplayChangedSince,
+  'maskedSince' | 'erasedSince' | 'erasedInTarget'
+>;
 
 /** What the person accepts of it, each on its own box. */
 export interface SinceAcceptances {
@@ -16,11 +19,16 @@ export interface SinceAcceptances {
 /** Nothing accepted: what an undo or a replay asks with until a box is ticked. */
 export const NOTHING_ACCEPTED: SinceAcceptances = { unmask: false, erased: false };
 
+/** Whether it says a person was erased, in either org: one box answers for both. */
+function personErased(since: ChangedSince): boolean {
+  return since.erasedSince !== undefined || since.erasedInTarget !== undefined;
+}
+
 /** Whether a box the undo or the replay is refused without is still unticked. */
 export function sinceWaits(since: ChangedSince, accepted: SinceAcceptances): boolean {
   return (
     (since.maskedSince !== undefined && !accepted.unmask) ||
-    (since.erasedSince !== undefined && !accepted.erased)
+    (personErased(since) && !accepted.erased)
   );
 }
 
@@ -31,7 +39,7 @@ export function sinceAccepted(
 ): { acceptUnmask?: true; acceptErased?: true } {
   return {
     ...(since.maskedSince && accepted.unmask ? { acceptUnmask: true } : {}),
-    ...(since.erasedSince && accepted.erased ? { acceptErased: true } : {}),
+    ...(personErased(since) && accepted.erased ? { acceptErased: true } : {}),
   };
 }
 
@@ -45,6 +53,8 @@ export interface ChangedSinceBoxesProps {
     masked: (fields: string, at: string) => string;
     acceptUnmask: string;
     erased: (objects: string, at: string) => string;
+    /** Of an erasure in the org a replay goes into; an undo has no other org. */
+    erasedInTarget?: (objects: string, at: string) => string;
     acceptErased: string;
   };
   /** Leads the test ids. */
@@ -58,7 +68,7 @@ export interface ChangedSinceBoxesProps {
  * nothing when DataOps changed nothing it would bring back.
  */
 export const ChangedSinceBoxes: React.FC<ChangedSinceBoxesProps> = ({
-  since: { maskedSince, erasedSince },
+  since,
   accepted,
   onAccepted,
   words,
@@ -66,6 +76,7 @@ export const ChangedSinceBoxes: React.FC<ChangedSinceBoxesProps> = ({
   className = '',
 }) => {
   const { t } = useTranslation();
+  const { maskedSince, erasedSince, erasedInTarget } = since;
   const when = (at: string): string =>
     formatStoredDate(at, (d) =>
       dateTimeFormat({ dateStyle: 'medium', timeStyle: 'short' }).format(d),
@@ -90,12 +101,22 @@ export const ChangedSinceBoxes: React.FC<ChangedSinceBoxesProps> = ({
           </label>
         </div>
       )}
-      {erasedSince && (
+      {personErased(since) && (
         <div
           className={`flex flex-col gap-1.5 ${className}`}
           data-testid={`${testId}-erased-since`}
         >
-          <p>{words.erased(listWords(erasedSince.objects, t), when(erasedSince.at))}</p>
+          {erasedSince && (
+            <p>{words.erased(listWords(erasedSince.objects, t), when(erasedSince.at))}</p>
+          )}
+          {erasedInTarget && (
+            <p>
+              {words.erasedInTarget?.(
+                listWords(erasedInTarget.objects, t),
+                when(erasedInTarget.at),
+              )}
+            </p>
+          )}
           <label className="flex items-start gap-2">
             <input
               type="checkbox"

@@ -777,6 +777,10 @@ describe('frozenErrorWords', () => {
       expect(said({ target: 'QA', fields: 'Contact.Email', objects: 'Case, Contact' })).toBe(
         `${masked} ${erased} ${way}`,
       );
+      expect(said({ target: 'QA', objectsThere: 'Lead' })).toBe(
+        "DataOps on this machine erased a person's records from Lead in QA: the replay would " +
+          `create them again there if this checkpoint holds them. ${way}`,
+      );
       // Naming neither, the host's words say it.
       expect(said({ target: 'QA' })).toBeUndefined();
     });

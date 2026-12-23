@@ -853,7 +853,8 @@ export interface CheckpointReplayRefusal {
   /**
    * What it names, for a page to word it in its own language: never a value.
    * Of `REWIND_PREDATES_ERASURE`: `target`, the `fields` masked, the `objects`
-   * erased from, and what the replay goes without them by — `masks: 1` when
+   * erased from, `objectsThere` those erased from in the org replayed into,
+   * and what the replay goes without the fields by — `masks: 1` when
    * masking covers them, `leaveOut`, their objects, when it has others.
    */
   params?: Readonly<Record<string, string | number>>;
@@ -861,8 +862,9 @@ export interface CheckpointReplayRefusal {
 
 /**
  * What a replay would set up again of what DataOps took away on this machine
- * after its checkpoint was read: refused until each is accepted, on its own
- * (`acceptUnmask`, `acceptErased`), as a rewind's and its undo's are.
+ * after its checkpoint was read, or in the org it goes into: refused until
+ * each is accepted, on its own (`acceptUnmask`, `acceptErased`), as a
+ * rewind's and its undo's are.
  */
 export interface CheckpointReplayChangedSince {
   /**
@@ -872,8 +874,14 @@ export interface CheckpointReplayChangedSince {
    * them.
    */
   maskedSince?: RewindMaskedSince;
-  /** The objects a person was erased from. */
+  /** The objects a person was erased from in the checkpoint's org. */
   erasedSince?: RewindErasedSince;
+  /**
+   * The objects a person was erased from in the org replayed into, whenever
+   * it was: the checkpoint, of another org, may hold them all the same.
+   * Accepted with {@link erasedSince}.
+   */
+  erasedInTarget?: RewindErasedSince;
   /** The refusal a replay asked the same way meets; absent once all is accepted. */
   refusal?: CheckpointReplayRefusal;
 }

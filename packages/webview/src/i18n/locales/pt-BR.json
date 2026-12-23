@@ -7746,6 +7746,7 @@
         "automationUnread": "Não foi possível ler o que {{org}} executa quando a reprodução grava, e nada foi gravado. Marque “Reproduzir mesmo que {{org}} execute automações na entrada dos registros”, ou marque o silêncio da automação.",
         "maskedSince": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito: a reprodução montaria em {{target}} os valores de antes do mascaramento.",
         "erasedSince": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois que este ponto de verificação foi feito: a reprodução os criaria de novo em {{target}} se ele ainda os guardar.",
+        "erasedInTarget": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} de {{target}}: a reprodução os criaria de novo lá se este ponto de verificação os guardar.",
         "acceptSince": "Nada foi gravado. Simule de novo e marque a caixa correspondente abaixo da simulação para reproduzir mesmo assim."
       }
     }
@@ -9969,13 +9970,15 @@
         "masked": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). A reprodução montaria em {{target}} os valores de antes do mascaramento.",
         "acceptUnmask": "Reproduzir em {{target}} os valores de antes do mascaramento",
         "erased": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O ponto de verificação ainda pode guardá-los: a reprodução os criaria de novo em {{target}}.",
-        "acceptErased": "Reproduzir em {{target}} as pessoas excluídas desde então",
+        "erasedInTarget": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} de {{target}} (a última vez em {{at}}). O ponto de verificação pode guardá-los: a reprodução os criaria de novo lá.",
+        "acceptErased": "Reproduzir em {{target}} as pessoas excluídas",
         "withoutMask": "Para reproduzir sem esses valores, marque acima Mascarar os dados pessoais e simule de novo.",
         "withoutObjects": "Para reproduzir sem esses valores, desmarque acima {{objects}} e simule de novo.",
         "withoutEither": "Para reproduzir sem esses valores, marque acima Mascarar os dados pessoais ou desmarque {{objects}}, e simule de novo.",
         "held": "A reprodução é recusada até você aceitar o que ela monta de novo: marque abaixo cada caixa sobre o DataOps.",
         "maskedWent": "O DataOps mascarou {{fields}} depois que este ponto de verificação foi feito: como você aceitou, a reprodução deu aos registros dela em {{target}} os valores de antes do mascaramento.",
-        "erasedWent": "O DataOps excluiu os registros de uma pessoa em {{objects}} depois que este ponto de verificação foi feito: como você aceitou, a reprodução pode tê-los criado de novo em {{target}}."
+        "erasedWent": "O DataOps excluiu os registros de uma pessoa em {{objects}} depois que este ponto de verificação foi feito: como você aceitou, a reprodução pode tê-los criado de novo em {{target}}.",
+        "erasedInTargetWent": "O DataOps excluiu os registros de uma pessoa em {{objects}} de {{target}}: como você aceitou, a reprodução pode tê-los criado de novo lá."
       }
     }
   },

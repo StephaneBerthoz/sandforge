@@ -17,8 +17,9 @@ export interface ReplayChangedSinceProps {
 
 /**
  * What a replay would set another org up with from before a masking or an
- * erasure DataOps made since the checkpoint was taken, under its simulation:
- * the replay is refused until each is ticked. Beside a masking, how the replay
+ * erasure DataOps made since the checkpoint was taken, or of a person it
+ * erased from that org, under its simulation: the replay is refused until
+ * each is ticked. Beside a masking, how the replay
  * goes without its values, only where the simulation found that it can.
  */
 export const ReplayChangedSince: React.FC<ReplayChangedSinceProps> = ({
@@ -54,6 +55,8 @@ export const ReplayChangedSince: React.FC<ReplayChangedSinceProps> = ({
           acceptUnmask: t('checkpoint.replay.since.acceptUnmask', { target }),
           erased: (named, at) =>
             t('checkpoint.replay.since.erased', { objects: named, at, target }),
+          erasedInTarget: (named, at) =>
+            t('checkpoint.replay.since.erasedInTarget', { objects: named, at, target }),
           acceptErased: t('checkpoint.replay.since.acceptErased', { target }),
         }}
         testId="checkpoint-replay"
@@ -92,6 +95,18 @@ export function replaySinceLines(
             id: 'erased-since',
             text: t('checkpoint.replay.since.erasedWent', {
               objects: since.erasedSince.objects.join(', '),
+              target,
+            }),
+            warn: true as const,
+          },
+        ]
+      : []),
+    ...(since?.erasedInTarget
+      ? [
+          {
+            id: 'erased-in-target',
+            text: t('checkpoint.replay.since.erasedInTargetWent', {
+              objects: since.erasedInTarget.objects.join(', '),
               target,
             }),
             warn: true as const,

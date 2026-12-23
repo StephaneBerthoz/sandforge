@@ -214,19 +214,51 @@ describe('replayChangedSince', () => {
     expect(replaySinceAudit(undefined)).toEqual({});
   });
 
-  it('counts, of the sandbox its org became once refreshed, whom it erased and not what it masked', async () => {
+  it('counts whom DataOps erased in the org replayed into, whatever that org and whenever it was, and never what it masked there', async () => {
     const root = storeRoot();
     await mark(root, masked('Contact.Email'), 14, TARGET);
+    // Before the checkpoint was read: its own org, which nobody erased the person from, holds them.
+    await mark(root, { kind: 'erased', objects: ['Contact'] }, 9, TARGET);
+
+    for (const target of [{}, { username: 'dev@example.com.dev1' }]) {
+      const since = await replayChangedSince(replayOf(root, { target }));
+      expect(since?.maskedSince).toBeUndefined();
+      expect(since?.erasedSince).toBeUndefined();
+      expect(since?.erasedInTarget).toEqual({ objects: ['Contact'], at: at(9).toISOString() });
+      expect(since?.refusal).toEqual({
+        code: 'REWIND_PREDATES_ERASURE',
+        message:
+          "DataOps erased a person's records from UAT (Contact) on 2026-11-20 09:00 UTC: " +
+          "checkpoint 'Before demo' may hold them, and its replay would create them again there. " +
+          'Replay refused; accept it under its simulation in the Checkpoint panel, or give ' +
+          '--accept-erased to sandforge checkpoint replay, to replay it all the same. Nothing was ' +
+          'written.',
+        params: { target: 'UAT', objectsThere: 'Contact' },
+      });
+    }
+
+    const accepted = await replayChangedSince(replayOf(root, { accepted: { acceptErased: true } }));
+    expect(accepted?.refusal).toBeUndefined();
+    expect(replaySinceAudit(accepted)).toEqual({ replayErasedAccepted: true });
+  });
+
+  it('says apart whom DataOps erased in each of the two orgs, and asks once for both', async () => {
+    const root = storeRoot();
+    await mark(root, { kind: 'erased', objects: ['Lead'] }, 14);
     await mark(root, { kind: 'erased', objects: ['Contact'] }, 15, TARGET);
 
-    // Another org's marks say nothing of the checkpoint's.
-    await expect(replayChangedSince(replayOf(root))).resolves.toBeUndefined();
+    const since = await replayChangedSince(replayOf(root));
 
-    const refreshed = await replayChangedSince(
-      replayOf(root, { target: { username: 'dev@example.com.dev1' } }),
+    expect(since?.erasedSince).toEqual({ objects: ['Lead'], at: at(14).toISOString() });
+    expect(since?.erasedInTarget).toEqual({ objects: ['Contact'], at: at(15).toISOString() });
+    expect(since?.refusal?.message).toMatch(
+      /from DEV-ED \(Lead\) .*from UAT \(Contact\) .*give --accept-erased to sandforge/,
     );
-    expect(refreshed?.maskedSince).toBeUndefined();
-    expect(refreshed?.erasedSince).toEqual({ objects: ['Contact'], at: at(15).toISOString() });
+    expect(since?.refusal?.params).toEqual({
+      target: 'UAT',
+      objects: 'Lead',
+      objectsThere: 'Contact',
+    });
   });
 
   it('counts no masking of the sandbox its org became, kept under the Organization Id it had too, and still one from before the refresh', async () => {

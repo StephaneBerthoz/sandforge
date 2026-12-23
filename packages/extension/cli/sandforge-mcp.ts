@@ -3605,8 +3605,8 @@ export const TOOLS: readonly ServedTool[] = [
       'environment by the variable keyEnv names, never given in an argument. verify: true ' +
       'counts what its last replay created there. again replays over what the replays before ' +
       'created there, which goes first. Refused when DataOps masked or erased since the ' +
-      'checkpoint what it would set up again, without acceptUnmask or acceptErased. ' +
-      'checkpoint_replay_remove takes a replay back. A ' +
+      'checkpoint what it would set up again, or erased a person from target, without ' +
+      'acceptUnmask or acceptErased. checkpoint_replay_remove takes a replay back. A ' +
       "production org and the checkpoint's own org are refused; the Staging mark the editor " +
       'gives a sandbox is not seen here.',
     readOnly: false,
@@ -3718,8 +3718,8 @@ export const TOOLS: readonly ServedTool[] = [
             'before the masking go into target.',
         ),
         acceptErased: acceptance(
-          'Replay although DataOps erased a person on this machine since the checkpoint: their ' +
-            'records may go into target. Only once the person using you has accepted it.',
+          'Replay although DataOps erased a person on this machine, since the checkpoint or from ' +
+            'target: their records may go there. Only once the person using you has accepted it.',
         ),
         muteAutomation: muteFor('the replay'),
         checkpointFirst: checkpointFirst('the replay'),
