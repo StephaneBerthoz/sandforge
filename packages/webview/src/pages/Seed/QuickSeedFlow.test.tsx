@@ -967,6 +967,37 @@ describe('QuickSeedFlow', () => {
       ]);
     });
 
+    it('offers first, under the run’s next steps, to verify what the template wrote, by the run’s id', async () => {
+      // The wizard's results alone offered it: a template's sent the person to History.
+      render(<QuickSeedFlow quickSeed={results} orgs={mockOrgs} />);
+
+      const verify = await screen.findByTestId('quick-seed-result-verify');
+      const next = screen.getByTestId('quick-seed-result-next');
+      expect(next.contains(verify)).toBe(true);
+      expect(
+        verify.compareDocumentPosition(screen.getByTestId('quick-seed-checkpoint-now')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(posted('seed:verify')).toEqual([]);
+      fireEvent.click(within(verify).getByTestId('seed-verify-run'));
+      expect(posted('seed:verify').map((message) => message.payload)).toEqual([
+        { runId: mockExecutionResult.operationId },
+      ]);
+    });
+
+    it('offers no verification of a run that created nothing', () => {
+      render(
+        <QuickSeedFlow
+          quickSeed={{
+            ...results,
+            executionResult: { ...mockExecutionResult, totalRecordsCreated: 0 },
+          }}
+          orgs={mockOrgs}
+        />,
+      );
+      expect(screen.queryByTestId('quick-seed-result-verify')).toBeNull();
+    });
+
     describe('Take a checkpoint now', () => {
       beforeEach(() => {
         useOrgStore.setState({ orgs: [...mockOrgs, productionOrg()], selectedOrgId: null });

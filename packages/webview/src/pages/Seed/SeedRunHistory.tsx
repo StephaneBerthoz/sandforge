@@ -13,6 +13,7 @@ import { Card, CardBody } from '../../components/ui/Card';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { RewoundMark } from '../../components/ui/RewoundMark';
+import { SeedVerifyPart } from './SeedVerifyPart';
 
 /*
  * A seed's removal, loaded when a seed is opened onto it: with Forge's sweep
@@ -25,18 +26,6 @@ const SeedRunRemoval = lazy(() =>
     () => import('./SeedRunRemoval'),
     ['automationMute', 'orgAutomation', 'runRemoval'],
   )().then((module) => ({ default: module.SeedRunRemoval })),
-);
-
-/*
- * The verification of what a seed wrote, loaded when a seed is opened onto
- * its removal, with its English and Forge's words for what its records come
- * to (`forgeRun`), which it shows as Forge shows them.
- */
-const SeedRunVerify = lazy(() =>
-  withEnglish(
-    () => import('./SeedRunVerify'),
-    ['dataops', 'forge', 'forgeRun', 'seedVerify'],
-  )().then((module) => ({ default: module.SeedRunVerify })),
 );
 
 /*
@@ -276,14 +265,10 @@ export const SeedRunHistory: React.FC = () => {
                   )}
                   {/* What it wrote, read back: while records of it are left. */}
                   {shown && !run.running && !run.runningElsewhere && run.left.length > 0 && (
-                    <PartBoundary data-testid="seed-verify-failed">
-                      <Suspense fallback={<div aria-busy="true" />}>
-                        <SeedRunVerify
-                          runId={run.runId}
-                          testId={`seed-run-history-verify-${run.runId}`}
-                        />
-                      </Suspense>
-                    </PartBoundary>
+                    <SeedVerifyPart
+                      runId={run.runId}
+                      testId={`seed-run-history-verify-${run.runId}`}
+                    />
                   )}
                   {/* Under the removal: the rewind reaches past what the run wrote. */}
                   {!run.running && !run.runningElsewhere && (

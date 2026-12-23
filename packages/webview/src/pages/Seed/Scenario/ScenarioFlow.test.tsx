@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type {
   BaseMessage,
   SalesforceOrg,
@@ -163,7 +163,7 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     useOrgStore.setState({ orgs: [DEV], selectedOrgId: 'org-dev' });
   });
 
-  it('reads the org before the run, says what it writes there, seeds it with what it read, and offers the test file', () => {
+  it('reads the org before the run, says what it writes there, seeds it with what it read, and offers the test file', async () => {
     render(
       <ScenarioFlow
         picked={{ pack: RETAIL_ORDERS_PACK, source: { kind: 'built-in' } }}
@@ -211,6 +211,10 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     expect(screen.queryByTestId('scenario-results-knowledge')).toBeNull();
     // The org's agents are read for the test file, which the run did not write.
     expect(sent('seed:scenario:agents')[0]?.payload).toEqual({ orgId: 'org-dev' });
+    // What it wrote is verified from here, as from the wizard's results.
+    const verify = await screen.findByTestId('scenario-result-verify');
+    fireEvent.click(within(verify).getByTestId('seed-verify-run'));
+    expect(sent('seed:verify')[0]?.payload).toEqual({ runId: 'run-1' });
   });
 
   it('says on the card of a role object what it linked to the roles the platform wrote, as the Seed results do', () => {

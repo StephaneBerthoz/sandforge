@@ -21,6 +21,7 @@ import { SeedObjectBadge, SeedWrittenByThePlatformLine } from '../SeedObjectBadg
 import { hasNotes, SeedObjectNotes } from '../SeedObjectNotes';
 import { SeedOpenRecord } from '../SeedOpenRecord';
 import { SeedRunRemoval } from '../SeedRunRemoval';
+import { SeedVerifyPart } from '../SeedVerifyPart';
 import { Step7Execute } from '../Step7_Execute';
 import { refusedForEmails, useSeedAutomation } from '../useSeedAutomation';
 import { ScenarioKnowledgeResult } from './ScenarioKnowledgeResult';
@@ -440,6 +441,9 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
             articles={result.objectResults.find((object) => object.objectApiName === ARTICLES)}
           />
 
+          {result.totalRecordsCreated > 0 && (
+            <SeedVerifyPart runId={result.operationId} testId="scenario-result-verify" />
+          )}
           {result.totalRecordsCreated > 0 && <SeedRunRemoval runId={result.operationId} />}
           {/* Under the removal, which takes back what the run wrote alone. */}
           <RewindBeforeRun

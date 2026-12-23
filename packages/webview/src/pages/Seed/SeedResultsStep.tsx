@@ -1,6 +1,5 @@
-import React, { Suspense, lazy, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { withEnglish } from '../../i18n/englishNamespaces';
 import type {
   SeedExecutionResult,
   SeedTemplate,
@@ -11,7 +10,7 @@ import { useFileSave } from '../../hooks/useFileSave';
 import { Button } from '../../components/ui/Button';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { SeedRunRemoval } from './SeedRunRemoval';
-import { PartBoundary } from '../../components/ui/PartBoundary';
+import { SeedVerifyPart } from './SeedVerifyPart';
 import { recordToOpen, SeedOpenRecord } from './SeedOpenRecord';
 import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence, seedPlannedOf } from './SeedOutcome';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
@@ -22,18 +21,6 @@ import { SeedResultAsCode } from './SeedTemplateFiles';
 import { ReviewOnceLine } from '../../components/ui/runReportParts';
 import { reportedObjectsOf } from '../../utils/issueUrl';
 import { useOrgStore } from '../../stores/useOrgStore';
-
-/*
- * The verification of what the run wrote, loaded once its results show, with
- * its English and Forge's words for what its records come to (`forgeRun`),
- * which it shows as Forge shows them: most seeds never open it.
- */
-const SeedRunVerify = lazy(() =>
-  withEnglish(
-    () => import('./SeedRunVerify'),
-    ['dataops', 'forge', 'forgeRun', 'seedVerify'],
-  )().then((module) => ({ default: module.SeedRunVerify })),
-);
 
 /**
  * The CSV of a run's results, one row per object: the records the run asked
@@ -244,14 +231,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
                     settled: a seed's verdict was never said, its lookups
                     having no source to be read against. */}
                 {executionResult.totalRecordsCreated > 0 && (
-                  <PartBoundary data-testid="seed-verify-failed">
-                    <Suspense fallback={<div aria-busy="true" />}>
-                      <SeedRunVerify
-                        runId={executionResult.operationId}
-                        testId="seed-result-verify"
-                      />
-                    </Suspense>
-                  </PartBoundary>
+                  <SeedVerifyPart runId={executionResult.operationId} testId="seed-result-verify" />
                 )}
                 {/* The org as the run filled it, kept before the testers start. */}
                 <TakeCheckpointNow

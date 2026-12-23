@@ -17,6 +17,7 @@ import { useFocusOnChange } from '../../hooks/useFocusOnChange';
 import { orgOptionLabel } from '../../utils/orgFormatters';
 import { Step7Execute } from './Step7_Execute';
 import { SeedRunRemoval } from './SeedRunRemoval';
+import { SeedVerifyPart } from './SeedVerifyPart';
 import { recordToOpen, SeedOpenRecord } from './SeedOpenRecord';
 import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence, seedPlannedOf } from './SeedOutcome';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
@@ -456,9 +457,9 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                 )
               }
               next={
-                /* What to do with what the run wrote: keep the org as it now
-                   is, or take the run back. A run that wrote nothing and took
-                   no checkpoint has none. */
+                /* What to do with what the run wrote: read it back, keep the
+                   org as it now is, or take the run back. A run that wrote
+                   nothing and took no checkpoint has none. */
                 (result.totalRecordsCreated > 0 || result.checkpoint !== undefined) && (
                   <section
                     aria-labelledby="quick-seed-next-steps-title"
@@ -471,6 +472,12 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                     >
                       {t('common.runOutcome.nextSteps')}
                     </h3>
+                    {result.totalRecordsCreated > 0 && (
+                      <SeedVerifyPart
+                        runId={result.operationId}
+                        testId="quick-seed-result-verify"
+                      />
+                    )}
                     {/* The org as the template filled it, kept before the testers start. */}
                     <TakeCheckpointNow
                       orgId={quickSeed.selectedOrgId}
