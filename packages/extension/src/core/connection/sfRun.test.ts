@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { logger } from '../../logger.js';
 import { paced } from '../../test/runnerPace.js';
@@ -124,14 +124,38 @@ describe('askSf', () => {
     expect((err as SfNoAnswerError).why).toBe('silent');
     const { message } = err as Error;
     expect(message).toMatch(
-      /^"sf org display" ended without an error and printed nothing in \d+\.\d s\. Run with its output sent to a file, it ended with exit code 0 after \d+\.\d s, with 0 chars in its stdout file and 0 in its stderr file\. /,
+      /^"sf org display" ended without an error and printed nothing, to a pipe \(\d+\.\d s\) or to a file \(\d+\.\d s\)\. Run "sf org list --json" in a terminal: if it prints nothing there either, install the Salesforce CLI again with "npm install -g @salesforce\/cli", then try again; if it answers there, /,
     );
-    expect(message).toMatch(/The sf it ran is \S.*sf(\.cmd)?; its "sf --version" says @salesforce/);
-    expect(message).toContain('Run "sf org list --json" in a terminal');
+    // Which sf it is comes last, its path apart from the words after it.
+    expect(message).toMatch(
+      / The sf that ran is \S.*sf(\.cmd)? and its "sf --version" says @salesforce\/cli\/2\.0\.0\.$/,
+    );
     // Its words name no org and no user: the panel shows them.
     expect(message).not.toContain('dev');
     expect(stub.starts()).toHaveLength(3);
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'counts the folders that hold an sf, where the reader compared a path --json hides',
+    async () => {
+      const first = sf('');
+      const other = stubSf(join(folder, 'other'), '');
+      // `which` and the shell of the stubs live there, and no sf does.
+      const folders = [join(folder, 'bin'), '/usr/bin', '/bin'];
+      vi.stubEnv('PATH', folders.join(delimiter));
+      const alone = await askSf(DISPLAY).catch((e: unknown) => e);
+      vi.stubEnv('PATH', [...folders, join(folder, 'other')].join(delimiter));
+      const two = await askSf(DISPLAY).catch((e: unknown) => e);
+
+      expect((alone as Error).message).toContain('if it answers there, report it as a bug, with');
+      expect((two as Error).message).toContain(
+        'if it answers there, the terminal may run another sf, as 2 folders of this PATH hold ' +
+          'one: put the folder of the one that answers first, or remove the others, then try again.',
+      );
+      expect(first.starts()).toHaveLength(6);
+      expect(other.starts()).toEqual([]);
+    },
+  );
 
   it('stops an sf that hangs at its limit', async () => {
     const stub = sf(`setTimeout(() => undefined, 60_000);`);
@@ -219,8 +243,14 @@ describe('askSf', () => {
 
       expect((err as SfNoAnswerError).why).toBe('silent');
       expect((err as Error).message).toMatch(
-        /^"sf org display" ended without an error and printed nothing\. Run with its output sent to a file, it ended with exit code 0 /,
+        /^"sf org display" ended without an error and printed nothing to a file \(\d+\.\d s\)\. Run "sf org list --json" in a terminal: /,
       );
+    });
+
+    it('reads its version from a file too, where its pipe has none to give', async () => {
+      await deafSf(`if (line === '--version') process.stdout.write('@salesforce/cli/2.0.0');`);
+
+      await expect(askSf(DISPLAY)).rejects.toThrow('"sf --version" says @salesforce/cli/2.0.0.');
     });
 
     it('says there is no sf when it goes missing', async () => {

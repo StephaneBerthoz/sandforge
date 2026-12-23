@@ -378,7 +378,7 @@ describe('a script that ends on a failure with --json', () => {
         refused: {
           code: 'SF_SILENT',
           message: expect.stringMatching(
-            /^"sf org display" ended without an error and printed nothing in .*Run with its output sent to a file, it ended with exit code 0 .* Nothing was read from SRC\.$/,
+            /^"sf org display" ended without an error and printed nothing, to a pipe .* Run "sf org list --json" in a terminal: .* (?:The sf that ran is \[a local path\] and its|Its) "sf --version" printed nothing either\. .* Nothing was read from SRC\.$/,
           ),
         },
       });

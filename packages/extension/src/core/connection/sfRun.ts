@@ -14,7 +14,13 @@ import type { ChildProcess } from 'child_process';
 import { SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
 import { logger } from '../../logger.js';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
-import { firstLineOf, locateSf, sfChildEnv, withoutPersonalDetails } from './sfEnvironment.js';
+import {
+  firstLineOf,
+  locateSf,
+  sfChildEnv,
+  sfInstallsIn,
+  withoutPersonalDetails,
+} from './sfEnvironment.js';
 import { SfNoAnswerError, sfIsMissing } from './SfNoAnswerError.js';
 import { readOutputFiles } from './sfOutputFiles.js';
 import { stopProcessTree } from './stopProcessTree.js';
@@ -382,10 +388,29 @@ function commandOf(args: readonly string[]): string {
   return ['sf', ...args.slice(0, flag === -1 ? undefined : flag)].join(' ');
 }
 
+/** Where an `sf` that ended without an error printed nothing, and what it said beside. */
+function nothingPrinted(piped: PipedRun | undefined, filed: FileRun): string {
+  const toFile = `(${seconds(filed.ms)} s)`;
+  const toPipe = piped && `(${seconds(piped.ms)} s)`;
+  const where = !filed.ran
+    ? ` to a pipe ${toPipe}, and no file could be made for its output ` +
+      `(${(filed.failure ?? '').slice(0, 200)})`
+    : toPipe === undefined
+      ? ` to a file ${toFile}`
+      : `, to a pipe ${toPipe} or to a file ${toFile}`;
+  const said = quoted(filed.stderr) ?? quoted(piped?.stderr ?? '');
+  return `${where}.${said === undefined ? '' : ` It said: "${said}".`}`;
+}
+
 /**
  * What to say of an `sf` that ended without an error and printed nothing,
- * even to a file: how long it ran, which `sf` it is, what it says its version
- * is, and what to try.
+ * even to a file: what to do about it, then which `sf` it is and what it says
+ * its version is, for a bug report.
+ *
+ * What to do comes first, and holds with the path left out: an answer given
+ * with `--json` hides every path of this machine, and the reader sent to
+ * compare that path with the terminal's had none. How many folders hold an
+ * `sf` is counted here instead.
  */
 async function silenceSaid(
   args: readonly string[],
@@ -394,19 +419,24 @@ async function silenceSaid(
 ): Promise<string> {
   const [location, version] = await Promise.all([
     locateSf(),
-    runThroughPipes(['--version'], SF_READ_TIMEOUT_MS),
+    // Read as the command was: a pipe that brings nothing has no version either.
+    piped === undefined
+      ? readThroughFiles(sfLine(['--version']), SF_READ_TIMEOUT_MS)
+      : runThroughPipes(['--version'], SF_READ_TIMEOUT_MS),
   ]);
   const said = quoted(version.stdout);
-  const which = process.platform === 'win32' ? 'where.exe sf' : 'which -a sf';
+  const folders = sfInstallsIn(location);
   return (
     `"${commandOf(args)}" ended without an error and printed nothing` +
-    `${piped ? ` in ${seconds(piped.ms)} s` : ''}. Run with its output sent to a file, it ` +
-    `${fileRunSaid(filed)}. ` +
-    `${location.runs ? `The sf it ran is ${location.runs}; its` : 'Its'} "sf --version" ` +
-    `${said ? `says ${said}` : 'printed nothing either'}. ` +
-    'Run "sf org list --json" in a terminal: if it prints nothing there either, install the ' +
-    'Salesforce CLI again with "npm install -g @salesforce/cli"; if it answers there, compare ' +
-    `the first line of "${which}" with this sf.`
+    `${nothingPrinted(piped, filed)} Run "sf org list --json" in a terminal: if it prints ` +
+    'nothing there either, install the Salesforce CLI again with "npm install -g ' +
+    '@salesforce/cli", then try again; if it answers there, ' +
+    (folders > 1
+      ? `the terminal may run another sf, as ${folders} folders of this PATH hold one: put the ` +
+        'folder of the one that answers first, or remove the others, then try again. '
+      : 'report it as a bug, with what follows. ') +
+    `${location.runs ? `The sf that ran is ${location.runs} and its` : 'Its'} "sf --version" ` +
+    `${said ? `says ${said}` : 'printed nothing either'}.`
   );
 }
 
