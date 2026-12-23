@@ -571,6 +571,38 @@ describe('redactShortText', () => {
     expect(custom('Middle_Name_Alias__c')).toBe('Kim garden');
   });
 
+  it('takes a first or a middle name beside one of the record’s too short to be looked for: an initial, "Jo"', () => {
+    const redactFor =
+      (first: string, middle: string) =>
+      (text: string): string =>
+        redactShortText(text, {
+          known: [
+            { original: first, masked: 'Jordan', field: 'FirstName' },
+            { original: middle, masked: 'Kim', field: 'MiddleName' },
+            { original: 'Martinez', masked: 'Lane', field: 'LastName' },
+          ],
+          digest,
+          length: 80,
+        });
+    // The usual middle name is an initial: with no last name beside them, it
+    // names the person all the same.
+    const initial = redactFor('Dean', 'J');
+    expect(initial('Dean J.')).toBe('Jordan J.');
+    expect(initial('Spoke with Dean J. today')).toBe('Spoke with Jordan J. today');
+    expect(initial('dean.j')).toBe('Jordan.j');
+    expect(initial('Dean J Martinez')).toBe('Jordan J Lane');
+    expect(initial('Dean of Students')).toBe('Dean of Students');
+    // An initial of someone else's.
+    expect(initial('Dean K.')).toBe('Dean K.');
+    const jo = redactFor('Jo', 'Grace');
+    expect(jo('Call Jo Grace back')).toBe('Call Jo Kim back');
+    expect(jo('Grace period of 10 days')).toBe('Grace period of 10 days');
+    // A capital whose lower case is two characters, looked for as its field writes it.
+    expect(redactFor('\u0130pek', 'J')('\u0130pek J.')).toBe('Jordan J.');
+    // A placeholder typed for a middle name names no one.
+    expect(redactFor('Dean', 'N/A')('Dean N/A')).toBe('Dean N/A');
+  });
+
   it('takes a field for a first name by the words of its name, never one that names a last name too', () => {
     // "First" alone named the last name of a first applicant a first name: it
     // was looked for only beside one, and stayed whole in the text.

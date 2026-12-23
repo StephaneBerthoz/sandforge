@@ -297,22 +297,33 @@ function besideName(text: string, start: number, end: number, from: number, to: 
   );
 }
 
+/** A name of the record a first or a middle name is looked for beside. */
+interface NameBeside {
+  name: string;
+  /** Whether it is a first or a middle name itself, which is not beside itself. */
+  given: boolean;
+}
+
 /**
- * The record's names a first name is looked for beside: each value of the
- * record that is no first name, no email, no phone and no placeholder, as
- * read — one too short to be looked for itself among them, a last name "Li",
- * which names the person beside the first name all the same —, and each word
- * of three letters or more of a name of several.
+ * The record's names a first or a middle name is looked for beside: each
+ * value of the record that is no email, no phone and no placeholder, as read
+ * — one too short to be looked for itself among them, a last name "Li", a
+ * middle initial "J", which name the person beside the first name all the
+ * same —, and each word of three letters or more of a last name of several.
  */
-function namesBeside(values: readonly KnownValue[]): string[] {
+function namesBeside(values: readonly KnownValue[]): NameBeside[] {
   return values
-    .filter((value) => !isGivenName(value) && !isContactPointValue(value.original))
-    .map((value) => value.original.trim())
-    .filter((name) => name !== '' && !isPlaceholder(name))
-    .flatMap((name) => {
+    .filter((value) => !isContactPointValue(value.original) && !isPlaceholder(value.original))
+    .flatMap((value): NameBeside[] => {
+      const name = value.original.trim();
+      if (name === '') return [];
+      if (isGivenName(value)) return [{ name, given: true }];
       // Each word of a name of several, "Martinez Garcia": "Dean Martinez" names the person.
       const words = name.split(/[\s-]+/).filter((word) => word.length >= 3);
-      return words.length > 1 ? [name, ...words] : [name];
+      return [name, ...(words.length > 1 ? words : [])].map((each) => ({
+        name: each,
+        given: false,
+      }));
     });
 }
 
@@ -340,7 +351,11 @@ function lookedFor(values: readonly KnownValue[]): KnownValue[] {
  *
  * @param names - The record's names a first name is looked for beside ({@link namesBeside}).
  */
-function provenSpans(text: string, known: readonly KnownValue[], names: readonly string[]): Span[] {
+function provenSpans(
+  text: string,
+  known: readonly KnownValue[],
+  names: readonly NameBeside[],
+): Span[] {
   const spans: Span[] = [];
   const links = [...text.matchAll(LINK)].map((match) => [
     match.index,
@@ -387,20 +402,20 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
       match.index,
       match.index + match[0].length,
     ]);
-  const others = (givenNames.length > 0 ? names : []).flatMap(foundOf);
-  const given = givenNames.map((value) => {
+  const others = (givenNames.length > 0 ? names : []).map((other) => ({
+    ...other,
+    found: foundOf(other.name),
+  }));
+  for (const value of givenNames) {
     const name = value.original.trim();
-    return { name: name.toLowerCase(), found: foundOf(name) };
-  });
-  for (const { name, found } of given) {
+    const own = name.toLowerCase();
     // A field that holds the name alone, a nickname or a name in use: the
     // person's, whatever the word.
-    const alone = text.replace(AROUND, '').toLowerCase() === name;
-    const beside = [
-      ...others,
-      ...given.flatMap((other) => (other.name === name ? [] : other.found)),
-    ];
-    for (const [start, end] of found) {
+    const alone = text.replace(AROUND, '').toLowerCase() === own;
+    const beside = others.flatMap((other) =>
+      other.given && other.name.toLowerCase() === own ? [] : other.found,
+    );
+    for (const [start, end] of foundOf(name)) {
       if (alone || beside.some(([from, to]) => besideName(text, start, end, from, to))) {
         add(start, end - start);
       }
