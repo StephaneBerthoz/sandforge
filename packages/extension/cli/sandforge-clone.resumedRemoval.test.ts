@@ -707,7 +707,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         beforeItLands?: () => void;
         betweenTheParts?: () => void;
         beforeTheItems?: () => void;
-        afterTheItems?: () => void;
+        afterTheItems?: () => void | Promise<void>;
         /** Gives the order its status back in place of the resume, whose call has no answer. */
         unanswered?: (order: Copied) => void;
       } = {},
@@ -761,7 +761,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
             ] as const,
         ),
       );
-      meanwhile.afterTheItems?.();
+      await meanwhile.afterTheItems?.();
       const { unanswered } = meanwhile;
       for (const n of activated) {
         if (unanswered) {
@@ -922,6 +922,30 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
 
       await expectKept(0);
     });
+
+    it.each([
+      ['a colleague', COLLEAGUE],
+      ['the user the run writes as', MEMORY_ORG_USER],
+    ])(
+      'keeps the order in Draft %s changed between two calls of the resume that wrote under it',
+      async (_who, by) => {
+        const last = {
+          OrderId: ORDERS[0].target,
+          PricebookEntryId: PRICES[0].target,
+          Product2Id: PRODUCTS[0].target,
+        };
+        await ordersRun([1], {
+          afterTheItems: async () => {
+            edited('Order', ORDERS[0], '10:02:02', { Description: 'Call first' }, by);
+            await wrote('OrderItem', '10:02:03', [[copied('802', 5), last]]);
+          },
+        });
+
+        // Dated by the resume's own call, and as its user: what it found first tells.
+        expect(org.all('Order')[0]).toMatchObject({ LastModifiedById: MEMORY_ORG_USER });
+        await expectKept(0);
+      },
+    );
 
     it('keeps the order in Draft the run’s user changed seconds after the resume ended', async () => {
       await ordersRun([1]);
