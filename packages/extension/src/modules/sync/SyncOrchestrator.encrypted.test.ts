@@ -82,6 +82,7 @@ function deps(masked?: readonly string[]) {
         return {
           outcomes: records.map(() => ({ success: true, errors: [] })),
           notes: [],
+          currencies: [],
           lookupsLeftOut: [],
         };
       }),

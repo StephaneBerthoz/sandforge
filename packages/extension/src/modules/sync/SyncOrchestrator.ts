@@ -77,6 +77,7 @@ import {
   type MatchKeyResolution,
 } from './syncMatchKeys.js';
 import { overwriteKeyOf, type OverwriteKeyShape } from './syncOverwrites.js';
+import { deletionsKeptWords, type HangingUnder, type NotCarriedBecause } from './deletionsKept.js';
 import { conflictsSettledBy, withConflictsSettled } from './syncConflicts.js';
 import type { TargetByKeyFn } from './targetByKey.js';
 import { SyncRunFailure, SyncRunRefused } from './SyncRunFailure.js';
@@ -1939,7 +1940,9 @@ export class SyncOrchestrator {
      */
     const deletionsWaiting = new Map<string, WaitingDeletions>();
     /** The objects whose read stopped at its bound, or that the write gate left out. */
-    const notReadWhole = new Set(leftOutOfRun.keys());
+    const notReadWhole = new Map<string, 'cut' | 'leftOut'>(
+      [...leftOutOfRun.keys()].map((name) => [name, 'leftOut']),
+    );
     /** An object's result, pushed already, with what became of the source's deletions. */
     const amendDeletions = (
       objectApiName: string,
@@ -2494,7 +2497,7 @@ export class SyncOrchestrator {
       // every record written, every lookup it was to set set, every deletion
       // carried, nothing left past a read bound. Anything else reads again
       // from the same point next time.
-      if (read.cut) notReadWhole.add(objectConfig.objectApiName);
+      if (read.cut) notReadWhole.set(objectConfig.objectApiName, 'cut');
       const lookupsOwed = read.lookupsUnset ?? 0;
       const clean = result.failed === 0 && filesComplete && !read.cut && lookupsOwed === 0;
       /** The object's watermark, recorded: its value, or nothing when it could not be saved. */
@@ -3066,7 +3069,7 @@ export class SyncOrchestrator {
     objectConfig: SyncObjectConfig,
     changedSince: string,
     onDeleted: (targetIds: readonly string[]) => void,
-    hanging: readonly string[],
+    hanging: HangingUnder,
   ): Promise<CarriedDeletions> {
     const tallied = await this.tallyObjectDeletions(objectConfig, changedSince);
     if ('error' in tallied) {
@@ -3082,14 +3085,15 @@ export class SyncOrchestrator {
     if (tally.ids.length === 0) {
       return { deleted: 0, deleteFailed: 0, notes, complete: !tally.truncated };
     }
-    if (hanging.length > 0) {
-      const name = objectConfig.objectApiName;
-      const error =
-        `${tally.ids.length} record(s) of ${name} the source deleted were kept in the target: ` +
-        `records of ${hanging.join(', ')} were not all written, and one that still hangs from ` +
-        `them there would be deleted with them. Fix what refused those records and run again: ` +
-        `the deletions are looked for again.`;
-      return { deleted: 0, deleteFailed: 0, error, notes: [error, ...notes], complete: false };
+    const kept = deletionsKeptWords(tally.ids.length, objectConfig.objectApiName, hanging);
+    if (kept !== undefined) {
+      return {
+        deleted: 0,
+        deleteFailed: 0,
+        error: kept,
+        notes: [kept, ...notes],
+        complete: false,
+      };
     }
     const deleteConfig: SyncObjectConfig = {
       ...objectConfig,
@@ -3130,29 +3134,38 @@ export class SyncOrchestrator {
    * the read's bound, or written without that lookup, a record the source
    * moved to another parent still hangs from the old one in the target, which
    * deletes it with that parent. An object the target would not describe is
-   * taken as one.
+   * taken as one. By why, each with its own way out (`deletionsKeptWords`).
    */
   private async leftHangingUnder(
     objectApiName: string,
     results: readonly SyncObjectResult[],
-    notReadWhole: ReadonlySet<string>,
-  ): Promise<string[]> {
-    const hanging = new Set<string>();
+    notReadWhole: ReadonlyMap<string, 'cut' | 'leftOut'>,
+  ): Promise<HangingUnder> {
+    const hanging = new Map<NotCarriedBecause, string[]>();
     for (const result of results) {
       const name = result.objectApiName;
       const without = new Set((result.lookupsLeftOut ?? []).flatMap(({ fields }) => fields));
-      const refused =
-        result.failed > 0 || notReadWhole.has(name) || (result.delta?.lookupsOwed ?? 0) > 0;
-      if (name === objectApiName || (!refused && without.size === 0)) continue;
+      const notWhole = notReadWhole.get(name);
+      const why: NotCarriedBecause[] = [
+        ...(result.failed > 0 && notWhole !== 'leftOut' ? (['refused'] as const) : []),
+        ...(notWhole ? [notWhole] : []),
+        ...((result.delta?.lookupsOwed ?? 0) > 0 ? (['withoutLookup'] as const) : []),
+      ];
+      if (name === objectApiName || (why.length === 0 && without.size === 0)) continue;
       const described = await this.deps.describeTargetFields?.(name).catch(() => undefined);
       const lookups = described?.fields?.filter((field) =>
         field.referenceTo?.includes(objectApiName),
       );
-      if (lookups === undefined ? refused : lookups.some((f) => refused || without.has(f.name))) {
-        hanging.add(name);
+      if (why.length === 0 && lookups?.some((field) => without.has(field.name))) {
+        why.push('withoutLookup');
+      }
+      if (lookups !== undefined && lookups.length === 0) continue;
+      for (const each of why) {
+        const names = hanging.get(each) ?? [];
+        if (!names.includes(name)) hanging.set(each, [...names, name]);
       }
     }
-    return [...hanging];
+    return hanging;
   }
 
   /**

@@ -275,6 +275,10 @@ describe('the deletions of a delta run', () => {
     expect(pair.target.has(CT)).toBe(true);
     expect(result.status).toBe('partial');
     expect(pair.marks.get('Account')?.watermark).toBe(FIRST);
+    // Nothing was refused: there is a bound to raise, no refusal to fix.
+    const said = result.objectResults[0].delta?.deletionError;
+    expect(said).toContain('the read of Contact stopped at the most records a run reads');
+    expect(said).not.toContain('refused');
   });
 
   it('go on under an object that names none of them: a refused account holds no contact back', async () => {
