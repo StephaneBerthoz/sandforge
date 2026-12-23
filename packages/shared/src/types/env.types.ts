@@ -1191,6 +1191,22 @@ export interface EnvValidation {
   warnings: EnvIssue[];
 }
 
+/** What `init --json` answers: the first file it wrote, and the line that plans it. */
+export interface EnvInitResult {
+  file: string;
+  env: string;
+  /** Its one seed resource. */
+  resource: string;
+  /** The built-in Seed template that resource names. */
+  template: string;
+  /** The org `--org` named, typed live; absent without it. */
+  org?: { alias: string; kind: EnvTargetKind };
+  /** How the file lists that org, a sandbox: by its My Domain, or by its Organization Id. */
+  listed?: { myDomain: string } | { organizationId: string };
+  /** The line that plans it, writing nothing. */
+  next: string;
+}
+
 /** One state kept on this machine, as `state --json` lists it. */
 export interface EnvStateListEntry {
   env: string;

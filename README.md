@@ -173,7 +173,7 @@ From the `sandforge` npm package or a checkout of this repository, [`sandforge c
 
 ## Test data as code, for the command line & CI
 
-A `sandforge.yaml` committed with your tests says the data they need. These six lines ask for Seed's CRM Starter:
+A `sandforge.yaml` committed with your tests says the data they need. `init` writes a first one, six lines that ask for Seed's CRM Starter:
 
 ```yaml
 version: 1
@@ -185,12 +185,15 @@ resources:
 ```
 
 ```bash
+npx sandforge env init --org <alias>
 npx sandforge env plan --org <alias>
 npx sandforge env apply --org <alias>
 npx sandforge env destroy --org <alias>
 ```
 
 `plan` says what `apply` would write, and writes nothing. `apply` asks you to type the org's alias and, applied again, writes nothing. `destroy` takes it back into the recycle bin, but never unmasks what it masked. A production org is refused before anything is read.
+
+A sandbox is written to only once the file lists it: `init` lists the one you name. In CI nothing is asked: `apply` takes `--yes`, and on an org that is not a scratch org `--accept-no-state` the first time.
 
 A resource can also clone records from another org, load a Frozen Dataset, mask what a sandbox copied from production, hand its users back or replay a checkpoint: [the guide](docs/environments.md) has each. [After a sandbox refresh](docs/environments.md#after-a-sandbox-refresh) hands a refreshed sandbox back in one command, and says what no refreshed sandbox has proven yet.
 

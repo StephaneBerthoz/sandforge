@@ -2023,7 +2023,7 @@ test('the environment section says of plan and apply what the help of sandforge 
   }
 });
 
-test('the environment section is a file of six lines the script validates, and three commands of its help', () => {
+test('the environment section is a file of six lines the script validates, and four commands of its help', () => {
   const script = [...EXT, 'cli', 'sandforge-env.ts'];
   const help = read(...script);
   let file;
@@ -2036,15 +2036,17 @@ test('the environment section is a file of six lines the script validates, and t
     assert.ok(file, `${relPath}: the section shows no sandforge.yaml`);
     assert.equal(file.trimEnd().split('\n').length, 6, `${relPath}: the file is not six lines`);
     const commands = /```bash\n([\s\S]*?)```/.exec(env)?.[1].trimEnd().split('\n') ?? [];
-    assert.equal(commands.length, 3, `${relPath}: three commands, not ${commands.length}`);
+    assert.equal(commands.length, 4, `${relPath}: four commands, not ${commands.length}`);
     for (const line of commands) {
       const command = /^npx sandforge env (\w+) --org <alias>$/.exec(line)?.[1];
       assert.ok(command, `${relPath}: ${line} is no command of the sandforge package`);
       assert.ok(
         help.includes(
-          `  pnpm exec tsx packages/extension/cli/sandforge-env.ts ${command} --org DEV\n`,
+          command === 'init'
+            ? '\n  init      write a first sandforge.yaml, filled from a built-in Seed template,'
+            : `  pnpm exec tsx packages/extension/cli/sandforge-env.ts ${command} --org DEV\n`,
         ),
-        `${relPath}: ${line} is no example of sandforge env --help`,
+        `${relPath}: ${line} is no command or example of sandforge env --help`,
       );
     }
   }

@@ -59,6 +59,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Connection } from 'jsforce';
 import type {
+  EnvInitResult,
   EnvIssue,
   EnvOutput,
   EnvPlan,
@@ -186,6 +187,16 @@ import {
   type EnvRefusal,
   type EnvTarget,
 } from './env/envGuards.js';
+import {
+  INIT_TEMPLATE,
+  initFileRefusal,
+  initFileText,
+  initLines,
+  initResultOf,
+  initTemplateRefusal,
+  noFileWords,
+  writeInitFile,
+} from './env/envInit.js';
 import { defaultEnvLocksDir, envLockHolder, envLockLine } from './env/envLock.js';
 import {
   CHECKPOINT_SCRIPT,
@@ -258,7 +269,7 @@ import {
   type EnvStore,
 } from './env/envState.js';
 import { holdOutputWhole } from './wholeOutput.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 
 const HELP = `sandforge env — apply a sandforge.yaml to an org: the data an environment needs, declared in
 your repository, created, kept and taken back, without the editor.
@@ -272,6 +283,9 @@ Usage:
   pnpm exec tsx packages/extension/cli/sandforge-env.ts <command> [--file <sandforge.yaml>] --org <alias> [options]
 
 Commands:
+  init      write a first sandforge.yaml, filled from a built-in Seed template, never over a file;
+            with --org, typed first, a sandbox is listed in it, and a production org refused;
+            writes nothing to an org, and without --org reaches none
   validate  check the file, offline: its schema, each resource against its module's own rules,
             the order of the resources, the variables it names; reaches no org
   plan      say what apply would do to the org: per resource, create, keep, replace, delete, or why
@@ -300,13 +314,17 @@ Commands:
             production; each part the file's audits do not turn off
 
 Required:
-  --org <alias>              sf CLI alias of the org to fill (validate and state: not needed;
-                             state recover: the org the state was of)
+  --org <alias>              sf CLI alias of the org to fill (init, validate and state: not
+                             needed; state recover: the org the state was of)
 
 Options:
   --file <path>              the file (default: sandforge.yaml in this folder)
   --alias <role>=<alias>     the alias of a role the file's orgs name; wins over its variable
   --json                     the answer alone on stdout, every other line on stderr
+init:
+  --template <id>            the built-in Seed template the file names (default:
+                             prebuilt-crm-starter); one Seed does not ship is refused, with
+                             those it does
 plan:
   --fail-on-change           exit 3 when apply would write or delete anything
   --fail-on-drift            exit 3 when the org no longer holds the environment as applied:
@@ -503,8 +521,9 @@ rewind to, a rewind refused for want of --accept-automation, --accept-no-undo or
 names that no longer holds, is a day old or was refused when it was made, no state for output to
 read, a state recover of a state that reads, of another org or of a later SandForge, of a summary
 of another org or that does not read, of two runs of one rank, or of no run at all —, or nothing
-written; 2 a bad command line, a file that does not validate, a variable not set, the journal
-directory or a dataset inside the file's repository, --out or --handoff inside it, a file --plan
+written; 2 a bad command line, a file that does not validate, or for init one that is there
+already, a variable not set, the journal directory or a dataset inside the file's repository, --out
+or --handoff inside it, a file --plan
 names that is no plan, a question with no terminal (give --yes); 3 partial (apply: a resource
 partial, or
 failed after others wrote; destroy: records left, each with why; reset and destroy --rewind:
@@ -519,6 +538,7 @@ takes up from the state.
 // ─── The command line ────────────────────────────────────────────────────────
 
 const COMMANDS = [
+  'init',
   'validate',
   'plan',
   'apply',
@@ -534,6 +554,7 @@ const isCommand = (word: string): word is Command => (COMMANDS as readonly strin
 
 /** What each command reads of its line, after its own word. */
 const FLAGS: Readonly<Record<Command, CommandFlags>> = {
+  init: { words: 1, switches: ['--json'], values: ['--file', '--org', '--template'] },
   validate: { words: 1, switches: ['--json'], values: ['--file'] },
   plan: {
     words: 1,
@@ -625,6 +646,8 @@ export interface CliArgs {
   /** Given with --file, or left to the default. */
   fileGiven: boolean;
   org?: string;
+  /** init: the built-in Seed template the file names. */
+  template?: string;
   aliases: Record<string, string>;
   json: boolean;
   failOnChange: boolean;
@@ -739,13 +762,13 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
   const command = args[0];
   if (command === undefined || command.startsWith('-')) {
     return refuseLine(
-      'Name the command first: validate, plan, apply, destroy, reset, state, output or audit.',
+      'Name the command first: init, validate, plan, apply, destroy, reset, state, output or audit.',
     );
   }
   if (!isCommand(command)) {
     return refuseLine(
-      `"${command}" is not a command of sandforge env: validate, plan, apply, destroy, reset, ` +
-        'state, output or audit. Nothing was run.',
+      `"${command}" is not a command of sandforge env: init, validate, plan, apply, destroy, ` +
+        'reset, state, output or audit. Nothing was run.',
     );
   }
   const recover = command === 'state' && args[1] === 'recover';
@@ -789,6 +812,9 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
   ) {
     refuseLine(`${recover ? 'state recover' : command} needs --org, the sf CLI alias of the org.`);
   }
+  const template = single('--template');
+  const unknown = template !== undefined ? initTemplateRefusal(template) : undefined;
+  if (unknown !== undefined) refuseLine(unknown);
   const out = single('--out');
   if (out !== undefined && args.includes('--quick')) {
     refuseLine(
@@ -854,6 +880,7 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
     file: resolve(cwd, fileGiven ?? 'sandforge.yaml'),
     fileGiven: fileGiven !== undefined,
     ...(org !== undefined ? { org } : {}),
+    ...(template !== undefined ? { template } : {}),
     aliases,
     json: args.includes('--json'),
     failOnChange: args.includes('--fail-on-change'),
@@ -945,21 +972,25 @@ function issueOf(refusal: EnvFileRefusal): EnvIssue {
   };
 }
 
+/** The line that runs a command of `sandforge env` on the file this one reads, as it is typed here. */
+function envLine(command: Command, args: Pick<CliArgs, 'file' | 'fileGiven'>): string {
+  return `${commandOf('env')} ${command}${args.fileGiven ? ` --file ${typedWord(args.file)}` : ''}`;
+}
+
 /** The file read and checked offline, or the stop it ends the command with. */
-function readDocument(file: string): unknown {
+function readDocument(args: Pick<CliArgs, 'command' | 'file' | 'fileGiven'>): unknown {
+  const { command, file } = args;
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
   } catch (err: unknown) {
-    throw new Stop(
-      {
-        refusal: {
-          code: 'FILE_UNREAD',
-          message: `${file} cannot be read: ${err instanceof Error ? err.message : String(err)}`,
-        },
-      },
-      2,
-    );
+    // A first file is of use to the commands that start from one.
+    const starts = command === 'validate' || command === 'plan' || command === 'apply';
+    const message =
+      (err as NodeJS.ErrnoException).code === 'ENOENT'
+        ? noFileWords(file, args.fileGiven, starts ? envLine('init', args) : undefined)
+        : `${file} cannot be read: ${err instanceof Error ? err.message : String(err)}`;
+    throw new Stop({ refusal: { code: 'FILE_UNREAD', message } }, 2);
   }
   const read = documentOf(text);
   if ('refusal' in read) {
@@ -1091,6 +1122,41 @@ interface Prepared {
   runner: CommandRunner;
 }
 
+/** The org an alias names, reached and typed live, or the stop: not connected, or no org an environment is applied to. */
+async function typedOrgOf(
+  alias: string,
+  deps: EnvCliDeps,
+): Promise<{ reached: Reached; target: EnvTarget }> {
+  let reached: Reached;
+  try {
+    reached = await (deps.reach ?? reachOrg)(alias);
+  } catch (err: unknown) {
+    throw new Stop(
+      {
+        refusal: {
+          code: 'NOT_CONNECTED',
+          // What sf said of the alias says what to do; "could not be reached"
+          // sent the reader to the network.
+          message:
+            err instanceof SfSessionError
+              ? err.message
+              : `${alias} could not be reached: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      },
+      FAILED_EXIT,
+    );
+  }
+  let typedTarget: TypedTarget | { unread: string; error: unknown };
+  try {
+    typedTarget = await typeTarget(reached.conn);
+  } catch (err: unknown) {
+    typedTarget = { unread: err instanceof Error ? err.message : String(err), error: err };
+  }
+  const typedOrg = envTargetOf(alias, typedTarget, reached.session);
+  if ('refusal' in typedOrg) throw stopWith(typedOrg.refusal);
+  return { reached, target: typedOrg.target };
+}
+
 /**
  * Read the file and its variables, open the states, reach and type the org,
  * and read its state: every refusal a guard makes before any record is read.
@@ -1100,7 +1166,7 @@ async function prepare(
   deps: EnvCliDeps,
   say: (line: string) => void,
 ): Promise<Prepared> {
-  const document = readDocument(args.file);
+  const document = readDocument(args);
   const read = readEnvFile(document, dirname(args.file), process.env, { aliases: args.aliases });
   if ('refusals' in read) throw fileStop(args.file, read.refusals);
   let resolved = read.resolved;
@@ -1129,35 +1195,7 @@ async function prepare(
     say(expiredLine(expired));
   }
 
-  const alias = args.org ?? '';
-  let reached: Reached;
-  try {
-    reached = await (deps.reach ?? reachOrg)(alias);
-  } catch (err: unknown) {
-    throw new Stop(
-      {
-        refusal: {
-          code: 'NOT_CONNECTED',
-          // What sf said of the alias says what to do; "could not be reached"
-          // sent the reader to the network.
-          message:
-            err instanceof SfSessionError
-              ? err.message
-              : `${alias} could not be reached: ${err instanceof Error ? err.message : String(err)}`,
-        },
-      },
-      FAILED_EXIT,
-    );
-  }
-  let typedTarget: TypedTarget | { unread: string; error: unknown };
-  try {
-    typedTarget = await typeTarget(reached.conn);
-  } catch (err: unknown) {
-    typedTarget = { unread: err instanceof Error ? err.message : String(err), error: err };
-  }
-  const typedOrg = envTargetOf(alias, typedTarget, reached.session);
-  if ('refusal' in typedOrg) throw stopWith(typedOrg.refusal);
-  const target = typedOrg.target;
+  const { reached, target } = await typedOrgOf(args.org ?? '', deps);
   const targets = resolved.checked.file.targets;
   const plans = args.command === 'plan' || args.command === 'apply';
   // A sandbox the file neither allows nor lists: what its first apply then
@@ -2088,12 +2126,39 @@ function validatedLine(run: EnvKindRun): string {
   return `cloned from the ${run.source} org: ${what}`;
 }
 
+/**
+ * `init`: a first file, one resource filled from a built-in Seed template.
+ * With `--org`, the org is typed before anything is written, so a production
+ * org is refused with no file left behind, and a sandbox is listed in it.
+ */
+async function init(
+  args: CliArgs,
+  deps: EnvCliDeps,
+  say: (line: string) => void,
+): Promise<EnvInitResult> {
+  const there = initFileRefusal(args.file);
+  if (there !== undefined) throw new Stop({ refusal: there }, 2);
+  const target = args.org !== undefined ? (await typedOrgOf(args.org, deps)).target : undefined;
+  const template = args.template ?? INIT_TEMPLATE;
+  const unwritten = writeInitFile(args.file, initFileText(template, target));
+  if (unwritten !== undefined) throw new Stop({ refusal: unwritten }, 2);
+  const alias = target !== undefined ? typedWord(target.alias) : '<alias>';
+  const result = initResultOf(
+    args.file,
+    template,
+    `${envLine('plan', args)} --org ${alias}`,
+    target,
+  );
+  for (const line of initLines(result)) say(line);
+  return result;
+}
+
 /** `validate`: the file checked offline, its variables named. */
 function validate(
   args: CliArgs,
   say: (line: string) => void,
 ): { answer: EnvValidation; code: number } {
-  const document = readDocument(args.file);
+  const document = readDocument(args);
   const checked = checkEnvFile(document, dirname(args.file));
   if ('refusals' in checked) {
     say(`${args.file} does not validate:`);
@@ -2203,7 +2268,7 @@ async function listStates(
   const expired = await opened.store.sweep();
   let envName: string | undefined;
   if (args.fileGiven) {
-    const read = checkEnvFile(readDocument(args.file), dirname(args.file));
+    const read = checkEnvFile(readDocument(args), dirname(args.file));
     if ('refusals' in read) throw fileStop(args.file, read.refusals);
     envName = read.checked.file.name;
   }
@@ -2281,7 +2346,7 @@ async function output(
   deps: EnvCliDeps,
   say: (line: string) => void,
 ): Promise<{ answer: EnvOutput; code: number }> {
-  const read = checkEnvFile(readDocument(args.file), dirname(args.file));
+  const read = checkEnvFile(readDocument(args), dirname(args.file));
   if ('refusals' in read) throw fileStop(args.file, read.refusals);
   const journalDir = deps.journalDir ?? envJournalDirOf();
   const inside = journalInsideRepository(dirname(args.file), journalDir);
@@ -2664,6 +2729,10 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
   };
   try {
     switch (args.command) {
+      case 'init': {
+        answerJson(await init(args, deps, say));
+        return;
+      }
       case 'validate': {
         const { answer, code } = validate(args, say);
         answerJson(answer);

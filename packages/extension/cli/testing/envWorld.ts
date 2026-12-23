@@ -44,7 +44,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { vi } from 'vitest';
 import type { Connection } from 'jsforce';
-import type { EnvState, ForgeTargetAutomation } from '@sandforge/shared';
+import type { EnvState, ForgeTargetAutomation, SeedTemplate } from '@sandforge/shared';
 import { removalSubjectOf } from '../env/envApply.js';
 import type { EnvFileResolved } from '../env/envFile.js';
 import {
@@ -85,6 +85,7 @@ interface WorldField {
   length?: number;
   referenceTo?: string[];
   relationshipName?: string;
+  picklistValues?: Array<{ value: string; label: string; active: boolean }>;
 }
 
 /** The objects the world's orgs describe, and the fields each takes. */
@@ -135,7 +136,93 @@ const QUIET: ForgeTargetAutomation = {
 };
 
 /** The key prefix of each object's ids. */
-const PREFIX: Readonly<Record<string, string>> = { Account: '001', Contact: '003', Asset: '02i' };
+const PREFIX: Readonly<Record<string, string>> = {
+  Account: '001',
+  Contact: '003',
+  Asset: '02i',
+  Case: '500',
+  Opportunity: '006',
+  OpportunityLineItem: '00k',
+  Pricebook2: '01s',
+  PricebookEntry: '01u',
+  Product2: '01t',
+};
+
+/** The type a rule's field is described with; a text for what a rule draws as one. */
+const RULE_TYPES: Readonly<Record<string, string>> = {
+  picklist_random: 'picklist',
+  random: 'double',
+  reference: 'reference',
+};
+
+/**
+ * The objects of a Seed template, as an org that takes it whole describes
+ * them: beside the world's own fields, each field a rule or a relation of the
+ * template fills, a picklist holding the values the template draws; and the
+ * price books, which a template points at and never writes.
+ */
+function objectsOf(template: SeedTemplate): Record<string, WorldField[]> {
+  const lookup = (name: string, object: string): WorldField => ({
+    name,
+    type: 'reference',
+    createable: true,
+    nillable: true,
+    length: 18,
+    referenceTo: [object],
+    relationshipName: name.replace(/Id$/, ''),
+  });
+  const described: Record<string, WorldField[]> = {
+    Pricebook2: [
+      { name: 'Id', type: 'id', createable: false, nillable: false, length: 18 },
+      { name: 'Name', type: 'string', createable: true, nillable: false, length: 255 },
+      { name: 'IsStandard', type: 'boolean', createable: false, nillable: false },
+    ],
+  };
+  for (const { objectApiName, fieldRules } of template.objects) {
+    const fields = new Map(
+      (
+        OBJECTS[objectApiName] ?? [
+          { name: 'Id', type: 'id', createable: false, nillable: false, length: 18 },
+        ]
+      ).map((field) => [field.name, field]),
+    );
+    for (const { fieldApiName: name, ruleType, config } of fieldRules) {
+      if (fields.has(name)) continue;
+      fields.set(
+        name,
+        ruleType === 'reference'
+          ? lookup(name, config.referenceObject ?? '')
+          : {
+              name,
+              type:
+                typeof config.staticValue === 'boolean'
+                  ? 'boolean'
+                  : name === 'CloseDate'
+                    ? 'date'
+                    : (RULE_TYPES[ruleType] ?? 'string'),
+              createable: true,
+              nillable: true,
+              length: 255,
+              ...(config.picklistValues !== undefined
+                ? {
+                    picklistValues: config.picklistValues.map((value) => ({
+                      value,
+                      label: value,
+                      active: true,
+                    })),
+                  }
+                : {}),
+            },
+      );
+    }
+    for (const relation of template.relations ?? []) {
+      if (relation.childObject !== objectApiName || fields.has(relation.lookupField)) continue;
+      fields.set(relation.lookupField, lookup(relation.lookupField, relation.parentObject));
+    }
+    described[objectApiName] = [...fields.values()];
+  }
+  return described;
+}
 
 /** How the contacts of an account hang from it, as the org's describe of Account lists them. */
 const CHILDREN: Readonly<Record<string, readonly MemoryChild[]>> = {
@@ -165,6 +252,8 @@ export interface EnvWorldOptions {
   tick?: () => void;
   /** A source org the clone reads from: every other alias reaches the target. */
   source?: EnvWorldSource;
+  /** A Seed template the org takes whole: its objects described, and the standard price book held. */
+  template?: SeedTemplate;
 }
 
 /** One script the runner ran, its line and how it ended. */
@@ -213,14 +302,20 @@ export class EnvWorld {
   automation: ForgeTargetAutomation = QUIET;
   private made = 0;
   private readonly options: EnvWorldOptions;
+  private readonly objects: Readonly<Record<string, readonly WorldField[]>>;
 
   constructor(options: EnvWorldOptions = {}) {
     this.options = options;
+    this.objects =
+      options.template === undefined ? OBJECTS : { ...OBJECTS, ...objectsOf(options.template) };
     this.organizationId = options.organizationId ?? '00D000000000009AAA';
     this.sourceOrganizationId = options.source?.organizationId ?? SOURCE_ORG_ID;
     // Its updates made, as a rewind's give-back sends them (`envCheckpointWorld.ts`).
     this.org = new MemoryRestoreOrg(CHILDREN);
     this.source = options.source !== undefined ? new MemoryRemovalOrg(CHILDREN) : undefined;
+    if (options.template !== undefined) {
+      this.copyIn('Pricebook2', [{ Name: 'Standard Price Book', IsStandard: true }]);
+    }
     const conn = this.connection();
     const sourceConn = this.source !== undefined ? this.sourceConnection() : undefined;
     vi.mocked(makeConn).mockImplementation(
@@ -269,7 +364,7 @@ export class EnvWorld {
         queryAll: (soql) => this.org.queryAll(soql),
         describe: async (objectApiName) => {
           const described = (await this.org.describe(objectApiName)) as { fields?: unknown[] };
-          return OBJECTS[objectApiName] === undefined
+          return this.objects[objectApiName] === undefined
             ? described
             : {
                 ...described,
@@ -354,7 +449,7 @@ export class EnvWorld {
   };
 
   private describeOf(objectApiName: string): Record<string, unknown> {
-    const fields = OBJECTS[objectApiName];
+    const fields = this.objects[objectApiName];
     if (fields === undefined) throw new Error(`The world's org has no ${objectApiName}`);
     return {
       name: objectApiName,
@@ -444,7 +539,7 @@ export class EnvWorld {
       describe: async (objectApiName: string) => this.describeOf(objectApiName),
       describe$: async (objectApiName: string) => this.describeOf(objectApiName),
       describeGlobal: async () => ({
-        sobjects: Object.keys(OBJECTS).map((name) => ({
+        sobjects: Object.keys(this.objects).map((name) => ({
           name,
           keyPrefix: PREFIX[name] ?? null,
           createable: true,
@@ -465,8 +560,8 @@ export class EnvWorld {
         // What a script reads of the records the org holds: a relation's
         // existing parents, the dates of what a clone wrote, the counts a
         // Frozen verification reads.
-        if (/^SELECT (?:[\w, ]+|COUNT\(\)) FROM (Account|Contact|Asset)\b/.test(soql))
-          return this.org.query(soql);
+        const read = /^SELECT (?:[\w, ]+|COUNT\(\)) FROM (\w+)\b/.exec(soql)?.[1] ?? '';
+        if (this.objects[read] !== undefined) return this.org.query(soql);
         return page([]);
       },
       queryMore: async (url: string) => this.org.queryMore(url),
@@ -563,7 +658,7 @@ export class EnvWorld {
       describe: async (objectApiName: string) => this.describeOf(objectApiName),
       describe$: async (objectApiName: string) => this.describeOf(objectApiName),
       describeGlobal: async () => ({
-        sobjects: Object.keys(OBJECTS).map((name) => ({
+        sobjects: Object.keys(this.objects).map((name) => ({
           name,
           keyPrefix: PREFIX[name] ?? null,
           createable: true,

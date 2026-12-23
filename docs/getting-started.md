@@ -65,7 +65,11 @@ A new scratch org, filled from your project's `sandforge.yaml`:
 sf org create scratch --definition-file config/project-scratch-def.json --alias <alias> && npx sandforge env apply --org <alias>
 ```
 
-`env apply` plans, then asks you to type the alias before it writes ([Environments as code](environments.md)). An AI agent reaches Seed, Forge, Checkpoints and `sandforge env` through the [MCP server](mcp.md); `--write-orgs` names the orgs it may write to.
+`env apply` plans, then asks you to type the alias before it writes ([Environments as code](environments.md)).
+
+No file yet: `npx sandforge env init --org <alias>` writes one, a sandbox listed in it. In CI, `apply` takes `--yes`, and `--accept-no-state` the first time outside a scratch org.
+
+An AI agent reaches Seed, Forge, Checkpoints and `sandforge env` through the [MCP server](mcp.md); `--write-orgs` names the orgs it may write to.
 
 ## Where next
 

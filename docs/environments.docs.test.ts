@@ -59,6 +59,7 @@ import {
   type FakeAuditOrgInit,
 } from '../packages/extension/cli/env/audit/auditFakeOrg.js';
 import { checkEnvFile, documentOf } from '../packages/extension/cli/env/envFile.js';
+import { INIT_TEMPLATE, initFileText } from '../packages/extension/cli/env/envInit.js';
 import { main as checkpointMain } from '../packages/extension/cli/sandforge-checkpoint.js';
 import { main, type EnvCliDeps } from '../packages/extension/cli/sandforge-env.js';
 import { main as usersMain } from '../packages/extension/cli/sandforge-users.js';
@@ -76,6 +77,7 @@ import { getJsforceConnection } from '../packages/extension/src/core/connection/
 
 /** The connection the CLI asks sf for: jsforce's, typed without naming a package the root does not depend on. */
 type Connection = Awaited<ReturnType<typeof getJsforceConnection>>;
+import { CRM_STARTER } from '../packages/shared/src/constants/seed-templates.js';
 import { EMAIL_NOT_PERMITTED } from '../packages/extension/src/modules/forge/targetDeliverability.js';
 import { frozenDatasetDigest } from '../packages/extension/src/modules/frozendataset/datasetDigest.js';
 import {
@@ -934,6 +936,7 @@ describe('docs/environments.md', () => {
   it('names each command the script reads, with the flags each reads, and no other', () => {
     const commands = commandsRead();
     expect(commands).toEqual([
+      'init',
       'validate',
       'plan',
       'apply',
@@ -978,6 +981,22 @@ describe('docs/environments.md', () => {
       const command = (name ?? '').replaceAll('`', '');
       expect(flagsIn(listed ?? ''), command).toEqual(flags.get(command));
     }
+  });
+
+  it('shows the file init writes for the sandbox of its session, and names the built-in template it uses', () => {
+    const shown = section(DOC, '### Write a first one: `init`');
+
+    expect(`${fenced(shown, 'yaml')[0]}\n`).toBe(
+      initFileText(INIT_TEMPLATE, {
+        kind: 'sandbox',
+        organizationId: ORG_ID,
+        host: SANDBOX_HOST,
+      }),
+    );
+    expect(shown).toContain('A file that is there already is never written over, exit `2`.');
+    expect(source(`${CLI_DIR}/env/envInit.ts`)).toContain(
+      "writeFileSync(file, text, { flag: 'wx' })",
+    );
   });
 
   it('names in its prose and its sessions only flags the command line reads', () => {
@@ -1643,7 +1662,7 @@ describe('docs/environments.md', () => {
       [
         CLI,
         'for (const expired of await store.sweep()) {',
-        'every command but `validate` first deletes those whose date has come, and says so',
+        'every command but `init` and `validate` first deletes those whose date has come, and says so',
       ],
       [
         DESTROY,
@@ -2958,6 +2977,82 @@ describe('the pages that send a reader to docs/environments.md', () => {
     expect(faq).toContain("ids, counts and dates, never a record's values");
     expect(faq).toContain('and a mask resource masks records the org already holds');
     expect(faq).not.toContain('masking is not yet among them');
+  });
+
+  it.each([
+    ['a scratch org', { sandbox: true, scratch: true }],
+    ['a Developer Edition org', { sandbox: false, edition: 'Developer Edition' }],
+    ['a sandbox', { sandbox: true }],
+  ] as const)(
+    'the README’s lines, typed in its order in an empty folder, fill %s and take it back, the alias typed at each question',
+    async (kind, options) => {
+      const readme = section(
+        source('README.md'),
+        '## Test data as code, for the command line & CI',
+      );
+      const lines = (fenced(readme, 'bash')[0] ?? '').split('\n');
+      expect(lines).toHaveLength(4);
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), 'sandforge-readme-env-')));
+      const world = new EnvWorld({ organizationId: ORG_ID, template: CRM_STARTER, ...options });
+      if (kind === 'a sandbox') onSandboxHost();
+      const asked: string[] = [];
+      const ended: Array<string | number> = [];
+      const said = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      try {
+        vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
+        // Applied twice, as the README says it may be.
+        for (const line of [...lines.slice(0, 3), ...lines.slice(2)]) {
+          const words = /^npx sandforge env (.+)$/.exec(line)?.[1]?.replace('<alias>', 'dev-ed');
+          process.exitCode = undefined;
+          await main(['node', 'sandforge-env.ts', ...(words ?? '').split(' ')], {
+            runner: world.runner,
+            journalDir: join(dir, 'journal'),
+            locksDir: join(dir, 'locks'),
+            onStop: () => () => undefined,
+            cwd: dir,
+            ask: async (question) => {
+              asked.push(question);
+              return 'dev-ed';
+            },
+          });
+          ended.push(process.exitCode ?? 0);
+          if (words?.startsWith('apply')) {
+            expect(world.org.all('Account')).toHaveLength(25);
+            expect(world.org.all('Case')).toHaveLength(50);
+          }
+        }
+        expect(ended).toEqual([0, 0, 0, 0, 0]);
+        // Asked once by the first apply, the second writing nothing, and once by the destroy.
+        expect(asked).toHaveLength(2);
+        expect(asked[0]?.startsWith('No earlier apply of demo-data')).toBe(
+          kind !== 'a scratch org',
+        );
+        expect(world.org.all('Account')).toEqual([]);
+        // The file the README shows is the one init wrote, a sandbox's with its targets beside.
+        const written = readFileSync(join(dir, 'sandforge.yaml'), 'utf8');
+        const targets = /^targets:\n(?: .*\n)+/m;
+        expect(targets.test(written)).toBe(kind === 'a sandbox');
+        expect(written.replace(targets, '')).toBe(`${fenced(readme, 'yaml')[0]}\n`);
+      } finally {
+        process.exitCode = undefined;
+        said.mockRestore();
+        err.mockRestore();
+        vi.unstubAllEnvs();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
+
+  it('gives no line of a first apply a Developer Edition would refuse: --yes alone, with no --accept-no-state', () => {
+    const pages = ['README.md', 'docs/getting-started.md', 'packages/cli/README.md'];
+    const applies = pages.flatMap((page) =>
+      [...source(page).matchAll(/^.*sandforge env apply.*$/gm)].map(([line]) => line),
+    );
+    // Positive control: the README's own line is among them.
+    expect(applies).toContain('npx sandforge env apply --org <alias>');
+    expect(applies.filter((line) => / --yes(?!.*--accept-no-state)/.test(line))).toEqual([]);
   });
 
   it('the FAQ names the states and the locks among what SandForge keeps on the machine', () => {

@@ -10,6 +10,7 @@ import type {
   EnvFile,
   EnvForgeResource,
   EnvFrozenResource,
+  EnvInitResult,
   EnvMaskResource,
   EnvOutput,
   EnvPlan,
@@ -44,6 +45,7 @@ import {
   envFileSchema,
   envForgeResourceSchema,
   envFrozenResourceSchema,
+  envInitResultSchema,
   envMaskResourceSchema,
   envOutputSchema,
   envPlanSchema,
@@ -163,6 +165,7 @@ describe('what the other verbs answer, and their schemas', () => {
   it('reads exactly the shapes the refusal, validate and state answers declare', () => {
     expectTypeOf<z.infer<typeof envRefusalAnswerSchema>>().toEqualTypeOf<EnvRefusalAnswer>();
     expectTypeOf<z.infer<typeof envValidationSchema>>().toEqualTypeOf<EnvValidation>();
+    expectTypeOf<z.infer<typeof envInitResultSchema>>().toEqualTypeOf<EnvInitResult>();
     expectTypeOf<z.infer<typeof envStateListEntrySchema>>().toEqualTypeOf<EnvStateListEntry>();
     expectTypeOf<z.infer<typeof envStateListSchema>>().toEqualTypeOf<EnvStateList>();
   });

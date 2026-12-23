@@ -53,10 +53,11 @@ npx -y sandforge@<version> seed --remove seed-run.json --target DEV --json
 ### An environment in code
 
 ```sh
+npx -y sandforge@<version> env init --org DEV
 npx -y sandforge@<version> env validate
 npx -y sandforge@<version> env plan --org DEV
 npx -y sandforge@<version> env apply --org DEV --yes
 npx -y sandforge@<version> env destroy --org DEV --yes
 ```
 
-`env` reads `sandforge.yaml` in the folder it runs in. A first apply to a Developer Edition or a sandbox is refused until the person accepts it, as the plan says: `env apply --org DEV --accept-no-state --yes`.
+`env init` writes a first `sandforge.yaml` in the folder it runs in, never over one there, and lists the org in it when it is a sandbox; the other lines read it. A first apply to a Developer Edition or a sandbox is refused until the person accepts it, as the plan says: `env apply --org DEV --accept-no-state --yes`.

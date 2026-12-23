@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+  envInitResultSchema,
   envPlanSchema,
   envRefusalAnswerSchema,
   envRunResultSchema,
@@ -24,7 +25,7 @@ vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
 }));
 
 import { loadOrg } from './sfSession.js';
-import { commandOf } from './invocation.js';
+import { commandOf, typedWord } from './invocation.js';
 import { sfDisplayFailure } from './sfFailure.js';
 import { acquireEnvLock } from './env/envLock.js';
 import { EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
@@ -193,6 +194,7 @@ describe('the command line', () => {
     [['apply', '--org', 'TGT', '--yes=true'], '"--yes=true" is not read'],
     [['apply', '--org', 'TGT', '--sweep'], '"--sweep" is not a flag this command reads'],
     [['plan'], 'plan needs --org'],
+    [['init', '--org', 'TGT', '--yes'], '"--yes" is not a flag this command reads'],
     [['plan', '--org', 'TGT', '--alias', 'uat'], '--alias wants <role>=<alias>'],
     [['plan', '--org', 'A', '--org', 'B'], '--org is given 2 times'],
     [['apply', '--org', 'TGT', '--quick'], '"--quick" is not a flag this command reads'],
@@ -213,6 +215,130 @@ describe('the command line', () => {
     expect(parseArgs(['node', 'x', 'validate', '--file', 'env/a.yaml'], '/work').file).toBe(
       resolve('/work', 'env/a.yaml'),
     );
+  });
+});
+
+describe('init', () => {
+  const COMMAND = commandOf('env');
+  const FIRST = [
+    'version: 1',
+    'name: demo-data',
+    'resources:',
+    '  crm:',
+    '    kind: seed',
+    '    template: prebuilt-crm-starter',
+    '',
+  ].join('\n');
+
+  it('writes the first file of a folder, which validate then accepts, reaching no org, and gives the line that plans it', async () => {
+    rmSync(fileOf);
+
+    const { code, said } = await run(['init', '--json']);
+
+    expect(code).toBe(0);
+    expect(readFileSync(fileOf, 'utf8')).toBe(FIRST);
+    expect(envInitResultSchema.parse(JSON.parse(stdout.join('')))).toEqual({
+      file: fileOf,
+      env: 'demo-data',
+      resource: 'crm',
+      template: 'prebuilt-crm-starter',
+      next: `${COMMAND} plan --org <alias>`,
+    });
+    expect(said).toContain(`next, writing nothing: ${COMMAND} plan --org <alias>\n`);
+    expect((await run(['validate'])).code).toBe(0);
+    expect(loadOrg).not.toHaveBeenCalled();
+  });
+
+  it('lists the sandbox --org names, whose plan then goes through, the template and the file as given', async () => {
+    worldOf({ sandbox: true });
+    const named = join(project, 'env', 'sales cloud.yaml');
+    mkdirSync(join(project, 'env'));
+
+    const made = await run([
+      ...['init', '--org', 'SBX', '--template', 'prebuilt-sales-cloud-starter'],
+      ...['--file', named, '--json'],
+    ]);
+
+    expect(made.code).toBe(0);
+    expect(readFileSync(named, 'utf8')).toBe(
+      'version: 1\nname: demo-data\ntargets:\n  kinds: [scratch, developer, sandbox]\n' +
+        `  sandboxes:\n    - ${ORG_ID}\nresources:\n  sales-cloud:\n    kind: seed\n` +
+        '    template: prebuilt-sales-cloud-starter\n',
+    );
+    const result = envInitResultSchema.parse(made.answer);
+    expect(result.org).toEqual({ alias: 'SBX', kind: 'sandbox' });
+    expect(result.next).toBe(`${COMMAND} plan --file ${typedWord(named)} --org SBX`);
+    // The plan is refused for neither its kind nor its listing.
+    const planned = await run(['plan', '--quick', '--org', 'SBX', '--file', named, '--json']);
+    expect(planned.code).toBe(0);
+    expect(envPlanSchema.parse(planned.answer).org.kind).toBe('sandbox');
+  });
+
+  it('refuses a production org with no file left behind, and an org sf does not know', async () => {
+    rmSync(fileOf);
+    worldOf({ sandbox: false, edition: 'Enterprise Edition' });
+    const production = await run(['init', '--org', 'PROD', '--json']);
+    expect(production.code).toBe(1);
+    const { refusal } = envRefusalAnswerSchema.parse(production.answer);
+    expect(refusal.code).toBe('PRODUCTION');
+    expect(refusal.message).toContain('PROD is a production org');
+
+    vi.mocked(loadOrg).mockRejectedValueOnce(new Error('No authorization found for GONE'));
+    const gone = await run(['init', '--org', 'GONE', '--json']);
+    expect(gone.code).toBe(1);
+    expect(envRefusalAnswerSchema.parse(gone.answer).refusal.code).toBe('NOT_CONNECTED');
+    expect(existsSync(fileOf)).toBe(false);
+  });
+
+  it('never writes over a file, and reaches no org to say so', async () => {
+    const before = readFileSync(fileOf, 'utf8');
+
+    const { code, answer } = await run(['init', '--org', 'DEV', '--json']);
+
+    expect(code).toBe(2);
+    expect(envRefusalAnswerSchema.parse(answer).refusal).toMatchObject({ code: 'FILE_EXISTS' });
+    expect(readFileSync(fileOf, 'utf8')).toBe(before);
+    expect(loadOrg).not.toHaveBeenCalled();
+  });
+
+  it('refuses a template Seed does not ship before anything is written, exit 2', async () => {
+    rmSync(fileOf);
+
+    const { code } = await run(['init', '--template', 'crm']);
+
+    expect(code).toBe(2);
+    expect(stderr.join('')).toContain('--template crm names no built-in Seed template');
+    expect(existsSync(fileOf)).toBe(false);
+  });
+
+  it.each([['validate'], ['plan', '--org', 'DEV'], ['apply', '--org', 'DEV']])(
+    'is named by %s in a folder with no sandforge.yaml, in place of a file error of Node’s',
+    async (...args) => {
+      rmSync(fileOf);
+
+      const { code, answer } = await run([...args, '--json']);
+
+      expect(code).toBe(2);
+      const { refusal } = envRefusalAnswerSchema.parse(answer);
+      expect(refusal).toEqual({
+        code: 'FILE_UNREAD',
+        message:
+          `There is no sandforge.yaml in ${project}. To read one from another folder, name it ` +
+          `with --file. To write a first one there: ${COMMAND} init`,
+      });
+      // The way out it names works.
+      expect((await run(['init'])).code).toBe(0);
+      expect((await run(['validate'])).code).toBe(0);
+    },
+  );
+
+  it('is not offered by a destroy, which takes back what an applied file made', async () => {
+    rmSync(fileOf);
+
+    const { answer } = await run(['destroy', '--org', 'DEV', '--yes', '--json']);
+
+    const { refusal } = envRefusalAnswerSchema.parse(answer);
+    expect(refusal.message).toMatch(/^There is no sandforge\.yaml in .* name it with --file\.$/);
   });
 });
 

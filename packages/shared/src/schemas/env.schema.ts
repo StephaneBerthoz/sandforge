@@ -2420,6 +2420,29 @@ export const envValidationSchema = z.strictObject({
   warnings: z.array(envIssueSchema).max(500),
 });
 
+/** What `init --json` answers: the first file it wrote, and the line that plans it. */
+export const envInitResultSchema = z.strictObject({
+  file: z.string().min(1).max(4_096),
+  env: envNameSchema,
+  /** Its one seed resource. */
+  resource: envNameSchema,
+  /** The built-in Seed template that resource names. */
+  template: z.string().min(1).max(128),
+  /** The org `--org` named, typed live; absent without it. */
+  org: z.strictObject({ alias: z.string().min(1).max(255), kind: envTargetKindSchema }).optional(),
+  /** How the file lists that org, a sandbox: by its My Domain, or by its Organization Id. */
+  listed: z
+    .union([
+      z.strictObject({ myDomain: z.string().min(1).max(80) }),
+      z.strictObject({
+        organizationId: z.string().regex(/^00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/),
+      }),
+    ])
+    .optional(),
+  /** The line that plans it, writing nothing. */
+  next: z.string().min(1).max(4_096),
+});
+
 /** One state kept on this machine, as `state --json` lists it. */
 export const envStateListEntrySchema = z.strictObject({
   env: envNameSchema,
