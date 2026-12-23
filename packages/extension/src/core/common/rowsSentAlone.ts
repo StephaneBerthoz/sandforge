@@ -40,18 +40,43 @@ export function refusedWithoutARecord(
 
 /**
  * Why a row a rule refused was not sent again on its own: past the rows an
- * object may, or past the smaller calls the run, or the object, was `allowed`.
+ * object may, past the smaller calls the run, or the object, was `allowed`,
+ * or after a call that failed for a reason that is no record's, which it
+ * would have met too — the request limit, the session, a target that is
+ * unavailable — with what that call failed with.
  */
-export type NotAlone = 'rows' | { allowed: number };
+export type NotAlone = 'rows' | { allowed: number } | { failed: string };
+
+/** What such a row can do, sent again or not: the only way out its refusal leaves. */
+const WRITTEN_WITH_THE_RULE_OFF =
+  "To have it written as a new record, turn the target's duplicate rule off while the run writes.";
+
+function whyNotAlone(why: NotAlone): string {
+  if (why === 'rows') {
+    return `a run does so for ${ROWS_SENT_ALONE} records of an object at most`;
+  }
+  return 'failed' in why
+    ? `the call before it failed for a reason that is no record's (${why.failed})`
+    : notSplitWhy(why.allowed, 'run');
+}
 
 /** What the sample of such a row says, and the way to have the record written. */
 export function notSentAloneNote(why: NotAlone): string {
   return (
     'Not sent again on its own, which says the record the rule matched: ' +
-    (why === 'rows'
-      ? `a run does so for ${ROWS_SENT_ALONE} records of an object at most. `
-      : `${notSplitWhy(why.allowed, 'run')}. `) +
-    "To have it written as a new record, turn the target's duplicate rule off while the run writes."
+    `${whyNotAlone(why)}. ${WRITTEN_WITH_THE_RULE_OFF}`
+  );
+}
+
+/**
+ * What a row says that went again on its own and failed there for what
+ * `failed` says, which is not about the record: its first refusal is still
+ * what keeps it out of the target.
+ */
+export function sentAloneInVainNote(failed: string): string {
+  return (
+    'Sent again on its own, which says the record the rule matched, it failed for another ' +
+    `reason (${failed}). ${WRITTEN_WITH_THE_RULE_OFF}`
   );
 }
 

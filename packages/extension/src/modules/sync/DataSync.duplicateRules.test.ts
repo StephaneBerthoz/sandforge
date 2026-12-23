@@ -11,6 +11,7 @@ import type { SyncObjectConfig } from '@sandforge/shared';
 import { ROWS_SENT_ALONE } from '../../core/common/rowsSentAlone.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
+import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
 import { duplicateRuleOrg, type DuplicateRuleOrg } from '../../test/duplicateRuleOrg.js';
 import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import { BulkDataWriter, syncWriterCalls } from './BulkDataWriter.js';
@@ -26,7 +27,7 @@ const HELD = fakeId('003', 7);
 /** A run's write of contacts into `org`, and what it told as it went. */
 function syncInto(
   org: DuplicateRuleOrg,
-  options: { bulkThreshold?: number; signal?: AbortSignal } = {},
+  options: { bulkThreshold?: number; signal?: AbortSignal; retries?: number } = {},
 ) {
   const created: string[] = [];
   const logged: string[] = [];
@@ -35,7 +36,7 @@ function syncInto(
     connection: org.connection as unknown as Connection,
     bulkExecutor: new BulkApiExecutor(options.bulkThreshold ?? 200),
     bulkManager: new BulkApiManager(5),
-    retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+    retryConfig: { maxRetries: options.retries ?? 0, initialDelay: 0, jitter: false },
     ...(options.signal ? { signal: options.signal } : {}),
     onProgress: () => {},
     log: (line) => logged.push(line),
@@ -105,6 +106,35 @@ const contacts = (count: number, twins: readonly number[], over: Record<string, 
     LastName: twins.includes(n) ? `Twin ${n}` : `Person ${n}`,
     ...over,
   }));
+
+/** `org`, each record created on its own answered by `answers`: thrown or returned as jsforce does, or `undefined` for the org's own answer. */
+function answeringAlone(
+  org: DuplicateRuleOrg,
+  answers: (row: Record<string, unknown>) => { threw: unknown } | undefined,
+): DuplicateRuleOrg {
+  const sobject = org.connection.sobject;
+  org.connection.sobject = (name) => {
+    const calls = sobject(name);
+    return {
+      ...calls,
+      create: ((rows: Record<string, unknown>, options?: { headers?: Record<string, string> }) => {
+        const answer = Array.isArray(rows) ? undefined : answers(rows);
+        if (!answer) return calls.create(rows, options);
+        org.rest.push({ object: name, rows: [rows], headers: options?.headers, alone: true });
+        return Promise.reject(answer.threw as Error);
+      }) as typeof calls.create,
+    };
+  };
+  return org;
+}
+
+/** What jsforce throws of an API error: its code on the error, its message alone. */
+const apiError = (errorCode: string, message: string, data?: unknown): Error =>
+  Object.assign(new Error(message), {
+    name: errorCode,
+    errorCode,
+    ...(data !== undefined ? { data } : {}),
+  });
 
 const alone = (org: DuplicateRuleOrg) => org.rest.filter((call) => call.alone === true);
 
@@ -277,4 +307,99 @@ describe('a row of an insert a blocking duplicate rule refuses', () => {
     expect(outcomes.map((o) => o.success)).toEqual([true, false, true]);
     expect(outcomes[1].errors[0]).toMatch(/^DUPLICATES_DETECTED/);
   });
+});
+
+describe('the rows sent again on their own once the target answers nothing of them', () => {
+  const twins = (count: number) => contacts(count, [...Array(count).keys()]);
+  const HELD_BACK = 'DUPLICATES_DETECTED: Another record already has this name.';
+
+  it.each([
+    ['its request limit', 'REQUEST_LIMIT_EXCEEDED', 'TotalRequests Limit exceeded.'],
+    ['its session', 'INVALID_SESSION_ID', 'Session expired or invalid'],
+  ])(
+    'stops at the first call refused for %s, no retry, each row keeping its refusal and saying why',
+    async (_what, code, message) => {
+      const org = answeringAlone(duplicateRuleOrg({ blocks: true, twinOf: HELD }), (row) =>
+        row['LastName'] === 'Twin 0' ? undefined : { threw: apiError(code, message) },
+      );
+      const sync = syncInto(org, { retries: 3 });
+
+      const { outcomes } = await sync.write(twins(20));
+
+      // The first row linked, the second refused so, and no call after it.
+      expect(alone(org).map((call) => call.rows[0]['LastName'])).toEqual(['Twin 0', 'Twin 1']);
+      expect(outcomes[0].existingId).toBe(HELD);
+      for (const outcome of outcomes.slice(1)) {
+        expect(outcome.success).toBe(false);
+        expect(outcome.errors).toHaveLength(1);
+        expect(outcome.errors[0].startsWith(HELD_BACK)).toBe(true);
+        expect(outcome.errors[0]).toContain(`${code}: ${message}`);
+      }
+      expect(outcomes[1].errors[0]).toContain('Sent again on its own');
+      expect(outcomes[2].errors[0]).toContain('Not sent again on its own');
+      expect(sync.logged.join('\n')).toContain(`stopped by ${code}`);
+    },
+  );
+
+  it('stops once the tries of a call are spent on a target that is unavailable', async () => {
+    const org = answeringAlone(duplicateRuleOrg({ blocks: true, twinOf: HELD }), () => ({
+      threw: apiError('SERVER_UNAVAILABLE', 'The server is busy.'),
+    }));
+
+    const { outcomes } = await syncInto(org, { retries: 3 }).write(twins(5));
+
+    expect(alone(org).map((call) => call.rows[0]['LastName'])).toEqual(Array(4).fill('Twin 0'));
+    expect(outcomes.every((o) => o.errors[0].startsWith(HELD_BACK))).toBe(true);
+  });
+
+  it('says of a row whose answer was lost that the target may hold it, sends it no more, and none after it', async () => {
+    const org = answeringAlone(duplicateRuleOrg({ blocks: true, twinOf: HELD }), () => ({
+      threw: Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }),
+    }));
+
+    const { outcomes } = await syncInto(org, { retries: 3 }).write(twins(3));
+
+    expect(alone(org)).toHaveLength(1);
+    expect(outcomes[0].errors).toEqual([mayHaveBeenWrittenWords('socket hang up')]);
+    for (const outcome of outcomes.slice(1)) {
+      expect(outcome.errors[0].startsWith(HELD_BACK)).toBe(true);
+      expect(outcome.errors[0]).toContain('Not sent again on its own');
+    }
+  });
+
+  it.each([
+    ['thrown', undefined, 4],
+    [
+      'an answer about the row',
+      [
+        {
+          errorCode: 'UNABLE_TO_LOCK_ROW',
+          message: 'unable to obtain exclusive access',
+          fields: [],
+        },
+      ],
+      1,
+    ],
+  ])(
+    'keeps the refusal of a row a lock held, the lock said beside it (%s), and goes on with those after it',
+    async (_how, data, calls) => {
+      const org = answeringAlone(duplicateRuleOrg({ blocks: true, twinOf: HELD }), (row) =>
+        row['LastName'] === 'Twin 1'
+          ? { threw: apiError('UNABLE_TO_LOCK_ROW', 'unable to obtain exclusive access', data) }
+          : undefined,
+      );
+
+      const { outcomes } = await syncInto(org, { retries: 3 }).write(twins(3));
+
+      expect(alone(org).filter((call) => call.rows[0]['LastName'] === 'Twin 1')).toHaveLength(
+        calls,
+      );
+      expect([outcomes[0].existingId, outcomes[2].existingId]).toEqual([HELD, HELD]);
+      expect(outcomes[1].existingId).toBeUndefined();
+      expect(outcomes[1].errors[0].startsWith(HELD_BACK)).toBe(true);
+      expect(outcomes[1].errors[0]).toContain(
+        'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access',
+      );
+    },
+  );
 });

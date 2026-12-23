@@ -51,11 +51,14 @@ import {
   toSaveOutcome,
   type SaveErrorDetail,
 } from '../../core/common/existingRecordMatch.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { createAlone, type CreatesOne } from '../../core/common/insertAlone.js';
+import { isAuthError } from '../../core/common/isAuthError.js';
 import {
   notSentAloneNote,
   refusedWithoutARecord,
   RuledRowsSent,
+  sentAloneInVainNote,
 } from '../../core/common/rowsSentAlone.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { PauseGate } from './PauseGate.js';
@@ -1325,6 +1328,13 @@ export class BulkDataWriter {
    * requests the run's gate counted for them, then by its smaller calls. A
    * row past that says why it was not sent. A cancel that came meanwhile
    * sends nothing more: the rows not sent keep the answer they had.
+   *
+   * A call that fails for what is not about the record — the request limit,
+   * the session, a target that is unavailable — is the last: the next ones
+   * would fail so too. Its row and those after it keep their refusal, which
+   * is what the target said of them, with why they went no further. A lock is
+   * the row's own: it keeps its refusal so too, and the next rows go. A call
+   * whose answer was lost may have created its row, which says that instead.
    */
   private async ruledAgain(
     objectName: string,
@@ -1336,18 +1346,49 @@ export class BulkDataWriter {
     const ruledAlone = calls?.ruledAlone?.bind(calls);
     if (!calls || !ruledAlone) return outcomes;
     const conn = this.deps.connection as unknown as CreatesOne;
-    const create = async ([row]: Record<string, unknown>[]): Promise<JsforceResult[]> => [
-      (await createAlone(conn, objectName, row, { applyAssignmentRules: false })) as JsforceResult,
-    ];
+    /** What the last try of the call threw; undefined once the target answered of the row. */
+    let threw: unknown;
+    const create = async ([row]: Record<string, unknown>[]): Promise<JsforceResult[]> => {
+      threw = undefined;
+      try {
+        const answer = await createAlone(conn, objectName, row, { applyAssignmentRules: false });
+        return [answer as JsforceResult];
+      } catch (err: unknown) {
+        threw = err;
+        // Tried again after a wait, it would be refused the same way: said in
+        // words of its own, with no code a retry reads.
+        throw whatTheWriteLeft(err) === 'request-limit' || isAuthError(err)
+          ? new Error(extractErrorMessage(err), { cause: err })
+          : err;
+      }
+    };
+    /** `outcome`, its refusal kept, with `note` after it. */
+    const noted = (outcome: OperationOutcome, note: string): OperationOutcome => {
+      const [first = '', ...rest] = outcome.errors;
+      return { ...outcome, errors: [`${first} ${note}`, ...rest] };
+    };
+    /** What the row at `at` comes to, by what its own call answered, or threw. */
+    const settled = (at: number, answer: OperationOutcome): OperationOutcome => {
+      if (threw !== undefined) {
+        return whatTheWriteLeft(threw) === 'may-have-written'
+          ? answer
+          : noted(outcomes[at], sentAloneInVainNote(extractErrorMessage(threw)));
+      }
+      return refusedForTheLock(answer)
+        ? noted(outcomes[at], sentAloneInVainNote(answer.errors.join(' | ')))
+        : ruledAlone(at, answer);
+    };
     const merged = [...outcomes];
     const count = { sent: 0, linked: 0, created: 0, notSent: 0 };
+    /** What the call that ends them failed with. */
+    let failed: string | undefined;
     for (const [at, outcome] of outcomes.entries()) {
       if (at >= records.length || outcome.existingId || !refusedWithoutARecord(outcome)) continue;
       if (this.deps.signal?.aborted || this.lineRefused) break;
-      const taken = this.ruledRows.take(callKeyOf(objectName, 'insert'));
+      const taken =
+        failed === undefined ? this.ruledRows.take(callKeyOf(objectName, 'insert')) : { failed };
       if (taken !== true) {
-        const [first = '', ...rest] = outcome.errors;
-        merged[at] = { ...outcome, errors: [`${first} ${notSentAloneNote(taken)}`, ...rest] };
+        merged[at] = noted(outcome, notSentAloneNote(taken));
         count.notSent++;
         continue;
       }
@@ -1358,10 +1399,11 @@ export class BulkDataWriter {
           calls.answered(
             name,
             operation,
-            answers.map((answer) => ruledAlone(at, answer)),
+            answers.map((answer) => settled(at, answer)),
             places,
           ),
       };
+      threw = undefined;
       let again: OperationOutcome[];
       try {
         again = await this.executeRestBatches(
@@ -1381,16 +1423,21 @@ export class BulkDataWriter {
       }
       const [answer] = again;
       if (!answer) continue;
-      merged[at] = ruledAlone(at, answer);
+      merged[at] = settled(at, answer);
       count.sent++;
       if (answer.success) count.created++;
       else if (merged[at].existingId) count.linked++;
+      if (threw !== undefined) {
+        const said = extractErrorMessage(threw);
+        if (!refusedForALock([said])) failed = said;
+      }
     }
     if (count.sent + count.notSent > 0) {
       this.deps.log(
         `[INFO] insert ${objectName}: ${count.sent} row(s) a duplicate rule refused went again, ` +
           `each on its own, to learn the record it matched: ${count.linked} linked, ` +
           `${count.created} created` +
+          (failed === undefined ? '' : `; stopped by ${failed}`) +
           (count.notSent > 0 ? `; ${count.notSent} not sent again` : ''),
       );
     }

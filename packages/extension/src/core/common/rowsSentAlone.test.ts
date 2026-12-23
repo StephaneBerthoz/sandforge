@@ -7,6 +7,7 @@ import {
   ROWS_SENT_ALONE,
   RuledRowsSent,
   ruledRowsWords,
+  sentAloneInVainNote,
 } from './rowsSentAlone.js';
 
 describe('refusedWithoutARecord', () => {
@@ -103,8 +104,21 @@ describe('notSentAloneNote', () => {
     expect(notSentAloneNote({ allowed: 0 })).toContain(
       ': what the org has left today allowed the run none. ',
     );
-    for (const why of ['rows', { allowed: 0 }, { allowed: 2000 }] as const) {
+    expect(notSentAloneNote({ failed: 'INVALID_SESSION_ID: Session expired' })).toContain(
+      ": the call before it failed for a reason that is no record's " +
+        '(INVALID_SESSION_ID: Session expired). ',
+    );
+    for (const why of ['rows', { allowed: 0 }, { allowed: 2000 }, { failed: 'X' }] as const) {
       expect(notSentAloneNote(why)).toContain("turn the target's duplicate rule off");
     }
+  });
+});
+
+describe('sentAloneInVainNote', () => {
+  it('says what the call failed with, and the way to have the record written', () => {
+    const note = sentAloneInVainNote('UNABLE_TO_LOCK_ROW: unable to obtain exclusive access');
+
+    expect(note).toContain('(UNABLE_TO_LOCK_ROW: unable to obtain exclusive access). ');
+    expect(note).toContain("turn the target's duplicate rule off");
   });
 });
