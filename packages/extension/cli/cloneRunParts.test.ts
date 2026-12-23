@@ -184,10 +184,45 @@ describe('the parts of a run cut and taken up, read from its journal', () => {
 
     const stamped = [{ id: account, from: at('10:01:00'), by: user, to: at('10:02:01') }];
     expect(parts.map((part) => part.stamped)).toEqual([undefined, stamped, []]);
-    // Killed as it updated, which no other line dates: it wrote until then.
-    expect(parts[2]?.endedAt).toBe(at('10:04:40'));
+    // Killed as it updated: that write may have landed since, but what it had
+    // created before is read against its last call.
+    expect(parts[2]).toMatchObject({ endedAt: at('10:04:01'), lastSentAt: at('10:04:40') });
     // A part that kept nothing to say is one all the same: it wrote under none of them.
-    expect(laterPartsOf(parts, 0).map((later) => later.stamped)).toEqual([stamped, []]);
+    const later = laterPartsOf(parts, 0);
+    expect(later.map((part) => part.stamped)).toEqual([stamped, []]);
+    expect(later[1]).toMatchObject({
+      span: { runRecordedAt: new Date(at('10:04:01')) },
+      lastSentAt: new Date(at('10:04:40')),
+    });
+  });
+
+  it('reads a part killed in its updates, having sent no call, for what these left, and not for what it linked to', async () => {
+    const user = '005000000000001AAA';
+    const account = id('001', 901);
+    const path = journal([
+      { run: { journalId: 'run', targetOrgId: '00D000000000002AAA', startedAt: at('10:00:00') } },
+      { part: { n: 0, startedAt: at('10:00:00') } },
+      ['c', id('001', 1), account, 'Account'],
+      { part: { n: 1, startedAt: at('10:02:00') } },
+      ['m', user],
+      ['e', id('00T', 1), id('00T', 901), 'Task'],
+      ['m', '1', [[account, at('10:00:01'), user]], at('10:08:00')],
+    ]);
+
+    const parts = await runPartsOf(path, nodeRunJournal(dir));
+
+    expect(machineSpanOf(parts[1])).toBeUndefined();
+    expect(laterPartsOf(parts, 0)).toEqual([
+      {
+        span: { runRecordedAt: new Date(at('10:08:00')), runDurationMs: 0 },
+        lastSentAt: new Date(at('10:08:00')),
+        wrote: [],
+        linked: [],
+        stamped: [
+          { id: account, from: at('10:00:01'), by: user, to: at('10:00:01'), unanswered: true },
+        ],
+      },
+    ]);
   });
 
   it('reads no parts of a journal that is not there, or not a run', async () => {

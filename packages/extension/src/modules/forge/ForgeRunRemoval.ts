@@ -874,6 +874,13 @@ export interface RunLaterPart {
     RunRemovalOptions,
     'runStartedAt' | 'runEndedAt' | 'runDurationMs' | 'runRecordedAt' | 'foundSince'
   >;
+  /**
+   * When the last write it kept the dates of (`stamped`) went, on this
+   * machine's clock: one never answered may have landed until then, after the
+   * end of a part killed in its second pass. Nothing else of it is read
+   * against this date.
+   */
+  lastSentAt?: Date;
   /** Records of earlier parts it wrote to, by id. */
   wrote?: readonly string[];
   /**
@@ -1004,12 +1011,14 @@ async function laterPartsRead(
   orgAheadMs: number,
 ): Promise<LaterPart[]> {
   const read: LaterPart[] = [];
-  for (const { span, wrote, found, stamped } of parts ?? []) {
+  for (const { span, lastSentAt, wrote, found, stamped } of parts ?? []) {
     const { end } = runSpan(span, [], orgAheadMs);
     if (!Number.isFinite(end)) continue;
+    const lastSent = (lastSentAt?.getTime() ?? Number.NaN) + orgAheadMs + CLOCK_LEEWAY_MS;
     const landed = await landingAfter(org, span.foundSince, end);
     read.push({
       end,
+      ...(lastSent > end ? { lastSent } : {}),
       ...(landed ? { landed } : {}),
       aheadMs: orgAheadMs,
       wrote: new Set((wrote ?? []).map(recordKey)),

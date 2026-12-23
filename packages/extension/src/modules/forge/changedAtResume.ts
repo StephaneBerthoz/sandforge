@@ -239,6 +239,8 @@ export class WroteToRead {
 export interface LaterPart {
   /** When it ended, with the leeway a machine's clock is read with. */
   end: number;
+  /** When the last write it kept the dates of went, with that leeway, where that is after its end. */
+  lastSent?: number;
   /** When a call it was killed during landed, after that. */
   landed?: Landing;
   /** How far the org's clock runs ahead of the one the part was dated by. */
@@ -299,7 +301,7 @@ function leftByTheRun(record: ModifiedLater, user: string): LeftByTheRun | undef
   };
   const known = (at: number, by: string): boolean =>
     at <= record.ownEnd || (by === user && canHaveLeft(left, at));
-  for (const { end, landed, aheadMs, wrote, found, stamps } of record.later) {
+  for (const { end, lastSent, landed, aheadMs, wrote, found, stamps } of record.later) {
     const itsLanding = landed ? { landed } : {};
     const stamp = stamps?.get(key);
     const seen = stamp ? { at: timeOf(stamp.from), by: keyOf(stamp.by) } : found.get(key);
@@ -313,7 +315,7 @@ function leftByTheRun(record: ModifiedLater, user: string): LeftByTheRun | undef
           unanswered === undefined
             ? Number.NaN
             : unanswered === true
-              ? end
+              ? (lastSent ?? end)
               : timeOf(unanswered) + aheadMs + LANDS_WITHIN_MS,
         ...(unanswered === true ? itsLanding : {}),
       };

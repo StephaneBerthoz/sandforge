@@ -57,8 +57,16 @@ export interface RunPart {
   stamped?: ForgeStampedAtResume[];
   /** When it began, on the clock of the machine that ran it. */
   startedAt?: string;
-  /** When it ended, or its last line, on that clock. */
+  /** When it ended, or its last call, on that clock. */
   endedAt?: string;
+  /**
+   * When the last write it kept the dates of went, on that clock: after its
+   * last call where its second pass goes on. It tells what that write left on
+   * the records of the parts before it, never when its own were last written:
+   * an order it had made, changed by a colleague minutes before that write,
+   * went with the run.
+   */
+  lastSentAt?: string;
   /**
    * When the last Bulk API job it closed ended, as the org dated it, read
    * back since (`jobEndedLine`): it wrote until then.
@@ -93,11 +101,11 @@ const partBegun = (startedAt?: string): PartLines => ({
 
 /**
  * Read, line by line, the parts of the journal at `path`: when each began and
- * ended — its end, its last call, the last write it kept the dates of, or the end of a Bulk API job it had under
+ * ended — its end, its last call, or the end of a Bulk API job it had under
  * way, read back since (`jobEndedLine`) —, what its second pass wrote to
- * (`WroteToRead`), and how its writes found and left the records of the parts before it
- * (`StampsRead`). A line that does not read is passed over, as the journal's
- * own reader passes it.
+ * (`WroteToRead`), and how its writes found and left the records of the parts
+ * before it (`StampsRead`). A line that does not read is passed over, as the
+ * journal's own reader passes it.
  */
 async function partLinesOf(path: string): Promise<PartLines[]> {
   const parts: PartLines[] = [];
@@ -143,11 +151,7 @@ async function partLinesOf(path: string): Promise<PartLines[]> {
       }
       continue;
     }
-    if (current.stamps.take(line)) {
-      later(current, current.stamps.lastSentAt);
-      continue;
-    }
-    if (current.wrote.take(line)) continue;
+    if (current.stamps.take(line) || current.wrote.take(line)) continue;
     const found = foundAtResumeOf(line);
     if (found) {
       (current.found ??= []).push(found);
@@ -221,6 +225,7 @@ export async function runPartsOf(path: string, journals: ForgeRunJournal): Promi
       ...(said.stamps.stamps ? { stamped: said.stamps.stamps } : {}),
       ...(said.startedAt ? { startedAt: said.startedAt } : {}),
       ...(said.endedAt ? { endedAt: said.endedAt } : {}),
+      ...(said.stamps.lastSentAt ? { lastSentAt: said.stamps.lastSentAt } : {}),
       ...(said.jobEndedAt ? { jobEndedAt: said.jobEndedAt } : {}),
       // Those of a Bulk API job are dated by when it ended.
       ...(said.foundSince.size > 0 && !said.jobEndedAt
@@ -273,14 +278,18 @@ export function machineSpanOf(part: RunPart): RunPartAlongside['span'] | undefin
  * its writes found and left the records before it, for the removal of `part`,
  * or of another part's records alongside it, to read as the run's doing
  * (`RunRemovalOptions.laterParts`). A part whose end its lines do not say is
- * left out: what it wrote then reads as a change.
+ * read for what the writes it kept the dates of left, and for nothing else;
+ * with none, it is left out: what it wrote then reads as a change.
  */
 export function laterPartsOf(parts: readonly RunPart[], part: number): RunLaterPart[] {
   return parts.flatMap((later) => {
     const { wrote, linked, found, stamped } = later;
     if (later.part <= part) return [];
     if (wrote.length === 0 && linked.length === 0 && !found && !stamped) return [];
-    const span = machineSpanOf(later);
+    const own = machineSpanOf(later);
+    const sent = Date.parse(later.lastSentAt ?? '');
+    const lastSentAt = Number.isFinite(sent) ? new Date(sent) : undefined;
+    const span = own ?? (lastSentAt && { runRecordedAt: lastSentAt, runDurationMs: 0 });
     if (!span) return [];
     // Read against its recorded end: see `RunLaterPart.span`.
     const recorded = {
@@ -291,8 +300,10 @@ export function laterPartsOf(parts: readonly RunPart[], part: number): RunLaterP
     return [
       {
         span: recorded,
+        ...(lastSentAt ? { lastSentAt } : {}),
         wrote,
-        linked,
+        // Read against when it ended, which such a part does not say.
+        linked: own ? linked : [],
         ...(found ? { found } : {}),
         ...(stamped ? { stamped } : {}),
       },

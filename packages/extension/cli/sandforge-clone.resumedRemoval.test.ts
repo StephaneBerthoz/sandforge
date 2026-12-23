@@ -1131,6 +1131,94 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       });
     });
 
+    describe('the resume killed as it wrote to the records of the part before, minutes after its last call', () => {
+      /**
+       * What someone does at 10:06, the resume having written its order at
+       * 10:02 and updating another at 10:08, killed before the answer when
+       * told so.
+       */
+      async function killedInItsUpdates(
+        at1006: () => void,
+        again: boolean,
+        beforeTheAnswer = false,
+      ): Promise<void> {
+        const draft = { AccountId: ACCOUNT.target, Status: 'Draft' };
+        await begin('10:00:00');
+        await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+        await wrote('Order', '10:00:02', [[ORDERS[0], draft]]);
+        setClock(at('10:00:02'));
+        org.add('Task', {
+          Id: copied('00T', 7).target,
+          AccountId: ACCOUNT.target,
+          WhatId: null,
+          CreatedById: MEMORY_ORG_USER,
+          LastModifiedById: MEMORY_ORG_USER,
+        });
+        end('cancelled', '10:00:05');
+        await begin('10:02:00');
+        await wrote('Order', '10:02:01', [[ORDERS[1], draft]]);
+        // Linked to, as made by the target when the part before wrote.
+        lines.push(['e', copied('00T', 7).source, copied('00T', 7).target, 'Task']);
+        at1006();
+        await updated('Order', ORDERS[0], '10:08:00', { Status: 'Draft' });
+        if (beforeTheAnswer) lines.pop();
+        else lines.push(['p', ORDERS[0].target, 'Pricebook2Id']);
+        if (again) {
+          await begin('10:10:00');
+          end('success', '10:10:05');
+        }
+        keepJournal();
+      }
+
+      it.each([
+        ['removed as it stands', false],
+        ['taken up again', true],
+      ])(
+        'keeps the order it had written, a colleague having changed it since, %s',
+        async (_what, again) => {
+          await killedInItsUpdates(
+            () => edited('Order', ORDERS[1], '10:06:00', { Description: 'Call first' }, COLLEAGUE),
+            again,
+          );
+
+          const removed = await remove('10:15:00');
+
+          expect(counts(removed.objects)).toEqual([
+            ['Order', 2, 1, 1, 0],
+            ['Account', 1, 0, 0, 1, 'Order'],
+          ]);
+          expect(removed.exit).toBe(3);
+          expect(org.all('Order').map((order) => order.Description)).toEqual(['Call first']);
+        },
+      );
+
+      it('keeps the task it had linked to, a colleague having changed it since, and the account', async () => {
+        await killedInItsUpdates(() => {
+          setClock(at('10:06:00'));
+          org.edit('Task', copied('00T', 7).target, { Subject: 'Call first' }, COLLEAGUE);
+        }, false);
+
+        await remove('10:15:00');
+
+        expect(left()).toEqual({ Account: 1, Task: 1 });
+      });
+
+      it.each([
+        ['removed as it stands', false, false],
+        ['taken up again', true, false],
+        ['killed before the answer', false, true],
+        ['killed before the answer and taken up again', true, true],
+      ])(
+        'takes all of it, its last update included, when nobody changed anything, %s',
+        async (_what, again, beforeTheAnswer) => {
+          await killedInItsUpdates(() => undefined, again, beforeTheAnswer);
+
+          expect((await remove('10:15:00')).status).toBe('success');
+          expect(left()).toEqual({});
+        },
+      );
+    });
+
     it('leaves nothing of the run in the inventory once the items went with an order it kept', async () => {
       await ordersRun([0, 1]);
       edited('Order', ORDERS[1], '10:04:00', { Description: 'Call first' }, COLLEAGUE);
