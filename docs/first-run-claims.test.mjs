@@ -202,27 +202,35 @@ test('anchor: Forge, every way of Seed — a template, the wizard, CSV Upload, a
   removability();
 });
 
-test('the READMEs and the FAQ say which tool copies data, and how each run is taken back', () => {
+test('the FAQ says which tool copies data, and how each run is taken back, and both READMEs send there', () => {
   const labels = removability();
-  const surfaces = [
-    ...READMES.map((p) => [p, section(read(...p.split('/')), '## Which tool copies my data?')]),
-    ['docs/faq.md', section(read('docs', 'faq.md'), '### Which tool copies my data?')],
-  ];
-  for (const [where, body] of surfaces) {
-    assert.ok(row(body, 'Forge').includes(`**${labels.forge}**`), `${where}: Forge's removal`);
-    assert.ok(row(body, 'Sync').includes(`**${labels.sync}**`), `${where}: Sync's removal`);
-    assert.ok(row(body, 'Frozen Dataset').includes(`**${labels.frozen}**`), `${where}: Frozen's`);
-    const seed = row(body, 'Seed');
-    assert.ok(seed.includes(`**${labels.seed}**`), `${where}: Seed's removal`);
-    assert.ok(seed.includes(`**${labels.seedResults}**`), `${where}: Seed's results removal`);
-    assert.match(row(body, 'Autopilot'), /cannot be removed/, `${where}: Autopilot's run`);
-    // "None" read as: nothing takes an Autopilot run back. A checkpoint taken
-    // before it does, and the row names the page's own button.
-    assert.ok(
-      row(body, 'Autopilot').includes(
-        `A run cannot be removed; **${label('checkpoint.list.rewind')}** to a checkpoint taken before it`,
-      ),
-      `${where}: Autopilot's row does not point to a checkpoint taken before the run`,
+  // The table left the READMEs to keep them short; the FAQ holds every row
+  // they gave, the whole-org clone and the emptying among them.
+  const body = section(read('docs', 'faq.md'), '### Which tool copies my data?');
+  const where = 'docs/faq.md';
+  assert.ok(row(body, 'Forge').includes(`**${labels.forge}**`), `${where}: Forge's removal`);
+  assert.ok(row(body, 'Sync').includes(`**${labels.sync}**`), `${where}: Sync's removal`);
+  assert.ok(row(body, 'Frozen Dataset').includes(`**${labels.frozen}**`), `${where}: Frozen's`);
+  const seed = row(body, 'Seed');
+  assert.ok(seed.includes(`**${labels.seed}**`), `${where}: Seed's removal`);
+  assert.ok(seed.includes(`**${labels.seedResults}**`), `${where}: Seed's results removal`);
+  assert.match(row(body, 'Autopilot'), /cannot be removed/, `${where}: Autopilot's run`);
+  // "None" read as: nothing takes an Autopilot run back. A checkpoint taken
+  // before it does, and the row names the page's own button.
+  assert.ok(
+    row(body, 'Autopilot').includes(
+      `A run cannot be removed; **${label('checkpoint.list.rewind')}** to a checkpoint taken before it`,
+    ),
+    `${where}: Autopilot's row does not point to a checkpoint taken before the run`,
+  );
+  assert.ok(row(body, 'the ALL depth').includes(`**${labels.forge}**`), `${where}: the ALL depth`);
+  assert.match(row(body, 'DataOps → Emptying'), /\*\*Undo\*\*/, `${where}: the emptying's Undo`);
+  for (const relPath of READMES) {
+    const pointer = section(read(...relPath.split('/')), '## Which tool copies my data?');
+    assert.match(
+      pointer,
+      /\]\([^)\s]*docs\/faq\.md#which-tool-copies-my-data\)/,
+      `${relPath}: the section no longer sends to the FAQ's table`,
     );
   }
   for (const relPath of READMES) {
@@ -235,19 +243,6 @@ test('the READMEs and the FAQ say which tool copies data, and how each run is ta
           'or a Developer Edition, rewinds the org to it.',
       ),
       `${relPath}: the FAQ line leaves Autopilot with no way back`,
-    );
-  }
-  for (const relPath of READMES) {
-    const body = section(read(...relPath.split('/')), '## Which tool copies my data?');
-    assert.match(
-      body,
-      /\*\*CSV Upload\*\* and \*\*Copy records from another org\*\*[^\n]*taken back as a seed is/,
-      `${relPath}: say that a CSV import and a clone from another org are taken back as a seed is`,
-    );
-    assert.doesNotMatch(
-      body,
-      /\*\*CSV Upload\*\* and \*\*Copy records from another org\*\*[^\n]*cannot be taken back/,
-      `${relPath}: still says that a CSV import and a clone cannot be taken back`,
     );
   }
 });

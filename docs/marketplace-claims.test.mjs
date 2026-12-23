@@ -1914,6 +1914,101 @@ test('no paragraph or list item of either README runs past 80 words, tables left
   }
 });
 
+// ── the first screen of the GitHub page ───────────────────────────────────
+
+/** The extension's Marketplace page, where a reader installs it. */
+const LISTING = 'https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge';
+
+/**
+ * How far into the GitHub README the listing may first be linked. A reader
+ * convinced by the first paragraph had nothing to click: the only Marketplace
+ * link of the page was Red Hat's YAML extension, and the install came after
+ * fourteen modules, an FAQ and the documentation table.
+ */
+const LISTING_WITHIN_WORDS = 150;
+
+/**
+ * The most words the GitHub README may hold, as `wordsOf` counts them: the
+ * length the README was cut to when it became a landing page (2,661 by this
+ * count at the time), which features had grown back past 2,800. A sentence
+ * added takes one out elsewhere, or goes to the guide its section links.
+ */
+const README_WORDS = 2650;
+
+test('the GitHub page links the listing and the install command in its first 150 words', () => {
+  const text = read('README.md');
+  for (const said of [`](${LISTING})`, '`code --install-extension StephaneBerthoz.sandforge`']) {
+    const at = text.indexOf(said);
+    assert.notEqual(at, -1, `the README does not hold ${said}`);
+    const words = wordsOf(text.slice(0, at)).length;
+    assert.ok(words <= LISTING_WITHIN_WORDS, `${said} comes after ${words} words`);
+  }
+  // The listing shows its own Install button, and so does the editor's page.
+  const listing = read(...EXT, 'README.md');
+  assert.ok(!listing.includes('code --install-extension'), 'the install command is on the listing');
+});
+
+test('the GitHub page offers a dry run of the first template before its first picture, as the seed script reads it', () => {
+  const text = read('README.md');
+  const trial =
+    /\n```bash\nnpx sandforge seed --target <alias> --template ([\w-]+) --dry-run\n```\n/.exec(
+      text,
+    );
+  assert.ok(trial, 'the README offers no dry run to try before installing');
+  const [first] = picturesOf(text);
+  assert.ok(trial.index < first.at, 'the line to try comes after the animation');
+  assert.ok(trial.index < text.indexOf('\n## '), 'the line to try comes after a section');
+  // What it says of itself, and what it needs.
+  const before = text.slice(0, trial.index).trimEnd();
+  const said = before.slice(before.lastIndexOf('\n\n'));
+  assert.match(said, /writes nothing/, 'the line to try does not say it writes nothing');
+  assert.match(said, /Salesforce CLI/, 'the line to try does not say it needs the Salesforce CLI');
+  // The template is the one the quick start names, and every flag is one the
+  // seed script's help gives.
+  const templates = read('packages', 'shared', 'src', 'constants', 'seed-templates.ts');
+  assert.ok(templates.includes(`id: '${trial[1]}',`), `${trial[1]} is no built-in template`);
+  assert.equal(
+    trial[1],
+    'prebuilt-crm-starter',
+    'the line tries another template than CRM Starter',
+  );
+  const help = /const HELP = `([\s\S]*?)`;/.exec(read(...EXT, 'cli', 'sandforge-seed.ts'))?.[1];
+  for (const flag of ['--target <alias>', '--template <id>', '--dry-run ']) {
+    assert.ok(help?.includes(`\n  ${flag}`), `sandforge seed --help gives no ${flag.trim()}`);
+  }
+  assert.match(help ?? '', /--dry-run +build and map, write nothing/);
+});
+
+test('both READMEs start the empty-org steps with installing SandForge from the listing', () => {
+  for (const relPath of READMES) {
+    const steps = sectionOf(read(...relPath.split('/')), '## One empty org? Fill it in a minute')
+      .split('\n')
+      .filter((line) => /^\d+\. /.test(line));
+    assert.match(
+      steps[0],
+      /^0\. \*\*Install SandForge\*\*/,
+      `${relPath}: step 0 is not the install`,
+    );
+    assert.ok(steps[0].includes(`](${LISTING})`), `${relPath}: step 0 does not link the listing`);
+    assert.match(
+      steps[1],
+      /^1\. \*\*Connect your org\*\*/,
+      `${relPath}: the connection is not next`,
+    );
+  }
+});
+
+test('the GitHub README holds 2,650 words at most', () => {
+  const words = wordsOf(read('README.md')).length;
+  // Positive control: the count reads the whole page, not one section.
+  assert.ok(words > 1500, `only ${words} words read — re-point this gate`);
+  assert.ok(
+    words <= README_WORDS,
+    `the README holds ${words} words, ${words - README_WORDS} past ${README_WORDS}: take a ` +
+      'sentence out, or leave the detail to the guide the section links',
+  );
+});
+
 /**
  * Prettier keeps a paragraph set on the line under a picture, a badge or an
  * HTML tag, with no empty line between: the walk dropped the whole block for

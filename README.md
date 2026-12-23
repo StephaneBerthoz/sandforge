@@ -13,13 +13,24 @@
 
 <!-- badges:start -->
 
-![Version](https://img.shields.io/badge/version-1.91.0-blue)
+[![Version](https://img.shields.io/badge/version-1.91.0-blue)](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge)
 [![CI](https://github.com/StephaneBerthoz/sandforge/actions/workflows/ci.yml/badge.svg)](https://github.com/StephaneBerthoz/sandforge/actions/workflows/ci.yml)
-![TypeScript](https://img.shields.io/badge/typescript-strict-blue)
+[![npm](https://img.shields.io/npm/v/sandforge)](https://www.npmjs.com/package/sandforge)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Languages](https://img.shields.io/badge/i18n-6%20languages-orange)
 
 <!-- badges:end -->
+
+<!-- github-only:start -->
+
+**[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge)**, or in a terminal: `code --install-extension StephaneBerthoz.sandforge`. Website: [sandforge.fr](https://sandforge.fr/en/) · [en français](https://sandforge.fr/)
+
+Try it before you install anything, with the Salesforce CLI logged in to your org. This line writes nothing: it lists what it would create.
+
+```bash
+npx sandforge seed --target <alias> --template prebuilt-crm-starter --dry-run
+```
+
+<!-- github-only:end -->
 
 **Forge your Salesforce sandboxes.** SandForge fills a sandbox, a scratch org or a Developer Edition org with realistic data: generated from a template, with no AI key, or cloned from a real record of another org, with production guardrails.
 
@@ -29,23 +40,67 @@
 - **Copy between orgs**: with two, Forge clones a record and what hangs on it into the one you fill.
 - **Protect and restore**: take a checkpoint before you test, and **Rewind…** returns the org's data to it.
 
-Website: [sandforge.fr](https://sandforge.fr/en/) · [en français](https://sandforge.fr/)
-
 ---
 
 ## One empty org? Fill it in a minute
 
 A Developer Edition, a Trailhead playground or a fresh scratch org is all you need: no second org, no AI key, no field rule to write.
 
+0. **Install SandForge** from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge); [Installation](#installation) gives the other ways.
 1. **Connect your org**: click the SandForge icon in the Activity Bar, then **Connect your first org**. It does not connect? [What to check](docs/faq.md#cannot-connect-to-org).
 2. **Open Seed**: the launcher's **Fill \<alias\> with demo data** opens Seed on that org, on the confirmation of **CRM Starter**, marked _Start here_: about 300 linked accounts, contacts, products, opportunities and cases. An org with custom objects of its own that hold no record opens the **Generate data** wizard on them, ticked, instead.
 3. **Another template?** **Other templates** goes back to the gallery, where **Use this** opens any of them.
 4. Click **Start seeding**. A seed that would not fit the org's data storage, or the emails it has left today, is refused before its first record.
 5. **Take it back** whenever you want, from **What this run created** on the results or **History** under the gallery.
 
-Testing an Agentforce agent? **Test data for an Agentforce agent**, under the launcher's **Fill an org**, writes the customers, their cases and the Knowledge articles that answer them, with no AI key, then the test file `sf agent test create` reads: [the guide](docs/agentforce-test-data.md).
+Testing an Agentforce agent? **Test data for an Agentforce agent**, under **Fill an org**, writes customers, their cases and the Knowledge articles that answer them, then the test file `sf agent test create` reads: [the guide](docs/agentforce-test-data.md).
 
 ![Seed — the template gallery that fills an empty dev org, CRM Starter first](assets/screenshots/seed.png)
+
+---
+
+## Requirements
+
+| Requirement           | Version            |
+| --------------------- | ------------------ |
+| Visual Studio Code    | 1.95+              |
+| Salesforce CLI (`sf`) | Latest             |
+| AI API key (optional) | Anthropic (Claude) |
+
+The [command-line scripts](ci-examples/README.md) need neither VS Code nor the extension.
+
+- **From the `sandforge` npm package**, with Node.js 20.19 or later and no checkout: `npx sandforge --help`, and `claude mcp add sandforge -- npx -y sandforge mcp` for the [MCP server](docs/mcp.md).
+- **As an sf plugin**, on sf's own Node: `sf plugins trust allowlist add --name sandforge`, `sf plugins install sandforge`, then `sf sandforge --help` ([why the allowlist](packages/cli/README.md#as-an-sf-plugin)).
+- **From a checkout of this repository**, with Node.js 24 and pnpm 11, once `pnpm install` and `pnpm build:shared` have run.
+
+---
+
+## Installation
+
+### From Marketplace (recommended)
+
+In VS Code, open Extensions (`Ctrl+Shift+X`), search for **SandForge**, then click **Install**.
+
+### From VSIX
+
+Download [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/releases/latest/download/sandforge.vsix), the latest release, then run **Extensions: Install from VSIX...** from the Command Palette.
+
+<!-- github-only:start -->
+
+### From Source
+
+Building from source needs Node.js 24 and pnpm 11:
+
+```bash
+git clone https://github.com/StephaneBerthoz/sandforge.git
+cd sandforge
+pnpm install
+pnpm build
+(cd packages/webview && npx playwright install chromium)
+pnpm package
+```
+
+<!-- github-only:end -->
 
 ---
 
@@ -62,7 +117,7 @@ Side by side, with sources: [SandForge, SFDMU and Data Loader compared](https://
 
 ## Your first clone in 2 minutes
 
-Two orgs, one holding real records (a UAT or partial-copy sandbox, say) and one to fill? Forge copies a record and everything around it from the first into the second.
+Two orgs, one holding real records and one to fill? Forge copies a record and everything around it from the first into the second.
 
 [![A Forge clone from start to finish: a record Id, its relationship graph, the automation the target runs, a simulation, the gaps decided, the run, its results, and the removal of what it created](assets/screenshots/forge-flow.gif)](assets/screenshots/forge-flow.gif)
 
@@ -133,37 +188,25 @@ SandForge ships 14 modules in a single extension, under the five groups of its l
 
 **Organizations**, at the foot of the launcher, connects your orgs and colors each by its tier; when SandForge first opens a view in a window, expired sessions are refreshed through the sf CLI.
 
-Safety is on by default: Forge and a Frozen Dataset load refuse a Production org as a target, Checkpoints never takes a checkpoint of a Production org nor rewinds one, and for every other module Production Guard asks for confirmation before any write on a Production org and blocks DELETE there.
+Safety is on by default: Forge and a Frozen Dataset load refuse a Production org as a target, Checkpoints refuses one outright, and Production Guard asks before every other write there and blocks DELETE.
 
 ---
 
 ## Which tool copies my data?
 
-| What the org needs                                       | Use                                      | Taking it back                                                                                                       |
-| -------------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Nothing copied: realistic records in an empty org        | **Seed**, from a template of its gallery | **What this run created**, on the results, or **History**                                                            |
-| One record, or a query's records, and what hangs on them | **Forge**                                | **Remove the records this run created**, on the results or under **History**                                         |
-| Whole objects, filtered and mapped, as often as needed   | **Sync**                                 | **Remove what this run created**, on the results or the run's history entry                                          |
-| Whole objects in dependency order, in one go             | **Autopilot**                            | A run cannot be removed; **Rewind…** to a checkpoint taken before it: **Checkpoint first**, on its review, takes one |
-| The same set after every sandbox refresh                 | **Frozen Dataset**                       | **Remove the records this load created**, under **Remove the last load** on the Load tab                             |
-| Everything the source org holds, in one go               | **Forge**, the ALL depth                 | **Remove the records this run created**, under **History**                                                           |
-| Nothing left: the objects you pick, or the whole org     | **DataOps → Emptying**                   | **Undo**, on its results, while the recycle bin holds them                                                           |
-
-Seed's **CSV Upload** and **Copy records from another org** are taken back as a seed is, from their results or **History**: [the FAQ](docs/faq.md#how-do-i-undo-what-sandforge-wrote) says what each module can undo.
+[The FAQ](docs/faq.md#which-tool-copies-my-data) says which module fits what the org needs, and how each run is taken back.
 
 ---
 
 ## Rewind an org to a checkpoint
 
-Before a test session, a demo or a training, take a checkpoint of the org; afterwards, Rewind returns its data to that moment, whoever changed it since — you, your testers, flows or integrations — when the user SandForge connects as has View All Data and Modify All Data.
+Before a test session or a demo, take a checkpoint of the org; afterwards, Rewind returns its data to that moment, whoever changed it since — you, your testers, flows or integrations — when the user SandForge connects as has View All Data and Modify All Data.
 
-**Take a checkpoint** keeps the records' values on this machine, unencrypted, readable by you alone; **Rewind…** previews first what it would delete, give back and bring back.
+**Take a checkpoint** keeps the records' values on this machine, unencrypted, readable by you alone; **Rewind…** shows first what it would change.
 
 **Undo this rewind**, offered on the org's last rewind for 15 days, returns the org to how it was before the rewind and keeps what anyone changed since. What the rewind deleted comes back while the recycle bin holds it, and the preview names first what Undo could not bring back.
 
 Checkpoints never takes a checkpoint of a production org nor rewinds one. It rewinds data, the files attached to the records it holds among them, not metadata, users or the content of files: [the guide](docs/modules/checkpoint.md) says what a rewind leaves as it is.
-
-Tick **Checkpoint first** before a Forge, Sync, Seed, Autopilot or Frozen Dataset run and it keeps its own way back; **Replay in another org…** sets a checkpoint's records up in another org, with new Ids.
 
 From the `sandforge` npm package or a checkout of this repository, [`sandforge checkpoint`](docs/modules/checkpoint.md#from-the-command-line) takes, previews, rewinds and undoes the same way without the editor.
 
@@ -217,60 +260,15 @@ The scripts run from the `sandforge` npm package, as an sf plugin or from a chec
 
 | Guide                                                     | Description                                                                                                                                                                                      |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Getting Started](docs/getting-started.md)                | Install, connect your org, run your first operation                                                                                                                                              |
-| [Forge: Dev Sandbox Quickstart](docs/forge-quickstart.md) | Clone a record graph from a partial-copy sandbox into your dev sandbox                                                                                                                           |
-| [Forge: Reference](docs/forge-reference.md)               | Every check, decision and file a Forge run reads, writes and keeps                                                                                                                               |
+| [Getting Started](docs/getting-started.md)                | Install, connect an org and fill it                                                                                                                                                              |
+| [Forge: Dev Sandbox Quickstart](docs/forge-quickstart.md) | Clone a record graph into your dev sandbox                                                                                                                                                       |
+| [Forge: Reference](docs/forge-reference.md)               | Every check, decision and file of a run                                                                                                                                                          |
 | [Checkpoint & Rewind](docs/modules/checkpoint.md)         | Take a checkpoint, preview a rewind, rewind the org whoever changed it since (with View All Data and Modify All Data), and undo the rewind                                                       |
 | [Environments as code](docs/environments.md)              | `sandforge.yaml`, its resources, and a sandbox handed back after a refresh                                                                                                                       |
 | [Command line & CI](ci-examples/README.md)                | Sixteen scripts, from the `sandforge` npm package or a checkout: seed, clone, sync, mask, take a checkpoint, rewind the org and undo the rewind, apply a `sandforge.yaml`; and four CI pipelines |
 | [MCP server](docs/mcp.md)                                 | The tools an AI agent reaches                                                                                                                                                                    |
 | [Configuration](docs/configuration.md)                    | Every setting, the keyboard shortcuts and the languages                                                                                                                                          |
 | [FAQ & Troubleshooting](docs/faq.md)                      | Common questions and solutions to frequent issues                                                                                                                                                |
-
----
-
-## Requirements
-
-| Requirement           | Version            |
-| --------------------- | ------------------ |
-| Visual Studio Code    | 1.95+              |
-| Salesforce CLI (`sf`) | Latest             |
-| AI API key (optional) | Anthropic (Claude) |
-
-The [command-line scripts](ci-examples/README.md) need neither VS Code nor the extension.
-
-- **From the `sandforge` npm package**, with Node.js 20.19 or later and no checkout: `npx sandforge --help`, and `claude mcp add sandforge -- npx -y sandforge mcp` for the [MCP server](docs/mcp.md).
-- **As an sf plugin**, on sf's own Node: `sf plugins trust allowlist add --name sandforge`, `sf plugins install sandforge`, then `sf sandforge --help` ([why the allowlist](packages/cli/README.md#as-an-sf-plugin)).
-- **From a checkout of this repository**, with Node.js 24 and pnpm 11, once `pnpm install` and `pnpm build:shared` have run.
-
----
-
-## Installation
-
-### From Marketplace (recommended)
-
-In VS Code, open Extensions (`Ctrl+Shift+X`), search for **SandForge**, then click **Install**.
-
-### From VSIX
-
-Download [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/releases/latest/download/sandforge.vsix), the latest release, then run **Extensions: Install from VSIX...** from the Command Palette.
-
-<!-- github-only:start -->
-
-### From Source
-
-Building from source needs Node.js 24 and pnpm 11:
-
-```bash
-git clone https://github.com/StephaneBerthoz/sandforge.git
-cd sandforge
-pnpm install
-pnpm build
-(cd packages/webview && npx playwright install chromium)
-pnpm package
-```
-
-<!-- github-only:end -->
 
 ---
 

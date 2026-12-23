@@ -81,13 +81,15 @@ The setting `sandforge.anonymization.mode` says what a clone, a copy or a maskin
 
 Several modules write records into an org; which one depends on what the org needs, and each says differently how a run is taken back:
 
-| What the org needs                                       | Use                                      | Taking it back                                                                           |
-| -------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Nothing copied: realistic records in an empty org        | **Seed**, from a template of its gallery | **What this run created**, on the results, or **History**                                |
-| One record, or a query's records, and what hangs on them | **Forge**                                | **Remove the records this run created**, on the results or under **History**             |
-| Whole objects, filtered and mapped, as often as needed   | **Sync**                                 | **Remove what this run created**, on the results or the run's history entry              |
-| Whole objects in dependency order, in one go             | **Autopilot**                            | A run cannot be removed; **Rewind…** to a checkpoint taken before it                     |
-| The same set after every sandbox refresh                 | **Frozen Dataset**                       | **Remove the records this load created**, under **Remove the last load** on the Load tab |
+| What the org needs                                       | Use                                      | Taking it back                                                                                                       |
+| -------------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Nothing copied: realistic records in an empty org        | **Seed**, from a template of its gallery | **What this run created**, on the results, or **History**                                                            |
+| One record, or a query's records, and what hangs on them | **Forge**                                | **Remove the records this run created**, on the results or under **History**                                         |
+| Whole objects, filtered and mapped, as often as needed   | **Sync**                                 | **Remove what this run created**, on the results or the run's history entry                                          |
+| Whole objects in dependency order, in one go             | **Autopilot**                            | A run cannot be removed; **Rewind…** to a checkpoint taken before it: **Checkpoint first**, on its review, takes one |
+| The same set after every sandbox refresh                 | **Frozen Dataset**                       | **Remove the records this load created**, under **Remove the last load** on the Load tab                             |
+| Everything the source org holds, in one go               | **Forge**, the ALL depth                 | **Remove the records this run created**, under **History**                                                           |
+| Nothing left: the objects you pick, or the whole org     | **DataOps → Emptying**                   | **Undo**, on its results, while the recycle bin holds them                                                           |
 
 **Seed** generates or imports data into one org: from a template of its gallery, in one confirmation, or one of three other ways -- Generate data (objects, counts and field rules of your own, with Faker or AI), CSV Upload (from a CSV file), or Copy records from another org (real records of the objects you pick, copied once). **Sync** copies existing data between two orgs with field mapping, transforms, and conflict resolution, and can run a saved configuration again, on a schedule or in delta mode. Seed's Copy records from another org copies objects too, once, with no configuration to run again: prefer Sync for a copy you repeat. Runs of all three can be removed. See [How do I undo what SandForge wrote?](#how-do-i-undo-what-sandforge-wrote).
 

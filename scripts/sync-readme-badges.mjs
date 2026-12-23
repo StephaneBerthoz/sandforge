@@ -9,10 +9,15 @@
  * one — the same failure mode as the docs claiming features that did not exist.
  *
  * Everything here is measured, not typed in:
- *   version   root package.json
- *   i18n      locale files on disk
+ *   version   root package.json, linked to the Marketplace listing it installs
  *   build     replaced by the live GitHub Actions badge, which reports the real
  *             state instead of a frozen adjective
+ *   npm       the version the registry serves, drawn by shields.io when the
+ *             page is read: the npm packages can lag a release
+ *
+ * There is no TypeScript or languages badge: "strict" and "6 languages" told a
+ * Salesforce developer nothing about the product, in the row a visitor reads on
+ * the way to the install.
  *
  * A test-count badge is deliberately absent too. Deriving it honestly meant
  * `vitest list` per package — 26 s for the smallest one, minutes for the whole
@@ -38,7 +43,7 @@
  *   node scripts/sync-readme-badges.mjs           # rewrite README.md and SECURITY.md
  *   node scripts/sync-readme-badges.mjs --check   # exit 1 if either has drifted
  */
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -46,6 +51,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CHECK_ONLY = process.argv.includes('--check');
 
 const REPO = 'StephaneBerthoz/sandforge';
+const MARKETPLACE = 'https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge';
+const NPM = 'https://www.npmjs.com/package/sandforge';
 
 /** Markers delimiting the generated block, so the rest of the README is ours to edit. */
 const START = '<!-- badges:start -->';
@@ -53,24 +60,16 @@ const END = '<!-- badges:end -->';
 
 const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 
-/** Locale files shipped by the webview. */
-function countLanguages() {
-  return readdirSync(join(ROOT, 'packages/webview/src/i18n/locales')).filter((f) =>
-    f.endsWith('.json'),
-  ).length;
-}
-
 /** shields.io escapes `-` as `--` inside a label or message. */
 const esc = (value) => String(value).replace(/-/g, '--');
 
-function buildBlock({ languages }) {
+function buildBlock() {
   const lines = [
-    `![Version](https://img.shields.io/badge/version-${esc(version)}-blue)`,
+    `[![Version](https://img.shields.io/badge/version-${esc(version)}-blue)](${MARKETPLACE})`,
     // Live, not asserted: this one goes red on its own when CI does.
     `[![CI](https://github.com/${REPO}/actions/workflows/ci.yml/badge.svg)](https://github.com/${REPO}/actions/workflows/ci.yml)`,
-    `![TypeScript](https://img.shields.io/badge/typescript-strict-blue)`,
+    `[![npm](https://img.shields.io/npm/v/sandforge)](${NPM})`,
     `![License](https://img.shields.io/badge/license-MIT-green)`,
-    `![Languages](https://img.shields.io/badge/i18n-${languages}%20languages-orange)`,
   ];
   // Blank lines inside the markers: Prettier requires them around an HTML
   // comment in markdown, and without them every badge sync left the two READMEs
@@ -97,15 +96,14 @@ function applyBlock(source, block) {
   return [...lines.slice(0, first), block, ...lines.slice(last + 1)].join('\n');
 }
 
-const facts = { languages: countLanguages() };
-console.log(`measured: version ${version}, ${facts.languages} locales`);
+console.log(`measured: version ${version}`);
 
 let drifted = false;
 {
   const file = 'README.md';
   const path = join(ROOT, file);
   const before = readFileSync(path, 'utf8');
-  const after = applyBlock(before, buildBlock(facts));
+  const after = applyBlock(before, buildBlock());
   if (before === after) {
     console.log(`  ${file}: up to date`);
   } else {

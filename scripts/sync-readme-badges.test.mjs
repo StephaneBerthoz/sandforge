@@ -132,3 +132,37 @@ test('a sync writes the badges into the root README and leaves the Marketplace R
     { 'README.md': stale, 'packages/extension/README.md': stale },
   );
 });
+
+test('the badges take a visitor to the listing and to npm, and claim nothing typed in', () => {
+  const stale = '# Readme\n\n<!-- badges:start -->\n\n![Version](old)\n\n<!-- badges:end -->\n';
+  withRepo(
+    '1.22.0',
+    securityPage('1.22.x', '< 1.22'),
+    ({ sync, read }) => {
+      assert.equal(sync().status, 0);
+
+      const block = read('README.md')
+        .split('<!-- badges:start -->')[1]
+        .split('<!-- badges:end -->')[0];
+      const badges = block.split('\n').filter((line) => line.trim() !== '');
+      assert.deepEqual(
+        badges.map((line) => /^\[?!\[([^\]]+)\]/.exec(line)?.[1]),
+        ['Version', 'CI', 'npm', 'License'],
+      );
+      assert.ok(
+        badges[0].endsWith(
+          '](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge)',
+        ),
+        'the version badge does not open the listing',
+      );
+      // The registry's own version, drawn when the page is read: npm can lag a release.
+      assert.equal(
+        badges[2],
+        '[![npm](https://img.shields.io/npm/v/sandforge)](https://www.npmjs.com/package/sandforge)',
+      );
+      assert.doesNotMatch(block, /typescript|i18n|languages/i);
+      assert.equal(sync('--check').status, 0);
+    },
+    { 'README.md': stale },
+  );
+});
