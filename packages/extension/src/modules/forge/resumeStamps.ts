@@ -53,6 +53,13 @@ const READS_AT_ONCE = 4;
 /** How often what others changed is read again while a write is under way: a Bulk API job takes minutes. */
 const READ_AGAIN_EVERY_MS = 30_000;
 
+/**
+ * How far apart two of these reads may be, from when the first began to when
+ * the second ended: past it — this machine asleep, a read of minutes — what
+ * others changed between them is not known, the end of the write covering it.
+ */
+const READS_APART_MS = 2 * READ_AGAIN_EVERY_MS;
+
 /** Records one such read names at most: past them, which others changed is not known. */
 const CHANGES_READ = 2_000;
 
@@ -249,6 +256,7 @@ export class ResumeStamps {
     const { part } = this;
     const [orgId, written, ...rows] = args;
     if (!part || orgId !== part.orgId || typeof written !== 'string') return send();
+    let lastReadFrom = Date.now();
     const before = await this.aboveOf(part, written, rows);
     if (before.size === 0) return send();
     const write = ++this.writes;
@@ -264,10 +272,19 @@ export class ResumeStamps {
           !others.records.has(keyOf(id)) &&
           !others.unknownOf.has(objectApiName),
       );
+    /** Told late, what others changed since the last read is not known of any object. */
+    const unlessLate = (): void => {
+      if (Date.now() - lastReadFrom <= READS_APART_MS) return;
+      for (const { objectApiName } of before.values()) others.unknownOf.add(objectApiName);
+    };
     const sent = send();
     while (!(await settledWithin(sent, READ_AGAIN_EVERY_MS))) {
+      const from = Date.now();
       await this.readChangesOfOthers(part, before, others);
+      unlessLate();
+      lastReadFrom = from;
     }
+    unlessLate();
     try {
       const answer = await sent;
       const left = await moved();

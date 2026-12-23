@@ -471,7 +471,8 @@ left. A record of the earlier parts someone changed between the parts, or while
 the resume ran, stays, whatever the resume wrote to it after, a change made
 under the run's own user included: include what changed to take it. So does what
 the run cannot tell from such a change: a record a job dated anew when one of
-the reads made while it lasted failed, or found 2,000 records of that object
+the reads made while it lasted failed, came more than a minute after the one
+before it, as when your machine sleeps, or found 2,000 records of that object
 that others had changed, a record an automation of the target changed once the
 write was answered, one the org dates anew further from what was written than
 three lookups, one the resume of a version before 1.94.0 wrote others under, and

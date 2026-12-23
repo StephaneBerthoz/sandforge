@@ -32,6 +32,8 @@ describe('what a part that takes a run up keeps of how its writes find and leave
   let done: string[];
   let gone: boolean;
   let refused: Set<string>;
+  /** How long each read takes. */
+  let readsTake: number;
   /** What a write does in the org. */
   let landed: () => void;
   let answer: () => Promise<unknown>;
@@ -46,6 +48,7 @@ describe('what a part that takes a run up keeps of how its writes find and leave
         ) ?? [];
       done.push(`${from === undefined ? 'read' : 'changes of'} ${object}`);
       if (refused.has(object)) throw new Error('INVALID_FIELD: No such column');
+      if (readsTake > 0) await new Promise((resolve) => setTimeout(resolve, readsTake));
       const rows = [...held].flatMap(([Id, { object: of, ...values }]) =>
         of === object ? [{ Id, ...values }] : [],
       );
@@ -106,6 +109,7 @@ describe('what a part that takes a run up keeps of how its writes find and leave
     done = [];
     gone = false;
     refused = new Set();
+    readsTake = 0;
     landed = () => dated(ORDER, '10:02:01');
     answer = async () => ['ok'];
     stamps = new ResumeStamps(() => gone);
@@ -224,6 +228,26 @@ describe('what a part that takes a run up keeps of how its writes find and leave
     });
 
     // Its account was read all along, and nothing dated it.
+    expect(kept()).toEqual([{ ...order, to: at('10:00:02') }, account]);
+  });
+
+  const sleep = (): void => void vi.setSystemTime(Date.now() + 5 * 60_000);
+  it.each<[string, () => void]>([
+    ['this machine slept between two of them', () => sleep()],
+    ['it slept between the last of them and the answer', () => setTimeout(sleep, 36_000)],
+    [
+      'one of them took three minutes',
+      () => {
+        readsTake = 3 * 60_000;
+        setTimeout(() => (readsTake = 0), 2_000);
+      },
+    ],
+  ])('takes no date for its own once %s', async (_what, during) => {
+    await insertThatLasts(() => {
+      during();
+      dated(ACCOUNT, '10:02:50');
+    });
+
     expect(kept()).toEqual([{ ...order, to: at('10:00:02') }, account]);
   });
 
