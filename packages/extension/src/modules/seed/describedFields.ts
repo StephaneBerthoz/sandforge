@@ -101,7 +101,7 @@ export interface SeedUnsetFields {
 }
 
 /** A field's active picklist values. */
-function activeValues(field: SeedDescribeField): string[] {
+export function activeValues(field: Pick<SeedDescribeField, 'picklistValues'>): string[] {
   return (field.picklistValues ?? [])
     .filter((p) => p.active !== false && typeof p.value === 'string' && p.value !== '')
     .map((p) => p.value as string);

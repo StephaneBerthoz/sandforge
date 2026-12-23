@@ -1618,6 +1618,7 @@ export class SeedOpsHandler implements DomainHandler {
         this.deps.orgManager,
       );
       const safeObjectName = sanitizeSoqlObjectName(payload.objectApiName);
+      const { activeValues } = await import('../../modules/seed/describedFields.js');
 
       const timeout = new TimeoutManager(config.timeouts.describe);
       const result = await timeout.withTimeout('describe-object', () =>
@@ -1632,7 +1633,7 @@ export class SeedOpsHandler implements DomainHandler {
           nillable: boolean;
           defaultedOnCreate: boolean;
           unique?: boolean;
-          picklistValues?: { value: string }[];
+          picklistValues?: { value: string; active?: boolean }[];
           referenceTo?: string[];
           length: number;
           createable: boolean;
@@ -1647,7 +1648,8 @@ export class SeedOpsHandler implements DomainHandler {
           label: f.label,
           type: f.type,
           required: !f.nillable && !f.defaultedOnCreate,
-          picklistValues: f.picklistValues?.map((pv) => pv.value) ?? [],
+          // Those the org still takes: an inactive one was offered, and drawn.
+          picklistValues: activeValues(f),
           referenceTo: f.referenceTo ?? [],
           length: f.length,
           integerDigits: integerDigitsOf(f),

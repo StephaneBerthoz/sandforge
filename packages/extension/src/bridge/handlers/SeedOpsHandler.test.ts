@@ -270,6 +270,44 @@ describe('SeedOpsHandler', () => {
     expect(response.correlationId).toBe('req-200');
   });
 
+  it('offers the wizard the active values of a picklist, none the org no longer takes', async () => {
+    mockGetConn.mockResolvedValue({
+      describe: vi.fn().mockResolvedValue({
+        label: 'Account',
+        fields: [
+          {
+            name: 'Industry',
+            label: 'Industry',
+            type: 'picklist',
+            nillable: true,
+            defaultedOnCreate: false,
+            length: 255,
+            createable: true,
+            picklistValues: [
+              { value: 'Energy', active: true },
+              { value: 'Telegraph', active: false },
+              { value: 'Retail' },
+            ],
+          },
+        ],
+      }),
+    } as never);
+
+    await handler.handle(
+      inboundRequest({
+        id: 'req-inactive',
+        type: 'seed:describe-object',
+        timestamp: Date.now(),
+        payload: { orgId: 'org-1', objectApiName: 'Account' },
+      }),
+    );
+
+    expect(vi.mocked(deps.broker.postToWebview).mock.calls[0][0]).toMatchObject({
+      type: 'seed:describe-object:response',
+      payload: { fields: [{ fieldApiName: 'Industry', picklistValues: ['Energy', 'Retail'] }] },
+    });
+  });
+
   it('tells the wizard how many digits each number field holds before its decimal point', async () => {
     // The wizard drew every default number up to 1000, and a real sandbox
     // refused every account on a two-digit score.
