@@ -1183,6 +1183,7 @@
         "heldBack": "Zurückgehalten (Datensatztyp)",
         "heldBackTitle": "Der Klonvorgang schreibt diese Datensätze wegen ihres Datensatztyps nicht, und sie sind in den Zahlen oben nicht enthalten:",
         "heldBackWhole": "Bis dahin wird kein {{object}}-Datensatz geschrieben, gleich welchen Datensatztyps.",
+        "heldBackAgain": "Rufen Sie die Vorschau erneut auf, sobald Sie die Ziel-Org geändert haben: Sie zählt dann die Datensätze, die geschrieben werden.",
         "recordTypesUnread": "Die {{object}}-Datensätze konnten nicht nach Datensatztyp gezählt werden ({{reason}}): Manche Typen nimmt die Ziel-Org nicht an, und der Lauf hält die Datensätze damit zurück. Rufen Sie die Vorschau erneut auf, um sie zu zählen.",
         "execute": "Klonen ausführen"
       },

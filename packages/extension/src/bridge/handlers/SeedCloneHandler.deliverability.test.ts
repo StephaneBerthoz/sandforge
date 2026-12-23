@@ -30,6 +30,7 @@ const fetcher = vi.hoisted(() => ({
   fetchRecords: vi.fn(),
   countRecords: vi.fn(),
   fetchSample: vi.fn(),
+  countByRecordType: vi.fn(),
   describe: vi.fn((conn: { describe: (name: string) => Promise<unknown> }, name: string) =>
     conn.describe(name),
   ),
@@ -101,6 +102,17 @@ function accountAutomation(
   };
 }
 
+/** A record type of the accounts, open to the user, of one id in both orgs. */
+const accountType = (developerName: 'Partner' | 'Retail') => ({
+  recordTypeId: developerName === 'Retail' ? RETAIL : '012000000000002AAA',
+  developerName,
+  name: developerName,
+  active: true,
+  available: true,
+  master: false,
+});
+const RETAIL = '012000000000001AAA';
+
 const ALL_EMAIL = { compiled: true, success: true };
 const CLOSED = { compiled: true, success: false, exceptionMessage: EMAIL_NOT_PERMITTED };
 
@@ -119,6 +131,8 @@ describe('SeedCloneHandler — a clone on the emails of what runs', () => {
   let guard: ProductionGuard;
   let apex: unknown;
   let requestsLeft: number;
+  /** Whether the target has the accounts' record type; undefined: they have none in either org. */
+  let typeInTarget: boolean | undefined;
   const read =
     vi.fn<(orgId: string, objects: readonly string[]) => Promise<ForgeTargetAutomation>>();
   const create = vi.fn(async (batch: unknown[]) => {
@@ -144,13 +158,26 @@ describe('SeedCloneHandler — a clone on the emails of what runs', () => {
   /** Both orgs, the target answering its anonymous Apex with `apex`. */
   function orgs() {
     vi.mocked(getJsforceConnection).mockImplementation(
-      async () =>
+      async (orgId: string) =>
         ({
           describeGlobal: vi.fn().mockResolvedValue({ sobjects: [] }),
-          describe: vi.fn().mockResolvedValue({
-            fields: [{ name: 'Name', type: 'string', createable: true, updateable: true }],
+          describe: vi.fn(async () => ({
+            fields: [
+              { name: 'Name', type: 'string', createable: true, updateable: true },
+              ...(typeInTarget === undefined
+                ? []
+                : [{ name: 'RecordTypeId', type: 'reference', createable: true }]),
+            ],
             keyPrefix: '001',
-          }),
+            ...(typeInTarget === undefined
+              ? {}
+              : {
+                  recordTypeInfos: [
+                    accountType('Partner'),
+                    ...(orgId !== 'tgt-org' || typeInTarget ? [accountType('Retail')] : []),
+                  ],
+                }),
+          })),
           query: vi.fn(async () => ({ done: true, totalSize: 0, records: [] })),
           queryMore: vi.fn(),
           sobject: vi.fn(() => ({ create, update: vi.fn(), upsert: vi.fn() })),
@@ -185,6 +212,7 @@ describe('SeedCloneHandler — a clone on the emails of what runs', () => {
     steps.length = 0;
     apex = ALL_EMAIL;
     requestsLeft = 15_000;
+    typeInTarget = undefined;
     read.mockReset();
     read.mockImplementation(async (_orgId, objects) => {
       steps.push('automation read');
@@ -241,6 +269,12 @@ describe('SeedCloneHandler — a clone on the emails of what runs', () => {
       .list()
       .entries.find((e) => e.operationId === OPERATION_ID);
   const question = () => vi.mocked(guard.confirmRun).mock.calls[0]?.[0];
+  /** What the preview said of the accounts. */
+  const previewed = () =>
+    vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([m]) => m as BaseMessage & { payload: { objects: unknown[] } })
+      .find((m) => m.type === 'seed:clone:preview:response')?.payload.objects[0];
 
   it('reads the automation once and the org after it, asks, and writes on the answer', async () => {
     await clone();
@@ -271,6 +305,30 @@ describe('SeedCloneHandler — a clone on the emails of what runs', () => {
         confirmed: 'emails',
         contactPoints: 'neutralized',
       },
+    });
+  });
+
+  it('asks before the records its preview held back, which go in once the target has their record type', async () => {
+    typeInTarget = false;
+    fetcher.countByRecordType.mockResolvedValue(new Map([[RETAIL, 3]]));
+    await handler.handle(buildMsg('seed:clone:preview', clonePayload));
+    expect(previewed()).toMatchObject({ recordCount: 0, heldBack: { records: 3 } });
+    steps.length = 0;
+
+    // Created in the target as the preview says to, and run without another one.
+    typeInTarget = true;
+    await handler.handle(buildMsg('seed:clone:execute', clonePayload));
+    await vi.waitFor(() => expect(steps).toContain('result'));
+
+    expect(steps.slice(0, 4)).toEqual([
+      'automation read',
+      'deliverability read',
+      'question',
+      'write',
+    ]);
+    expect(question()).toMatchObject({
+      total: 3,
+      deliverability: { senders: [{ objectApiName: 'Account', name: 'Account owner' }] },
     });
   });
 

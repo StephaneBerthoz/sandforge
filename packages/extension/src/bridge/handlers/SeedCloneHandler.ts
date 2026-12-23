@@ -338,7 +338,10 @@ interface PreviewedOrgs {
 
 /** An answered preview: its orgs, and the records it counted per object. */
 interface HeldPreview extends PreviewedOrgs {
-  /** The records the clone sends, per object, as the preview counted them. */
+  /**
+   * The records the clone may send, per object, as the preview counted them:
+   * those it says are held back for their record type among them.
+   */
   recordCounts: ReadonlyMap<string, number>;
   /**
    * The objects written without a lookup the order writes after them, which
@@ -886,7 +889,15 @@ export class SeedCloneHandler implements DomainHandler {
       this.rememberPreview(
         msg.id,
         parsed,
-        new Map(counted.map((object) => [object.objectApiName, object.recordCount])),
+        // Held back or not: the run reads the record types again, and sends
+        // those the target takes by then. Left out, records whose type was
+        // opened after the preview went in unasked, and out of the checkpoint.
+        new Map(
+          counted.map(({ objectApiName, recordCount, heldBack }) => [
+            objectApiName,
+            recordCount + (heldBack?.records ?? 0),
+          ]),
+        ),
         new Set(linker.lookupsFilledAfter(insertOrder, edges).map((edge) => edge.to)),
         [describeMap, sourceDescribes].every((org) => holdsPersonAccounts(org.get(CONTACT))),
       );
@@ -917,8 +928,9 @@ export class SeedCloneHandler implements DomainHandler {
 
   /**
    * Keep the orgs an answered preview was made for, the records it counted,
-   * the objects its order leaves to the second pass and whether both orgs
-   * hold person accounts, forgetting the oldest past {@link PREVIEWS_KEPT}.
+   * those it says are held back among them, the objects its order leaves to
+   * the second pass and whether both orgs hold person accounts, forgetting
+   * the oldest past {@link PREVIEWS_KEPT}.
    */
   private rememberPreview(
     previewId: string,
@@ -1139,7 +1151,7 @@ export class SeedCloneHandler implements DomainHandler {
       const targetName = orgDisplayName(targetOrg, parsed.targetOrgId);
       const previewed = this.previewedOrgs.get(parsed.previewId ?? '');
       const recordCounts = previewed?.recordCounts;
-      /** The records the clone sends, per object, as its preview counted them. */
+      /** The records the clone may send, per object, as its preview counted them. */
       const counted = parsed.objects.map((o) => ({
         objectApiName: o.objectApiName,
         recordCount: recordCounts?.get(o.objectApiName) ?? 0,

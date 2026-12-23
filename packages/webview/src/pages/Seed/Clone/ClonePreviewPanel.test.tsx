@@ -119,6 +119,8 @@ describe('ClonePreviewPanel', () => {
     expect(said).toContain(
       'The records of Order could not be counted per record type (QUERY_TIMEOUT)',
     );
+    // What the target is changed for goes in under a preview that counts it.
+    expect(said).toContain('Once you have changed the target org, preview again');
   });
 
   it('says nothing of record types when none holds a record back', () => {

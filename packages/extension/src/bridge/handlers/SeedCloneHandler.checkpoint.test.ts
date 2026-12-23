@@ -42,6 +42,7 @@ const fetcher = vi.hoisted(() => ({
   fetchRecords: vi.fn(),
   countRecords: vi.fn(),
   fetchSample: vi.fn(),
+  countByRecordType: vi.fn(),
   describe: vi.fn((conn: { describe: (name: string) => Promise<unknown> }, name: string) =>
     conn.describe(name),
   ),
@@ -181,8 +182,12 @@ const AS_STEP: Readonly<Record<string, WritePathStep>> = {
 };
 
 const TARGET_USER = '005000000000001AAA';
+/** The one record type of the accounts, of one id in both orgs. */
+const RETAIL = '012000000000001AAA';
 
 describe('SeedCloneHandler — a clone that takes a checkpoint first', () => {
+  /** Whether the target opens the accounts' one record type to the user; undefined: they have none. */
+  let typeOpenInTarget: boolean | undefined;
   /** How often the source was asked who the session is: the run's user is the target's. */
   let sourceAsked = 0;
   let deps: HandlerDeps;
@@ -228,10 +233,29 @@ describe('SeedCloneHandler — a clone that takes a checkpoint first', () => {
                   return { user_id: '005000000000009AAA' };
                 },
           describeGlobal: vi.fn().mockResolvedValue({ sobjects: [] }),
-          describe: vi.fn().mockResolvedValue({
-            fields: [{ name: 'Name', type: 'string', createable: true, updateable: true }],
+          describe: vi.fn(async () => ({
+            fields: [
+              { name: 'Name', type: 'string', createable: true, updateable: true },
+              ...(typeOpenInTarget === undefined
+                ? []
+                : [{ name: 'RecordTypeId', type: 'reference', createable: true }]),
+            ],
             keyPrefix: '001',
-          }),
+            ...(typeOpenInTarget === undefined
+              ? {}
+              : {
+                  recordTypeInfos: [
+                    {
+                      recordTypeId: RETAIL,
+                      developerName: 'Retail',
+                      name: 'Retail',
+                      active: true,
+                      master: false,
+                      available: orgId !== 'tgt-org' || typeOpenInTarget,
+                    },
+                  ],
+                }),
+          })),
           query: vi.fn(async () => ({ done: true, totalSize: 0, records: [] })),
           queryMore: vi.fn(),
           sobject: vi.fn(() => ({ create, update: vi.fn(), upsert: vi.fn() })),
@@ -258,6 +282,7 @@ describe('SeedCloneHandler — a clone that takes a checkpoint first', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     steps.length = 0;
+    typeOpenInTarget = undefined;
     read.mockReset();
     read.mockImplementation(async (_orgId, objects) => {
       steps.push('automation read');
@@ -353,6 +378,30 @@ describe('SeedCloneHandler — a clone that takes a checkpoint first', () => {
       const [kept] = await runs.list();
       expect(kept?.created).toHaveLength(1);
       expect(kept).not.toHaveProperty('runUserId');
+    });
+  });
+
+  it('scopes the checkpoint, and asks, for the records its preview held back, which go in once the target opens their record type', async () => {
+    typeOpenInTarget = false;
+    fetcher.countByRecordType.mockResolvedValue(new Map([[RETAIL, 3]]));
+    orgs();
+    await handler.handle(buildMsg('seed:clone:preview', clonePayload));
+    expect(posted('seed:clone:preview:response')[0]?.payload).toMatchObject({
+      objects: [{ recordCount: 0, heldBack: { records: 3, wholeObject: true } }],
+    });
+
+    // Opened in the target as the preview says to, and run without another one.
+    typeOpenInTarget = true;
+    await handler.handle(
+      buildMsg('seed:clone:execute', { ...clonePayload, checkpointFirst: { keepDays: 3 } }),
+    );
+
+    expect(posted('seed:clone:execute:response')[0]?.payload).toMatchObject({ totalInserted: 3 });
+    expect(checkpoints.scope.mock.calls[0]?.[0]).toMatchObject({ written: ['Account'] });
+    expect(vi.mocked(guard.confirmRun).mock.calls[0]?.[0]).toMatchObject({
+      objects: [{ objectApiName: 'Account', rows: 3 }],
+      total: 3,
+      checkpoint: ESTIMATE,
     });
   });
 

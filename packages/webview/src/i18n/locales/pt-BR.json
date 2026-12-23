@@ -1183,6 +1183,7 @@
         "heldBack": "Retidos (tipo de registro)",
         "heldBackTitle": "A clonagem não gravará estes registros, por causa do tipo de registro que carregam, e eles não estão nas contagens acima:",
         "heldBackWhole": "Até lá, nenhum registro de {{object}} é gravado, seja qual for o seu tipo de registro.",
+        "heldBackAgain": "Depois de alterar a org de destino, refaça a pré-visualização: ela então conta os registros que serão gravados.",
         "recordTypesUnread": "Os registros de {{object}} não puderam ser contados por tipo de registro ({{reason}}): a org de destino não aceita alguns tipos, e a execução reterá os registros que os carregam. Refaça a pré-visualização para contá-los.",
         "execute": "Executar clonagem"
       },

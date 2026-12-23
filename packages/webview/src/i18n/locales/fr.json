@@ -1183,6 +1183,7 @@
         "heldBack": "Retenus (type d'enregistrement)",
         "heldBackTitle": "Le clonage n'écrira pas ces enregistrements, à cause de leur type d'enregistrement, et ils ne sont pas dans les comptes ci-dessus :",
         "heldBackWhole": "Aucun enregistrement {{object}} n'est écrit d'ici là, quel que soit son type d'enregistrement.",
+        "heldBackAgain": "Une fois l'org cible modifiée, refaites l'aperçu : il compte alors les enregistrements qui passent.",
         "recordTypesUnread": "Les enregistrements {{object}} n'ont pas pu être comptés par type d'enregistrement ({{reason}}) : certains types ne passent pas dans l'org cible, et l'exécution retiendra ceux qui les portent. Refaites l'aperçu pour les compter.",
         "execute": "Exécuter le clonage"
       },

@@ -282,6 +282,7 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
               </li>
             ))}
           </ul>
+          {heldBack.length > 0 && <span>{t('seed.clone.preview.heldBackAgain')}</span>}
         </div>
       )}
 
