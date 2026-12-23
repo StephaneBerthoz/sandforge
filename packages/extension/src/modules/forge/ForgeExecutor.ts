@@ -125,6 +125,12 @@ import {
 import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
+import {
+  rolesWithTheirOpportunityNote,
+  teamLinkedNote,
+  withTheirAccountNote,
+  writtenIn,
+} from './stages/platformNotes.js';
 import { sayArchivedActivities } from './stages/ArchivedActivities.js';
 import { referenceDataUnmatchedSamples } from './stages/ReferenceDataReport.js';
 import { OrphanExpander } from './stages/OrphanExpander.js';
@@ -4216,26 +4222,6 @@ function ownSentNote(count: number): string {
 }
 
 /**
- * What a line says of the contacts the platform wrote with their person
- * account: those of the object's rows it linked to the one the platform
- * wrote, and those of the person accounts of a sample whose contact its plan
- * did not draw (`contactWithItsAccount`), said apart — the run's count of
- * them (`ExecutionSummary.writtenByThePlatform`). A sample that copied 70
- * person accounts whole and drew 10 of their contacts ended Contact on "10
- * written by the platform with their person account", its gate, its JSON and
- * its verification saying 70.
- */
-function withTheirAccountNote(linked: number, outsideTheSample = 0): string {
-  const all = linked + outsideTheSample;
-  if (all <= 0) return '';
-  const outside =
-    outsideTheSample > 0
-      ? ` (${outsideTheSample} of them outside the sample, with an account the run wrote)`
-      : '';
-  return `, ${all} written by the platform with their person account${outside}`;
-}
-
-/**
  * Of the line that ends `objectApiName`, the contacts the platform wrote with
  * a person account of the sample whose contact its plan did not draw, that no
  * line said yet: Contact's line says them, once.
@@ -4314,7 +4300,7 @@ function linkedNote(
     (held > 0 ? `, ${held} linked to records already in the target` : '') +
     (own > 0 ? `, ${own} linked to records ${ofTheRun}` : '') +
     (byThePlatform && platform > 0
-      ? `, ${platform} ${config.dryRun ? 'would be ' : ''}written by the platform with ${writtenWithWords(byThePlatform.objectApiName)}`
+      ? `, ${platform} ${writtenIn(config)} by the platform with ${writtenWithWords(byThePlatform.objectApiName)}`
       : '')
   );
 }
@@ -4348,14 +4334,15 @@ function pagedCounts(
     objectApiName,
     rows: carry.linkedByThePlatform,
   });
-  const withTheirAccount = withTheirAccountNote(carry.withTheirAccount, outsideTheSample);
+  const written = writtenIn(config);
+  const withTheirAccount = withTheirAccountNote(written, carry.withTheirAccount, outsideTheSample);
   const withTheirEmail =
     carry.withTheirEmail > 0
-      ? `, ${carry.withTheirEmail} written by the platform with their email`
+      ? `, ${carry.withTheirEmail} ${written} by the platform with their email`
       : '';
   const withTheirOpportunity =
-    teamLinkedNote(carry.teamOwners, carry.teamOthers) +
-    rolesWithTheirOpportunityNote(carry.rolesOfTheirOpportunity, carry.rolesGiven);
+    teamLinkedNote(written, carry.teamOwners, carry.teamOthers) +
+    rolesWithTheirOpportunityNote(written, carry.rolesOfTheirOpportunity, carry.rolesGiven);
   const already =
     carry.writtenBefore > 0 ? `, ${writtenBeforeNote(config, carry.writtenBefore)}` : '';
   const unidentified =
@@ -4366,36 +4353,6 @@ function pagedCounts(
     `${config.dryRun ? wouldBeWrittenRows(carry.succeeded, carry.upserted) : `${carry.succeeded} succeeded`}${updated}${linked}${withTheirEmail}${withTheirAccount}${withTheirOpportunity}${already}, ` +
     `${carry.failed + heldBackCount(held)} failed${unidentified}${ofThemHeldBack(held)}`
   );
-}
-
-/**
- * What the line of an object of an opportunity's team says of its rows linked
- * to the target's records, read whole or page by page: the owner's member and
- * split, which the platform writes with the opportunity, and the rows of a
- * team the target held already. Said as "linked to records already in the
- * target", a page counted the platform's records of the run's opportunity
- * among the records the target held before the run.
- */
-function teamLinkedNote(owners: number, others: number): string {
-  return (
-    (owners > 0
-      ? `, ${owners} written by the platform with their opportunity, for its owner`
-      : '') +
-    (others > 0 ? `, ${others} on the team of their opportunity in the target already` : '')
-  );
-}
-
-/**
- * What the line of the contact roles says of those linked to the one the
- * platform wrote with their opportunity, for the contact it went in with:
- * how many, and how many of them an update gave the source's fields the
- * platform's record lacked. See `linkTheRolesThePlatformWrote`.
- */
-function rolesWithTheirOpportunityNote(linked: number, given: number): string {
-  if (linked === 0) return '';
-  const fields =
-    given > 0 ? `, ${given} given the source's fields ${given === 1 ? 'it' : 'they'} lacked` : '';
-  return `, ${linked} written by the platform with their opportunity, for its contact${fields}`;
 }
 
 /**
@@ -20351,15 +20308,20 @@ export class ForgeExecutor {
         ...(endsTheNode ? heldForExclusionsOf(state, node.objectApiName) : []),
       ];
       const held = heldBeforeTheWrite(waiting === 0);
+      const saidWritten = writtenIn(config);
       const writtenWithTheirEmail =
-        withTheirEmail > 0 ? `, ${withTheirEmail} written by the platform with their email` : '';
+        withTheirEmail > 0
+          ? `, ${withTheirEmail} ${saidWritten} by the platform with their email`
+          : '';
       const writtenWithTheirAccount = withTheirAccountNote(
+        saidWritten,
         withTheirAccount.linked,
         outsideTheSampleSaid(state, node.objectApiName),
       );
       const writtenWithTheirOpportunity =
-        teamLinkedNote(team.owners, team.linked - team.owners) +
+        teamLinkedNote(saidWritten, team.owners, team.linked - team.owners) +
         rolesWithTheirOpportunityNote(
+          saidWritten,
           rolesOfTheirOpportunity.linked,
           rolesOfTheirOpportunity.given,
         );

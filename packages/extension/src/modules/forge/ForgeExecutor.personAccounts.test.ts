@@ -1232,7 +1232,7 @@ describe('ForgeExecutor, person accounts', () => {
       '[dry-run] Contact: 1 record(s) would be inserted, 1 would be written by the platform with their person account',
     );
     expect(lastLines(events).get('Contact')).toBe(
-      'Simulated Contact: 1 would be inserted, 1 written by the platform with their person account, 0 failed',
+      'Simulated Contact: 1 would be inserted, 1 would be written by the platform with their person account, 0 failed',
     );
     // Not in the target before the run, nor after a dry run.
     expect(summary.existingRecords).toEqual([]);

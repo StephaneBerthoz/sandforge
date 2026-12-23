@@ -643,15 +643,21 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     const lines: string[] = [
       '# Forge Execution Report',
       '',
-      `- Inserted: ${String(inserted)}`,
-      `- Linked to existing: ${String(linked)}`,
+      // As the cards say them: of a dry run, what a real run would do.
+      ...(simulation ? ['- Dry run: nothing was written'] : []),
+      `- ${simulation ? 'Would be inserted' : 'Inserted'}: ${String(inserted)}`,
+      `- ${simulation ? 'Would be linked' : 'Linked'} to existing: ${String(linked)}`,
       // Apart from them, as on the page: the run's own records, refused as copies.
       ...(linkedToOwn > 0
-        ? [`- Linked to records the run created (refused as copies): ${String(linkedToOwn)}`]
+        ? [
+            `- ${simulation ? 'Would be linked to records the run would create' : 'Linked to records the run created'} (refused as copies): ${String(linkedToOwn)}`,
+          ]
         : []),
       // And the records the platform wrote with them, as the card says them.
       ...(byThePlatform > 0
-        ? [`- Written by the platform with the records the run created: ${String(byThePlatform)}`]
+        ? [
+            `- ${simulation ? 'Would be written by the platform with the records the run would create' : 'Written by the platform with the records the run created'}: ${String(byThePlatform)}`,
+          ]
         : []),
       // Which sample of the whole org the run copied, as its results say it.
       ...(result?.sample ? [`- Sample of the whole org: ${sampleReportWords(result.sample)}`] : []),
@@ -736,6 +742,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
 
     return lines.join('\n');
   }, [
+    simulation,
     inserted,
     linked,
     linkedToOwn,

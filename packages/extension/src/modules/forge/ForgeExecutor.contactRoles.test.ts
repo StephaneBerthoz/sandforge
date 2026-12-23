@@ -579,7 +579,7 @@ describe('ForgeExecutor, an opportunity sent with its primary contact', () => {
       );
       expect(messages).toContainEqual(
         expect.stringMatching(
-          /^Simulated OpportunityContactRole: 0 would be inserted, 1 written by the platform with their opportunity, for its contact, 0 failed/,
+          /^Simulated OpportunityContactRole: 0 would be inserted, 1 would be written by the platform with their opportunity, for its contact, 0 failed/,
         ),
       );
     }
@@ -1002,7 +1002,7 @@ describe('ForgeExecutor, a run that writes the roles of an opportunity a run bef
 
     expect(said.map((event) => event.message)).toContainEqual(
       expect.stringMatching(
-        /^Simulated OpportunityContactRole: 0 would be inserted, 1 written by the platform with their opportunity, for its contact/,
+        /^Simulated OpportunityContactRole: 0 would be inserted, 1 would be written by the platform with their opportunity, for its contact/,
       ),
     );
     expect(simulated.wouldInsertCount).toBe(0);

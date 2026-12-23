@@ -481,11 +481,11 @@ describe('ForgeExecutor, an opportunity with Team Selling and Splits on', () => 
     expect(summary.wouldInsertCount).toBe(1 /* deal */ + 1 /* account */ + 1 /* Overlay */);
     const messages = said.map((event) => event.message);
     expect(messages).toContain(
-      'Simulated OpportunityTeamMember: 0 would be inserted, 1 written by the platform with their opportunity, for its owner, 0 failed, ' +
+      'Simulated OpportunityTeamMember: 0 would be inserted, 1 would be written by the platform with their opportunity, for its owner, 0 failed, ' +
         "1 linked without the source's OpportunityAccessLevel: the target's record keeps its own",
     );
     expect(messages).toContain(
-      'Simulated OpportunitySplit: 1 would be inserted, 1 written by the platform with their opportunity, for its owner, 0 failed',
+      'Simulated OpportunitySplit: 1 would be inserted, 1 would be written by the platform with their opportunity, for its owner, 0 failed',
     );
   });
 
@@ -689,7 +689,7 @@ describe('ForgeExecutor, a decision giving a user to a team row whose user the t
     expect(simulated.linkedCount).toBe(ran.linkedCount);
     expect(said.map((event) => event.message)).toContainEqual(
       expect.stringMatching(
-        /^Simulated OpportunityTeamMember: 0 would be inserted, 2 written by the platform with their opportunity, for its owner, 0 failed/,
+        /^Simulated OpportunityTeamMember: 0 would be inserted, 2 would be written by the platform with their opportunity, for its owner, 0 failed/,
       ),
     );
   });
@@ -740,12 +740,12 @@ describe('ForgeExecutor, the values of a team row linked to the record the platf
 
     const messages = said.map((event) => event.message);
     expect(messages).toContain(
-      'Simulated OpportunityTeamMember: 0 would be inserted, 1 written by the platform with their opportunity, for its owner, 0 failed, ' +
+      'Simulated OpportunityTeamMember: 0 would be inserted, 1 would be written by the platform with their opportunity, for its owner, 0 failed, ' +
         "1 linked without the source's TeamMemberRole: the target's record keeps its own, " +
         "1 linked without the source's OpportunityAccessLevel: the target's record keeps its own",
     );
     expect(messages).toContain(
-      'Simulated OpportunitySplit: 1 would be inserted, 1 written by the platform with their opportunity, for its owner, 0 failed, ' +
+      'Simulated OpportunitySplit: 1 would be inserted, 1 would be written by the platform with their opportunity, for its owner, 0 failed, ' +
         "1 linked without the source's SplitNote: the target's record keeps its own",
     );
   });
@@ -792,7 +792,7 @@ describe('ForgeExecutor, the values of a team row linked to the record the platf
     // The access the platform gives the owner is known, and said lost; the
     // region the target may default is not, and said unread.
     expect(said.map((event) => event.message)).toContain(
-      'Simulated OpportunityTeamMember: 0 would be inserted, 1 written by the platform with their opportunity, for its owner, 0 failed, ' +
+      'Simulated OpportunityTeamMember: 0 would be inserted, 1 would be written by the platform with their opportunity, for its owner, 0 failed, ' +
         "1 linked without the source's OpportunityAccessLevel: the target's record keeps its own, " +
         '1 linked whose Region__c was not read: the platform writes the record with the ' +
         'opportunity, which a dry run does not write',
@@ -994,7 +994,7 @@ describe('ForgeExecutor, where the records the platform wrote with the run’s o
 
       expect(said.map((event) => event.message)).toContain(
         `${dryRun ? 'Simulated' : 'Completed'} OpportunityTeamMember: 0 ${dryRun ? 'would be inserted' : 'succeeded'}, ` +
-          '2 written by the platform with their opportunity, for its owner, 0 failed, ' +
+          `2 ${dryRun ? 'would be written' : 'written'} by the platform with their opportunity, for its owner, 0 failed, ` +
           "2 linked without the source's OpportunityAccessLevel: the target's record keeps its own",
       );
     }

@@ -448,6 +448,44 @@ describe('ForgeResults', () => {
     }
   });
 
+  it('says in the copied report of a dry run what a real run would do, and that nothing was written', async () => {
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+      writable: true,
+    });
+    mockResult = {
+      ...makeMockResult(),
+      dryRun: true,
+      createdCount: 0,
+      wouldInsertCount: 12,
+      linkedExistingCount: 6,
+      linkedToCreatedCount: 1,
+      writtenByThePlatformCount: 2,
+    } as typeof mockResult;
+    try {
+      render(<ForgeResults />);
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('forge-copy-report'));
+      });
+
+      const report = writeText.mock.calls[0]?.[0] ?? '';
+      expect(report).toContain(
+        [
+          '- Dry run: nothing was written',
+          '- Would be inserted: 12',
+          '- Would be linked to existing: 3',
+          '- Would be linked to records the run would create (refused as copies): 1',
+          '- Would be written by the platform with the records the run would create: 2',
+        ].join('\n'),
+      );
+      expect(report).not.toContain('- Inserted:');
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('should display idRemaps from result.idRemapCount, not inserted', () => {
     render(<ForgeResults />);
     // idRemaps = result.idRemapCount = 42, NOT inserted count of 28
