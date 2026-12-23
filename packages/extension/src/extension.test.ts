@@ -65,6 +65,18 @@ const brokerOptions: Array<MessageBrokerOptions | undefined> = [];
  */
 const activationCost = { processes: [] as string[], identityCalls: [] as string[] };
 
+/*
+ * The home folder a test gives. HOME alone does not reach `homedir()` in a
+ * worker thread, where the mutation run plays these tests: the environment is
+ * a copy there, and the files of the CLI were read from the real home folder.
+ */
+const given = vi.hoisted(() => ({ home: undefined as string | undefined }));
+vi.mock('node:os', async (importOriginal) => {
+  const os = await importOriginal<typeof import('node:os')>();
+  const homedir = (): string => given.home ?? os.homedir();
+  return { ...os, homedir, default: { ...os, homedir } };
+});
+
 vi.mock('child_process', () => {
   const start =
     (kind: string) =>
@@ -834,8 +846,7 @@ describe('what an activation costs before a SandForge view opens', () => {
         join(home, '.sfdx', 'admin0@example.com.json'),
         JSON.stringify({ orgId: 'org-on-file', username: 'admin0@example.com', isDevHub: true }),
       );
-      vi.stubEnv('HOME', home);
-      vi.stubEnv('USERPROFILE', home);
+      given.home = home;
       const updated = vi.spyOn(OrgRegistry.prototype, 'updateOrgMetadata');
       spies.push(updated);
       registerOrgs(2);
@@ -850,6 +861,7 @@ describe('what an activation costs before a SandForge view opens', () => {
         ]),
       );
     } finally {
+      given.home = undefined;
       rmSync(home, { recursive: true, force: true });
     }
   });
