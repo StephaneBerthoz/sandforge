@@ -4,7 +4,12 @@ import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SyncConfig } from '@sandforge/shared';
 import type { LockSelf } from '../checkpoint/linkedLock.js';
-import { syncRunLockFileOf, syncRunLockIn, type SyncRunLockPlace } from './syncRunLock.js';
+import {
+  runGoingOnLine,
+  syncRunLockFileOf,
+  syncRunLockIn,
+  type SyncRunLockPlace,
+} from './syncRunLock.js';
 
 const TARGET = '00D000000000002AAA';
 const NOW = Date.parse('2026-11-20T02:00:00.000Z');
@@ -115,6 +120,29 @@ describe('the run lock of a saved configuration', () => {
     held(lockOf(old, { options: { self: OTHER, checks: checks(true) } })(config()));
     const later = NOW + 25 * 60 * 60_000;
     held(lockOf(old, { options: { checks: checks(true, later) } })(config()))();
+  });
+
+  it('names the run that holds it to one that only asks, and takes nothing', () => {
+    const dir = store();
+    const asks = lockOf(dir, { options: { checks: checks(true) } });
+    expect(asks.goingOn?.(config())).toBeUndefined();
+    const release = held(
+      lockOf(dir, { ranFrom: 'commandLine', options: { self: OTHER, checks: checks(true) } })(
+        config(),
+      ),
+    );
+
+    const running = asks.goingOn?.(config());
+
+    expect(running).toEqual({ startedAt: '2026-11-20T02:00:00.000Z', from: 'commandLine' });
+    expect(runGoingOnLine(running!)).toMatch(
+      /^another run of this configuration into this org is going on, started at 2026-11-20T02:00:00\.000Z from the command line: .+ refused \(SYNC_ALREADY_RUNNING\)$/,
+    );
+    // Neither a run that keeps none, nor one whose process is gone.
+    expect(asks.goingOn?.(config({}, 'update'))).toBeUndefined();
+    expect(lockOf(dir, { options: { checks: checks(false) } }).goingOn?.(config())).toBeUndefined();
+    release();
+    expect(readdirSync(join(dir, 'sync-links'))).toEqual([]);
   });
 
   it('keeps apart neither two configurations, nor two targets of one', () => {

@@ -14,7 +14,7 @@ import { SyncAlreadyCopiedLine, SyncWriteCheckCard } from './SyncWriteCheck';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
 import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
-import { formatNumber } from '../../utils/formatters';
+import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 
 /**
@@ -108,6 +108,17 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
         )}
       </div>
       <p className="text-xs text-text-secondary">{t('sync.simulation.nothingWritten')}</p>
+      {/* Another run of the configuration still writing as this one read. */}
+      {simulation.runningNow && (
+        <p className="text-xs text-status-warning" data-testid="sync-simulation-running-now">
+          {t('sync.simulation.runningNow', {
+            date:
+              formatStoredDate(simulation.runningNow.startedAt, 'yyyy-MM-dd HH:mm') ??
+              t('common.dateUnknown'),
+            where: t(`sync.simulation.runningFrom.${simulation.runningNow.from}`),
+          })}
+        </p>
+      )}
       {/* The bound each object was read to, as Review says it: a toast said
           it as the reads went, and the counts below read as the whole. */}
       {readCap !== undefined && (

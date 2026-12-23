@@ -25,7 +25,12 @@
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import * as z from 'zod';
-import { syncMatchKeyOf, type SyncConfig, type SyncObjectConfig } from '@sandforge/shared';
+import {
+  syncMatchKeyOf,
+  type SyncConfig,
+  type SyncObjectConfig,
+  type SyncRunGoingOn,
+} from '@sandforge/shared';
 import {
   linkedLockKind,
   lockHolderShape,
@@ -51,8 +56,17 @@ export type SyncRunLockHolder = Omit<z.infer<typeof runLockSchema>, 'version' | 
 /** What taking the lock came to: held until let go, or why the run does not start. */
 export type SyncRunLockOutcome = { release: () => void } | { refusal: string };
 
-/** Takes the lock of a run of `config`; undefined for one that keeps no pairs to share. */
-export type SyncRunLock = (config: SyncConfig) => SyncRunLockOutcome | undefined;
+/** The lock of a configuration's runs. */
+export interface SyncRunLock {
+  /** Takes the lock of a run of `config`; undefined for one that keeps no pairs to share. */
+  (config: SyncConfig): SyncRunLockOutcome | undefined;
+  /**
+   * The run of `config` that holds it now, taking nothing: what a simulation,
+   * which writes nothing, says beside its counts. Undefined when none does, or
+   * when the lock cannot be read.
+   */
+  goingOn?(config: SyncConfig): SyncRunGoingOn | undefined;
+}
 
 /** What {@link syncRunLockIn} takes its locks with. */
 export interface SyncRunLockPlace {
@@ -98,6 +112,16 @@ export function syncRunningRefusal(holder: SyncRunLockHolder, configName: string
   );
 }
 
+/** What a dry run says of another run of its configuration going on (`SyncRunLock.goingOn`). */
+export function runGoingOnLine(running: SyncRunGoingOn): string {
+  return (
+    `another run of this configuration into this org is going on, started at ` +
+    `${running.startedAt} ${running.from === 'editor' ? 'in VS Code' : 'from the command line'}: ` +
+    'the counts below are what the target held as they were read, before that run ends, and a ' +
+    `run started meanwhile is refused (${SYNC_ALREADY_RUNNING})`
+  );
+}
+
 /**
  * Whether two runs of `object` would both create the records it creates: an
  * upsert on an External ID is matched by the org as each row is written.
@@ -111,9 +135,10 @@ function createsAsItRead(object: SyncObjectConfig): boolean {
 
 /** What keeps the runs of the saved configurations of one store apart: see the module's comment. */
 export function syncRunLockIn(place: SyncRunLockPlace): SyncRunLock {
-  return (config) => {
-    if (!config.objects.some(createsAsItRead)) return undefined;
-    if (!place.isSaved(config.id)) return undefined;
+  const keepsApart = (config: SyncConfig): boolean =>
+    config.objects.some(createsAsItRead) && place.isSaved(config.id);
+  const take = (config: SyncConfig): SyncRunLockOutcome | undefined => {
+    if (!keepsApart(config)) return undefined;
     try {
       const taken = RUN_LOCKS.acquire(
         syncRunLockFileOf(place.storagePath, config.id, place.target),
@@ -133,4 +158,17 @@ export function syncRunLockIn(place: SyncRunLockPlace): SyncRunLock {
       return undefined;
     }
   };
+  const goingOn = (config: SyncConfig): SyncRunGoingOn | undefined => {
+    if (!keepsApart(config)) return undefined;
+    try {
+      const holder = RUN_LOCKS.holder(
+        syncRunLockFileOf(place.storagePath, config.id, place.target),
+        place.options,
+      );
+      return holder && { startedAt: holder.acquiredAt, from: holder.ranFrom };
+    } catch {
+      return undefined;
+    }
+  };
+  return Object.assign(take, { goingOn });
 }

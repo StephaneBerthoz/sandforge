@@ -1250,6 +1250,23 @@ describe('the read of an object', () => {
 });
 
 describe('what a dry run prints', () => {
+  it('says first another run of the configuration going on', () => {
+    const lines = simulationLines({
+      configId: 'cli-1',
+      operationId: 'sync-simulation-1',
+      direction: 'source_to_target',
+      conflictStrategy: 'source_wins',
+      objects: [],
+      duration: 1,
+      timestamp: '2026-10-06T10:00:00.000Z',
+      runningNow: { startedAt: '2026-10-06T09:30:00.000Z', from: 'editor' },
+    });
+
+    expect(lines[1]).toMatch(
+      /^ {2}another run of this configuration .+ started at 2026-10-06T09:30:00\.000Z in VS Code: /,
+    );
+  });
+
   it("lists beside the prediction the target's validation rules, which it cannot evaluate", () => {
     const lines = simulationLines({
       configId: 'cli-1',

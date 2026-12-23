@@ -1861,6 +1861,11 @@
       "read_other": "{{count}} records read",
       "settledBy_one": "{{count}} record differs from the target on a field the run writes: “{{strategy}}” decides which value is written.",
       "settledBy_other": "{{count}} records differ from the target on a field the run writes: “{{strategy}}” decides which value is written.",
+      "runningNow": "Another run of this configuration into this org is going on, started on {{date}} {{where}}. The counts below are what the target held as they were read, before that run ends: simulate again once it has. A run started meanwhile is refused.",
+      "runningFrom": {
+        "editor": "in VS Code",
+        "commandLine": "from the command line"
+      },
       "conflictFields": "Fields that differ: {{fields}}.",
       "nothingWritten": "Nothing was written. The counts compare what the run would send with what the target holds now.",
       "notChecked": "A simulation predicts what the target's describe tells — a required field left empty, a value too long, a unique value it holds already — but does not run its validation rules, duplicate rules, triggers or flows, nor check its sharing: a record one of them would refuse is counted as the run would send it.",

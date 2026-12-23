@@ -115,7 +115,7 @@ import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.j
 import { owedLookupsLines, owesLookups } from '../src/modules/sync/owedLookups.js';
 import { elapsedSince } from './elapsedSince.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
-import { syncRunLockIn } from '../src/modules/sync/syncRunLock.js';
+import { runGoingOnLine, syncRunLockIn } from '../src/modules/sync/syncRunLock.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { previewRemoval } from './removal/previewRemoval.js';
@@ -1913,6 +1913,7 @@ export function simulationLines(
   source?: string,
 ): string[] {
   const lines = [`\nsimulation: ${simulation.objects.length} object(s), nothing written`];
+  if (simulation.runningNow) lines.push(`  ${runGoingOnLine(simulation.runningNow)}`);
   // What refuses a real run before its gate, by the code it is refused with.
   for (const { code, message } of simulationRefusals(simulation)) {
     lines.push(`  a run would be refused before it writes (${code}): ${message}`);

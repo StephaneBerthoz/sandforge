@@ -1758,6 +1758,8 @@ export class SyncOpsHandler implements DomainHandler {
         // and the runs of it left part way, which refuse the run as they refuse it.
         idMap: this.idMapFor(),
         earlierRuns: this.earlierRunsFor(config),
+        // Another run of it going on, said beside the counts: nothing is taken.
+        runLock: this.runLockFor(config),
         // The files a run would copy, found and measured as the run finds
         // them; none is read or written, and nothing is recorded.
         files: readers.files,

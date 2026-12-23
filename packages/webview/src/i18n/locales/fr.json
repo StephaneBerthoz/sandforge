@@ -1861,6 +1861,11 @@
       "read_other": "{{count}} enregistrements lus",
       "settledBy_one": "{{count}} enregistrement diffère de la cible sur un champ que l'exécution écrit : « {{strategy}} » décide de la valeur écrite.",
       "settledBy_other": "{{count}} enregistrements diffèrent de la cible sur un champ que l'exécution écrit : « {{strategy}} » décide de la valeur écrite.",
+      "runningNow": "Une autre exécution de cette configuration vers cette org est en cours, démarrée le {{date}} {{where}}. Les chiffres ci-dessous sont ceux de la cible au moment de la lecture, avant la fin de cette exécution : simulez de nouveau une fois qu'elle est terminée. Une exécution lancée entre-temps est refusée.",
+      "runningFrom": {
+        "editor": "dans VS Code",
+        "commandLine": "depuis la ligne de commande"
+      },
       "conflictFields": "Champs qui diffèrent : {{fields}}.",
       "nothingWritten": "Rien n'a été écrit. Les chiffres comparent ce que l'exécution enverrait avec ce que la cible contient maintenant.",
       "notChecked": "Une simulation prévoit ce que dit la description de la cible — un champ obligatoire laissé vide, une valeur trop longue, une valeur unique qu'elle détient déjà — mais n'exécute ni ses règles de validation, ni ses règles de doublons, ni ses déclencheurs ou ses Flows, et ne vérifie pas son partage : un enregistrement que l'un d'eux refuserait est compté tel que l'exécution l'enverrait.",

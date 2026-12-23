@@ -385,6 +385,26 @@ describe('SyncSimulationResults', () => {
     expect(contact.textContent).not.toContain('Would update');
   });
 
+  it('says another run of the configuration is going on, whose records the counts may miss', () => {
+    const { rerender } = render(
+      <SyncSimulationResults targetOrg="TGT-DEV" simulation={simulation()} onRun={vi.fn()} />,
+    );
+    expect(screen.queryByTestId('sync-simulation-running-now')).toBeNull();
+
+    rerender(
+      <SyncSimulationResults
+        targetOrg="TGT-DEV"
+        simulation={simulation({
+          runningNow: { startedAt: '2026-10-06T09:30:00.000Z', from: 'commandLine' },
+        })}
+        onRun={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('sync-simulation-running-now').textContent).toMatch(
+      /going on, started on 2026-10-0\d \d\d:\d\d from the command line\. .+ is refused\.$/,
+    );
+  });
+
   it('names the conflicts of a bidirectional run and the strategy that settles them', () => {
     const bidirectional = simulation({
       direction: 'bidirectional',

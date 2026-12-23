@@ -1861,6 +1861,11 @@
       "read_other": "{{count}} registros lidos",
       "settledBy_one": "{{count}} registro difere do destino em um campo que a execução grava: “{{strategy}}” decide qual valor é gravado.",
       "settledBy_other": "{{count}} registros diferem do destino em um campo que a execução grava: “{{strategy}}” decide qual valor é gravado.",
+      "runningNow": "Outra execução desta configuração para esta org está em andamento, iniciada em {{date}} {{where}}. Os números abaixo são o que o destino continha quando foram lidos, antes do fim dessa execução: simule de novo quando ela terminar. Uma execução iniciada nesse meio-tempo é recusada.",
+      "runningFrom": {
+        "editor": "no VS Code",
+        "commandLine": "pela linha de comando"
+      },
       "conflictFields": "Campos que diferem: {{fields}}.",
       "nothingWritten": "Nada foi gravado. Os números comparam o que a execução enviaria com o que o destino contém agora.",
       "notChecked": "Uma simulação prevê o que a descrição do destino informa — um campo obrigatório deixado vazio, um valor longo demais, um valor único que ele já tem — mas não executa suas regras de validação, regras de duplicidade, gatilhos nem fluxos, nem verifica seu compartilhamento: um registro que um deles recusaria é contado como a execução o enviaria.",

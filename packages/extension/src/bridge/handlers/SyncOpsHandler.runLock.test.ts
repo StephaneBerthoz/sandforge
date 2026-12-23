@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { BaseMessage, SyncConfig } from '@sandforge/shared';
+import type { BaseMessage, SyncConfig, SyncSimulationResult } from '@sandforge/shared';
 import { SyncOpsHandler } from './SyncOpsHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -188,6 +188,35 @@ describe('a start of a saved configuration while another run of it goes on', () 
     await handler.executeScheduled(CONFIG, 'pipeline');
 
     expect(seen).toEqual(['commandLine']);
+  });
+
+  it('says it beside a simulation, which goes on all the same', async () => {
+    const simulate = async (id: string) => {
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      await handler.handle(
+        inboundRequest({
+          id,
+          type: 'sync:simulate',
+          timestamp: Date.now(),
+          payload: { config: CONFIG },
+        } as BaseMessage),
+      );
+      return vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map(([m]) => m as BaseMessage & { payload?: SyncSimulationResult })
+        .find((m) => m.type === 'sync:simulate:response')?.payload;
+    };
+    const release = otherRun();
+
+    expect(await simulate('page-1')).toMatchObject({
+      runningNow: { startedAt: expect.stringMatching(/^\d{4}-/), from: 'editor' },
+      objects: [expect.objectContaining({ objectApiName: 'Account' })],
+    });
+    release();
+
+    const after = await simulate('page-2');
+    expect(after?.objects).toHaveLength(1);
+    expect(after?.runningNow).toBeUndefined();
   });
 
   it('refuses a run from the page under its code, and runs once the other has ended', async () => {

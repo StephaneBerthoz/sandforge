@@ -1567,6 +1567,13 @@ export interface SyncSimulationResult {
    * refused to say: any of them may still refuse a record counted as written.
    */
   validationRulesUnread?: string;
+  /**
+   * Another run of the configuration into the same org going on as the
+   * simulation started: its counts are the target's before that run ends, and
+   * a run started meanwhile is refused (`SYNC_ALREADY_RUNNING`). Absent when
+   * none is known to.
+   */
+  runningNow?: SyncRunGoingOn;
   /** The order a run writes the objects in, as `objects` lists them; absent when it could not be computed. */
   writeOrder?: SyncWriteOrder;
   /** What a run would be held to before its first write; absent when it could not be measured. */
@@ -1589,6 +1596,13 @@ export interface SyncSimulationResult {
    * of each. Said on a toast alone, and not in the results. Absent when none.
    */
   cutAtReadCap?: ApiName[];
+}
+
+/** See {@link SyncSimulationResult.runningNow}. */
+export interface SyncRunGoingOn {
+  startedAt: ISODateString;
+  /** Where it runs: the editor, or the command line. */
+  from: 'editor' | 'commandLine';
 }
 
 /**

@@ -1861,6 +1861,11 @@
       "read_other": "{{count}} Datensätze gelesen",
       "settledBy_one": "{{count}} Datensatz weicht in einem Feld, das der Lauf schreibt, vom Ziel ab: „{{strategy}}“ entscheidet, welcher Wert geschrieben wird.",
       "settledBy_other": "{{count}} Datensätze weichen in einem Feld, das der Lauf schreibt, vom Ziel ab: „{{strategy}}“ entscheidet, welcher Wert geschrieben wird.",
+      "runningNow": "Ein anderer Lauf dieser Konfiguration in diese Org ist noch im Gange, gestartet am {{date}} {{where}}. Die Zahlen unten zeigen, was das Ziel beim Lesen enthielt, bevor dieser Lauf endet: Simulieren Sie erneut, sobald er fertig ist. Ein in der Zwischenzeit gestarteter Lauf wird abgelehnt.",
+      "runningFrom": {
+        "editor": "in VS Code",
+        "commandLine": "über die Befehlszeile"
+      },
       "conflictFields": "Abweichende Felder: {{fields}}.",
       "nothingWritten": "Es wurde nichts geschrieben. Die Zahlen vergleichen, was der Lauf senden würde, mit dem, was das Ziel jetzt enthält.",
       "notChecked": "Eine Simulation sagt voraus, was die Beschreibung des Ziels verrät — ein leer gelassenes Pflichtfeld, ein zu langer Wert, ein eindeutiger Wert, den es bereits enthält —, führt aber weder seine Validierungsregeln noch seine Duplikatregeln, Trigger oder Flows aus und prüft nicht seine Freigaben: Ein Datensatz, den eine davon ablehnen würde, wird so gezählt, wie der Lauf ihn senden würde.",

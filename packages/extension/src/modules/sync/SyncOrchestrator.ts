@@ -421,8 +421,8 @@ export interface SyncOrchestratorDeps {
    * Keeps two runs of a saved configuration that creates records apart
    * (`syncRunLock`): held from before a run reads what earlier runs copied to
    * its end, and refused, under `SYNC_ALREADY_RUNNING`, while another run
-   * holds it. A simulation, which writes nothing, takes none. Without it,
-   * nothing keeps them apart.
+   * holds it. A simulation, which writes nothing, takes none, and says the
+   * run that holds it (`runningNow`). Without it, nothing keeps them apart.
    */
   runLock?: SyncRunLock;
   /**
@@ -3600,6 +3600,9 @@ export class SyncOrchestrator {
     if (unreadable !== undefined) throw new Error(unreadable);
     const startTime = Date.now();
     const objects: SyncObjectSimulation[] = [];
+    // Asked before the first read: what that run writes meanwhile is, or is
+    // not, in what the simulation finds in the target.
+    const runningNow = this.deps.runLock?.goingOn?.(config);
     // In the order the run writes them, said with the simulation.
     const {
       ordered,
@@ -3628,6 +3631,7 @@ export class SyncOrchestrator {
       objects,
       duration: Date.now() - startTime,
       timestamp: new Date().toISOString(),
+      ...(runningNow ? { runningNow } : {}),
       ...(filePlan ? { files: filePlan.storage } : {}),
       ...(anonymized.by ? { anonymization: anonymized.by.report(false) } : {}),
       ...(validation.unread !== undefined ? { validationRulesUnread: validation.unread } : {}),

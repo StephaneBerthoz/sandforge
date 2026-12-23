@@ -441,6 +441,10 @@ Before execution, the Review step shows:
   written by upsert or update are read and compared as the run compares them. The target is then asked, a few hundred
   records at a time, whether it holds the key each record would be written on:
   the External ID for an upsert, the Id for an update or a delete.
+  While another run of the same saved configuration into the same org goes on, one
+  that creates records, the simulation says it first, with when that run started
+  and where (`runningNow` in `--json`): its counts are the target's before that
+  run ends, and a run started meanwhile is refused.
 - The results step shows, per object, the records the run would insert,
   update or delete, those it would skip (the rows the platform writes itself),
   those the target would refuse as asked -- an upsert record with no External
