@@ -161,9 +161,9 @@ pnpm build:shared
 Then, from that directory:
 
 ```bash
-# Authenticate the orgs (one-time)
-sf org login web --alias MY-PARTIAL-COPY
-sf org login web --alias MY-DEV
+# Authenticate the orgs, one-time (a Developer Edition org: without --instance-url)
+sf org login web --alias MY-PARTIAL-COPY --instance-url https://test.salesforce.com
+sf org login web --alias MY-DEV --instance-url https://test.salesforce.com
 
 # Clone a record graph (dry-run first, real second)
 pnpm exec tsx packages/extension/cli/sandforge-clone.ts \

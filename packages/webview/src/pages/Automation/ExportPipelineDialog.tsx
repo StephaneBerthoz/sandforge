@@ -422,7 +422,9 @@ const Exported: React.FC<{
                     </span>
                     <Code testId={`export-org-login-${org.key}`}>
                       {`sf org login web --alias ${org.alias ?? '<alias>'}${
-                        org.kind === 'sandbox' ? ' --instance-url https://test.salesforce.com' : ''
+                        org.kind === 'sandbox' || org.kind === 'scratch'
+                          ? ' --instance-url https://test.salesforce.com'
+                          : ''
                       }`}
                     </Code>
                   </>

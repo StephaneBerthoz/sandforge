@@ -826,7 +826,7 @@ describe('HelpPage', () => {
       for (const says of [
         'Login IP Ranges',
         'sf org list',
-        'sf org login web --alias my-sandbox',
+        'sf org login web --alias my-sandbox --instance-url https://test.salesforce.com',
         'sf org open --target-org my-sandbox',
         bundle.auth.sfdxImport,
         bundle.auth.usernamePassword,

@@ -308,7 +308,7 @@ On a terminal it lists the aliases of your orgs, and an alias can name a client:
 **Solutions:**
 
 1. The page says it finds no Salesforce CLI it can run, and you have just installed it: click **Check again**. If it is still missing, quit VS Code completely and open it again: this window started before the install, and keeps the PATH it had then. In a WSL, SSH or container window, install the CLI there
-2. Open a terminal in the same VS Code window (`Terminal > New Terminal`) and run `sf org list`. If your org is not there, sign in with `sf org login web --alias my-sandbox`, or with **Log in with your browser** on the page
+2. Open a terminal in the same VS Code window (`Terminal > New Terminal`) and run `sf org list`. If your org is not there, sign in with `sf org login web --alias my-sandbox --instance-url https://test.salesforce.com`, or with **Log in with your browser** on the page
 3. The terminal lists your orgs and SandForge finds none, or says that `sf` printed nothing: VS Code may run another `sf` than the terminal does. Run `where.exe sf` (Windows) or `which -a sf` (macOS, Linux) there. More than one folder means more than one install: remove the old one, or put the right folder first in your PATH, then quit VS Code completely and open it again
 4. Only one `sf`, and it still prints nothing or takes too long: a company proxy or a security tool may stand between VS Code and the CLI. `sf` reaches Salesforce through `HTTPS_PROXY` when that variable is set where VS Code starts. For a security tool, ask who runs it to allow `sf` and `node` when VS Code starts them
 5. Update SandForge to 1.73.1 or later: from that version on, an org list that came back empty is read again another way, and the error names the `sf` that answered

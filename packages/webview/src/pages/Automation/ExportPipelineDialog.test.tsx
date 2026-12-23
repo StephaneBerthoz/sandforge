@@ -245,6 +245,25 @@ describe('ExportPipelineDialog', () => {
     expect(source).toContain('Signed in to the Salesforce CLI of this machine.');
   });
 
+  it('signs in to a scratch org where a sandbox does, as the file says, and to a Developer Edition org where sf opens by itself', () => {
+    const org = { staging: false, cliHolds: false, writtenBy: [], readBy: ['Diff'] };
+    openExported(
+      exported({
+        orgs: [
+          { ...org, key: 'org-s', alias: 'SCRATCH', kind: 'scratch' },
+          { ...org, key: 'org-d', alias: 'DEV', kind: 'developer' },
+        ],
+      }),
+    );
+
+    expect(screen.getByTestId('export-org-login-org-s').textContent).toBe(
+      'sf org login web --alias SCRATCH --instance-url https://test.salesforce.com',
+    );
+    expect(screen.getByTestId('export-org-login-org-d').textContent).toBe(
+      'sf org login web --alias DEV',
+    );
+  });
+
   it('says a secret stays out of the file, with the line that gives it to a run', () => {
     openExported();
     const secret = screen.getByTestId('export-variable-TOKEN').textContent ?? '';
