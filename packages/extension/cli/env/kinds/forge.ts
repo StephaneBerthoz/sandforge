@@ -502,9 +502,10 @@ export function realDataRefusal(
   }
   return (
     `its source, ${what}, is a production org (${productionEvidence(typed)}): what it clones ` +
-    'is real people’s data, written as read into an org built for tests. Give the resource ' +
-    'anonymize — Forge’s anonymization, a method for each category of personal field — or, ' +
-    'reviewed in the file, accept: { realData: true }. Emails and phone numbers are ' +
+    'is real people’s data, and the resource says neither to anonymize it nor that it may be ' +
+    'written as read into an org built for tests. Give the resource anonymize — Forge’s ' +
+    'anonymization, a method for each category of personal field — or, reviewed in the file, ' +
+    'accept: { realData: true }, which writes it as read. Emails and phone numbers are ' +
     'neutralized either way, unless keepContactPoints: true'
   );
 }

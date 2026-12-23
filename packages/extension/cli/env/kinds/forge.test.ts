@@ -406,10 +406,11 @@ describe('a forge resource whose source is a production org', () => {
       refusal:
         'its source, the uat org (PROD), is a production org (its Organization record says ' +
         'IsSandbox false, edition Enterprise Edition): what it clones is real people’s data, ' +
-        'written as read into an org built for tests. Give the resource anonymize — Forge’s ' +
-        'anonymization, a method for each category of personal field — or, reviewed in the ' +
-        'file, accept: { realData: true }. Emails and phone numbers are neutralized either ' +
-        'way, unless keepContactPoints: true',
+        'and the resource says neither to anonymize it nor that it may be written as read into ' +
+        'an org built for tests. Give the resource anonymize — Forge’s anonymization, a method ' +
+        'for each category of personal field — or, reviewed in the file, accept: { realData: ' +
+        'true }, which writes it as read. Emails and phone numbers are neutralized either way, ' +
+        'unless keepContactPoints: true',
     });
     expect(queries.filter((soql) => !soql.includes('FROM Organization'))).toEqual([]);
   });
