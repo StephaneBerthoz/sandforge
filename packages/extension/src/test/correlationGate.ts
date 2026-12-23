@@ -864,6 +864,32 @@ const SINK_CHANNELS_AT_LEAST = 25;
 const HANDLER_ERRORS_AT_LEAST = 12;
 
 /**
+ * What a part must have seen besides the floors above: half of what the text
+ * of its own files names, read without the checker — the literals that end in
+ * `:error`, and the calls to `sendHandlerError`. A file that grows can give a
+ * handler to another part, and this floor moves with it, where one fixed near
+ * the poorest part failed a part whose walk was whole. The parts' floors add
+ * up to half of the tree's, more than the 200 and 100 asked of the whole tree
+ * before it was split (`handlerErrorChannels.test.ts` checks both).
+ *
+ * @param files - The part's production files, as `relPath` writes them.
+ */
+export function partFloors(
+  files: readonly string[],
+  program: ts.Program = loadProgram(),
+): { sinkChannels: number; handlerErrors: number } {
+  const held = new Set(files);
+  let channels = 0;
+  let calls = 0;
+  for (const sf of program.getSourceFiles()) {
+    if (!isProductionFile(sf.fileName) || !held.has(relPath(sf.fileName))) continue;
+    channels += sf.text.match(/:error['"`]/g)?.length ?? 0;
+    calls += sf.text.match(/\bsendHandlerError\(/g)?.length ?? 0;
+  }
+  return { sinkChannels: Math.floor(channels / 2), handlerErrors: Math.floor(calls / 2) };
+}
+
+/**
  * The production files of each part, as `relPath` writes them: the largest
  * first, each to the part that holds the least text. Every file is in exactly
  * one part whatever the tree becomes, which `handlerErrorChannels.test.ts` checks.
@@ -892,6 +918,13 @@ export function productionFiles(): string[] {
     .map(relPath);
 }
 
+/** What a part's walk saw, of which files, and what it had to see at the least. */
+interface Walked {
+  tree: Analysis;
+  files: ReadonlySet<string>;
+  floors: ReturnType<typeof partFloors>;
+}
+
 /**
  * The tests of one part of the real tree. A listed site is expected from the
  * part that holds its file, so each list is still checked whole across the
@@ -902,13 +935,17 @@ export function describeTreePart(part: number): void {
   // can be the first, when a filter picks one, so each has that budget: ten
   // times the walk measured on an idle machine.
   describe(`the real tree, part ${part} of ${TREE_PARTS}`, { timeout: 240_000 }, () => {
-    let walked: { tree: Analysis; files: ReadonlySet<string> } | undefined;
-    const real = (): { tree: Analysis; files: ReadonlySet<string> } => {
+    let walked: Walked | undefined;
+    const real = (): Walked => {
       if (walked) return walked;
       const program = loadProgram();
       const files = new Set(treeParts(program)[part - 1]);
       const paths = new Set([...files].map((file) => toTsPath(join(SRC_ROOT, file))));
-      walked = { tree: analyze(program, {}, paths), files };
+      walked = {
+        tree: analyze(program, {}, paths),
+        files,
+        floors: partFloors([...files], program),
+      };
       return walked;
     };
     /** The entries of a list whose file this part holds. */
@@ -931,6 +968,7 @@ export function describeTreePart(part: number): void {
 
     it('accepts error channels only through branded sinks, and every listed exception is live', () => {
       expect(real().tree.sinkChannels.length).toBeGreaterThan(SINK_CHANNELS_AT_LEAST);
+      expect(real().tree.sinkChannels.length).toBeGreaterThanOrEqual(real().floors.sinkChannels);
       expect(unique(real().tree.exceptionsSeen)).toEqual(ofThisPart(ERROR_CHANNEL_EXCEPTIONS));
       expect(unique(real().tree.correlationWriters)).toEqual(ofThisPart(CORRELATION_WRITERS));
     });
@@ -946,6 +984,7 @@ export function describeTreePart(part: number): void {
       // call sites shipped that way across Monitor, Config and Governance.
       const channels = real().tree.handlerErrorChannels;
       expect(channels.length).toBeGreaterThan(HANDLER_ERRORS_AT_LEAST);
+      expect(channels.length).toBeGreaterThanOrEqual(real().floors.handlerErrors);
       expect(channels.filter((c) => c.endsWith(':response'))).toEqual([]);
     });
   });

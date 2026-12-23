@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  partFloors,
   PROBE,
   productionFiles,
   run,
@@ -169,5 +170,24 @@ describe('the correlation gate itself', () => {
       Number(/describeTreePart\((\d+)\)/.exec(readFileSync(join(__dirname, name), 'utf8'))?.[1]),
     );
     expect(walked.sort()).toEqual(Array.from({ length: TREE_PARTS }, (_, i) => i + 1));
+  }, 60_000);
+
+  it('holds each part to what its own files name, together to more than the whole tree was held to', () => {
+    // A floor fixed per part failed a part once a few files changed size and
+    // the dealing by size gave one of its handlers to another part.
+    const parts = treeParts();
+    const floors = parts.map((files) => partFloors(files));
+    const whole = partFloors(parts.flat());
+    for (const floor of floors) {
+      expect(floor.sinkChannels).toBeGreaterThan(0);
+      expect(floor.handlerErrors).toBeGreaterThan(0);
+    }
+    const sum = (key: 'sinkChannels' | 'handlerErrors'): number =>
+      floors.reduce((total, floor) => total + floor[key], 0);
+    expect(sum('sinkChannels')).toBeGreaterThan(200);
+    expect(sum('handlerErrors')).toBeGreaterThan(100);
+    // Dealt otherwise, the same files are held to the same: only rounding moves.
+    expect(whole.sinkChannels - sum('sinkChannels')).toBeLessThan(TREE_PARTS);
+    expect(whole.handlerErrors - sum('handlerErrors')).toBeLessThan(TREE_PARTS);
   }, 60_000);
 });
