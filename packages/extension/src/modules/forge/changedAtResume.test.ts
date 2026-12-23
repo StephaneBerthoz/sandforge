@@ -10,6 +10,7 @@ import {
   WroteToRead,
   type LaterPart,
 } from './changedAtResume';
+import type { Landing } from './lateLanding';
 
 const RUN_USER = '005000000000001AAA';
 const COLLEAGUE = '005000000000002AAA';
@@ -138,12 +139,14 @@ describe('the records of an earlier part a later one wrote to last', () => {
       wrote?: boolean;
       changed?: readonly [time: string, by: string];
       aheadMs?: number;
+      lastSent?: number;
     } = {},
   ): LaterPart {
     const [time, by] = said.changed ?? [];
     return {
       end: ms(end),
       aheadMs: said.aheadMs ?? 0,
+      ...(said.lastSent !== undefined ? { lastSent: said.lastSent } : {}),
       wrote: new Set(said.wrote ? [ORDER.slice(0, 15)] : []),
       found: foundByRecord([
         {
@@ -162,24 +165,44 @@ describe('the records of an earlier part a later one wrote to last', () => {
     };
   }
 
-  /** Whether the order, last modified at `modified` by `by`, is the run's own. */
-  async function own(
+  interface Who {
+    by?: string;
+    user?: string | null;
+    landed?: Landing;
+  }
+
+  /** What is made of the order, last modified at `modified` by `by`. */
+  async function readAs(
     later: LaterPart[],
     modified: string,
-    { by = RUN_USER, user = RUN_USER as string | null } = {},
-  ): Promise<boolean> {
+    { by = RUN_USER, user = RUN_USER, landed }: Who = {},
+  ): Promise<'own' | 'redated' | 'changed'> {
     const query = vi.fn(async () => ({
       totalSize: 1,
       records: [{ Id: ORDER, LastModifiedById: by }],
     }));
-    const found = await ownLaterWrites(
+    const { own, redated } = await ownLaterWrites(
       { query },
       'Order',
-      [{ id: ORDER, modified: ms(modified), ownEnd: ms('10:00:05'), later }],
+      [
+        {
+          id: ORDER,
+          modified: ms(modified),
+          ownEnd: ms('10:00:05'),
+          ...(landed ? { landed } : {}),
+          later,
+        },
+      ],
       user ?? undefined,
     );
-    return found.has(ORDER.slice(0, 15));
+    const key = ORDER.slice(0, 15);
+    expect(own.has(key) && redated.has(key)).toBe(false);
+    return own.has(key) ? 'own' : redated.has(key) ? 'redated' : 'changed';
   }
+
+  /** Whether the order, last modified at `modified` by `by`, is the run's own. */
+  const own = async (later: LaterPart[], modified: string, who?: Who): Promise<boolean> =>
+    (await readAs(later, modified, who)) === 'own';
 
   it('is one dated as that part left it, by the user it writes as', async () => {
     const stamps = stampsOf(finds(1, '10:00:02'), leaves(1, '10:02:30'));
@@ -251,6 +274,41 @@ describe('the records of an earlier part a later one wrote to last', () => {
     expect(await own([part('10:30:00', { stamps, aheadMs: 60_000 })], '10:03:20')).toBe(true);
   });
 
+  it('is one a write landed on whose part was killed in its updates, until the last of these', async () => {
+    const later = [
+      part('10:03:00', { stamps: stampsOf(finds(1, '10:00:02')), lastSent: ms('10:08:10') }),
+    ];
+
+    expect(await own(later, '10:08:00')).toBe(true);
+    expect(await own(later, '10:08:00', { by: COLLEAGUE })).toBe(false);
+    expect(await own(later, '10:08:11')).toBe(false);
+  });
+
+  it('is one the call that created it left as it landed, before any part after read it', async () => {
+    const landed: Landing = { start: ms('10:00:43'), end: ms('10:00:53'), created: new Set() };
+    const read = part('10:03:00', {
+      stamps: stampsOf(finds(1, '10:00:43'), leaves(1, '10:02:30')),
+    });
+
+    expect(await own([], '10:00:43', { landed })).toBe(true);
+    expect(await own([], '10:00:43', { landed, by: COLLEAGUE })).toBe(false);
+    expect(await own([], '10:00:54', { landed })).toBe(false);
+    expect(await own([read], '10:02:30', { landed })).toBe(true);
+    // One that call only wrote under: someone may have changed it before.
+    expect(await own([], '10:00:43')).toBe(false);
+    expect(await own([read], '10:02:30')).toBe(false);
+  });
+
+  it('says of the others which the run’s user was the last to modify, the org alone maybe, and which someone else was', async () => {
+    const stamps = stampsOf(finds(1, '10:00:02'), leaves(1, '10:02:30'));
+    const later = [part('10:03:00', { stamps })];
+
+    expect(await readAs(later, '10:02:31')).toBe('redated');
+    expect(await readAs(later, '10:02:31', { by: COLLEAGUE })).toBe('changed');
+    expect(await readAs(later, '10:02:31', { user: null })).toBe('changed');
+    expect(await readAs([], '10:00:43')).toBe('redated');
+  });
+
   describe('by the journal of a version that did not read them as it wrote', () => {
     it('is one its journal says it wrote to, until it ended, by the user it writes as', async () => {
       const later = [part('10:03:00', { wrote: true })];
@@ -278,7 +336,7 @@ describe('the records of an earlier part a later one wrote to last', () => {
 
   it('is none when the org will not say who modified them', async () => {
     const stamps = stampsOf(finds(1, '10:00:02'), leaves(1, '10:02:30'));
-    const own = await ownLaterWrites(
+    const { own, redated } = await ownLaterWrites(
       { query: async () => Promise.reject(new Error('No such column')) },
       'Order',
       [
@@ -291,6 +349,6 @@ describe('the records of an earlier part a later one wrote to last', () => {
       ],
       RUN_USER,
     );
-    expect([...own]).toEqual([]);
+    expect([...own, ...redated]).toEqual([]);
   });
 });

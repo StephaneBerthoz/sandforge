@@ -124,6 +124,8 @@ export const removalObjectSchema = z.object({
   deleted: countSchema,
   alreadyGone: countSchema,
   keptChanged: countSchema,
+  /** Of those, the ones only dated anew: absent when none, and from a script that does not tell them. */
+  keptRedated: countSchema.optional(),
   keptDependents: countSchema,
   refused: countSchema,
   notVisible: countSchema.optional(),

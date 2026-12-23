@@ -7946,6 +7946,8 @@
     "resultCancelled": "Vor dem Ende angehalten: Was bis dahin geschah, ist aufgeführt, der Rest ist noch in {{org}}.",
     "resultChanged_one": "{{formatted}} behalten, seit dem Durchlauf geändert",
     "resultChanged_other": "{{formatted}} behalten, seit dem Durchlauf geändert",
+    "resultRedated_one": "{{formatted}} behalten: Die Org hat ihn nach dem Durchlauf neu datiert, und ob ihn auch jemand geändert hat, ist nicht erkennbar",
+    "resultRedated_other": "{{formatted}} behalten: Die Org hat sie nach dem Durchlauf neu datiert, und ob sie auch jemand geändert hat, ist nicht erkennbar",
     "resultTookAlong_one": "Außerdem {{formatted}} Datensatz mitgenommen, der nicht aus dem Durchlauf stammt, seitdem hinzugefügt oder geändert: {{objects}}",
     "resultTookAlong_other": "Außerdem {{formatted}} Datensätze mitgenommen, die nicht aus dem Durchlauf stammen, seitdem hinzugefügt oder geändert: {{objects}}",
     "resultCameAlong_one": "Außerdem {{formatted}} Datensatz mitgenommen, den der Durchlauf nicht geschrieben hat und der beim Schreiben mit seinen Datensätzen entstanden ist: {{objects}}",

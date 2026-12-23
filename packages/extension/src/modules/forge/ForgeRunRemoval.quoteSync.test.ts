@@ -382,6 +382,52 @@ describe('removeRunRecords — the lines the platform copied onto a quote the ru
     expect([...org.rows.values()].flat()).toEqual([]);
   });
 
+  it('takes them with the line items of a call that landed once the run was killed, one a colleague changed since apart', async () => {
+    const LANDED = new Date(Date.parse(RUN_ENDED) + 40_000).toISOString();
+    const killed = (changed: boolean) => {
+      const org = clonedOpportunity();
+      org.rows.set(
+        'QuoteLineItem',
+        COPIES.map((copy) => org.row('QuoteLineItem', copy)).filter((row) => row !== undefined),
+      );
+      for (const [object, ids] of [
+        ['OpportunityLineItem', LINE_ITEMS],
+        ['QuoteLineItem', COPIES],
+      ] as const) {
+        for (const id of ids) {
+          Object.assign(org.row(object, id) ?? {}, {
+            CreatedDate: LANDED,
+            LastModifiedDate: LANDED,
+          });
+        }
+      }
+      if (changed)
+        Object.assign(org.row('QuoteLineItem', COPIES[0]) ?? {}, { LastModifiedById: COLLEAGUE });
+      return org;
+    };
+    const found = [{ objectApiName: 'OpportunityLineItem', ids: [...LINE_ITEMS] }];
+    const removed = async (org: SyncingOrg) =>
+      (
+        await removeRunRecords(
+          org,
+          PLAN.filter((object) => object.objectApiName !== 'QuoteLineItem'),
+          options({ runUserId: USER, foundSince: found }),
+        )
+      ).objects;
+
+    expect(objectOf(await removed(killed(false)), 'QuoteLineItem')).toMatchObject({
+      planned: 2,
+      platformCopies: 2,
+      deleted: 2,
+      keptChanged: 0,
+    });
+    expect(objectOf(await removed(killed(true)), 'QuoteLineItem')).toMatchObject({
+      planned: 2,
+      deleted: 1,
+      keptChanged: 1,
+    });
+  });
+
   it('takes them whoever the platform stamps them as once it unpairs them', async () => {
     // Read as changed since the run, unpaired copies held the quote, and
     // the prices and products behind it by the lookups they restrict.

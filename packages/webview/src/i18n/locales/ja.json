@@ -7410,6 +7410,7 @@
     "resultSweepLeft": "この実行が作成したレコードは {{org}} に残っていませんが、一掃は指示されたものをすべて取り戻せませんでした。詳細は下記のとおりです。",
     "resultCancelled": "途中で停止しました。それまでに行った内容を一覧に示します。残りは {{org}} にあります。",
     "resultChanged_other": "{{formatted}} 件は実行後に変更されたため残しました",
+    "resultRedated_other": "{{formatted}} 件は実行後に組織が更新日時を付け直したため残しました。誰かが変更したかどうかは判別できません",
     "resultTookAlong_other": "この実行のものではない、実行後に追加または変更されたレコード {{formatted}} 件も一緒に削除しました: {{objects}}",
     "resultCameAlong_other": "この実行が書き込んでいない、書き込み中にそのレコードと一緒に作成されたレコード {{formatted}} 件も一緒に削除しました: {{objects}}",
     "resultFilesLeft_other": "これらに添付されていたファイル {{formatted}} 件は、この実行が作成したものではないため {{org}} に残ります: {{names}}",

@@ -478,6 +478,34 @@ function keptForThoseThatStay({
   return `${keptDependents} kept for records that stay${by}`;
 }
 
+/** Of one object's records a removal keeps for a change since the run, those the org may alone have dated anew. */
+type KeptAsChanged = Pick<ForgeUndoObjectResult, 'keptChanged' | 'keptRedated'>;
+
+/** Of one object's records, those a removal keeps as changed since the run, and apart those only dated anew. */
+function keptAsChangedWords({ keptChanged, keptRedated = 0 }: KeptAsChanged): string[] {
+  const changed = keptChanged - keptRedated;
+  return [
+    changed > 0 ? `${changed} kept, changed since the run` : '',
+    keptRedated > 0 ? `${keptRedated} kept, dated anew since the run` : '',
+  ];
+}
+
+/**
+ * Why the records only dated anew stay, and what takes them: said to be
+ * changed since the run, an order nobody had touched, whose items a call of
+ * the killed clone went on to write, sent its reader after a change there was
+ * none of.
+ */
+function redatedLines({ keptRedated = 0 }: Pick<KeptAsChanged, 'keptRedated'>): string[] {
+  if (keptRedated === 0) return [];
+  const [dated, them] = keptRedated === 1 ? ['it', 'it'] : [`${keptRedated} of them`, 'them'];
+  return [
+    `      the org dated ${dated} anew as the user the run wrote as, as a call or an automation ` +
+      `that ends late does: whether someone changed ${them} too cannot be told, and ` +
+      `${ownOptionWords('--include-changed', 'removal')} takes ${them}`,
+  ];
+}
+
 /** What became of one object's records in a removal: the counts that are not zero. */
 function removalCounts(object: ForgeUndoObjectResult): string {
   return [
@@ -486,7 +514,7 @@ function removalCounts(object: ForgeUndoObjectResult): string {
     (object.notVisible ?? 0) > 0
       ? `${object.notVisible} not visible to this user (neither found nor in the recycle bin)`
       : '',
-    object.keptChanged > 0 ? `${object.keptChanged} kept, changed since the run` : '',
+    ...keptAsChangedWords(object),
     keptForThoseThatStay(object),
     object.refused > 0 ? `${object.refused} refused` : '',
     (object.notReached ?? 0) > 0 ? `${object.notReached} not reached` : '',
@@ -524,6 +552,7 @@ export function removalLines(
     `removal: ${status.toUpperCase()}`,
     ...objects.flatMap((o) => [
       `  ${o.objectApiName}: ${removalCounts(o) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
+      ...redatedLines(o),
       ...tookAlongLines(o),
       ...o.reasons.map((reason) => `      ${reason}`),
       ...(o.filesLeft && o.filesLeft.count > 0 ? [`      ${filesLeftLine(o.filesLeft)}`] : []),
@@ -2190,7 +2219,7 @@ export function clonePreviewLines(
       includeChanged && o.changedSince > 0 ? `${o.changedSince} of them changed since the run` : '',
       o.alreadyGone > 0 ? `${o.alreadyGone} gone already` : '',
       o.notVisible > 0 ? `${o.notVisible} not visible` : '',
-      o.keptChanged > 0 ? `${o.keptChanged} kept, changed since the run` : '',
+      ...keptAsChangedWords(o),
       keptForThoseThatStay(o),
       o.undeletable > 0 ? `${o.undeletable} left, the user may not delete them` : '',
       o.unread > 0 ? `${o.unread} left, not read` : '',
@@ -2204,7 +2233,7 @@ export function clonePreviewLines(
         `      last changed by: ${by.map(([userId, n]) => `${named(userId)} ${n}`).join(' · ')}`,
       );
     }
-    lines.push(...tookAlongLines(o, 'run', 'would take'));
+    lines.push(...redatedLines(o), ...tookAlongLines(o, 'run', 'would take'));
     for (const reason of o.reasons) lines.push(`      ${reason}`);
   }
   for (const refusal of refusals) lines.push(wouldBeRefusedLine(refusal, 'a removal'));

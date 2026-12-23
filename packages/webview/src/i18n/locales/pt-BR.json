@@ -7946,6 +7946,8 @@
     "resultCancelled": "Interrompida antes do fim: o que foi feito até então está listado, e o resto continua em {{org}}.",
     "resultChanged_one": "{{formatted}} mantido, alterado desde a execução",
     "resultChanged_other": "{{formatted}} mantidos, alterados desde a execução",
+    "resultRedated_one": "{{formatted}} mantido: a org o datou de novo após a execução, e não é possível saber se alguém também o alterou",
+    "resultRedated_other": "{{formatted}} mantidos: a org os datou de novo após a execução, e não é possível saber se alguém também os alterou",
     "resultTookAlong_one": "Também levou {{formatted}} registro que não era da execução, adicionado ou alterado desde então: {{objects}}",
     "resultTookAlong_other": "Também levou {{formatted}} registros que não eram da execução, adicionados ou alterados desde então: {{objects}}",
     "resultCameAlong_one": "Também levou {{formatted}} registro que a execução não gravou, criado com seus registros enquanto ela gravava: {{objects}}",

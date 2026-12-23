@@ -276,8 +276,13 @@ function stepRefusalOf(
 /** A removal's answer, per object, as a step names it. */
 function removalObjects(answer: EnvRemovalAnswer | undefined): EnvStepObject[] {
   return removalObjectsOf(answer).map((object) => {
+    const redated = object.keptRedated ?? 0;
+    const changed = object.keptChanged - redated;
     const reasons = [
-      object.keptChanged > 0 ? `${object.keptChanged} changed since the run, kept` : '',
+      changed > 0 ? `${changed} changed since the run, kept` : '',
+      redated > 0
+        ? `${redated} dated anew since the run, kept: whether someone changed them cannot be told`
+        : '',
       object.keptDependents > 0
         ? `${object.keptDependents} kept for records that stay (${object.heldBy.join(', ') || 'records that stay'})`
         : '',

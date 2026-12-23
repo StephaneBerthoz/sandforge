@@ -7946,6 +7946,8 @@
     "resultCancelled": "Stopped before the end: what was done by then is listed, and the rest is still in {{org}}.",
     "resultChanged_one": "{{formatted}} kept, changed since the run",
     "resultChanged_other": "{{formatted}} kept, changed since the run",
+    "resultRedated_one": "{{formatted}} kept: the org dated it anew after the run, and whether someone changed it too cannot be told",
+    "resultRedated_other": "{{formatted}} kept: the org dated them anew after the run, and whether someone changed them too cannot be told",
     "resultTookAlong_one": "Also took along {{formatted}} record that was not the run's, added or changed since it: {{objects}}",
     "resultTookAlong_other": "Also took along {{formatted}} records that were not the run's, added or changed since it: {{objects}}",
     "resultCameAlong_one": "Also took along {{formatted}} record the run did not write that came with its records, made as it wrote: {{objects}}",

@@ -1624,6 +1624,14 @@ export interface ForgeUndoObjectResult {
   /** Records kept because they were modified after the run ended. */
   keptChanged: number;
   /**
+   * Of `keptChanged`, on a run that was cut or killed and taken up, those the
+   * run's own user was the last to modify. The org dates a record so for a
+   * call it ended once the run had stopped, or for an automation that went on
+   * after the answer, and that date hides who changed the record before:
+   * kept, and never said changed by someone. Absent when there were none.
+   */
+  keptRedated?: number;
+  /**
    * Records kept because records that stay in the org would be deleted along
    * with them — one from before the run, one of the run's own the removal keeps
    * or the org refused to delete, and, unless the request included what changed

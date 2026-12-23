@@ -3427,6 +3427,19 @@ describe('sandforge-clone removal lines', () => {
     ]);
   });
 
+  it('says why a record the org alone may have dated anew stays, and what takes it, apart from those changed', () => {
+    expect(
+      removalLines('partial', [
+        objectResult('Order', 3, { deleted: 0, keptChanged: 3, keptRedated: 1 }),
+      ]),
+    ).toEqual([
+      'removal: PARTIAL',
+      '  Order: 2 kept, changed since the run, 1 kept, dated anew since the run of 3',
+      '      the org dated it anew as the user the run wrote as, as a call or an automation that ' +
+        'ends late does: whether someone changed it too cannot be told, and --include-changed takes it',
+    ]);
+  });
+
   it('says a record the removal could not see is not visible, never that it went', () => {
     expect(
       removalLines('partial', [objectResult('Contact', 3, { deleted: 2, notVisible: 1 })]),

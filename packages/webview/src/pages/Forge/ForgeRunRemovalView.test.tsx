@@ -338,6 +338,29 @@ describe('ForgeRunRemovalResult', () => {
     );
   });
 
+  it('says of the records the org alone may have dated anew that it cannot tell, never that they were changed', () => {
+    render(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={result({
+          status: 'partial',
+          objects: [
+            outcome({ objectApiName: 'Order', planned: 2, keptChanged: 2, keptRedated: 2 }),
+            outcome({ objectApiName: 'Account', planned: 2, keptChanged: 2, keptRedated: 1 }),
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-removal-result-Order').textContent).toBe(
+      'Order: 2 kept: the org dated them anew after the run, and whether someone changed them too cannot be told',
+    );
+    expect(screen.getByTestId('forge-removal-result-Account').textContent).toBe(
+      'Account: 1 kept, changed since the run · ' +
+        '1 kept: the org dated it anew after the run, and whether someone changed it too cannot be told',
+    );
+  });
+
   it('says a record found neither in the org nor in its recycle bin is not visible, never gone', () => {
     render(
       <ForgeRunRemovalResult

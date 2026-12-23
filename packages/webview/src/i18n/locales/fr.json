@@ -7946,6 +7946,8 @@
     "resultCancelled": "Arrêtée avant la fin : ce qui a été fait jusque-là est listé, et le reste est toujours dans {{org}}.",
     "resultChanged_one": "{{formatted}} conservé, modifié depuis l'exécution",
     "resultChanged_other": "{{formatted}} conservés, modifiés depuis l'exécution",
+    "resultRedated_one": "{{formatted}} conservé : l'org l'a daté de nouveau après l'exécution, et rien ne dit si quelqu'un l'a modifié aussi",
+    "resultRedated_other": "{{formatted}} conservés : l'org les a datés de nouveau après l'exécution, et rien ne dit si quelqu'un les a modifiés aussi",
     "resultTookAlong_one": "A aussi emporté {{formatted}} enregistrement qui n'était pas de l'exécution, ajouté ou modifié depuis : {{objects}}",
     "resultTookAlong_other": "A aussi emporté {{formatted}} enregistrements qui n'étaient pas de l'exécution, ajoutés ou modifiés depuis : {{objects}}",
     "resultCameAlong_one": "A aussi emporté {{formatted}} enregistrement que l'exécution n'a pas écrit, venu avec ses enregistrements pendant qu'elle écrivait : {{objects}}",

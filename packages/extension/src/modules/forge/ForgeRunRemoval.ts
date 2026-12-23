@@ -504,8 +504,9 @@ export interface RunRemovalOptions {
   /**
    * The records of the calls the run was killed during, found in the org
    * since (`FOUND_AFTER_STOP`): created after the run's last line, they say
-   * when those calls landed, and what the run's user last wrote then is the
-   * run's, its end unmoved: see `lateLanding`.
+   * when those calls landed, and are read against that, the run's end
+   * unmoved: a record that was there already and the org dated anew as they
+   * landed stays, as one someone may have changed before (`lateLanding`).
    */
   foundSince?: readonly ForgeRunObjectRecords[];
   /**
@@ -742,6 +743,8 @@ export interface RemovalPreviewObject {
   changedSince: number;
   /** Of those, the ones the removal keeps: all of them, unless changed records are included. */
   keptChanged: number;
+  /** Of `keptChanged`, as the removal counts them: see `ForgeUndoObjectResult.keptRedated`. */
+  keptRedated?: number;
   /** Who last modified the records changed since, by user Id: how many each. */
   changedBy: Record<string, number>;
   /** In the org, of an object the user the removal runs as may not delete: left, never sent. */
@@ -870,10 +873,7 @@ export interface RunLaterPart {
    * what it wrote to an earlier part's record, or to one it linked to, is
    * that record's own, which is what is read against this end.
    */
-  span: Pick<
-    RunRemovalOptions,
-    'runStartedAt' | 'runEndedAt' | 'runDurationMs' | 'runRecordedAt' | 'foundSince'
-  >;
+  span: Pick<RunRemovalOptions, 'runStartedAt' | 'runEndedAt' | 'runDurationMs' | 'runRecordedAt'>;
   /**
    * When the last write it kept the dates of (`stamped`) went, on this
    * machine's clock: one never answered may have landed until then, after the
@@ -956,7 +956,7 @@ interface PartSpan {
 /** Each time a part of `spans` wrote, with its place among them: its span, and a call that landed after it. */
 function writtenIn(
   spans: readonly PartSpan[],
-): Array<{ part: number; start: number; end: number }> {
+): Array<{ part: number; start: number; end: number } & Partial<Pick<Landing, 'created'>>> {
   return spans.flatMap(({ start, end, landed }, part) => [
     { part, start, end },
     ...(landed ? [{ part, ...landed }] : []),
@@ -1005,21 +1005,18 @@ function snapshotOfParts(
  * `parts` as {@link ownLaterWrites} reads them, on the org's clock, the first
  * first; one whose end cannot be read on it is left out.
  */
-async function laterPartsRead(
-  org: RemovalOrg,
+function laterPartsRead(
   parts: readonly RunLaterPart[] | undefined,
   orgAheadMs: number,
-): Promise<LaterPart[]> {
+): LaterPart[] {
   const read: LaterPart[] = [];
   for (const { span, lastSentAt, wrote, found, stamped } of parts ?? []) {
     const { end } = runSpan(span, [], orgAheadMs);
     if (!Number.isFinite(end)) continue;
     const lastSent = (lastSentAt?.getTime() ?? Number.NaN) + orgAheadMs + CLOCK_LEEWAY_MS;
-    const landed = await landingAfter(org, span.foundSince, end);
     read.push({
       end,
       ...(lastSent > end ? { lastSent } : {}),
-      ...(landed ? { landed } : {}),
       aheadMs: orgAheadMs,
       wrote: new Set((wrote ?? []).map(recordKey)),
       found: foundByRecord(found),
@@ -1784,7 +1781,7 @@ export async function removeRunRecords(
   const otherPartRecords = otherPartRecordsOf(options.otherParts);
   const otherPartObjects = otherPartObjectsOf(options.otherParts);
   const copies: PlatformCopies = [];
-  for (const { part, start, end } of writtenIn(spans)) {
+  for (const { part, start, end, created } of writtenIn(spans)) {
     const made = await platformCopiesOf(session, records, {
       start,
       end,
@@ -1802,7 +1799,11 @@ export async function removeRunRecords(
     });
     for (const { objectApiName, copies: of } of made) {
       const fresh = of.filter((copy) => !partOfCopy.has(recordKey(copy.id)));
-      for (const copy of fresh) partOfCopy.set(recordKey(copy.id), part);
+      for (const copy of fresh) {
+        const key = recordKey(copy.id);
+        partOfCopy.set(key, part);
+        created?.add(key);
+      }
       const known = copies.find((object) => object.objectApiName === objectApiName);
       if (known) known.copies.push(...fresh);
       else if (fresh.length > 0) copies.push({ objectApiName, copies: fresh });
@@ -1840,10 +1841,7 @@ export async function removeRunRecords(
     Object.entries(options.removalStamps ?? {}).map(([id, date]) => [recordKey(id), epochOf(date)]),
   );
   // What a later part of the run wrote to a record of an earlier one is the run's doing.
-  const later: LaterPart[][] = [];
-  for (const part of taken) {
-    later.push(await laterPartsRead(session, part.laterParts, clock.aheadMs));
-  }
+  const later = taken.map((part) => laterPartsRead(part.laterParts, clock.aheadMs));
   // The user of a run that kept none: its parents' records tell it, the last
   // to go. Its duplicate sets are not taken for it.
   let userRead: Promise<string | undefined> | undefined;
@@ -1859,6 +1857,8 @@ export async function removeRunRecords(
     runUser !== undefined ? { runUser } : options.alongAccepted === true ? {} : { runUserRead };
   const writtenAs = async (): Promise<string | undefined> => runUser ?? (await runUserRead());
   const changed = new Set<string>();
+  /** Of those, the ones the org may alone have dated anew: see `LaterWrites.redated`. */
+  const redated = new Set<string>();
   for (const { objectApiName } of records.objects) {
     const snapshot = snapshots.get(objectApiName);
     if (!snapshot || snapshot.error !== undefined) continue;
@@ -1882,15 +1882,16 @@ export async function removeRunRecords(
             id,
             modified,
             ownEnd,
-            ...(landed ? { landed } : {}),
+            ...(landed?.created.has(key) ? { landed } : {}),
             later: later[part],
           });
         }
       }
     }
     if (modifiedLater.length === 0) continue;
-    const own = await ownLaterWrites(session, objectApiName, modifiedLater, await writtenAs());
-    for (const key of own) changed.delete(key);
+    const writes = await ownLaterWrites(session, objectApiName, modifiedLater, await writtenAs());
+    for (const key of writes.own) changed.delete(key);
+    for (const key of writes.redated) redated.add(key);
   }
   /** Whether the removal keeps the record as changed since the run. */
   const keptAsChanged = (key: string): boolean => changed.has(key) && !options.includeChanged;
@@ -1955,6 +1956,7 @@ export async function removeRunRecords(
     const preview = await previewOf(session, records, order, {
       snapshots,
       changed,
+      redated,
       undeletable: undeletableNames,
       includeChanged: options.includeChanged,
       stopped,
@@ -2244,8 +2246,12 @@ export async function removeRunRecords(
             removal.result.alreadyGone++;
             removal.goneAt.add(place);
           } else removal.notVisible++;
-        } else if (changed.has(key) && !options.includeChanged) removal.result.keptChanged++;
-        else {
+        } else if (keptAsChanged(key)) {
+          removal.result.keptChanged++;
+          if (redated.has(key)) {
+            removal.result.keptRedated = (removal.result.keptRedated ?? 0) + 1;
+          }
+        } else {
           candidates.push(id);
           placeOf.set(key, place);
         }
@@ -2356,6 +2362,8 @@ interface PreviewReading {
   snapshots: ReadonlyMap<string, ObjectSnapshot>;
   /** Keys of the records changed since the run. */
   changed: ReadonlySet<string>;
+  /** Of those, the ones the org may alone have dated anew: see `LaterWrites.redated`. */
+  redated: ReadonlySet<string>;
   /** The objects whose records the user may not delete. */
   undeletable: ReadonlySet<string>;
   includeChanged: boolean;
@@ -2485,6 +2493,7 @@ async function previewOf(
             sent.push(id);
           } else {
             object.keptChanged++;
+            if (reading.redated.has(key)) object.keptRedated = (object.keptRedated ?? 0) + 1;
             notSent(key);
             reading.kept?.add(key);
           }
@@ -2820,7 +2829,7 @@ async function unchangedOfOtherParts(
     const stamped = new Map(
       Object.entries(part.removalStamps ?? {}).map(([id, date]) => [recordKey(id), epochOf(date)]),
     );
-    const later = await laterPartsRead(org, part.laterParts, orgAheadMs);
+    const later = laterPartsRead(part.laterParts, orgAheadMs);
     const landed = await landingAfter(org, part.span.foundSince, end);
     const marks = new Map<string, PlaceMarks>();
     if (Number.isFinite(end)) {
@@ -2864,13 +2873,18 @@ async function unchangedOfOtherParts(
                 id,
                 modified,
                 ownEnd: end,
-                ...(landed ? { landed } : {}),
+                ...(landed?.created.has(key) ? { landed } : {}),
                 later,
               });
             }
           });
           if (modifiedLater.length === 0) continue;
-          const own = await ownLaterWrites(org, objectApiName, modifiedLater, await writtenAs());
+          const { own } = await ownLaterWrites(
+            org,
+            objectApiName,
+            modifiedLater,
+            await writtenAs(),
+          );
           page.forEach((id, offset) => {
             if (own.has(recordKey(id))) unchanged.add(place + offset);
           });

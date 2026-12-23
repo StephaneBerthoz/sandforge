@@ -28,7 +28,11 @@ describe('when a call a run was killed during landed', () => {
       ms('10:00:13'),
     );
 
-    expect(landing).toEqual({ start: ms('10:00:41'), end: ms('10:00:53') });
+    expect(landing).toEqual({
+      start: ms('10:00:41'),
+      end: ms('10:00:53'),
+      created: new Set(cases[0].ids.slice(0, 2).map((one) => one.slice(0, 15))),
+    });
     expect(withinLanding(ms('10:00:41'), landing)).toBe(true);
     expect(withinLanding(ms('10:00:40'), landing)).toBe(false);
     expect(withinLanding(ms('10:00:54'), landing)).toBe(false);
@@ -46,6 +50,7 @@ describe('when a call a run was killed during landed', () => {
     expect(await landingAfter(org(last), cases, ms('10:00:13'))).toEqual({
       start: ms('10:01:00'),
       end: ms('10:01:10'),
+      created: new Set([cases[0].ids[2].slice(0, 15)]),
     });
   });
 

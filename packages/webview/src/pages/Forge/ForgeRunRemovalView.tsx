@@ -269,9 +269,12 @@ function outcomeParts(
   if ((object.notVisible ?? 0) > 0) {
     parts.push(counted(t, 'runRemoval.resultNotVisible', object.notVisible ?? 0));
   }
-  if (object.keptChanged > 0) {
-    parts.push(counted(t, CHANGED_KEYS[subject], object.keptChanged));
+  // Dated anew by the org alone, as far as it tells: never said changed.
+  const redated = object.keptRedated ?? 0;
+  if (object.keptChanged > redated) {
+    parts.push(counted(t, CHANGED_KEYS[subject], object.keptChanged - redated));
   }
+  if (redated > 0) parts.push(counted(t, 'runRemoval.resultRedated', redated));
   if (object.keptDependents > 0) {
     parts.push(
       object.heldBy.length > 0

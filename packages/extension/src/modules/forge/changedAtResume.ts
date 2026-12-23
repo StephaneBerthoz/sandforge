@@ -22,7 +22,9 @@
  * A change made while a write is on its way is covered by it, and nothing
  * shows it: the seconds of a call, half a minute of a Bulk API job. What the
  * journal does not tell — kept by a version before, a read the org refused,
- * a record the org dated anew far from what was written — reads as changed.
+ * a record the org dated anew far from what was written, or by a call that
+ * ended once the run was killed — reads as changed, and is told apart where
+ * the run's user is the last to have modified it: the org may alone have.
  */
 import type { ForgeFoundAtResume, ForgeStampedAtResume } from '@sandforge/shared';
 import * as z from 'zod';
@@ -241,8 +243,6 @@ export interface LaterPart {
   end: number;
   /** When the last write it kept the dates of went, with that leeway, where that is after its end. */
   lastSent?: number;
-  /** When a call it was killed during landed, after that. */
-  landed?: Landing;
   /** How far the org's clock runs ahead of the one the part was dated by. */
   aheadMs: number;
   /** Keys of the records of earlier parts its journal says it wrote to. */
@@ -270,7 +270,7 @@ export interface ModifiedLater {
   modified: number;
   /** When the part that created it ended. */
   ownEnd: number;
-  /** When a call that part was killed during landed, after that. */
+  /** When the call that created it landed, that part killed during it. */
   landed?: Landing;
   /** The parts after that one, the first first. */
   later: readonly LaterPart[];
@@ -282,7 +282,7 @@ interface LeftByTheRun {
   last: number;
   /** Until when it can have left another, as its user: a write of it never answered. */
   until: number;
-  /** When such a write landed, the run killed during it. */
+  /** When the call that created the record landed, the run killed during it. */
   landed?: Landing;
 }
 
@@ -301,8 +301,7 @@ function leftByTheRun(record: ModifiedLater, user: string): LeftByTheRun | undef
   };
   const known = (at: number, by: string): boolean =>
     at <= record.ownEnd || (by === user && canHaveLeft(left, at));
-  for (const { end, lastSent, landed, aheadMs, wrote, found, stamps } of record.later) {
-    const itsLanding = landed ? { landed } : {};
+  for (const { end, lastSent, aheadMs, wrote, found, stamps } of record.later) {
     const stamp = stamps?.get(key);
     const seen = stamp ? { at: timeOf(stamp.from), by: keyOf(stamp.by) } : found.get(key);
     if (seen && !known(seen.at, seen.by)) return undefined;
@@ -317,20 +316,31 @@ function leftByTheRun(record: ModifiedLater, user: string): LeftByTheRun | undef
             : unanswered === true
               ? (lastSent ?? end)
               : timeOf(unanswered) + aheadMs + LANDS_WITHIN_MS,
-        ...(unanswered === true ? itsLanding : {}),
       };
     } else if (!stamps && wrote.has(key)) {
       // A version before read no date as it wrote: its own word, until it ended.
-      left = { last: seen?.at ?? left.last, until: end, ...itsLanding };
+      left = { last: seen?.at ?? left.last, until: end };
     }
   }
   return left;
 }
 
+/** Of records modified after the part that created them ended, by key, what their dates tell. */
+export interface LaterWrites {
+  /** Those a later part of the run dated so. */
+  own: Set<string>;
+  /**
+   * Of the others, those the run's user was the last to modify: by hand, or
+   * by the org alone, for a call that landed once the run was killed or an
+   * automation that went on after its answer. Nothing tells which.
+   */
+  redated: Set<string>;
+}
+
 /**
  * Of `records`, of one object, each modified after the part that created it
- * ended, the keys of those a later part of the run dated so. Any other
- * changed since the run: by a person, or by nobody the journal can name.
+ * ended, those a later part of the run dated so. Any other changed since the
+ * run: by a person, or by nobody the journal can name.
  *
  * @param user - The user the run wrote as, the last to modify what it left:
  *   without it, nothing tells a record is not someone's.
@@ -340,26 +350,28 @@ export async function ownLaterWrites(
   objectApiName: string,
   records: readonly ModifiedLater[],
   user: string | undefined,
-): Promise<Set<string>> {
-  const own = new Set<string>();
-  if (user === undefined) return own;
+): Promise<LaterWrites> {
+  const writes: LaterWrites = { own: new Set(), redated: new Set() };
+  if (user === undefined || records.length === 0) return writes;
   const runUser = keyOf(user);
-  const dated = records.filter((record) => {
+  const dated = new Set<string>();
+  for (const record of records) {
     const left = leftByTheRun(record, runUser);
-    return left && canHaveLeft(left, record.modified);
-  });
-  if (dated.length === 0) return own;
+    if (left && canHaveLeft(left, record.modified)) dated.add(keyOf(record.id));
+  }
   try {
     // The org dates to the second: someone else's change in the same one
     // shows by its user alone.
-    const ids = dated.map(({ id }) => id);
+    const ids = records.map(({ id }) => id);
     for (const row of await readRecordsById(org, objectApiName, ['LastModifiedById'], ids)) {
       const { Id, LastModifiedById } = row;
       if (typeof Id !== 'string' || typeof LastModifiedById !== 'string') continue;
-      if (keyOf(LastModifiedById) === runUser) own.add(keyOf(Id));
+      if (keyOf(LastModifiedById) !== runUser) continue;
+      const key = keyOf(Id);
+      (dated.has(key) ? writes.own : writes.redated).add(key);
     }
   } catch {
     // Unread, a record is kept as changed since the run.
   }
-  return own;
+  return writes;
 }

@@ -1075,14 +1075,14 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect(left()).toEqual(stays);
       });
 
-      it.each<[string, string | undefined]>([
-        ['takes the orders whose items a resume killed so was writing', undefined],
-        ['keeps the one a colleague changed before that call went', '10:02:01'],
-        ['keeps the one a colleague changed once it had landed', '10:02:50'],
-      ])('%s', async (_what, time) => {
-        const change = (): void => {
-          if (time) edited('Order', ORDERS[1], time, { Description: 'Call first' }, COLLEAGUE);
-        };
+      /** The words a removal and its preview have for records the org dated anew as the run's user. */
+      const REDATED =
+        '      the org dated 2 of them anew as the user the run wrote as, as a call or an ' +
+        'automation that ends late does: whether someone changed them too cannot be told, and ' +
+        '--include-changed takes them';
+
+      /** The account and two orders in Draft, written by a part cut then taken up, or killed. */
+      async function ordersInDraft(): Promise<void> {
         await begin('10:00:00');
         await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
         await wrote(
@@ -1090,45 +1090,107 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           '10:00:02',
           ORDERS.map((order) => [order, { AccountId: ACCOUNT.target, Status: 'Draft' }] as const),
         );
-        end('cancelled', '10:00:05');
-        await begin('10:02:00');
-        if (time === '10:02:01') change();
-        await killedDuring(
-          'OrderItem',
-          ['10:02:03', '10:02:43'],
-          ITEMS.slice(0, 2).map((item, n) => [item, { OrderId: ORDERS[n].target }] as const),
+      }
+      const twoItems = ITEMS.slice(0, 2).map(
+        (item, n) => [item, { OrderId: ORDERS[n].target }] as const,
+      );
+
+      /** The orders stay, said to be dated anew, with their account; the items go. */
+      async function expectOrdersKept(changedByAColleague = 0): Promise<void> {
+        setClock(at('10:05:00'));
+        expect(await run(['--remove', journal, '--target', 'TGT', '--preview'])).toBeUndefined();
+        const redated = 2 - changedByAColleague;
+        expect(said).toEqual(
+          expect.arrayContaining([
+            changedByAColleague > 0
+              ? '  Order: 1 kept, changed since the run, 1 kept, dated anew since the run of 2'
+              : '  Order: 2 kept, dated anew since the run of 2',
+            ...(redated === 2 ? [REDATED] : []),
+          ]),
         );
-        if (time === '10:02:50') change();
-        await begin('10:04:00');
-        end('success', '10:04:05');
-        keepJournal();
 
-        await remove('10:05:00');
+        const removed = await remove('10:05:00');
 
-        expect(org.all('Order').map((order) => order.Id)).toEqual(time ? [ORDERS[1].target] : []);
-        expect(left()).toEqual(time ? { Account: 1, Order: 1 } : {});
-      });
+        expect(counts(removed.objects)).toEqual([
+          ['OrderItem', 2, 2, 0, 0],
+          ['Order', 2, 0, 2, 0],
+          ['Account', 1, 0, 0, 1, 'Order'],
+        ]);
+        expect(removed.objects[1]?.keptRedated).toBe(redated);
+        expect(removed.exit).toBe(3);
 
-      it('takes the orders whose items it was writing, which the org dated anew as it landed', async () => {
-        await begin('10:00:00');
-        await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
-        await wrote(
-          'Order',
-          '10:00:02',
-          ORDERS.map((order) => [order, { AccountId: ACCOUNT.target, Status: 'Draft' }] as const),
-        );
-        await killedDuring(
-          'OrderItem',
-          ['10:00:03', '10:00:43'],
-          ITEMS.slice(0, 2).map((item, n) => [item, { OrderId: ORDERS[n].target }] as const),
-        );
-        await begin('10:02:00');
-        end('success', '10:02:05');
-        keepJournal();
-
-        expect((await remove('10:05:00')).status).toBe('success');
+        expect((await remove('10:06:00', '--include-changed')).status).toBe('success');
         expect(left()).toEqual({});
+      }
+
+      it.each<[string, (() => void) | undefined]>([
+        [
+          'a colleague having changed one before it landed',
+          () => edited('Order', ORDERS[1], '10:00:20', { Description: 'Call first' }, COLLEAGUE),
+        ],
+        ['nobody having changed any', undefined],
+      ])(
+        'keeps the orders whose items it was writing, dated anew as it landed, and says so, %s',
+        async (_what, meanwhile) => {
+          await ordersInDraft();
+          await killedDuring('OrderItem', ['10:00:03', '10:00:43'], twoItems, meanwhile);
+          await begin('10:02:00');
+          end('success', '10:02:05');
+          keepJournal();
+
+          await expectOrdersKept();
+        },
+      );
+
+      it.each<[string, string | undefined, number]>([
+        ['nobody having changed any', undefined, 0],
+        ['a colleague having changed one before that call went', '10:02:01', 0],
+        ['a colleague having changed one before it landed', '10:02:20', 0],
+        ['a colleague having changed one once it had landed', '10:02:50', 1],
+      ])(
+        'keeps the orders whose items a resume killed so was writing, and says so, %s',
+        async (_what, time, changedLast) => {
+          const change = (): void => {
+            if (time) edited('Order', ORDERS[1], time, { Description: 'Call first' }, COLLEAGUE);
+          };
+          await ordersInDraft();
+          end('cancelled', '10:00:05');
+          await begin('10:02:00');
+          if (time === '10:02:01') change();
+          await killedDuring('OrderItem', ['10:02:03', '10:02:43'], twoItems, () => {
+            if (time === '10:02:20') change();
+          });
+          if (time === '10:02:50') change();
+          await begin('10:04:00');
+          end('success', '10:04:05');
+          keepJournal();
+
+          await expectOrdersKept(changedLast);
+        },
+      );
+    });
+
+    it('says of the orders an automation dated anew once the resume had its answer that nobody may have changed them', async () => {
+      await ordersRun([], {
+        afterTheItems: () => {
+          for (const order of ORDERS) edited('Order', order, '10:02:03', { Total: 1 });
+        },
       });
+
+      const removed = await remove('10:05:00');
+
+      expect(removed.objects.find((o) => o.objectApiName === 'Order')).toMatchObject({
+        deleted: 0,
+        keptChanged: 2,
+        keptRedated: 2,
+      });
+      expect(await run(['--remove', journal, '--target', 'TGT'])).toBe(3);
+      expect(said).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining('Order: 2 kept, dated anew since the run'),
+          expect.stringContaining('whether someone changed them too cannot be told'),
+        ]),
+      );
     });
 
     describe('the resume killed as it wrote to the records of the part before, minutes after its last call', () => {

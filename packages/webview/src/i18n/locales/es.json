@@ -7946,6 +7946,8 @@
     "resultCancelled": "Detenida antes del final: lo hecho hasta entonces aparece en la lista, y el resto sigue en {{org}}.",
     "resultChanged_one": "{{formatted}} conservado, modificado desde la ejecución",
     "resultChanged_other": "{{formatted}} conservados, modificados desde la ejecución",
+    "resultRedated_one": "{{formatted}} conservado: la org lo volvió a fechar después de la ejecución, y no se puede saber si alguien también lo modificó",
+    "resultRedated_other": "{{formatted}} conservados: la org los volvió a fechar después de la ejecución, y no se puede saber si alguien también los modificó",
     "resultTookAlong_one": "También se llevó {{formatted}} registro que no era de la ejecución, añadido o modificado desde entonces: {{objects}}",
     "resultTookAlong_other": "También se llevó {{formatted}} registros que no eran de la ejecución, añadidos o modificados desde entonces: {{objects}}",
     "resultCameAlong_one": "También se llevó {{formatted}} registro que la ejecución no escribió, creado con sus registros mientras escribía: {{objects}}",

@@ -291,15 +291,10 @@ export function laterPartsOf(parts: readonly RunPart[], part: number): RunLaterP
     const lastSentAt = Number.isFinite(sent) ? new Date(sent) : undefined;
     const span = own ?? (lastSentAt && { runRecordedAt: lastSentAt, runDurationMs: 0 });
     if (!span) return [];
-    // Read against its recorded end: see `RunLaterPart.span`.
-    const recorded = {
-      runRecordedAt: span.runRecordedAt,
-      runDurationMs: span.runDurationMs,
-      ...(span.foundSince ? { foundSince: span.foundSince } : {}),
-    };
     return [
       {
-        span: recorded,
+        // Read against its recorded end: see `RunLaterPart.span`.
+        span: { runRecordedAt: span.runRecordedAt, runDurationMs: span.runDurationMs },
         ...(lastSentAt ? { lastSentAt } : {}),
         wrote,
         // Read against when it ended, which such a part does not say.
