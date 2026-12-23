@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { simulatedWrites } from './SimulatedWrites.js';
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
+import { logger } from '../../../logger.js';
 
 const HELD = '001Fk00000AbCdEIAV';
 
@@ -70,14 +71,24 @@ describe('simulatedWrites', () => {
     expect(deps.queryRecords).not.toHaveBeenCalled();
   });
 
-  it('counts a record written when the target could not be described or asked', async () => {
-    const unread = simulation({ describeFields: vi.fn().mockRejectedValue(new Error('no')) });
-    const unasked = simulation({ queryRecords: vi.fn().mockRejectedValue(new Error('no')) });
+  it('counts a record written when the target could not be described or asked, and logs what was not asked, never the value', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    // Salesforce quotes the statement it refuses, the value asked for in it.
+    const no = vi.fn().mockRejectedValue(new Error("INVALID_FIELD: WHERE Ext__c IN ('X-1')"));
+    const unread = simulation({ describeFields: no });
+    const unasked = simulation({ queryRecords: no });
 
     for (const { simulated } of [unread, unasked]) {
       const [answer] = await simulated.insertRecords('tgt', 'Account', [{ Ext__c: 'X-1' }]);
       expect(answer.success).toBe(true);
     }
+
+    const said = warn.mock.calls.map(([line]) => String(line));
+    warn.mockRestore();
+    expect(said).toHaveLength(2);
+    expect(said[0]).toContain('the fields of Account could not be read');
+    expect(said[1]).toContain('who holds a value of Account.Ext__c could not be asked');
+    expect(said.join()).not.toContain('X-1');
   });
 
   it('sends no job, and no record on its own', () => {

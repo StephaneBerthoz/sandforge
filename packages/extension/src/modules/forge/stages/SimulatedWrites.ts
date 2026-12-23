@@ -16,6 +16,7 @@
 import { ALREADY_EXISTS_ERROR } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { toSaveOutcome, type SaveOutcome } from '../../../core/common/existingRecordMatch.js';
+import { logger } from '../../../logger.js';
 import { idLists } from '../../dataops/RecordRemoval.js';
 import { uniqueValueKey } from '../describeBounds.js';
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
@@ -66,8 +67,8 @@ export function simulatedWrites<D extends Reads & Partial<ForgeExecutorDeps>>(
 /**
  * The target's refusal of a record for a value of a unique field one of its
  * records holds, asked a request a field the record fills; undefined when
- * none does, and when the target could not be asked, as a node's values are
- * then left unsaid.
+ * none does, and when the target could not be asked: the log names the field
+ * then, without the answer, which quotes the value.
  */
 async function refusalOf(
   deps: Reads,
@@ -75,12 +76,24 @@ async function refusalOf(
   objectName: string,
   record: Record<string, unknown>,
 ): Promise<SaveOutcome | undefined> {
-  const fields = await deps.describeFields(orgId, objectName).catch(() => []);
+  const fields = await deps.describeFields(orgId, objectName).catch(() => {
+    logger.warn(
+      `[forge] dry run: the fields of ${objectName} could not be read — the copy of a parent is ` +
+        'counted written, whatever unique value the target holds',
+    );
+    return [];
+  });
   for (const field of fields) {
     const value = record[field.name];
     if (field.unique !== true || !field.createable) continue;
     if (typeof value !== 'string' || value === '' || CONTROL_CHARACTER.test(value)) continue;
-    const refused = await heldRefusal(deps, orgId, objectName, field, value).catch(() => undefined);
+    const refused = await heldRefusal(deps, orgId, objectName, field, value).catch(() => {
+      logger.warn(
+        `[forge] dry run: who holds a value of ${objectName}.${field.name} could not be asked — ` +
+          'the copy of a parent is counted written, whether the target holds it or not',
+      );
+      return undefined;
+    });
     if (refused) return refused;
   }
   return undefined;
