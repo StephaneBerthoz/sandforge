@@ -187,6 +187,34 @@ describe('useSeedFieldRules', () => {
     expect(latitude).toMatchObject({ ruleType: 'static', config: {} });
   });
 
+  it('draws a number within what the field holds again once its rule is back on Faker', () => {
+    bridge.data = {
+      objectApiName: 'Event',
+      objectLabel: 'Event',
+      fields: [
+        { ...describedField('Score__c', 'double'), integerDigits: 2 },
+        { ...describedField('Rank__c', 'int'), integerDigits: 3, unique: true },
+        { ...describedField('DurationInMinutes', 'int'), integerDigits: 8, objectApiName: 'Event' },
+      ],
+    };
+    const { result } = renderHook(() => useSeedFieldRules('org-1', ['Event'], 2));
+    const described = result.current.fieldConfigs[0].fields.map(({ config }) => config);
+    expect(described).toEqual([
+      { fakerMethod: 'integer', maxValue: 99 },
+      { fakerMethod: 'uniqueNumber', maxValue: 999 },
+      { fakerMethod: 'integer', minValue: 30, maxValue: 90 },
+    ]);
+
+    act(() => {
+      for (const field of ['Score__c', 'Rank__c', 'DurationInMinutes']) {
+        result.current.handleChangeFieldRule('Event', field, 'static');
+        result.current.handleChangeFieldRule('Event', field, 'faker');
+      }
+    });
+
+    expect(result.current.fieldConfigs[0].fields.map(({ config }) => config)).toEqual(described);
+  });
+
   it('gives the reason a describe failed while an object waits, and asks again on retry', () => {
     const { result, rerender } = renderHook(() => useSeedFieldRules('org-1', ['Account'], 2));
     expect(describedAsked()).toEqual(['Account']);

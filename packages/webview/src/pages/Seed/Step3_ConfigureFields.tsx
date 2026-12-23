@@ -37,6 +37,12 @@ export interface FieldConfig {
   /** Whether the org refuses a value another record holds, which a faker rule has to know. */
   unique?: true;
   /**
+   * The generated rule the field was described with, bounds included, for
+   * coming back to it: without the most a number field holds, it was drawn up
+   * to 1000 and the org refused the records.
+   */
+  fakerConfig?: Record<string, unknown>;
+  /**
    * Whether the user changed the field's rule or its value on this step, which
    * "Set by me" lists. The describe's default and a persona's pattern set
    * none: they are what the step opened on.

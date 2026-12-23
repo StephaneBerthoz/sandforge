@@ -48,6 +48,7 @@ function configForRuleType(
   if (ruleType === 'reference' && field.referenceTo?.[0] !== undefined) {
     return { referenceObject: field.referenceTo[0], ...lengthOf(field) };
   }
+  if (ruleType === 'faker' && field.fakerConfig) return { ...field.fakerConfig };
   const fakerMethod =
     ruleType === 'faker'
       ? defaultFakerMethod(field.type, field.fieldApiName, objectApiName, field.unique)
@@ -177,7 +178,7 @@ export function useSeedFieldRules(
     if (!describeFieldsMutation.data) return;
     const { objectApiName, objectLabel, fields, recordTypes } = describeFieldsMutation.data;
     const describedFields = fields.map((f: DescribedField): FieldConfig => {
-      const rule = describedFieldRule(f);
+      const rule = describedFieldRule({ objectApiName, ...f });
       return {
         fieldApiName: f.fieldApiName,
         label: f.label,
@@ -188,6 +189,7 @@ export function useSeedFieldRules(
         ...(f.picklistValues.length > 0 ? { picklistValues: [...f.picklistValues] } : {}),
         ...(f.referenceTo.length > 0 ? { referenceTo: [...f.referenceTo] } : {}),
         ...(f.unique ? { unique: true as const } : {}),
+        ...(rule.ruleType === 'faker' ? { fakerConfig: { ...rule.config } } : {}),
       };
     });
     // Objects are described one at a time, and the wizard applies a persona
