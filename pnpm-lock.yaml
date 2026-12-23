@@ -33,6 +33,9 @@ catalogs:
     oxlint-plugin-eslint:
       specifier: ^1.99.0
       version: 1.99.0
+    tsrs:
+      specifier: ^7.1.0
+      version: 7.1.0
     typescript:
       specifier: npm:@typescript/typescript6@^6.0.2
       version: 6.0.2
@@ -103,19 +106,19 @@ importers:
         version: 6.38.0
       oxlint:
         specifier: 'catalog:'
-        version: 1.99.0(oxlint-tsgolint@7.1.2000)
+        version: 1.99.0
       oxlint-plugin-eslint:
         specifier: 'catalog:'
         version: 1.99.0
-      oxlint-tsgolint:
-        specifier: ^7.1.2000
-        version: 7.1.2000
       prettier:
         specifier: ^3.9.9
         version: 3.9.9
       ts-morph:
         specifier: ^28.0.0
         version: 28.0.0
+      tsrs:
+        specifier: 'catalog:'
+        version: 7.1.0
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -187,7 +190,10 @@ importers:
         version: 4.10.2
       oxlint:
         specifier: 'catalog:'
-        version: 1.99.0(oxlint-tsgolint@7.1.2000)
+        version: 1.99.0
+      tsrs:
+        specifier: 'catalog:'
+        version: 7.1.0
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -215,7 +221,10 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       oxlint:
         specifier: 'catalog:'
-        version: 1.99.0(oxlint-tsgolint@7.1.2000)
+        version: 1.99.0
+      tsrs:
+        specifier: 'catalog:'
+        version: 7.1.0
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -336,13 +345,16 @@ importers:
         version: 30.1.1
       oxlint:
         specifier: 'catalog:'
-        version: 1.99.0(oxlint-tsgolint@7.1.2000)
+        version: 1.99.0
       postcss:
         specifier: ^8.5.28
         version: 8.5.28
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.3
+      tsrs:
+        specifier: 'catalog:'
+        version: 7.1.0
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -1482,36 +1494,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@oxlint-tsgolint/darwin-arm64@7.1.2000':
-    resolution: {integrity: sha512-9HsBJhnfuM/om/Dv6Slh1YQI0zNQ5JWEMqyD3/FhhefyCJRgY6UM1mYy1yRU27nE14ZGtkEN3dA8aRSRjYcikw==}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@oxlint-tsgolint/darwin-x64@7.1.2000':
-    resolution: {integrity: sha512-58476Lr32QKcKsp1RfkpGaph+O0j71U6N4eyyzc+KaaZmIE5sXIoxbXvSPAACwzbGCiTop8BMWB0rLGUNruQZQ==}
-    cpu: [x64]
-    os: [darwin]
-
-  '@oxlint-tsgolint/linux-arm64@7.1.2000':
-    resolution: {integrity: sha512-JD1BQfmd3ENjR941i+C++xlpESnqh8XbIG1xODNrFapvuoH7ve4RR0xd07S5msWEiVZ9Y+mFtpGqxDhxWlky5A==}
-    cpu: [arm64]
-    os: [linux]
-
-  '@oxlint-tsgolint/linux-x64@7.1.2000':
-    resolution: {integrity: sha512-9UkgNpSSmm4QxRWagynzpqqpsECyG7o2JzyR6185rXmaOZgDIRr4/TIM9s2K1mcmWut4YWJso/fnQibK1XHQKw==}
-    cpu: [x64]
-    os: [linux]
-
-  '@oxlint-tsgolint/win32-arm64@7.1.2000':
-    resolution: {integrity: sha512-H/lFX0I2LQCD1iZpiaInQb6PYwKa/Lk3S5BooIsKXPoSPXKMrFR1C5skVmkuuM9IHRTpQQoFuYFaUzhW2a/2RQ==}
-    cpu: [arm64]
-    os: [win32]
-
-  '@oxlint-tsgolint/win32-x64@7.1.2000':
-    resolution: {integrity: sha512-r2LT/VkIZfahOqWRxQUg1/Lfx0qtGDE4Ea05GaXSIcNuBOBgTVNeRd7c1agiUOLE5ej3sVMdL6jbbaIu503CLw==}
-    cpu: [x64]
-    os: [win32]
-
   '@oxlint/binding-android-arm-eabi@1.99.0':
     resolution: {integrity: sha512-eUYXRcx2R1OH1psDqbeWpnxuMtLEbzUxG3eYCdvXy3hXwh/AyWGvtjrb2jYIgbYIt2L2MbLfx5kZgH4RBgVb1w==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -2175,6 +2157,58 @@ packages:
 
   '@ts-morph/common@0.29.0':
     resolution: {integrity: sha512-35oUmphHbJvQ/+UTwFNme/t2p3FoKiGJ5auTjjpNTop2dyREspirjMy82PLSC1pnDJ8ah1GU98hwpVt64YXQsg==}
+
+  '@tsrs/darwin-arm64@7.1.0':
+    resolution: {integrity: sha512-n+Wyajwi6dKXjlyUS7Qh3LVUbJTgUEi1y6C+/s0hMt+zzq/E5F0gtqC8WhUHbxhJeYFR7XFD3TzZVO/hC6n3Qg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@tsrs/darwin-x64@7.1.0':
+    resolution: {integrity: sha512-wN2Rc18yxrbfIg6GEultdmr7pGNlQYFUElk/5vpqJ0lhfjgb0oUhKHlucjLkDlhP85KoNuU6ZhSBTAyi5qQB4g==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@tsrs/linux-arm64-gnu@7.1.0':
+    resolution: {integrity: sha512-/Ej76GLto1RIHJsQIKnkCqis0aIVi6BK0Y5WE+ZOAXCTlHiOOZFoQJP4BelIF5hM3wcO430xw/SkemjiuILPJw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@tsrs/linux-arm64-musl@7.1.0':
+    resolution: {integrity: sha512-ZK48+7ARSUJUQyEXZIPZb0lEYJa8sBkKOMzQybIxZg64yjFTvGomKb66n8dOJ+lywCm74J7SpJ3YxeZ5JTdqxA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@tsrs/linux-x64-gnu@7.1.0':
+    resolution: {integrity: sha512-V7kG7ZCcySzxBL5pGMbUhJjCkKvWqWLsnLijMHaaXMxTRl233RS2uezDWQEQPfn+fBtPSXDMCDmifLVh9G0Tvg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@tsrs/linux-x64-musl@7.1.0':
+    resolution: {integrity: sha512-dWMDccdQ+/IRiwZ11dveCcTPSxAD+p97y8cYwa8gzolhITRUonSZeiHSZV5mTaCZ80yimL3BWWPjnAyMctFTrA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@tsrs/win32-arm64@7.1.0':
+    resolution: {integrity: sha512-FNWE/8OiAMT/319tn12G2hPGETL9oVcJcK7E6KZg2JcQIntRaqrlhWgcSB3TRlYNN2WVqcTZPzKT3LCF/qfYPg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [win32]
+
+  '@tsrs/win32-x64@7.1.0':
+    resolution: {integrity: sha512-t8CVwCVu05ytGwcYdUv488VlPK/bOIiyO/6M/HCXVrW6vB/g8Yu2V82tpiqDzrOwb3C3BcCkEHTcIUFJfvgnKQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [win32]
 
   '@tybys/wasm-util@0.10.4':
     resolution: {integrity: sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==}
@@ -4304,10 +4338,6 @@ packages:
     resolution: {integrity: sha512-VKRnyxh0V+bUe0mJmWyvvZ3t5kJwSpg926uvbUm71OHkYddGvnBnJ1Dw43bFY0wU4pxBG9jCCi1ZP2r1CevwiQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
 
-  oxlint-tsgolint@7.1.2000:
-    resolution: {integrity: sha512-68l34ESlIXFn0JtCinOxbQbGQLBUW26FNXMzyNFjNdpRdHcKGuWF9hbalDC5qaZyc9X1O4Uo3pIQj76GUJIHaA==}
-    hasBin: true
-
   oxlint@1.99.0:
     resolution: {integrity: sha512-0zssG4TwCY0FtIsaSfanm4t/vPwb1jMhF0b58OMvQk/gwdC+Zexe3s074qfQrIGVN1sIORH0qNONfebafe9MqA==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -4923,6 +4953,11 @@ packages:
 
   tslib@2.8.1:
     resolution: {integrity: sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==}
+
+  tsrs@7.1.0:
+    resolution: {integrity: sha512-6jCusprYTL125HEU/mbIkbNgGSz7WUCS5Hc6hWdRMffyNhJLOp/C0g83wl6To6woL+zIc7PKpHbMWSkQU+1DFA==}
+    engines: {node: '>=16.20.0'}
+    hasBin: true
 
   tsx@4.23.15:
     resolution: {integrity: sha512-Yiex1Ovn8z2xPpOWckIiysV1SSyRMY9BkLF++q0yKiDxCqRhosKfMg3janKkiLBwZ5c/YryloKwGZcrEmtwxKw==}
@@ -6381,24 +6416,6 @@ snapshots:
   '@oxc-resolver/binding-win32-x64-msvc@11.24.2':
     optional: true
 
-  '@oxlint-tsgolint/darwin-arm64@7.1.2000':
-    optional: true
-
-  '@oxlint-tsgolint/darwin-x64@7.1.2000':
-    optional: true
-
-  '@oxlint-tsgolint/linux-arm64@7.1.2000':
-    optional: true
-
-  '@oxlint-tsgolint/linux-x64@7.1.2000':
-    optional: true
-
-  '@oxlint-tsgolint/win32-arm64@7.1.2000':
-    optional: true
-
-  '@oxlint-tsgolint/win32-x64@7.1.2000':
-    optional: true
-
   '@oxlint/binding-android-arm-eabi@1.99.0':
     optional: true
 
@@ -6941,6 +6958,30 @@ snapshots:
       minimatch: 11.0.10
       path-browserify: 1.0.1
       tinyglobby: 0.2.17
+
+  '@tsrs/darwin-arm64@7.1.0':
+    optional: true
+
+  '@tsrs/darwin-x64@7.1.0':
+    optional: true
+
+  '@tsrs/linux-arm64-gnu@7.1.0':
+    optional: true
+
+  '@tsrs/linux-arm64-musl@7.1.0':
+    optional: true
+
+  '@tsrs/linux-x64-gnu@7.1.0':
+    optional: true
+
+  '@tsrs/linux-x64-musl@7.1.0':
+    optional: true
+
+  '@tsrs/win32-arm64@7.1.0':
+    optional: true
+
+  '@tsrs/win32-x64@7.1.0':
+    optional: true
 
   '@tybys/wasm-util@0.10.4':
     dependencies:
@@ -9251,16 +9292,7 @@ snapshots:
 
   oxlint-plugin-eslint@1.99.0: {}
 
-  oxlint-tsgolint@7.1.2000:
-    optionalDependencies:
-      '@oxlint-tsgolint/darwin-arm64': 7.1.2000
-      '@oxlint-tsgolint/darwin-x64': 7.1.2000
-      '@oxlint-tsgolint/linux-arm64': 7.1.2000
-      '@oxlint-tsgolint/linux-x64': 7.1.2000
-      '@oxlint-tsgolint/win32-arm64': 7.1.2000
-      '@oxlint-tsgolint/win32-x64': 7.1.2000
-
-  oxlint@1.99.0(oxlint-tsgolint@7.1.2000):
+  oxlint@1.99.0:
     optionalDependencies:
       '@oxlint/binding-android-arm-eabi': 1.99.0
       '@oxlint/binding-android-arm64': 1.99.0
@@ -9281,7 +9313,6 @@ snapshots:
       '@oxlint/binding-win32-arm64-msvc': 1.99.0
       '@oxlint/binding-win32-ia32-msvc': 1.99.0
       '@oxlint/binding-win32-x64-msvc': 1.99.0
-      oxlint-tsgolint: 7.1.2000
 
   p-limit@3.1.0:
     dependencies:
@@ -9881,6 +9912,17 @@ snapshots:
       code-block-writer: 13.0.3
 
   tslib@2.8.1: {}
+
+  tsrs@7.1.0:
+    optionalDependencies:
+      '@tsrs/darwin-arm64': 7.1.0
+      '@tsrs/darwin-x64': 7.1.0
+      '@tsrs/linux-arm64-gnu': 7.1.0
+      '@tsrs/linux-arm64-musl': 7.1.0
+      '@tsrs/linux-x64-gnu': 7.1.0
+      '@tsrs/linux-x64-musl': 7.1.0
+      '@tsrs/win32-arm64': 7.1.0
+      '@tsrs/win32-x64': 7.1.0
 
   tsx@4.23.15:
     dependencies:

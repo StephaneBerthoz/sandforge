@@ -117,5 +117,5 @@ test("the e2e tsconfig holds the specs to the webview's own strictness", () => {
 test('the webview typecheck runs the e2e tsconfig', () => {
   // `pnpm typecheck` is what CI's Validate step and the pre-commit hook run: a
   // tsconfig no script names checks nothing.
-  assert.match(webviewPkg.scripts.typecheck, /\btsc\b[^&|;]*\s-p tsconfig\.e2e\.json\b/);
+  assert.match(webviewPkg.scripts.typecheck, /\btsrs\b[^&|;]*\s-p tsconfig\.e2e\.json\b/);
 });

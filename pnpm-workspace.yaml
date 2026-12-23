@@ -21,6 +21,11 @@ catalog:
   '@typescript/native': 'npm:typescript@~7.1.2'
   typescript: 'npm:@typescript/typescript6@^6.0.2'
   typescript-eslint: '^8.70.1'
+  # The Rust port of TypeScript 7: `tsrs` runs `typecheck`, and Oxlint takes its
+  # `tsrs-lint` for the typed rules wherever it is installed. `typecheck` leaves
+  # `--fast` out: it can lose an error that depends on a type another checker
+  # inferred (oxc-project/tsrs#1481). What is built, `tsc` still emits.
+  tsrs: '^7.1.0'
   vitest: '^5.0.3'
   '@vitest/coverage-v8': '^5.0.3'
 

@@ -27,7 +27,8 @@
   "scripts": {
     "prebuild": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
     "build": "tsc",
-    "typecheck": "tsc --noEmit -p tsconfig.test.json",
+    "typecheck": "tsrs --noEmit -p tsconfig.test.json",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.test.json",
     "lint": "oxlint src/",
     "lint:fix": "oxlint src/ --fix",
     "lint:eslint": "eslint src/",
@@ -46,6 +47,7 @@
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
     "oxlint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

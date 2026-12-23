@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build && vite build --mode sidepanel && node -e \"fs.cpSync('src/i18n/locales','dist/locales',{recursive:true})\"",
-    "typecheck": "tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.e2e.json",
+    "typecheck": "tsrs --noEmit -p tsconfig.test.json && tsrs --noEmit -p tsconfig.e2e.json",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.e2e.json",
     "lint": "oxlint src/ e2e/ playwright.config.ts vite.config.e2e.ts vite.config.ts vitest.config.ts tailwind.sidepanel.config.ts",
     "lint:fix": "oxlint src/ e2e/ playwright.config.ts vite.config.e2e.ts vite.config.ts vitest.config.ts tailwind.sidepanel.config.ts --fix",
     "lint:eslint": "eslint src/ e2e/ playwright.config.ts vite.config.e2e.ts vite.config.ts vitest.config.ts tailwind.sidepanel.config.ts",
@@ -63,6 +64,7 @@
     "oxlint": "catalog:",
     "postcss": "^8.5.28",
     "tailwindcss": "^4.3.3",
+    "tsrs": "catalog:",
     "typescript": "catalog:",
     "vite": "^8.3.7",
     "vitest": "catalog:"

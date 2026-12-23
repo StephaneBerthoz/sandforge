@@ -7,7 +7,7 @@
 # `ai:budget:state` envelope inlined as an ad-hoc type missing BaseMessage's
 # id + timestamp fields. `pnpm package` is the only other path that runs the
 # webview tsc, and it is not run on every commit. `pnpm -r typecheck` runs
-# tsc per package.
+# tsrs per package.
 #
 # (2) Duplicate keys in i18n locale JSONs. A locale file carrying the same key
 # twice (monitor / dataops / execution have all done it) parses without

@@ -131,6 +131,9 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm test:correlation
 
+      - name: Typecheck again with tsc, the net under tsrs
+        run: pnpm typecheck:tsc
+
       - name: Lint
         run: pnpm lint
 

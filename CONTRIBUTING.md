@@ -75,7 +75,7 @@ Atomic commits preferred. Don't mix unrelated changes.
 A **pre-commit hook** (`scripts/git-hooks/pre-commit`, auto-installed via
 `core.hooksPath` by the root `prepare` script) runs on every commit:
 
-1. `pnpm -r typecheck`: the webview tsc is the historical blind spot of
+1. `pnpm -r typecheck`: the webview's types are the historical blind spot of
    the extension-only vitest runs.
 2. A duplicate-top-level-key scan over `packages/webview/src/i18n/locales/*.json`:
    `JSON.parse` silently keeps the second duplicate key, which once wiped
@@ -220,8 +220,11 @@ shortcut rather than the only way in. If you cannot, it is not an exception.
 
 ## Linting / formatting
 
+- `pnpm typecheck` runs on `tsrs`, the Rust port of TypeScript 7. `tsc` stays for
+  one release as a net under it: `pnpm typecheck:tsc` checks the same projects,
+  in `pnpm validate` and in CI. `tsc` also emits what is built.
 - Oxlint runs via `pnpm lint` (`oxlint.config.mts`); auto-fix with
-  `pnpm lint:fix`. It reads types through `oxlint-tsgolint`.
+  `pnpm lint:fix`. It reads types through `tsrs-lint`, which `tsrs` brings.
 - ESLint stays for one release as a net under it: `pnpm lint:eslint` reads the
   same files with the same rules, in `pnpm validate` and in CI.
 - Prettier runs via `pnpm format` (writes) or `pnpm format:check` (CI-style).
