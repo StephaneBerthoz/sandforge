@@ -20,10 +20,12 @@ import type { AnonymizationTemplateRule } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { ACCOUNT, isPersonAccountField } from '../../core/common/platformRecords.js';
+import type { MaskedAside } from '../checkpoint/dataChangeMarks.js';
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import type { DataOpsVoice } from './dataOpsAutomation.js';
 import {
   behindOf,
+  endedBy,
   type MaskingCheckpointStore,
   type MaskingProgress,
 } from './MaskingCheckpointStore.js';
@@ -113,6 +115,8 @@ export class RunsPutBack {
    *
    * @param undeleted - Whether they come back from the recycle bin, with the
    *   values they were deleted with.
+   * @param deletedAfter - Of those, an instant each was deleted after: a run
+   *   that did nothing since had left them as they are, masked or to come.
    * @throws When what a resume needs could not be kept: the records are then
    *   not to be written, or the resume would leave them in clear.
    */
@@ -120,6 +124,7 @@ export class RunsPutBack {
     objectApiName: string,
     rows: readonly RowPutBack[],
     undeleted = false,
+    deletedAfter?: string,
   ): Promise<void> {
     if (rows.length === 0) return;
     const { orgId, checkpoints, journals, sets } = this.deps;
@@ -130,7 +135,9 @@ export class RunsPutBack {
       const ids = rows
         .filter(({ fields }) => !fields || mayMask(rules, objectApiName, fields))
         .map(({ id }) => id);
-      if (checkpoints.forgetPutBack(orgId, templateId, objectApiName, ids)) this.forgotten = true;
+      if (checkpoints.forgetPutBack(orgId, templateId, objectApiName, ids, deletedAfter)) {
+        this.forgotten = true;
+      }
     }
     this.open ??= sets
       .list(orgId)
@@ -138,7 +145,7 @@ export class RunsPutBack {
       .map((set) => set.setId);
     for (const setId of this.open) {
       const set = sets.get(setId);
-      if (!set) continue;
+      if (!set || endedBy(set.lastActivityAt, deletedAfter)) continue;
       try {
         await this.noteInSet(set, objectApiName, rows, undeleted);
       } catch (err: unknown) {
@@ -188,8 +195,12 @@ export class RunsPutBack {
    * As {@link before}, of records about to come back from the recycle bin
    * whose object is not said: told by the characters their Ids begin with,
    * the same as those of the records a run went through.
+   *
+   * @param aside - Of a rewind that sets masked fields aside, what it leaves
+   *   in the recycle bin: of its objects, it brings back none deleted before
+   *   the last masking it knows of ended.
    */
-  async beforeUndelete(ids: readonly string[]): Promise<void> {
+  async beforeUndelete(ids: readonly string[], aside?: MaskedAside): Promise<void> {
     const { orgId, checkpoints, sets } = this.deps;
     const objects = new Map<string, string>();
     const know = (objectApiName: string, id: string | undefined): void => {
@@ -203,7 +214,9 @@ export class RunsPutBack {
     }
     for (const [prefix, objectApiName] of objects) {
       const rows = ids.filter((id) => id.startsWith(prefix)).map((id) => ({ id }));
-      await this.before(objectApiName, rows, true);
+      const wanted = objectApiName.toLowerCase();
+      const known = aside?.objects.some((object) => object.toLowerCase() === wanted);
+      await this.before(objectApiName, rows, true, known ? aside?.endedAt : undefined);
     }
   }
 
@@ -402,6 +415,9 @@ function takeOff(slice: BackupSlice, rows: number, undeleted: boolean): void {
 /**
  * What a rewind writes through, `runs` told of each record before it is put
  * back: an update sends the fields the org holds otherwise.
+ *
+ * @param aside - What the rewind leaves in the recycle bin of the fields
+ *   masked since, when it sets them aside.
  */
 export function tellingRuns<
   Org extends {
@@ -411,6 +427,7 @@ export function tellingRuns<
   runs: Pick<RunsPutBack, 'before' | 'beforeUndelete'>,
   org: Org,
   undelete: (ids: string[]) => Promise<unknown>,
+  aside?: MaskedAside,
 ): { org: Org; undelete: (ids: string[]) => Promise<unknown> } {
   const told = Object.create(org) as Org;
   told.update = async (objectApiName, records) => {
@@ -425,7 +442,7 @@ export function tellingRuns<
   return {
     org: told,
     undelete: async (ids) => {
-      await runs.beforeUndelete(ids);
+      await runs.beforeUndelete(ids, aside);
       return undelete(ids);
     },
   };

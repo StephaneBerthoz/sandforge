@@ -374,6 +374,17 @@ export function behindOf(
     (o.done || (o.afterId !== undefined && compareIds(id, o.afterId) <= 0));
 }
 
+/**
+ * Whether a run that last did something at `activeAt` had stopped by the time
+ * records were deleted: they come back as it left them. Two instants that do
+ * not read as such say nothing.
+ *
+ * @param deletedAfter - An instant every one of the records was deleted after.
+ */
+export function endedBy(activeAt: string, deletedAfter: string | undefined): boolean {
+  return deletedAfter !== undefined && Date.parse(activeAt) <= Date.parse(deletedAfter);
+}
+
 /** Rows the org refused that a set of objects' progress holds. */
 export function refusedCount(objects: readonly MaskingProgress[]): number {
   return objects.reduce((sum, o) => sum + o.refused.length, 0);
@@ -530,6 +541,8 @@ export class MaskingCheckpointStore {
    * (`restoredRuns.ts`).
    *
    * @param ids - The records about to be put back.
+   * @param deletedAfter - Of records back from the recycle bin, an instant
+   *   each was deleted after, when one is known.
    * @returns Whether there was such a place to forget.
    */
   forgetPutBack(
@@ -537,9 +550,11 @@ export class MaskingCheckpointStore {
     templateId: string,
     objectApiName: string,
     ids: readonly string[],
+    deletedAfter?: string,
   ): boolean {
     const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
     if (!parsed.success || parsed.data.setId !== undefined) return false;
+    if (endedBy(parsed.data.savedAt, deletedAfter)) return false;
     const wanted = objectApiName.toLowerCase();
     const behind = parsed.data.objects.some((o) => {
       if (o.objectApiName.toLowerCase() !== wanted) return false;

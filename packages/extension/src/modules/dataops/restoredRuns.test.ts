@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import type { MaskedAside } from '../checkpoint/dataChangeMarks.js';
 import { MaskingCheckpointStore, type MaskingProgress } from './MaskingCheckpointStore.js';
 import { MaskingJournals, maskingJournalFile } from './maskingWriteAhead.js';
 import { BackupRecordStore, nodeBackupFiles } from './BackupRecordStore.js';
@@ -186,6 +187,24 @@ describe('a masking run that stopped, once its records are put back', () => {
     await told.org.update('Contact', [{ Id: idOf(300), Email: 'a@example.com' }]);
     await told.undelete([idOf(7)]);
     expect(calls).toEqual(['undelete 2 kept', 'update Contact 1 kept', 'undelete 1 forgotten']);
+  });
+
+  it('keeps the place of a run that had ended before the records a rewind brings back were deleted', async () => {
+    const at = '2026-01-01T00:00:00.000Z';
+    const place = async (aside: MaskedAside): Promise<string> => {
+      stopped('tpl-1', [{ objectApiName: 'Contact', done: false, afterId: idOf(9), refused: [] }]);
+      await tellingRuns(putBack(), { update: async () => [] }, async () => [], aside).undelete([
+        idOf(3),
+      ]);
+      return kept('tpl-1') ? 'kept' : 'forgotten';
+    };
+
+    expect(await place({ objects: ['contact'], endedAt: at })).toBe('kept');
+    // It went on after the last masking the rewind knows of, or masks an object that one did not.
+    expect(await place({ objects: ['Contact'], endedAt: '2025-12-31T23:59:59.000Z' })).toBe(
+      'forgotten',
+    );
+    expect(await place({ objects: ['Lead'], endedAt: at })).toBe('forgotten');
   });
 
   it('forgets a run killed outright too, whose place its journal alone holds', async () => {

@@ -102,7 +102,7 @@ import {
   planMute,
   type MuteLeaseOptions,
 } from '../../modules/forge/AutomationMuteLease.js';
-import type { MuteOfWrites } from '../../modules/checkpoint/rewindOrg.js';
+import type { MuteOfWrites, RewindDeps } from '../../modules/checkpoint/rewindOrg.js';
 import type { Connection } from 'jsforce';
 import type { SyncRunKept } from '../../modules/sync/SyncRunCreations.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
@@ -283,8 +283,8 @@ export interface WindowWriters {
   writingTo?: (orgId: string, except?: string) => boolean;
   /**
    * The masking runs of the registered org DataOps left stopped: a rewind
-   * asked to put masked values back tells them of each record first, so that
-   * a resume does not take it for masked.
+   * tells them of each record before it puts it back, so that a resume does
+   * not take it for masked.
    */
   maskingRuns?: (orgId: string) => RunsPutBack;
 }
@@ -534,6 +534,7 @@ async function loadCheckpointModules() {
     emails,
     replays,
     loads,
+    marks,
   ] = await Promise.all([
     import('../../modules/checkpoint/OrgCheckpointStore.js'),
     import('../../modules/checkpoint/takeCheckpoint.js'),
@@ -548,8 +549,12 @@ async function loadCheckpointModules() {
     import('../../modules/checkpoint/rewindEmails.js'),
     import('../../modules/checkpoint/replay/replayStore.js'),
     import('../../modules/frozendataset/loadRecords.js'),
+    import('../../modules/checkpoint/dataChangeMarks.js'),
   ]);
   return {
+    changedSince: marks.changedSince,
+    dataChangesOf: marks.dataChangesOf,
+    maskedAsideOf: marks.maskedAsideOf,
     pageEmailsRefusal: emails.pageEmailsRefusal,
     planSelection: plan.planSelection,
     snapshotRowsOf: plan.snapshotRowsOf,
@@ -603,6 +608,26 @@ async function loadCheckpointModules() {
 }
 
 type CheckpointModules = Awaited<ReturnType<typeof loadCheckpointModules>>;
+
+/**
+ * What a rewind writes the org through: the maskings left stopped there are
+ * told of each record before it is put back. Asked to unmask or not: a masking
+ * whose process was killed kept no word of the fields it wrote over, and they
+ * are given back unasked.
+ */
+async function tellingMaskings(
+  m: CheckpointModules,
+  conn: Connection,
+  maskings: RunsPutBack | undefined,
+  rewind: { folder: CheckpointFolder; checkpoint: OrgCheckpoint; acceptUnmask?: boolean },
+): Promise<Pick<RewindDeps, 'org' | 'undelete'>> {
+  const org = m.rewindOrgOf(conn);
+  const undelete = (ids: string[]): Promise<unknown> => conn.soap.undelete(ids);
+  if (!maskings) return { org, undelete };
+  const { maskedSince } = m.changedSince(await m.dataChangesOf(rewind.folder), rewind.checkpoint);
+  const aside = m.maskedAsideOf(maskedSince, rewind.acceptUnmask === true);
+  return tellingRuns(maskings, org, undelete, aside);
+}
 
 /** A refusal or a failure the error channel answers with. */
 class Refused extends Error {
@@ -1377,6 +1402,8 @@ export class CheckpointHandler implements DomainHandler {
   ): Promise<CheckpointPipelineRewindOutcome> {
     const operationId = `checkpoint:pipeline:${randomUUID()}`;
     const { grant, origin } = request;
+    /** The maskings of the org left stopped, told of what the rewind puts back. */
+    let maskings: RunsPutBack | undefined;
     try {
       const m = await this.modules();
       const read = pipelineRewindStepConfigSchema.safeParse(request.config);
@@ -1530,10 +1557,10 @@ export class CheckpointHandler implements DomainHandler {
         checkpoint,
         `Pipeline '${origin.pipeline}': rewinding ${orgName} to '${checkpoint.name}'`,
         async (stop, onProgress) => {
+          maskings = this.writers.maskingRuns?.(org.id);
           const outcome = await m.rewindOrg(
             {
-              org: m.rewindOrgOf(conn),
-              undelete: (ids) => conn.soap.undelete(ids),
+              ...(await tellingMaskings(m, conn, maskings, { folder, checkpoint })),
               store,
               readAutomation: (written) => this.readAutomation(org.id, written),
               runWriting: this.runWriting(
@@ -1603,6 +1630,8 @@ export class CheckpointHandler implements DomainHandler {
       };
     } catch (err: unknown) {
       throw stepErrorOf(err);
+    } finally {
+      this.sayMaskings(maskings);
     }
   }
 
@@ -3140,7 +3169,7 @@ export class CheckpointHandler implements DomainHandler {
     const registry = this.deps.infraServices?.backgroundRegistry;
     // Held from the request on: the page offers Stop as soon as it asks.
     const pending = registry?.holdUntilStart(msg.id);
-    /** The maskings of the org left stopped, when the rewind puts masked values back. */
+    /** The maskings of the org left stopped, told of what the rewind puts back. */
     let maskings: RunsPutBack | undefined;
     try {
       const m = await this.modules();
@@ -3178,15 +3207,11 @@ export class CheckpointHandler implements DomainHandler {
         checkpoint,
         `Rewinding ${orgName} to '${checkpoint.name}'`,
         async (signal, onProgress) => {
-          // Masked fields go back only when asked: without it, no masking is undone.
-          if (parsed.acceptUnmask === true) maskings = this.writers.maskingRuns?.(org.id);
-          const direct = {
-            org: m.rewindOrgOf(conn),
-            undelete: (ids: string[]): Promise<unknown> => conn.soap.undelete(ids),
-          };
+          maskings = this.writers.maskingRuns?.(org.id);
+          const acceptUnmask = parsed.acceptUnmask === true;
           const outcome = await m.rewindOrg(
             {
-              ...(maskings ? tellingRuns(maskings, direct.org, direct.undelete) : direct),
+              ...(await tellingMaskings(m, conn, maskings, { folder, checkpoint, acceptUnmask })),
               store,
               readAutomation: (objects) => this.readAutomation(org.id, objects),
               runWriting: this.runWriting(
@@ -3241,12 +3266,15 @@ export class CheckpointHandler implements DomainHandler {
       this.fail(msg, err, 'REWIND_ERROR');
     } finally {
       pending?.release();
-      // Stopped part way too, it put back what a masking still open has to mask again.
-      const voice = parsed.fromPage === true ? 'page' : undefined;
-      for (const line of maskings?.lines(voice, false) ?? []) {
-        const said = `${line.charAt(0).toUpperCase()}${line.slice(1)}.`;
-        sendNotification(this.deps, 'warning', 'Rewind', said, { autoDismissMs: null });
-      }
+      this.sayMaskings(maskings, parsed.fromPage === true ? 'page' : undefined);
+    }
+  }
+
+  /** Says of a rewind that ended, stopped part way too, what the maskings still open mask again. */
+  private sayMaskings(maskings: RunsPutBack | undefined, voice?: 'page'): void {
+    for (const line of maskings?.lines(voice, false) ?? []) {
+      const said = `${line.charAt(0).toUpperCase()}${line.slice(1)}.`;
+      sendNotification(this.deps, 'warning', 'Rewind', said, { autoDismissMs: null });
     }
   }
 
