@@ -1878,6 +1878,11 @@ export class FrozenDatasetLoader {
      */
     const reusedByKeys = new Set<string>();
     const keysShared: KeysShared[] = [];
+    /** The records not looked up, their key naming one not matched yet: see `reuseByKeysAsWritten`. */
+    const unasked = new Set<string>();
+    /** The record the loads before it wrote for each record, by referenceId. */
+    const earlier = new Map(previousLoads.flatMap((previous) => [...previous.mapping]));
+    const keyed = this.keyedParentsFirst(groupOrder);
 
     if (options.reload || options.linkByKeys) {
       emit({ phase: 'reload', status: 'started', progress: 5, message: 'Reusing reference data' });
@@ -1885,15 +1890,11 @@ export class FrozenDatasetLoader {
       // why. See `running.endOpenLine`.
       running.endOpenLine = (stoppedBy) =>
         emit(endOfACheck('reload', 10, 'Reference data not reused', stoppedBy));
-      await this.reuseByIdentityKeys(
-        options,
-        loading,
-        mapping,
-        reused,
-        previousLoads,
-        groupOrder,
-        keysShared,
-      );
+      await this.reuseByIdentityKeys(orgId, loading, mapping, reused, keyed, {
+        earlier,
+        shared: keysShared,
+        unasked,
+      });
       for (const key of reused) reusedByKeys.add(key);
       // Ended here, with what it reused, before the catalog is looked up; the
       // purge has a line of its own once the required fields are checked.
@@ -2176,8 +2177,9 @@ export class FrozenDatasetLoader {
       mapping,
       reused,
       accountKindOf,
+      earlier,
     );
-    const keyed =
+    const asWritten =
       options.reload || options.linkByKeys
         ? await this.reuseByKeysAsWritten(
             orgId,
@@ -2188,13 +2190,15 @@ export class FrozenDatasetLoader {
             mapping,
             reused,
             accountKindOf,
+            keyed,
+            { earlier, unasked },
           )
         : { linked: [], said: [], leftEmpty: [], shared: [] };
-    for (const key of [...kept.linked, ...keyed.linked]) reusedByKeys.add(key);
+    for (const key of [...kept.linked, ...asWritten.linked]) reusedByKeys.add(key);
     const said = [
       ...kept.said,
-      ...keyed.said,
-      ...keysSharedSaid([...kept.shared, ...keyed.shared]),
+      ...asWritten.said,
+      ...keysSharedSaid([...kept.shared, ...asWritten.shared]),
     ];
     emit({
       phase: 'align',
@@ -2282,8 +2286,8 @@ export class FrozenDatasetLoader {
       plans,
       givenRules,
       withoutRecordType,
-      keysLeftEmpty: [...kept.leftEmpty, ...keyed.leftEmpty],
-      keysShared: [...keysShared, ...kept.shared, ...keyed.shared],
+      keysLeftEmpty: [...kept.leftEmpty, ...asWritten.leftEmpty],
+      keysShared: [...keysShared, ...kept.shared, ...asWritten.shared],
       pricesStoodFor,
     };
   }
@@ -3659,36 +3663,40 @@ export class FrozenDatasetLoader {
   }
 
   /**
+   * The objects the configuration gives identity keys, with their key fields,
+   * parents first in the load's `order`: a key that is a lookup names the
+   * record found for its parent.
+   */
+  private keyedParentsFirst(order: readonly string[]): Array<[string, string[]]> {
+    const rank = (objectApiName: string): number =>
+      order.includes(objectApiName) ? order.indexOf(objectApiName) : order.length;
+    return Object.entries(this.config.identityKeys ?? {}).sort(([a], [b]) => rank(a) - rank(b));
+  }
+
+  /**
    * Reuse existing target records matched by configured identity keys, by the
    * values the dataset holds. A record leaving a key field empty is asked
-   * about once the alignment says what the load writes there:
-   * see {@link reuseByKeysAsWritten}. Parents first, in the load's `order`: a
-   * key that is a lookup names the record found for its parent.
+   * about once the alignment says what the load writes there, and so is one
+   * whose key is a lookup at a record matched since (`by.unasked`): see
+   * {@link reuseByKeysAsWritten}.
    */
   private async reuseByIdentityKeys(
-    options: FrozenLoadOptions,
+    orgId: string,
     working: FrozenDataset,
     mapping: Map<string, string>,
     reused: Set<string>,
-    earlier: readonly PreviousLoad[],
-    order: readonly string[],
-    shared: KeysShared[],
+    keyed: ReadonlyArray<[string, string[]]>,
+    by: KeyedLookupBy,
   ): Promise<void> {
-    const wrote = new Map(earlier.flatMap((previous) => [...previous.mapping]));
-    const rank = (objectApiName: string): number =>
-      order.includes(objectApiName) ? order.indexOf(objectApiName) : order.length;
-    const keyed = Object.entries(this.config.identityKeys ?? {}).sort(
-      ([a], [b]) => rank(a) - rank(b),
-    );
     for (const [objectApiName, keyFields] of keyed) {
       const records = working.objects.find((o) => o.objectApiName === objectApiName)?.records ?? [];
       for (const [referenceId, realId] of await this.findByKeys(
-        options.orgId,
+        orgId,
         objectApiName,
         keyFields,
         records,
         mapping,
-        { earlier: wrote, shared },
+        by,
       )) {
         mapping.set(referenceId, realId);
         reused.add(referenceId);
@@ -3754,6 +3762,7 @@ export class FrozenDatasetLoader {
     mapping: Map<string, string>,
     reused: Set<string>,
     accountKindOf: (referenceId: string) => AccountKind,
+    earlier: ReadonlyMap<string, string>,
   ): Promise<KeyedLinks> {
     const links: KeyedLinks = { linked: [], said: [], leftEmpty: [], shared: [] };
     for (const [objectApiName, ownKeys] of Object.entries(KEPT_BY_THE_PLATFORM)) {
@@ -3776,6 +3785,7 @@ export class FrozenDatasetLoader {
         mapping,
         reused,
         links,
+        earlier,
       );
       if (found > 0) {
         links.said.push(
@@ -3791,6 +3801,11 @@ export class FrozenDatasetLoader {
    * before the alignment — a key field the dataset leaves empty — to the one
    * the target holds under the value the load writes there: the declared
    * default of a name the rules cleared, the same from one load to the next.
+   * So is one whose key is a lookup at a record matched since they were asked
+   * — the standard price book, a selling model, a parent found here, parents
+   * first — by the values the dataset holds, as those were asked: never
+   * looked up, a standard price keyed on its book was deleted and inserted
+   * again at every reload.
    *
    * Asked about by the dataset's values alone, such a record never was: run
    * on a scratch org, a reload keyed on the name of the quotes, which the
@@ -3817,20 +3832,28 @@ export class FrozenDatasetLoader {
     mapping: Map<string, string>,
     reused: Set<string>,
     accountKindOf: (referenceId: string) => AccountKind,
+    keyed: ReadonlyArray<[string, string[]]>,
+    { earlier, unasked }: { earlier: ReadonlyMap<string, string>; unasked: ReadonlySet<string> },
   ): Promise<KeyedLinks> {
     const links: KeyedLinks = { linked: [], said: [], leftEmpty: [], shared: [] };
-    for (const [objectApiName, keyFields] of Object.entries(this.config.identityKeys ?? {})) {
+    for (const [objectApiName, keyFields] of keyed) {
       if (Object.prototype.hasOwnProperty.call(KEPT_BY_THE_PLATFORM, objectApiName)) continue;
       // What `reuseByIdentityKeys` did not ask about: a record it asked
       // about and did not find is not asked about again.
-      const unasked = new Set(
-        (loading.objects.find((o) => o.objectApiName === objectApiName)?.records ?? [])
-          .filter((r) => keyFields.some((f) => leftEmpty(r.fields[f])))
-          .map((r) => r.referenceId),
+      const held = new Map(
+        (loading.objects.find((o) => o.objectApiName === objectApiName)?.records ?? []).map(
+          (r) => [r.referenceId, r.fields] as const,
+        ),
       );
-      const records = (alignedByObject.get(objectApiName) ?? []).filter(
-        (r) => unasked.has(r.referenceId) && !reused.has(r.referenceId),
-      );
+      const records = (alignedByObject.get(objectApiName) ?? []).flatMap((r) => {
+        if (reused.has(r.referenceId)) return [];
+        const fields = held.get(r.referenceId) ?? {};
+        if (unasked.has(r.referenceId)) {
+          const key = Object.fromEntries(keyFields.map((f) => [f, fields[f]]));
+          return [{ ...r, fields: { ...r.fields, ...key } }];
+        }
+        return keyFields.some((f) => leftEmpty(fields[f])) ? [r] : [];
+      });
       if (records.length === 0) continue;
       const found = await this.linkByKeysAsWritten(
         orgId,
@@ -3846,6 +3869,7 @@ export class FrozenDatasetLoader {
         mapping,
         reused,
         links,
+        earlier,
       );
       if (found > 0) {
         links.said.push(
@@ -3871,6 +3895,7 @@ export class FrozenDatasetLoader {
     mapping: Map<string, string>,
     reused: Set<string>,
     links: KeyedLinks,
+    earlier: ReadonlyMap<string, string>,
   ): Promise<number> {
     const { objectApiName, keyFields } = keyed;
     const asWritten = keysAsWritten(keyed, this.config.requiredFieldDefaults ?? {});
@@ -3887,6 +3912,7 @@ export class FrozenDatasetLoader {
     }
     const found = await this.findByKeys(orgId, objectApiName, keyFields, asWritten, mapping, {
       shared: links.shared,
+      earlier,
     });
     for (const [referenceId, realId] of found) {
       mapping.set(referenceId, realId);

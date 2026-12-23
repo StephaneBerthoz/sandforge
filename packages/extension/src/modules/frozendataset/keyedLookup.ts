@@ -179,6 +179,12 @@ export interface KeyedLookupBy {
   earlier?: ReadonlyMap<string, string>;
   /** Where it adds the records sharing a key the target holds fewer of: see {@link KeysShared}. */
   shared?: KeysShared[];
+  /**
+   * Where it adds the records it did not look up, by referenceId, a lookup of
+   * their key naming a record the load has not matched so far: matched later,
+   * from the catalog or by what a default fills, they can be looked up then.
+   */
+  unasked?: Set<string>;
 }
 
 /** Whether a field of a record holds no value. */
@@ -219,14 +225,16 @@ export async function findByKeys(
   mapping: ReadonlyMap<string, string>,
   by: KeyedLookupBy = {},
 ): Promise<Map<string, string>> {
-  const { earlier = new Map<string, string>(), shared } = by;
+  const { earlier = new Map<string, string>(), shared, unasked } = by;
   const found = new Map<string, string>();
   const candidates = records.filter((r) => keyFields.every((f) => !leftEmpty(r.fields[f])));
   if (candidates.length === 0) return found;
   const types = keyFields.map((f) => described?.fields.find((d) => d.name === f)?.type);
   const keyed = candidates.flatMap((record) => {
     const literals = keyFields.map((f, i) => literalOf(types[i], record.fields[f], mapping));
-    return literals.every((l): l is string => l !== null) ? [{ record, literals }] : [];
+    if (literals.every((l): l is string => l !== null)) return [{ record, literals }];
+    unasked?.add(record.referenceId);
+    return [];
   });
   const select =
     `SELECT ${['Id', ...keyFields].map(assertSoqlIdentifier).join(', ')} ` +

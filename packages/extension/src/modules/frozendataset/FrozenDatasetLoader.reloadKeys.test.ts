@@ -37,6 +37,9 @@ const PREFIX: Readonly<Record<string, string>> = {
   Account: '001',
   Contact: '003',
   Project__c: 'a01',
+  Pricebook2: '01s',
+  Product2: '01t',
+  PricebookEntry: '01u',
 };
 
 function field(overrides: Partial<TargetFieldDescribe>): TargetFieldDescribe {
@@ -76,16 +79,32 @@ const DESCRIBES: Record<string, TargetObjectDescribe> = {
       field({ name: 'Account__c', type: 'reference', referenceTo: ['Account'] }),
     ],
   },
+  Badge__c: {
+    name: 'Badge__c',
+    fields: [field({ name: 'Label__c', nillable: false }), field({ name: 'Rank__c' })],
+  },
+  Pricebook2: { name: 'Pricebook2', fields: [field({ name: 'Name' })] },
+  Product2: { name: 'Product2', fields: [field({ name: 'Name', nameField: true })] },
+  PricebookEntry: {
+    name: 'PricebookEntry',
+    fields: [
+      field({ name: 'UnitPrice', type: 'currency' }),
+      field({ name: 'Pricebook2Id', type: 'reference', referenceTo: ['Pricebook2'] }),
+      field({ name: 'Product2Id', type: 'reference', referenceTo: ['Product2'] }),
+    ],
+  },
 };
 
 /**
  * A target in memory that reads SOQL as an org does (`memorySoql`), refuses a
  * reference compared to what is no id and a date compared to a quoted text,
  * and deletes as an org does: an account's contacts go with it, and a
- * custom lookup naming it is emptied.
+ * custom lookup naming it is emptied. It holds its standard price book.
  */
 function keyedOrg() {
-  const rows = new Map<string, Row[]>();
+  const rows = new Map<string, Row[]>([
+    ['Pricebook2', [{ Id: '01sxx0000000STDAAA', Name: 'Standard Price Book', IsStandard: true }]],
+  ]);
   const asked: string[] = [];
   let counter = 0;
   const rowsOf = (objectApiName: string): Row[] => {
@@ -457,6 +476,90 @@ describe('a Frozen reload keyed on a lookup or a date', () => {
       mappingStore: deps.mappingStore,
     }).load({ ...options, reload: true });
     expect(report.status).toBe('completed');
+  });
+});
+
+describe('a Frozen reload keyed on a lookup whose record is matched after the identity keys', () => {
+  it('finds again a standard price, keyed on the price book the catalog links', async () => {
+    // Asked before the standard price book was looked up, the price named a
+    // book the reload had not matched: never looked up, it was deleted and
+    // inserted again at every reload.
+    const dataset: FrozenDataset = {
+      ...ds({
+        Pricebook2: { 'Pricebook2-000001': { Name: 'Standard' } },
+        Product2: { 'Product2-000001': { Name: 'Rack' } },
+        PricebookEntry: {
+          'PricebookEntry-000001': {
+            Pricebook2Id: 'Pricebook2-000001',
+            Product2Id: 'Product2-000001',
+            UnitPrice: 9,
+          },
+        },
+      }),
+      standardPricebook: 'Pricebook2-000001',
+    };
+    const { org, deps, options } = await loadedOnce(
+      { identityKeys: { Product2: ['Name'], PricebookEntry: ['Pricebook2Id', 'Product2Id'] } },
+      dataset,
+    );
+    const [price] = org.rows('PricebookEntry');
+
+    const plan = await new FrozenDatasetLoader(deps).planLoad({ ...options, reload: true });
+    const report = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+
+    expect(plan.perObject.find((o) => o.objectApiName === 'PricebookEntry')).toMatchObject({
+      toInsert: 0,
+      reusedByKeys: 1,
+      toPurge: 0,
+    });
+    expect(plan).not.toHaveProperty('keysLeftEmpty');
+    expect(report.status).toBe('completed');
+    expect(org.rows('PricebookEntry')).toEqual([price]);
+    expect(org.writer.delete).not.toHaveBeenCalled();
+  });
+
+  it('finds again a contact keyed on an account found by the name its default gives it', async () => {
+    const { org, deps, options } = await loadedOnce(
+      {
+        identityKeys: { Contact: ['AccountId', 'LastName'], Account: ['Name'] },
+        requiredFieldDefaults: { 'Account.Name': 'Client {n}' },
+      },
+      ds({
+        Account: { 'Account-000001': { Name: '' } },
+        Contact: { 'Contact-000001': { LastName: 'Perrin', AccountId: 'Account-000001' } },
+      }),
+    );
+    const [contact] = org.rows('Contact');
+
+    const report = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+
+    expect(report.status).toBe('completed');
+    expect(org.rows('Contact')).toEqual([contact]);
+  });
+
+  it('gives back to each record the one the load before wrote for it, under a key a default fills', async () => {
+    // Two badges under one label: the first of them was given the record
+    // the load before had written for the second.
+    const { org, deps, options } = await loadedOnce(
+      {
+        identityKeys: { Badge__c: ['Label__c'] },
+        requiredFieldDefaults: { 'Badge__c.Label__c': 'Anonymized' },
+      },
+      ds({
+        Badge__c: {
+          'Badge__c-000001': { Rank__c: '1', Label__c: '' },
+          'Badge__c-000002': { Rank__c: '2', Label__c: '' },
+        },
+      }),
+    );
+    const [first, second] = org.rows('Badge__c');
+    await org.writer.delete('00D-target', 'Badge__c', [String(first.Id)]);
+
+    await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+
+    const [last] = await deps.mappingStore.previousLoads();
+    expect(last.mapping.get('Badge__c-000002')).toBe(second.Id);
+    expect(last.mapping.get('Badge__c-000001')).not.toBe(second.Id);
   });
 });
 
