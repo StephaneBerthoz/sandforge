@@ -85,6 +85,18 @@ describe('the personal values of the records a clone read', () => {
     expect(values.foundIn('612345')).toBe(false);
   });
 
+  it('finds in a number a phone, a birthdate and a postal code, their first zero lost or not, and leaves an amount a postal code starts', () => {
+    const values = known();
+    values.add('Contact', { name: 'MailingPostalCode', type: 'string' }, '50000');
+    values.add('Account', { name: 'BillingPostalCode', type: 'string' }, '06000');
+    for (const held of [33612345678, 612345678, 9021984, 19840209, 50000, 6000]) {
+      expect([held, values.inNumber(held)]).toEqual([held, true]);
+    }
+    for (const amount of [500000, 1500000, 60000, 6000.5, 42, 0]) {
+      expect([amount, values.inNumber(amount)]).toEqual([amount, false]);
+    }
+  });
+
   it('keeps nothing of a value that is no text, nor a number long enough to name anyone', () => {
     const values = new PersonalValues();
     values.add('Contact', { name: 'LastName', type: 'string' }, null);

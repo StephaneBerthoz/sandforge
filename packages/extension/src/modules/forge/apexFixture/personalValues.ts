@@ -100,12 +100,16 @@ export class PersonalValues {
   }
 
   /**
-   * Whether a number holds one of the values: as it is written, or with the
-   * zero no number starts with, which a birthdate or a postal code lost in it.
+   * Whether a number is one of the values, or holds the last digits of a phone
+   * or a birthdate: as it is written, or with the zero no number starts with,
+   * which one of them or a postal code lost in it. A value of fewer digits is
+   * looked for whole: the postal code 50000 left a revenue of 500,000 out.
    */
   inNumber(value: unknown): boolean {
     const written = String(value).trim();
-    return this.foundIn(written) || this.foundIn(`0${written}`);
+    if (this.is(written) || this.is(`0${written}`)) return true;
+    const digits = `0${digitsOf(written)}`;
+    return [...this.numbers].some((number) => digits.includes(number));
   }
 
   /** Whether `text` is one of the values, or a date or a number written as one of them is. */
