@@ -136,6 +136,43 @@ describe('withoutRecordValues: the values a message of the org quotes', () => {
     expect(withoutRecordValues(text, NONE)).toEqual({ text, left: 0 });
   });
 
+  it('leaves out a value that holds quotes whole, in a text and in JSON, the JSON still read', () => {
+    const reasons = [
+      'INVALID_EMAIL_ADDRESS: Email: invalid email address: Quokka_S "Quokka_T" Quokka_U [Email]',
+      'STRING_TOO_LONG: Name: data value too large: "Quokka_V", Quokka_W (max length=80) [Name]',
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: Say "Quokka_X" twice [Name]',
+    ];
+    const out = [
+      `INVALID_EMAIL_ADDRESS: Email: invalid email address: ${VALUE_LEFT_OUT} [Email]`,
+      `STRING_TOO_LONG: Name: data value too large: ${VALUE_LEFT_OUT} (max length=80) [Name]`,
+      `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT} [Name]`,
+    ];
+
+    expect(without(reasons.join('\n'))).toBe(out.join('\n'));
+    for (const indent of [undefined, 2]) {
+      const json = JSON.stringify({ reasons, refused: 3 }, null, indent);
+      expect(JSON.parse(without(json))).toEqual({ reasons: out, refused: 3 });
+      // As a line of a JSON answer holds it, its quotes escaped once more.
+      const nested = JSON.stringify({ text: json, more: 1 });
+      expect(without(nested)).not.toMatch(/Quokka/);
+      expect(JSON.parse(without(nested))).toHaveProperty('more', 1);
+    }
+  });
+
+  it('takes no number of a record, no decimal, no count and no date with its hour for a phone number', () => {
+    const text = [
+      'Case 00001027, Contract 00000100, Case 01234567, Order 0000012345',
+      "SELECT Id FROM Case WHERE CaseNumber IN ('00001027','00001028')",
+      'share 0.33333333, written 0/12345678, Account 0 1200 0 3400',
+      'closed 01/12/2026 10:30, 31.12.2026 09 h',
+    ].join('\n');
+
+    expect(withoutRecordValues(text, NONE)).toEqual({ text, left: 0 });
+    expect(without('0612345678, 0033612345678, 02.12345678, 0 800 123 456, 08-12 34 56 78')).toBe(
+      Array.from({ length: 5 }, () => PHONE_LEFT_OUT).join(', '),
+    );
+  });
+
   it('reads a text it left values out of as it is: nothing more to leave out', () => {
     const once = without('Email: invalid email address: Quokka_9 [Email], jane@acme.com');
     expect(withoutRecordValues(once, NONE)).toEqual({ text: once, left: 0 });
@@ -362,6 +399,35 @@ describe('sandforge-mcp: no value of a record in an answer', () => {
   it("tells the model the file kept for the person is theirs to read, not the model's", () => {
     expect(INSTRUCTIONS).toContain(
       'the file an answer says it kept for the person is theirs to read, never yours',
+    );
+  });
+
+  it('keeps a phone number the call gave, however the answer writes it, and no other', async () => {
+    const [cloned] = await answered(
+      () =>
+        Promise.resolve({
+          code: 0,
+          stdout: '{"tool":"sandforge-clone"}',
+          stderr: "roots: Phone = '+33 6 12 34 56 78' (0033612345678 no, 0698765432 no)\n",
+        }),
+      () => [
+        {
+          name: 'clone_records',
+          arguments: {
+            source: 'UAT',
+            target: 'DEV',
+            object: 'Contact',
+            where: "Phone = '+33612345678'",
+            limit: 5,
+            dryRun: true,
+          },
+        },
+      ],
+    );
+
+    const text = (cloned?.content as Array<{ text: string }>)[0]?.text ?? '';
+    expect(text).toContain(
+      `roots: Phone = '+33 6 12 34 56 78' (${PHONE_LEFT_OUT} no, ${PHONE_LEFT_OUT} no)`,
     );
   });
 

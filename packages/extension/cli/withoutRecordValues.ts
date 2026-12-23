@@ -12,10 +12,10 @@
  * Here, every answer of `tools/call` is read once more: the value such a
  * message quotes becomes `<value>`, the text an org's admins or code wrote
  * `<message written in the org>`, and every email address and phone number
- * left anywhere `<email>` or `<phone>`, but an address the call itself gave as
- * an argument — an org named by its username — and the users the
- * sandforge.yaml of an environment tool's call names, the sandbox's suffix
- * after their username or not. When anything was left out,
+ * left anywhere `<email>` or `<phone>`, but one the call itself gave in its
+ * arguments — an org named by its username, the number a query asks for — and
+ * the users the sandforge.yaml of an environment tool's call names, the
+ * sandbox's suffix after their username or not. When anything was left out,
  * the whole answer as the scripts gave it is kept on this machine, its
  * owner's alone, a day, and the answer names that file for the person. The
  * terminal's output does not change, and neither do the names of the people
@@ -44,8 +44,18 @@ export const MESSAGE_LEFT_OUT = '<message written in the org>';
 export const EMAIL_LEFT_OUT = '<email>';
 export const PHONE_LEFT_OUT = '<phone>';
 
+/**
+ * A quote that ends a JSON string: before a line's or the text's end, or what
+ * JSON writes after a string. Any other is a character of the value: taken for
+ * the end, what followed it went out.
+ */
+const JSON_STRING_END = String.raw`"(?=[\r\n:\]}]|,(?! )|$)`;
+
 /** A line's end or a JSON string's. */
-const TEXT_END = String.raw`(?:\r|\n|"|$)`;
+const TEXT_END = String.raw`(?:\r|\n|${JSON_STRING_END}|$)`;
+
+/** A value or a message a reason quotes, up to its end: its own quotes in it, escaped or not. */
+const QUOTED = String.raw`(?:\\[\\"]|(?!${JSON_STRING_END})[^\n])*?`;
 
 /**
  * Where a quoted value ends: before the fields the reason names (` [Email]`,
@@ -61,14 +71,14 @@ const VALUE_END = String.raw`(?=:? \[[\w ,.]+\]|:(?:\w+(?: \w+)*)? ?--${TEXT_END
  * the field's type (a number, a date, a boolean), a malformed or mistyped Id.
  */
 const QUOTED_VALUES: readonly RegExp[] = [
-  /(data value too large: )[^\n"]*?( \(max length=\d+\))/gi,
-  new RegExp(String.raw`(invalid email address: )[^\n"]*?${VALUE_END}`, 'gi'),
-  new RegExp(String.raw`(bad value for restricted picklist field: )[^\n"]*?${VALUE_END}`, 'gi'),
-  new RegExp(String.raw`(value not of required type: )[^\n"]*?${VALUE_END}`, 'gi'),
-  new RegExp(String.raw`(id value of incorrect type: )[^\n"]*?${VALUE_END}`, 'gi'),
-  new RegExp(String.raw`(malformed id:? )[^\n"]*?${VALUE_END}`, 'gi'),
+  new RegExp(String.raw`(data value too large: )${QUOTED}( \(max length=\d+\))`, 'gi'),
+  new RegExp(String.raw`(invalid email address: )${QUOTED}${VALUE_END}`, 'gi'),
+  new RegExp(String.raw`(bad value for restricted picklist field: )${QUOTED}${VALUE_END}`, 'gi'),
+  new RegExp(String.raw`(value not of required type: )${QUOTED}${VALUE_END}`, 'gi'),
+  new RegExp(String.raw`(id value of incorrect type: )${QUOTED}${VALUE_END}`, 'gi'),
+  new RegExp(String.raw`(malformed id:? )${QUOTED}${VALUE_END}`, 'gi'),
   new RegExp(
-    String.raw`(invalid (?:date|datetime|number|double|integer|currency|boolean|time)(?: format)?: )[^\n"]*?${VALUE_END}`,
+    String.raw`(invalid (?:date|datetime|number|double|integer|currency|boolean|time)(?: format)?: )${QUOTED}${VALUE_END}`,
     'gi',
   ),
 ];
@@ -93,11 +103,11 @@ const messageOf = (code: string, then = '') =>
 const WRITTEN_IN_THE_ORG: readonly RegExp[] = [
   new RegExp(
     messageOf('CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY', String.raw`(?:[\w.]+: execution of \w+ )?`) +
-      String.raw`[^\n"]*?${VALUE_END}`,
+      String.raw`${QUOTED}${VALUE_END}`,
     'g',
   ),
   new RegExp(
-    messageOf('FIELD_CUSTOM_VALIDATION_EXCEPTION') + String.raw`[^\n"]*?${VALUE_END}`,
+    messageOf('FIELD_CUSTOM_VALIDATION_EXCEPTION') + String.raw`${QUOTED}${VALUE_END}`,
     'g',
   ),
 ];
@@ -119,10 +129,39 @@ function isKept(address: string, kept: ReadonlySet<string>): boolean {
   return false;
 }
 
-/** A run of digits a record Id can be, 15 or 18 of them: never a phone number. */
-const DIGITS_OF_AN_ID = /^\d{15}(?:\d{3})?$/;
+/**
+ * What an answer writes in digits as a phone number is written, and is none.
+ * Taken for one, the number of the case an agent was asked to clone went out
+ * of the very line that clones it.
+ */
+const NO_PHONE: readonly RegExp[] = [
+  // A record Id made of digits alone.
+  /^\d{15}(?:\d{3})?$/,
+  // The number Salesforce gives a case, a contract or an order, eight digits
+  // unless its admins chose more: no number is dialled with three zeros first.
+  /^0\d{7}$/,
+  /^000\d*$/,
+  // A decimal, a count of a total.
+  /^0[./]\d+$/,
+  // A date and its hour.
+  /^\d{1,2}([./-])\d{1,2}\1\d{4} \d{1,2}$/,
+  // Counts in a row, two of them 0.
+  /(?:^|[ ./-])0[ ./-](?:.*[ ./-])?0(?:[ ./-]|$)/,
+];
 
-/** A text with the values of records it quotes left out, and how many were. */
+/** What two writings of one phone number share: its digits. */
+const digitsOf = (number: string): string => number.replace(/\D/g, '');
+
+/** Whether a match of {@link WRITTEN_PHONE} is a phone number, not one of {@link NO_PHONE}. */
+const isPhone = (number: string): boolean =>
+  isWrittenPhone(number) && !NO_PHONE.some((other) => other.test(number));
+
+/**
+ * A text with the values of records it quotes left out, and how many were.
+ *
+ * @param kept - The addresses that stay, in small letters, and the phone
+ *   numbers, by their digits: those the call gave.
+ */
 export function withoutRecordValues(
   text: string,
   kept: ReadonlySet<string>,
@@ -146,7 +185,7 @@ export function withoutRecordValues(
     return EMAIL_LEFT_OUT;
   });
   out = out.replace(WRITTEN_PHONE, (number: string) => {
-    if (!isWrittenPhone(number) || DIGITS_OF_AN_ID.test(number)) return number;
+    if (!isPhone(number) || kept.has(digitsOf(number))) return number;
     left += 1;
     return PHONE_LEFT_OUT;
   });
@@ -180,14 +219,17 @@ function deepWithout(value: unknown, kept: ReadonlySet<string>, count: { left: n
   return value;
 }
 
-/** The email addresses a call's arguments give, any depth, as they are compared. */
-function addressesGiven(value: unknown, into = new Set<string>()): Set<string> {
+/** The email addresses and phone numbers a call's arguments give, any depth, as they are compared. */
+function contactsGiven(value: unknown, into = new Set<string>()): Set<string> {
   if (typeof value === 'string') {
     for (const match of value.matchAll(EMAIL_ADDRESS)) into.add(match[0].toLowerCase());
+    for (const match of value.matchAll(WRITTEN_PHONE)) {
+      if (isPhone(match[0])) into.add(digitsOf(match[0]));
+    }
   } else if (Array.isArray(value)) {
-    for (const item of value) addressesGiven(item, into);
+    for (const item of value) contactsGiven(item, into);
   } else if (value !== null && typeof value === 'object') {
-    for (const item of Object.values(value)) addressesGiven(item, into);
+    for (const item of Object.values(value)) contactsGiven(item, into);
   }
   return into;
 }
@@ -252,8 +294,8 @@ function usernamesOfTheFile(params: Record<string, unknown>): Set<string> {
  * it is kept on this machine, and the answer says how many were left out and
  * where the person reads them (`valuesLeftOut`).
  *
- * @param params - The request's params: the addresses of its arguments stay,
- *   and the usernames of the sandforge.yaml an environment tool's names.
+ * @param params - The request's params: the addresses and phone numbers of its
+ *   arguments stay, and the usernames of the sandforge.yaml an environment tool's names.
  */
 export async function valuesLeftOut<O>(
   outcome: O,
@@ -262,7 +304,7 @@ export async function valuesLeftOut<O>(
 ): Promise<O> {
   if (!isObject(outcome) || !isObject(outcome.result)) return outcome;
   const result = outcome.result as CallResult;
-  const kept = addressesGiven(isObject(params) ? params.arguments : undefined);
+  const kept = contactsGiven(isObject(params) ? params.arguments : undefined);
   if (isObject(params)) for (const username of usernamesOfTheFile(params)) kept.add(username);
   const count = { left: 0 };
   const structured = isObject(result.structuredContent)
