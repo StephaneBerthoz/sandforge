@@ -335,6 +335,7 @@ import {
   type MaskedAside,
 } from './dataChangeMarks.js';
 import { deletedSpoolOf, liveSpoolOf, readStreams, spooledRows } from './orgStreams.js';
+import { outsideAlongOf } from './outsideAlong.js';
 import { ORG_ACCESS, actAccessOf, type ActAccess } from './rewindAccess.js';
 import { firedCount, remakeUnasked, type RemakeUnasked } from './rewindBounds.js';
 import { classFileOf, recreatable, rewindDiff, type RewindClass } from './rewindDiff.js';
@@ -3160,7 +3161,9 @@ class Rewind {
         if (pairs.length > 0) await journal.beforeParent(objectApiName, pairs);
       }
       const deletes = await this.withSets(plan);
-      await journal.deleting(deletes);
+      const { scope } = this.request.checkpoint;
+      const outsideGoes = scope.mode !== 'picked' || this.request.acceptOutside;
+      await journal.deleting(deletes, outsideAlongOf(diff, plan, outsideGoes));
       // What goes with a record the removal is handed, named beside it before
       // the removal goes: its undo counts it brought back with that record.
       // Unnamed, an undo of a rewind that sent one account of six said it

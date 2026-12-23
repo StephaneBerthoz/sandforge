@@ -22,6 +22,7 @@ export const UndoChangedSince: React.FC<UndoChangedSinceProps> = (props) => {
       {...props}
       words={{
         masked: (fields, at) => t('checkpoint.undo.maskedSince', { fields, at }),
+        maskedMay: (fields, at) => t('checkpoint.undo.maskedOutside', { fields, at }),
         acceptUnmask: t('checkpoint.preview.maskedSince.accept'),
         erased: (objects, at) => t('checkpoint.undo.erasedSince', { objects, at }),
         acceptErased: t('checkpoint.preview.erasedSince.accept'),

@@ -9746,6 +9746,7 @@
       "acceptAutomation": "Annuler même si {{org}} exécute des automatisations quand des enregistrements sont modifiés, supprimés ou rétablis",
       "acceptEmails": "Annuler même si {{org}} délivre tous les e-mails que ses automatisations envoient quand l'annulation écrit, ou ne dit pas s'ils partent",
       "maskedSince": "DataOps a masqué sur cette machine {{fields}} après ce retour arrière (dernière fois le {{at}}). L'annulation ferait revenir les valeurs d'avant le masquage.",
+      "maskedOutside": "DataOps a masqué {{fields}} sur cette machine après ce retour arrière (dernière fois le {{at}}). Des enregistrements hors du point de contrôle sont partis à la corbeille avec ceux que le retour arrière a supprimés : l'annulation peut les faire revenir avec les valeurs d'avant le masquage.",
       "erasedSince": "DataOps a effacé sur cette machine les enregistrements d'une personne dans {{objects}} après ce retour arrière (dernière fois le {{at}}). L'annulation peut les faire revenir : ceux que le retour arrière a supprimés ou écrasés.",
       "sinceHeld": "L'annulation est refusée tant que vous n'acceptez pas ce qu'elle fait revenir : cochez chaque case sur DataOps ci-dessus."
     },

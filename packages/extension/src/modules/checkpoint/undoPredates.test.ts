@@ -7,7 +7,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { BackupRecordStore, nodeBackupFiles } from '../dataops/BackupRecordStore.js';
 import type { DataChangeMark } from './dataChangeMarks.js';
 import { rewindDirOf, type CheckpointFolder } from './OrgCheckpointStore.js';
-import { changedSinceRewind, undoPredatesRefusal, type UndoWrites } from './undoPredates.js';
+import {
+  changedSinceRewind,
+  undoMaskedParts,
+  undoPredatesRefusal,
+  type UndoWrites,
+} from './undoPredates.js';
 
 /*
  * What an undo would bring back of what DataOps masked or erased since its
@@ -55,6 +60,7 @@ function plansOf(
     giveBack?: Record<string, number>;
   },
   givenBack: readonly string[] = [],
+  comesUnnamed: Partial<UndoWrites['comesUnnamed']> = {},
 ): UndoWrites {
   const spool = (of: Record<string, number> = {}): unknown => ({
     objects: Object.entries(of).map(([objectApiName, count]) => ({ objectApiName, count })),
@@ -66,8 +72,14 @@ function plansOf(
     giveBack: spool(counts.giveBack),
     giveBackKeys: { has: (id: string) => givenBack.includes(id) },
     backup: BACKUP,
+    comesUnnamed: { outside: [], unseen: [], unsaid: false, ...comesUnnamed },
   } as unknown as UndoWrites;
 }
+
+/** The checkpoint's objects. */
+const HELD = ['Account', 'Case', 'Contact', 'OpportunityLineItem'].map((objectApiName) => ({
+  objectApiName,
+}));
 
 const masked = (hour: number, ...fields: string[]): DataChangeMark => ({
   kind: 'masked',
@@ -80,7 +92,7 @@ describe('changedSinceRewind', () => {
     const plans = plansOf({ bringBack: { Account: 1, Case: 0 }, comesWithParent: { Contact: 2 } });
 
     await expect(
-      changedSinceRewind(folderOf(), REWIND, plans, [
+      changedSinceRewind(folderOf(), REWIND, plans, HELD, [
         masked(11, 'contact.Email', 'Case.Subject'),
         masked(12, 'Account.Phone', 'Lead.Email'),
       ]),
@@ -99,7 +111,7 @@ describe('changedSinceRewind', () => {
     const plans = plansOf({ giveBack: { Contact: 1 } }, [contact(1)]);
 
     await expect(
-      changedSinceRewind(folder, REWIND, plans, [
+      changedSinceRewind(folder, REWIND, plans, HELD, [
         masked(11, 'Contact.Title'),
         masked(12, 'Contact.Phone', 'Contact.Email'),
       ]),
@@ -113,7 +125,9 @@ describe('changedSinceRewind', () => {
     const plans = plansOf({ giveBack: { OpportunityLineItem: 1 } }, [product]);
 
     await expect(
-      changedSinceRewind(folder, REWIND, plans, [masked(11, 'OpportunityLineItem.UnitPrice')]),
+      changedSinceRewind(folder, REWIND, plans, HELD, [
+        masked(11, 'OpportunityLineItem.UnitPrice'),
+      ]),
     ).resolves.toMatchObject({ maskedSince: { fields: ['OpportunityLineItem.UnitPrice'] } });
   });
 
@@ -121,10 +135,13 @@ describe('changedSinceRewind', () => {
     const erased: DataChangeMark = { kind: 'erased', at: at(11), objects: ['Lead', 'Contact'] };
 
     await expect(
-      changedSinceRewind(folderOf(), REWIND, plansOf({ bringBack: { Case: 1 } }), [erased]),
+      changedSinceRewind(folderOf(), REWIND, plansOf({ bringBack: { Case: 1 } }), HELD, [erased]),
     ).resolves.toEqual({ erasedSince: { objects: ['Contact', 'Lead'], at: at(11) } });
     await expect(
-      changedSinceRewind(folderOf(), REWIND, plansOf({}), [erased, masked(11, 'Case.Subject')]),
+      changedSinceRewind(folderOf(), REWIND, plansOf({}), HELD, [
+        erased,
+        masked(11, 'Case.Subject'),
+      ]),
     ).resolves.toEqual({});
   });
 
@@ -133,21 +150,60 @@ describe('changedSinceRewind', () => {
 
     // The rewind wrote contacts alone, masked before it: nothing real comes back.
     await expect(
-      changedSinceRewind(folderOf(), REWIND, plansOf({ bringBack: { Contact: 1 } }), marks),
+      changedSinceRewind(folderOf(), REWIND, plansOf({ bringBack: { Contact: 1 } }), HELD, marks),
     ).resolves.toEqual({});
     await expect(
       changedSinceRewind(
         folderOf(),
         REWIND,
         plansOf({ bringBack: { Account: 1, Contact: 1 } }),
+        HELD,
         marks,
       ),
     ).resolves.toEqual({ maskedSince: { fields: ['Account.Phone'], at: at(12) } });
   });
 
+  it('counts a field of an object the journal says went along outside the checkpoint, and says it may of what it could not name', async () => {
+    const marks = [
+      masked(11, 'Asset.SerialNumber', 'Quote.Email'),
+      masked(12, 'Contact.Email'),
+      masked(13, 'Task.Description', 'Case.Subject'),
+    ];
+    const back = { bringBack: { Account: 1 } };
+    const since = (unnamed: Partial<UndoWrites['comesUnnamed']>) =>
+      changedSinceRewind(folderOf(), REWIND, plansOf(back, [], unnamed), HELD, marks);
+
+    // Nothing hung from what the rewind deleted: nothing of it comes back.
+    await expect(since({})).resolves.toEqual({});
+    // Assets did, and something may hang from them; the checkpoint's own objects are named by Id.
+    await expect(since({ outside: ['Asset'] })).resolves.toEqual({
+      maskedSince: {
+        fields: ['Asset.SerialNumber', 'Quote.Email', 'Task.Description'],
+        mayComeBack: ['Quote.Email', 'Task.Description'],
+        maskedAt: {
+          'Asset.SerialNumber': at(11),
+          'Quote.Email': at(11),
+          'Task.Description': at(13),
+        },
+        at: at(13),
+      },
+    });
+    // Out of the user's sight, cases may have gone too, though the checkpoint holds some.
+    await expect(since({ unseen: ['Case'] })).resolves.toMatchObject({
+      maskedSince: {
+        mayComeBack: ['Asset.SerialNumber', 'Case.Subject', 'Quote.Email', 'Task.Description'],
+      },
+    });
+    // Written before the journal said so.
+    const unsaid = ['Asset.SerialNumber', 'Quote.Email', 'Task.Description'];
+    await expect(since({ unsaid: true })).resolves.toMatchObject({
+      maskedSince: { fields: unsaid, mayComeBack: unsaid },
+    });
+  });
+
   it('counts nothing that ended before the rewind began', async () => {
     await expect(
-      changedSinceRewind(folderOf(), REWIND, plansOf({ bringBack: { Contact: 1 } }), [
+      changedSinceRewind(folderOf(), REWIND, plansOf({ bringBack: { Contact: 1 } }), HELD, [
         masked(10, 'Contact.Email'),
         { kind: 'erased', at: at(9), objects: ['Contact'] },
       ]),
@@ -160,6 +216,30 @@ describe('undoPredatesRefusal', () => {
     maskedSince: { fields: ['Contact.Email'], at: at(11) },
     erasedSince: { objects: ['Lead'], at: at(12) },
   };
+
+  it('says apart what it would bring back and what it may, each with when it was masked', () => {
+    const maskedSince = {
+      fields: ['Asset.SerialNumber', 'Task.Description'],
+      mayComeBack: ['Task.Description'],
+      maskedAt: { 'Asset.SerialNumber': at(11), 'Task.Description': at(13) },
+      at: at(13),
+    };
+    expect(undoMaskedParts(maskedSince)).toEqual([
+      { fields: ['Asset.SerialNumber'], at: at(11), may: false },
+      { fields: ['Task.Description'], at: at(13), may: true },
+    ]);
+    expect(undoMaskedParts(since.maskedSince)).toEqual([{ ...since.maskedSince, may: false }]);
+    expect(undoMaskedParts(undefined)).toEqual([]);
+    expect(undoPredatesRefusal('DEV-ED', { maskedSince }, {}, 'Nothing done.')?.message).toBe(
+      'DataOps masked Asset.SerialNumber in DEV-ED on 2026-11-20 11:00 UTC, after this rewind: ' +
+        'its undo would bring back values from before the masking. DataOps masked ' +
+        'Task.Description in DEV-ED on 2026-11-20 13:00 UTC, after this rewind: its undo may ' +
+        'bring back values from before the masking, on records outside the checkpoint that went ' +
+        'with those the rewind deleted. Undo refused; accept it in the Undo box of the ' +
+        'Checkpoint panel, or give --accept-unmask to sandforge checkpoint undo, to undo the ' +
+        'rewind all the same. Nothing done.',
+    );
+  });
 
   it('names only what was not accepted, and is none once all of it was', () => {
     const left = undoPredatesRefusal('DEV-ED', since, { acceptUnmask: true }, 'Nothing done.');

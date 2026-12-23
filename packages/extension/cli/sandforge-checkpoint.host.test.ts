@@ -7,7 +7,7 @@ import type { ForgeTargetAutomation, OrgCheckpoint } from '@sandforge/shared';
 
 import { createPanelHost, orgFromIdentity } from './panelHost.js';
 import type { PanelHost, PanelHostOptions, PanelHostWiring, PanelRequest } from './panelHost.js';
-import { main } from './sandforge-checkpoint.js';
+import { main, undoChangedSinceLines } from './sandforge-checkpoint.js';
 import { commandOf, typedWord } from './invocation.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import {
@@ -2889,6 +2889,29 @@ describe('sandforge-checkpoint undo', () => {
     expect(accepted.code, accepted.stderr).toBe(0);
     expect(accepted.stdout).toContain('brought back as --accept-unmask asks: Case.Subject');
     expect(stateOf(h.org).live).toEqual(beforeRewind.live);
+  });
+
+  it('says apart, accepted, the fields it may bring back of records outside the checkpoint', () => {
+    const maskedSince = {
+      fields: ['Case.Subject', 'Task.Description'],
+      mayComeBack: ['Task.Description'],
+      at: '2026-10-22T14:09:00.000Z',
+    };
+
+    const lines = undoChangedSinceLines(
+      { maskedSince },
+      { acceptUnmask: true, acceptErased: false },
+    );
+
+    expect(lines).toEqual([
+      expect.stringMatching(/, brought back as --accept-unmask asks: Case\.Subject$/),
+      expect.stringMatching(
+        /, of records outside the checkpoint it may bring back, as --accept-unmask asks: Task\.Description$/,
+      ),
+    ]);
+    expect(
+      undoChangedSinceLines({ maskedSince }, { acceptUnmask: false, acceptErased: true }),
+    ).toEqual([]);
   });
 
   it('says, before it asks, the record its rewind said Undo couldn’t bring back apart from those it brings back', async () => {

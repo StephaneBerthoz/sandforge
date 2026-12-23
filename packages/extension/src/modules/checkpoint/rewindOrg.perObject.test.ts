@@ -36,6 +36,7 @@ import {
 } from '../../test/rewindTestOrg.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
 import { OTHERS_DELETION_WORDS, OUT_OF_REACH_WORDS } from './rewindOrg.js';
+import { undoPlansOf } from './rewindJournal.js';
 import { undoCheckpoint, type UndoCheckpointOutcome } from './undoCheckpoint.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -378,6 +379,10 @@ describe('what a delete takes along out of sight', () => {
     expect(accepted.status).toBe('success');
     expect(t.org.all('Account').map((row) => row.Id)).not.toContain(account(4));
     expect(t.org.all('Task')).toEqual([]);
+    // Its undo is told so: the task comes back with its account, whatever was masked since.
+    const plans = await undoPlansOf(t.folder, accepted.rewindId, t.checkpoint.objects);
+    expect(plans.comesUnnamed).toEqual({ outside: [], unseen: ['Task'], unsaid: false });
+    await plans.dispose();
   });
 
   it('asks nothing of a user with View All Data and Modify All Data, who sees every task: the negative control', async () => {

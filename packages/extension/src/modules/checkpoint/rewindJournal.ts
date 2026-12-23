@@ -106,6 +106,7 @@ import { fileLinkLineSchema, type FileLinkLine } from './checkpointFiles.js';
 import { FILE_LINK_OBJECT } from './checkpointScope.js';
 import type { LinkSharing } from './fileLinksWrite.js';
 import { spooledRows } from './orgStreams.js';
+import type { OutsideAlong } from './outsideAlong.js';
 import type { RewoundObject } from './rewindEstimate.js';
 import { IdSpool, IdSpoolWriter, RecordKeySet, SpooledRunRecords } from './spooledRunRecords.js';
 
@@ -222,12 +223,19 @@ const recreatedLineSchema = z.object({
   at: instantSchema,
 });
 
-/** Ids of one object a removal set out to delete, or left, in the step it was journaled as. */
+/**
+ * Ids of one object a removal set out to delete, or left, in the step it was
+ * journaled as. The first line of a removal names the objects of what goes
+ * with its records unnamed (`outsideAlong.ts`): none there from a journal
+ * written before it said so.
+ */
 const stepIdsLineSchema = z.object({
   kind: z.enum(['deleting', 'deleteLeft']),
   step: stepSchema,
   objectApiName: objectSchema,
   ids: idsSchema,
+  outside: z.array(objectSchema).optional(),
+  unseen: z.array(objectSchema).optional(),
   at: instantSchema,
 });
 
@@ -620,8 +628,14 @@ export interface RewindJournal {
     objectApiName: string,
     pairs: ReadonlyArray<{ from: string; id: string }>,
   ): Promise<void>;
-  /** Name what a removal sets out to delete, before it is handed the plan. */
-  deleting(plan: readonly ForgeRunObjectRecords[] | RunRecords): Promise<void>;
+  /**
+   * Name what a removal sets out to delete, before it is handed the plan, and
+   * the objects of what goes with it `along` that no line names by Id.
+   */
+  deleting(
+    plan: readonly ForgeRunObjectRecords[] | RunRecords,
+    along?: OutsideAlong,
+  ): Promise<void>;
   /**
    * Records of one object that go with a record the removal of the last
    * {@link deleting} is handed, each beside that record, named before it
@@ -988,12 +1002,17 @@ class JournalFile implements RewindJournal {
     }
   }
 
-  async deleting(plan: readonly ForgeRunObjectRecords[] | RunRecords): Promise<void> {
+  async deleting(
+    plan: readonly ForgeRunObjectRecords[] | RunRecords,
+    along?: OutsideAlong,
+  ): Promise<void> {
     const step = ++this.step;
     this.openStep = step;
+    let unnamed = along;
     for await (const { objectApiName, ids } of pagesOf(plan)) {
       for (const chunk of chunksOf(ids)) {
-        await this.append({ kind: 'deleting', step, objectApiName, ids: chunk });
+        await this.append({ kind: 'deleting', step, objectApiName, ids: chunk, ...unnamed });
+        unnamed = undefined;
       }
     }
   }
@@ -2007,6 +2026,12 @@ export interface SpooledUndoPlans {
    */
   comesWithParent: ParentedSpool;
   /**
+   * The objects of what else comes back with {@link bringBack}, that the
+   * journal names by no Id: see {@link OutsideAlong}. `unsaid` when a removal
+   * of the journal does not say, one written before it did.
+   */
+  comesUnnamed: OutsideAlong & { unsaid: boolean };
+  /**
    * Of {@link remove}, the records the rewind made again with new Ids, by
    * key, and per object how many: deleted again, never brought back.
    */
@@ -2325,16 +2350,30 @@ export async function spoolUndoPlans(
     // what the plans of what goes back to the bin ask of it.
     const deleted = new RecordKeySet();
     const back = new IdSpoolWriter(join(dir, 'bringBack'));
+    const unnamedOf = new Map<number, OutsideAlong>();
+    const comesBackOf = new Set<number>();
     await eachLine(journalFile, async (line) => {
       if (line.kind !== 'deleting') return;
+      if (line.outside) {
+        unnamedOf.set(line.step, { outside: line.outside, unseen: line.unseen ?? [] });
+      }
       const left = answered.has(line.step) ? leftByStep.get(line.step) : undefined;
       for (const id of line.ids) {
         if (left?.has(id) === true) continue;
         const key = recordKey(id);
         if (cameBack(key)) deleted.add(id);
-        else if (undeleteLeft(key)) await back.add(line.objectApiName, id);
+        else if (undeleteLeft(key)) {
+          await back.add(line.objectApiName, id);
+          comesBackOf.add(line.step);
+        }
       }
     });
+    const unnamed = [...comesBackOf].map((step) => unnamedOf.get(step));
+    const comesUnnamed = {
+      outside: [...new Set(unnamed.flatMap((along) => along?.outside ?? []))],
+      unseen: [...new Set(unnamed.flatMap((along) => along?.unseen ?? []))],
+      unsaid: unnamed.includes(undefined),
+    };
     // What went with a record a removal deleted, and that comes back with it:
     // each beside the record it went with, by the first line that names it —
     // in the step that took it, its record not left. One brought back on its
@@ -2460,6 +2499,7 @@ export async function spoolUndoPlans(
       },
       goesWithParent,
       comesWithParent,
+      comesUnnamed,
       remade: {
         keys: remade,
         objects: [...remadeCounts].map(([objectApiName, count]) => ({ objectApiName, count })),

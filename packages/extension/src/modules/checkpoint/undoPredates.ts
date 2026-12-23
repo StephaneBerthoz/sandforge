@@ -14,9 +14,21 @@
  * objects: it names those it found the person in, and a record in the
  * recycle bin is not one it looked at. Neither counts for an undo that only
  * sends back to the recycle bin what the rewind brought back.
+ *
+ * A record outside the checkpoint that went with one the rewind deleted comes
+ * back with it too, and the journal names its object alone. What hung from it
+ * in turn, and what the rewind's user could not see, nothing named: a field
+ * masked of any object outside the checkpoint may come back then, and is
+ * said so. So it is after a rewind whose journal names none of them, written
+ * before it did.
  */
 
-import { EXCLUSIVE_FIELD_GROUPS, type CheckpointRefusal } from '@sandforge/shared';
+import {
+  EXCLUSIVE_FIELD_GROUPS,
+  type CheckpointObject,
+  type CheckpointRefusal,
+  type RewindMaskedSince,
+} from '@sandforge/shared';
 import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { BackupReader } from '../sync/SyncRunRestore.js';
 import {
@@ -37,14 +49,20 @@ import {
 /** Of an undo's plans, what tells whether it brings back what was masked or erased since. */
 export type UndoWrites = Pick<
   SpooledUndoPlans,
-  'beganAt' | 'bringBack' | 'comesWithParent' | 'giveBack' | 'giveBackKeys' | 'backup'
+  | 'beganAt'
+  | 'bringBack'
+  | 'comesWithParent'
+  | 'comesUnnamed'
+  | 'giveBack'
+  | 'giveBackKeys'
+  | 'backup'
 >;
 
 /**
  * What a masking or an erasure of DataOps ended since the rewind `rewindId`
  * began took away that its undo would bring back: the fields masked, and the
- * objects erased, each with when the last such run ended. Read from this
- * machine's files alone, no org asked.
+ * objects erased, each with when the last such run ended. `held` are the
+ * checkpoint's objects. Read from this machine's files alone, no org asked.
  *
  * @throws When they cannot be read: an undo that cannot tell goes no further.
  */
@@ -52,6 +70,7 @@ export async function changedSinceRewind(
   folder: CheckpointFolder,
   rewindId: string,
   plans: UndoWrites,
+  held: ReadonlyArray<Pick<CheckpointObject, 'objectApiName'>>,
   marks?: readonly DataChangeMark[],
 ): Promise<ChangedSince> {
   const began = Date.parse(plans.beganAt);
@@ -61,9 +80,10 @@ export async function changedSinceRewind(
   if (since.length === 0) return {};
   const named = (objects: ReadonlyArray<{ objectApiName: string; count: number }>): string[] =>
     objects.filter((object) => object.count > 0).map((object) => object.objectApiName);
+  const { outside, unseen, unsaid } = plans.comesUnnamed;
   const comesBack = new Set(
-    [...named(plans.bringBack.objects), ...named(plans.comesWithParent.objects)].map((name) =>
-      name.toLowerCase(),
+    [...named(plans.bringBack.objects), ...named(plans.comesWithParent.objects), ...outside].map(
+      (name) => name.toLowerCase(),
     ),
   );
   const givenBack = named(plans.giveBack.objects);
@@ -89,10 +109,35 @@ export async function changedSinceRewind(
   const written = await fieldsWritten(folder, rewindId, plans, givenBack, comesBack, [
     ...masked.values(),
   ]);
-  const last = written.reduce<string | undefined>((at, one) => latest(at, one.at), undefined);
+  // What no line names: under what the journal says went along, any object
+  // outside the checkpoint may have, a contact's task with its account.
+  const inCheckpoint = new Set(held.map(({ objectApiName }) => objectApiName.toLowerCase()));
+  const outOfSight = new Set(unseen.map((name) => name.toLowerCase()));
+  const deeper = unsaid || outside.length + unseen.length > 0;
+  const may = [...masked.values()].filter((one) => {
+    const object = objectOf(one.field);
+    return (
+      !comesBack.has(object) &&
+      (outOfSight.has(object) || (deeper && !inCheckpoint.has(object))) &&
+      !written.includes(one)
+    );
+  });
+  const all = [...written, ...may];
+  const last = all.reduce<string | undefined>((at, one) => latest(at, one.at), undefined);
   return {
     ...(last !== undefined
-      ? { maskedSince: { fields: written.map((one) => one.field).sort(), at: last } }
+      ? {
+          maskedSince: {
+            fields: all.map((one) => one.field).sort(),
+            ...(may.length > 0
+              ? {
+                  mayComeBack: may.map((one) => one.field).sort(),
+                  maskedAt: Object.fromEntries(all.map((one) => [one.field, one.at])),
+                }
+              : {}),
+            at: last,
+          },
+        }
       : {}),
     ...(erasedAt !== undefined
       ? { erasedSince: { objects: [...erased].sort(), at: erasedAt } }
@@ -118,10 +163,34 @@ export async function undoChangedSince(
   }
   const plans = await undoPlansOf(folder, rewindId, objects);
   try {
-    return await changedSinceRewind(folder, rewindId, plans, marks);
+    return await changedSinceRewind(folder, rewindId, plans, objects, marks);
   } finally {
     await plans.dispose();
   }
+}
+
+/** The object of `Object.Field`, lowercased. */
+function objectOf(field: string): string {
+  return field.slice(0, field.indexOf('.')).toLowerCase();
+}
+
+/**
+ * The fields of `masked` an undo would bring back, and those it may, each with
+ * when the last masking of them ended.
+ */
+export function undoMaskedParts(
+  masked: RewindMaskedSince | undefined,
+): Array<{ fields: string[]; at: string; may: boolean }> {
+  if (!masked) return [];
+  const maybe = new Set(masked.mayComeBack);
+  return [false, true].flatMap((may) => {
+    const fields = masked.fields.filter((field) => maybe.has(field) === may);
+    const at = fields.reduce<string | undefined>(
+      (last, field) => latest(last, masked.maskedAt?.[field] ?? masked.at),
+      undefined,
+    );
+    return at === undefined ? [] : [{ fields, at, may }];
+  });
 }
 
 /**
@@ -139,7 +208,6 @@ async function fieldsWritten(
   comesBack: ReadonlySet<string>,
   masked: ReadonlyArray<{ field: string; at: string }>,
 ): Promise<Array<{ field: string; at: string }>> {
-  const objectOf = (field: string): string => field.slice(0, field.indexOf('.')).toLowerCase();
   const found = masked.filter(({ field }) => comesBack.has(objectOf(field)));
   let values: BackupReader | undefined;
   for (const objectApiName of givenBack) {
@@ -206,10 +274,16 @@ export function undoPredatesRefusal(
   return {
     code: 'REWIND_PREDATES_ERASURE',
     message:
-      (masked
-        ? `DataOps masked ${masked.fields.join(', ')} in ${orgName} on ${minuteOf(masked.at)}, ` +
-          'after this rewind: its undo would bring back values from before the masking. '
-        : '') +
+      undoMaskedParts(masked)
+        .map(
+          ({ fields, at, may }) =>
+            `DataOps masked ${fields.join(', ')} in ${orgName} on ${minuteOf(at)}, after this ` +
+            `rewind: its undo ${may ? 'may' : 'would'} bring back values from before the masking` +
+            (may
+              ? ', on records outside the checkpoint that went with those the rewind deleted. '
+              : '. '),
+        )
+        .join('') +
       (erased
         ? `DataOps erased a person's records from ${orgName} (${erased.objects.join(', ')}) on ` +
           `${minuteOf(erased.at)}, after this rewind: its undo may bring them back from the ` +

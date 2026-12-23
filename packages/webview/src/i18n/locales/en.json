@@ -9746,6 +9746,7 @@
       "acceptAutomation": "Undo even though {{org}} runs automation as records are updated, deleted or brought back",
       "acceptEmails": "Undo even though {{org}} delivers every email its automation sends as the undo writes, or would not say whether it does",
       "maskedSince": "DataOps on this machine masked {{fields}} after this rewind (last on {{at}}). The undo would bring back the values from before the masking.",
+      "maskedOutside": "DataOps on this machine masked {{fields}} after this rewind (last on {{at}}). Records outside the checkpoint went to the recycle bin with those the rewind deleted: the undo may bring them back with the values from before the masking.",
       "erasedSince": "DataOps on this machine erased a person's records from {{objects}} after this rewind (last on {{at}}). The undo may bring them back: those the rewind deleted or wrote over.",
       "sinceHeld": "The undo is refused until you accept what it brings back: tick each box about DataOps above."
     },

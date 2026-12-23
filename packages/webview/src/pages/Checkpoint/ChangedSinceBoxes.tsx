@@ -51,6 +51,8 @@ export interface ChangedSinceBoxesProps {
   /** What each box says, in the words of what is asked: an undo's or a replay's. */
   words: {
     masked: (fields: string, at: string) => string;
+    /** Of the fields an undo may bring back rather than would; a replay has none. */
+    maskedMay?: (fields: string, at: string) => string;
     acceptUnmask: string;
     erased: (objects: string, at: string) => string;
     /** Of an erasure in the org a replay goes into; an undo has no other org. */
@@ -77,6 +79,13 @@ export const ChangedSinceBoxes: React.FC<ChangedSinceBoxesProps> = ({
 }) => {
   const { t } = useTranslation();
   const { maskedSince, erasedSince, erasedInTarget } = since;
+  const may = maskedSince?.mayComeBack ?? [];
+  const sure = (maskedSince?.fields ?? []).filter((field) => !may.includes(field));
+  /** When the last masking of `fields` ended: each has its own when the undo says so. */
+  const maskedAt = (at: string, fields: readonly string[]): string => {
+    const each = fields.map((field) => maskedSince?.maskedAt?.[field] ?? at);
+    return when(each.reduce((last, one) => (Date.parse(one) > Date.parse(last) ? one : last)));
+  };
   const when = (at: string): string =>
     formatStoredDate(at, (d) =>
       dateTimeFormat({ dateStyle: 'medium', timeStyle: 'short' }).format(d),
@@ -89,7 +98,12 @@ export const ChangedSinceBoxes: React.FC<ChangedSinceBoxesProps> = ({
           className={`flex flex-col gap-1.5 ${className}`}
           data-testid={`${testId}-masked-since`}
         >
-          <p>{words.masked(listWords(maskedSince.fields, t), when(maskedSince.at))}</p>
+          {sure.length > 0 && (
+            <p>{words.masked(listWords(sure, t), maskedAt(maskedSince.at, sure))}</p>
+          )}
+          {may.length > 0 && (
+            <p>{words.maskedMay?.(listWords(may, t), maskedAt(maskedSince.at, may))}</p>
+          )}
           <label className="flex items-start gap-2">
             <input
               type="checkbox"

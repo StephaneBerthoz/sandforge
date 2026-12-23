@@ -1765,6 +1765,12 @@ export interface RewindMaskedSince {
    * `givenBack`.
    */
   notCompared?: string[];
+  /**
+   * Of an undo, those of {@link fields} it may bring back rather than would:
+   * fields of records outside the checkpoint that went to the recycle bin
+   * with those the rewind deleted, which its journal does not name.
+   */
+  mayComeBack?: string[];
   /** When the last of those maskings ended, this machine's clock. */
   at: ISODateString;
   /**

@@ -29,6 +29,34 @@ describe('what an undo would bring back from before a masking or an erasure', ()
     expect(onAccepted).toHaveBeenCalledWith({ unmask: true, erased: false });
   });
 
+  it('says apart, under the same box, the fields it may bring back and when they were masked', () => {
+    const maskedSince = {
+      ...MASKED,
+      fields: [...MASKED.fields, 'Task.Description'],
+      mayComeBack: ['Task.Description'],
+      maskedAt: {
+        'Contact.Email': '2026-10-20T14:09:00.000Z',
+        'Contact.Phone': '2026-10-21T14:09:00.000Z',
+        'Task.Description': MASKED.at,
+      },
+    };
+    const props = { accepted: NOTHING_ACCEPTED, onAccepted: vi.fn() };
+    const { rerender } = render(<UndoChangedSince since={{ maskedSince }} {...props} />);
+    const lines = (): string[] =>
+      [...screen.getByTestId('checkpoint-undo-masked-since').querySelectorAll('p')].map(
+        (line) => line.textContent ?? '',
+      );
+    expect(lines()).toHaveLength(2);
+    expect(lines()[0]).toMatch(/masked Contact\.Email and Contact\.Phone .*Oct 21, 2026.*would/);
+    expect(lines()[1]).toMatch(/masked Task\.Description .*Oct 22, 2026.*the undo may bring them/);
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+
+    const alone = { ...maskedSince, fields: maskedSince.mayComeBack };
+    rerender(<UndoChangedSince since={{ maskedSince: alone }} {...props} />);
+    expect(lines()).toHaveLength(1);
+    expect(lines()[0]).toContain('may bring them back');
+  });
+
   it('names the objects a person was erased from beside a box of its own', () => {
     const onAccepted = vi.fn();
     render(

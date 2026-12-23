@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -15,6 +15,7 @@ import {
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
 import {
   openCheckpointStore,
+  rewindDirOf,
   type CheckpointFolder,
   type OrgCheckpointStore,
 } from './OrgCheckpointStore.js';
@@ -245,9 +246,15 @@ const named = {
  * account, the contact with it; then the preview and the rewind that take it
  * all back, making the emptied account and its contact again, and bringing
  * the account made since back for a moment to bring the contact back. Its
- * owner stopped comparing the fields of `stopped` once it was taken.
+ * owner stopped comparing the fields of `stopped` once it was taken. Of
+ * `objects` alone, what hangs from what it deletes outside them accepted to go.
  */
-async function rewound(emptied = false, carried = false, stopped: string[] = []): Promise<Rewound> {
+async function rewound(
+  emptied = false,
+  carried = false,
+  stopped: string[] = [],
+  objects = ['Account', 'Contact'],
+): Promise<Rewound> {
   const dir = mkdtempSync(join(tmpdir(), 'sandforge-undo-'));
   dirs.push(dir);
   const opened = openCheckpointStore({ root: join(dir, 'store'), locksDir: join(dir, 'locks') });
@@ -281,7 +288,7 @@ async function rewound(emptied = false, carried = false, stopped: string[] = [])
       alias: 'DEV-ED',
       instanceUrl: 'https://example.my.salesforce.com',
       mode: 'picked',
-      objects: ['Account', 'Contact'],
+      objects,
       name: 'Before UAT',
       ...named,
     },
@@ -330,7 +337,7 @@ async function rewound(emptied = false, carried = false, stopped: string[] = [])
       acceptAutomation: false,
       acceptNoUndo: false,
       acceptRecreate: emptied,
-      acceptOutside: false,
+      acceptOutside: !objects.includes('Contact'),
       acceptUnseen: false,
     },
   );
@@ -838,6 +845,52 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
     if (outcome.undone) throw new Error('undone');
     expect(outcome.refusal.code).toBe('REWIND_PREDATES_ERASURE');
     expect(outcome.refusal.message).toContain('DataOps masked Contact.LastName in DEV-ED');
+  });
+
+  /** The rewind to a checkpoint of accounts alone, one deleted with the contact made under it. */
+  const accountsAlone = (): Promise<Rewound> => rewound(false, false, [], ['Account']);
+
+  it('names a field of an object outside the checkpoint whose records went with those the rewind deleted: they come back with them', async () => {
+    const r = await accountsAlone();
+    expect(r.org.inBin('Contact').map((row) => row.LastName)).toContain('New');
+    await kept(r, { kind: 'masked', fields: ['Contact.LastName'] });
+    const before = stateOf(r.org);
+
+    const outcome = await undone(r);
+
+    if (outcome.undone) throw new Error('undone');
+    expect(outcome.refusal.code).toBe('REWIND_PREDATES_ERASURE');
+    expect(outcome.refusal.message).toMatch(
+      /^DataOps masked Contact\.LastName in DEV-ED on .*, after this rewind: its undo would bring back /,
+    );
+    expect(stateOf(r.org)).toEqual(before);
+
+    resultOf(await undone(r, { request: { acceptUnmask: true } }));
+    expect(r.org.all('Contact').map((row) => row.LastName)).toContain('New');
+  });
+
+  it('says it may, of an object the rewind did not name: one deeper under those it did, and any outside the checkpoint after a rewind that named none', async () => {
+    const r = await accountsAlone();
+    await kept(r, { kind: 'masked', fields: ['Contact.LastName', 'Task.Description'] });
+    const refusedWith = async (): Promise<string> => {
+      const outcome = await undone(r);
+      if (outcome.undone) throw new Error('undone');
+      return outcome.refusal.message;
+    };
+
+    const may = (fields: string): string =>
+      `DataOps masked ${fields} in DEV-ED on 2026-10-22 14:09 UTC, after this rewind: its undo ` +
+      'may bring back values from before the masking, on records outside the checkpoint that ' +
+      'went with those the rewind deleted. Undo refused;';
+    const named = await refusedWith();
+    expect(named).toMatch(/^DataOps masked Contact\.LastName in .* its undo would bring back /);
+    expect(named).toContain(may('Task.Description'));
+
+    // As SandForge wrote it before it named them.
+    const journal = join(rewindDirOf(r.folder, r.rewind.rewindId), 'journal.ndjson');
+    writeFileSync(journal, readFileSync(journal, 'utf8').replace(/,"outside":\[[^\]]*\]/g, ''));
+    expect(await refusedWith()).toContain(may('Contact.LastName, Task.Description'));
+    resultOf(await undone(r, { request: { acceptUnmask: true } }));
   });
 
   it('goes through once the masking is accepted, which an erasure’s acceptance is not', async () => {

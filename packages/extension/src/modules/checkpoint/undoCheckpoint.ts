@@ -522,7 +522,7 @@ export async function undoCheckpoint(
     // What DataOps masked or erased since the rewind that the undo brings back.
     let since: ChangedSince;
     try {
-      since = await changedSinceRewind(folder, rewindId, plans);
+      since = await changedSinceRewind(folder, rewindId, plans, checkpoint.objects);
       files = await bringBackFiles(count.org, plans);
     } finally {
       await plans.dispose();

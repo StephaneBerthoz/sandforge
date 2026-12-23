@@ -896,7 +896,7 @@ describe('the journal across resumes', () => {
 describe('the undo’s plans, kept on disk', () => {
   /** What a journal names, line by line, as a test gives it. */
   interface Did {
-    deleted?: ObjectIds[];
+    deleted?: Array<ObjectIds & { step?: number; outside?: string[]; unseen?: string[] }>;
     broughtBack?: Array<ObjectIds & { carriers?: true }>;
     givenBack?: ObjectIds[];
     heldInPlace?: Array<ObjectIds & { by: string[] }>;
@@ -968,6 +968,7 @@ describe('the undo’s plans, kept on disk', () => {
       return {
         backup: journal.backup,
         rewound: rewoundObjects(plans),
+        unnamed: plans.comesUnnamed,
         remade: plans.remade.objects,
         carriedAlone: plans.carriedAlone.objects,
         compensated: plans.compensated,
@@ -1023,6 +1024,42 @@ describe('the undo’s plans, kept on disk', () => {
       ],
     });
   });
+
+  it.each([
+    [
+      'of every removal it brings records of back',
+      { outside: ['Asset', 'Quote'], unseen: ['Task'] },
+      undefined,
+      { outside: ['Asset', 'Quote'], unseen: ['Task'], unsaid: false },
+    ],
+    [
+      'of none for a removal written before the journal said so, and that it does not say',
+      {},
+      undefined,
+      { outside: ['Asset'], unseen: [], unsaid: true },
+    ],
+    [
+      'of no removal an undo before brought everything back of',
+      {},
+      { undeleteLeft: [contact(1)] },
+      { outside: ['Asset'], unseen: [], unsaid: false },
+    ],
+  ])(
+    'names the objects of what comes back unnamed with what was deleted: %s',
+    async (_, along, undo, expected) => {
+      const { unnamed } = await plansOf(
+        {
+          deleted: [
+            { objectApiName: 'Contact', ids: [contact(1)], step: 1, outside: ['Asset'] },
+            { objectApiName: 'Account', ids: [account(1)], step: 2, ...along },
+          ],
+        },
+        undo,
+      );
+
+      expect(unnamed).toEqual(expected);
+    },
+  );
 
   it('sends to the recycle bin what the rewind made again with new Ids, children first, beside what it brought back, and names them as made again: it was not there before the rewind', async () => {
     const { plans, rewound, remade } = await plansOf({

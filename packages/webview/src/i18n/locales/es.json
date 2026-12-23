@@ -9746,6 +9746,7 @@
       "acceptAutomation": "Deshacer aunque {{org}} ejecute automatizaciones cuando se actualizan, eliminan o recuperan registros",
       "acceptEmails": "Deshacer aunque {{org}} entregue todos los correos que envían sus automatizaciones cuando el deshacer escribe, o no diga si los entrega",
       "maskedSince": "DataOps enmascaró en este equipo {{fields}} después de este retroceso (la última vez el {{at}}). Deshacerlo traería de vuelta los valores de antes del enmascaramiento.",
+      "maskedOutside": "DataOps enmascaró {{fields}} en este equipo después de este retroceso (la última vez el {{at}}). Registros ajenos al punto de control fueron a la papelera con los que el retroceso eliminó: deshacerlo puede traerlos de vuelta con los valores de antes del enmascaramiento.",
       "erasedSince": "DataOps borró en este equipo los registros de una persona en {{objects}} después de este retroceso (la última vez el {{at}}). Deshacerlo puede traerlos de vuelta: los que el retroceso eliminó o sobrescribió.",
       "sinceHeld": "El retroceso no se deshace hasta que acepte lo que vuelve: marque arriba cada casilla sobre DataOps."
     },

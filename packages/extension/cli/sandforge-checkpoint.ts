@@ -134,7 +134,11 @@ import { DUPLICATE_SET_OBJECT } from '../src/modules/checkpoint/rewindDuplicateS
 import { sourceDataOf } from '../src/modules/checkpoint/replay/replaySourceGuard.js';
 import { rewindWriters } from '../src/modules/checkpoint/rewindPlan.js';
 import { readRewindJournal, undoPlansOf } from '../src/modules/checkpoint/rewindJournal.js';
-import { undoChangedSince, undoPredatesRefusal } from '../src/modules/checkpoint/undoPredates.js';
+import {
+  undoChangedSince,
+  undoMaskedParts,
+  undoPredatesRefusal,
+} from '../src/modules/checkpoint/undoPredates.js';
 import {
   REWIND_AUTOMATION_LIFTED_BY,
   undoCannotOfJournal,
@@ -4972,12 +4976,13 @@ export function undoChangedSinceLines(
 ): string[] {
   const { maskedSince, erasedSince } = since;
   return [
-    ...(maskedSince && accepted.acceptUnmask
-      ? [
-          `  masked by DataOps since the rewind (${whenExactly(maskedSince.at)}), brought back as ` +
-            `--accept-unmask asks: ${maskedSince.fields.join(', ')}`,
-        ]
-      : []),
+    ...(accepted.acceptUnmask ? undoMaskedParts(maskedSince) : []).map(({ fields, at, may }) =>
+      may
+        ? `  masked by DataOps since the rewind (${whenExactly(at)}), of records outside the ` +
+          `checkpoint it may bring back, as --accept-unmask asks: ${fields.join(', ')}`
+        : `  masked by DataOps since the rewind (${whenExactly(at)}), brought back as ` +
+          `--accept-unmask asks: ${fields.join(', ')}`,
+    ),
     ...(erasedSince && accepted.acceptErased
       ? [
           `  a person's records were erased by DataOps since the rewind ` +
