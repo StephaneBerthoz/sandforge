@@ -1081,7 +1081,13 @@ export interface DataOpsCleanupScanResponse extends BaseMessage {
 /** Save the records a recommendation names to a JSON file the user picks. */
 export interface DataOpsCleanupExportRequest extends BaseMessage {
   type: 'dataops:cleanup:export';
-  payload: { orgId: string; objectApiName: string; recommendation: CleanupRecommendation };
+  payload: {
+    orgId: string;
+    objectApiName: string;
+    recommendation: CleanupRecommendation;
+    /** The `next` of the export before this one, to save the records past it. */
+    after?: { skip: number; id?: string; modified?: string };
+  };
 }
 
 /** Result of `dataops:cleanup:export`. */
