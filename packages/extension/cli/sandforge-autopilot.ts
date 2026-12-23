@@ -56,7 +56,7 @@ import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './s
 import { endWith, runExitCode } from './exitCodes.js';
 import { refusedLine, refusedSummary, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
 import { realRunWords, sayDryRunVerdict } from './dryRunVerdict.js';
-import { missingWords, shortHelp } from './shortHelp.js';
+import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import {
   AutopilotOrchestrator,
   type AutopilotPlanFit,
@@ -455,7 +455,7 @@ export function parseArgs(
 ): CliArgs {
   const args = argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
-    process.stdout.write(HELP);
+    process.stdout.write(askedHelp(args, HELP, 'autopilot'));
     process.exit(0);
   }
   // `--plan-only=true` or `--planonly` dropped without a word ran for real.

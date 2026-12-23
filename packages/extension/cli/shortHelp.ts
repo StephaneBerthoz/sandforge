@@ -63,7 +63,7 @@ function blockOf(lines: readonly string[], header: RegExp): string[] {
 const DESCRIBED_AT = 25;
 
 /** The most characters a description of the short help takes. */
-const DESCRIPTION_MOST = 72;
+const DESCRIPTION_MOST = 74;
 
 /**
  * Whether the line at `at` opens the entry of `flag`: the flag, its value,
@@ -86,32 +86,61 @@ function opensEntryOf(lines: readonly string[], at: number, flag: string): boole
   return (lines[at + 1] ?? '').startsWith(' '.repeat(DESCRIBED_AT));
 }
 
+/** Where a clause ends whatever stands beside it: a semicolon, a colon, a bracket, a dash. */
+const CLAUSE_END = /^(?:[;:] | \(| — )/;
+
+/** A comma that opens a clause by its word. */
+const CLAUSE_OPENED = /^, (?:which|whose|where|when|unless|so|past|without|writing) /;
+
+/** The fewest words on each side of a comma that parts two clauses, not two values of a list. */
+const CLAUSE_WORDS = 4;
+
+const wordsOf = (text: string): number => text.trim().split(/\s+/).length;
+
 /**
- * The first sentence of an entry's description, cut where a clause ends
- * when it is longer than a short line takes: a line cut where the column
- * ends read "an object and how many rows; repeat for more, in".
+ * Whether what stands before `at` in `said` reads whole: a clause ends
+ * there. A comma between two values of a list ends none.
+ */
+function clauseEndsAt(said: string, at: number): boolean {
+  const rest = said.slice(at);
+  if (CLAUSE_END.test(rest) || CLAUSE_OPENED.test(rest)) return true;
+  if (!rest.startsWith(', ')) return false;
+  const marks = /[,;:(—]/;
+  const before = said.slice(0, at).split(marks).at(-1) ?? '';
+  const after = rest.slice(2).split(marks)[0] ?? '';
+  return wordsOf(before) >= CLAUSE_WORDS && wordsOf(after) >= CLAUSE_WORDS;
+}
+
+/** The fewest characters a clause takes to say something of its flag: "simulate" alone does not. */
+const CLAUSE_LEAST = 16;
+
+/**
+ * The first sentence of an entry's description, cut where a clause ends when
+ * it is longer than a short line takes, or at a word, `…` after it. Cut at
+ * any comma, "say what the run would insert, update, skip or refuse" read
+ * "say what the run would insert, update", and a list as its first values.
  */
 function firstSentenceOf(text: string): string {
-  // A sentence ends on a full stop or a semicolon before a capital, not on `e.g.`.
-  const ends = [...text.matchAll(/[.;](?=\s+[A-Z]|$)/g)].find(
+  // A sentence ends on a full stop or a semicolon before a capital or the
+  // name of a value, not on `e.g.`.
+  const ends = [...text.matchAll(/[.;](?=\s+(?:[A-Z]|[a-z]+_)|$)/g)].find(
     ({ index }) => !/\b(?:e\.g|i\.e)$/.test(text.slice(0, index)),
   );
   const sentence = ends === undefined ? text : text.slice(0, ends.index + 1);
   const said = sentence.replace(/[.;]$/, '');
   if (said.length <= DESCRIPTION_MOST) return said;
-  // Cut where a clause ends, the latest that leaves no bracket or quote open.
+  // The latest that leaves no bracket or quote open.
   const balanced = (cut: string): boolean =>
     (cut.match(/\(/g) ?? []).length === (cut.match(/\)/g) ?? []).length &&
     !cut.includes('{') &&
     (cut.match(/"/g) ?? []).length % 2 === 0;
-  for (let at = DESCRIPTION_MOST; at > 0; at--) {
+  for (let at = DESCRIPTION_MOST; at >= CLAUSE_LEAST; at--) {
     const cut = said.slice(0, at);
-    if ([', ', ': ', ' (', ' — '].some((mark) => said.startsWith(mark, at)) && balanced(cut)) {
-      return cut;
-    }
+    if (clauseEndsAt(said, at) && balanced(cut)) return cut;
   }
-  const word = said.lastIndexOf(' ', DESCRIPTION_MOST);
-  return `${said.slice(0, word > 0 ? word : DESCRIPTION_MOST)} …`;
+  const word = said.lastIndexOf(' ', DESCRIPTION_MOST - 2);
+  const cut = said.slice(0, word > 0 ? word : DESCRIPTION_MOST - 2).replace(/[,;:]$/, '');
+  return `${cut} …`;
 }
 
 /** The entry of the flag opened at `at`, said short: the flag and its value, then the first sentence of its description. */
@@ -191,6 +220,14 @@ export function shortHelp(
     `Every option: ${commandOf(tool)} --help`,
     '',
   ].join('\n');
+}
+
+/**
+ * The help a line asks for: `--help` the whole of it, `-h` alone the short
+ * one, whose last line gives the other.
+ */
+export function askedHelp(args: readonly string[], help: string, tool: Tool): string {
+  return args.includes('--help') ? help : shortHelp(help, tool);
 }
 
 /**

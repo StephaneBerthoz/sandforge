@@ -93,7 +93,7 @@ The package's manifest names the server for the MCP registry, `mcpName`, and the
 | `sync`       | run a Sync between two orgs                                                       |
 | `users`      | set up the users of a sandbox after its refresh, and take them back               |
 
-`sandforge <command> --help` gives its options and its exit codes. `-o` or `--target-org`, typed after the command, stands for its one org flag, as under sf (below). Every command refuses a flag it does not read with exit code `2`, before any org is reached; every command that writes to an org refuses a production one before it writes anything. What each one does, its flags, the exit codes and the pipelines that run them: [Command line & CI](https://github.com/StephaneBerthoz/sandforge/blob/master/ci-examples/README.md).
+`sandforge <command> --help` gives its options and its exit codes; `-h` prints the same, but for `seed`, `clone`, `sync`, `autopilot` and `dataops`, whose `-h` gives their examples and first options on one screen. `-o` or `--target-org`, typed after the command, stands for its one org flag, as under sf (below). Every command refuses a flag it does not read with exit code `2`, before any org is reached; every command that writes to an org refuses a production one before it writes anything. What each one does, its flags, the exit codes and the pipelines that run them: [Command line & CI](https://github.com/StephaneBerthoz/sandforge/blob/master/ci-examples/README.md).
 
 ## As an sf plugin
 

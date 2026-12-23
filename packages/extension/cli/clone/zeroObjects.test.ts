@@ -20,7 +20,9 @@ describe('the objects a clone’s dry run would write nothing of', () => {
       '  Skipped Product2 (out of scope: no parent in cache and not the root)',
       '  [dry-run] Lead: 0 record(s) would be inserted, 2 would be written by the platform',
     ]);
-    expect(fold.flush()).toEqual(['  [dry-run] 2 more objects: no record to write']);
+    expect(fold.flush()).toEqual([
+      '  [dry-run] 2 more objects: no record to write (--json names each)',
+    ]);
     expect(fold.flush()).toEqual([]);
   });
 
@@ -30,7 +32,9 @@ describe('the objects a clone’s dry run would write nothing of', () => {
     expect(fold.holds('  Simulated Lead: 0 would be inserted, 0 failed')).toBe(true);
     expect(fold.holds('  Simulated Case: 0 would be inserted, 3 failed')).toBe(false);
     expect(fold.holds('  Simulated Contact: 1 would be inserted, 0 failed')).toBe(false);
-    expect(fold.flush()).toEqual(['  Simulated 1 more object: no record to write']);
+    expect(fold.flush()).toEqual([
+      '  Simulated 1 more object: no record to write (--json names each)',
+    ]);
   });
 
   it('holds back nothing of a real run', () => {

@@ -41,7 +41,7 @@ export function zeroObjectsFold(dryRun: boolean): ZeroObjectsFold {
     flush() {
       const lines = [...held].map(
         ([list, count]) =>
-          `  ${list} ${count} more object${count === 1 ? '' : 's'}: no record to write`,
+          `  ${list} ${count} more object${count === 1 ? '' : 's'}: no record to write (--json names each)`,
       );
       held.clear();
       return lines;

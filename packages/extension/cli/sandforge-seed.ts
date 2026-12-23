@@ -165,7 +165,7 @@ import { seedLocaleOf } from '../src/modules/seed/seedLocale.js';
 import { rolesOfADryRun, seedTargetOf } from '../src/modules/seed/seedPlatformRoles.js';
 import { seedDryRunVerdict, seedResultLines } from './seedRunLines.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
-import { missingWords, shortHelp } from './shortHelp.js';
+import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import {
   SEED_STORAGE_EXCEEDED,
   seedFitBudgetOf,
@@ -1129,7 +1129,7 @@ export function fitOfArgs(
 export function parseArgs(argv: string[]): CliArgs {
   const args = argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
-    process.stdout.write(HELP);
+    process.stdout.write(askedHelp(args, HELP, 'seed'));
     process.exit(0);
   }
   // `--dry-run=true` or `--dryrun` dropped without a word ran for real.

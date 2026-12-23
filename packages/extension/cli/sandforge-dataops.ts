@@ -118,7 +118,7 @@ import {
   type RunRefusal,
 } from './runRefused.js';
 import { realRunWords, sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
-import { missingWords, shortHelp } from './shortHelp.js';
+import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import { productionTargetRefusal, type TypedTarget } from './targetKind.js';
 import { relayTakes } from './relayWords.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -522,7 +522,7 @@ export function parseArgs(
 ): CliArgs {
   const args = argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
-    process.stdout.write(HELP);
+    process.stdout.write(askedHelp(args, HELP, 'dataops'));
     process.exit(0);
   }
   if (args[0] !== 'anonymize') {

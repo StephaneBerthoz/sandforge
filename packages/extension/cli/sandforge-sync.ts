@@ -227,7 +227,7 @@ import {
   type RunRefusal,
 } from './runRefused.js';
 import { realRunWords, sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
-import { missingWords, shortHelp } from './shortHelp.js';
+import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import { undeletableAnswer } from './undeletableAnswer.js';
 import {
   FILE_STORAGE_EXCEEDED,
@@ -972,7 +972,7 @@ export function parseArgs(
 ): CliArgs {
   const args = argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
-    process.stdout.write(HELP);
+    process.stdout.write(askedHelp(args, HELP, 'sync'));
     process.exit(0);
   }
   // `--dry-run=true` or `--dryrun` dropped without a word ran for real.

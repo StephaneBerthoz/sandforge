@@ -12,7 +12,7 @@ import { basename, dirname, resolve as resolvePath, sep } from 'node:path';
 import { z } from 'zod';
 import { fileConfigStore } from '../fileConfigStore.js';
 import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from '../commandLine.js';
-import { shortHelp } from '../shortHelp.js';
+import { askedHelp, shortHelp } from '../shortHelp.js';
 import { maxRequestsOf, outOf } from '../dataopsVerify.js';
 import type {
   ForgeConfig,
@@ -2141,7 +2141,7 @@ export function rootsArgsOf(args: readonly string[]): CliRoots | undefined {
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): CliArgs {
   const args = argv.slice(2);
   if (args.includes('-h') || args.includes('--help')) {
-    process.stdout.write(HELP);
+    process.stdout.write(askedHelp(args, HELP, 'clone'));
     process.exit(0);
   }
   // `--dry-run=true`, the way a pipeline writes `--dry-run=$DRY_RUN`, or a
@@ -2926,7 +2926,7 @@ const REMOVE_VALUE_FLAGS: ReadonlySet<string> = new Set([
 export function parseRemoveArgs(argv: string[]): RemoveArgs {
   const args = argv.slice(2);
   if (args.includes('-h') || args.includes('--help')) {
-    process.stdout.write(HELP);
+    process.stdout.write(askedHelp(args, HELP, 'clone'));
     process.exit(0);
   }
   const get = (flag: string): string | undefined => {
@@ -3094,7 +3094,7 @@ const VERIFY_VALUE_FLAGS: ReadonlySet<string> = new Set([
 export function parseVerifyArgs(argv: string[]): VerifyArgs {
   const args = argv.slice(2);
   if (args.includes('-h') || args.includes('--help')) {
-    process.stdout.write(HELP);
+    process.stdout.write(askedHelp(args, HELP, 'clone'));
     process.exit(0);
   }
   const get = (flag: string): string | undefined => {

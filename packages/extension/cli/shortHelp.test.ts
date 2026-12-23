@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FIRST_FLAGS, firstFlagLines, missingWords, shortHelp } from './shortHelp.js';
+import { FIRST_FLAGS, askedHelp, firstFlagLines, missingWords, shortHelp } from './shortHelp.js';
 import { commandOf } from './invocation.js';
 import { parseArgs as parseSeed } from './sandforge-seed.js';
 import { parseArgs as parseClone } from './clone/args.js';
@@ -110,6 +110,23 @@ describe('the short help of a command', () => {
       expect(json.text.trimEnd().split('\n')).toHaveLength(1);
     },
   );
+
+  it.each(COMMANDS)('$tool: is what -h alone prints, exit 0', ({ tool, parse, help }) => {
+    const long = said(parse, help, 'stdout').text;
+
+    expect(said(parse, ['-h'], 'stdout')).toEqual({ text: shortHelp(long, tool), code: 0 });
+    expect(said(parse, ['-h', '--help'], 'stdout').text).toBe(long);
+    expect(askedHelp(['-h'], long, tool)).toBe(shortHelp(long, tool));
+  });
+
+  it.each(COMMANDS)('$tool: ends no line on half a list', ({ tool, parse, help }) => {
+    const short = shortHelp(said(parse, help, 'stdout').text, tool);
+
+    for (const line of short.split('\n').filter((each) => /^ {2}--/.test(each))) {
+      expect(line).not.toMatch(/[,;:(—]$/);
+      expect(line).not.toMatch(/would insert, update$|without it$|the fields, the records$/);
+    }
+  });
 });
 
 describe('the exit codes a short help gives', () => {
@@ -181,6 +198,30 @@ describe('a description said short', () => {
     );
     expect(entry('a condition, e.g. Name = x')).toBe(
       '  --flag                 a condition, e.g. Name = x',
+    );
+  });
+
+  it('cuts a long one before a value of a list, or at a word, and says it is cut', () => {
+    expect(
+      entry(
+        'simulate: read both orgs and say what the run would insert, update, skip or refuse, writing nothing',
+      ),
+    ).toBe(
+      '  --flag                 simulate: read both orgs and say what the run would insert, update, skip …',
+    );
+    expect(
+      entry('the names, addresses and numbers drawn: en_US, fr_FR, de_DE, es_ES, pt_BR, ja, ko_KR'),
+    ).toBe('  --flag                 the names, addresses and numbers drawn');
+    expect(
+      entry(
+        'every object the target can take, from no record and no list of tables, in one run of its own',
+      ),
+    ).toBe(
+      '  --flag                 every object the target can take, from no record and no list of tables',
+    );
+    // The next sentence may open on the name of a value.
+    expect(entry('none | gdpr | every_field. every_field anonymizes all the fields')).toBe(
+      '  --flag                 none | gdpr | every_field',
     );
   });
 
