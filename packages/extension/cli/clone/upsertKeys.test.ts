@@ -164,6 +164,17 @@ describe('upsertKeysOf', () => {
   });
 });
 
+describe('upsertsBySome', () => {
+  it('is said of a run that takes a key, and of one with an object whose keys could not be read', async () => {
+    expect(upsertsBySome(await keysOf(['Account']))).toBe(true);
+    // The run may match its records by a key nobody could name: said to go in
+    // inserted, they may write over what the target holds.
+    expect(upsertsBySome(await keysOf(['Case', 'Lead']))).toBe(true);
+    expect(upsertsBySome(await keysOf(['Case']))).toBe(false);
+    expect(upsertsBySome(undefined)).toBe(false);
+  });
+});
+
 describe('upsertKeyLines', () => {
   it('names the key taken as it is, object and field, and nothing more when none is neutralized', async () => {
     expect(upsertKeyLines(await keysOf(['Account']), 'TGT', false)).toEqual([
