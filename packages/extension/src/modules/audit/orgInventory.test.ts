@@ -846,12 +846,35 @@ describe('readOrgInventory: the replays of a checkpoint', () => {
       kind: 'replay',
       state: 'unfinished',
       objects: [],
-      inFlightCall: { objectApiName: 'Contact', rows: 150, at: '2026-12-03T10:01:00.000Z' },
+      inFlightCall: {
+        objectApiName: 'Contact',
+        rows: 150,
+        at: '2026-12-03T10:01:00.000Z',
+        // The one file that names it: the replays into other orgs have theirs beside it.
+        journal: `load-${Date.parse('2026-12-03T10:00:00.000Z')}.ndjson`,
+      },
       takeBack: {},
     });
+    expect(file.endsWith(`.${rows[0]?.inFlightCall?.journal}`)).toBe(true);
     expect(rows[0]).not.toHaveProperty('endedAt');
     rmSync(file);
     expect((await read()).rows).toEqual([]);
+  });
+
+  it('names no journal for the call of a replay taken back whole, which the mapping of the org holds', async () => {
+    const folder = replayed(journal, OTHER, CHECKPOINT, ORG, {});
+    const call = { objectApiName: 'Contact', rows: 150, at: '2026-12-03T08:00:00.000Z' };
+    takenBackLoad(folder, organizationKey(ORG), call);
+    // Another org's, in the same folder: no word of this org's row may reach it.
+    killedLoadJournal(folder, organizationKey(OTHER), '2026-12-03T10:00:00.000Z', [
+      { at: '2026-12-03T10:01:00.000Z', object: 'Contact', sending: 150 },
+    ]);
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'replay', objects: [], takeBack: {} });
+    expect(rows[0]?.inFlightCall).toEqual(call);
   });
 
   it('says no sas unread of the replays the command line indexed as loads, kept or taken back whole, its own or an environment’s', async () => {

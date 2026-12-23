@@ -165,7 +165,12 @@ const RunRow: React.FC<{
               {row.module === 'forge'
                 ? t('reports.inThisOrg.forgeCall')
                 : row.kind === 'replay' && row.objects.length === 0
-                  ? t('reports.inThisOrg.replayCallLine', { folder: row.runId })
+                  ? row.inFlightCall.journal !== undefined
+                    ? t('reports.inThisOrg.replayCallLine', {
+                        folder: row.runId,
+                        file: row.inFlightCall.journal,
+                      })
+                    : t('reports.inThisOrg.replayCallHeldLine', { folder: row.runId })
                   : row.module === 'frozen' && row.objects.length === 0
                     ? t('reports.inThisOrg.undatedCallLine', {
                         call: `${row.inFlightCall.objectApiName}@${row.inFlightCall.at}`,

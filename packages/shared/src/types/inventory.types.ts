@@ -153,6 +153,13 @@ export interface InventoryRow {
      * run went on, or ended, and the call stays named until a sweep settles it.
      */
     broke?: true;
+    /**
+     * Of a Frozen load, or a replay: the end of the name of the file that
+     * names the call, `load-<number>.ndjson`, in the folder the load is kept
+     * in, after the Organization Id of the org it went into. Absent once the
+     * load's mapping holds the call, which its removal keeps there.
+     */
+    journal?: string;
   };
   /**
    * Of a Seed or Sync run, or a clone: the Bulk API jobs the org opened for it that no

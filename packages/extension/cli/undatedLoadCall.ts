@@ -10,7 +10,8 @@
  * `--sweep-list` that shows nothing of it.
  *
  * The replay of a checkpoint is such a load, whose removal takes no such
- * word: its call is named until the journal it was stopped in is deleted.
+ * word: its call is named until the file that names it is deleted -- its
+ * journal, or the mapping that took it in once the replay was taken back.
  */
 
 import { ACCEPT_UNREAD_CALL, callWord } from '../src/modules/sync/inFlightCall.js';
@@ -44,21 +45,27 @@ function minute(at: string): string {
  *
  * @param named - Whether the load named records before they were all taken
  *   back (a row with an end), or none (killed during its first call).
- * @param replayOf - Of a replay, the checkpoint it is of, whose folder keeps it.
+ * @param replay - Of a replay, the checkpoint it is of, whose folder keeps it.
  */
 export function undatedLoadCallWords(
-  call: { rows: number; objectApiName: string; at: string },
+  call: { rows: number; objectApiName: string; at: string; journal?: string | undefined },
   named: boolean,
-  replayOf?: string,
+  replay?: { checkpoint: string },
 ): string {
-  if (replayOf !== undefined) {
+  if (replay !== undefined) {
+    // One file, told by its own name: every replay of the checkpoint, into
+    // whatever org, keeps its files in that folder.
+    const file =
+      call.journal !== undefined
+        ? `the file whose name ends in .${call.journal}`
+        : "referenceid-mapping.<Organization Id>.json, the one named after this org's " +
+          'Organization Id,';
     return (
       `stopped during a call of ${call.rows} ${call.objectApiName} row(s), ${minute(call.at)}, ` +
       'and no record it named is left in the org: what the org took of that call is named ' +
       `nowhere; look for it among the ${call.objectApiName} records the replay's user created ` +
-      'from then, and once that is done, delete the referenceid-mapping.*.load-*.ndjson file of ' +
-      `the folder ${replayOf}, in replays/ of this machine's SandForge folder, for the call to ` +
-      'be named no more'
+      `from then, and once that is done, delete ${file} in the folder ${replay.checkpoint}, ` +
+      "under replays/ of this machine's SandForge folder, for the call to be named no more"
     );
   }
   return (

@@ -35,15 +35,32 @@ describe('the call of a Frozen load that nothing of the load dates', () => {
     for (const words of [first, gone]) expect(words).not.toContain('--sweep-list');
   });
 
-  it('says of a replay’s call where to look and the file that names it, never a word its removal does not take', () => {
+  it('says of a replay’s call where to look and the one file that names it, never a word its removal does not take', () => {
     expect(isUndatedLoadCall({ module: 'checkpoint', objects: [], inFlightCall: CALL })).toBe(true);
+    const replay = { checkpoint: 'ck-20261110-091400-a1b2' };
 
-    const words = undatedLoadCallWords(CALL, false, 'ck-20261110-091400-a1b2');
+    const words = undatedLoadCallWords(
+      { ...CALL, journal: 'load-1796119200000.ndjson' },
+      false,
+      replay,
+    );
+    // Taken back whole since, its journal went: the mapping of the org holds the call.
+    const held = undatedLoadCallWords(CALL, true, replay);
 
     expect(words).toContain('stopped during a call of 150 Contact row(s), 2026-12-01 10:02');
-    expect(words).toContain('referenceid-mapping.*.load-*.ndjson');
-    expect(words).toContain('the folder ck-20261110-091400-a1b2');
-    expect(words).not.toContain('--accept-unread-call');
-    expect(words).not.toContain('--sweep-list');
+    expect(words).toContain(
+      'delete the file whose name ends in .load-1796119200000.ndjson in the folder ' +
+        "ck-20261110-091400-a1b2, under replays/ of this machine's SandForge folder",
+    );
+    expect(held).toContain(
+      "delete referenceid-mapping.<Organization Id>.json, the one named after this org's " +
+        'Organization Id, in the folder ck-20261110-091400-a1b2,',
+    );
+    for (const said of [words, held]) {
+      // A pattern took the files of the replays into the other orgs too.
+      expect(said).not.toContain('*');
+      expect(said).not.toContain('--accept-unread-call');
+      expect(said).not.toContain('--sweep-list');
+    }
   });
 });

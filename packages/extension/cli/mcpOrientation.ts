@@ -772,7 +772,12 @@ const leftRowSchema = z
     restoreLeft: z.number().optional(),
     undeleteLeft: z.number().optional(),
     inFlightCall: z
-      .object({ objectApiName: z.string(), rows: z.number(), at: z.string() })
+      .object({
+        objectApiName: z.string(),
+        rows: z.number(),
+        at: z.string(),
+        journal: z.string().optional(),
+      })
       .loose()
       .optional(),
     jobsUnanswered: z
@@ -924,7 +929,7 @@ export function rowTakeBack(
       ? `  It ${undatedLoadCallWords(
           call,
           row.endedAt !== undefined,
-          row.kind === 'replay' ? row.runId : undefined,
+          row.kind === 'replay' ? { checkpoint: row.runId } : undefined,
         )}.`
       : call !== undefined && isCloneCall(row)
         ? `  It ${cloneCallWords(call)}.`

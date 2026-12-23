@@ -863,6 +863,23 @@ async function panelForgeRows(
   return rows;
 }
 
+/**
+ * The call a load stopped during, as its row says it, with the end of the
+ * name of the journal that names it: the call of a replay is settled by
+ * deleting that file alone. Said as a pattern, it took the journals of the
+ * replays into the other orgs, kept in the same folder. The name's start is
+ * left out, the target's Organization Id in it.
+ */
+function loadCallOnRow({ call, journal }: StoppedCall): NonNullable<InventoryRow['inFlightCall']> {
+  const at = journal?.lastIndexOf('.load-') ?? -1;
+  return {
+    objectApiName: call.objectApiName,
+    rows: call.rows,
+    at: call.at,
+    ...(journal !== undefined && at >= 0 ? { journal: journal.slice(at + 1) } : {}),
+  };
+}
+
 /** The Frozen loads a sas keeps of the org, each with the records it created still mapped. */
 async function frozenRows(
   sasDir: string,
@@ -892,7 +909,7 @@ async function frozenRows(
       // org took of it is in no file, as of a Seed or a Sync run killed so.
       const calls = new Map(
         stoppedCalls.flatMap((stopped) =>
-          stopped.loadedAt !== undefined ? [[stopped.loadedAt, stopped.call] as const] : [],
+          stopped.loadedAt !== undefined ? [[stopped.loadedAt, stopped] as const] : [],
         ),
       );
       /** The line that takes a load of the sas back: its removal's preview, which names its calls too. */
@@ -928,16 +945,12 @@ async function frozenRows(
         }));
         const { objects, ids } = objectsOf(records);
         const state = matched === 'before' ? 'beforeRefresh' : 'ended';
-        const call = state === 'ended' ? calls.get(load.endedAt) : undefined;
+        const stopped = state === 'ended' ? calls.get(load.endedAt) : undefined;
         // A load whose every record named was taken back keeps the call it
         // stopped during until something settles it, and a load of the sas
         // is refused for it: left out for leaving no record, the call went
         // unsaid here while the refusal named it.
-        if (objects.length === 0 && call === undefined) continue;
-        const inFlightCall =
-          call !== undefined
-            ? { objectApiName: call.objectApiName, rows: call.rows, at: call.at }
-            : undefined;
+        if (objects.length === 0 && stopped === undefined) continue;
         rows.push({
           kind: 'frozen',
           module: 'frozen',
@@ -946,7 +959,7 @@ async function frozenRows(
           endedAt: load.endedAt,
           state,
           objects,
-          ...(inFlightCall ? { inFlightCall: { ...inFlightCall } } : {}),
+          ...(stopped ? { inFlightCall: loadCallOnRow(stopped) } : {}),
           takeBack: takeBack(state),
           ids,
           until: load.writtenBetween
@@ -972,15 +985,7 @@ async function frozenRows(
           startedAt: stopped.startedAt,
           state,
           objects: [],
-          ...(state === 'unfinished'
-            ? {
-                inFlightCall: {
-                  objectApiName: stopped.call.objectApiName,
-                  rows: stopped.call.rows,
-                  at: stopped.call.at,
-                },
-              }
-            : {}),
+          ...(state === 'unfinished' ? { inFlightCall: loadCallOnRow(stopped) } : {}),
           takeBack: takeBack(state),
           ids: new Map(),
           until: { at: stopped.call.at, clock: 'machine' },

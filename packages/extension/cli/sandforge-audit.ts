@@ -475,7 +475,7 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       `${pad}${undatedLoadCallWords(
         row.inFlightCall,
         row.endedAt !== undefined,
-        row.kind === 'replay' ? row.runId : undefined,
+        row.kind === 'replay' ? { checkpoint: row.runId } : undefined,
       )}`,
     );
   } else if (row.inFlightCall && isCloneCall(row)) {
