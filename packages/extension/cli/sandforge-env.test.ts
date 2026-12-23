@@ -312,6 +312,24 @@ describe('init', () => {
     expect(loadOrg).not.toHaveBeenCalled();
   });
 
+  it('says to create the folder --file names when it is not there, before any org is reached, and writes the file once it is', async () => {
+    worldOf({ sandbox: true });
+    const folder = join(project, 'not made yet');
+    const line = ['init', '--org', 'SBX', '--file', join(folder, 'sandforge.yaml'), '--json'];
+
+    const { code, answer } = await run(line);
+
+    expect(code).toBe(2);
+    const { refusal } = envRefusalAnswerSchema.parse(answer);
+    expect(refusal.code).toBe('FILE_UNWRITTEN');
+    expect(refusal.message).toContain(`its folder ${folder} is not there. Create the folder`);
+    expect(refusal.message).not.toContain('ENOENT');
+    expect(loadOrg).not.toHaveBeenCalled();
+    // The way out it names works.
+    mkdirSync(folder);
+    expect((await run(line)).code).toBe(0);
+  });
+
   it('refuses a template Seed does not ship before anything is written, exit 2', async () => {
     rmSync(fileOf);
 

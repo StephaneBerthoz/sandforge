@@ -125,14 +125,32 @@ describe('writing it', () => {
     expect(readFileSync(file, 'utf8')).toBe('mine\n');
   });
 
-  it('says why a file cannot be written, in a folder that is not there', () => {
-    const file = join(dir, 'gone', 'sandforge.yaml');
+  it('says to create the folder of a file when it is not there, in place of a file error of Node’s', () => {
+    const folder = join(dir, 'gone');
+    const file = join(folder, 'sandforge.yaml');
+
+    expect(initFileRefusal(file)).toEqual({
+      code: 'FILE_UNWRITTEN',
+      message:
+        `${file} cannot be written: its folder ${folder} is not there. Create the folder, then ` +
+        'run the same line again. Nothing was written.',
+    });
+    expect(writeInitFile(file, 'first\n')).toEqual(initFileRefusal(file));
+    expect(existsSync(folder)).toBe(false);
+  });
+
+  it('says in the system’s words why any other file cannot be written', () => {
+    // A file where the folder should be: created or not, nothing goes under it.
+    const folder = join(dir, 'taken');
+    writeFileSync(folder, 'a file\n');
+    const file = join(folder, 'sandforge.yaml');
 
     const refused = writeInitFile(file, 'first\n');
 
     expect(refused?.code).toBe('FILE_UNWRITTEN');
     expect(refused?.message).toContain(`${file} cannot be written: `);
-    expect(existsSync(file)).toBe(false);
+    expect(refused?.message).not.toContain('Create the folder');
+    expect(readFileSync(folder, 'utf8')).toBe('a file\n');
   });
 });
 

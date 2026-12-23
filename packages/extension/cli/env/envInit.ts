@@ -60,9 +60,21 @@ export interface EnvInitRefusal {
   message: string;
 }
 
-/** The refusal of a file that is there already, read before any org is reached; nothing when there is none. */
+/**
+ * The refusal of a file that is there already, or whose folder is not: read
+ * before any org is reached. Nothing when the file can be tried.
+ */
 export function initFileRefusal(file: string): EnvInitRefusal | undefined {
-  if (!existsSync(file)) return undefined;
+  if (!existsSync(file)) {
+    const folder = dirname(file);
+    if (existsSync(folder)) return undefined;
+    return {
+      code: 'FILE_UNWRITTEN',
+      message:
+        `${file} cannot be written: its folder ${folder} is not there. Create the folder, then ` +
+        'run the same line again. Nothing was written.',
+    };
+  }
   return {
     code: 'FILE_EXISTS',
     message:
