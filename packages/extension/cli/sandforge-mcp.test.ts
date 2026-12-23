@@ -4084,6 +4084,54 @@ describe('sandforge-mcp: a checkpoint replayed into another org', () => {
     await c.close();
   });
 
+  it('accepts by acceptUnmask and acceptErased, and never on its own, what a replay is refused for as DataOps masked or erased its org since, and never with a verification', async () => {
+    // As sandforge checkpoint replay ends once refused so.
+    const message =
+      'a replay would be refused (REWIND_PREDATES_ERASURE): DataOps masked Contact.Email in SRC ' +
+      'on 2026-11-22 08:15 UTC and erased a person from Contact on 2026-11-22 09:15 UTC. Replay ' +
+      'refused; give --accept-unmask and --accept-erased to sandforge checkpoint replay to ' +
+      'replay it all the same. Nothing was written.\n';
+    let next: Partial<CommandRun> = { code: 1, stderr: message };
+    const { ran, run } = scripts(() => next);
+    const c = client(run);
+    await c.initialized();
+    const asked = { checkpoint: CHECKPOINT, target: 'SB' };
+
+    const refused = await c.call('checkpoint_replay', { ...asked, dryRun: true });
+    next = { stdout: '{}' };
+    await c.call('checkpoint_replay', {
+      ...asked,
+      dryRun: false,
+      maxRecords: 412,
+      confirm: 'SB',
+      acceptUnmask: true,
+      acceptErased: true,
+    });
+    const verified = await c.call('checkpoint_replay', {
+      ...asked,
+      verify: true,
+      acceptUnmask: true,
+    });
+
+    expect(refused.isError).toBe(true);
+    for (const [flag, param] of [
+      ['--accept-unmask', 'acceptUnmask'],
+      ['--accept-erased', 'acceptErased'],
+    ]) {
+      expect(textOf(refused)).toContain(
+        `${flag}, named above, is this tool's ${param}: true. Give it only once the person ` +
+          'using you has accepted what it lets through.',
+      );
+    }
+    expect(ran.map((line) => line.args.slice(5))).toEqual([
+      ['--dry-run', '--json'],
+      ['--accept-unmask', '--accept-erased', '--max-records', '412', '--yes', '--json'],
+    ]);
+    expect(verified.structuredContent).toMatchObject({ refusal: { code: 'ARGUMENTS' } });
+    expect(textOf(verified)).toContain('acceptUnmask goes with a replay or its dry run');
+    await c.close();
+  });
+
   it('replays a file a teammate sent with its key read from the variable keyEnv names, and refuses a key given as an argument without repeating it', async () => {
     // A key as an export shows it, and the same with its dashes left out.
     const key = archiveKeyText(Buffer.alloc(32, 7));

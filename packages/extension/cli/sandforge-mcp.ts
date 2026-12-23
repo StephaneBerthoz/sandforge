@@ -1106,6 +1106,8 @@ interface ReplayArgs {
   again?: boolean | undefined;
   acceptAutomation?: boolean | undefined;
   acceptEmails?: boolean | undefined;
+  acceptUnmask?: boolean | undefined;
+  acceptErased?: boolean | undefined;
   muteAutomation?: boolean | undefined;
   checkpointFirst?: { keepDays?: number | undefined; excluded?: string[] | undefined } | undefined;
 }
@@ -1121,6 +1123,8 @@ const NOT_WITH_VERIFY = [
   'again',
   'acceptAutomation',
   'acceptEmails',
+  'acceptUnmask',
+  'acceptErased',
   'muteAutomation',
   'checkpointFirst',
 ] as const;
@@ -1220,6 +1224,8 @@ export function checkpointReplayLine(args: ReplayArgs): string[] {
     ...(args.muteAutomation === true ? ['--mute-automation'] : []),
     ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
     ...(args.acceptEmails === true ? ['--accept-emails'] : []),
+    ...(args.acceptUnmask === true ? ['--accept-unmask'] : []),
+    ...(args.acceptErased === true ? ['--accept-erased'] : []),
     ...checkpointFirstLine(args.checkpointFirst),
     ...(args.dryRun === false ? ['--max-records', String(args.maxRecords), '--yes'] : []),
     '--json',
@@ -3598,7 +3604,9 @@ export const TOOLS: readonly ServedTool[] = [
       "true). file replays a .sfcheckpoint a teammate sent, its key read from the server's " +
       'environment by the variable keyEnv names, never given in an argument. verify: true ' +
       'counts what its last replay created there. again replays over what the replays before ' +
-      'created there, which goes first. checkpoint_replay_remove takes a replay back. A ' +
+      'created there, which goes first. Refused when DataOps masked or erased since the ' +
+      'checkpoint what it would set up again, without acceptUnmask or acceptErased. ' +
+      'checkpoint_replay_remove takes a replay back. A ' +
       "production org and the checkpoint's own org are refused; the Staging mark the editor " +
       'gives a sandbox is not seen here.',
     readOnly: false,
@@ -3704,6 +3712,15 @@ export const TOOLS: readonly ServedTool[] = [
             'whether it does. acceptAutomation never stands for it. Only once the person using ' +
             'you has accepted that these emails go out.',
         ),
+        acceptUnmask: acceptance(
+          'Replay although DataOps masked, on this machine since the checkpoint, fields it ' +
+            'holds values of. Only once the person using you has accepted that the values from ' +
+            'before the masking go into target.',
+        ),
+        acceptErased: acceptance(
+          'Replay although DataOps erased a person on this machine since the checkpoint: their ' +
+            'records may go into target. Only once the person using you has accepted it.',
+        ),
         muteAutomation: muteFor('the replay'),
         checkpointFirst: checkpointFirst('the replay'),
       })
@@ -3723,6 +3740,8 @@ export const TOOLS: readonly ServedTool[] = [
     flags: {
       '--accept-automation': 'acceptAutomation',
       '--accept-emails': 'acceptEmails',
+      '--accept-unmask': 'acceptUnmask',
+      '--accept-erased': 'acceptErased',
       '--mute-automation': 'muteAutomation',
     },
     named: {
