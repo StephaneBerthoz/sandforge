@@ -76,6 +76,15 @@ function deps(masked?: readonly string[]) {
         written.push(records.map((record) => ({ ...record })));
         return result;
       }),
+      // A run that met a conflict asks the write what became of each record.
+      write: vi.fn(async (_config: SyncObjectConfig, records: Array<Record<string, unknown>>) => {
+        written.push(records.map((record) => ({ ...record })));
+        return {
+          outcomes: records.map(() => ({ success: true, errors: [] })),
+          notes: [],
+          lookupsLeftOut: [],
+        };
+      }),
     } as unknown as SyncOrchestratorDeps['dataSync'],
     conflictResolver: new ConflictResolver(),
     fieldMapping: new FieldMappingService(),
