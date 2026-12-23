@@ -61,9 +61,11 @@ export function syncOutcomeSentence(
   const said: string[] = [];
   if (result.cancelled) {
     said.push(
-      synced + removed + deleted > 0
+      synced > 0
         ? t('syncParts.outcome.stopped', count)
-        : t('syncParts.outcome.stoppedNothing', { org: where }),
+        : removed + deleted > 0
+          ? t('syncParts.outcome.stoppedEarly')
+          : t('syncParts.outcome.stoppedNothing', { org: where }),
     );
   } else if (synced > 0) {
     said.push(

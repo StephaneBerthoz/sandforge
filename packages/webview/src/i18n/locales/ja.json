@@ -2003,9 +2003,10 @@
       "syncedOf": "{{org}}に{{total}}件中{{written}}件のレコードを同期しました。",
       "nothing": "{{org}}には何も書き込まれていません。",
       "stopped_other": "{{org}}に{{formatted}}件のレコードを同期したところで停止しました。",
+      "stoppedEarly": "途中で停止しました。",
       "stoppedNothing": "停止しました：{{org}}には何も書き込まれていません。",
       "removed_other": "{{org}}から{{formatted}}件のレコードを削除しました。",
-      "deleted_other": "ソースと同じく、{{formatted}}件のレコードをそこから削除しました。",
+      "deleted_other": "ソースと同じく、{{org}}から{{formatted}}件のレコードを削除しました。",
       "failed_other": "{{formatted}}件のレコードが失敗しました。",
       "short_other": "ターゲットで{{formatted}}個のオブジェクトが完全ではありません。参照、項目、ファイル、またはレコードの一部が除外されました。何が除外されたかは下の各オブジェクトの行に示します。"
     },

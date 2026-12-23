@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import type { SyncExecutionResult, SyncObjectResult } from '@sandforge/shared';
 import i18n from '../../i18n';
+import en from '../../i18n/locales/en.json';
+import fr from '../../i18n/locales/fr.json';
+import de from '../../i18n/locales/de.json';
+import es from '../../i18n/locales/es.json';
+import ptBR from '../../i18n/locales/pt-BR.json';
+import ja from '../../i18n/locales/ja.json';
 import { SyncRunOutcome, syncObjectsShort, syncOutcomeSentence } from './SyncOutcome';
 
 /** An object of 100 accounts, all written. */
@@ -85,7 +91,13 @@ describe('syncOutcomeSentence', () => {
       // In no total of the result: the run read as one that did nothing.
       'one that only deleted what the source had',
       runOf([{ ...nothingDone, delta: delta(3, 1) }], { status: 'partial' }),
-      '3 records deleted there, as in the source. 1 record failed.',
+      '3 records deleted from UAT, as in the source. 1 record failed.',
+    ],
+    [
+      // "After syncing 0 records", then "there", which named no org.
+      'one a cancel stopped once it had only deleted',
+      runOf([{ ...nothingDone, delta: delta(3) }], { status: 'partial', cancelled: true }),
+      'Stopped before the end. 3 records deleted from UAT, as in the source.',
     ],
     [
       // Its successes are counted with the others: they read "synced into" the target.
@@ -146,6 +158,17 @@ describe('syncOutcomeSentence', () => {
       'Synced 100 records into the target org.',
     );
   });
+
+  it.each(Object.entries({ en, fr, de, es, 'pt-BR': ptBR, ja }))(
+    'names the org a run only deleted from, in %s',
+    (locale, texts) => {
+      i18n.addResourceBundle(locale, 'translation', texts, true, true);
+      const t = i18n.getFixedT(locale);
+      for (const run of [runOf([{ ...nothingDone, delta: delta(3) }]), runOf([CASES_DELETED])]) {
+        expect(syncOutcomeSentence(t, run, 'UAT')).toContain('UAT');
+      }
+    },
+  );
 });
 
 describe('syncObjectsShort', () => {
