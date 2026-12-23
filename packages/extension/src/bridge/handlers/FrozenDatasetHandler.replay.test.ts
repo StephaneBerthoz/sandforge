@@ -18,6 +18,7 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { markDataChange, type DataChange } from '../../modules/checkpoint/dataChangeMarks.js';
 import {
   openCheckpointStore,
   type OrgCheckpointStore,
@@ -545,6 +546,107 @@ describe('frozen:load:preview of a checkpoint replayed', () => {
     expect(replay.storage?.refusal?.code).toBe('FROZEN_STORAGE_EXCEEDED');
     expect(replay.storage?.refusal?.message).toContain('--objects A,B');
     expect(replay.storage?.refusal?.message).not.toContain('dataset');
+  });
+});
+
+describe('a checkpoint replayed that DataOps masked or erased its org after', () => {
+  const REFUSED = 'REWIND_PREDATES_ERASURE';
+  /** What DataOps did in the checkpoint's org once it was taken. */
+  const since = async (world: World, ...changes: DataChange[]) => {
+    for (const change of changes) {
+      await markDataChange(SOURCE_ORG_ID, change, {
+        root: join(world.dir, 'checkpoints'),
+        now: new Date(Date.now() + 60_000),
+      });
+    }
+  };
+  const MASKED: DataChange = { kind: 'masked', fields: ['Contact.Email', 'Contact.Title'] };
+  const ERASED: DataChange = { kind: 'erased', objects: ['Contact'] };
+
+  it('is refused before its first write under the code of a rewind, naming the fields, and recorded stopped', async () => {
+    const world = await worldOf();
+    await since(world, MASKED);
+
+    const answers = await send(world, 'frozen:load', { replay: replayOf(), maxRecords: 6 });
+
+    const [error] = answers('frozen:load:error');
+    expect(error.payload.code).toBe(REFUSED);
+    expect(String(error.payload.message)).toMatch(/^DataOps masked Contact\.Email in /);
+    expect(String(error.payload.message)).toContain('give --accept-unmask to sandforge');
+    expect(String(error.payload.message)).not.toContain('person.1@example.com');
+    expect(error.payload.params).toEqual({ target: 'TARGET', fields: 'Contact.Email' });
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+    expect(trail(world)).toMatchObject([{ outcome: 'stopped', module: 'checkpoint' }]);
+  });
+
+  it('says it in its preview, with the refusal its load would meet, and none once each is accepted', async () => {
+    const world = await worldOf();
+    await since(world, MASKED, ERASED);
+    const previewed = async (accepted: object) => {
+      const answers = await send(world, 'frozen:load:preview', {
+        replay: { ...replayOf(), ...accepted },
+      });
+      const [response] = answers('frozen:load:preview:response');
+      return (response.payload.replay as FrozenReplayInfo).changedSince;
+    };
+
+    const refused = await previewed({});
+    expect(refused?.maskedSince?.fields).toEqual(['Contact.Email']);
+    expect(refused?.erasedSince?.objects).toEqual(['Contact']);
+    expect(refused?.refusal?.code).toBe(REFUSED);
+    expect((await previewed({ acceptUnmask: true }))?.refusal?.message).toContain(
+      'give --accept-erased to sandforge',
+    );
+    expect(await previewed({ acceptUnmask: true, acceptErased: true })).toMatchObject({
+      maskedSince: { givenBack: true },
+      erasedSince: { objects: ['Contact'] },
+    });
+    expect((await previewed({ acceptUnmask: true, acceptErased: true }))?.refusal).toBeUndefined();
+  });
+
+  it('writes once accepted, its report and the audit trail saying so, and is verified and removed as ever', async () => {
+    const world = await worldOf();
+    await since(world, MASKED, ERASED);
+
+    const answers = await send(world, 'frozen:load', {
+      replay: { ...replayOf(), acceptUnmask: true, acceptErased: true },
+      maxRecords: 6,
+    });
+
+    expect(answers('frozen:load:error').map((error) => error.payload.message)).toEqual([]);
+    const [response] = answers('frozen:load:response');
+    expect((response.payload.replay as FrozenReplayInfo).changedSince?.maskedSince).toMatchObject({
+      fields: ['Contact.Email'],
+      givenBack: true,
+    });
+    expect(held(world)).toEqual({ accounts: 2, contacts: 4 });
+    expect(trail(world)).toMatchObject([
+      { outcome: 'success', details: { replayUnmaskAccepted: true, replayErasedAccepted: true } },
+    ]);
+    const ref = { organizationId: SOURCE_ORG_ID, checkpointId: CHECKPOINT_ID };
+    const verified = await send(world, 'frozen:verify', { replay: ref });
+    expect(verified('frozen:verify:error').map((error) => error.payload.message)).toEqual([]);
+    const removed = await send(world, 'frozen:remove', {
+      loadedAt: await loadedAtOf(world),
+      replay: ref,
+    });
+    expect(removed('frozen:remove:error').map((error) => error.payload.message)).toEqual([]);
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+  });
+
+  it('goes without the masked fields by the ways its refusal names: masked, or their object left out', async () => {
+    const world = await worldOf();
+    await since(world, MASKED);
+    const refused = await send(world, 'frozen:load', { replay: replayOf(), maxRecords: 6 });
+    const message = String(refused('frozen:load:error')[0].payload.message);
+    expect(message).toContain('or replay it masked (--mask)');
+    expect(message).toContain('or leave Contact out (--exclude-object Contact)');
+
+    for (const choices of [{ mask: true }, { excluded: ['Contact'] }]) {
+      const answers = await send(world, 'frozen:load:preview', { replay: replayOf(choices) });
+      const [response] = answers('frozen:load:preview:response');
+      expect((response.payload.replay as FrozenReplayInfo).changedSince).toBeUndefined();
+    }
   });
 });
 

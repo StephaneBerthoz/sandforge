@@ -155,7 +155,7 @@ async function fieldsWritten(
         if (typeof record.Id !== 'string' || !plans.giveBackKeys.has(record.Id)) continue;
         const held = new Set(Object.keys(record).map((name) => name.toLowerCase()));
         for (const one of left) {
-          if (!writtenAs(one.field).some((name) => held.has(name))) continue;
+          if (!fieldsWrittenAs(one.field).some((name) => held.has(name))) continue;
           left.delete(one);
           found.push(one);
         }
@@ -171,7 +171,7 @@ async function fieldsWritten(
  * object: itself, and the one the org keeps in step with it, as the unit
  * price and the total price of a product.
  */
-function writtenAs(field: string): string[] {
+export function fieldsWrittenAs(field: string): string[] {
   const [object = '', name = ''] = field.toLowerCase().split('.');
   const group = EXCLUSIVE_FIELD_GROUPS.find(
     ({ objectApiName, fields }) =>

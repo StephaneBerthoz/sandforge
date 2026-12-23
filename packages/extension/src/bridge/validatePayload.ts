@@ -1657,6 +1657,9 @@ const frozenReplayLoadSchema = frozenReplayRefSchema
     config: frozenReplayLoadConfigSchema.optional(),
     // The other org's name, typed to confirm a replay into a sandbox marked Staging.
     confirmStaging: z.string().min(1).max(255).optional(),
+    // What DataOps masked, and whom it erased, since the checkpoint: accepted each on its own.
+    acceptUnmask: z.boolean().optional(),
+    acceptErased: z.boolean().optional(),
   })
   .strict();
 

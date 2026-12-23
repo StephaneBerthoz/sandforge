@@ -2,6 +2,7 @@ import type { BaseMessage } from './base.messages.js';
 import type { ReadAs } from '../common.types.js';
 import type {
   CheckpointOrgTier,
+  CheckpointReplayChangedSince,
   CheckpointReplayChoices,
   CheckpointReplaySummary,
   RunCheckpointRequest,
@@ -169,6 +170,15 @@ export interface FrozenReplayRequest extends FrozenReplayRef {
    * back what a replay wrote.
    */
   confirmStaging?: string;
+  /**
+   * Replay the values a DataOps masking of the checkpoint's org wrote over
+   * since it was read (`--accept-unmask`). Without it such a replay is
+   * refused, `REWIND_PREDATES_ERASURE`, nothing written. Asked of a preview,
+   * it says whether a replay would be refused.
+   */
+  acceptUnmask?: boolean;
+  /** As `acceptUnmask`, of a person DataOps erased since (`--accept-erased`). */
+  acceptErased?: boolean;
 }
 
 /**
@@ -203,6 +213,8 @@ export interface FrozenReplayInfo {
    * not say.
    */
   storage?: FrozenLoadStorageInfo;
+  /** What DataOps masked or erased since that the replay sets up again; absent when nothing. */
+  changedSince?: CheckpointReplayChangedSince;
   /** The requests its reads of the other org took, before the load's own. */
   requests: number;
 }

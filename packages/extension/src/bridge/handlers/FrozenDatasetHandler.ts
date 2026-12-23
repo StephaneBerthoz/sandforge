@@ -8,7 +8,9 @@ import type {
   AuditObjectCounts,
   AuditOutcome,
   CheckpointReplayAnnex,
+  CheckpointReplayChangedSince,
   CheckpointReplayChoices,
+  CheckpointReplayRefusal,
   ForgeAutomationWrite,
   ForgeConfig,
   ForgeGraph,
@@ -371,6 +373,10 @@ import {
   type ReplayConversion,
   type ReplayTarget,
 } from '../../modules/checkpoint/replay/checkpointToDataset.js';
+import {
+  replayChangedSince,
+  replaySinceAudit,
+} from '../../modules/checkpoint/replay/replayPredates.js';
 import {
   COMMAND_LINE_REPLAY_WORDS,
   replayAuditDetails,
@@ -758,6 +764,7 @@ interface RefusedBeside {
   emails?: FrozenLoadEmailsInfo;
   storage?: FrozenLoadStorage;
   apiRequests?: FrozenLoadApiRequests;
+  params?: CheckpointReplayRefusal['params'];
 }
 
 /** What a load's gate measured of the data storage, as its refusal names it: the figures, without the refusal. */
@@ -1617,6 +1624,8 @@ interface ReplayLoad {
   choices?: CheckpointReplayChoices;
   /** The checkpoint converted and the other org as read for it, once read. */
   converted?: { conversion: ReplayConversion; target: ReplayTarget };
+  /** What DataOps masked or erased since that it sets up again; none read of a verification. */
+  changedSince?: CheckpointReplayChangedSince;
   /**
    * The other org is a sandbox marked Staging, let in (`LoadGuardInput.stagingReplay`):
    * a load confirmed by its name typed, or what writes nothing into it.
@@ -2933,15 +2942,16 @@ export class FrozenDatasetHandler implements DomainHandler {
    * or a replay refused.
    *
    * @param reads - What a replay is read for: its checkpoint, to be loaded
-   *   (`load`), previewed or verified; or the mapping of its loads alone, to
-   *   be removed — the checkpoint perhaps deleted since.
+   *   (`load`), previewed (`preview`) or verified (`checkpoint`); or the
+   *   mapping of its loads alone, to be removed — the checkpoint perhaps
+   *   deleted since.
    * @param onRefused - Told the code of a replay refused, for a load to record.
    */
   private async sourceOf(
     msg: InboundRequest,
     request: { targetOrgId: string; replay?: FrozenReplayRequest; pilot?: boolean },
     errorType: string,
-    reads: 'load' | 'checkpoint' | 'mapping',
+    reads: 'load' | 'preview' | 'checkpoint' | 'mapping',
     onRefused?: (code: string) => void,
   ): Promise<LoadSource | undefined> {
     if (request.replay === undefined) {
@@ -3003,7 +3013,7 @@ export class FrozenDatasetHandler implements DomainHandler {
   private async replaySourceOf(
     targetOrgId: string,
     request: FrozenReplayRequest,
-    reads: 'load' | 'checkpoint' | 'mapping',
+    reads: 'load' | 'preview' | 'checkpoint' | 'mapping',
   ): Promise<LoadSource> {
     const orgTier = this.targetTier(targetOrgId);
     const stagingReplay =
@@ -3072,6 +3082,21 @@ export class FrozenDatasetHandler implements DomainHandler {
       mappingStore,
       read: async () => {
         replay.converted ??= await this.convertReplay(replay, choices, targetOrgId);
+        if (reads === 'load' || reads === 'preview') {
+          replay.changedSince ??= await replayChangedSince({
+            folder: kept.folder,
+            checkpoint,
+            choices,
+            target,
+            converted: replay.converted,
+            accepted: request,
+          });
+          // A preview says it; its load goes no further, nothing written yet.
+          const refusal = replay.changedSince?.refusal;
+          if (refusal && reads === 'load') {
+            throw new ReplayRefused(refusal.code, refusal.message, refusal.params);
+          }
+        }
         return { dataset: replay.converted.conversion.dataset, label: checkpoint.name };
       },
       replay,
@@ -3092,7 +3117,7 @@ export class FrozenDatasetHandler implements DomainHandler {
   private stagingReplayOf(
     targetOrgId: string,
     request: FrozenReplayRequest,
-    reads: 'load' | 'checkpoint' | 'mapping',
+    reads: 'load' | 'preview' | 'checkpoint' | 'mapping',
   ): true {
     if (reads !== 'load') return true;
     const name = this.orgNameOf(targetOrgId);
@@ -3283,6 +3308,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         ...(name !== undefined ? { name } : {}),
       })),
       ...(storage ? { storage } : {}),
+      ...(replay.changedSince ? { changedSince: replay.changedSince } : {}),
       requests: converted.target.requests,
     };
   }
@@ -4420,6 +4446,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           ? {
               replayCheckpoint: replay.checkpoint.checkpoint.checkpointId,
               ...replayAuditDetails(replay.checkpoint.checkpoint, replay.choices, replay.target),
+              ...replaySinceAudit(replay.changedSince),
               // Into a sandbox marked Staging, on the name the person typed.
               ...(replay.stagingReplay ? { replayIntoStaging: true } : {}),
             }
@@ -5381,7 +5408,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       this.deps,
     );
     if (!parsed) return;
-    const source = await this.sourceOf(msg, parsed, 'frozen:load:preview:error', 'checkpoint');
+    const source = await this.sourceOf(msg, parsed, 'frozen:load:preview:error', 'preview');
     if (!source) return;
     const { config, replay } = source;
     const replaced = await this.replaceRefusal(parsed, source, parsed.goneFirst);
@@ -5609,6 +5636,8 @@ export class FrozenDatasetHandler implements DomainHandler {
     });
     const { orgId } = input;
     const beside: RefusedBeside[] = [];
+    const predates = replay?.changedSince?.refusal;
+    if (predates) beside.push({ ...predates, orgId });
     if (automation?.refused) beside.push({ ...automation.refused, orgId, automation });
     if (emails?.refused) beside.push({ ...emails.refused, orgId, emails });
     if (storage?.refusal) {

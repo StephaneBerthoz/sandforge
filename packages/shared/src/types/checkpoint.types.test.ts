@@ -172,11 +172,11 @@ describe('what a checkpoint keeps to be replayed in another org', () => {
     >().toEqualTypeOf<CheckpointReplayChoices>();
   });
 
-  it('is refused under codes of its own, apart from the codes of a rewind', () => {
+  it('is refused under codes of its own, but for what DataOps masked or erased since, a rewind’s', () => {
     expectTypeOf<CheckpointReplayRefusal['code']>().toEqualTypeOf<CheckpointReplayRefusalCode>();
     expectTypeOf<
       Extract<CheckpointReplayRefusalCode, CheckpointRefusalCode>
-    >().toEqualTypeOf<never>();
+    >().toEqualTypeOf<'REWIND_PREDATES_ERASURE'>();
   });
 });
 

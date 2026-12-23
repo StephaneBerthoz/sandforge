@@ -832,9 +832,13 @@ export interface CheckpointReplaySummary {
  *   does not say: masked, or declared to hold no real data;
  * - `REPLAY_TOO_MANY`: more records than a replay sets up at once: fewer objects;
  * - `REPLAY_NOTHING`: nothing left to replay, every object left out or empty;
- * - `REPLAY_CHECKPOINT_UNUSABLE`: a take under way, failed, or a file damaged.
+ * - `REPLAY_CHECKPOINT_UNUSABLE`: a take under way, failed, or a file damaged;
+ * - `REWIND_PREDATES_ERASURE`: the code of a rewind so refused — DataOps masked
+ *   or erased the checkpoint's org since, and the replay would set up what it
+ *   took away ({@link CheckpointReplayChangedSince}).
  */
 export type CheckpointReplayRefusalCode =
+  | 'REWIND_PREDATES_ERASURE'
   | 'REPLAY_SAME_ORG'
   | 'REPLAY_REAL_DATA'
   | 'REPLAY_COPY_UNKNOWN'
@@ -846,6 +850,25 @@ export type CheckpointReplayRefusalCode =
 export interface CheckpointReplayRefusal {
   code: CheckpointReplayRefusalCode;
   message: string;
+  /** What it names, for a page to word it in its own language: never a value. */
+  params?: Readonly<Record<string, string | number>>;
+}
+
+/**
+ * What a replay would set up again of what DataOps took away on this machine
+ * after its checkpoint was read: refused until each is accepted, on its own
+ * (`acceptUnmask`, `acceptErased`), as a rewind's and its undo's are.
+ */
+export interface CheckpointReplayChangedSince {
+  /**
+   * The fields the replay writes with the values they held before a masking;
+   * `givenBack` once accepted. One the replay masks itself is not among them.
+   */
+  maskedSince?: RewindMaskedSince;
+  /** The objects a person was erased from. */
+  erasedSince?: RewindErasedSince;
+  /** The refusal a replay asked the same way meets; absent once all is accepted. */
+  refusal?: CheckpointReplayRefusal;
 }
 
 // ─── Listing, scope and estimates ────────────────────────────────────────────

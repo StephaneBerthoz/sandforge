@@ -1,0 +1,212 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { markDataChange, type DataChange } from '../dataChangeMarks.js';
+import { organizationKey } from '../OrgCheckpointStore.js';
+import {
+  replayChangedSince,
+  replaySinceAudit,
+  type ReplayPredatesInput,
+} from './replayPredates.js';
+
+/*
+ * What a replay would set up again of what DataOps masked or erased in the
+ * checkpoint's org since, from the marks kept in a folder of the test's own
+ * and the records its conversion holds.
+ */
+
+const SOURCE = '00D000000000001AAA';
+const TARGET = '00D000000000002AAA';
+const READ_FROM = '2026-11-20T10:00:00.000Z';
+const at = (hour: number): Date => new Date(Date.UTC(2026, 10, 20, hour));
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function storeRoot(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'sandforge-replay-predates-'));
+  dirs.push(dir);
+  return dir;
+}
+
+const field = (name: string, type = 'string') => ({ name, type, createable: true });
+
+/** The replay of an account and its contact, as its conversion leaves them. */
+function replayOf(
+  root: string,
+  over: {
+    objects?: Record<string, Array<Record<string, unknown>>>;
+    masked?: string[];
+    accepted?: ReplayPredatesInput['accepted'];
+    mask?: boolean;
+    target?: Partial<ReplayPredatesInput['target']>;
+  } = {},
+): ReplayPredatesInput {
+  const objects = over.objects ?? {
+    Account: [{ Name: 'SFENV 1' }],
+    Contact: [{ LastName: 'Doe', Email: 'jane@example.com', Title: null }],
+  };
+  return {
+    folder: {
+      dir: join(root, organizationKey(SOURCE), 'ck-20261120-100000-a1b2'),
+      organizationId: organizationKey(SOURCE),
+    },
+    checkpoint: {
+      name: 'Before demo',
+      readFrom: READ_FROM,
+      org: {
+        organizationId: SOURCE,
+        alias: 'DEV-ED',
+        username: 'dev@example.com.dev1',
+        tier: 'sandbox',
+      },
+    } as unknown as ReplayPredatesInput['checkpoint'],
+    choices: { mask: over.mask === true },
+    target: { name: 'UAT', organizationId: TARGET, ...over.target },
+    converted: {
+      conversion: {
+        dataset: {
+          objects: Object.entries(objects).map(([objectApiName, records]) => ({
+            objectApiName,
+            records: records.map((fields, n) => ({ referenceId: `${objectApiName}-${n}`, fields })),
+          })),
+        },
+        summary: { masked: { fields: over.masked ?? [] } },
+      },
+      target: {
+        describes: new Map([
+          ['Account', { fields: [field('Name'), field('Tier__c')] }],
+          ['Contact', { fields: [field('LastName'), field('Email', 'email'), field('Code__c')] }],
+        ]),
+      },
+    } as unknown as ReplayPredatesInput['converted'],
+    accepted: over.accepted ?? {},
+  };
+}
+
+const mark = (root: string, change: DataChange, hour = 14, organizationId = SOURCE) =>
+  markDataChange(organizationId, change, { root, now: at(hour) });
+const masked = (...fields: string[]): DataChange => ({ kind: 'masked', fields });
+
+describe('replayChangedSince', () => {
+  it('refuses the values from before a masking, naming the fields a record holds, and the ways out that work', async () => {
+    const root = storeRoot();
+    await mark(root, masked('contact.Email', 'Contact.Title', 'Lead.Email'));
+
+    const since = await replayChangedSince(replayOf(root));
+
+    // Contact.Title is empty in the checkpoint, and no lead is replayed.
+    expect(since?.maskedSince).toEqual({ fields: ['contact.Email'], at: at(14).toISOString() });
+    expect(since?.refusal).toEqual({
+      code: 'REWIND_PREDATES_ERASURE',
+      message:
+        'DataOps masked contact.Email in DEV-ED on 2026-11-20 14:00 UTC, after checkpoint ' +
+        "'Before demo' was taken: its replay would set UAT up with the values from before the " +
+        'masking. Replay refused; accept it under its simulation in the Checkpoint panel, or give ' +
+        '--accept-unmask to sandforge checkpoint replay, to replay it all the same; or replay it ' +
+        'masked (--mask); or leave contact out (--exclude-object contact). Nothing was written.',
+      params: { target: 'UAT', fields: 'contact.Email' },
+    });
+  });
+
+  it('names no masking the detector would not do, and leaves out no object it has alone', async () => {
+    const root = storeRoot();
+    await mark(root, masked('Contact.Code__c'));
+
+    const alone = await replayChangedSince(
+      replayOf(root, { objects: { Contact: [{ Code__c: 'A-1' }], Account: [] } }),
+    );
+
+    expect(alone?.refusal?.message).toContain('Replay refused; accept it');
+    expect(alone?.refusal?.message).not.toContain('--mask');
+    expect(alone?.refusal?.message).not.toContain('--exclude-object');
+  });
+
+  it('counts no field the replay masks itself, and still counts a text it only redacts', async () => {
+    const root = storeRoot();
+    await mark(root, masked('Contact.Email', 'Contact.Description'));
+    const objects = {
+      Contact: [{ Email: 'x@example.com.invalid', Description: 'Met [redacted] in May' }],
+    };
+
+    const some = await replayChangedSince(
+      replayOf(root, { objects, mask: true, masked: ['Contact.Email'] }),
+    );
+    expect(some?.maskedSince?.fields).toEqual(['Contact.Description']);
+    expect(some?.refusal?.message).not.toContain('(--mask)');
+
+    await expect(
+      replayChangedSince(
+        replayOf(root, {
+          objects,
+          mask: true,
+          masked: ['Contact.Email', 'Contact.Description'],
+        }),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it('refuses a person erased since whatever the objects replayed, by its own acceptance', async () => {
+    const root = storeRoot();
+    await mark(root, { kind: 'erased', objects: ['Lead', 'Case'] }, 15);
+    await mark(root, masked('Contact.Email'));
+
+    const both = await replayChangedSince(replayOf(root));
+    expect(both?.erasedSince).toEqual({ objects: ['Case', 'Lead'], at: at(15).toISOString() });
+    expect(both?.refusal?.message).toContain('give --accept-unmask and --accept-erased to');
+    // Neither a masking nor an object left out answers for the person erased.
+    expect(both?.refusal?.message).not.toContain('--mask)');
+    expect(both?.refusal?.message).not.toContain('--exclude-object');
+
+    const unmasked = await replayChangedSince(replayOf(root, { accepted: { acceptUnmask: true } }));
+    expect(unmasked?.maskedSince?.givenBack).toBe(true);
+    expect(unmasked?.refusal?.message).toContain(
+      "DataOps erased a person's records from DEV-ED (Case, Lead) on 2026-11-20 15:00 UTC, after " +
+        "checkpoint 'Before demo' was taken: it may still hold them, and its replay would create " +
+        'them again in UAT. Replay refused;',
+    );
+    expect(unmasked?.refusal?.message).not.toContain('DataOps masked');
+    expect(unmasked?.refusal?.params).toEqual({ target: 'UAT', objects: 'Case, Lead' });
+    expect(replaySinceAudit(unmasked)).toEqual({});
+
+    const accepted = await replayChangedSince(
+      replayOf(root, { accepted: { acceptUnmask: true, acceptErased: true } }),
+    );
+    expect(accepted?.refusal).toBeUndefined();
+    expect(replaySinceAudit(accepted)).toEqual({
+      replayUnmaskAccepted: true,
+      replayErasedAccepted: true,
+    });
+  });
+
+  it('counts nothing that ended before the checkpoint began to be read, nor a masking undone since', async () => {
+    const root = storeRoot();
+    await mark(root, masked('Contact.Email'), 9);
+    await mark(root, { kind: 'erased', objects: ['Contact'] }, 10);
+    await mark(root, { kind: 'masked', fields: ['Contact.Email'], run: 'run-1' }, 12);
+    await mark(root, { kind: 'unmasked', run: 'run-1' }, 13);
+
+    await expect(replayChangedSince(replayOf(root))).resolves.toBeUndefined();
+    expect(replaySinceAudit(undefined)).toEqual({});
+  });
+
+  it('counts, of the sandbox its org became once refreshed, whom it erased and not what it masked', async () => {
+    const root = storeRoot();
+    await mark(root, masked('Contact.Email'), 14, TARGET);
+    await mark(root, { kind: 'erased', objects: ['Contact'] }, 15, TARGET);
+
+    // Another org's marks say nothing of the checkpoint's.
+    await expect(replayChangedSince(replayOf(root))).resolves.toBeUndefined();
+
+    const refreshed = await replayChangedSince(
+      replayOf(root, { target: { username: 'dev@example.com.dev1' } }),
+    );
+    expect(refreshed?.maskedSince).toBeUndefined();
+    expect(refreshed?.erasedSince).toEqual({ objects: ['Contact'], at: at(15).toISOString() });
+  });
+});
