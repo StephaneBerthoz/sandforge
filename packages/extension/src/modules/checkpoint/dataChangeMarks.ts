@@ -49,7 +49,12 @@ import {
   type RewindErasedSince,
   type RewindMaskedSince,
 } from '@sandforge/shared';
-import { comparedFields, spokenForFields } from './checkpointFields.js';
+import {
+  comparedFields,
+  spokenForFields,
+  standInFields,
+  withThoseSpokenFor,
+} from './checkpointFields.js';
 import {
   CHECKPOINT_FILE_MODE,
   defaultCheckpointStoreRoot,
@@ -228,6 +233,17 @@ export function changedSince(
       if (named !== undefined)
         compared.set(`${object.objectApiName}.${other}`.toLowerCase(), named);
     }
+    // Its unit price set aside by its owner, a product is made again with the
+    // total one, which a masking of either changed.
+    for (const [kept, standIn] of standInFields(
+      object.objectApiName,
+      object.fields,
+      checkpoint.ignoredFields,
+    )) {
+      const named = `${object.objectApiName}.${standIn}`;
+      compared.set(named.toLowerCase(), named);
+      compared.set(`${object.objectApiName}.${kept}`.toLowerCase(), named);
+    }
   }
   const masked = new Set<string>();
   let maskedAt: string | undefined;
@@ -274,7 +290,7 @@ export function withMaskedAside<T extends Pick<OrgCheckpoint, 'ignoredFields'>>(
   if (maskedSince === undefined || acceptUnmask) return checkpoint;
   return {
     ...checkpoint,
-    ignoredFields: unique([...checkpoint.ignoredFields, ...maskedSince.fields]),
+    ignoredFields: unique([...checkpoint.ignoredFields, ...withThoseSpokenFor(maskedSince.fields)]),
   };
 }
 

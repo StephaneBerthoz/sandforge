@@ -505,6 +505,46 @@ export function spokenForFields(
 }
 
 /**
+ * The fields a record made again is written with in place of one its owner
+ * stopped comparing, by that one, in lower case: the total price of an
+ * opportunity product whose unit price is set aside. The org makes no product
+ * without a price, and works the unit one out from it.
+ *
+ * Compared nowhere: it moves with the field its owner chose to leave alone.
+ */
+export function standInFields(
+  objectApiName: string,
+  snapshotFields: readonly string[],
+  ignoredFields: readonly string[],
+): ReadonlyMap<string, string> {
+  const ignored = ignoredFieldsOf(objectApiName, ignoredFields);
+  const standIns = new Map<string, string>();
+  for (const [other, kept] of spokenForFields(objectApiName, snapshotFields)) {
+    if (!ignored.has(kept.toLowerCase()) || ignored.has(other)) continue;
+    const held = snapshotFields.find((field) => field.toLowerCase() === other);
+    if (held !== undefined) standIns.set(kept.toLowerCase(), held);
+  }
+  return standIns;
+}
+
+/**
+ * `fields`, named `Object.Field`, with those each of them speaks for: a
+ * masked unit price set aside takes the total price with it, which a product
+ * made again would have it worked out from.
+ */
+export function withThoseSpokenFor(fields: readonly string[]): string[] {
+  const named = new Set(fields.map((field) => field.toLowerCase()));
+  return [
+    ...fields,
+    ...EXCLUSIVE_FIELD_GROUPS.flatMap(({ objectApiName, fields: [kept, ...others] }) =>
+      named.has(`${objectApiName}.${kept}`.toLowerCase())
+        ? others.map((other) => `${objectApiName}.${other}`)
+        : [],
+    ),
+  ];
+}
+
+/**
  * The fields of a snapshot a comparison with the org reads: its values, less
  * the stamps, the person flag and a file's witnesses, less those another of
  * its fields speaks for, and less the fields its owner chose not to compare —
@@ -544,7 +584,10 @@ export function setAsideFields(
 
 /** The fields a rewind makes a record of an object again with, as its describe says now. */
 export interface InsertFields {
-  /** Of those the checkpoint compares, the ones the org still has and lets the user set on a new record. */
+  /**
+   * Of those the checkpoint compares, and those that stand in for one set
+   * aside, the ones the org still has and lets the user set on a new record.
+   */
   fields: string[];
   /** Of them, the lookups, whose value names a record that may have been made again. */
   lookups: string[];
@@ -563,12 +606,22 @@ export function insertFieldsFrom(
 ): InsertFields {
   const byName = fieldsByName(described);
   const settable = (field: string): boolean => byName.get(field.toLowerCase())?.createable === true;
-  const fields = comparedFields(objectApiName, snapshotFields, ignoredFields).filter(settable);
+  const standIns = new Map(
+    [...standInFields(objectApiName, snapshotFields, ignoredFields)].filter(([, field]) =>
+      settable(field),
+    ),
+  );
+  const fields = [
+    ...comparedFields(objectApiName, snapshotFields, ignoredFields).filter(settable),
+    ...standIns.values(),
+  ];
   return {
     fields: fields.map(assertSoqlIdentifier),
     lookups: fields.filter((field) => byName.get(field.toLowerCase())?.type === 'reference'),
     updateable: fields.filter((field) => byName.get(field.toLowerCase())?.updateable === true),
-    aside: setAsideFields(objectApiName, snapshotFields, ignoredFields).filter(settable),
+    aside: setAsideFields(objectApiName, snapshotFields, ignoredFields).filter(
+      (field) => settable(field) && !standIns.has(field.toLowerCase()),
+    ),
   };
 }
 

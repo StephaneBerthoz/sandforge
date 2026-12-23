@@ -18,6 +18,8 @@ import {
   restrictParentsOf,
   rowToWriteBack,
   setAsideFields,
+  standInFields,
+  withThoseSpokenFor,
   withRefusedParents,
   type CheckpointDescribe,
   type CheckpointField,
@@ -503,6 +505,39 @@ describe('comparedFields', () => {
         ['OpportunityLineItem.UnitPrice'],
       ),
     ).toEqual(['Quantity']);
+  });
+});
+
+describe('standInFields', () => {
+  const PRODUCT = 'OpportunityLineItem';
+  const PRICES = ['Quantity', 'unitprice', 'TotalPrice'];
+
+  it('has the total price of a product stand in for the unit price its owner set aside, while it is not set aside too', () => {
+    expect([...standInFields(PRODUCT, PRICES, [`${PRODUCT}.UnitPrice`])]).toEqual([
+      ['unitprice', 'TotalPrice'],
+    ]);
+    expect(
+      standInFields(PRODUCT, PRICES, [`${PRODUCT}.UnitPrice`, `${PRODUCT}.TotalPrice`]).size,
+    ).toBe(0);
+  });
+
+  it('has nothing stand in for a price still compared, nor on another object', () => {
+    expect(standInFields(PRODUCT, PRICES, [`${PRODUCT}.Quantity`]).size).toBe(0);
+    expect(standInFields('Line__c', PRICES, ['Line__c.UnitPrice']).size).toBe(0);
+  });
+});
+
+describe('withThoseSpokenFor', () => {
+  it('adds the total price to a unit price, and nothing to any other field', () => {
+    expect(withThoseSpokenFor(['quotelineitem.unitprice', 'Account.Name'])).toEqual([
+      'quotelineitem.unitprice',
+      'Account.Name',
+      'QuoteLineItem.TotalPrice',
+    ]);
+    expect(withThoseSpokenFor(['QuoteLineItem.TotalPrice', 'Line__c.UnitPrice'])).toEqual([
+      'QuoteLineItem.TotalPrice',
+      'Line__c.UnitPrice',
+    ]);
   });
 });
 
