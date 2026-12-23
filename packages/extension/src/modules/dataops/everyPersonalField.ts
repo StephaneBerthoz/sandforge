@@ -6,12 +6,12 @@
  * anonymizes a field another leaves.
  *
  * The detector names a field from its name, its type and the values it
- * holds. It leaves what holds a person without saying so: `LastName` and
- * `FirstName` (a name, not a pattern), an account's name — a customer's,
- * which is confidential too — every part of an address but the street, a
- * birthdate under any name but `Birthdate`, and the free text people write
- * about someone. In the mode `everything`, each of those is anonymized as
- * well:
+ * holds, a first, a middle and a last name among them. It leaves what holds
+ * a person without saying so: an assistant's name, an account's name — a
+ * customer's, which is confidential too — every part of an address but the
+ * street of a mailing or billing one, a birthdate under a name it does not
+ * know, and the free text people write about someone. The mode `everything`
+ * covers, whether the detector named them or not:
  * - the names of people: first, middle and last names, a suffix, the name a
  *   web form supplied, the name an email was sent from, an assistant's name,
  *   a custom field the detector reads as a name;

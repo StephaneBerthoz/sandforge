@@ -355,13 +355,14 @@ replay:
   --custom-settings              set up the custom settings the checkpoint holds too; a row the
                                  other org has already is kept, never written over
   --mask                         mask personal data as a Forge clone does: the fields the detector
-                                 names and those the org classifies, as the take kept it or the
-                                 other org holds it, the free text redacted where it stands;
+                                 names (the first and last names of people among them) and those
+                                 the org classifies, as the take kept it or the other org holds
+                                 it, the free text redacted where it stands;
                                  required of a checkpoint of a Partial Copy, a Full or a Staging
                                  sandbox, told by its data storage and its mark
-  --anonymize-everything         mask, and the names of people and companies, every part of an
-                                 address and the birthdates too; SANDFORGE_ANONYMIZATION=
-                                 everything does the same
+  --anonymize-everything         mask, and company names, an assistant's name, every part of an
+                                 address and a birthdate under another name too;
+                                 SANDFORGE_ANONYMIZATION=everything does the same
   --no-real-data                 declare that a sandbox's checkpoint taken before SandForge 1.81,
                                  which does not say which sandbox, holds no real data: replayed
                                  unmasked, the declaration kept in the audit trail

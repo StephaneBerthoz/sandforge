@@ -663,11 +663,14 @@ Options:
                          before the run says why.
   --no-anonymize         copy the personal data as the source holds it, a
                          production org's too, whatever a template says
-  --anonymize-everything anonymize, besides the fields the detector names and
-                         those the org classifies, the names of people and
-                         companies, every part of an address, the birthdates and
-                         the long texts, redacted where they stand. ${ANONYMIZATION_ENV}=
-                         everything does the same unless --no-anonymize is given
+  --anonymize-everything anonymize, besides the fields the detector names (the
+                         first and last names of people among them) and those
+                         the org classifies, company names, an assistant's name,
+                         every part of an address and a birthdate under another
+                         name, and the long texts, redacted where they stand: a
+                         name typed there stays unless it is the record's own.
+                         ${ANONYMIZATION_ENV}=everything does the same unless
+                         --no-anonymize is given
   --keep-contact-points  write emails and phone numbers as read (default: off)
                          Off, every record is written with its email addresses
                          under .invalid and its phone numbers in a fictional

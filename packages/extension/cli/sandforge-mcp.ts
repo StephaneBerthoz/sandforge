@@ -3667,8 +3667,10 @@ export const TOOLS: readonly ServedTool[] = [
             'kept, never written over.',
         ),
         mask: acceptance(
-          "Mask personal data, as Forge's anonymization masks it: required of a checkpoint of a " +
-            'Partial Copy, a Full or a Staging sandbox, which may hold real data.',
+          'Mask the names, emails, phone numbers and birthdates of people, and redact the texts; ' +
+            "company names, most of each address and another record's names in a text stay. " +
+            'Required of a checkpoint of a Partial Copy, a Full or a Staging sandbox, which may ' +
+            'hold real data.',
         ),
         again: acceptance(
           'Replay over what the replays of this checkpoint before created in target, which ' +

@@ -42,17 +42,19 @@ describe('anonymizationWords', () => {
       'Replaced: the first and last names of people, email addresses, phone numbers, birthdates, ' +
         'the street of a mailing or billing address, and the fields the source org classifies as ' +
         'personal. Copied as they are: company names, the name of an assistant, the rest of the ' +
-        'addresses, and texts such as a description or a comment. anonymizeEverything: true ' +
-        'replaces those too.',
+        'addresses, and texts such as a description or a comment, with the names, emails and ' +
+        'phone numbers typed in them. anonymizeEverything: true replaces those too.',
     );
   });
 
-  it('offers nothing more to a run that replaces everything, and still says what stays', () => {
+  it('offers nothing more to a run that replaces everything, says what stays and has the texts read', () => {
     expect(anonymizationWords('everything', 'anonymizeEverything: true')).toBe(
       'Replaced: the names of people and companies, email addresses, phone numbers, birthdates, ' +
-        'standard addresses, the fields the source org classifies as personal, and what the ' +
-        'texts hold of these. Copied as they are: websites, custom address fields, and a name ' +
-        "typed in a text that is not the record's own.",
+        'standard addresses, the fields the source org classifies as personal, and, in the ' +
+        "texts, the email addresses, the phone numbers and the record's own names. Copied as " +
+        'they are: websites, custom address fields, and names typed in a text unless they are ' +
+        "the record's own: a contact's name in a case stays. Read the texts before you share " +
+        'the copy.',
     );
   });
 });
@@ -133,7 +135,7 @@ describe('personalDataWords', () => {
     expect(personalDataWords([], { mode: 'standard', copied })).toBe(
       'names, emails and phone numbers of people anonymized; 3 field(s) of 2 object(s) copied as ' +
         'they are: company names, the name of an assistant, the rest of the addresses, and texts ' +
-        'such as a description or a comment',
+        'such as a description or a comment, with the names, emails and phone numbers typed in them',
     );
     expect(personalDataWords([], { mode: 'standard', copied: {} })).toBe(
       'no personal field copied as it is',
@@ -142,7 +144,8 @@ describe('personalDataWords', () => {
 
   it('promises every personal field of the mode everything alone, less those taken out of it', () => {
     expect(personalDataWords([], { mode: 'everything', copied: {} })).toBe(
-      'every personal field anonymized, company names, addresses and texts among them',
+      'every personal field anonymized, company names, addresses and texts among them; a name ' +
+        "typed in a text stays unless it is the record's own",
     );
     expect(personalDataWords([], { mode: 'everything', copied: { Contact: ['Email'] } })).toContain(
       'but for 1 field(s) of 1 object(s) left out of the selection',

@@ -35,16 +35,28 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
       'personal',
     left:
       'company names, the name of an assistant, the rest of the addresses, and texts such as a ' +
-      'description or a comment',
+      'description or a comment, with the names, emails and phone numbers typed in them',
   },
   everything: {
     replaced:
       'the names of people and companies, email addresses, phone numbers, birthdates, standard ' +
-      'addresses, the fields the source org classifies as personal, and what the texts hold of ' +
-      'these',
-    left: "websites, custom address fields, and a name typed in a text that is not the record's own",
+      'addresses, the fields the source org classifies as personal, and, in the texts, the ' +
+      "email addresses, the phone numbers and the record's own names",
+    left:
+      "websites, custom address fields, and names typed in a text unless they are the record's " +
+      "own: a contact's name in a case stays",
   },
 };
+
+/**
+ * The fields the mode `everything` replaces besides those the detector names
+ * and those the org classifies, the texts aside: a replay redacts those in
+ * either mode. The first and last names of people are not among them: the
+ * detector names them, and a list that began with them had its readers take
+ * a run in `standard` to copy them.
+ */
+export const EVERYTHING_ADDS =
+  "company names, an assistant's name, every part of an address and a birthdate under another name";
 
 /** What a clone in `mode` replaces, and what it copies as the source holds it. */
 export function modeWords(mode: RunAnonymizationMode): ModeWords {
@@ -53,18 +65,17 @@ export function modeWords(mode: RunAnonymizationMode): ModeWords {
 
 /**
  * What a clone in `mode` does to personal data, in two or three short
- * sentences: what it replaces, what it copies as it is, and, in `standard`,
- * how to have that replaced too.
+ * sentences: what it replaces, what it copies as it is, and how to have
+ * that replaced too, or, in `everything`, what is left to read.
  *
  * @param everything - What asks for the rest, as its reader gives it: the
  *   flag on a terminal, the parameter of a tool.
  */
 export function anonymizationWords(mode: RunAnonymizationMode, everything?: string): string {
   const { replaced, left } = MODE_WORDS[mode];
-  return (
-    `Replaced: ${replaced}. Copied as they are: ${left}.` +
-    (mode === 'standard' && everything !== undefined ? ` ${everything} replaces those too.` : '')
-  );
+  const said = `Replaced: ${replaced}. Copied as they are: ${left}.`;
+  if (mode === 'everything') return `${said} Read the texts before you share the copy.`;
+  return everything === undefined ? said : `${said} ${everything} replaces those too.`;
 }
 
 /** What of a run says which personal fields it copies: its mode, and the fields it leaves out. */
@@ -177,7 +188,8 @@ export function personalDataWords(
   if (mode === 'everything') {
     return (
       'every personal field anonymized, company names, addresses and texts among them' +
-      (left ? `, but for ${countWords(copied)} left out of the selection` : '')
+      (left ? `, but for ${countWords(copied)} left out of the selection` : '') +
+      "; a name typed in a text stays unless it is the record's own"
     );
   }
   return left

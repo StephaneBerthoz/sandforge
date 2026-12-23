@@ -76,6 +76,7 @@ import {
   type ReplayEntry,
 } from '../src/modules/checkpoint/replay/replayStore.js';
 import { formatMB } from '../src/modules/forge/ForgeRunGate.js';
+import { EVERYTHING_ADDS } from './anonymizationWords.js';
 import { CHECKPOINT_FIRST_FLAGS, checkpointFirstArgs } from './beforeRunCheckpoint.js';
 import { commandOf, typedWord } from './invocation.js';
 import { hidden } from './prompt.js';
@@ -662,10 +663,7 @@ export function replayMaskingLines(
   const lines: string[] = [];
   if (masked.fields.length > 0) lines.push(`masked: ${someOf(masked.fields)}`);
   if (info.choices.mask && info.choices.anonymizationMode === 'everything') {
-    lines.push(
-      'masked in the mode everything: the names of people and companies, every part of an ' +
-        'address and the birthdates too',
-    );
+    lines.push(`masked in the mode everything: ${EVERYTHING_ADDS} too`);
   }
   if ((masked.classified ?? []).length > 0) {
     lines.push(`classified as personal by the org, masked: ${someOf(masked.classified ?? [])}`);

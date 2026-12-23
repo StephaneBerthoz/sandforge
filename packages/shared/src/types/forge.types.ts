@@ -123,10 +123,11 @@ export interface ForgeConfig {
   anonymizePII: boolean;
   /**
    * What the run anonymizes when it anonymizes: `everything` adds, to the
-   * fields the detector names and those the org classifies, the names of
-   * people and companies, every part of an address, the birthdates and the
-   * long texts (redacted where they stand). Absent or `standard`, the
-   * detector's and the org's fields, as before the setting.
+   * fields the detector names and those the org classifies, company names, an
+   * assistant's name, every part of an address, a birthdate under another
+   * name and the long texts (redacted where they stand). Absent or
+   * `standard`, the detector's and the org's fields, the first and last names
+   * of people among them, as before the setting.
    */
   anonymizationMode?: RunAnonymizationMode;
   /** Whether to skip objects with zero matching records */

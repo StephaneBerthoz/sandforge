@@ -173,9 +173,9 @@ const ORG_CLASSIFICATION_CONFIDENCE = 1;
  *
  * In the mode `everything` (the framework `every_personal_field`), it adds
  * every field the mode covers that the detector and the org leave
- * (`everythingKindOf`): the names of people and companies, every part of an
- * address, the birthdates and the long texts, each with the method the
- * product gives such a field ({@link everythingMethodOf}).
+ * (`everythingKindOf`): company names, an assistant's name, every part of an
+ * address, a birthdate under another name and the long texts, each with the
+ * method the product gives such a field ({@link everythingMethodOf}).
  *
  * @param detector - The detector the session runs (`infraServices.piiDetector`).
  * @param describes - The plan's objects, as the scan described them.

@@ -8,9 +8,9 @@
  *   (`replayClassification.ts`), a date, a picklist or a number among them:
  *   a field an admin put in GDPR is about someone whatever its type. A field
  *   classified PCI takes the method of financial data.
- * - In the mode `everything`, the fields it adds are masked too: the names of
- *   people and companies, every part of an address, the birthdates
- *   (`everythingKindOf`).
+ * - In the mode `everything`, the fields it adds are masked too: company
+ *   names, an assistant's name, every part of an address, a birthdate under
+ *   another name (`everythingKindOf`).
  * - The free text neither names is redacted where it stands: the email
  *   addresses, phone numbers and identifiers it holds, and the values the
  *   record's masked fields held, replaced; the rest of the text kept. It was

@@ -231,9 +231,11 @@ Options:
                          first by Id, 1 to 1000000               (default: 50000)
   --compliance <name>    none | gdpr | ccpa | hipaa | pci_dss | every_personal_field
                          (default: none). every_personal_field anonymizes the
-                         fields the detector names and those the org classifies,
-                         and the names of people and companies, every part of an
-                         address, the birthdates and the long texts
+                         fields the detector names (the first and last names of
+                         people among them) and those the org classifies, and
+                         company names, an assistant's name, every part of an
+                         address and a birthdate under another name, and the
+                         long texts
   --anonymize-everything the same as --compliance every_personal_field;
                          ${ANONYMIZATION_ENV}=everything does the same when
                          --compliance is not given

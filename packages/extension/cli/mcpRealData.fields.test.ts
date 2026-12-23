@@ -122,8 +122,10 @@ const VALUES: Record<string, unknown> = {
   Home__Street__s: '4 quai de la Loire',
 };
 
-/** What a text of the source says: the person of the record, their number, and someone else. */
-const TEXT = 'Quentin Lemaire asked to be called on +33 1 23 45 67 89, Odile Marchand agreed.';
+/** What a text of the source says: a person, their number, an address of theirs, and someone else. */
+const TEXT =
+  'Quentin Lemaire asked to be called on +33 1 23 45 67 89 or written to at ' +
+  'q.lemaire@home.example, Odile Marchand agreed.';
 
 /** What the source holds in a field a user may set: a value of its type. */
 function valueOf(name: string, type: string): unknown {
@@ -169,7 +171,11 @@ const RECORDS: Record<ObjectName, Record<string, unknown>> = {
   Account: rowOf('Account', ACCOUNT),
   Contact: rowOf('Contact', CONTACT, { AccountId: ACCOUNT }),
   Lead: rowOf('Lead', LEAD),
-  Case: rowOf('Case', CASE, { AccountId: ACCOUNT, ContactId: CONTACT }),
+  // Another person than its contact wrote in: the text names the contact all the same.
+  Case: {
+    ...rowOf('Case', CASE, { AccountId: ACCOUNT, ContactId: CONTACT }),
+    SuppliedName: 'Ines Duval',
+  },
 };
 
 let stdout: string[];
@@ -273,6 +279,11 @@ function replaced(): Record<string, string[]> {
     said[name] = settable(name as ObjectName).filter((field) => rows[0]?.[field] !== held[field]);
   }
   return said;
+}
+
+/** The description of the record of an object, as the target was sent it. */
+function sentText(object: ObjectName): string {
+  return String(creates.find(({ name }) => name === object)?.rows[0]?.['Description']);
 }
 
 /** The fields of an object a clone writes a value of its own in, the lookups aside. */
@@ -404,16 +415,30 @@ describe('what a clone an agent starts from a production org sends the target, f
     for (const part of Object.keys(CUSTOM_ADDRESS)) expect(all['Contact']).not.toContain(part);
   });
 
-  it("reads the texts for the record's own person, and leaves the name of someone else there", async () => {
-    await clone(LEAD, { anonymizeEverything: true });
-
-    const description = String(
-      creates.find(({ name }) => name === 'Lead')?.rows[0]?.['Description'],
+  it('copies the texts whole by default, the emails and phone numbers typed there among them', async () => {
+    await clone(CASE);
+    expect([sentText('Case'), sentText('Contact')]).toEqual([TEXT, TEXT]);
+    expect(modeWords('standard').left).toMatch(
+      /texts such as a description or a comment, with the names, emails and phone numbers typed in them$/,
     );
-    expect(description).not.toContain('Quentin');
-    expect(description).not.toContain('Lemaire');
-    expect(description).not.toContain('23 45 67 89');
-    expect(description).toContain('Odile Marchand');
+  });
+
+  it("asked to anonymize everything, takes the emails, the numbers and the record's own names out of the texts, and leaves the other names", async () => {
+    await clone(LEAD, { anonymizeEverything: true });
+    const ofTheLead = sentText('Lead');
+    await clone(CASE, { anonymizeEverything: true });
+    const texts = [ofTheLead, sentText('Contact'), sentText('Case')];
+
+    for (const text of texts) {
+      expect(text).not.toContain('23 45 67 89');
+      expect(text).not.toContain('q.lemaire@home.example');
+      expect(text).toContain('Odile Marchand');
+    }
+    expect(texts.map((text) => /Quentin|Lemaire/.test(text))).toEqual([false, false, true]);
+    // The case names its contact, whose name another record holds: said, and to be read.
+    expect(anonymizationWords('everything')).toMatch(
+      /names typed in a text unless they are the record's own: a contact's name in a case stays\. Read the texts before you share the copy\.$/,
+    );
   });
 
   it('names in its answer each field it copied as the source holds it, and none once everything is asked for', async () => {
