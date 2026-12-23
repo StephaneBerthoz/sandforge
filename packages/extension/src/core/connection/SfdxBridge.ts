@@ -267,14 +267,21 @@ const cliLoginResultSchema = z
  *
  * @param command - The command, for messages (`sf org login jwt`).
  * @param timeoutMs - How long the run was allowed, for the message when it ran out.
+ * @param unread - Why the org could not be read back, for a run that printed nothing.
  */
-function readLogin(run: SfRun, command: string, timeoutMs = CLI_LOGIN_TIMEOUT_MS): CliLogin {
+function readLogin(
+  run: SfRun,
+  command: string,
+  timeoutMs = CLI_LOGIN_TIMEOUT_MS,
+  unread?: string,
+): CliLogin {
   const document = sfDocumentOf(run.stdout);
   // A sign-in is never run again to be read: it may have gone through.
   if (!run.failure && run.stdout.trim() === '') {
     throw new Error(
       `${command} ended without an error and printed nothing, so SandForge cannot tell which org ` +
-        'it signed in to. If the sign-in went through, "Import from Salesforce CLI" adds the org.',
+        'it signed in to. If the sign-in went through, "Import from Salesforce CLI" adds the org.' +
+        (unread === undefined ? '' : ` Reading the org back failed: ${unread}`),
     );
   }
   if (run.failure || document?.status !== 0) {
@@ -949,15 +956,23 @@ export class SfdxBridge {
     name: string | undefined,
     timeoutMs?: number,
   ): Promise<CliLogin> {
+    let unread: string | undefined;
     if (run.stdout.trim() === '') {
       // Or there may be no CLI any more: the next check asks for it again.
       this.cliCheck = undefined;
-      const shown = run.failure || !name ? undefined : await this.displayOrg(name);
+      const shown =
+        run.failure || !name
+          ? undefined
+          : await this.displayOrg(name).catch((err: unknown) => {
+              // Said after what to do: alone, it hid that the sign-in may have gone through.
+              unread = extractErrorMessage(err);
+              return undefined;
+            });
       if (shown) {
         return { username: shown.username, orgId: shown.orgId, instanceUrl: shown.instanceUrl };
       }
     }
-    return readLogin(run, command, timeoutMs);
+    return readLogin(run, command, timeoutMs, unread);
   }
 
   /**

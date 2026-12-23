@@ -419,6 +419,19 @@ describe('askSf', () => {
     expect(stub.starts()).toContain('org display --target-org dev --json');
   });
 
+  it('says how to add the org of such a sign-in when it cannot be read back either, then why', async () => {
+    sf(`
+      if (line.startsWith('org display')) {
+        print({ status: 1, name: 'SomeError', message: 'the config file is damaged' });
+        process.exitCode = 1;
+      }
+    `);
+
+    await expect(new SfdxBridge().loginWeb('dev', 'https://test.salesforce.com')).rejects.toThrow(
+      /^sf org login web ended without an error and printed nothing, .* If the sign-in went through, "Import from Salesforce CLI" adds the org\. Reading the org back failed: .*the config file is damaged/,
+    );
+  });
+
   it('says what became of such a sign-in when it gave the org no alias', async () => {
     const stub = sf(DEAF_PIPE);
 
