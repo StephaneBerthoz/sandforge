@@ -97,8 +97,10 @@ describe('earlierLoadOpen', () => {
       'A load of this sas into TGT is under way elsewhere, or its process ended and another ' +
         'took its id: process 4242, its journal /sas/referenceid-mapping.org.load-1.ndjson, ' +
         'begun at 2026-12-13T10:00:00.000Z. What it sends cannot be told while that process ' +
-        'runs. Nothing was written. Load again once that load has ended: once its process is ' +
-        'gone, a load it left part way is read as one that stopped, and named.',
+        'runs. Nothing was written. Load again once that load has ended. If no window or command ' +
+        'line of yours runs it, that process is another program that took its id: end it, or ' +
+        'restart this machine. Its process gone, a load left part way is read as one that ' +
+        'stopped, and named.',
     );
   });
 
