@@ -84,6 +84,11 @@ const keyOf = (id: string): string => id.slice(0, 15);
 const timeOf = (value: unknown): number =>
   typeof value === 'string' ? Date.parse(value) : Number.NaN;
 
+/** A date for a SOQL condition: to the second, as the org dates records. */
+function soqlDate(epoch: number): string {
+  return new Date(epoch).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
 /** The line of a run's journal that keeps `found`. */
 export function foundAtResumeLine(found: ForgeFoundAtResume): string {
   return JSON.stringify([
@@ -135,7 +140,7 @@ export async function noteChangedAtResume(
 ): Promise<void> {
   const last = timeOf(journal.lastSentBefore);
   if (!Number.isFinite(last)) return;
-  const since = new Date(last - CLOCK_SLACK_MS).toISOString();
+  const since = soqlDate(last - CLOCK_SLACK_MS);
   let refused = 0;
   await inPool(
     [...journal.createdBefore].map((objectApiName) => async () => {
@@ -156,9 +161,7 @@ export async function noteChangedAtResume(
       const dates = rows.map((row) => timeOf(row.LastModifiedDate));
       if (dates.some((date) => !Number.isFinite(date))) return;
       const from =
-        rows.length < FOUND_LIMIT
-          ? since
-          : new Date(dates.reduce((a, b) => Math.min(a, b))).toISOString();
+        rows.length < FOUND_LIMIT ? since : soqlDate(dates.reduce((a, b) => Math.min(a, b)));
       const changed = rows.flatMap(({ Id, CreatedDate, LastModifiedDate, LastModifiedById }) =>
         typeof Id === 'string' &&
         typeof LastModifiedDate === 'string' &&
@@ -354,9 +357,9 @@ async function writtenUnder(
 ): Promise<Set<string>> {
   const under = new Set<string>();
   if (parents.size === 0) return under;
-  const since = new Date(
+  const since = soqlDate(
     [...parents.values()].reduce((least, { part }) => Math.min(least, part.start), Infinity),
-  ).toISOString();
+  );
   const { childRelationships } = relationsSchema.parse(await org.describe(objectApiName));
   /** The rows of `child` written since then whose `lookup` names one of `ids`. */
   const rowsUnder = async (child: string, lookup: string, ids: string[]): Promise<unknown[]> => {

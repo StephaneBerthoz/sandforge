@@ -116,7 +116,7 @@ describe('ForgeExecutor, a run taken up', () => {
     const found = lines.findIndex((line) => foundAtResumeOf(line) !== undefined);
     expect(foundAtResumeOf(lines[found])).toEqual({
       objectApiName: 'Account',
-      from: '2026-12-22T09:50:00.000Z',
+      from: '2026-12-22T09:50:00Z',
       changed: [{ id: FIRST.target, at: '2026-12-22T10:01:00.000+0000', by: COLLEAGUE }],
     });
     // In the part that found it, before the first call it sends.

@@ -52,14 +52,14 @@ describe('what a part that takes a run up reads as it begins', () => {
       [
         'TGT',
         'SELECT Id, CreatedDate, LastModifiedDate, LastModifiedById FROM Order ' +
-          'WHERE LastModifiedDate >= 2026-12-22T09:50:00.000Z ' +
+          'WHERE LastModifiedDate >= 2026-12-22T09:50:00Z ' +
           'ORDER BY LastModifiedDate DESC LIMIT 2000',
       ],
     ]);
     expect(kept.lines.map(foundAtResumeOf)).toEqual([
       {
         objectApiName: 'Order',
-        from: '2026-12-22T09:50:00.000Z',
+        from: '2026-12-22T09:50:00Z',
         changed: [{ id: ORDER, at: at('10:01:00'), by: COLLEAGUE }],
       },
     ]);
@@ -72,7 +72,7 @@ describe('what a part that takes a run up reads as it begins', () => {
 
     await noteChangedAtResume(kept, { queryRecords: async () => rows }, 'TGT', () => false);
 
-    expect(foundAtResumeOf(kept.lines[0])?.from).toBe('2026-12-22T10:01:00.000Z');
+    expect(foundAtResumeOf(kept.lines[0])?.from).toBe('2026-12-22T10:01:00Z');
   });
 
   it('says nothing of an object the org refuses the read of, and stops asking an org out of reach', async () => {
@@ -109,7 +109,7 @@ describe('what a part that takes a run up reads as it begins', () => {
   it('reads back no line but its own, whole', () => {
     const line = foundAtResumeLine({
       objectApiName: 'Order',
-      from: '2026-12-22T09:50:00.000Z',
+      from: '2026-12-22T09:50:00Z',
       changed: [{ id: ORDER, at: at('10:01:00'), by: COLLEAGUE }],
     });
     expect(foundAtResumeOf(line)?.changed).toHaveLength(1);
