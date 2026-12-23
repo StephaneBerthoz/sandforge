@@ -565,6 +565,22 @@ export class MaskingCheckpointStore {
     return behind;
   }
 
+  /**
+   * As {@link forgetPutBack}, once records of `objectApiName` are made again
+   * under new Ids: they come after every record it holds, which a run that
+   * is done with the object no longer reads, and one that is not does.
+   */
+  forgetMadeAgain(orgId: string, templateId: string, objectApiName: string): boolean {
+    const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
+    if (!parsed.success || parsed.data.setId !== undefined) return false;
+    const wanted = objectApiName.toLowerCase();
+    const done = parsed.data.objects.some(
+      (o) => o.done && o.objectApiName.toLowerCase() === wanted,
+    );
+    if (done) this.clear(orgId, templateId);
+    return done;
+  }
+
   /** How far the runs of whole objects that stopped on an org got, object by object. */
   progressOn(orgId: string): MaskingProgress[] {
     return this.templatesOf(orgId).flatMap((templateId) => {

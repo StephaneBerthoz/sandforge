@@ -13,7 +13,9 @@
  *   slice was masked with;
  * - a record a run has still to reach is masked by its resume as it is. In
  *   the rest of the slice a run stopped in, that is one its snapshot holds: a
- *   record that was in the recycle bin as it was taken goes on the list too.
+ *   record that was in the recycle bin as it was taken goes on the list too;
+ * - a record a rewind makes again, under a new Id no run has read, has the
+ *   runs done with its object read on past what they had read.
  */
 
 import type { AnonymizationTemplateRule } from '@sandforge/shared';
@@ -21,6 +23,7 @@ import type { AnonymizationTemplateRule } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { ACCOUNT, isPersonAccountField } from '../../core/common/platformRecords.js';
 import type { MaskedAside } from '../checkpoint/dataChangeMarks.js';
+import { saveAnswersOf } from '../checkpoint/saveAnswers.js';
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import type { DataOpsVoice } from './dataOpsAutomation.js';
 import {
@@ -100,6 +103,8 @@ export class RunsPutBack {
   private readonly held = new Map<string, Set<string>>();
   /** The objects of a set, `set/object`, whose reading this restore had go on past their last slice. */
   private readonly goingOn = new Set<string>();
+  /** The records made again, by their new Ids: values they are given once made count them once. */
+  private readonly made = new Set<string>();
   /** Per set, how many of its records are to be masked again. */
   private readonly toMaskAgain = new Map<string, number>();
   /** Per object of a set held to a filter, the records back from the recycle bin none of its slices holds. */
@@ -127,7 +132,7 @@ export class RunsPutBack {
     deletedAfter?: string,
   ): Promise<void> {
     if (rows.length === 0) return;
-    const { orgId, checkpoints, journals, sets } = this.deps;
+    const { orgId, checkpoints, journals } = this.deps;
     for (const templateId of checkpoints.templatesOf(orgId)) {
       if (!this.adopted.has(templateId)) journals.adopted(orgId, templateId);
       this.adopted.add(templateId);
@@ -139,15 +144,60 @@ export class RunsPutBack {
         this.forgotten = true;
       }
     }
+    await this.eachOpen(objectApiName, async (set) => {
+      if (endedBy(set.lastActivityAt, deletedAfter)) return;
+      await this.noteInSet(set, objectApiName, rows, undeleted);
+    });
+  }
+
+  /**
+   * As {@link before}, of records about to be made again, whose Ids the org
+   * has not given yet. They come after every record it holds: a run still
+   * reading the object reads them, and one done with it is to go on.
+   *
+   * @param rows - The fields each is made with.
+   */
+  async beforeCreate(objectApiName: string, rows: ReadonlyArray<readonly string[]>): Promise<void> {
+    if (rows.length === 0) return;
+    const { orgId, checkpoints, journals } = this.deps;
+    for (const templateId of checkpoints.templatesOf(orgId)) {
+      if (!this.adopted.has(templateId)) journals.adopted(orgId, templateId);
+      this.adopted.add(templateId);
+      const rules = this.deps.rulesOf?.(templateId) ?? [];
+      if (!rows.some((fields) => mayMask(rules, objectApiName, fields))) continue;
+      if (checkpoints.forgetMadeAgain(orgId, templateId, objectApiName)) this.forgotten = true;
+    }
+    await this.eachOpen(objectApiName, async (set) => {
+      const { entry, masked, key } = entryOf(set, objectApiName);
+      if (!entry || (!entry.done && !this.goingOn.has(key))) return;
+      const noted = rows.filter((fields) => holdsMasked(masked, fields)).length;
+      if (noted === 0) return;
+      entry.done = false;
+      this.goingOn.add(key);
+      this.noted(set, noted);
+    });
+  }
+
+  /** The new Ids of records {@link beforeCreate} was told of. */
+  madeAgain(ids: readonly string[]): void {
+    for (const id of ids) this.made.add(idKey(id));
+  }
+
+  /** Have `note` note records of an object in each masking set of the org left open. */
+  private async eachOpen(
+    objectApiName: string,
+    note: (set: BackupSet) => Promise<void>,
+  ): Promise<void> {
+    const { orgId, sets } = this.deps;
     this.open ??= sets
       .list(orgId)
       .filter((set) => set.kind === 'masking' && set.state === 'open')
       .map((set) => set.setId);
     for (const setId of this.open) {
       const set = sets.get(setId);
-      if (!set || endedBy(set.lastActivityAt, deletedAfter)) continue;
+      if (!set) continue;
       try {
-        await this.noteInSet(set, objectApiName, rows, undeleted);
+        await note(set);
       } catch (err: unknown) {
         throw new Error(
           `No more ${objectApiName} records were put back: the masking in slices ${setId} is ` +
@@ -227,24 +277,20 @@ export class RunsPutBack {
     rows: readonly RowPutBack[],
     undeleted: boolean,
   ): Promise<void> {
-    const wanted = objectApiName.toLowerCase();
-    const entry = set.objects.find((o) => o.objectApiName.toLowerCase() === wanted);
+    const { entry, masked, key } = entryOf(set, objectApiName);
     const { files, checkpoints } = this.deps;
     if (!entry || !files) return;
-    const masked = entry.select?.split(',').map((field) => field.trim().toLowerCase());
     const progress = checkpoints.progressInSet(set, entry.objectApiName);
-    const key = `${set.setId}/${wanted}`;
     const perSlice = new Map<BackupSlice, PutBackIn>();
     let past = 0;
     for (const { id, fields } of rows) {
       // Put back in fields the run does not mask, it stays masked.
-      if (masked && fields && !fields.some((field) => masked.includes(field.toLowerCase()))) {
-        continue;
-      }
+      if (fields && !holdsMasked(masked, fields)) continue;
       const slice = sliceHolding(entry, id);
       if (slice === undefined) {
         // Past its last slice: read by the resume, unless every row was in a slice.
-        if (entry.done || this.goingOn.has(key)) past += 1;
+        const counted = this.goingOn.has(key) && this.made.has(idKey(id));
+        if ((entry.done || this.goingOn.has(key)) && !counted) past += 1;
         continue;
       }
       if (slice.state === 'pending') continue;
@@ -288,9 +334,13 @@ export class RunsPutBack {
       takeOff(slice, mine.length, undeleted);
       noted += mine.length;
     }
-    if (noted === 0) return;
+    if (noted > 0) this.noted(set, noted);
+  }
+
+  /** Keep what was noted in a set, and how many more of its records are to be masked again. */
+  private noted(set: BackupSet, records: number): void {
     this.deps.sets.save(set);
-    this.toMaskAgain.set(set.setId, (this.toMaskAgain.get(set.setId) ?? 0) + noted);
+    this.toMaskAgain.set(set.setId, (this.toMaskAgain.get(set.setId) ?? 0) + records);
   }
 
   /** Of `ids`, those a slice's list does not name yet. */
@@ -387,6 +437,22 @@ function mayMask(
   );
 }
 
+/** An object of a set, the fields its run reads to mask, and what names it in one restore. */
+function entryOf(
+  set: BackupSet,
+  objectApiName: string,
+): { entry: BackupSetObject | undefined; masked: string[] | undefined; key: string } {
+  const wanted = objectApiName.toLowerCase();
+  const entry = set.objects.find((o) => o.objectApiName.toLowerCase() === wanted);
+  const masked = entry?.select?.split(',').map((field) => field.trim().toLowerCase());
+  return { entry, masked, key: `${set.setId}/${wanted}` };
+}
+
+/** Whether one of `fields` is among those a run masks, as far as they are known. */
+function holdsMasked(masked: readonly string[] | undefined, fields: readonly string[]): boolean {
+  return !masked || fields.some((field) => masked.includes(field.toLowerCase()));
+}
+
 /** The slice of an object a record's Id falls in, those of late rows left out: their range is another's. */
 function sliceHolding(entry: BackupSetObject, id: string): BackupSlice | undefined {
   return entry.slices.find(
@@ -414,7 +480,8 @@ function takeOff(slice: BackupSlice, rows: number, undeleted: boolean): void {
 
 /**
  * What a rewind writes through, `runs` told of each record before it is put
- * back: an update sends the fields the org holds otherwise.
+ * back: an update sends the fields the org holds otherwise, a create those a
+ * record it deleted is made again with.
  *
  * @param aside - What the rewind leaves in the recycle bin of the fields
  *   masked since, when it sets them aside.
@@ -422,9 +489,10 @@ function takeOff(slice: BackupSlice, rows: number, undeleted: boolean): void {
 export function tellingRuns<
   Org extends {
     update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
+    create(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
   },
 >(
-  runs: Pick<RunsPutBack, 'before' | 'beforeUndelete'>,
+  runs: Pick<RunsPutBack, 'before' | 'beforeUndelete' | 'beforeCreate' | 'madeAgain'>,
   org: Org,
   undelete: (ids: string[]) => Promise<unknown>,
   aside?: MaskedAside,
@@ -438,6 +506,19 @@ export function tellingRuns<
       ),
     );
     return org.update(objectApiName, records);
+  };
+  told.create = async (objectApiName, records) => {
+    await runs.beforeCreate(
+      objectApiName,
+      records.map((record) => Object.keys(record).filter((field) => record[field] !== null)),
+    );
+    const answer = await org.create(objectApiName, records);
+    runs.madeAgain(
+      saveAnswersOf(answer).flatMap(({ success, id }) =>
+        success === true && typeof id === 'string' ? [id] : [],
+      ),
+    );
+    return answer;
   };
   return {
     org: told,

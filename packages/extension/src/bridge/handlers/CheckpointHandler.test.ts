@@ -2159,6 +2159,7 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     objectApiName: string,
     masked: string,
     activeAt = T0,
+    done = false,
   ): { h: Harness; set: () => BackupSet; listed: () => Promise<string[]> } {
     const config = new ConfigStore(new InMemoryConfigStoreBackend());
     config.initialize();
@@ -2195,7 +2196,7 @@ describe('CheckpointHandler — the rewind and its undo', () => {
         {
           objectApiName,
           select: `Id, ${masked}`,
-          done: false,
+          done,
           slices: [
             {
               index: 1,
@@ -2274,6 +2275,26 @@ describe('CheckpointHandler — the rewind and its undo', () => {
       expect(await listed()).toContain(id('001', 1));
     },
   );
+
+  it('has the resume of a masking in slices left open read a record a rewind makes again, though it was done with its object', async () => {
+    const { h, set, listed } = withOpenMasking('Case', 'Subject', T0, true);
+    const checkpointId = await taken(h);
+    changedSince(h);
+    h.org.purge(id('500', 1));
+
+    const notified = await rewound(h, checkpointId, { acceptRecreate: true });
+
+    expect(set().objects[0]?.done).toBe(false);
+    expect(await listed()).toEqual([]);
+    expect(notified).toEqual([
+      expect.objectContaining({
+        level: 'warning',
+        message: expect.stringContaining(
+          'The masking in slices set-1 is still open, and 1 of the records it had handled hold',
+        ) as unknown,
+      }),
+    ]);
+  });
 
   it('has the resume of a masking in slices left open mask again what a pipeline’s Rewind step puts back', async () => {
     const { h, listed } = withOpenMasking('Account', 'Name');

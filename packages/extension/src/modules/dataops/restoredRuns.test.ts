@@ -175,6 +175,7 @@ describe('a masking run that stopped, once its records are put back', () => {
         calls.push(`update ${objectApiName} ${records.length} ${place()}`);
         return [];
       },
+      create: async () => [],
       describe: () => 'as it was',
     };
     const told = tellingRuns(putBack(), org, async (ids) => {
@@ -189,13 +190,51 @@ describe('a masking run that stopped, once its records are put back', () => {
     expect(calls).toEqual(['undelete 2 kept', 'update Contact 1 kept', 'undelete 1 forgotten']);
   });
 
+  it('is told by a rewind of a record it makes again, before it goes: a run done with its object forgets its place', async () => {
+    const contact = { objectApiName: 'Contact', refused: [] };
+    const place = async (
+      run: MaskingProgress,
+      record: Record<string, unknown>,
+      rules?: string[],
+    ): Promise<string[]> => {
+      stopped('tpl-1', [run]);
+      const calls: string[] = [];
+      const org = {
+        update: async () => [],
+        create: async (_objectApiName: string, _records: unknown[]) => {
+          calls.push(kept('tpl-1') ? 'kept' : 'forgotten');
+          return [{ success: true, id: idOf(900) }];
+        },
+      };
+      const told = tellingRuns(putBack(journals, rules), org, async () => []);
+      expect(await told.org.create('Contact', [record])).toEqual([
+        { success: true, id: idOf(900) },
+      ]);
+      return calls;
+    };
+    const clear = { LastName: 'Martin', Email: 'a@example.com' };
+
+    expect(await place({ ...contact, done: true }, clear, ['Contact.Email'])).toEqual([
+      'forgotten',
+    ]);
+    // Still reading the object, it comes to the new Id, after every other.
+    expect(await place({ ...contact, done: false, afterId: idOf(9) }, clear)).toEqual(['kept']);
+    // Made without the field the run masks: nothing in clear.
+    expect(
+      await place({ ...contact, done: true }, { ...clear, Email: null }, ['Contact.Email']),
+    ).toEqual(['kept']);
+  });
+
   it('keeps the place of a run that had ended before the records a rewind brings back were deleted', async () => {
     const at = '2026-01-01T00:00:00.000Z';
     const place = async (aside: MaskedAside): Promise<string> => {
       stopped('tpl-1', [{ objectApiName: 'Contact', done: false, afterId: idOf(9), refused: [] }]);
-      await tellingRuns(putBack(), { update: async () => [] }, async () => [], aside).undelete([
-        idOf(3),
-      ]);
+      await tellingRuns(
+        putBack(),
+        { update: async () => [], create: async () => [] },
+        async () => [],
+        aside,
+      ).undelete([idOf(3)]);
       return kept('tpl-1') ? 'kept' : 'forgotten';
     };
 
@@ -336,6 +375,62 @@ describe('a masking run that stopped, once its records are put back', () => {
       // A restore puts records back two hundred at a time: those of its next call count too.
       await restore.before('Contact', rows(301, 302), true);
       expect(restore.sentence('page', false)).toContain('and 3 of the records it had handled');
+    });
+
+    it('has the records a rewind makes again read by its resume, each counted once though it gives them values after', async () => {
+      open();
+      const restore = putBack();
+      const org = {
+        update: async (_object: string, _records: unknown[]) => [],
+        create: async (_object: string, records: unknown[]) =>
+          records.map((_record, at) => ({ success: true, id: idOf(300 + at) })),
+      };
+      const told = tellingRuns(restore, org, async () => []);
+      // Without the field the run masks: nothing to read again.
+      await told.org.create('Contact', [{ LastName: 'Martin', Email: null }]);
+      expect(entry().done).toBe(true);
+
+      await told.org.create('Contact', [
+        { LastName: 'Martin', Email: 'a@example.com' },
+        { LastName: 'Garnier', Email: 'b@example.com' },
+      ]);
+      await told.org.update('Contact', [{ Id: idOf(300), Email: 'a@example.com' }]);
+
+      expect(entry().done).toBe(false);
+      expect(restore.sentence('page', false)).toContain('and 2 of the records it had handled');
+    });
+
+    it('makes no record again when its set could not be kept, which its resume would leave in clear', async () => {
+      open();
+      const sets = new BackupSetStore(config);
+      const created: string[] = [];
+      const restore = new RunsPutBack({
+        orgId: 'org-1',
+        checkpoints,
+        journals,
+        sets: {
+          list: (orgId) => sets.list(orgId),
+          get: (setId) => sets.get(setId),
+          save: () => {
+            throw new Error('ENOSPC');
+          },
+        },
+        files: files(),
+      });
+      const org = {
+        update: async () => [],
+        create: async (objectApiName: string, _records: unknown[]) => {
+          created.push(objectApiName);
+          return [];
+        },
+      };
+
+      await expect(
+        tellingRuns(restore, org, async () => []).org.create('Contact', [
+          { Email: 'a@example.com' },
+        ]),
+      ).rejects.toThrow('No more Contact records were put back');
+      expect(created).toEqual([]);
     });
 
     it('leaves out a record its filter kept out of its slices, a field it does not mask and another object', async () => {
