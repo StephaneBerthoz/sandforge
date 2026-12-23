@@ -19956,11 +19956,12 @@ export class ForgeExecutor {
       // value: see `PrivateContacts`.
       const upsertKey =
         state.simulated && upsert.writerKey(fieldInfos, recordsToInsert, cleanedRecords);
-      state.privateContacts.note(node, cleanedRecords, recordsToInsert, {
+      const simulation = state.simulated && {
         linkedByTheirValue,
         ...(upsertKey ? { upsertKey } : {}),
         fields: targetFields ?? [],
-      });
+      };
+      state.privateContacts.note(node, cleanedRecords, recordsToInsert, simulation ?? undefined);
 
       // A quote line the platform copied from one of the run's products, under
       // the quote the product's opportunity syncs with, is the source's line:

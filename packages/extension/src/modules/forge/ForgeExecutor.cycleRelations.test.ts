@@ -590,6 +590,25 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
     },
   );
 
+  it('names the right to give, not the run, where the target lets nobody it writes as set AccountId', async () => {
+    // Told to let the run write AccountId, which it was asked to write
+    // already, a user had nothing left to change in it.
+    const closed = {
+      ...FIELDS,
+      Contact: FIELDS['Contact'].map((read) =>
+        read.name === 'AccountId' ? { ...read, createable: false, updateable: false } : read,
+      ),
+    };
+    const { summary, sent } = await clone(false, {}, () =>
+      cycleOrgs(source(), undefined, { fields: closed }),
+    );
+
+    expect(sent['AccountContactRelation'] ?? []).toEqual([]);
+    expect(relationErrors(summary)[0]?.samples?.[0]?.messages).toEqual([
+      `Not written: ${neverGivenReason(new Set([FIRST, SECOND]), 'notSettable')}`,
+    ]);
+  });
+
   it.each([
     ['with the direct relations left to the platform', true],
     ['with none left to it', false],

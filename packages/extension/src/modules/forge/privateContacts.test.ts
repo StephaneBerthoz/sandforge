@@ -17,6 +17,7 @@ import {
 import { IdRemapper } from './IdRemapper.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { SimulationGaps } from './stages/SimulationGaps.js';
+import type { NullifiedFk } from './stages/RecordCleaner.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 
 const ACCOUNT_IN = '001000000000001AAA';
@@ -57,7 +58,7 @@ function contacts(...rows: Array<{ id: string; account?: string; sent?: string; 
       nullifiedFks:
         account !== undefined && sent === undefined && owed
           ? [{ field: 'AccountId', sourceRefId: account, targetObjects: ['Account'] }]
-          : [],
+          : ([] as NullifiedFk[]),
     })),
     payloads: rows.map(({ sent }) => (sent !== undefined ? { AccountId: sent } : {})),
   };
@@ -352,6 +353,49 @@ describe('PrivateContacts', () => {
     expect(held.get(0)?.reason).toBe(afterTheRelationsReason(one(ACCOUNT_OUT)));
   });
 
+  /** A run that writes every field under its own name, but for what `more` says. */
+  const asked = (
+    more: {
+      fieldExclusions?: Record<string, string[]>;
+      fieldMappings?: Record<string, Record<string, string>>;
+    } = {},
+  ) => ({ config: { fieldExclusions: {}, fieldMappings: {}, ...more } });
+
+  it.each([
+    ['left out', asked({ fieldExclusions: { Contact: ['AccountId'] } }), 'notWritten'],
+    ['renamed', asked({ fieldMappings: { Contact: { AccountId: 'Firm__c' } } }), 'notWritten'],
+    ['one the user may not set', asked({ fieldExclusions: { Contact: ['Fax'] } }), 'notSettable'],
+    ['one only an insert sets', asked(), 'insertOnly'],
+  ] as const)(
+    'says why the run never gives a contact its account, AccountId %s, and what to do of it',
+    async (_, config, cause) => {
+      const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+      const { cleaned, payloads } = contacts({ id: FAR, account: ACCOUNT_OUT, owed: false });
+      if (cause === 'insertOnly') {
+        cleaned[0]?.nullifiedFks.push({
+          field: 'AccountId',
+          sourceRefId: ACCOUNT_OUT,
+          targetObjects: ['Account'],
+          insertOnly: true,
+        });
+      }
+      kept.note(CONTACT, cleaned, payloads);
+
+      const held = await kept.held(
+        'AccountContactRelation',
+        [{ AccountId: ACCOUNT_OUT, ContactId: FAR }],
+        { ...aRun(written({ [FAR]: '003T1', [ACCOUNT_OUT]: '001T9' })), ...config },
+      );
+
+      const reason = held.get(0)?.reason ?? '';
+      expect(reason).toBe(neverGivenReason(one(ACCOUNT_OUT), cause));
+      // Only what the run leaves out is the run's to write: a right the user
+      // lacks in the target is given there.
+      expect(reason.includes('Let the run write')).toBe(cause === 'notWritten');
+      expect(reason.includes('edit')).toBe(cause !== 'notWritten');
+    },
+  );
+
   it.each([
     ['a run that reads every object first', true],
     ['a run that writes each object as it reads it', false],
@@ -370,7 +414,7 @@ describe('PrivateContacts', () => {
         readsEverythingFirst: first,
       });
 
-      expect(held.get(0)?.reason).toBe(neverGivenReason(one(ACCOUNT_OUT)));
+      expect(held.get(0)?.reason).toBe(neverGivenReason(one(ACCOUNT_OUT), 'notSettable'));
       expect(kept.withoutWhatThePlatformWrites(rows, { leaveOutAs: vi.fn() })).toEqual(rows);
     },
   );
@@ -407,7 +451,7 @@ describe('PrivateContacts', () => {
       { id: NEAR, account: ACCOUNT_IN, sent: '001T1' },
       { id: FAR, account: ACCOUNT_OUT },
     );
-    kept.note(CONTACT, cleaned, payloads);
+    kept.note(CONTACT, cleaned, payloads, { linkedByTheirValue: new Map(), fields: [] });
     const remapper = written({ [NEAR]: '003T1', [FAR]: '003T2', [ACCOUNT_OUT]: '001T9' });
     const ofIt = (row: Record<string, unknown>, first: boolean) =>
       kept.writtenWithTheirContact(row, { remapper, readsEverythingFirst: first });
@@ -416,6 +460,19 @@ describe('PrivateContacts', () => {
     expect(ofIt({ AccountId: ACCOUNT_OUT, ContactId: NEAR }, false)).toBe(false);
     expect(ofIt({ AccountId: ACCOUNT_OUT, ContactId: FAR }, true)).toBe(true);
     expect(ofIt({ AccountId: ACCOUNT_OUT, ContactId: FAR }, false)).toBe(false);
+  });
+
+  it('keeps nothing of the contacts a real run sends with their account, which nothing would read', () => {
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const { cleaned, payloads } = contacts({ id: NEAR, account: ACCOUNT_IN, sent: '001T1' });
+    kept.note(CONTACT, cleaned, payloads);
+
+    expect(
+      kept.writtenWithTheirContact(
+        { AccountId: ACCOUNT_IN, ContactId: NEAR },
+        { remapper: written({ [NEAR]: '003T1' }), readsEverythingFirst: false },
+      ),
+    ).toBe(false);
   });
 
   it('asks the target of a contact the run linked to its record, and holds back the relation of one it holds without an account', async () => {

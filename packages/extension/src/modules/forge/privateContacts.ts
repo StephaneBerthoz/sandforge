@@ -160,18 +160,50 @@ export const DIRECT_RELATION_LEFT: LeftToThePlatform = {
 };
 
 /**
- * The same, of contacts the run sends without their account and never gives
- * it: no lookup at it is owed to the second pass — `AccountId` left out of
- * the run, renamed, or one the target lets neither an insert nor an update
- * set. Taken for given, the relation was left to the platform and said "to
- * be written" of a contact that never got its account.
+ * Why a run never gives a contact the account it went in without:
+ * - `notWritten`: `AccountId` is left out of the run, or written under
+ *   another name;
+ * - `insertOnly`: the target lets the user the run writes as set it on a new
+ *   contact only, and the account came after the contact;
+ * - `notSettable`: the target lets that user set it on no contact.
  */
-export function neverGivenReason(accounts: ReadonlySet<string>): string {
+export type NeverGiven = 'notWritten' | 'insertOnly' | 'notSettable';
+
+/** What a reason says of each, and the way to have the relation written. */
+const NEVER_GIVEN: Record<NeverGiven, { why: string; toWriteIt: string }> = {
+  notWritten: {
+    why: "Contact's AccountId is not among the fields it writes",
+    toWriteIt: "Let the run write Contact's AccountId",
+  },
+  insertOnly: {
+    why:
+      'the account is written after the contact, and the target lets the user this run writes ' +
+      "as set Contact's AccountId on a new contact only",
+    toWriteIt: "Let that user edit Contact's AccountId in the target",
+  },
+  notSettable: {
+    why: "the target does not let the user this run writes as set Contact's AccountId",
+    toWriteIt: "Let that user edit Contact's AccountId in the target",
+  },
+};
+
+/**
+ * The same, of contacts the run sends without their account and never gives
+ * it: no lookup at it is owed to the second pass. Taken for given, the
+ * relation was left to the platform and said "to be written" of a contact
+ * that never got its account. One sentence per cause: told to let the run
+ * write `AccountId`, a user whose rights in the target keep it from it had
+ * nothing to change in the run.
+ */
+export function neverGivenReason(
+  accounts: ReadonlySet<string>,
+  cause: NeverGiven = 'notWritten',
+): string {
+  const { why, toWriteIt } = NEVER_GIVEN[cause];
   return (
-    "its contact goes in without its account, and this run never gives it one: Contact's " +
-    'AccountId is not among the fields it writes, and the target refuses the relation of a ' +
-    `contact without an account (${PRIVATE_CONTACT_REFUSAL}). Let the run write Contact's ` +
-    `AccountId to write it: ${named(accounts)}.`
+    `its contact goes in without its account, and this run never gives it one: ${why}, and the ` +
+    `target refuses the relation of a contact without an account (${PRIVATE_CONTACT_REFUSAL}). ` +
+    `${toWriteIt} to write it: ${named(accounts)}.`
   );
 }
 
@@ -248,6 +280,8 @@ interface SentWithout {
   readonly contact: string;
   readonly account: string;
   readonly owed: boolean;
+  /** Set when only an insert sets the lookup in the target: none is owed, see `NeverGiven`. */
+  readonly insertOnly?: true;
 }
 
 /** A field of the target's describe, as much as a value of it is compared by. */
@@ -300,8 +334,9 @@ export class PrivateContacts {
   /** By the contact's source id, it and the account its row named, which it was sent without. */
   private readonly sentWithout = new Map<string, SentWithout>();
   /**
-   * By the contact's source id, the account it went in with, its row naming
-   * it: the platform writes its direct relation as it takes the contact.
+   * Of a simulation, by the contact's source id, the account it went in with,
+   * its row naming it: the platform writes its direct relation as it takes
+   * the contact, which a run finds in the target itself.
    */
   private readonly sentWith = new Map<string, string>();
   /** Of a simulation, by the contact's source id, the unique value it linked the contact by. */
@@ -403,13 +438,19 @@ export class PrivateContacts {
       if (typeof account !== 'string' || account === '') return;
       if (hasAnAccount(payload)) {
         this.sentWithout.delete(idKey(contact));
-        if (this.sentWith.size < this.remembered) this.sentWith.set(idKey(contact), account);
+        if (simulation && this.sentWith.size < this.remembered) {
+          this.sentWith.set(idKey(contact), account);
+        }
       } else if (this.sentWithout.size < this.remembered) {
         this.sentWith.delete(idKey(contact));
-        const owed = nullifiedFks.some(
-          (nf) => nf.field === ACCOUNT_OF_A_CONTACT && nf.insertOnly !== true,
-        );
-        this.sentWithout.set(idKey(contact), { contact, account, owed });
+        const without = nullifiedFks.filter((nf) => nf.field === ACCOUNT_OF_A_CONTACT);
+        const owed = without.some((nf) => nf.insertOnly !== true);
+        this.sentWithout.set(idKey(contact), {
+          contact,
+          account,
+          owed,
+          ...(!owed && without.length > 0 ? { insertOnly: true as const } : {}),
+        });
       }
     });
   }
@@ -430,8 +471,9 @@ export class PrivateContacts {
    * @param run - What the run wrote (`remapper`) and read (`idsRead`), whether
    *   it simulates (`simulated`), whether it reads every object before it
    *   writes one (`readsEverythingFirst`), where a simulation counts what the
-   *   target would refuse (`gaps`, none for a run), and the journal of a run
-   *   that keeps one (`store`), which says what its earlier parts owe.
+   *   target would refuse (`gaps`, none for a run), the journal of a run
+   *   that keeps one (`store`), which says what its earlier parts owe, and the
+   *   fields it leaves out or renames (`config`).
    */
   async held(
     objectApiName: string,
@@ -443,6 +485,10 @@ export class PrivateContacts {
       readsEverythingFirst: boolean;
       gaps: { add(found: FoundGap): void } | null;
       store?: OwedInTheJournal;
+      config?: {
+        readonly fieldExclusions: Readonly<Record<string, readonly string[]>>;
+        readonly fieldMappings: Readonly<Record<string, Readonly<Record<string, string>>>>;
+      };
     },
   ): Promise<Map<number, HeldRelation>> {
     const held = new Map<number, HeldRelation>();
@@ -455,17 +501,26 @@ export class PrivateContacts {
     const outside = new Map<number, string>();
     const unwritten = new Map<number, string>();
     const afterTheRelations = new Map<number, string>();
-    const neverGiven = new Map<number, string>();
+    const neverGiven: Record<NeverGiven, Map<number, string>> = {
+      notWritten: new Map(),
+      insertOnly: new Map(),
+      notSettable: new Map(),
+    };
+    /** Whether the run writes `AccountId` under its own name, as it was asked to. */
+    const writesTheAccount =
+      run.config?.fieldExclusions[CONTACT]?.includes(ACCOUNT_OF_A_CONTACT) !== true &&
+      run.config?.fieldMappings[CONTACT]?.[ACCOUNT_OF_A_CONTACT] === undefined;
     /** The rows whose contact the target is asked about, and the contact. */
     const asked = new Map<number, string>();
     /** Of the rows asked about, those whose contact the simulation counted created without one. */
     const created = new Map<number, SentWithout>();
-    const ofItsAccount = (index: number, { account, owed }: SentWithout): void => {
+    const ofItsAccount = (index: number, { account, owed, insertOnly }: SentWithout): void => {
       if (remapper.get(account) === undefined) {
         if (run.idsRead.has(account)) unwritten.set(index, account);
         else outside.set(index, account);
       } else if (owed) afterTheRelations.set(index, account);
-      else neverGiven.set(index, account);
+      else if (!writesTheAccount) neverGiven.notWritten.set(index, account);
+      else neverGiven[insertOnly ? 'insertOnly' : 'notSettable'].set(index, account);
     };
     /**
      * Whether the contact sent without its account has it before the
@@ -542,7 +597,9 @@ export class PrivateContacts {
       if (typeof account === 'string' && account !== '') ofTheRelations.add(account);
     }
     this.holdFor(held, afterTheRelations, () => afterTheRelationsReason(ofTheRelations));
-    this.holdFor(held, neverGiven, neverGivenReason);
+    for (const cause of ['notWritten', 'insertOnly', 'notSettable'] as const) {
+      this.holdFor(held, neverGiven[cause], (accounts) => neverGivenReason(accounts, cause));
+    }
     this.holdFor(held, withoutAccount, heldWithoutAccountReason);
     for (const account of outside.values()) this.remember(this.toAdd, account);
     for (const contact of withoutAccount.values()) this.remember(this.ofTheTarget, contact);
