@@ -273,8 +273,16 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
   // the browser sign-in, and its hero opens Seed on the fill of the one org to
   // fill, or Organizations on the Reconnect of one whose session ended. The page reads it from the store, whenever it mounts.
   useMessageListener<NavigationIntentMessage>('navigation:intent', (msg) => {
-    const { route, orgAction, reconnectOrgId, seedMode, targetOrgId, fillAgain, seedSection } =
-      msg.payload;
+    const {
+      route,
+      orgAction,
+      reconnectOrgId,
+      seedMode,
+      targetOrgId,
+      fillAgain,
+      seedSection,
+      seedTemplateId,
+    } = msg.payload;
     if (!(ALL_ROUTES as readonly string[]).includes(route)) return;
     useAppStore.getState().navigate(route as ModuleRoute, {
       ...(orgAction ? { orgAction } : {}),
@@ -283,6 +291,8 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
         ? { seedMode, targetOrgId, ...(fillAgain === true ? { fillAgain } : {}) }
         : {}),
       ...(seedSection ? { seedSection } : {}),
+      // A link's template: no org comes with it, whatever the message holds.
+      ...(seedTemplateId ? { seedMode: 'quick-seed' as const, seedTemplateId } : {}),
     });
   });
 

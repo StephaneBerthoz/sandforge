@@ -2,7 +2,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Sparkles, Upload, Copy, ArrowLeft } from 'lucide-react';
 import type { SeedTemplate } from '@sandforge/shared';
-import { emptyOwnObjects, orgDisplayName } from '@sandforge/shared';
+import { PREBUILT_SEED_TEMPLATES, emptyOwnObjects, orgDisplayName } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import type { NavigationIntent } from '../../stores/useAppStore';
@@ -246,6 +246,19 @@ export const SeedPage: React.FC = () => {
    */
   const pendingIntent = useAppStore((s) => s.navigationIntent);
   const quickSeedIdle = quickSeed.phase === 'idle';
+  /** Whether the start shows with nothing under way in its place. */
+  const startFree = seedMode === 'start' && quickSeedIdle && scenario === null && fillLanded;
+  /** The template whose confirmation is open; none once its run started. */
+  const confirmedTemplateId =
+    quickSeed.phase === 'confirm' ? quickSeed.selectedTemplate?.id : undefined;
+  /**
+   * The template a link asked for while something was open here, which was
+   * kept: said until the start is free again.
+   */
+  const [linkKept, setLinkKept] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (startFree) setLinkKept(undefined);
+  }, [startFree]);
   /**
    * How many times the launcher's row asked for the test data for an
    * Agentforce agent once the page was up: each ask takes the keyboard and the
@@ -269,6 +282,19 @@ export const SeedPage: React.FC = () => {
       setScenariosAsked((asked) => asked + 1);
       return;
     }
+    /*
+     * A link's template, on a page already up: followed from the start alone.
+     * What is open keeps its place, a confirmation first of all: a link comes
+     * from anyone, and another template drawn under a pointer going to Start
+     * is the one the click would write.
+     */
+    if (pendingIntent.seedTemplateId !== undefined) {
+      clearNavigationIntent();
+      if (pendingIntent.seedTemplateId === confirmedTemplateId) return;
+      if (startFree) setTemplateToOpen(pendingIntent.seedTemplateId);
+      else setLinkKept(pendingIntent.seedTemplateId);
+      return;
+    }
     if (pendingIntent.seedMode !== 'fill' || !pendingIntent.targetOrgId) return;
     clearNavigationIntent();
     if (seedMode !== 'start' || !quickSeedIdle || scenario !== null || generateOpened) return;
@@ -284,6 +310,8 @@ export const SeedPage: React.FC = () => {
     scenario,
     generateOpened,
     fillLanded,
+    startFree,
+    confirmedTemplateId,
   ]);
   /*
    * Back from a scenario, the gallery is drawn in its place and the button
@@ -354,6 +382,17 @@ export const SeedPage: React.FC = () => {
       {/* The wizard has a header of its own, which says its step and org. */}
       {seedMode !== 'generate' && (
         <PageHeader title={t('nav.seed')} subtitle={getPageSubtitle()} icon="sprout" />
+      )}
+
+      {linkKept !== undefined && (
+        <p role="status" className="text-sm text-text-secondary" data-testid="seed-link-kept">
+          {t('seed.linkKept', {
+            name: t(
+              PREBUILT_SEED_TEMPLATES.find((template) => template.id === linkKept)?.name ??
+                linkKept,
+            ),
+          })}
+        </p>
       )}
 
       {seedMode === 'start' && fillLanded && (

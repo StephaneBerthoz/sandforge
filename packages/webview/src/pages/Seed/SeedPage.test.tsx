@@ -875,6 +875,91 @@ describe('SeedPage', () => {
     expect(screen.getByTestId('template-gallery').dataset.openTemplate).toBe('');
   });
 
+  describe('a template a link names', () => {
+    const asked = 'prebuilt-service-cloud-starter';
+    /** The link's ask, as it reaches a page already up. */
+    const follow = (seedTemplateId = asked) =>
+      act(() => {
+        useAppStore.getState().navigate('seed', { seedMode: 'quick-seed', seedTemplateId });
+      });
+    const openTemplate = () => screen.getByTestId('template-gallery').dataset.openTemplate;
+
+    beforeEach(() => {
+      useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' });
+      useAppStore.setState({ navigationIntent: null });
+    });
+
+    it('opens on a page already up, from its gallery, and starts nothing', () => {
+      render(<SeedPage />);
+      follow();
+      expect(openTemplate()).toBe(asked);
+      expect(useAppStore.getState().navigationIntent).toBeNull();
+      fireEvent.click(screen.getByTestId('mock-open-named'));
+      expect(screen.getByTestId('quick-seed-confirm')).toBeDefined();
+      // A link writes nothing: Start is still to press.
+      expect(mockExecuteSeedMutate).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('seed-link-kept')).toBeNull();
+    });
+
+    it('never takes the place of a confirmation being read: it stays, and the page says so', () => {
+      // Start is on that confirmation: another template put under the pointer
+      // is the one the click would write.
+      render(<SeedPage />);
+      fireEvent.click(screen.getByTestId('mock-template-select'));
+      const before = screen.getByTestId('quick-seed-confirm').textContent;
+
+      follow();
+
+      expect(screen.getByTestId('quick-seed-confirm').textContent).toBe(before);
+      expect(screen.getByTestId('seed-link-kept').textContent).toBe(
+        'A link asks for Service Cloud Starter. What you have open was kept: finish it or go back, then open the link again.',
+      );
+      expect(useAppStore.getState().navigationIntent).toBeNull();
+
+      // Back on the gallery, the sentence goes, and the link opened again is followed.
+      fireEvent.click(screen.getByTestId('btn-quick-seed-back'));
+      expect(screen.queryByTestId('seed-link-kept')).toBeNull();
+      expect(openTemplate()).toBe('');
+      follow();
+      expect(openTemplate()).toBe(asked);
+    });
+
+    it('says nothing when its own confirmation is the one open', () => {
+      render(<SeedPage />);
+      follow();
+      fireEvent.click(screen.getByTestId('mock-open-named'));
+
+      follow();
+
+      expect(screen.getByTestId('quick-seed-confirm')).toBeDefined();
+      expect(screen.queryByTestId('seed-link-kept')).toBeNull();
+    });
+
+    it.each(['generate', 'csv', 'clone'])('leaves %s where it is, and says so', (way) => {
+      render(<SeedPage />);
+      fireEvent.click(screen.getByTestId(`mode-card-${way}`));
+
+      follow();
+
+      expect(screen.queryByTestId('template-gallery')).toBeNull();
+      expect(screen.getByTestId('seed-link-kept')).toBeDefined();
+    });
+
+    it('waits for the first org: the page shows how to connect one, then the template', () => {
+      useOrgStore.setState({ orgs: [], selectedOrgId: null });
+      useAppStore.setState({
+        navigationIntent: { route: 'seed', seedMode: 'quick-seed', seedTemplateId: asked },
+      });
+      render(<SeedPage />);
+      expect(screen.queryByTestId('template-gallery')).toBeNull();
+      expect(screen.getByRole('button', { name: en.emptyState.connectOrg })).toBeDefined();
+
+      act(() => useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' }));
+
+      expect(openTemplate()).toBe(asked);
+    });
+  });
+
   it('names no template to open when the link names none', () => {
     useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' });
     useAppStore.setState({ navigationIntent: { route: 'seed', seedMode: 'quick-seed' } });

@@ -1348,6 +1348,7 @@
     "otherObjects": "Todos os outros objetos",
     "parentSuggestion": "Os registros de {{child}} dependem de {{parent}}, que esta execução não gera.",
     "addParent": "Adicionar {{parent}}",
+    "linkKept": "Um link pede {{name}}. O que você tem aberto foi mantido: conclua ou volte e abra o link de novo.",
     "automation": {
       "title": "O que {{org}} executa ao criar estes registros",
       "reading": "Lendo o que {{org}} executa ao criar estes registros…",

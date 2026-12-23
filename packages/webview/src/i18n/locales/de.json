@@ -1348,6 +1348,7 @@
     "otherObjects": "Alle anderen Objekte",
     "parentSuggestion": "{{child}}-Datensätze hängen an {{parent}}, das dieser Lauf nicht befüllt.",
     "addParent": "{{parent}} hinzufügen",
+    "linkKept": "Ein Link verlangt {{name}}. Was Sie geöffnet haben, blieb bestehen: Schließen Sie es ab oder gehen Sie zurück, und öffnen Sie den Link dann erneut.",
     "automation": {
       "title": "Was {{org}} beim Anlegen dieser Datensätze ausführt",
       "reading": "Lese, was {{org}} beim Anlegen dieser Datensätze ausführt…",

@@ -807,6 +807,33 @@ describe('BridgeProvider', () => {
     });
   });
 
+  it('opens Seed on the template a link names, and on no org the message would add', () => {
+    useAppStore.setState({ currentRoute: 'home', navigationIntent: null });
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+
+    fireMessage({
+      id: 'ext-intent-link',
+      type: 'navigation:intent',
+      timestamp: Date.now(),
+      payload: {
+        route: 'seed',
+        seedTemplateId: 'prebuilt-service-cloud-starter',
+        targetOrgId: 'org-dev',
+      },
+    });
+
+    expect(useAppStore.getState().currentRoute).toBe('seed');
+    expect(useAppStore.getState().navigationIntent).toEqual({
+      route: 'seed',
+      seedMode: 'quick-seed',
+      seedTemplateId: 'prebuilt-service-cloud-starter',
+    });
+  });
+
   it("opens What's New with the version last opened, which it lists the releases after", () => {
     useAppStore.setState({ showWhatsNew: false, whatsNewVersion: '', whatsNewSince: '' });
     render(

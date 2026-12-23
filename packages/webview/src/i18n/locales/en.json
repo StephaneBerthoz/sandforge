@@ -1348,6 +1348,7 @@
     "otherObjects": "All other objects",
     "parentSuggestion": "{{child}} records hang from {{parent}}, which this run does not seed.",
     "addParent": "Add {{parent}}",
+    "linkKept": "A link asks for {{name}}. What you have open was kept: finish it or go back, then open the link again.",
     "automation": {
       "title": "What {{org}} runs as these records are created",
       "reading": "Reading what {{org}} runs as these records are created…",

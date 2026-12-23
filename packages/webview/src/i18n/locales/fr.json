@@ -1348,6 +1348,7 @@
     "otherObjects": "Tous les autres objets",
     "parentSuggestion": "Les enregistrements {{child}} se rattachent à {{parent}}, que ce seed n'alimente pas.",
     "addParent": "Ajouter {{parent}}",
+    "linkKept": "Un lien demande {{name}}. Ce que vous avez ouvert a été gardé : terminez ou revenez en arrière, puis ouvrez le lien à nouveau.",
     "automation": {
       "title": "Ce que {{org}} exécute à la création de ces enregistrements",
       "reading": "Lecture de ce que {{org}} exécute à la création de ces enregistrements…",
