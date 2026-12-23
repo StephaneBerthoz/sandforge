@@ -312,8 +312,8 @@ interface Found {
 interface Known {
   /** By the address lowercased. */
   emails: Map<string, string>;
-  /** By the last eight digits of the number. */
-  phones: Map<string, string>;
+  /** By the last eight digits of the number, what stands before them with it ({@link phoneParts}). */
+  phones: Map<string, { prefix: string; replacement: string }>;
   /** The other values, each found as whole words whatever their case. */
   words: Array<{ pattern: RegExp; replacement: string }>;
 }
@@ -328,6 +328,16 @@ function replacementOf(value: KnownValue): string {
 /** The last eight digits of a number: a phone in any layout, with or without its country code. */
 function phoneKey(digits: string): string {
   return digits.slice(-8);
+}
+
+/**
+ * One of the record's phones as a text is read for it ({@link heldPhonesIn}):
+ * its last eight digits, and those before them, its country and area codes as
+ * its field writes them.
+ */
+export function phoneParts(value: string): { key: string; prefix: string } {
+  const digits = value.replace(/\D/g, '');
+  return { key: phoneKey(digits), prefix: digits.slice(0, -8) };
 }
 
 /** Whether a value is a phone number: eight digits or more, and nothing but a number's characters. */
@@ -372,7 +382,8 @@ function knownOf(values: readonly KnownValue[]): Known {
     if (EMAIL_VALUE.test(original)) {
       known.emails.set(original.toLowerCase(), replacement);
     } else if (isPhoneValue(original)) {
-      known.phones.set(phoneKey(original.replace(/\D/g, '')), replacement);
+      const { key, prefix } = phoneParts(original);
+      known.phones.set(key, { prefix, replacement });
     } else {
       known.words.push({ pattern: wordsPattern(original), replacement });
     }
@@ -409,7 +420,7 @@ function numberReplacement(
   if (digits.length >= 5 && ACCOUNT_BEFORE.test(before)) return REDACTION_TOKENS.account;
   if (digits.length < 8) return undefined;
   const held = known.phones.get(phoneKey(digits));
-  if (held !== undefined) return held;
+  if (held !== undefined) return held.replacement;
   if (AMOUNT_IN_THOUSANDS.test(asWritten)) return undefined;
   const written = number.startsWith('+') || /[ .()-]/.test(number);
   if (!number.startsWith('+') && !number.includes('(') && digits.length >= 13) {
@@ -472,20 +483,39 @@ interface HeldPhone {
 }
 
 /**
+ * Whether digits written before a phone's last eight are its country code,
+ * its area code or its trunk prefix, and not another number's: those its
+ * field holds there, or the end of them, whatever zeros a trunk prefix or a
+ * `00` adds; or a country code its field leaves out, written after a `+` or a
+ * `00`.
+ *
+ * @param written - The digits before the last eight, from a group on.
+ * @param prefix - Those the record's field holds there.
+ * @param plus - Whether a `+` stands before that group.
+ */
+function isItsPrefix(written: string, prefix: string, plus: boolean): boolean {
+  const own = prefix.replace(/0/g, '');
+  const read = written.replace(/0/g, '');
+  if (own.endsWith(read)) return true;
+  if (own === '') return plus || written.startsWith('0');
+  return read.endsWith(own) && (plus || written.startsWith('00') || read === `1${own}`);
+}
+
+/**
  * Where the record's own phones stand in a text, by their last eight digits,
  * whatever signs split them ({@link DIGITS_AND_SIGNS}): read by the shape of a
  * number alone, one written with a slash, an en dash or two spaces stayed in
  * clear though the record holds it. Each runs back from those eight digits
- * over its country code, its area code and its trunk prefix, as far as a
- * phone number runs ({@link PHONE_MOST_DIGITS}), and ends where a group of
- * digits ends, never at one a letter follows; one in a link, or that reads as
- * a date, is none.
+ * over its country code, its area code and its trunk prefix
+ * ({@link isItsPrefix}), as far as a phone number runs
+ * ({@link PHONE_MOST_DIGITS}), and ends where a group of digits ends, never at
+ * one a letter follows; one in a link, or that reads as a date, is none.
  *
  * @param text - Its spaces and hyphens written as such ({@link withPlainSeparators}).
- * @param keys - The last eight digits of each of the record's phones.
+ * @param phones - The record's phones, by {@link phoneParts}: the digits before the last eight.
  */
-export function heldPhonesIn(text: string, keys: ReadonlySet<string>): HeldPhone[] {
-  if (keys.size === 0) return [];
+export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>): HeldPhone[] {
+  if (phones.size === 0) return [];
   const links = linksOf(text);
   const inLink = (at: number): boolean => links.some(([start, end]) => at >= start && at < end);
   const held: HeldPhone[] = [];
@@ -503,15 +533,16 @@ export function heldPhonesIn(text: string, keys: ReadonlySet<string>): HeldPhone
       let digits = text.slice(...groups[last]);
       while (digits.length < 8 && first > floor) digits = text.slice(...groups[--first]) + digits;
       const key = digits.slice(-8);
-      if (key.length < 8 || !keys.has(key)) continue;
+      const prefix = phones.get(key);
+      if (key.length < 8 || prefix === undefined) continue;
       let from = first;
-      let count = digits.length;
-      while (
-        from > floor &&
-        count + groups[from - 1][1] - groups[from - 1][0] <= PHONE_MOST_DIGITS
-      ) {
+      while (from > floor) {
+        const [start, end] = groups[from - 1];
+        digits = text.slice(start, end) + digits;
+        if (digits.length > PHONE_MOST_DIGITS) break;
+        const plus = /\+ ?$/.test(text.slice(Math.max(0, start - 2), start));
+        if (!isItsPrefix(digits.slice(0, -8), prefix, plus)) break;
         from--;
-        count += groups[from][1] - groups[from][0];
       }
       // The run's `+`, or the bracket opened before an area code, goes with it;
       // a bracket it does not close is the text's, "(06 12 34 56 78)".
@@ -530,6 +561,39 @@ export function heldPhonesIn(text: string, keys: ReadonlySet<string>): HeldPhone
 }
 
 /**
+ * A number found in a text, or what stands before and after the record's own
+ * phones where one of them takes a part of it: read whole, "12345678 0171"
+ * before "/1234567" was one number, and the rest of the phone stayed in
+ * clear. A number that holds a phone whole, or none, is one piece.
+ *
+ * @param start - Where the number starts, and `end` where it ends.
+ * @param held - The record's phones in the text ({@link heldPhonesIn}).
+ * @returns Where each piece starts and ends, from a digit, its `+` or its bracket, to a digit.
+ */
+export function besideHeldPhones(
+  text: string,
+  start: number,
+  end: number,
+  held: readonly HeldPhone[],
+): Array<[number, number]> {
+  const pieces: Array<[number, number]> = [];
+  let from = start;
+  for (const phone of held) {
+    if (phone.start >= end) break;
+    if (phone.end <= start || (phone.start >= start && phone.end <= end)) continue;
+    pieces.push([from, phone.start]);
+    from = phone.end;
+  }
+  pieces.push([from, end]);
+  return pieces.flatMap(([first, last]): Array<[number, number]> => {
+    const piece = /[\d+(](?:.*\d)?/s.exec(text.slice(first, Math.max(first, last)));
+    return piece && /\d/.test(piece[0])
+      ? [[first + piece.index, first + piece.index + piece[0].length]]
+      : [];
+  });
+}
+
+/**
  * Whether a text holds one value of the record where redact would find it.
  *
  * @param text - Its spaces and hyphens written as such ({@link withPlainSeparators}).
@@ -542,7 +606,8 @@ function holdsValue(text: string, value: KnownValue): boolean {
     return [...matchesOf(EMAIL_IN_TEXT, text)].some(({ found }) => found.toLowerCase() === address);
   }
   if (isPhoneValue(original)) {
-    return heldPhonesIn(text, new Set([phoneKey(original.replace(/\D/g, ''))])).length > 0;
+    const { key, prefix } = phoneParts(original);
+    return heldPhonesIn(text, new Map([[key, prefix]])).length > 0;
   }
   return wordsPattern(original).test(text);
 }
@@ -616,16 +681,27 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
   for (const { index, found: nir } of matchesOf(NIR_IN_TEXT, text)) {
     if (!inLink(index)) add(index, nir.length, 3, REDACTION_TOKENS.ssn);
   }
-  for (const { index, found: number } of matchesOf(NUMBER_IN_TEXT, text)) {
-    if (inLink(index)) continue;
-    const before = text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index);
-    const asWritten = decoded.slice(index, index + number.length);
-    const replacement = numberReplacement(number, before, known, digest, asWritten);
-    if (replacement !== undefined) add(index, number.length, 4, replacement);
+  const held = heldPhonesIn(
+    text,
+    new Map([...known.phones].map(([key, { prefix }]) => [key, prefix])),
+  );
+  for (const { index: at, found: whole } of matchesOf(NUMBER_IN_TEXT, text)) {
+    if (inLink(at)) continue;
+    for (const [index, end] of besideHeldPhones(text, at, at + whole.length, held)) {
+      const before = text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index);
+      const replacement = numberReplacement(
+        text.slice(index, end),
+        before,
+        known,
+        digest,
+        decoded.slice(index, end),
+      );
+      if (replacement !== undefined) add(index, end - index, 4, replacement);
+    }
   }
-  for (const { start, starts, end, key } of heldPhonesIn(text, new Set(known.phones.keys()))) {
-    const replacement = known.phones.get(key);
-    if (replacement !== undefined) found.push({ start, end, rank: 4, replacement, starts });
+  for (const { start, starts, end, key } of held) {
+    const phone = known.phones.get(key);
+    if (phone) found.push({ start, end, rank: 4, replacement: phone.replacement, starts });
   }
   if (found.length === 0) return written;
 

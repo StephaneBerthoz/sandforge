@@ -56,8 +56,10 @@ import {
 } from '../../core/precheck/paymentIdentifiers.js';
 import {
   REDACTION_TOKENS,
+  besideHeldPhones,
   heldPhonesIn,
   isContactPointValue,
+  phoneParts,
   startPast,
   redactText,
   withPlainSeparators,
@@ -133,11 +135,6 @@ function nirKeyHolds(written: string): boolean {
   return 97 - Number(BigInt(body) % 97n) === Number(nir.slice(13));
 }
 
-/** The last eight digits of a number: a phone in any layout, with or without its country code. */
-function phoneKey(number: string): string {
-  return number.replace(/\D/g, '').slice(-8);
-}
-
 /**
  * What proves a number someone's, if anything: written after its country
  * code or the record's phone by its last eight digits, a phone; a US social
@@ -146,7 +143,7 @@ function phoneKey(number: string): string {
  */
 function numberProof(
   number: string,
-  phones: ReadonlySet<string>,
+  phones: ReadonlyMap<string, string>,
 ): 'phone' | 'ssn' | 'card' | undefined {
   const digits = number.replace(/\D/g, '');
   if (number.startsWith('+')) return digits.length >= 8 ? 'phone' : undefined;
@@ -548,28 +545,39 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
   for (const match of text.matchAll(NIR_WITH_KEY)) {
     if (nirKeyHolds(match[0])) add(match.index, match[0].length, REDACTION_TOKENS.ssn);
   }
-  const phones = new Set<string>();
+  const phones = new Map<string, string>();
   const words: KnownValue[] = [];
   const firstNames: KnownValue[] = [];
   for (const value of known) {
     if (isContactPointValue(value.original)) {
-      if (!value.original.includes('@')) phones.add(phoneKey(value.original));
+      if (!value.original.includes('@')) {
+        const { key, prefix } = phoneParts(value.original);
+        phones.set(key, prefix);
+      }
     } else if (isFirstName(value)) firstNames.push(value);
     else words.push(value);
   }
+  const held = heldPhonesIn(text, phones);
   for (const match of text.matchAll(NUMBER)) {
-    const proof = numberProof(match[0], phones);
-    if (proof === undefined) {
-      for (const [start, end] of cardsWithin(match[0])) {
-        add(match.index + start, end - start, REDACTION_TOKENS.card);
+    for (const [index, end] of besideHeldPhones(
+      text,
+      match.index,
+      match.index + match[0].length,
+      held,
+    )) {
+      const number = text.slice(index, end);
+      const proof = numberProof(number, phones);
+      if (proof === undefined) {
+        for (const [start, stop] of cardsWithin(number)) {
+          add(index + start, stop - start, REDACTION_TOKENS.card);
+        }
+        continue;
       }
-      continue;
+      add(index, number.length, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);
     }
-    add(match.index, match[0].length, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);
   }
   // The record's phone whatever signs split its digits: a slash, an en dash, two spaces.
-  for (const { start, starts, end } of heldPhonesIn(text, phones))
-    spans.push({ start, end, starts });
+  for (const { start, starts, end } of held) spans.push({ start, end, starts });
   for (const value of words) {
     for (const match of text.matchAll(wordsPattern(value.original.trim()))) {
       add(match.index, match[0].length);

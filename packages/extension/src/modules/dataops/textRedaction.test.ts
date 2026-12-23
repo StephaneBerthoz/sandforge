@@ -243,6 +243,30 @@ describe('redactText', () => {
     expect(redact('Anruf +49 (0)171 1234567 morgen', german)).toBe('Anruf **********4567 morgen');
   });
 
+  it('leaves no digit of the record’s phone in clear where another number stands a space away from it', () => {
+    // Read as one number up to the slash, the number before took the phone's
+    // first group with it, and "/1234567" stayed in the text.
+    const german: KnownValue[] = [
+      { original: '+49 171 1234567', masked: '**********4567', field: 'Phone' },
+    ];
+    const redact = (text: string, known: readonly KnownValue[] = german): string =>
+      redactText(text, { known, digest });
+
+    expect(redact('Dossier 12345678 0171/1234567')).toBe('Dossier 12345678 **********4567');
+    expect(redact('Client 1234567890123456 0171/1234567')).toBe(
+      `Client ${REDACTION_TOKENS.account} **********4567`,
+    );
+    expect(redact('Dossier 87654321 06/12/34/56/78', CONTACT)).toBe(
+      'Dossier 87654321 *************5678',
+    );
+    // Another phone beside it, before or after, is one of its own.
+    expect(redact('Tel 555 123 4567 0171/1234567')).toMatch(/^Tel \+3363998\d{4} \*{10}4567$/);
+    expect(redact('Tel 0171/1234567 0698765432')).toMatch(/^Tel \*{10}4567 \+3363998\d{4}$/);
+    // The number beside it stays what it is alone: a case number, a date.
+    expect(redact('0171/1234567 12345678')).toBe('**********4567 12345678');
+    expect(redact('2024-01-15 0171/1234567')).toBe('2024-01-15 **********4567');
+  });
+
   it('leaves a number the record does not hold that a slash splits, a reference or a date', () => {
     const text = 'Ref 2024/1105/0001, Tel. 0171/7654321, on 06/12/2024 at 14 30.';
 

@@ -123,6 +123,14 @@ describe('redactShortText', () => {
     expect(redact('Ref 2024/1105/0001')).toBe('Ref 2024/1105/0001');
   });
 
+  it('leaves no digit of the record’s phone in clear where a number after its country code stands a space away', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+
+    expect(redact('+49 30 1234567 04/98/76/54/32')).toMatch(/^\+3363998\d{4} \+33639981234$/);
+    expect(redact('Lot 12345678 04/98/76/54/32')).toBe('Lot 12345678 +33639981234');
+  });
+
   it('keeps the brackets a text writes around the record’s phone', () => {
     const redact = (text: string): string =>
       redactShortText(text, { known: KNOWN, digest, length: 80 });
