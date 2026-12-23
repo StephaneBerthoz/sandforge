@@ -867,6 +867,43 @@ describe('SeedOrchestrator — how an insert sent its records', () => {
       errors: [why],
     });
   });
+
+  it("says why the run's file stopped an object written in partitions, and generates no partition after it", async () => {
+    const why = "The run's file could not take the line of a call of Account (ENOSPC).";
+    const insert = vi
+      .fn()
+      .mockResolvedValueOnce({ successIds: ['001000000000001AAA'], errors: [] })
+      .mockResolvedValue({ successIds: [], errors: [], stopped: true, stoppedBecause: why });
+    const orchestrator = new SeedOrchestrator(
+      partitionedDeps({ ...createMockDeps(), insert: insert as never }, 1),
+    );
+
+    const result = await orchestrator.execute(
+      createTemplate({
+        objects: [
+          {
+            objectApiName: 'Account',
+            recordCount: 3,
+            fieldRules: [
+              { fieldApiName: 'Name', ruleType: 'faker', config: { fakerMethod: 'company.name' } },
+            ],
+            excludedFields: [],
+            insertOrder: 0,
+            batchSize: 200,
+          },
+        ],
+      }) as never,
+      'org',
+    );
+
+    expect(insert).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ status: 'partial', cancelled: true });
+    expect(result.objectResults[0]).toMatchObject({
+      recordsCreated: 1,
+      recordsFailed: 0,
+      errors: [why],
+    });
+  });
 });
 
 describe('SeedOrchestrator — relations', () => {
