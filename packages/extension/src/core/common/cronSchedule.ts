@@ -16,10 +16,25 @@ const NO_RUN_WITHIN_A_YEAR =
   'only once in four years.';
 
 /**
+ * How the parser refuses a day of the month that none of the months given has.
+ * It says so as it reads the expression, for one month since 5.10 at least and
+ * for several since 5.11, and in words that name neither the day nor the month.
+ */
+const DAY_NO_MONTH_HAS = /^Invalid explicit day of month definition/;
+
+/**
+ * Whether the parser refused an expression for a day none of its months has,
+ * the 31st of February or April: it could read it, and no date matches it.
+ */
+export function namesDayNoMonthHas(err: unknown): boolean {
+  return DAY_NO_MONTH_HAS.test(extractErrorMessage(err));
+}
+
+/**
  * Why a schedule gives no run: `unknownTimezone` when its time zone is not
  * one this runtime knows, `unreadable` when the parser refuses the expression
- * (with the parser's words), `noRunWithinYear` when it parses but falls due
- * on no date of the coming year.
+ * (with the parser's words), `noRunWithinYear` when it falls due on no date of
+ * the coming year.
  */
 export interface CronRefusal {
   refused: 'unknownTimezone' | 'unreadable' | 'noRunWithinYear';
@@ -59,12 +74,13 @@ export function cronFieldsMissing(cron: string): string | undefined {
  * milliseconds, when that is within {@link SCHEDULE_HORIZON_MS}; otherwise
  * why it gives none.
  *
- * The parser checks each field on its own, so `0 0 31 2,4 *` parses: every
+ * The parser checks each field on its own, so `0 0 31 2,4 *` parsed: every
  * value is one its field allows, and together they name a day neither month
  * has. Asked for the next run from 23 September 2026, it searched ten
  * thousand days, gave up without saying so, and answered 7 February 2054, a
- * date the expression does not even match. Bounded to a year, the search
- * ends there, and the answer is that nothing falls due.
+ * date the expression does not even match. Since 5.11 it refuses that day as it
+ * reads it ({@link namesDayNoMonthHas}). Bounded to a year, the search of any
+ * other ends there, and the answer is that nothing falls due.
  *
  * The pipeline triggers, the sync schedules and the check a sync schedule
  * passes before it is saved all ask here for the next run.
@@ -92,6 +108,9 @@ export function nextCronRun(cron: string, timezone: string, after: number): numb
       endDate: new Date(after + SCHEDULE_HORIZON_MS),
     });
   } catch (err: unknown) {
+    if (namesDayNoMonthHas(err)) {
+      return { refused: 'noRunWithinYear', reason: NO_RUN_WITHIN_A_YEAR };
+    }
     return { refused: 'unreadable', reason: extractErrorMessage(err) };
   }
   try {

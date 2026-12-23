@@ -26,6 +26,17 @@ describe('nextCronRun', () => {
     expect(reason).toMatch(/31st of February or April/);
   });
 
+  it('says the same of a day its one month does not have, which the parser refuses as it reads it', () => {
+    // It answered the parser's words: "Invalid explicit day of month definition".
+    const after = at('2026-09-23T10:00:00.000Z');
+    for (const cron of ['0 0 31 2 *', '0 0 30 2 *', '0 0 31 4 *']) {
+      expect(nextCronRun(cron, 'UTC', after)).toEqual({
+        refused: 'noRunWithinYear',
+        reason: expect.stringMatching(/No date in the coming year matches this cron expression/),
+      });
+    }
+  });
+
   it('keeps a schedule that falls due once a year, on the day of the year farthest from it', () => {
     // A second after its run, the next one is a year away, across 29 February.
     const after = at('2027-03-01T00:00:01.000Z');
@@ -57,11 +68,6 @@ describe('nextCronRun', () => {
     expect(nextCronRun('61 * * * *', 'UTC', after)).toEqual({
       refused: 'unreadable',
       reason: expect.stringMatching(/61/),
-    });
-    // A day no single month has is refused by the parser itself.
-    expect(nextCronRun('0 0 30 2 *', 'UTC', after)).toEqual({
-      refused: 'unreadable',
-      reason: expect.stringMatching(/day of month/),
     });
   });
 
