@@ -269,6 +269,9 @@ describe('a masking run that stopped, once its records are put back', () => {
       expect(entry().done).toBe(false);
       expect(entry().slices.map((s) => s.refused)).toEqual([0, 0]);
       expect(restore.touched).toBe(true);
+      // A restore puts records back two hundred at a time: those of its next call count too.
+      await restore.before('Contact', rows(301, 302), true);
+      expect(restore.sentence('page', false)).toContain('and 3 of the records it had handled');
     });
 
     it('leaves out a record its filter kept out of its slices, a field it does not mask and another object', async () => {

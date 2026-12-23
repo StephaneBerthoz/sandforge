@@ -575,8 +575,8 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       expect(addressesInClear(org)).toBe(2500);
       expect(String(last('dataops:rollback:response')?.payload.message)).toContain(
         'the masking in slices run-1 is still open, and 1000 of the records it had handled ' +
-          'hold their values again: its own line with --resume masks them, and --abandon leaves ' +
-          'them as they are now',
+          'hold their values again: sandforge dataops anonymize, run again as it was with ' +
+          '--resume, masks them, and with --abandon leaves them as they are now',
       );
       expect(await coverage()).toMatchObject({
         sliceSet: { setId: 'run-1', putBack: 1000 },

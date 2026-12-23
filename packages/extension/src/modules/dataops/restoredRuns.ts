@@ -69,7 +69,10 @@ function waysOf(voice: DataOpsVoice | undefined, onCommandLine: boolean): string
     return 'Resume, on the Masking tab, masks them, and Abandon leaves them as they are now';
   }
   if (onCommandLine) {
-    return 'its own line with --resume masks them, and --abandon leaves them as they are now';
+    return (
+      'sandforge dataops anonymize, run again as it was with --resume, masks them, and with ' +
+      '--abandon leaves them as they are now'
+    );
   }
   return (
     'Resume on the DataOps panel, or sandforge dataops anonymize --resume, masks them, and ' +
@@ -87,6 +90,8 @@ export class RunsPutBack {
   private readonly listed = new Map<string, Set<string>>();
   /** Per slice, by its snapshot, the records the snapshots of its range hold, once read. */
   private readonly held = new Map<string, Set<string>>();
+  /** The objects of a set, `set/object`, whose reading this restore had go on past their last slice. */
+  private readonly goingOn = new Set<string>();
   /** Per set, how many of its records are to be masked again. */
   private readonly toMaskAgain = new Map<string, number>();
   /** Per object of a set held to a filter, the records back from the recycle bin none of its slices holds. */
@@ -217,7 +222,7 @@ export class RunsPutBack {
       const slice = sliceHolding(entry, id);
       if (slice === undefined) {
         // Past its last slice: read by the resume, unless every row was in a slice.
-        if (entry.done) past += 1;
+        if (entry.done || this.goingOn.has(key)) past += 1;
         continue;
       }
       if (slice.state === 'pending') continue;
@@ -227,7 +232,10 @@ export class RunsPutBack {
       else if (undeleted && !of.sentAgain(id)) of.toCome.push(id);
     }
     let noted = past;
-    if (past > 0) entry.done = false;
+    if (past > 0) {
+      entry.done = false;
+      this.goingOn.add(key);
+    }
     const lists = new RefusedRows(files, entry.objectApiName);
     for (const [slice, of] of perSlice) {
       const held =
