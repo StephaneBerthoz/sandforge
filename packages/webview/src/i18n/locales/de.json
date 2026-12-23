@@ -6550,6 +6550,8 @@
       "picklistLeftOut_other": "{{formatted}} Auswahllistenwerte wurden in den geschriebenen Datensätzen ausgelassen: Das Ziel hätte sie abgelehnt. Details unter „Was der Lauf getan hat, im Detail“.",
       "userLookupsLeftEmpty_one": "{{formatted}} Referenz auf einen Benutzer kam leer an: Das Ziel hat keinen passenden Benutzer. Details unter „Was der Lauf getan hat, im Detail“.",
       "userLookupsLeftEmpty_other": "{{formatted}} Referenzen auf einen Benutzer kamen leer an: Das Ziel hat keinen passenden Benutzer. Details unter „Was der Lauf getan hat, im Detail“.",
+      "userLookupsGivenUp_one": "{{formatted}} Referenz auf einen anderen Benutzer als den Besitzer bleibt leer: Der Lauf gibt seine Datensätze dem Benutzer, als der er schreibt. Um diesen Benutzer zu behalten, wählen Sie unter Review → Steuerung „Denselben Benutzer oder dieselbe Queue der Ziel-Org behalten“.",
+      "userLookupsGivenUp_other": "{{formatted}} Referenzen auf einen anderen Benutzer als den Besitzer bleiben leer: Der Lauf gibt seine Datensätze dem Benutzer, als der er schreibt. Um diese Benutzer zu behalten, wählen Sie unter Review → Steuerung „Denselben Benutzer oder dieselbe Queue der Ziel-Org behalten“.",
       "numbersExhausted_one": "{{formatted}} Telefonnummer kam leer an: Die 10.000 fiktiven Nummern waren alle vergeben. Details unter „Was der Lauf getan hat, im Detail“.",
       "numbersExhausted_other": "{{formatted}} Telefonnummern kamen leer an: Die 10.000 fiktiven Nummern waren alle vergeben. Details unter „Was der Lauf getan hat, im Detail“.",
       "currencies_one": "{{formatted}} Datensatz wurde in einer anderen Währung geschrieben, als er gelesen wurde. Details unter „Was der Lauf getan hat, im Detail“.",

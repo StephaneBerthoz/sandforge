@@ -9,6 +9,7 @@ import {
   forgeShortfallsOf,
   failedRecordsOf,
   shortfallCount,
+  userLookupsGivenUpOf,
   type ForgeOutcomeSentenceInput,
 } from './forgeOutcome';
 import { draftsLeftOf } from './forgeResultsExport';
@@ -167,6 +168,17 @@ describe('forgeShortfallsOf', () => {
       numbersExhausted: 2,
     });
     expect(shortfallCount(shortfalls)).toBe(21);
+  });
+
+  it('counts apart the lookups at a user a run gives up as it gives its records to the user it writes as', () => {
+    const owners = (choice: string) =>
+      ({
+        owners: { choice, userLookups: { kept: 0, leftEmpty: 4 } },
+      }) as unknown as ForgeExecutionResult;
+    expect(shortfallCount(forgeShortfallsOf(owners('me')))).toBe(0);
+    expect(userLookupsGivenUpOf(owners('me'))).toBe(4);
+    expect(userLookupsGivenUpOf(owners('same'))).toBe(0);
+    expect(userLookupsGivenUpOf(null)).toBe(0);
   });
 
   it('leaves out the picklist values replaced, which went in, and the rows written without a contact point', () => {

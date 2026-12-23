@@ -84,7 +84,6 @@ import type {
   ForgeGraph,
   ForgeLeftOutReason,
   ForgeOrphanParentsCapped,
-  ForgeOwnersReport,
   ForgePlan,
   ForgeSampleOptions,
   ForgeSampleWindow,
@@ -511,6 +510,7 @@ import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { objectNamesRead } from './clone/objectNames.js';
 import { linkWords, rehearsalLinks } from './clone/rehearsalLinks.js';
+import { ownerLines } from './clone/ownerLines.js';
 import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
@@ -2469,44 +2469,6 @@ export function decisionLines(applied: readonly ForgeDecisionApplied[]): string[
         decision.recordType !== undefined ? ` (record type ${decision.recordType})` : '';
       return `  ${where}  ${decision.kind}${from}${to}${scope}: ${decision.rows} record(s)`;
     }),
-  ];
-}
-
-/**
- * Whose the records went in as (`--owners`): how many kept their owner — the
- * same user or queue, or the one `--owner-map` gives — and how many went to
- * the user the clone writes as, with why when that was not the choice; under
- * `same`, the other lookups at a user kept and left empty. Exported so it can
- * be tested.
- */
-export function ownerLines(report: ForgeOwnersReport, dryRun: boolean): string[] {
-  const { kept, byUsername, toRunningUser, reasons, userLookups } = report;
-  const why = [
-    reasons.notInTarget > 0 ? `${reasons.notInTarget} whose user the target does not hold` : '',
-    reasons.inactive > 0
-      ? `${reasons.inactive} whose user it holds inactive, or not as a standard user`
-      : '',
-    reasons.queueMissing > 0
-      ? `${reasons.queueMissing} whose queue it holds none of by that name taking the object`
-      : '',
-  ].filter(Boolean);
-  const chosen = envWords(`--owners ${report.choice}`, `owners: ${report.choice}`);
-  const other =
-    report.choice === 'me'
-      ? `; ${envWords('--owners same', 'owners: same')} keeps the owners the target holds the same of`
-      : '';
-  return [
-    `owners (${chosen}${other}): ${kept} kept` +
-      (byUsername > 0 ? ` (${byUsername} found by username)` : '') +
-      `, ${toRunningUser} to the user the clone writes as` +
-      (why.length > 0 ? ` — ${why.join('; ')}` : '') +
-      (dryRun ? ' (dry run, nothing written)' : ''),
-    ...(userLookups && userLookups.kept + userLookups.leftEmpty > 0
-      ? [
-          `  other lookups at a user: ${userLookups.kept} kept for the same user, ` +
-            `${userLookups.leftEmpty} left empty, the target holding no such active user`,
-        ]
-      : []),
   ];
 }
 

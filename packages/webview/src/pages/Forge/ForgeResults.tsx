@@ -114,6 +114,7 @@ import {
   forgeShortfallsOf,
   failedRecordsOf,
   shortfallCount,
+  userLookupsGivenUpOf,
   type ForgeShortfalls,
 } from './forgeOutcome';
 
@@ -1175,7 +1176,11 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             {/* The values the target took none of, counted here: each is listed
                 under the table or in the detail, and none is only there. */}
             {!simulation && (
-              <ForgeShortfallLines shortfalls={shortfalls} currencyRows={currencyRowsOf(result)} />
+              <ForgeShortfallLines
+                shortfalls={shortfalls}
+                currencyRows={currencyRowsOf(result)}
+                userLookupsGivenUp={userLookupsGivenUpOf(result)}
+              />
             )}
           </>
         }
@@ -2158,18 +2163,20 @@ const SHORTFALL_LINES: ReadonlyArray<[keyof ForgeShortfalls, string]> = [
 ];
 
 /**
- * Under the sentence, the values the run did not write, counted by kind, and
- * the records it wrote in another currency: each is listed in full under the
- * table or in the detail. The lines of the reads it could not finish are the
- * page's own notices, said above these.
+ * Under the sentence, the values the run did not write, counted by kind, the
+ * lookups at a user its choice of owners empties and the records it wrote in
+ * another currency: each is listed in full under the table or in the detail.
+ * The lines of the reads it could not finish are the page's own notices, said
+ * above these.
  */
-const ForgeShortfallLines: React.FC<{ shortfalls: ForgeShortfalls; currencyRows: number }> = ({
-  shortfalls,
-  currencyRows,
-}) => {
+const ForgeShortfallLines: React.FC<{
+  shortfalls: ForgeShortfalls;
+  currencyRows: number;
+  userLookupsGivenUp: number;
+}> = ({ shortfalls, currencyRows, userLookupsGivenUp }) => {
   const { t } = useTranslation();
   const lines = SHORTFALL_LINES.filter(([kind]) => shortfalls[kind] > 0);
-  if (lines.length === 0 && currencyRows === 0) return null;
+  if (lines.length === 0 && currencyRows === 0 && userLookupsGivenUp === 0) return null;
   return (
     <ul
       className="flex list-disc flex-col gap-0.5 pl-5 text-xs text-text-primary"
@@ -2180,6 +2187,14 @@ const ForgeShortfallLines: React.FC<{ shortfalls: ForgeShortfalls; currencyRows:
           {t(key, { count: shortfalls[kind], formatted: formatNumber(shortfalls[kind]) })}
         </li>
       ))}
+      {userLookupsGivenUp > 0 && (
+        <li data-testid="forge-results-short-userLookupsGivenUp">
+          {t('forgeRun.outcome.userLookupsGivenUp', {
+            count: userLookupsGivenUp,
+            formatted: formatNumber(userLookupsGivenUp),
+          })}
+        </li>
+      )}
       {currencyRows > 0 && (
         <li data-testid="forge-results-short-currencies">
           {t('forgeRun.outcome.currencies', {

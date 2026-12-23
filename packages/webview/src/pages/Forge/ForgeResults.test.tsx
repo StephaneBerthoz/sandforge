@@ -4224,6 +4224,31 @@ describe('ForgeResults', () => {
       );
     });
 
+    it('says under the sentence the lookups at a user its choice of owners left empty, and how to keep them', () => {
+      mockResult = Object.assign(COPIED(), {
+        owners: {
+          choice: 'me',
+          kept: 0,
+          byUsername: 0,
+          toRunningUser: 4,
+          reasons: { notInTarget: 0, inactive: 0, queueMissing: 0 },
+          userLookups: { kept: 0, leftEmpty: 4 },
+        },
+      }) as typeof mockResult;
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-short-userLookupsGivenUp').textContent).toBe(
+        '4 lookups at a user other than the owner are left empty: the run gives its records to ' +
+          'the user it writes as. To keep those users, choose Keep the same user or queue the ' +
+          'target org holds on Review → Controls.',
+      );
+      // What the run was set to do: no shortfall.
+      expect(screen.queryByTestId('forge-results-short-userLookupsLeftEmpty')).toBeNull();
+      expect(screen.getByTestId('forge-results-outcome-header').getAttribute('data-tone')).toBe(
+        'done',
+      );
+    });
+
     it('counts once the records written without an email or a phone the target refused in every form', () => {
       // The writer counts such a row among those written without a field and
       // among the contact points' refused forms: one line says it.

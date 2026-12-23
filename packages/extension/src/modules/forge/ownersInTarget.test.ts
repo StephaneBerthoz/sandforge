@@ -237,4 +237,14 @@ describe('the count of whose the records went in as', () => {
     countOwners(tally, [{ owner: 'toRunningUser' }]);
     expect(ownersReportOf('me', tally, false)).not.toHaveProperty('userLookups');
   });
+
+  it('says under me the other lookups at a user the run left empty', () => {
+    const tally = emptyOwnersTally();
+    countOwners(tally, [{ owner: 'toRunningUser', userLookups: { kept: 0, leftEmpty: 1 } }, {}]);
+    expect(ownersReportOf('me', tally, false)).toMatchObject({
+      choice: 'me',
+      toRunningUser: 1,
+      userLookups: { kept: 0, leftEmpty: 1 },
+    });
+  });
 });

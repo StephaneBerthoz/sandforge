@@ -127,10 +127,12 @@ export interface CleanedRecord {
    */
   owner?: ForgeOwnerOutcome;
   /**
-   * Of a run under `owners: 'same'`, the other lookups at a user the payload
-   * carries for the same user of the target — of a run that carries ids as
-   * read, under its Id too —, and those it goes without for want of one.
-   * Absent from a run under `me`, and from a row that names no such user.
+   * The other lookups at a user, by what the payload does with them. Under
+   * `owners: 'same'`, those it carries for the same user of the target — of a
+   * run that carries ids as read, under its Id too —, and those it goes
+   * without for want of one. Under `me`, those a run that does not carry ids
+   * as read goes without, whatever the target holds. Absent from a row that
+   * names no such user, or that says it otherwise (`lookupsNotCarried`).
    */
   userLookups?: { kept: number; leftEmpty: number };
   /**
@@ -183,6 +185,9 @@ export interface CleanerOwners {
 /** The key prefixes of a user's id and of a queue's. */
 const USER_KEY_PREFIX = '005';
 const QUEUE_KEY_PREFIX = '00G';
+
+/** Who made a record and who changed it last: the target gives both, no row goes with either empty. */
+const STAMPED_BY_THE_PLATFORM: ReadonlySet<string> = new Set(['CreatedById', 'LastModifiedById']);
 
 /** Field sets derived from the *target* org describe (schema-drift defense). */
 export interface TargetFieldSets {
@@ -826,9 +831,23 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
             userLookups.kept++;
             continue;
           }
-          userLookups.leftEmpty++;
+          if (!STAMPED_BY_THE_PLATFORM.has(name)) userLookups.leftEmpty++;
         }
-        if (referenceFallback !== 'keep') continue;
+        if (referenceFallback !== 'keep') {
+          // Under `me`, a clone of records sends no user of the source at all:
+          // an approver, a reviewer went empty and nothing said it.
+          if (
+            owners?.choice === 'me' &&
+            name !== 'OwnerId' &&
+            !STAMPED_BY_THE_PLATFORM.has(name) &&
+            typeof named === 'string' &&
+            named.startsWith(USER_KEY_PREFIX) &&
+            !leftOutForAccountKind(objectApiName, key, kind)
+          ) {
+            userLookups.leftEmpty++;
+          }
+          continue;
+        }
         // Under `me`, the owner goes to the user the run writes as, whatever
         // the target holds of the one read.
         if (name === 'OwnerId' && owners?.choice === 'me') continue;

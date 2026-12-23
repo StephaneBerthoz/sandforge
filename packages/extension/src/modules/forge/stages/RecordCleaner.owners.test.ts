@@ -103,7 +103,44 @@ describe('whose the records go in as (owners)', () => {
 
     expect(out.cleaned).toEqual({ Subject: 'a' });
     expect(out.owner).toBe('toRunningUser');
-    expect(out).not.toHaveProperty('userLookups');
+  });
+
+  it('counts under me each other lookup at a user a clone of records leaves empty, and none the platform fills', () => {
+    const user = (name: string): FieldInfo => ({
+      name,
+      queryable: true,
+      createable: true,
+      isReference: true,
+      referenceTo: ['User'],
+    });
+    const [out, none] = cleanNodeRecords(
+      casesOf({
+        fieldInfos: [...WITH_OWNER, user('Reviewer__c'), user('CreatedById')],
+        creatableFields: new Set([
+          'Subject',
+          'OwnerId',
+          'Approver__c',
+          'Reviewer__c',
+          'CreatedById',
+        ]),
+        records: [
+          {
+            Id: '500A',
+            Subject: 'a',
+            OwnerId: SOURCE_ADA,
+            Approver__c: SOURCE_ADA,
+            Reviewer__c: SOURCE_CY,
+            CreatedById: SOURCE_ADA,
+          },
+          { Id: '500B', Subject: 'b', OwnerId: SOURCE_ADA, Approver__c: null },
+        ],
+        owners: { choice: 'me' },
+      }),
+    );
+
+    expect(out.cleaned).toEqual({ Subject: 'a' });
+    expect(out.userLookups).toEqual({ kept: 0, leftEmpty: 2 });
+    expect(none).not.toHaveProperty('userLookups');
   });
 
   it('puts an owner mapping before the owner found the same', () => {

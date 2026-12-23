@@ -50,7 +50,9 @@ export function forgeShortfallsOf(result: ForgeExecutionResult | null): ForgeSho
     picklistLeftOut: (result?.picklistValuesChanged ?? [])
       .filter((change) => change.replacedBy === undefined)
       .reduce((sum, change) => sum + change.rows, 0),
-    userLookupsLeftEmpty: result?.owners?.userLookups?.leftEmpty ?? 0,
+    // Under `me` they are what the run was set to do, said apart (`userLookupsGivenUpOf`).
+    userLookupsLeftEmpty:
+      result?.owners?.choice === 'me' ? 0 : (result?.owners?.userLookups?.leftEmpty ?? 0),
     numbersExhausted: result?.contactPoints?.numbersExhausted ?? 0,
   };
 }
@@ -62,6 +64,17 @@ export function forgeShortfallsOf(result: ForgeExecutionResult | null): ForgeSho
  */
 export function currencyRowsOf(result: ForgeExecutionResult | null): number {
   return (result?.currenciesReplaced ?? []).reduce((sum, entry) => sum + entry.rows, 0);
+}
+
+/**
+ * The lookups at a user other than the owner — an approver, a reviewer — a
+ * clone of records left empty as it gives its records to the user it writes
+ * as: what that choice does, so no shortfall, but said at the top, being the
+ * default nobody may have chosen.
+ */
+export function userLookupsGivenUpOf(result: ForgeExecutionResult | null): number {
+  const owners = result?.owners;
+  return owners?.choice === 'me' ? (owners.userLookups?.leftEmpty ?? 0) : 0;
 }
 
 /** How many things the run is short of, of every kind. */

@@ -6550,6 +6550,8 @@
       "picklistLeftOut_other": "{{formatted}} valores de lista de selección se dejaron fuera de los registros escritos: el destino los habría rechazado. Detalle en «Lo que hizo la ejecución, en detalle».",
       "userLookupsLeftEmpty_one": "{{formatted}} referencia a un usuario llegó vacía: el destino no tiene ningún usuario equivalente. Detalle en «Lo que hizo la ejecución, en detalle».",
       "userLookupsLeftEmpty_other": "{{formatted}} referencias a un usuario llegaron vacías: el destino no tiene ningún usuario equivalente. Detalle en «Lo que hizo la ejecución, en detalle».",
+      "userLookupsGivenUp_one": "{{formatted}} referencia a un usuario distinto del propietario queda vacía: la ejecución da sus registros al usuario con el que escribe. Para conservar ese usuario, elija Conservar el mismo usuario o la misma cola en Review → Controles.",
+      "userLookupsGivenUp_other": "{{formatted}} referencias a un usuario distinto del propietario quedan vacías: la ejecución da sus registros al usuario con el que escribe. Para conservar esos usuarios, elija Conservar el mismo usuario o la misma cola en Review → Controles.",
       "numbersExhausted_one": "{{formatted}} número de teléfono llegó vacío: los 10.000 números ficticios ya se habían usado todos. Detalle en «Lo que hizo la ejecución, en detalle».",
       "numbersExhausted_other": "{{formatted}} números de teléfono llegaron vacíos: los 10.000 números ficticios ya se habían usado todos. Detalle en «Lo que hizo la ejecución, en detalle».",
       "currencies_one": "{{formatted}} registro se escribió en una divisa distinta de aquella en la que se leyó. Detalle en «Lo que hizo la ejecución, en detalle».",

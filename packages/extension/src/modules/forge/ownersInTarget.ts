@@ -360,7 +360,8 @@ export function countOwners(tally: OwnersTally, rows: readonly RowOwner[]): void
  * it looked for the same of.
  *
  * @param looked - Whether the run looked for the same users in the target
- *   (`same`): only it counts the other lookups at a user.
+ *   (`same`): it says of the other lookups at a user even that it met none,
+ *   where a run under `me` says only those it left empty.
  */
 export function ownersReportOf(
   choice: ForgeOwnersChoice,
@@ -375,6 +376,6 @@ export function ownersReportOf(
     byUsername: tally.byUsername,
     toRunningUser: tally.toRunningUser,
     reasons: { ...tally.reasons },
-    ...(looked ? { userLookups: { ...tally.userLookups } } : {}),
+    ...(looked || users > 0 ? { userLookups: { ...tally.userLookups } } : {}),
   };
 }

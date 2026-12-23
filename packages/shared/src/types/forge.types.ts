@@ -2654,10 +2654,11 @@ export interface ForgeOwnersReport {
    */
   reasons: { notInTarget: number; inactive: number; queueMissing: number };
   /**
-   * Of a run under `same`, the other lookups at a user — an approver, a
-   * reviewer —: values kept for the same user, under its Id or found under
-   * its username, and values left empty for want of one. Absent from a run
-   * under `me`.
+   * The other lookups at a user — an approver, a reviewer. Of a run under
+   * `same`: values kept for the same user, under its Id or found under its
+   * username, and values left empty for want of one. Of a clone of records
+   * under `me`: the values left empty, as it sends no user of the source.
+   * Absent from any other run under `me`.
    */
   userLookups?: { kept: number; leftEmpty: number };
 }

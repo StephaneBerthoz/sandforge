@@ -214,6 +214,8 @@ describe('ForgeExecutor, whose the records of a clone of a record go in as', () 
       byUsername: 0,
       toRunningUser: 1,
       reasons: { notInTarget: 0, inactive: 0, queueMissing: 0 },
+      // The approver of the opportunity, which `same` would keep.
+      userLookups: { kept: 0, leftEmpty: 1 },
     });
     expect(asked.some((soql) => soql.includes('Username IN'))).toBe(false);
   });
