@@ -314,6 +314,25 @@ test('section 4 surfaces an identical value once it leaves the allowlist', () =>
   assert.ok(output.includes('- brand.name [fr]'), output);
 });
 
+test('section 4 FAILS on an allowlist entry no locale leaves in English any more', () => {
+  // Translated since, or out of the catalogue: left on the list, it would let
+  // the English copy back in without a word.
+  const { status, output } = runGate({
+    'scripts/i18n-identical-allowlist.json': JSON.stringify({
+      keys: ['brand.name', 'prose.welcome', 'gone.key', 'brand.unit'],
+    }),
+  });
+  assert.ok(
+    output.includes('identical-to-English allowlist: 3 entries no locale needs any more'),
+    output,
+  );
+  for (const key of ['brand.unit', 'gone.key', 'prose.welcome']) {
+    assert.ok(output.includes(`    - ${key}\n`), output);
+  }
+  assert.ok(!output.includes('- brand.name'), output);
+  assert.equal(status, 1);
+});
+
 // --- section 6: the baseline is a ratchet ----------------------------------
 
 test('section 6 fails on an unreferenced key the baseline does not cover', () => {

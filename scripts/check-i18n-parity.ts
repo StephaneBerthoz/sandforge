@@ -26,10 +26,12 @@
  * the default renders in all six languages, so the gap never surfaces as a
  * missing translation.
  *
- * Section 4 — values byte-identical to English (report only), restricted to
+ * Section 4 — values byte-identical to English (blocking), restricted to
  * multi-word values: a lone token shared with English is usually a proper noun,
  * an acronym or a unit, whereas a sentence is untranslated copy. The legitimate
- * multi-word cases live in `scripts/i18n-identical-allowlist.json`.
+ * multi-word cases live in `scripts/i18n-identical-allowlist.json`, where an
+ * entry no locale needs any more fails the run too: left there, it would let
+ * the English copy back in later.
  *
  * Section 5 — French accents (report only). French written without accents
  * passes every structural check while reading as broken to a French user.
@@ -838,6 +840,9 @@ function isProse(value: string): boolean {
  * genuinely identical in another language ("Type incompatible" in French) goes
  * in `i18n-identical-allowlist.json` as a decision, not as a silent tolerance.
  *
+ * An entry of that list no locale needs any more counts as well: translated
+ * since, shortened to one word, or out of the catalogue.
+ *
  * @returns The number of offending keys — non-zero fails the run.
  */
 function reportIdenticalValues(reference: Map<string, string>): number {
@@ -846,19 +851,33 @@ function reportIdenticalValues(reference: Map<string, string>): number {
   );
 
   const perKey = new Map<string, string[]>();
+  const needed = new Set<string>();
   for (const file of readdirSync(WEBVIEW_LOCALES_DIR).sort()) {
     if (!file.endsWith('.json') || file === WEBVIEW_REFERENCE) continue;
     const locale = file.replace(/\.json$/, '');
     for (const [key, value] of loadLocale(WEBVIEW_LOCALES_DIR, file)) {
-      if (allowlist.has(key) || reference.get(key) !== value || !isProse(value)) continue;
+      if (reference.get(key) !== value || !isProse(value)) continue;
+      if (allowlist.has(key)) {
+        needed.add(key);
+        continue;
+      }
       if (!perKey.has(key)) perKey.set(key, []);
       perKey.get(key)?.push(locale);
     }
   }
 
+  const dead = [...allowlist].filter((key) => !needed.has(key)).sort();
+  if (dead.length > 0) {
+    console.log(
+      `✗ identical-to-English allowlist: ${dead.length} ${dead.length === 1 ? 'entry' : 'entries'} no locale needs any more:`,
+    );
+    for (const key of dead) console.log(`    - ${key}`);
+    console.log('    Take them out of scripts/i18n-identical-allowlist.json.');
+  }
+
   if (perKey.size === 0) {
     console.log('✓ identical-to-English: no untranslated prose outside the allowlist');
-    return 0;
+    return dead.length;
   }
   console.log(`✗ identical-to-English: ${perKey.size} value(s) still carrying the English copy:`);
   for (const key of [...perKey.keys()].sort()) {
@@ -868,7 +887,7 @@ function reportIdenticalValues(reference: Map<string, string>): number {
     '    Translate them, or add the ones that are legitimately identical to ' +
       'scripts/i18n-identical-allowlist.json.',
   );
-  return perKey.size;
+  return perKey.size + dead.length;
 }
 
 /**
