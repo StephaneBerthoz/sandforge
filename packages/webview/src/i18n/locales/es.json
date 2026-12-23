@@ -2271,7 +2271,7 @@
       "active": "Activa",
       "paused": "En pausa",
       "nextRun": "Próxima ejecución",
-      "noNextRun": "Sin próxima ejecución: sus días y su hora no dan ninguna. Edítela para volver a elegirlos.",
+      "noNextRun": "Sin próxima ejecución: sus días, su hora y su zona horaria no dan ninguna. Edítela para volver a ajustarlos.",
       "lastRun": "Última ejecución",
       "pause": "Pausar",
       "resume": "Reanudar",

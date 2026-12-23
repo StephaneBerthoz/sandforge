@@ -2270,7 +2270,7 @@
       "active": "Active",
       "paused": "Paused",
       "nextRun": "Next run",
-      "noNextRun": "No next run: its days and time give none. Edit it to pick them again.",
+      "noNextRun": "No next run: its days, time and time zone give none. Edit it to set them again.",
       "lastRun": "Last run",
       "pause": "Pause",
       "resume": "Resume",

@@ -748,10 +748,31 @@ describe('SyncSchedulePanel', () => {
     render(<SyncSchedulePanel />);
 
     expect(screen.getByTestId('schedule-no-next-run-dayless').textContent).toBe(
-      'No next run: its days and time give none. Edit it to pick them again.',
+      'No next run: its days, time and time zone give none. Edit it to set them again.',
     );
     expect(screen.queryByTestId('schedule-no-next-run-off')).toBeNull();
     expect(screen.queryByTestId('schedule-no-next-run-weekly')).toBeNull();
+  });
+
+  it('opens a weekly schedule stored with no day on its days, and saves it once one is picked', () => {
+    // It opened as its expression, short of a field, which Save sent again
+    // and the host refused: the days were two choices away, and nothing said so.
+    const upsertSpy = vi.fn();
+    useSyncScheduleStore.setState({
+      schedules: [makeMockSchedule('dayless', { cron: '30 7 * * ', nextRunAt: '' })],
+      upsertSchedule: upsertSpy,
+    });
+    render(<SyncSchedulePanel />);
+    fireEvent.click(screen.getByTestId('edit-btn-dayless'));
+
+    expect((screen.getByTestId('preset-selector') as HTMLSelectElement).value).toBe('weekly');
+    expect(screen.getByTestId('schedule-no-day').textContent).toMatch(/^Pick at least one day/);
+    expect((screen.getByTestId('submit-btn') as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByTestId('day-btn-WED'));
+    fireEvent.click(screen.getByTestId('submit-btn'));
+    expect(upsertSpy).toHaveBeenCalledTimes(1);
+    expect(upsertSpy.mock.calls[0][0]).toMatchObject({ id: 'dayless', cron: '30 7 * * 3' });
   });
 
   describe('once the next run is past', () => {

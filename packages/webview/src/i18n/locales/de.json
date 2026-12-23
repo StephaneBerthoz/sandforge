@@ -2271,7 +2271,7 @@
       "active": "Aktiv",
       "paused": "Pausiert",
       "nextRun": "Nächste Ausführung",
-      "noNextRun": "Keine nächste Ausführung: Tage und Uhrzeit ergeben keine. Bearbeiten Sie den Zeitplan, um sie neu zu wählen.",
+      "noNextRun": "Keine nächste Ausführung: Tage, Uhrzeit und Zeitzone ergeben keine. Bearbeiten Sie den Zeitplan, um sie neu einzustellen.",
       "lastRun": "Letzte Ausführung",
       "pause": "Pausieren",
       "resume": "Fortsetzen",

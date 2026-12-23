@@ -2271,7 +2271,7 @@
       "active": "Active",
       "paused": "En pause",
       "nextRun": "Prochaine exécution",
-      "noNextRun": "Aucune prochaine exécution : ses jours et son heure n'en donnent aucune. Modifiez-la pour les choisir à nouveau.",
+      "noNextRun": "Aucune prochaine exécution : ses jours, son heure et son fuseau horaire n'en donnent aucune. Modifiez-la pour les régler à nouveau.",
       "lastRun": "Dernière exécution",
       "pause": "Mettre en pause",
       "resume": "Reprendre",

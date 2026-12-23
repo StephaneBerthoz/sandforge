@@ -587,6 +587,8 @@ function isNumberIn(part: string, min: number, max: number): boolean {
 /**
  * The preset of the simple form that writes `cron` again as it is, or `null`
  * when none does: a list of hours, a month, a minute the form does not offer.
+ * A weekly schedule saved with no day, its last field empty, opens on its days
+ * with none picked, to be given one.
  */
 function presetOf(cron: string): Exclude<FrequencyPreset, 'custom'> | null {
   if (cron === '0 * * * *') return 'hourly';
@@ -596,6 +598,7 @@ function presetOf(cron: string): Exclude<FrequencyPreset, 'custom'> | null {
   if (!MINUTES.includes(Number(minute)) || !isNumberIn(minute, 0, 59)) return null;
   if (!isNumberIn(hour, 0, 23) || month !== '*') return null;
   if (dayOfMonth === '*' && dayOfWeek === '*') return 'daily';
+  if (dayOfMonth === '*' && dayOfWeek === '') return 'weekly';
   if (dayOfMonth === '*') {
     const days = dayOfWeek.split(',');
     const known = days.every((d) => Object.values(DAYS_CRON_MAP).includes(d));
@@ -623,6 +626,7 @@ function parseCronMinute(cron: string): number {
 function parseCronDayOfWeek(cron: string): string[] {
   const parts = cron.split(' ');
   if (parts.length < 5 || parts[4] === '*') return ['MON'];
+  if (parts[4] === '') return [];
   return parts[4].split(',').map((d) => {
     const entry = Object.entries(DAYS_CRON_MAP).find(([, v]) => v === d);
     return entry ? entry[0] : 'MON';
