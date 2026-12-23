@@ -606,8 +606,8 @@ function journalFailureWords(err: unknown): { reason: string; lift: string } {
 
 /**
  * The target a reconciliation reads, which keeps in `said` the first error
- * the org gave it: a reconciliation reads the journal on disk too, and the
- * two failures are not lifted alike.
+ * the org gave it since it last answered a query: a reconciliation reads the
+ * journal on disk too, and the two failures are not lifted alike.
  */
 function sayingWhatFailed(target: InFlightTarget, said: { err?: unknown }): InFlightTarget {
   const noted = <T>(read: Promise<T>): Promise<T> =>
@@ -621,6 +621,7 @@ function sayingWhatFailed(target: InFlightTarget, said: { err?: unknown }): InFl
       (async function* pages(): AsyncGenerator<Record<string, unknown>[]> {
         try {
           yield* target.queryPages(soql);
+          said.err = undefined;
         } catch (err: unknown) {
           said.err ??= err;
           throw err;

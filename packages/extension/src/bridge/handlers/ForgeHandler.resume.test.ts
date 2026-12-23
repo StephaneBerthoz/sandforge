@@ -1001,6 +1001,48 @@ describe('a run taken up where it stopped', () => {
       );
     });
 
+    it('says the journal it could not add to, not the column an org without person accounts refused before it answered', async () => {
+      const entry = await closedDuringTheCall();
+      const asked: string[] = [];
+      vi.mocked(getJsforceConnection).mockImplementation(
+        async () =>
+          ({
+            query: vi.fn(async (soql: string) => {
+              if (!soql.includes('WHERE CreatedById = ')) return { records: [], done: true };
+              asked.push(soql);
+              if (soql.includes('IsPersonAccount')) {
+                throw new Error("No such column 'IsPersonAccount' on entity 'Contact'.");
+              }
+              return { records: [{ Id: NEW_CONTACT, ...SENT }], done: true, totalSize: 1 };
+            }),
+            queryMore: vi.fn(),
+            identity: vi.fn(async () => ({ user_id: USER })),
+            request: vi.fn(async () => ({ DataStorageMB: { Max: 200, Remaining: 150 } })),
+          }) as never,
+      );
+      const full = journalOnMemory(files, {
+        openRunFile: (filePath) => ({
+          size: () => Buffer.byteLength(files.get(filePath) ?? ''),
+          append: () => {
+            throw Object.assign(new Error('ENOSPC: no space left on device, write'), {
+              code: 'ENOSPC',
+            });
+          },
+          read: (offset, length) =>
+            Buffer.from(files.get(filePath) ?? '').subarray(offset, offset + length),
+          close: () => {},
+        }),
+      });
+      const { handler, execute } = windowRunning(async () => DONE, full);
+
+      await send(handler, 'wv-full', 'forge:resume-run', { forgeId: entry.forgeId });
+
+      expect(asked).toHaveLength(2);
+      expect(execute).not.toHaveBeenCalled();
+      expect(refusal('wv-full')).toMatchObject({ code: 'JOURNAL_UNAVAILABLE' });
+      expect(refusal('wv-full')?.message).toContain('ENOSPC');
+    });
+
     it('finds the contact in the target before the run is taken up, and links to it', async () => {
       const entry = await closedDuringTheCall();
       targetHolding([{ Id: NEW_CONTACT, ...SENT }]);

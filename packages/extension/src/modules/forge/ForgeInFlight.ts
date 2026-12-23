@@ -67,6 +67,11 @@
 import type { Connection } from 'jsforce';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import {
+  CONTACT,
+  isPersonAccountRow,
+  PERSON_ACCOUNT_FLAG,
+} from '../../core/common/platformRecords.js';
 import { buildBulkCsv, cellsKey } from '../../core/engine/bulkCsv.js';
 import type { JsforceIngestJobResults } from '../../core/engine/BulkApiExecutor.js';
 import { readJobResults, type JobResultsRead } from '../../core/engine/ingestJobRead.js';
@@ -1186,23 +1191,40 @@ export async function reconcileInFlight(
       // own, and the user is told by the fingerprint then.
       const dated = fields.includes('CreatedDate') ? 'SystemModstamp' : 'CreatedDate';
       const by = fields.includes('CreatedById') ? '' : `CreatedById = '${user}' AND `;
-      const soql =
-        `SELECT ${['Id', ...fields.filter((field) => field !== 'Id')].join(', ')} ` +
-        `FROM ${assertSoqlIdentifier(objectApiName)} ` +
-        `WHERE ${by}${dated} >= ${soqlDate(from)} AND ${dated} <= ${soqlDate(to)} ORDER BY Id`;
-      candidates = [];
-      for await (const page of target.queryPages(soql)) {
-        for (const record of page) {
-          const id = record['Id'];
-          if (typeof id !== 'string' || !RECORD_ID.test(id)) continue;
-          if (named.has(id.slice(0, 15))) continue;
-          const fingerprints = new Map<string, string>();
-          for (const [key, set] of fieldSets) fingerprints.set(key, rowFingerprint(record, set));
-          const externalKeys = new Map<string, string>();
-          for (const field of upsertFields) externalKeys.set(field, externalIdKey(record, field));
-          candidates.push({ id, fingerprints, externalKeys, taken: false });
+      /** The window's records, `flag` read beside the fields when it is given. */
+      const read = async (flag?: string): Promise<Candidate[]> => {
+        const columns = new Set(['Id', ...fields, ...(flag === undefined ? [] : [flag])]);
+        const soql =
+          `SELECT ${[...columns].join(', ')} ` +
+          `FROM ${assertSoqlIdentifier(objectApiName)} ` +
+          `WHERE ${by}${dated} >= ${soqlDate(from)} AND ${dated} <= ${soqlDate(to)} ORDER BY Id`;
+        const records: Candidate[] = [];
+        for await (const page of target.queryPages(soql)) {
+          for (const record of page) {
+            const id = record['Id'];
+            if (typeof id !== 'string' || !RECORD_ID.test(id)) continue;
+            if (named.has(id.slice(0, 15))) continue;
+            if (flag !== undefined && isPersonAccountRow(record)) continue;
+            const fingerprints = new Map<string, string>();
+            for (const [key, set] of fieldSets) fingerprints.set(key, rowFingerprint(record, set));
+            const externalKeys = new Map<string, string>();
+            for (const field of upsertFields) externalKeys.set(field, externalIdKey(record, field));
+            records.push({ id, fingerprints, externalKeys, taken: false });
+          }
         }
-      }
+        return records;
+      };
+      // The contact of a person account is the platform's, written with the
+      // account: no call inserts one. The journal names those the run looked
+      // up, and says nothing of them where that read failed. An org without
+      // person accounts refuses the column, by its name.
+      candidates =
+        objectApiName === CONTACT
+          ? await read(PERSON_ACCOUNT_FLAG).catch((err: unknown) => {
+              if (!extractErrorMessage(err).includes(PERSON_ACCOUNT_FLAG)) throw err;
+              return read();
+            })
+          : await read();
     } catch (err: unknown) {
       outcome.unread.push({ objectApiName, reason: extractErrorMessage(err) });
       tally(outcome.uncertain, objectApiName, left);

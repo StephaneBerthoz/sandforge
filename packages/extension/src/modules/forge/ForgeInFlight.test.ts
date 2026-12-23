@@ -400,7 +400,7 @@ describe('the insert calls a journal names no answer of, looked for in the targe
     const from = new Date(sent - IN_FLIGHT_LEAD_MS).toISOString().replace('.000Z', 'Z');
     const to = new Date(sent + IN_FLIGHT_TRAIL_MS).toISOString().replace('.000Z', 'Z');
     expect(org.queries).toEqual([
-      `SELECT Id, AccountId, Email, HasOptedOutOfEmail, LastName FROM Contact WHERE CreatedById = '${USER}' ` +
+      `SELECT Id, AccountId, Email, HasOptedOutOfEmail, LastName, IsPersonAccount FROM Contact WHERE CreatedById = '${USER}' ` +
         `AND CreatedDate >= ${from} AND CreatedDate <= ${to} ORDER BY Id`,
     ]);
   });
@@ -1285,15 +1285,18 @@ describe('what the platform writes with a record, beside a call under way', () =
   });
 
   it.each([
-    ['the call wrote none of its contacts', false],
-    ['the call wrote both', true],
+    ['the call wrote none of its contacts, and the journal names them', false, true],
+    ['the call wrote both, and the journal names them', true, true],
+    ['the call wrote none, and the run could not look them up', false, false],
+    ['the call wrote both, and the run could not look them up', true, false],
   ])(
-    'matches no contact the platform wrote with a person account to a row of a call of contacts that share its values, as the journal names it: %s',
-    async (_, written) => {
+    'matches no contact the platform wrote with a person account to a row of a call of contacts that share its values: %s',
+    async (_, written, named) => {
       // The source holds each person twice: as a person account, and as a
       // private contact of the same name and email. The account's contact,
       // which the platform wrote, was mapped as the run links it once the
-      // account node had its turn (`mapContactsOfPersonAccounts`).
+      // account node had its turn (`mapContactsOfPersonAccounts`) — save
+      // where the read of them failed, which leaves the journal silent.
       const privateContact = (n: number): Record<string, unknown> => ({
         LastName: `Person ${n}`,
         Email: `person${n}@example.com.invalid`,
@@ -1301,7 +1304,8 @@ describe('what the platform writes with a record, beside a call under way', () =
       const text = journal((store, send) => {
         for (const n of [1, 2]) {
           store.setMapping('created', idOf('001S', n), idOf('001T', n), 'Account');
-          store.setMapping('existing', idOf('003S', 100 + n), idOf('003T', n), 'Contact');
+          if (named)
+            store.setMapping('existing', idOf('003S', 100 + n), idOf('003T', n), 'Contact');
         }
         send('Contact', [
           [idOf('003S', 1), privateContact(1)],
@@ -1332,6 +1336,40 @@ describe('what the platform writes with a record, beside a call under way', () =
       );
     },
   );
+
+  it('reads the contacts of an org without person accounts, which has no such column, by the rest', async () => {
+    const contact = { LastName: 'Marked 1', Email: 'person1@example.com.invalid' };
+    const text = journal((_, send) => {
+      send('Contact', [[idOf('003S', 1), contact]]);
+    });
+    const file = memoryRunFile(text);
+    const org = orgOf({ Contact: [{ Id: idOf('003T', 1), ...born, ...contact }] });
+
+    const outcome = await reconcileInFlight(file, org);
+
+    expect(outcome).toMatchObject({
+      found: [{ objectApiName: 'Contact', rows: 1 }],
+      uncertain: [],
+      unread: [],
+    });
+    expect(org.queries.map((soql) => soql.includes('IsPersonAccount'))).toEqual([true, false]);
+  });
+
+  it('leaves unread the contacts an org refuses for another reason, asked once', async () => {
+    const text = journal((_, send) => {
+      send('Contact', [[idOf('003S', 1), { LastName: 'Marked 1', Gone__c: 'x' }]]);
+    });
+    const file = memoryRunFile(text);
+    const org = orgOf({ Contact: [itsContact(1)] });
+
+    const outcome = await reconcileInFlight(file, org);
+
+    expect(outcome.unread).toEqual([
+      { objectApiName: 'Contact', reason: expect.stringContaining('Gone__c') },
+    ]);
+    expect(outcome.uncertain).toEqual([{ objectApiName: 'Contact', rows: 1 }]);
+    expect(org.queries).toHaveLength(1);
+  });
 
   it('matches no post of a record’s creation, which the platform wrote with a case of the run, to a row of a call of feed items', async () => {
     const caseId = idOf('500T', 1);
