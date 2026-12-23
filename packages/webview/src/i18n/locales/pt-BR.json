@@ -7796,7 +7796,7 @@
       "readWhole": "A próxima execução de {{config}} lê {{objects}} por completo: as cópias com que sua marca contava não existem mais.",
       "filesForgotten_one": "{{config}} não conta mais {{formatted}} arquivo como copiado: sua próxima leitura completa o copia de novo.",
       "filesForgotten_other": "{{config}} não conta mais {{formatted}} arquivos como copiados: sua próxima leitura completa os copia de novo.",
-      "unfinishedTitle": "Execuções que nunca terminaram",
+      "unfinishedTitle": "Execuções fora do histórico",
       "unfinishedNote": "Uma janela foi fechada durante estas execuções, ou o histórico não as lista mais. O que elas criaram é guardado à medida que cada chamada ao destino respondia, e pode ser removido.",
       "unfinishedRun": "{{config}}, iniciada em {{date}}",
       "unfinishedInFlight_one": "Sua chamada de {{formatted}} linha de {{object}} nunca recebeu resposta: se o destino a aceitou, ela está na org mas não aparece aqui.",
@@ -8996,7 +8996,7 @@
     },
     "syncEarlierRunOpen": {
       "explanation": "A sincronização foi recusada antes de gravar qualquer coisa: uma execução anterior desta configuração nesta org parou no meio — durante uma chamada, durante um job da Bulk API, ou antes de guardar de qual registro de origem vem cada registro que criou — e esta execução copiaria uma segunda vez o que ela deixou lá.",
-      "action": "No Histórico da página Sync, remova a execução que a mensagem nomeia em “Execuções que nunca terminaram”, com “Varrer primeiro” marcado, e execute esta de novo: uma chamada durante a qual ela parou fica resolvida assim que essa varredura não encontra mais nada dela na janela da chamada. Quando nada do que a execução criou resta para datar a janela da chamada, ou o usuário com que gravou não pode ser dito, nenhuma varredura pode verificá-la: o cartão da execução nomeia a linha de comando que a encerra sob sua palavra, que é a remoção da execução."
+      "action": "No Histórico da página Sync, remova a execução que a mensagem nomeia em “Execuções fora do histórico”, com “Varrer primeiro” marcado, e execute esta de novo: uma chamada durante a qual ela parou fica resolvida assim que essa varredura não encontra mais nada dela na janela da chamada. Quando nada do que a execução criou resta para datar a janela da chamada, ou o usuário com que gravou não pode ser dito, nenhuma varredura pode verificá-la: o cartão da execução nomeia a linha de comando que a encerra sob sua palavra, que é a remoção da execução."
     },
     "syncAlreadyRunning": {
       "explanation": "A sincronização não foi iniciada: outra execução desta configuração nesta org não terminou — pela página, por um agendamento, por um pipeline ou por outra janela — e as duas criariam os mesmos registros. Nada foi gravado.",

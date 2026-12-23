@@ -314,7 +314,7 @@ export function panelWayOut(
   // A run that ended and History lists by its entry is removed from it; one
   // that did not end, or that History lists by no entry, among the runs that
   // never ended.
-  const where = ended?.inHistory === true ? '' : 'under "Runs that never ended", ';
+  const where = ended?.inHistory === true ? '' : 'under "Runs the history does not list", ';
   const removal = `remove it from History on the Sync page, ${where}with "Sweep first" ticked`;
   const settles = "is settled once that sweep finds nothing of it left in the call's window";
   // Nothing the run created left in the org to date that window, no sweep

@@ -7796,7 +7796,7 @@
       "readWhole": "Der nächste Lauf von {{config}} liest {{objects}} vollständig: Die Kopien, auf die sein Wasserzeichen zählte, sind weg.",
       "filesForgotten_one": "{{config}} zählt {{formatted}} Datei nicht mehr als kopiert: Das nächste vollständige Lesen kopiert sie erneut.",
       "filesForgotten_other": "{{config}} zählt {{formatted}} Dateien nicht mehr als kopiert: Das nächste vollständige Lesen kopiert sie erneut.",
-      "unfinishedTitle": "Nie beendete Läufe",
+      "unfinishedTitle": "Läufe, die im Verlauf fehlen",
       "unfinishedNote": "Während dieser Läufe wurde ein Fenster geschlossen, oder der Verlauf führt sie nicht mehr. Was sie erstellt haben, wird aufbewahrt, sobald jeder Aufruf an das Ziel beantwortet war, und kann entfernt werden.",
       "unfinishedRun": "{{config}}, gestartet am {{date}}",
       "unfinishedInFlight_one": "Sein Aufruf von {{formatted}} {{object}}-Zeile hat nie eine Antwort erhalten: Hat das Ziel sie übernommen, ist sie in der Org, aber hier nicht aufgeführt.",
@@ -8996,7 +8996,7 @@
     },
     "syncEarlierRunOpen": {
       "explanation": "Die Synchronisierung wurde abgelehnt, bevor sie etwas geschrieben hat: Ein früherer Lauf dieser Konfiguration in diese Org hat mittendrin angehalten — während eines Aufrufs, während eines Bulk-API-Jobs oder bevor er festhielt, aus welchem Quelldatensatz jeder von ihm erstellte Datensatz stammt —, und dieser Lauf würde, was er dort zurückgelassen hat, ein zweites Mal kopieren.",
-      "action": "Entfernen Sie im Verlauf der Sync-Seite den Lauf, den die Meldung nennt, unter „Nie beendete Läufe“ mit aktiviertem „Zuerst aufräumen“ und führen Sie diesen dann erneut aus: Ein Aufruf, während dessen er angehalten hat, ist geklärt, sobald dieses Aufräumen im Fenster des Aufrufs nichts mehr davon findet. Ist nichts, was der Lauf erstellt hat, übrig, um das Zeitfenster des Aufrufs zu datieren, oder lässt sich der Benutzer, als der er schrieb, nicht nennen, kann kein Aufräumen es prüfen: Die Karte des Laufs nennt die Befehlszeile, die ihn auf Ihr Wort erledigt, und das ist die Entfernung des Laufs."
+      "action": "Entfernen Sie im Verlauf der Sync-Seite den Lauf, den die Meldung nennt, unter „Läufe, die im Verlauf fehlen“ mit aktiviertem „Zuerst aufräumen“ und führen Sie diesen dann erneut aus: Ein Aufruf, während dessen er angehalten hat, ist geklärt, sobald dieses Aufräumen im Fenster des Aufrufs nichts mehr davon findet. Ist nichts, was der Lauf erstellt hat, übrig, um das Zeitfenster des Aufrufs zu datieren, oder lässt sich der Benutzer, als der er schrieb, nicht nennen, kann kein Aufräumen es prüfen: Die Karte des Laufs nennt die Befehlszeile, die ihn auf Ihr Wort erledigt, und das ist die Entfernung des Laufs."
     },
     "syncAlreadyRunning": {
       "explanation": "Die Synchronisierung wurde nicht gestartet: Ein anderer Lauf dieser Konfiguration in diese Org ist nicht beendet — von der Seite, einem Zeitplan, einer Pipeline oder einem anderen Fenster —, und beide würden dieselben Datensätze anlegen. Es wurde nichts geschrieben.",

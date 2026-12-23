@@ -76,7 +76,7 @@ describe('SyncUnfinishedRuns', () => {
 
     answer('sync:removal:list', 'sync:removal:list:response', { runs: [STOPPED] });
 
-    expect(screen.getByRole('heading', { name: 'Runs that never ended' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Runs the history does not list' })).toBeTruthy();
     expect(screen.getByTestId('sync-unfinished-run-9').textContent).toMatch(
       /^Accounts, started 2026-10-14 \d\d:\d\d run-9$/,
     );

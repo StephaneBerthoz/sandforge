@@ -1938,7 +1938,7 @@ describe('SyncPage', () => {
     expect(banner).toContain(
       'An earlier run of this configuration into this org stopped part way.',
     );
-    expect(banner).toContain('“Runs that never ended”, with “Sweep first” ticked');
+    expect(banner).toContain('“Runs the history does not list”, with “Sweep first” ticked');
   });
 
   it('offers four tabs: the saved configurations under Saved, and the conflicts real-time holds under Real-Time', () => {

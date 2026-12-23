@@ -7796,7 +7796,7 @@
       "readWhole": "La próxima ejecución de {{config}} lee {{objects}} completo: las copias con las que contaba su marca ya no están.",
       "filesForgotten_one": "{{config}} ya no cuenta {{formatted}} archivo como copiado: su próxima lectura completa lo copia de nuevo.",
       "filesForgotten_other": "{{config}} ya no cuenta {{formatted}} archivos como copiados: su próxima lectura completa los copia de nuevo.",
-      "unfinishedTitle": "Ejecuciones que nunca terminaron",
+      "unfinishedTitle": "Ejecuciones que no están en el historial",
       "unfinishedNote": "Una ventana se cerró durante estas ejecuciones, o el historial ya no las lista. Lo que crearon se conserva a medida que cada llamada al destino respondía, y se puede quitar.",
       "unfinishedRun": "{{config}}, iniciada el {{date}}",
       "unfinishedInFlight_one": "Su llamada de {{formatted}} fila de {{object}} nunca recibió respuesta: si el destino la aceptó, está en la org pero no aparece aquí.",
@@ -8996,7 +8996,7 @@
     },
     "syncEarlierRunOpen": {
       "explanation": "La sincronización se rechazó antes de escribir nada: una ejecución anterior de esta configuración en esta org se detuvo a medias — durante una llamada, durante un trabajo de Bulk API, o antes de guardar de qué registro de origen viene cada registro que creó — y esta ejecución copiaría por segunda vez lo que dejó allí.",
-      "action": "En el Historial de la página Sync, quite la ejecución que nombra el mensaje en «Ejecuciones que nunca terminaron», con «Barrer primero» marcado, y vuelva a ejecutar esta: una llamada durante la que se detuvo queda resuelta en cuanto ese barrido no encuentra nada de ella en la ventana de la llamada. Cuando no queda nada de lo que creó la ejecución para fechar la ventana de la llamada, o no se puede decir el usuario con el que escribió, ningún barrido puede comprobarla: la tarjeta de la ejecución nombra la línea de comandos que la cierra bajo su palabra, que es la eliminación de la ejecución."
+      "action": "En el Historial de la página Sync, quite la ejecución que nombra el mensaje en «Ejecuciones que no están en el historial», con «Barrer primero» marcado, y vuelva a ejecutar esta: una llamada durante la que se detuvo queda resuelta en cuanto ese barrido no encuentra nada de ella en la ventana de la llamada. Cuando no queda nada de lo que creó la ejecución para fechar la ventana de la llamada, o no se puede decir el usuario con el que escribió, ningún barrido puede comprobarla: la tarjeta de la ejecución nombra la línea de comandos que la cierra bajo su palabra, que es la eliminación de la ejecución."
     },
     "syncAlreadyRunning": {
       "explanation": "La sincronización no se inició: otra ejecución de esta configuración en esta org no ha terminado — desde la página, una programación, un pipeline u otra ventana — y ambas crearían los mismos registros. No se escribió nada.",

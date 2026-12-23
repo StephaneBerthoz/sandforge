@@ -7796,7 +7796,7 @@
       "readWhole": "The next run of {{config}} reads {{objects}} whole: the copies its watermark counted on are gone.",
       "filesForgotten_one": "{{config}} no longer counts {{formatted}} file as copied: its next full read copies it again.",
       "filesForgotten_other": "{{config}} no longer counts {{formatted}} files as copied: its next full read copies them again.",
-      "unfinishedTitle": "Runs that never ended",
+      "unfinishedTitle": "Runs the history does not list",
       "unfinishedNote": "A window closed under these runs, or the history no longer lists them. What they created is kept as each call to the target answered, and can be removed.",
       "unfinishedRun": "{{config}}, started {{date}}",
       "unfinishedInFlight_one": "Its call of {{formatted}} {{object}} row never got its answer back: if the target took it, it is in the org but not listed here.",
@@ -8996,7 +8996,7 @@
     },
     "syncEarlierRunOpen": {
       "explanation": "The sync was refused before it wrote anything: an earlier run of this configuration into this org stopped part way — during a call, during a Bulk API job, or before it kept which source record each record it created came from — and this run would copy what it left there a second time.",
-      "action": "In History on the Sync page, remove the run the message names under “Runs that never ended”, with “Sweep first” ticked, then run this one again: a call it stopped during is settled once that sweep finds nothing of it left in the call's window. When nothing the run created is left to date the call's window, or the user it wrote as cannot be told, no sweep can check it: the run's card names the command line that settles it at your word, which is the run's removal."
+      "action": "In History on the Sync page, remove the run the message names under “Runs the history does not list”, with “Sweep first” ticked, then run this one again: a call it stopped during is settled once that sweep finds nothing of it left in the call's window. When nothing the run created is left to date the call's window, or the user it wrote as cannot be told, no sweep can check it: the run's card names the command line that settles it at your word, which is the run's removal."
     },
     "syncAlreadyRunning": {
       "explanation": "The sync was not started: another run of this configuration into this org has not ended — from the page, a schedule, a pipeline or another window — and both would create the same records. Nothing was written.",

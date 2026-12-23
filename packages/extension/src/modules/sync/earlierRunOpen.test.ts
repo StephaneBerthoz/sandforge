@@ -106,7 +106,7 @@ describe('earlierRunsOpen', () => {
     );
     // It created nothing: no entry of History offers its removal, the runs that never ended do.
     expect(refusal).toContain(
-      'remove it from History on the Sync page, under "Runs that never ended", with "Sweep ' +
+      'remove it from History on the Sync page, under "Runs the history does not list", with "Sweep ' +
         'first" ticked: a call that broke once it was out is settled',
     );
     const created = earlierRunsOpen(
@@ -349,7 +349,7 @@ describe('earlierRunOpenRefusal', () => {
 describe('panelWayOut', () => {
   it('sends a run left part way to its removal on the Sync page, its sweep settling a call, and prints no command', () => {
     expect(panelWayOut('/runs/r.ndjson', new Set(['unpaired']))).toBe(
-      'remove it from History on the Sync page, under "Runs that never ended", with ' +
+      'remove it from History on the Sync page, under "Runs the history does not list", with ' +
         '"Sweep first" ticked',
     );
     const call = panelWayOut('/my runs/r.ndjson', new Set(['call']));
@@ -362,7 +362,7 @@ describe('panelWayOut', () => {
     // Worded by the reasons alone, a run that never ended and held a broken
     // call was sent to an entry of History it has none of.
     expect(panelWayOut('/runs/r.ndjson', new Set(['call', 'broken']))).toBe(
-      'remove it from History on the Sync page, under "Runs that never ended", with "Sweep ' +
+      'remove it from History on the Sync page, under "Runs the history does not list", with "Sweep ' +
         'first" ticked: a call it stopped during, or that broke once it was out, is settled once ' +
         "that sweep finds nothing of it left in the call's window, or its list does, deleting " +
         "nothing; when nothing the run created is left in the org to date it, the run's card " +
@@ -370,7 +370,7 @@ describe('panelWayOut', () => {
         'back the rest of the run',
     );
     expect(panelWayOut('/runs/r.ndjson', new Set(['broken']))).toContain(
-      'under "Runs that never ended"',
+      'under "Runs the history does not list"',
     );
   });
 });
