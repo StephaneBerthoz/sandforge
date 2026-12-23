@@ -1,3 +1,5 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +13,7 @@ import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperati
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
-import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
+import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
@@ -23,6 +25,22 @@ import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
 }));
+
+/** What the disk has room for of the next text added to a file; all of it when undefined. */
+const disk = vi.hoisted(() => ({ room: undefined as number | undefined }));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...real,
+    // A disk that fills takes what it has room for, and refuses the rest.
+    appendFile: async (file: string, content: string, options: { encoding: 'utf8' }) => {
+      if (disk.room === undefined) return real.appendFile(file, content, options);
+      await real.appendFile(file, content.slice(0, disk.room), options);
+      throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+    },
+  };
+});
 
 /*
  * A masking run in slices: an object cut into slices of as many rows as a
@@ -762,22 +780,28 @@ describe('DataOpsHandler — masking in slices', () => {
   }
 
   it('leaves no refused record behind when the disk fills as a resume tries them again', async () => {
-    const org = await withRefused300();
-    const set = files.set.bind(files);
-    // A full disk still empties a file: what it refuses is the write after.
-    const full = vi.spyOn(files, 'set').mockImplementation((file, content) => {
-      if (file.includes('_refused_') && content !== '') throw new Error('ENOSPC: no space left');
-      return set(file, content);
-    });
-    await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-2');
-    full.mockRestore();
-    expect(inClear(org)).toBe(100);
+    const dir = await mkdtemp(path.join(tmpdir(), 'sandforge-full-disk-'));
+    try {
+      handler.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(dir)));
+      const org = await withRefused300();
+      disk.room = 4096;
+      await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-2');
+      disk.room = undefined;
+      expect(String(last('dataops:error')?.payload.message)).toContain('ENOSPC');
+      expect(inClear(org)).toBe(100);
 
-    await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-3');
+      await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-3');
 
-    expect(inClear(org)).toBe(0);
-    expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
-    expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
+      expect(inClear(org)).toBe(0);
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+        status: 'success',
+        recordsNotMasked: 0,
+      });
+      expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
+    } finally {
+      disk.room = undefined;
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('keeps for the next resume the refused records of a call the org refuses whole', async () => {

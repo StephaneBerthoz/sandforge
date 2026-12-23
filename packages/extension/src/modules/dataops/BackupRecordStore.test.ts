@@ -7,6 +7,22 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { BackupRecordStore, nodeBackupFiles } from './BackupRecordStore.js';
 import type { BackupRecord } from './BackupRecordStore.js';
 
+/** What the disk has room for of the next text added to a file; all of it when undefined. */
+const disk = vi.hoisted(() => ({ room: undefined as number | undefined }));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...real,
+    // A disk that fills takes what it has room for, and refuses the rest.
+    appendFile: async (file: string, content: string, options: { encoding: 'utf8' }) => {
+      if (disk.room === undefined) return real.appendFile(file, content, options);
+      await real.appendFile(file, content.slice(0, disk.room), options);
+      throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+    },
+  };
+});
+
 /**
  * Backup record payloads must not live in globalState.
  *
@@ -318,6 +334,38 @@ describe('nodeBackupFiles', () => {
     }
     expect(sizes).toEqual([200, 200, 200, 200, 200, 200, 34]);
     expect(read).toEqual(records);
+  });
+
+  it('keeps nothing of a page the disk filled part way through, and reads on once it has room again', async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'sandforge-backup-store-'));
+    const store = new BackupRecordStore(nodeBackupFiles(dir));
+    const file = path.join(dir, 'backups', 'op-1__Contact.ndjson');
+    await store.begin('op-1', 'Contact');
+    await store.append('op-1', 'Contact', [{ Id: '003a', LastName: 'Zoë' }]);
+    const before = await readFile(file, 'utf8');
+
+    disk.room = 20;
+    try {
+      const page = [{ Id: '003b' }, { Id: '003c' }];
+      await expect(store.append('op-1', 'Contact', page)).rejects.toThrow('ENOSPC');
+      // A file its first page did not fit in holds nothing either.
+      await expect(store.append('op-1', 'Lead', page)).rejects.toThrow('ENOSPC');
+    } finally {
+      disk.room = undefined;
+    }
+
+    expect(await readFile(file, 'utf8')).toBe(before);
+    await store.append('op-1', 'Contact', [{ Id: '003b' }]);
+    await store.append('op-1', 'Lead', [{ Id: '00Qa' }]);
+    const idsOf = async (objectApiName: string): Promise<unknown[]> => {
+      const ids: unknown[] = [];
+      for await (const batch of (await store.batches('op-1', objectApiName, 200)) ?? []) {
+        ids.push(...batch.map((record) => record.Id));
+      }
+      return ids;
+    };
+    expect(await idsOf('Contact')).toEqual(['003a', '003b']);
+    expect(await idsOf('Lead')).toEqual(['00Qa']);
   });
 
   it('reads back whole a record whose text holds a line or paragraph separator, as a pasted text may', async () => {

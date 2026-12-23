@@ -7,6 +7,7 @@ import {
   readdir,
   rm,
   stat,
+  truncate,
   writeFile,
 } from 'node:fs/promises';
 import * as path from 'node:path';
@@ -18,7 +19,7 @@ export interface BackupRecordStoreDeps {
   storagePath: string;
   readFile: (filePath: string) => Promise<string>;
   writeFile: (filePath: string, content: string) => Promise<void>;
-  /** Add to the end of a file, creating it when it is not there. */
+  /** Add to the end of a file, creating it when it is not there: all of the text, or none of it. */
   appendFile: (filePath: string, content: string) => Promise<void>;
   /** Whether a file is there. */
   exists: (filePath: string) => Promise<boolean>;
@@ -60,8 +61,7 @@ export function nodeBackupFiles(storagePath: string): BackupRecordStoreDeps {
     readFile: (filePath) => readFile(filePath, 'utf8'),
     writeFile: (filePath, content) =>
       writeFile(filePath, content, { encoding: 'utf8', mode: FILE_MODE }),
-    appendFile: (filePath, content) =>
-      appendFile(filePath, content, { encoding: 'utf8', mode: FILE_MODE }),
+    appendFile: appendWhole,
     exists: (filePath) =>
       access(filePath).then(
         () => true,
@@ -74,6 +74,25 @@ export function nodeBackupFiles(storagePath: string): BackupRecordStoreDeps {
     rm: (filePath) => rm(filePath, { force: true }),
     listFiles: (dirPath) => filesIn(dirPath),
   };
+}
+
+/**
+ * Add a text to a file, or leave the file as it was. A disk that fills keeps
+ * the part it had room for: a line cut in two, which damaged every reading of
+ * the file from then on, once there was room again too.
+ */
+async function appendWhole(filePath: string, content: string): Promise<void> {
+  const before = await stat(filePath).then(
+    ({ size }) => size,
+    (err: unknown) => ((err as NodeJS.ErrnoException).code === 'ENOENT' ? 0 : undefined),
+  );
+  try {
+    await appendFile(filePath, content, { encoding: 'utf8', mode: FILE_MODE });
+  } catch (err: unknown) {
+    // Of a size not known, nothing is cut: it could be rows kept before.
+    if (before !== undefined) await truncate(filePath, before).catch(() => undefined);
+    throw err;
+  }
 }
 
 /** The files directly in a directory, with when each was last written; none when it is not there. */
