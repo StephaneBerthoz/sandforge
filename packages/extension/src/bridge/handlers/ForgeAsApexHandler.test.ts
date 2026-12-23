@@ -210,6 +210,57 @@ describe('ForgeAsApexHandler', () => {
     expect(existsSync(join(root, 'CaseTestSetup.cls'))).toBe(false);
   });
 
+  it.each([1, 2, 3])(
+    'says a cancel during read %i as a cancel, and writes nothing',
+    async (stoppedAt) => {
+      const { queryRecords } = reads;
+      let read = 0;
+      reads.queryRecords = async (...args) => {
+        if (++read === stoppedAt) registry.abort('req-1');
+        return queryRecords(...args);
+      };
+      await ask();
+      expect(read).toBeGreaterThanOrEqual(stoppedAt);
+      expect(posted(ERROR)).toEqual([]);
+      expect(posted(RESPONSE)).toEqual([{ status: 'cancelled' }]);
+      expect(posted('operation:completed')).toEqual([
+        { operationId: 'req-1', result: { aborted: true } },
+      ]);
+      expect(registry.getActiveOperations()).toEqual([
+        expect.objectContaining({ operationId: 'req-1', status: 'aborted' }),
+      ]);
+      expect(existsSync(join(root, 'CaseTestSetup.cls'))).toBe(false);
+    },
+  );
+
+  it('writes nothing once cancelled during its last read, which ends as it would', async () => {
+    const { describeFields } = reads;
+    let calls = 0;
+    let stopAt = Infinity;
+    reads.describeFields = async (...args) => {
+      if (++calls === stopAt) registry.abort('req-2');
+      return describeFields(...args);
+    };
+    await ask();
+    stopAt = calls * 2;
+    pick = async () => join(root, 'Another.cls');
+    await ask(ASKED, 'req-2');
+    expect(calls).toBe(stopAt);
+    expect(posted(RESPONSE).at(-1)).toEqual({ status: 'cancelled' });
+    expect(existsSync(join(root, 'Another.cls'))).toBe(false);
+  });
+
+  it('says a cancel during the discovery as a cancel, whatever the discovery throws', async () => {
+    discover.mockImplementationOnce(async () => {
+      registry.abort('req-1');
+      throw new Error('socket hang up');
+    });
+    await ask();
+    expect(posted(ERROR)).toEqual([]);
+    expect(posted(RESPONSE)).toEqual([{ status: 'cancelled' }]);
+    expect(opened).toEqual([]);
+  });
+
   it('names the class by the file, and writes over the one the dialog was told to replace', async () => {
     const path = join(root, 'Leaking_Heater.cls');
     writeFileSync(path, 'last week’s');

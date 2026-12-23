@@ -199,7 +199,11 @@ export class ForgeAsApexHandler implements DomainHandler {
     );
     sendOperationStarted(this.deps, operationId, 'forge', DESCRIPTION);
     try {
-      const saved = await this.write(asked, stop.signal);
+      const saved = await this.write(asked, stop.signal).catch((error: unknown) => {
+        // What a stop cut short throws in words of its own: the user cancelled.
+        if (stop.signal.aborted) return undefined;
+        throw error;
+      });
       const answer = saved ?? { status: 'cancelled' as const };
       // A dialog dismissed ends as a cancel does: nothing was written.
       if (!saved) registry?.abort(operationId);
