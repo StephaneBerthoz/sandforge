@@ -826,6 +826,34 @@ describe('what an activation costs before a SandForge view opens', () => {
     expect(activationCost.identityCalls).toHaveLength(2);
   });
 
+  it('marks with the first view, from the files of the CLI, an org registered before that is a Dev Hub', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'sandforge-hub-'));
+    try {
+      mkdirSync(join(home, '.sfdx'));
+      writeFileSync(
+        join(home, '.sfdx', 'admin0@example.com.json'),
+        JSON.stringify({ orgId: 'org-on-file', username: 'admin0@example.com', isDevHub: true }),
+      );
+      vi.stubEnv('HOME', home);
+      vi.stubEnv('USERPROFILE', home);
+      const updated = vi.spyOn(OrgRegistry.prototype, 'updateOrgMetadata');
+      spies.push(updated);
+      registerOrgs(2);
+      activate(createContext());
+      await settle();
+      expect(updated).not.toHaveBeenCalled();
+
+      await openSidebar();
+      await vi.waitFor(() =>
+        expect(updated.mock.calls.map(([org]) => [org.username, org.devHub])).toEqual([
+          ['admin0@example.com', true],
+        ]),
+      );
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it('finishes wiring the modules a view started before deactivation returns', async () => {
     activate(createContext());
     registeredCommands.get('sandforge.openMonitor')?.();

@@ -65,6 +65,7 @@ import * as os from 'node:os';
 import { validateOrgsOnStartup } from './core/connection/startupValidation';
 import { readSfDefaultOrg } from './core/connection/sfDefaultOrg';
 import { countCliOrgs, listCliOrgs } from './core/connection/sfCliOrgs';
+import { markDevHubs } from './core/connection/devHubMarks';
 import { extractErrorMessage } from './core/common/extractErrorMessage.js';
 import { catalogueTextOf, uiLocaleOf } from './core/i18n/catalogueText.js';
 import type { SupportedLocaleCode } from './core/i18n/localeBundles.js';
@@ -660,6 +661,18 @@ export function activate(context: vscode.ExtensionContext): void {
       });
     });
   }
+
+  // Which of the registered orgs are Dev Hubs, read from the CLI's files
+  // without a process: one registered by an earlier version is not marked.
+  eventBroker.onFirstWebview(() => {
+    void markDevHubs({
+      orgManager,
+      orgRegistry,
+      listCliOrgs: () => listCliOrgs(os.homedir()),
+    }).catch((err: unknown) => {
+      log(`[startup] Dev Hubs not read: ${extractErrorMessage(err)}`);
+    });
+  });
 
   // 10c. Adopt the sf CLI's default org — the CLI already knows which org
   // this workspace targets, so SandForge shouldn't start on a blank or stale

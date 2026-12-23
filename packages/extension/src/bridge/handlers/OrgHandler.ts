@@ -48,6 +48,7 @@ import type {
 } from '../../core/connection/SfdxBridge.js';
 import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAdapter.js';
 import { cliLoginEnded } from '../../core/connection/cliLoginEnded.js';
+import { isDevHubOnFile } from '../../core/connection/devHubMarks.js';
 import { countCliOrgs, registeredIn, type CliOrgOnFile } from '../../core/connection/sfCliOrgs.js';
 import { sandboxTypesOf } from '../../core/connection/sandboxTypes.js';
 import { homedir } from 'node:os';
@@ -158,16 +159,14 @@ function namedFromFiles(
 }
 
 /**
- * An imported org, marked a Dev Hub when a file of the CLI says its org is
- * one, by Organization Id or by username: what the launcher, Home and the
- * tour then never offer to fill.
+ * An imported org, marked a Dev Hub when a file of the CLI says it is one
+ * ({@link isDevHubOnFile}).
  */
 function markedDevHub(
   imported: SfdxImportResult,
   onFile: readonly CliOrgOnFile[],
 ): SfdxImportResult {
-  const sameOrg = registeredIn([imported.org]);
-  if (!onFile.some((file) => file.devHub === true && sameOrg(file))) return imported;
+  if (!isDevHubOnFile(imported.org, onFile)) return imported;
   return { ...imported, org: { ...imported.org, devHub: true } };
 }
 
