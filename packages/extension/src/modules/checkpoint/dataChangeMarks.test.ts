@@ -1,8 +1,9 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OrgCheckpoint } from '@sandforge/shared';
+import { logger } from '../../logger.js';
 import { organizationKey } from './OrgCheckpointStore.js';
 import {
   DATA_CHANGES_FILE,
@@ -120,6 +121,30 @@ describe('dataChangesOf', () => {
 
     const same = await dataChangesOf({ dir: join(named, KEY, 'ck-1'), organizationId: KEY }, named);
     expect(same).toHaveLength(1);
+  });
+
+  it('says a line that was cut short in the log, naming the file and nothing it held, and reads the one written after it on the same row', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const root = tempDir();
+    const folder = { dir: join(root, KEY, 'ck-1'), organizationId: KEY };
+    const file = join(root, KEY, DATA_CHANGES_FILE);
+    const now = new Date('2026-11-21T08:00:00.000Z');
+    await markDataChange(ORG, { kind: 'masked', fields: ['Contact.Email'] }, { root, now });
+    expect(await dataChangesOf(folder, root)).toHaveLength(1);
+    expect(warn).not.toHaveBeenCalled();
+
+    // The machine went down as the line was written: no end, and no new line.
+    writeFileSync(file, readFileSync(file, 'utf8').slice(0, -20));
+    await markDataChange(ORG, { kind: 'masked', fields: ['Lead.Phone'] }, { root, now });
+
+    await expect(dataChangesOf(folder, root)).resolves.toEqual([
+      masked(now.toISOString(), ['Lead.Phone']),
+    ]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const said = String(warn.mock.calls[0]?.[0]);
+    expect(said).toContain(`1 line of ${file} could not be read`);
+    expect(said).not.toContain('Contact');
+    warn.mockRestore();
   });
 
   it('reads a masking killed on its way, and none once the org refused all it sent', async () => {

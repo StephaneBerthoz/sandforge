@@ -39,9 +39,10 @@
  * clocks differ by of the take's beginning may fall on either side of it.
  *
  * Lines are appended, never rewritten: two runs ending at once each add
- * theirs whole. A line that does not parse — a file another tool wrote — is
- * left out of the reading. A masking or an erasure run from another machine
- * is not known here, as that machine's checkpoints are not.
+ * theirs whole. A line that does not parse — one the machine went down on,
+ * a file another tool wrote — is left out of the reading, and the log says
+ * how many were. A masking or an erasure run from another machine is not
+ * known here, as that machine's checkpoints are not.
  */
 
 import { existsSync } from 'node:fs';
@@ -55,6 +56,7 @@ import {
   type RewindErasedSince,
   type RewindMaskedSince,
 } from '@sandforge/shared';
+import { logger } from '../../logger.js';
 import {
   comparedFields,
   spokenForFields,
@@ -346,19 +348,33 @@ async function linesIn(file: string): Promise<DataChangeLine[]> {
     throw err;
   }
   const lines: DataChangeLine[] = [];
-  for (const row of text.split('\n')) {
+  let unread = 0;
+  for (const row of text.split('\n').flatMap((written) => written.split(LINE_BEGINS))) {
     if (row.trim() === '') continue;
     let parsed: unknown;
     try {
       parsed = JSON.parse(row);
     } catch {
+      unread += 1;
       continue;
     }
     const line = lineSchema.safeParse(parsed);
     if (line.success) lines.push(line.data);
   }
+  if (unread > 0) {
+    logger.warn(
+      `${unread} ${unread === 1 ? 'line' : 'lines'} of ${file} could not be read: a masking or ` +
+        `an erasure kept there may not be counted against the checkpoints of its org`,
+    );
+  }
   return lines;
 }
+
+/**
+ * Where a line begins, `kind` first in all of them: one cut short as it was
+ * written has no new line, and the next is on the same row.
+ */
+const LINE_BEGINS = /(?=\{"kind":)/;
 
 /** What DataOps changed since a checkpoint, as its preview and its rewind say it. */
 export interface ChangedSince {
