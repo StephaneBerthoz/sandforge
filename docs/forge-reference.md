@@ -461,7 +461,7 @@ The retry also finishes the records the run wrote:
 - **Their statuses.** An order or a contract still a draft in the target gets back the status it has in the source. An order past Draft that lacks products is set back to a draft, gets them, then gets back the status it had: what the target runs as an order is updated runs for both, and the dry run says how many orders it is.
 - **Their files.** Of a run that copies files, those it did not copy are copied, and those it did are not copied again.
 
-A record the run only linked to, which the target held before it, is left as it was. A call the run never had an answer of is looked for in the target first ([above](#remove-what-a-run-created)). A run resumed from **History** is retried with the files, the mute and the anonymization it was begun with.
+A record the run only linked to, which the target held before it, is left as it was. So is one written by a run the history no longer holds, a retry built on several: nothing says it is the clone's any more, and the results name the lookups found empty on such records, for you to set in the target. A call the run never had an answer of is looked for in the target first ([above](#remove-what-a-run-created)). A run resumed from **History** is retried with the files, the mute and the anonymization it was begun with.
 
 The clone command has no retry: `--resume` takes up a run that stopped, whose calls failed whole or that left orders or contracts in Draft, and a run whose records the target refused is taken back with `--remove`, then run again once what refused them is fixed.
 

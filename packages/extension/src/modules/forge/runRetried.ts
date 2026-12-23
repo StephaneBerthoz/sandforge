@@ -26,6 +26,12 @@ export interface RunRetried {
    * refused some, or never have run.
    */
   lookupsFilledIn?: boolean;
+  /**
+   * Set when a run of the line is gone from the history, or its ids are, and
+   * some of `linkedOnly` may be records it wrote: their lookups are left as
+   * they are, and those found empty are said.
+   */
+  lineCut?: true;
 }
 
 /** What is read of a run of the history. */
@@ -121,7 +127,11 @@ export function whatTheLineLeft(line: ReadonlyArray<RunInItsLine | undefined>): 
     takenUp = run.resumed === true;
   }
   const linkedOnly = Object.keys(line[0]?.idRemapTable ?? {}).filter((id) => !written.has(id));
-  return { ...(linkedOnly.length > 0 ? { linkedOnly } : {}), lookupsFilledIn };
+  return {
+    ...(linkedOnly.length > 0 ? { linkedOnly } : {}),
+    lookupsFilledIn,
+    ...(linkedOnly.length > 0 && line.includes(undefined) ? { lineCut: true as const } : {}),
+  };
 }
 
 /** Reads the ids of a run the history holds, from its journal when they stayed there. */

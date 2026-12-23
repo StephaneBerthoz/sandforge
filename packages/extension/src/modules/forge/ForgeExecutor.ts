@@ -220,7 +220,11 @@ import {
   type StatusOrg,
   type StatusOwed,
 } from './stages/DraftStatuses.js';
-import { lookupsStillEmpty, lookupsToFillInNote } from './stages/RetriedRows.js';
+import {
+  lookupsStillEmpty,
+  lookupsToFillInNote,
+  sayLookupsOfARunGone,
+} from './stages/RetriedRows.js';
 import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
@@ -18301,7 +18305,8 @@ export class ForgeExecutor {
    * — one only an insert sets never can be, and sent, its update was refused
    * with the row's other lookups in it. One at an object the run does not
    * write can never be filled in. A row the run retried only linked to is
-   * owed nothing: it was in the target before, with lookups of its own.
+   * owed nothing: it was in the target before, with lookups of its own — or a
+   * run gone from the history wrote it, and those empty are said.
    *
    * One between two rows it wrote was filled in by its second pass, unless
    * that pass was refused it or never ran: then the target is asked which are
@@ -18339,11 +18344,13 @@ export class ForgeExecutor {
     };
     /** The lookups the target is asked about first. */
     const asked: PendingFkUpdate[] = [];
+    const ofARunGone: PendingFkUpdate[] = [];
     for (const row of rows) {
       const sourceId = row['Id'];
       if (typeof sourceId !== 'string') continue;
       const newId = config.writtenBefore.get(sourceId);
-      if (!newId || config.writtenBefore.linkedOnly(sourceId)) continue;
+      const perhapsGone = config.writtenBefore.perhapsOfARunGone(sourceId);
+      if (!newId || (config.writtenBefore.linkedOnly(sourceId) && !perhapsGone)) continue;
       const untold = state.store?.owesUntold(sourceId) === true;
       const ask =
         !untold &&
@@ -18357,7 +18364,7 @@ export class ForgeExecutor {
         // stopped, found since, whose call never said what it went in
         // without (a journal of 1.61). One whose call said it owes that
         // alone, kept beside it as it was found (`reconcileInFlight`).
-        if (config.writtenBefore.has(value) && !untold && !ask) continue;
+        if (config.writtenBefore.has(value) && !untold && !ask && !perhapsGone) continue;
         const [owed] = this.withoutSyncedQuotes(state, [
           {
             objectApiName: node.objectApiName,
@@ -18368,11 +18375,13 @@ export class ForgeExecutor {
           },
         ]);
         if (!owed) continue;
-        if (ask) asked.push(owed);
+        if (perhapsGone) ofARunGone.push(owed);
+        else if (ask) asked.push(owed);
         else owe(owed);
       }
     }
     const org = { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId };
+    await sayLookupsOfARunGone(org, node.objectApiName, ofARunGone, state.errors);
     const { owed, unread } = await lookupsStillEmpty(
       org,
       node.objectApiName,

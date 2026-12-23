@@ -43,15 +43,18 @@ function retryOf(last: ExecutionSummary, ...before: ExecutionSummary[]): Execute
   return {
     ...ROOT,
     writtenBefore: last.remapTable,
-    retried: whatTheLineLeft(
-      [last, ...before].map((run) => ({
-        status: finishedRunStatus(run),
-        idRemapTable: run.remapTable,
-        idRemapExisting: run.existingSourceIds,
-        errors: run.errors,
-        lookupsLeftEmptyByFilter: run.lookupsLeftEmptyByFilter,
-      })),
-    ),
+    retried: whatTheLineLeft([last, ...before].map(lineRunOf)),
+  };
+}
+
+/** A run, as the history keeps it for the line of a retry to be read from. */
+function lineRunOf(run: ExecutionSummary) {
+  return {
+    status: finishedRunStatus(run),
+    idRemapTable: run.remapTable,
+    idRemapExisting: run.existingSourceIds,
+    errors: run.errors,
+    lookupsLeftEmptyByFilter: run.lookupsLeftEmptyByFilter,
   };
 }
 
@@ -229,6 +232,41 @@ describe('ForgeExecutor, a lookup between two records the run retried wrote', ()
 
     expect(reportOf(org)?.['ReportsToId']).toBe(bossOf(org)?.['Id']);
     expect(finishedRunStatus(second)).toBe('success');
+  });
+
+  it('is said, and left empty, when the run that wrote the records is gone from the history', async () => {
+    const { org, run, first } = await secondPassCut('lost');
+    // A retry that lost its own second pass, then twenty runs that took the first's place.
+    const { updateRecords } = org.deps;
+    org.deps.updateRecords = async () => {
+      throw new Error('ECONNRESET');
+    };
+    const second = await run(retryOf(first));
+    org.deps.updateRecords = updateRecords;
+    org.sent.length = 0;
+
+    const { retried, ...options } = retryOf(second);
+    const third = await run({
+      ...options,
+      retried: { ...retried, ...whatTheLineLeft([lineRunOf(second), undefined]) },
+    });
+
+    expect(org.sent).toEqual([]);
+    expect(reportOf(org)?.['ReportsToId']).toBeUndefined();
+    expect(third.errors).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Contact',
+        stage: 'scope',
+        failedCount: 0,
+        samples: [
+          expect.objectContaining({
+            recordSummary: expect.stringMatching(
+              /^Contact \(\d lookups? left as (it is|they are)\)$/,
+            ),
+          }),
+        ],
+      }),
+    ]);
   });
 
   it('is left as it is when someone filled it in since', async () => {

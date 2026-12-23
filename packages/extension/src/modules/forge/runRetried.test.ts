@@ -79,6 +79,11 @@ describe('what the line of a run retried left in the target', () => {
     expect(whatTheLineLeft([second, undefined])).toEqual({
       linkedOnly: ['a'],
       lookupsFilledIn: false,
+      lineCut: true,
+    });
+    // Every record known to be its own, a run gone before it leaves nothing to say.
+    expect(whatTheLineLeft([run({ idRemapTable: { c: 'C' } }), undefined])).toEqual({
+      lookupsFilledIn: false,
     });
   });
 
@@ -144,6 +149,7 @@ describe('a line whose ids are read apart', () => {
     expect(await leftByTheLine(line, idsOf)).toEqual({
       linkedOnly: ['a', 'b'],
       lookupsFilledIn: false,
+      lineCut: true,
     });
   });
 

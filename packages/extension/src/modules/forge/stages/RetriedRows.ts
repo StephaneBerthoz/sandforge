@@ -136,3 +136,47 @@ export function lookupsToFillInNote(objectApiName: string, count: number): Execu
     ],
   };
 }
+
+/** The lookups each report of {@link sayLookupsOfARunGone} counts, as the pages of its object add to it. */
+const COUNTED = new WeakMap<ExecutionObjectError, number>();
+
+/**
+ * Say, once an object, which of `lookups` are empty in the target, on rows a
+ * run gone from the history wrote, or the target held before the clone: which
+ * of the two, nothing says any more. They are left as they are — filled in,
+ * one the target held would take a record of the clone in place of what its
+ * owner left out — and a retry that left them so ended without a word.
+ */
+export async function sayLookupsOfARunGone(
+  org: { queryRecords: ForgeExecutorDeps['queryRecords']; targetOrgId: string },
+  objectApiName: string,
+  lookups: readonly PendingFkUpdate[],
+  errors: ExecutionObjectError[],
+): Promise<void> {
+  const { owed, unread } = await lookupsStillEmpty(org, objectApiName, lookups, () => false);
+  const found = owed.length + (unread?.failedCount ?? 0);
+  if (found === 0) return;
+  const said = errors.find((error) => error.objectApiName === objectApiName && COUNTED.has(error));
+  const count = found + (said ? (COUNTED.get(said) ?? 0) : 0);
+  const samples = [
+    {
+      recordSummary: `${objectApiName} (${count} lookup${count === 1 ? '' : 's'} left as ${count === 1 ? 'it is' : 'they are'})`,
+      messages: [
+        'Empty in the target, or not read there, on records a run no longer in the history wrote, ' +
+          'or that the target held before: nothing says which, and the retry fills in none. Set ' +
+          'in the target those the clone was to fill in.',
+        ...owed.slice(0, 3).map(({ newId, fieldName }) => `${newId} ${fieldName} is empty`),
+      ],
+    },
+  ];
+  const report: ExecutionObjectError = said ?? {
+    objectApiName,
+    stage: 'scope',
+    failedCount: 0,
+    attemptedCount: 0,
+    samples,
+  };
+  if (said) said.samples = [{ ...samples[0], messages: said.samples[0]?.messages ?? [] }];
+  else errors.push(report);
+  COUNTED.set(report, count);
+}

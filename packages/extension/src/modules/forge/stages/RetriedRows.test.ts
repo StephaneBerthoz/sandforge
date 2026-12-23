@@ -1,7 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 
 import type { PendingFkUpdate } from './BatchWriter.js';
-import { heldInTheTarget, lookupsStillEmpty, lookupsToFillInNote } from './RetriedRows.js';
+import type { ExecutionObjectError } from '../ForgeExecutor.js';
+import {
+  heldInTheTarget,
+  lookupsStillEmpty,
+  lookupsToFillInNote,
+  sayLookupsOfARunGone,
+} from './RetriedRows.js';
 
 const target = (n: number): string => `003TGT${String(n).padStart(9, '0')}AAA`;
 
@@ -116,5 +122,43 @@ describe('what a dry run says of them', () => {
       failedCount: 0,
       samples: [{ recordSummary: 'Contact (2 lookups empty in the target)' }],
     });
+  });
+});
+
+describe('the lookups of the records of a run gone from the history', () => {
+  it('are said once an object, those empty in the target or not read, page after page', async () => {
+    const errors: ExecutionObjectError[] = [];
+    const held = org({ [target(1)]: { ReportsToId: null }, [target(2)]: { ReportsToId: '003' } });
+    await sayLookupsOfARunGone(held, 'Contact', [lookup(1), lookup(2)], errors);
+    await sayLookupsOfARunGone(org({}, 1), 'Contact', [lookup(3)], errors);
+
+    expect(errors).toEqual([
+      {
+        objectApiName: 'Contact',
+        stage: 'scope',
+        failedCount: 0,
+        attemptedCount: 0,
+        samples: [
+          {
+            recordSummary: 'Contact (2 lookups left as they are)',
+            messages: [
+              expect.stringContaining('a run no longer in the history wrote'),
+              `${target(1)} ReportsToId is empty`,
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('are said nowhere when every one holds a value', async () => {
+    const errors: ExecutionObjectError[] = [];
+    await sayLookupsOfARunGone(
+      org({ [target(1)]: { ReportsToId: '003' } }),
+      'Contact',
+      [lookup(1)],
+      errors,
+    );
+    expect(errors).toEqual([]);
   });
 });
