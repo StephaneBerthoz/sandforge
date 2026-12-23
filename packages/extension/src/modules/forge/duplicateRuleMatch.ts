@@ -59,9 +59,10 @@ export function fieldsMatchedOn(
 ): readonly MatchedField[] | undefined {
   if (!match) return undefined;
   const differing = new Set(match.differing);
-  let fields = match.fields.map(
-    (name): MatchedField => ({ name, compared: differing.has(name) ? 'other' : 'same' }),
-  );
+  let fields = match.fields.map((name): MatchedField => ({
+    name,
+    compared: differing.has(name) ? 'other' : 'same',
+  }));
   if (fields.length === 0) {
     if (match.rules.length === 0) return undefined;
     const items = new Set<string>();
@@ -111,7 +112,9 @@ function comparable(name: string, row: RowWritten): boolean {
   if (held(row.payload) || held(row.read)) return true;
   if (row.described && !row.described.has(key)) return false;
   const source = row.source ?? {};
-  return Object.keys(source).every((field) => field.toLowerCase() !== key || isEmpty(source[field]));
+  return Object.keys(source).every(
+    (field) => field.toLowerCase() !== key || isEmpty(source[field]),
+  );
 }
 
 /**
@@ -281,7 +284,8 @@ export function uncheckedRuleMatchNote(
  * object: optional, or given a default. Undefined without a describe.
  */
 export function mayBeLeftOutOf(
-  targetFields: readonly { name: string; nillable?: boolean; defaultedOnCreate?: boolean }[] | undefined,
+  targetFields:
+    readonly { name: string; nillable?: boolean; defaultedOnCreate?: boolean }[] | undefined,
 ): ((field: string) => boolean) | undefined {
   if (!targetFields) return undefined;
   const optional = new Set(

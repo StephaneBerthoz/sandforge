@@ -316,13 +316,23 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
       { statusCode: 'DUPLICATES_DETECTED', message: 'Use one of these records?', fields: [] },
     ]);
 
-    const [conditional] = rehearsalGaps([{ ...entry, linked: true }], new Map(), new Map(), [], true);
+    const [conditional] = rehearsalGaps(
+      [{ ...entry, linked: true }],
+      new Map(),
+      new Map(),
+      [],
+      true,
+    );
     const [asRead] = rehearsalGaps([{ ...entry, linked: true }]);
     const [unique] = rehearsalGaps(
       [
         {
           ...refused('Account', { Ext_Id__c: 'X-1' }, [
-            { statusCode: 'DUPLICATE_VALUE', message: 'duplicate value found', fields: ['Ext_Id__c'] },
+            {
+              statusCode: 'DUPLICATE_VALUE',
+              message: 'duplicate value found',
+              fields: ['Ext_Id__c'],
+            },
           ]),
           linked: true,
         },
@@ -333,10 +343,16 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
       true,
     );
 
-    expect(conditional).toMatchObject({ severity: 'warning', detail: { linkedIfMatchedAsRead: true } });
+    expect(conditional).toMatchObject({
+      severity: 'warning',
+      detail: { linkedIfMatchedAsRead: true },
+    });
     expect(conditional.detail?.['linkedToTheRecordItNames']).toBeUndefined();
     expect(conditional.defaultDecision).toBeUndefined();
-    expect(asRead).toMatchObject({ detail: { linkedToTheRecordItNames: true }, defaultDecision: 'ignore' });
+    expect(asRead).toMatchObject({
+      detail: { linkedToTheRecordItNames: true },
+      defaultDecision: 'ignore',
+    });
     // A unique index's: the simulation's gap of a value the run writes wins on merge.
     expect(unique.detail).toMatchObject({ linkedToTheRecordItNames: true });
   });
@@ -345,14 +361,19 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     // Apart, Review said of the same rows that none was linked and that each was.
     const rehearsed = rehearsalGaps([
       {
-        ...refused('Contact', { LastName: 'Lane', Badge__c: 'B-7' }, [
-          {
-            statusCode: 'DUPLICATE_VALUE',
-            message:
-              'duplicate value found: Badge__c duplicates value on record with id: 003000000000777',
-            fields: [],
-          },
-        ], 2),
+        ...refused(
+          'Contact',
+          { LastName: 'Lane', Badge__c: 'B-7' },
+          [
+            {
+              statusCode: 'DUPLICATE_VALUE',
+              message:
+                'duplicate value found: Badge__c duplicates value on record with id: 003000000000777',
+              fields: [],
+            },
+          ],
+          2,
+        ),
         linked: true,
       },
     ]);

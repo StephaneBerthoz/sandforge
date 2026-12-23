@@ -288,7 +288,7 @@ describe('BatchWriter — a row a blocking duplicate rule matched to the record 
 
     expect(note).not.toContain('--exclude');
     expect(note).toContain(
-      "The target requires LastName, which a row cannot go without. To have it written as a " +
+      'The target requires LastName, which a row cannot go without. To have it written as a ' +
         "new record, turn the target's duplicate rule off while the run writes.",
     );
     expect(written).toMatchObject({ successCount: 1, failureCount: 0, linkedExistingCount: 0 });

@@ -20,10 +20,9 @@ describe('refusedByADuplicateRule', () => {
 describe('fieldsMatchedOn', () => {
   it('reads the fields the answer lists first, with how it found each', () => {
     expect(
-      fieldsMatchedOn(
-        { fields: ['LastName', 'Phone'], differing: ['Phone'], rules: ['R'] },
-        () => ['Email'],
-      ),
+      fieldsMatchedOn({ fields: ['LastName', 'Phone'], differing: ['Phone'], rules: ['R'] }, () => [
+        'Email',
+      ]),
     ).toEqual([
       { name: 'LastName', compared: 'same' },
       { name: 'Phone', compared: 'other' },
@@ -152,9 +151,9 @@ describe('matchedOnTheRunsOwn', () => {
     };
 
     expect(matchedOnTheRunsOwn(same('Nickname__c'), row)).toBe(undefined);
-    expect(
-      matchedOnTheRunsOwn(same('Name'), { ...row, source: { Name: 'Jane Martinez' } }),
-    ).toBe(undefined);
+    expect(matchedOnTheRunsOwn(same('Name'), { ...row, source: { Name: 'Jane Martinez' } })).toBe(
+      undefined,
+    );
   });
 
   it('takes a field of the object the source holds empty, and the row too, as written as read', () => {
@@ -247,9 +246,9 @@ describe('the notes of a row a duplicate rule matched', () => {
     expect(matchedOnTheRunsOwnNote('Contact', ['Phone', 'Email'], drawn)).toContain(
       'To have it linked, keep its contact points as read (--keep-contact-points); or turn',
     );
-    expect(matchedOnTheRunsOwnNote('Contact', ['Phone', 'LastName'], drawn, optional)).not.toContain(
-      '--keep-contact-points',
-    );
+    expect(
+      matchedOnTheRunsOwnNote('Contact', ['Phone', 'LastName'], drawn, optional),
+    ).not.toContain('--keep-contact-points');
   });
 
   it('counts the fields past five', () => {

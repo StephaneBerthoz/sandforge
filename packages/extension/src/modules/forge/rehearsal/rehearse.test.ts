@@ -15,8 +15,7 @@ const PREFIX: Record<string, string> = { Account: '001', Contact: '003', Opportu
 
 /** A refusal: a status code alone, given as its message too, or the error as the platform words it. */
 type Refusal =
-  | string
-  | { statusCode: string; message: string; fields?: string[]; duplicateResult?: unknown };
+  string | { statusCode: string; message: string; fields?: string[]; duplicateResult?: unknown };
 
 /**
  * What the target says of a row: `created` holds the rows its call created

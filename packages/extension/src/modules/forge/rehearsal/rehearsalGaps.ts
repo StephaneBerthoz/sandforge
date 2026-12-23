@@ -299,7 +299,9 @@ function linkedGapOf(
   // each row, the other none.
   const field =
     error.fields[0] ??
-    (code === ALREADY_EXISTS_ERROR ? fieldQuotedIn(error.message, Object.keys(row.fields)) : undefined);
+    (code === ALREADY_EXISTS_ERROR
+      ? fieldQuotedIn(error.message, Object.keys(row.fields))
+      : undefined);
   const kind: ForgeGapKind =
     code === ALREADY_EXISTS_ERROR ? 'unique_value_collision' : 'rehearsal_refusal';
   const ifAsRead = writesItsOwn && code === DUPLICATE_RULE_ERROR;
