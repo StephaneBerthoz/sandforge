@@ -447,6 +447,35 @@ describe('RealtimeSession', () => {
     expect(applier.resolve).toHaveBeenCalledWith(heldLead, 'target_wins', undefined);
   });
 
+  it('refuses to write a held change once a later held change of its record was decided and written', async () => {
+    // Deciding the later one first wrote it; the older one, decided next,
+    // put its values over it.
+    const later: HeldChange = { ...heldLead, conflictId: 'Lead:00Q000000000001AA:4', replayId: 4 };
+    const applier: ChangeApplier = {
+      apply: vi.fn(async (events: readonly ChangeEvent[]) => ({
+        results: [{ outcome: 'held' as const }],
+        held: [events[0].replayId === 3 ? heldLead : later],
+      })),
+      resolve: vi.fn(async (change: HeldChange, resolution: string) => ({
+        success: true,
+        resolvedValues: resolution === 'source_wins' ? { ...change.record } : {},
+      })),
+    };
+    const { subject, transport } = session({ appliers: new Map([['Lead', applier]]) });
+    await subject.start();
+    transport.send('/data/LeadChangeEvent', wire(3, 'Lead', { recordIds: [heldLead.recordId] }));
+    await vi.advanceTimersByTimeAsync(150);
+    transport.send('/data/LeadChangeEvent', wire(4, 'Lead', { recordIds: [heldLead.recordId] }));
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect((await subject.resolveConflict(later.conflictId, 'source_wins')).success).toBe(true);
+    const older = await subject.resolveConflict(heldLead.conflictId, 'source_wins');
+
+    expect(older.success).toBe(false);
+    expect(older.error).toMatch(/^A later change of this record was written to the target/);
+    expect(applier.resolve).toHaveBeenCalledTimes(1);
+  });
+
   it('stops without processing what it had not got to, so the next session replays it', async () => {
     const applier: ChangeApplier = {
       apply: vi.fn(async () => ({ results: [{ outcome: 'held' as const }], held: [heldLead] })),

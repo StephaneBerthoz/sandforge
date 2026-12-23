@@ -260,7 +260,8 @@ export class RealtimeSession {
     // A held change is written as it was held: once a later change of its
     // record reached the target, it would put older values over it.
     const writes = resolution !== 'target_wins' && resolution !== 'newest_wins';
-    const later = this.lastWritten.get(`${entry.change.objectApiName}:${entry.change.recordId}`);
+    const record = `${entry.change.objectApiName}:${entry.change.recordId}`;
+    const later = this.lastWritten.get(record);
     if (writes && later !== undefined && later > entry.change.replayId) {
       return {
         success: false,
@@ -272,7 +273,16 @@ export class RealtimeSession {
       };
     }
     const result = await entry.applier.resolve(entry.change, resolution, fieldResolutions);
-    if (result.success) this.held.delete(conflictId);
+    if (!result.success) return result;
+    this.held.delete(conflictId);
+    // Written by its decision, it is a later change for an older one of its
+    // record still held, as a change written as it came is.
+    const stillHeld = [...this.held.values()].some(
+      ({ change }) => `${change.objectApiName}:${change.recordId}` === record,
+    );
+    if (Object.keys(result.resolvedValues).length > 0 && stillHeld) {
+      this.lastWritten.set(record, Math.max(later ?? 0, entry.change.replayId));
+    }
     return result;
   }
 
