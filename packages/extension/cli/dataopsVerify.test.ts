@@ -83,7 +83,8 @@ function contactsOf(count: number): Array<Record<string, unknown>> {
     Phone: `+33 6 12 34 56 ${String(i + 10).padStart(2, '0')}`,
     MailingStreet: `${i + 1} rue Example`,
     MailingCity: 'Example City',
-    MailingPostalCode: '75000',
+    // Not five digits: a run's id holds the time in milliseconds, and may hold them.
+    MailingPostalCode: 'SW1A 1AA',
     Description: null,
   }));
 }
