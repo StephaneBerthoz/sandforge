@@ -141,7 +141,7 @@ describe('heldAfterWrite', () => {
     expect(JSON.stringify(held)).not.toContain('Buyer');
   });
 
-  it('holds as written a row the read again does not find, or whose field it does not answer', async () => {
+  it('counts as proven neither way a row the read again does not find, or whose field it does not answer', async () => {
     // An answer that names the record but not the field, as no org gives it.
     const org = {
       query: vi.fn().mockResolvedValue({ totalSize: 1, records: [{ Id: contactId(1) }] }),
@@ -152,7 +152,7 @@ describe('heldAfterWrite', () => {
       { Id: contactId(2), Title: 'Buyer' },
     ]);
 
-    expect(held).toEqual({ notHeld: 0, fields: {} });
+    expect(held).toEqual({ notHeld: 0, fields: {}, unproven: 2 });
   });
 
   it('says why it could not read the org again, and proves nothing held then', async () => {
@@ -234,6 +234,19 @@ describe('NotHeldTally', () => {
 
     expect(tally.answer()).toBeUndefined();
     expect(tally.sentence()).toBe('');
+    expect(tally.allHeld()).toBe(true);
+  });
+
+  it.each([
+    ['a row the read again did not find', { unproven: 1 }],
+    ['a read that failed', { unread: 'REQUEST_LIMIT_EXCEEDED' }],
+  ])('names no row held otherwise for %s, and does not say every one was held', (_, doubt) => {
+    const tally = new NotHeldTally();
+    tally.add('Contact', { notHeld: 0, fields: {}, ...doubt });
+    tally.add('Contact', { notHeld: 0, fields: {} });
+
+    expect(tally.answer()).toBeUndefined();
+    expect(tally.allHeld()).toBe(false);
   });
 });
 

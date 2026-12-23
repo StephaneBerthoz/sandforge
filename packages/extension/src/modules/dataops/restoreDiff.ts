@@ -177,6 +177,8 @@ export interface HeldAfterWrite {
   fields: Record<string, number>;
   /** Why the org could not be read again, when it could not: nothing is proven held then. */
   unread?: string;
+  /** Rows the read again did not find, or a field of which it did not answer; absent when none. */
+  unproven?: number;
 }
 
 /**
@@ -185,7 +187,8 @@ export interface HeldAfterWrite {
  * write. The org answers success for a row a before-save flow, a trigger or
  * a workflow field update then changes: counted as restored, the value of
  * the backup was not what the org held, and nothing said so. A row the read
- * does not find, or whose field it does not answer, is not proven otherwise.
+ * does not find, or whose field it does not answer, is proven neither held nor
+ * otherwise, and counted apart.
  *
  * @param rows - The rows written, as the restore sent them: `Id` and the fields it wrote.
  */
@@ -199,18 +202,20 @@ export async function heldAfterWrite(
   if ('unread' in read) return { notHeld: 0, fields: {}, unread: read.unread };
   const fields: Record<string, number> = {};
   let notHeld = 0;
+  let unproven = 0;
   for (const row of rows) {
     const held = isRecordId(row.Id) ? read.now.get(keyOf(row.Id)) : undefined;
+    const written = Object.keys(row).filter((field) => field.toLowerCase() !== 'id');
+    if (!held || !written.every((field) => field in held)) unproven++;
     if (!held) continue;
-    const otherwise = Object.keys(row).filter(
-      (field) =>
-        field.toLowerCase() !== 'id' && field in held && !sameValue(row[field], held[field]),
+    const otherwise = written.filter(
+      (field) => field in held && !sameValue(row[field], held[field]),
     );
     if (otherwise.length === 0) continue;
     notHeld++;
     for (const field of otherwise) fields[field] = (fields[field] ?? 0) + 1;
   }
-  return { notHeld, fields };
+  return { notHeld, fields, ...(unproven > 0 ? { unproven } : {}) };
 }
 
 /** What a restore's answer says of the rows the org holds otherwise after the write, per object. */
@@ -229,11 +234,8 @@ export class NotHeldTally {
   private unread = false;
 
   /** Count what a read after one write found of `objectApiName`. */
-  add(
-    objectApiName: string,
-    held: Pick<HeldAfterWrite, 'notHeld' | 'fields'> & Partial<Pick<HeldAfterWrite, 'unread'>>,
-  ): void {
-    if (held.unread !== undefined) this.unread = true;
+  add(objectApiName: string, held: HeldAfterWrite): void {
+    if (held.unread !== undefined || held.unproven !== undefined) this.unread = true;
     if (held.notHeld === 0) return;
     const object = this.of.get(objectApiName) ?? { count: 0, fields: new Set<string>() };
     object.count += held.notHeld;
@@ -247,7 +249,7 @@ export class NotHeldTally {
     return total;
   }
 
-  /** Whether every write was read again, and the org held every row as written. */
+  /** Whether every row written was read again, each field of it, and the org held it as written. */
   allHeld(): boolean {
     return !this.unread && this.of.size === 0;
   }

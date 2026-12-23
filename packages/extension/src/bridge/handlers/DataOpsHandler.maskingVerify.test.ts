@@ -529,6 +529,25 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       expect(await maskedFields()).toEqual([]);
     });
 
+    it('is what it masked still, after a restore that did not find every record it wrote when it read them again', async () => {
+      const contacts = contactsOf(3);
+      const { update } = orgOf(contacts);
+      const snapshotId = await maskKept();
+      // The org takes the three, then a colleague deletes one before the read.
+      update.mockImplementationOnce(async (batch) => {
+        for (const sent of batch) {
+          Object.assign(contacts.find((row) => row.Id === sent.Id) ?? {}, sent);
+        }
+        contacts.splice(0, 1);
+        return batch.map((sent) => ({ success: true, id: sent.Id }));
+      });
+
+      await restore(snapshotId);
+
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ totalRestored: 3 });
+      expect(await maskedFields()).toContain('Contact.Email');
+    });
+
     it('is a masking in slices still, once a slice’s file held fewer contacts than its snapshot', async () => {
       orgOf(contactsOf(250));
       const { setId } = await maskInSlices();
