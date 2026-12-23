@@ -1040,6 +1040,21 @@
         "readAsWindows1252": "Este arquivo não está em UTF-8: foi lido como Windows-1252, o formato usual de um CSV do Excel na Europa Ocidental. Confira uma de suas palavras: {{sample}}. Se estiver errada, salve o arquivo como \"CSV UTF-8\" no Excel e escolha-o novamente.",
         "unknownEncoding": "Este arquivo não pode ser lido como texto: não está em UTF-8 nem em Windows-1252, ou não é um CSV. No Excel, salve-o como \"CSV UTF-8\" e escolha-o novamente.",
         "unreadable": "Não foi possível ler o arquivo. Se ele estiver aberto em outro programa, feche-o e escolha-o novamente."
+      },
+      "limits": {
+        "cause_one": "{{who}} excedeu um limite do Salesforce ({{limit}}) em uma chamada de {{count}} registro, e a org recusou a chamada inteira.",
+        "cause_other": "{{who}} excedeu um limite do Salesforce ({{limit}}) em uma chamada de {{count}} registros, e a org recusou a chamada inteira.",
+        "someAutomation": "Um gatilho ou um Flow da org",
+        "smaller_one": "A importação os enviou de novo de {{size}} em {{size}}, o que custou {{count}} solicitação de API a mais.",
+        "smaller_other": "A importação os enviou de novo de {{size}} em {{size}}, o que custou {{count}} solicitações de API a mais.",
+        "refusedAlone_one": "{{count}} registro continuou recusado: a automação excede o limite com um registro enviado sozinho.",
+        "refusedAlone_other": "{{count}} registros continuaram recusados: a automação excede o limite com um registro enviado sozinho.",
+        "notTried_one": "{{count}} registro continuou recusado: a importação havia usado as {{allowed}} solicitações de API adicionais que pode usar.",
+        "notTried_other": "{{count}} registros continuaram recusados: a importação havia usado as {{allowed}} solicitações de API adicionais que pode usar.",
+        "noRequests_one": "{{count}} registro continuou recusado: restam hoje poucas solicitações de API na org para tentá-lo em uma chamada menor.",
+        "noRequests_other": "{{count}} registros continuaram recusados: restam hoje poucas solicitações de API na org para tentá-los em chamadas menores.",
+        "wayOut": "Para importar o que foi recusado, desative essa automação na org ou peça que a corrijam. Depois remova o que esta importação criou, se criou algo, e importe o arquivo novamente.",
+        "wayOutLater": "Para importar o que foi recusado, espere até que a org tenha solicitações de API de novo, em até 24 horas, ou desative essa automação nela. Depois remova o que esta importação criou, se criou algo, e importe o arquivo novamente."
       }
     },
     "modeSelect": {

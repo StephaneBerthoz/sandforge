@@ -4,6 +4,7 @@ import type { seedConfigSchema } from '../../schemas/seed-config.schema.js';
 import type {
   SeedTemplate,
   CsvImportConfig,
+  CsvLimitCost,
   CsvColumnMapping,
   CsvValidationResult,
   SeedExecutionResult,
@@ -581,13 +582,11 @@ export interface SeedCsvExecuteResponse extends BaseMessage {
      */
     contactPoints?: ForgeContactPointsReport;
     /**
-     * What a limit of the target's automation cost the import, each a
-     * sentence of its own: which trigger hit which limit on a call of how
-     * many, the size it went at and the calls more, and the rows left refused
-     * once the smaller calls it allows itself were spent. Absent when no
-     * limit refused a call.
+     * What a limit of the target's automation cost the import: the smaller
+     * calls it sent, and the rows it left refused. Absent when no limit
+     * refused a call.
      */
-    notes?: string[];
+    limitCost?: CsvLimitCost;
   };
 }
 

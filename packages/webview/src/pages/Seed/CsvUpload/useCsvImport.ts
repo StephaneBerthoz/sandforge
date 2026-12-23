@@ -2,6 +2,7 @@ import { useState, useCallback, useMemo } from 'react';
 import type { TFunction } from 'i18next';
 import type {
   CsvColumnMapping,
+  CsvLimitCost,
   CsvValidationResult,
   ForgeContactPointsReport,
   RunCheckpointInfo,
@@ -61,10 +62,10 @@ export interface CsvExecutionResult {
    */
   contactPoints?: ForgeContactPointsReport;
   /**
-   * What a limit of the target's automation cost the import, each a sentence
-   * of its own: the smaller calls it sent, and the rows it left refused.
+   * What a limit of the target's automation cost the import: the smaller
+   * calls it sent, and the rows it left refused.
    */
-  notes?: string[];
+  limitCost?: CsvLimitCost;
 }
 
 /** Return type of the useCsvImport hook. */

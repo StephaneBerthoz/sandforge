@@ -146,9 +146,16 @@ describe('a CSV import into an org whose trigger passes a Salesforce limit on a 
       1,
       ...Array.from({ length: 6 }, (_, i) => [i === 5 ? 99 : 100, 50, i === 5 ? 49 : 50]).flat(),
     ]);
-    expect(answer['notes']).toEqual([
-      'Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, 19 calls more.',
-    ]);
+    expect(answer['limitCost']).toEqual({
+      automation: 'Ledger_Trigger',
+      limit: 'Too many SOQL queries',
+      from: 200,
+      size: 50,
+      extraCalls: 19,
+      refusedAlone: 0,
+      notTried: 0,
+      allowed: 500,
+    });
     const kept = await nodeSeedRunCreations(storage).get(OPERATION_ID);
     expect(kept?.created.flatMap((object) => object.ids)).toHaveLength(600);
   });
@@ -161,11 +168,12 @@ describe('a CSV import into an org whose trigger passes a Salesforce limit on a 
     expect(answer).toMatchObject({ insertedCount: 150, failedCount: 0 });
     expect(eachRowWrittenOnce(org, 150)).toBe(true);
     expect(org.rest[0]).toBe(150);
-    expect(answer['notes']).toEqual([
-      expect.stringMatching(
-        /^Ledger_Trigger hit Too many SOQL queries on a call of 150: sent \d+ at a time, \d+ calls more\.$/,
-      ),
-    ]);
+    expect(answer['limitCost']).toMatchObject({
+      from: 150,
+      size: 37,
+      refusedAlone: 0,
+      notTried: 0,
+    });
   });
 
   it('sends no more smaller calls than half of what the daily API requests leave past the import’s own, and says the rows it left refused', async () => {
@@ -179,17 +187,23 @@ describe('a CSV import into an org whose trigger passes a Salesforce limit on a 
     // call more was the last.
     expect(org.rest).toEqual([150, 1, 75, 74]);
     expect(answer).toMatchObject({ insertedCount: 1, failedCount: 149 });
-    expect(answer['notes']).toEqual(
-      expect.arrayContaining([
-        '149 not sent in smaller calls: the run had spent the 3 smaller calls it allows itself.',
-      ]),
-    );
+    expect(answer['limitCost']).toMatchObject({ notTried: 149, allowed: 3 });
+  });
+
+  it('says that the day’s API requests allowed no smaller call, where the import’s own take what is left', async () => {
+    const org = limitTriggerOrg({ above: 50 });
+
+    const answer = await run(org, 150, 9);
+
+    expect(org.rest).toEqual([150]);
+    expect(answer).toMatchObject({ insertedCount: 0, failedCount: 150 });
+    expect(answer['limitCost']).toMatchObject({ extraCalls: 0, notTried: 150, allowed: 0 });
   });
 
   it('says nothing of smaller calls when no limit refused a call', async () => {
     const answer = await run(limitTriggerOrg({ above: 1_000 }), 150);
 
     expect(answer).toMatchObject({ insertedCount: 150, failedCount: 0 });
-    expect(answer).not.toHaveProperty('notes');
+    expect(answer).not.toHaveProperty('limitCost');
   });
 });

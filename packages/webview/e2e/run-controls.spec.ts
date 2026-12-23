@@ -592,12 +592,19 @@ for (const theme of THEMES) {
         insertedCount: 2,
         failedCount: 0,
         errors: [],
-        notes: [
-          'Ledger_Trigger hit Too many SOQL queries on a call of 2: sent 1 at a time, 2 calls more.',
-        ],
+        limitCost: {
+          automation: 'Ledger_Trigger',
+          limit: 'Too many SOQL queries',
+          from: 2,
+          size: 1,
+          extraCalls: 2,
+          refusedAlone: 0,
+          notTried: 1,
+          allowed: 0,
+        },
       });
 
-      await expect(page.getByTestId('csv-notes')).toContainText('sent 1 at a time', {
+      await expect(page.getByTestId('csv-notes')).toContainText('sent them again 1 at a time', {
         timeout: 10_000,
       });
       await passesAxe(page);

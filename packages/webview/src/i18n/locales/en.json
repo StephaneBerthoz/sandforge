@@ -1040,6 +1040,21 @@
         "readAsWindows1252": "This file is not in UTF-8: it was read as Windows-1252, the usual format of an Excel CSV in Western Europe. Check one of its words: {{sample}}. If it is wrong, save the file as \"CSV UTF-8\" in Excel, then choose it again.",
         "unknownEncoding": "This file cannot be read as text: it is neither in UTF-8 nor in Windows-1252, or it is not a CSV. In Excel, save it as \"CSV UTF-8\", then choose it again.",
         "unreadable": "The file could not be read. If another program has it open, close it there, then choose it again."
+      },
+      "limits": {
+        "cause_one": "{{who}} hit a Salesforce limit ({{limit}}) on a call of {{count}} record, and the org refused the whole call.",
+        "cause_other": "{{who}} hit a Salesforce limit ({{limit}}) on a call of {{count}} records, and the org refused the whole call.",
+        "someAutomation": "A trigger or a Flow of the org",
+        "smaller_one": "The import sent them again {{size}} at a time, which took {{count}} more API request.",
+        "smaller_other": "The import sent them again {{size}} at a time, which took {{count}} more API requests.",
+        "refusedAlone_one": "{{count}} record stayed refused: the automation passes the limit on a record sent on its own.",
+        "refusedAlone_other": "{{count}} records stayed refused: the automation passes the limit on a record sent on its own.",
+        "notTried_one": "{{count}} record stayed refused: the import had used the {{allowed}} extra API requests it may take.",
+        "notTried_other": "{{count}} records stayed refused: the import had used the {{allowed}} extra API requests it may take.",
+        "noRequests_one": "{{count}} record stayed refused: too few API requests are left in the org today to try it in a smaller call.",
+        "noRequests_other": "{{count}} records stayed refused: too few API requests are left in the org today to try them in smaller calls.",
+        "wayOut": "To import what was refused, turn that automation off in the org or have it fixed. Then remove what this import created, if anything, and import the file again.",
+        "wayOutLater": "To import what was refused, wait until the org has API requests again, within 24 hours, or turn that automation off there. Then remove what this import created, if anything, and import the file again."
       }
     },
     "modeSelect": {

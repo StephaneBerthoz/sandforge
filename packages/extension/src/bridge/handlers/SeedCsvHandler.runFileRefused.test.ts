@@ -20,7 +20,7 @@ vi.mock('../../core/common/sforceLimitParser.js', () => ({
 const writer = vi.hoisted(() => ({
   insert: vi.fn(),
   upsert: vi.fn(),
-  limitNotes: vi.fn(() => []),
+  limitCost: vi.fn(),
 }));
 const validator = vi.hoisted(() => ({ validate: vi.fn() }));
 

@@ -45,7 +45,7 @@ const steps: string[] = [];
 const writer = vi.hoisted(() => ({
   insert: vi.fn(),
   upsert: vi.fn(),
-  limitNotes: vi.fn(() => []),
+  limitCost: vi.fn(),
   /** What the import told the writer to tell it of each call: what its run's file keeps. */
   calls: undefined as undefined | { answered: (...args: unknown[]) => void },
 }));

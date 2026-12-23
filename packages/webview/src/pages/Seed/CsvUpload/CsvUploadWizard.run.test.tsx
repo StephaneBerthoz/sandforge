@@ -358,17 +358,29 @@ describe('CsvUploadWizard, once the import is asked to run', () => {
   });
 
   it('says what a limit of the target’s automation cost the import under its counts, apart from its errors', () => {
-    const smaller =
-      'Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, 19 calls more.';
     csvState = executeStep({
       executionStatus: 'complete',
-      executionResult: { insertedCount: 600, failedCount: 0, errors: [], notes: [smaller] },
+      executionResult: {
+        insertedCount: 600,
+        failedCount: 0,
+        errors: [],
+        limitCost: {
+          automation: 'Ledger_Trigger',
+          limit: 'Too many SOQL queries',
+          from: 200,
+          size: 50,
+          extraCalls: 19,
+          refusedAlone: 0,
+          notTried: 0,
+          allowed: 500,
+        },
+      },
     });
     render(<CsvUploadWizard onBack={vi.fn()} />);
 
     expect(screen.getByText('600 records inserted')).toBeDefined();
-    const notes = screen.getByTestId('csv-notes');
-    expect([...notes.querySelectorAll('li')].map((note) => note.textContent)).toEqual([smaller]);
-    expect(notes.className).not.toContain('status-error');
+    const note = screen.getByTestId('csv-notes');
+    expect(note.textContent).toContain('sent them again 50 at a time');
+    expect(note.className).not.toContain('status-error');
   });
 });

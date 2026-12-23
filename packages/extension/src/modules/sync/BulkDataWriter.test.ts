@@ -2126,6 +2126,42 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
     ]);
   });
 
+  it('gives in figures what a limit cost an object, for a page that words it, and nothing where none refused a call', async () => {
+    const sent = limitWriter(limitOrg()).writer;
+    await sent.insert('Account', accounts(200), 200);
+    expect(sent.limitCost('Account', 'insert')).toEqual({
+      automation: 'Ledger_Trigger',
+      limit: 'Too many SOQL queries',
+      from: 200,
+      size: 100,
+      extraCalls: 3,
+      refusedAlone: 0,
+      notTried: 0,
+      allowed: expect.any(Number),
+    });
+    expect(sent.limitCost('Account', 'update')).toBeUndefined();
+    expect(sent.limitCost('Contact', 'insert')).toBeUndefined();
+
+    const none = limitWriter(limitOrg(), { splitAllowance: 0 }).writer;
+    await none.insert('Account', accounts(200), 200);
+    expect(none.limitCost('Account', 'insert')).toMatchObject({
+      from: 200,
+      extraCalls: 0,
+      notTried: 200,
+      allowed: 0,
+    });
+    expect(none.limitCost('Account', 'insert')).not.toHaveProperty('size');
+
+    const whole = limitWriter(limitOrg({ above: 0 })).writer;
+    await whole.insert('Account', accounts(200), 200);
+    expect(whole.limitCost('Account', 'insert')).toMatchObject({
+      extraCalls: 2,
+      refusedAlone: 200,
+      notTried: 0,
+    });
+    expect(whole.limitCost('Account', 'insert')).not.toHaveProperty('size');
+  });
+
   it('grants no more smaller calls than the gate allows once it has read what the org has left', async () => {
     const org = limitOrg();
     const { writer } = limitWriter(org);

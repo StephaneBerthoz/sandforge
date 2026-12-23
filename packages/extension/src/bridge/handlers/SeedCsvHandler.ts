@@ -138,7 +138,7 @@ function rowsThatFit(
  * extension validates against the live describe metadata (CsvValidator) and
  * writes through BulkDataWriter (REST batches / Bulk API with retry):
  *   seed:csv:validate -> seed:csv:validate:response (CsvValidationResult)
- *   seed:csv:execute  -> seed:csv:execute:response  { insertedCount, failedCount, errors, runId?, contactPoints?, notes? }
+ *   seed:csv:execute  -> seed:csv:execute:response  { insertedCount, failedCount, errors, runId?, contactPoints?, limitCost? }
  * Validation failures are reported on `seed:csv:error`; execute failures on
  * `operation:failed` (same convention as seed:execute / sync:execute).
  *
@@ -936,9 +936,10 @@ export class SeedCsvHandler implements DomainHandler {
       const failedCount = outcomes.length - insertedCount;
       // What a limit of the target's automation cost the import: the smaller
       // calls it sent, and the rows it left refused for want of them.
-      const notes = writer.limitNotes(parsed.objectApiName, [
+      const limitCost = writer.limitCost(
+        parsed.objectApiName,
         parsed.externalIdField ? 'upsert' : 'insert',
-      ]);
+      );
       const reached = failedCount === 0 ? 'success' : insertedCount > 0 ? 'partial' : 'failure';
       /** How the import ended: one stopped short is never a success. */
       const ended = cancelled && reached === 'success' ? 'partial' : reached;
@@ -1018,7 +1019,7 @@ export class SeedCsvHandler implements DomainHandler {
         ...(keptAll && created > 0 ? { runId: operationId } : {}),
         ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),
         ...(contactPointsSaid ? { contactPoints: contactPointsSaid } : {}),
-        ...(notes.length > 0 ? { notes } : {}),
+        ...(limitCost ? { limitCost } : {}),
       };
       if (cancelled) {
         // Ended the way a cancelled Sync or Seed ends: aborted in the registry

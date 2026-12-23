@@ -3,11 +3,13 @@ import {
   limitCauseOf,
   recordWriteHeaders,
   SF_LIMITS,
+  type CsvLimitCost,
   type GovernorLimitCause,
 } from '@sandforge/shared';
 import {
   allowedFor,
   BULK_CHUNK,
+  FULL_CALL_SIZE,
   GOVERNOR_LIMIT_ALONE,
   GOVERNOR_LIMIT_KEPT_WHOLE,
   limitSplitting,
@@ -547,6 +549,28 @@ export class BulkDataWriter {
       else if (report.alone > 0) notes.push(GOVERNOR_LIMIT_ALONE);
     }
     return [...new Set(notes)];
+  }
+
+  /**
+   * {@link limitNotes} of one operation of an object in figures, for a page
+   * that words them itself; undefined where it says nothing.
+   */
+  limitCost(objectName: string, op: CallOp): CsvLimitCost | undefined {
+    const key: CallKey = { objectApiName: objectName, op };
+    const report = this.splitting.sizes.report(key);
+    const refusedAlone = report ? report.alone + report.keptWhole : 0;
+    if (!report || report.rows + report.notSplit + refusedAlone === 0) return undefined;
+    const cut = !report.wholeAlone && report.to < FULL_CALL_SIZE && report.rows > 0;
+    return {
+      ...(report.automation !== undefined ? { automation: report.automation } : {}),
+      limit: report.limit ?? 'System.LimitException',
+      from: report.from,
+      ...(cut ? { size: report.to } : {}),
+      extraCalls: report.extraCalls,
+      refusedAlone,
+      notTried: report.notSplit,
+      allowed: allowedFor(this.splitting.allowance, key),
+    };
   }
 
   /**

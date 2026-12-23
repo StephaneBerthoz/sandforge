@@ -1040,6 +1040,21 @@
         "readAsWindows1252": "Diese Datei ist nicht in UTF-8: Sie wurde als Windows-1252 gelesen, das übliche Format einer Excel-CSV in Westeuropa. Prüfen Sie eines ihrer Wörter: {{sample}}. Wenn es falsch ist, speichern Sie die Datei in Excel als „CSV UTF-8“ und wählen Sie sie erneut aus.",
         "unknownEncoding": "Diese Datei kann nicht als Text gelesen werden: Sie ist weder in UTF-8 noch in Windows-1252, oder sie ist keine CSV. Speichern Sie sie in Excel als „CSV UTF-8“ und wählen Sie sie erneut aus.",
         "unreadable": "Die Datei konnte nicht gelesen werden. Wenn sie in einem anderen Programm geöffnet ist, schließen Sie sie dort und wählen Sie sie erneut aus."
+      },
+      "limits": {
+        "cause_one": "{{who}} hat bei einem Aufruf mit {{count}} Datensatz ein Salesforce-Limit ({{limit}}) überschritten, und die Org hat den ganzen Aufruf abgelehnt.",
+        "cause_other": "{{who}} hat bei einem Aufruf mit {{count}} Datensätzen ein Salesforce-Limit ({{limit}}) überschritten, und die Org hat den ganzen Aufruf abgelehnt.",
+        "someAutomation": "Ein Trigger oder ein Flow der Org",
+        "smaller_one": "Der Import hat sie erneut zu je {{size}} gesendet, was {{count}} API-Anfrage mehr gekostet hat.",
+        "smaller_other": "Der Import hat sie erneut zu je {{size}} gesendet, was {{count}} API-Anfragen mehr gekostet hat.",
+        "refusedAlone_one": "{{count}} Datensatz blieb abgelehnt: Die Automatisierung überschreitet das Limit schon bei einem einzeln gesendeten Datensatz.",
+        "refusedAlone_other": "{{count}} Datensätze blieben abgelehnt: Die Automatisierung überschreitet das Limit schon bei einem einzeln gesendeten Datensatz.",
+        "notTried_one": "{{count}} Datensatz blieb abgelehnt: Der Import hatte die {{allowed}} zusätzlichen API-Anfragen verbraucht, die ihm zustehen.",
+        "notTried_other": "{{count}} Datensätze blieben abgelehnt: Der Import hatte die {{allowed}} zusätzlichen API-Anfragen verbraucht, die ihm zustehen.",
+        "noRequests_one": "{{count}} Datensatz blieb abgelehnt: Der Org bleiben heute zu wenige API-Anfragen, um ihn in einem kleineren Aufruf zu versuchen.",
+        "noRequests_other": "{{count}} Datensätze blieben abgelehnt: Der Org bleiben heute zu wenige API-Anfragen, um sie in kleineren Aufrufen zu versuchen.",
+        "wayOut": "Um das Abgelehnte zu importieren, schalten Sie diese Automatisierung in der Org aus oder lassen Sie sie korrigieren. Entfernen Sie dann, was dieser Import gegebenenfalls erstellt hat, und importieren Sie die Datei erneut.",
+        "wayOutLater": "Um das Abgelehnte zu importieren, warten Sie, bis die Org wieder API-Anfragen hat, innerhalb von 24 Stunden, oder schalten Sie diese Automatisierung dort aus. Entfernen Sie dann, was dieser Import gegebenenfalls erstellt hat, und importieren Sie die Datei erneut."
       }
     },
     "modeSelect": {

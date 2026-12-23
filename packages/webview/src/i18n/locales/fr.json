@@ -1040,6 +1040,21 @@
         "readAsWindows1252": "Ce fichier n'est pas en UTF-8 : il a été lu en Windows-1252, le format habituel d'un CSV d'Excel en Europe de l'Ouest. Vérifiez un de ses mots : {{sample}}. S'il est faux, enregistrez le fichier au format « CSV UTF-8 » dans Excel, puis choisissez-le à nouveau.",
         "unknownEncoding": "Ce fichier ne peut pas être lu comme du texte : il n'est ni en UTF-8 ni en Windows-1252, ou ce n'est pas un CSV. Dans Excel, enregistrez-le au format « CSV UTF-8 », puis choisissez-le à nouveau.",
         "unreadable": "Le fichier n'a pas pu être lu. S'il est ouvert dans un autre programme, fermez-le, puis choisissez-le à nouveau."
+      },
+      "limits": {
+        "cause_one": "{{who}} a dépassé une limite de Salesforce ({{limit}}) sur un appel de {{count}} enregistrement, et l'org a refusé tout l'appel.",
+        "cause_other": "{{who}} a dépassé une limite de Salesforce ({{limit}}) sur un appel de {{count}} enregistrements, et l'org a refusé tout l'appel.",
+        "someAutomation": "Un déclencheur ou un Flow de l'org",
+        "smaller_one": "L'import les a renvoyés par {{size}} à la fois, ce qui a pris {{count}} requête d'API de plus.",
+        "smaller_other": "L'import les a renvoyés par {{size}} à la fois, ce qui a pris {{count}} requêtes d'API de plus.",
+        "refusedAlone_one": "{{count}} enregistrement est resté refusé : l'automatisation dépasse la limite sur un enregistrement envoyé seul.",
+        "refusedAlone_other": "{{count}} enregistrements sont restés refusés : l'automatisation dépasse la limite sur un enregistrement envoyé seul.",
+        "notTried_one": "{{count}} enregistrement est resté refusé : l'import avait utilisé les {{allowed}} requêtes d'API supplémentaires qu'il peut prendre.",
+        "notTried_other": "{{count}} enregistrements sont restés refusés : l'import avait utilisé les {{allowed}} requêtes d'API supplémentaires qu'il peut prendre.",
+        "noRequests_one": "{{count}} enregistrement est resté refusé : il reste trop peu de requêtes d'API dans l'org aujourd'hui pour l'essayer dans un appel plus petit.",
+        "noRequests_other": "{{count}} enregistrements sont restés refusés : il reste trop peu de requêtes d'API dans l'org aujourd'hui pour les essayer en appels plus petits.",
+        "wayOut": "Pour importer ce qui a été refusé, désactivez cette automatisation dans l'org ou faites-la corriger. Retirez ensuite ce que cet import a créé, le cas échéant, et importez à nouveau le fichier.",
+        "wayOutLater": "Pour importer ce qui a été refusé, attendez que l'org ait à nouveau des requêtes d'API, sous 24 heures, ou désactivez-y cette automatisation. Retirez ensuite ce que cet import a créé, le cas échéant, et importez à nouveau le fichier."
       }
     },
     "modeSelect": {
