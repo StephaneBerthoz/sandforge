@@ -56,6 +56,9 @@ const CUSTOM_ADDRESS: Record<string, string> = {
   Home__PostalCode__s: 'string',
 };
 
+/** A field of the admin's own that holds a name, under one no rule reads as a name's. */
+const UNKNOWN_NAME = { Spouse_Name__c: 'string' };
+
 /** An object as a real org describes it, but for the references and choices this test does not follow. */
 function describedAsReal(name: string, keyPrefix: string): DescribeSObjectResult {
   const real = realDescribe(name);
@@ -64,7 +67,10 @@ function describedAsReal(name: string, keyPrefix: string): DescribeSObjectResult
     ...real.fields,
     ...(name === 'Contact'
       ? Object.fromEntries(
-          Object.entries(CUSTOM_ADDRESS).map(([part, type]) => [part, [type, 'create', 'update']]),
+          Object.entries({ ...CUSTOM_ADDRESS, ...UNKNOWN_NAME }).map(([part, type]) => [
+            part,
+            [type, 'create', 'update'],
+          ]),
         )
       : {}),
   };
@@ -120,6 +126,7 @@ const VALUES: Record<string, unknown> = {
   SuppliedName: 'Quentin Lemaire',
   SuppliedPhone: '+33 1 23 45 67 89',
   Home__Street__s: '4 quai de la Loire',
+  Spouse_Name__c: 'Odile Marchand',
 };
 
 /** What a text of the source says: a person, their number, an address of theirs, and someone else. */
@@ -413,6 +420,15 @@ describe('what a clone an agent starts from a production org sends the target, f
       'Website',
     );
     for (const part of Object.keys(CUSTOM_ADDRESS)) expect(all['Contact']).not.toContain(part);
+  });
+
+  it('copies in either mode a name held by a field whose own name does not say so, and names it nowhere', async () => {
+    for (const extra of [{}, { anonymizeEverything: true }]) {
+      await clone(CONTACT, extra);
+      const contact = creates.find(({ name }) => name === 'Contact')?.rows[0];
+      expect(contact?.['Spouse_Name__c']).toBe('Odile Marchand');
+      expect(JSON.stringify(answered()['personalFieldsCopied'])).not.toContain('Spouse_Name__c');
+    }
   });
 
   it('copies the texts whole by default, the emails and phone numbers typed there among them', async () => {
