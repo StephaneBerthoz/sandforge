@@ -8112,6 +8112,7 @@
     "openHistory": "Ver esta ejecución en el historial",
     "againInserts": "Si se vuelve a ejecutar, un Sync rápido inserta estos registros una segunda vez: elimine primero lo que creó esta ejecución, o haga un upsert sobre un ID externo en el asistente completo.",
     "leftRunning": "Había un Sync rápido en curso cuando se cerró esta página, y puede que siga escribiendo. Mire las Operaciones en vivo del Monitor, o la pestaña Historial, antes de volver a iniciarlo: una segunda ejecución inserta los mismos registros dos veces.",
+    "openLiveOps": "Abrir Operaciones en vivo",
     "syncInto": "Sincronizar en {{target}}",
     "insertsNeutralized": "Inserta cada registro; los correos y los números de teléfono se neutralizan.",
     "readCut": "{{read}} de los {{held}} registros de la org de origen: el resto no se copia.",

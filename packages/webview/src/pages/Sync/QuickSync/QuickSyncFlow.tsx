@@ -162,7 +162,7 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
             onClick={() => navigate('monitor')}
             data-testid="quick-sync-left-running-monitor"
           >
-            {t('seed.removal.historyOpenLiveOps')}
+            {t('quickSync.openLiveOps')}
           </Button>
         </div>
       )}

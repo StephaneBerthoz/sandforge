@@ -8112,6 +8112,7 @@
     "openHistory": "Diesen Lauf im Verlauf ansehen",
     "againInserts": "Erneut gestartet, fügt ein Schnell-Sync diese Datensätze ein zweites Mal ein: Entfernen Sie zuerst, was dieser Lauf erstellt hat, oder führen Sie im vollständigen Assistenten einen Upsert über eine externe ID aus.",
     "leftRunning": "Beim Schließen dieser Seite lief ein Schnell-Sync, und er schreibt möglicherweise noch. Sehen Sie im Monitor unter Live-Operationen oder im Tab Verlauf nach, bevor Sie ihn erneut starten: Ein zweiter Lauf fügt dieselben Datensätze doppelt ein.",
+    "openLiveOps": "Live-Operationen öffnen",
     "syncInto": "In {{target}} synchronisieren",
     "insertsNeutralized": "Fügt jeden Datensatz ein; E-Mail-Adressen und Telefonnummern werden neutralisiert.",
     "readCut": "{{read}} der {{held}} Datensätze der Quell-Org: Der Rest wird nicht kopiert.",
