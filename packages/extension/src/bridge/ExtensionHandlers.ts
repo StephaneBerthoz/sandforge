@@ -648,8 +648,8 @@ export class ExtensionHandlers {
    * The runs of this machine on an org, for the sweep of a run of `module`,
    * beside those it keeps itself: what Forge, Sync and Seed keep of theirs,
    * the writes the audit trail alone names, a Frozen load among them, each
-   * dated by its end (`auditedRunsOf`), and a run of a handler that writes to
-   * the org now, which no history holds yet.
+   * dated by its end, a load from its start (`auditedRunsOf`), and a run of a
+   * handler that writes to the org now, which no history holds yet.
    */
   private otherModuleRuns(
     module: 'forge' | 'sync' | 'seed' | 'frozen',

@@ -503,6 +503,7 @@ describe('the runs of this machine on an org', () => {
       action,
       outcome,
       timestamp: new Date(during).toISOString(),
+      details: {},
     });
 
     const runs = auditedRunsOf([
@@ -523,11 +524,33 @@ describe('the runs of this machine on an org', () => {
     expect(auditedRunsOf([entry('frozen_load')], 'frozen_load')).toEqual([]);
   });
 
+  it('counts a Frozen load that began in reach of the sweep, however long after it ended', () => {
+    const ended = Date.parse(LAST_WRITE) + 40 * 60_000;
+    const load = (began: number) =>
+      auditedRunsOf([
+        {
+          action: 'frozen_load',
+          outcome: 'success',
+          timestamp: new Date(ended).toISOString(),
+          details: { startedAt: new Date(began).toISOString() },
+        },
+      ]);
+
+    expect(load(Date.parse(LAST_WRITE) + 5 * 60_000)).toEqual([
+      { ids: [], idsUntold: true, from: Date.parse(LAST_WRITE) + 5 * 60_000, to: ended },
+    ]);
+    expect(otherRunsInSweep(WRITTEN, load(Date.parse(LAST_WRITE) + 5 * 60_000))).toHaveLength(1);
+    expect(otherRunsInSweep(WRITTEN, load(Date.parse(LAST_WRITE) + 20 * 60_000))).toEqual([]);
+    // A start the clock was set back past, or none, leaves the end.
+    expect(load(ended + 60_000)[0]?.from).toBe(ended);
+  });
+
   it('says of a masking, and of the erasure of a person, that it created nothing', () => {
     const entry = (action: AuditAction) => ({
       action,
       outcome: 'success' as const,
       timestamp: new Date(during).toISOString(),
+      details: {},
     });
     const runs = auditedRunsOf([entry('anonymize_execute'), entry('subject_erase')]);
 

@@ -625,6 +625,30 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
 
       expect(org.ids('Task')).toEqual([]);
     });
+
+    it('takes none beside a Frozen load begun minutes after this run, however late it ended, and still takes what is tied to nothing', async () => {
+      org.add('Task', rec(fakeId('00T', 2), 'Loose task'));
+      auditCliRun(
+        {
+          action: 'frozen_load',
+          module: 'frozen',
+          operationId: 'beside-2',
+          orgId: ORG_ID,
+          outcome: 'success',
+          objects: [],
+          details: { startedAt: '2026-10-01T10:02:00.000Z' },
+        },
+        new Map([[ORG_ID, { alias: 'TGT', username: '' }]]),
+        new Date('2026-10-01T10:40:00.000Z'),
+      );
+
+      const flags = ['--sweep', '--sweep-late', '--sweep-untied', '--mute-automation'];
+      expect(await remove(...flags)).toBe(3);
+
+      expect(org.ids('Task')).toEqual([fakeId('00T', 1)]);
+      expect(stdout).toContain('--sweep-late is refused: A run of this machine whose records');
+      expect(stdout).not.toContain('--sweep-untied is refused');
+    });
   });
 
   describe('told to take what is tied to nothing while another run of this machine wrote in its window', () => {
