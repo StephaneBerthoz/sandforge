@@ -529,7 +529,9 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
       'Records the run linked to, which DEV-SANDBOX already held, are kept, and so is a record that records staying in DEV-SANDBOX depend on.',
     );
     expect(dialog.textContent).toContain(
-      'A record changed since the run ended, or one that records added since depend on, is kept unless you include it below.',
+      'A record changed since the run ended, or one that records added since depend on, is kept unless you include it below. ' +
+        'What the run wrote under a record that is kept goes all the same, such as the lines of an order in Draft someone changed; ' +
+        'the lines of an activated order stay with it.',
     );
     expect(
       within(screen.getByTestId('forge-removal-plan'))

@@ -838,11 +838,22 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       expect(left()).toEqual({});
     });
 
-    /** The order `n` stays, with its items and what they use; the other one goes. */
+    /**
+     * The order `n` stays, activated, with its items and what they use; in
+     * Draft, without them, which the removal says. The other one goes.
+     */
     async function expectKept(n: number): Promise<void> {
+      const kept = ORDERS[n].target;
+      const drafted = org.all('Order').some(({ Id, Status }) => Id === kept && Status === 'Draft');
+      const items = org.all('OrderItem').filter(({ OrderId }) => OrderId === kept).length;
+
       const removed = await remove('10:05:00');
 
       expect(counts(removed.objects)).toContainEqual(['Order', 2, 1, 1, 0]);
+      expect(removed.objects.find((o) => o.objectApiName === 'Order')?.takenUnderKept).toEqual(
+        drafted ? { count: items, objects: ['OrderItem'] } : undefined,
+      );
+      expect(org.all('OrderItem')).toHaveLength(drafted ? 0 : items);
       expect(org.all('Order').map((order) => order.Id)).toEqual([ORDERS[n].target]);
       expect(removed.exit).toBe(3);
 
@@ -914,6 +925,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           '  Account: 1 kept for records that stay (Order) of 1',
         ]),
       );
+      // Activated, the order keeps its items: nothing goes from under it.
+      expect(said.join('\n')).not.toContain('goes all the same');
       // The same numbers from the removal itself: see `remove`.
       await expectKept(0);
     });
@@ -1024,6 +1037,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
 
         const removed = await remove('10:05:00');
 
+        expect(removed.objects.flatMap((o) => o.takenUnderKept ?? [])).toEqual([]);
         expect(removed.objects.reduce((sum, o) => sum + o.deleted, 0)).toBe(14);
         expect(removed.status).toBe('success');
         expect(left()).toEqual({});
@@ -1198,6 +1212,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
               ? '  Order: 1 kept, changed since the run, 1 kept, dated anew since the run of 2'
               : '  Order: 2 kept, dated anew since the run of 2',
             ...(redated === 2 ? [REDATED] : []),
+            '      what the run wrote under them goes all the same: 2 record(s) (OrderItem)',
           ]),
         );
 
@@ -1209,6 +1224,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           ['Account', 1, 0, 0, 1, 'Order'],
         ]);
         expect(removed.objects[1]?.keptRedated).toBe(redated);
+        expect(removed.objects[1]?.takenUnderKept).toEqual({ count: 2, objects: ['OrderItem'] });
         expect(removed.exit).toBe(3);
 
         expect((await remove('10:06:00', '--include-changed')).status).toBe('success');
@@ -1305,6 +1321,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           ['Order', 1, 1, 0, 0],
           ['Account', 1, 0, 1, 0],
         ]);
+        expect(removed.objects[2]?.takenUnderKept).toEqual({ count: 1, objects: ['Order'] });
         expect(removed.exit).toBe(3);
         expect(left()).toEqual({ Account: 1, Task: 1 });
 

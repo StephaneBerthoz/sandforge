@@ -849,6 +849,8 @@ describe('sandforge-clone --remove', () => {
           '2 record(s) the target already held, which the run linked to or wrote over, stay',
           'records changed since the run stay, as do those records added since depend on ' +
             '(--include-changed takes them)',
+          'what the run wrote under a record that stays goes all the same, but for the lines of ' +
+            'an order or a contract that is activated (--preview counts it)',
         ]),
       );
     });
@@ -3437,6 +3439,28 @@ describe('sandforge-clone removal lines', () => {
       '  Order: 2 kept, changed since the run, 1 kept, dated anew since the run of 3',
       '      the org dated it anew as the user the run wrote as, as a call or an automation that ' +
         'ends late does: whether someone changed it too cannot be told, and --include-changed takes it',
+    ]);
+  });
+
+  it('says what went from under the records it kept, as the run wrote it', () => {
+    const items = { count: 2, objects: ['OrderItem'] };
+    expect(
+      removalLines('partial', [
+        objectResult('OrderItem', 2),
+        objectResult('Order', 1, { deleted: 0, keptChanged: 1, takenUnderKept: items }),
+        objectResult('Account', 2, {
+          deleted: 0,
+          keptChanged: 2,
+          takenUnderKept: { count: 3, objects: ['Contact', 'Task'] },
+        }),
+      ]),
+    ).toEqual([
+      'removal: PARTIAL',
+      '  OrderItem: 2 deleted of 2',
+      '  Order: 1 kept, changed since the run of 1',
+      '      what the run wrote under it went all the same: 2 record(s) (OrderItem)',
+      '  Account: 2 kept, changed since the run of 2',
+      '      what the run wrote under them went all the same: 3 record(s) (Contact, Task)',
     ]);
   });
 

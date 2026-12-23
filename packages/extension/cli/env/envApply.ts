@@ -283,6 +283,9 @@ function removalObjects(answer: EnvRemovalAnswer | undefined): EnvStepObject[] {
       redated > 0
         ? `${redated} dated anew since the run, kept: whether someone changed them cannot be told`
         : '',
+      object.takenUnderKept
+        ? `${object.takenUnderKept.count} the run wrote under those went all the same (${object.takenUnderKept.objects.join(', ')})`
+        : '',
       object.keptDependents > 0
         ? `${object.keptDependents} kept for records that stay (${object.heldBy.join(', ') || 'records that stay'})`
         : '',

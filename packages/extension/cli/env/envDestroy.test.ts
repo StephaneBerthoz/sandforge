@@ -308,7 +308,7 @@ describe('destroy', () => {
     expect(destroyOrder(state)).toEqual(['contacts', 'accounts']);
   });
 
-  it('says apart, of what a removal kept, the records the org alone may have dated anew', async () => {
+  it('says apart, of what a removal kept, the records the org alone may have dated anew, and what went from under it', async () => {
     await applied();
     const [contact] = world.records('Contact');
     world.org.edit('Contact', String(contact?.['Id']), { LastName: 'Edited' }, OTHER_USER);
@@ -319,7 +319,10 @@ describe('destroy', () => {
         if (!args.includes('--remove') || !ran.stdout.includes('"keptChanged": 1')) return ran;
         return {
           ...ran,
-          stdout: ran.stdout.replace('"keptChanged": 1', '"keptChanged": 1, "keptRedated": 1'),
+          stdout: ran.stdout.replace(
+            '"keptChanged": 1',
+            '"keptChanged": 1, "keptRedated": 1, "takenUnderKept": {"count": 2, "objects": ["Task"]}',
+          ),
         };
       },
     });
@@ -327,7 +330,8 @@ describe('destroy', () => {
     const contacts = outcome.result.steps.find((s) => s.resource === 'contacts');
     expect(contacts?.objects[0]).toMatchObject({ kept: 1 });
     expect(contacts?.objects[0]?.reason).toBe(
-      '1 dated anew since the run, kept: whether someone changed them cannot be told',
+      '1 dated anew since the run, kept: whether someone changed them cannot be told; ' +
+        '2 the run wrote under those went all the same (Task)',
     );
   });
 

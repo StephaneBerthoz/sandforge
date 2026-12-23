@@ -427,10 +427,14 @@ export function removalPlanLines(
     ...plan.map((object) => `  ${object.objectApiName}: ${object.ids.length}`),
     ...quoteCopiesLines(plan),
     heldRecordsStayLine(summary),
-    args.includeChanged
-      ? INCLUDE_CHANGED_WORDS
-      : 'records changed since the run stay, as do those records added since depend on ' +
-        `(${ownOptionWords('--include-changed', 'removal')} takes them)`,
+    ...(args.includeChanged
+      ? [INCLUDE_CHANGED_WORDS]
+      : [
+          'records changed since the run stay, as do those records added since depend on ' +
+            `(${ownOptionWords('--include-changed', 'removal')} takes them)`,
+          'what the run wrote under a record that stays goes all the same, but for the lines of ' +
+            'an order or a contract that is activated (--preview counts it)',
+        ]),
   ];
 }
 
@@ -507,6 +511,24 @@ function redatedLines({ keptRedated = 0 }: Pick<KeptAsChanged, 'keptRedated'>): 
   ];
 }
 
+/**
+ * What goes from under the records kept as changed since the run: said to
+ * stay, an order in Draft lost unsaid the lines the run had written under it.
+ */
+function underKeptLines(
+  {
+    keptChanged,
+    takenUnderKept: taken,
+  }: Pick<ForgeUndoObjectResult, 'keptChanged' | 'takenUnderKept'>,
+  goes: 'goes' | 'went',
+): string[] {
+  if (!taken) return [];
+  return [
+    `      what the run wrote under ${keptChanged === 1 ? 'it' : 'them'} ${goes} all the same: ` +
+      `${taken.count} record(s) (${taken.objects.join(', ')})`,
+  ];
+}
+
 /** What became of one object's records in a removal: the counts that are not zero. */
 function removalCounts(object: ForgeUndoObjectResult): string {
   return [
@@ -554,6 +576,7 @@ export function removalLines(
     ...objects.flatMap((o) => [
       `  ${o.objectApiName}: ${removalCounts(o) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
       ...redatedLines(o),
+      ...underKeptLines(o, 'went'),
       ...tookAlongLines(o),
       ...o.reasons.map((reason) => `      ${reason}`),
       ...(o.filesLeft && o.filesLeft.count > 0 ? [`      ${filesLeftLine(o.filesLeft)}`] : []),
@@ -2012,6 +2035,7 @@ async function removeUnderItsLock(
         // write: what its deletes restamp of their records is the run's doing.
         ...(alongside.length > 0 ? { otherParts: alongside } : {}),
         includeChanged: args.includeChanged,
+        sayTakenUnderKept: true,
         onUndeletable: undeletableAnswer(args.leaveUndeletable, args.target, (refused) => {
           undeletableRefused = refused;
         }),
@@ -2234,7 +2258,11 @@ export function clonePreviewLines(
         `      last changed by: ${by.map(([userId, n]) => `${named(userId)} ${n}`).join(' · ')}`,
       );
     }
-    lines.push(...redatedLines(o), ...tookAlongLines(o, 'run', 'would take'));
+    lines.push(
+      ...redatedLines(o),
+      ...underKeptLines(o, 'goes'),
+      ...tookAlongLines(o, 'run', 'would take'),
+    );
     for (const reason of o.reasons) lines.push(`      ${reason}`);
   }
   for (const refusal of refusals) lines.push(wouldBeRefusedLine(refusal, 'a removal'));
@@ -2597,6 +2625,7 @@ async function previewRemoval(
         includeChanged: args.includeChanged,
         previewOnly: true,
         previewHeld: true,
+        sayTakenUnderKept: true,
         signal: stop.signal,
       },
     );

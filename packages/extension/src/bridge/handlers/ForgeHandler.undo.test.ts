@@ -147,7 +147,10 @@ function targetOrg() {
         const records = rows.get(statuses[1]) ?? [];
         return { totalSize: records.length, done: true, records };
       }
-      const match = /^SELECT (.+) FROM (\w+) WHERE (\w+) IN \((.*)\)(?: LIMIT \d+)?$/.exec(soql);
+      const match =
+        /^SELECT (.+) FROM (\w+) WHERE (\w+) IN \((.*)\)(?: ORDER BY Id)?(?: LIMIT \d+)?$/.exec(
+          soql,
+        );
       if (!match) throw new Error(`unexpected query: ${soql}`);
       const [, columns, object, field, list] = match;
       const wanted = new Set(list.split(', ').map((q) => q.slice(1, -1)));
@@ -651,6 +654,21 @@ describe('forge:undo', () => {
       ],
     });
     expect(history()[0].undo).toMatchObject({ deleted: 1, kept: 2 });
+  });
+
+  it('says which records of the run went from under the account it kept as changed', async () => {
+    (org.rows.get('Account') ?? [])[0].LastModifiedDate = AFTER_RUN;
+
+    await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+
+    const taken = { count: 2, objects: ['Contact'] };
+    expect(answer()).toMatchObject({
+      status: 'partial',
+      objects: [
+        { objectApiName: 'Contact', deleted: 2 },
+        { objectApiName: 'Account', deleted: 0, keptChanged: 1, takenUnderKept: taken },
+      ],
+    });
   });
 
   it('lists a removal that kept records as partial in Live Operations', async () => {

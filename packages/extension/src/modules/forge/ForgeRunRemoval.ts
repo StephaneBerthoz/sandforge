@@ -76,6 +76,7 @@ import {
 } from './changedAtResume.js';
 import { changedOnceStopped, landingAfter, type Landing } from './lateLanding.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
+import { takenUnder, underKeptRead, type TakenUnderKept, type UnderKept } from './underKept.js';
 import { DUPLICATE_SET_OBJECT, duplicateSetsRead, modifiedOf } from './duplicateRecordSets.js';
 
 // The deletes themselves are the removal core's, shared with whatever else
@@ -718,6 +719,14 @@ export interface RunRemovalOptions {
    * reload names so what its purge deactivates instead of deleting.
    */
   keptInPlace?: ReadonlySet<string>;
+  /**
+   * Say what goes from under the run's records it keeps as changed: what the
+   * run wrote under one goes all the same (`ForgeUndoObjectResult.takenUnderKept`).
+   * Costs, for each object it keeps some of, its describe and a read per 200
+   * of them of each of the run's objects that hangs from it. A preview says it
+   * with `previewHeld` alone, which tells what stays under them.
+   */
+  sayTakenUnderKept?: true;
 }
 
 /**
@@ -755,6 +764,8 @@ export interface RemovalPreviewObject {
   keptChanged: number;
   /** Of `keptChanged`, as the removal counts them: see `ForgeUndoObjectResult.keptRedated`. */
   keptRedated?: number;
+  /** What it would take from under those: see `ForgeUndoObjectResult.takenUnderKept`. */
+  takenUnderKept?: TakenUnderKept;
   /** Who last modified the records changed since, by user Id: how many each. */
   changedBy: Record<string, number>;
   /** In the org, of an object the user the removal runs as may not delete: left, never sent. */
@@ -1872,9 +1883,13 @@ export async function removeRunRecords(
   const changed = new Set<string>();
   /** Of those, the ones the org may alone have dated anew: see `LaterWrites.redated`. */
   const redated = new Set<string>();
+  /** By object, those it may keep: see {@link RunRemovalOptions.sayTakenUnderKept}. */
+  const mayBeKept = new Map<string, string[]>();
   for (const { objectApiName } of records.objects) {
     const snapshot = snapshots.get(objectApiName);
     if (!snapshot || snapshot.error !== undefined) continue;
+    const modifiedSince: string[] | undefined = options.sayTakenUnderKept ? [] : undefined;
+    if (modifiedSince) mayBeKept.set(objectApiName, modifiedSince);
     /** Those a later part of the run may have written to last. */
     const modifiedLater: ModifiedLater[] = [];
     /** Those modified as its last call was landing. */
@@ -1892,10 +1907,12 @@ export async function removeRunRecords(
         if (modified <= ownEnd) {
           if (stoppedAt !== undefined && modified > stoppedAt && !partOfCopy.has(key)) {
             onceStopped.push(id);
+            modifiedSince?.push(id);
           }
           continue;
         }
         changed.add(key);
+        modifiedSince?.push(id);
         if (later[part].length > 0 || landed) {
           modifiedLater.push({
             id,
@@ -1935,6 +1952,20 @@ export async function removeRunRecords(
       !keptAsChanged(key)
     );
   };
+  /** The run's own records under those it keeps, read before anything goes. */
+  const underKept: UnderKept = options.sayTakenUnderKept
+    ? await underKeptRead(
+        session,
+        new Map(
+          [...mayBeKept].map(([objectApiName, ids]) => [
+            objectApiName,
+            ids.filter((id) => keptAsChanged(recordKey(id))),
+          ]),
+        ),
+        records,
+        stopped,
+      )
+    : new Map();
   // What hangs from a record of a part is read against when the part wrote: a
   // call under way when it was killed, landed after its end, included, save by save.
   const writingSpans = [...spans, ...spans.flatMap(({ landed }) => landed?.saves ?? [])];
@@ -1990,6 +2021,7 @@ export async function removeRunRecords(
       stopped,
       copiesOf,
       kept,
+      underKept,
       ...(held ? { held } : {}),
     });
     if (!preview) return untouched();
@@ -2144,6 +2176,20 @@ export async function removeRunRecords(
       removal.limitNotes = deleteLimitNotes(removal.result.objectApiName, splitting);
     }
     const settled = removals.map((removal) => removal.settle());
+    if (underKept.size > 0) {
+      const under = new Set([...underKept.values()].flatMap((from) => [...from.keys()]));
+      const went = new Set<string>();
+      const taken = (_object: string, id: string, gone: boolean): boolean =>
+        gone && under.has(recordKey(id));
+      for await (const { ids } of recordsWhere(records, order, taken)) {
+        for (const id of ids) went.add(recordKey(id));
+      }
+      for (const object of settled) {
+        const from = underKept.get(object.objectApiName);
+        const takenUnderKept = takenUnder(from, (key) => went.has(key));
+        if (takenUnderKept) object.takenUnderKept = takenUnderKept;
+      }
+    }
     return {
       ...(undeletable.length > 0 ? { undeletable } : {}),
       objects: cancelled ? withNotReached(settled, order, copiesOf) : settled,
@@ -2414,6 +2460,8 @@ interface PreviewReading {
   };
   /** The keys of the run's records it keeps one by one, which it fills as it goes. */
   kept?: Set<string>;
+  /** The run's own records under those it keeps as changed: see {@link RunRemovalOptions.sayTakenUnderKept}. */
+  underKept: UnderKept;
 }
 
 /**
@@ -2629,6 +2677,16 @@ async function previewOf(
     }
   }
   if (reading.stopped()) return undefined;
+  const { held, changed } = reading;
+  if (held) {
+    // Once every object is read, what stays under each is known.
+    const goes = (key: string): boolean =>
+      !held.notSent.has(key) && !held.inPlace.has(key) && !changed.has(key);
+    for (const object of objects) {
+      const takenUnderKept = takenUnder(reading.underKept.get(object.objectApiName), goes);
+      if (takenUnderKept) object.takenUnderKept = takenUnderKept;
+    }
+  }
   return { objects, userNames: await userNamesOf(org, [...modifiers]) };
 }
 

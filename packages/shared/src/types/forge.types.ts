@@ -1632,6 +1632,15 @@ export interface ForgeUndoObjectResult {
    */
   keptRedated?: number;
   /**
+   * What the run wrote under the ones counted in `keptChanged` that the
+   * removal took all the same: how many, and their objects by API name. The
+   * lines of an order in Draft go though the order stays; what the platform
+   * locks under one that is activated stays with it. Absent when none went so,
+   * from a removal of anything but a Forge run, and from one made before it
+   * was said.
+   */
+  takenUnderKept?: { count: number; objects: string[] };
+  /**
    * Records kept because records that stay in the org would be deleted along
    * with them — one from before the run, one of the run's own the removal keeps
    * or the org refused to delete, and, unless the request included what changed

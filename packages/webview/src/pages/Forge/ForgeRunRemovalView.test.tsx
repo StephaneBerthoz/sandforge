@@ -361,6 +361,31 @@ describe('ForgeRunRemovalResult', () => {
     );
   });
 
+  it('says what the removal took from under the records it kept, as the run wrote it', () => {
+    render(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={result({
+          status: 'partial',
+          objects: [
+            outcome({ objectApiName: 'OrderItem', planned: 2, deleted: 2 }),
+            outcome({
+              objectApiName: 'Order',
+              planned: 1,
+              keptChanged: 1,
+              takenUnderKept: { count: 2, objects: ['OrderItem', 'Task'] },
+            }),
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-removal-under-kept-Order').textContent).toBe(
+      'Removed all the same: 2 records the run wrote under what is kept: OrderItem, Task',
+    );
+    expect(screen.queryByTestId('forge-removal-under-kept-OrderItem')).toBeNull();
+  });
+
   it('says a record found neither in the org nor in its recycle bin is not visible, never gone', () => {
     render(
       <ForgeRunRemovalResult

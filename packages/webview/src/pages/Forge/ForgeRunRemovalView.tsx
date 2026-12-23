@@ -792,6 +792,18 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
             <span className="font-mono text-text-primary">{object.objectApiName}</span>
             {': '}
             {outcomeParts(t, object, subject).join(' · ')}
+            {/* Kept and said so, an order in Draft lost unsaid the lines the
+                run had written under it. */}
+            {object.takenUnderKept && object.takenUnderKept.count > 0 && (
+              <p
+                data-testid={`forge-removal-under-kept-${object.objectApiName}`}
+                className="ml-3 mt-0.5 wrap-break-word"
+              >
+                {counted(t, 'runRemoval.resultUnderKept', object.takenUnderKept.count, {
+                  objects: object.takenUnderKept.objects.join(', '),
+                })}
+              </p>
+            )}
             {/* Taken along unsaid, a contact made by hand under an account of
                 a load went with the account, the result counting the load's
                 contacts alone. */}
