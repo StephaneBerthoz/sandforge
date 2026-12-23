@@ -49,11 +49,19 @@ describe('the personal values of the records a clone read', () => {
     ['of seven digits, its dash left out', '555-0143', 'Call back on 5550143'],
     ['written as a date is', '0478-22-11-90', 'Call back on +33 4 78 22 11 90'],
     ['of two held in one field', '04 78 22 11 90 / 06 12 34 56 78', 'Call 04 78 22 11 90'],
+    ['with a slash after its area, and an extension', '089/123456 App. 12', 'Ruf 089 123456'],
+    ['without its area code', '(415) 555-0143 x12', 'Call back on 555 0143'],
   ])('finds a phone number %s', (_what, held, text) => {
     const values = new PersonalValues();
     values.add('Account', { name: 'Phone', type: 'phone' }, held);
     expect(values.foundIn(text)).toBe(true);
     expect(values.foundIn('Order 2026-0041, 3 visits')).toBe(false);
+  });
+
+  it('takes no number for another that starts as it does', () => {
+    const values = new PersonalValues();
+    values.add('Contact', { name: 'MobilePhone', type: 'phone' }, '+33 6 39 98 11 22');
+    expect(values.foundIn('+33 6 39 98 33 44')).toBe(false);
   });
 
   it('finds a name in a script that parts no words', () => {

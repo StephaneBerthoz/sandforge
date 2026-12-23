@@ -18,15 +18,11 @@ const SHORTEST_NAME_WORD = 3;
 /** From this many characters a value is found inside a word as well: `GARNIER2024`. */
 const FOUND_ANYWHERE_FROM = 5;
 
-/**
- * The digits in a row a number is told by, whatever its layout: `+33 6 12…` and
- * `06.12…` share them, and so do a number and the same one with its extension.
- */
+/** The last digits a number is told by, whatever its layout: `+33 6 12…`, `06.12…`. */
 const DIGITS_OF_A_NUMBER = 7;
 
 /** A date as an org gives it, whose digits a text may hold in another order. */
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/;
-const DIGITS_OF_A_DATE = 8;
 
 /** A text without its accents or its case, a space for whatever parts its words and numbers. */
 function folded(text: string): string {
@@ -40,12 +36,16 @@ function folded(text: string): string {
 
 const digitsOf = (text: string): string => text.replace(/\D/g, '');
 
-/** Each run of `length` digits a text holds, its other characters left out. */
-function digitRunsOf(text: string, length: number): string[] {
-  const digits = digitsOf(text);
-  return Array.from({ length: Math.max(0, digits.length - length + 1) }, (_, at) =>
-    digits.slice(at, at + length),
-  );
+/**
+ * The last digits of each number a value holds: of the whole of it, and of
+ * what a word, a comma or a slash sets apart in it, a number before its
+ * extension or one of two. A slash may as well follow an area code.
+ */
+function numbersOf(value: string): string[] {
+  return [value, ...value.split(/[^\d\s().+/-]+/), ...value.split(/[^\d\s().+-]+/)]
+    .map(digitsOf)
+    .filter((digits) => digits.length >= DIGITS_OF_A_NUMBER)
+    .map((digits) => digits.slice(-DIGITS_OF_A_NUMBER));
 }
 
 /** Whether `value` stands in `text` on its own: neither preceded nor followed by a letter or a digit. */
@@ -62,7 +62,6 @@ function standsAlone(text: string, value: string): boolean {
 export class PersonalValues {
   private readonly values = new Set<string>();
   private readonly numbers = new Set<string>();
-  private readonly dates = new Set<string>();
 
   /**
    * Keep what a personal field of a record held. A state or a country is not
@@ -77,10 +76,10 @@ export class PersonalValues {
     if (date) {
       const [, year, month, day] = date;
       for (const written of [year + month + day, day + month + year, month + day + year]) {
-        this.dates.add(written);
+        this.numbers.add(written);
       }
     } else {
-      for (const run of digitRunsOf(value, DIGITS_OF_A_NUMBER)) this.numbers.add(run);
+      for (const number of numbersOf(value)) this.numbers.add(number);
     }
     if (type === 'email' || /^[^\s@]+@[^\s@]+$/.test(value)) this.keep(value.split('@')[0]);
     // The lines of a street, each said on its own; a long text's are anyone's.
@@ -95,9 +94,9 @@ export class PersonalValues {
     }
   }
 
-  /** Whether `text` is one of the values, or a date written as one of them is. */
+  /** Whether `text` is one of the values, or a date or a number written as one of them is. */
   is(text: string): boolean {
-    return this.values.has(folded(text)) || this.dates.has(digitsOf(text));
+    return this.values.has(folded(text)) || this.numbers.has(digitsOf(text));
   }
 
   /**
@@ -105,8 +104,8 @@ export class PersonalValues {
    * accents, its words and its digits parted otherwise or not at all.
    */
   foundIn(text: string): boolean {
-    if (digitRunsOf(text, DIGITS_OF_A_NUMBER).some((run) => this.numbers.has(run))) return true;
-    if (digitRunsOf(text, DIGITS_OF_A_DATE).some((run) => this.dates.has(run))) return true;
+    const digits = digitsOf(text);
+    for (const number of this.numbers) if (digits.includes(number)) return true;
     const read = folded(text);
     for (const value of this.values) {
       // A name in a script that parts no words stands against its neighbours.
