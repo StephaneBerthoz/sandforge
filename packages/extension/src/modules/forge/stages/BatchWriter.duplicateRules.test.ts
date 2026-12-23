@@ -8,7 +8,8 @@ import { insertAlone } from '../../../core/common/insertAlone.js';
 import { notLinkedNote } from '../uniquePersonalFields.js';
 import { matchedOnTheRunsOwnNote, uncheckedRuleMatchNote } from '../duplicateRuleMatch.js';
 import { notSentAloneNote, ROWS_SENT_ALONE } from '../ruledRows.js';
-import { MATCHING_RULE, duplicateRuleOrg } from '../../../test/duplicateRuleOrg.js';
+import { rehearse } from '../rehearsal/rehearse.js';
+import { MATCHING_RULE, duplicateRuleOrg, type SentRow } from '../../../test/duplicateRuleOrg.js';
 import type { CleanedRecord } from './RecordCleaner.js';
 import type { FieldInfo, ForgeExecutorDeps, ForgeProgressEvent } from '../ForgeExecutor.js';
 
@@ -415,7 +416,60 @@ function contacts(lastNames: readonly string[]): WriteNodeInput {
   };
 }
 
+/** The rehearsal of the same contacts in the org, its call rolled back as the platform does. */
+function rehearsed(org: ReturnType<typeof duplicateRuleOrg>, lastNames: readonly string[]) {
+  return rehearse({
+    prepare: async (writer) => {
+      await writer.insertRecords(
+        'tgt',
+        'Contact',
+        lastNames.map((LastName) => ({ LastName })),
+      );
+    },
+    keyPrefixOf: async () => '003',
+    apiPath: '/services/data/v66.0',
+    writeHeaders: forgeWriteHeaders({ applyAssignmentRules: false }),
+    confirm: async () => {},
+    composite: async ({ compositeRequest: [rows] }) => {
+      const { records } = rows.body as { records: SentRow[] };
+      const answers = await org.connection
+        .sobject('Contact')
+        .create(records, { headers: forgeWriteHeaders({ applyAssignmentRules: false }) });
+      const halted = [{ errorCode: 'PROCESSING_HALTED', message: 'halted' }];
+      return {
+        compositeResponse: [
+          { body: answers, httpStatusCode: 200, referenceId: rows.referenceId },
+          { body: halted, httpStatusCode: 400 },
+        ],
+      };
+    },
+  });
+}
+
 describe('BatchWriter — a row a duplicate rule refused in a call of several records', () => {
+  it.each([ROWS_SENT_ALONE, 1000])(
+    'links and refuses as many of %i rows as their rehearsal says, whose gap blocks once some are refused',
+    async (count) => {
+      // Rehearsed, 1,000 contacts were a warning that said the run may link
+      // each, and the run refused 800 with what hangs from them.
+      const twins = Array.from({ length: count }, (_, i) => `Twin ${i}`);
+      const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+
+      const { gaps } = await rehearsed(org, twins);
+      const result = await new BatchWriter(writingTo(org)).writeNode(contacts(twins));
+
+      const refused = count - ROWS_SENT_ALONE;
+      expect(result).toMatchObject({ linkedExistingCount: ROWS_SENT_ALONE, failureCount: refused });
+      expect(gaps).toHaveLength(1);
+      expect(gaps[0].severity).toBe(refused > 0 ? 'blocking' : 'warning');
+      expect(gaps[0].detail).toMatchObject({ rowsOfTheRun: count, linkedIfMatchedAsRead: true });
+      expect(gaps[0].detail?.['sentAgainAlone']).toBe(
+        refused > 0 ? result.linkedExistingCount : undefined,
+      );
+      expect(gaps[0].detail?.['leftRefused']).toBe(refused > 0 ? result.failureCount : undefined);
+    },
+  );
+
   it('sends it again on its own, once, and links it to the record the answer then names', async () => {
     const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
     const input = contacts(['Doe', 'Twin Martinez', 'Roe']);

@@ -700,7 +700,7 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
     }
     const link = linkOfRefused(verdict, deps.writesItsOwn === true);
     if (link === 'linked') linkedRows++;
-    if (link === 'if_matched_as_read') linkedIfMatched++;
+    else if (link !== undefined) linkedIfMatched++;
     refused.push({
       row,
       errors: verdict.errors,

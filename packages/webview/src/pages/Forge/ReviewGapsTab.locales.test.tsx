@@ -258,6 +258,26 @@ const BLOCKS: ForgeGap = {
 };
 const NOT_SET: ForgeGap = { ...REQUIRED, detail: { reason: 'notCreateableInSource' } };
 
+/** More rows of an object a duplicate rule refused than a run sends again on their own. */
+const PAST_THE_BOUND: ForgeGap = {
+  id: forgeGapId('rehearsal_refusal', 'Contact', undefined, undefined, 'DUPLICATES_DETECTED'),
+  kind: 'rehearsal_refusal',
+  severity: 'blocking',
+  source: 'rehearsal',
+  objectApiName: 'Contact',
+  value: 'DUPLICATES_DETECTED',
+  rows: 1,
+  detail: {
+    statusCode: 'DUPLICATES_DETECTED',
+    fields: [],
+    rowsOfTheRun: 1000,
+    linkedIfMatchedAsRead: true,
+    sentAgainAlone: 200,
+    leftRefused: 800,
+  },
+  decisions: ['exclude_object', 'ignore'],
+};
+
 /** A lookup filter a user may save past, on a lookup the target requires. */
 const FILTERED: ForgeGap = {
   id: forgeGapId('lookup_filter', 'Contact', 'AccountId'),
@@ -301,6 +321,19 @@ describe('ReviewGapsTab — the detail of a gap, in six locales', () => {
       expect(rule).not.toContain('block');
       expect(field).toContain(detailValue['reason']?.['notCreateableInSource']);
       expect(field).not.toContain('notCreateableInSource');
+    });
+
+    it(`says how many rows a duplicate rule refused the run leaves refused, in words, in ${locale}`, async () => {
+      await act(async () => {
+        await instance.changeLanguage(locale);
+      });
+      const { detail } = translation.forgeRun.gaps as { detail: Record<string, string> };
+      act(() => useForgeStore.getState().setGaps('rehearsal', [PAST_THE_BOUND]));
+      render(tab());
+
+      const said = within(screen.getByTestId(`gap-${PAST_THE_BOUND.id}`)).getByTestId('gap-detail');
+      expect(said.textContent).toContain(`${detail['sentAgainAlone']}200`);
+      expect(said.textContent).toContain(`${detail['leftRefused']}800`);
     });
 
     it(`says every entry a read gives in words, a yes or no as a sentence, in ${locale}`, async () => {

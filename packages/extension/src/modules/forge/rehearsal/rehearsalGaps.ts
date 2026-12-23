@@ -13,6 +13,7 @@ import {
 } from '@sandforge/shared';
 import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
 import type { RehearsedRow } from './RehearsalWriter.js';
+import { ROWS_SENT_ALONE } from '../ruledRows.js';
 import { fieldQuotedIn } from '../uniquePersonalFields.js';
 
 /** The code a save error carries when Salesforce gave none. */
@@ -239,10 +240,12 @@ export interface RefusedRow {
 
 /**
  * How the run's writer takes a row the target refused for a record it holds:
- * `linked` to the record named, with what hangs from it under it; or linked
- * only if the duplicate rule matched it on values written as read.
+ * `linked` to the record named, with what hangs from it under it; linked
+ * only if the duplicate rule matched it on values written as read; or, its
+ * record not named, sent again on its own to learn it, then linked on the
+ * same condition — as many rows of an object as a run sends so.
  */
-export type LinkOfRefused = 'linked' | 'if_matched_as_read';
+export type LinkOfRefused = 'linked' | 'if_matched_as_read' | 'sent_alone';
 
 /**
  * How the run's writer takes a refused row, from its verdict; undefined when
@@ -260,7 +263,7 @@ export function linkOfRefused(
   verdict: { errors: readonly SaveErrorDetail[]; linkedTo?: string; sentAgainAlone?: true },
   writesItsOwn: boolean,
 ): LinkOfRefused | undefined {
-  if (verdict.sentAgainAlone) return 'if_matched_as_read';
+  if (verdict.sentAgainAlone) return 'sent_alone';
   if (verdict.linkedTo === undefined) return undefined;
   const ruled = verdict.errors.some((error) => error.statusCode === DUPLICATE_RULE_ERROR);
   return writesItsOwn && ruled ? 'if_matched_as_read' : 'linked';
@@ -326,7 +329,7 @@ function linkedGapOf(
       : undefined);
   const kind: ForgeGapKind =
     code === ALREADY_EXISTS_ERROR ? 'unique_value_collision' : 'rehearsal_refusal';
-  const ifAsRead = refused.link === 'if_matched_as_read' && code === DUPLICATE_RULE_ERROR;
+  const ifAsRead = refused.link !== 'linked' && code === DUPLICATE_RULE_ERROR;
   return {
     id: forgeGapId(
       kind,
@@ -463,6 +466,33 @@ function gapsOfError(
 }
 
 /**
+ * `gaps`, held to the rows of an object a run sends again on their own
+ * ({@link ROWS_SENT_ALONE}): where the object holds more of them, its gap
+ * blocks and says how many the run leaves refused. A thousand contacts a rule
+ * matched were a warning that each may be linked, which nothing held back,
+ * and the run refused eight hundred with what hangs from them.
+ */
+function heldToTheRowsSentAlone(
+  gaps: readonly ForgeGap[],
+  refused: readonly RefusedRow[],
+): ForgeGap[] {
+  const rowsOf = new Map<string, number>();
+  for (const { row, link, standsFor } of refused) {
+    if (link !== 'sent_alone') continue;
+    rowsOf.set(row.objectApiName, (rowsOf.get(row.objectApiName) ?? 0) + standsFor);
+  }
+  return gaps.map((gap) => {
+    const leftRefused = (rowsOf.get(gap.objectApiName) ?? 0) - ROWS_SENT_ALONE;
+    if (leftRefused <= 0 || gap.detail?.['linkedIfMatchedAsRead'] !== true) return gap;
+    return {
+      ...gap,
+      severity: 'blocking',
+      detail: { ...gap.detail, sentAgainAlone: ROWS_SENT_ALONE, leftRefused },
+    };
+  });
+}
+
+/**
  * The gaps of the rows a rehearsal saw refused: one per object, code and
  * field — or per known kind, field and value ({@link KIND_OF_CODE}) — with
  * how many sample rows got that verdict and how many rows of the run those
@@ -514,7 +544,7 @@ export function rehearsalGaps(
       });
     }
   }
-  return mergeGaps([...byId.values()]);
+  return mergeGaps(heldToTheRowsSentAlone([...byId.values()], refused));
 }
 
 /**

@@ -4,7 +4,7 @@
  * if a duplicate rule matched them on values written as read, and those left,
  * refused.
  */
-import type { ForgeRehearsal } from '@sandforge/shared';
+import type { ForgeGap, ForgeRehearsal } from '@sandforge/shared';
 
 /** What the line says of the rows linked, before the count of those refused. */
 export function rehearsalLinks(
@@ -18,4 +18,24 @@ export function rehearsalLinks(
       : []),
   ];
   return { words: words.join(''), refused: judged - passed - linked - onCondition };
+}
+
+/** What the line of a refusal says a real run makes of the rows the target holds; nothing of any other. */
+export function linkWords({
+  detail,
+  objectApiName,
+}: Pick<ForgeGap, 'detail' | 'objectApiName'>): string {
+  if (detail?.['linkedToTheRecordItNames'] === true) {
+    return ' (a real run links it to the record the target holds)';
+  }
+  if (detail?.['linkedIfMatchedAsRead'] !== true) return '';
+  const past =
+    typeof detail['leftRefused'] === 'number'
+      ? `; it sends ${String(detail['sentAgainAlone'])} such rows of ${objectApiName} again at ` +
+        `most, each on its own, to learn that record, and refuses the ${detail['leftRefused']} others`
+      : '';
+  return (
+    ' (a real run links it to the record the target holds only if the duplicate rule matched it ' +
+    `on values written as read, and refuses it otherwise${past})`
+  );
 }

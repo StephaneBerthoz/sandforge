@@ -618,6 +618,54 @@ describe("a rehearsal's lines", () => {
     );
   });
 
+  it('say how many of the rows a duplicate rule refused a real run leaves refused, past those it sends again', () => {
+    const [verdicts, line] = rehearsalLines(
+      {
+        gaps: [
+          {
+            id: 'rehearsal_refusal|Contact|||DUPLICATES_DETECTED',
+            kind: 'rehearsal_refusal',
+            severity: 'blocking',
+            source: 'rehearsal',
+            objectApiName: 'Contact',
+            value: 'DUPLICATES_DETECTED',
+            rows: 1,
+            detail: {
+              statusCode: 'DUPLICATES_DETECTED',
+              rowsOfTheRun: 1000,
+              linkedIfMatchedAsRead: true,
+              sentAgainAlone: 200,
+              leftRefused: 800,
+            },
+            decisions: ['exclude_object', 'ignore'],
+          },
+        ],
+        rows: 1000,
+        sampled: 1,
+        judged: 1,
+        passed: 0,
+        linked: 0,
+        linkedIfMatchedAsRead: 1,
+        notJudged: 0,
+        notJudgedWhy: [],
+        updates: 0,
+        updatesJudged: 0,
+        updatesPassed: 0,
+        updatesNotRehearsed: 0,
+        calls: 1,
+        plannedCalls: 1,
+      },
+      'TGT',
+    );
+    expect(verdicts).toContain('1 judged, 0 would save');
+    expect(line).toBe(
+      '  REFUSED  Contact: DUPLICATES_DETECTED, 1 row(s), 1000 in the run (a real run links it to ' +
+        'the record the target holds only if the duplicate rule matched it on values written as ' +
+        'read, and refuses it otherwise; it sends 200 such rows of Contact again at most, each ' +
+        'on its own, to learn that record, and refuses the 800 others)',
+    );
+  });
+
   it('say the updates judged, and an update refused apart from the rows', () => {
     const lines = rehearsalLines(
       {

@@ -7,6 +7,7 @@ import {
   writesValuesOfItsOwn,
   type RefusedRow,
 } from './rehearsalGaps.js';
+import { ROWS_SENT_ALONE } from '../ruledRows.js';
 import { collisionGapOf } from '../uniquePersonalFields.js';
 
 function refused(
@@ -353,6 +354,37 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     });
     // A unique index's: the simulation's gap of a value the run writes wins on merge.
     expect(unique.detail).toMatchObject({ linkedToTheRecordItNames: true });
+  });
+
+  it('block, with how many the run leaves refused, once an object holds more of them than a run sends on their own', () => {
+    const rule = [
+      { statusCode: 'DUPLICATES_DETECTED', message: 'Use one of these records?', fields: [] },
+    ];
+    const alone = (objectApiName: string, standsFor: number, seq: number): RefusedRow => ({
+      ...refused(objectApiName, { LastName: 'Lane' }, rule, standsFor, seq),
+      link: linkOfRefused({ errors: rule, sentAgainAlone: true }, false),
+    });
+    const gapOf = (rows: readonly RefusedRow[]) => rehearsalGaps(rows)[0];
+
+    // The rows of the object together, whatever shapes they are of.
+    expect(gapOf([alone('Contact', 150, 0), alone('Contact', 51, 1)])).toMatchObject({
+      severity: 'blocking',
+      decisions: ['exclude_object', 'ignore'],
+      detail: {
+        rowsOfTheRun: 201,
+        linkedIfMatchedAsRead: true,
+        sentAgainAlone: ROWS_SENT_ALONE,
+        leftRefused: 1,
+      },
+    });
+    const within = rehearsalGaps([alone('Contact', ROWS_SENT_ALONE, 0), alone('Lead', 1, 1)]);
+    expect(within.map(({ severity }) => severity)).toEqual(['warning', 'warning']);
+    expect(within[0].detail?.['leftRefused']).toBeUndefined();
+    // One whose record the refusal names is linked, or not, without being sent again.
+    const named = linkOfRefused({ errors: rule, linkedTo: '003000000000777' }, true);
+    expect(gapOf([{ ...alone('Contact', 1000, 0), link: named }])).toMatchObject({
+      severity: 'warning',
+    });
   });
 
   it("make one line with the simulation's gap of a value the run writes, a refusal naming no field and all, which links no row", () => {

@@ -507,7 +507,7 @@ import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { objectNamesRead } from './clone/objectNames.js';
-import { rehearsalLinks } from './clone/rehearsalLinks.js';
+import { linkWords, rehearsalLinks } from './clone/rehearsalLinks.js';
 import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
@@ -4712,13 +4712,7 @@ export function rehearsalLines(
         (gap.detail?.writtenWithoutTheField === true
           ? ' (a real run writes it again without the field)'
           : '') +
-        (gap.detail?.linkedToTheRecordItNames === true
-          ? ' (a real run links it to the record the target holds)'
-          : '') +
-        (gap.detail?.linkedIfMatchedAsRead === true
-          ? ' (a real run links it to the record the target holds only if the duplicate rule ' +
-            'matched it on values written as read, and refuses it otherwise)'
-          : ''),
+        linkWords(gap),
     );
   }
   for (const { objectApiName, rows, reason } of rehearsal.notJudgedWhy) {
