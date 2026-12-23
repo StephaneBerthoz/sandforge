@@ -28,7 +28,7 @@ import {
   type SyncRunLinks,
   type SyncWriteRun,
 } from './syncRowPreparation.js';
-import { syncMatchKeyOf } from '@sandforge/shared';
+import { limitCauseOf, syncMatchKeyOf } from '@sandforge/shared';
 import {
   createOnlyFieldsOf,
   matchKeyFieldsOf,
@@ -867,6 +867,15 @@ export class DataSync {
     const set = new Tally();
     const notInTarget = new Tally();
     const notSet = new Tally();
+    // Of an update that pays what is owed, the rows a limit of the target's
+    // automation refused, apart from those one of its rules did: each has a
+    // way out of its own, and the first words of a call are not every row's.
+    const limited = new Tally();
+    const addRefused = (row: Record<string, unknown>, words: readonly string[]): void => {
+      const limit = forOwed ? words.find((text) => limitCauseOf([text]) !== undefined) : undefined;
+      if (limit !== undefined) limited.addRow(row, limit);
+      else notSet.addRow(row, words[0]);
+    };
     const notReached = new Tally();
     let cancelled = false;
     /** What the writer said of a stop of the updates. */
@@ -893,7 +902,7 @@ export class DataSync {
       } catch (err: unknown) {
         if (!(err instanceof WriteCancelledError)) {
           const reason = err instanceof Error ? err.message : String(err);
-          for (const row of sent) notSet.addRow(row, reason);
+          for (const row of sent) addRefused(row, [reason]);
           continue;
         }
         answered = err.written;
@@ -913,16 +922,17 @@ export class DataSync {
           (forOwed && outcome.errors.some((m) => /^ENTITY_IS_DELETED\b/.test(m)))
         ) {
           notInTarget.addRow(row, forOwed ? outcome.errors[0] : undefined);
-        } else notSet.addRow(row, outcome.errors[0]);
+        } else addRefused(row, outcome.errors);
       });
     }
-    const left = [parentRefused, notInTarget, notSet, notReached];
+    const left = [parentRefused, notInTarget, limited, notSet, notReached];
     return {
       ...(set.records > 0 ? { set: { records: set.records, fields: set.fields() } } : {}),
       unsetLookups: pending.filter(({ id, field }) => !given.has(`${id}|${field}`)),
       leftOut: [
         parentRefused.leftOut('parentRefused'),
         notInTarget.leftOut('notInTarget'),
+        limited.leftOut('notSet'),
         notSet.leftOut('notSet'),
         notReached.leftOut('notReached'),
       ].flatMap((entry) => (entry ? [entry] : [])),

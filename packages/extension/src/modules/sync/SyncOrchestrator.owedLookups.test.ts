@@ -1216,6 +1216,39 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
       expect((await owedOnDisk()).get('Account')).toHaveLength(3);
     });
 
+    it('says a limit of the rows it refused, and a rule of the row it refused, of one call', async () => {
+      const target = targetOrg();
+      await stoppedAfterTheContacts(target);
+      const first = copyOf(target, 'Account 1')!;
+      refusingUpdates(target, (batch) =>
+        batch.map((row) => ({
+          success: false,
+          errors: [
+            row.Id === first
+              ? { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'locked' }
+              : {
+                  statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+                  message:
+                    'AccountTrigger: execution of AfterUpdate caused by: System.LimitException: ' +
+                    'Too many SOQL queries: 101 Trigger.AccountTrigger: line 4, column 1',
+                },
+          ],
+        })),
+      );
+
+      const second = await runOf(target, 'run-2').execute(CONFIG);
+
+      // All three were said refused by the rule, whose fix sets none of the two.
+      expect(second.objectResults[0].lookupsFromEarlierRuns?.kept).toEqual([
+        { records: 2, reason: 'limit', refusal: expect.stringContaining('System.LimitException') },
+        {
+          records: 1,
+          reason: 'notSet',
+          refusal: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: locked',
+        },
+      ]);
+    });
+
     it('names the way out of a slice the target’s automation refuses at every run for a limit, and it works: a smaller batch size', async () => {
       const target = targetOrg();
       await stoppedAfterTheContacts(target);
