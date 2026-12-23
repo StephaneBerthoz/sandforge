@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import { MockBridge } from './helpers';
 import { DEV_SANDBOX } from './fixtures';
+import { checkAccessibility, formatViolations } from './helpers/axe-helper';
+import { clipboardText } from './helpers/clipboard';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
 /**
@@ -47,6 +49,12 @@ async function followLink(page: Page, seedTemplateId: string): Promise<void> {
   });
 }
 
+/** What a link adds to the page, held to the rules the other pages are. */
+async function expectAccessible(page: Page): Promise<void> {
+  const { violations } = await checkAccessibility(page);
+  expect(violations, formatViolations(violations)).toEqual([]);
+}
+
 test('opens the confirmation of its template on the org the panel has, and sends nothing that writes', async ({
   page,
 }) => {
@@ -75,6 +83,7 @@ test('keeps the confirmation being read when a second link names another templat
   await followLink(page, 'prebuilt-sales-cloud-starter');
 
   await expect(page.getByTestId('seed-link-kept')).toContainText('Sales Cloud Starter');
+  await expectAccessible(page);
   await expect(page.getByTestId('quick-seed-confirm')).toContainText('CRM Starter');
   await page.getByTestId('btn-quick-seed-back').click();
   await expect(page.getByTestId('seed-link-kept')).toHaveCount(0);
@@ -105,7 +114,8 @@ test('a card copies the link to its template, beside Use this and Export', async
   await card.getByRole('button', { name: 'Copy link: CRM Starter' }).click();
 
   await expect(card.getByRole('status')).toHaveText('Link copied');
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+  await expectAccessible(page);
+  expect(await clipboardText(page)).toBe(
     'vscode://Publisher.sandforge/seed?template=prebuilt-crm-starter',
   );
 });

@@ -72,6 +72,7 @@ jobs:
           e2e/ai.spec.ts
           e2e/frozen-config-file.spec.ts
           e2e/refusal-ways-out.spec.ts
+          e2e/seed-template-link.spec.ts
           e2e/sync-config-file.spec.ts
           e2e/keyboard-focus.spec.ts
           e2e/navigation.spec.ts
