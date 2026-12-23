@@ -210,8 +210,8 @@ import {
   automationBytesOf,
   rowBytesOf,
   storageCheckOf,
-  storageCountedOf,
   storageRefusal,
+  storageStopOf,
   takeCheckpointFirst,
   writePlanOf,
   readBoundStopOf,
@@ -5855,11 +5855,11 @@ export class ForgeHandler implements DomainHandler {
         const fewerRoots =
           boundary.roots && !whole ? rootsStorageStop(storage, run.org, boundary.roots) : undefined;
         if (fewerRoots) throw ForgeRunGateError.of(fewerRoots);
-        throw new ForgeRunGateError('STORAGE_EXCEEDED', `${refusal} Nothing was written.`, {
-          estimateMB: Number(formatMB(storage.estimateMB)),
-          remainingMB: storage.remainingMB,
-          ...storageCountedOf(storage),
-        });
+        throw new ForgeRunGateError(
+          'STORAGE_EXCEEDED',
+          `${refusal} Nothing was written.`,
+          storageStopOf(storage),
+        );
       }
       if (storage.verdict === 'near') {
         logger.warn(

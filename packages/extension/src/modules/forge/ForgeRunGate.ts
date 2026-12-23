@@ -2344,11 +2344,7 @@ export async function wholeOrgDryRunOf(input: {
       ? {
           code: 'STORAGE_EXCEEDED' as const,
           message: `${overStorage} Nothing was written.`,
-          storage: {
-            estimateMB: Number(formatMB(storage.estimateMB)),
-            remainingMB: storage.remainingMB,
-            ...storageCountedOf(storage),
-          },
+          storage: storageStopOf(storage),
         }
       : undefined,
     files.stop,
@@ -4180,6 +4176,22 @@ export function storageRefusal(check: StorageCheck, target: string): string | un
         'the run up again.'
     : `The records to write take ${room}: leave objects out, lower the records per object, or ` +
         `free data storage in ${target}.`;
+}
+
+/**
+ * What a stop for the data storage says of it, the page's words read from
+ * it: what the rows take, what the target has left, what the gate took off
+ * that, and whether the rows are what a run taken up has left to write.
+ */
+export function storageStopOf(
+  check: Extract<StorageCheck, { verdict: 'fits' | 'near' | 'exceeds' }>,
+): NonNullable<ForgeRunGateStop['storage']> {
+  return {
+    estimateMB: Number(formatMB(check.estimateMB)),
+    remainingMB: check.remainingMB,
+    ...storageCountedOf(check),
+    ...(check.takenUp ? { takenUp: true as const } : {}),
+  };
 }
 
 /** The objects a list names before it says how many more it leaves out. */

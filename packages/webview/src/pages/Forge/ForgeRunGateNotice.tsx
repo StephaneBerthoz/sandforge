@@ -152,6 +152,8 @@ function sentenceOf(
   if (stop.code === 'STORAGE_EXCEEDED') {
     if (stop.sample?.fittedMB !== undefined) return 'forgeRun.gate.sampleTargetMoved';
     if (stop.storage?.kind === 'files') return 'forgeRun.gate.storageExceededFiles';
+    // A run taken up is written as it began: only freeing storage makes room.
+    if (stop.storage?.takenUp) return 'forgeRun.gate.storageExceededTakenUp';
     if (wholeOrg) return 'forgeRun.gate.storageExceededAll';
     // A clone from the records a query chose: fewer of them, each with what
     // its clone copies, never fewer records per object, which kept every

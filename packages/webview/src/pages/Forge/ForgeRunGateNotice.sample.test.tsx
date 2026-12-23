@@ -110,6 +110,28 @@ describe('ForgeRunGateNotice, of a sample of the whole org', () => {
     expect(screen.queryByTestId('forge-run-gate-simulate-again')).toBeNull();
   });
 
+  it('says a sample taken up and refused for its storage left to write, with the way on: free storage, then take it up again', () => {
+    // Said as a run of the whole org, it asked to leave objects out, which
+    // a run taken up cannot, and weighed the records of the whole org.
+    onReview({ ...WHOLE_ORG, sample: { seed: 2 } });
+    act(() =>
+      useForgeRunGateStore.getState().setStop({
+        code: 'STORAGE_EXCEEDED',
+        storage: { estimateMB: 0.4, remainingMB: 0.3, takenUp: true },
+      }),
+    );
+    render(<ForgeRunGateNotice />);
+
+    const said = screen.getByTestId('forge-run-gate-reason').textContent ?? '';
+    expect(said).toContain(
+      'what the run has left to write takes about 0.4 MB of data storage, and the target org has 0.3 MB left',
+    );
+    expect(said).toContain('Free data storage in the target org, then take the run up again.');
+    expect(said).not.toContain('whole org');
+    expect(said).not.toContain('Leave objects out');
+    expect(screen.queryByTestId('forge-run-gate-simulate-again')).toBeNull();
+  });
+
   it('offers a sample that fits to a clone of every record refused for its storage, set once taken', () => {
     onReview();
     useForgeStore.getState().setFileCopy({ enabled: true });

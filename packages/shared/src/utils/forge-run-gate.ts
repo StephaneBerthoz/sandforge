@@ -177,6 +177,8 @@ export interface ForgeRunGateStop {
    * `uncountedWrites` and `roundingMB` say what the gate took off what the target
    * said, when it did: what runs from this machine wrote that it has not
    * counted yet, and the half MB of its rounding when that alone refused it.
+   * `takenUp` says the rows are what a run taken up, or retried, has left to
+   * write: written as it began, it makes room only by freeing storage.
    */
   storage?: {
     estimateMB: number;
@@ -184,6 +186,7 @@ export interface ForgeRunGateStop {
     kind?: 'data' | 'files';
     uncountedWrites?: UncountedWrites;
     roundingMB?: number;
+    takenUp?: true;
   };
   /**
    * For a run cancelled at the confirmation of the tables it reads past the

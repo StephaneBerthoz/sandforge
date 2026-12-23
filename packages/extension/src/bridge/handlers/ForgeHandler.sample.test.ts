@@ -972,6 +972,24 @@ describe('forge:execute of a sample of the whole org', () => {
       expect(rowsWritten()).toBe(planned);
     });
 
+    it('is refused, nothing more written, where the target has no room for what is left, and says to free storage and take it up again', async () => {
+      const { forgeId } = await stoppedRun();
+      const before = rowsWritten();
+      limits['tgt-org'] = {
+        ...(limits['tgt-org'] as object),
+        DataStorageMB: { Max: 5, Remaining: 0.3 },
+      };
+
+      await resumeRun(forgeId);
+
+      expect(lastError()).toMatchObject({
+        code: 'STORAGE_EXCEEDED',
+        gate: { code: 'STORAGE_EXCEEDED', storage: { takenUp: true } },
+      });
+      expect(String(lastError().message)).toContain('then take the run up again');
+      expect(rowsWritten()).toBe(before);
+    });
+
     it('is retried with the plan of the run it retries, drawing none, and says so', async () => {
       const { forgeId, planned } = await stoppedRun();
       const counted = draws();
