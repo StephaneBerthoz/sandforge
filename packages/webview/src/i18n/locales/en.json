@@ -8824,7 +8824,7 @@
     },
     "parentWrittenAfter": {
       "explanation": "The record this lookup names reached the target after this one, and the lookup cannot be set on a record already there: the target lets the user the run writes as set it on a new record only. This one keeps the lookup empty.",
-      "action": "The lookup is set only when a record is created: delete this record in the target org and copy it again once the record it names is there, or leave the lookup empty."
+      "action": "The lookup is set only when a record is created, and the same plan run again would write them in the same order: once the record it names is in the target org, delete this one there and create it again with the lookup set, by hand or with a data loader, or leave the lookup empty."
     },
     "personAccountNotWritten": {
       "explanation": "This contact's person account is not in the target org, and Salesforce writes a person account's contact with its account.",

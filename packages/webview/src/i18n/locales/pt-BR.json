@@ -8824,7 +8824,7 @@
     },
     "parentWrittenAfter": {
       "explanation": "O registro para o qual este vínculo aponta chegou ao destino depois deste, e o vínculo não pode ser preenchido em um registro que já existe: o destino só deixa o usuário com o qual a execução grava preenchê-lo ao criar o registro. Este mantém o vínculo vazio.",
-      "action": "O vínculo só é preenchido na criação do registro: exclua este registro na org de destino e copie-o de novo quando o registro para o qual ele aponta já estiver lá, ou deixe o vínculo vazio."
+      "action": "O vínculo só é preenchido na criação do registro, e o mesmo plano executado de novo gravaria na mesma ordem: quando o registro para o qual ele aponta estiver na org de destino, exclua este lá e crie-o de novo com o vínculo preenchido, à mão ou com um carregador de dados, ou deixe o vínculo vazio."
     },
     "personAccountNotWritten": {
       "explanation": "A conta pessoal deste contato não está na org de destino, e o Salesforce grava o contato de uma conta pessoal junto com a conta.",

@@ -8824,7 +8824,7 @@
     },
     "parentWrittenAfter": {
       "explanation": "El registro al que apunta este vínculo llegó al destino después de este, y el vínculo no puede rellenarse en un registro que ya está: el destino solo deja al usuario con el que escribe la ejecución rellenarlo al crear el registro. Este mantiene el vínculo vacío.",
-      "action": "El vínculo solo se rellena al crear el registro: elimine este registro en la org de destino y cópielo de nuevo cuando el registro al que apunta ya esté allí, o deje el vínculo vacío."
+      "action": "El vínculo solo se rellena al crear el registro, y el mismo plan ejecutado de nuevo escribiría en el mismo orden: cuando el registro al que apunta esté en la org de destino, elimine este allí y créelo de nuevo con el vínculo relleno, a mano o con un cargador de datos, o deje el vínculo vacío."
     },
     "personAccountNotWritten": {
       "explanation": "La cuenta personal de este contacto no está en la org de destino, y Salesforce escribe el contacto de una cuenta personal con su cuenta.",

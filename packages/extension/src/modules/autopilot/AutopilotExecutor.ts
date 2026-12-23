@@ -2329,15 +2329,18 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // would have come after this one all the same.
     const writtenAfter = lookup.unsettable ? await this.comingAfter(lookup, edges) : undefined;
     if (writtenAfter && lookup.unsettable) {
-      // No later write sets it: the way through is a copy made once the
-      // record it names is there, or the lookup left empty.
+      // No later write sets it, and a plan's order is its own at each run: the
+      // way through is a record created by other means once the one it names
+      // is there, or the lookup left empty.
       return {
         statusCode: PARENT_WRITTEN_AFTER,
         message:
           `the ${writtenAfter} record its ${fieldApiName} names had no copy in the target yet ` +
           `when this record went in, and ${UNSETTABLE_SAID[lookup.unsettable](fieldApiName)}: ` +
-          `this record keeps its ${fieldApiName} empty; delete it in the target and copy it ` +
-          `again once its ${writtenAfter} is there, or leave its ${fieldApiName} empty.`,
+          `this record keeps its ${fieldApiName} empty. The same plan run again writes them in ` +
+          `the same order: once its ${writtenAfter} is there, delete this record in the target ` +
+          `and create it again with its ${fieldApiName} set, by hand or with a data loader, or ` +
+          `leave its ${fieldApiName} empty.`,
       };
     }
     // Read, and left to the platform: no record the run set out to write.

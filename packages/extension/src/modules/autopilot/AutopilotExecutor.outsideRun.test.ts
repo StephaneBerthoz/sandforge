@@ -575,8 +575,10 @@ describe('AutopilotExecutor — a lookup the second pass cannot set', () => {
             message:
               'the Contact record its ContactId names had no copy in the target yet when this ' +
               'record went in, and the target lets the user the run writes as set ContactId on ' +
-              'a new record only: this record keeps its ContactId empty; delete it in the ' +
-              'target and copy it again once its Contact is there, or leave its ContactId empty.',
+              'a new record only: this record keeps its ContactId empty. The same plan run again ' +
+              'writes them in the same order: once its Contact is there, delete this record in ' +
+              'the target and create it again with its ContactId set, by hand or with a data ' +
+              'loader, or leave its ContactId empty.',
           },
         ],
         leftEmpty: 1,
@@ -615,8 +617,9 @@ describe('AutopilotExecutor — a lookup the second pass cannot set', () => {
         message:
           'the Contact record its ContactId names had no copy in the target yet when this ' +
           'record went in, and this run sets no lookup once a record is in: this record keeps ' +
-          'its ContactId empty; delete it in the target and copy it again once its Contact is ' +
-          'there, or leave its ContactId empty.',
+          'its ContactId empty. The same plan run again writes them in the same order: once its ' +
+          'Contact is there, delete this record in the target and create it again with its ' +
+          'ContactId set, by hand or with a data loader, or leave its ContactId empty.',
       },
     ]);
     expect(result.lookups?.['Opportunity']?.leftEmpty).toBe(1);
