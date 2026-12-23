@@ -191,11 +191,8 @@ import {
   type MaskingWriteAhead,
 } from '../../modules/dataops/maskingWriteAhead.js';
 import * as resumes from '../../modules/dataops/maskingResume.js';
-import {
-  dataChangeOrgOfRegistry,
-  keepMaskingUndone,
-  MaskingKept,
-} from '../../modules/dataops/dataChangesKept.js';
+import { dataChangeOrgOfRegistry, MaskingKept } from '../../modules/dataops/dataChangesKept.js';
+import { RestoreKept } from '../../modules/dataops/restoreKept.js';
 import { maskingRunDetails } from '../../modules/recovery/recoveryRuns.js';
 import {
   erasedListedOf,
@@ -4651,6 +4648,12 @@ export class DataOpsHandler implements DomainHandler {
       }
       /** The maskings of the org that stopped part way, told of each record before it is put back. */
       const putBack = this.runsPutBack(payload.orgId);
+      /** What the org's checkpoints learn of it: the values it gives back, and the masking it undoes. */
+      const forCheckpoints = new RestoreKept(
+        { operationId: payload.operationId, timestamp: backupMeta.timestamp, set: restoreSet },
+        () => dataChangeOrgOfRegistry(this.deps, payload.orgId),
+        this.deps.log,
+      );
       /** Per object, the records left as they are, changed since the Sync run. */
       const keptChanged: Array<{ objectApiName: string; count: number }> = [];
       const orgRows = {
@@ -4779,6 +4782,7 @@ export class DataOpsHandler implements DomainHandler {
           }
           read += batch.length;
           const cleaned = batch.map((r) => rowToRestore(safeObj, r, leftOut));
+          forCheckpoints.rows(safeObj, batch, leftOut);
           // Only the rows the org no longer holds as the backup does, unless
           // the restore was asked to write every row back.
           let toWrite = cleaned;
@@ -4797,6 +4801,7 @@ export class DataOpsHandler implements DomainHandler {
           }
           if (toWrite.length === 0) continue;
           await putBack.before(safeObj, rowsPutBack(toWrite, differs));
+          await forCheckpoints.beforeWrite(safeObj);
           duplicatesWatch.beforeWrite(safeObj);
           let results: JsforceResult[];
           try {
@@ -4990,13 +4995,8 @@ export class DataOpsHandler implements DomainHandler {
         (await leftMaskedByOrder(restoreSet, parts, (id, object) =>
           this.firstBackupRecord(id, object, backupMeta),
         ));
-      if (status === 'success' && notHeld.allHeld() && shortfall === '' && !leaves) {
-        await keepMaskingUndone(
-          dataChangeOrgOfRegistry(this.deps, payload.orgId),
-          { operationId: payload.operationId, ...(restoreSet ? { set: restoreSet } : {}) },
-          this.deps.log,
-        );
-      }
+      const whole = status === 'success' && notHeld.allHeld() && shortfall === '';
+      await forCheckpoints.ended(whole, parts);
       const duplicatesSaid = [
         leaves,
         maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
@@ -7634,6 +7634,7 @@ export class DataOpsHandler implements DomainHandler {
             sent: UnconfirmedRow[],
           ) => void,
         ): Promise<boolean> => {
+          forCheckpoints.rows(safeObj, records);
           // Each row by the rules its kind of account can hold: see `maskedFields`.
           const rulesOfEach = records.map(rulesOf);
           const anonymized = records.map(

@@ -28,7 +28,7 @@ import {
   writable,
   type Taken,
 } from '../../test/rewindTestOrg.js';
-import { markDataChange } from './dataChangeMarks.js';
+import { dataChangesOf, markDataChange } from './dataChangeMarks.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
 import { DELETED_BEFORE_MASKING_WORDS } from './rewindOrg.js';
 
@@ -204,6 +204,49 @@ describe('rewindOrg after a masking since the checkpoint', () => {
     resultOf(await rewound(t, outcome.diff.previewId, { request: { acceptUnmask: true } }));
 
     expect(stateOf(t.org).live).toEqual(t.atCheckpoint.live);
+  });
+});
+
+describe('a rewind to a checkpoint taken while a masking held, given back since by its own restore', () => {
+  const FIELDS_MASKED = ['Account.Name', 'Contact.LastName'];
+  /** Masked before the take, its snapshot put back after it. */
+  async function givenBack(): Promise<Taken> {
+    const t = await taken();
+    const masked = {
+      fields: FIELDS_MASKED,
+      run: 'run-1',
+      rows: { Account: '3-a1', Contact: '3-b2' },
+    };
+    const root = t.store.root;
+    await markDataChange(ORG_ID, { kind: 'masked', ...masked }, { root, now: new Date(LONG_AGO) });
+    maskedSince(t);
+    await markDataChange(ORG_ID, { kind: 'restored', ...masked }, { root, now: new Date(SINCE) });
+    return t;
+  }
+
+  it('counts the masking again, whose values it gives back, as it begins to write', async () => {
+    const t = await givenBack();
+    await expect(dataChangesOf(t.folder, t.store.root)).resolves.toEqual([]);
+    const diff = await previewed(t);
+    await expect(dataChangesOf(t.folder, t.store.root)).resolves.toEqual([]);
+
+    resultOf(await rewound(t, diff.previewId));
+
+    const [again, ...others] = await dataChangesOf(t.folder, t.store.root);
+    expect(again).toMatchObject({ kind: 'masked', fields: FIELDS_MASKED });
+    expect(Date.parse(again?.at ?? '')).toBeGreaterThan(PREVIEWED);
+    expect(others).toEqual([]);
+  });
+
+  it('counts it for the objects it is limited to alone', async () => {
+    const t = await givenBack();
+    const diff = await previewed(t);
+
+    resultOf(await rewound(t, diff.previewId, { request: { objects: ['Account'] } }));
+
+    await expect(dataChangesOf(t.folder, t.store.root)).resolves.toMatchObject([
+      { fields: ['Account.Name'] },
+    ]);
   });
 });
 

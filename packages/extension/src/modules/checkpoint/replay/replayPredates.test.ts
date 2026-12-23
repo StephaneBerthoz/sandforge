@@ -206,8 +206,9 @@ describe('replayChangedSince', () => {
     const root = storeRoot();
     await mark(root, masked('Contact.Email'), 9);
     await mark(root, { kind: 'erased', objects: ['Contact'] }, 10);
-    await mark(root, { kind: 'masked', fields: ['Contact.Email'], run: 'run-1' }, 12);
-    await mark(root, { kind: 'unmasked', run: 'run-1' }, 13);
+    const undone = { fields: ['Contact.Email'], run: 'run-1', rows: { Contact: '1-a1' } };
+    await mark(root, { kind: 'masked', ...undone }, 12);
+    await mark(root, { kind: 'restored', ...undone }, 13);
 
     await expect(replayChangedSince(replayOf(root))).resolves.toBeUndefined();
     expect(replaySinceAudit(undefined)).toEqual({});
@@ -247,10 +248,10 @@ describe('replayChangedSince', () => {
 
     await expect(replayChangedSince(replayOf(root, { target }))).resolves.toBeUndefined();
 
-    // Masked before the refresh: the sandbox's new Organization Id knows nothing of it.
-    await mark(root, masked('Contact.LastName'), 14);
+    // The same fields masked before the refresh, which its new Organization Id knows nothing of.
+    await mark(root, masked('Contact.Email'), 14);
     const before = await replayChangedSince(replayOf(root, { target }));
-    expect(before?.maskedSince).toEqual({ fields: ['Contact.LastName'], at: at(14).toISOString() });
+    expect(before?.maskedSince).toEqual({ fields: ['Contact.Email'], at: at(14).toISOString() });
     // Another org replayed into has its own maskings, which say nothing of the checkpoint's.
     const other = await replayChangedSince(replayOf(root));
     expect(other?.maskedSince?.fields).toEqual(['Contact.Email', 'Contact.LastName']);

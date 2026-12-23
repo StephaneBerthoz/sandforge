@@ -158,7 +158,7 @@ function orgOf(rows: Array<Record<string, unknown>>, recycleBin: string[] = []) 
     const limit = Number(/\bLIMIT (\d+)/.exec(soql)?.[1] ?? rows.length);
     const records = kept(soql)
       .slice(0, limit)
-      .map((r) => Object.fromEntries(fields.map((f) => [f, r[f]])));
+      .map((r) => Object.fromEntries(fields.map((f) => [f, r[f] ?? null])));
     return { records, done: true, totalSize: records.length };
   });
   const write = (batch: Array<Record<string, unknown>>) =>
@@ -173,10 +173,11 @@ function orgOf(rows: Array<Record<string, unknown>>, recycleBin: string[] = []) 
       return { success: true, id };
     }),
   );
+  const describe = vi.fn().mockResolvedValue(contactDescribe);
   const conn = {
     query,
     queryMore: vi.fn(),
-    describe: vi.fn().mockResolvedValue(contactDescribe),
+    describe,
     sobject: vi.fn(() => ({ update, upsert: update })),
     soap: {
       undelete,
@@ -185,11 +186,11 @@ function orgOf(rows: Array<Record<string, unknown>>, recycleBin: string[] = []) 
     limitInfo: {},
   };
   vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
-  return { update, undelete };
+  return { query, describe, update, undelete };
 }
 
-function memoryBackups(): BackupRecordStore {
-  const files = new Map<string, string>();
+/** The backup files, kept in `files`. */
+function memoryBackups(files = new Map<string, string>()): BackupRecordStore {
   return new BackupRecordStore({
     storagePath: '/storage',
     readFile: async (p) => {
@@ -223,6 +224,7 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
   let handler: DataOpsHandler;
   let verifier: DataOpsVerifyHandler;
   let store: ConfigStore;
+  let backupFiles: Map<string, string>;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -246,7 +248,8 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       },
       nextId: () => String(++ids),
     } as unknown as HandlerDeps;
-    const backups = memoryBackups();
+    backupFiles = new Map();
+    const backups = memoryBackups(backupFiles);
     handler = new DataOpsHandler(deps);
     handler.setBackupRecordStore(backups);
     verifier = new DataOpsVerifyHandler(deps);
@@ -258,8 +261,8 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
     target: { handle(msg: never): Promise<boolean> },
     type: string,
     payload: object,
+    id = `req-${type.replaceAll(':', '-')}`,
   ) {
-    const id = `req-${type.replaceAll(':', '-')}`;
     await target.handle(
       inboundRequest({ id, type, timestamp: Date.now(), payload } as BaseMessage) as never,
     );
@@ -449,14 +452,19 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
     });
 
     it('is what it masked still, after a restore the org refused a record of', async () => {
-      const { update } = orgOf(contactsOf(3));
+      const contacts = contactsOf(3);
+      const { update } = orgOf(contacts);
       const snapshotId = await maskKept();
       update.mockImplementationOnce(async (batch) =>
-        batch.map((sent, at) => ({
-          success: at > 0,
-          id: sent.Id,
-          errors: at > 0 ? [] : [{ message: 'Validation rule', statusCode: 'X' }],
-        })),
+        batch.map((sent, at) => {
+          // The first refused, the others written.
+          if (at > 0) Object.assign(contacts.find((row) => row.Id === sent.Id) ?? {}, sent);
+          return {
+            success: at > 0,
+            id: sent.Id,
+            errors: at > 0 ? [] : [{ message: 'Validation rule', statusCode: 'X' }],
+          };
+        }),
       );
 
       await restore(snapshotId);
@@ -465,9 +473,8 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       expect(await maskedFields()).toContain('Contact.Email');
     });
 
-    it('is a masking in slices until its last slice is put back', async () => {
-      orgOf(contactsOf(250));
-      // A hundred contacts a slice, the least a snapshot is held to: three slices.
+    /** Mask the contacts in slices of a hundred, the least a snapshot is held to; the set and its slices. */
+    async function maskInSlices(): Promise<{ setId: string; slices: number[] }> {
       deps.services = {
         getSandforgeSetting: (key: string, fallback: unknown) =>
           key === 'backup.maxRecordsPerObject' ? 100 : fallback,
@@ -483,15 +490,182 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
         setId: string;
         objects: Array<{ slices: Array<{ index: number }> }>;
       };
-      const slices = set.objects.flatMap((o) => o.slices.map((slice) => slice.index));
+      return {
+        setId: set.setId,
+        slices: set.objects.flatMap((o) => o.slices.map((slice) => slice.index)),
+      };
+    }
+
+    it('is nothing of a masking in slices once one restore put every slice back, and all of it slice by slice', async () => {
+      orgOf(contactsOf(250));
+      const { setId, slices } = await maskInSlices();
       expect(slices).toEqual([1, 2, 3]);
 
+      // Each of them says it is whole, and none knows what the ones before left.
       for (const index of slices) {
+        await restore(setId, { slices: [index] });
+        expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'success' });
         expect(await maskedFields()).toContain('Contact.Email');
-        await restore(set.setId, { slices: [index] });
       }
 
+      await restore(setId, { rewriteAll: true });
       expect(await maskedFields()).toEqual([]);
+    });
+
+    it('is a masking in slices still, once a slice’s file held fewer contacts than its snapshot', async () => {
+      orgOf(contactsOf(250));
+      const { setId } = await maskInSlices();
+      const file = [...backupFiles.keys()].find((name) => name.includes('s0002')) ?? '';
+      const lines = (backupFiles.get(file) ?? '').trimEnd().split('\n');
+      backupFiles.set(file, `${lines.slice(0, -1).join('\n')}\n`);
+
+      await restore(setId);
+
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'success' });
+      expect(await maskedFields()).toContain('Contact.Email');
+    });
+
+    it('is what it masked still, when it masked a contact created after its snapshot, which no restore gives back', async () => {
+      const contacts = contactsOf(3);
+      const late = { ...contactsOf(4)[3] };
+      orgOf(contacts);
+      const keep = store.set.bind(store);
+      vi.spyOn(store, 'set').mockImplementation((key, ...rest) => {
+        keep(key, ...rest);
+        if (key.endsWith('-snapshot') && !contacts.includes(late)) contacts.push(late);
+      });
+
+      const snapshotId = await maskKept();
+      expect(late.Email).not.toBe('person4@corp-sample.test');
+      await restore(snapshotId);
+
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({
+        status: 'success',
+        totalRestored: 3,
+      });
+      expect(await maskedFields()).toContain('Contact.Email');
+    });
+
+    it('is what a resume masked still, once the snapshot of the run it carried on is put back', async () => {
+      const { update } = orgOf(contactsOf(3));
+      update.mockImplementationOnce(async () => {
+        throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+      });
+      const first = {
+        orgId: 'org-1',
+        templateId: 'tpl-gdpr-standard',
+        objects: ['Contact'],
+        snapshot: true,
+      };
+      await send(handler, 'dataops:anonymize', first);
+      const snapshot = last('dataops:error')?.payload.snapshot as { operationId: string };
+      const resumeFrom = snapshot.operationId.replace(/-snapshot$/, '');
+      await send(
+        handler,
+        'dataops:anonymize',
+        { ...first, snapshot: undefined, resumeFrom },
+        'req-resume',
+      );
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+
+      await restore(snapshot.operationId);
+
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'success' });
+      expect(await maskedFields()).toContain('Contact.Email');
+    });
+
+    it('is the first masking again once the snapshot of a second is put back over the values the first gave back', async () => {
+      const contacts = contactsOf(3);
+      orgOf(contacts);
+      const first = await maskKept();
+      const masked = contacts[0]?.Email;
+      await send(
+        handler,
+        'dataops:anonymize',
+        {
+          orgId: 'org-1',
+          templateId: 'tpl-gdpr-complete',
+          objects: ['Contact'],
+          snapshot: true,
+        },
+        'req-second',
+      );
+      const second = (
+        last('dataops:anonymize:response')?.payload.snapshot as { operationId: string }
+      ).operationId;
+
+      await restore(first);
+      expect(contacts[0]?.Email).toBe('person1@corp-sample.test');
+      await restore(second);
+
+      // What the second masking kept is what the first had written.
+      expect(contacts[0]?.Email).toBe(masked);
+      expect(await maskedFields()).toContain('Contact.Email');
+      // The second masking's own fields hold what they held before both.
+      expect(await maskedFields()).not.toContain('Contact.Birthdate');
+    });
+
+    it('is a masking again once a backup taken while it held is put back, whatever masked nothing since', async () => {
+      orgOf(contactsOf(3));
+      const snapshotId = await maskKept();
+      await send(handler, 'backup:execute', { orgId: 'org-1', objects: ['Contact'] });
+      const { operationId } = last('dataops:backup:response')?.payload as { operationId: string };
+
+      await restore(snapshotId);
+      expect(await maskedFields()).toEqual([]);
+      await restore(operationId);
+
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ totalRestored: 3 });
+      expect(await maskedFields()).toContain('Contact.Email');
+    });
+
+    it('is what it masked still, when the org’s automation set a value again as it was put back', async () => {
+      const contacts = contactsOf(3);
+      const { update } = orgOf(contacts);
+      const snapshotId = await maskKept();
+      update.mockImplementationOnce(async (batch) =>
+        batch.map((sent, at) => {
+          Object.assign(contacts.find((row) => row.Id === sent.Id) ?? {}, sent);
+          if (at === 0) contacts[0].Email = 'set.again@example.com.invalid';
+          return { success: true, id: sent.Id };
+        }),
+      );
+
+      await restore(snapshotId);
+
+      expect(last('dataops:rollback:response')?.payload.notHeld).toMatchObject({ total: 1 });
+      expect(await maskedFields()).toContain('Contact.Email');
+    });
+
+    it('is what it masked still, when what was put back could not be read again', async () => {
+      const { query, update } = orgOf(contactsOf(3));
+      const snapshotId = await maskKept();
+      update.mockImplementationOnce(async (batch) => {
+        query.mockRejectedValueOnce(new Error('UNABLE_TO_LOCK_ROW'));
+        return batch.map((sent) => ({ success: true, id: sent.Id }));
+      });
+
+      await restore(snapshotId);
+
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'success' });
+      expect(await maskedFields()).toContain('Contact.Email');
+    });
+
+    it('is the one field the restore could not write, the others put back', async () => {
+      const { describe: described } = orgOf(contactsOf(3));
+      const snapshotId = await maskKept();
+      described.mockResolvedValue({
+        ...contactDescribe,
+        fields: contactDescribe.fields.map((field) =>
+          field.name === 'Email' ? { ...field, updateable: false } : field,
+        ),
+      });
+      handler.setBackupRecordStore(memoryBackups(backupFiles));
+
+      await restore(snapshotId);
+
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'success' });
+      expect(await maskedFields()).toEqual(['Contact.Email']);
     });
   });
 

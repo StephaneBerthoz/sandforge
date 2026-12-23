@@ -329,6 +329,7 @@ import {
   changedSince,
   dataChangesOf,
   erasedSinceRefusal,
+  markRewindBegun,
   maskedAsideOf,
   withMaskedAside,
   type MaskedAside,
@@ -2485,6 +2486,7 @@ class Rewind {
         },
       ),
     );
+    await markRewindBegun(folder, checkpoint, { limitedTo: this.picked, now: this.now() });
     const journal = await openRewindJournal({
       folder,
       lock: this.lock,

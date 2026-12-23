@@ -4,11 +4,9 @@ import {
   dataChangeOrgOfRegistry,
   erasedObjectsOfRun,
   keepDataChange,
-  keepMaskingUndone,
   maskedFieldsOfRun,
-  maskingUndoneBy,
 } from './dataChangesKept.js';
-import type { BackupSet, BackupSlice } from './slices/backupSet.js';
+import { RowsDigest } from './rowsDigest.js';
 
 const REGISTERED = '00D000000000001AAA';
 const REFRESHED = '00D000000000009AAA';
@@ -82,6 +80,28 @@ describe('keepDataChange', () => {
     ]);
   });
 
+  it('says what a rewind would not know of values that went back, when that could not be kept', async () => {
+    const log = vi.fn();
+    const what = 'dataops:rollback of run-1';
+    const from = '2026-11-21T08:00:00.000Z';
+
+    await keepDataChange({}, { kind: 'restoring', from, fields: ['Contact.Email'] }, log, what);
+    await keepDataChange(
+      {},
+      { kind: 'restored', run: 'run-1', fields: ['Contact.Email'] },
+      log,
+      what,
+    );
+
+    const unkept =
+      "[WARN] dataops:rollback of run-1: not kept beside the org's checkpoints (no Organization " +
+      'Id is known of the org): a rewind to one taken before ';
+    expect(log.mock.calls.map(([line]) => line as string)).toEqual([
+      `${unkept}a masking it brings values back of would not know them masked again`,
+      `${unkept}the masking still reads its fields as masked`,
+    ]);
+  });
+
   it('keeps nothing of a run that changed nothing', async () => {
     const mark = vi.fn();
 
@@ -133,29 +153,41 @@ describe('MaskingKept', () => {
     return { mark, run };
   };
 
-  it('keeps the fields of an object before its first write alone, then what the run wrote over as it ends', async () => {
+  it('keeps the fields of an object before its first write alone, then what the run wrote over as it ends, with the rows of each object it read to its end', async () => {
     const { mark, run } = keeping();
+    const contacts = [{ Id: '003000000000001AAA' }, { Id: '003000000000002AAA' }];
+    const read = new RowsDigest();
+    for (const { Id } of contacts) read.add(Id);
 
+    run.rows('Contact', contacts.slice(0, 1));
     await run.beforeWrite('Contact');
+    run.rows('Contact', contacts.slice(1));
     await run.beforeWrite('Contact');
+    run.rows('Lead', [{ Id: '00Q000000000001AAA' }]);
     await run.beforeWrite('Lead');
     await run.ended([
-      { objectApiName: 'Contact', masked: 3, unanswered: 0 },
-      { objectApiName: 'Lead', masked: 0, unanswered: 0 },
+      { objectApiName: 'Contact', masked: 2, unanswered: 0, done: true },
+      { objectApiName: 'Lead', masked: 1, unanswered: 0, done: false },
     ]);
 
     expect(mark.mock.calls.map(([, change]) => change)).toEqual([
       { kind: 'masking', fields: ['Contact.Email', 'Contact.Phone'], run: 'run-1' },
       { kind: 'masking', fields: ['Lead.Email'], run: 'run-1' },
-      { kind: 'masked', fields: ['Contact.Email', 'Contact.Phone'], run: 'run-1' },
+      {
+        kind: 'masked',
+        fields: ['Contact.Email', 'Contact.Phone', 'Lead.Email'],
+        run: 'run-1',
+        rows: { Contact: read.toString() },
+      },
     ]);
   });
 
-  it('names the set of a run in slices', async () => {
+  it('names the set of a run in slices, or the run a resume carries on, and says none of its rows', async () => {
     const { mark, run } = keeping();
 
+    run.rows('Lead', [{ Id: '00Q000000000001AAA' }]);
     await run.beforeWrite('Lead', 'set-1');
-    await run.ended([{ objectApiName: 'Lead', masked: 1, unanswered: 0 }], 'set-1');
+    await run.ended([{ objectApiName: 'Lead', masked: 1, unanswered: 0, done: true }], 'set-1');
 
     expect(mark.mock.calls.map(([, change]) => change)).toEqual([
       { kind: 'masking', fields: ['Lead.Email'], run: 'run-1', set: 'set-1' },
@@ -166,70 +198,15 @@ describe('MaskingKept', () => {
   it('says nothing of it is left once the org refused every record it sent, and keeps nothing of a run that sent none', async () => {
     const refused = keeping();
     await refused.run.beforeWrite('Contact');
-    await refused.run.ended([{ objectApiName: 'Contact', masked: 0, unanswered: 0 }]);
+    await refused.run.ended([{ objectApiName: 'Contact', masked: 0, unanswered: 0, done: true }]);
     expect(refused.mark.mock.calls.at(-1)).toEqual([
       REGISTERED,
       { kind: 'unmasked', run: 'run-1' },
     ]);
 
     const none = keeping();
-    await none.run.ended([{ objectApiName: 'Contact', masked: 0, unanswered: 0 }]);
+    await none.run.ended([{ objectApiName: 'Contact', masked: 0, unanswered: 0, done: true }]);
     expect(none.mark).not.toHaveBeenCalled();
-  });
-});
-
-describe('maskingUndoneBy', () => {
-  const slice = (index: number, state: BackupSlice['state']): BackupSlice =>
-    ({ index, state, rows: 1 }) as BackupSlice;
-  const setOf = (kind: BackupSet['kind'], slices: BackupSlice[]): BackupSet =>
-    ({ setId: 'set-1', kind, objects: [{ objectApiName: 'Contact', slices }] }) as BackupSet;
-
-  it('is the run whose own snapshot was written back, and none for a backup of another kind', () => {
-    expect(maskingUndoneBy({ operationId: 'run-1-snapshot' })).toBe('run-1');
-    expect(maskingUndoneBy({ operationId: 'backup-1' })).toBeUndefined();
-  });
-
-  it('is the set once every slice taken is written back, whatever the restore named', () => {
-    const undone = setOf('masking', [
-      slice(1, 'restored'),
-      slice(2, 'restored'),
-      slice(3, 'pending'),
-    ]);
-    expect(maskingUndoneBy({ operationId: 'set-1-s0002', set: undone })).toBe('set-1');
-  });
-
-  it('is none while a slice still holds what the masking wrote, nor of a backup in slices', () => {
-    const left = setOf('masking', [slice(1, 'restored'), slice(2, 'masked')]);
-    expect(maskingUndoneBy({ operationId: 'set-1-s0001', set: left })).toBeUndefined();
-    const backup = setOf('backup', [slice(1, 'restored')]);
-    expect(maskingUndoneBy({ operationId: 'set-1', set: backup })).toBeUndefined();
-  });
-
-  it('is kept beside the checkpoints of the org, and what could not be kept is said', async () => {
-    const mark = vi.fn().mockResolvedValue(undefined);
-    await keepMaskingUndone(
-      { registered: REGISTERED },
-      { operationId: 'run-1-snapshot' },
-      () => undefined,
-      mark,
-    );
-    await keepMaskingUndone(
-      { registered: REGISTERED },
-      { operationId: 'backup-1' },
-      () => undefined,
-      mark,
-    );
-    expect(mark.mock.calls).toEqual([[REGISTERED, { kind: 'unmasked', run: 'run-1' }]]);
-
-    const log = vi.fn();
-    await keepMaskingUndone({}, { operationId: 'run-1-snapshot' }, log, mark);
-    expect(log.mock.calls).toEqual([
-      [
-        "[WARN] dataops:rollback of run-1: not kept beside the org's checkpoints (no " +
-          'Organization Id is known of the org): a rewind to one taken before the masking still ' +
-          'reads its fields as masked',
-      ],
-    ]);
   });
 });
 

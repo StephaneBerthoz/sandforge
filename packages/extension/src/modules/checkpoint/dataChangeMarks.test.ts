@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -122,7 +122,7 @@ describe('dataChangesOf', () => {
     expect(same).toHaveLength(1);
   });
 
-  it('reads a masking killed on its way, and none its own restore undid since', async () => {
+  it('reads a masking killed on its way, and none once the org refused all it sent', async () => {
     const root = tempDir();
     const folder = { dir: join(root, KEY, 'ck-1'), organizationId: KEY };
     const now = new Date('2026-11-21T08:00:00.000Z');
@@ -140,6 +140,40 @@ describe('dataChangesOf', () => {
 
     await expect(dataChangesOf(folder, root)).resolves.toEqual([]);
     await expect(dataChangesOfOrg(ORG, root)).resolves.toEqual([]);
+  });
+
+  it('reads a masking given back by its own restore, then brought back by a backup kept while it held', async () => {
+    const root = tempDir();
+    const folder = { dir: join(root, KEY, 'ck-1'), organizationId: KEY };
+    const day = (n: number): Date => new Date(Date.UTC(2026, 10, n));
+    const masking = { fields: ['Contact.Email'], run: 'run-1', rows: { Contact: '3-a1' } };
+    await markDataChange(ORG, { kind: 'masked', ...masking }, { root, now: day(1) });
+    await markDataChange(ORG, { kind: 'restored', ...masking }, { root, now: day(3) });
+    await expect(dataChangesOf(folder, root)).resolves.toEqual([]);
+
+    const fields = ['Contact.Email', 'not a field'];
+    await markDataChange(
+      ORG,
+      { kind: 'restoring', from: day(2).toISOString(), fields },
+      { root, now: day(4) },
+    );
+
+    await expect(dataChangesOf(folder, root)).resolves.toEqual([
+      masked(day(4).toISOString(), ['Contact.Email']),
+    ]);
+  });
+
+  it('keeps nothing of values put back in an org no masking was kept of', async () => {
+    const root = tempDir();
+    const fields = ['Contact.Email'];
+    await markDataChange(
+      ORG,
+      { kind: 'restoring', from: '2026-11-21T08:00:00.000Z', fields },
+      { root },
+    );
+    await markDataChange(ORG, { kind: 'restored', run: 'run-1', fields }, { root });
+
+    expect(existsSync(join(root, KEY))).toBe(false);
   });
 
   it('reads no change of an org nothing was kept for', async () => {

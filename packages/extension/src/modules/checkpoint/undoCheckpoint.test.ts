@@ -914,8 +914,9 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
 
   it('goes through as before once the masking’s own restore put every record back', async () => {
     const r = await rewound();
-    await kept(r, { kind: 'masked', fields: ['Contact.LastName'], run: 'run-1' });
-    await kept(r, { kind: 'unmasked', run: 'run-1' }, MASKED_AT + 60_000);
+    const masking = { fields: ['Contact.LastName'], run: 'run-1', rows: { Contact: '3-a1' } };
+    await kept(r, { kind: 'masked', ...masking });
+    await kept(r, { kind: 'restored', ...masking }, MASKED_AT + 60_000);
 
     resultOf(await undone(r));
     expect(stateOf(r.org)).toEqual(r.beforeRewind);

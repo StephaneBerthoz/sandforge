@@ -6,7 +6,7 @@
  * it, and set the masked fields aside, or refuse to bring the person back,
  * unless asked; the undo of a rewind made before, and the replay of a
  * checkpoint taken before, are refused. A masking keeps it before it writes
- * an object too, and its own restore, once whole, that nothing of it is left.
+ * an object too; what a restore keeps of it is in `restoreKept.ts`.
  *
  * The org is named by the Organization Id the registry holds of it — the
  * command line's holds the one its connection answered with — and the one a
@@ -18,9 +18,7 @@
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { markDataChange, type DataChange } from '../checkpoint/dataChangeMarks.js';
-import { runOfSnapshot } from './maskingVerification.js';
-import type { BackupSet } from './slices/backupSet.js';
-import { slicesToRestore } from './slices/restoreOrder.js';
+import { RowsDigest } from './rowsDigest.js';
 
 /** An Organization Id, 15 or 18 characters. */
 const ORGANIZATION_ID = /^00D[0-9A-Za-z]{12}(?:[0-9A-Za-z]{3})?$/;
@@ -82,11 +80,11 @@ export async function keepDataChange(
   mark: typeof markDataChange = markDataChange,
 ): Promise<void> {
   const named =
-    change.kind === 'unmasked'
-      ? undefined
-      : change.kind === 'erased'
+    change.kind === 'erased' || change.kind === 'masked' || change.kind === 'masking'
+      ? change.kind === 'erased'
         ? change.objects
-        : change.fields;
+        : change.fields
+      : undefined;
   if (named?.length === 0) return;
   const unkept = (why: string): void =>
     log(
@@ -94,7 +92,9 @@ export async function keepDataChange(
         (named
           ? `before it would not know it ${change.kind === 'erased' ? 'erased' : 'masked'} ` +
             named.join(', ')
-          : 'before the masking still reads its fields as masked'),
+          : change.kind === 'restoring'
+            ? 'before a masking it brings values back of would not know them masked again'
+            : 'before the masking still reads its fields as masked'),
     );
   try {
     const ids = organizationIdsOf(org);
@@ -133,6 +133,16 @@ export function maskedFieldsOfRun(
   });
 }
 
+/** What a masking run did with an object, as it ends. */
+export interface MaskedObject {
+  objectApiName: string;
+  masked: number;
+  /** Rows sent whose answer never came back. */
+  unanswered: number;
+  /** Whether it read the object to its last row. */
+  done: boolean;
+}
+
 /**
  * What a masking run keeps for the checkpoints of its org: a line before its
  * first write of each object, so that one killed on its way is known by it,
@@ -141,6 +151,8 @@ export function maskedFieldsOfRun(
 export class MaskingKept {
   /** Per object, the fields the run reads and writes back masked. */
   private readonly selects = new Map<string, string>();
+  /** Per object, the rows it read to mask them. */
+  private readonly read = new Map<string, RowsDigest>();
   private readonly begun = new Set<string>();
 
   /**
@@ -159,6 +171,13 @@ export class MaskingKept {
     this.selects.set(objectApiName, select);
   }
 
+  /** Rows of `objectApiName` it read, to write back those that hold anything to mask. */
+  rows(objectApiName: string, rows: ReadonlyArray<Record<string, unknown>>): void {
+    const digest = this.read.get(objectApiName) ?? new RowsDigest();
+    this.read.set(objectApiName, digest);
+    for (const row of rows) digest.add(String(row.Id));
+  }
+
   /** Before each write of `objectApiName`, of the set `set` when it goes in slices: kept once. */
   async beforeWrite(objectApiName: string, set?: string): Promise<void> {
     const select = this.selects.get(objectApiName);
@@ -171,16 +190,27 @@ export class MaskingKept {
     });
   }
 
-  /** As it ends, however it ended: what it wrote over, or that it wrote over nothing. */
-  async ended(
-    objects: ReadonlyArray<{ objectApiName: string; masked: number; unanswered: number }>,
-    set?: string,
-  ): Promise<void> {
+  /**
+   * As it ends, however it ended: what it wrote over, or that it wrote over
+   * nothing. A run of whole objects says the rows of each it read to its end:
+   * its snapshot gives back what it masked when it holds the same ones. A
+   * resume, which goes on from where a run stopped, read a part of them.
+   */
+  async ended(objects: readonly MaskedObject[], set?: string): Promise<void> {
     if (this.begun.size === 0) return;
     const fields = maskedFieldsOfRun(objects, this.selects);
+    const rows = objects.flatMap(({ objectApiName, done }): Array<[string, string]> => {
+      const read = this.read.get(objectApiName);
+      return set === undefined && done && read ? [[objectApiName, read.toString()]] : [];
+    });
     await this.line(
       fields.length > 0
-        ? { kind: 'masked', fields, ...this.named(set) }
+        ? {
+            kind: 'masked',
+            fields,
+            ...this.named(set),
+            ...(rows.length > 0 ? { rows: Object.fromEntries(rows) } : {}),
+          }
         : { kind: 'unmasked', run: this.run },
     );
   }
@@ -192,44 +222,6 @@ export class MaskingKept {
   private line(change: DataChange): Promise<void> {
     return keepDataChange(this.org(), change, this.log, `dataops:anonymize ${this.run}`, this.keep);
   }
-}
-
-/** A restore of DataOps that wrote back every record it set out to, each read again as written. */
-export interface RestoredWhole {
-  /** The backup it was asked to write back. */
-  operationId: string;
-  /** Of a backup in slices, its set, as its manifest stands once the restore ended. */
-  set?: BackupSet;
-}
-
-/**
- * The masking a restore undid: the run whose own snapshot it wrote back, or
- * the set every slice of which is written back by now. None of a backup that
- * is no masking's, nor of a set a slice of which still holds what the masking
- * wrote.
- */
-export function maskingUndoneBy({ operationId, set }: RestoredWhole): string | undefined {
-  if (set === undefined) return runOfSnapshot(operationId);
-  return set.kind === 'masking' &&
-    slicesToRestore(set).every(({ slice }) => slice.state === 'restored')
-    ? set.setId
-    : undefined;
-}
-
-/**
- * Keep, once a restore undid a masking, that nothing of it is left: a
- * checkpoint from before it is then rewound, undone and replayed as if it had
- * not run. Never throws.
- */
-export async function keepMaskingUndone(
-  org: DataChangeOrg,
-  restore: RestoredWhole,
-  log: (line: string) => void,
-  keep: typeof markDataChange = markDataChange,
-): Promise<void> {
-  const run = maskingUndoneBy(restore);
-  if (run === undefined) return;
-  await keepDataChange(org, { kind: 'unmasked', run }, log, `dataops:rollback of ${run}`, keep);
 }
 
 /**

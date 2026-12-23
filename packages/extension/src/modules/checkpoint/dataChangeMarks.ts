@@ -20,9 +20,10 @@
  * erasure — never a value nor a record's Id: the request log of an erasure
  * keeps none either, and what a rewind needs is when and which field. A
  * masking names its run beside them, and its set when it goes in slices: it
- * keeps a line before it writes an object too, for one killed on its way, and
- * its own restore, once whole, one that says nothing of it is left
- * (`maskingsLeft.ts`).
+ * keeps a line before it writes an object too, for one killed on its way.
+ * What puts back values kept before keeps two: that it does, for the maskings
+ * those values may bring back, and, once it proved it put back all a masking
+ * wrote over, that nothing of it is left (`maskingsLeft.ts`).
  *
  * ```
  * <store>/<organizationId>/data-changes.ndjson
@@ -43,6 +44,7 @@
  * is not known here, as that machine's checkpoints are not.
  */
 
+import { existsSync } from 'node:fs';
 import { appendFile, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import * as z from 'zod';
@@ -59,6 +61,7 @@ import {
   standInFields,
   withThoseSpokenFor,
 } from './checkpointFields.js';
+import { ROWS_DIGEST } from '../dataops/rowsDigest.js';
 import { changesStanding, endedByNow } from './maskingsLeft.js';
 import {
   CHECKPOINT_FILE_MODE,
@@ -83,22 +86,56 @@ const atSchema = z.iso.datetime({ offset: true });
 /** The id SandForge gave a run, or a set of slices: never the org's. */
 const runIdSchema = z.string().min(1).max(240);
 
+const fieldsSchema = z.array(checkpointFieldKeySchema).min(1).max(10_000);
+
+/** Per object, which rows a run read or a restore put back: a digest of them, no Id. */
+const rowsSchema = z.record(objectNameSchema, z.string().regex(ROWS_DIGEST));
+
 const maskedLine = {
   at: atSchema,
-  fields: z.array(checkpointFieldKeySchema).min(1).max(10_000),
+  fields: fieldsSchema,
   /** The masking run; absent from a line an earlier version wrote. */
   run: runIdSchema.optional(),
-  /** The set its slices are of, for a run in slices. */
+  /** The set its slices are of, or the run a resume carries on. */
   set: runIdSchema.optional(),
 };
 
 const lineSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('masked'), ...maskedLine }),
+  z.object({
+    kind: z.literal('masked'),
+    ...maskedLine,
+    /** Of each object a run read to its end, the rows it read. */
+    rows: rowsSchema.optional(),
+  }),
   // Before a masking's first write of an object. An earlier version leaves
   // the line out, as any it does not know.
   z.object({ kind: z.literal('masking'), ...maskedLine }),
-  // Nothing of the run or the set `run` is left in the org.
+  // The org refused every record the run `run` sent: it masked none.
   z.object({ kind: z.literal('unmasked'), at: atSchema, run: runIdSchema }),
+  // Before values kept earlier are written back, whatever comes of it.
+  z.object({
+    kind: z.literal('restoring'),
+    at: atSchema,
+    /** When those values were read, on this machine: at `from`, or on until `to`. */
+    from: atSchema,
+    to: atSchema.optional(),
+    /** What is written back: fields, or whole objects. */
+    fields: fieldsSchema.optional(),
+    objects: z.array(objectNameSchema).min(1).max(1_000).optional(),
+    /** The set of slices they are of, which brings back none of its own masking. */
+    set: runIdSchema.optional(),
+  }),
+  // The values the snapshot of the run `run`, or every slice of the set
+  // `set`, kept of `fields` are back in the org, each read again.
+  z.object({
+    kind: z.literal('restored'),
+    at: atSchema,
+    fields: fieldsSchema,
+    run: runIdSchema.optional(),
+    set: runIdSchema.optional(),
+    /** The rows put back, by object. */
+    rows: rowsSchema.optional(),
+  }),
   z.object({
     kind: z.literal('erased'),
     at: atSchema,
@@ -120,9 +157,33 @@ export type DataChangeMark =
 
 /** What a run changed, as its handler hands it in: the date is the store's to add. */
 export type DataChange =
-  | { kind: 'masked' | 'masking'; fields: readonly string[]; run?: string; set?: string }
+  | {
+      kind: 'masked' | 'masking';
+      fields: readonly string[];
+      run?: string;
+      set?: string;
+      rows?: Readonly<Record<string, string>>;
+    }
   | { kind: 'unmasked'; run: string }
+  | {
+      kind: 'restoring';
+      from: string;
+      to?: string;
+      fields?: readonly string[];
+      objects?: readonly string[];
+      set?: string;
+    }
+  | {
+      kind: 'restored';
+      fields: readonly string[];
+      run?: string;
+      set?: string;
+      rows?: Readonly<Record<string, string>>;
+    }
   | { kind: 'erased'; objects: readonly string[] };
+
+/** The lines that add a change; the others say something of one kept before them. */
+const ADDS: ReadonlySet<DataChange['kind']> = new Set(['masked', 'masking', 'erased']);
 
 /** Where an org's changes are kept in the store at `root`. */
 export function dataChangesFileOf(root: string, organizationId: string): string {
@@ -133,7 +194,9 @@ export function dataChangesFileOf(root: string, organizationId: string): string 
  * Keep what a masking or an erasure run changed in `organizationId`, ended
  * now: a line appended to the org's file of the default store, its folder
  * and file its owner's alone. Names that are not `Object.Field`, or not an
- * object's, are left out, and a change that names none keeps nothing.
+ * object's, are left out, and a change that names none keeps nothing. Nor
+ * does what puts values back in an org nothing is kept of: no masking is
+ * there for it to undo, or to bring back.
  *
  * @throws When the Organization Id is not one, or the file cannot be
  *   written: the caller says the rewind will not know of the run.
@@ -147,6 +210,7 @@ export async function markDataChange(
   const line = lineSchema.safeParse({ ...namesOf(change), at });
   if (!line.success) return;
   const file = dataChangesFileOf(options.root ?? defaultCheckpointStoreRoot(), organizationId);
+  if (!ADDS.has(change.kind) && !existsSync(file)) return;
   await makePrivateDir(dirname(file));
   await appendFile(file, `${JSON.stringify(line.data)}\n`, {
     encoding: 'utf8',
@@ -156,17 +220,16 @@ export async function markDataChange(
 
 /** `change` with the names a line can hold alone, each once. */
 function namesOf(change: DataChange): DataChange {
-  if (change.kind === 'unmasked') return change;
-  if (change.kind === 'erased') {
-    return {
-      ...change,
-      objects: unique(change.objects.filter((o) => objectNameSchema.safeParse(o).success)),
-    };
+  const named = { ...change } as { fields?: readonly string[]; objects?: readonly string[] };
+  if (named.fields !== undefined) {
+    named.fields = unique(
+      named.fields.filter((f) => checkpointFieldKeySchema.safeParse(f).success),
+    );
   }
-  return {
-    ...change,
-    fields: unique(change.fields.filter((f) => checkpointFieldKeySchema.safeParse(f).success)),
-  };
+  if (named.objects !== undefined) {
+    named.objects = unique(named.objects.filter((o) => objectNameSchema.safeParse(o).success));
+  }
+  return named as DataChange;
 }
 
 /** Each name once, as first given. */
@@ -176,6 +239,31 @@ function unique(names: readonly string[]): string[] {
 
 /** An org's folder in the store a checkpoint of it is kept in. */
 type OrgFolder = Pick<CheckpointFolder, 'dir' | 'organizationId'>;
+
+/**
+ * Keep, before a rewind to `checkpoint` writes, that it gives back what the
+ * org held as the checkpoint was read: a masking that held then and was given
+ * back since holds again (`maskingsLeft.ts`). In each store changes are read
+ * from that knows of one, for the objects it is `limitedTo`, or them all.
+ *
+ * @throws When it cannot be written: the rewind has written nothing yet.
+ */
+export async function markRewindBegun(
+  folder: OrgFolder,
+  { readFrom, takenAt, objects }: Pick<OrgCheckpoint, 'readFrom' | 'takenAt' | 'objects'>,
+  options: { limitedTo?: ReadonlySet<string>; now?: Date; defaultRoot?: string } = {},
+): Promise<void> {
+  const { limitedTo, now, defaultRoot = defaultCheckpointStoreRoot() } = options;
+  const names = objects.map((object) => object.objectApiName);
+  const change: DataChange = {
+    kind: 'restoring',
+    from: readFrom,
+    to: takenAt,
+    objects: names.filter((name) => limitedTo?.has(name) !== false),
+  };
+  for (const root of unique([dirname(dirname(folder.dir)), defaultRoot].map((dir) => resolve(dir))))
+    await markDataChange(folder.organizationId, change, { root, ...(now ? { now } : {}) });
+}
 
 /**
  * The changes kept for the org of a checkpoint's folder: those of the store
