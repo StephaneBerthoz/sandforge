@@ -1779,7 +1779,7 @@ export class FrozenDatasetLoader {
       message: 'Reading the mapping of earlier loads',
     });
     const previousLoads = await this.deps.mappingStore.previousLoads().catch((err: unknown) => {
-      emit(endOfACheck('mapping', 3, 'Mapping not read', err));
+      emit(endOfACheck('mapping', 3, 'Mapping not read, nothing written', err));
       throw err;
     });
     emit({

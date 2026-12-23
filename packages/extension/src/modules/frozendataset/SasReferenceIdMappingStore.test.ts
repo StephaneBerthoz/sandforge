@@ -57,10 +57,9 @@ describe('SasReferenceIdMappingStore', () => {
     expect(err).not.toBeInstanceOf(SyntaxError);
     expect((err as Error).message).toBe(
       `The mapping of the loads of this sas, ${store().filePath}, does not read as JSON: a ` +
-        'write of it was cut short. Nothing was written. Put back a copy of it from a backup of ' +
-        'the sas; without one, move it out of the sas: the loads it recorded are then no longer ' +
-        'known, and the records they created stay in the org until you delete them or refresh ' +
-        'the sandbox.',
+        'write of it was cut short. Put back a copy of it from a backup of the sas; without ' +
+        'one, move it out of the sas: the loads it recorded are then no longer known, and the ' +
+        'records they created stay in the org until you delete them or refresh the sandbox.',
     );
     // The way out it names: moved out, the sas reads as one no load went into.
     fs.renameSync(store().filePath, path.join(makeTmpDir(), 'mapping.json'));

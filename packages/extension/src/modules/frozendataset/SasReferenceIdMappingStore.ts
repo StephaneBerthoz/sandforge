@@ -373,12 +373,12 @@ async function readMappingFile(filePath: string): Promise<MappingFilePayload | u
   } catch (err: unknown) {
     // Read as a parse error, the file said nothing of where it is, nor of
     // what to do: a load, a reload, a removal and a sweep all stopped on it.
+    // Read again as a load or a removal ends, it cannot say nothing was written.
     throw new Error(
       `The mapping of the loads of this sas, ${filePath}, does not read as JSON: a write of it ` +
-        'was cut short. Nothing was written. Put back a copy of it from a backup of the sas; ' +
-        'without one, move it out of the sas: the loads it recorded are then no longer known, ' +
-        'and the records they created stay in the org until you delete them or refresh the ' +
-        'sandbox.',
+        'was cut short. Put back a copy of it from a backup of the sas; without one, move it ' +
+        'out of the sas: the loads it recorded are then no longer known, and the records they ' +
+        'created stay in the org until you delete them or refresh the sandbox.',
       { cause: err },
     );
   }

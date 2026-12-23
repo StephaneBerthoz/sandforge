@@ -979,8 +979,34 @@ describe('FrozenDatasetLoader — fresh load', () => {
       ['guards', 'started', 'Running the safety checks'],
       ['guards', 'done', 'Safety checks passed'],
       ['mapping', 'started', 'Reading the mapping of earlier loads'],
-      ['mapping', 'error', `Mapping not read — ${(error as Error).message}`],
+      ['mapping', 'error', `Mapping not read, nothing written — ${(error as Error).message}`],
     ]);
+  });
+
+  it('does not say nothing was written when the mapping breaks as the load writes', async () => {
+    // The load reads the mapping again to keep what it wrote with the loads
+    // before it: cut short meanwhile, the error ended a load that had
+    // created records on "Nothing was written."
+    const dataset = makeAccountContactDataset();
+    const writer = makeWriter([]);
+    const deps = makeDeps({ dataset, writer });
+    const insert = writer.insert;
+    writer.insert = vi.fn(async (...args: Parameters<typeof insert>) => {
+      fs.writeFileSync(
+        path.join(deps.sasDir, 'referenceid-mapping.json'),
+        '{"version": 1, "mapping": {',
+      );
+      return insert(...args);
+    });
+
+    const error: unknown = await new FrozenDatasetLoader(deps)
+      .load(makeOptions(deps, dataset))
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(FrozenLoadFailedError);
+    expect((error as Error).message).toContain('does not read as JSON');
+    expect((error as Error).message).toContain('created 2 record(s) (Account: 1, Contact: 1)');
+    expect((error as Error).message).not.toContain('Nothing was written');
   });
 
   it('says on a line of its own how many earlier loads the mapping names', async () => {
