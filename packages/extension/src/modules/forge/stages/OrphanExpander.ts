@@ -92,6 +92,7 @@ import {
   type MatchedField,
 } from '../duplicateRuleMatch.js';
 import { MatchingRuleItems } from '../matchingRuleItems.js';
+import { refusedWithoutARecord } from '../ruledRows.js';
 import {
   CURRENCY_FIELD,
   currencyFieldsOf,
@@ -345,7 +346,7 @@ export class OrphanExpander {
   constructor(
     private readonly deps: Pick<
       ForgeExecutorDeps,
-      'describeFields' | 'queryRecords' | 'insertRecords' | 'describeObject'
+      'describeFields' | 'queryRecords' | 'insertRecords' | 'describeObject' | 'insertAlone'
     >,
   ) {
     this.matchingRules = new MatchingRuleItems(deps.queryRecords);
@@ -898,6 +899,12 @@ export class OrphanExpander {
     let written: InsertResult | undefined;
     try {
       written = (await this.deps.insertRecords(input.targetOrgId, objectName, [payload]))[0];
+      // Refused by a duplicate rule that says nothing of what it matched: a
+      // call of its own says it, for the parent to be linked or refused.
+      const { insertAlone } = this.deps;
+      if (insertAlone && written && refusedWithoutARecord(written)) {
+        written = await insertAlone(input.targetOrgId, objectName, payload);
+      }
     } catch (err) {
       if (callId !== undefined && whatTheWriteLeft(err) !== 'may-have-written') {
         input.calls?.answered(callId);

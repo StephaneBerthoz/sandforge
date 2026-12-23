@@ -932,6 +932,8 @@ export interface ForgeWholeOrgRequestParts {
   readBack?: number;
   deliverability?: number;
   fit?: number;
+  /** The records a duplicate rule may refuse, each sent again on its own, at most. */
+  duplicates?: number;
 }
 
 /**

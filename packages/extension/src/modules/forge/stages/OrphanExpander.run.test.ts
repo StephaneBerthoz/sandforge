@@ -9,7 +9,11 @@ import {
   unnamedRefusalNote,
 } from '../uniquePersonalFields.js';
 import { PIIDetector, personalFieldsByApiName } from '../../../core/precheck/PIIDetector.js';
-import { canonicalRecordId, toSaveOutcomes } from '../../../core/common/existingRecordMatch.js';
+import {
+  canonicalRecordId,
+  toSaveOutcome,
+  toSaveOutcomes,
+} from '../../../core/common/existingRecordMatch.js';
 import { writeAsTheOrg } from '../../../test/realDescribes.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import { callsInFlight } from '../ForgeInFlight.js';
@@ -140,9 +144,15 @@ function duplicateOf(language: 'en' | 'fr', name: string, holder: string): strin
     : `valeur en double trouvée : ${name} duplique une valeur dans l'enregistrement ID : ${holder}`;
 }
 
+/** A blocking duplicate rule's refusal in a call of records: the code and the message, nothing it matched. */
+const RULED_IN_A_CALL = {
+  success: false,
+  errors: [{ statusCode: 'DUPLICATES_DETECTED', message: 'Use one of these records?', fields: [] }],
+};
+
 /**
- * A blocking duplicate rule's refusal, as the REST API answers it: the record
- * it matched in its `duplicateResult`, no field named.
+ * The same refusal of a record created on its own: the record the rule
+ * matched in its `duplicateResult`, no field named.
  */
 function ruleRefusal(matched: string) {
   return {
@@ -198,8 +208,8 @@ function requiredOf(object: string): string[] {
  * writes as — of those `held` holds, and of those `heldBy` names the holder
  * of. With `ruleOn`, a blocking duplicate rule matches an account on those
  * fields, each equal or, for one `blanksMatch` names, empty on both sides:
- * `DUPLICATES_DETECTED`, naming the one account it matched in its
- * `duplicateResult`, never the field. Its answers go through
+ * `DUPLICATES_DETECTED`, naming the one account it matched only to a record
+ * created on its own (`alone`), never the field. Its answers go through
  * `toSaveOutcomes`, as the run's writers read the platform's.
  */
 function orgs(
@@ -228,7 +238,12 @@ function orgs(
     held.map((row, i) => [idOf('001', 'TG', i + 1), { ...row }]),
   );
   const inserted: Array<{ object: string; rows: Row[] }> = [];
+  const alone: Array<{ object: string; row: Row }> = [];
   let next = 100;
+  const matchedBy = (object: string, row: Row): string | undefined =>
+    ruled.length > 0 && object === 'Account'
+      ? [...records].find(([, record]) => ruleMatches(row, record))?.[0]
+      : undefined;
   const holderOf = (object: string, row: Row): { name: string; id: string } | undefined => {
     for (const unique of (FIELDS[object] ?? []).filter((f) => f.unique === true)) {
       const value = row[unique.name];
@@ -280,11 +295,7 @@ function orgs(
               ],
             };
           }
-          const matched =
-            ruled.length > 0 && object === 'Account'
-              ? [...records].find(([, record]) => ruleMatches(row, record))?.[0]
-              : undefined;
-          if (matched !== undefined) return ruleRefusal(matched);
+          if (matchedBy(object, row) !== undefined) return RULED_IN_A_CALL;
           const holder = holderOf(object, row);
           if (holder) {
             return {
@@ -305,8 +316,16 @@ function orgs(
         object,
       );
     }),
+    insertAlone: vi.fn(async (_org: string, object: string, row: Row) => {
+      alone.push({ object, row: { ...row } });
+      const matched = matchedBy(object, row);
+      if (matched !== undefined) return toSaveOutcome(ruleRefusal(matched), object);
+      const id = idOf(PREFIX[object] ?? '02i', 'TG', ++next);
+      records.set(id, { ...row });
+      return { id, success: true, errors: [] };
+    }),
   } satisfies ForgeExecutorDeps;
-  return { deps, inserted, records };
+  return { deps, inserted, records, alone };
 }
 
 /** The accounts of other people a first clone wrote, one under each pseudonym a field of one character takes. */
@@ -486,7 +505,7 @@ describe('ForgeExecutor, a parent a blocking duplicate rule refuses', () => {
 
   it('is linked as before when the run wrote none of its values', async () => {
     // Read and sent as read, the parent the rule matches is its own copy.
-    const { deps, inserted } = orgs(
+    const { deps, inserted, alone } = orgs(
       { Id: ACCOUNT, Name: 'Acme', [NATIONAL]: '900-00-0002' },
       [{ Name: 'Acme', [NATIONAL]: '900-00-0002' }],
       'en',
@@ -498,6 +517,9 @@ describe('ForgeExecutor, a parent a blocking duplicate rule refuses', () => {
       expandOrphanParents: true,
     });
 
+    expect(alone).toEqual([
+      { object: 'Account', row: { Name: 'Acme', [NATIONAL]: '900-00-0002' } },
+    ]);
     expect(summary.remapTable[ACCOUNT]).toBe(copy);
     expect(inserted.find(({ object }) => object === 'Asset')?.rows).toEqual([
       { Name: 'Van', AccountId: copy },

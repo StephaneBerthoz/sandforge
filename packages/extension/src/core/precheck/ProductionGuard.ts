@@ -426,6 +426,8 @@ export interface WriteConfirmation {
       readBack?: number;
       deliverability?: number;
       fit?: number;
+      /** The records a duplicate rule may refuse, each sent again on its own, at most. */
+      duplicates?: number;
       /** The command line's read after the run: never on the panel's question. */
       observe?: number;
     };

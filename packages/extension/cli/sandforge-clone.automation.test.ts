@@ -1075,12 +1075,13 @@ describe('sandforge-clone target automation', () => {
         // What it had sent each org, beside what its gate priced, as the
         // summary of a run that went says them: a refusal said none.
         apiRequests: {
-          // With the read of what the target's automation did, as a run ends.
+          // With the read of what the target's automation did, as a run ends,
+          // and the row a duplicate rule of the target may refuse, sent again.
           target: {
-            estimate: 4 + ORG_REACTION_MOST,
+            estimate: 4 + ORG_REACTION_MOST + 1,
             verdict: 'unread',
             unread: 'the limits the org answered list no DailyApiRequests',
-            parts: { run: 4, observe: ORG_REACTION_MOST },
+            parts: { run: 4, observe: ORG_REACTION_MOST, duplicates: 1 },
             sent: 2,
           },
           source: { sent: 0 },

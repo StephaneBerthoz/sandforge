@@ -74,38 +74,83 @@ describe('duplicateRuleOrg', () => {
     expect(saved).toMatchObject({ success: true });
   });
 
-  it('names the record it matched, and the fields it compared when the header asks for them', async () => {
-    const twinOf = '003Fk00000AbCdEIAV';
-    const org = duplicateRuleOrg({ blocks: true, twinOf });
-    const contacts = org.connection.sobject('Contact');
+  /** What the org throws at a record created on its own, as jsforce hands its error over. */
+  async function refusalOf(
+    org: ReturnType<typeof duplicateRuleOrg>,
+    row: Record<string, unknown>,
+    header: string,
+  ) {
+    const thrown: unknown = await org.connection
+      .sobject('Contact')
+      .create(row, { headers: { 'Sforce-Duplicate-Rule-Header': header } })
+      .catch((err: unknown) => err);
+    return thrown as {
+      errorCode: string;
+      data: {
+        errorCode: string;
+        duplicateResut: {
+          matchResults: Array<{
+            rule: string;
+            matchRecords: Array<{ fieldDiffs: unknown[]; record: { Id: string } }>;
+          }>;
+        };
+      };
+    };
+  }
 
-    const [plain] = await contacts.create([{ LastName: 'Twin Doe' }], {
-      headers: { 'Sforce-Duplicate-Rule-Header': 'allowSave=true' },
-    });
-    const [detailed] = await contacts.create([{ LastName: 'Twin Doe' }], {
+  it('names neither the rule nor the record it matched in a call of records, whatever the header', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: '003Fk00000AbCdEIAV' });
+
+    const answer = await org.connection
+      .sobject('Contact')
+      .create([{ LastName: 'Twin Doe' }, { LastName: 'Twin Roe' }], {
+        headers: { 'Sforce-Duplicate-Rule-Header': 'allowSave=true; includeRecordDetails=true' },
+      });
+    const [one] = await org.connection.sobject('Contact').create([{ LastName: 'Twin Doe' }], {
       headers: { 'Sforce-Duplicate-Rule-Header': 'allowSave=true; includeRecordDetails=true' },
     });
 
-    const matchOf = (answer: unknown) =>
-      (
-        answer as {
-          errors: Array<{
-            duplicateResult: {
-              matchResults: Array<{
-                rule: string;
-                matchRecords: Array<{ fieldDiffs: unknown[]; record: { Id: string } }>;
-              }>;
-            };
-          }>;
-        }
-      ).errors[0].duplicateResult.matchResults[0];
-    expect(matchOf(plain)).toMatchObject({
+    const said = {
+      success: false,
+      errors: [{ statusCode: 'DUPLICATES_DETECTED', message: DUPLICATE_RULE_MESSAGE, fields: [] }],
+    };
+    expect(answer).toEqual([said, said]);
+    expect(one).toEqual(said);
+  });
+
+  it('names the record it matched to one created on its own, and the fields it compared when the header asks', async () => {
+    const twinOf = '003Fk00000AbCdEIAV';
+    const org = duplicateRuleOrg({ blocks: true, twinOf });
+
+    const plain = await refusalOf(org, { LastName: 'Twin Doe' }, 'allowSave=true');
+    const detailed = await refusalOf(
+      org,
+      { LastName: 'Twin Doe' },
+      'allowSave=true; includeRecordDetails=true',
+    );
+
+    expect(plain.errorCode).toBe('DUPLICATES_DETECTED');
+    expect(plain.data.duplicateResut.matchResults[0]).toMatchObject({
       rule: MATCHING_RULE,
       matchRecords: [{ fieldDiffs: [], record: { Id: twinOf } }],
     });
-    expect(matchOf(detailed).matchRecords[0].fieldDiffs).toEqual([
+    expect(detailed.data.duplicateResut.matchResults[0].matchRecords[0].fieldDiffs).toEqual([
       { name: 'LastName', difference: 'Same' },
     ]);
+    expect(org.rest.every((call) => call.alone === true)).toBe(true);
+  });
+
+  it('saves a record created on its own under a rule that only alerts', async () => {
+    const org = duplicateRuleOrg({ twinOf: '003Fk00000AbCdEIAV' });
+
+    const saved = await org.connection
+      .sobject('Contact')
+      .create(
+        { LastName: 'Twin Doe' },
+        { headers: { 'Sforce-Duplicate-Rule-Header': 'allowSave=true' } },
+      );
+
+    expect(saved).toEqual({ id: expect.any(String), success: true, errors: [] });
   });
 
   it('says Different of a field it compares that the record it matched holds otherwise', async () => {
@@ -116,18 +161,16 @@ describe('duplicateRuleOrg', () => {
       differs: ['Phone'],
     });
 
-    const [refused] = await org.connection
-      .sobject('Contact')
-      .create([{ LastName: 'Twin Doe', Phone: '0639981234' }], {
-        headers: { 'Sforce-Duplicate-Rule-Header': 'allowSave=true; includeRecordDetails=true' },
-      });
-
-    expect(JSON.stringify(refused)).toContain(
-      JSON.stringify([
-        { name: 'LastName', difference: 'Same' },
-        { name: 'Phone', difference: 'Different' },
-      ]),
+    const refused = await refusalOf(
+      org,
+      { LastName: 'Twin Doe', Phone: '0639981234' },
+      'allowSave=true; includeRecordDetails=true',
     );
+
+    expect(refused.data.duplicateResut.matchResults[0].matchRecords[0].fieldDiffs).toEqual([
+      { name: 'LastName', difference: 'Same' },
+      { name: 'Phone', difference: 'Different' },
+    ]);
   });
 
   it('makes a new id for every record it saves', async () => {

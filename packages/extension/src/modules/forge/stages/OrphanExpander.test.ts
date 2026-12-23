@@ -1387,39 +1387,47 @@ describe('OrphanExpander', () => {
 
       /**
        * A target whose blocking rule refuses an account `matches` says it
-       * matches, naming the account of another person, as the REST API
-       * answers a duplicate rule; any other account is written.
+       * matches, as the REST API answers a duplicate rule: a call of records
+       * hears the code alone, a record sent on its own the account of another
+       * person it matched. Any other account is written.
        */
-      const ruled = (matches: (row: Record<string, unknown>) => boolean) =>
-        vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
-          toSaveOutcomes(
-            rows.map((row) =>
-              matches(row)
-                ? {
-                    success: false,
-                    errors: [
-                      {
-                        statusCode: 'DUPLICATES_DETECTED',
-                        message: 'Use one of these records?',
-                        fields: [],
-                        duplicateResult: {
-                          matchResults: [
-                            {
-                              entityType: 'Account',
-                              matchRecords: [
-                                { record: { attributes: { type: 'Account' }, Id: ANOTHERS } },
-                              ],
-                            },
-                          ],
-                        },
-                      },
-                    ],
-                  }
-                : { id: '001NEW', success: true, errors: [] },
+      const ruled = (matches: (row: Record<string, unknown>) => boolean) => {
+        const answered = (row: Record<string, unknown>, matched: object) =>
+          matches(row)
+            ? {
+                success: false,
+                errors: [
+                  {
+                    statusCode: 'DUPLICATES_DETECTED',
+                    message: 'Use one of these records?',
+                    fields: [],
+                    ...matched,
+                  },
+                ],
+              }
+            : { id: '001NEW', success: true, errors: [] };
+        const named = {
+          duplicateResult: {
+            matchResults: [
+              {
+                entityType: 'Account',
+                matchRecords: [{ record: { attributes: { type: 'Account' }, Id: ANOTHERS } }],
+              },
+            ],
+          },
+        };
+        return {
+          insertRecords: vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
+            toSaveOutcomes(
+              rows.map((row) => answered(row, {})),
+              object,
             ),
-            object,
           ),
-        );
+          insertAlone: vi.fn(async (_org: string, object: string, row: Record<string, unknown>) =>
+            toSaveOutcome(answered(row, named), object),
+          ),
+        };
+      };
 
       /** The run's reads of what Retail keeps of Tier__c, and its mapping of record types. */
       const typed = () => ({
@@ -1429,9 +1437,10 @@ describe('OrphanExpander', () => {
       });
 
       it('fails a parent whose restricted value the run replaced by its record type’s default, which the rule matched', async () => {
-        const deps = parentDeps(
-          ruled((row) => row['Name'] === 'Acme' && row['Tier__c'] === 'Silver'),
-        );
+        const deps = {
+          ...parentDeps(),
+          ...ruled((row) => row['Name'] === 'Acme' && row['Tier__c'] === 'Silver'),
+        };
         const { input } = makeInput(deps, typed());
         const expander = new OrphanExpander(deps);
 
@@ -1448,7 +1457,8 @@ describe('OrphanExpander', () => {
       });
 
       it('fails a parent whose currency the run replaced and whose amount it converted, which the rule matched', async () => {
-        const deps = makeDeps({
+        const deps = {
+          ...ruled((row) => row['Name'] === 'Acme' && row['CurrencyIsoCode'] === 'USD'),
           describeFields: vi
             .fn<ExpanderDeps['describeFields']>()
             .mockResolvedValue([...PARENT_FIELDS, ...CURRENCY_FIELDS]),
@@ -1457,8 +1467,7 @@ describe('OrphanExpander', () => {
             .mockResolvedValue([
               { ...PARENT_ROW, Tier__c: 'Silver', CurrencyIsoCode: 'GBP', AnnualRevenue: 790 },
             ]),
-          insertRecords: ruled((row) => row['Name'] === 'Acme' && row['CurrencyIsoCode'] === 'USD'),
-        });
+        };
         const { input } = makeInput(deps, {
           currencies: async () => ({
             source: orgCurrenciesOf([
@@ -1497,10 +1506,10 @@ describe('OrphanExpander', () => {
         async (_case, read) => {
           // Sent without the master's id, which the target gives its own
           // default: the run wrote nothing of it, and it is linked.
-          const deps = parentDeps(
-            ruled((row) => row['Name'] === 'Acme'),
-            { ...PARENT_ROW, ...read },
-          );
+          const deps = {
+            ...parentDeps(undefined, { ...PARENT_ROW, ...read }),
+            ...ruled((row) => row['Name'] === 'Acme'),
+          };
           const { input } = makeInput(deps, typed());
           const expander = new OrphanExpander(deps);
 
@@ -2510,7 +2519,17 @@ describe('OrphanExpander', () => {
           },
         ],
       });
-      /** A source that answers the fields a read selects, and a target whose rule refuses every account. */
+      /** The refusal a call of records gives, which says nothing the rule matched. */
+      const RULED_IN_A_CALL = {
+        success: false,
+        errors: [
+          { statusCode: 'DUPLICATES_DETECTED', message: 'Use one of these records?', fields: [] },
+        ],
+      };
+      /**
+       * A source that answers the fields a read selects, and a target whose
+       * rule refuses every account, saying why to one sent on its own.
+       */
       const ruled = (refusal: unknown = ruleRefusal) => ({
         ...makeDeps({
           describeFields: vi.fn<ExpanderDeps['describeFields']>().mockResolvedValue(fields),
@@ -2525,12 +2544,41 @@ describe('OrphanExpander', () => {
           }),
           insertRecords: vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
             toSaveOutcomes(
-              rows.map(() => refusal),
+              rows.map(() => RULED_IN_A_CALL),
               object,
             ),
           ),
         }),
+        insertAlone: vi.fn(async (_org: string, object: string) => toSaveOutcome(refusal, object)),
         describeObject: vi.fn(async () => ({ keyPrefix: '001', recordTypes: [] })),
+      });
+
+      it('sends it on its own, as it was sent, for the rule to say what it matched', async () => {
+        const deps = ruled(ruleRefusalOn(['Name']));
+        const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+
+        await new OrphanExpander(deps).expandForNode(input);
+
+        expect(deps.insertRecords).toHaveBeenCalledTimes(1);
+        expect(deps.insertAlone).toHaveBeenCalledTimes(1);
+        expect(deps.insertAlone.mock.calls[0]).toEqual([
+          vi.mocked(deps.insertRecords).mock.calls[0][0],
+          'Account',
+          vi.mocked(deps.insertRecords).mock.calls[0][2][0],
+        ]);
+      });
+
+      it('fails it on the first refusal, naming no record, when nothing can send it on its own', async () => {
+        const deps = { ...ruled(ruleRefusalOn(['Name'])), insertAlone: undefined };
+        const { input } = makeInput(deps, { contactPoints: new ContactPointNeutralizer('salt') });
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+        expect(expander.buildErrorReport()?.samples[0].messages[0]).toBe(
+          'DUPLICATES_DETECTED: Use one of these records?',
+        );
       });
 
       it('links it when the rule says it compared the name alone, which the run wrote as read', async () => {

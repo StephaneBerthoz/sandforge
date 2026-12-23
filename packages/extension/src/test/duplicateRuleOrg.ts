@@ -7,11 +7,15 @@
  *   `DUPLICATES_DETECTED:<the rule's message>:--`, and saves the others;
  * - a REST call saves it when it carries `Sforce-Duplicate-Rule-Header:
  *   allowSave=true` and the rule only alerts; a rule that blocks refuses it
- *   all the same, and so does any call without the header. Told the record
- *   it matches (`twinOf`), the refusal names it, as a real one does in its
- *   `duplicateResult`, and the fields its matching rule compared when the
- *   header says `includeRecordDetails=true` — with the record's values, as
- *   a real one does, that no writer may keep.
+ *   all the same, and so does any call without the header;
+ * - what the refusal says depends on the call. One of several records — an
+ *   array, which goes to sObject Collections, one row long or two hundred —
+ *   says the code and the message, whatever the header: neither the rule, nor
+ *   the record it matched, nor the fields it compared. A record created on
+ *   its own is refused whole, thrown as jsforce throws it, and its error names
+ *   the record (`twinOf`) and the matching rule, with the fields that rule
+ *   compared when the header says `includeRecordDetails=true` — and the
+ *   record's values, as a real one does, that no writer may keep.
  *
  * Every call is kept: the jobs with the rows each was sent, the REST calls
  * with theirs and their headers. Ids are made in order, unique to the org.
@@ -22,15 +26,18 @@
 /** A row the org was sent, as its cells. */
 export type SentRow = Record<string, unknown>;
 
+/** jsforce's `create`: records in one call, or one on its own. */
+interface Create {
+  (rows: SentRow[], options?: { headers?: Record<string, string> }): Promise<unknown[]>;
+  (row: SentRow, options?: { headers?: Record<string, string> }): Promise<unknown>;
+}
+
 /** What {@link duplicateRuleOrg} answers to. */
 export interface DuplicateRuleOrg {
   /** The connection a writer is given: `sobject(name)` and `bulk2`. */
   connection: {
     sobject: (objectApiName: string) => {
-      create: (
-        rows: SentRow[],
-        options?: { headers?: Record<string, string> },
-      ) => Promise<unknown[]>;
+      create: Create;
       upsert: (
         rows: SentRow[],
         externalIdField: string,
@@ -45,8 +52,13 @@ export interface DuplicateRuleOrg {
   };
   /** The Bulk API jobs, in order: their object and the rows uploaded. */
   jobs: Array<{ object: string; rows: SentRow[] }>;
-  /** The REST calls, in order: their object, rows and headers. */
-  rest: Array<{ object: string; rows: SentRow[]; headers: Record<string, string> | undefined }>;
+  /** The REST calls, in order: their object, rows and headers, and whether the row went on its own. */
+  rest: Array<{
+    object: string;
+    rows: SentRow[];
+    headers: Record<string, string> | undefined;
+    alone?: true;
+  }>;
 }
 
 /** The rule's message, as the org words it. */
@@ -80,7 +92,8 @@ export const MATCHING_RULE = 'Twin_Name_Match';
  * The org.
  *
  * @param options.blocks - Whether the rule blocks, refusing a twin over REST whatever the header.
- * @param options.twinOf - The id of the record the org holds that the rule matches each twin to.
+ * @param options.twinOf - The id of the record the org holds that the rule matches each twin to:
+ *   named to a record created on its own alone.
  * @param options.compares - The fields its matching rule compares; its name field by default.
  * @param options.differs - Of those, the ones the record it matches holds another value of:
  *   `Different` in the answer, the others `Same`.
@@ -97,64 +110,85 @@ export function duplicateRuleOrg(
   const rest: DuplicateRuleOrg['rest'] = [];
   let made = 0;
   const newId = (): string => `001${String(++made).padStart(12, '0')}AAA`;
-  const refusal = (object: string, row: SentRow, details: boolean) => ({
-    success: false,
-    errors: [
+  const refused = (row: SentRow, headers: Record<string, string> | undefined): boolean =>
+    isTwin(row) && (options.blocks === true || !headerPairs(headers).includes('allowSave=true'));
+  /** What the rule matched, as the answer to a record created on its own says it. */
+  const matched = (object: string, row: SentRow, details: boolean) => ({
+    allowSave: false,
+    duplicateRule: 'Twin_Rule',
+    duplicateRuleEntityType: object,
+    matchResults: [
       {
-        statusCode: 'DUPLICATES_DETECTED',
-        message: DUPLICATE_RULE_MESSAGE,
-        fields: [],
-        ...(options.twinOf !== undefined
-          ? {
-              duplicateResult: {
-                allowSave: false,
-                duplicateRule: 'Twin_Rule',
-                duplicateRuleEntityType: object,
-                matchResults: [
-                  {
-                    entityType: object,
-                    rule: MATCHING_RULE,
-                    matchRecords: [
-                      {
-                        fieldDiffs: details
-                          ? (options.compares ?? ['Name' in row ? 'Name' : 'LastName']).map(
-                              (name) => ({
-                                name,
-                                difference: options.differs?.includes(name) ? 'Different' : 'Same',
-                              }),
-                            )
-                          : [],
-                        record: {
-                          attributes: { type: object },
-                          Id: options.twinOf,
-                          ...(details ? { Name: 'Twin of another person' } : {}),
-                        },
-                      },
-                    ],
-                  },
-                ],
-              },
-            }
-          : {}),
+        entityType: object,
+        rule: MATCHING_RULE,
+        matchRecords: [
+          {
+            fieldDiffs: details
+              ? (options.compares ?? ['Name' in row ? 'Name' : 'LastName']).map((name) => ({
+                  name,
+                  difference: options.differs?.includes(name) ? 'Different' : 'Same',
+                }))
+              : [],
+            record: {
+              attributes: { type: object },
+              Id: options.twinOf,
+              ...(details ? { Name: 'Twin of another person' } : {}),
+            },
+          },
+        ],
       },
     ],
   });
-  const saved = (object: string, headers: Record<string, string> | undefined) => (row: SentRow) =>
-    isTwin(row) && (options.blocks === true || !headerPairs(headers).includes('allowSave=true'))
-      ? refusal(object, row, headerPairs(headers).includes('includeRecordDetails=true'))
-      : { success: true, id: typeof row['Id'] === 'string' ? row['Id'] : newId(), created: true };
+  const saved = (row: SentRow) => ({
+    success: true,
+    id: typeof row['Id'] === 'string' ? row['Id'] : newId(),
+    created: true,
+  });
   const restCall =
     (object: string) =>
     async (rows: SentRow[], headers: Record<string, string> | undefined): Promise<unknown[]> => {
       rest.push({ object, rows, headers });
-      return rows.map(saved(object, headers));
+      return rows.map((row) =>
+        refused(row, headers)
+          ? {
+              success: false,
+              errors: [
+                { statusCode: 'DUPLICATES_DETECTED', message: DUPLICATE_RULE_MESSAGE, fields: [] },
+              ],
+            }
+          : saved(row),
+      );
     };
+  /** A record created on its own (`POST /sobjects/<object>`): refused, the call throws. */
+  const createdAlone = async (
+    object: string,
+    row: SentRow,
+    headers: Record<string, string> | undefined,
+  ): Promise<unknown> => {
+    rest.push({ object, rows: [row], headers, alone: true });
+    if (!refused(row, headers)) return { id: newId(), success: true, errors: [] };
+    const details = headerPairs(headers).includes('includeRecordDetails=true');
+    const data = {
+      // Spelled so in the answer to a record created on its own.
+      ...(options.twinOf !== undefined ? { duplicateResut: matched(object, row, details) } : {}),
+      errorCode: 'DUPLICATES_DETECTED',
+      message: DUPLICATE_RULE_MESSAGE,
+    };
+    throw Object.assign(new Error(data.message), {
+      name: data.errorCode,
+      errorCode: data.errorCode,
+      data,
+    });
+  };
   return {
     jobs,
     rest,
     connection: {
       sobject: (object) => ({
-        create: (rows, call) => restCall(object)(rows, call?.headers),
+        create: (sent: SentRow | SentRow[], call?: Parameters<Create>[1]) =>
+          Array.isArray(sent)
+            ? restCall(object)(sent, call?.headers)
+            : (createdAlone(object, sent, call?.headers) as Promise<unknown[]>),
         upsert: (rows, _key, call) => restCall(object)(rows, call?.headers),
         update: (rows, call) => restCall(object)(rows, call?.headers),
       }),

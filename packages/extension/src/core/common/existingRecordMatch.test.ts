@@ -19,6 +19,12 @@ const ACCOUNT_18 = '001Fk00000AbCdEIAV';
 const OTHER_ACCOUNT_18 = '001Fk00000QrStUIAV';
 const CONTACT_18 = '003Fk00000MnOpQIAV';
 
+/** The same refusal with what the rule matched under the other spelling the API gives its key. */
+function spelledOtherwise(refusal: Record<string, unknown>): Record<string, unknown> {
+  const [{ duplicateResult, ...error }] = refusal['errors'] as Record<string, unknown>[];
+  return { ...refusal, errors: [{ ...error, duplicateResut: duplicateResult }] };
+}
+
 /** A unique index refusing a row, as sObject Collections returns it. */
 function uniqueIndexRefusal(id: string): Record<string, unknown> {
   return {
@@ -389,6 +395,23 @@ describe('duplicateRuleMatchOf', () => {
       rules: ['Standard_Account_Match_Rule_v1_0'],
     });
     expect(JSON.stringify(match)).not.toContain('Another Person');
+  });
+
+  it('reads what the rule matched under either spelling the API gives its key', () => {
+    const refusal = duplicateRuleRefusal([
+      {
+        entityType: 'Account',
+        records: [{ type: 'Account', Id: ACCOUNT_18 }],
+        fieldDiffs: ['Name'],
+      },
+    ]);
+    const [error] = refusal.errors as unknown[];
+    const [otherwise] = spelledOtherwise(refusal).errors as unknown[];
+
+    expect(duplicateRuleMatchOf(otherwise, 'Account')).toEqual(
+      duplicateRuleMatchOf(error, 'Account'),
+    );
+    expect(duplicateRuleMatchOf(otherwise, 'Account').ids).toEqual([ACCOUNT_18]);
   });
 
   it('says which fields it compared the matched record holds another value of, or none', () => {

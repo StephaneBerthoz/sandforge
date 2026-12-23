@@ -345,6 +345,7 @@ import {
   upsertKeyValue,
   writtenByTheRun,
 } from './uniquePersonalFields.js';
+import type { InsertsAlone } from './ruledRows.js';
 import { keepPartialSummary } from './interruptedRun.js';
 import {
   PrivateContacts,
@@ -1381,7 +1382,7 @@ export interface ForgeLookupLeftEmpty {
 }
 
 /** Dependencies for ForgeExecutor, injected at construction time. */
-export interface ForgeExecutorDeps {
+export interface ForgeExecutorDeps extends InsertsAlone {
   /**
    * Query records from a Salesforce org.
    *
@@ -5452,6 +5453,7 @@ function simulatedWrites<
     ...deps,
     // Nor does it send a job: a write a job would take comes back done too.
     bulkWriteRecords: undefined,
+    insertAlone: undefined,
     insertRecords: async (
       orgId: string,
       objectName: string,

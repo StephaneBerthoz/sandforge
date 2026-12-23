@@ -1150,6 +1150,34 @@ describe('TargetGapReader — duplicate rules', () => {
     });
   });
 
+  it('says afterwards the objects a rule may refuse a record of, of a target it read', async () => {
+    const reader = new TargetGapReader(
+      fakeDeps({
+        duplicates: [
+          duplicateRule('Account_Block', 'Account'),
+          duplicateRule('Contact_Alert', 'Contact'),
+          duplicateRule('Lead_Unread', 'Lead'),
+        ],
+        definitions: {
+          'Account.Account_Block': { actionOnInsert: 'Block' },
+          'Contact.Contact_Alert': { actionOnInsert: 'Allow', operationsOnInsert: ['Alert'] },
+        },
+      }).deps,
+    );
+    expect(reader.mayBlock(TARGET)).toBeUndefined();
+
+    await reader.read(
+      SOURCE,
+      TARGET,
+      graphOf([node('Account'), node('Contact'), node('Lead')]),
+      {},
+    );
+
+    // The one that only alerts lets the record in; the one not read may block.
+    expect([...(reader.mayBlock(TARGET) ?? [])].sort()).toEqual(['Account', 'Lead']);
+    expect(reader.mayBlock(SOURCE)).toBeUndefined();
+  });
+
   it('says the duplicate rules it could not read', async () => {
     const read = await readGaps([node('Account')], {
       refuse: { duplicates: new Error('INSUFFICIENT_ACCESS: View Setup') },

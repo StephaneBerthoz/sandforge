@@ -135,6 +135,12 @@ import {
   uncheckedRuleMatchNote,
 } from '../duplicateRuleMatch.js';
 import { MatchingRuleItems } from '../matchingRuleItems.js';
+import {
+  notSentAloneNote,
+  refusedWithoutARecord,
+  ROWS_SENT_ALONE,
+  type NotAlone,
+} from '../ruledRows.js';
 import type { PicklistField } from './RecordTypePicklists.js';
 import type { IdRemapper } from '../IdRemapper.js';
 
@@ -631,10 +637,15 @@ interface RowToWrite {
    */
   readonly forms?: Readonly<Record<string, string>>;
   readonly formsTried?: FormsTried;
+  /** Set once it goes again on its own, after a duplicate rule's refusal that named no record. */
+  readonly sentAlone?: true;
 }
 
-/** A row the target refused for a record it could not lock, and the refusal. */
-interface LockedRow {
+/**
+ * A row the target refused for a record it could not lock, or by a duplicate
+ * rule that named no record, and the refusal.
+ */
+interface RefusedRow {
   readonly row: RowToWrite;
   readonly errors: readonly string[];
 }
@@ -707,7 +718,12 @@ interface NodeWrite {
   /** Rows the target refused on fields it named, to write again without them. */
   readonly refusedOnTheirFields: RowToWrite[];
   /** Rows the target refused for a record it could not lock, to send again after a wait. */
-  readonly locked: LockedRow[];
+  readonly locked: RefusedRow[];
+  /**
+   * Rows a duplicate rule refused in an answer that names no record, to send
+   * again each on its own once the others are through: see `ruledRows.ts`.
+   */
+  readonly ruled: RefusedRow[];
   /** The external id the rows are upserted by, which a row never goes without. */
   readonly upsertField: string | undefined;
   /** The users the run's owner mapping gives records to: see `WriteNodeInput.ownersMapped`. */
@@ -1156,6 +1172,9 @@ export class BatchWriter {
    */
   private readonly matchingRules: MatchingRuleItems;
 
+  /** The rows of each object the run sent again on their own, or is to: see `ruledRows.ts`. */
+  private readonly sentAlone = new Map<string, number>();
+
   /**
    * @param wait - Waits out the delay before a call, or a row, is sent again.
    * @param splitting - The size each object's calls go at once a limit of the
@@ -1169,7 +1188,7 @@ export class BatchWriter {
       Partial<
         Pick<
           ForgeExecutorDeps,
-          'queryRecords' | 'updateRecords' | 'describeFields' | 'bulkWriteRecords'
+          'queryRecords' | 'updateRecords' | 'describeFields' | 'bulkWriteRecords' | 'insertAlone'
         >
       >,
     batchStrategy?: ForgeBatchStrategyService,
@@ -1316,6 +1335,7 @@ export class BatchWriter {
       byNaturalKey: [],
       refusedOnTheirFields: [],
       locked: [],
+      ruled: [],
       upsertField,
       ownersMapped: input.ownersMapped,
       writtenByTheRun: input.writtenByTheRun,
@@ -1342,6 +1362,7 @@ export class BatchWriter {
       const why = extractErrorMessage(err);
       this.leaveLockedAsFailed(write, write.locked.splice(0), why);
       this.leaveRefusedAsFailed(write, write.refusedOnTheirFields.splice(0), why);
+      this.leaveRuledAsFailed(write, write.ruled.splice(0), why);
       this.settleByNaturalKey(
         node.objectApiName,
         byNaturalKey,
@@ -1399,6 +1420,7 @@ export class BatchWriter {
         const why = extractErrorMessage(stopped.thrown);
         this.leaveLockedAsFailed(write, write.locked.splice(0), why);
         this.leaveRefusedAsFailed(write, write.refusedOnTheirFields.splice(0), why);
+        this.leaveRuledAsFailed(write, write.ruled.splice(0), why);
         break;
       }
       recordOffset += rows.length;
@@ -1412,11 +1434,9 @@ export class BatchWriter {
         throw err;
       }
       if (stoppedBy) {
-        this.leaveRefusedAsFailed(
-          write,
-          write.refusedOnTheirFields.splice(0),
-          extractErrorMessage(stoppedBy.thrown),
-        );
+        const why = extractErrorMessage(stoppedBy.thrown);
+        this.leaveRefusedAsFailed(write, write.refusedOnTheirFields.splice(0), why);
+        this.leaveRuledAsFailed(write, write.ruled.splice(0), why);
         break;
       }
 
@@ -1430,11 +1450,14 @@ export class BatchWriter {
 
     try {
       // By REST, in calls of 200, but for a round a job takes: see `writeAgainWithoutTheirFields`.
-      await this.writeAgainWithoutTheirFields(
-        write,
-        input,
-        Math.min(batchSize, WRITE_API_MAX_BATCH.rest),
-      );
+      const again = Math.min(batchSize, WRITE_API_MAX_BATCH.rest);
+      await this.writeAgainWithoutTheirFields(write, input, again);
+      // A row sent on its own may meet another refusal, which its fields or a
+      // lock answer for: it goes again as any row does, never on its own twice.
+      while (write.ruled.length > 0) {
+        await this.sendRuledRowsAlone(write, input);
+        await this.writeAgainWithoutTheirFields(write, input, again);
+      }
     } catch (err) {
       // A cancel before a call that writes them again: see `settleOnStop`.
       settleOnStop(err);
@@ -1472,8 +1495,16 @@ export class BatchWriter {
     return tally;
   }
 
-  /** One call of the node's write: the upsert by its external id, or the insert. */
-  private send(write: NodeWrite, records: Record<string, unknown>[]): Promise<InsertResult[]> {
+  /** One call of the node's write: the upsert by its external id, the insert, or that of a row on its own. */
+  private async send(
+    write: NodeWrite,
+    records: Record<string, unknown>[],
+    alone: boolean,
+  ): Promise<InsertResult[]> {
+    const { insertAlone } = this.deps;
+    if (alone && insertAlone) {
+      return [await insertAlone(write.targetOrgId, write.objectApiName, records[0])];
+    }
     return write.upsertField && this.deps.upsertRecords
       ? this.deps.upsertRecords(write.targetOrgId, write.objectApiName, write.upsertField, records)
       : this.deps.insertRecords(write.targetOrgId, write.objectApiName, records);
@@ -1962,7 +1993,8 @@ export class BatchWriter {
         write.upsertField,
       );
       try {
-        const answers = await this.send(write, payloads);
+        const alone = rows.length === 1 && rows[0].sentAlone === true;
+        const answers = await this.send(write, payloads, alone);
         return callId === undefined ? { answers } : { answers, callId };
       } catch (thrown) {
         const left = whatTheWriteLeft(thrown);
@@ -2429,6 +2461,13 @@ export class BatchWriter {
       write.byNaturalKey.push({ payload, sourceId: built?.source['Id'], errors: result.errors });
       return;
     }
+    // Refused by a duplicate rule that says nothing of what it matched, as a
+    // call of several records has it: sent again on its own, which says it.
+    const notAlone = this.goesOnItsOwn(write, row, result);
+    if (notAlone === true) {
+      write.ruled.push({ row, errors: result.errors });
+      return;
+    }
     const locked = refusedForALock(result);
     if (locked && row.lockResends < RESENDS_OF_A_LOCKED_ROW) {
       // Not written: sent again once the call's answers are counted.
@@ -2530,6 +2569,7 @@ export class BatchWriter {
         ...(byRule?.checked === false
           ? [uncheckedRuleMatchNote(objectApiName, byRule.fields, write.mayBeLeftOut)]
           : []),
+        ...(notAlone ? [notSentAloneNote(notAlone)] : []),
         ...sentAgainNotes(row.refusals),
         ...(locked
           ? [
@@ -2556,6 +2596,26 @@ export class BatchWriter {
         ...sentWithoutNote(before),
       ],
     });
+  }
+
+  /**
+   * Whether a refused row goes again on its own, or why it does not though it
+   * would say more so; undefined for a row this has nothing to say of: not
+   * refused so, sent on its own already, or upserted — by its external id it
+   * may be another record of the target than the one the rule matched.
+   */
+  private goesOnItsOwn(
+    write: NodeWrite,
+    row: RowToWrite,
+    result: InsertResult,
+  ): true | NotAlone | undefined {
+    if (!this.deps.insertAlone || write.upsertField || row.sentAlone) return undefined;
+    if (!refusedWithoutARecord(result)) return undefined;
+    const sent = this.sentAlone.get(write.objectApiName) ?? 0;
+    if (sent >= ROWS_SENT_ALONE) return 'rows';
+    if (this.splitting.allowance.take(callKeyOf(write), 1) === 0) return 'requests';
+    this.sentAlone.set(write.objectApiName, sent + 1);
+    return true;
   }
 
   /**
@@ -2736,7 +2796,7 @@ export class BatchWriter {
    * lock a record for that a cancel or a call that threw kept from being sent
    * again, each sample saying why.
    */
-  private leaveLockedAsFailed(write: NodeWrite, locked: readonly LockedRow[], why: string): void {
+  private leaveLockedAsFailed(write: NodeWrite, locked: readonly RefusedRow[], why: string): void {
     for (const { row, errors } of locked) {
       write.tally.failureCount++;
       this.sample(write.tally, {
@@ -2748,6 +2808,79 @@ export class BatchWriter {
           ...sentWithoutNote(row.before),
         ],
       });
+    }
+  }
+
+  /**
+   * Count as failed, with the refusal they had, rows a duplicate rule refused
+   * that a cancel or a call that threw kept from going again on their own,
+   * each sample saying why.
+   */
+  private leaveRuledAsFailed(write: NodeWrite, ruled: readonly RefusedRow[], why: string): void {
+    for (const { row, errors } of ruled) {
+      write.tally.failureCount++;
+      write.tally.unidentifiedExistingCount++;
+      this.sample(write.tally, {
+        recordSummary: summarizeRecordForError(row.payload),
+        messages: [
+          ...errors,
+          ...sentAgainNotes(row.refusals),
+          `Not sent again on its own: ${why}`,
+          ...sentWithoutNote(row.before),
+        ],
+      });
+    }
+  }
+
+  /**
+   * Send again, each on its own, the rows a duplicate rule refused without
+   * naming a record, after the checkpoint each call has: the answer names the
+   * record the rule matched and the fields it compared, and the row is linked
+   * to it, refused or created as any answer has it (`settle`). A call that
+   * throws, or a cancel, leaves its row and those after it the failures the
+   * target made them, and a cancel is thrown on.
+   */
+  private async sendRuledRowsAlone(write: NodeWrite, input: WriteNodeInput): Promise<void> {
+    const ruled = write.ruled.splice(0);
+    input.onProgress({
+      objectName: write.objectApiName,
+      status: 'running',
+      progress: 100,
+      message:
+        `Sending ${ruled.length} ${write.objectApiName} record${ruled.length === 1 ? '' : 's'} ` +
+        'a duplicate rule refused again, each on its own, to learn the record it matched...',
+    });
+    for (const [at, { row }] of ruled.entries()) {
+      const alone: RowToWrite = { ...row, sentAlone: true };
+      let outcome: CallAnswered | CallThrew;
+      try {
+        await input.waitIfPaused();
+        outcome = await this.call(write, input, [alone]);
+      } catch (err) {
+        this.leaveRuledAsFailed(write, ruled.slice(at), extractErrorMessage(err));
+        throw err;
+      }
+      if ('thrown' in outcome) {
+        const uncertain = outcome.left === 'may-have-written';
+        if (uncertain) {
+          this.settleThrown(write, outcome, [alone], `${write.objectApiName}, sent again`, 0);
+        }
+        this.leaveRuledAsFailed(
+          write,
+          ruled.slice(uncertain ? at + 1 : at),
+          extractErrorMessage(outcome.thrown),
+        );
+        break;
+      }
+      await this.settleAnswers(write, [alone], outcome);
+    }
+    const stoppedBy = await this.sendLockedAgain(write, input, 0);
+    if (stoppedBy) {
+      this.leaveRefusedAsFailed(
+        write,
+        write.refusedOnTheirFields.splice(0),
+        extractErrorMessage(stoppedBy.thrown),
+      );
     }
   }
 

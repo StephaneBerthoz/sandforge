@@ -849,6 +849,22 @@ describe('sandforge-autopilot — the plan', () => {
     expect(
       apiRequestsLine({ verdict: 'fits', estimate: 3, max: 15_000, remaining: 14_000 }, 'TGT'),
     ).toBe('  API requests: about 3, of the 14000 TGT has left of its 15000 a day');
+    // Those a duplicate rule may cost, which the run may well not send, are told apart.
+    expect(
+      apiRequestsLine(
+        {
+          verdict: 'fits',
+          estimate: 63,
+          max: 15_000,
+          remaining: 14_000,
+          parts: { run: 3, duplicates: 60 },
+        },
+        'TGT',
+      ),
+    ).toBe(
+      '  API requests: about 63, of the 14000 TGT has left of its 15000 a day, up to 60 of them ' +
+        'to send again, each on its own, the records a duplicate rule refuses',
+    );
     expect(apiRequestsLine({ verdict: 'unread', estimate: 3, unread: 'refused' }, 'TGT')).toBe(
       '  API requests: about 3; what TGT has left today could not be read (refused)',
     );

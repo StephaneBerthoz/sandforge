@@ -26,6 +26,7 @@ import {
   saveErrorDetail,
   toSaveOutcomes,
 } from '../core/common/existingRecordMatch.js';
+import { insertAlone } from '../core/common/insertAlone.js';
 import {
   parseRecordTypeInfos,
   type RecordTypeAvailability,
@@ -600,6 +601,12 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
             // refusing a row the target already held reached the executor as
             // "duplicate value found: …" with nothing naming it a duplicate.
             return toSaveOutcomes(results, objectName);
+          },
+          // One record a call: what a duplicate rule matched is said to no other.
+          insertAlone: async (orgId, objectName, record) => {
+            const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);
+            countExecutorRequest(orgId);
+            return insertAlone(conn, objectName, record, runWrites);
           },
           updateRecords: async (orgId, objectName, records) => {
             const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);

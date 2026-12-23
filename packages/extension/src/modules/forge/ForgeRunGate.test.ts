@@ -14,6 +14,7 @@ import {
   apiBudgetCheckOf,
   apiBudgetRefusal,
   confirmationApiOf,
+  forgeRequestPartsOf,
   runRequestsEstimate,
   runRequestsTotal,
   sendersOfNothingWritten,
@@ -71,6 +72,7 @@ import {
   writePlanOf,
 } from './ForgeRunGate.js';
 import { noteStorageWritten } from './storageWritten.js';
+import { ROWS_SENT_ALONE } from './ruledRows.js';
 import type { WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
 
 const KB = 1024;
@@ -2506,6 +2508,39 @@ describe('the named parts of a run’s API requests', () => {
     const kept = apiBudgetCheckOf({ run: 100, observe: 30 }, { max: 15_000, remaining: 9_000 });
     expect(kept).toMatchObject({ verdict: 'fits', estimate: 130, parts: { observe: 30 } });
     expect(kept).not.toHaveProperty('observeSkipped');
+  });
+
+  it('counts the rows a duplicate rule of the target may refuse, each sent again on its own, bounded an object', () => {
+    const plan = writePlanOf([
+      { objectApiName: 'Account', rows: rows(60) },
+      { objectApiName: 'Contact', rows: rows(400) },
+    ]);
+
+    const without = forgeRequestPartsOf({ plan });
+    expect(without).not.toHaveProperty('duplicates');
+    // Lead is not of the run: nothing is counted for it.
+    expect(forgeRequestPartsOf({ plan, mayBlock: new Set(['Lead']) })).toEqual(without);
+    expect(
+      forgeRequestPartsOf({ plan, mayBlock: new Set(['Account', 'Contact', 'Lead']) }),
+    ).toEqual({ ...without, duplicates: 60 + ROWS_SENT_ALONE });
+  });
+
+  it('names the rows sent again on their own among the parts, and never refuses a run for them alone', () => {
+    const kept = apiBudgetCheckOf({ run: 100, duplicates: 30 }, { max: 15_000, remaining: 9_000 });
+    expect(kept).toMatchObject({ verdict: 'fits', estimate: 130, parts: { duplicates: 30 } });
+    // Past what is left with them, within it without: the run goes, and sends what its allowance pays for.
+    const within = apiBudgetCheckOf({ run: 100, duplicates: 30 }, { max: 15_000, remaining: 120 });
+    expect(within).toMatchObject({ verdict: 'near', estimate: 100 });
+    expect(apiBudgetRefusal(within, 'SANDBOX')).toBeUndefined();
+    // Past it whatever they take: refused for the rest, which alone is counted.
+    const refused = apiBudgetCheckOf(
+      { run: 100, checkpoint: 20, duplicates: 30 },
+      { max: 15_000, remaining: 110 },
+    );
+    expect(refused).toMatchObject({ verdict: 'exceeds', estimate: 120 });
+    expect(apiBudgetRefusal(refused, 'SANDBOX')).toContain(
+      '120 API requests (20 of them for the checkpoint taken first)',
+    );
   });
 
   it('asks "near" on the sum, and the question says the parts', () => {

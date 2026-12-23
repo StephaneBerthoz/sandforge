@@ -24,6 +24,7 @@ import { RESENDS_OF_AN_UNREACHED_CALL } from './stages/BatchWriter.js';
 /** The deps of a run that write to its target. */
 const WRITES: ReadonlySet<PropertyKey> = new Set([
   'insertRecords',
+  'insertAlone',
   'upsertRecords',
   'updateRecords',
   'insertFile',

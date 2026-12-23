@@ -108,6 +108,7 @@ import { changeEventsBeside, changeEventsLines } from './changeEventsRead.js';
 import { quietStepsWords, REMOVAL_STEP_WORDS } from './removalStepsQuiet.js';
 import type { SampleRefusalCode } from './sample/sampleDrawing.js';
 import { noteStorageSaid, uncountedWritesOf } from './storageWritten.js';
+import { requestsForRuledRows } from './ruledRows.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 
 /** The volume past which the extension asks before a run writes (`sandforge.safety.confirmAboveRecords`). */
@@ -851,7 +852,12 @@ export function runRequestsEstimate(
  * - `observe`: the read a command-line run makes as it ends of what the
  *   target's automation did (`observeOrgReaction`), at most its budget. It
  *   never refuses a run: past what the org has left with it and within it
- *   without, the run goes and the read is skipped (`observeSkipped`).
+ *   without, the run goes and the read is skipped (`observeSkipped`);
+ * - `duplicates`: the rows a duplicate rule of the target may refuse, each
+ *   sent again on its own to learn the record it matched, at most
+ *   (`requestsForRuledRows`). Nor does it refuse a run: past what the org has
+ *   left with it, the run is judged without it, and sends of them what its
+ *   allowance pays for.
  *
  * A part a run does not have is absent, or 0. The refusal and the question
  * "near" are judged on their sum ({@link runRequestsTotal}); each idea adds
@@ -865,10 +871,19 @@ export interface RunRequestParts {
   deliverability?: number;
   fit?: number;
   observe?: number;
+  duplicates?: number;
 }
 
 /** The parts of a run's requests beside its own, in the order a refusal names them. */
-const OTHER_PARTS = ['checkpoint', 'mute', 'readBack', 'deliverability', 'fit', 'observe'] as const;
+const OTHER_PARTS = [
+  'checkpoint',
+  'mute',
+  'readBack',
+  'deliverability',
+  'fit',
+  'observe',
+  'duplicates',
+] as const;
 
 /** What each part beside the run's own is for, as a refusal says it. */
 const PART_WORDS: Readonly<Record<(typeof OTHER_PARTS)[number], string>> = {
@@ -878,6 +893,7 @@ const PART_WORDS: Readonly<Record<(typeof OTHER_PARTS)[number], string>> = {
   deliverability: 'to read whether the target delivers its emails',
   fit: 'to fit the run to the storage',
   observe: "to read what the target's automation did after the run",
+  duplicates: 'at most to send again, each on its own, the records a duplicate rule refuses',
 };
 
 /** The API requests of a run, every part together. */
@@ -936,6 +952,11 @@ export function apiBudgetCheckOf(
   }
   if ('unread' in budget) return { verdict: 'unread', estimate, unread: budget.unread, ...named };
   const { max, remaining } = budget;
+  // Nor do the rows a duplicate rule may refuse, of which the run sends again
+  // those its allowance pays for.
+  if (typeof requests !== 'number' && (requests.duplicates ?? 0) > 0 && estimate > remaining) {
+    return apiBudgetCheckOf({ ...requests, duplicates: 0 }, budget);
+  }
   // The read after the run never refuses it: past what is left with it alone,
   // the run is judged without it, and goes without it.
   if (
@@ -1271,6 +1292,12 @@ export function forgeRequestPartsOf(input: {
   deliverability?: number;
   /** What the command line's read after the run sends at most (`RunRequestParts.observe`). */
   observe?: number;
+  /**
+   * The objects a duplicate rule of the target may refuse a record of, read
+   * from its gaps (`objectsARuleMayBlock`); absent when they were not read,
+   * and no request is counted for the rows sent again on their own.
+   */
+  mayBlock?: ReadonlySet<string>;
   /** How the run sends its writes when it writes through the Bulk API; absent, every one by REST. */
   bulk?: ForgeBulkWrites;
   /** The files the run copies, a call each. */
@@ -1308,6 +1335,7 @@ export function forgeRequestPartsOf(input: {
     .filter(({ objectApiName }) => updated.has(objectApiName))
     .map(({ objectApiName, rows }) => ({ objectApiName, rows }));
   const { bulk } = input;
+  const duplicates = requestsForRuledRows(writes, input.mayBlock);
   const files = input.files !== undefined && input.files > 0 ? input.files : 0;
   const reads = bulk
     ? WHOLE_ORG_TARGET_READS_PER_OBJECT * writes.filter(({ rows }) => rows > 0).length
@@ -1331,6 +1359,7 @@ export function forgeRequestPartsOf(input: {
       ? { deliverability: input.deliverability }
       : {}),
     ...(input.observe !== undefined && input.observe > 0 ? { observe: input.observe } : {}),
+    ...(duplicates > 0 ? { duplicates } : {}),
   };
 }
 
@@ -1745,6 +1774,8 @@ export interface ForgeWriteBudgetInput {
   observe?: number;
   /** What was sent the target before the gate: see {@link forgeRequestPartsOf}. */
   sentBefore?: number;
+  /** The objects a duplicate rule of the target may refuse a record of: see {@link forgeRequestPartsOf}. */
+  mayBlock?: ReadonlySet<string>;
   budget: ApiBudget | { unread: string } | undefined;
   target: string;
   wholeOrg?: WholeOrgBudgetInput;
@@ -2289,6 +2320,8 @@ export async function wholeOrgDryRunOf(input: {
   deliverability?: number;
   /** What the command line's read after the run sends at most: see {@link RunRequestParts}. */
   observe?: number;
+  /** The objects a duplicate rule of the target may refuse a record of: see {@link forgeRequestPartsOf}. */
+  mayBlock?: ReadonlySet<string>;
   sentBefore?: () => { target: number; source?: number };
   sample?: WholeOrgSample;
   sampleAsked?: Pick<WholeOrgSampleBudget, 'withinMB' | 'maxTotal'>;
@@ -2329,6 +2362,7 @@ export async function wholeOrgDryRunOf(input: {
     deliverability: input.deliverability ?? DELIVERABILITY_READ_MOST,
     ...(input.observe !== undefined ? { observe: input.observe } : {}),
     ...(sent ? { sentBefore: sent.target } : {}),
+    mayBlock: input.mayBlock,
     budget,
     target: input.target.org,
     wholeOrg: {

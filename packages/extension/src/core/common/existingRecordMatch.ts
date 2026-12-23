@@ -155,7 +155,12 @@ export function recordIdInDuplicateValue(message: string): string | undefined {
   return DUPLICATE_VALUE_ID_RE.exec(message)?.[1];
 }
 
-/** A save error as the REST API returns it: `statusCode` from sObject Collections, `errorCode` from a single write. */
+/**
+ * A save error as the REST API returns it: `statusCode` from sObject
+ * Collections, `errorCode` from a single write. What a duplicate rule matched
+ * comes with a single write alone, whose answers have spelled its key
+ * `duplicateResut`: read under either.
+ */
 const saveErrorSchema = z
   .object({
     statusCode: z.string().optional(),
@@ -163,6 +168,7 @@ const saveErrorSchema = z
     message: z.string().optional(),
     fields: z.array(z.unknown()).optional(),
     duplicateResult: z.unknown().optional(),
+    duplicateResut: z.unknown().optional(),
   })
   .loose();
 
@@ -358,7 +364,9 @@ export function duplicateRuleMatchOf(
   const parsed = saveErrorSchema.safeParse(error);
   if (!parsed.success) return none;
   if ((parsed.data.statusCode ?? parsed.data.errorCode) !== DUPLICATE_RULE_ERROR) return none;
-  const result = duplicateResultSchema.safeParse(parsed.data.duplicateResult);
+  const result = duplicateResultSchema.safeParse(
+    parsed.data.duplicateResult ?? parsed.data.duplicateResut,
+  );
   if (!result.success) return none;
   const ids: string[] = [];
   const fields = new Set<string>();

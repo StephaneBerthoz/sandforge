@@ -96,6 +96,7 @@ import {
 import { fieldsReadBy, holdsOnlyOnChange } from './validationRuleFormula.js';
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { contactPointRuleWords } from './stages/contactPointForms.js';
+import { objectsARuleMayBlock } from './ruledRows.js';
 
 /**
  * The most validation rule formulas a read reads one request each, when it is
@@ -864,9 +865,20 @@ export function toolingValidationRules(
  */
 export class TargetGapReader {
   private readonly deps: TargetGapDeps;
+  /** Of each target read last, the objects a duplicate rule may refuse a record of. */
+  private readonly ruled = new Map<string, ReadonlySet<string>>();
 
   constructor(deps: TargetGapDeps) {
     this.deps = deps;
+  }
+
+  /**
+   * The objects a duplicate rule of the target may refuse a record of, as the
+   * last read of it said (`objectsARuleMayBlock`): what a run's gate counts
+   * the requests of. Undefined for a target not read.
+   */
+  mayBlock(targetOrgId: string): ReadonlySet<string> | undefined {
+    return this.ruled.get(targetOrgId);
   }
 
   /**
@@ -1227,6 +1239,7 @@ export class TargetGapReader {
         return target && source ? fieldGaps(objectApiName, target, source, scope) : [];
       }),
     ];
+    this.ruled.set(targetOrgId, objectsARuleMayBlock(gaps));
     // An answer without the daily requests is no more an answer than a refusal.
     const parsed = dailyApiRequestsSchema.safeParse(limits);
     const budget =

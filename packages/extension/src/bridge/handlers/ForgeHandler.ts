@@ -5747,6 +5747,7 @@ export class ForgeHandler implements DomainHandler {
           ...(boundary.readBack !== undefined ? { readBack: boundary.readBack } : {}),
           ...((rows?.mute ?? run.mute) !== undefined ? { mute: rows?.mute ?? run.mute } : {}),
           ...(run.deliverability !== undefined ? { deliverability: run.deliverability } : {}),
+          mayBlock: this.targetGaps?.mayBlock(run.targetOrgId),
           // What was sent the target before, as its run's gate prices it.
           ...(sentBefore ? { sentBefore: () => ({ target: sentBefore() }) } : {}),
           target: {
@@ -5918,6 +5919,7 @@ export class ForgeHandler implements DomainHandler {
         ...(leaseRequests !== undefined ? { mute: leaseRequests } : {}),
         ...(run.deliverability !== undefined ? { deliverability: run.deliverability } : {}),
         ...(run.sentBefore ? { sentBefore: run.sentBefore() } : {}),
+        mayBlock: this.targetGaps?.mayBlock(run.targetOrgId),
         budget,
         target: run.org,
         ...(whole && measures

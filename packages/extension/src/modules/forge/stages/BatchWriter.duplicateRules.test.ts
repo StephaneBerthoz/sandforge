@@ -1,10 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { forgeWriteHeaders, recordWriteHeaders, type ForgeGraphNode } from '@sandforge/shared';
-import { BatchWriter, type WriteNodeInput } from './BatchWriter.js';
+import { BatchWriter, emptyBatchWriteResult, type WriteNodeInput } from './BatchWriter.js';
 import { IdRemapper } from '../IdRemapper.js';
 import { canonicalRecordId, toSaveOutcomes } from '../../../core/common/existingRecordMatch.js';
+import { limitSplitting } from '../../../core/common/governorLimit.js';
+import { insertAlone } from '../../../core/common/insertAlone.js';
 import { notLinkedNote } from '../uniquePersonalFields.js';
 import { matchedOnTheRunsOwnNote, uncheckedRuleMatchNote } from '../duplicateRuleMatch.js';
+import { notSentAloneNote, ROWS_SENT_ALONE } from '../ruledRows.js';
 import { MATCHING_RULE, duplicateRuleOrg } from '../../../test/duplicateRuleOrg.js';
 import type { CleanedRecord } from './RecordCleaner.js';
 import type { FieldInfo, ForgeExecutorDeps, ForgeProgressEvent } from '../ForgeExecutor.js';
@@ -87,11 +90,22 @@ function writingTo(
     headers?: Record<string, string>;
     queryRecords?: ForgeExecutorDeps['queryRecords'];
   } = {},
-): Pick<ForgeExecutorDeps, 'insertRecords' | 'upsertRecords' | 'queryRecords'> {
+): Pick<ForgeExecutorDeps, 'insertRecords' | 'upsertRecords' | 'queryRecords' | 'insertAlone'> {
   const headers = more.headers ?? forgeWriteHeaders({ applyAssignmentRules: false });
   return {
     insertRecords: async (_org, object, rows) =>
       toSaveOutcomes(await org.connection.sobject(object).create(rows, { headers }), object),
+    insertAlone: (_org, object, row) =>
+      insertAlone(
+        {
+          sobject: (name) => ({
+            create: (sent) => org.connection.sobject(name).create(sent, { headers }),
+          }),
+        },
+        object,
+        row,
+        { applyAssignmentRules: false },
+      ),
     queryRecords: more.queryRecords ?? (async () => []),
   };
 }
@@ -365,5 +379,183 @@ describe('BatchWriter — a row a blocking duplicate rule matched to the record 
       alreadyExistsCount: 0,
     });
     expect(result.errorSamples[0]?.messages).toContain(notLinkedNote('Phone', 'contact-point'));
+  });
+});
+
+/** Rows of contacts written as read, one a last name. */
+function contacts(lastNames: readonly string[]): WriteNodeInput {
+  const one = contact(AS_READ, AS_READ);
+  const rows = lastNames.map((LastName, i) => ({
+    row: { LastName },
+    id: canonicalRecordId(`003Fk${String(i).padStart(10, '0')}`) ?? '',
+  }));
+  return {
+    ...one,
+    records: rows.map(({ row }) => ({ ...row })),
+    cleanedRecords: rows.map(({ row, id }) => ({
+      source: { Id: id, ...row },
+      cleaned: { ...row },
+      nullifiedFks: [],
+    })),
+  };
+}
+
+describe('BatchWriter — a row a duplicate rule refused in a call of several records', () => {
+  it('sends it again on its own, once, and links it to the record the answer then names', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const input = contacts(['Doe', 'Twin Martinez', 'Roe']);
+    const twin = String(input.cleanedRecords[1].source['Id']);
+
+    const result = await new BatchWriter(writingTo(org)).writeNode(input);
+
+    expect(result).toMatchObject({ successCount: 2, linkedExistingCount: 1, failureCount: 0 });
+    expect(input.remapper.get(twin)).toBe(ANOTHERS);
+    // Linked, never counted created: a removal of the run leaves the record.
+    expect(input.remapper.wasCreated(twin)).toBe(false);
+    expect(org.rest.map(({ rows, alone }) => [rows.length, alone])).toEqual([
+      [3, undefined],
+      [1, true],
+    ]);
+  });
+
+  it('writes the row as a new record when the rule no longer refuses it', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const deps = writingTo(org);
+    const input = contacts(['Twin Martinez']);
+
+    const result = await new BatchWriter({
+      ...deps,
+      insertAlone: async () => ({ id: ANOTHERS, success: true, errors: [] }),
+    }).writeNode(input);
+
+    expect(result).toMatchObject({ successCount: 1, linkedExistingCount: 0, failureCount: 0 });
+    expect(input.remapper.wasCreated(String(input.cleanedRecords[0].source['Id']))).toBe(true);
+  });
+
+  it('leaves it refused, sent once, for a writer that sends no record on its own', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+
+    const result = await new BatchWriter({ ...writingTo(org), insertAlone: undefined }).writeNode(
+      contacts(['Twin Martinez']),
+    );
+
+    expect(result).toMatchObject({ failureCount: 1, unidentifiedExistingCount: 1 });
+    expect(org.rest).toHaveLength(1);
+  });
+
+  it('sends no more rows of an object on their own than the run may, whatever its pages, and says it', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const writer = new BatchWriter(writingTo(org));
+    const twins = (from: number, count: number): string[] =>
+      Array.from({ length: count }, (_, i) => `Twin ${from + i}`);
+
+    const first = await writer.writeNode(contacts(twins(0, ROWS_SENT_ALONE - 1)));
+    const second = await writer.writeNode(contacts(twins(ROWS_SENT_ALONE, 3)));
+
+    expect(first).toMatchObject({ linkedExistingCount: ROWS_SENT_ALONE - 1, failureCount: 0 });
+    expect(second).toMatchObject({
+      linkedExistingCount: 1,
+      failureCount: 2,
+      unidentifiedExistingCount: 2,
+    });
+    expect(second.errorSamples[0]?.messages).toContain(notSentAloneNote('rows'));
+    expect(org.rest.filter(({ alone }) => alone)).toHaveLength(ROWS_SENT_ALONE);
+  });
+
+  it('sends none past the requests the target has left the run', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const writer = new BatchWriter(writingTo(org), undefined, undefined, limitSplitting(1));
+
+    const result = await writer.writeNode(contacts(['Twin A', 'Twin B']));
+
+    expect(result).toMatchObject({ linkedExistingCount: 1, failureCount: 1 });
+    expect(result.errorSamples[0]?.messages).toContain(notSentAloneNote('requests'));
+  });
+
+  it('leaves the rows not sent the failures the target made them when a call throws', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const over = Object.assign(new Error('TotalRequests Limit exceeded.'), {
+      errorCode: 'REQUEST_LIMIT_EXCEEDED',
+      data: { errorCode: 'REQUEST_LIMIT_EXCEEDED', message: 'TotalRequests Limit exceeded.' },
+    });
+    const alone = vi.fn(async () => {
+      throw over;
+    });
+
+    const result = await new BatchWriter({ ...writingTo(org), insertAlone: alone }).writeNode(
+      contacts(['Doe', 'Twin A', 'Twin B']),
+    );
+
+    expect(alone).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ successCount: 1, failureCount: 2, linkedExistingCount: 0 });
+    expect(result.errorSamples[0]?.messages.join(' ')).toContain('Not sent again on its own: ');
+    expect(result.mayHaveBeenWritten).toBeUndefined();
+  });
+
+  it('counts the one row a lost answer may have written, and sends it no more', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const input = contacts(['Twin A', 'Twin B']);
+    const alone = vi.fn(async () => {
+      throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    });
+
+    const result = await new BatchWriter({ ...writingTo(org), insertAlone: alone }).writeNode(
+      input,
+    );
+
+    expect(alone).toHaveBeenCalledTimes(1);
+    expect(result.failureCount).toBe(2);
+    expect(result.mayHaveBeenWritten).toEqual([input.cleanedRecords[0].source['Id']]);
+  });
+
+  it('sends none once the run is cancelled, each left the failure the target made it', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const input = contacts(['Twin A', 'Twin B']);
+    const tally = emptyBatchWriteResult();
+    // Let through to the node's one call, stopped before the row goes again.
+    const waitIfPaused = vi
+      .fn<() => Promise<void>>()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValue(new Error('aborted by user request'));
+
+    await expect(
+      new BatchWriter(writingTo(org)).writeNode({ ...input, waitIfPaused }, tally),
+    ).rejects.toThrow('aborted');
+
+    expect(org.rest.filter(({ alone }) => alone)).toHaveLength(0);
+    expect(tally).toMatchObject({ failureCount: 2, unidentifiedExistingCount: 2 });
+  });
+
+  it('never sends one upserted by its external id, which may be another record of the target', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: ANOTHERS });
+    const input = contacts(['Twin Martinez']);
+    input.records[0]['Ext__c'] = 'E-1';
+    input.cleanedRecords[0].cleaned['Ext__c'] = 'E-1';
+    const headers = forgeWriteHeaders({ applyAssignmentRules: false });
+
+    const result = await new BatchWriter({
+      ...writingTo(org),
+      upsertRecords: async (_org, object, key, rows) =>
+        toSaveOutcomes(await org.connection.sobject(object).upsert(rows, key, { headers }), object),
+    }).writeNode({
+      ...input,
+      upsertMode: 'auto',
+      fieldInfos: [
+        ...input.fieldInfos,
+        {
+          name: 'Ext__c',
+          queryable: true,
+          createable: true,
+          isReference: false,
+          externalId: true,
+          unique: true,
+          type: 'string',
+        },
+      ],
+      creatableFields: new Set([...input.creatableFields, 'Ext__c']),
+    });
+
+    expect(result.failureCount).toBe(1);
+    expect(org.rest.filter(({ alone }) => alone)).toHaveLength(0);
   });
 });

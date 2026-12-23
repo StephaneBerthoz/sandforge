@@ -219,6 +219,8 @@ import {
   saveErrorDetail,
   toSaveOutcomes,
 } from '../src/core/common/existingRecordMatch.js';
+import { insertAlone } from '../src/core/common/insertAlone.js';
+import { objectsARuleMayBlock, ruledRowsWords } from '../src/modules/forge/ruledRows.js';
 import { parseRecordTypeInfos } from '../src/core/metadata/recordTypeAvailability.js';
 import { readRecordTypePicklists } from '../src/core/metadata/recordTypePicklists.js';
 import { readAsNoted } from '../src/core/metadata/readAs.js';
@@ -626,7 +628,7 @@ export function apiRequestsLine(api: ApiBudgetCheck, target: string): string {
   }
   return (
     `  API requests: about ${api.estimate}, of the ${api.remaining} ${target} has left ` +
-    `of its ${api.max} a day` +
+    `of its ${api.max} a day${ruledRowsWords(api.parts)}` +
     (api.verdict === 'exceeds'
       ? ': more than it has left'
       : api.verdict === 'near'
@@ -6611,6 +6613,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
     },
   );
+  const mayBlock = objectsARuleMayBlock(targetGaps.gaps);
   // A gap a decision of the run answers — a default from --config given to
   // a field only the target requires — is said answered, as Review shows it
   // decided: said BLOCKING, it stood beside the line that applied the default
@@ -6886,8 +6889,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // other run writes by REST alone, as it always did.
     ...(wholeOrg ? wholeOrgWriteDeps(conns, args, lostJobs, () => (wroteToTarget = true)) : {}),
     queryRecords: async (orgId, soql, onTruncated) => {
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       // `query` answers with its first page alone, 2 000 records at most: the
       // command read a bigger scope short where the extension, which follows
       // the cursor, read all of it.
@@ -6907,8 +6909,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // read asked to take the archived activities goes through the org's
     // `queryAll`, as the panel's does.
     queryPages: (orgId, soql, options) => {
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       pagedReads.statements++;
       return cursorPages<Record<string, unknown>>(
         {
@@ -6930,21 +6931,18 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       );
     },
     countRecords: async (orgId, soql, options) => {
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       return (await c.query(soql, options?.all ? { scanAll: true } : undefined)).totalSize;
     },
     // The org's currency settings: whether advanced currency management is
     // on, which the user's access to dated rates cannot always tell.
     queryTooling: async (orgId, soql) => {
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       return (await c.tooling.query<Record<string, unknown>>(soql)).records;
     },
     insertRecords: async (orgId, name, records) => {
       if (args.dryRun) return records.map(() => ({ id: '', success: true, errors: [] }));
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       // A clone is a deliberate duplicate; see `forgeWriteHeaders`. Without
       // this header every root Account of a real UAT → DEV run was refused
       // with DUPLICATES_DETECTED, and its whole graph skipped behind it. The
@@ -6956,10 +6954,13 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       // row the target already holds to the one record the refusal names.
       return noting(toSaveOutcomes(r, name));
     },
+    insertAlone: async (orgId, name, record) => {
+      if (args.dryRun) return { id: '', success: true, errors: [] };
+      return noting([await insertAlone(connOf(conns, orgId), name, record, args)])[0];
+    },
     updateRecords: async (orgId, name, records) => {
       if (args.dryRun) return [];
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       // The records the run writes again — the lookups the second pass fills
       // in, the statuses given back — look like the target's as much as they
       // did at insert: a rule that blocks an edit refuses them all the same.
@@ -6982,30 +6983,26 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // The key prefix a duplicate's id must carry, and the record types the
     // running user may use, from the describe already cached for the object.
     describeObject: async (orgId, name) => {
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       return describeObjectInfo(c, name);
     },
     // The same, asked of the org again once the mute's lease assigned a
     // permission set, which may have opened record types to the user.
     describeObjectAgain: async (orgId, name) => {
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       return describeObjectInfo(c, name, true);
     },
     // What a record type allows of the object's picklists, in one UI API
     // request the run keeps for every row of that record type.
     recordTypePicklists: async (orgId, name, recordTypeId) => {
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       return readRecordTypePicklists(c, name, recordTypeId);
     },
     // Surface upsert path so re-runs against the same source records
     // don't pile DUPLICATE_VALUE errors on objects with external Id fields.
     upsertRecords: async (orgId, name, externalIdField, records) => {
       if (args.dryRun) return records.map(() => ({ id: '', success: true, errors: [] }));
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       const r = await c.sobject(name).upsert(records, externalIdField, {
         headers: forgeWriteHeaders({ applyAssignmentRules: args.applyAssignmentRules }),
       });
@@ -7014,20 +7011,17 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // What --files reads and writes: one file per request each way, and the
     // target's file storage before any of them.
     readFileBody: async (orgId, objectApiName, id) => {
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       return readFileBody(c, objectApiName, id);
     },
     insertFile: async (orgId, objectApiName, record) => {
       if (args.dryRun) return { id: '', success: true, errors: [] };
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       const [inserted] = noting([await insertFile(c, objectApiName, record)]);
       return inserted;
     },
     remainingFileStorageMB: async (orgId) => {
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       return remainingFileStorageMB(c);
     },
     requestsSent,
@@ -7035,15 +7029,13 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // platform writes with it: what a dry run links a team row to, as the
     // rehearsal below and the run do.
     runningUser: async (orgId) => {
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       return (await c.identity()).user_id;
     },
     // The currency of an org of one currency, which its Organization does
     // not hold: the API says it of an org that holds no other.
     orgCurrency: async (orgId) => {
-      const c = conns.get(orgId);
-      if (!c) throw new Error(`No connection for ${orgId}`);
+      const c = connOf(conns, orgId);
       return orgCurrencyOf(await c.soap.getUserInfo());
     },
   };
@@ -7409,6 +7401,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         deliverability: emails?.ofRun.read?.requests ?? 0,
         ...observePartOf(true),
         sentBefore: sentBeforeTheGate,
+        mayBlock,
         ...(sampled ? { sample: sampled } : {}),
         ...(sampled && args.sample ? { sampleAsked: sampleAskedOf(args.sample) } : {}),
         automation,
@@ -7451,6 +7444,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         ...deliverabilityPartOf(emails?.ofRun),
         ...observePartOf(!args.rehearse),
         sentBefore: sent.target,
+        mayBlock,
         budget,
         target: args.target,
         wholeOrg: {
@@ -7729,6 +7723,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       // And the read of what the target's automation did, as the run ends.
       ...observePartOf(!args.rehearse && plan.totalRows > 0),
       sentBefore: sentBeforeTheGate().target,
+      mayBlock,
       budget,
       target: args.target,
     });
