@@ -141,6 +141,11 @@ class RecordsRead {
     return this.byId.get(id.slice(0, 15));
   }
 
+  /** The key prefixes of the records read. */
+  keyPrefixes(): ReadonlySet<string> {
+    return new Set([...this.byId.keys()].map((id) => id.slice(0, 3)));
+  }
+
   /** Each object read, with its records. */
   *each(): Iterable<[string, Record<string, unknown>[]]> {
     for (const [objectApiName, ids] of this.objects) {
@@ -374,6 +379,7 @@ export async function recordAsApexClass(
   return apexTestClassOf({
     ...base,
     personal,
+    keyPrefixes: read.keyPrefixes(),
     anonymized,
     leftOutOfRows,
     notCreated: notCreatedOf(run),

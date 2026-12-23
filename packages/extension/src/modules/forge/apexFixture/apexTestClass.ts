@@ -13,6 +13,7 @@
  * a record refuses the class: it would never insert.
  */
 import { canonicalRecordId } from '../../../core/common/existingRecordMatch.js';
+import { holdsRecordId } from '../../../core/common/salesforceId.js';
 import type { NamespacedRecordType } from '../../../core/metadata/recordTypeNames.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import type { ForgeRunGateErrorCode } from '../ForgeRunGate.js';
@@ -23,8 +24,8 @@ import type { PersonalValues } from './personalValues.js';
 export const APEX_TEST_CLASS_MAX_ROWS = 200;
 
 /**
- * What every text area holds in the class, whatever the record held — free
- * text is a person's story —, and a one-line text a personal value was found in.
+ * What every text area holds in the class, whatever the record held — free text
+ * is a person's story —, and a one-line text a personal value or an Id was found in.
  */
 export const APEX_TEXT_LITERAL = 'Text written for the test.';
 
@@ -68,6 +69,11 @@ export interface ApexTestClassInput {
   personContactOf?: (value: unknown) => RehearsedRow | undefined;
   /** The personal values of the records read, looked for in every text of the class. */
   personal: PersonalValues;
+  /**
+   * The key prefixes of the objects the clone read: they tell an Id of fifteen
+   * characters, which has no checksum, from a code of that length.
+   */
+  keyPrefixes?: ReadonlySet<string>;
   /**
    * Per object, the fields the clone wrote a made-up value in: the other
    * one-line texts are the org's own, which the header lists to be read.
@@ -186,6 +192,16 @@ export function apexString(text: string): string {
 
 const DECIMAL_RE = /^-?\d+(\.\d+)?$/;
 const ID_RE = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
+
+/**
+ * What Email-to-Case puts in the subject of a reply to find its case again:
+ * the Ids of the org and of the case, in full or cut short, or a token.
+ */
+const EMAIL_THREAD_RE = /\bref:\S+:ref\b|\bthread::\S+/i;
+
+/** Whether a text holds the Id of a record or of the org. */
+const holdsOrgId = (text: string): boolean => EMAIL_THREAD_RE.test(text) || holdsRecordId(text);
+
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_RE = /^(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z?$/;
 
@@ -339,7 +355,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
   }
 
   const { personal } = input;
-  /** A text of one line: the org's own, or a fixed one when it holds a personal value. */
+  /** A text of one line: the org's own, or a fixed one when it holds a personal value or an Id. */
   const oneLineText = (
     row: RehearsedRow,
     f: ApexFieldFacts | undefined,
@@ -353,7 +369,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     if (type === 'url') return fixed(APEX_URL_LITERAL);
     // Encrypted at rest, or masked to whoever read it: not for a repository.
     if (type === 'encryptedstring') return fixed(APEX_TEXT_LITERAL);
-    if (!personal.foundIn(value)) {
+    if (!personal.foundIn(value) && !holdsOrgId(value)) {
       const madeUp = f !== undefined && input.anonymized?.get(row.objectApiName)?.has(f.name);
       return { expr: apexString(value), ...(madeUp ? {} : { text: 'asRead' as const }) };
     }
@@ -450,7 +466,10 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     if (typeof value !== 'string') return { leftOut: 'notWritten', required: false };
     if (type === 'picklist' || type === 'multipicklist') return { expr: apexString(value) };
     // The Id of a record kept as a text: no test sees the record, and it is the org's.
-    if (/^[A-Za-z0-9]{18}$/.test(value) && canonicalRecordId(value) !== undefined) {
+    if (
+      canonicalRecordId(value) !== undefined &&
+      (value.length === 18 || input.keyPrefixes?.has(value.slice(0, 3)) === true)
+    ) {
       return { leftOut: 'orgRecord', required: isRequired(f) };
     }
     return oneLineText(row, f, value);

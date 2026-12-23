@@ -122,6 +122,45 @@ describe('the Apex test class of a record of an org', () => {
     expect(result.cls).not.toContain('CreatedDate');
   });
 
+  /** The org of the case, the case holding `fields` besides. */
+  function caseHolding(fields: Record<string, unknown>): ForgeExecutorDeps {
+    const reads = caseOrg();
+    const { queryRecords } = reads;
+    reads.queryRecords = async (org, soql) =>
+      (await queryRecords(org, soql)).map((row) =>
+        row['Id'] === CASE ? { ...row, ...fields } : row,
+      );
+    return reads;
+  }
+
+  it('leaves out an Id of fifteen characters kept as a text, as it does one of eighteen', async () => {
+    const held = CASE.slice(0, 15);
+    const result = written(await classOf(caseHolding({ Origin_Record__c: held })));
+    expect(result.cls).not.toContain(held);
+    expect(result.leftOut).toContainEqual({
+      objectApiName: 'Case',
+      field: 'Origin_Record__c',
+      records: 1,
+      why: 'orgRecord',
+    });
+  });
+
+  it.each([
+    [
+      'the reference of an answered email',
+      `Heater [ ref:_00D000000000001._${CASE.slice(0, 15)}:ref ]`,
+    ],
+    ['the short reference of an answered email', 'Heater [ ref:_00D01abCd._50001xYzW:ref ]'],
+    ['the token of an answered email', 'Heater [ thread::x1Y2z3-aBcDeFgH_k:: ]'],
+    ['the link of a record', `See https://dev.example.invalid/${CASE}/view`],
+    ['the Id of a record of an object it did not read', id('00Q', 7).slice(0, 15)],
+  ])('writes a fixed text in place of one that holds %s', async (_what, subject) => {
+    const result = written(await classOf(caseHolding({ Subject: subject })));
+    expect(result.cls).toContain(`Subject = '${APEX_TEXT_LITERAL}'`);
+    expect(result.textsReplaced).toContain('Case.Subject');
+    expect(result.textsAsRead).not.toContain('Case.Subject');
+  });
+
   it('refuses a clone that anonymized nothing', async () => {
     const result = await classOf(caseOrg(), { config: { anonymizePII: false } });
     expect(result).toMatchObject({ ok: false, code: 'APEX_NOT_ANONYMIZED' });
