@@ -1,5 +1,4 @@
-import { lazy } from 'react';
-import { lazyOnce, loadOnce } from '../../utils/loadOnce';
+import { lazyOnce, lazyPart, loadOnce } from '../../utils/loadOnce';
 
 /*
  * The Sync page's tabs past its first, and Quick Sync's flow, each a chunk of
@@ -11,22 +10,22 @@ import { lazyOnce, loadOnce } from '../../utils/loadOnce';
  */
 
 /** The Saved tab: the saved configurations, then the schedules. */
-export const SyncSchedulePanel = lazy(() =>
+export const SyncSchedulePanel = lazyPart(() =>
   import('./SyncSchedulePanel').then((module) => ({ default: module.SyncSchedulePanel })),
 );
 
 /** The History tab. */
-export const SyncHistoryPanel = lazy(() =>
+export const SyncHistoryPanel = lazyPart(() =>
   import('./SyncHistoryPanel').then((module) => ({ default: module.SyncHistoryPanel })),
 );
 
 /** The Real-Time tab. */
-export const RealTimeSyncPanel = lazy(() =>
+export const RealTimeSyncPanel = lazyPart(() =>
   import('./RealTimeSyncPanel').then((module) => ({ default: module.RealTimeSyncPanel })),
 );
 
 /** The list of the changes held for a decision, under Conflicts on the Real-Time tab. */
-export const ConflictListPanel = lazy(() =>
+export const ConflictListPanel = lazyPart(() =>
   import('./ConflictListPanel').then((module) => ({ default: module.ConflictListPanel })),
 );
 
@@ -58,7 +57,7 @@ export function preloadQuickSyncFlow(): void {
 }
 
 /** The decision on the conflict picked in that list. */
-export const ConflictResolutionPanel = lazy(() =>
+export const ConflictResolutionPanel = lazyPart(() =>
   import('./ConflictResolutionPanel').then((module) => ({
     default: module.ConflictResolutionPanel,
   })),

@@ -1,6 +1,8 @@
-import React, { Suspense, lazy } from 'react';
+import React from 'react';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import { PartBoundary } from '../../components/ui/PartBoundary';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { lazyPart } from '../../utils/loadOnce';
 import type { SeedRunVerifyProps } from './SeedRunVerify';
 
 /*
@@ -9,7 +11,7 @@ import type { SeedRunVerifyProps } from './SeedRunVerify';
  * what its records come to (`forgeRun`), which it shows as Forge shows them:
  * most seeds never open it.
  */
-const SeedRunVerify = lazy(() =>
+const SeedRunVerify = lazyPart(() =>
   withEnglish(
     () => import('./SeedRunVerify'),
     ['dataops', 'forge', 'forgeRun', 'seedVerify'],
@@ -24,8 +26,8 @@ const SeedRunVerify = lazy(() =>
  */
 export const SeedVerifyPart: React.FC<SeedRunVerifyProps> = (props) => (
   <PartBoundary data-testid="seed-verify-failed">
-    <Suspense fallback={<div aria-busy="true" />}>
+    <PartSuspense fallback={<div aria-busy="true" />}>
       <SeedRunVerify {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );

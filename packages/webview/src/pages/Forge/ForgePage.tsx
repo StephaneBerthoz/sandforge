@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ForgeConfig } from '@sandforge/shared';
 import { AnimatePresence, m } from 'framer-motion';
@@ -23,6 +23,7 @@ import { useFocusOnChange } from '../../hooks/useFocusOnChange';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { ForgePhaseSteps } from './ForgePhaseSteps';
+import { PartSuspense } from '../../components/ui/PartSuspense';
 
 /** Forge phase variants for AnimatePresence transitions. */
 const variants = pageTransition(1);
@@ -149,12 +150,12 @@ export const ForgePage: React.FC = () => {
           sentence. Waited for on its own: the step is not held for it, and
           the input, which draws none, does not fetch it. */}
       {phase !== 'input' && phase !== 'discovery' && (
-        <Suspense fallback={null}>
+        <PartSuspense fallback={null}>
           <LazyOrgRibbon
             source={ribbonOrg(orgs, sourceOrgId)}
             target={ribbonOrg(orgs, targetOrgId)}
           />
-        </Suspense>
+        </PartSuspense>
       )}
       <ModuleHowTo module="forge" pastFirstStep={phase !== 'input'} />
       {/* A finished run is spoken from the results screen. One an error or an
@@ -189,12 +190,12 @@ export const ForgePage: React.FC = () => {
               note={phase === 'execution' ? t('errorBoundary.runGoesOn') : undefined}
               data-testid="forge-step-failed"
             >
-              <Suspense fallback={<div aria-busy="true" data-testid="forge-step-loading" />}>
+              <PartSuspense fallback={<div aria-busy="true" data-testid="forge-step-loading" />}>
                 {phase === 'discovery' && <ForgeDiscovery />}
                 {phase === 'review' && <ForgeReview />}
                 {phase === 'execution' && <ForgeExecution />}
                 {phase === 'results' && <ForgeResults />}
-              </Suspense>
+              </PartSuspense>
             </PartBoundary>
           </m.div>
         </AnimatePresence>

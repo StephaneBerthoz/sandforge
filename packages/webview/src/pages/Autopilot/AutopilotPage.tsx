@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   BaseMessage,
@@ -38,13 +38,15 @@ import {
   sourceRefusalOf,
 } from './autopilotRun';
 import type { AutopilotRunError, SourceRefusal } from './autopilotRun';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { lazyPart } from '../../utils/loadOnce';
 
 /**
  * The run's graph, in a chunk of its own fetched once the run starts: React
  * Flow, 167 kB, was parsed before the wizard painted, which draws no graph,
  * and took the page past its first-paint budget. Its words are the page's.
  */
-const AutopilotGraph = lazy(() =>
+const AutopilotGraph = lazyPart(() =>
   withEnglish(() => import('./AutopilotGraph'), [])().then((module) => ({
     default: module.AutopilotGraph,
   })),
@@ -353,7 +355,7 @@ export const AutopilotPage: React.FC = () => {
             data-testid="autopilot-graph-area"
           >
             <PartBoundary className="h-full w-full" data-testid="autopilot-graph-failed">
-              <Suspense
+              <PartSuspense
                 fallback={
                   <div
                     className="h-full w-full"
@@ -363,7 +365,7 @@ export const AutopilotPage: React.FC = () => {
                 }
               >
                 <AutopilotGraph />
-              </Suspense>
+              </PartSuspense>
             </PartBoundary>
           </div>
           <div className="w-[40%] overflow-hidden">

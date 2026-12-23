@@ -1,8 +1,10 @@
-import { lazy, Suspense, type FC } from 'react';
+import type { FC } from 'react';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import type { SyncRunRemovalProps } from './SyncRunRemoval';
 import type { SyncRunVerifyProps } from './SyncRunVerify';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { lazyPart } from '../../utils/loadOnce';
 
 /*
  * What a Sync run created and wrote over, with its removal, the runs that
@@ -13,7 +15,7 @@ import type { SyncRunVerifyProps } from './SyncRunVerify';
  * words took Sync past the 900 kB a page may parse before it paints.
  */
 
-const LoadedRunRemoval = lazy(() =>
+const LoadedRunRemoval = lazyPart(() =>
   withEnglish(() => import('./SyncRunRemoval'), ['orgAutomation', 'runRemoval'])().then(
     (module) => ({
       default: module.SyncRunRemoval,
@@ -23,7 +25,7 @@ const LoadedRunRemoval = lazy(() =>
 
 // The verification of what a run wrote, with Forge's words for what its
 // records come to (`forgeRun`), which it shows as Forge shows them.
-const LoadedRunVerify = lazy(() =>
+const LoadedRunVerify = lazyPart(() =>
   withEnglish(
     () => import('./SyncRunVerify'),
     ['dataops', 'forge', 'forgeRun', 'syncVerify'],
@@ -32,7 +34,7 @@ const LoadedRunVerify = lazy(() =>
   })),
 );
 
-const LoadedUnfinishedRuns = lazy(() =>
+const LoadedUnfinishedRuns = lazyPart(() =>
   withEnglish(() => import('./SyncUnfinishedRuns'), ['orgAutomation', 'runRemoval'])().then(
     (module) => ({
       default: module.SyncUnfinishedRuns,
@@ -40,7 +42,7 @@ const LoadedUnfinishedRuns = lazy(() =>
   ),
 );
 
-const LoadedSessionRuns = lazy(() =>
+const LoadedSessionRuns = lazyPart(() =>
   withEnglish(() => import('./RealtimeSessionRuns'), ['orgAutomation', 'runRemoval'])().then(
     (module) => ({
       default: module.RealtimeSessionRuns,
@@ -51,35 +53,35 @@ const LoadedSessionRuns = lazy(() =>
 /** A run's removal card: what it created and wrote over, and how to take it back. */
 export const SyncRunRemoval: FC<SyncRunRemovalProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedRunRemoval {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** The verification of what a run wrote: its button, and the verdict once asked. */
 export const SyncRunVerify: FC<SyncRunVerifyProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedRunVerify {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** The runs that never ended, with what each created. */
 export const SyncUnfinishedRuns: FC = () => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedUnfinishedRuns />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** The sessions of the Real-Time tab that wrote, with what each wrote and its removal. */
 export const RealtimeSessionRuns: FC = () => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedSessionRuns />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );

@@ -1,5 +1,5 @@
-import { lazy } from 'react';
 import { withEnglish } from '../../i18n/englishNamespaces';
+import { lazyPart } from '../../utils/loadOnce';
 
 /*
  * The ways to seed past the Seed page's gallery, each a chunk of its own,
@@ -14,7 +14,7 @@ import { withEnglish } from '../../i18n/englishNamespaces';
  */
 
 /** The Seed wizard ("Generate data"). */
-export const SeedGenerateFlow = lazy(() =>
+export const SeedGenerateFlow = lazyPart(() =>
   withEnglish(
     () => import('./SeedGenerateFlow'),
     [
@@ -31,7 +31,7 @@ export const SeedGenerateFlow = lazy(() =>
 );
 
 /** A template's confirmation, its run and its results. */
-export const QuickSeedFlow = lazy(() =>
+export const QuickSeedFlow = lazyPart(() =>
   withEnglish(
     () => import('./QuickSeedFlow'),
     [
@@ -48,7 +48,7 @@ export const QuickSeedFlow = lazy(() =>
 );
 
 /** The CSV import. */
-export const CsvUploadWizard = lazy(() =>
+export const CsvUploadWizard = lazyPart(() =>
   withEnglish(
     () => import('./CsvUpload/CsvUploadWizard'),
     [
@@ -63,7 +63,7 @@ export const CsvUploadWizard = lazy(() =>
 );
 
 /** The clone of another org's records. */
-export const CloneWizard = lazy(() =>
+export const CloneWizard = lazyPart(() =>
   withEnglish(
     () => import('./Clone/CloneWizard'),
     [
@@ -83,7 +83,7 @@ export const CloneWizard = lazy(() =>
  * A scenario pack's review, its seed and its agent's test file: with the
  * pack's schema, which checks an edit, parsed when a scenario opens.
  */
-export const ScenarioFlow = lazy(() =>
+export const ScenarioFlow = lazyPart(() =>
   withEnglish(
     () => import('./Scenario/ScenarioFlow'),
     [
@@ -100,7 +100,7 @@ export const ScenarioFlow = lazy(() =>
 );
 
 /** A scenario pack drafted from the user's own text, with AI on. */
-export const ScenarioDraft = lazy(() =>
+export const ScenarioDraft = lazyPart(() =>
   withEnglish(() => import('./Scenario/ScenarioDraft'), [])().then((module) => ({
     default: module.ScenarioDraft,
   })),
@@ -111,7 +111,7 @@ export const ScenarioDraft = lazy(() =>
  * extension for, which it waits for anyway, with the date formatting it
  * alone needs on the page, and the words of a run's results it lists them in.
  */
-export const SeedRunHistory = lazy(() =>
+export const SeedRunHistory = lazyPart(() =>
   withEnglish(() => import('./SeedRunHistory'), ['runResults'])().then((module) => ({
     default: module.SeedRunHistory,
   })),

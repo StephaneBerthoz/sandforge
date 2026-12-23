@@ -1,7 +1,9 @@
-import { lazy, Suspense, type FC } from 'react';
+import type { FC } from 'react';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import { PartBoundary } from './PartBoundary';
 import type { ConnectionHelpProps, ReportRunLinkProps, ReviewOnceLineProps } from './RunReport';
+import { PartSuspense } from './PartSuspense';
+import { lazyPart } from '../../utils/loadOnce';
 
 /*
  * The report of a run and the review asked once, each fetched with its words
@@ -10,19 +12,19 @@ import type { ConnectionHelpProps, ReportRunLinkProps, ReviewOnceLineProps } fro
  * pages, which are held to a budget of what they parse before they paint.
  */
 
-const LoadedReportRunLink = lazy(() =>
+const LoadedReportRunLink = lazyPart(() =>
   withEnglish(() => import('./RunReport'), ['report'])().then((module) => ({
     default: module.ReportRunLink,
   })),
 );
 
-const LoadedConnectionHelp = lazy(() =>
+const LoadedConnectionHelp = lazyPart(() =>
   withEnglish(() => import('./RunReport'), ['report'])().then((module) => ({
     default: module.ConnectionHelp,
   })),
 );
 
-const LoadedReviewOnceLine = lazy(() =>
+const LoadedReviewOnceLine = lazyPart(() =>
   withEnglish(() => import('./RunReport'), ['report'])().then((module) => ({
     default: module.ReviewOnceLine,
   })),
@@ -31,26 +33,26 @@ const LoadedReviewOnceLine = lazy(() =>
 /** "Report this run": the bug form, filled with what the run's report may say. */
 export const ReportRunLink: FC<ReportRunLinkProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedReportRunLink {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** Under a connection that failed: what to check, and the bug form with the questions that find the cause. */
 export const ConnectionHelp: FC<ConnectionHelpProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedConnectionHelp {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** "Did it do what you expected?", once on the machine. */
 export const ReviewOnceLine: FC<ReviewOnceLineProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedReviewOnceLine {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );

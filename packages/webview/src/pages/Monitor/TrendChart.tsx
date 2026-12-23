@@ -1,9 +1,10 @@
-import React, { Suspense, useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../theme';
 import { dateTimeFormat, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { TrendArea } from './monitorCharts';
 import { PartBoundary } from '../../components/ui/PartBoundary';
+import { PartSuspense } from '../../components/ui/PartSuspense';
 
 /** Single data point for the trend chart. */
 export interface TrendDataPoint {
@@ -119,9 +120,9 @@ export const TrendChart: React.FC<TrendChartProps> = ({ data, className }) => {
           Monitor, its Stop buttons with it, stays up. */}
       <div className="w-full h-48" data-testid="trend-chart-container">
         <PartBoundary className="h-full w-full" data-testid="trend-chart-failed">
-          <Suspense fallback={null}>
+          <PartSuspense fallback={null}>
             <TrendArea data={filteredData} period={period} />
-          </Suspense>
+          </PartSuspense>
         </PartBoundary>
       </div>
     </div>

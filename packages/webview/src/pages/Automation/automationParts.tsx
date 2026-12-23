@@ -1,10 +1,12 @@
-import { lazy, Suspense, useState, type FC } from 'react';
+import { useState, type FC } from 'react';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import type { DangerConfirmProps } from '../../components/ui/DangerConfirm';
 import type { ExportPipelineDialogProps } from './ExportPipelineDialog';
 import type { RewindStepConfirmProps } from './RewindStepConfirm';
 import type { SchedulerCalendarProps } from './SchedulerCalendar';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { lazyPart } from '../../utils/loadOnce';
 
 /*
  * The parts of the Automation page its first paint does not draw, each a
@@ -24,7 +26,7 @@ import type { SchedulerCalendarProps } from './SchedulerCalendar';
  * is read by nobody who does not export.
  */
 
-const LoadedRewindStepConfirm = lazy(() =>
+const LoadedRewindStepConfirm = lazyPart(() =>
   withEnglish(
     () => import('./RewindStepConfirm'),
     ['automationMute', 'checkpoint', 'orgAutomation', 'runRemoval'],
@@ -36,13 +38,13 @@ const LoadedRewindStepConfirm = lazy(() =>
 /** The confirmation of a Rewind step, typed once below the preview of what it would do now. */
 export const RewindStepConfirm: FC<RewindStepConfirmProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedRewindStepConfirm {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
-const LoadedSchedulerCalendar = lazy(() =>
+const LoadedSchedulerCalendar = lazyPart(() =>
   withEnglish(() => import('./SchedulerCalendar'), [])().then((module) => ({
     default: module.SchedulerCalendar,
   })),
@@ -51,13 +53,13 @@ const LoadedSchedulerCalendar = lazy(() =>
 /** All scheduled runs, on the Start tab: the sync schedules by the day each next runs, then the pipelines'. */
 export const SchedulerCalendar: FC<SchedulerCalendarProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedSchedulerCalendar {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
-const LoadedExportPipelineDialog = lazy(() =>
+const LoadedExportPipelineDialog = lazyPart(() =>
   withEnglish(() => import('./ExportPipelineDialog'), [])().then((module) => ({
     default: module.ExportPipelineDialog,
   })),
@@ -66,13 +68,13 @@ const LoadedExportPipelineDialog = lazy(() =>
 /** Export… on the Automation page: the saved pipeline as a file, and its launcher. */
 export const ExportPipelineDialog: FC<ExportPipelineDialogProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedExportPipelineDialog {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
-const LoadedDangerConfirm = lazy(() =>
+const LoadedDangerConfirm = lazyPart(() =>
   withEnglish(() => import('../../components/ui/DangerConfirm'), [])().then((module) => ({
     default: module.DangerConfirm,
   })),
@@ -89,9 +91,9 @@ export const PipelineQuestion: FC<DangerConfirmProps> = (props) => {
   if (!asked) return null;
   return (
     <PartBoundary>
-      <Suspense fallback={null}>
+      <PartSuspense fallback={null}>
         <LoadedDangerConfirm {...props} />
-      </Suspense>
+      </PartSuspense>
     </PartBoundary>
   );
 };

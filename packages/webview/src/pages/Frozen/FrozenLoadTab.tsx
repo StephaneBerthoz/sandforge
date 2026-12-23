@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, Play, RotateCw, ShieldCheck, Square } from 'lucide-react';
 import type {
@@ -70,6 +70,7 @@ import { useMessageListener } from '../../hooks/useMessageBus';
 import { runCheckpointOf } from '../../utils/runCheckpoint';
 import { storageCountedWords } from '../../utils/storageCounted';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
+import { PartSuspense } from '../../components/ui/PartSuspense';
 
 /**
  * The code the extension refuses a reload with, before anything is written,
@@ -873,13 +874,13 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
           machine no longer holds that org — or, with no alias, said in words
           with its id second —, and where the load writes. */}
       {status?.manifest && sourceOrgId && (
-        <Suspense fallback={null}>
+        <PartSuspense fallback={null}>
           <LazyOrgRibbon
             kind="load"
             source={ribbonOrg(orgs, sourceOrgId, status.manifest.source.orgAlias)}
             target={ribbonOrg(orgs, effectiveTarget)}
           />
-        </Suspense>
+        </PartSuspense>
       )}
 
       {/* ── Safety checks ─────────────────────────────────────────────── */}

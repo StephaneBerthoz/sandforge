@@ -1,10 +1,12 @@
-import React, { Suspense, lazy } from 'react';
+import React from 'react';
 import type { LiveGraphProps } from './LiveGraph';
 import { cn } from '../../theme';
 import { PartBoundary } from '../ui/PartBoundary';
+import { PartSuspense } from '../ui/PartSuspense';
+import { lazyPart } from '../../utils/loadOnce';
 
 /** The live graph's module: React Flow and its layout (dagre). */
-const LoadedLiveGraph = lazy(() =>
+const LoadedLiveGraph = lazyPart(() =>
   import('./LiveGraph').then((module) => ({ default: module.LiveGraph })),
 );
 
@@ -20,7 +22,7 @@ const LoadedLiveGraph = lazy(() =>
  */
 export const LiveGraph: React.FC<LiveGraphProps> = (props) => (
   <PartBoundary className={cn('h-full w-full', props.className)} data-testid="live-graph-failed">
-    <Suspense
+    <PartSuspense
       fallback={
         <div
           className={cn('h-full w-full', props.className)}
@@ -30,6 +32,6 @@ export const LiveGraph: React.FC<LiveGraphProps> = (props) => (
       }
     >
       <LoadedLiveGraph {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );

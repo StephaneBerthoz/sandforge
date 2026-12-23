@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { lazyPart } from '../../utils/loadOnce';
 
 /*
  * Monitor's two Recharts charts, in a chunk fetched once the dashboard has
@@ -9,11 +9,11 @@ import { lazy } from 'react';
  */
 
 /** A trend's area chart. */
-export const TrendArea = lazy(() =>
+export const TrendArea = lazyPart(() =>
   import('./TrendArea').then((module) => ({ default: module.TrendArea })),
 );
 
 /** The storage panel's donut. */
-export const StorageDonut = lazy(() =>
+export const StorageDonut = lazyPart(() =>
   import('./StorageDonut').then((module) => ({ default: module.StorageDonut })),
 );

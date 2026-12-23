@@ -1,5 +1,5 @@
-import { lazy } from 'react';
 import { withEnglish } from '../../i18n/englishNamespaces';
+import { lazyPart } from '../../utils/loadOnce';
 
 /*
  * The parts of Forge's input step a run does not start from, each a chunk of
@@ -20,7 +20,7 @@ import { withEnglish } from '../../i18n/englishNamespaces';
  */
 
 /** The past runs, refilled into the form or removed from the target. */
-export const ForgeHistoryPanel = lazy(() =>
+export const ForgeHistoryPanel = lazyPart(() =>
   withEnglish(
     () => import('./ForgeHistoryPanel'),
     ['automationMute', 'orgAutomation', 'runRemoval'],
@@ -28,7 +28,7 @@ export const ForgeHistoryPanel = lazy(() =>
 );
 
 /** The Template tab: the saved and built-in templates. */
-export const ForgeTemplatePanel = lazy(() =>
+export const ForgeTemplatePanel = lazyPart(() =>
   import('./ForgeTemplatePanel').then((module) => ({ default: module.ForgeTemplatePanel })),
 );
 
@@ -39,14 +39,14 @@ export const ForgeTemplatePanel = lazy(() =>
  * as it closes, it would not play its way out, and gave the keyboard back to
  * nothing.
  */
-export const TemplateDeleteQuestion = lazy(() =>
+export const TemplateDeleteQuestion = lazyPart(() =>
   withEnglish(() => import('../../components/ui/DangerConfirm'), [])().then((module) => ({
     default: module.DangerConfirm,
   })),
 );
 
 /** The AI tab: a run drafted from a sentence. */
-export const ForgeAIPanel = lazy(() =>
+export const ForgeAIPanel = lazyPart(() =>
   withEnglish(() => import('./ForgeAIPanel'), ['ai'])().then((module) => ({
     default: module.ForgeAIPanel,
   })),

@@ -5,6 +5,9 @@ export interface Thenable<T> {
   then(onFulfilled: (value: T) => unknown, onRejected: (reason: unknown) => unknown): unknown;
 }
 
+/** The loads made by {@link loadOnce} whose module has not come yet. */
+const onTheirWay = new Set<Promise<unknown>>();
+
 /**
  * `load`, run once for a part's `lazy` and for its preload alike, and answered
  * at once when its module is in.
@@ -29,16 +32,22 @@ export function loadOnce<T>(load: () => Promise<T>): () => Thenable<T> {
       const { module } = loaded;
       return { then: (onFulfilled) => onFulfilled(module) };
     }
-    loading ??= load().then(
-      (module) => {
-        loaded = { module };
-        return module;
-      },
-      (error: unknown) => {
-        loading = undefined;
-        throw error;
-      },
-    );
+    if (!loading) {
+      const started = load().then(
+        (module) => {
+          onTheirWay.delete(started);
+          loaded = { module };
+          return module;
+        },
+        (error: unknown) => {
+          onTheirWay.delete(started);
+          loading = undefined;
+          throw error;
+        },
+      );
+      onTheirWay.add(started);
+      loading = started;
+    }
     return loading;
   };
 }
@@ -60,6 +69,22 @@ export function loadedNow(load: () => Thenable<unknown>): boolean {
 }
 
 /**
+ * Calls `call` each time one of the loads now on their way has settled, come
+ * or failed: what waits for a part's code draws the part then
+ * (`PartSuspense`). The returned function stops the calls.
+ */
+export function onLoadSettled(call: () => void): () => void {
+  let current = true;
+  const settled = (): void => {
+    if (current) call();
+  };
+  for (const load of onTheirWay) load.then(settled, settled);
+  return () => {
+    current = false;
+  };
+}
+
+/**
  * React.lazy as React takes it: from a loader that answers a promise "or
  * another thenable", which its types narrow to a promise. For a loader made
  * by {@link loadOnce}.
@@ -67,3 +92,9 @@ export function loadedNow(load: () => Thenable<unknown>): boolean {
 export const lazyOnce = lazy as <P extends object>(
   load: () => Thenable<{ default: ComponentType<P> }>,
 ) => LazyExoticComponent<ComponentType<P>>;
+
+/**
+ * React.lazy for a part of a page in a chunk of its own, drawn inside a
+ * `PartSuspense`, which hears of its load by {@link loadOnce}.
+ */
+export const lazyPart: typeof lazy = (load) => lazy(loadOnce(load) as unknown as typeof load);

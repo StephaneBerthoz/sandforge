@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { lazyPart } from '../../utils/loadOnce';
 
 /*
  * The Reports tab that draws with a library, a chunk of its own, fetched the
@@ -9,6 +9,6 @@ import { lazy } from 'react';
  */
 
 /** The Lineage tab's graph. */
-export const LineageGraph = lazy(() =>
+export const LineageGraph = lazyPart(() =>
   import('./LineageGraph').then((module) => ({ default: module.LineageGraph })),
 );

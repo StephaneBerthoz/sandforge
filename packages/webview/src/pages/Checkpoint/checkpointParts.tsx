@@ -1,4 +1,4 @@
-import { lazy, Suspense, type FC } from 'react';
+import type { FC } from 'react';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import type { TakeCheckpointProps } from './TakeCheckpoint';
@@ -7,6 +7,8 @@ import type { RewindRunProps } from './RewindRun';
 import type { StopComparingFieldsProps } from './StopComparingFields';
 import type { ExportCheckpointProps, ImportCheckpointProps } from './CheckpointTransfer';
 import type { ReplayCheckpointProps } from './ReplayCheckpoint';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { lazyPart } from '../../utils/loadOnce';
 
 /*
  * The parts of the Checkpoints page its first paint does not draw, each a
@@ -27,7 +29,7 @@ import type { ReplayCheckpointProps } from './ReplayCheckpoint';
 
 // A replay in another org: its plan, its run, its verification and its
 // removal, said as a Frozen load says them, and the replays of the checkpoint.
-const LoadedReplayCheckpoint = lazy(() =>
+const LoadedReplayCheckpoint = lazyPart(() =>
   withEnglish(
     () => import('./ReplayCheckpoint'),
     [
@@ -44,13 +46,13 @@ const LoadedReplayCheckpoint = lazy(() =>
   })),
 );
 
-const LoadedTakeCheckpoint = lazy(() =>
+const LoadedTakeCheckpoint = lazyPart(() =>
   withEnglish(() => import('./TakeCheckpoint'), ['checkpointNotes'])().then((module) => ({
     default: module.TakeCheckpoint,
   })),
 );
 
-const LoadedRewindPreview = lazy(() =>
+const LoadedRewindPreview = lazyPart(() =>
   withEnglish(() => import('./RewindPreview'), ['orgAutomation', 'runRemoval'])().then(
     (module) => ({
       default: module.RewindPreview,
@@ -58,25 +60,25 @@ const LoadedRewindPreview = lazy(() =>
   ),
 );
 
-const LoadedRewindRun = lazy(() =>
+const LoadedRewindRun = lazyPart(() =>
   withEnglish(() => import('./RewindRun'), ['orgAutomation', 'runRemoval'])().then((module) => ({
     default: module.RewindRun,
   })),
 );
 
-const LoadedStopComparingFields = lazy(() =>
+const LoadedStopComparingFields = lazyPart(() =>
   withEnglish(() => import('./StopComparingFields'), [])().then((module) => ({
     default: module.StopComparingFields,
   })),
 );
 
-const LoadedExportCheckpoint = lazy(() =>
+const LoadedExportCheckpoint = lazyPart(() =>
   withEnglish(() => import('./CheckpointTransfer'), [])().then((module) => ({
     default: module.ExportCheckpoint,
   })),
 );
 
-const LoadedImportCheckpoint = lazy(() =>
+const LoadedImportCheckpoint = lazyPart(() =>
   withEnglish(() => import('./CheckpointTransfer'), [])().then((module) => ({
     default: module.ImportCheckpoint,
   })),
@@ -85,62 +87,62 @@ const LoadedImportCheckpoint = lazy(() =>
 /** Take a checkpoint of an org: what it keeps and costs, then the take and what it kept. */
 export const TakeCheckpoint: FC<TakeCheckpointProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedTakeCheckpoint {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** What a rewind of an org to a checkpoint would do, read from the org and written nowhere. */
 export const RewindPreview: FC<RewindPreviewProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedRewindPreview {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** A rewind, or the undo of one, as it runs, with Stop, and what it did. */
 export const RewindRun: FC<RewindRunProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedRewindRun {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** The fields a checkpoint stops comparing, chosen among those it holds. */
 export const StopComparingFields: FC<StopComparingFieldsProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedStopComparingFields {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** A checkpoint exported to a file, and the key it is encrypted under, shown once. */
 export const ExportCheckpoint: FC<ExportCheckpointProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedExportCheckpoint {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** A checkpoint's records replayed in another org, its simulation first, and taken back. */
 export const ReplayCheckpoint: FC<ReplayCheckpointProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedReplayCheckpoint {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** A checkpoint file another machine exported, as its header says it, and its import with the key. */
 export const ImportCheckpoint: FC<ImportCheckpointProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedImportCheckpoint {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );

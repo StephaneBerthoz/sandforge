@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { CopiedAsHeldNotice } from '../shared/CopiedAsHeldNotice';
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
@@ -81,6 +81,7 @@ import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { SyncConfigFileActions, SyncConfigImport } from './SyncConfigFiles';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
+import { PartSuspense } from '../../components/ui/PartSuspense';
 
 /** Tab options for the Sync page. `schedules` is the Saved tab, by the id it always had. */
 type SyncTab = 'sync' | 'history' | 'schedules' | 'realtime';
@@ -181,9 +182,9 @@ const ConflictsSection: React.FC = () => {
         ratio="60/40"
         left={
           <PartBoundary data-testid="sync-conflicts-failed">
-            <Suspense fallback={<SkeletonTable rows={3} columns={4} />}>
+            <PartSuspense fallback={<SkeletonTable rows={3} columns={4} />}>
               <ConflictListPanel />
-            </Suspense>
+            </PartSuspense>
           </PartBoundary>
         }
         right={
@@ -192,9 +193,9 @@ const ConflictsSection: React.FC = () => {
             // panel instead of swapping the prop underneath its local state: the
             // per-field choices of one record can never stay armed on the next.
             <PartBoundary data-testid="sync-conflict-failed">
-              <Suspense fallback={null}>
+              <PartSuspense fallback={null}>
                 <ConflictResolutionPanel key={selectedConflict.id} conflict={selectedConflict} />
-              </Suspense>
+              </PartSuspense>
             </PartBoundary>
           ) : (
             <div
@@ -524,9 +525,9 @@ export const SyncPage: React.FC = () => {
         {/* History tab */}
         {activeTab === 'history' && (
           <PartBoundary data-testid="sync-history-failed">
-            <Suspense fallback={<SkeletonTable rows={5} columns={5} />}>
+            <PartSuspense fallback={<SkeletonTable rows={5} columns={5} />}>
               <SyncHistoryPanel />
-            </Suspense>
+            </PartSuspense>
           </PartBoundary>
         )}
 
@@ -535,7 +536,7 @@ export const SyncPage: React.FC = () => {
           the schedules. */}
         {activeTab === 'schedules' && (
           <PartBoundary data-testid="sync-schedules-failed">
-            <Suspense fallback={<SkeletonTable rows={3} columns={5} />}>
+            <PartSuspense fallback={<SkeletonTable rows={3} columns={5} />}>
               <SyncSchedulePanel
                 onOpenConfig={(configId, label) => {
                   setQuickSyncActive(false);
@@ -552,7 +553,7 @@ export const SyncPage: React.FC = () => {
                 // Quick Sync's run too: Open puts its flow away.
                 runDisabled={busy || (quickSyncActive && quickSyncRun !== 'none')}
               />
-            </Suspense>
+            </PartSuspense>
           </PartBoundary>
         )}
 
@@ -560,9 +561,9 @@ export const SyncPage: React.FC = () => {
         {activeTab === 'realtime' && (
           <>
             <PartBoundary data-testid="sync-realtime-failed">
-              <Suspense fallback={<SkeletonTable rows={3} columns={4} />}>
+              <PartSuspense fallback={<SkeletonTable rows={3} columns={4} />}>
                 <RealTimeSyncPanel sourceOrgId={sourceOrgId} targetOrgId={targetOrgId} />
-              </Suspense>
+              </PartSuspense>
             </PartBoundary>
             <ConflictsSection />
           </>
@@ -585,7 +586,7 @@ export const SyncPage: React.FC = () => {
               note={quickSyncRun === 'sent' ? t('errorBoundary.runGoesOn') : undefined}
               data-testid="sync-quick-failed"
             >
-              <Suspense fallback={<Skeleton variant="rect" height="140px" />}>
+              <PartSuspense fallback={<Skeleton variant="rect" height="140px" />}>
                 <QuickSyncFlow
                   onBack={() => setQuickSyncActive(false)}
                   onRunChange={(phase) => {
@@ -607,7 +608,7 @@ export const SyncPage: React.FC = () => {
                     setActiveTab('history');
                   }}
                 />
-              </Suspense>
+              </PartSuspense>
             </PartBoundary>
           </div>
         )}

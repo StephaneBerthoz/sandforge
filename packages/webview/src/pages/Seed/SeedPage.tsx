@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Sparkles, Upload, Copy, ArrowLeft } from 'lucide-react';
 import type { SeedTemplate } from '@sandforge/shared';
@@ -28,6 +28,7 @@ import {
 import { ScenarioCards } from './Scenario/ScenarioCards';
 import type { ScenarioPicked } from './Scenario/scenarioPacks';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
+import { PartSuspense } from '../../components/ui/PartSuspense';
 
 /**
  * What the Seed page shows: its start — the template gallery, the other ways
@@ -396,23 +397,23 @@ export const SeedPage: React.FC = () => {
         fillLanded &&
         (scenario !== null ? (
           <PartBoundary data-testid="seed-scenario-failed">
-            <Suspense fallback={FLOW_LOADING}>
+            <PartSuspense fallback={FLOW_LOADING}>
               {scenario.kind === 'draft' ? (
                 <ScenarioDraft orgs={orgs} onDrafted={drafted} onBack={closeScenario} />
               ) : (
                 <ScenarioFlow picked={scenario.picked} orgs={orgs} onClose={closeScenario} />
               )}
-            </Suspense>
+            </PartSuspense>
           </PartBoundary>
         ) : quickSeed.phase !== 'idle' ? (
           <PartBoundary data-testid="seed-quick-failed">
-            <Suspense fallback={FLOW_LOADING}>
+            <PartSuspense fallback={FLOW_LOADING}>
               <QuickSeedFlow
                 quickSeed={quickSeed}
                 orgs={orgs}
                 backLabel={confirmOfFill ? t('seed.quickSeed.otherTemplates') : undefined}
               />
-            </Suspense>
+            </PartSuspense>
           </PartBoundary>
         ) : (
           <>
@@ -504,9 +505,9 @@ export const SeedPage: React.FC = () => {
 
             {/* The seeds kept, which a reload left removable */}
             <PartBoundary data-testid="seed-history-failed">
-              <Suspense fallback={null}>
+              <PartSuspense fallback={null}>
                 <SeedRunHistory />
-              </Suspense>
+              </PartSuspense>
             </PartBoundary>
           </>
         ))}
@@ -514,35 +515,35 @@ export const SeedPage: React.FC = () => {
       {/* ----- CSV UPLOAD MODE ----- */}
       {seedMode === 'csv' && (
         <PartBoundary data-testid="seed-csv-failed">
-          <Suspense fallback={FLOW_LOADING}>
+          <PartSuspense fallback={FLOW_LOADING}>
             <CsvUploadWizard onBack={backToStart} onRunningChange={setFlowRunning} />
-          </Suspense>
+          </PartSuspense>
         </PartBoundary>
       )}
 
       {/* ----- CLONE MODE ----- */}
       {seedMode === 'clone' && (
         <PartBoundary data-testid="seed-clone-failed">
-          <Suspense fallback={FLOW_LOADING}>
+          <PartSuspense fallback={FLOW_LOADING}>
             <CloneWizard
               onBack={backToStart}
               initialSourceOrgId={recommendedCloneSource}
               onRunningChange={setFlowRunning}
             />
-          </Suspense>
+          </PartSuspense>
         </PartBoundary>
       )}
 
       {/* ----- GENERATE: the wizard, kept once opened ----- */}
       {(generateOpened || seedMode === 'generate') && (
         <PartBoundary data-testid="seed-generate-failed">
-          <Suspense fallback={seedMode === 'generate' ? FLOW_LOADING : null}>
+          <PartSuspense fallback={seedMode === 'generate' ? FLOW_LOADING : null}>
             <SeedGenerateFlow
               active={seedMode === 'generate'}
               onBack={backToStart}
               start={generateStart}
             />
-          </Suspense>
+          </PartSuspense>
         </PartBoundary>
       )}
     </div>

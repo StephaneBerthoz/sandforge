@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from './i18n';
 import { withEnglish } from './i18n/englishNamespaces';
@@ -21,6 +21,8 @@ import { useAppStore } from './stores/useAppStore';
 import { useNotificationStore } from './stores/useNotificationStore';
 import { reloadPanel } from './bridge/reloadPanel';
 import { sendBridgeMessage } from './bridge/sendBridgeMessage';
+import { PartSuspense } from './components/ui/PartSuspense';
+import { lazyPart } from './utils/loadOnce';
 
 /*
  * The overlays a panel shows now and then — the welcome wizard on a first
@@ -29,20 +31,20 @@ import { sendBridgeMessage } from './bridge/sendBridgeMessage';
  * Each brings the namespaces of the English catalogue it renders beyond the
  * shell's, as a page does (PanelRouter).
  */
-const WelcomePage = lazy(
+const WelcomePage = lazyPart(
   withEnglish(
     () => import('./pages/Welcome/WelcomePage').then((module) => ({ default: module.WelcomePage })),
     ['errors', 'home', 'onboarding', 'settings'],
   ),
 );
-const WhatsNewPage = lazy(
+const WhatsNewPage = lazyPart(
   withEnglish(
     () =>
       import('./pages/Welcome/WhatsNewPage').then((module) => ({ default: module.WhatsNewPage })),
     ['onboarding'],
   ),
 );
-const MojitoOverlay = lazy(
+const MojitoOverlay = lazyPart(
   withEnglish(
     () =>
       import('./components/EasterEgg/MojitoOverlay').then((module) => ({
@@ -311,33 +313,33 @@ const PanelInner: React.FC<PanelAppProps> = ({ moduleId }) => {
       <CommandPalette />
       {showWelcome && (
         <OverlayBoundary onFailed={handleWelcomeComplete}>
-          <Suspense fallback={null}>
+          <PartSuspense fallback={null}>
             <OverlayDialog
               label={t('a11y.welcomeWizard', 'Welcome wizard')}
               onEscape={handleWelcomeEscape}
             >
               <WelcomePage ref={welcomeRef} onComplete={handleWelcomeComplete} />
             </OverlayDialog>
-          </Suspense>
+          </PartSuspense>
         </OverlayBoundary>
       )}
       {showWhatsNew && (
         <OverlayBoundary onFailed={handleWhatsNewDismiss}>
-          <Suspense fallback={null}>
+          <PartSuspense fallback={null}>
             <OverlayDialog
               label={t('a11y.whatsNew', "What's new")}
               onEscape={handleWhatsNewDismiss}
             >
               <WhatsNewPage version={whatsNewVersion} onDismiss={handleWhatsNewDismiss} />
             </OverlayDialog>
-          </Suspense>
+          </PartSuspense>
         </OverlayBoundary>
       )}
       {showEasterEgg && (
         <OverlayBoundary onFailed={handleEasterEggClose}>
-          <Suspense fallback={null}>
+          <PartSuspense fallback={null}>
             <MojitoOverlay onClose={handleEasterEggClose} />
-          </Suspense>
+          </PartSuspense>
         </OverlayBoundary>
       )}
       <FloatingToasts />

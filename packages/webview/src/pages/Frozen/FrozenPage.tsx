@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Snowflake } from 'lucide-react';
 import type { FrozenLastVerifyInfo, FrozenStatusInfo } from '@sandforge/shared';
@@ -21,6 +21,8 @@ import type { SalesforceOrg } from '@sandforge/shared';
 import type { NavigationIntent } from '../../stores/useAppStore';
 import type { FrozenTab } from '../../stores/useFrozenStore';
 import { formatDate, formatStoredDate } from '../../utils/formatters';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { lazyPart } from '../../utils/loadOnce';
 
 /*
  * The Load tab, a chunk of its own fetched the first time it is opened, with
@@ -29,7 +31,7 @@ import { formatDate, formatStoredDate } from '../../utils/formatters';
  * the page opens on Extract. It parsed 997 kB before it painted while
  * it held them, 3 kB short of its budget.
  */
-const LoadedFrozenLoadTab = lazy(() =>
+const LoadedFrozenLoadTab = lazyPart(() =>
   withEnglish(
     () => import('./FrozenLoadTab'),
     [
@@ -307,9 +309,9 @@ export const FrozenPage: React.FC = () => {
       {tab === 'extract' && <FrozenExtractTab onRefetchStatus={refetchStatus} />}
       {tab === 'load' && (
         <PartBoundary>
-          <Suspense fallback={<TabLoading label={t('common.loading')} />}>
+          <PartSuspense fallback={<TabLoading label={t('common.loading')} />}>
             <LoadedFrozenLoadTab onRefetchStatus={refetchStatus} />
-          </Suspense>
+          </PartSuspense>
         </PartBoundary>
       )}
     </div>

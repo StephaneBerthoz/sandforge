@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import type { TFunction } from 'i18next';
@@ -14,6 +14,8 @@ import { PartBoundary } from '../../components/ui/PartBoundary';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { RewoundMark } from '../../components/ui/RewoundMark';
 import { SeedVerifyPart } from './SeedVerifyPart';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { lazyPart } from '../../utils/loadOnce';
 
 /*
  * A seed's removal, loaded when a seed is opened onto it: with Forge's sweep
@@ -21,7 +23,7 @@ import { SeedVerifyPart } from './SeedVerifyPart';
  * panel that opened Seed, for a list most never open. Its words come with it:
  * a removal's, and what the org runs as it deletes and the mute's box.
  */
-const SeedRunRemoval = lazy(() =>
+const SeedRunRemoval = lazyPart(() =>
   withEnglish(
     () => import('./SeedRunRemoval'),
     ['automationMute', 'orgAutomation', 'runRemoval'],
@@ -32,7 +34,7 @@ const SeedRunRemoval = lazy(() =>
  * A scenario's test file, written from its run later — once the org has an
  * agent —, loaded when a run is opened onto it.
  */
-const ScenarioTestFile = lazy(() =>
+const ScenarioTestFile = lazyPart(() =>
   import('./Scenario/ScenarioTestFile').then((module) => ({ default: module.ScenarioTestFile })),
 );
 
@@ -254,13 +256,13 @@ export const SeedRunHistory: React.FC = () => {
                   )}
                   {shown && !run.running && !run.runningElsewhere && (
                     <PartBoundary data-testid="seed-removal-failed">
-                      <Suspense fallback={<div aria-busy="true" />}>
+                      <PartSuspense fallback={<div aria-busy="true" />}>
                         <SeedRunRemoval
                           runId={run.runId}
                           onAnswered={list.refetch}
                           {...(mark ? { rewound: mark } : {})}
                         />
-                      </Suspense>
+                      </PartSuspense>
                     </PartBoundary>
                   )}
                   {/* What it wrote, read back: while records of it are left. */}
@@ -283,14 +285,14 @@ export const SeedRunHistory: React.FC = () => {
                   )}
                   {run.scenario && tests === run.runId && (
                     <PartBoundary data-testid="seed-scenario-tests-failed">
-                      <Suspense fallback={<div aria-busy="true" />}>
+                      <PartSuspense fallback={<div aria-busy="true" />}>
                         <ScenarioTestFile
                           runId={run.runId}
                           orgId={run.targetOrgId}
                           packId={run.scenario.packId}
                           stale={run.created > 0 && run.left.length === 0}
                         />
-                      </Suspense>
+                      </PartSuspense>
                     </PartBoundary>
                   )}
                 </li>

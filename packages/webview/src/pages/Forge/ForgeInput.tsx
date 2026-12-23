@@ -1,4 +1,4 @@
-import React, { Suspense, useState } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Tabs from '@radix-ui/react-tabs';
 import {
@@ -35,6 +35,7 @@ import { ForgeOptionToggles } from './ForgeOptionToggles';
 import { starterTemplateKeys } from './forgeUtils';
 import { extractRecordId } from '../../utils/recordId';
 import { orgDisplayName } from '@sandforge/shared';
+import { PartSuspense } from '../../components/ui/PartSuspense';
 
 /** A starter template's name in the panel's language, as its Template tab says it. */
 function starterName(
@@ -419,7 +420,7 @@ export const ForgeInput: React.FC = () => {
                   className={form.inputMode !== 'template' || form.wholeOrg ? 'hidden' : ''}
                 >
                   <PartBoundary data-testid="forge-templates-failed">
-                    <Suspense fallback={null}>
+                    <PartSuspense fallback={null}>
                       <ForgeTemplatePanel
                         manager={templates}
                         selectedTemplate={form.selectedTemplate}
@@ -427,7 +428,7 @@ export const ForgeInput: React.FC = () => {
                         onApplyTemplate={form.applyTemplate}
                         orgs={form.orgs}
                       />
-                    </Suspense>
+                    </PartSuspense>
                   </PartBoundary>
                   {/* The root record a built-in template clones from. A saved
                       template carries its own input, so it asks for nothing. */}
@@ -489,14 +490,14 @@ export const ForgeInput: React.FC = () => {
                   {!form.wholeOrg && (
                     <>
                       <PartBoundary data-testid="forge-ai-failed">
-                        <Suspense fallback={null}>
+                        <PartSuspense fallback={null}>
                           <ForgeAIPanel
                             ai={form.ai}
                             aiAvailable={aiAvailable}
                             sourceOrgId={form.sourceOrgId}
                             onOpenSettings={() => navigate('settings', { settingsTab: 'ai' })}
                           />
-                        </Suspense>
+                        </PartSuspense>
                       </PartBoundary>
                       {/* The draft is run as a SOQL query, so it carries the SOQL
                       tab's verdicts too. */}
@@ -837,7 +838,7 @@ export const ForgeInput: React.FC = () => {
               own: one that cannot be read is said in its place, and the input
               stays up. */}
           <PartBoundary data-testid="forge-history-failed">
-            <Suspense fallback={null}>
+            <PartSuspense fallback={null}>
               <ForgeHistoryPanel
                 entries={form.runHistory}
                 olderRuns={form.olderRuns}
@@ -845,7 +846,7 @@ export const ForgeInput: React.FC = () => {
                 onReuseConfig={form.applyHistoryConfig}
                 onHistoryChanged={form.refreshHistory}
               />
-            </Suspense>
+            </PartSuspense>
           </PartBoundary>
         </div>
 
@@ -870,7 +871,7 @@ export const ForgeInput: React.FC = () => {
           that named no template, for a delete that writes to no org. */}
       {deleteAsked && (
         <PartBoundary>
-          <Suspense fallback={null}>
+          <PartSuspense fallback={null}>
             <TemplateDeleteQuestion
               open={templates.deleteConfirmId !== null}
               onClose={templates.cancelDeleteTemplate}
@@ -879,7 +880,7 @@ export const ForgeInput: React.FC = () => {
               description={t('forge.template.delete.description', { name: deleteName })}
               confirmLabel={t('forge.template.delete.confirm', { name: deleteName })}
             />
-          </Suspense>
+          </PartSuspense>
         </PartBoundary>
       )}
     </div>

@@ -1,4 +1,4 @@
-import React, { Suspense, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Database } from 'lucide-react';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
@@ -9,6 +9,7 @@ import { cn } from '../../theme';
 import type { StorageObjectEntry } from '@sandforge/shared';
 import { StorageDonut } from './monitorCharts';
 import { PartBoundary } from '../../components/ui/PartBoundary';
+import { PartSuspense } from '../../components/ui/PartSuspense';
 
 /**
  * One identity hue per donut slice, as the slice's fill and as the dot on its
@@ -136,9 +137,9 @@ export const StorageBreakdownPanel: React.FC = () => {
       <PartBoundary className="h-48" data-testid="storage-donut-failed">
         <div className="h-48" data-testid="storage-donut-chart" aria-hidden="true">
           {/* The box keeps its height while Recharts loads. */}
-          <Suspense fallback={null}>
+          <PartSuspense fallback={null}>
             <StorageDonut data={chartData} fills={SLICE_FILLS} />
-          </Suspense>
+          </PartSuspense>
         </div>
       </PartBoundary>
 

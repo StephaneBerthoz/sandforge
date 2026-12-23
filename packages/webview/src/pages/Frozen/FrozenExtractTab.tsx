@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { formatNumber } from '../../utils/formatters';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, Play, Plus, Save, Trash2 } from 'lucide-react';
@@ -36,12 +36,14 @@ import { withEnglish } from '../../i18n/englishNamespaces';
  * once an extraction ends, out of the tab's first paint, which the Load tab's
  * chunk was cut from to stay under its budget.
  */
-const LoadedFrozenAsCode = lazy(() =>
+const LoadedFrozenAsCode = lazyPart(() =>
   withEnglish(() => import('./FrozenAsCode'), ['adminCopy', 'asCode'])().then((module) => ({
     default: module.FrozenAsCode,
   })),
 );
 import { orgDisplayName } from '@sandforge/shared';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { lazyPart } from '../../utils/loadOnce';
 
 /** Draft row for one coverage axis. */
 interface AxisDraft {
@@ -930,13 +932,13 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
                 fields={extractMutation.data.manifest.coverage?.keptWithoutARule ?? []}
               />
               {/* The dataset frozen as the line and the resource that load it again. */}
-              <Suspense fallback={null}>
+              <PartSuspense fallback={null}>
                 <LoadedFrozenAsCode
                   key={extractMutation.data.manifest.frozenAt}
                   {...(loadTarget ? { targetOrgId: loadTarget } : {})}
                   testId="frozen-extract-as-code"
                 />
-              </Suspense>
+              </PartSuspense>
               {/* Proposed by a draft and approved by no one: the dataset holds them empty. */}
               {(extractMutation.data.manifest.coverage?.proposedKeepsCleared ?? []).length > 0 && (
                 <p

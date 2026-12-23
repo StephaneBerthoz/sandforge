@@ -1,10 +1,12 @@
-import { lazy, Suspense, type FC } from 'react';
+import type { FC } from 'react';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import type { CompliancePanelProps } from './CompliancePanel';
 import type { CleanupPanelProps } from './CleanupPanel';
 import type { AnonymizePanelProps } from './AnonymizePanel';
 import type { EmptyPanelProps } from './empty/EmptyPanel';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { lazyPart } from '../../utils/loadOnce';
 
 /*
  * The tabs of the DataOps page its first paint does not draw, each a chunk of
@@ -18,13 +20,13 @@ import type { EmptyPanelProps } from './empty/EmptyPanel';
  * constants its editor reads.
  */
 
-const LoadedCompliancePanel = lazy(() =>
+const LoadedCompliancePanel = lazyPart(() =>
   withEnglish(() => import('./CompliancePanel'), [])().then((module) => ({
     default: module.CompliancePanel,
   })),
 );
 
-const LoadedCleanupPanel = lazy(() =>
+const LoadedCleanupPanel = lazyPart(() =>
   withEnglish(() => import('./CleanupPanel'), [])().then((module) => ({
     default: module.CleanupPanel,
   })),
@@ -32,7 +34,7 @@ const LoadedCleanupPanel = lazy(() =>
 
 // Emptying objects or the whole org: its own chunk and its own words, fetched
 // once the Emptying tab is opened, as what the page paints first leaves out.
-const LoadedEmptyPanel = lazy(() =>
+const LoadedEmptyPanel = lazyPart(() =>
   withEnglish(() => import('./empty/EmptyPanel'), ['checkpointNotes', 'dataopsEmpty'])().then(
     (module) => ({
       default: module.EmptyPanel,
@@ -40,7 +42,7 @@ const LoadedEmptyPanel = lazy(() =>
   ),
 );
 
-const LoadedAnonymizePanel = lazy(() =>
+const LoadedAnonymizePanel = lazyPart(() =>
   // A masking's line and resource of sandforge.yaml, copied under its run.
   withEnglish(() => import('./AnonymizePanel'), ['adminCopy', 'asCode'])().then((module) => ({
     default: module.AnonymizePanel,
@@ -50,35 +52,35 @@ const LoadedAnonymizePanel = lazy(() =>
 /** The Masking tab: templates, their preview, and a masking run, whole or in slices. */
 export const AnonymizePanel: FC<AnonymizePanelProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedAnonymizePanel {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** The Personal data tab: subject requests and what the org holds of a person. */
 export const CompliancePanel: FC<CompliancePanelProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedCompliancePanel {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** The Cleanup tab: stale records found, then removed under a plan, and how filled each field is. */
 export const CleanupPanel: FC<CleanupPanelProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedCleanupPanel {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );
 
 /** The Emptying tab: every record of objects picked, or of the whole org. */
 export const EmptyPanel: FC<EmptyPanelProps> = (props) => (
   <PartBoundary>
-    <Suspense fallback={null}>
+    <PartSuspense fallback={null}>
       <LoadedEmptyPanel {...props} />
-    </Suspense>
+    </PartSuspense>
   </PartBoundary>
 );

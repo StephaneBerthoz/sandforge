@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { m } from 'framer-motion';
 import type {
@@ -33,6 +33,7 @@ import { useAppStore } from '../../stores/useAppStore';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { InThisOrg } from './InThisOrg';
 import type { InThisOrgProps } from './InThisOrg';
+import { PartSuspense } from '../../components/ui/PartSuspense';
 
 /** The figures `reports:list` computes from the runs it lists. */
 export interface RunsSummary {
@@ -467,9 +468,9 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                         />
                       )}
                       <PartBoundary data-testid="reports-lineage-failed">
-                        <Suspense fallback={<Loading testId="reports-lineage-loading" />}>
+                        <PartSuspense fallback={<Loading testId="reports-lineage-loading" />}>
                           <LineageGraph lineage={lineageData} />
-                        </Suspense>
+                        </PartSuspense>
                       </PartBoundary>
                     </div>
                   ))}
