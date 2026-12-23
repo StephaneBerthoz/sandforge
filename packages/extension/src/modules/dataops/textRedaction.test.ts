@@ -571,6 +571,34 @@ describe('redactText, held to a length', () => {
   });
 });
 
+describe('redactText, on a long text', () => {
+  it('reads 100,000 characters in one pass, whatever they are', () => {
+    for (const unit of [
+      'x12',
+      '4',
+      '+',
+      'a.',
+      'a@',
+      '4 - ',
+      '06/12/34/56/78 ',
+      '12 500 000 EUR ',
+      '4111 1111 1111 1111 ',
+      '4111 ',
+      '&nbsp;',
+      ' ',
+    ]) {
+      const text = `${unit.repeat(Math.ceil(100_000 / unit.length))}!`;
+      const started = performance.now();
+      redactText(text, { known: CONTACT, digest });
+      expect(performance.now() - started, unit).toBeLessThan(2_500);
+    }
+    // An address is found whole after a run of the characters one is written in.
+    expect(redactText(`${'x12'.repeat(20)}.jo@mail.test`, { digest })).toMatch(
+      /^redacted-[0-9a-f]{8}@example\.invalid$/,
+    );
+  });
+});
+
 describe('withinLength', () => {
   it('cuts at a word, and a cut between two words keeps the first whole', () => {
     expect(withinLength('one two three', 7)).toBe('one two');

@@ -51,6 +51,7 @@
 import { IBAN_PATTERN_SOURCE, ibanLengthAt } from '../../core/precheck/paymentIdentifiers.js';
 import { NUMBER_IN_TEXT, cardNumbersIn } from './cardNumbersInText.js';
 import {
+  EMAIL_IN_TEXT,
   REDACTION_TOKENS,
   besideHeldPhones,
   heldPhonesIn,
@@ -63,9 +64,6 @@ import {
   type KnownValue,
   type RedactionOptions,
 } from './textRedaction.js';
-
-/** An email address within a text, as redact finds one. */
-const ADDRESS = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
 
 /** Where an IBAN may start: its country, its check digits, the rest run together or in groups. */
 const IBAN = new RegExp(`\\b${IBAN_PATTERN_SOURCE}\\b`, 'g');
@@ -364,7 +362,7 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
   const add = (start: number, length: number, token?: string): void => {
     if (!inLink(start)) spans.push({ start, end: start + length, ...(token ? { token } : {}) });
   };
-  for (const match of text.matchAll(ADDRESS)) add(match.index, match[0].length);
+  for (const match of text.matchAll(EMAIL_IN_TEXT)) add(match.index, match[0].length);
   const iban = new RegExp(IBAN.source, 'g');
   for (let found = iban.exec(text); found !== null; found = iban.exec(text)) {
     const length = ibanLengthAt(found[0]);

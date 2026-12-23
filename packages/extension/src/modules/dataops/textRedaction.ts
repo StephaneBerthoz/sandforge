@@ -121,8 +121,13 @@ export interface RedactionOptions {
   length?: number | undefined;
 }
 
-/** An email address within a text: letters of any script, no quote. */
-const EMAIL_IN_TEXT = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+/**
+ * An email address within a text: letters of any script, no quote. What
+ * stands before its `@` is bounded, far past what an address holds there: a
+ * text of 100,000 digits with no `@` took seconds to read.
+ */
+export const EMAIL_IN_TEXT =
+  /[\p{L}\p{N}._%+-]{1,256}@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
 
 /** A whole email address, as a field holds one. */
 const EMAIL_VALUE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
