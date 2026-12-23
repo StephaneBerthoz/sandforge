@@ -79,6 +79,8 @@ import { useForgeRunGateStore } from './runGate';
 import {
   createdTargets,
   isOrphanParents,
+  draftsLeftOf,
+  isDraftsReport,
   isPassReport,
   isRunNote,
   isSecondPass,
@@ -207,7 +209,10 @@ export interface ForgeResultsProps {
  * object skipped whole, then the codes its samples open with. The results
  * file and the copied report say the same in English (`runFailureCell`).
  */
-function runFailureWords(t: TFunction, { stage, failed, skipped, codes }: RunFailure): string {
+function runFailureWords(
+  t: TFunction,
+  { stage, failed, skipped, drafts, codes }: RunFailure,
+): string {
   const counts = {
     count: failed,
     formatted: formatNumber(failed),
@@ -215,8 +220,9 @@ function runFailureWords(t: TFunction, { stage, failed, skipped, codes }: RunFai
   };
   // An object skipped before its read counts none of its rows: "0 failed"
   // would say it lost nothing.
-  const said =
-    skipped && failed === 0
+  const said = drafts
+    ? t('forgeRun.errorsPanel.leftDrafts', { count: failed })
+    : skipped && failed === 0
       ? t('forgeRun.errorsCell.skippedWhole')
       : skipped
         ? t('forgeRun.errorsCell.failedSkipped', counts)
@@ -1049,6 +1055,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     written,
     toWrite: Math.max(0, plannedRecords - linkedAll),
     failed,
+    drafts: draftsLeftOf(failures),
     org: targetOrgName ?? '',
   });
 
@@ -2266,7 +2273,8 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
 
   /*
    * The failed records and their objects, then apart, as the copied report
-   * counts them, what the passes left: the lookups the second pass left empty
+   * counts them, those written and left drafts, and what the passes left: the
+   * lookups the second pass left empty
    * — those records are in the target, and the run counts them failed
    * nowhere — and the parents fetched outside the clone that could not be
    * copied, whose rows are already failed under their own object. Added to
@@ -2276,10 +2284,11 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
    * counted per report, it was counted twice.
    */
   const totals = useMemo(() => {
-    const ofObjects = errors.filter((e) => !isPassReport(e));
+    const ofObjects = errors.filter((e) => !isPassReport(e) && !isDraftsReport(e));
     let failedRecords = 0;
     for (const e of ofObjects) failedRecords += e.failedCount;
     const objectCount = new Set(ofObjects.map((e) => e.objectApiName)).size;
+    const drafts = draftsLeftOf(errors);
     const leftEmpty = lookupsLeftEmptyOf(errors)?.leftEmpty ?? 0;
     const parentsNotCopied = parentsNotCopiedOf(errors);
     return [
@@ -2289,6 +2298,7 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
             t('common.recordCount', { count: failedRecords }),
           ]
         : []),
+      ...(drafts > 0 ? [t('forgeRun.errorsPanel.leftDrafts', { count: drafts })] : []),
       ...(leftEmpty > 0 ? [t('forgeRun.errorsPanel.lookupsLeftEmpty', { count: leftEmpty })] : []),
       ...(parentsNotCopied > 0
         ? [t('forgeRun.errorsPanel.parentsNotCopied', { count: parentsNotCopied })]
@@ -2324,7 +2334,7 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
           // the stage do not tell the rows apart; their place in the list does.
           const key = `${err.objectApiName}__${err.stage}__${index}`;
           const isOpen = expanded.has(key);
-          const stage = err.leftDraft === true ? LEFT_DRAFT_STYLE : stageStyles[err.stage];
+          const stage = isDraftsReport(err) ? LEFT_DRAFT_STYLE : stageStyles[err.stage];
           return (
             <li key={key} data-testid="forge-errors-row" className="px-4 py-2">
               <button

@@ -3731,7 +3731,8 @@ describe('ForgeResults', () => {
       const errors = screen.getByTestId('forge-errors-panel');
       const rows = within(errors).getAllByTestId('forge-errors-row');
       expect(rows).toHaveLength(2);
-      expect(errors.textContent).toContain('1 object · 3 records');
+      // Those left drafts are in the target: said apart, and not one of the failed.
+      expect(errors.textContent).toContain('1 object · 2 records · 1 record left a draft');
       // The second is of records the target holds: not one of its inserts failed.
       expect(rows[0].textContent).toContain(i18n.t('forgeRun.stage.insert'));
       expect(rows[1].textContent).toContain(i18n.t('forgeRun.stage.leftDraft'));

@@ -3600,7 +3600,7 @@
       "lookupsLeftEmpty_other": "{{count}}件は参照項目が空のまま（実行停止）",
       "lookupsNotFilled_other": "{{count}}件は参照項目が空のまま（設定に失敗）",
       "statusesNotGivenBack_other": "{{count}}件はドラフトのまま（実行停止）",
-      "statusesNotApplied_other": "{{count}}件はドラフトのまま（ステータスが拒否された）"
+      "statusesNotApplied_other": "{{count}}件はドラフトのまま（ステータス未復元）"
     },
     "auditShowing": "{{total}}件中{{shown}}件を表示",
     "showMore": "さらに表示",
@@ -5026,7 +5026,8 @@
       "lookupsLeftEmpty_other": "2 回目のパスで空のまま残った参照項目 {{count}} 件",
       "secondPass": "2 回目のパス",
       "orphanParents": "親を自動取得",
-      "parentsNotCopied_other": "クローン外から取得した親レコード {{count}} 件をコピーできませんでした"
+      "parentsNotCopied_other": "クローン外から取得した親レコード {{count}} 件をコピーできませんでした",
+      "leftDrafts_other": "ドラフトのまま残ったレコード {{count}} 件"
     },
     "errorsCell": {
       "failed_other": "{{stage}}: {{formatted}} 件のレコードが失敗",
@@ -6031,7 +6032,8 @@
       "userLookupsLeftEmpty_other": "ユーザーへの参照{{formatted}}件が空のまま入りました：ターゲットに該当するユーザーがいません。「実行の詳細」に記載しています。",
       "numbersExhausted_other": "{{formatted}}件の電話番号が空のまま入りました：架空番号 10,000 件はすべて使用済みです。「実行の詳細」に記載しています。",
       "currencies_other": "{{formatted}}件のレコードが、読み取ったときとは別の通貨で書き込まれました。「実行の詳細」に記載しています。",
-      "failed_other": "{{formatted}}件のレコードが失敗しました。"
+      "failed_other": "{{formatted}}件のレコードが失敗しました。",
+      "leftDrafts_other": "{{formatted}}件のレコードがドラフトのまま残りました。"
     }
   },
   "autopilot": {

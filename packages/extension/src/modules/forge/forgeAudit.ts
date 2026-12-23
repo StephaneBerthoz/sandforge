@@ -98,6 +98,11 @@ export function forgeAuditObjects(
     // that never met it.
     if (error.stage === 'scope' && error.failedCount === 0 && error.skipped !== true) continue;
     const counts = countsOf(error.objectApiName);
+    // Written, and counted so above: only the status they are short of is said.
+    if (error.leftDraft === true || error.leftDraftAsAsked === true) {
+      counts.statusesNotApplied = (counts.statusesNotApplied ?? 0) + error.failedCount;
+      continue;
+    }
     counts.failed += error.failedCount;
     if (error.skipped === true) counts.skipped = error.failedCount > 0 ? 'counted' : 'uncounted';
   }

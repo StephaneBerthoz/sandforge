@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { ForgeExecutionError, ForgeExecutionResult } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
-import { isPassReport } from './forgeResultsExport';
+import { isDraftsReport, isPassReport } from './forgeResultsExport';
 
 /**
  * What a run left out that its status does not count, each said in a line
@@ -72,12 +72,13 @@ export function shortfallCount(shortfalls: ForgeShortfalls): number {
 /**
  * The records the run failed, as the errors panel totals them: those the
  * target refused and those of an object skipped for want of a parent, not
- * what the passes left, which the panel counts apart. Counted otherwise, a
+ * what the passes left nor the records written and left drafts, which the
+ * panel counts apart. Counted otherwise, a
  * run whose account was refused said one record where the panel said 21.
  */
 export function failedRecordsOf(failures: readonly ForgeExecutionError[]): number {
   return failures
-    .filter((report) => !isPassReport(report))
+    .filter((report) => !isPassReport(report) && !isDraftsReport(report))
     .reduce((sum, report) => sum + report.failedCount, 0);
 }
 
@@ -93,6 +94,8 @@ export interface ForgeOutcomeSentenceInput {
   toWrite: number;
   /** The records the run failed. */
   failed: number;
+  /** Of those it wrote, the records left drafts, the status of the source not given back. */
+  drafts?: number;
   /** The org it wrote to, as the user knows it; empty when the page does not know it. */
   org: string;
 }
@@ -104,7 +107,7 @@ export interface ForgeOutcomeSentenceInput {
  */
 export function forgeOutcomeSentence(
   t: TFunction,
-  { simulation, stopped, written, toWrite, failed, org }: ForgeOutcomeSentenceInput,
+  { simulation, stopped, written, toWrite, failed, drafts = 0, org }: ForgeOutcomeSentenceInput,
 ): string {
   const where = org || t('forgeRun.outcome.theTarget');
   const count = { count: written, formatted: formatNumber(written), org: where };
@@ -122,7 +125,13 @@ export function forgeOutcomeSentence(
             org: where,
           })
         : t('forgeRun.outcome.copied', count);
-  return failed > 0
-    ? `${said} ${t('forgeRun.outcome.failed', { count: failed, formatted: formatNumber(failed) })}`
-    : said;
+  return [
+    said,
+    ...(failed > 0
+      ? [t('forgeRun.outcome.failed', { count: failed, formatted: formatNumber(failed) })]
+      : []),
+    ...(drafts > 0
+      ? [t('forgeRun.outcome.leftDrafts', { count: drafts, formatted: formatNumber(drafts) })]
+      : []),
+  ].join(' ');
 }

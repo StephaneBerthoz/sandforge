@@ -117,6 +117,9 @@ export interface ObjectResultRow {
   errors: readonly string[];
 }
 
+/** What the copied report calls the records written and left drafts. */
+const LEFT_DRAFTS_WORDS = 'Records written, and left as drafts';
+
 /**
  * The words the copied report and the results file give the lookups the
  * second pass left empty.
@@ -231,7 +234,7 @@ export function objectResultsCsv(
   // failed, whatever its report counts: the run's totals count it in neither.
   const failed = new Map<string, number>();
   for (const report of result?.errors ?? []) {
-    if (report.referenceData === true) continue;
+    if (report.referenceData === true || isDraftsReport(report)) continue;
     failed.set(report.objectApiName, (failed.get(report.objectApiName) ?? 0) + report.failedCount);
   }
   const leftEmpty = lookupsLeftEmptyOf(result?.errors ?? []);
@@ -375,6 +378,20 @@ export function isPassReport(report: ForgeExecutionError): boolean {
 }
 
 /**
+ * Whether a report of the run is of records it wrote and left drafts, the
+ * status they have in the source not given back: they are in the target, and
+ * the run counts them failed nowhere.
+ */
+export function isDraftsReport(report: ForgeExecutionError): boolean {
+  return report.leftDraft === true || report.leftDraftAsAsked === true;
+}
+
+/** The records the run wrote and left drafts, across its reports. */
+export function draftsLeftOf(reports: readonly ForgeExecutionError[]): number {
+  return reports.filter(isDraftsReport).reduce((sum, report) => sum + report.failedCount, 0);
+}
+
+/**
  * The parents the run fetched outside the clone and could not copy, across
  * its reports: none when it copied every one it fetched, or fetched none.
  */
@@ -476,6 +493,8 @@ export interface RunFailure {
   failed: number;
   /** Whether the run skipped the object whole. */
   skipped: boolean;
+  /** Whether they are in the target, left drafts: not one of them failed. */
+  drafts: boolean;
   /** The codes its samples open with, each once, in the order first seen. */
   codes: string[];
 }
@@ -497,6 +516,7 @@ export function runFailuresOf(
       stage: report.stage,
       failed: report.failedCount,
       skipped: report.skipped === true,
+      drafts: isDraftsReport(report),
       codes: codesInSamples(report).map(({ code }) => code),
     }));
 }
@@ -513,8 +533,9 @@ export function runFailureCell(
   reports: readonly ForgeExecutionError[],
 ): string {
   return runFailuresOf(objectApiName, reports)
-    .map(({ stage, failed, skipped, codes }) => {
+    .map(({ stage, failed, skipped, drafts, codes }) => {
       const named = codes.length > 0 ? `: ${codes.join(', ')}` : '';
+      if (drafts) return `${String(failed)} left as drafts${named}`;
       // An object skipped before its read counts none of its rows: "0 failed"
       // would say it lost nothing.
       if (skipped && failed === 0) return `skipped whole${named}`;
@@ -528,7 +549,8 @@ export function runFailureCell(
 
 /**
  * The copied report's Run Errors section: the records the run failed, across
- * how many objects, then apart the lookups its second pass left empty — those
+ * how many objects, then apart those it wrote and left drafts, the lookups its
+ * second pass left empty — those
  * records are in the target, and the run counts them failed nowhere — and the
  * parents it fetched outside the clone and could not copy, which the rows that
  * needed them are already failed for. Then a row per report, as the errors
@@ -543,7 +565,7 @@ export function runErrorsReportLines(reports: readonly ForgeExecutionError[]): s
   if (failures.length === 0) return [];
   // A pass names no object: counted as one, the fetched parents' report read
   // "3 objects" of a run that failed rows of two.
-  const ofObjects = failures.filter((report) => !isPassReport(report));
+  const ofObjects = failures.filter((report) => !isPassReport(report) && !isDraftsReport(report));
   let failed = 0;
   for (const report of ofObjects) failed += report.failedCount;
   const leftEmpty = lookupsLeftEmptyOf(failures)?.leftEmpty ?? 0;
@@ -556,6 +578,8 @@ export function runErrorsReportLines(reports: readonly ForgeExecutionError[]): s
       `- Failed records: ${String(failed)} across ${String(objects)} ${objects === 1 ? 'object' : 'objects'}`,
     );
   }
+  const drafts = draftsLeftOf(failures);
+  if (drafts > 0) lines.push(`- ${LEFT_DRAFTS_WORDS}: ${String(drafts)}`);
   if (leftEmpty > 0) {
     lines.push(`- ${LEFT_EMPTY_WORDS}: ${String(leftEmpty)}`);
   }
@@ -580,7 +604,7 @@ export function runErrorsReportLines(reports: readonly ForgeExecutionError[]): s
       reportCell(report.objectApiName),
       report.skipped === true
         ? 'skipped whole'
-        : report.leftDraft === true
+        : isDraftsReport(report)
           ? 'left as drafts'
           : report.stage,
       String(report.failedCount),

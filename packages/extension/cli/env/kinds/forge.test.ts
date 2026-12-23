@@ -905,6 +905,23 @@ describe('what a forge dry run counted, as the plan reads it', () => {
     });
   });
 
+  it('says of the records a run left drafts that they are written, never refused', () => {
+    const count = forgeRunCount({
+      tool: 'sandforge-clone',
+      version: 1,
+      dryRun: false,
+      result: {
+        successCount: 1,
+        failedCount: 0,
+        createdByObject: [{ objectApiName: 'Order', sourceIds: ['801000000000001AAA'] }],
+        errors: [{ objectApiName: 'Order', failedCount: 1, leftDraft: true }],
+      },
+    });
+    expect(count.objects[0]?.errors).toEqual([
+      '1 written, and left as drafts: their status was not given back',
+    ]);
+  });
+
   it('says what a verification found short, records not there and lookups that do not hold, or the readings that never agreed', () => {
     const verify = (over: Partial<ForgeVerifyAnswer['result']>): ForgeVerifyAnswer => ({
       tool: 'sandforge-clone',

@@ -998,6 +998,7 @@ export const forgeRunAnswerSchema = z.object({
         objectApiName: z.string().min(1),
         failedCount: countSchema,
         samples: z.array(z.unknown()).optional(),
+        leftDraft: z.literal(true).optional(),
       }),
     ),
   }),
@@ -1217,7 +1218,10 @@ export function forgeRunCount(answer: ForgeRunAnswer): EnvRunCount {
   for (const error of answer.result.errors) {
     if (error.failedCount === 0) continue;
     const at = objects.find((object) => object.object === error.objectApiName);
-    const said = `${error.failedCount} refused by the org`;
+    const said =
+      error.leftDraft === true
+        ? `${error.failedCount} written, and left as drafts: their status was not given back`
+        : `${error.failedCount} refused by the org`;
     if (at !== undefined) {
       at.refused += error.failedCount;
       at.errors.push(said);

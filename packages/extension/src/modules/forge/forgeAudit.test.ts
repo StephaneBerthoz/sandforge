@@ -53,6 +53,28 @@ describe('forgeAuditObjects', () => {
     ]);
   });
 
+  it('counts the records written and left drafts short of their status, never as failed', () => {
+    expect(
+      forgeAuditObjects({
+        idRemapByObject: [{ objectApiName: 'Order', created: 5, linked: 0 }],
+        errors: [
+          error('Order', 1),
+          error('Order', 2, { leftDraft: true }),
+          error('Order', 1, { leftDraftAsAsked: true }),
+        ],
+      }),
+    ).toEqual([
+      {
+        objectApiName: 'Order',
+        created: 5,
+        updated: 0,
+        deleted: 0,
+        failed: 1,
+        statusesNotApplied: 3,
+      },
+    ]);
+  });
+
   it('leaves out a note and a pass, and marks an object skipped whole, counted or not', () => {
     const objects = forgeAuditObjects({
       errors: [

@@ -11,6 +11,7 @@ import {
   shortfallCount,
   type ForgeOutcomeSentenceInput,
 } from './forgeOutcome';
+import { draftsLeftOf } from './forgeResultsExport';
 
 const t = i18n.t.bind(i18n);
 
@@ -50,6 +51,15 @@ describe('forgeOutcomeSentence', () => {
     );
     expect(forgeOutcomeSentence(t, { ...COPIED, written: 7, failed: 1 })).toBe(
       'Copied 7 of 8 records into QASandbox. 1 record failed.',
+    );
+  });
+
+  it('says how many of those it wrote stayed drafts, none of them failed', () => {
+    expect(forgeOutcomeSentence(t, { ...COPIED, drafts: 3 })).toBe(
+      'Copied 8 records into QASandbox. 3 records stayed drafts.',
+    );
+    expect(forgeOutcomeSentence(t, { ...COPIED, written: 7, failed: 1, drafts: 1 })).toBe(
+      'Copied 7 of 8 records into QASandbox. 1 record failed. 1 record stayed a draft.',
     );
   });
 
@@ -103,6 +113,16 @@ describe('failedRecordsOf', () => {
         report({ objectApiName: 'Account', stage: 'query', failedCount: 5 }),
       ]),
     ).toBe(10);
+  });
+
+  it('leaves out the records written and left drafts, for the target or for what the run excludes', () => {
+    const reports = [
+      report({ objectApiName: 'Order', failedCount: 401, leftDraft: true }),
+      report({ objectApiName: 'Contract', failedCount: 3, leftDraftAsAsked: true }),
+      report({ failedCount: 2 }),
+    ];
+    expect(failedRecordsOf(reports)).toBe(2);
+    expect(draftsLeftOf(reports)).toBe(404);
   });
 });
 

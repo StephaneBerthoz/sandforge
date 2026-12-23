@@ -3871,8 +3871,8 @@
       "lookupsNotFilled_other": "{{count}} com um vínculo vazio, não foi possível preenchê-lo",
       "statusesNotGivenBack_one": "{{count}} ficou como rascunho, execução parada",
       "statusesNotGivenBack_other": "{{count}} ficaram como rascunhos, execução parada",
-      "statusesNotApplied_one": "{{count}} ficou como rascunho, seu status recusado",
-      "statusesNotApplied_other": "{{count}} ficaram como rascunhos, seu status recusado"
+      "statusesNotApplied_one": "{{count}} ficou como rascunho, seu status não devolvido",
+      "statusesNotApplied_other": "{{count}} ficaram como rascunhos, seu status não devolvido"
     },
     "auditShowing": "Mostrando {{shown}} de {{total}}",
     "showMore": "Mostrar mais",
@@ -5347,7 +5347,9 @@
       "secondPass": "Segunda passagem",
       "orphanParents": "Buscar pais automaticamente",
       "parentsNotCopied_one": "{{count}} pai buscado fora do clone não foi copiado",
-      "parentsNotCopied_other": "{{count}} pais buscados fora do clone não foram copiados"
+      "parentsNotCopied_other": "{{count}} pais buscados fora do clone não foram copiados",
+      "leftDrafts_one": "{{count}} registro permaneceu como rascunho",
+      "leftDrafts_other": "{{count}} registros permaneceram como rascunhos"
     },
     "errorsCell": {
       "failed_one": "{{stage}}: {{formatted}} registro com falha",
@@ -6458,7 +6460,9 @@
       "currencies_one": "{{formatted}} registro foi gravado em uma moeda diferente daquela em que foi lido. Detalhes em “O que a execução fez, em detalhe”.",
       "currencies_other": "{{formatted}} registros foram gravados em uma moeda diferente daquela em que foram lidos. Detalhes em “O que a execução fez, em detalhe”.",
       "failed_one": "{{formatted}} registro com falha.",
-      "failed_other": "{{formatted}} registros com falha."
+      "failed_other": "{{formatted}} registros com falha.",
+      "leftDrafts_one": "{{formatted}} registro permaneceu como rascunho.",
+      "leftDrafts_other": "{{formatted}} registros permaneceram como rascunhos."
     }
   },
   "autopilot": {

@@ -3871,8 +3871,8 @@
       "lookupsNotFilled_other": "{{count}} mit leer gebliebener Verknüpfung, Füllen fehlgeschlagen",
       "statusesNotGivenBack_one": "{{count}} als Entwurf geblieben, Lauf gestoppt",
       "statusesNotGivenBack_other": "{{count}} als Entwürfe geblieben, Lauf gestoppt",
-      "statusesNotApplied_one": "{{count}} als Entwurf geblieben, Status abgelehnt",
-      "statusesNotApplied_other": "{{count}} als Entwürfe geblieben, Status abgelehnt"
+      "statusesNotApplied_one": "{{count}} als Entwurf geblieben, Status nicht zurückgegeben",
+      "statusesNotApplied_other": "{{count}} als Entwürfe geblieben, Status nicht zurückgegeben"
     },
     "auditShowing": "{{shown}} von {{total}} angezeigt",
     "showMore": "Mehr anzeigen",
@@ -5347,7 +5347,9 @@
       "secondPass": "Zweiter Durchlauf",
       "orphanParents": "Übergeordnete automatisch abrufen",
       "parentsNotCopied_one": "{{count}} außerhalb des Klons abgerufener übergeordneter Datensatz wurde nicht kopiert",
-      "parentsNotCopied_other": "{{count}} außerhalb des Klons abgerufene übergeordnete Datensätze wurden nicht kopiert"
+      "parentsNotCopied_other": "{{count}} außerhalb des Klons abgerufene übergeordnete Datensätze wurden nicht kopiert",
+      "leftDrafts_one": "{{count}} Datensatz als Entwurf geblieben",
+      "leftDrafts_other": "{{count}} Datensätze als Entwürfe geblieben"
     },
     "errorsCell": {
       "failed_one": "{{stage}}: {{formatted}} Datensatz fehlgeschlagen",
@@ -6458,7 +6460,9 @@
       "currencies_one": "{{formatted}} Datensatz wurde in einer anderen Währung geschrieben, als er gelesen wurde. Details unter „Was der Lauf getan hat, im Detail“.",
       "currencies_other": "{{formatted}} Datensätze wurden in einer anderen Währung geschrieben, als sie gelesen wurden. Details unter „Was der Lauf getan hat, im Detail“.",
       "failed_one": "{{formatted}} Datensatz fehlgeschlagen.",
-      "failed_other": "{{formatted}} Datensätze fehlgeschlagen."
+      "failed_other": "{{formatted}} Datensätze fehlgeschlagen.",
+      "leftDrafts_one": "{{formatted}} Datensatz blieb ein Entwurf.",
+      "leftDrafts_other": "{{formatted}} Datensätze blieben Entwürfe."
     }
   },
   "autopilot": {

@@ -388,7 +388,7 @@ describe('AuditTrailViewer', () => {
 
     expect(
       screen.getByTestId('audit-aud-autopilot-statuses').querySelector('li')?.textContent,
-    ).toBe('Order 3 created · 1 left a draft, its status refused');
+    ).toBe('Order 3 created · 1 left a draft, its status not given back');
   });
 
   it('names an object of a clone a cancel stopped before it wrote, with the rows it never sent', () => {

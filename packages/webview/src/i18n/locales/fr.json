@@ -3871,8 +3871,8 @@
       "lookupsNotFilled_other": "{{count}} avec un lien resté vide, son remplissage a échoué",
       "statusesNotGivenBack_one": "{{count}} resté en brouillon, l'exécution arrêtée",
       "statusesNotGivenBack_other": "{{count}} restés en brouillon, l'exécution arrêtée",
-      "statusesNotApplied_one": "{{count}} resté en brouillon, son statut refusé",
-      "statusesNotApplied_other": "{{count}} restés en brouillon, leur statut refusé"
+      "statusesNotApplied_one": "{{count}} resté en brouillon, son statut non rendu",
+      "statusesNotApplied_other": "{{count}} restés en brouillon, leur statut non rendu"
     },
     "auditShowing": "{{shown}} affichées sur {{total}}",
     "showMore": "Afficher plus",
@@ -5347,7 +5347,9 @@
       "secondPass": "Seconde passe",
       "orphanParents": "Récupérer les parents automatiquement",
       "parentsNotCopied_one": "{{count}} parent récupéré hors du clone n'a pas été copié",
-      "parentsNotCopied_other": "{{count}} parents récupérés hors du clone n'ont pas été copiés"
+      "parentsNotCopied_other": "{{count}} parents récupérés hors du clone n'ont pas été copiés",
+      "leftDrafts_one": "{{count}} enregistrement resté en brouillon",
+      "leftDrafts_other": "{{count}} enregistrements restés en brouillon"
     },
     "errorsCell": {
       "failed_one": "{{stage}} : {{formatted}} enregistrement en échec",
@@ -6458,7 +6460,9 @@
       "currencies_one": "{{formatted}} enregistrement a été écrit dans une autre devise que celle où il a été lu. Détail dans « Ce que l'exécution a fait, en détail ».",
       "currencies_other": "{{formatted}} enregistrements ont été écrits dans une autre devise que celle où ils ont été lus. Détail dans « Ce que l'exécution a fait, en détail ».",
       "failed_one": "{{formatted}} enregistrement en échec.",
-      "failed_other": "{{formatted}} enregistrements en échec."
+      "failed_other": "{{formatted}} enregistrements en échec.",
+      "leftDrafts_one": "{{formatted}} enregistrement est resté en brouillon.",
+      "leftDrafts_other": "{{formatted}} enregistrements sont restés en brouillon."
     }
   },
   "autopilot": {

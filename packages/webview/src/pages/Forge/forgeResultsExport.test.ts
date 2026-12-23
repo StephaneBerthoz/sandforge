@@ -442,11 +442,17 @@ describe('what the run failed of an object, in parts the results page words', ()
         report('Account', { stage: 'query', failedCount: 0, attemptedCount: 0 }),
       ]),
     ).toEqual([
-      { stage: 'insert', failed: 2, skipped: false, codes: ['REQUIRED_FIELD_MISSING'] },
-      { stage: 'query', failed: 0, skipped: false, codes: [] },
+      {
+        stage: 'insert',
+        failed: 2,
+        skipped: false,
+        drafts: false,
+        codes: ['REQUIRED_FIELD_MISSING'],
+      },
+      { stage: 'query', failed: 0, skipped: false, drafts: false, codes: [] },
     ]);
     expect(runFailuresOf('Invoice__c', [SKIPPED_WHOLE])).toEqual([
-      { stage: 'scope', failed: 0, skipped: true, codes: [] },
+      { stage: 'scope', failed: 0, skipped: true, drafts: false, codes: [] },
     ]);
   });
 
@@ -455,7 +461,13 @@ describe('what the run failed of an object, in parts the results page words', ()
     expect(runFailuresOf('FeedItem', reports)).toEqual([]);
     expect(runFailuresOf('BusinessHours', reports)).toEqual([]);
     expect(runFailuresOf('Contact', reports)).toEqual([
-      { stage: 'insert', failed: 1, skipped: false, codes: ['FIELD_CUSTOM_VALIDATION_EXCEPTION'] },
+      {
+        stage: 'insert',
+        failed: 1,
+        skipped: false,
+        drafts: false,
+        codes: ['FIELD_CUSTOM_VALIDATION_EXCEPTION'],
+      },
     ]);
   });
 });
@@ -501,6 +513,18 @@ describe('what the run failed of an object, for its Errors cell', () => {
 
   it('says an object skipped whole, the rows held back, and joins its reports with semicolons', () => {
     expect(runFailureCell('Invoice__c', [SKIPPED_WHOLE])).toBe('skipped whole');
+    expect(
+      runFailureCell('Order', [
+        {
+          objectApiName: 'Order',
+          stage: 'insert',
+          failedCount: 4,
+          attemptedCount: 4,
+          samples: [],
+          leftDraft: true,
+        },
+      ]),
+    ).toBe('4 left as drafts');
     expect(
       runFailureCell('Invoice__c', [
         report('Invoice__c', { stage: 'scope', failedCount: 5, skipped: true }),
