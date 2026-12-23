@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { keepOnePricePerProduct, pricesStoodForNote } from './oneCurrencyPrices.js';
+import {
+  keepOnePricePerProduct,
+  pricesStoodForNote,
+  pricesStoodForOf,
+} from './oneCurrencyPrices.js';
 import type { FrozenDataset } from './types.js';
 import type { TargetObjectDescribe } from './loadTypes.js';
 
@@ -71,6 +75,20 @@ describe('keepOnePricePerProduct', () => {
     expect(linesOf(dataset)).toEqual(['P-1', 'P-2']);
   });
 
+  it('keeps a live price in another currency over a retired one in the target’s, and says what its amount is written as', async () => {
+    const dataset = given(
+      [price('P-1', { IsActive: false }), price('P-2', { IsActive: true })],
+      ['USD', 'EUR'],
+    );
+
+    const kept = await keepOnePricePerProduct(dataset, target([], 'USD'), 'org-2');
+
+    expect(pricesOf(kept.dataset)).toEqual(['P-2']);
+    expect(pricesStoodForOf(kept.stoodFor).pricesStoodFor).toEqual([
+      expect.objectContaining({ leftOutIn: ['USD'], keptIn: ['EUR'], writtenAs: 'USD' }),
+    ]);
+  });
+
   it('keeps a price per selling model where the target has them, one where it does not', async () => {
     const dataset = given(
       [
@@ -85,6 +103,10 @@ describe('keepOnePricePerProduct', () => {
     expect(withModels.currency).not.toHaveBeenCalled();
     const without = await keepOnePricePerProduct(dataset, target([], 'EUR'), 'org-2');
     expect(linesOf(without.dataset)).toEqual(['P-1', 'P-1']);
+    // Of one currency, the two differ by their model alone: none is named as
+    // left out for itself.
+    expect(without.stoodFor).toMatchObject({ from: [], to: ['EUR'] });
+    expect(pricesStoodForOf(without.stoodFor).pricesStoodFor?.[0].note).toContain('— one kept');
   });
 
   it('asks the target nothing when no two prices share a book and a product', async () => {

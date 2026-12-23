@@ -982,7 +982,16 @@ describe('FrozenLoadTab', () => {
     });
 
     it('says, in the preview and in the report, the prices a target of one currency does not take', () => {
-      const pricesStoodFor = [{ objectApiName: 'PricebookEntry', count: 2, note: '2 not sent' }];
+      const pricesStoodFor = [
+        {
+          objectApiName: 'PricebookEntry',
+          count: 2,
+          note: '2 not sent',
+          leftOutIn: ['EUR'],
+          keptIn: ['GBP', 'USD'],
+          writtenAs: 'USD',
+        },
+      ];
       answers['frozen:load:preview'] = { data: { plan: { ...PLAN, pricesStoodFor } } };
       useFrozenStore.setState({
         loadReport: {
@@ -1006,11 +1015,11 @@ describe('FrozenLoadTab', () => {
 
       render(tab());
 
-      expect(screen.getByTestId('frozen-preview-prices-stood-for').textContent).toBe(
-        'Would not be sent — the target has one currency, and a price book of it takes one price per product: the one in its currency is kept where the dataset holds it, and the records naming another would be written with the price kept: PricebookEntry (2)',
+      expect(screen.getByTestId('frozen-preview-prices-stood-for').textContent).toMatch(
+        /^Would not be sent .*PricebookEntry \(2\)Left out in EUR, kept in GBP, USD\.The amounts kept in GBP are written as USD, unconverted\.$/,
       );
-      expect(screen.getByTestId('frozen-report-prices-stood-for').textContent).toBe(
-        'Not sent — the target has one currency, and a price book of it takes one price per product: the one in its currency was kept where the dataset holds it, and the records naming another were written with the price kept: PricebookEntry (2)',
+      expect(screen.getByTestId('frozen-report-prices-stood-for').textContent).toMatch(
+        /^Not sent .*PricebookEntry \(2\)Left out in EUR, kept in GBP, USD\.The amounts kept in GBP are written as USD, unconverted\.$/,
       );
     });
 

@@ -15,6 +15,7 @@ import type {
   FrozenKeysLeftEmpty,
   FrozenKeysShared,
   FrozenLeftToThePlatform,
+  FrozenPricesStoodFor,
   FrozenSentAgainForALock,
   FrozenUnresolvedLinkCause,
   FrozenWrittenWithoutFields,
@@ -631,7 +632,7 @@ export interface FrozenLoadReport {
    * takes one per product in a price book: what names one is written with the
    * price kept. Absent when it sent every price.
    */
-  pricesStoodFor?: FrozenLeftToThePlatform[];
+  pricesStoodFor?: FrozenPricesStoodFor[];
   /**
    * Per object, the record type the target gave the records the load created
    * without one, as read back. Absent when there was nothing to say.

@@ -321,6 +321,25 @@ export interface FrozenLeftToThePlatform {
 }
 
 /**
+ * The prices a load leaves out for the ones it keeps, in a target of one
+ * currency, which takes one price per product in a price book.
+ */
+export interface FrozenPricesStoodFor extends FrozenLeftToThePlatform {
+  /**
+   * The currencies of the prices left out for one kept in another; empty when
+   * the dataset names none, or the prices of a pair differ by something else.
+   */
+  leftOutIn: string[];
+  /** The currencies of the prices kept for them; empty when the dataset names none. */
+  keptIn: string[];
+  /**
+   * The target's currency, when the target says it and a price is kept in
+   * another: that one's amount goes in unconverted, read in this one.
+   */
+  writtenAs?: string;
+}
+
+/**
  * Records of one object a load does not look up in the target by its identity
  * keys: a key field stays empty in what the load writes — the dataset holds no
  * value of it, and no declared default fills it — so each is inserted, never
@@ -954,7 +973,7 @@ export interface FrozenLoadReportInfo {
    * takes one per product in a price book: what names one was written with
    * the price kept. Absent when it sent every price.
    */
-  pricesStoodFor?: FrozenLeftToThePlatform[];
+  pricesStoodFor?: FrozenPricesStoodFor[];
   /**
    * What the sweep asked with a reload did, per load it replaced, as a
    * removal of that load would have swept it: what the target's automation
@@ -1144,7 +1163,7 @@ export interface FrozenLoadPlanInfo {
    * currency, takes one per product in a price book: what names one would be
    * written with the price kept. Absent when it would send every price.
    */
-  pricesStoodFor?: FrozenLeftToThePlatform[];
+  pricesStoodFor?: FrozenPricesStoodFor[];
   /**
    * On a reload, per object, records of a load recorded before loads kept
    * what they created that the purge would leave in place: that load may have

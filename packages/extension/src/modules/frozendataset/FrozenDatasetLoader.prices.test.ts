@@ -236,7 +236,9 @@ describe('a dataset priced in several currencies, loaded into a target of one', 
     const note =
       '2 not sent: the target has one currency, and a price book of it takes one price per ' +
       'product — EUR left out for USD, and the 1 record(s) naming one written with the price kept';
-    expect(report.pricesStoodFor).toEqual([{ objectApiName: 'PricebookEntry', count: 2, note }]);
+    expect(report.pricesStoodFor).toEqual([
+      { objectApiName: 'PricebookEntry', count: 2, note, leftOutIn: ['EUR'], keptIn: ['USD'] },
+    ]);
     expect(
       progress.find((e) => e.objectName === 'PricebookEntry' && e.status === 'done')?.message,
     ).toBe(`PricebookEntry: 2 inserted, 0 reused, 0 duplicates skipped, 0 failed, ${note}`);
@@ -271,6 +273,8 @@ describe('a dataset priced in several currencies, loaded into a target of one', 
           '2 would not be sent: the target has one currency, and a price book of it takes one ' +
           'price per product — EUR left out for USD, and the 1 record(s) naming one would be ' +
           'written with the price kept',
+        leftOutIn: ['EUR'],
+        keptIn: ['USD'],
       },
     ]);
     expect(org.writer.insert).not.toHaveBeenCalled();

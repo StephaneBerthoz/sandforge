@@ -4076,7 +4076,16 @@ describe('toLoadReportInfo', () => {
   });
 
   it('hands the panel the prices a target of one currency does not take', () => {
-    const pricesStoodFor = [{ objectApiName: 'PricebookEntry', count: 2, note: '2 not sent' }];
+    const pricesStoodFor = [
+      {
+        objectApiName: 'PricebookEntry',
+        count: 2,
+        note: '2 not sent',
+        leftOutIn: ['EUR'],
+        keptIn: ['GBP'],
+        writtenAs: 'USD',
+      },
+    ];
 
     expect(toLoadReportInfo({ ...report, pricesStoodFor }).pricesStoodFor).toEqual(pricesStoodFor);
     expect(toLoadReportInfo(report)).not.toHaveProperty('pricesStoodFor');

@@ -6,9 +6,10 @@
  * takes the first of a book and product and refuses the others as
  * `DUPLICATE_VALUE`, and the opportunity, quote and order lines that name a
  * refused one go in without their price, or are refused in turn. So the load
- * sends one price per product and book — the one in the target's currency
- * where the dataset holds it — and writes what names another with the price
- * kept, as a clone does (`keptPricebookEntries`).
+ * sends one price per product and book — an active one before an inactive
+ * one, then the one in the target's currency, then the first — and writes
+ * what names another with the price kept, as a clone does
+ * (`keptPricebookEntries`).
  */
 
 import {
@@ -18,7 +19,7 @@ import {
   PRICEBOOK_ENTRY_PRODUCT_FIELD,
   PRICEBOOK_ENTRY_SELLING_MODEL_FIELD,
   keptPricebookEntries,
-  type FrozenLeftToThePlatform,
+  type FrozenPricesStoodFor,
 } from '@sandforge/shared';
 import type { FrozenDataset } from './types.js';
 import type { TargetOrgAccess } from './loadTypes.js';
@@ -27,8 +28,9 @@ import type { TargetOrgAccess } from './loadTypes.js';
 export interface PricesStoodFor {
   /** How many. */
   count: number;
-  /** The currencies of those left out, and of the prices kept for them. */
+  /** The currencies of those left out for a price in another. */
   from: string[];
+  /** The currencies of the prices kept. */
   to: string[];
   /** The target's currency, when it says it and a price kept is in another. */
   writtenAs?: string;
@@ -92,20 +94,22 @@ export async function keepOnePricePerProduct(
       return [{ ...record, fields: { ...record.fields, ...Object.fromEntries(named) } }];
     }),
   }));
-  const codesOf = (side: 'left' | 'kept'): string[] => [
-    ...new Set(
-      standsFor.flatMap((pair) => {
-        const currency = (pair[side] as Record<string, unknown>)[PRICEBOOK_ENTRY_CURRENCY_FIELD];
-        return typeof currency === 'string' && currency !== '' ? [currency] : [];
-      }),
-    ),
-  ];
-  const to = codesOf('kept');
+  /** A price's currency, when the dataset carries it. */
+  const currencyOf = (price: Record<string, unknown>): string[] => {
+    const currency = price[PRICEBOOK_ENTRY_CURRENCY_FIELD];
+    return typeof currency === 'string' && currency !== '' ? [currency] : [];
+  };
+  // Two prices of one currency differ by something else, a selling model the
+  // target does not have: neither is left out for its currency.
+  const from = standsFor.flatMap(({ left, kept }) =>
+    currencyOf(left).filter((currency) => !currencyOf(kept).includes(currency)),
+  );
+  const to = [...new Set(standsFor.flatMap(({ kept }) => currencyOf(kept)))];
   return {
     dataset: { ...dataset, objects },
     stoodFor: {
       count: standIn.size,
-      from: codesOf('left'),
+      from: [...new Set(from)],
       to,
       ...(code !== undefined && to.some((currency) => currency !== code)
         ? { writtenAs: code }
@@ -139,10 +143,19 @@ export function pricesStoodForNote(prices: PricesStoodFor, would = false): strin
 export function pricesStoodForOf(
   prices: PricesStoodFor | undefined,
   would = false,
-): { pricesStoodFor?: FrozenLeftToThePlatform[] } {
+): { pricesStoodFor?: FrozenPricesStoodFor[] } {
   if (!prices) return {};
   const note = pricesStoodForNote(prices, would);
   return {
-    pricesStoodFor: [{ objectApiName: PRICEBOOK_ENTRY_OBJECT, count: prices.count, note }],
+    pricesStoodFor: [
+      {
+        objectApiName: PRICEBOOK_ENTRY_OBJECT,
+        count: prices.count,
+        note,
+        leftOutIn: prices.from,
+        keptIn: prices.to,
+        ...(prices.writtenAs === undefined ? {} : { writtenAs: prices.writtenAs }),
+      },
+    ],
   };
 }

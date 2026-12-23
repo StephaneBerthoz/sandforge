@@ -55,6 +55,7 @@ import { objectAdminText, type ObjectAdminStep } from '../../utils/objectAdminTe
 import { FrozenLoadEmails } from './FrozenLoadEmails';
 import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
 import { FrozenLoadAutomation } from './FrozenLoadAutomation';
+import { FrozenPricesStoodForLines } from './FrozenPricesStoodForLines';
 import { FrozenAsCode } from './FrozenAsCode';
 import {
   CheckpointFirstEstimate,
@@ -1490,18 +1491,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   })}
                 </p>
               )}
-              {(plan.pricesStoodFor?.length ?? 0) > 0 && (
-                <p
-                  className="text-[11px] text-status-warning"
-                  data-testid="frozen-preview-prices-stood-for"
-                >
-                  {t('frozen.preview.pricesStoodFor', {
-                    objects: (plan.pricesStoodFor ?? [])
-                      .map((left) => `${left.objectApiName} (${left.count})`)
-                      .join(', '),
-                  })}
-                </p>
-              )}
+              <FrozenPricesStoodForLines prices={plan.pricesStoodFor} when="preview" />
               {/* The role of the contact an opportunity goes in with, a
                   contact's direct relation, an email's task: the platform
                   writes each with the record it goes with, and the load
@@ -2267,18 +2257,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   })}
                 </p>
               )}
-              {(loadReport.pricesStoodFor?.length ?? 0) > 0 && (
-                <p
-                  className="text-[11px] text-status-warning"
-                  data-testid="frozen-report-prices-stood-for"
-                >
-                  {t('frozen.report.pricesStoodFor', {
-                    objects: (loadReport.pricesStoodFor ?? [])
-                      .map((left) => `${left.objectApiName} (${left.count})`)
-                      .join(', '),
-                  })}
-                </p>
-              )}
+              <FrozenPricesStoodForLines prices={loadReport.pricesStoodFor} when="report" />
               {loadReport.statuses &&
                 loadReport.statuses.restored + loadReport.statuses.refused.length > 0 && (
                   <div data-testid="frozen-report-statuses">
