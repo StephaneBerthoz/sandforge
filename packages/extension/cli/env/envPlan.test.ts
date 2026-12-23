@@ -1036,6 +1036,47 @@ describe('the plan, on the memory org', () => {
     expect(planDrifts({ ...plan, drift })).toBe(false);
   });
 
+  it('holds a resource gone from the file, or given another kind, whose records could not be read to be no proof either', async () => {
+    const state = await applied();
+    const read = await previewsOf(state);
+    const failed = [{ n: 1, failed: 'exit 1: ECONNRESET' }];
+    const notRead = {
+      action: 'blocked',
+      heldUnread: true,
+      refusal: 'what the org holds of it could not be read (run 1: exit 1: ECONNRESET): plan again',
+    };
+
+    const gone = await planOf(resolvedOf(document({ contacts: false })), state, {
+      previews: { ...read, contacts: failed },
+    });
+    expect(gone.actions[0]).toMatchObject({ resource: 'contacts', ...notRead });
+    expect(planDrifts(gone)).toBe(true);
+    // Read, and as it was written: gone from the file alone, it is no drift.
+    const held = await planOf(resolvedOf(document({ contacts: false })), state);
+    expect(held.actions[0]).not.toHaveProperty('heldUnread');
+    expect(planDrifts(held)).toBe(false);
+
+    // Its former runs are taken back first: a masking of that name was planned over them unread.
+    const masked = {
+      version: 1,
+      name: 'case-flow',
+      masking: {
+        'contact-points': { rules: [{ fieldPattern: 'Contact.Email', ruleType: 'nullify' }] },
+      },
+      resources: { accounts: { kind: 'mask', rules: 'contact-points', object: 'Contact' } },
+    };
+    const [accounts] = classifyResources({
+      resolved: resolvedOf(masked),
+      state: await withStatus(state, 'contacts', 'destroyed'),
+      previews: { accounts: failed },
+    });
+    expect(accounts).toMatchObject({
+      action: 'replace',
+      heldUnread: true,
+      refusal: notRead.refusal,
+    });
+  });
+
   it('prints each action with why, the totals, the gates and the refusal a real apply would meet', async () => {
     const plan = await planOf(resolvedOf(document()), undefined, {
       budget: { ...BUDGET, apiRequests: { remaining: 1, max: 15_000 } },

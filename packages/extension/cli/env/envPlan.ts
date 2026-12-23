@@ -456,6 +456,30 @@ function codedWith(codes: readonly string[]): { refusalCodes?: string[] } {
   return codes.length > 0 ? { refusalCodes: [...new Set(codes)] } : {};
 }
 
+/**
+ * What a draft carries of the runs it takes back first: what their removal
+ * would be refused for now, or that what the org holds of them could not be read.
+ */
+function takenBackFirst(
+  held: Held,
+): Pick<EnvActionDraft, 'refusal' | 'refusalCodes' | 'heldUnread'> {
+  const refused = removalRefusalsOf(held);
+  const unread = held.failed.length > 0;
+  return {
+    ...(refused.length > 0
+      ? {
+          refusal: `a removal of its runs would be refused now: ${refused.join(' ')}`,
+          ...codedWith(removalRefusalCodesOf(held)),
+        }
+      : unread
+        ? {
+            refusal: `what the org holds of it could not be read (${held.failed.join('; ')}): plan again`,
+          }
+        : {}),
+    ...(unread ? { heldUnread: true as const } : {}),
+  };
+}
+
 function heldObjects(held: Held): EnvPlanObject[] {
   return [...held.objects].map(([object, counts]) => ({
     object,
@@ -698,17 +722,8 @@ export function classifyResources(
         kind === 'mask'
           ? maskDraft(resource.name, kept, reasons, input, quick)
           : usersDraft(resource.name, reasons, input, quick);
-      const refused = kindChanged ? removalRefusalsOf(held) : [];
-      actions.set(
-        resource.name,
-        refused.length > 0 && draft.refusal === undefined
-          ? {
-              ...draft,
-              refusal: `a removal of its runs would be refused now: ${refused.join(' ')}`,
-              ...codedWith(removalRefusalCodesOf(held, refused)),
-            }
-          : draft,
-      );
+      // Of another kind until now, it runs again: refused by nothing of its own yet.
+      actions.set(resource.name, { ...draft, ...(kindChanged ? takenBackFirst(held) : {}) });
       continue;
     }
     const seen = quick ? undefined : driftOf(held);
@@ -813,13 +828,6 @@ export function classifyResources(
       };
     }
     const held = heldOf(previews?.[name] ?? []);
-    const refused = removalRefusalsOf(held);
-    const refusal =
-      refused.length > 0
-        ? `a removal of its runs would be refused now: ${refused.join(' ')}`
-        : held.failed.length > 0
-          ? `what the org holds of it could not be read (${held.failed.join('; ')}): plan again`
-          : undefined;
     return {
       resource: name,
       kind: live.get(name)?.kind ?? 'seed',
@@ -829,9 +837,7 @@ export function classifyResources(
           ? `in the state, gone from the file: ${USERS_TAKEN_BACK_WHY}`
           : 'in the state, gone from the file: its records are taken back',
       objects: heldObjects(held),
-      ...(refusal !== undefined
-        ? { refusal, ...codedWith(refused.length > 0 ? removalRefusalCodesOf(held) : []) }
-        : {}),
+      ...takenBackFirst(held),
     };
   });
   return [...deletes, ...resolved.resources.flatMap((r) => actions.get(r.name) ?? [])];

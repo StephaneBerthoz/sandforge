@@ -3928,7 +3928,7 @@ export const TOOLS: readonly ServedTool[] = [
       'the API requests, storage and emails it takes. Each resource is dry-run by its own ' +
       'script. Reads the org and the sources its resources clone from, writes nothing to an ' +
       'org. failOnDrift: true ends it exit 3 when the org no longer holds the environment as ' +
-      'applied — records deleted or changed since. replace, replaceDrifted and acceptNoState ' +
+      'applied, or its records were not read. replace, replaceDrifted and acceptNoState ' +
       'plan what env_apply would do with them.',
     readOnly: true,
     args: z.strictObject({
@@ -3937,7 +3937,7 @@ export const TOOLS: readonly ServedTool[] = [
       failOnDrift: z
         .boolean()
         .optional()
-        .describe('true: exit 3 when records the environment holds were deleted or changed since.'),
+        .describe('true: exit 3 when its records were deleted, changed or could not be read.'),
       replace: envReplace(
         'Plan what env_apply would do with replace: these resources replaced although kept or ' +
           'drifted, by their names in the file.',
