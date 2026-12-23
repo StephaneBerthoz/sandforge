@@ -432,6 +432,56 @@ describe('the Apex test class of a clone of one record', () => {
     expect(cls).not.toContain(ORG_USER);
   });
 
+  /** Two members of the team of one opportunity and one of another's, as many users. */
+  function salesTeams(object: string): RehearsedRow[] {
+    const deal = { StageName: 'Prospecting', CloseDate: '2027-01-31' };
+    const member = (n: number) => ({
+      UserId: `00500000000000${n}AAA`,
+      TeamMemberRole: `Role ${n}`,
+    });
+    const rows = rowsOf(
+      ['Opportunity', { Name: 'A', ...deal }],
+      ['Opportunity', { Name: 'B', ...deal }],
+      [object, member(2)],
+      [object, member(3)],
+      [object, member(4)],
+    );
+    for (const row of rows.slice(2, 4)) row.fields['OpportunityId'] = rows[0].placeholderId;
+    rows[4].fields['OpportunityId'] = rows[1].placeholderId;
+    return rows;
+  }
+  const withTeam = (object: string): ApexTestClassInput['fieldsOf'] =>
+    new Map(FIELDS).set(object, [
+      lookup('OpportunityId', 'Opportunity', { nillable: false }),
+      lookup('UserId', 'User', { nillable: false }),
+      f('TeamMemberRole', { type: 'picklist' }),
+    ]);
+
+  it('creates one member of the team of an opportunity, the user of the test being them all, and says the others', () => {
+    const object = 'OpportunityTeamMember';
+    const result = written(
+      apexTestClassOf(input(salesTeams(object), { fieldsOf: withTeam(object) })),
+    );
+    expect(result.objects).toContainEqual({ objectApiName: object, records: 2 });
+    expect(result.cls.match(/UserId = UserInfo\.getUserId\(\)/g)).toHaveLength(2);
+    expect(result.cls).toContain("TeamMemberRole = 'Role 2'");
+    expect(result.cls).toContain("TeamMemberRole = 'Role 4'");
+    expect(result.cls).not.toContain("TeamMemberRole = 'Role 3'");
+    // What the setup checks is what a second member of one user would leave.
+    expect(result.cls).toContain('[SELECT COUNT() FROM OpportunityTeamMember] >= 2,');
+    expect(result.notCreated).toEqual([{ objectApiName: object, records: 1, why: 'sameUser' }]);
+    expect(result.cls).toContain('// Not created: 1 OpportunityTeamMember, ');
+  });
+
+  it('creates every record of a custom object whose required field names a user', () => {
+    const object = 'Visit__c';
+    const result = written(
+      apexTestClassOf(input(salesTeams(object), { fieldsOf: withTeam(object) })),
+    );
+    expect(result.objects).toContainEqual({ objectApiName: object, records: 3 });
+    expect(result.notCreated).toEqual([]);
+  });
+
   it('names the contact the platform writes with a person account by a query of its account', () => {
     const rows = rowsOf(['Account', { LastName: 'Doe' }], ['Case', { Subject: 'S' }]);
     const contactOfTheAccount = placeholderId('003', 0);

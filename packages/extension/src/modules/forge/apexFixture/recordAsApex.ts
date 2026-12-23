@@ -215,7 +215,7 @@ function notCreatedOf(run: ForgeExecutionResult): ApexNotCreated[] {
   }
   for (const objectApiName of run.failedReads ?? []) held.set(objectApiName, 0);
   return [...held].map(([objectApiName, records]) =>
-    records > 0 ? { objectApiName, records } : { objectApiName },
+    records > 0 ? { objectApiName, records, why: 'heldBack' } : { objectApiName, why: 'notRead' },
   );
 }
 

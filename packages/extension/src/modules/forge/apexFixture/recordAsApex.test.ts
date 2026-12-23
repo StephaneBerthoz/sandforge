@@ -216,7 +216,7 @@ describe('the Apex test class of a record of an org', () => {
     reads.isObjectCreatable = async (_org, object) => object !== 'Contact';
     const result = written(await classOf(reads));
     expect(result.cls).not.toContain('new Contact(');
-    expect(result.notCreated).toEqual([{ objectApiName: 'Contact' }]);
+    expect(result.notCreated).toEqual([{ objectApiName: 'Contact', why: 'notRead' }]);
     expect(result.cls).toContain('// Not created: Contact, not read, or not taken by the org.');
     expect(result.leftOut).toContainEqual({
       objectApiName: 'Case',
@@ -242,6 +242,13 @@ describe('the Apex test class of an opportunity of an org', () => {
       field('CloseDate', { type: 'date', nillable: false }),
       lookup('RecordTypeId', 'RecordType'),
       lookup('Pricebook2Id', 'Pricebook2'),
+      lookup('OwnerId', 'User', { nillable: false, defaultedOnCreate: true }),
+    ],
+    OpportunityTeamMember: [
+      field('Id', { type: 'id' }),
+      lookup('OpportunityId', 'Opportunity', { nillable: false }),
+      lookup('UserId', 'User', { nillable: false }),
+      field('TeamMemberRole', { type: 'picklist', picklistValues: ['Sales Rep'] }),
     ],
     OpportunityLineItem: [
       field('Id', { type: 'id' }),
@@ -278,8 +285,17 @@ describe('the Apex test class of an opportunity of an org', () => {
         CloseDate: '2027-01-31',
         RecordTypeId: RECORD_TYPE,
         Pricebook2Id: BOOK,
+        OwnerId: OWNER,
       },
     ],
+    // The owner's, which the platform writes with the opportunity, and two others.
+    OpportunityTeamMember: [OWNER, id('005', 2), id('005', 3)].map((user, n) => ({
+      Id: id('01q', n + 1),
+      OpportunityId: OPPORTUNITY,
+      UserId: user,
+      TeamMemberRole: n === 0 ? 'Opportunity Owner' : 'Sales Rep',
+    })),
+    User: [1, 2, 3].map((n) => ({ Id: id('005', n), IsActive: true })),
     OpportunityLineItem: [1, 2].map((n) => ({
       Id: id('00k', n),
       Quantity: n,
@@ -320,24 +336,51 @@ describe('the Apex test class of an opportunity of an org', () => {
     );
   };
 
-  it('creates the products and prices its line items name, on the price book of a test', async () => {
-    const reads: ForgeExecutorDeps = {
-      ...caseOrg(),
-      describeFields: async (_org, object) => fields[object] ?? [],
-      queryRecords: async (_org, soql) => rowsOf(soql).map((row) => ({ ...row })),
-      describeObject: async (_org, object) => ({
-        keyPrefix: String(table[object]?.[0]?.['Id'] ?? '').slice(0, 3) || null,
-        recordTypes: [],
-      }),
+  const orgOfTheDeal = (): ForgeExecutorDeps => ({
+    ...caseOrg(),
+    describeFields: async (_org, object) => fields[object] ?? [],
+    queryRecords: async (_org, soql) => rowsOf(soql).map((row) => ({ ...row })),
+    describeObject: async (_org, object) => ({
+      keyPrefix: String(table[object]?.[0]?.['Id'] ?? '').slice(0, 3) || null,
+      recordTypes: [],
+    }),
+  });
+  const nodeOf = (objectApiName: string, level: number): ForgeGraphNode => ({
+    ...CASE_GRAPH.nodes[0],
+    objectApiName,
+    level,
+    piiFields: [],
+    anonymizeFields: [],
+    fieldCount: fields[objectApiName].length,
+  });
+
+  it('creates one member of its sales team, the user who runs the test standing for each', async () => {
+    const graph: ForgeGraph = {
+      ...CASE_GRAPH,
+      nodes: [nodeOf('Opportunity', 0), nodeOf('OpportunityTeamMember', 1)],
+      edges: [
+        {
+          sourceObject: 'Opportunity',
+          targetObject: 'OpportunityTeamMember',
+          relationshipName: 'OpportunityTeamMembers',
+          type: 'master-detail',
+        },
+      ],
     };
-    const nodeOf = (objectApiName: string, level: number): ForgeGraphNode => ({
-      ...CASE_GRAPH.nodes[0],
-      objectApiName,
-      level,
-      piiFields: [],
-      anonymizeFields: [],
-      fieldCount: fields[objectApiName].length,
+    const result = written(
+      await classOf(orgOfTheDeal(), { graph, config: { recordId: OPPORTUNITY } }),
+    );
+    expect(result.cls.match(/new OpportunityTeamMember\(/g)).toHaveLength(1);
+    expect(result.cls).toContain('[SELECT COUNT() FROM OpportunityTeamMember] >= 1,');
+    expect(result.notCreated).toContainEqual({
+      objectApiName: 'OpportunityTeamMember',
+      records: 1,
+      why: 'sameUser',
     });
+  });
+
+  it('creates the products and prices its line items name, on the price book of a test', async () => {
+    const reads = orgOfTheDeal();
     const graph: ForgeGraph = {
       ...CASE_GRAPH,
       nodes: [nodeOf('Opportunity', 0), nodeOf('OpportunityLineItem', 1), nodeOf('Pricebook2', 1)],
@@ -364,7 +407,9 @@ describe('the Apex test class of an opportunity of an org', () => {
       '2 PricebookEntry',
       '2 OpportunityLineItem',
     ]);
-    expect(result.leftOut).toEqual([]);
+    expect(result.leftOut).toEqual([
+      { objectApiName: 'Opportunity', field: 'OwnerId', records: 1, why: 'user' },
+    ]);
     expect(result.cls).toContain("getRecordTypeInfosByDeveloperName().get('Trade_Deal')");
     // The standard price first: the platform takes no other without it.
     const standard = result.cls.indexOf('Pricebook2Id = Test.getStandardPricebookId()');

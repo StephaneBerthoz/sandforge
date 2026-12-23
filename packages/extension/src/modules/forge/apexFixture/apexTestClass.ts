@@ -85,11 +85,24 @@ export interface ApexTestClassInput {
   notCreated?: readonly ApexNotCreated[];
 }
 
-/** Records of an object the clone set out to create and does not. */
+/** Why records of the clone are not in the class. */
+export type ApexNotCreatedWhy =
+  /** The clone holds them back, as a run of it would. */
+  | 'heldBack'
+  /** The org did not answer for the object, or takes no new record of it. */
+  | 'notRead'
+  /**
+   * Members of one team, or the like: the user who runs the test stands for
+   * every user, and the org keeps one of them per user and per record.
+   */
+  | 'sameUser';
+
+/** Records of an object the clone set out to create and the class does not. */
 export interface ApexNotCreated {
   objectApiName: string;
-  /** How many, or undefined when the clone never counted them: not answered, or an object the org takes no new record of. */
+  /** How many, or undefined when they were never counted. */
   records?: number;
+  why: ApexNotCreatedWhy;
 }
 
 /** Why a field of the rows is not in the class. */
@@ -275,6 +288,13 @@ export function namesAUser(field: string, facts: ApexFieldFacts | undefined): bo
   return to.includes('User') || to.includes('Group') || field === 'OwnerId';
 }
 
+/**
+ * Whether the class gives a lookup the user who runs the test: one that must
+ * name a user, none of which a test creates.
+ */
+const givenTheTester = (field: string, f: ApexFieldFacts | undefined): boolean =>
+  namesAUser(field, f) && isRequired(f) && (f?.referenceTo ?? []).includes('User');
+
 /** The master record type: what an object without record types holds. */
 const MASTER_RECORD_TYPE = /^012000000000000/;
 
@@ -294,8 +314,8 @@ type Written =
  * the org the class does not create.
  */
 export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
-  const { rows, className } = input;
-  if (rows.length === 0) {
+  const { className } = input;
+  if (input.rows.length === 0) {
     return {
       ok: false,
       code: 'APEX_NOTHING_TO_CREATE',
@@ -304,19 +324,19 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
         'was held back. Check the Record ID and that you can see it. No class was written.',
     };
   }
-  if (rows.length > APEX_TEST_CLASS_MAX_ROWS) {
+  if (input.rows.length > APEX_TEST_CLASS_MAX_ROWS) {
     return {
       ok: false,
       code: 'APEX_TOO_MANY_RECORDS',
       message:
-        `The record and what the clone takes with it make ${rows.length} records, past the ` +
+        `The record and what the clone takes with it make ${input.rows.length} records, past the ` +
         `${APEX_TEST_CLASS_MAX_ROWS} a test class holds. Take fewer: the depth Direct only, a ` +
         'smaller number of records per object, or a record with less under it. No class was ' +
         'written.',
     };
   }
 
-  const byId = new Map(rows.map((row) => [row.placeholderId.slice(0, 15), row]));
+  const byId = new Map(input.rows.map((row) => [row.placeholderId.slice(0, 15), row]));
   const rowOf = (value: unknown): RehearsedRow | undefined =>
     typeof value === 'string' && (value.length === 15 || value.length === 18)
       ? byId.get(value.slice(0, 15))
@@ -332,6 +352,40 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     }
     return fields.get(field.toLowerCase());
   };
+
+  // The members of a team, once the user who runs the test stands for each:
+  // the org keeps one per user and per record, and gives the first again for
+  // the second, so the records counted would be fewer than those written. An
+  // object of the org's own holds to no such rule, and keeps all of its records.
+  const repeated = new Set<RehearsedRow>();
+  const members = new Map<string, RehearsedRow>();
+  for (const row of input.rows) {
+    if (row.objectApiName.endsWith('__c')) continue;
+    let ofTheTester = false;
+    const under = [row.objectApiName];
+    for (const [field, value] of Object.entries(row.fields)) {
+      const f = factsOf(row.objectApiName, field);
+      if (typeof value !== 'string' || value === '' || f?.isReference !== true) continue;
+      const parent = rowOf(value) ?? input.personContactOf?.(value);
+      if (!parent && givenTheTester(field, f)) ofTheTester = true;
+      else under.push(`${field}=${parent ? parent.seq : value}`);
+    }
+    if (!ofTheTester) continue;
+    const key = under.sort().join(' ');
+    const first = members.get(key);
+    if (first) {
+      repeated.add(row);
+      byId.set(row.placeholderId.slice(0, 15), first);
+    } else members.set(key, row);
+  }
+  const rows = input.rows.filter((row) => !repeated.has(row));
+  const notCreated = [...(input.notCreated ?? [])];
+  for (const { objectApiName } of repeated) {
+    const said = notCreated.find((o) => o.objectApiName === objectApiName && o.why === 'sameUser');
+    if (said) said.records = (said.records ?? 0) + 1;
+    else notCreated.push({ objectApiName, records: 1, why: 'sameUser' });
+  }
+
   const recordTypes = new Map(input.recordTypes.map((type) => [type.id.slice(0, 15), type]));
   const standardPricebook = input.standardPricebookId?.slice(0, 15);
 
@@ -423,7 +477,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
         return { expr: 'Test.getStandardPricebookId()' };
       }
       if (namesAUser(field, f)) {
-        return isRequired(f) && (f?.referenceTo ?? []).includes('User')
+        return givenTheTester(field, f)
           ? { expr: 'UserInfo.getUserId()' }
           : { leftOut: 'user', required: false };
       }
@@ -530,6 +584,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
   }
   for (const update of input.updated) {
     const row = rowOf(update.recordId);
+    if (row && row.placeholderId.slice(0, 15) !== update.recordId.slice(0, 15)) continue;
     if (!row) {
       for (const field of Object.keys(update.fields)) {
         leave(update.objectApiName, field, 'orgRecordUpdate');
@@ -632,7 +687,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     (a, b) => a.objectApiName.localeCompare(b.objectApiName) || a.field.localeCompare(b.field),
   );
   const cls = [
-    ...headerOf(input, objects, left, {
+    ...headerOf(className, objects, left, notCreated, {
       fixed: [...texts].sort(),
       asRead: [...asRead].sort(),
       keys: keysOf(rows, factsOf, texts),
@@ -672,7 +727,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     leftOut: left,
     textsReplaced: [...texts].sort(),
     textsAsRead: [...asRead].sort(),
-    notCreated: [...(input.notCreated ?? [])],
+    notCreated,
     updates: later.size,
   };
 }
@@ -718,11 +773,18 @@ const WHY_WORDS: Record<ApexLeftOutWhy, string> = {
   orgRecordUpdate: 'an update of a record the org already holds',
 };
 
+const NOT_CREATED_WORDS: Record<ApexNotCreatedWhy, string> = {
+  heldBack: 'which the clone holds back',
+  notRead: 'not read, or not taken by the org',
+  sameUser: 'which names another user: the one who runs the test stands for every user',
+};
+
 /** The comment at the top of the class: what it creates, how to find it, what it leaves out. */
 function headerOf(
-  input: ApexTestClassInput,
+  className: string,
   objects: ReadonlyArray<{ objectApiName: string; records: number }>,
   leftOut: readonly ApexLeftOut[],
+  notCreated: readonly ApexNotCreated[],
   texts: { fixed: readonly string[]; asRead: readonly string[]; keys: readonly string[] },
 ): string[] {
   const lines = [
@@ -734,12 +796,9 @@ function headerOf(
     `// Creates: ${objects.map((o) => `${o.records} ${o.objectApiName}`).join(', ')}.`,
   ];
   if (texts.keys.length > 0) lines.push(`// Find them by: ${texts.keys.join(', ')}.`);
-  for (const { objectApiName, records } of input.notCreated ?? []) {
-    lines.push(
-      records === undefined
-        ? `// Not created: ${objectApiName}, not read, or not taken by the org.`
-        : `// Not created: ${records} ${objectApiName}, which the clone holds back.`,
-    );
+  for (const { objectApiName, records, why } of notCreated) {
+    const which = records === undefined ? objectApiName : `${records} ${objectApiName}`;
+    lines.push(`// Not created: ${which}, ${NOT_CREATED_WORDS[why]}.`);
   }
   if (leftOut.length > 0) {
     lines.push('// Left out:');
@@ -761,7 +820,7 @@ function headerOf(
   lines.push(
     '//',
     '// Check it in the org, nothing saved, from the project that holds it:',
-    `//   ${apexCheckLine(input.className, '<alias>')}`,
+    `//   ${apexCheckLine(className, '<alias>')}`,
     '',
   );
   return lines;
