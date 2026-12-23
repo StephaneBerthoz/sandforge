@@ -190,8 +190,9 @@ with no terminal to type the alias on and no --yes; 3 a validation or a
 deployment came back with no success, a component error or a failed test (a
 deployment rolled back leaves nothing in the target), or --fail-on-drift and
 a diff found differences or left components over the budget or unread, data
-found what the target lacks, or --op drift, named, found a setting that
-differs; 130, 143, 129 a run stopped by a Ctrl-C, a SIGTERM or a SIGHUP.
+found what the target lacks, or --op drift, named, found a setting other than
+the org's name that differs; 130, 143, 129 a run stopped by a Ctrl-C, a SIGTERM
+or a SIGHUP.
 `;
 
 /**
