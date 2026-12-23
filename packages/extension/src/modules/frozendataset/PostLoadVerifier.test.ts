@@ -526,7 +526,9 @@ describe('PostLoadVerifier — without the dataset it loaded', () => {
     const said: string[] = [];
     const { deps, options } = makeOptions(contractPath, query, {
       presenceKeys: { Account: 'ExternalId__c' },
-      datasetNotChecked: 'Not checked: the dataset was extracted again since this load.',
+      datasetNotChecked: {
+        presence: 'Not checked: the dataset was extracted again since this load.',
+      },
       onProgress: ({ message }) => said.push(message),
     });
 
@@ -548,6 +550,41 @@ describe('PostLoadVerifier — without the dataset it loaded', () => {
       false,
     );
   });
+
+  it.each([
+    ['none, of a load with neither presence keys nor person accounts', {}, false, []],
+    ['the person accounts of a load that linked some', {}, true, ['personcontact']],
+    [
+      'both of a load that has both',
+      { Account: 'ExternalId__c' },
+      true,
+      ['personcontact', 'presence'],
+    ],
+  ])(
+    'says not made only the checks the dataset would have made: %s',
+    async (_what, presenceKeys, linked, names) => {
+      const contractPath = writeContract(makeTmpDir(), ACCOUNT_CONTRACT);
+      const query = makeQuery([{ match: 'COUNT()', responses: [[{ cnt: 2 }]] }]);
+      const said: string[] = [];
+      const { deps, options } = makeOptions(contractPath, query, {
+        presenceKeys,
+        datasetNotChecked: {
+          presence: 'Not checked: no presence key.',
+          ...(linked ? { personAccounts: 'Not checked: no person account.' } : {}),
+        },
+        onProgress: ({ message }) => said.push(message),
+      });
+
+      const { checks, status } = await new PostLoadVerifier(deps).verify(options);
+
+      expect(status).toBe('passed');
+      expect(checks.filter((c) => c.notChecked).map((c) => c.name)).toEqual(names);
+      expect(checks.find((c) => c.name === 'personcontact')?.detail).toBe(
+        linked ? 'Not checked: no person account.' : undefined,
+      );
+      expect(said.at(-1)?.includes('not fully checked')).toBe(names.length > 0);
+    },
+  );
 });
 
 describe('PostLoadVerifier — presence by key of part of the dataset', () => {

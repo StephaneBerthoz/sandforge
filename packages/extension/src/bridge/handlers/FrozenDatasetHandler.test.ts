@@ -1190,16 +1190,29 @@ describe('FrozenDatasetHandler', () => {
       const STARTED_B = '2026-09-02T11:00:00.000Z';
 
       /** A load into `orgId` as the loader writes it: its mapping and its contract, both that org's. */
-      function loadWritesInto(sasDir: string, orgId: string, started: string, account: string) {
+      function loadWritesInto(
+        sasDir: string,
+        orgId: string,
+        started: string,
+        account: string,
+        personContacts?: Record<string, string>,
+      ) {
         loaderLoad.mockImplementationOnce(
           async (options: { onGuardDecision?: (d: string) => void }) => {
             options.onGuardDecision?.('allowed');
             await new SasReferenceIdMappingStore(sasDir, { orgId }).persist(
-              new Map([['A1', account]]),
+              new Map([
+                ['A1', account],
+                ...Object.keys(personContacts ?? {}).map((contact): [string, string] => [
+                  contact,
+                  '003000000000001AAA',
+                ]),
+              ]),
               {
                 created: [{ objectApiName: 'Account', referenceIds: ['A1'] }],
                 startedAt: new Date(started),
                 earlier: { settled: [] },
+                ...(personContacts ? { personContacts } : {}),
               },
             );
             const contractPath = writeCountingContract(new SasPathGuard(), sasDir, {
@@ -1331,10 +1344,11 @@ describe('FrozenDatasetHandler', () => {
         // Said in the verdict too, which the command line prints and --json
         // carries: on a progress line alone, it reached neither.
         expect(asLoaded.datasetNotChecked).toBeUndefined();
-        expect(extractedSince.datasetNotChecked).toBe(
-          'Not checked: the dataset was extracted again since this load, so its presence keys ' +
-            'and person accounts cannot be checked. Load the new dataset to verify it.',
-        );
+        expect(extractedSince.datasetNotChecked).toEqual({
+          presence:
+            'Not checked: the dataset was extracted again since this load, so its presence keys ' +
+            'cannot be checked. Load the new dataset to verify it.',
+        });
         expect(extractedSince.contractPath).toBe(path.join(sasDir, 'counting-contract.org-a.json'));
         expect(
           posted(deps, 'frozen:load:progress').map(
@@ -1353,7 +1367,8 @@ describe('FrozenDatasetHandler', () => {
         // the load, done and counted, answered that no dataset was found.
         const { config, sasDir } = writeDataset();
         wire(config);
-        loadWritesInto(sasDir, 'org-a', STARTED_A, '001000000000001AAA');
+        // Its account is a person account, whose contact the load linked.
+        loadWritesInto(sasDir, 'org-a', STARTED_A, '001000000000001AAA', { C1: 'A1' });
         await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-a' }));
         const verify = vi.spyOn(PostLoadVerifier.prototype, 'verify').mockResolvedValue({
           status: 'passed',
@@ -1373,7 +1388,11 @@ describe('FrozenDatasetHandler', () => {
         const [args] = verify.mock.calls[0];
         expect(args.dataset).toBeUndefined();
         expect(args.manifestPath).toBeUndefined();
-        expect(args.datasetNotChecked).toContain('an extraction started there since did not end');
+        for (const why of ['presence', 'personAccounts'] as const) {
+          expect(args.datasetNotChecked?.[why]).toContain(
+            'an extraction started there since did not end',
+          );
+        }
         expect(posted(deps, 'frozen:verify:result')).toHaveLength(1);
       });
 

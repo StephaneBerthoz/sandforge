@@ -23,6 +23,7 @@ import { personContactsOfAccounts } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { SasPathGuard } from './SasPathGuard.js';
 import { readCountingContract, type CountingContract } from './CountingContract.js';
+import type { DatasetNotChecked } from './datasetSince.js';
 import { parseManifest, serializeManifest } from './manifest.js';
 import type { FrozenDataset } from './types.js';
 import { checksNotMade, type FrozenObjectVerdict } from '@sandforge/shared';
@@ -91,10 +92,12 @@ export interface PostLoadVerifyOptions {
   presenceKeys?: Record<string, string>;
   /**
    * Why the dataset the load wrote cannot be read, so that its presence keys
-   * and person accounts go unchecked: said as the verdict's presence check,
-   * not made, which the panel, the command line and `--json` all read.
+   * and person accounts go unchecked: each said as the verdict's check of
+   * them, not made, which the panel, the command line and `--json` all read.
+   * A check the dataset would not have led to — no presence key configured,
+   * no person account loaded — is not said at all, as with the dataset.
    */
-  datasetNotChecked?: string;
+  datasetNotChecked?: DatasetNotChecked;
   /** Pause between measurements (ms). Default {@link DEFAULT_MEASUREMENT_INTERVAL_MS}. */
   measurementIntervalMs?: number;
   /** Max measurements. Default {@link DEFAULT_MAX_ATTEMPTS}. */
@@ -477,7 +480,16 @@ export class PostLoadVerifier {
           : orphanParts.join('; '),
     });
 
-    if ((options.dataset?.personContactSidecar?.length ?? 0) > 0 && options.mapping) {
+    const notChecked = options.datasetNotChecked;
+    const presenceAsked = Object.keys(options.presenceKeys ?? {}).length > 0;
+    if (notChecked?.personAccounts !== undefined) {
+      checks.push({
+        name: 'personcontact',
+        passed: true,
+        notChecked: true,
+        detail: notChecked.personAccounts,
+      });
+    } else if ((options.dataset?.personContactSidecar?.length ?? 0) > 0 && options.mapping) {
       checks.push({
         name: 'personcontact',
         passed: snapshot.personContact.unrestored.length === 0,
@@ -488,14 +500,14 @@ export class PostLoadVerifier {
       });
     }
 
-    if (options.datasetNotChecked !== undefined) {
+    if (notChecked && presenceAsked) {
       checks.push({
         name: 'presence',
         passed: true,
         notChecked: true,
-        detail: options.datasetNotChecked,
+        detail: notChecked.presence,
       });
-    } else if (options.dataset && Object.keys(options.presenceKeys ?? {}).length > 0) {
+    } else if (options.dataset && presenceAsked) {
       const missingEntries = Object.entries(snapshot.presence).filter(
         ([, keys]) => keys.length > 0,
       );

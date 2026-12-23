@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { frozenDatasetDigest } from './datasetDigest.js';
-import { datasetSince } from './datasetSince.js';
+import { datasetSince, notCheckedOf } from './datasetSince.js';
 
 describe('datasetSince', () => {
   let datasetDir: string;
@@ -32,7 +32,9 @@ describe('datasetSince', () => {
     const since = await datasetSince({ datasetDir, datasetDigest });
 
     expect(since?.said).toContain('was extracted again since this load');
-    expect(since?.unchecked).toContain('was extracted again since this load');
+    expect(since?.unchecked.presence).toContain('was extracted again since this load');
+    expect(since?.unchecked.presence).toContain('its presence keys cannot be checked');
+    expect(since?.unchecked.personAccounts).toContain('its person accounts cannot be checked');
   });
 
   it('says a dataset an extraction took away without an end, digest kept or not', async () => {
@@ -41,8 +43,20 @@ describe('datasetSince', () => {
     const since = await datasetSince({ datasetDir, datasetDigest });
 
     expect(since?.said).toContain('an extraction started there since did not end');
-    expect(since?.unchecked).toContain('Run the extraction again');
+    expect(since?.unchecked.presence).toContain('Run the extraction again');
+    expect(since?.unchecked.personAccounts).toContain('Run the extraction again');
     expect(await datasetSince({ datasetDir })).toEqual(since);
+  });
+
+  it('names the person accounts of a load that linked some, and of no other', async () => {
+    await fs.rm(path.join(datasetDir, 'manifest.json'));
+    const since = await datasetSince({ datasetDir, datasetDigest });
+    if (!since) throw new Error('nothing said of the dataset');
+
+    expect(notCheckedOf(since, { personContacts: { C1: 'A1' } })).toEqual(since.unchecked);
+    for (const load of [{}, { personContacts: {} }]) {
+      expect(notCheckedOf(since, load)).toEqual({ presence: since.unchecked.presence });
+    }
   });
 
   it('leaves a manifest that does not read to the read that says why', async () => {

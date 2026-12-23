@@ -87,7 +87,11 @@ import {
   type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../../modules/forge/ForgeRunRemoval.js';
-import { datasetSince } from '../../modules/frozendataset/datasetSince.js';
+import {
+  datasetSince,
+  notCheckedOf,
+  type DatasetNotChecked,
+} from '../../modules/frozendataset/datasetSince.js';
 import {
   deactivatedHoldReads,
   deactivatedInPlace,
@@ -5955,7 +5959,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         orgId: parsed.targetOrgId,
         contractPath,
         ...(lastRun && !since ? { manifestPath: lastRun.manifestPath } : {}),
-        ...(since ? { datasetNotChecked: since.unchecked } : {}),
+        ...(since ? { datasetNotChecked: notCheckedOf(since, last) } : {}),
         dataset,
         mappingStore,
         config,
@@ -5989,8 +5993,8 @@ export class FrozenDatasetHandler implements DomainHandler {
     manifestPath?: string;
     /** What the presence keys and person accounts are checked by: none for a dataset extracted since. */
     dataset: FrozenDataset | undefined;
-    /** Why they are not, said in the verdict as its presence check. */
-    datasetNotChecked?: string;
+    /** Why they are not, said in the verdict of each check that was not made. */
+    datasetNotChecked?: DatasetNotChecked;
     mappingStore: SasReferenceIdMappingStore;
     config: FrozenProjectConfig;
     onProgress: (event: FrozenLoadProgressEvent) => void;
