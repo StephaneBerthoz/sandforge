@@ -752,6 +752,49 @@ describe('RealtimeHandler', () => {
     expect(writes[0].records).toEqual([{ Title: 'Agreed', Ext__c: 'K1' }]);
   });
 
+  // A panel opened again showed the changes held from then on alone: those
+  // held before stayed undecided in the session, and its stop dropped them.
+  it('gives a panel opened again the changes still held for a decision, and none decided', async () => {
+    const { handler, transport, ofType } = setup({
+      targetRows: [
+        {
+          Id: '00QTARGET0000001AA',
+          Ext__c: 'K1',
+          Title: 'Edited',
+          LastModifiedDate: '2026-09-23T11:00:00.000+0000',
+        },
+      ],
+    });
+    await handler.handle(start({ conflictStrategy: 'manual' }));
+    transport.send('/data/LeadChangeEvent', leadUpdate(9, 'Buyer'));
+    await vi.advanceTimersByTimeAsync(150);
+    transport.send('/data/LeadChangeEvent', leadUpdate(10, 'Owner'));
+    await vi.advanceTimersByTimeAsync(150);
+    const pushed = ofType('realtime:conflict').map((m) => m.payload);
+    expect(pushed.map((held) => held.replayId)).toEqual([9, 10]);
+
+    await handler.handle(request('realtime:status'));
+    expect(ofType('realtime:status:response').at(-1)?.payload.held).toEqual(pushed);
+
+    await handler.handle(
+      request('realtime:resolve-conflict', {
+        conflictId: 'Lead:00QSOURCE0000001AA:9',
+        resolution: 'target_wins',
+      }),
+    );
+    await handler.handle(request('realtime:status'));
+    expect(ofType('realtime:status:response').at(-1)?.payload.held).toEqual([pushed[1]]);
+
+    await handler.handle(
+      request('realtime:resolve-conflict', {
+        conflictId: 'Lead:00QSOURCE0000001AA:10',
+        resolution: 'target_wins',
+      }),
+    );
+    await handler.handle(request('realtime:status'));
+    expect(ofType('realtime:status:response').at(-1)?.payload).not.toHaveProperty('held');
+  });
+
   it('settles a collision of each object by the strategy picked for it', async () => {
     const { handler, transport, writes, ofType } = setup({
       targetRows: [

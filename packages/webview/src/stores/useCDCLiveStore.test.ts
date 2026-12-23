@@ -550,6 +550,41 @@ describe('useCDCLiveStore', () => {
     expect(conflicts[0].timestamp).toBe('2026-03-27T12:00:00Z');
   });
 
+  it('shows the changes the session holds already when the panel opens on it, each once', () => {
+    useConflictStore.setState({ conflicts: [] });
+    const held = [41, 42].map((replayId) => ({
+      objectApiName: 'Account',
+      recordIds: ['001000000000001'],
+      changeType: 'UPDATE',
+      sourceValues: { Name: `New ${replayId}` },
+      targetValues: { Name: 'Edited' },
+      replayId,
+      targetLastModified: '2026-03-27T12:00:00Z',
+    }));
+    const arrives = (type: string, payload: unknown): void => {
+      window.dispatchEvent(new MessageEvent('message', { data: { type, payload } }));
+    };
+
+    arrives('realtime:conflict', held[1]);
+    arrives('realtime:status:response', {
+      status: 'syncing',
+      sessionId: 's-1',
+      watchedObjects: ['Account'],
+      held,
+    });
+
+    const { conflicts } = useConflictStore.getState();
+    expect(conflicts.map((conflict) => conflict.id)).toEqual([
+      'Account:001000000000001:42',
+      'Account:001000000000001:41',
+    ]);
+    expect(conflicts[1]).toMatchObject({
+      conflictType: 'edit/edit',
+      conflictFields: ['Name'],
+      resolved: false,
+    });
+  });
+
   // A change the org sent as a gap, values left out, is held as the change it
   // stands for: a held GAP_DELETE showed as an edit, whose Apply resolution
   // the host refuses for a deletion.

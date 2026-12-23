@@ -225,6 +225,12 @@ export interface RealTimeStatusResponse extends BaseMessage {
      * again since knows it from here alone. Absent while no session is held.
      */
     targetOrgId?: string;
+    /**
+     * The changes the session still holds for a decision, oldest first, the
+     * latest of them when they are many, for a panel opened again since they
+     * were pushed. Absent when it holds none, and from a status nothing asked.
+     */
+    held?: RealTimeHeldChange[];
   };
 }
 
@@ -254,18 +260,21 @@ export interface RealTimeErrorResponse extends BaseMessage {
   };
 }
 
+/** A change a session holds for a decision, as the Conflicts list shows it. */
+export interface RealTimeHeldChange {
+  replayId: number;
+  objectApiName: string;
+  recordIds: string[];
+  changeType: string;
+  sourceValues: Record<string, unknown>;
+  targetValues: Record<string, unknown>;
+  targetLastModified: string;
+}
+
 /** Push event when a conflict is detected during real-time sync. */
 export interface RealTimeConflictDetected extends BaseMessage {
   type: 'realtime:conflict';
-  payload: {
-    replayId: number;
-    objectApiName: string;
-    recordIds: string[];
-    changeType: string;
-    sourceValues: Record<string, unknown>;
-    targetValues: Record<string, unknown>;
-    targetLastModified: string;
-  };
+  payload: RealTimeHeldChange;
 }
 
 /** Response confirming a real-time sync conflict has been resolved. */

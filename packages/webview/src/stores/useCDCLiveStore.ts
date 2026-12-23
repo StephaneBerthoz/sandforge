@@ -401,6 +401,42 @@ function readPushedEvents(msg: {
 }
 
 /**
+ * What a held change is shown as, by its change type. A change the org sent
+ * as a gap, without its values, is held as the change it stands for: the host
+ * decides a held GAP_DELETE as a deletion.
+ */
+const CONFLICT_TYPES: Record<string, ConflictType> = {
+  UPDATE: 'edit/edit',
+  DELETE: 'delete/edit',
+  CREATE: 'create/edit',
+  GAP_UPDATE: 'edit/edit',
+  GAP_DELETE: 'delete/edit',
+  GAP_CREATE: 'create/edit',
+};
+
+/** A change held for a decision, pushed as it was held or named by a status, as a conflict. */
+function conflictOf(p: Record<string, unknown>): UIConflict {
+  const objectApiName = String(p.objectApiName ?? '');
+  const recordIds = (p.recordIds ?? []) as string[];
+  const sourceValues = (p.sourceValues ?? {}) as Record<string, unknown>;
+  const targetValues = (p.targetValues ?? {}) as Record<string, unknown>;
+  const recordId = recordIds[0] ?? 'unknown';
+  return {
+    id: `${objectApiName}:${recordId}:${String(p.replayId ?? Date.now())}`,
+    objectApiName,
+    recordId,
+    conflictType: CONFLICT_TYPES[String(p.changeType ?? 'UPDATE')] ?? 'edit/edit',
+    sourceValues,
+    targetValues,
+    conflictFields: Object.keys(sourceValues).filter(
+      (k) => JSON.stringify(sourceValues[k]) !== JSON.stringify(targetValues[k]),
+    ),
+    timestamp: String(p.targetLastModified ?? new Date().toISOString()),
+    resolved: false,
+  };
+}
+
+/**
  * Message listener for CDC events from the extension.
  * Listens for realtime:event, realtime:events-batch, realtime:started,
  * realtime:stopped, realtime:error, realtime:conflict,
@@ -498,45 +534,7 @@ function handleExtensionMessage(event: MessageEvent): void {
       break;
     }
     case 'realtime:conflict': {
-      const p = msg.payload as Record<string, unknown> | undefined;
-      if (p) {
-        const objectApiName = String(p.objectApiName ?? '');
-        const recordIds = (p.recordIds ?? []) as string[];
-        const changeType = String(p.changeType ?? 'UPDATE');
-        const sourceValues = (p.sourceValues ?? {}) as Record<string, unknown>;
-        const targetValues = (p.targetValues ?? {}) as Record<string, unknown>;
-        const replayId = String(p.replayId ?? Date.now());
-        const targetLastModified = String(p.targetLastModified ?? new Date().toISOString());
-
-        // A change the org sent as a gap, without its values, is held as the
-        // change it stands for: the host decides a held GAP_DELETE as a deletion.
-        const conflictTypeMap: Record<string, ConflictType> = {
-          UPDATE: 'edit/edit',
-          DELETE: 'delete/edit',
-          CREATE: 'create/edit',
-          GAP_UPDATE: 'edit/edit',
-          GAP_DELETE: 'delete/edit',
-          GAP_CREATE: 'create/edit',
-        };
-
-        const conflictFields = Object.keys(sourceValues).filter(
-          (k) => JSON.stringify(sourceValues[k]) !== JSON.stringify(targetValues[k]),
-        );
-
-        const uiConflict: UIConflict = {
-          id: `${objectApiName}:${recordIds[0] ?? 'unknown'}:${replayId}`,
-          objectApiName,
-          recordId: recordIds[0] ?? 'unknown',
-          conflictType: conflictTypeMap[changeType] ?? 'edit/edit',
-          sourceValues,
-          targetValues,
-          conflictFields,
-          timestamp: targetLastModified,
-          resolved: false,
-        };
-
-        useConflictStore.getState().addConflict(uiConflict);
-      }
+      if (msg.payload) useConflictStore.getState().addConflict(conflictOf(msg.payload));
       break;
     }
     case 'realtime:status:response': {
@@ -550,6 +548,7 @@ function handleExtensionMessage(event: MessageEvent): void {
             encryptedLeftOut?: EncryptedLeftOut[];
             error?: string;
             targetOrgId?: string;
+            held?: Array<Record<string, unknown>>;
           }
         | undefined;
       // This is also how a reloaded webview learns the session the host still
@@ -575,6 +574,10 @@ function handleExtensionMessage(event: MessageEvent): void {
       if (Array.isArray(response?.notes)) useCDCLiveStore.setState({ notes: response.notes });
       if (Array.isArray(response?.encryptedLeftOut)) {
         useCDCLiveStore.setState({ encryptedLeftOut: response.encryptedLeftOut });
+      }
+      // Held before this panel opened, they were pushed to the one closed since.
+      if (Array.isArray(response?.held)) {
+        useConflictStore.getState().addConflicts(response.held.map(conflictOf));
       }
       const status = response?.status as CDCConnectionStatus | undefined;
       if (status) {

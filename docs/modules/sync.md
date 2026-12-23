@@ -396,7 +396,9 @@ Before execution, the Review step shows:
   **Delete it in the target** -- armed by typing the target org's name -- or
   **Keep it in the target**. Once a later change of the same
   record has been written, a held one can only be kept as the target holds
-  it: written, it would put older values over the later change. A held change is decided while its session runs:
+  it: written, it would put older values over the later change. A held change is decided while its session runs,
+  from any panel: one closed and opened again lists those still held, the
+  latest 500, once its Real-Time tab is opened.
   stopping the session drops it, and a notification says how many were
   dropped.
 - **Its own writes** -- Every write of a session announces itself to the org

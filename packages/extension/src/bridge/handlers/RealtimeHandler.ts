@@ -3,6 +3,7 @@ import type {
   ConflictStrategy,
   GuardDecision,
   PayloadOf,
+  RealTimeHeldChange,
   RealTimeSyncMetrics,
 } from '@sandforge/shared';
 import { guardTierOf } from '@sandforge/shared';
@@ -213,6 +214,24 @@ function targetNamed(targetOrgId: string): { targetOrgId?: string } {
   return targetOrgId !== '' ? { targetOrgId } : {};
 }
 
+/** Most held changes a status carries, the latest: as many as the Conflicts list keeps. */
+const HELD_SHOWN_MAX = 500;
+
+/** A held change as the Conflicts list shows it, the key it is written on left out. */
+function heldAsShown(change: HeldChange): RealTimeHeldChange {
+  return {
+    replayId: change.replayId,
+    objectApiName: change.objectApiName,
+    recordIds: [change.recordId],
+    changeType: change.changeType,
+    sourceValues: Object.fromEntries(
+      Object.entries(change.record).filter(([field]) => field in change.targetValues),
+    ),
+    targetValues: change.targetValues,
+    targetLastModified: change.targetLastModified,
+  };
+}
+
 /** The session of the window, with what cancels it and what reports its end. */
 interface RunningSession {
   session: RealtimeSession;
@@ -404,21 +423,11 @@ export class RealtimeHandler implements DomainHandler {
 
   /** A change held for a decision, for the Conflicts tab. */
   private pushConflict(change: HeldChange): void {
-    const message: BaseMessage & { payload: Record<string, unknown> } = {
+    const message: BaseMessage & { payload: RealTimeHeldChange } = {
       id: this.deps.nextId(),
       type: 'realtime:conflict',
       timestamp: Date.now(),
-      payload: {
-        replayId: change.replayId,
-        objectApiName: change.objectApiName,
-        recordIds: [change.recordId],
-        changeType: change.changeType,
-        sourceValues: Object.fromEntries(
-          Object.entries(change.record).filter(([field]) => field in change.targetValues),
-        ),
-        targetValues: change.targetValues,
-        targetLastModified: change.targetLastModified,
-      },
+      payload: heldAsShown(change),
     };
     this.deps.broker.postToWebview(message);
   }
@@ -457,10 +466,14 @@ export class RealtimeHandler implements DomainHandler {
     // A panel opened again learns what the session's changes go without too,
     // and the org it writes to: its decisions on held changes name that org.
     const masked = this.current.encryptedLeftOut ?? [];
+    // Pushed once as each was held: without them here, a panel opened again
+    // left them undecided, and the session's stop dropped them.
+    const held = this.current.session.heldChanges().slice(-HELD_SHOWN_MAX);
     return {
       ...this.current.session.snapshot(),
       ...targetNamed(this.current.targetOrgId),
       ...(masked.length > 0 ? { encryptedLeftOut: masked } : {}),
+      ...(held.length > 0 ? { held: held.map(heldAsShown) } : {}),
     };
   }
 

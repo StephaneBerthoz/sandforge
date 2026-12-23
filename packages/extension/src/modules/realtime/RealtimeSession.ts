@@ -215,6 +215,11 @@ export class RealtimeSession {
     };
   }
 
+  /** The changes held for a decision, in the order they were held. */
+  heldChanges(): HeldChange[] {
+    return [...this.held.values()].map(({ change }) => change);
+  }
+
   /** What the session has done so far. */
   metrics(): RealTimeSyncMetrics {
     const now = this.now();
