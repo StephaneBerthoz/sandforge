@@ -279,23 +279,30 @@ export const PanelRouter: React.FC<PanelRouterProps> = ({ moduleId }) => {
  * The wait is this component's own state, not a Suspense fallback: React
  * holds back the content of a boundary until 300 ms after its fallback was
  * shown, so every page waited that long with its code and English already
- * there. A page whose load failed is drawn all the same, and its loader, run
- * again, takes the failure to the error boundary.
+ * there. A load that failed goes to the error boundary as it came: drawn all
+ * the same, the page asked for its code again, and a remote workspace that
+ * does not answer was waited for a third time before anything was said.
  */
 const PanelPageSlot: React.FC<{ entry: PanelPage }> = ({ entry }) => {
   const [ready, setReady] = useState(() => loadedNow(entry.load));
+  const [failed, setFailed] = useState<{ reason: unknown } | undefined>();
   useEffect(() => {
     if (ready) return undefined;
     let current = true;
-    const settle = (): void => {
-      if (current) setReady(true);
-    };
-    entry.load().then(settle, settle);
+    entry.load().then(
+      () => {
+        if (current) setReady(true);
+      },
+      (reason: unknown) => {
+        if (current) setFailed({ reason });
+      },
+    );
     return () => {
       current = false;
     };
   }, [entry, ready]);
 
+  if (failed) throw failed.reason;
   if (!ready) return <PageLoading />;
   const { Component } = entry;
   return (

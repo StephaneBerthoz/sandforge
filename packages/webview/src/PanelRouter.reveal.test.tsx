@@ -30,6 +30,26 @@ vi.mock('./pages/Monitor/MonitorPage', () => ({
 vi.mock('./pages/Settings/SettingsPage', () => {
   throw new TypeError('Failed to fetch dynamically imported module');
 });
+// A page of its own for the test that counts: React keeps a page failed.
+vi.mock('./pages/Compare/ComparePage', () => {
+  throw new TypeError('Failed to fetch dynamically imported module');
+});
+
+/** How often a page's code was asked for: once per call of the loader `withEnglish` makes. */
+const asked = vi.hoisted(() => ({ count: 0 }));
+vi.mock('./i18n/englishNamespaces', async (original) => {
+  const real = await original<typeof import('./i18n/englishNamespaces')>();
+  return {
+    ...real,
+    withEnglish: ((load, english) => {
+      const run = real.withEnglish(load, english);
+      return () => {
+        asked.count += 1;
+        return run();
+      };
+    }) as typeof real.withEnglish,
+  };
+});
 
 import { PanelRouter, preloadPage } from './PanelRouter';
 
@@ -105,6 +125,23 @@ describe('PanelRouter, a page shown as soon as it is in', () => {
 
       await timeUntil(container, '[data-testid="error-boundary"]');
       expect(container.querySelector('[data-testid="panel-loading"]')).toBeNull();
+    } finally {
+      quiet.mockRestore();
+    }
+  });
+
+  it('asks once for a page whose chunk fails to load, then says so', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    asked.count = 0;
+    try {
+      const container = mount(
+        <ErrorBoundary>
+          <PanelRouter moduleId="compare" />
+        </ErrorBoundary>,
+      );
+
+      await timeUntil(container, '[data-testid="error-boundary"]');
+      expect(asked.count).toBe(1);
     } finally {
       quiet.mockRestore();
     }
