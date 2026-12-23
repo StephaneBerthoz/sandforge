@@ -544,6 +544,15 @@ describe('HomePage', () => {
     expect(screen.queryByTestId('getting-started-card')).toBeNull();
   });
 
+  it('says nothing of the orgs connected until the list is in', () => {
+    mockOrgListState.loading = true;
+    render(<HomePage />);
+    const tile = screen.getByTestId('health-tile');
+    expect(within(tile).getByTestId('skeleton')).toBeDefined();
+    expect(tile.textContent).toBe('Connected orgs');
+    expect(within(tile).queryByRole('button')).toBeNull();
+  });
+
   it('should show skeleton loading when orgs are loading', () => {
     mockOrgListState.loading = true;
     render(<HomePage />);
@@ -578,6 +587,9 @@ describe('HomePage', () => {
     useOrgStore.setState({ orgs: [createMockOrg({ status: 'expired' })] });
     render(<HomePage />);
     const tile = screen.getByTestId('health-tile');
+    // Not "yet": the hero beside it reconnects the one that was.
+    expect(tile.textContent).toContain('No org connected');
+    expect(tile.textContent).not.toContain('yet');
     const action = within(tile).getByRole('button', { name: 'Connect an org' });
     fireEvent.click(action);
     expect(useAppStore.getState().currentRoute).toBe('orgs');

@@ -671,10 +671,14 @@ export const HomePage: React.FC = () => {
                   </Button>
                 )}
               </div>
+            ) : registered === undefined ? (
+              <Skeleton variant="rect" height="56px" />
             ) : (
+              // Orgs are registered, and none is connected: "yet" was wrong
+              // beside the card that reconnects one.
               <EmptyState
                 icon={<Icon name="plug" />}
-                title={t('home.noOrgsConnected')}
+                title={t('sidePanel.noOrg')}
                 actionLabel={t('home.connectOrg')}
                 onAction={() => navigate('orgs')}
               />

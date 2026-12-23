@@ -4568,7 +4568,6 @@
   },
   "home": {
     "connectedOrgs": "Verbundene Orgs",
-    "noOrgsConnected": "Noch keine Orgs verbunden",
     "quickActions": "Alle Module",
     "recentOperations": "Aktuelle Operationen",
     "noRecentOps": "Keine aktuellen Operationen",

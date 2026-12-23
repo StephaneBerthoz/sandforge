@@ -4271,7 +4271,6 @@
   },
   "home": {
     "connectedOrgs": "接続済みの組織",
-    "noOrgsConnected": "接続されている組織はありません",
     "quickActions": "すべてのモジュール",
     "recentOperations": "最近の操作",
     "noRecentOps": "最近の操作はありません",
