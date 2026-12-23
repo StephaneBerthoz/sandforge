@@ -73,6 +73,11 @@ export interface RunPart {
    */
   jobEndedAt?: string;
   /**
+   * When it ended, or its last call, whatever a job of it did since: what
+   * someone changed while that job went on is theirs.
+   */
+  stoppedAt?: string;
+  /**
    * The records of the calls it was killed during, found in the target since
    * (`FOUND_AFTER_STOP`): the org created them after its last line.
    */
@@ -84,6 +89,7 @@ interface PartLines {
   startedAt?: string;
   endedAt?: string;
   jobEndedAt?: string;
+  stoppedAt?: string;
   wrote: WroteToRead;
   found?: ForgeFoundAtResume[];
   stamps: StampsRead;
@@ -142,6 +148,7 @@ async function partLinesOf(path: string): Promise<PartLines[]> {
     // since the run the 2 520 cases such a job wrote, live.
     const jobEnded = jobEndedTimesOf(line);
     if (jobEnded) {
+      current.stoppedAt ??= current.endedAt;
       later(current, jobEnded.at);
       if (
         current.jobEndedAt === undefined ||
@@ -227,6 +234,7 @@ export async function runPartsOf(path: string, journals: ForgeRunJournal): Promi
       ...(said.endedAt ? { endedAt: said.endedAt } : {}),
       ...(said.stamps.lastSentAt ? { lastSentAt: said.stamps.lastSentAt } : {}),
       ...(said.jobEndedAt ? { jobEndedAt: said.jobEndedAt } : {}),
+      ...(said.jobEndedAt && said.stoppedAt ? { stoppedAt: said.stoppedAt } : {}),
       // Those of a Bulk API job are dated by when it ended.
       ...(said.foundSince.size > 0 && !said.jobEndedAt
         ? {
@@ -264,11 +272,13 @@ export function machineSpanOf(part: RunPart): RunPartAlongside['span'] | undefin
   if (!Number.isFinite(ended)) return undefined;
   const began = Date.parse(part.startedAt ?? '');
   const jobEnded = Date.parse(part.jobEndedAt ?? '');
+  const stopped = Date.parse(part.stoppedAt ?? '');
   return {
     runRecordedAt: new Date(ended),
     runDurationMs: Number.isFinite(began) && began <= ended ? ended - began : 0,
     endedByItsWrites: true,
     ...(Number.isFinite(jobEnded) ? { writtenUntil: new Date(jobEnded) } : {}),
+    ...(Number.isFinite(stopped) ? { runStoppedAt: new Date(stopped) } : {}),
     ...(part.foundSince ? { foundSince: part.foundSince } : {}),
   };
 }

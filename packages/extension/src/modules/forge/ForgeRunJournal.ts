@@ -611,6 +611,12 @@ export class ForgeRunJournal {
     /** The latest time a line of the journal holds, on the clock of the machine that wrote it. */
     lastAt?: string;
     /**
+     * When the run stopped writing, or its part `part` when asked of one, on
+     * that clock: when it ended, or its last call went. The end a window
+     * writes for a run it finds interrupted is not the run's.
+     */
+    stoppedAt?: string;
+    /**
      * When the last Bulk API job of the run that wrote after its sender had
      * stopped ended, as the org dated it (`jobEndedLine`); of the part `part`,
      * when asked of one, `jobEndedInPart`.
@@ -637,6 +643,7 @@ export class ForgeRunJournal {
       /** The last record the second pass filled a lookup of, told by its id alone. */
       let lastFilled: string | undefined;
       let lastAt = Number.NEGATIVE_INFINITY;
+      let stoppedAt = Number.NEGATIVE_INFINITY;
       let jobEnded = Number.NEGATIVE_INFINITY;
       let jobEndedInPart = Number.NEGATIVE_INFINITY;
       let calls: { at: number; lastAt: number } | undefined;
@@ -654,6 +661,12 @@ export class ForgeRunJournal {
           if (!Number.isFinite(epoch)) continue;
           lastAt = Math.max(lastAt, epoch);
           if (part !== undefined && current !== part) continue;
+          if (
+            time === sentAt ||
+            (time === at && /^\{"end":(?!.*"status":"interrupted")/.test(line.text))
+          ) {
+            stoppedAt = Math.max(stoppedAt, epoch);
+          }
           // A line that begins a part is of the part after the one read.
           if (calls && !line.text.startsWith('{"part":')) {
             calls.lastAt = Math.max(calls.lastAt, epoch);
@@ -710,6 +723,7 @@ export class ForgeRunJournal {
         ...(lastCreatedInPart ? { lastCreatedInPart } : {}),
         ...(lastUpdated ? { lastUpdated } : {}),
         ...(Number.isFinite(lastAt) ? { lastAt: new Date(lastAt).toISOString() } : {}),
+        ...(Number.isFinite(stoppedAt) ? { stoppedAt: new Date(stoppedAt).toISOString() } : {}),
         ...(Number.isFinite(jobEnded) ? { jobEnded: new Date(jobEnded).toISOString() } : {}),
         ...(Number.isFinite(jobEndedInPart)
           ? { jobEndedInPart: new Date(jobEndedInPart).toISOString() }
@@ -753,6 +767,9 @@ export class ForgeRunJournal {
    *
    * A Bulk API job the run had closed when it stopped, read back since, ends
    * it no earlier than the job, as the org dated the job's end.
+   *
+   * With it goes when the run, or the part, stopped writing (`stoppedAt`),
+   * for its removal to tell what someone changed before the last call landed.
    */
   writtenBetween(
     journalId: string,
@@ -837,7 +854,11 @@ export class ForgeRunJournal {
     // job wrote, live.
     const jobEnded = Date.parse((scope === 'part' ? bounds.jobEndedInPart : bounds.jobEnded) ?? '');
     if (Number.isFinite(jobEnded) && jobEnded > to) to = jobEnded;
-    return { first: new Date(from).toISOString(), last: new Date(to).toISOString() };
+    return {
+      first: new Date(from).toISOString(),
+      last: new Date(to).toISOString(),
+      ...(scope === 'run' && bounds.stoppedAt ? { stoppedAt: bounds.stoppedAt } : {}),
+    };
   }
 
   /** The insert calls the journal `journalId` names no answer of: see {@link reconcile}. */

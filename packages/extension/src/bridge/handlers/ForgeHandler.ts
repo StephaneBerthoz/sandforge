@@ -256,6 +256,7 @@ import {
   removalOrg,
   removeRunRecords,
   setBackToDraftOf,
+  spanDatedOf,
   type RunLaterPart,
   type RunPartAlongside,
   type RunRecords,
@@ -1682,7 +1683,7 @@ function runSpanOf(
   run: Pick<ForgeRemovalPlan, 'duration' | 'timestamp'>,
 ): RunPartAlongside['span'] {
   return span
-    ? { runStartedAt: new Date(span.first), runEndedAt: new Date(span.last) }
+    ? spanDatedOf(span)
     : { runDurationMs: run.duration, runRecordedAt: new Date(run.timestamp) };
 }
 
@@ -8207,9 +8208,7 @@ export class ForgeHandler implements DomainHandler {
         !takesRecords
           ? sweepAlone()
           : removeRunRecords(removalOrg(conn, 'forge:undo'), plan, {
-              ...(span
-                ? { runStartedAt: new Date(span.first), runEndedAt: new Date(span.last) }
-                : { runDurationMs: entry.duration, runRecordedAt: new Date(entry.timestamp) }),
+              ...runSpanOf(span, entry),
               ...(Object.keys(stampedBefore).length > 0 ? { removalStamps: stampedBefore } : {}),
               ...(removalSpans.length > 0 ? { removalSpans } : {}),
               ...(parts && parts.laterParts.length > 0 ? { laterParts: parts.laterParts } : {}),

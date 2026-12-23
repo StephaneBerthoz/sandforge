@@ -5,6 +5,7 @@ import type {
   ForgeRemovalSpan,
   ForgeRunObjectRecords,
   ForgeUndoObjectResult,
+  ForgeWrittenBetween,
 } from '@sandforge/shared';
 import {
   PRICEBOOK_ENTRY_CURRENCY_FIELD,
@@ -73,7 +74,7 @@ import {
   type LaterPart,
   type ModifiedLater,
 } from './changedAtResume.js';
-import { landingAfter, type Landing } from './lateLanding.js';
+import { changedOnceStopped, landingAfter, type Landing } from './lateLanding.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { DUPLICATE_SET_OBJECT, duplicateSetsRead, modifiedOf } from './duplicateRecordSets.js';
 
@@ -467,6 +468,15 @@ export interface RunRemovalOptions {
    * org's clock; or, with no such time, the start plus `runDurationMs`.
    */
   runEndedAt?: Date;
+  /**
+   * When the run stopped writing, on this machine's clock, for one whose end
+   * is that of a call or a Bulk API job the org ended later
+   * (`ForgeWrittenBetween.stoppedAt`):
+   * what someone else than its user modified between the two is theirs, a
+   * record of the run or one under it. A clone killed then removed took the
+   * account a colleague had changed while its last call was landing.
+   */
+  runStoppedAt?: Date;
   /** How long the run took, for a run whose end the target did not date. */
   runDurationMs?: number;
   /**
@@ -831,6 +841,7 @@ export interface RunPartAlongside {
     RunRemovalOptions,
     | 'runStartedAt'
     | 'runEndedAt'
+    | 'runStoppedAt'
     | 'runDurationMs'
     | 'runRecordedAt'
     | 'endedByItsWrites'
@@ -944,6 +955,8 @@ interface PartRead {
 interface PartSpan {
   start: number;
   end: number;
+  /** When it had stopped writing, a call of it still under way until `end`: see {@link RunRemovalOptions.runStoppedAt}. */
+  stoppedAt?: number;
   /**
    * By key, the records a later part of the run linked to, with that part's
    * span: see {@link RunLaterPart.linked}.
@@ -1864,6 +1877,8 @@ export async function removeRunRecords(
     if (!snapshot || snapshot.error !== undefined) continue;
     /** Those a later part of the run may have written to last. */
     const modifiedLater: ModifiedLater[] = [];
+    /** Those modified as its last call was landing. */
+    const onceStopped: string[] = [];
     let place = 0;
     for await (const page of records.pages(objectApiName)) {
       for (const id of page) {
@@ -1871,12 +1886,16 @@ export async function removeRunRecords(
         const key = recordKey(id);
         if (snapshot.missing.has(key)) continue;
         const part = partOf(key);
+        const { end: ownEnd, stoppedAt, landed } = spans[part];
+        if (modified <= (stampedBefore.get(key) ?? Number.NaN)) continue;
         // A date that cannot be read cannot show the record was left alone.
-        const unchanged =
-          modified <= spans[part].end || modified <= (stampedBefore.get(key) ?? Number.NaN);
-        if (unchanged) continue;
+        if (modified <= ownEnd) {
+          if (stoppedAt !== undefined && modified > stoppedAt && !partOfCopy.has(key)) {
+            onceStopped.push(id);
+          }
+          continue;
+        }
         changed.add(key);
-        const { end: ownEnd, landed } = spans[part];
         if (later[part].length > 0 || landed) {
           modifiedLater.push({
             id,
@@ -1887,6 +1906,15 @@ export async function removeRunRecords(
           });
         }
       }
+    }
+    if (onceStopped.length > 0 && snapshot.modifiedColumn === 'LastModifiedDate') {
+      const theirs = await changedOnceStopped(
+        session,
+        objectApiName,
+        onceStopped,
+        await writtenAs(),
+      );
+      for (const key of theirs) changed.add(key);
     }
     if (modifiedLater.length === 0) continue;
     const writes = await ownLaterWrites(session, objectApiName, modifiedLater, await writtenAs());
@@ -2825,7 +2853,7 @@ async function unchangedOfOtherParts(
     // Read without its records' dates, a part asked to end with its last
     // write ends with its leeway: its own records read the same either way,
     // the dates that would end it being theirs.
-    const { end } = runSpan(part.span, [], orgAheadMs);
+    const { end, stoppedAt } = runSpan(part.span, [], orgAheadMs);
     const stamped = new Map(
       Object.entries(part.removalStamps ?? {}).map(([id, date]) => [recordKey(id), epochOf(date)]),
     );
@@ -2862,11 +2890,20 @@ async function unchangedOfOtherParts(
             }
           }
           const modifiedLater: ModifiedLater[] = [];
+          const onceStopped: string[] = [];
           page.forEach((id, offset) => {
             const key = recordKey(id);
             const modified = modifiedOf.get(key);
             if (modified === undefined) return;
-            if (modified <= end || modified <= (stamped.get(key) ?? Number.NaN)) {
+            const stampedByRemoval = modified <= (stamped.get(key) ?? Number.NaN);
+            if (
+              !stampedByRemoval &&
+              stoppedAt !== undefined &&
+              modified > stoppedAt &&
+              modified <= end
+            ) {
+              onceStopped.push(id);
+            } else if (modified <= end || stampedByRemoval) {
               unchanged.add(place + offset);
             } else if (later.length > 0 || landed) {
               modifiedLater.push({
@@ -2878,6 +2915,18 @@ async function unchangedOfOtherParts(
               });
             }
           });
+          if (onceStopped.length > 0) {
+            const theirs = await changedOnceStopped(
+              org,
+              objectApiName,
+              onceStopped,
+              await writtenAs(),
+            );
+            const own = new Set(onceStopped.map(recordKey).filter((key) => !theirs.has(key)));
+            page.forEach((id, offset) => {
+              if (own.has(recordKey(id))) unchanged.add(place + offset);
+            });
+          }
           if (modifiedLater.length === 0) continue;
           const { own } = await ownLaterWrites(
             org,
@@ -3388,6 +3437,18 @@ function lastWriteOf(snapshots: readonly ObjectSnapshot[], from: number, to: num
   return last;
 }
 
+/** A span the target dated, as a removal takes it (`RunRemovalOptions`). */
+export function spanDatedOf(
+  span: ForgeWrittenBetween,
+): Required<Pick<RunRemovalOptions, 'runStartedAt' | 'runEndedAt'>> &
+  Pick<RunRemovalOptions, 'runStoppedAt'> {
+  return {
+    runStartedAt: new Date(span.first),
+    runEndedAt: new Date(span.last),
+    ...(span.stoppedAt ? { runStoppedAt: new Date(span.stoppedAt) } : {}),
+  };
+}
+
 /**
  * The run's span, in the target's dates: the one given, or, for a run whose
  * dates the org did not give back, read from its records and from when it
@@ -3425,6 +3486,7 @@ function runSpan(
     RunRemovalOptions,
     | 'runStartedAt'
     | 'runEndedAt'
+    | 'runStoppedAt'
     | 'runDurationMs'
     | 'runRecordedAt'
     | 'endedByItsWrites'
@@ -3432,10 +3494,12 @@ function runSpan(
   >,
   snapshots: Iterable<ObjectSnapshot>,
   orgAheadMs: number,
-): { start: number; end: number } {
+): Pick<PartSpan, 'start' | 'end' | 'stoppedAt'> {
   const span = spanOfItsDates(options, snapshots, orgAheadMs);
   const until = (options.writtenUntil?.getTime() ?? Number.NaN) + REST_OF_THE_SECOND_MS;
-  return Number.isFinite(span.end) && until > span.end ? { ...span, end: until } : span;
+  if (Number.isFinite(span.end) && until > span.end) span.end = until;
+  const stoppedAt = (options.runStoppedAt?.getTime() ?? Number.NaN) + orgAheadMs;
+  return { ...span, ...(stoppedAt < span.end ? { stoppedAt } : {}) };
 }
 
 /** {@link runSpan}, as the dates the run was given, or its records and its record, tell it. */
@@ -5003,7 +5067,7 @@ class DependentsCheck {
       earlierRemovals,
       includeChanged,
     } = this.context;
-    const { start: runStart, end: runEnd, linkedLater } = span;
+    const { start: runStart, end: runEnd, stoppedAt, linkedLater } = span;
     if (runRecords.has(key)) return reached.has(key) || this.context.stays(key);
     if (restricted) return true;
     // What a granted sweep found made for the run goes with the record it
@@ -5091,7 +5155,14 @@ class DependentsCheck {
       if (asked) asked.byRemoval = true;
       return false;
     }
-    if (modified <= runEnd && !madeBySomeoneElse) return false;
+    // Someone else changed it once the run had stopped, before the last call
+    // it had under way landed: theirs, as a record of the run is then.
+    const theirsOnceStopped =
+      stoppedAt !== undefined &&
+      modified > stoppedAt &&
+      modified > created &&
+      (modifier === undefined || (modifier !== runUser && modifier !== creator));
+    if (modified <= runEnd && !madeBySomeoneElse && !theirsOnceStopped) return false;
     // Created while the run went and last modified by a removal of it, as
     // its user, while that removal went: the org's answer to what the
     // removal deleted, not a change since the run. Deleting a quote line of

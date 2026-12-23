@@ -1098,6 +1098,9 @@ describe('a run whose ids are in its journal', () => {
       });
     });
 
+    /** When the call the window closed during went. */
+    let sentAt: Date;
+
     /**
      * The run writes `contacts` contacts, keeps the call of one more as it
      * goes, and its window closes before the call's answer; the window opened
@@ -1108,9 +1111,9 @@ describe('a run whose ids are in its journal', () => {
         const store = (options as ExecuteOptions | undefined)?.stream?.store;
         writeTheRun(store, contacts);
         const fields = fingerprintFields([SENT]);
-        store?.sent('Contact', fields, [
-          { sourceId: IN_FLIGHT, fingerprint: rowFingerprint(SENT, fields) },
-        ]);
+        const row = { sourceId: IN_FLIGHT, fingerprint: rowFingerprint(SENT, fields) };
+        sentAt = new Date();
+        store?.sent('Contact', fields, [row], sentAt);
         return new Promise<ForgeExecutionResult>(() => {});
       });
       void send('wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
@@ -1200,6 +1203,8 @@ describe('a run whose ids are in its journal', () => {
       expect(removalOptions[0]).toMatchObject({
         runStartedAt: new Date('2026-10-20T10:00:01.000Z'),
         runEndedAt: new Date('2026-10-20T10:04:30.000Z'),
+        // When its last call went, for what someone changed before it landed to stay.
+        runStoppedAt: sentAt,
       });
       expect(removalOptions[0]).not.toHaveProperty('runRecordedAt');
     });

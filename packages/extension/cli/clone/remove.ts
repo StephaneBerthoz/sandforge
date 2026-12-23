@@ -51,6 +51,7 @@ import {
   removalOrg,
   removeRunRecords,
   setBackToDraftOf,
+  spanDatedOf,
   type RemovalPreviewObject,
   type AutomationHeld,
   type RunPartAlongside,
@@ -1979,7 +1980,7 @@ async function removeUnderItsLock(
     // entry's. A run the target did not date is dated by its records and by
     // when it ended, read on the org's clock as the removal starts.
     const runSpan = span
-      ? { runStartedAt: new Date(span.first), runEndedAt: new Date(span.last) }
+      ? spanDatedOf(span)
       : {
           runDurationMs: summary.elapsedMs,
           ...(summary.finishedAt ? { runRecordedAt: new Date(summary.finishedAt) } : {}),
@@ -2557,7 +2558,7 @@ async function previewRemoval(
   });
   const span = summary.result.writtenBetween;
   const runSpan = span
-    ? { runStartedAt: new Date(span.first), runEndedAt: new Date(span.last) }
+    ? spanDatedOf(span)
     : {
         runDurationMs: summary.elapsedMs,
         ...(summary.finishedAt ? { runRecordedAt: new Date(summary.finishedAt) } : {}),

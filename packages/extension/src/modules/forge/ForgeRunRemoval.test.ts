@@ -3173,6 +3173,26 @@ describe('removeRunRecords', () => {
       expect(org.has('Opportunity', OPPORTUNITY)).toBe(true);
     });
 
+    it.each([
+      ['a colleague changed as the last call of that part was landing', COLLEAGUE],
+      ['that call dated anew', USER],
+    ])('reads the record of another part %s for whose it is', async (_what, by) => {
+      const org = resumedClone();
+      const opportunity = (org.rows.get('Opportunity') ?? [])[0];
+      Object.assign(opportunity, { LastModifiedDate: DURING_RUN, LastModifiedById: by });
+      const span = { ...KILLED_SPAN, runStoppedAt: new Date(Date.parse(DURING_RUN) - 1_000) };
+
+      const resumed = await removeRunRecords(
+        org,
+        RESUMED,
+        options({ runUserId: USER, otherParts: [{ plan: KILLED, span }] }),
+      );
+
+      const restamped = String(opportunity.LastModifiedDate);
+      expect(Date.parse(restamped)).toBeGreaterThan(Date.parse(RUN_ENDED));
+      expect(resumed.otherPartStamps).toEqual([by === USER ? { [OPPORTUNITY]: restamped } : {}]);
+    });
+
     it('takes a stamp an earlier removal left on the other part for its own, as that part reads it', async () => {
       const org = resumedClone();
       // An earlier removal of the killed part stamped the opportunity.
@@ -3601,6 +3621,33 @@ describe('removeRunRecords', () => {
 
         expect(outcome.objects[0]).toMatchObject({ deleted: 4, keptChanged: 0, keptDependents: 0 });
         expect(org.has('FeedItem', id('0D5', 3))).toBe(false);
+      });
+
+      it.each([
+        ['keeps the account a colleague changed', COLLEAGUE, false],
+        ['takes the account the job dated anew', USER, true],
+      ])('%s while the job of a part that had stopped went on', async (_what, by, goes) => {
+        const { org, plan } = accountAndContact();
+        const [account] = org.rows.get('Account') ?? [];
+        const since = (seconds: number) => new Date(Date.parse(RUN_ENDED) + seconds * 1_000);
+        Object.assign(account, {
+          LastModifiedDate: since(20).toISOString(),
+          LastModifiedById: by,
+        });
+
+        await removeRunRecords(
+          org,
+          plan,
+          part({
+            runUserId: USER,
+            // When the job ended, on this machine's clock and as the org dated it.
+            runRecordedAt: since(30),
+            writtenUntil: since(30),
+            runStoppedAt: since(0),
+          }),
+        );
+
+        expect(org.has('Account', String(account.Id))).toBe(!goes);
       });
 
       it('unasked, a run dated by when it was recorded keeps its ten seconds of leeway', async () => {

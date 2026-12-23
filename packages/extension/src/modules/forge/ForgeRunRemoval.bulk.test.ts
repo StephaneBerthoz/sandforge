@@ -8,6 +8,7 @@ import {
   bulkDeleteJob,
   removalOrg,
   removeRunRecords,
+  spanDatedOf,
   type BulkDeleteAnswer,
   type RemovalOrg,
   type RunRecords,
@@ -914,13 +915,16 @@ describe('the records a Bulk API job wrote once its run was killed', () => {
         return { totalSize: at ? 1 : 0, done: true, records: at ? [{ CreatedDate: at }] : [] };
       }) as never,
     });
-    expect(span).toEqual({ first: '2026-11-13T16:05:40.000Z', last: '2026-11-13T16:07:33.000Z' });
+    if (!span) throw new Error('not dated');
+    expect(span).toMatchObject({
+      first: '2026-11-13T16:05:40.000Z',
+      last: '2026-11-13T16:07:33.000Z',
+    });
     const records = JournalPart.read(file, 0)?.runRecords();
     if (!records) throw new Error('no part');
 
     const outcome = await removeRunRecords(org, records, {
-      runStartedAt: new Date(span?.first ?? ''),
-      runEndedAt: new Date(span?.last ?? ''),
+      ...spanDatedOf({ ...span, stoppedAt: KILLED }),
       includeChanged: false,
     });
 

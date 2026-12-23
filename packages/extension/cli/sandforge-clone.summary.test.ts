@@ -1634,6 +1634,7 @@ describe('sandforge-clone --summary', () => {
       expect(dated.result.writtenBetween).toEqual({
         first: '2026-10-20T10:00:01.000Z',
         last: '2026-10-20T10:04:30.000Z',
+        stoppedAt: expect.any(String),
       });
       expect(asked).toEqual([
         "SELECT CreatedDate FROM Account WHERE Id = '001000000000900AAA'",
@@ -1713,6 +1714,7 @@ describe('sandforge-clone --summary', () => {
       expect(dated.result.writtenBetween).toEqual({
         first: '2026-10-20T10:00:01.000Z',
         last: '2026-10-20T10:04:30.000Z',
+        stoppedAt: expect.any(String),
       });
       // The org first: the recycle bin only once it dates nothing.
       expect(asked.map(({ scanAll }) => scanAll)).toEqual([false, false, true, true]);

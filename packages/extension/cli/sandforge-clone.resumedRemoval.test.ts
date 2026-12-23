@@ -183,9 +183,11 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
 
   const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
   const targetConn = {
-    query: vi.fn(async (soql: string) =>
-      soql.includes(' FROM Organization ') ? page([{ Id: TARGET_ORG, IsSandbox: true }]) : page([]),
-    ),
+    query: vi.fn(async (soql: string) => {
+      if (soql.includes(' FROM Organization ')) return page([{ Id: TARGET_ORG, IsSandbox: true }]);
+      // A record's date, which a run is dated by from its journal.
+      return / WHERE Id = '\w+'$/.test(soql) ? page((await org.query(soql)).records) : page([]);
+    }),
     queryMore: vi.fn(async () => page([])),
     identity: vi.fn(async () => ({ user_id: MEMORY_ORG_USER })),
     tooling: { query: vi.fn(async () => page([])), queryMore: vi.fn(async () => page([])) },
@@ -1185,6 +1187,66 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           await expectOrdersKept(changedLast);
         },
       );
+    });
+
+    describe('killed during a call the org ended long after, and never taken up', () => {
+      const TASK = copied('00T', 8);
+
+      /** The account, an order and the task a flow opened on it, then the order's item, landed late. */
+      async function killed(beforeItLands?: () => void): Promise<void> {
+        await begin('10:00:00');
+        await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+        await wrote('Order', '10:00:02', [
+          [ORDERS[0], { AccountId: ACCOUNT.target, Status: 'Draft' }],
+        ]);
+        org.add('Task', {
+          Id: TASK.target,
+          AccountId: ACCOUNT.target,
+          WhatId: null,
+          CreatedById: MEMORY_ORG_USER,
+          LastModifiedById: MEMORY_ORG_USER,
+        });
+        await killedDuring(
+          'OrderItem',
+          ['10:00:03', '10:00:43'],
+          [[ITEMS[0], { OrderId: ORDERS[0].target }]],
+          beforeItLands,
+        );
+        keepJournal();
+      }
+
+      it('goes whole when nobody changed anything', async () => {
+        await killed();
+
+        expect((await remove('10:05:00')).status).toBe('success');
+        expect(left()).toEqual({});
+      });
+
+      it('leaves the account a colleague changed before it landed, until told to take it', async () => {
+        await killed(() => edited('Account', ACCOUNT, '10:00:20', { Phone: '1' }, COLLEAGUE));
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual([
+          ['OrderItem', 1, 1, 0, 0],
+          ['Order', 1, 1, 0, 0],
+          ['Account', 1, 0, 1, 0],
+        ]);
+        expect(removed.exit).toBe(3);
+        expect(left()).toEqual({ Account: 1, Task: 1 });
+
+        expect((await remove('10:06:00', '--include-changed')).status).toBe('success');
+        expect(left()).toEqual({});
+      });
+
+      it('leaves the task made with its account that a colleague changed before it landed, and the account', async () => {
+        await killed(() => edited('Task', TASK, '10:00:20', { Subject: 'Call first' }, COLLEAGUE));
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects).at(-1)).toEqual(['Account', 1, 0, 0, 1, 'Task']);
+        expect(left()).toEqual({ Account: 1, Task: 1 });
+      });
     });
 
     it('says of the orders an automation dated anew once the resume had its answer that nobody may have changed them', async () => {

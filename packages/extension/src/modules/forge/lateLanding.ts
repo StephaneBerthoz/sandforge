@@ -14,6 +14,11 @@
  * them before it. A record that was there already, which the org dated anew
  * as it wrote under it, may have been changed by someone while the clone was
  * stopped, and that date covers theirs: it stays, and the removal says why.
+ *
+ * A clone never taken up is dated from its journal, and does end with that
+ * landing. What the org dated in between tells who modified it last: a record
+ * someone else than the run's user did is theirs ({@link changedOnceStopped}).
+ * One the call dated anew after them no longer says so, and goes.
  */
 import type { ForgeRunObjectRecords } from '@sandforge/shared';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
@@ -65,4 +70,49 @@ export async function landingAfter(
     }
   }
   return start <= last ? { start, end: last + LANDS_FOR_MS, created: written } : undefined;
+}
+
+/**
+ * Of the records `ids` of a run, of one object, modified after the run had
+ * stopped writing and no later than its last call landed, the keys of those
+ * its user did not leave so: someone changed them meanwhile. One whose last
+ * modifier the org does not say is told by its dates: never modified since it
+ * was created, it is the run's; any other is taken for theirs.
+ *
+ * @param user - The user the run wrote as, when it is known.
+ */
+export async function changedOnceStopped(
+  org: Pick<OrgSession, 'query'>,
+  objectApiName: string,
+  ids: readonly string[],
+  user: string | undefined,
+): Promise<Set<string>> {
+  const theirs = new Set(ids.map((id) => id.slice(0, 15)));
+  const read = async (
+    columns: readonly string[],
+    runs: (row: Record<string, unknown>) => boolean,
+  ): Promise<boolean> => {
+    try {
+      for (const row of await readRecordsById(org, objectApiName, columns, ids)) {
+        if (typeof row.Id === 'string' && runs(row)) theirs.delete(row.Id.slice(0, 15));
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const byAuthor = await read(
+    ['LastModifiedById'],
+    (row) =>
+      user !== undefined &&
+      typeof row.LastModifiedById === 'string' &&
+      row.LastModifiedById.slice(0, 15) === user.slice(0, 15),
+  );
+  if (!byAuthor || user === undefined) {
+    await read(
+      ['CreatedDate', 'LastModifiedDate'],
+      (row) => Date.parse(String(row.LastModifiedDate)) <= Date.parse(String(row.CreatedDate)),
+    );
+  }
+  return theirs;
 }

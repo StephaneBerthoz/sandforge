@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { landingAfter, withinLanding } from './lateLanding';
+import { changedOnceStopped, landingAfter, withinLanding } from './lateLanding';
 
 const at = (time: string): string => `2026-12-22T${time}.000+0000`;
 const ms = (time: string): number => Date.parse(at(time));
@@ -67,5 +67,52 @@ describe('when a call a run was killed during landed', () => {
     const target = org({});
     expect(await landingAfter(target, undefined, 0)).toBeUndefined();
     expect(target.query).not.toHaveBeenCalled();
+  });
+});
+
+describe('of the records modified once a run had stopped, before its last call landed', () => {
+  const RUN_USER = '005000000000001AAA';
+  const COLLEAGUE = '005000000000002AAA';
+  const [LANDED, CHANGED, REDATED] = [1, 2, 3].map((n) => id('500', n));
+  const rows: Record<string, Record<string, string>> = {
+    [LANDED]: { CreatedDate: at('10:00:43'), LastModifiedDate: at('10:00:43') },
+    [CHANGED]: { CreatedDate: at('10:00:02'), LastModifiedDate: at('10:00:20') },
+    [REDATED]: { CreatedDate: at('10:00:02'), LastModifiedDate: at('10:00:43') },
+  };
+  const by: Record<string, string> = {
+    [LANDED]: RUN_USER,
+    [CHANGED]: COLLEAGUE,
+    [REDATED]: RUN_USER,
+  };
+
+  /** An org that says who modified each record last, unless the object keeps no word of it. */
+  const saying = (columns: readonly string[]) => ({
+    query: vi.fn(async (soql: string) => {
+      const asked = (/^SELECT (.+) FROM /.exec(soql)?.[1] ?? '').split(', ').slice(1);
+      if (!asked.every((column) => columns.includes(column))) throw new Error('No such column');
+      const records = Object.entries(rows).map(([Id, dates]) => ({
+        Id,
+        ...dates,
+        LastModifiedById: by[Id],
+      }));
+      return { totalSize: records.length, records };
+    }),
+  });
+  const DATES = ['CreatedDate', 'LastModifiedDate'];
+  const theirs = async (columns: readonly string[], user: string | undefined) =>
+    [...(await changedOnceStopped(saying(columns), 'Case', Object.keys(rows), user))].sort();
+  const keys = (...ids: string[]) => ids.map((one) => one.slice(0, 15));
+
+  it('says the ones someone else than its user modified last are theirs', async () => {
+    expect(await theirs([...DATES, 'LastModifiedById'], RUN_USER)).toEqual(keys(CHANGED));
+  });
+
+  it('takes for theirs any but the ones never modified, where the org or the run does not tell by whom', async () => {
+    expect(await theirs(DATES, RUN_USER)).toEqual(keys(CHANGED, REDATED));
+    expect(await theirs([...DATES, 'LastModifiedById'], undefined)).toEqual(keys(CHANGED, REDATED));
+  });
+
+  it('takes them all for theirs when the org does not answer', async () => {
+    expect(await theirs([], RUN_USER)).toEqual(keys(LANDED, CHANGED, REDATED));
   });
 });

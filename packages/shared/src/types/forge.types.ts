@@ -2738,6 +2738,13 @@ export interface ForgeWrittenBetween {
    * the run. ISO 8601.
    */
   last: string;
+  /**
+   * Of a run dated from its journal, when it stopped writing: when it ended,
+   * or its last call went, on the clock of the machine that ran it, ISO 8601.
+   * A call it was killed during may have ended long after, and `last` with
+   * it: what someone else than the run's user modified in between is theirs.
+   */
+  stoppedAt?: string;
 }
 
 /**

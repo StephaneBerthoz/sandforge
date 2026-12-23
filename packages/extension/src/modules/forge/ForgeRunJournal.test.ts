@@ -844,8 +844,38 @@ describe("a run's journal", () => {
       lastCreated: { objectApiName: 'Contact', id: NEW_CONTACT_A },
       lastUpdated: { objectApiName: 'Account', id: NEW_ACCOUNT_A },
       lastAt: '2026-10-13T10:05:00.000Z',
+      stoppedAt: '2026-10-13T10:05:00.000Z',
       calls: { at: '2026-10-13T10:05:00.000Z', lastAt: '2026-10-13T10:05:00.000Z' },
     });
+  });
+
+  it('says when a run, or its part, stopped writing: its end, or its last call, never the end a window gave it since', async () => {
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await journal.begin('stopped', 'tgt-org', STARTED);
+      let store = journal.open('stopped');
+      store.beginPart(new Date('2026-10-13T10:00:00.000Z'));
+      store.sent('Account', [], [], new Date('2026-10-13T10:01:00.000Z'));
+      store.close();
+      vi.setSystemTime(new Date('2026-10-13T10:01:30.000Z'));
+      await journal.stop('stopped', 'cancelled', 'run-0');
+      store = journal.open('stopped');
+      store.beginPart(new Date('2026-10-13T11:00:00.000Z'));
+      store.sent('Contact', [], [], new Date('2026-10-13T11:02:00.000Z'));
+      store.close();
+      // Found the next day, by the window opened then.
+      vi.setSystemTime(new Date('2026-10-14T08:00:00.000Z'));
+      await journal.stop('stopped', 'interrupted', 'run-1');
+    } finally {
+      vi.useRealTimers();
+    }
+    const file = journal.pathOf('stopped');
+
+    expect(journal.writeBoundsAt(file).stoppedAt).toBe('2026-10-13T11:02:00.000Z');
+    expect(journal.writeBoundsAt(file, 0).stoppedAt).toBe('2026-10-13T10:01:30.000Z');
+    expect(journal.writeBoundsAt(file, 1).stoppedAt).toBe('2026-10-13T11:02:00.000Z');
   });
 
   it('says when the calls of a run went, or those of one of its parts, and the objects of those without an answer', async () => {
