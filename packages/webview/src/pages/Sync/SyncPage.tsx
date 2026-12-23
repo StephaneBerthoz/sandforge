@@ -67,7 +67,7 @@ import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
 import { SyncFilesLine, SyncFilesSummary } from './SyncFilesLine';
 import { SyncRunRemoval, SyncRunVerify } from './syncRemovalParts';
 import { syncRunWroteRecords } from './syncRunWrote';
-import { SyncRunOutcome } from './SyncOutcome';
+import { SyncObjectNotes, SyncRunOutcome, syncNotesOf } from './SyncOutcome';
 import { handleTabListKeyDown } from '../../components/ui/tabListKeys';
 import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../Forge/PriceCurrenciesResult';
@@ -1495,7 +1495,8 @@ export const SyncPage: React.FC = () => {
                           obj.standardPricebookMatched ||
                           hasWrittenLines(obj) ||
                           (obj.currenciesReplaced?.length ?? 0) > 0 ||
-                          (obj.pricesSettled?.length ?? 0) > 0) && (
+                          (obj.pricesSettled?.length ?? 0) > 0 ||
+                          syncNotesOf(obj).length > 0) && (
                           <CardBody>
                             {/* Read up to the bound: the run copied part of
                                 the object, which is why it is partial. */}
@@ -1557,6 +1558,10 @@ export const SyncPage: React.FC = () => {
                             {obj.pricesSettled && obj.pricesSettled.length > 0 && (
                               <PriceCurrenciesResult entries={obj.pricesSettled} />
                             )}
+                            <SyncObjectNotes
+                              result={obj}
+                              testId={`sync-result-notes-${obj.objectApiName}`}
+                            />
                           </CardBody>
                         )}
                       </Card>

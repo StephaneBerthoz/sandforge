@@ -1596,6 +1596,62 @@ describe('SyncPage', () => {
       expect(line).toContain('The next run reads the changes since');
     });
 
+    it('says under an object whose deletions were not carried the notes its line sends to', () => {
+      draft.value = {
+        currentStep: 5,
+        direction: 'source_to_target',
+        mode: 'delta',
+        conflictStrategy: 'source_wins',
+        sourceOrgId: 'org-1',
+        targetOrgId: 'org-2',
+        objectEntries: [upsertEntry],
+        mappingsByObject: {},
+        transforms: [],
+      };
+      const why = 'The records the source deleted of Account could not be read.';
+      mockExecuteMutationState.data = {
+        configId: 'cfg',
+        operationId: 'op',
+        status: 'partial',
+        objectResults: [
+          {
+            objectApiName: 'Account',
+            operation: 'upsert',
+            processed: 3,
+            success: 3,
+            failed: 0,
+            skipped: 0,
+            conflictCount: 0,
+            errors: [why],
+            delta: {
+              read: 'delta',
+              since: '2026-10-13T09:00:00.000Z',
+              changed: 3,
+              deletionsChecked: true,
+              deleted: 0,
+              deleteFailed: 0,
+              deletionError: why,
+            },
+          },
+        ],
+        totalProcessed: 3,
+        totalSuccess: 3,
+        totalFailed: 0,
+        totalSkipped: 0,
+        duration: 1,
+        timestamp: '2026-10-13T10:00:01.000Z',
+      };
+      useOrgStore.setState({ orgs: mockOrgs });
+      render(<SyncPage />);
+
+      const line = screen.getByTestId('sync-result-delta-Account');
+      expect(line.textContent).toContain('the notes of this object say why');
+      const notes = screen.getByTestId('sync-result-notes-Account');
+      expect(notes.textContent).toBe(why);
+      expect(line.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByTestId('sync-result-refusals')).toBeNull();
+    });
+
     it('says on the results the prices read in a currency the target lacks, apart from the refusals', () => {
       // Taken out of the object's errors, where they read as refusals, they
       // are said as the history says them.

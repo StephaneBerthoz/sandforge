@@ -2,6 +2,8 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { SyncExecutionResult, SyncObjectResult } from '@sandforge/shared';
+import { translateError } from '@sandforge/shared';
+import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { formatNumber } from '../../utils/formatters';
@@ -131,12 +133,58 @@ export function syncObjectsShort(result: SyncExecutionResult): number {
   ).length;
 }
 
-/** The objects whose deletions in the source the run could not all carry. */
-function deletionsOwedOf(result: SyncExecutionResult): string[] {
-  return result.objectResults
-    .filter((object) => object.delta?.deletionError !== undefined)
-    .map((object) => object.objectApiName);
+/** The objects of the run that `holds` is true of, by name. */
+function objectsOf(
+  result: SyncExecutionResult,
+  holds: (object: SyncObjectResult) => boolean,
+): string[] {
+  return result.objectResults.filter(holds).map((object) => object.objectApiName);
 }
+
+/** Whether the run could not carry all that the source deleted of an object. */
+const deletionsOwed = (object: SyncObjectResult): boolean =>
+  object.delta?.deletionError !== undefined;
+
+/** Whether the run left an object out before it wrote. */
+const leftOutWhole = (object: SyncObjectResult): boolean => object.leftOutWhole === true;
+
+/** Whether the target refused some of an object: a record sent, or a delete the source called for. */
+const refusedSome = (object: SyncObjectResult): boolean =>
+  object.failed > 0 || (object.delta?.deleteFailed ?? 0) > 0;
+
+/**
+ * What a run notes of an object the target refused nothing of: records left
+ * to the platform, files not copied, a watermark not saved, why it was left
+ * out. Kept with the refusals in `errors`, they were drawn as refusals.
+ */
+export function syncNotesOf(object: SyncObjectResult): readonly string[] {
+  return refusedSome(object) ? [] : object.errors;
+}
+
+/** Props for {@link SyncObjectNotes}. */
+export interface SyncObjectNotesProps {
+  result: SyncObjectResult;
+  testId: string;
+}
+
+/** The notes of one object ({@link syncNotesOf}), under its other lines, none of them an error. */
+export const SyncObjectNotes: React.FC<SyncObjectNotesProps> = ({ result, testId }) => {
+  const notes = syncNotesOf(result);
+  if (notes.length === 0) return null;
+  return (
+    <ul className="mt-1 flex flex-col gap-1 text-xs text-text-primary" data-testid={testId}>
+      {notes.map((note, index) => {
+        const hint = translateError(note);
+        return (
+          <li key={index} className="wrap-break-word">
+            {note}
+            {hint && <ErrorExplanation hint={hint} />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
 
 /** Props for {@link SyncRunOutcomeLines}. */
 interface SyncRunOutcomeLinesProps {
@@ -153,7 +201,8 @@ interface SyncRunOutcomeLinesProps {
 const SyncRunOutcomeLines: React.FC<SyncRunOutcomeLinesProps> = ({ result, org, testId }) => {
   const { t } = useTranslation();
   const short = syncObjectsShort(result);
-  const deletionsOwed = deletionsOwedOf(result);
+  const owed = objectsOf(result, deletionsOwed);
+  const leftOut = objectsOf(result, leftOutWhole);
   const why = result.cancelled ? undefined : result.error;
   const line = (id: string, text: string): React.ReactNode => (
     <p className="text-xs text-text-primary" data-testid={`${testId}-${id}`}>
@@ -164,18 +213,20 @@ const SyncRunOutcomeLines: React.FC<SyncRunOutcomeLinesProps> = ({ result, org, 
     result.status !== 'success' &&
     !stoppedEarly(result) &&
     why === undefined &&
-    short + deletionsOwed.length + countsOf(result).failed === 0;
+    short + owed.length + leftOut.length + countsOf(result).failed === 0;
   return (
     <>
       {why !== undefined && line('why', why)}
-      {deletionsOwed.length > 0 &&
+      {owed.length > 0 &&
         line(
           'deletions',
           t('syncParts.outcome.deletionsOwed', {
             org: org || t('syncParts.outcome.theTarget'),
-            objects: deletionsOwed.join(', '),
+            objects: owed.join(', '),
           }),
         )}
+      {leftOut.length > 0 &&
+        line('left-out', t('syncParts.outcome.leftOut', { objects: leftOut.join(', ') }))}
       {short > 0 &&
         line(
           'short',
@@ -216,7 +267,9 @@ export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
   const { t } = useTranslation();
   const { synced, removed, deleted, failed } = countsOf(result);
   const cancelled = result.cancelled === true;
-  const refused = result.objectResults.filter((object) => object.errors.length > 0);
+  const refused = result.objectResults.filter(
+    (object) => refusedSome(object) && object.errors.length > 0,
+  );
   return (
     <RunOutcome
       kind={runOutcomeOf({
@@ -224,7 +277,9 @@ export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
         stopped: stoppedEarly(result) || result.error !== undefined,
         simulation: false,
         written: synced + removed + deleted,
-        shortfalls: syncObjectsShort(result) + deletionsOwedOf(result).length,
+        shortfalls:
+          syncObjectsShort(result) +
+          objectsOf(result, (object) => deletionsOwed(object) || leftOutWhole(object)).length,
       })}
       failed={runDrawnAsFailed({ status: result.status, cancelled, failedRecords: failed })}
       sentence={syncOutcomeSentence(t, result, org)}

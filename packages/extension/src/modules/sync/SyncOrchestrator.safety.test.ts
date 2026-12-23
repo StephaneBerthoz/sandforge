@@ -482,7 +482,15 @@ describe('SyncOrchestrator — before the first write', () => {
     ]);
     expect(target.insert.mock.calls.map(([object]) => object)).toEqual(['Account']);
     const contacts = result.objectResults.find((o) => o.objectApiName === 'Contact');
-    expect(contacts).toMatchObject({ processed: 0, success: 0, failed: 0, skipped: 2 });
+    expect(contacts).toMatchObject({
+      processed: 0,
+      success: 0,
+      failed: 0,
+      skipped: 2,
+      leftOutWhole: true,
+    });
+    const accounts = result.objectResults.find((o) => o.objectApiName === 'Account');
+    expect(accounts?.leftOutWhole).toBeUndefined();
     expect(contacts?.errors).toEqual([
       'Object is not createable on target org: the user the run writes as may not create ' +
         'Contact records there. None of its records were sent. Left out of the run, as ' +

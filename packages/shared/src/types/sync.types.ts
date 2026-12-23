@@ -910,6 +910,12 @@ export interface SyncObjectResult {
    * neither. Absent for the other operations.
    */
   upsertSplit?: { created: number; updated: number };
+  /**
+   * Set on an object the run left out before its first write, as the person
+   * confirmed: the target would take none of its records. They count among
+   * `skipped`, and `errors` says why. Absent otherwise.
+   */
+  leftOutWhole?: true;
   /** Of an object matched on fields: what the read of its key found in the target. */
   matchKey?: SyncMatchKeyOutcome;
   /**

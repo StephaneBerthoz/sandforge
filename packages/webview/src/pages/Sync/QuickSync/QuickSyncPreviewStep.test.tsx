@@ -564,6 +564,34 @@ describe('QuickSyncPreviewStep', () => {
     expect(screen.queryByTestId('quick-sync-result-errors-PricebookEntry')).toBeNull();
   });
 
+  it('says on an object what the run notes of it, the target having refused none of its records', () => {
+    render(
+      <QuickSyncPreviewStep
+        {...defaultProps}
+        result={{
+          ...mockResult,
+          objectResults: [
+            {
+              objectApiName: 'FeedItem',
+              operation: 'insert',
+              processed: 2,
+              success: 2,
+              failed: 0,
+              skipped: 3,
+              conflictCount: 0,
+              errors: ['3 tracked changes left out: the platform writes them itself.'],
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('quick-sync-result-notes-FeedItem').textContent).toBe(
+      '3 tracked changes left out: the platform writes them itself.',
+    );
+    expect(screen.queryByTestId('quick-sync-result-refusals')).toBeNull();
+  });
+
   it('calls a run a cancel stopped cancelled, not partial', () => {
     render(
       <QuickSyncPreviewStep

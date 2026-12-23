@@ -76,7 +76,7 @@ describe('SyncFilesLine', () => {
     expect(text).toContain('1 skipped: larger than the largest file');
     expect(text).toContain('2 skipped: past the most a run copies');
     expect(text).toContain('1 not copied: no record it hangs on was written');
-    expect(text).toContain('1 file could not be copied: the notes below say why');
+    expect(text).toContain('1 file could not be copied: the notes of this object say why');
   });
 
   it("says what a simulation's run would copy", () => {

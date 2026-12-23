@@ -1309,6 +1309,7 @@ function leftOutResult(
     failed: 0,
     skipped: rows,
     conflictCount: 0,
+    leftOutWhole: true,
     errors: [`${refusal.message} Left out of the run, as confirmed before it wrote.`],
   };
 }

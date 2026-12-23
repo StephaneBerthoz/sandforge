@@ -8,7 +8,13 @@ import de from '../../i18n/locales/de.json';
 import es from '../../i18n/locales/es.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
 import ja from '../../i18n/locales/ja.json';
-import { SyncRunOutcome, syncObjectsShort, syncOutcomeSentence } from './SyncOutcome';
+import {
+  SyncObjectNotes,
+  SyncRunOutcome,
+  syncNotesOf,
+  syncObjectsShort,
+  syncOutcomeSentence,
+} from './SyncOutcome';
 
 /** An object of 100 accounts, all written. */
 const ACCOUNT: SyncObjectResult = {
@@ -347,6 +353,60 @@ describe('SyncRunOutcome', () => {
     expect(header.querySelectorAll('p')).toHaveLength(1);
   });
 
+  it('leaves the notes of an object the target refused nothing of out of the refusals', () => {
+    // "3 tracked changes left out" was drawn in red, among the records refused.
+    const noted = {
+      ...ACCOUNT,
+      objectApiName: 'FeedItem',
+      skipped: 3,
+      errors: ['3 tracked changes left out: the platform writes them itself.'],
+    };
+    render(
+      <SyncRunOutcome result={runOf([ACCOUNT, noted])} org="UAT" testId="sync-result">
+        <p />
+      </SyncRunOutcome>,
+    );
+    expect(screen.getByTestId('sync-result-header').dataset.tone).toBe('done');
+    expect(screen.queryByTestId('sync-result-refusals')).toBeNull();
+  });
+
+  it('lists among the refusals an object whose deletes alone were refused', () => {
+    render(
+      <SyncRunOutcome
+        result={runOf(
+          [{ ...ACCOUNT, delta: delta(2, 1), errors: ['DELETE_FAILED: held by an order'] }],
+          { status: 'partial' },
+        )}
+        org="UAT"
+        testId="sync-result"
+      >
+        <p />
+      </SyncRunOutcome>,
+    );
+    expect(within(screen.getByTestId('sync-result-refusals')).getByText('Account')).toBeDefined();
+  });
+
+  it('names an object left out of the run, which is then short of it', () => {
+    // Its records counted as skipped alone, the run read as whole, in green.
+    const leftOut: SyncObjectResult = {
+      ...nothingDone,
+      objectApiName: 'Contact',
+      skipped: 200,
+      leftOutWhole: true,
+      errors: ['Object is not createable on target org.'],
+    };
+    render(
+      <SyncRunOutcome result={runOf([ACCOUNT, leftOut])} org="UAT" testId="sync-result">
+        <p />
+      </SyncRunOutcome>,
+    );
+    expect(screen.getByTestId('sync-result-header').dataset.tone).toBe('short');
+    expect(screen.getByTestId('sync-result-left-out').textContent).toBe(
+      'Left out of the run, as confirmed before it wrote: Contact. The notes of each object say why.',
+    );
+    expect(screen.queryByTestId('sync-result-refusals')).toBeNull();
+  });
+
   it('leaves the reason of a run the person cancelled to the sentence', () => {
     render(
       <SyncRunOutcome
@@ -387,5 +447,41 @@ describe('SyncRunOutcome', () => {
       </SyncRunOutcome>,
     );
     expect(screen.getByTestId('sync-result-header').dataset.tone).toBe(tone);
+  });
+});
+
+describe('SyncObjectNotes', () => {
+  const NOTE = '3 tracked changes left out: the platform writes them itself.';
+
+  it('says what a run notes of an object, not as a refusal', () => {
+    render(<SyncObjectNotes result={{ ...ACCOUNT, errors: [NOTE] }} testId="notes" />);
+    const notes = screen.getByTestId('notes');
+    expect(notes.textContent).toBe(NOTE);
+    expect(notes.querySelector('.text-status-error')).toBeNull();
+  });
+
+  it('explains a note whose code the panel knows', () => {
+    render(
+      <SyncObjectNotes
+        result={{
+          ...ACCOUNT,
+          errors: ['1 file could not be copied: STORAGE_LIMIT_EXCEEDED: storage limit exceeded'],
+        }}
+        testId="notes"
+      />,
+    );
+    expect(within(screen.getByTestId('notes')).getByTestId('error-hint')).toBeDefined();
+  });
+
+  it.each<[string, Partial<SyncObjectResult>]>([
+    ['with nothing to note', {}],
+    ['with refusals, listed above', { failed: 1, errors: ['DUPLICATE_VALUE: Email'] }],
+    ['with deletes refused, listed above', { delta: delta(0, 1), errors: ['DELETE_FAILED: x'] }],
+  ])('draws nothing for an object %s', (_case, more) => {
+    const { container } = render(
+      <SyncObjectNotes result={{ ...ACCOUNT, ...more }} testId="notes" />,
+    );
+    expect(container.textContent).toBe('');
+    expect(syncNotesOf({ ...ACCOUNT, ...more })).toEqual([]);
   });
 });

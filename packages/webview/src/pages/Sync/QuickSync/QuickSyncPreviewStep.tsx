@@ -12,7 +12,7 @@ import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { SyncEarlierCopiesNotice } from '../SyncEarlierCopies';
 import { SyncRunRemoval } from '../syncRemovalParts';
-import { SyncRunOutcome } from '../SyncOutcome';
+import { SyncObjectNotes, SyncRunOutcome, syncNotesOf } from '../SyncOutcome';
 import { SyncWrittenLines, hasWrittenLines } from '../SyncWrittenLines';
 import { stillRanOf } from '../../shared/RecordTypeGivenLine';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
@@ -153,7 +153,8 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
                 obj.standardPricebookMatched ||
                 hasWrittenLines(obj) ||
                 (obj.currenciesReplaced?.length ?? 0) > 0 ||
-                (obj.pricesSettled?.length ?? 0) > 0) && (
+                (obj.pricesSettled?.length ?? 0) > 0 ||
+                syncNotesOf(obj).length > 0) && (
                 <CardBody>
                   {/* Read up to the bound, as the Sync tab says it: the run copied part of it. */}
                   <SyncReadCutLine
@@ -181,6 +182,10 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
                   {obj.pricesSettled && obj.pricesSettled.length > 0 && (
                     <PriceCurrenciesResult entries={obj.pricesSettled} />
                   )}
+                  <SyncObjectNotes
+                    result={obj}
+                    testId={`quick-sync-result-notes-${obj.objectApiName}`}
+                  />
                 </CardBody>
               )}
             </Card>
