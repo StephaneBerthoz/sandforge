@@ -278,6 +278,34 @@ describe('a clone in the mode everything', () => {
     },
   );
 
+  it('takes the address and the number out of the subject of a task, and sends it as read in the mode standard', async () => {
+    // The org describes it a combobox: a text beside the values it offers.
+    const fields = [
+      field('Id', { createable: false, updateable: false, type: 'id' }),
+      field('Subject', { type: 'combobox', length: 255 }),
+    ];
+    const rows = [
+      {
+        Id: canonicalRecordId('00TS00000000001')!,
+        Subject: 'Call Ottoline on +33 6 39 98 74 01, jo@corp-sample.test',
+      },
+    ];
+    const graph: ForgeGraph = {
+      ...GRAPH,
+      nodes: [{ ...NODE, objectApiName: 'Task', piiFields: [], anonymizeFields: [] }],
+    };
+
+    const all = await runOf(graph, 'everything', fields, { fields, rows });
+    expect(all.sent[0]?.Subject).toMatch(
+      /^Call Ottoline on \+33 ?6 ?39 ?98[ \d]+, [^\s@]+@example\.invalid$/,
+    );
+    expect(all.sent[0]?.Subject).not.toContain('74 01');
+    expect(all.summary.shortTexts).toEqual([{ objectApiName: 'Task', fields: ['Subject'] }]);
+
+    const standard = await runOf(graph, 'standard', fields, { fields, rows });
+    expect(standard.sent[0]?.Subject).toBe(rows[0]?.Subject);
+  });
+
   it('leaves a short text as read in the mode standard', async () => {
     const [row] = await run('standard');
 

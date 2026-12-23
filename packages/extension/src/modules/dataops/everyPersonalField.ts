@@ -245,6 +245,13 @@ export function personalFieldsOfMode<F extends EverythingCandidate>(
     : named;
 }
 
+/**
+ * Types a short text is written in: text of one line, and the same beside a
+ * list of values it offers, which restricts nothing — a task's subject, an
+ * event's.
+ */
+const SHORT_TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'combobox']);
+
 /** What the pass over short texts reads of a field, besides what the mode reads. */
 export interface ShortTextCandidate extends EverythingCandidate {
   /** The describe marks it an External ID: a write matches the target's records on it. */
@@ -256,17 +263,19 @@ export interface ShortTextCandidate extends EverythingCandidate {
 /**
  * The short texts of an object a copy in the mode `everything` reads for the
  * personal data they hold (Forge, Sync): each text field of one line
- * (`string`) a run writes that no rule names — neither the detector, the
- * org's classification nor the mode (`named`) —, what proves to be personal
- * data in it replaced where it stands (`redactShortText`).
+ * ({@link SHORT_TEXT_TYPES}) a run writes that no rule names — neither the
+ * detector, the org's classification nor the mode (`named`) —, what proves to
+ * be personal data in it replaced where it stands (`redactShortText`).
  *
  * A short text was copied as read whatever it held: the IBAN, the social
  * security number, the address or the name of the record's person typed in a
- * reference field reached the target. Left out, a field a value of which
+ * reference field reached the target; so did what people type most of it in,
+ * the subject of a task and of an event, which the org describes a
+ * `combobox`. Left out, a field a value of which
  * finds a record, which a redaction would change in some rows and not in
  * others: an External ID, a field the org holds unique, and the fields `keys`
  * names — those a Sync matches the target's records on. A picklist, a
- * lookup, a number or an email field is no `string`, and a field the org
+ * lookup, a number or an email field is none of them, and a field the org
  * computes is written by none. DataOps masks in place and passes over none:
  * what a short text holds is found, for it, by the verification of the
  * masking.
@@ -286,7 +295,7 @@ export function shortTextsOf<F extends ShortTextCandidate>(
   const out = new Set([...named, ...keys].map((name) => name.toLowerCase()));
   return fields.filter(
     (field) =>
-      field.type.toLowerCase() === 'string' &&
+      SHORT_TEXT_TYPES.has(field.type.toLowerCase()) &&
       field.name !== 'Id' &&
       !out.has(field.name.toLowerCase()) &&
       writtenByPeople(field) &&

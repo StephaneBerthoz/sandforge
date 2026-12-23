@@ -245,7 +245,7 @@ export function runAnonymization(
 }
 
 /**
- * The short texts of a run in the mode `everything`, per object: the `string`
+ * The short texts of a run in the mode `everything`, per object: the one-line
  * fields no rule names (`shortTextsOf`), what the rules name being what
  * discovery named on the object's node — the user's selection aside: a field
  * taken out of the selection is written as read, never redacted — or, for an

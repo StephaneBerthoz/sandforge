@@ -601,8 +601,9 @@ mask:
   whole, pick Fake, Hash or Nullify
 - **Short texts, in a copy.** A Forge clone in the mode `everything` and a
   Sync run that anonymizes read, besides,
-  each text field of one line that no rule names -- a reference, a subject,
-  a title -- for the personal data it holds, and replace what proves to be
+  each text field of one line that no rule names -- a reference, a title, a
+  subject, a task's and an event's among them since 1.94.0 -- for the
+  personal data it holds, and replace what proves to be
   someone's where it stands, as Redact replaces it in a long text, held to
   the field's length. A short text holds codes more often than sentences --
   an order, an invoice or a build number, a product's reference, a barcode,

@@ -310,6 +310,8 @@ describe('syncAnonymizedFieldsOf', () => {
         { name: 'Match_Code__c', type: 'string', createable: true, length: 20 },
         { name: 'Constant__c', type: 'string', createable: true, length: 20 },
         { name: 'Level__c', type: 'picklist', createable: true },
+        // A text beside the values it offers, as a task's subject is.
+        { name: 'Subject', type: 'combobox', createable: true, length: 255 },
         { name: 'Classified__c', type: 'string', createable: true, length: 40 },
         { name: 'Stamp__c', type: 'string', createable: false, length: 40 },
       ],
@@ -327,6 +329,7 @@ describe('syncAnonymizedFieldsOf', () => {
     expect(selected.texts).toEqual([
       { name: 'Reference__c', treatment: 'redact', length: 255 },
       { name: 'Title', treatment: 'redact', length: 128 },
+      { name: 'Subject', treatment: 'redact', length: 255 },
     ]);
     expect(selected.fields.map((field) => field.name)).toEqual(['LastName', 'Classified__c']);
   });

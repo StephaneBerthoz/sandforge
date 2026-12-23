@@ -225,7 +225,7 @@ describe('isAddressPartNamed', () => {
 });
 
 describe('shortTextsOf', () => {
-  it('names each text of one line a run writes that no rule names, and no key, picklist or computed field', () => {
+  it('names each text of one line a run writes that no rule names, one that offers its values among them, and no key, picklist or computed field', () => {
     const fields: ShortTextCandidate[] = [
       ...CONTACT,
       field('Title', 'string'),
@@ -234,7 +234,8 @@ describe('shortTextsOf', () => {
       { ...field('Badge__c', 'string'), unique: true },
       field('Match_Code__c', 'string'),
       field('Level__c', 'picklist'),
-      field('Nickname__c', 'combobox'),
+      // What a person types beside the values it offers: a task's subject, an event's.
+      field('Subject', 'combobox'),
       field('Code__c', 'string', { autoNumber: true, createable: false, updateable: false }),
       field('Label__c', 'string', { calculated: true, createable: false, updateable: false }),
       field('Secret__c', 'encryptedstring'),
@@ -244,7 +245,7 @@ describe('shortTextsOf', () => {
       shortTextsOf('Contact', fields, ['Email', 'reference__c'], ['MATCH_CODE__C']).map(
         (f) => f.name,
       ),
-    ).toEqual(['Title', 'Order_Number__c']);
+    ).toEqual(['Title', 'Order_Number__c', 'Subject']);
   });
 
   it('names no field the mode itself names, a person’s or a company’s name, an address part', () => {
