@@ -57,6 +57,13 @@ const HOST_SENT_KEYS = [
   { key: 'ai.error.overloaded', renderedBy: 'pages/AI/components/AIProviderStatusBanner.tsx' },
 ];
 
+/**
+ * The time the test that walks every part may take. It parses the source of
+ * the whole panel, the later ones finding it read: 2 s on a runner, and from 7
+ * to 16 where the coverage is measured too, past the 15 a test is given.
+ */
+const WHOLE_PANEL_TIMEOUT_MS = 60_000;
+
 const label = (file: string): string => relative(WEBVIEW_SRC, file).replace(/\\/g, '/');
 
 /** The value at a dotted path of the English catalogue, or undefined. */
@@ -452,26 +459,31 @@ describe('the English a panel loads', () => {
     }
   });
 
-  it('loads every page, overlay and the sidebar the panel shows on demand with the English it renders', () => {
-    const where = (part: LazyPart): string => `${label(part.file)} (loaded by ${label(part.from)})`;
-    // Eighteen pages, three overlays and the sidebar's dev-server branch.
-    expect(parts.length).toBe(22);
-    const offenders = parts.flatMap((part) => {
-      const renders = needed(part);
-      if (part.declared === null) {
-        return [`${where(part)} is loaded with no English of its own, and renders ${renders}`];
-      }
-      const declared = sorted(part.declared);
-      if (declared.join() === renders.join()) return [];
-      const missing = renders.filter((n) => !declared.includes(n));
-      const extra = declared.filter((n) => !renders.includes(n));
-      return [
-        `${where(part)}: renders ${missing.join(', ') || 'nothing'} it does not load, ` +
-          `loads ${extra.join(', ') || 'nothing'} it does not render`,
-      ];
-    });
-    expect(offenders).toEqual([]);
-  });
+  it(
+    'loads every page, overlay and the sidebar the panel shows on demand with the English it renders',
+    { timeout: WHOLE_PANEL_TIMEOUT_MS },
+    () => {
+      const where = (part: LazyPart): string =>
+        `${label(part.file)} (loaded by ${label(part.from)})`;
+      // Eighteen pages, three overlays and the sidebar's dev-server branch.
+      expect(parts.length).toBe(22);
+      const offenders = parts.flatMap((part) => {
+        const renders = needed(part);
+        if (part.declared === null) {
+          return [`${where(part)} is loaded with no English of its own, and renders ${renders}`];
+        }
+        const declared = sorted(part.declared);
+        if (declared.join() === renders.join()) return [];
+        const missing = renders.filter((n) => !declared.includes(n));
+        const extra = declared.filter((n) => !renders.includes(n));
+        return [
+          `${where(part)}: renders ${missing.join(', ') || 'nothing'} it does not load, ` +
+            `loads ${extra.join(', ') || 'nothing'} it does not render`,
+        ];
+      });
+      expect(offenders).toEqual([]);
+    },
+  );
 
   /*
    * Forge's English was parsed whole before its input painted: 46 kB, three
