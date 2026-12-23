@@ -130,6 +130,16 @@ describe('cardNumbersIn', () => {
     }
   });
 
+  it('reads the area code of the phone after a card as the phone’s, not as a fifth group of four', () => {
+    for (const phone of ['1300 654 321', '1300 654321', '0171 7654309', '1227 / 0171 7654309']) {
+      expect(cardsOf(`Card 4111/1111/1111/1111 ${phone}`), phone).toEqual(['4111/1111/1111/1111']);
+    }
+    // An account number by four ends with a shorter group: it is one number still.
+    for (const text of ['4111 1111 1111 1111 7108 570', '4111 1111 1111 1111 7108 5706 12']) {
+      expect(cardsOf(text), text).toEqual([]);
+    }
+  });
+
   it('leaves the year before a card, though it passes Luhn with the card’s first groups', () => {
     expect(luhn('2028411111111111')).toBe(true);
     expect(cardsOf('2028 4111 1111 1111 1111')).toEqual(['4111 1111 1111 1111']);

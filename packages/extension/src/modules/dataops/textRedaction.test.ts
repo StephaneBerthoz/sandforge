@@ -172,6 +172,22 @@ describe('redactText', () => {
     expect(redactText('123-45-6789 4111 1111 1111 1111', { digest })).toBe('[SSN] [CARD NUMBER]');
   });
 
+  it('reads a US social security number apart from the number a space before or after it', () => {
+    // Read as one, "2027 123-45-6789" became a phone made up, and
+    // "123-45-6789 0612345678", nineteen digits, an account's.
+    expect(redactText('SSN 2027 123-45-6789 on file', { digest })).toBe('SSN 2027 [SSN] on file');
+    expect(redactText('123-45-6789 (0612345678)', { known: CONTACT, digest })).toBe(
+      '[SSN] (*************5678)',
+    );
+    expect(redactText('123-45-6789 0612345678', { known: CONTACT, digest })).toBe(
+      '[SSN] *************5678',
+    );
+    // Joined by a hyphen or a dot to other digits, it is a part of their reference.
+    for (const text of ['Lot 1-123-45-6789-20241105123', 'Ref 2.123-45-6789.20241105123']) {
+      expect(redactText(text, { digest }), text).not.toContain('[SSN]');
+    }
+  });
+
   it('leaves a row of years, which pass Luhn as a card does or count as many digits as a phone', () => {
     for (const text of ['Budgets 2023 2024 2025 2026 validés', 'Seasons 2024-2025-2026 played']) {
       expect(redactText(text, { digest }), text).toBe(text);

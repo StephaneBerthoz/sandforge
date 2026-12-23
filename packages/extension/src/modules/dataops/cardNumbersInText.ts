@@ -170,7 +170,9 @@ function besideItsDate(text: string, neighbours: readonly Group[], amex: boolean
  * run in ten does, "7656 5018 0921 7168 7108 5706", and a French account
  * number by four, are longer numbers, not a card beside another. Those before
  * the card that another group starts are that number's, "123-45-6789 4111
- * 1111 1111 1111".
+ * 1111 1111 1111"; so is the last one after it, before a group of another
+ * length, "4111 1111 1111 1111 0171 7654309", unless the text's number ends
+ * there with a shorter group, as an account number by four does.
  *
  * @param before - The groups before the card, the nearest first.
  */
@@ -180,14 +182,18 @@ function endsTheFours(
   after: readonly Group[],
   amex: boolean,
 ): boolean {
+  const lengthOf = ([from, to]: Group): number => to - from;
   const foursOf = (side: readonly Group[]): string[] => {
-    const other = side.findIndex(([from, to]) => to - from !== 4);
+    const other = side.findIndex((group) => lengthOf(group) !== 4);
     return side
       .slice(0, other === -1 ? side.length : other)
       .map(([from, to]) => text.slice(from, to));
   };
   const ahead = foursOf(before);
-  const fours = [...(ahead.length < before.length ? [] : ahead), ...foursOf(after)];
+  const behind = foursOf(after);
+  const next = after.at(behind.length);
+  if (next !== undefined && (lengthOf(next) > 4 || behind.length + 1 < after.length)) behind.pop();
+  const fours = [...(ahead.length < before.length ? [] : ahead), ...behind];
   return fours.length === 0 || (fours.length === 1 && (amex || DATE_OF_FOUR.test(fours[0])));
 }
 

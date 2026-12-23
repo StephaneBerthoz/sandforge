@@ -92,6 +92,10 @@ describe('redactShortText', () => {
     expect(redact('IBAN:FR7630006000011234567890189')).toBe('IBAN:[IBAN]');
     expect(redact('NIR 1 85 05 78 006 084 91 on file')).toBe('NIR [SSN] on file');
     expect(redact('SSN 123-45-6789')).toBe('SSN [SSN]');
+    // A space apart from another number, it is read by itself; joined to one by a sign, it is a code's.
+    expect(redact('Lot 4521 123-45-6789')).toBe('Lot 4521 [SSN]');
+    expect(redact('123-45-6789 612 345 679')).toBe('[SSN] 612 345 679');
+    expect(redact('Lot 20241105-123-45-6789')).toBe('Lot 20241105-123-45-6789');
     expect(redact('Card 4111 1111 1111 1111 expired')).toBe('Card [CARD NUMBER] expired');
     expect(redact('Call +33 7 12 34 56 78 today')).toMatch(/^Call \+3363998\d{4} today$/);
     expect(redact('Write to jeanne.martinez@corp-sample.test')).toMatch(

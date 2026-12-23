@@ -327,6 +327,9 @@ const DATE_AND_CRYPTOGRAM =
 /** A US social security number as it is written. */
 const US_SSN = /^\d{3}-\d{2}-\d{4}$/;
 
+/** One among other numbers, a space or a bracket apart: joined to more digits by a sign, it is a part of theirs. */
+const US_SSN_AMONG = /(?<![\d.-])\d{3}-\d{2}-\d{4}(?![.-]?\d)/g;
+
 /**
  * What says, just before a number, that it is an account's: "Account number:",
  * "acct #", "N° de compte", "Kontonummer", "RIB".
@@ -717,6 +720,28 @@ function overlapping<T>(
   return [first, past];
 }
 
+/** The US social security numbers among a number's digits, and what stands before and after each: one after a country code is a phone's. */
+function apartFromSsns(number: string): Array<[number, number]> {
+  const parts: Array<[number, number]> = [];
+  let from = 0;
+  const upTo = (end: number): void => {
+    const rest = /[\d(](?:.*\d)?/s.exec(number.slice(from, end));
+    if (rest && /\d/.test(rest[0])) {
+      parts.push([from + rest.index, from + rest.index + rest[0].length]);
+    }
+  };
+  if (!number.startsWith('+')) {
+    for (const { 0: ssn, index } of number.matchAll(US_SSN_AMONG)) {
+      upTo(index);
+      parts.push([index, index + ssn.length]);
+      from = index + ssn.length;
+    }
+  }
+  if (from === 0) return [[0, number.length]];
+  upTo(number.length);
+  return parts;
+}
+
 /**
  * The numbers of a text, each read apart from what proves itself beside it.
  * Read whole, "12345678 0171" before "/1234567" was one number, and the rest
@@ -748,11 +773,10 @@ export function numbersApartFrom(text: string, { held, ibans, cards }: Surer): N
         const start = from + piece.index;
         // The card before it, or the first one after it.
         const before = within.filter(([, end]) => end <= start).length;
-        found.push({
-          start,
-          end: start + piece[0].length,
-          ...(within.length > 0 ? { card: firstCard + Math.max(0, before - 1) } : {}),
-        });
+        const card = within.length > 0 ? { card: firstCard + Math.max(0, before - 1) } : {};
+        for (const [first, last] of apartFromSsns(piece[0])) {
+          found.push({ start: start + first, end: start + last, ...card });
+        }
       }
       from = Math.max(from, last);
     }
