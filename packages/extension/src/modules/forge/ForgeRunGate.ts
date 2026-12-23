@@ -4704,13 +4704,13 @@ const DELETE_WHEN_WORDS: Readonly<Record<ForgeFiredOnWrite['when'], string>> = {
  * not be read. `clone --remove` of two leads said nothing fired on them, and
  * no word of the Apex trigger their change events ran.
  *
- * @param objects - How many objects the removal deletes records of.
+ * @param objects - The objects the removal deletes records of, those of its sweep among them.
  * @param drafted - The objects whose records past Draft it sets back to Draft first.
  */
 export function removalAutomationLines(
   automation: Pick<ForgeTargetAutomation, 'objects' | 'unread' | 'changeEvents'>,
   target: string,
-  objects: number,
+  objects: readonly string[],
   drafted: readonly string[],
 ): string[] {
   const lines = [`removal automation: what ${target} runs as the removal takes the records back`];
@@ -4724,7 +4724,7 @@ export function removalAutomationLines(
   const unread = automationUnreadOf(automation);
   if (lines.length === 1 && unread.length === 0) {
     lines.push(
-      `  nothing fires on the ${objects} object(s) it deletes records of` +
+      `  ${quietStepsWords({ delete: [...objects], setToDraft: [...drafted] })}` +
         changeEventsBeside(automation.changeEvents),
     );
   }

@@ -1875,21 +1875,32 @@ describe('what fires as a removal takes the run back', () => {
   });
 
   it('says, before a removal deletes, per object what fires and when, and that nothing does when nothing does', () => {
-    expect(removalAutomationLines(automation, 'TGT', 2, ['Order'])).toEqual([
+    expect(removalAutomationLines(automation, 'TGT', ['Order', 'Account'], ['Order'])).toEqual([
       'removal automation: what TGT runs as the removal takes the records back',
       '  Order: set back to Draft before its delete: flow "Order sync"',
       '  Order: before delete: Apex trigger OrderTrigger',
       '  Account: before and after delete: Apex trigger AccountCleanup',
     ]);
-    expect(removalAutomationLines({ ...automation, objects: [] }, 'TGT', 2, [])).toEqual([
+    // The sets the target's duplicate rules made of the records are read with
+    // them: counted, they made two leads "the 2 object(s)" of one object.
+    expect(
+      removalAutomationLines(
+        { ...automation, objects: [] },
+        'TGT',
+        ['Order', 'Lead', 'DuplicateRecordSet'],
+        ['Order'],
+      ),
+    ).toEqual([
       'removal automation: what TGT runs as the removal takes the records back',
-      '  nothing fires on the 2 object(s) it deletes records of',
+      '  nothing fires on Order and Lead, the objects it deletes records of, nor on ' +
+        'DuplicateRecordSet, which it reads for sets of those records to delete; nor on Order, ' +
+        'set back to Draft before its delete',
     ]);
     expect(
       removalAutomationLines(
         { objects: [], unread: [{ part: 'triggers', reason: 'NO_ACCESS' }] },
         'TGT',
-        2,
+        ['Order', 'Account'],
         [],
       ),
     ).toEqual([
@@ -1899,8 +1910,8 @@ describe('what fires as a removal takes the run back', () => {
   });
 
   it('says what Change Data Capture publishes as the removal deletes, and what subscribes to it, as the clone says it, refusing nothing for it', () => {
-    // `sandforge clone --remove` of two leads said "nothing fires on the 2
-    // object(s)", and no word of the trigger their change events ran.
+    // `sandforge clone --remove` of two leads said that nothing fires, and no
+    // word of the trigger their change events ran.
     const publishing = {
       ...automation,
       objects: [],
@@ -1916,9 +1927,9 @@ describe('what fires as a removal takes the run back', () => {
         ],
       },
     };
-    expect(removalAutomationLines(publishing, 'TGT', 2, [])).toEqual([
+    expect(removalAutomationLines(publishing, 'TGT', ['Lead'], [])).toEqual([
       'removal automation: what TGT runs as the removal takes the records back',
-      '  nothing fires on the 2 object(s) it deletes records of, but their change events start ' +
+      '  nothing fires on Lead, the object it deletes records of, but their change events start ' +
         'what is named below',
       '  change data capture: TGT publishes a change event as a record of Lead is created, ' +
         'updated, deleted or undeleted, whoever writes it: what subscribes to them outside TGT ' +

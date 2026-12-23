@@ -1081,7 +1081,9 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     expect(org.all('QuoteLineItem')).toEqual([]);
     // Read on quote lines too, which it deletes: the resume's quote, line and
     // the copy, never the cut part's records, which stay.
-    expect(stderr).toContain('  nothing fires on the 3 object(s) it deletes records of');
+    expect(stderr).toContain(
+      '  nothing fires on OpportunityLineItem, Quote and QuoteLineItem, the objects it deletes records of',
+    );
     expect(left()).toMatchObject({ Account: 1, Contact: 1, Opportunity: 1, Product2: 1 });
   });
 

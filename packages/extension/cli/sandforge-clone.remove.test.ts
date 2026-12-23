@@ -1612,13 +1612,15 @@ describe('sandforge-clone --remove', () => {
 
       expect(await run(['--remove', summaryPath, '--target', 'TGT'])).toBeUndefined();
 
-      expect(printed).toContain('  nothing fires on the 2 object(s) it deletes records of');
+      expect(printed).toContain(
+        '  nothing fires on Contact and Account, the objects it deletes records of',
+      );
       expect(removeRunRecords).toHaveBeenCalledTimes(1);
     });
 
     it('says what Change Data Capture publishes as the records go, and the trigger their events run, asking for nothing', async () => {
-      // Two leads taken back on a scratch org: "nothing fires on the 2
-      // object(s)", and no word of the trigger their change events ran.
+      // Two leads taken back on a scratch org: said that nothing fires, and
+      // no word of the trigger their change events ran.
       changeMembers = [{ SelectedEntity: 'ContactChangeEvent', EventChannel: 'ChangeEvents' }];
       targetTriggers = [
         {
@@ -1634,8 +1636,8 @@ describe('sandforge-clone --remove', () => {
       expect(await run(['--remove', summaryPath, '--target', 'TGT'])).toBeUndefined();
 
       expect(printed).toContain(
-        '  nothing fires on the 2 object(s) it deletes records of, but their change events ' +
-          'start what is named below',
+        '  nothing fires on Contact and Account, the objects it deletes records of, but their ' +
+          'change events start what is named below',
       );
       expect(printed).toContain(
         '  change data capture: TGT publishes a change event as a record of Contact is created, ' +

@@ -1876,7 +1876,7 @@ async function removeUnderItsLock(
     const drafted = setBackToDraftOf(runObjects);
     const read = await targetAutomationReader(conn).read(args.target, removed);
     say('');
-    for (const line of removalAutomationLines(read, args.target, removed.length, drafted)) {
+    for (const line of removalAutomationLines(read, args.target, removed, drafted)) {
       say(line);
     }
     // Asked to mute, the removal plans it from what it read, and asks only
@@ -2473,7 +2473,7 @@ async function previewRemoval(
   const drafted = setBackToDraftOf(runObjects);
   const automation = await targetAutomationReader(conn).read(args.target, removed);
   say('');
-  for (const line of removalAutomationLines(automation, args.target, removed.length, drafted)) {
+  for (const line of removalAutomationLines(automation, args.target, removed, drafted)) {
     say(line);
   }
   const automationStop = removalAutomationRefusal(automation, args.target, {
