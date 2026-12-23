@@ -101,7 +101,7 @@ import {
 } from './scriptRunner.js';
 import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
-import { SfSessionError, withoutDoctor } from './sfFailure.js';
+import { SfSessionError, doctorSentence, withoutDoctor } from './sfFailure.js';
 import {
   applyPlan,
   removalSubjectOf,
@@ -1381,7 +1381,7 @@ async function readSources(
             ? `the ${role} org: ${doctorSaid ? withoutDoctor(err.reason) : err.reason}`
             : `the ${role} org (${alias}) could not be reached: ${err instanceof Error ? err.message : String(err)}`,
       };
-      doctorSaid ||= err instanceof SfSessionError;
+      doctorSaid ||= err instanceof SfSessionError && err.reason.includes(doctorSentence());
       continue;
     }
     const read = await readForgeSource(conn, resource.run, role, alias, relay);

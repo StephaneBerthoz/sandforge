@@ -644,6 +644,36 @@ describe('a forge resource of one record', () => {
     ]);
   });
 
+  it('names the command that checks the machine under the first refusal that needs it, after one that does not', async () => {
+    const one = file();
+    const { cloned } = one['resources'] as Record<string, unknown>;
+    writeFileSync(
+      fileOf,
+      JSON.stringify({
+        ...one,
+        orgs: { uat: { alias: 'SRC' }, other: { alias: 'OTHER' } },
+        resources: { cloned, again: { ...(cloned as object), source: 'other' } },
+      }),
+    );
+    const known = vi.mocked(loadOrg).getMockImplementation();
+    vi.mocked(loadOrg).mockImplementation(async (alias, ...rest) => {
+      if (alias === 'SRC') throw new SfSessionError(alias, 'SRC refused its session.');
+      if (alias !== 'OTHER' && known !== undefined) return known(alias, ...rest);
+      throw new SfSessionError(
+        alias,
+        `sf does not know ${alias}. ${doctorSentence()}`,
+        ORG_UNKNOWN,
+      );
+    });
+
+    const { plan: planned } = await plan();
+
+    expect(planned.actions.map((action) => action.refusal)).toEqual([
+      'the uat org: SRC refused its session.',
+      `the other org: sf does not know OTHER. ${doctorSentence()}`,
+    ]);
+  });
+
   it('refuses the verbs that reach an org when its role’s variable is not set, naming it', async () => {
     writeFileSync(
       fileOf,
