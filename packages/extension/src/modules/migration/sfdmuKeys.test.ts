@@ -93,6 +93,24 @@ describe('sfdmuKeyOf', () => {
     });
   });
 
+  it('matches on the record type for the API name of one, whatever the export copies', () => {
+    expect(keyOf(entry('Account', 'Name;RecordType.DeveloperName'))).toEqual({
+      matchKey: ['Name', 'RecordTypeId'],
+    });
+    expect(
+      keyOf(
+        entry('RecordType', 'DeveloperName', 'Readonly'),
+        entry('Case', 'RecordType.DeveloperName;Code__c', 'Update'),
+      ),
+    ).toEqual({ matchKey: ['RecordTypeId', 'Code__c'] });
+    // Its label is the org's own, and a package's type is told by its namespace too.
+    for (const field of ['Name', 'Id', 'DeveloperName;RecordType.Name']) {
+      expect(keyOf(entry('Account', `Name;RecordType.${field}`))).toEqual({
+        notCarried: 'parent',
+      });
+    }
+  });
+
   it.each<[string, SfdmuKeyedEntry[]]>([
     ['is not in the export', []],
     ['is matched on another field', [entry('Account', 'AccountNumber')]],

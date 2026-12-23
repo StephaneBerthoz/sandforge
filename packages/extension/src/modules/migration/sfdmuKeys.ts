@@ -52,6 +52,20 @@ const PARENT_PATH = /^([A-Za-z][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)$/;
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
+/**
+ * Whether a parent's fields a key names are the API name of the record type.
+ * A run maps each record's type to the target's of that API name before it
+ * looks for its key, so the lookup says the same as the name does; the label
+ * may differ from org to org.
+ */
+function namesRecordType(relationship: string, fields: readonly string[]): boolean {
+  return (
+    same(relationship, 'RecordType') &&
+    fields.length > 0 &&
+    fields.every((field) => same(field, 'DeveloperName'))
+  );
+}
+
 /** Whether SFDMU finds an entry's records in the target by its key. */
 function matches(entry: SfdmuKeyedEntry): boolean {
   return entry.sfdmuOperation === 'Update' || entry.sfdmuOperation === 'Upsert';
@@ -79,7 +93,8 @@ function askedOf(relationship: string, parts: readonly string[]): string[] {
  * parent it points at by those fields, alone or among others: the record the
  * lookup is then pointed at holds them, so it is one SFDMU would have found by
  * them. Undefined otherwise, the object itself as its own parent included,
- * whose lookup is set only once its records are written.
+ * whose lookup is set only once its records are written. The record type asks
+ * nothing of the export, which cannot copy one: see `namesRecordType`.
  *
  * The export describes no lookup, so the parent is told by its name alone:
  * `Product2` for `Product2.Name` and `Product.Name`; `Region__c`, or else
@@ -91,6 +106,7 @@ function lookupThrough(
   entry: SfdmuKeyedEntry,
   entries: readonly SfdmuKeyedEntry[],
 ): string | undefined {
+  if (namesRecordType(relationship, fields)) return entry.targetNameOf('RecordTypeId');
   const custom = /^(.+)__r$/i.exec(relationship)?.[1];
   const name = custom ?? relationship;
   const parent = [...(custom === undefined ? [] : [`${custom}__c`]), name, `${name}2`]

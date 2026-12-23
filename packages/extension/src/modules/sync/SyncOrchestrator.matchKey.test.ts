@@ -32,6 +32,7 @@ const PRODUCT_FIELDS = [
     updateable: true,
     filterable: false,
   },
+  { name: 'RecordTypeId', type: 'reference', createable: true, updateable: true, filterable: true },
   // Set once, as the record is created.
   { name: 'Origin__c', type: 'string', createable: true, updateable: false, filterable: true },
 ];
@@ -497,5 +498,65 @@ describe('an SFDMU export run as it was imported', () => {
       { created: 0, updated: 2 },
     ]);
     expect(held()).toEqual([5, 2]);
+  });
+
+  it('tells two records of one name apart by their record type, whose id is each org’s own', async () => {
+    const RETAIL = { source: '012SR0000000001AAA', target: '012TG0000000001AAA' };
+    const TRADE = { source: '012SR0000000002AAA', target: '012TG0000000002AAA' };
+    const type = (id: string, developerName: string) => ({
+      id,
+      name: developerName,
+      developerName,
+      sobjectType: 'Product2',
+    });
+    const run = await imported([
+      {
+        query: 'SELECT Id, Name, Description, RecordTypeId FROM Product2',
+        operation: 'Upsert',
+        externalId: 'Name;RecordType.DeveloperName',
+      },
+    ]);
+    const target = targetOrg();
+    target.held.Product2 = [
+      { Id: T(1), Name: 'Bolt', RecordTypeId: RETAIL.target, Description: 'target v0' },
+      { Id: T(2), Name: 'Bolt', RecordTypeId: TRADE.target, Description: 'target v0' },
+    ];
+    const read = {
+      querySource: async () => [
+        { Id: S(1), Name: 'Bolt', RecordTypeId: TRADE.source, Description: 'trade v1' },
+        { Id: S(2), Name: 'Nut', RecordTypeId: RETAIL.source, Description: 'retail v1' },
+      ],
+      recordTypes: async () => ({
+        source: [type(RETAIL.source, 'Retail'), type(TRADE.source, 'Trade')],
+        target: [type(RETAIL.target, 'Retail'), type(TRADE.target, 'Trade')],
+        mappings: [
+          {
+            sourceId: RETAIL.source,
+            targetId: RETAIL.target,
+            developerName: 'Retail',
+          },
+          {
+            sourceId: TRADE.source,
+            targetId: TRADE.target,
+            developerName: 'Trade',
+          },
+        ],
+      }),
+    };
+
+    const simulated = await orchestrator(target, read).orchestrated.simulate(run);
+    expect(simulated.objects[0]).toMatchObject({ matchKey: { found: 1, notFound: 1 }, refused: 0 });
+
+    const result = await orchestrator(target, read).orchestrated.execute(run);
+    expect(result.objectResults[0]).toMatchObject({
+      success: 2,
+      failed: 0,
+      upsertSplit: { created: 1, updated: 1 },
+    });
+    expect(target.held.Product2.map((p) => [p.Name, p.RecordTypeId, p.Description])).toEqual([
+      ['Bolt', RETAIL.target, 'target v0'],
+      ['Bolt', TRADE.target, 'trade v1'],
+      ['Nut', RETAIL.target, 'retail v1'],
+    ]);
   });
 });
