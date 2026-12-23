@@ -40,9 +40,10 @@ const OVERLAY_MARGIN = 12;
  * panned to as before.
  */
 const FIT_CLEAR_OF_OVERLAYS: FitViewOptions = {
+  // A share of the pane: React Flow reads a bare number as pixels since 13.
   padding: {
-    x: 0.2,
-    y: 0.2,
+    x: '8.33%',
+    y: '8.33%',
     bottom: `${Math.max(LEGEND_HEIGHT + 2 * OVERLAY_MARGIN, MINIMAP_HEIGHT + 2 * PANEL_MARGIN)}px`,
     right: `${CONTROLS_WIDTH + 2 * OVERLAY_MARGIN}px`,
   },
@@ -67,7 +68,7 @@ const edgeTypes = { relationEdge: RelationEdge };
  * The minimap draws each node in the token its card and the legend use,
  * through `nodeColor`: React Flow writes it as the node's inline `fill`,
  * which takes a `var()`. A `fill-*` class did not reach the node: Tailwind's
- * utilities sit in a cascade layer, and React Flow's own unlayered rule for a
+ * utilities sit in a cascade layer, and React Flow's own rule for a
  * minimap node wins over any of them.
  *
  * A skipped node is hollow, as its card and the legend draw it. Filled in
@@ -291,6 +292,8 @@ export const AutopilotGraph: React.FC = () => {
           fitViewOptions={FIT_CLEAR_OF_OVERLAYS}
           minZoom={0.2}
           maxZoom={2}
+          // Left out, React Flow follows the system's colours, not VS Code's.
+          forceColorMode="light"
           proOptions={{ hideAttribution: true }}
         >
           <Background color="var(--sf-border)" gap={20} />

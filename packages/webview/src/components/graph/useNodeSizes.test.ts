@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
+import { NodeChangeset } from '@xyflow/react';
 import type { Node, NodeChange } from '@xyflow/react';
 import { useNodeSizes } from './useNodeSizes';
 
@@ -15,9 +16,13 @@ describe('useNodeSizes', () => {
     const { result } = renderHook(() => useNodeSizes<Node>());
 
     act(() =>
-      result.current.onNodesChange([measured('Account', 200, 84), measured('Contact', 200, 96)]),
+      result.current.onNodesChange(
+        new NodeChangeset<Node>([measured('Account', 200, 84), measured('Contact', 200, 96)]),
+      ),
     );
-    act(() => result.current.onNodesChange([measured('Contact', 200, 108)]));
+    act(() =>
+      result.current.onNodesChange(new NodeChangeset<Node>([measured('Contact', 200, 108)])),
+    );
 
     expect([...result.current.sizes]).toEqual([
       ['Account', { width: 200, height: 84 }],
@@ -29,16 +34,20 @@ describe('useNodeSizes', () => {
     // A new map rebuilds every node of the graph: an update that measures
     // the nodes at their known sizes, a selection or a drag must not.
     const { result } = renderHook(() => useNodeSizes<Node>());
-    act(() => result.current.onNodesChange([measured('Account', 200, 84)]));
+    act(() =>
+      result.current.onNodesChange(new NodeChangeset<Node>([measured('Account', 200, 84)])),
+    );
     const held = result.current.sizes;
 
     act(() =>
-      result.current.onNodesChange([
-        measured('Account', 200, 84),
-        { id: 'Account', type: 'select', selected: true },
-        { id: 'Account', type: 'position', position: { x: 10, y: 20 } },
-        { id: 'Account', type: 'dimensions' },
-      ]),
+      result.current.onNodesChange(
+        new NodeChangeset<Node>([
+          measured('Account', 200, 84),
+          { id: 'Account', type: 'select', selected: true },
+          { id: 'Account', type: 'position', position: { x: 10, y: 20 } },
+          { id: 'Account', type: 'dimensions' },
+        ]),
+      ),
     );
 
     expect(result.current.sizes).toBe(held);
