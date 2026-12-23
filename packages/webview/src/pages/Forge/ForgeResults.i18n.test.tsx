@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import type { ForgeExecutionError } from '@sandforge/shared';
 import en from '../../i18n/locales/en.json';
 import { ForgeResults } from './ForgeResults';
