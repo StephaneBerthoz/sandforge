@@ -1541,8 +1541,8 @@
                   },
                   "erased": {
                     "type": "boolean",
-                    "markdownDescription": "`true`: replay a checkpoint taken before a DataOps erasure of a person from its org, as `--accept-erased`: it may still hold them, and the org this resource fills gets their records. Without it, `false` by default, such a replay is blocked at the plan, the objects named.",
-                    "description": "`true`: replay a checkpoint taken before a DataOps erasure of a person from its org, as `--accept-erased`: it may still hold them, and the org this resource fills gets their records. Without it, `false` by default, such a replay is blocked at the plan, the objects named."
+                    "markdownDescription": "`true`: replay a checkpoint taken before a DataOps erasure of a person from its org, or into an org DataOps erased a person from, as `--accept-erased`: it may still hold them, and the org this resource fills gets their records. Without it, `false` by default, such a replay is blocked at the plan, the objects named.",
+                    "description": "`true`: replay a checkpoint taken before a DataOps erasure of a person from its org, or into an org DataOps erased a person from, as `--accept-erased`: it may still hold them, and the org this resource fills gets their records. Without it, `false` by default, such a replay is blocked at the plan, the objects named."
                   }
                 },
                 "additionalProperties": false,

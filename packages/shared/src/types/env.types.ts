@@ -116,7 +116,7 @@ export interface EnvReplayAccept extends EnvAccept {
    * checkpoint's org wrote over since it was taken, reviewed in the file.
    */
   unmask?: boolean;
-  /** `--accept-erased`: replay a person DataOps erased from it since, too. */
+  /** `--accept-erased`: replay a person DataOps erased from it since, or from the org it fills. */
   erased?: boolean;
 }
 

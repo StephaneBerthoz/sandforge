@@ -803,10 +803,10 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'before the masking. Without it, `false` by default, such a replay is blocked at the plan, ' +
     'the fields named; `mask: true`, or `excludeObjects`, goes without them where it can.',
   'resources.<name>{replay}.accept.erased':
-    '`true`: replay a checkpoint taken before a DataOps erasure of a person from its org, as ' +
-    '`--accept-erased`: it may still hold them, and the org this resource fills gets their ' +
-    'records. Without it, `false` by default, such a replay is blocked at the plan, the ' +
-    'objects named.',
+    '`true`: replay a checkpoint taken before a DataOps erasure of a person from its org, or ' +
+    'into an org DataOps erased a person from, as `--accept-erased`: it may still hold them, ' +
+    'and the org this resource fills gets their records. Without it, `false` by default, such ' +
+    'a replay is blocked at the plan, the objects named.',
   'resources.<name>{replay}.checkpoint':
     'The checkpoint it replays, by one of three forms: `id`, a checkpoint kept on this ' +
     'machine; `name`, the newest of that name taken of this sandbox before its refresh, or of ' +
