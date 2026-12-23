@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { MOST_WIRE_CHARS, wireLength } from '../../test/sampleSourceOrg.js';
-import { findByKeys, uncomparableKey, type KeyedLookupReads } from './keyedLookup.js';
+import {
+  findByKeys,
+  keysSharedOf,
+  uncomparableKey,
+  type KeyedLookupReads,
+  type KeysShared,
+} from './keyedLookup.js';
 import type { TargetObjectDescribe } from './loadTypes.js';
 
 type Row = Record<string, unknown>;
@@ -47,6 +53,50 @@ describe('findByKeys', () => {
     ]);
   });
 
+  it('counts the records sharing a key the target holds fewer of, and those it inserts', async () => {
+    // Linked to the one record before, the records sharing a key are now
+    // inserted past it: the load writes more, which it counts and says.
+    const shared: KeysShared[] = [];
+
+    await findByKeys(
+      holding([{ Id: ATLAS_1, Name: 'Atlas' }]),
+      undefined,
+      'Account',
+      ['Name'],
+      [atlas('Account-000001'), atlas('Account-000002'), atlas('Account-000003')],
+      new Map(),
+      { shared },
+    );
+    await findByKeys(
+      holding([
+        { Id: ATLAS_1, Name: 'Atlas' },
+        { Id: ATLAS_2, Name: 'Atlas' },
+      ]),
+      undefined,
+      'Account',
+      ['Name'],
+      [atlas('Account-000001'), atlas('Account-000002')],
+      new Map(),
+      { shared },
+    );
+
+    expect(shared).toEqual([{ objectApiName: 'Account', count: 3, inserted: 2 }]);
+    expect(keysSharedOf(shared, true)).toEqual({
+      keysShared: [
+        {
+          objectApiName: 'Account',
+          count: 3,
+          inserted: 2,
+          note: '3 records share an identity key the target holds fewer records of: 2 would be inserted',
+        },
+      ],
+    });
+    expect(keysSharedOf(shared).keysShared?.[0]?.note).toBe(
+      '3 records share an identity key the target holds fewer records of: 2 inserted',
+    );
+    expect(keysSharedOf([])).toEqual({});
+  });
+
   it('gives back first the record an earlier load wrote for each', async () => {
     const found = await findByKeys(
       holding([
@@ -58,7 +108,7 @@ describe('findByKeys', () => {
       ['Name'],
       [atlas('Account-000001'), atlas('Account-000002')],
       new Map(),
-      new Map([['Account-000001', ATLAS_2.slice(0, 15)]]),
+      { earlier: new Map([['Account-000001', ATLAS_2.slice(0, 15)]]) },
     );
 
     expect(found.get('Account-000001')).toBe(ATLAS_2);

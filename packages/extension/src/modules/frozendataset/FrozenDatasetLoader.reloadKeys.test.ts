@@ -303,6 +303,8 @@ describe('a Frozen reload of records that share an identity key', () => {
     const report = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
 
     expect(report.status).toBe('completed');
+    // As many in the target as in the dataset: nothing more is written, nothing said.
+    expect(report).not.toHaveProperty('keysShared');
     expect(org.rows('Account').map((account) => account.Id)).toEqual(accounts);
     expect(org.rows('Contact').map((contact) => [contact.LastName, contact.AccountId])).toEqual([
       ['Perrin', accounts[0]],
@@ -328,6 +330,8 @@ describe('a Frozen reload of records that share an identity key', () => {
     );
     const [kept] = org.rows('Account').map((account) => account.Id);
 
+    const said: string[] = [];
+
     const plan = await new FrozenDatasetLoader(deps).planLoad({
       ...options,
       dataset: twoNamed,
@@ -337,12 +341,30 @@ describe('a Frozen reload of records that share an identity key', () => {
       ...options,
       dataset: twoNamed,
       reload: true,
+      onProgress: (event) => said.push(event.message),
     });
 
     expect(plan.perObject.find((o) => o.objectApiName === 'Account')).toMatchObject({
       toInsert: 1,
       reusedByKeys: 1,
     });
+    // Linked to the one account before, the second is now inserted: counted
+    // and said, by counts alone, in the dry run, the report and the line.
+    expect(plan.keysShared).toEqual([
+      {
+        objectApiName: 'Account',
+        count: 2,
+        inserted: 1,
+        note: '2 records share an identity key the target holds fewer records of: 1 would be inserted',
+      },
+    ]);
+    expect(report.keysShared?.map(({ note }) => note)).toEqual([
+      '2 records share an identity key the target holds fewer records of: 1 inserted',
+    ]);
+    expect(said).toContain(
+      'Reference data: 1 reused — Account: 2 records share an identity key the target holds ' +
+        'fewer records of: 1 inserted',
+    );
     expect(report.perObject.find((o) => o.objectApiName === 'Account')).toMatchObject({
       inserted: 1,
       reused: 1,

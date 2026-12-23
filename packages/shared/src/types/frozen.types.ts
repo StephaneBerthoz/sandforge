@@ -332,6 +332,16 @@ export interface FrozenKeysLeftEmpty extends FrozenLeftToThePlatform {
 }
 
 /**
+ * Records of one object that share their identity key with another record of
+ * the dataset, under a key the target holds fewer records of, but some: each
+ * target record goes to one of them, and the rest are inserted.
+ */
+export interface FrozenKeysShared extends FrozenLeftToThePlatform {
+  /** How many of them are inserted. */
+  inserted: number;
+}
+
+/**
  * Records of one object a frozen dataset holds that cannot be loaded as they
  * are, for an object `excludedObjects` leaves out: the record a lookup they
  * may not leave empty names, or — for an order past Draft — the items it is
@@ -889,6 +899,12 @@ export interface FrozenLoadReportInfo {
    */
   keysLeftEmpty?: FrozenKeysLeftEmpty[];
   /**
+   * Per object, the records it inserted though they share an identity key
+   * with a record the target holds: it held fewer records of that key than
+   * the dataset. Absent when none was.
+   */
+  keysShared?: FrozenKeysShared[];
+  /**
    * What the sweep asked with a reload did, per load it replaced, as a
    * removal of that load would have swept it: what the target's automation
    * made for the load, taken around the purge. Absent when no sweep was
@@ -1066,6 +1082,12 @@ export interface FrozenLoadPlanInfo {
    * write. Absent when it would look up every one.
    */
   keysLeftEmpty?: FrozenKeysLeftEmpty[];
+  /**
+   * Per object, the records it would insert though they share an identity
+   * key with a record the target holds: it holds fewer records of that key
+   * than the dataset. Absent when none would be.
+   */
+  keysShared?: FrozenKeysShared[];
   /**
    * On a reload, per object, records of a load recorded before loads kept
    * what they created that the purge would leave in place: that load may have

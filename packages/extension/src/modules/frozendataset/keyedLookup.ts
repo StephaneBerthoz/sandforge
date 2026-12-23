@@ -5,6 +5,7 @@
 
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
+import type { FrozenKeysShared } from '@sandforge/shared';
 import type { TargetObjectDescribe } from './loadTypes.js';
 
 /** What {@link findByKeys} reads of the target. */
@@ -123,6 +124,63 @@ function tupleOf(values: readonly unknown[], types: ReadonlyArray<string | undef
   );
 }
 
+/**
+ * Records of one object that share their identity key with another record of
+ * the dataset, under a key the target holds fewer records of, but some: how
+ * many, and how many of them go in. Linked to the one record before, those
+ * are now inserted, which the load says.
+ */
+export interface KeysShared {
+  objectApiName: string;
+  count: number;
+  inserted: number;
+}
+
+/**
+ * The report's or the plan's `keysShared`, `{}` when no record shares its key
+ * with another past what the target holds: per object, counts alone.
+ */
+export function keysSharedOf(
+  shared: readonly KeysShared[],
+  would = false,
+): { keysShared?: FrozenKeysShared[] } {
+  if (shared.length === 0) return {};
+  return {
+    keysShared: merged(shared).map(({ objectApiName, count, inserted }) => ({
+      objectApiName,
+      count,
+      inserted,
+      note:
+        `${count} records share an identity key the target holds fewer records of: ` +
+        `${inserted} ${would ? 'would be inserted' : 'inserted'}`,
+    })),
+  };
+}
+
+/** What a load's line says of `shared`, per object: empty when nothing. */
+export function keysSharedSaid(shared: readonly KeysShared[], would = false): string[] {
+  return (keysSharedOf(shared, would).keysShared ?? []).map(
+    ({ objectApiName, note }) => `${objectApiName}: ${note}`,
+  );
+}
+
+/** `shared` with one entry per object, in the order they first come. */
+function merged(shared: readonly KeysShared[]): KeysShared[] {
+  const byObject: KeysShared[] = [];
+  for (const { objectApiName, count, inserted } of shared) {
+    countShared(byObject, objectApiName, count, inserted);
+  }
+  return byObject;
+}
+
+/** What {@link findByKeys} gives back first, and where it counts the records sharing a key. */
+export interface KeyedLookupBy {
+  /** The record an earlier load wrote for each record of the dataset, by referenceId. */
+  earlier?: ReadonlyMap<string, string>;
+  /** Where it adds the records sharing a key the target holds fewer of: see {@link KeysShared}. */
+  shared?: KeysShared[];
+}
+
 /** Whether a field of a record holds no value. */
 function leftEmpty(value: unknown): boolean {
   return value === undefined || value === null || value === '';
@@ -142,10 +200,11 @@ function leftEmpty(value: unknown): boolean {
  * Each target record goes to one dataset record at most, and never to one
  * when `mapping` gives it to a record already: two records of the dataset
  * under one key — two accounts of the same name — take two records of the
- * target, the one an earlier load wrote for each first (`earlier`), then in
+ * target, the one an earlier load wrote for each first (`by.earlier`), then in
  * referenceId and Id order; those the target holds fewer of go in. Matched
  * on one, the second account was purged, both their contacts went under the
- * first, and the one kept was no longer named as the load's.
+ * first, and the one kept was no longer named as the load's. Linked to that
+ * one record before, those now go in: counted in `shared`, per object.
  *
  * @param described - The target's describe of the object; without it, or
  *   where it does not name a field, a value is written by its own type, and
@@ -158,8 +217,9 @@ export async function findByKeys(
   keyFields: readonly string[],
   records: readonly KeyedRecord[],
   mapping: ReadonlyMap<string, string>,
-  earlier: ReadonlyMap<string, string> = new Map(),
+  by: KeyedLookupBy = {},
 ): Promise<Map<string, string>> {
+  const { earlier = new Map<string, string>(), shared } = by;
   const found = new Map<string, string>();
   const candidates = records.filter((r) => keyFields.every((f) => !leftEmpty(r.fields[f])));
   if (candidates.length === 0) return found;
@@ -211,9 +271,27 @@ export async function findByKeys(
       rows.splice(at, 1);
       left.splice(left.indexOf(record), 1);
     }
+    const held = rows.length + sharing.length - left.length;
     left.forEach((record, i) => {
       if (i < rows.length) found.set(record.referenceId, rows[i]);
     });
+    if (shared && held > 0 && held < sharing.length) {
+      countShared(shared, objectApiName, sharing.length, sharing.length - held);
+    }
   }
   return found;
+}
+
+/** Add `count` records sharing a key, `inserted` of them, to the object's entry in `shared`. */
+function countShared(
+  shared: KeysShared[],
+  objectApiName: string,
+  count: number,
+  inserted: number,
+): void {
+  const entry = shared.find((s) => s.objectApiName === objectApiName);
+  if (entry) {
+    entry.count += count;
+    entry.inserted += inserted;
+  } else shared.push({ objectApiName, count, inserted });
 }

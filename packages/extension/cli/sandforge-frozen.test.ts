@@ -2348,6 +2348,46 @@ describe('messageLines', () => {
     expect(planned).toContain(`  Quote: ${would}`);
   });
 
+  it('says, in a load and its dry run, the records sharing a key the target holds fewer of', () => {
+    const wrote = '2 records share an identity key the target holds fewer records of: 1 inserted';
+    const would =
+      '2 records share an identity key the target holds fewer records of: 1 would be inserted';
+    const loaded = messageLines({
+      type: 'frozen:load:response',
+      payload: {
+        report: {
+          status: 'completed',
+          durationMs: 5,
+          alignment: { excludedObjects: [], removals: [], recordTypeIssues: [] },
+          placeholders: [],
+          perObject: [],
+          pass2: { resolved: 0, unresolved: [] },
+          purge: { deleted: {}, failures: [] },
+          keysShared: [{ objectApiName: 'Account', count: 2, inserted: 1, note: wrote }],
+        },
+      },
+    });
+    const planned = messageLines({
+      type: 'frozen:load:preview:response',
+      payload: {
+        plan: {
+          mode: { pilot: false, reload: true },
+          perObject: [],
+          excludedObjects: [],
+          removals: [],
+          placeholders: [],
+          requiredDefaults: [],
+          personContacts: 0,
+          earlierLoads: 1,
+          keysShared: [{ objectApiName: 'Account', count: 2, inserted: 1, note: would }],
+        },
+      },
+    });
+
+    expect(loaded).toContain(`  Account: ${wrote}`);
+    expect(planned).toContain(`  Account: ${would}`);
+  });
+
   it('says what a reload purged, and what it left of a load that did not say what it created', () => {
     const lines = messageLines({
       type: 'frozen:load:response',

@@ -1435,6 +1435,23 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   })}
                 </p>
               )}
+              {/* Records sharing a key the target holds fewer of: each record it
+                  holds is reused once, and the rest go in beside it. */}
+              {(plan.keysShared?.length ?? 0) > 0 && (
+                <p
+                  className="text-[11px] text-status-warning"
+                  data-testid="frozen-preview-keys-shared"
+                >
+                  {t('frozen.preview.keysShared', {
+                    objects: (plan.keysShared ?? [])
+                      .map(
+                        (shared) =>
+                          `${shared.objectApiName} (${shared.inserted} / ${shared.count})`,
+                      )
+                      .join(', '),
+                  })}
+                </p>
+              )}
               {/* The role of the contact an opportunity goes in with, a
                   contact's direct relation, an email's task: the platform
                   writes each with the record it goes with, and the load
@@ -2174,6 +2191,21 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                       .map(
                         (left) =>
                           `${left.objectApiName} (${left.count}: ${left.fields.join(', ')})`,
+                      )
+                      .join(', '),
+                  })}
+                </p>
+              )}
+              {(loadReport.keysShared?.length ?? 0) > 0 && (
+                <p
+                  className="text-[11px] text-status-warning"
+                  data-testid="frozen-report-keys-shared"
+                >
+                  {t('frozen.report.keysShared', {
+                    objects: (loadReport.keysShared ?? [])
+                      .map(
+                        (shared) =>
+                          `${shared.objectApiName} (${shared.inserted} / ${shared.count})`,
                       )
                       .join(', '),
                   })}

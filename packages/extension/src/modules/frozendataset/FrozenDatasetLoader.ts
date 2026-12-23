@@ -173,8 +173,12 @@ import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import { deactivatedHoldReads, keptUnderDeactivated } from './undeletableHold.js';
 import {
   findByKeys as findRecordsByKeys,
+  keysSharedOf,
+  keysSharedSaid,
   uncomparableKey,
+  type KeyedLookupBy,
   type KeyedRecord,
+  type KeysShared,
 } from './keyedLookup.js';
 import {
   ReloadTakesAlongError,
@@ -707,6 +711,8 @@ interface PreparedLoad {
   withoutRecordType: ReadonlyMap<string, WithoutRecordTypeWhy>;
   /** Per object whose identity keys the load looks records up by, the records it does not: see {@link KeysLeftEmpty}. */
   keysLeftEmpty: KeysLeftEmpty[];
+  /** Per object, the records sharing a key the target holds fewer of: see {@link KeysShared}. */
+  keysShared: KeysShared[];
 }
 
 /**
@@ -742,6 +748,8 @@ interface KeyedLinks {
   said: string[];
   /** Per object, the records whose key stays empty in what the load writes. */
   leftEmpty: KeysLeftEmpty[];
+  /** Per object, the records sharing a key the target holds fewer of. */
+  shared: KeysShared[];
 }
 
 /**
@@ -1851,6 +1859,7 @@ export class FrozenDatasetLoader {
      * platform never deletes — apart from what the catalog finds.
      */
     const reusedByKeys = new Set<string>();
+    const keysShared: KeysShared[] = [];
 
     if (options.reload || options.linkByKeys) {
       emit({ phase: 'reload', status: 'started', progress: 5, message: 'Reusing reference data' });
@@ -1858,7 +1867,15 @@ export class FrozenDatasetLoader {
       // why. See `running.endOpenLine`.
       running.endOpenLine = (stoppedBy) =>
         emit(endOfACheck('reload', 10, 'Reference data not reused', stoppedBy));
-      await this.reuseByIdentityKeys(options, loading, mapping, reused, previousLoads, groupOrder);
+      await this.reuseByIdentityKeys(
+        options,
+        loading,
+        mapping,
+        reused,
+        previousLoads,
+        groupOrder,
+        keysShared,
+      );
       for (const key of reused) reusedByKeys.add(key);
       // Ended here, with what it reused, before the catalog is looked up; the
       // purge has a line of its own once the required fields are checked.
@@ -1869,7 +1886,9 @@ export class FrozenDatasetLoader {
         phase: 'reload',
         status: 'done',
         progress: 10,
-        message: `Reference data: ${reused.size} reused`,
+        message: [`Reference data: ${reused.size} reused`, ...keysSharedSaid(keysShared)].join(
+          ' — ',
+        ),
       });
       running.endOpenLine = undefined;
     }
@@ -2152,9 +2171,13 @@ export class FrozenDatasetLoader {
             reused,
             accountKindOf,
           )
-        : { linked: [], said: [], leftEmpty: [] };
+        : { linked: [], said: [], leftEmpty: [], shared: [] };
     for (const key of [...kept.linked, ...keyed.linked]) reusedByKeys.add(key);
-    const said = [...kept.said, ...keyed.said];
+    const said = [
+      ...kept.said,
+      ...keyed.said,
+      ...keysSharedSaid([...kept.shared, ...keyed.shared]),
+    ];
     emit({
       phase: 'align',
       status: 'done',
@@ -2242,6 +2265,7 @@ export class FrozenDatasetLoader {
       givenRules,
       withoutRecordType,
       keysLeftEmpty: [...kept.leftEmpty, ...keyed.leftEmpty],
+      keysShared: [...keysShared, ...kept.shared, ...keyed.shared],
     };
   }
 
@@ -3537,6 +3561,7 @@ export class FrozenDatasetLoader {
         : {}),
       ...quotesLeftUnsyncedOf(unsynced, this.config),
       ...keysLeftEmptyOf(prepared.keysLeftEmpty),
+      ...keysSharedOf(prepared.keysShared),
       ...(recordTypesGiven.length > 0 ? { recordTypesGiven } : {}),
       ...(runUserId ? { runUserId } : {}),
       mappingPath: this.deps.mappingStore.filePath,
@@ -3615,6 +3640,7 @@ export class FrozenDatasetLoader {
     reused: Set<string>,
     earlier: readonly PreviousLoad[],
     order: readonly string[],
+    shared: KeysShared[],
   ): Promise<void> {
     const wrote = new Map(earlier.flatMap((previous) => [...previous.mapping]));
     const rank = (objectApiName: string): number =>
@@ -3630,7 +3656,7 @@ export class FrozenDatasetLoader {
         keyFields,
         records,
         mapping,
-        wrote,
+        { earlier: wrote, shared },
       )) {
         mapping.set(referenceId, realId);
         reused.add(referenceId);
@@ -3651,7 +3677,7 @@ export class FrozenDatasetLoader {
     keyFields: readonly string[],
     records: readonly KeyedRecord[],
     mapping: ReadonlyMap<string, string>,
-    earlier?: ReadonlyMap<string, string>,
+    by?: KeyedLookupBy,
   ): Promise<Map<string, string>> {
     if (records.length === 0) return new Map();
     const access = this.deps.orgAccess;
@@ -3659,7 +3685,7 @@ export class FrozenDatasetLoader {
     const refused = uncomparableKey(objectApiName, keyFields, described);
     if (refused !== undefined) throw new LoadConfigError(refused);
     const reads = { query: (soql: string) => access.query(orgId, soql) };
-    return findRecordsByKeys(reads, described, objectApiName, keyFields, records, mapping, earlier);
+    return findRecordsByKeys(reads, described, objectApiName, keyFields, records, mapping, by);
   }
 
   /**
@@ -3697,7 +3723,7 @@ export class FrozenDatasetLoader {
     reused: Set<string>,
     accountKindOf: (referenceId: string) => AccountKind,
   ): Promise<KeyedLinks> {
-    const links: KeyedLinks = { linked: [], said: [], leftEmpty: [] };
+    const links: KeyedLinks = { linked: [], said: [], leftEmpty: [], shared: [] };
     for (const [objectApiName, ownKeys] of Object.entries(KEPT_BY_THE_PLATFORM)) {
       const keyFields = this.config.identityKeys?.[objectApiName] ?? ownKeys;
       const toWrite = (alignedByObject.get(objectApiName) ?? []).filter(
@@ -3760,7 +3786,7 @@ export class FrozenDatasetLoader {
     reused: Set<string>,
     accountKindOf: (referenceId: string) => AccountKind,
   ): Promise<KeyedLinks> {
-    const links: KeyedLinks = { linked: [], said: [], leftEmpty: [] };
+    const links: KeyedLinks = { linked: [], said: [], leftEmpty: [], shared: [] };
     for (const [objectApiName, keyFields] of Object.entries(this.config.identityKeys ?? {})) {
       if (Object.prototype.hasOwnProperty.call(KEPT_BY_THE_PLATFORM, objectApiName)) continue;
       // What `reuseByIdentityKeys` did not ask about: a record it asked
@@ -3827,7 +3853,9 @@ export class FrozenDatasetLoader {
         `${objectApiName}: ${empty.length} not looked up, ${fields.join(', ')} left empty`,
       );
     }
-    const found = await this.findByKeys(orgId, objectApiName, keyFields, asWritten, mapping);
+    const found = await this.findByKeys(orgId, objectApiName, keyFields, asWritten, mapping, {
+      shared: links.shared,
+    });
     for (const [referenceId, realId] of found) {
       mapping.set(referenceId, realId);
       reused.add(referenceId);
@@ -6666,6 +6694,7 @@ function loadPlanOf(
       true,
     ),
     ...keysLeftEmptyOf(prepared.keysLeftEmpty, true),
+    ...keysSharedOf(prepared.keysShared, true),
     ...(recordTypesGiven.length > 0 ? { recordTypesGiven } : {}),
   };
 }

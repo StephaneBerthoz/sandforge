@@ -946,6 +946,41 @@ describe('FrozenLoadTab', () => {
       );
     });
 
+    it('says, in the preview and in the report, the records sharing a key the target holds fewer of', () => {
+      // Linked to the one account the target held before, the second record
+      // of the name is now inserted: the preview counted it, and said not why.
+      const keysShared = [{ objectApiName: 'Account', count: 2, inserted: 1, note: '2 records' }];
+      answers['frozen:load:preview'] = { data: { plan: { ...PLAN, keysShared } } };
+      useFrozenStore.setState({
+        loadReport: {
+          status: 'completed',
+          orgId: 'org-dev',
+          mode: { pilot: false, reload: true },
+          startedAt: '2026-10-09T10:00:00.000Z',
+          durationMs: 10,
+          alignment: { excludedObjects: [], removals: [], adjustments: [], recordTypeIssues: [] },
+          placeholders: [],
+          requiredDefaults: [],
+          perObject: [],
+          pass2: { resolved: 0, unresolved: [] },
+          personContact: { restored: 0, unresolved: [] },
+          purge: { deleted: {}, deactivated: {}, failures: [] },
+          keysShared,
+          mappingPath: '',
+          contractPath: '',
+        },
+      });
+
+      render(tab());
+
+      expect(screen.getByTestId('frozen-preview-keys-shared').textContent).toBe(
+        'Would be inserted though they share an identity key with a record the target holds: it holds fewer records of that key than the dataset, and each one it holds is reused for one record only — inserted / sharing the key: Account (1 / 2)',
+      );
+      expect(screen.getByTestId('frozen-report-keys-shared').textContent).toBe(
+        'Inserted though they share an identity key with a record the target holds: it held fewer records of that key than the dataset, and each one it held was reused for one record only — inserted / sharing the key: Account (1 / 2)',
+      );
+    });
+
     it('names in the preview the lookup filters of what the load inserts, which it cannot check', () => {
       // On the trap org, a filter on the contacts' preferred account refused
       // six records the preview had counted to insert, and nothing named it.

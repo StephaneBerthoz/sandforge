@@ -2002,6 +2002,7 @@ export function messageLines(
         heldForExcludedParents?: Array<{ objectApiName: string; note: string }>;
         quotesLeftUnsynced?: Array<{ objectApiName: string; note: string }>;
         keysLeftEmpty?: Array<{ objectApiName: string; note: string }>;
+        keysShared?: Array<{ objectApiName: string; note: string }>;
       };
       const lines = [
         `${words.run}: ${r.status} in ${r.durationMs}ms — ${r.alignment.excludedObjects.length} object(s) ` +
@@ -2055,6 +2056,7 @@ export function messageLines(
         ...(r.heldForExcludedParents ?? []),
         ...(r.quotesLeftUnsynced ?? []),
         ...(r.keysLeftEmpty ?? []),
+        ...(r.keysShared ?? []),
       ]) {
         lines.push(`  ${left.objectApiName}: ${left.note}`);
       }
@@ -2257,6 +2259,7 @@ export function messageLines(
         heldForExcludedParents?: Array<{ objectApiName: string; note: string }>;
         quotesLeftUnsynced?: Array<{ objectApiName: string; note: string }>;
         keysLeftEmpty?: Array<{ objectApiName: string; note: string }>;
+        keysShared?: Array<{ objectApiName: string; note: string }>;
         validationRulesUnread?: string;
       };
       const sum = (pick: (o: (typeof plan.perObject)[number]) => number): number =>
@@ -2297,6 +2300,7 @@ export function messageLines(
         ...(plan.heldForExcludedParents ?? []),
         ...(plan.quotesLeftUnsynced ?? []),
         ...(plan.keysLeftEmpty ?? []),
+        ...(plan.keysShared ?? []),
       ]) {
         lines.push(`  ${held.objectApiName}: ${held.note}`);
       }

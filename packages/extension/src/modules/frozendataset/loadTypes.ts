@@ -13,6 +13,7 @@ import type {
   FrozenDefaultPerRecord,
   FrozenExcludedObject,
   FrozenKeysLeftEmpty,
+  FrozenKeysShared,
   FrozenLeftToThePlatform,
   FrozenSentAgainForALock,
   FrozenUnresolvedLinkCause,
@@ -600,6 +601,12 @@ export interface FrozenLoadReport {
    * Absent when it looked up every one.
    */
   keysLeftEmpty?: FrozenKeysLeftEmpty[];
+  /**
+   * Per object, the records it inserted though they share an identity key
+   * with a record the target holds, which held fewer records of that key.
+   * Absent when none was.
+   */
+  keysShared?: FrozenKeysShared[];
   /**
    * Per object, the record type the target gave the records the load created
    * without one, as read back. Absent when there was nothing to say.
