@@ -299,5 +299,110 @@ for (const theme of THEMES) {
       const refused = await checkAccessibility(page);
       expect(refused.violations.length, formatViolations(refused.violations)).toBe(0);
     });
+
+    test('names the job no line answers and the call your word alone settles, each with its command line, and passes axe', async ({
+      page,
+    }) => {
+      const bridge = await openHistory(page, theme);
+      const runFile = (runId: string): string => `/home/someone/storage/sync-runs/${runId}.ndjson`;
+      const JOB = {
+        ...STOPPED,
+        runId: 'run-job',
+        created: 0,
+        left: [],
+        jobs: [{ objectApiName: 'Account', rows: 250, job: '750000000000001AAA' }],
+        runFile: runFile('run-job'),
+      };
+      const WORD = {
+        ...STOPPED,
+        runId: 'run-word',
+        created: 0,
+        left: [],
+        inFlight: { objectApiName: 'Contact', rows: 2, at: '2026-10-14T08:00:06.000Z' },
+        userUntold: true,
+        runFile: runFile('run-word'),
+        refusal: {
+          code: 'GUARD_BLOCKED',
+          message: `Deleting records is not allowed in the production org ${QA_SANDBOX.id}.`,
+        },
+      };
+      await answerAll(bridge, 'sync:removal:list', 'sync:removal:list:response', {
+        runs: [JOB, WORD],
+      });
+      // Each card asks for its own run.
+      await expect
+        .poll(async () => {
+          const asked = await bridge.getMessages('sync:removal:info');
+          return new Set(asked.map((request) => (request.payload as { runId: string }).runId)).size;
+        })
+        .toBe(2);
+      for (const request of await bridge.getMessages('sync:removal:info')) {
+        const { runId } = request.payload as { runId: string };
+        await bridge.respond(
+          'sync:removal:info:response',
+          { info: runId === JOB.runId ? JOB : WORD },
+          String(request.id),
+        );
+      }
+
+      await expect(page.getByTestId('sync-removal-job-750000000000001AAA')).toContainText(
+        '--accept-unread-job 750000000000001AAA',
+      );
+      await expect(page.getByTestId('sync-removal-call-production')).toContainText(
+        '--accept-unread-call Contact@2026-10-14T08:00:06.000Z',
+      );
+      const named = await checkAccessibility(page);
+      expect(named.violations.length, formatViolations(named.violations)).toBe(0);
+    });
+
+    test('names, after a removal that left its call unchecked, the command that settles it, and passes axe', async ({
+      page,
+    }) => {
+      const CALL = {
+        ...STOPPED,
+        runId: 'run-call',
+        inFlight: { objectApiName: 'Contact', rows: 3 },
+      };
+      const bridge = await openHistory(page, theme);
+      await answerAll(bridge, 'sync:removal:list', 'sync:removal:list:response', { runs: [CALL] });
+      await answerAll(bridge, 'sync:removal:info', 'sync:removal:info:response', { info: CALL });
+
+      const card = page.getByTestId('sync-unfinished-removal-run-call');
+      await card.getByTestId('sync-removal-remove').click();
+      await page.getByTestId('danger-input').fill(QA_SANDBOX.alias);
+      await page.getByTestId('danger-confirm-btn').click();
+      await bridge.waitForMessage('sync:remove', { timeout: 10_000 });
+      for (const request of await bridge.getMessages('sync:remove')) {
+        await bridge.respond(
+          'sync:remove:response',
+          {
+            result: {
+              runId: 'run-call',
+              status: 'partial',
+              includeChanged: false,
+              finishedAt: '2026-10-14T09:00:00.000Z',
+              objects: [],
+              inFlightCall: {
+                ...CALL.inFlight,
+                settled: false,
+                said: '',
+                unchecked: {
+                  at: '2026-10-14T08:00:06.000Z',
+                  runFile: '/home/someone/storage/sync-runs/run-call.ndjson',
+                },
+              },
+            },
+            operationId: String(request.id),
+          },
+          String(request.id),
+        );
+      }
+
+      await expect(card.getByTestId('sync-removal-call-unchecked')).toContainText(
+        '--accept-unread-call Contact@2026-10-14T08:00:06.000Z',
+      );
+      const unchecked = await checkAccessibility(page);
+      expect(unchecked.violations.length, formatViolations(unchecked.violations)).toBe(0);
+    });
   });
 }
