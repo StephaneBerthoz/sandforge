@@ -282,12 +282,14 @@ export class RealtimeSession {
     if (!result.success) return result;
     this.held.delete(conflictId);
     // Written by its decision, it is a later change for an older one of its
-    // record still held, as a change written as it came is.
-    const written = Object.keys(result.resolvedValues);
-    if (written.length > 0 && this.heldChanges().some((change) => recordOf(change) === record)) {
+    // record still held, as a change written as it came is: with every field it
+    // carried, those the decision left alone and those the target refused too,
+    // as an older value of one is no better.
+    const wrote = Object.keys(result.resolvedValues).length > 0;
+    if (wrote && this.heldChanges().some((change) => recordOf(change) === record)) {
       this.laterWrites.note(record, {
         replayId,
-        ...(kind === 'delete' ? {} : { fields: written }),
+        ...(kind === 'delete' ? {} : { fields: Object.keys(entry.change.targetValues) }),
       });
     }
     return still.overtaken.length > 0 ? { ...result, overtaken: still.overtaken } : result;

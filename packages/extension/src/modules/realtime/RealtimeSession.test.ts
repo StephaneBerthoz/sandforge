@@ -7,7 +7,13 @@ import {
 } from './RealtimeSession';
 import { SubscriptionRefused, type CometdTransport } from './cometdTransport';
 import { REALTIME_CLIENT_ID, type ChangeEvent } from './changeEvent';
-import type { HeldChange } from './RealtimeApplier';
+import {
+  OwnWriteLedger,
+  RealtimeApplier,
+  type HeldChange,
+  type OrgReader,
+  type TargetWrite,
+} from './RealtimeApplier';
 import { ReplayStore } from './ReplayStore';
 
 /** A CometD connection the test drives: which channels the org accepts, what it sends, and when it gives up. */
@@ -599,6 +605,144 @@ describe('RealtimeSession', () => {
         (await writtenSince.subject.resolveConflict(deletion.conflictId, 'source_wins')).success,
       ).toBe(false);
       expect(writtenSince.resolve).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('two held changes of one record, the later decided first', () => {
+    const recordIds = [heldLead.recordId];
+    const older = 'Lead:00Q000000000001AA:3';
+    const later = 'Lead:00Q000000000001AA:5';
+
+    /**
+     * Both changes held by the applier that writes them, over a target whose
+     * lead was edited since and which refuses the value `refused`.
+     */
+    async function bothHeld(
+      olderFields: Record<string, unknown>,
+      laterFields: Record<string, unknown>,
+      refused?: string,
+    ) {
+      const lead: Record<string, unknown> = {
+        Id: heldLead.recordId,
+        Title: 'Edited',
+        Company: 'Beta',
+        Rating: 'Cold',
+        LastModifiedDate: '2026-09-23T11:00:00.000+0000',
+      };
+      const org: OrgReader = {
+        query: async () => [{ ...lead }],
+        describe: async () => ({
+          fields: ['Title', 'Company', 'Rating'].map((name) => ({
+            name,
+            type: 'string',
+            createable: true,
+            updateable: true,
+          })),
+        }),
+      };
+      const write: TargetWrite = async (_config, records) => ({
+        outcomes: records.map((record) => {
+          const taken = Object.entries(record).filter(([, value]) => value !== refused);
+          const leftOut = Object.keys(record)
+            .filter((field) => record[field] === refused)
+            .map((field) => ({ field, reason: 'STRING_TOO_LONG: refused' }));
+          Object.assign(lead, Object.fromEntries(taken));
+          return {
+            id: heldLead.recordId,
+            success: true,
+            errors: [],
+            ...(leftOut.length > 0 ? { leftOut } : {}),
+          };
+        }),
+        notes: [],
+      });
+      const applier = new RealtimeApplier(
+        {
+          objectApiName: 'Lead',
+          keyField: 'Id',
+          keySource: 'Id',
+          fieldMappings: [],
+          addOnFields: [],
+          transformRules: [],
+          applyDeletes: false,
+        },
+        {
+          source: org,
+          target: org,
+          write,
+          conflictStrategy: 'manual',
+          ownWrites: new OwnWriteLedger(),
+        },
+      );
+      const { subject, transport, out } = session({ appliers: new Map([['Lead', applier]]) });
+      await subject.start();
+      transport.send('/data/LeadChangeEvent', wire(3, 'Lead', { recordIds }, olderFields));
+      await vi.advanceTimersByTimeAsync(150);
+      transport.send('/data/LeadChangeEvent', wire(5, 'Lead', { recordIds }, laterFields));
+      await vi.advanceTimersByTimeAsync(150);
+      expect(out.conflicts.map((change) => change.conflictId)).toEqual([older, later]);
+      return { subject, lead };
+    }
+
+    // The page offers only the fields the two orgs differ on: the company of
+    // the later change, equal in both, was not among the fields its decision
+    // wrote, and the older change put its own over it.
+    it('does not write an older value of a field the later one carried and its decision left alone', async () => {
+      const { subject, lead } = await bothHeld(
+        { Title: 'A', Company: 'Acme old' },
+        { Title: 'B', Company: 'Beta' },
+      );
+      const picked = await subject.resolveConflict(later, 'manual', {
+        Title: { value: 'B', source: 'source' },
+      });
+      expect(picked.success).toBe(true);
+
+      const decided = await subject.resolveConflict(older, 'source_wins');
+
+      expect(decided.success).toBe(false);
+      expect(decided.error).toMatch(/^A later change of this record was written to the target/);
+      expect(lead).toMatchObject({ Title: 'B', Company: 'Beta' });
+    });
+
+    it('does not write an older value of a field of the later one the target refused', async () => {
+      const { subject, lead } = await bothHeld(
+        { Title: 'A', Company: 'Acme old' },
+        { Title: 'B', Company: 'Gamma' },
+        'Gamma',
+      );
+      const taken = await subject.resolveConflict(later, 'source_wins');
+      expect(taken.resolvedValues).toEqual({ Id: heldLead.recordId, Title: 'B' });
+
+      expect((await subject.resolveConflict(older, 'source_wins')).success).toBe(false);
+      expect(lead).toMatchObject({ Title: 'B', Company: 'Beta' });
+    });
+
+    it('writes the fields the later one did not carry, and names the others', async () => {
+      const { subject, lead } = await bothHeld(
+        { Title: 'A', Company: 'Acme old', Rating: 'Hot' },
+        { Title: 'B', Company: 'Beta' },
+      );
+      await subject.resolveConflict(later, 'manual', { Title: { value: 'B', source: 'source' } });
+
+      const decided = await subject.resolveConflict(older, 'source_wins');
+
+      expect(decided).toEqual({
+        success: true,
+        resolvedValues: { Id: heldLead.recordId, Rating: 'Hot' },
+        overtaken: ['Title', 'Company'],
+      });
+      expect(lead).toMatchObject({ Title: 'B', Company: 'Beta', Rating: 'Hot' });
+    });
+
+    it('writes the older one whole once the later was decided for the target, which wrote nothing', async () => {
+      const { subject, lead } = await bothHeld({ Title: 'A' }, { Title: 'B' });
+      await subject.resolveConflict(later, 'target_wins');
+
+      expect(await subject.resolveConflict(older, 'source_wins')).toEqual({
+        success: true,
+        resolvedValues: { Id: heldLead.recordId, Title: 'A' },
+      });
+      expect(lead['Title']).toBe('A');
     });
   });
 
