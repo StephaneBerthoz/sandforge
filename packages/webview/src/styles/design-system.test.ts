@@ -479,8 +479,14 @@ function productionSources(): string[] {
   );
 }
 
-/** Every hex colour the product writes outside a `var()` fallback, as `file:line #hex`. */
-function rawHexColours(): string[] {
+let hexColoursRead: readonly string[] | undefined;
+
+/**
+ * Every hex colour the product writes outside a `var()` fallback, as `file:line #hex`. Read
+ * once for the tests that ask: it parses every source file of the panel, 8 s on a CI runner.
+ */
+function rawHexColours(): readonly string[] {
+  if (hexColoursRead) return hexColoursRead;
   const found: string[] = [];
   for (const file of productionSources()) {
     const source = ts.createSourceFile(
@@ -500,6 +506,7 @@ function rawHexColours(): string[] {
       }
     });
   }
+  hexColoursRead = found;
   return found;
 }
 
