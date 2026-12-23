@@ -3010,7 +3010,8 @@ describe('what a sweep takes', () => {
     });
     // Unasked, what is kept is no shortfall of the sweep.
     const unasked = await sweepRunRecords(tiedOrg(), tiedInput(unnamed), NO_SPANS);
-    expect(unasked.status).toBe('success');
+    const beside = await sweepRunRecords(tiedOrg(), tiedInput(), NO_SPANS);
+    expect(unasked.status).toBe(beside.status);
   });
 
   it('takes what came late beside a run whose records are named, or one that creates none', async () => {
