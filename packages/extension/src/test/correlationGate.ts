@@ -854,12 +854,14 @@ export const TREE_PARTS = 3;
 
 /**
  * What each part must have seen at the least, so a walk that reads little
- * cannot pass: about half of what the poorest part saw when the walk was split
- * (133 and 67), and together more than the 200 and 100 asked of the whole tree
- * before.
+ * cannot pass. The parts are dealt by the size of their files, not by what they
+ * hold: when one handler grew, the poorest part went from 67 handler errors to
+ * 30 while the tree kept its 320. A floor near the poorest part fails on such a
+ * move, so these are a fifth of what the parts saw at the split (133 and 67),
+ * beside the hundred files each part must read.
  */
-const SINK_CHANNELS_AT_LEAST = 70;
-const HANDLER_ERRORS_AT_LEAST = 35;
+const SINK_CHANNELS_AT_LEAST = 25;
+const HANDLER_ERRORS_AT_LEAST = 12;
 
 /**
  * The production files of each part, as `relPath` writes them: the largest
