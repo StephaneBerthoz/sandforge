@@ -826,8 +826,10 @@ export interface ForgeRecordAsApexResponse extends BaseMessage {
         objects: number;
         /** The fields left out, each named with why at the top of the class. */
         leftOut: number;
-        /** The objects of the clone the class creates none or not all of. */
+        /** The objects of the clone the class creates none or not all of, each with why at its top. */
         notCreated: string[];
+        /** Set when the clone stopped with related objects still to look at, none of them named. */
+        moreObjects?: true;
         /** The fields whose one-line text is as the org holds it, to read before a commit. */
         textsAsRead: string[];
         /** The line that checks the class in the org, nothing saved. */

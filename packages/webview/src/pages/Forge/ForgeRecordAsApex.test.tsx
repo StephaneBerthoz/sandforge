@@ -112,11 +112,23 @@ describe('ForgeRecordAsApex', () => {
     const saved = screen.getByTestId('forge-as-apex-saved').textContent;
     expect(saved).toContain(`Saved to ${SAVED.path}. The class creates 3 records (2 objects).`);
     expect(saved).toContain('6 fields are left out: the top of the class names them');
-    expect(saved).toContain('Not created, or not all of them: Task.');
+    expect(saved).toContain(
+      'Not created, or not all of them: Task. The top of the class says why.',
+    );
+    expect(screen.queryByTestId('forge-as-apex-more-objects')).toBeNull();
     expect(screen.getByTestId('forge-as-apex-as-read').textContent).toContain('Case.Subject');
     expect(screen.getByTestId('forge-as-apex-check').textContent).toBe(CHECK);
     expect(button().disabled).toBe(false);
     expect(screen.queryByTestId('forge-as-apex-cancel')).toBeNull();
+  });
+
+  it('says a clone that stopped before every related object', () => {
+    render(draw());
+    fireEvent.click(button());
+    answer('forge:record-as-apex:response', { ...SAVED, moreObjects: true });
+    expect(screen.getByTestId('forge-as-apex-more-objects').textContent).toContain(
+      'records of others may be missing',
+    );
   });
 
   it('says a refusal in the words it came with, and takes another request', () => {
@@ -181,10 +193,10 @@ describe('ForgeRecordAsApex', () => {
       render(draw());
       expect(button().textContent).toBe(words.forgeAsApex.action);
       fireEvent.click(button());
-      answer('forge:record-as-apex:response', SAVED);
+      answer('forge:record-as-apex:response', { ...SAVED, moreObjects: true });
       const saved = screen.getByTestId('forge-as-apex-saved').textContent ?? '';
       expect(saved).toContain(SAVED.path);
-      expect(saved).not.toMatch(/forgeAsApex\.|\{\{|The class|fields/);
+      expect(saved).not.toMatch(/forgeAsApex\.|\{\{|The c|fields/);
     } finally {
       cleanup();
       await i18n.changeLanguage('en');

@@ -107,6 +107,21 @@ describe('clone --as-apex', () => {
     expect(run.code).toBe(0);
   });
 
+  it('says an object --max kept it from reading whole, on its line, in the class and under --json', async () => {
+    const run = await play(lineFor(ROWS.energyOne, classes(), '--max', '1', '--json'));
+    expect(run.code).toBe(0);
+    expect(run.stderr).toContain(
+      'not created, or not all of them: Contact, with why at the top of the class',
+    );
+    expect(JSON.parse(run.stdout)).toMatchObject({
+      objects: expect.arrayContaining([{ objectApiName: 'Contact', records: 1 }]),
+      notCreated: [{ objectApiName: 'Contact', why: 'capped', most: 1 }],
+    });
+    expect(readFileSync(join(classes(), 'AccountTestSetup.cls'), 'utf8')).toContain(
+      '// Not all created: Contact, read up to the 1 record(s) asked for of each object.',
+    );
+  });
+
   it('writes over no class already there, and names the line that writes another', async () => {
     await play(lineFor(ROWS.caseOfRetail));
     const path = join(classes(), 'CaseTestSetup.cls');

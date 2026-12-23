@@ -81,8 +81,10 @@ export interface ApexTestClassInput {
   anonymized?: ReadonlyMap<string, ReadonlySet<string>>;
   /** The fields the clone itself left out of its rows, as many times as rows. */
   leftOutOfRows?: ReadonlyArray<Omit<ApexLeftOut, 'records'>>;
-  /** The records the clone read and creates none of, per object. */
+  /** The records of the clone it does not create, or did not read, per object. */
   notCreated?: readonly ApexNotCreated[];
+  /** The objects discovery took, when it stopped with others still to look at. */
+  stoppedAtObjects?: number;
 }
 
 /** Why records of the clone are not in the class. */
@@ -95,7 +97,11 @@ export type ApexNotCreatedWhy =
    * Members of one team, or the like: the user who runs the test stands for
    * every user, and the org keeps one of them per user and per record.
    */
-  | 'sameUser';
+  | 'sameUser'
+  /** Past the records asked for of each object: never read, so never counted. */
+  | 'capped'
+  /** Past the most one read of an org brings back. */
+  | 'truncated';
 
 /** Records of an object the clone set out to create and the class does not. */
 export interface ApexNotCreated {
@@ -103,6 +109,8 @@ export interface ApexNotCreated {
   /** How many, or undefined when they were never counted. */
   records?: number;
   why: ApexNotCreatedWhy;
+  /** With `capped`, the records asked for of each object. */
+  most?: number;
 }
 
 /** Why a field of the rows is not in the class. */
@@ -146,8 +154,10 @@ export interface ApexTestClassWritten {
   textsReplaced: string[];
   /** The one-line texts written as the org holds them, as `Object.Field`: to read before a commit. */
   textsAsRead: string[];
-  /** The records the clone read and the class does not create. */
+  /** The records of the clone the class does not create. */
   notCreated: ApexNotCreated[];
+  /** Whether the clone stopped with related objects still to look at, none of which is named. */
+  moreObjects: boolean;
   /** The records the class updates once every record exists. */
   updates: number;
 }
@@ -687,7 +697,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     (a, b) => a.objectApiName.localeCompare(b.objectApiName) || a.field.localeCompare(b.field),
   );
   const cls = [
-    ...headerOf(className, objects, left, notCreated, {
+    ...headerOf(input, objects, left, notCreated, {
       fixed: [...texts].sort(),
       asRead: [...asRead].sort(),
       keys: keysOf(rows, factsOf, texts),
@@ -728,6 +738,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     textsReplaced: [...texts].sort(),
     textsAsRead: [...asRead].sort(),
     notCreated,
+    moreObjects: input.stoppedAtObjects !== undefined,
     updates: later.size,
   };
 }
@@ -773,15 +784,32 @@ const WHY_WORDS: Record<ApexLeftOutWhy, string> = {
   orgRecordUpdate: 'an update of a record the org already holds',
 };
 
-const NOT_CREATED_WORDS: Record<ApexNotCreatedWhy, string> = {
-  heldBack: 'which the clone holds back',
-  notRead: 'not read, or not taken by the org',
-  sameUser: 'which names another user: the one who runs the test stands for every user',
-};
+/** The line that names records the class does not create, with why. */
+function notCreatedLine({ objectApiName, records, why, most }: ApexNotCreated): string {
+  const which = records === undefined ? objectApiName : `${records} ${objectApiName}`;
+  switch (why) {
+    case 'heldBack':
+      return `// Not created: ${which}, which the clone holds back.`;
+    case 'notRead':
+      return `// Not created: ${which}, not read, or not taken by the org.`;
+    case 'sameUser':
+      return (
+        `// Not created: ${which}, which names another user: the one who runs the test stands ` +
+        'for every user.'
+      );
+    case 'capped':
+      return (
+        `// Not all created: ${which}, read up to the ${most} record(s) asked for of each ` +
+        'object.'
+      );
+    case 'truncated':
+      return `// Not all created: ${which}, whose read stopped before its last record.`;
+  }
+}
 
 /** The comment at the top of the class: what it creates, how to find it, what it leaves out. */
 function headerOf(
-  className: string,
+  { className, stoppedAtObjects }: ApexTestClassInput,
   objects: ReadonlyArray<{ objectApiName: string; records: number }>,
   leftOut: readonly ApexLeftOut[],
   notCreated: readonly ApexNotCreated[],
@@ -796,9 +824,12 @@ function headerOf(
     `// Creates: ${objects.map((o) => `${o.records} ${o.objectApiName}`).join(', ')}.`,
   ];
   if (texts.keys.length > 0) lines.push(`// Find them by: ${texts.keys.join(', ')}.`);
-  for (const { objectApiName, records, why } of notCreated) {
-    const which = records === undefined ? objectApiName : `${records} ${objectApiName}`;
-    lines.push(`// Not created: ${which}, ${NOT_CREATED_WORDS[why]}.`);
+  lines.push(...notCreated.map(notCreatedLine));
+  if (stoppedAtObjects !== undefined) {
+    lines.push(
+      `// The clone stopped looking for related objects at ${stoppedAtObjects}: records of others may be`,
+      '// missing, and are not named here.',
+    );
   }
   if (leftOut.length > 0) {
     lines.push('// Left out:');

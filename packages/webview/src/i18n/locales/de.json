@@ -6590,7 +6590,8 @@
     "saved": "Gespeichert unter {{path}}. Die Klasse legt {{records}} an ({{objects}}).",
     "leftOut_one": "{{count}} Feld ist weggelassen: Der Kopf der Klasse nennt es und den Grund.",
     "leftOut_other": "{{count}} Felder sind weggelassen: Der Kopf der Klasse nennt sie und den Grund.",
-    "notCreated": "Nicht oder nicht vollständig angelegt: {{objects}}.",
+    "notCreated": "Nicht oder nicht vollständig angelegt: {{objects}}. Der Kopf der Klasse nennt den Grund.",
+    "moreObjects": "Der Klon hat angehalten, bevor er alle verknüpften Objekte durchgegangen war: Datensätze weiterer Objekte können fehlen, und die Klasse nennt sie nicht.",
     "asRead": "Diese Felder enthalten den Text der Org unverändert. Lesen Sie sie, bevor Sie die Klasse committen: {{fields}}.",
     "check": "Um die Klasse in der Org zu prüfen, ohne dort etwas zu speichern, führen Sie diese Zeile im Salesforce-DX-Projekt aus, das sie enthält:"
   },

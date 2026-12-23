@@ -6590,7 +6590,8 @@
     "saved": "Guardada en {{path}}. La clase crea {{records}} ({{objects}}).",
     "leftOut_one": "{{count}} campo queda fuera: el principio de la clase lo nombra y dice por qué.",
     "leftOut_other": "{{count}} campos quedan fuera: el principio de la clase los nombra y dice por qué.",
-    "notCreated": "No creados, o no todos: {{objects}}.",
+    "notCreated": "No creados, o no todos: {{objects}}. El principio de la clase dice por qué.",
+    "moreObjects": "El clon se detuvo antes de recorrer todos los objetos relacionados: pueden faltar registros de otros objetos, y la clase no los nombra.",
     "asRead": "Estos campos llevan el texto de la org tal cual. Léalos antes de hacer commit de la clase: {{fields}}.",
     "check": "Para comprobar la clase en la org sin guardar nada en ella, ejecute esta línea desde el proyecto Salesforce DX que la contiene:"
   },

@@ -268,7 +268,8 @@ export class ForgeAsApexHandler implements DomainHandler {
       records: made.objects.reduce((sum, o) => sum + o.records, 0),
       objects: made.objects.length,
       leftOut: made.leftOut.length,
-      notCreated: made.notCreated.map((o) => o.objectApiName),
+      notCreated: [...new Set(made.notCreated.map((o) => o.objectApiName))],
+      ...(made.moreObjects ? { moreObjects: true as const } : {}),
       textsAsRead: made.textsAsRead,
       check: modules.apexCheckLine(made.className, this.aliasOf(asked.sourceOrgId)),
     };

@@ -142,6 +142,19 @@ describe('ForgeAsApexHandler', () => {
     expect(reads.updateRecords).not.toHaveBeenCalled();
   });
 
+  it('names an object not all read once, and says a clone that stopped before the last object', async () => {
+    graph = { ...CASE_GRAPH, truncated: true };
+    const { queryRecords } = reads;
+    reads.queryRecords = async (org, soql, onTruncated) => {
+      if (/\bFROM Contact\b/.test(soql)) onTruncated?.();
+      return queryRecords(org, soql, onTruncated);
+    };
+    await ask();
+    expect(posted(RESPONSE)).toEqual([
+      expect.objectContaining({ notCreated: ['Contact'], moreObjects: true }),
+    ]);
+  });
+
   it('clones as the page asks, from the one org, every personal field to anonymize', async () => {
     await ask({ ...ASKED, depth: 'custom', customDepth: 2, maxRecordsPerObject: 10 });
     expect(discover).toHaveBeenCalledWith(

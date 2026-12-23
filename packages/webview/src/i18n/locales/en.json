@@ -6590,7 +6590,8 @@
     "saved": "Saved to {{path}}. The class creates {{records}} ({{objects}}).",
     "leftOut_one": "{{count}} field is left out: the top of the class names it and says why.",
     "leftOut_other": "{{count}} fields are left out: the top of the class names them and says why.",
-    "notCreated": "Not created, or not all of them: {{objects}}.",
+    "notCreated": "Not created, or not all of them: {{objects}}. The top of the class says why.",
+    "moreObjects": "The clone stopped before it had looked at every related object: records of others may be missing, and the class does not name them.",
     "asRead": "These fields hold the text of the org as it is. Read them before you commit the class: {{fields}}.",
     "check": "To check the class in the org, with nothing saved there, run this line from the Salesforce DX project that holds it:"
   },

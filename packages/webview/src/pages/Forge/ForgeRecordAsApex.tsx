@@ -53,6 +53,9 @@ const SavedClass: React.FC<{
           {t('forgeAsApex.notCreated', { objects: saved.notCreated.join(', ') })}
         </p>
       )}
+      {saved.moreObjects === true && (
+        <p data-testid="forge-as-apex-more-objects">{t('forgeAsApex.moreObjects')}</p>
+      )}
       {saved.textsAsRead.length > 0 && (
         <p className="break-words" data-testid="forge-as-apex-as-read">
           {t('forgeAsApex.asRead', { fields: saved.textsAsRead.join(', ') })}

@@ -156,14 +156,21 @@ export function asApexLines(
   source: string,
 ): string[] {
   const records = written.objects.reduce((sum, o) => sum + o.records, 0);
-  const { leftOut, textsReplaced, textsAsRead, notCreated } = written;
+  const { leftOut, textsReplaced, textsAsRead, moreObjects } = written;
+  const notCreated = new Set(written.notCreated.map((o) => o.objectApiName));
   return [
     `wrote ${clsPath} and its -meta.xml: ${records} record(s) of ${written.objects.length} object(s)`,
     ...(leftOut.length > 0
       ? [`left out: ${leftOut.length} field(s), named at the top of the class with why`]
       : []),
-    ...(notCreated.length > 0
-      ? [`not created: ${notCreated.map((o) => o.objectApiName).join(', ')}, said there too`]
+    ...(notCreated.size > 0
+      ? [
+          `not created, or not all of them: ${[...notCreated].join(', ')}, with why at the top ` +
+            'of the class',
+        ]
+      : []),
+    ...(moreObjects
+      ? ['the clone stopped looking for related objects: records of others may be missing']
       : []),
     ...(textsReplaced.length > 0 ? [`given a fixed text: ${textsReplaced.join(', ')}`] : []),
     ...(textsAsRead.length > 0
@@ -229,6 +236,7 @@ export async function asApexMain(argv: string[]): Promise<void> {
             objects: result.objects,
             leftOut: result.leftOut,
             notCreated: result.notCreated,
+            ...(result.moreObjects ? { moreObjects: true } : {}),
             textsReplaced: result.textsReplaced,
             textsAsRead: result.textsAsRead,
             updates: result.updates,

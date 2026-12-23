@@ -203,7 +203,8 @@ function leftOutOf(
 
 /**
  * The records the clone set out to create and does not, per object: held
- * back, of an object the org takes no new record of, or not answered. A pass
+ * back, of an object the org takes no new record of, not answered, or past
+ * what was read of it. A pass
  * the run reports by a name of its own (`__pass2__`) is no object: the lookups
  * it could not fill are among the fields left out.
  */
@@ -214,9 +215,17 @@ function notCreatedOf(run: ForgeExecutionResult): ApexNotCreated[] {
     held.set(objectApiName, (held.get(objectApiName) ?? 0) + failedCount);
   }
   for (const objectApiName of run.failedReads ?? []) held.set(objectApiName, 0);
-  return [...held].map(([objectApiName, records]) =>
-    records > 0 ? { objectApiName, records, why: 'heldBack' } : { objectApiName, why: 'notRead' },
-  );
+  const { perObject: most, objects: capped = [] } = run.cappedObjects ?? {};
+  return [
+    ...[...held].map(([objectApiName, records]): ApexNotCreated =>
+      records > 0 ? { objectApiName, records, why: 'heldBack' } : { objectApiName, why: 'notRead' },
+    ),
+    ...capped.map((objectApiName): ApexNotCreated => ({ objectApiName, why: 'capped', most })),
+    ...(run.truncatedObjects ?? []).map((objectApiName): ApexNotCreated => ({
+      objectApiName,
+      why: 'truncated',
+    })),
+  ];
 }
 
 /** Why the record the class is made of is not among those the clone creates, when it is not. */
@@ -383,6 +392,7 @@ export async function recordAsApexClass(
     anonymized,
     leftOutOfRows,
     notCreated: notCreatedOf(run),
+    ...(graph.truncated === true ? { stoppedAtObjects: graph.nodes.length } : {}),
     fieldsOf: describes,
     recordTypes,
     ...(typeof pricebook === 'string' ? { standardPricebookId: pricebook } : {}),

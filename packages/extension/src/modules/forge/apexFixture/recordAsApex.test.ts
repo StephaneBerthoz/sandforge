@@ -229,6 +229,78 @@ describe('the Apex test class of a record of an org', () => {
   });
 });
 
+describe('the Apex test class of an account of an org', () => {
+  const CONTACTS = [1, 2, 3, 4].map((n) => ({
+    Id: id('003', n),
+    LastName: `Person${n}`,
+    AccountId: ACCOUNT,
+  }));
+
+  /** An account and four contacts, read as the statement's order and limit ask. */
+  function accountOfFour(): ForgeExecutorDeps {
+    const reads = caseOrg();
+    const { queryRecords } = reads;
+    reads.queryRecords = async (org, soql) => {
+      if (!/\bFROM Contact\b/.test(soql)) return queryRecords(org, soql);
+      const after = /Id > '(\w+)'/.exec(soql)?.[1] ?? '';
+      const limit = Number(/LIMIT (\d+)/.exec(soql)?.[1] ?? CONTACTS.length);
+      return CONTACTS.filter((row) => row.Id > after)
+        .slice(0, limit)
+        .map((row) => ({ ...row }));
+    };
+    return reads;
+  }
+  const graph: ForgeGraph = {
+    ...CASE_GRAPH,
+    nodes: [
+      { ...CASE_GRAPH.nodes[1], level: 0 },
+      { ...CASE_GRAPH.nodes[2], recordCount: CONTACTS.length },
+    ],
+    edges: [CASE_GRAPH.edges[2]],
+  };
+
+  it('says the objects whose read stopped at the records asked for of each', async () => {
+    const config = { recordId: ACCOUNT, maxRecordsPerObject: 2 };
+    const result = written(await classOf(accountOfFour(), { graph, config }));
+    expect(result.objects).toContainEqual({ objectApiName: 'Contact', records: 2 });
+    expect(result.notCreated).toEqual([{ objectApiName: 'Contact', why: 'capped', most: 2 }]);
+    expect(result.cls).toContain(
+      '// Not all created: Contact, read up to the 2 record(s) asked for of each object.',
+    );
+  });
+
+  it('says none when every record was read', async () => {
+    const config = { recordId: ACCOUNT, maxRecordsPerObject: 4 };
+    const result = written(await classOf(accountOfFour(), { graph, config }));
+    expect(result.objects).toContainEqual({ objectApiName: 'Contact', records: 4 });
+    expect(result.notCreated).toEqual([]);
+    expect(result.cls).not.toMatch(/Not (?:all )?created|stopped looking/);
+  });
+
+  it('says an object whose read stopped at its bound', async () => {
+    const reads = accountOfFour();
+    const { queryRecords } = reads;
+    reads.queryRecords = async (org, soql, onTruncated) => {
+      if (/\bFROM Contact\b/.test(soql)) onTruncated?.();
+      return queryRecords(org, soql, onTruncated);
+    };
+    const result = written(await classOf(reads, { graph, config: { recordId: ACCOUNT } }));
+    expect(result.notCreated).toEqual([{ objectApiName: 'Contact', why: 'truncated' }]);
+    expect(result.cls).toContain('// Not all created: Contact, whose read stopped before its last');
+  });
+
+  it('says a clone whose discovery stopped before the last object', async () => {
+    const result = written(
+      await classOf(accountOfFour(), {
+        graph: { ...graph, truncated: true },
+        config: { recordId: ACCOUNT },
+      }),
+    );
+    expect(result.moreObjects).toBe(true);
+    expect(result.cls).toContain('// The clone stopped looking for related objects at 2:');
+  });
+});
+
 describe('the Apex test class of an opportunity of an org', () => {
   const OPPORTUNITY = id('006', 1);
   const BOOK = id('01s', 1);
