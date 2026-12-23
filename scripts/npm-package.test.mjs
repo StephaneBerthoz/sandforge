@@ -378,11 +378,12 @@ test(
     assert.match(refused.said, /npm error code E404/);
     const [error, ...others] = refused.said.split('\n').filter((line) => /^::error::/.test(line));
     assert.deepEqual(others, [], 'GitHub shows ten errors of a step: one names them all');
-    assert.match(error, /1 redirect is not on npm at 1\.2\.3: sandforge-one\./);
+    assert.match(error, /1 redirect was not published at 1\.2\.3: sandforge-one\./);
     assert.match(error, /trusted publisher/);
     assert.match(error, /[Rr]e-run/);
 
-    // A registry that does not say whether it holds a name is a refusal too.
+    // A registry that does not say whether it holds a name counts among them:
+    // not published by this run, and never said to be missing from npm.
     const unread = publishStep(
       t,
       'Publish the redirects to npm',
@@ -395,8 +396,9 @@ test(
     assert.match(unread.said, /npm error code E503/);
     assert.match(
       unread.said,
-      /2 redirects are not on npm at 1\.2\.3: sandforge-one sandforge-two\./,
+      /2 redirects were not published at 1\.2\.3: sandforge-one sandforge-two\./,
     );
+    assert.doesNotMatch(unread.said, /not on npm/);
   },
 );
 

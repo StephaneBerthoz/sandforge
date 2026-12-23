@@ -215,9 +215,9 @@ jobs:
           done
           # One line for them all: GitHub shows ten errors of a step, no more.
           if [ "${#REFUSED[@]}" -gt 0 ]; then
-            WHICH="${#REFUSED[@]} redirects are"
-            if [ "${#REFUSED[@]}" -eq 1 ]; then WHICH="1 redirect is"; fi
-            echo "::error::$WHICH not on npm at $VERSION: ${REFUSED[*]}. The log says why for each. A 404 or ENEEDAUTH on a publish means npm does not take this workflow for a trusted publisher of that package: one given and not used within two days has expired, so delete it and create it again. Then re-run the failed jobs: what is on npm already is left as it is."
+            WHICH="${#REFUSED[@]} redirects were"
+            if [ "${#REFUSED[@]}" -eq 1 ]; then WHICH="1 redirect was"; fi
+            echo "::error::$WHICH not published at $VERSION: ${REFUSED[*]}. The log says why for each. A 404 or ENEEDAUTH on a publish means npm does not take this workflow for a trusted publisher of that package: one given and not used within two days has expired, so delete it and create it again. Then re-run the failed jobs: what is on npm already is left as it is."
             exit 1
           fi
 
