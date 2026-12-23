@@ -13,9 +13,12 @@ import { notLinkedNote } from '../../src/modules/forge/uniquePersonalFields.js';
  * (`notLinkedNote`): the dry run said "N value(s) already in the target" and
  * no more, and the rows went refused. Nothing for a gap without a field.
  */
-function notLinkedClause(field: string | undefined): string | undefined {
+function notLinkedClause(
+  field: string | undefined,
+  wrote: 'anonymized' | 'contact-point',
+): string | undefined {
   if (field === undefined) return undefined;
-  const note = notLinkedNote(field);
+  const note = notLinkedNote(field, wrote);
   return `${note.charAt(0).toLowerCase()}${note.slice(1).replace(/\.$/, '')}`;
 }
 
@@ -47,7 +50,9 @@ export function gapDetail(gap: ForgeGap): string {
   if (detail['linkedToTheRecordItNames'] === true) {
     parts.push('a real run links each row to the record the target holds');
   }
-  const notLinked = detail['notLinked'] === true ? notLinkedClause(gap.field) : undefined;
+  // A number the run drew is said as one, never as a field it anonymizes.
+  const wrote = detail['contactPointDrawn'] === true ? 'contact-point' : 'anonymized';
+  const notLinked = detail['notLinked'] === true ? notLinkedClause(gap.field, wrote) : undefined;
   if (notLinked !== undefined) parts.push(notLinked);
   const mapTo = detail['mapTo'];
   if (Array.isArray(mapTo) && mapTo.length > 0) parts.push(`may map to ${mapTo.join(', ')}`);

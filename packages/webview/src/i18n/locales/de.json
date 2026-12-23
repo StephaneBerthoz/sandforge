@@ -5976,6 +5976,10 @@
           "true": "Die Beträge gehen wie gelesen",
           "false": "Die Beträge werden umgerechnet"
         },
+        "contactPointDrawn": {
+          "true": "Der Lauf hat diesen Wert selbst gezogen, eine fiktive Nummer oder Adresse, die niemanden erreicht und die ein früherer Lauf ebenfalls gezogen haben kann",
+          "false": "Der Lauf hat diesen Wert nicht gezogen"
+        },
         "linkedIfMatchedAsRead": {
           "true": "Jede Zeile wird nur dann mit dem Datensatz des Ziels verknüpft, wenn die Duplikatregel sie anhand von Werten gefunden hat, die der Lauf so schreibt, wie sie gelesen wurden; anhand eines eigenen Werts des Laufs gefunden (anonymisiert, gekürzt oder eine von ihm gezogene Nummer), wird die Zeile abgelehnt, samt allem, was daran hängt",
           "false": "Jede Zeile wird mit dem Datensatz des Ziels verknüpft, gleich anhand welcher Werte die Duplikatregel sie gefunden hat"

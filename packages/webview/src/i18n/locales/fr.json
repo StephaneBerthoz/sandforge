@@ -5976,6 +5976,10 @@
           "true": "Les montants partent tels que lus",
           "false": "Les montants sont convertis"
         },
+        "contactPointDrawn": {
+          "true": "Le run a tiré cette valeur lui-même, un numéro ou une adresse fictifs qui n'atteignent personne, et un run précédent a pu tirer la même",
+          "false": "Le run n'a pas tiré cette valeur"
+        },
         "linkedIfMatchedAsRead": {
           "true": "Chaque ligne n'est rattachée à l'enregistrement que détient la cible que si la règle de doublons l'a trouvée sur des valeurs que le run écrit telles que lues ; trouvée sur une valeur propre au run (anonymisée, coupée, ou un numéro qu'il a tiré), la ligne est refusée, avec ce qui en dépend",
           "false": "Chaque ligne est rattachée à l'enregistrement que détient la cible, quelle que soit la valeur sur laquelle la règle de doublons l'a trouvée"

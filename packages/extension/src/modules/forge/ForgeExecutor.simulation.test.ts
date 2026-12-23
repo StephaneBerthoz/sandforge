@@ -494,6 +494,49 @@ describe('ForgeExecutor, a simulation through the write stage', () => {
     expect(summary.existingSourceIds).toEqual([]);
   });
 
+  it('counts a row whose unique text holds a number the run drew, which the target holds, refused in its gap as in its samples', async () => {
+    // An earlier clone drew the same fictional number: the writer refuses
+    // the row, and the gap said each row would be linked.
+    const { deps } = fakeOrgs();
+    const mobile = field('Mobile__c', { type: 'string', length: 20 });
+    deps.describeFields.mockImplementation(async (org: string, object: string) => {
+      if (object === 'Account') return ACCOUNT_FIELDS;
+      return org === 'tgt'
+        ? [...TARGET_ORDER_FIELDS, { ...mobile, unique: true }]
+        : [...SHARED_FIELDS, mobile];
+    });
+    const queried: ForgeExecutorDeps = {
+      ...deps,
+      queryRecords: async (org, soql) => {
+        // The target holds whatever number the run asks it of.
+        const asked = /Mobile__c IN \('([^']*)'/.exec(soql)?.[1];
+        if (org === 'tgt' && asked !== undefined) return [{ Mobile__c: asked }];
+        const rows: Record<string, unknown>[] = await deps.queryRecords(org, soql);
+        return org === 'src'
+          ? rows.map((row) =>
+              row['Id'] === id('a01', 2) ? { ...row, Mobile__c: '06 12 34 56 78' } : row,
+            )
+          : rows;
+      },
+    };
+
+    const { summary } = await run(queried, { ...OPTIONS, dryRun: true, decisions: REGION_GIVEN });
+
+    const gap = gapOf(summary, forgeGapId('unique_value_collision', 'Order__c', 'Mobile__c'));
+    expect(gap).toMatchObject({
+      severity: 'blocking',
+      rows: 1,
+      detail: { colliding: 1, notLinked: true, contactPointDrawn: true },
+    });
+    expect(gap?.detail?.['linkedToTheRecordItNames']).toBeUndefined();
+    expect(gap?.defaultDecision).toBeUndefined();
+    // The third order is linked by the code the target holds, as read.
+    expect(summary).toMatchObject({ linkedCount: 1, failedCount: 1 });
+    expect(
+      summary.errors.find((error) => error.objectApiName === 'Order__c')?.samples[0]?.messages[0],
+    ).toMatch(/^DUPLICATE_VALUE: the contact point the run drew in Mobile__c meets one/);
+  });
+
   describe('the write gate of a row the target holds by its unique value', () => {
     /** A run's gate, kept by the name of the run: what it was shown, counted as the command line counts it. */
     function gates() {

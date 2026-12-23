@@ -42,6 +42,7 @@ import type { ForgeProgressEvent } from './ForgeExecutor.js';
 import { uniqueCollisionGapOf, type FoundGap } from './stages/SimulationGaps.js';
 import type { BatchWriteResult, TableUpsertKeys } from './stages/BatchWriter.js';
 import type { CleanedRecord } from './stages/RecordCleaner.js';
+import { uniqueValueKey, type FieldBounds } from './describeBounds.js';
 
 /** A field as a describe gives it, with whether it is a key. */
 export interface KeyedField {
@@ -745,23 +746,66 @@ function keyShortAddressOf(address: string): string {
  */
 export function collisionGapOf(
   objectApiName: string,
-  target: string | { name: string; nillable?: boolean },
-  found: { rows: number; colliding: number },
+  target: string | ({ name: string; nillable?: boolean } & Pick<FieldBounds, 'caseSensitive'>),
+  found: { rows: number; colliding: number } & Partial<RowsHeld>,
   written?: ReadonlySet<string>,
 ): FoundGap {
   const field = typeof target === 'string' ? target : target.name;
   const optional = typeof target !== 'string' && target.nillable === true;
   const gap = uniqueCollisionGapOf(objectApiName, field, found.rows, found.colliding, optional);
-  if (written?.has(field) !== true) return gap;
+  const drew =
+    written?.has(field) !== true &&
+    found.held !== undefined &&
+    drawnWhereHeld(typeof target === 'string' ? { name: target } : target, {
+      held: found.held,
+      payloads: found.payloads ?? [],
+      built: found.built,
+    });
+  if (written?.has(field) !== true && !drew) return gap;
   return {
     kind: gap.kind,
     severity: 'blocking',
     objectApiName,
     field,
     rows: found.rows,
-    detail: { colliding: found.colliding, notLinked: true },
+    detail: {
+      colliding: found.colliding,
+      notLinked: true,
+      ...(drew ? { contactPointDrawn: true } : {}),
+    },
     decisions: gap.decisions,
   };
+}
+
+/** The rows of a collision, and the values of its field the target holds. */
+export interface RowsHeld {
+  /** The values the target holds, keyed as `uniqueValueKey` keys them. */
+  held: ReadonlySet<string>;
+  /** The rows as sent. */
+  payloads: readonly Readonly<Record<string, unknown>>[];
+  /** The rows as built, index-aligned with `payloads`. */
+  built?: readonly (CleanedRecord | undefined)[];
+}
+
+/**
+ * Whether a row holding a value of `field` the target holds drew it: a number
+ * the contact point stage gave the row, which the writer refuses as it
+ * refuses a pseudonym, never linked (`anonymizedRepeat`). Left out of the
+ * gap, a dry run said in Review that each row would be linked, and in its
+ * samples that the same rows would be refused.
+ */
+export function drawnWhereHeld(
+  field: Pick<FieldBounds, 'caseSensitive'> & { name: string },
+  { held, payloads, built = [] }: RowsHeld,
+): boolean {
+  return payloads.some((payload, index) => {
+    const value = payload[field.name];
+    return (
+      typeof value === 'string' &&
+      held.has(uniqueValueKey(field, value)) &&
+      built[index]?.contactPointsDrawn?.includes(field.name) === true
+    );
+  });
 }
 
 /**

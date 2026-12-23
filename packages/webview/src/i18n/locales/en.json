@@ -5976,6 +5976,10 @@
           "true": "The amounts go as read",
           "false": "The amounts are converted"
         },
+        "contactPointDrawn": {
+          "true": "The run drew this value itself, a fictional number or address that reaches no one, which a run before may have drawn too",
+          "false": "The run did not draw this value"
+        },
         "linkedIfMatchedAsRead": {
           "true": "Each row is linked to the record the target holds only if the duplicate rule matched it on values the run writes as read; matched on a value of the run's own (anonymized, cut, or a number it drew), the row is refused, with what hangs from it",
           "false": "Each row is linked to the record the target holds, whatever the duplicate rule matched it on"

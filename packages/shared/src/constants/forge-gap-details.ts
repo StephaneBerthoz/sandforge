@@ -23,6 +23,7 @@ export const FORGE_GAP_DETAIL_KEYS = {
   bypasses: 'label',
   calls: 'label',
   colliding: 'label',
+  contactPointDrawn: 'sentence',
   controllingField: 'label',
   developerName: 'label',
   digits: 'label',

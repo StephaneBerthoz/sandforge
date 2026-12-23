@@ -18913,8 +18913,8 @@ export class ForgeExecutor {
       gaps,
     );
     await this.currencyGaps(state, objectApiName, targetFields, rows.cleanedRecords);
-    const { recordsToInsert, written } = rows;
-    return this.uniqueValueGaps(state, objectApiName, targetFields, recordsToInsert, written);
+    const { recordsToInsert: sent, written, cleanedRecords: built } = rows;
+    return this.uniqueValueGaps(state, objectApiName, targetFields, sent, { written, built });
   }
 
   /**
@@ -19077,15 +19077,15 @@ export class ForgeExecutor {
    *   inserted, the dry run of a contact's clone said 3 records to insert and
    *   0 linked, where the run inserted 2 and linked the account the target
    *   held under the same external id.
-   * @param written - The fields the run writes itself: no row is linked by one
-   *   of them, and their gap says none is (`collisionGapOf`).
+   * @param own - The fields the run writes itself, and the rows as built: no row is
+   *   linked by them, nor by a number it drew, and the gap says so (`collisionGapOf`).
    */
   private async uniqueValueGaps(
     state: ExecutionState,
     objectApiName: string,
     targetFields: readonly FieldInfo[],
     payloads: readonly Record<string, unknown>[],
-    written?: ReadonlySet<string>,
+    { written, built }: { written?: ReadonlySet<string>; built?: readonly CleanedRecord[] } = {},
   ): Promise<ReadonlyMap<Record<string, unknown>, string>> {
     const linked = new Map<Record<string, unknown>, string>();
     for (const field of uniqueFieldsOf(state.config, targetFields)) {
@@ -19126,9 +19126,8 @@ export class ForgeExecutor {
         rows += count;
         colliding++;
       }
-      if (rows > 0) {
-        state.gaps?.add(collisionGapOf(objectApiName, field, { rows, colliding }, written));
-      }
+      const found = { rows, colliding, held, payloads, built };
+      if (rows > 0) state.gaps?.add(collisionGapOf(objectApiName, field, found, written));
       for (const payload of payloads) {
         const value = payload[field.name];
         if (

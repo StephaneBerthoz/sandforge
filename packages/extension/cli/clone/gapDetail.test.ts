@@ -34,6 +34,22 @@ describe('gapDetail', () => {
     expect(gapDetail(gap)).not.toContain('a real run links each row');
   });
 
+  it('says a number the run drew, the target holding it, in the words of the refusal of a contact point', () => {
+    const gap = found(
+      collisionGapOf('Contact', 'Mobile__c', {
+        rows: 1,
+        colliding: 1,
+        held: new Set(['0639981234']),
+        payloads: [{ Mobile__c: '0639981234' }],
+        built: [{ source: {}, cleaned: {}, nullifiedFks: [], contactPointsDrawn: ['Mobile__c'] }],
+      }),
+    );
+    const note = notLinkedNote('Mobile__c', 'contact-point');
+
+    expect(gapDetail(gap)).toContain(`${note.charAt(0).toLowerCase()}${note.slice(1, -1)}`);
+    expect(gapDetail(gap)).not.toContain('anonymizes or cuts');
+  });
+
   it('says a value written as read is linked, as before', () => {
     const gap = found(collisionGapOf('Account', 'Ext_Id__c', { rows: 1, colliding: 1 }));
 

@@ -756,12 +756,71 @@ describe('fieldQuotedIn', () => {
     const fields = ['LastName', 'Badge__c', 'Email'];
 
     expect(
-      fieldQuotedIn('duplicate value found: Badge__c duplicates value on record with id: 003', fields),
+      fieldQuotedIn(
+        'duplicate value found: Badge__c duplicates value on record with id: 003',
+        fields,
+      ),
     ).toBe('Badge__c');
     expect(
-      fieldQuotedIn("valeur en double trouvée : badge__c duplique la valeur de l'enregistrement", fields),
+      fieldQuotedIn(
+        "valeur en double trouvée : badge__c duplique la valeur de l'enregistrement",
+        fields,
+      ),
     ).toBe('Badge__c');
     expect(fieldQuotedIn('duplicate value found: <unknown>', fields)).toBe(undefined);
     expect(fieldQuotedIn('Badge__c and Email duplicate values', fields)).toBe(undefined);
+  });
+});
+
+describe('collisionGapOf, of a number the run drew', () => {
+  const built = (drawn: string[] = []) => ({
+    source: {},
+    cleaned: {},
+    nullifiedFks: [],
+    contactPointsDrawn: drawn,
+  });
+  const rows = (drawn: string[]) => ({
+    held: new Set(['0639981234']),
+    payloads: [{ Mobile__c: '0639981234' }, { Mobile__c: '0611111111' }],
+    built: [built(drawn), built(['Mobile__c'])],
+  });
+
+  it('links no row when a row whose value the target holds drew it, and says it was drawn', () => {
+    const gap = collisionGapOf(
+      'Contact',
+      { name: 'Mobile__c', nillable: true },
+      { rows: 1, colliding: 1, ...rows(['Mobile__c']) },
+    );
+
+    expect(gap).toMatchObject({
+      severity: 'blocking',
+      detail: { colliding: 1, notLinked: true, contactPointDrawn: true },
+    });
+    expect(gap.defaultDecision).toBeUndefined();
+  });
+
+  it('links the rows when the row whose value the target holds wrote it as read', () => {
+    // The other row drew its number, which the target does not hold.
+    const gap = collisionGapOf(
+      'Contact',
+      { name: 'Mobile__c', nillable: true },
+      { rows: 1, colliding: 1, ...rows([]) },
+    );
+
+    expect(gap).toMatchObject({
+      severity: 'warning',
+      detail: { colliding: 1, linkedToTheRecordItNames: true },
+    });
+  });
+
+  it('says a field the run anonymizes as anonymized, drawn or not', () => {
+    const gap = collisionGapOf(
+      'Contact',
+      'Mobile__c',
+      { rows: 1, colliding: 1, ...rows(['Mobile__c']) },
+      new Set(['Mobile__c']),
+    );
+
+    expect(gap.detail).toEqual({ colliding: 1, notLinked: true });
   });
 });

@@ -5976,6 +5976,10 @@
           "true": "Los importes van tal como se leyeron",
           "false": "Los importes se convierten"
         },
+        "contactPointDrawn": {
+          "true": "La ejecución generó este valor ella misma, un número o una dirección ficticios que no llegan a nadie y que una ejecución anterior pudo generar también",
+          "false": "La ejecución no generó este valor"
+        },
         "linkedIfMatchedAsRead": {
           "true": "Cada fila se vincula al registro que tiene el destino solo si la regla de duplicados la encontró por valores que la ejecución escribe tal como se leyeron; encontrada por un valor propio de la ejecución (anonimizado, recortado o un número que ella generó), la fila se rechaza, con lo que depende de ella",
           "false": "Cada fila se vincula al registro que tiene el destino, sea cual sea el valor por el que la regla de duplicados la encontró"
