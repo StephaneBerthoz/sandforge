@@ -239,6 +239,12 @@ export interface WriteAnswer {
    */
   lookupsUnset?: number;
   /**
+   * Those lookups themselves, each with its record and the source id it
+   * names: what an insert's records are owed by the next run, which leaves
+   * the records as already copied (`owedLookups`). Absent when none.
+   */
+  lookupsOwed?: PendingLookup[];
+  /**
    * Of an object matched on fields (`SyncObjectConfig.matchKey`): what the
    * read of its key found, its fields kept as read left to the run to name,
    * and the statements that read sent. Absent for any other object.
@@ -665,8 +671,9 @@ export class DataSync {
     const { writtenWithoutFields } = retried;
     /** The lookups at an object written after this one, of the rows written. */
     const across = pendingOf(prepared.deferredAcross, all);
-    /** The records the second pass left without some of their lookups. */
+    /** The records the second pass left without some of their lookups, and which. */
     let unset = 0;
+    let owed: PendingLookup[] = [];
     // Every record has been sent once, and keeps its refusal unless it was
     // tried again before the cancel: the run is told all of it, what was
     // dropped to write it, and that it was cancelled.
@@ -693,6 +700,7 @@ export class DataSync {
       );
       lookupsLeftOut.push(...within.leftOut);
       unset = within.unset;
+      owed = within.unsetLookups ?? [];
       if (within.cancelled) {
         throw new WriteCancelledError(
           config.objectApiName,
@@ -712,6 +720,7 @@ export class DataSync {
       ...(writtenWithoutFields ? { writtenWithoutFields } : {}),
       ...(across.length > 0 ? { lookupsToSet: across } : {}),
       ...(unset > 0 ? { lookupsUnset: unset } : {}),
+      ...(owed.length > 0 ? { lookupsOwed: owed } : {}),
       ...(matchKey ? { matchKey } : {}),
     };
   }

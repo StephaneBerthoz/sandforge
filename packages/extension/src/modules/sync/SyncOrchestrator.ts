@@ -561,8 +561,9 @@ interface RunContext {
     sourceIds: ReadonlyArray<string | undefined>,
   ) => void;
   /**
-   * Owe the lookups a write a cancel stopped left unset on records it wrote
-   * (`WriteCancelledError.lookupsToSet`), before their pairs are noted: kept
+   * Owe the lookups a write left unset on records it wrote — its second pass
+   * refused (`WriteAnswer.lookupsOwed`), or a cancel stopped it
+   * (`WriteCancelledError.lookupsToSet`) —, before their pairs are noted: kept
    * with them, for the next run to set (`owedLookups`). Absent for a run that
    * keeps no pairs, and for a simulation.
    */
@@ -4621,6 +4622,7 @@ export class SyncOrchestrator {
           writtenWithoutFields,
           lookupsToSet,
           lookupsUnset,
+          lookupsOwed,
           matchKey,
         } = await this.deps.dataSync.write(
           { ...objectConfig, fieldMappings: [], addOnFields: [] },
@@ -4632,6 +4634,9 @@ export class SyncOrchestrator {
         // with it, once it has run (`onLookupsToSet`).
         const across =
           lookupsToSet && onLookupsToSet ? new Set(lookupsToSet.map(({ id }) => id)) : undefined;
+        // Owed before the pairs of the records are noted: kept with them, for
+        // the next insert, which leaves the records as they are, to set.
+        if (lookupsOwed) run.oweLookups?.(objectConfig.operation, lookupsOwed);
         note(outcomes, across);
         const heldWith = linkStandIns();
         if (lookupsToSet) {

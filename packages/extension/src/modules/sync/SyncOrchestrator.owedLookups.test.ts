@@ -97,6 +97,14 @@ const DESCRIBES: Record<string, TargetWriteFields> = {
         type: 'reference',
         referenceTo: ['Contact'],
       },
+      {
+        name: 'ParentId',
+        createable: true,
+        updateable: true,
+        nillable: true,
+        type: 'reference',
+        referenceTo: ['Account'],
+      },
     ],
   }),
   Contact: targetWriteFieldsOf({ name: 'Contact', fields: CONTACT_FIELDS }),
@@ -513,6 +521,49 @@ describe('SyncOrchestrator — the lookups of a cycle a run left unset', () => {
         expect.objectContaining({ records: 1, reason: 'notSet' }),
       ]);
       expect([...(await owedOnDisk())]).toEqual([['Account', [owedOf(target, 2)]]]);
+    });
+
+    it('keeps a lookup at a record of the same object its write could not set, and the next insert sets it', async () => {
+      const target = targetOrg();
+      const accounts: SyncConfig = { ...CONFIG, objects: [objectOf('Account', 0)] };
+      const source = {
+        Account: [
+          { Id: fakeId('001', 1), Name: 'Account 1' },
+          { Id: fakeId('001', 2), Name: 'Account 2', ParentId: fakeId('001', 1) },
+          { Id: fakeId('001', 3), Name: 'Account 3', ParentId: fakeId('001', 1) },
+        ],
+      };
+      const parents = () =>
+        [...target.held.values()].map((row) => target.held.get(String(row.ParentId))?.Name ?? null);
+      target.state.refuseUpdate = (record) => (record.Name === 'Account 2' ? 'locked' : undefined);
+
+      const first = await runOf(target, 'run-1', source, {}, accounts).execute(accounts);
+
+      expect(first.objectResults[0].lookupsLeftOut).toEqual([
+        expect.objectContaining({ records: 1, fields: ['ParentId'], reason: 'notSet' }),
+      ]);
+      expect([...(await owedOnDisk(accounts))]).toEqual([
+        [
+          'Account',
+          [
+            {
+              target: copyOf(target, 'Account 2'),
+              field: 'ParentId',
+              parent: fakeId('001', 1),
+              source: fakeId('001', 2),
+            },
+          ],
+        ],
+      ]);
+
+      // Left as already copied, its parent empty for good, and said a success.
+      target.state.refuseUpdate = undefined;
+      const second = await runOf(target, 'run-2', source, {}, accounts).execute(accounts);
+
+      expect(parents()).toEqual([null, 'Account 1', 'Account 1']);
+      expect(second.status).toBe('success');
+      expect(second.objectResults[0].lookupsFromEarlierRuns).toMatchObject({ set: 1, kept: [] });
+      expect((await owedOnDisk(accounts)).size).toBe(0);
     });
 
     it('owes nothing once the pass has set every lookup', async () => {
