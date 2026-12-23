@@ -317,7 +317,7 @@ mask:
   line's dry run and a pipeline's simulation say how many there are before
   anything is written. Records in the recycle bin are left as they are, and one
   the org refuses to update is counted as refused. A backup you take yourself
-  still holds the activities a plain query sees
+  holds them too (see [Backups](#backups))
 - **What a run reads and writes.** It reads the `Id` and the fields the
   template names. It writes those fields where they hold a value, and nothing
   else of the record: an empty field stays empty rather than being given a
