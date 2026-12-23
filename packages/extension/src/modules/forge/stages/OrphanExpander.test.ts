@@ -1186,6 +1186,48 @@ describe('OrphanExpander', () => {
       ]);
     });
 
+    it.each([
+      ['holds a value', { Tier__c: 'Gold' }, {}, { Level__c: 'Gold' }],
+      ['is empty', { Tier__c: null }, {}, { Level__c: 'Own' }],
+      ['is empty, the name one an upsert may match by', { Tier__c: null }, { upserts: true }, {}],
+      [
+        'is read masked',
+        { Tier__c: '****' },
+        { maskedFieldsOf: async () => ['Tier__c'] },
+        { Level__c: 'Own' },
+      ],
+    ])(
+      'writes under a name the parent has already what a row would, where the field mapped there %s',
+      async (_case, row, over, expected) => {
+        // Read after the mapped field, the name's own value went over it.
+        const deps = makeDeps({
+          describeFields: vi.fn<ExpanderDeps['describeFields']>().mockResolvedValue([
+            ...PARENT_FIELDS,
+            {
+              name: 'Level__c',
+              queryable: true,
+              createable: true,
+              isReference: false,
+              externalId: true,
+            },
+          ]),
+          queryRecords: vi
+            .fn<ExpanderDeps['queryRecords']>()
+            .mockResolvedValue([{ Id: ORPHAN_ID, Name: 'Acme', Level__c: 'Own', ...row }]),
+        });
+        const { input } = makeInput(deps, {
+          fieldMappings: { Account: { Tier__c: 'Level__c' } },
+          ...over,
+        });
+
+        await new OrphanExpander(deps).expandForNode(input);
+
+        expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([
+          { Name: 'Acme', ...expected },
+        ]);
+      },
+    );
+
     it('reads the parent without the fields the user excluded, its lookups all the same', async () => {
       // Read and dropped before the write, an excluded field still left the
       // source with the parent it belonged to.

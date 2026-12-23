@@ -59,6 +59,7 @@ import {
   type RecordTypeMapping,
 } from '../../sync/RecordTypeMapper.js';
 import { intersect, targetFieldSetsOf, type TargetFieldSets } from './RecordCleaner.js';
+import { ownValueReplaced } from './mappedNames.js';
 import { fieldsToSelect } from './ScopeResolver.js';
 import {
   checkRowPicklists,
@@ -264,6 +265,8 @@ export interface OrphanExpansionInput {
    * none is.
    */
   fieldMappings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** Whether the run upserts: see `CleanNodeRecordsInput.upserts`. Absent, it does not. */
+  upserts?: boolean;
   /**
    * Of person accounts' rows, those the target takes as business accounts — it
    * has no person accounts, or the record type a row gets there is a business
@@ -674,9 +677,15 @@ export class OrphanExpander {
     // What the kind of account it goes in as leaves out: see `leftOutForAccountKind`.
     const kind = accountKindOf(r, asBusiness);
     const cleaned: Record<string, unknown> = {};
+    // A field mapped under the name of another goes in its place, as in a row.
+    const replaced = ownValueReplaced(fields, {
+      excluded: new Set([...excluded, ...masked]),
+      renamed: rename,
+      upserts: input.upserts === true,
+    });
     for (const field of fields) {
       const key = field.name;
-      if (excluded.has(key)) continue;
+      if (excluded.has(key) || replaced(key, r)) continue;
       const value = r[key];
       if (value === null || value === undefined) continue;
       if (masked.has(key)) {

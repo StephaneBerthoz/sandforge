@@ -19597,6 +19597,7 @@ export class ForgeExecutor {
       const upserts = config.upsertMode === 'auto' && this.deps.upsertRecords !== undefined;
       await state.orphanExpander.expandForNode({
         node,
+        upserts,
         fieldInfos,
         records: toWrite,
         sourceOrgId,
