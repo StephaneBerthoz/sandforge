@@ -101,14 +101,19 @@ export interface LastRun {
  * reloaded. A verification, a take or a run stopped before it wrote is no
  * such run (`wroteToOrg`).
  *
+ * @throws When a file of the trail on disk is there and could not be read, as
+ *   Reports refuses its listing: the last run listed may not be the last one,
+ *   and none listed is not none.
  * @param orgKeys - The ids the org's runs are filed under (`auditOrgKeysOf`):
  *   a refreshed sandbox's command line files them under its new Organization Id.
  */
 export function lastRunOf(
-  trail: Pick<MachineTrail, 'list'>,
+  trail: Pick<MachineTrail, 'list' | 'unread'>,
   orgKeys: readonly string[],
 ): LastRun | undefined {
   const [last] = trail.list({ orgIds: orgKeys, writesOnly: true, limit: 1 }).entries;
+  const unread = trail.unread();
+  if (unread) throw new Error(`${unread.file} (${unread.code})`);
   if (!last) return undefined;
   return {
     id: last.id,

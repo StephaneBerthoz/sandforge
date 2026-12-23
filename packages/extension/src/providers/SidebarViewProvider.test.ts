@@ -649,14 +649,14 @@ describe('SidebarViewProvider', () => {
       expect(read).toHaveBeenCalledTimes(2);
     });
 
-    it('answers no run when the trail cannot be read', () => {
+    it('says the trail could not be read, never that no run wrote to the org', () => {
       providerReading(() => {
         throw new Error('unreadable');
       });
 
       messageHandler!({ type: 'sidebar:requestLastRun', payload: { orgId: 'org-1' } });
 
-      expect(answers()).toEqual([{ orgId: 'org-1' }]);
+      expect(answers()).toEqual([{ orgId: 'org-1', unread: true }]);
     });
   });
 

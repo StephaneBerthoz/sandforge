@@ -756,16 +756,15 @@ export const SidePanel: React.FC = () => {
   }, [selectedOrgId, endedHere, vscodeApi]);
   /**
    * Told by the extension, the last run of the org selected, or none; not
-   * yet told — an extension that does not answer it —, the last run this
+   * yet told, or told that the trail could not be read, the last run this
    * view saw.
    */
   const toldRun = lastRun !== null && lastRun.orgId === selectedOrgId ? lastRun : undefined;
   /**
    * What the org selected has received, read from the two answers of that
    * org: pending until both are in, so the hero does not say "Fill" and then
-   * give way; nothing when the store of checkpoints could not be read, as
-   * Home says nothing of a read that failed. Asked of an org a fill is
-   * offered to, as Home asks it.
+   * give way; nothing when either could not be read, as Home says nothing of
+   * a read that failed. Asked of an org a fill is offered to, as Home asks it.
    */
   const toldCheckpoint =
     lastCheckpointOffered && lastCheckpoint?.orgId === selectedOrgId ? lastCheckpoint : undefined;
@@ -774,7 +773,7 @@ export const SidePanel: React.FC = () => {
       ? undefined
       : toldRun === undefined || toldCheckpoint === undefined
         ? { orgId: selectedOrg.id, pending: true }
-        : toldCheckpoint.unread
+        : toldRun.unread || toldCheckpoint.unread
           ? undefined
           : {
               orgId: selectedOrg.id,
@@ -864,7 +863,7 @@ export const SidePanel: React.FC = () => {
   const activity: { route: ModuleRoute; status?: RunStatus; timestamp: number } | undefined =
     runningOp
       ? { route: runningOp.type, status: runningOp.status, timestamp: runningOp.timestamp }
-      : toldRun
+      : toldRun && !toldRun.unread
         ? toldRun.run
         : lastOp && { route: lastOp.type, status: lastOp.status, timestamp: lastOp.timestamp };
 

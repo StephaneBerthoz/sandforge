@@ -1,12 +1,12 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AuditLogEntry } from '@sandforge/shared';
 
 import { lastRunOf, machineTrail } from './machineTrail.js';
 import { AuditTrailStore } from './auditTrail.js';
-import { appendDiskAuditEntry } from './diskAuditTrail.js';
+import { appendDiskAuditEntry, auditTrailFileOf } from './diskAuditTrail.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 
@@ -164,6 +164,19 @@ describe('machineTrail', () => {
       action: 'cleanup_delete',
       module: 'seed',
     });
+  });
+
+  it('names no last run when the trail on disk could not be read: the one listed may not be the last', () => {
+    const store = openStore();
+    new AuditTrailStore(store).append(entry({ id: 'panel' }));
+    const dir = folder();
+    // There and not a file that reads: a folder in its place, on every system.
+    mkdirSync(auditTrailFileOf(dir), { recursive: true });
+    const trail = machineTrail(store, { folder: dir, log: () => undefined });
+
+    expect(() => lastRunOf(trail, [TARGET])).toThrow(auditTrailFileOf(dir));
+    // Nor "no run" for an org the panel recorded none of.
+    expect(() => lastRunOf(trail, [OTHER])).toThrow(auditTrailFileOf(dir));
   });
 
   it('reads the trail on disk again once a run has added to it', () => {

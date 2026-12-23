@@ -189,9 +189,10 @@ export type SidebarOutboundMessage =
       type: 'sidebar:lastRun';
       /**
        * The org asked about, and the last run that wrote to it, as this
-       * machine's audit trail keeps it: none, no line.
+       * machine's audit trail keeps it: none, no line. `unread` when the
+       * trail could not be read, which says nothing of whether one wrote.
        */
-      payload: { orgId: string; run?: SidebarLastRun };
+      payload: { orgId: string; run?: SidebarLastRun; unread?: true };
     }
   | {
       type: 'sidebar:newCliOrgs';
@@ -482,17 +483,19 @@ export class SidebarViewProvider {
       }
 
       // The Activity line: the last run that wrote to the org selected. A
-      // trail that cannot be read answers no run, as an org with none.
+      // trail that cannot be read is said so: answered as an org with none,
+      // the launcher offered a fill where Home, told of it, led with Forge.
       if (type === 'sidebar:requestLastRun' && this.lastRunGetter) {
         const orgId = payload?.orgId;
         if (typeof orgId === 'string' && orgId !== '') {
-          let run: SidebarLastRun | undefined;
+          let answer: { run?: SidebarLastRun; unread?: true };
           try {
-            run = this.lastRunGetter(orgId);
+            const run = this.lastRunGetter(orgId);
+            answer = run ? { run } : {};
           } catch {
-            run = undefined;
+            answer = { unread: true };
           }
-          this.postMessage({ type: 'sidebar:lastRun', payload: run ? { orgId, run } : { orgId } });
+          this.postMessage({ type: 'sidebar:lastRun', payload: { orgId, ...answer } });
         }
       }
 

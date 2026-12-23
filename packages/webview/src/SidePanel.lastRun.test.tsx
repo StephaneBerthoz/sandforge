@@ -148,6 +148,37 @@ describe('SidePanel — the Activity line', () => {
     expect(screen.queryByTestId('sidepanel-last-op')).toBeNull();
   });
 
+  it('says the last run this view saw when the trail could not be read, not that there was none', () => {
+    useRecentOpsStore.setState({
+      ops: [{ id: 'op-1', type: 'compare', label: 'Compare', status: 'success', timestamp: NOW }],
+    });
+    render(<SidePanel />);
+    fromExtension({ type: 'org:list:response', payload: { orgs: [DEV], selectedOrgId: DEV.id } });
+
+    fromExtension({ type: 'sidebar:lastRun', payload: { orgId: DEV.id, unread: true } });
+
+    expect(screen.getByTestId('sidepanel-last-op')).toHaveTextContent('Compare');
+  });
+
+  it('leads with Forge, as Home does, on a Developer Edition whose runs could not be read', () => {
+    // Read as "no run wrote to it", the launcher offered to fill an org that
+    // may hold a clone, beside a Home that led with Forge.
+    const own = org({ id: 'org-3', alias: 'DevEd', orgType: 'Developer' });
+    render(<SidePanel />);
+    fromExtension({
+      type: 'org:list:response',
+      payload: { orgs: [DEV, own], selectedOrgId: own.id },
+    });
+    fromExtension({ type: 'sidebar:lastCheckpoint', payload: { orgId: own.id } });
+
+    fromExtension({ type: 'sidebar:lastRun', payload: { orgId: own.id, unread: true } });
+    expect(screen.queryByTestId('sidepanel-seed-hero')).toBeNull();
+    expect(screen.getByTestId('sidepanel-forge')).toBeInTheDocument();
+
+    fromExtension({ type: 'sidebar:lastRun', payload: { orgId: own.id } });
+    expect(screen.getByTestId('sidepanel-seed-hero')).toBeInTheDocument();
+  });
+
   it('asks again each minute, and once a run of this window ends', () => {
     useRecentOpsStore.setState({
       ops: [{ id: 'op-2', type: 'sync', label: 'Sync', status: 'running', timestamp: NOW }],

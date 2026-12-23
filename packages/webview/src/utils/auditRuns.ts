@@ -60,10 +60,15 @@ export interface RecordedRun {
   timestamp: number;
 }
 
-/** The extension's answer for the launcher's Activity line: the org asked about, and its last run, if any. */
+/**
+ * The extension's answer for the launcher's Activity line: the org asked
+ * about, and its last run, if any; `unread` when the trail could not be read,
+ * which says nothing of whether a run wrote to it.
+ */
 export interface LastRunAnswer {
   orgId: string;
   run?: RecordedRun;
+  unread?: true;
 }
 
 const OUTCOMES: ReadonlySet<unknown> = new Set(Object.keys(STATUS_OF_OUTCOME));
@@ -74,8 +79,9 @@ const OUTCOMES: ReadonlySet<unknown> = new Set(Object.keys(STATUS_OF_OUTCOME));
  */
 export function lastRunAnswerOf(payload: unknown): LastRunAnswer | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined;
-  const { orgId, run } = payload as Record<string, unknown>;
+  const { orgId, run, unread } = payload as Record<string, unknown>;
   if (typeof orgId !== 'string') return undefined;
+  if (unread === true) return { orgId, unread };
   if (run === undefined) return { orgId };
   if (typeof run !== 'object' || run === null) return undefined;
   const { id, action, module, outcome, timestamp } = run as Record<string, unknown>;
