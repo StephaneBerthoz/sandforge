@@ -249,15 +249,19 @@ export class QuickSyncHandler implements DomainHandler {
       );
 
       for (const objectApiName of allObjects) {
-        const result = await conn.query<{ expr0: number }>(`SELECT COUNT() FROM ${objectApiName}`);
+        const [result, fields] = await Promise.all([
+          conn.query<{ expr0: number }>(`SELECT COUNT() FROM ${objectApiName}`),
+          // Beside the count, not after it: the page waits 30 seconds for all.
+          payload.targetOrgId
+            ? this.fieldsSaid(payload.sourceOrgId, payload.targetOrgId, objectApiName)
+            : {},
+        ]);
         const held = result.totalSize ?? 0;
         recordCounts.push({
           objectApiName,
           count: Math.min(held, readCap),
           ...(held > readCap ? { heldInSource: held } : {}),
-          ...(payload.targetOrgId
-            ? await this.fieldsSaid(payload.sourceOrgId, payload.targetOrgId, objectApiName)
-            : {}),
+          ...fields,
         });
       }
 

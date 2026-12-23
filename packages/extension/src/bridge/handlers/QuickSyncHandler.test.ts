@@ -294,6 +294,45 @@ describe('QuickSyncHandler', () => {
     ]);
   });
 
+  it('reads the fields of an object beside its count, not after it', async () => {
+    // The page waits 30 seconds for an estimate that read its counts alone.
+    const order: string[] = [];
+    mockGetConn.mockImplementation(
+      async (orgId: string) =>
+        ({
+          query: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            order.push('count read');
+            return { totalSize: 3 };
+          },
+          describe: async () => {
+            order.push(`fields asked of ${orgId}`);
+            return { fields: [] };
+          },
+        }) as never,
+    );
+
+    await handler.handle(
+      inboundRequest({
+        id: 'req-beside',
+        type: 'quicksync:preview',
+        timestamp: Date.now(),
+        payload: {
+          sourceOrgId: 'org-beside-src',
+          targetOrgId: 'org-beside-tgt',
+          selectedObjects: ['Account'],
+          parentObjects: [],
+        },
+      }),
+    );
+
+    expect(order).toEqual([
+      'fields asked of org-beside-src',
+      'fields asked of org-beside-tgt',
+      'count read',
+    ]);
+  });
+
   it('handles quicksync:execute with valid config and returns sync config', async () => {
     const mockDescribe = vi.fn().mockResolvedValue({
       fields: [
