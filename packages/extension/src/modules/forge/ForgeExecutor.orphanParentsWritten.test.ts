@@ -137,6 +137,13 @@ function orgs(held = SSN) {
       recordTypes: [],
     })),
     queryRecords: vi.fn(async (org: string, soql: string) => {
+      // The accounts of the target holding the number asked, as a dry run asks them.
+      const asked = /^SELECT Id, (\w+) FROM Account WHERE \1 IN \('(.*)'\)/.exec(soql);
+      if (org !== 'src' && asked) {
+        return [...records]
+          .filter(([, row]) => String(row[asked[1]]).toLowerCase() === asked[2].toLowerCase())
+          .map(([Id, row]) => ({ Id, [asked[1]]: row[asked[1]] }));
+      }
       if (org !== 'src') return [];
       if (/FROM Asset\b/.test(soql)) return [{ Id: ASSET, Name: 'Van', AccountId: ACCOUNT }];
       if (/FROM Account\b/.test(soql)) return [{ Id: ACCOUNT, Name: 'Acme', [SSN]: 'a' }];
@@ -226,6 +233,62 @@ describe('ForgeExecutor, a parent whose anonymized number fell on the value read
     // Without its account, as under any parent refused: counted failed.
     expect(assets).toEqual([{ Name: 'Van' }]);
     expect(summary.failedCount).toBe(1);
+  });
+});
+
+describe('ForgeExecutor, a dry run of a parent whose number the target holds', () => {
+  /** What a run says of the parent, and of the asset that needs it. */
+  const played = async (more: Partial<ExecuteOptions>, over: Partial<ForgeExecutorDeps> = {}) => {
+    const { deps, inserted } = orgs();
+    const summary = await new ForgeExecutor({ ...deps, ...over }).execute(
+      GRAPH,
+      'src',
+      'tgt',
+      () => undefined,
+      { ...options(more), ...('anonymization' in more ? { anonymization: undefined } : {}) },
+    );
+    const refused = summary.errors.find((e) => e.objectApiName === '__expandOrphanParents__');
+    return { summary, inserted, messages: refused?.samples[0].messages };
+  };
+
+  it('says it refused, with the asset that needs it, as the run does', async () => {
+    // Every parent came back written: the dry run said the asset went in, and
+    // the run lost it with the account the target refused.
+    const run = await played({});
+    const dry = await played({ dryRun: true });
+
+    expect(dry.inserted).toEqual([]);
+    expect(dry.messages).toEqual(run.messages);
+    expect(dry.messages).toContain(notLinkedNote(SSN));
+    expect(dry.summary.failedCount).toBe(run.summary.failedCount);
+    expect(dry.summary.wouldInsertCount).toBe(0);
+  });
+
+  it('links the asset to the account that holds the number written as read', async () => {
+    const run = await played({ anonymization: undefined });
+    const dry = await played({ anonymization: undefined, dryRun: true });
+
+    expect(run.summary.remapTable[ACCOUNT]).toBe(ANOTHERS);
+    expect(dry.inserted).toEqual([]);
+    expect(dry.messages).toBeUndefined();
+    expect(dry.summary.failedCount).toBe(0);
+    expect(dry.summary.wouldInsertCount).toBe(1);
+  });
+
+  it('counts the parent written when the target could not be asked who holds the number', async () => {
+    const { deps } = orgs();
+    const dry = await played(
+      { dryRun: true },
+      {
+        queryRecords: vi.fn(async (org: string, soql: string) => {
+          if (org !== 'src') throw new Error('INVALID_FIELD');
+          return deps.queryRecords(org, soql);
+        }),
+      },
+    );
+
+    expect(dry.messages).toBeUndefined();
+    expect(dry.summary.failedCount).toBe(0);
   });
 });
 

@@ -144,6 +144,7 @@ import {
 } from './stages/SyncedQuoteLines.js';
 import { inPagesOf, pagesOfStatement, readingInColumnGroups } from './stages/PagedRows.js';
 import { fitToTheRecordsHeld } from './stages/UpsertedOver.js';
+import { simulatedWrites } from './stages/SimulatedWrites.js';
 import { giveBackTheJournals, StatusRestorer } from './stages/StatusRestorer.js';
 import { firstColumns, idsPerStatement } from '../../core/common/wideRead.js';
 import { FORGE_QUERY_MAX_RECORDS } from './queryAllPages.js';
@@ -5436,36 +5437,6 @@ function uniqueValueOf(row: Record<string, unknown>, field: string): string | un
 }
 
 /**
- * The deps a simulation writes through: its reads go to the orgs, and every
- * write comes back done, with an id of its own, without reaching the target.
- * Handed to what writes on the run's behalf besides the write stage — a
- * parent copied from outside the graph — so a simulation of a run that copies
- * one counts it as written, and writes nothing.
- */
-function simulatedWrites<
-  D extends Pick<ForgeExecutorDeps, 'insertRecords'> & Partial<ForgeExecutorDeps>,
->(
-  deps: D,
-  simulated: SimulatedIds,
-  keyPrefixOf: (orgId: string, objectName: string) => Promise<string | null>,
-): D {
-  return {
-    ...deps,
-    // Nor does it send a job: a write a job would take comes back done too.
-    bulkWriteRecords: undefined,
-    insertAlone: undefined,
-    insertRecords: async (
-      orgId: string,
-      objectName: string,
-      records: Record<string, unknown>[],
-    ) => {
-      const prefix = await keyPrefixOf(orgId, objectName);
-      return records.map(() => ({ id: simulated.idFor(prefix), success: true, errors: [] }));
-    },
-  };
-}
-
-/**
  * The records of one object a run created without a record type, as it
  * counts them: how many and why, the type the target's describe says it gives
  * them, and, of a real run, the first of their ids, which the read after the
@@ -6052,13 +6023,16 @@ export class ForgeExecutor {
       // are: through nothing, on a simulation.
       orphanExpander: new OrphanExpander(
         simulated
-          ? simulatedWrites(this.deps, simulated, async (orgId, objectName) =>
-              this.deps.describeObject
-                ? this.deps.describeObject(orgId, objectName).then(
-                    (info) => info.keyPrefix,
-                    () => null,
-                  )
-                : null,
+          ? simulatedWrites(
+              this.deps,
+              (prefix) => simulated.idFor(prefix),
+              async (orgId, objectName) =>
+                this.deps.describeObject
+                  ? this.deps.describeObject(orgId, objectName).then(
+                      (info) => info.keyPrefix,
+                      () => null,
+                    )
+                  : null,
             )
           : this.deps,
       ),
