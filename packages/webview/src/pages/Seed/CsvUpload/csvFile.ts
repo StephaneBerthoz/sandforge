@@ -68,6 +68,9 @@ export interface CsvFileRows {
 
 /** Why none of a file is kept. */
 export type CsvFileRefusal =
+  | { refused: 'empty' }
+  /** A header, and no row under it. */
+  | { refused: 'noRows' }
   | { refused: 'tooManyRows' }
   | { refused: 'quotes'; line: number }
   | { refused: 'tooManyCells'; rows: NamedRows };
@@ -100,13 +103,41 @@ function namedRows(text: string, delimiter: string, indexes: readonly number[]):
   return { count: indexes.length, lines };
 }
 
-/** The rows of a CSV under its header, the first `most` lines of it alone, or all with 0. */
-function rowsUnderHeader(text: string, most: number): Papa.ParseResult<Record<string, string>> {
+/** What stands between the cells of a row, in the files taken for a CSV. */
+const SEPARATORS = [',', ';', '\t', '|'];
+
+/**
+ * The separator that parts the header of a text into columns, when the parser
+ * read it as `header` alone, or undefined for one column. The parser goes by
+ * the first rows, and a short one among them hides the separator of a file of
+ * two columns, which was then read as one.
+ */
+function separatorIn(header: string, text: string): string | undefined {
+  const fromHeader = text.replace(/^[\r\n]+/, '');
+  let found: { separator: string; cells: number } | undefined;
+  for (const separator of SEPARATORS.filter((each) => header.includes(each))) {
+    const { data } = Papa.parse<string[]>(fromHeader, { delimiter: separator, preview: 1 });
+    const cells = data[0]?.length ?? 0;
+    if (cells > (found?.cells ?? 1)) found = { separator, cells };
+  }
+  return found?.separator;
+}
+
+/**
+ * The rows of a CSV under its header, the first `most` lines of it alone, or
+ * all with 0, its separator told by the parser unless `delimiter` names it.
+ */
+function rowsUnderHeader(
+  text: string,
+  most: number,
+  delimiter?: string,
+): Papa.ParseResult<Record<string, string>> {
   return Papa.parse(text, {
     header: true,
     dynamicTyping: false,
     skipEmptyLines: true,
     preview: most,
+    ...(delimiter !== undefined ? { delimiter } : {}),
   });
 }
 
@@ -116,10 +147,13 @@ function rowsUnderHeader(text: string, most: number): Papa.ParseResult<Record<st
  */
 export function parseCsv(text: string): CsvFileRows | CsvFileRefusal {
   let parsed = rowsUnderHeader(text, CSV_IMPORT_MAX_ROWS + 1);
+  const [only, ...others] = parsed.meta.fields ?? [];
+  const delimiter = only !== undefined && others.length === 0 ? separatorIn(only, text) : undefined;
+  if (delimiter !== undefined) parsed = rowsUnderHeader(text, CSV_IMPORT_MAX_ROWS + 1, delimiter);
   // Blank lines count towards what is read, and are no rows: a file they alone
   // cut short is read whole.
   if (parsed.meta.truncated && parsed.data.length <= CSV_IMPORT_MAX_ROWS) {
-    parsed = rowsUnderHeader(text, 0);
+    parsed = rowsUnderHeader(text, 0, delimiter);
   }
   const { data, errors, meta } = parsed;
   if (data.length > CSV_IMPORT_MAX_ROWS) return { refused: 'tooManyRows' };
@@ -128,6 +162,9 @@ export function parseCsv(text: string): CsvFileRows | CsvFileRefusal {
   if (quotes) {
     return { refused: 'quotes', line: 1 + lineBreaksIn(text.slice(0, quotes.index ?? 0)) };
   }
+  const headers = meta.fields ?? [];
+  if (headers.every((header) => header.trim() === '')) return { refused: 'empty' };
+  if (data.length === 0) return { refused: 'noRows' };
   const rowsOf = (code: string): number[] =>
     errors.flatMap((error) => (error.code === code && error.row !== undefined ? [error.row] : []));
   const long = rowsOf('TooManyFields');
@@ -136,7 +173,7 @@ export function parseCsv(text: string): CsvFileRows | CsvFileRefusal {
   }
   const short = rowsOf('TooFewFields');
   return {
-    headers: meta.fields ?? [],
+    headers,
     rows: data,
     ...(short.length > 0 ? { shortRows: namedRows(text, meta.delimiter, short) } : {}),
   };

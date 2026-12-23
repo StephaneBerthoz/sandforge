@@ -303,6 +303,23 @@ describe('CsvUploadWizard, from the file to the import', () => {
     expect(next().disabled).toBe(false);
   });
 
+  it('says of an empty file, and of a header with no record, why Next stays off', async () => {
+    // The page said nothing of the first, and sent the second to a check that
+    // answered "Invalid payload".
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+    await pickOrg();
+    await pickObject('Account', [field('Name'), field('City')]);
+
+    await pickFile('', /This file is empty/);
+    expect(next().disabled).toBe(true);
+    await pickFile('Name,City\n', /names its columns and holds no record/);
+    expect(next().disabled).toBe(true);
+
+    await pickFile('Name,City\nAcme,Lyon\n', 'Acme');
+    expect(screen.queryByTestId('csv-file-refusal')).toBeNull();
+    expect(next().disabled).toBe(false);
+  });
+
   it('keeps saying why a file was refused once the object is chosen after it, until another file is chosen', async () => {
     // Choosing the object emptied the message: no preview, Next off, and
     // nothing on the page said why.

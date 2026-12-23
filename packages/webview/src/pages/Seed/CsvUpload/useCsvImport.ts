@@ -219,6 +219,10 @@ function linesSaid({ count, lines }: NamedRows): string {
 
 /** Why none of a file is kept, and what to correct before choosing it again. */
 function refusalWords(t: TFunction, refusal: CsvFileRefusal): string {
+  // An empty file said nothing, and a header alone was refused at Validate, as
+  // a payload that did not hold.
+  if (refusal.refused === 'empty') return t('seed.csv.wizard.emptyFile');
+  if (refusal.refused === 'noRows') return t('seed.csv.wizard.headerAlone');
   /*
    * A file past what one import takes is refused as it is read, in words.
    * The host refused it only at Validate, once every column had been

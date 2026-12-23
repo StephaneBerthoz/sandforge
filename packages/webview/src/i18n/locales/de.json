@@ -1019,6 +1019,8 @@
         "tooManyRows": "Diese Datei enthält mehr als {{max}} Zeilen, so viele wie der CSV-Upload höchstens auf einmal nimmt. Teilen Sie sie in Dateien mit höchstens {{max}} Zeilen auf und laden Sie jede hoch.",
         "tooManyColumns": "{{columns}} Spalten sind zugeordnet; der CSV-Upload nimmt {{max}} auf einmal. Lassen Sie die nicht benötigten Spalten unzugeordnet oder teilen Sie die Datei nach Spalten auf.",
         "writeDeclined": "Sie haben den Import abgebrochen, bevor er etwas geschrieben hat. In die Ziel-Org wurde nichts geschrieben.",
+        "emptyFile": "Diese Datei ist leer. Wählen Sie eine CSV-Datei, deren erste Zeile die Spalten benennt, mit einem Datensatz in jeder Zeile danach.",
+        "headerAlone": "Diese Datei benennt ihre Spalten und enthält keinen Datensatz: Ihre erste Zeile wird als Namen der Spalten gelesen. Setzen Sie die Datensätze darunter, einen pro Zeile, und wählen Sie die Datei erneut aus.",
         "keepContactPointsHint": "Aus: Der Import schreibt jede E-Mail-Adresse unter .invalid und jede Telefonnummer als fiktive Nummer, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt.",
         "unlistedValues_one": "{{count}} Wert steht nicht in seiner Auswahlliste ({{fields}}). Die Auswahlliste nimmt andere Werte an, daher schreibt der Import ihn so, wie er in der Datei steht.",
         "unlistedValues_other": "{{count}} Werte stehen nicht in ihrer Auswahlliste ({{fields}}). Diese Auswahllisten nehmen andere Werte an, daher schreibt der Import sie so, wie sie in der Datei stehen.",

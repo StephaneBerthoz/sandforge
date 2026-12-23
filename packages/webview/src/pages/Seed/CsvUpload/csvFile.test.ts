@@ -60,6 +60,46 @@ describe('parseCsv', () => {
   });
 
   it.each([
+    ['a row of one cell among the first', ';', 'Name;City\nAcme\nBeta;Nice\n'],
+    ['one between quotation marks', ';', '\n"Name";"City"\n"Acme"\n"Beta";"Nice"\n'],
+    ['tabs', '\t', 'Name\tCity\nAcme\nBeta\tNice\n'],
+  ])(
+    'reads two columns as two, whatever its first rows hold: %s, separated by %j',
+    (_, __, text) => {
+      // Read as one column named "Name;City", which goes to no field.
+      expect(parseCsv(text)).toEqual({
+        headers: ['Name', 'City'],
+        rows: [{ Name: 'Acme' }, { Name: 'Beta', City: 'Nice' }],
+        shortRows: { count: 1, lines: [text.startsWith('\n') ? 3 : 2] },
+      });
+    },
+  );
+
+  it('goes by the separator of the header where the rows hold more of another', () => {
+    // Refused, for rows of more cells than its one column.
+    expect(parseCsv('Nom;Adresse\nDupont\nPaul;3, rue Y, Lyon\n')).toEqual({
+      headers: ['Nom', 'Adresse'],
+      rows: [{ Nom: 'Dupont' }, { Nom: 'Paul', Adresse: '3, rue Y, Lyon' }],
+      shortRows: { count: 1, lines: [2] },
+    });
+  });
+
+  it('keeps one column of a header that holds a separator between quotation marks', () => {
+    expect(parseCsv('"Name; city"\nAcme\n')).toEqual({
+      headers: ['Name; city'],
+      rows: [{ 'Name; city': 'Acme' }],
+    });
+  });
+
+  it.each([
+    ['empty', 'nothing', ''],
+    ['empty', 'blank lines alone', '\r\n  \r\n'],
+    ['noRows', 'its header alone', 'Name;City\r\n\r\n'],
+  ])('refuses as %s a file that holds %s', (refused, _, text) => {
+    expect(parseCsv(text)).toEqual({ refused });
+  });
+
+  it.each([
     [
       'a quotation mark with text after it',
       'Name,City\nAcme,Lyon\n"Chez Paul" SARL,Paris\nBeta,Nice\n',
