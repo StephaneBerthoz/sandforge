@@ -43,10 +43,13 @@ describe('platformWritten', () => {
 });
 
 describe('postsReadAsPlatforms', () => {
-  it('reads no post as the platform’s on the object of a call the run stopped during, whatever its case', () => {
-    expect(postsReadAsPlatforms('FeedItem')).toBe(true);
-    expect(postsReadAsPlatforms('FeedItem', ['Contact'])).toBe(true);
-    expect(postsReadAsPlatforms('FeedItem', ['Contact', 'feeditem'])).toBe(false);
+  it('reads as the platform’s, on the object of a call the run stopped during, the tracked change alone, which no call inserts', () => {
+    const every = ['ChangeStatusPost', 'CreateRecordEvent', 'TrackedChange'];
+    expect([...postsReadAsPlatforms('FeedItem')].sort()).toEqual(every);
+    expect([...postsReadAsPlatforms('FeedItem', ['Contact'])].sort()).toEqual(every);
+    expect([...postsReadAsPlatforms('FeedItem', ['Contact', 'feeditem'])]).toEqual([
+      'TrackedChange',
+    ]);
   });
 });
 

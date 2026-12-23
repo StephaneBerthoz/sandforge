@@ -240,6 +240,18 @@ describe('sandforge-sync --remove --sweep-list of a run killed during a call of 
     },
   );
 
+  it('settles the call when all the org holds is the tracked change of the run’s own update, which the API inserts for nobody', async () => {
+    orgAfterRun('TrackedChange');
+    cutDuring('FeedItem');
+
+    const { listing } = await listed();
+
+    expect(listing.found).toEqual([]);
+    expect(stderr).not.toContain('stays named');
+    expect(lastLine()).toHaveProperty('callSettled');
+    expect(org.all('FeedItem').map((row) => row.Id)).toEqual([POST]);
+  });
+
   it('still reads the status post of the run’s update as its own when the call it stopped during was of another object', async () => {
     orgAfterRun('ChangeStatusPost');
     cutDuring('Account');

@@ -2047,8 +2047,7 @@ function soqlLiteral(value: unknown): string {
  * account" — and the refusal names no record to link to. The payloads carry
  * target ids already; a relation is direct when the target holds one for the
  * same account and contact. An id is matched by its first fifteen
- * characters, the same record whichever length it is written in: a sweep
- * keeps the lookups of what it found so.
+ * characters, the same record whichever length it is written in.
  */
 export async function directAccountContactRelations(
   query: SoqlQuery,

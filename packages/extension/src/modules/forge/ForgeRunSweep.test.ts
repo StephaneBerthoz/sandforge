@@ -409,10 +409,8 @@ describe('listSweep: the direct relation of a contact', () => {
     ...more,
   });
 
-  it('counts no direct account-contact relation, which the platform writes with its contact, as made for the run', async () => {
-    // Live, the read after a seed of contacts under accounts said
-    // "AccountContactRelation: 3" made by the target's automation, where the
-    // clone of the same says them written by the platform with their contact.
+  /** The org after a run that created a contact, whose relations the platform and a flow wrote. */
+  const withRelations = (): ReturnType<typeof tiedTargetOrg> => {
     const org = tiedTargetOrg(USER_ID);
     org.shape('Contact', {
       references: { AccountId: ['Account'] },
@@ -440,18 +438,58 @@ describe('listSweep: the direct relation of a contact', () => {
       // A flow's, joining the contact to another account.
       made('07k000000000002AAA', { IsDirect: false, AccountId: ACCOUNT_OTHER, ContactId: CONTACT }),
     );
+    return org;
+  };
+  const input: SweepInput = {
+    writtenBetween: { first: FIRST, last: LAST },
+    created: [{ objectApiName: 'Contact', ids: [CONTACT] }],
+    remap: new Set([CONTACT.slice(0, 15)]),
+    automation: { creates: [] },
+    runUserId: USER_ID,
+    ties: {},
+  };
 
-    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), {
-      writtenBetween: { first: FIRST, last: LAST },
-      created: [{ objectApiName: 'Contact', ids: [CONTACT] }],
-      remap: new Set([CONTACT.slice(0, 15)]),
-      automation: { creates: [] },
-      runUserId: USER_ID,
-      ties: {},
-    });
+  it('counts no direct account-contact relation, which the platform writes with its contact, as made for the run', async () => {
+    // Live, the read after a seed of contacts under accounts said
+    // "AccountContactRelation: 3" made by the target's automation, where the
+    // clone of the same says them written by the platform with their contact.
+    const listing = await listSweep(sweepOrgOf(withRelations().conn as never, 'test'), input);
 
     expect(listing.found).toMatchObject([{ objectApiName: 'AccountContactRelation', count: 1 }]);
     expect(listing.unread).toEqual([]);
+  });
+
+  it('counts none of them toward the most records of one object a sweep takes', async () => {
+    const org = withRelations();
+    org.add(
+      'AccountContactRelation',
+      ...Array.from({ length: SWEEP_OBJECT_BOUND }, (_, n) =>
+        made(`07k${String(n + 10).padStart(12, '0')}AAA`, {
+          IsDirect: true,
+          AccountId: ACCOUNT_HELD,
+          ContactId: `003${String(n + 10).padStart(12, '0')}AAA`,
+        }),
+      ),
+    );
+
+    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), input);
+
+    expect(listing.found).toMatchObject([{ objectApiName: 'AccountContactRelation', count: 1 }]);
+    expect(listing.found[0]?.overBound).toBeUndefined();
+  });
+
+  it('takes none for the automation’s, and says why, when the user may not read which are direct', async () => {
+    const org = withRelations();
+    org.shape('AccountContactRelation', {
+      fields: ['Id', 'CreatedById', 'CreatedDate', 'LastModifiedDate', 'LastModifiedById'],
+    });
+
+    const listing = await listSweep(sweepOrgOf(org.conn as never, 'test'), input);
+
+    expect(listing.found).toEqual([]);
+    expect(listing.unread).toEqual([
+      { objectApiName: 'AccountContactRelation', reason: expect.stringContaining('IsDirect') },
+    ]);
   });
 });
 

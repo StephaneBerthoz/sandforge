@@ -79,7 +79,6 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   ACCOUNT_CONTACT_RELATION,
-  directAccountContactRelations,
   isPersonAccountRow,
   RECORD_CREATED_POST,
 } from '../../core/common/platformRecords.js';
@@ -115,7 +114,6 @@ import {
   type SweepTurn,
 } from './sweepTies.js';
 import {
-  CHANGE_POSTS,
   platformLinksReached,
   platformWritten,
   postsReadAsPlatforms,
@@ -566,9 +564,21 @@ interface SweptObject {
   references: string[];
   /** A contact in an org with person accounts: its `IsPersonAccount` is read. */
   personFlag?: true;
-  /** A feed item: its `Type` is read, to tell the post of a record's creation. */
-  postType?: true;
+  /** A feed item: its `Type` is read, to tell the posts of these types the platform wrote. */
+  posts?: ReadonlySet<string>;
+  /**
+   * An account-contact relation: its `IsDirect` is read. A direct one is the
+   * relation the platform writes with a contact for its account, by no
+   * automation, and goes with it: it is left out as it is read, of the count
+   * the bound holds too. Live, the read after a seed of contacts under
+   * accounts counted three of them as made by the target's automation, where
+   * the clone of the same said them the platform's.
+   */
+  directFlag?: true;
 }
+
+/** The flag of an account-contact relation that tells the one the platform writes with its contact. */
+const DIRECT_FLAG = 'IsDirect';
 
 /**
  * Why the sweep of a run that created nothing is refused when none of the
@@ -696,6 +706,8 @@ function childLookedAt(listed: ListedObject): boolean {
 async function sweptObjectOf(
   objectApiName: string,
   describeOf: (objectApiName: string) => Promise<DescribedObject>,
+  /** The objects of the calls the run stopped during: a post there may be a call's own. */
+  calledObjects?: readonly string[],
 ): Promise<SweptObject | { reason: string; undated?: true }> {
   let described;
   try {
@@ -716,6 +728,14 @@ async function sweptObjectOf(
       undated: true,
     };
   }
+  const relation = sameName(described.name, ACCOUNT_CONTACT_RELATION);
+  if (relation && !fields.has(DIRECT_FLAG)) {
+    return {
+      reason:
+        'Which of its records the platform wrote with their contact could not be read: the ' +
+        `user SandForge connects as may not read ${DIRECT_FLAG}.`,
+    };
+  }
   const modified = fields.has('LastModifiedDate')
     ? 'LastModifiedDate'
     : fields.has('SystemModstamp')
@@ -734,57 +754,15 @@ async function sweptObjectOf(
       : {}),
     ...(sameName(described.name, RECORD_CREATED_POST.objectApiName) &&
     fields.has(RECORD_CREATED_POST.field)
-      ? { postType: true as const }
+      ? { posts: postsReadAsPlatforms(described.name, calledObjects) }
       : {}),
+    ...(relation ? { directFlag: true as const } : {}),
   };
 }
 
 /** Whether two API names name the same object, whatever their case. */
 function sameName(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
-}
-
-/**
- * Of the account-contact relations a sweep found, those but the direct ones:
- * the relation the platform writes with each contact for its account, read
- * as a clone reads it (`directAccountContactRelations`). Written with their
- * contact by no automation, they go with it, and a clone's id map holds them
- * as written by the platform with their contact. Live, the read after a seed
- * of contacts under accounts counted three of them as made by the target's
- * automation, where the clone of the same said them the platform's.
- */
-async function withoutDirectRelations(
-  org: RemovalOrg,
-  rows: TiedRow[],
-): Promise<{ rows: TiedRow[] } | { reason: string }> {
-  const lookup = (row: TiedRow, field: string): string | undefined =>
-    row.references.find((reference) => reference.field === field)?.key;
-  let direct: Map<number, string>;
-  try {
-    direct = await directAccountContactRelations(
-      async (soql) =>
-        (await org.query(soql)).records.filter(
-          (record): record is Record<string, unknown> =>
-            typeof record === 'object' && record !== null,
-        ),
-      rows.map((row) => ({
-        AccountId: lookup(row, 'AccountId'),
-        ContactId: lookup(row, 'ContactId'),
-      })),
-    );
-  } catch (err: unknown) {
-    return {
-      reason:
-        `Which of its records the platform wrote with their contact could not be read ` +
-        `(${extractErrorMessage(err)}).`,
-    };
-  }
-  return {
-    rows: rows.filter((row, at) => {
-      const platforms = direct.get(at);
-      return platforms === undefined || recordKey(platforms) !== recordKey(row.id);
-    }),
-  };
 }
 
 /**
@@ -966,7 +944,8 @@ async function readTiedRows(
         object.modifiedBy,
         object.nameField,
         object.personFlag ? PERSON_ACCOUNT_FLAG : undefined,
-        object.postType ? RECORD_CREATED_POST.field : undefined,
+        object.posts ? RECORD_CREATED_POST.field : undefined,
+        object.directFlag ? DIRECT_FLAG : undefined,
         ...object.references,
       ]
         .filter((column): column is string => column !== undefined)
@@ -1000,6 +979,7 @@ async function readTiedRows(
       const created = epochOf(row.CreatedDate);
       if (!creators.has(creator) || !(created >= span.from && created <= span.to)) continue;
       if (excluded(recordKey(row.Id))) continue;
+      if (object.directFlag && row[DIRECT_FLAG] === true) continue;
       const modifiedBy = object.modifiedBy ? row[object.modifiedBy] : undefined;
       const named = object.nameField ? row[object.nameField] : undefined;
       const references: TiedRow['references'] = [];
@@ -1020,13 +1000,11 @@ async function readTiedRows(
           ? { name: named.trim().slice(0, 80) }
           : {}),
         ...(object.personFlag && isPersonAccountRow(row) ? { personContact: true as const } : {}),
-        ...(object.postType && row[RECORD_CREATED_POST.field] === RECORD_CREATED_POST.value
-          ? { recordCreatedPost: true as const }
-          : {}),
       };
-      const type = object.postType ? row[RECORD_CREATED_POST.field] : undefined;
-      if (typeof type === 'string' && CHANGE_POSTS.has(type) && runsChange(tied)) {
-        tied.runChangePost = true;
+      const type = object.posts ? row[RECORD_CREATED_POST.field] : undefined;
+      if (typeof type === 'string' && object.posts?.has(type)) {
+        if (type === RECORD_CREATED_POST.value) tied.recordCreatedPost = true;
+        else if (runsChange(tied)) tied.runChangePost = true;
       }
       rows.push(tied);
       // Past the bound, what would be taken: the platform's rows are read on,
@@ -1507,7 +1485,7 @@ async function findTied(
     // in the org's otherwise. One that keeps no creator by its nature is no
     // object looked at either: live, every sweep and every read after a run
     // named ContentDocumentLink both looked at and not, whatever the run.
-    const swept = await sweptObjectOf(objectApiName, describes.of);
+    const swept = await sweptObjectOf(objectApiName, describes.of, input.calledObjects);
     if ('reason' in swept) {
       listing.unread.push({
         objectApiName,
@@ -1521,23 +1499,12 @@ async function findTied(
       listing.unread.push({ objectApiName, reason: count.reason });
       continue;
     }
-    // On the object of a call cut short, a post may be the call's own.
-    const posts = postsReadAsPlatforms(objectApiName, input.calledObjects);
-    const object = posts ? swept : { ...swept, postType: undefined };
-    const read = await readTiedRows(org, object, creators, span, excluded, stopped, runsChange);
+    const read = await readTiedRows(org, swept, creators, span, excluded, stopped, runsChange);
     if ('reason' in read) {
       listing.unread.push({ objectApiName, reason: read.reason });
       continue;
     }
     if (read.stopped) return halt();
-    if (!read.overBound && sameName(objectApiName, ACCOUNT_CONTACT_RELATION)) {
-      const own = await withoutDirectRelations(org, read.rows);
-      if ('reason' in own) {
-        listing.unread.push({ objectApiName, reason: own.reason });
-        continue;
-      }
-      read.rows = own.rows;
-    }
     if (read.overBound) {
       overBound.push({
         objectApiName,

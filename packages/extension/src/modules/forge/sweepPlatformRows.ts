@@ -36,6 +36,9 @@ export const CHANGE_POSTS: ReadonlySet<string> = new Set(['TrackedChange', 'Chan
  */
 const CUT_CALL_MS = 60_000;
 
+/** Of {@link CHANGE_POSTS}, the one the API inserts for nobody: whoever wrote it, no call did. */
+const NEVER_INSERTED = 'TrackedChange';
+
 /** What tells a row a sweep read as one the platform wrote with a record. */
 export interface PlatformFlags {
   /** A person account's own contact. */
@@ -59,21 +62,24 @@ function recordKey(id: string): string {
 }
 
 /**
- * Whether the posts the platform writes with a record — of its creation
- * (`RECORD_CREATED_POST`), of a change ({@link CHANGE_POSTS}) — are read as
- * its own on `objectApiName`: never on the object of a call the run stopped
- * during, or of a job no answer came from (`SweepInput.calledObjects`). The
- * API takes an insert of a status post and of a creation post — probed on a
- * scratch org, only a TrackedChange was refused —, so one the cut call may
- * have written is read as the rest, and the call is not settled while it is
- * there. Read as the platform's, it was out of the listing, and the call was
- * settled with its row in the org.
+ * The types of the posts the platform writes with a record — of its creation
+ * (`RECORD_CREATED_POST`), of a change ({@link CHANGE_POSTS}) — that are
+ * read as its own on `objectApiName`: every one, but on the object of a call
+ * the run stopped during, or of a job no answer came from
+ * (`SweepInput.calledObjects`), a tracked change alone. The API takes an
+ * insert of a status post and of a creation post — probed on a scratch org,
+ * only a TrackedChange was refused —, so one the cut call may have written
+ * is read as the rest, and the call is not settled while it is there. Read
+ * as the platform's, it was out of the listing, and the call was settled
+ * with its row in the org; and a tracked change read as the rest kept a call
+ * that cannot have written it named, until a sweep deleted that history.
  */
 export function postsReadAsPlatforms(
   objectApiName: string,
   calledObjects: readonly string[] = [],
-): boolean {
-  return !calledObjects.some((called) => called.toLowerCase() === objectApiName.toLowerCase());
+): ReadonlySet<string> {
+  const called = calledObjects.some((one) => one.toLowerCase() === objectApiName.toLowerCase());
+  return called ? new Set([NEVER_INSERTED]) : new Set([RECORD_CREATED_POST.value, ...CHANGE_POSTS]);
 }
 
 /** Whether the platform wrote `row` with a record: a link of a tie, and nothing more. */
