@@ -86,6 +86,16 @@ export function unpackCatalogue(englishJson: string, packedJson: string): Catalo
   return catalogue;
 }
 
+/** The first key, by its path, that two catalogues do not hold alike. */
+function firstDifference(one: Catalogue, other: Catalogue): string {
+  const key = Object.keys({ ...one, ...other }).find(
+    (name) => !(name in one && name in other && isDeepStrictEqual(one[name], other[name])),
+  );
+  if (key === undefined) return '';
+  const [mine, theirs] = [one[key], other[key]];
+  return isGroup(mine) && isGroup(theirs) ? `${key}.${firstDifference(mine, theirs)}` : key;
+}
+
 /**
  * The values of a catalogue, in the order of the English keys.
  *
@@ -99,7 +109,7 @@ export function packCatalogue(english: Catalogue, catalogue: Catalogue): PackedC
   if (!isDeepStrictEqual(unpacked, catalogue)) {
     throw new Error(
       'The catalogue holds a key English does not have, or a null or an empty group in place ' +
-        'of its texts. `pnpm check:i18n` names the keys.',
+        `of its texts: ${firstDifference(unpacked, catalogue)}`,
     );
   }
   return { keys, values };

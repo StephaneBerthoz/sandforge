@@ -38,12 +38,21 @@ describe('packCatalogue', () => {
   it('refuses a key English does not have, which no value could stand for', () => {
     const extra = { ...french, nav: { ...french.nav, forge: 'Forge' } };
 
-    expect(() => packCatalogue(english, extra)).toThrow(/a key English does not have/);
+    expect(() => packCatalogue(english, extra)).toThrow(
+      /a key English does not have.*: nav\.forge$/,
+    );
   });
 
-  it('refuses a group where English has a text', () => {
+  it('names an empty group English does not have, which the parity check says nothing of', () => {
+    const withoutSoon: Record<string, unknown> = { ...english };
+    delete withoutSoon.soon;
+
+    expect(() => packCatalogue(withoutSoon, french)).toThrow(/: soon$/);
+  });
+
+  it('refuses a null in place of an empty group', () => {
     expect(() => packCatalogue(english, { ...french, nav: { seed: 'Seed' }, soon: null })).toThrow(
-      /in place of its texts/,
+      /in place of its texts: soon$/,
     );
   });
 });
