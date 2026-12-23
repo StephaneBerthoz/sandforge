@@ -13,11 +13,20 @@
  * a record refuses the class: it would never insert.
  */
 import { canonicalRecordId } from '../../../core/common/existingRecordMatch.js';
+import {
+  ACCOUNT_CONTACT_RELATION,
+  ACTIVITY_OF_RELATION,
+} from '../../../core/common/platformRecords.js';
 import { holdsRecordId } from '../../../core/common/salesforceId.js';
 import type { NamespacedRecordType } from '../../../core/metadata/recordTypeNames.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import type { ForgeRunGateErrorCode } from '../ForgeRunGate.js';
 import type { RehearsedRow, RehearsedUpdate } from '../rehearsal/RehearsalWriter.js';
+import {
+  OPPORTUNITY_LINE_OBJECT,
+  OPPORTUNITY_OBJECT,
+  SYNCED_QUOTE_FIELD,
+} from '../stages/SyncedQuoteLines.js';
 import type { PersonalValues } from './personalValues.js';
 
 /** The most records one class creates: past it, a smaller depth is the way. */
@@ -130,7 +139,9 @@ export type ApexLeftOutWhy =
   /** A value the clone does not carry: the platform sets it, or refuses it on a new record. */
   | 'notCarried'
   /** An update of a record the org already holds: the class creates its own. */
-  | 'orgRecordUpdate';
+  | 'orgRecordUpdate'
+  /** The quote an opportunity syncs with, which would replace the products the class gives it. */
+  | 'quoteSync';
 
 /** A field the class leaves out, of how many of an object's records. */
 export interface ApexLeftOut {
@@ -389,6 +400,26 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     return fields.get(field.toLowerCase());
   };
 
+  // What the org writes itself with a record the class inserts: a contact's
+  // relation with its own account, a task's or an event's with its who and its
+  // what. Inserted as well, the first was refused as a duplicate, and the
+  // whole method with it.
+  const oneRow = (a: unknown, b: unknown): boolean => {
+    const row = rowOf(a);
+    return row !== undefined && row === rowOf(b);
+  };
+  const madeByTheOrg = new Set(
+    input.rows.filter(({ objectApiName, fields }) => {
+      if (objectApiName === ACCOUNT_CONTACT_RELATION) {
+        return oneRow(fields['AccountId'], rowOf(fields['ContactId'])?.fields['AccountId']);
+      }
+      const activityField = ACTIVITY_OF_RELATION[objectApiName];
+      const activity = activityField === undefined ? undefined : rowOf(fields[activityField]);
+      return ['WhoId', 'WhatId'].some((of) => oneRow(fields['RelationId'], activity?.fields[of]));
+    }),
+  );
+  for (const row of madeByTheOrg) byId.delete(row.placeholderId.slice(0, 15));
+
   // The members of a team, once the user who runs the test stands for each:
   // the org keeps one per user and per record, and gives the first again for
   // the second, so the records counted would be fewer than those written. An
@@ -396,7 +427,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
   const repeated = new Set<RehearsedRow>();
   const members = new Map<string, RehearsedRow>();
   for (const row of input.rows) {
-    if (row.objectApiName.endsWith('__c')) continue;
+    if (row.objectApiName.endsWith('__c') || madeByTheOrg.has(row)) continue;
     let ofTheTester = false;
     const under = [row.objectApiName];
     for (const [field, value] of Object.entries(row.fields)) {
@@ -414,7 +445,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
       byId.set(row.placeholderId.slice(0, 15), first);
     } else members.set(key, row);
   }
-  const rows = input.rows.filter((row) => !repeated.has(row));
+  const rows = input.rows.filter((row) => !repeated.has(row) && !madeByTheOrg.has(row));
   const notCreated = [...(input.notCreated ?? [])];
   for (const { objectApiName } of repeated) {
     const said = notCreated.find((o) => o.objectApiName === objectApiName && o.why === 'sameUser');
@@ -581,6 +612,19 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     if (kept) kept.records++;
     else leftOut.set(key, { objectApiName, field, records: 1, why });
   };
+  // A quote put in sync makes its lines the products of its opportunity: set
+  // once those the class inserts are in, it took them all away. A run sets it
+  // before them (`SyncedQuoteLines.ts`), and the org then writes the quote's
+  // lines, which a class that inserts its own would hold twice.
+  const withProducts = new Set(
+    rows
+      .filter((row) => row.objectApiName === OPPORTUNITY_LINE_OBJECT)
+      .map((row) => rowOf(row.fields['OpportunityId'])),
+  );
+  const replacesProducts = (row: RehearsedRow, field: string): boolean =>
+    row.objectApiName === OPPORTUNITY_OBJECT &&
+    field === SYNCED_QUOTE_FIELD &&
+    withProducts.has(row);
   const required = new Set<string>();
   const texts = new Set<string>();
   const asRead = new Set<string>();
@@ -611,7 +655,9 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     const sets: Array<[string, string]> = [];
     const names = new Set<number>();
     for (const [field, value] of Object.entries(row.fields)) {
-      const out = written(row, field, value);
+      const out: Written = replacesProducts(row, field)
+        ? { leftOut: 'quoteSync', required: false }
+        : written(row, field, value);
       if ('skip' in out) continue;
       if ('leftOut' in out) {
         if (out.required) required.add(`${row.objectApiName}.${field}`);
@@ -639,7 +685,9 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
       continue;
     }
     for (const [field, value] of Object.entries(update.fields)) {
-      const out = written(row, field, value);
+      const out: Written = replacesProducts(row, field)
+        ? { leftOut: 'quoteSync', required: false }
+        : written(row, field, value);
       if ('skip' in out) continue;
       if ('leftOut' in out) {
         leave(row.objectApiName, field, out.leftOut);
@@ -734,7 +782,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     (a, b) => a.objectApiName.localeCompare(b.objectApiName) || a.field.localeCompare(b.field),
   );
   const cls = [
-    ...headerOf(input, objects, left, notCreated, {
+    ...headerOf(input, objects, countedByObject(madeByTheOrg), left, notCreated, {
       fixed: [...texts].sort(),
       asRead: [...asRead].sort(),
       valuesAsRead: [...valuesAsRead].sort(),
@@ -822,7 +870,19 @@ const WHY_WORDS: Record<ApexLeftOutWhy, string> = {
   personal: 'personal data',
   notCarried: 'set by the platform, or not taken on a new record',
   orgRecordUpdate: 'an update of a record the org already holds',
+  quoteSync: 'a quote put in sync replaces the products of its opportunity',
 };
+
+/** How many of `rows` each object has, in the order first met. */
+function countedByObject(
+  rows: Iterable<RehearsedRow>,
+): Array<{ objectApiName: string; records: number }> {
+  const counts = new Map<string, number>();
+  for (const { objectApiName } of rows) {
+    counts.set(objectApiName, (counts.get(objectApiName) ?? 0) + 1);
+  }
+  return [...counts].map(([objectApiName, records]) => ({ objectApiName, records }));
+}
 
 /** The line that names records the class does not create, with why. */
 function notCreatedLine({ objectApiName, records, why, most }: ApexNotCreated): string {
@@ -851,6 +911,7 @@ function notCreatedLine({ objectApiName, records, why, most }: ApexNotCreated): 
 function headerOf(
   { className, stoppedAtObjects, judgedByName = [] }: ApexTestClassInput,
   objects: ReadonlyArray<{ objectApiName: string; records: number }>,
+  madeByTheOrg: ReadonlyArray<{ objectApiName: string; records: number }>,
   leftOut: readonly ApexLeftOut[],
   notCreated: readonly ApexNotCreated[],
   texts: Record<'fixed' | 'asRead' | 'valuesAsRead' | 'keys', readonly string[]>,
@@ -864,6 +925,12 @@ function headerOf(
     `// Creates: ${objects.map((o) => `${o.records} ${o.objectApiName}`).join(', ')}.`,
   ];
   if (texts.keys.length > 0) lines.push(`// Find them by: ${texts.keys.join(', ')}.`);
+  if (madeByTheOrg.length > 0) {
+    const made = madeByTheOrg.map((o) => `${o.records} ${o.objectApiName}`).join(', ');
+    lines.push(
+      `// Made by the org with them, so not inserted, nor given values of their own: ${made}.`,
+    );
+  }
   lines.push(...notCreated.map(notCreatedLine));
   if (stoppedAtObjects !== undefined) {
     lines.push(

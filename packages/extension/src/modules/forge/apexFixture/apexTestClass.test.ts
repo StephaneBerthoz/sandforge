@@ -395,6 +395,112 @@ describe('the Apex test class of a clone of one record', () => {
     expect(result.leftOut).toEqual([]);
   });
 
+  it('leaves to the org the relation it makes of a contact with its own account, and inserts one with another account', () => {
+    // Inserted as well, the org refused it and the whole setup with it: "This
+    // contact already has a relationship with this account."
+    const fields = new Map(FIELDS);
+    fields.set('AccountContactRelation', [
+      lookup('AccountId', 'Account'),
+      lookup('ContactId', 'Contact'),
+      f('Roles', { type: 'string', length: 255 }),
+    ]);
+    const rows = rowsOf(
+      ['Account', { Name: 'Employer' }],
+      ['Account', { Name: 'Client' }],
+      ['Contact', { LastName: 'Garnier' }],
+      ['AccountContactRelation', { Roles: 'Employee' }],
+      ['AccountContactRelation', { Roles: 'Adviser' }],
+    );
+    rows[2].fields['AccountId'] = rows[0].placeholderId;
+    for (const [relation, account] of [
+      [rows[3], rows[0]],
+      [rows[4], rows[1]],
+    ]) {
+      relation.fields['AccountId'] = account.placeholderId;
+      relation.fields['ContactId'] = rows[2].placeholderId;
+    }
+    const result = written(apexTestClassOf(input(rows, { fieldsOf: fields })));
+    expect(result.objects).toContainEqual({ objectApiName: 'AccountContactRelation', records: 1 });
+    expect(result.cls).toContain(
+      "            Roles = 'Adviser',\n            AccountId = account2.Id,",
+    );
+    expect(result.cls).not.toContain("'Employee'");
+    expect(result.cls).toContain(
+      '// Made by the org with them, so not inserted, nor given values of their own: 1 AccountContactRelation.',
+    );
+    expect(result.notCreated).toEqual([]);
+  });
+
+  it('leaves to the org the relations it makes of a task with its who and its what, and inserts one with another contact', () => {
+    const fields = new Map(FIELDS);
+    fields.set('Task', [
+      f('Subject', { type: 'combobox', length: 255 }),
+      lookup('WhoId', 'Contact'),
+      lookup('WhatId', 'Account'),
+    ]);
+    fields.set('TaskRelation', [lookup('TaskId', 'Task'), lookup('RelationId', 'Contact')]);
+    const rows = rowsOf(
+      ['Account', { Name: 'A' }],
+      ['Contact', { LastName: 'Garnier' }],
+      ['Contact', { LastName: 'Ng' }],
+      ['Task', { Subject: 'Call' }],
+      ['TaskRelation', {}],
+      ['TaskRelation', {}],
+      ['TaskRelation', {}],
+    );
+    const [account, who, other, task, ...relations] = rows;
+    Object.assign(task.fields, { WhoId: who.placeholderId, WhatId: account.placeholderId });
+    [who, account, other].forEach((of, i) => {
+      Object.assign(relations[i].fields, {
+        TaskId: task.placeholderId,
+        RelationId: of.placeholderId,
+      });
+    });
+    const result = written(apexTestClassOf(input(rows, { fieldsOf: fields })));
+    expect(result.objects).toContainEqual({ objectApiName: 'TaskRelation', records: 1 });
+    expect(result.cls).toContain('            RelationId = contact2.Id\n');
+    expect(result.cls).toContain('nor given values of their own: 2 TaskRelation.');
+  });
+
+  it('leaves an opportunity with products out of sync with its quote, which would take them away, and syncs one without', () => {
+    // Live, the quote had no line in the class: put in sync once the products
+    // were in, it left the opportunity none.
+    const fields = new Map(FIELDS);
+    fields.set('Opportunity', [
+      ...(FIELDS.get('Opportunity') ?? []),
+      lookup('SyncedQuoteId', 'Quote', { createable: false }),
+    ]);
+    fields.set('Quote', [f('Name', { length: 255 }), lookup('OpportunityId', 'Opportunity')]);
+    const rows = rowsOf(
+      ['Opportunity', { Name: 'With products' }],
+      ['Opportunity', { Name: 'Without' }],
+      ['Quote', { Name: 'Q1' }],
+      ['Quote', { Name: 'Q2' }],
+      ['OpportunityLineItem', { Quantity: 2, UnitPrice: 10 }],
+    );
+    rows[2].fields['OpportunityId'] = rows[0].placeholderId;
+    rows[3].fields['OpportunityId'] = rows[1].placeholderId;
+    rows[4].fields['OpportunityId'] = rows[0].placeholderId;
+    const updated: RehearsedUpdate[] = [0, 1].map((i) => ({
+      seq: i,
+      objectApiName: 'Opportunity',
+      recordId: rows[i].placeholderId,
+      fields: { SyncedQuoteId: rows[i + 2].placeholderId },
+    }));
+    const result = written(apexTestClassOf(input(rows, { fieldsOf: fields, updated })));
+    expect(result.cls).not.toContain('opportunity1.SyncedQuoteId');
+    expect(result.cls).toContain('        opportunity2.SyncedQuoteId = quote2.Id;');
+    expect(result.leftOut).toContainEqual({
+      objectApiName: 'Opportunity',
+      field: 'SyncedQuoteId',
+      records: 1,
+      why: 'quoteSync',
+    });
+    expect(result.cls).toContain(
+      '//   Opportunity.SyncedQuoteId (1 record(s)): a quote put in sync replaces the products of its opportunity.',
+    );
+  });
+
   it('leaves out a lookup to a record of the org the class does not create, and says it', () => {
     const rows = rowsOf(['Case', { Subject: 'S', BusinessHoursId: '01m000000000001AAA' }]);
     const result = written(apexTestClassOf(input(rows)));
