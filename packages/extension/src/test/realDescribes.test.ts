@@ -984,6 +984,7 @@ describe('the fake orgs that do not consult the catalogue yet', () => {
 
     expect(fakes.filter((name) => !consults(name)).sort()).toEqual(READS_NOT_YET_CONSULTING);
     expect([...consulting].sort()).toEqual([
+      'limitTriggerOrg.ts',
       'memoryEmptyOrg.ts',
       'memoryFileOrg.ts',
       'memoryKnowledgeOrg.ts',
@@ -1010,6 +1011,9 @@ describe('the fake orgs that do not consult the catalogue yet', () => {
 
     expect(labels(false)).toEqual(WRITES_NOT_YET_CONSULTING);
     expect(labels(true)).toEqual([
+      'limitTriggerOrg.ts: create',
+      'limitTriggerOrg.ts: update',
+      'limitTriggerOrg.ts: upsert',
       'memoryEmptyOrg.ts: MemoryEmptyOrg.update',
       'memoryFileOrg.ts: MemoryFileOrg.create',
       'memoryFileOrg.ts: MemoryFileOrg.update',

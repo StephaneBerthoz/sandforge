@@ -69,4 +69,20 @@ describe('limitTriggerOrg', () => {
     expect(answers.map((answer) => answer.id)).toEqual(fifty.map((row) => row.Id));
     expect(refused.some((answer) => answer.success)).toBe(false);
   });
+
+  it('refuses the row alone whose field the real org does not have, once told to answer as it does', async () => {
+    const org = limitTriggerOrg({ describes: { mode: 'refuse' } });
+    const rows = [{ Name: 'A' }, { Name: 'B', NoSuchColumn: 'x' }];
+
+    const answers = (await org.connection.sobject('Account').create(rows)) as Array<{
+      success: boolean;
+      errors: Array<{ statusCode: string }>;
+    }>;
+    const job = await runJob(org, 'Name,NoSuchColumn\n"C","x"');
+
+    expect(answers.map((answer) => answer.success)).toEqual([true, false]);
+    expect(answers[1].errors[0].statusCode).toBe('INVALID_FIELD');
+    expect(job.failedResults[0]['sf__Error']).toMatch(/^INVALID_FIELD:/);
+    expect(org.written.map(({ row }) => row['Name'])).toEqual(['A']);
+  });
 });

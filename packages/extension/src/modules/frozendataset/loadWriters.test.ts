@@ -24,6 +24,11 @@ function accounts(count: number): Array<Record<string, unknown>> {
   return Array.from({ length: count }, (_, i) => ({ Name: `Acme ${i}` }));
 }
 
+/** `count` contacts, each named by its place: the org builds their `Name` itself. */
+function contacts(count: number): Array<Record<string, unknown>> {
+  return Array.from({ length: count }, (_, i) => ({ LastName: `Acme ${i}` }));
+}
+
 describe('loadWriters', () => {
   it('writes every record of a load whose target’s trigger passes a limit on a call of 200, a Bulk API job’s included, and says what it cost', async () => {
     const org = limitTriggerOrg({ above: 50 });
@@ -31,7 +36,7 @@ describe('loadWriters', () => {
     const load = createBulkDmlWriter(writers.writer);
 
     const rest = await load.insert('org', 'Account', accounts(150));
-    const job = await load.insert('org', 'Contact', accounts(600));
+    const job = await load.insert('org', 'Contact', contacts(600));
 
     expect(rest.every((outcome) => outcome.success)).toBe(true);
     expect(job.every((outcome) => outcome.success)).toBe(true);

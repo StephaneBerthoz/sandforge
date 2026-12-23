@@ -21,8 +21,14 @@
  * every record written with the row it came from, so a row written twice
  * shows. Ids are made in order, unique to the org.
  *
+ * A row its trigger lets through is asked of the real org's describes
+ * (`realDescribes.ts`), whether the org would take its fields; unless told
+ * otherwise, what it would refuse is counted and written all the same.
+ *
  * Lives under `src/test/` with no `.test.ts` suffix: a helper, not a suite.
  */
+
+import { writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
 
 /** A row the org was sent, as its cells. */
 export type SentRow = Record<string, unknown>;
@@ -39,6 +45,12 @@ export const JOB_LIMIT_REFUSAL = `${LIMIT_REFUSAL.statusCode}:${LIMIT_REFUSAL.me
 
 /** The records a Bulk API job hands a trigger at a time. */
 const JOB_CHUNK = 200;
+
+/** Who asks the real describes, as their survey names it. */
+const ASKED_BY = { fake: 'limitTrigger' };
+
+/** What the org refuses one row for, as a REST call names it. */
+type RowRefusal = ReturnType<typeof writeAsTheOrg>;
 
 /** What {@link limitTriggerOrg} answers to. */
 export interface LimitTriggerOrg {
@@ -74,9 +86,13 @@ function rowsOfCsv(csv: string): Array<Record<string, string>> {
  * The org.
  *
  * @param options.above - The most rows a call takes before its trigger passes the limit: 50 when absent.
+ * @param options.describes - What it does with a field the real org would refuse: counted when absent.
  */
-export function limitTriggerOrg(options: { above?: number } = {}): LimitTriggerOrg {
+export function limitTriggerOrg(
+  options: { above?: number; describes?: RealDescribesOptions } = {},
+): LimitTriggerOrg {
   const above = options.above ?? 50;
+  const describes = options.describes ?? {};
   const rest: number[] = [];
   const jobs: number[] = [];
   const written: LimitTriggerOrg['written'] = [];
@@ -87,24 +103,44 @@ export function limitTriggerOrg(options: { above?: number } = {}): LimitTriggerO
     written.push({ id, row });
     return id;
   };
-  const restCall = async (rows: SentRow[]): Promise<unknown[]> => {
+  const restCall = async (
+    rows: SentRow[],
+    refusedFor: (row: SentRow) => RowRefusal = () => undefined,
+  ): Promise<unknown[]> => {
     rest.push(rows.length);
     if (rows.length > above) return rows.map(() => ({ success: false, errors: [LIMIT_REFUSAL] }));
-    return rows.map((row) => ({ success: true, id: save(row), created: true, errors: [] }));
+    return rows.map((row) => {
+      const refusal = refusedFor(row);
+      if (refusal) return { success: false, errors: [refusal] };
+      return { success: true, id: save(row), created: true, errors: [] };
+    });
   };
   return {
     rest,
     jobs,
     written,
     connection: {
-      sobject: () => ({
-        create: (rows) => restCall(rows),
-        upsert: (rows) => restCall(rows),
-        update: (rows) => restCall(rows),
+      sobject: (name) => ({
+        create: (rows) =>
+          restCall(rows, (row) => writeAsTheOrg(name, 'create', row, describes, ASKED_BY)),
+        upsert: (rows) =>
+          restCall(rows, (row) => writeAsTheOrg(name, 'create', row, describes, ASKED_BY)),
+        update: (rows) =>
+          restCall(rows, (row) => writeAsTheOrg(name, 'update', row, describes, ASKED_BY)),
         destroy: (ids) => restCall(ids.map((Id) => ({ Id }))),
       }),
       bulk2: {
-        createJob: () => {
+        createJob: ({ operation, object }) => {
+          const refusedFor = (cells: SentRow): RowRefusal =>
+            operation === 'delete' || operation === 'hardDelete'
+              ? undefined
+              : writeAsTheOrg(
+                  object,
+                  operation === 'update' ? 'update' : 'create',
+                  cells,
+                  describes,
+                  ASKED_BY,
+                );
           const id = `750${String(jobs.length + 1).padStart(12, '0')}AAA`;
           let uploaded: Array<Record<string, string>> = [];
           const answer = {
@@ -123,10 +159,17 @@ export function limitTriggerOrg(options: { above?: number } = {}): LimitTriggerO
               for (let at = 0; at < uploaded.length; at += JOB_CHUNK) {
                 const chunk = uploaded.slice(at, at + JOB_CHUNK);
                 for (const cells of chunk) {
+                  const refusal = chunk.length > above ? undefined : refusedFor(cells);
                   if (chunk.length > above) {
                     answer.failedResults.push({
                       sf__Id: '',
                       sf__Error: JOB_LIMIT_REFUSAL,
+                      ...cells,
+                    });
+                  } else if (refusal) {
+                    answer.failedResults.push({
+                      sf__Id: '',
+                      sf__Error: `${refusal.statusCode}:${refusal.message}:${refusal.fields.join(',')}--`,
                       ...cells,
                     });
                   } else {
