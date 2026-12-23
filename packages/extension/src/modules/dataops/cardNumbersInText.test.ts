@@ -110,6 +110,10 @@ describe('cardNumbersIn', () => {
       expect(cardsOf(`4111 1111 1111 1111 ${beside}`), beside).toEqual(['4111 1111 1111 1111']);
       expect(cardsOf(`4111111111111111 ${beside}`), beside).toEqual(['4111111111111111']);
     }
+    // The last four digits of the number before it are that number's.
+    for (const before of ['123-45-6789', '090-1234-5678', '555-902-4471']) {
+      expect(cardsOf(`${before} 4111 1111 1111 1111`), before).toEqual(['4111 1111 1111 1111']);
+    }
     for (const text of [
       // Twenty and twenty-four digits by four.
       '4111 1111 1111 1111 6855',

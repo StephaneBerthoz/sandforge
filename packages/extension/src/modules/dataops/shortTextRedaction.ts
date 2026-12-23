@@ -48,16 +48,16 @@
  * name is looked for alone.
  */
 
-import { IBAN_PATTERN_SOURCE, ibanLengthAt } from '../../core/precheck/paymentIdentifiers.js';
-import { NUMBER_IN_TEXT, cardNumbersIn } from './cardNumbersInText.js';
+import { cardNumbersIn } from './cardNumbersInText.js';
 import {
   AROUND,
   EMAIL_IN_TEXT,
   REDACTION_TOKENS,
-  besideHeldPhones,
   heldPhonesIn,
+  ibansOf,
   isContactPointValue,
   isPlaceholder,
+  numbersApartFrom,
   phoneParts,
   startPast,
   redactText,
@@ -66,9 +66,6 @@ import {
   type KnownValue,
   type RedactionOptions,
 } from './textRedaction.js';
-
-/** Where an IBAN may start: its country, its check digits, the rest run together or in groups. */
-const IBAN = new RegExp(`\\b${IBAN_PATTERN_SOURCE}\\b`, 'g');
 
 /**
  * A French social security number of fifteen characters, its key included,
@@ -353,16 +350,8 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
     if (!inLink(start)) spans.push({ start, end: start + length, ...(token ? { token } : {}) });
   };
   for (const match of text.matchAll(EMAIL_IN_TEXT)) add(match.index, match[0].length);
-  const iban = new RegExp(IBAN.source, 'g');
-  for (let found = iban.exec(text); found !== null; found = iban.exec(text)) {
-    const length = ibanLengthAt(found[0]);
-    if (length === undefined) {
-      iban.lastIndex = found.index + 1;
-      continue;
-    }
-    add(found.index, length, REDACTION_TOKENS.iban);
-    iban.lastIndex = found.index + length;
-  }
+  const ibans = ibansOf(text);
+  for (const [start, end] of ibans) add(start, end - start, REDACTION_TOKENS.iban);
   for (const match of text.matchAll(NIR_WITH_KEY)) {
     if (nirKeyHolds(match[0])) add(match.index, match[0].length, REDACTION_TOKENS.ssn);
   }
@@ -379,15 +368,13 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
     else words.push(value);
   }
   const held = heldPhonesIn(text, phones);
-  for (const match of text.matchAll(NUMBER_IN_TEXT)) {
-    const whole: [number, number] = [match.index, match.index + match[0].length];
-    for (const [index, end] of besideHeldPhones(text, whole, held)) {
-      const proof = numberProof(text.slice(index, end), phones);
-      if (proof === undefined) continue;
-      add(index, end - index, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);
-    }
+  const cards = cardNumbersIn(text);
+  for (const { start, end } of numbersApartFrom(text, { held, ibans, cards })) {
+    const proof = numberProof(text.slice(start, end), phones);
+    if (proof === undefined) continue;
+    add(start, end - start, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);
   }
-  for (const [start, end] of cardNumbersIn(text)) add(start, end - start, REDACTION_TOKENS.card);
+  for (const [start, end] of cards) add(start, end - start, REDACTION_TOKENS.card);
   // The record's phone whatever signs split its digits: a slash, an en dash, two spaces.
   for (const { start, starts, end } of held) spans.push({ start, end, starts });
   for (const value of words) {

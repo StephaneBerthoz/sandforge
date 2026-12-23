@@ -142,8 +142,9 @@ const EMAIL_VALUE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  */
 const IBAN_IN_TEXT = new RegExp(`\\b${IBAN_PATTERN_SOURCE}\\b`, 'g');
 
-/** The IBANs of a text, each where it starts and as long as its country writes it. */
-function* ibansOf(text: string): Generator<{ index: number; length: number }> {
+/** The IBANs of a text, start and end, each as long as its country writes it. */
+export function ibansOf(text: string): Array<[number, number]> {
+  const ibans: Array<[number, number]> = [];
   const search = new RegExp(IBAN_IN_TEXT.source, 'g');
   for (let found = search.exec(text); found !== null; found = search.exec(text)) {
     const length = ibanLengthAt(found[0]);
@@ -151,9 +152,10 @@ function* ibansOf(text: string): Generator<{ index: number; length: number }> {
       search.lastIndex = found.index + 1;
       continue;
     }
-    yield { index: found.index, length };
+    ibans.push([found.index, found.index + length]);
     search.lastIndex = found.index + length;
   }
+  return ibans;
 }
 
 /**
@@ -679,59 +681,83 @@ export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>):
   return held;
 }
 
-/**
- * What is left of a stretch of a text once those taken out of it are, in
- * order: each piece from a digit, its `+` or its bracket, to a digit.
- */
-function leftOf(
-  text: string,
+/** What proves itself in a text, found before its numbers are read. */
+export interface Surer {
+  /** The record's phones ({@link heldPhonesIn}). */
+  held: readonly HeldPhone[];
+  /** Its IBANs, start and end ({@link ibansOf}). */
+  ibans: ReadonlyArray<readonly [number, number]>;
+  /** Its card numbers, start and end ({@link cardNumbersIn}). */
+  cards: ReadonlyArray<readonly [number, number]>;
+}
+
+/** A number of a text, or a part of one, from a digit, its `+` or its bracket, to a digit. */
+interface NumberFound {
+  start: number;
+  end: number;
+  /** The card it was written beside as one number, by its place in {@link Surer.cards}. */
+  card?: number;
+}
+
+/** Those of stretches in order, apart from each other, that a stretch overlaps: the first of them, and the one past the last. */
+function overlapping<T>(
+  stretches: readonly T[],
   [start, end]: readonly [number, number],
-  taken: ReadonlyArray<readonly [number, number]>,
-): Array<[number, number]> {
-  const pieces: Array<[number, number]> = [];
-  let from = start;
-  for (const [first, last] of taken) {
-    pieces.push([from, first]);
-    from = last;
+  of: (stretch: T) => readonly [number, number],
+): [number, number] {
+  let first = 0;
+  let high = stretches.length;
+  while (first < high) {
+    const middle = (first + high) >> 1;
+    if (of(stretches[middle])[1] <= start) first = middle + 1;
+    else high = middle;
   }
-  pieces.push([from, end]);
-  return pieces.flatMap(([first, last]): Array<[number, number]> => {
-    const piece = /[\d+(](?:.*\d)?/s.exec(text.slice(first, Math.max(first, last)));
-    return piece && /\d/.test(piece[0])
-      ? [[first + piece.index, first + piece.index + piece[0].length]]
-      : [];
-  });
+  let past = first;
+  while (past < stretches.length && of(stretches[past])[0] < end) past++;
+  return [first, past];
 }
 
 /**
- * A number found in a text, or what stands before and after the record's own
- * phones where one of them takes a part of it: read whole, "12345678 0171"
- * before "/1234567" was one number, and the rest of the phone stayed in
- * clear. A number that holds a phone whole, or none, is one piece.
+ * The numbers of a text, each read apart from what proves itself beside it.
+ * Read whole, "12345678 0171" before "/1234567" was one number, and the rest
+ * of the record's phone stayed in clear; so did a phone after an IBAN, whose
+ * last group it was read with, and the card's expiry went with the card. A
+ * number that holds one of the record's phones whole is one piece: it is
+ * that phone.
  *
- * @param number - Where the number starts and ends.
- * @param held - The record's phones in the text ({@link heldPhonesIn}).
+ * @param text - Its spaces and hyphens written as such ({@link withPlainSeparators}).
  */
-export function besideHeldPhones(
-  text: string,
-  number: readonly [number, number],
-  held: readonly HeldPhone[],
-): Array<[number, number]> {
-  const [start, end] = number;
-  // The phones come in order: the first that ends past the number's start.
-  let low = 0;
-  let high = held.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (held[middle].end <= start) low = middle + 1;
-    else high = middle;
+export function numbersApartFrom(text: string, { held, ibans, cards }: Surer): NumberFound[] {
+  const found: NumberFound[] = [];
+  const asIs = (stretch: readonly [number, number]): readonly [number, number] => stretch;
+  for (const match of text.matchAll(NUMBER_IN_TEXT)) {
+    const whole: [number, number] = [match.index, match.index + match[0].length];
+    const phones = held
+      .slice(...overlapping(held, whole, ({ start, end }) => [start, end]))
+      .filter(({ start, end }) => start < whole[0] || end > whole[1])
+      .map(({ start, end }): readonly [number, number] => [start, end]);
+    const [firstCard, pastCards] = overlapping(cards, whole, asIs);
+    const within = cards.slice(firstCard, pastCards);
+    const taken = [...phones, ...within, ...ibans.slice(...overlapping(ibans, whole, asIs))].sort(
+      (a, b) => a[0] - b[0],
+    );
+    let from = whole[0];
+    for (const [first, last] of [...taken, [whole[1], whole[1]] as const]) {
+      const piece = first > from ? /[\d+(](?:.*\d)?/s.exec(text.slice(from, first)) : null;
+      if (piece && /\d/.test(piece[0])) {
+        const start = from + piece.index;
+        // The card before it, or the first one after it.
+        const before = within.filter(([, end]) => end <= start).length;
+        found.push({
+          start,
+          end: start + piece[0].length,
+          ...(within.length > 0 ? { card: firstCard + Math.max(0, before - 1) } : {}),
+        });
+      }
+      from = Math.max(from, last);
+    }
   }
-  const taken: Array<[number, number]> = [];
-  for (let at = low; at < held.length && held[at].start < end; at++) {
-    const phone = held[at];
-    if (phone.start < start || phone.end > end) taken.push([phone.start, phone.end]);
-  }
-  return leftOf(text, number, taken);
+  return found;
 }
 
 /**
@@ -816,9 +842,8 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
       add(index, value.length, 1, replacement);
     }
   }
-  for (const { index, length } of ibansOf(text)) {
-    if (!inLink(index)) add(index, length, 2, REDACTION_TOKENS.iban);
-  }
+  const ibans = ibansOf(text).filter(([start]) => !inLink(start));
+  for (const [start, end] of ibans) add(start, end - start, 2, REDACTION_TOKENS.iban);
   for (const { index, found: nir } of matchesOf(NIR_IN_TEXT, text)) {
     if (!inLink(index)) add(index, nir.length, 3, REDACTION_TOKENS.ssn);
   }
@@ -829,39 +854,27 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
   const cards = cardNumbersIn(text).filter(([start]) => !inLink(start));
   /** Each card with what it takes beside it. */
   const taken = cards.map(([start, end]): [number, number] => [start, end]);
-  let next = 0;
-  for (const { index: at, found: whole } of matchesOf(NUMBER_IN_TEXT, text)) {
-    if (inLink(at)) continue;
-    while (next < cards.length && cards[next][1] <= at) next++;
-    let past = next;
-    while (past < cards.length && cards[past][0] < at + whole.length) past++;
-    for (const piece of besideHeldPhones(text, [at, at + whole.length], held)) {
-      const within = cards.slice(next, past);
-      for (const [index, end] of leftOf(text, piece, within)) {
-        const number = text.slice(index, end);
-        // Beside a card, the date stays; a cryptogram goes with the card, and
-        // so do digits that are nothing alone.
-        const beside = within.length > 0;
-        if (beside && DATE_BESIDE_A_CARD.test(number)) continue;
-        const replacement =
-          beside && DATE_AND_CRYPTOGRAM.test(number)
-            ? undefined
-            : numberReplacement(
-                number,
-                text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index),
-                text.slice(end, end + CURRENCY_REACH),
-                known,
-                digest,
-                decoded.slice(index, end),
-              );
-        if (replacement !== undefined) add(index, end - index, 4, replacement);
-        else if (beside) {
-          const before = within.filter(([, stop]) => stop <= index).length;
-          const card = taken[next + Math.max(0, before - 1)];
-          card[0] = Math.min(card[0], index);
-          card[1] = Math.max(card[1], end);
-        }
-      }
+  for (const { start, end, card } of numbersApartFrom(text, { held, ibans, cards })) {
+    if (inLink(start)) continue;
+    const number = text.slice(start, end);
+    // Beside a card, the date stays; a cryptogram goes with the card, and so
+    // do digits that are nothing alone.
+    if (card !== undefined && DATE_BESIDE_A_CARD.test(number)) continue;
+    const replacement =
+      card !== undefined && DATE_AND_CRYPTOGRAM.test(number)
+        ? undefined
+        : numberReplacement(
+            number,
+            text.slice(Math.max(0, start - ACCOUNT_LOOKBACK), start),
+            text.slice(end, end + CURRENCY_REACH),
+            known,
+            digest,
+            decoded.slice(start, end),
+          );
+    if (replacement !== undefined) add(start, end - start, 4, replacement);
+    else if (card !== undefined) {
+      taken[card][0] = Math.min(taken[card][0], start);
+      taken[card][1] = Math.max(taken[card][1], end);
     }
   }
   for (const [start, end] of taken) {

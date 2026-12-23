@@ -157,6 +157,21 @@ describe('redactText', () => {
     );
   });
 
+  it('reads the phone or the card written after an IBAN apart from its last group', () => {
+    // Read as one number from the IBAN's last group on, "606 06 98 76 54 32"
+    // went with the IBAN, and the phone stayed in clear.
+    const iban = 'FR14 2004 1010 0505 0001 3M02 606';
+
+    expect(redactText(`IBAN ${iban} 06 98 76 54 32`, { digest })).toMatch(
+      /^IBAN \[IBAN\] \+3363998\d{4}$/,
+    );
+    expect(redactText(`${iban} 06 12 34 56 78`, { known: CONTACT, digest })).toBe(
+      '[IBAN] *************5678',
+    );
+    expect(redactText(`${iban} 4111 1111 1111 1111`, { digest })).toBe('[IBAN] [CARD NUMBER]');
+    expect(redactText('123-45-6789 4111 1111 1111 1111', { digest })).toBe('[SSN] [CARD NUMBER]');
+  });
+
   it('leaves a row of years, which pass Luhn as a card does or count as many digits as a phone', () => {
     for (const text of ['Budgets 2023 2024 2025 2026 validés', 'Seasons 2024-2025-2026 played']) {
       expect(redactText(text, { digest }), text).toBe(text);

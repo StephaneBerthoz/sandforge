@@ -168,7 +168,11 @@ function besideItsDate(text: string, neighbours: readonly Group[], amex: boolean
  * leave it one: none, or a single one that reads as a date, or an Amex's
  * cryptogram. A reference by four of which sixteen digits pass Luhn, as one
  * run in ten does, "7656 5018 0921 7168 7108 5706", and a French account
- * number by four, are longer numbers, not a card beside another.
+ * number by four, are longer numbers, not a card beside another. Those before
+ * the card that another group starts are that number's, "123-45-6789 4111
+ * 1111 1111 1111".
+ *
+ * @param before - The groups before the card, the nearest first.
  */
 function endsTheFours(
   text: string,
@@ -176,13 +180,14 @@ function endsTheFours(
   after: readonly Group[],
   amex: boolean,
 ): boolean {
-  const fours: string[] = [];
-  for (const side of [before, after]) {
-    for (const [from, to] of side) {
-      if (to - from !== 4 || fours.length > 1) break;
-      fours.push(text.slice(from, to));
-    }
-  }
+  const foursOf = (side: readonly Group[]): string[] => {
+    const other = side.findIndex(([from, to]) => to - from !== 4);
+    return side
+      .slice(0, other === -1 ? side.length : other)
+      .map(([from, to]) => text.slice(from, to));
+  };
+  const ahead = foursOf(before);
+  const fours = [...(ahead.length < before.length ? [] : ahead), ...foursOf(after)];
   return fours.length === 0 || (fours.length === 1 && (amex || DATE_OF_FOUR.test(fours[0])));
 }
 
