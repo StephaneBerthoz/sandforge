@@ -550,11 +550,12 @@ export interface CsvValidationResult {
    */
   requiredUnmapped?: { field: string; label: string }[];
   /**
-   * The values outside the list of a picklist that takes others, by field:
-   * the import writes them, so they are counted and refuse nothing. Absent
-   * when there is none.
+   * The values outside the list of a picklist the org calls unrestricted, by
+   * field: the import writes them, so they are counted and refuse nothing.
+   * `mayBeRefused` is set on a standard status, such as a case's, where
+   * nothing says whether the org takes them. Absent when there is none.
    */
-  unlistedValues?: { field: string; count: number }[];
+  unlistedValues?: { field: string; count: number; mayBeRefused?: true }[];
   /** The values {@link unlistedValues} counts. */
   warningCount: number;
 }

@@ -1028,6 +1028,8 @@
         "keepContactPointsHint": "Off, the import writes every email address under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names.",
         "unlistedValues_one": "{{count}} value is not in its picklist's list ({{fields}}). The picklist takes other values, so the import writes it as the file holds it.",
         "unlistedValues_other": "{{count}} values are not in their picklist's list ({{fields}}). These picklists take other values, so the import writes them as the file holds them.",
+        "refusableValues_one": "{{count}} value is not in the list of {{fields}}: the org may refuse this row. Write a value of the list in the file, or run the import as it is.",
+        "refusableValues_other": "{{count}} values are not in the list of {{fields}}: the org may refuse these rows. Write a value of the list in the file, or run the import as it is.",
         "unsentRows_one": "{{count}} row of the file will not be sent: it holds a number, a date or a checkbox that cannot be read. It will be counted as failed.",
         "unsentRows_other": "{{count}} rows of the file will not be sent: each holds a number, a date or a checkbox that cannot be read. They will be counted as failed.",
         "doubtfulRows_one": "The check found an error in {{count}} of the rows to send: the org may refuse it.",

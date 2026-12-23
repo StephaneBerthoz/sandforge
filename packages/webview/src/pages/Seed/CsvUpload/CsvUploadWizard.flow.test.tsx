@@ -260,6 +260,30 @@ describe('CsvUploadWizard, from the file to the import', () => {
     );
   });
 
+  it('goes on to Execute with values outside the list of a standard status, and says apart that the org may refuse their rows', async () => {
+    await openMapStep(1);
+    fireEvent.click(next());
+    await answer('seed:csv:validate', {
+      valid: true,
+      errors: [],
+      errorCount: 0,
+      errorRowCount: 0,
+      warningCount: 3,
+      unlistedValues: [
+        { field: 'StageName', count: 2, mayBeRefused: true },
+        { field: 'LeadSource', count: 1 },
+      ],
+    });
+
+    expect(screen.getByTestId('csv-refusable-values').textContent).toBe(
+      '2 values are not in the list of StageName: the org may refuse these rows. Write a value of the list in the file, or run the import as it is.',
+    );
+    expect(screen.getByTestId('csv-unlisted-values').textContent).toBe(
+      "1 value is not in its picklist's list (LeadSource). The picklist takes other values, so the import writes it as the file holds it.",
+    );
+    expect(screen.getByTestId('execute-button')).toBeDefined();
+  });
+
   it('announces before Execute the rows Proceed Anyway sends, not those of the file, and says what becomes of the others', async () => {
     await openMapStep(99);
     fireEvent.click(next());

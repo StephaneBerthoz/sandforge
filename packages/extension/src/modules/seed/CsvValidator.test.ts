@@ -213,25 +213,51 @@ describe('CsvValidator', () => {
     expect(result.unlistedValues).toEqual([{ field: 'Others__c', count: 2 }]);
   });
 
-  it('holds a standard status to its list though its describe calls it unrestricted, on the object it is the status of', () => {
+  it('counts apart, and refuses nothing for, a value outside the list of a standard status, whatever share of the rows holds one', () => {
+    // The describe of a standard status says it takes any value, and nothing
+    // says the org refuses one its list does not hold.
     const fields = [
       makeField({
-        name: 'Status',
+        name: 'StageName',
         type: 'picklist',
         restrictedPicklist: false,
-        picklistValues: [{ value: 'New', active: true }],
+        picklistValues: [
+          { value: 'Prospecting', active: true },
+          { value: 'Pilot', active: false },
+        ],
+      }),
+      makeField({
+        name: 'LeadSource',
+        type: 'picklist',
+        restrictedPicklist: false,
+        picklistValues: [{ value: 'Web', active: true }],
       }),
     ];
-    const mappings = [makeMapping('Status', 'Status', 'picklist')];
+    const mappings = fields.map((f) => makeMapping(f.name, f.name, f.type));
+    const records = [
+      { StageName: 'Pilot', LeadSource: 'Web' },
+      { StageName: 'Scoping', LeadSource: 'Word of mouth' },
+      { StageName: 'Prospecting', LeadSource: 'Web' },
+    ];
     const of = (objectApiName: string) =>
-      validator.validate([{ Status: 'Nope' }], mappings, fields, undefined, objectApiName);
+      validator.validate(records, mappings, fields, undefined, objectApiName);
 
-    expect(of('Case').errors.map((e) => e.errorType)).toEqual(['invalid_picklist']);
-    expect(of('Case').unlistedValues).toBeUndefined();
-    expect(of('Ticket__c')).toMatchObject({
+    expect(of('Opportunity')).toEqual({
       valid: true,
-      unlistedValues: [{ field: 'Status', count: 1 }],
+      errors: [],
+      errorCount: 0,
+      errorRowCount: 0,
+      unlistedValues: [
+        { field: 'StageName', count: 2, mayBeRefused: true },
+        { field: 'LeadSource', count: 1 },
+      ],
+      warningCount: 3,
     });
+    // A field of the same name on another object is a picklist like any other.
+    expect(of('Deal__c').unlistedValues).toEqual([
+      { field: 'StageName', count: 2 },
+      { field: 'LeadSource', count: 1 },
+    ]);
   });
 
   it('takes an empty cell of a required field the org fills itself on create', () => {

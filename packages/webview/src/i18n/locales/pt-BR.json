@@ -1028,6 +1028,8 @@
         "keepContactPointsHint": "Desativado, a importação grava cada endereço de e-mail sob .invalid e cada número de telefone como um número fictício, para que o que a automação da org de destino lhes envia não alcance ninguém. Isso não cobre os proprietários dos registros, os registros que já estão na org de destino nem um endereço que um alerta nomeie.",
         "unlistedValues_one": "{{count}} valor não está na sua lista de opções ({{fields}}). A lista aceita outros valores, então a importação o grava como está no arquivo.",
         "unlistedValues_other": "{{count}} valores não estão na sua lista de opções ({{fields}}). Essas listas aceitam outros valores, então a importação os grava como estão no arquivo.",
+        "refusableValues_one": "{{count}} valor não está na lista de {{fields}}: a org pode recusar esta linha. Escreva no arquivo um valor da lista, ou execute a importação como está.",
+        "refusableValues_other": "{{count}} valores não estão na lista de {{fields}}: a org pode recusar estas linhas. Escreva no arquivo um valor da lista, ou execute a importação como está.",
         "unsentRows_one": "{{count}} linha do arquivo não será enviada: ela contém um número, uma data ou uma caixa de seleção que não pode ser lida. Será contada como falha.",
         "unsentRows_other": "{{count}} linhas do arquivo não serão enviadas: cada uma contém um número, uma data ou uma caixa de seleção que não pode ser lida. Serão contadas como falha.",
         "doubtfulRows_one": "A verificação encontrou um erro em {{count}} das linhas a enviar: a org pode recusá-la.",
