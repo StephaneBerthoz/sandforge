@@ -231,7 +231,8 @@ export interface SyncFilesStorage {
 /**
  * Why an object of a delta configuration was read whole rather than from its
  * watermark:
- * - `first_run`: no run of the object has succeeded yet;
+ * - `first_run`: no run of the object has succeeded yet, or none since a
+ *   sandbox refresh replaced the target;
  * - `reset`: "Run full next time" cleared its watermark;
  * - `scope_changed`: its filter, fields, mapping, key or operation changed
  *   since the watermark was recorded, so the records it holds in the target

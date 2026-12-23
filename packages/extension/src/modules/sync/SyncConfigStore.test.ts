@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SyncConfigStore } from './SyncConfigStore';
-import type { SyncConfig } from '@sandforge/shared';
-import type { SyncWatermark } from './SyncDelta';
+import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
+import { planObjectRead, type SyncWatermark } from './SyncDelta';
 import type { SyncCopiedFile } from './SyncFiles';
 
 /** Minimal in-memory ConfigStore mock. */
@@ -274,6 +274,37 @@ describe('SyncConfigStore', () => {
       expect(kept.kind === 'stored' ? kept.map.entries : []).toEqual([
         copiedFile({ targetOrgId: 'other-org' }),
       ]);
+    });
+
+    it('forgets the watermarks of an org a sandbox refresh replaced: the next delta run reads it whole, as a first run', () => {
+      const config = createSyncConfig();
+      const object: SyncObjectConfig = {
+        objectApiName: 'Account',
+        operation: 'upsert',
+        externalIdField: 'ExtId__c',
+        fieldMappings: [],
+        transformRules: [],
+        excludedFields: [],
+        addOnFields: [],
+        batchSize: 200,
+        insertOrder: 0,
+      };
+      store.save(config);
+      store.recordWatermark('cfg-1', watermark());
+      store.clearDelta('cfg-1');
+      store.recordWatermark('cfg-1', watermark());
+      store.recordWatermark('cfg-1', watermark({ targetOrgId: 'other-org' }));
+
+      store.forgetTarget('tgt-org');
+
+      const load = store.loadDelta('cfg-1');
+      expect(load.kind === 'stored' ? load.state.entries : []).toEqual([
+        watermark({ targetOrgId: 'other-org' }),
+      ]);
+      expect(planObjectRead(config, object, load)).toMatchObject({
+        read: 'full',
+        reason: 'first_run',
+      });
     });
 
     it('reads a record that is not one as unreadable, and refuses to write over it', () => {
