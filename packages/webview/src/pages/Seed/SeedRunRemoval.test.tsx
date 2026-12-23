@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import type {
   BaseMessage,
+  ForgeSweepListing,
   ForgeTargetAutomation,
   SalesforceOrg,
   SeedRemovalResult,
@@ -672,6 +673,70 @@ describe('SeedRunRemoval', () => {
     expect(sentAll('seed:remove')).toEqual([]);
     expect(sentAll('seed:removal:info')).toHaveLength(before + 1);
     expect(onAnswered).toHaveBeenCalledTimes(1);
+  });
+
+  describe('its call settled by a list that found nothing', () => {
+    const looked: ForgeSweepListing = {
+      looked: ['Contact'],
+      found: [],
+      unread: [],
+      handWork: [],
+      window: { from: '2026-10-17T07:59:59Z', to: '2026-10-17T08:02:00Z' },
+    };
+    const listed = (listing: Partial<ForgeSweepListing>): void => {
+      render(<SeedRunRemoval runId="op-1" />);
+      answer('seed:removal:info', 'seed:removal:info:response', { info: CUT });
+      fireEvent.click(screen.getByTestId('seed-removal-remove'));
+      answer('seed:remove:sweep', 'seed:remove:sweep:response', {
+        runId: 'op-1',
+        listing: { ...looked, ...listing },
+        call: { objectApiName: 'Contact', rows: 20, settled: true },
+      });
+    };
+
+    it.each<[string, Partial<ForgeSweepListing>, string]>([
+      [
+        'an object it could not read',
+        { unread: [{ objectApiName: 'Task', reason: 'INSUFFICIENT_ACCESS' }] },
+        'Not looked at, Task: INSUFFICIENT_ACCESS',
+      ],
+      [
+        'an object past the most it looks at',
+        { notLooked: ['Invoice__c'] },
+        'Not looked at, past the most objects a sweep counts: Invoice__c',
+      ],
+      [
+        'an automation it could not read',
+        { automationGaps: { flowsNotRead: 0, triggers: 0, error: 'QUERY_TIMEOUT' } },
+        'QUERY_TIMEOUT',
+      ],
+      [
+        'a flow it did not read',
+        { automationGaps: { flowsNotRead: 1, triggers: 0 } },
+        "1 Flow on the run's objects was not read",
+      ],
+    ])(
+      'says %s, and lets the removal be confirmed, never that nothing is left',
+      (_what, listing, said) => {
+        listed(listing);
+
+        expect(screen.queryByTestId('danger-held')).toBeNull();
+        expect(screen.getByTestId('seed-removal-sweep').textContent).toContain(said);
+        fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+        fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+        expect(sentAll('seed:remove').pop()?.payload).toEqual({ runId: 'op-1', sweep: true });
+      },
+    );
+
+    it('says nothing is left all the same past the file links, which no sweep ever reads by their date', () => {
+      listed({
+        unread: [
+          { objectApiName: 'ContentDocumentLink', reason: 'It keeps no creator.', undated: true },
+        ],
+      });
+
+      expect(screen.getByTestId('danger-held')).toBeDefined();
+    });
   });
 
   it('confirms still, the call settled by the list, what that list shows the automation made', () => {

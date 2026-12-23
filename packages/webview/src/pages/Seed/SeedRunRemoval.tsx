@@ -89,6 +89,22 @@ const SEED_PRODUCTION_CALL_KEYS = {
   word: 'seed.removal.callProductionWord',
 } as const;
 
+/**
+ * Whether a sweep's list says nothing of the seed is left to take: it found
+ * nothing, and left no object nor flow unread that a read again could open.
+ * An object that keeps no date is read by no sweep, and holds nothing back.
+ */
+function foundNothingLeft(listing: ForgeSweepListing): boolean {
+  const gaps = listing.automationGaps;
+  return (
+    listing.found.length === 0 &&
+    listing.unread.every((unread) => unread.undated === true) &&
+    (listing.notLooked ?? []).length === 0 &&
+    gaps?.error === undefined &&
+    (gaps?.flowsNotRead ?? 0) === 0
+  );
+}
+
 /** What `seed:remove` answers. */
 interface RemoveAnswer {
   result: SeedRemovalResult;
@@ -232,12 +248,12 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   const [sweepListing, setSweepListing] = useState<ForgeSweepListing | null>(null);
   /**
    * Set, until the confirmation closes, once its list settled the call the
-   * seed names: whether that list found anything the seed's automation made.
+   * seed names: whether that list says nothing else of the seed is left.
    */
-  const [settledByList, setSettledByList] = useState<{ found: boolean } | null>(null);
+  const [settledByList, setSettledByList] = useState<{ nothingLeft: boolean } | null>(null);
   const takeListing = useCallback((listing: ForgeSweepListing | null, settled: boolean): void => {
     setSweepListing(listing);
-    if (listing && settled) setSettledByList({ found: listing.found.length > 0 });
+    if (listing && settled) setSettledByList({ nothingLeft: foundNothingLeft(listing) });
   }, []);
   /** The confirmation's box: the removal mutes what it fires, through the org's own bypass. */
   const [muteAutomation, setMuteAutomation] = useState(false);
@@ -424,8 +440,9 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   const plan = again ? (kept.createdByObject ?? []) : kept.left;
   // Its call settled by the list above, no record of the seed left and
   // nothing of the automation's found: confirmed all the same, the removal
-  // was refused as done already to a person who did as told.
-  const nothingLeft = settledByList?.found === false && plan.length === 0;
+  // was refused as done already to a person who did as told. A list that
+  // could not read all it looks for lets the removal's sweep read again.
+  const nothingLeft = settledByList?.nothingLeft === true && plan.length === 0;
   /** Closed: a call its list settled is no longer named, by the card and by the list of seeds. */
   const closeConfirmation = (): void => {
     setConfirming(false);
