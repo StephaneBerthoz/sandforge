@@ -1023,6 +1023,39 @@ describe('a mask resource', () => {
     expect(JSON.stringify(world.records('Contact'))).toBe(masked);
   });
 
+  it('says nothing of a masking before of a resource that was a seed until now', async () => {
+    const masking = JSON.parse(readFileSync(join(project, 'sandforge.yaml'), 'utf8')) as object;
+    writeFile({
+      version: 1,
+      name: ENV,
+      resources: {
+        customers: {
+          kind: 'seed',
+          seed: 1,
+          objects: [
+            {
+              object: 'Account',
+              count: 2,
+              fields: [{ fieldApiName: 'Name', ruleType: 'static', config: { staticValue: 'A' } }],
+            },
+          ],
+        },
+      },
+    });
+    expect((await apply()).code).toBe(0);
+    writeFile(masking);
+
+    const { plan: planned } = await plan();
+
+    // It said "the records it masked before a second time, and takes nothing
+    // back first" of a seed whose runs are taken back first.
+    expect(planned.actions[0]).toMatchObject({ action: 'replace', kind: 'mask' });
+    expect(planned.actions[0]?.why).toBe(
+      'replaced: what it writes changed in the file since it was applied; its kind changed ' +
+        'from seed to mask: its runs are taken back first, Account 2 in the org',
+    );
+  });
+
   it('applied again after a stopped masking masks what its condition selects, and destroy takes the stopped run’s snapshot too', async () => {
     let heard: ((signal: 'SIGTERM') => void) | undefined;
     world.onUpdate = () => {

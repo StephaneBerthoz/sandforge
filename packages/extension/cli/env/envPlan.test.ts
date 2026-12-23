@@ -536,6 +536,24 @@ describe('the plan, on the memory org', () => {
     expect(changed?.why).toContain('the resources it depends on run again');
   });
 
+  it('says how the last run of the former kind ended of a resource given another kind, never what a run of the new one would do with it', async () => {
+    const state = await applied(resolvedOf(document({ contacts: false })));
+    const resolved = resolvedOf({
+      version: 1,
+      name: 'case-flow',
+      resources: { accounts: { kind: 'users', users: [{ username: 'jane.qa@acme.com' }] } },
+    });
+
+    const drafts = classifyResources({
+      resolved,
+      state: await withStatus(state, 'accounts', 'partial'),
+      previews: await previewsOf(state),
+    });
+
+    // "its last run was partial: the org refused changes to its users", of a seed.
+    expect(drafts[0]?.why).toContain('; its last run was partial; its kind changed from seed');
+  });
+
   it('replaces a resource state recover rebuilt, saying so, and never as a change in the file; one applied from the same file stays kept', async () => {
     const state = await applied();
     // Control: the state as the apply left it, every resource kept.

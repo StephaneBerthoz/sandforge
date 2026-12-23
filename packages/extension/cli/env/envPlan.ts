@@ -488,6 +488,31 @@ const USERS_STATUS_WHY: Readonly<Partial<Record<EnvResourceState['status'], stri
 };
 
 /**
+ * How the last run of a resource's former kind ended, once the file gives it
+ * another: that run is taken back before the new kind runs, whatever a run
+ * of either kind would do with what it left.
+ */
+const FORMER_STATUS_WHY: Readonly<Partial<Record<EnvResourceState['status'], string>>> = {
+  applying: 'its last run was stopped part way',
+  partial: 'its last run was partial',
+  failed: 'its last run failed',
+  destroying: 'a removal of it was stopped part way',
+};
+
+/** Why a resource's last run calls for a replace, from its status and the kind that ran it. */
+function statusWhyOf(kept: EnvResourceState, kind: EnvResourceKind): string | undefined {
+  const words =
+    kept.kind === 'mask'
+      ? MASK_STATUS_WHY
+      : kept.kind !== kind
+        ? FORMER_STATUS_WHY
+        : kind === 'users'
+          ? USERS_STATUS_WHY
+          : STATUS_WHY;
+  return words[kept.status];
+}
+
+/**
  * Why a resource cannot be planned, before anything of the org is read: a
  * forge resource whose source the plan did not read, or could not — its
  * fingerprint is of the org its alias reaches and the record its query names;
@@ -596,9 +621,7 @@ export function classifyResources(
         ),
       );
     }
-    const statusWhy = (
-      kind === 'mask' ? MASK_STATUS_WHY : kind === 'users' ? USERS_STATUS_WHY : STATUS_WHY
-    )[kept.status];
+    const statusWhy = statusWhyOf(kept, kind);
     if (statusWhy !== undefined) reasons.push(statusWhy);
     // A masking run again writes over the same records, and makes no new one.
     const changedDeps = resource.dependsOn.filter((dep) => {
@@ -806,7 +829,9 @@ function maskDraft(
     ...(refusal !== undefined ? { refusal, heldUnread: true } : {}),
   });
   if (reasons.length > 0) {
-    return draft('replace', `replaced: ${reasons.join('; ')}; ${maskReplaceWords(kept)}`);
+    // What it masked before is of a masking: not of the seed it was until now.
+    const before = kept.kind === 'mask' ? `; ${maskReplaceWords(kept)}` : '';
+    return draft('replace', `replaced: ${reasons.join('; ')}${before}`);
   }
   if (quick) {
     return draft(
