@@ -286,10 +286,13 @@ describe('DataOpsHandler — what a masking reads', () => {
       expect(described(org)).toEqual(['masked', 'masked', 'masked']);
     });
 
-    it('leaves a backup of the user as it was: the archived tasks are not in it', async () => {
+    it('has a backup of the user hold the archived task too, and never the deleted one', async () => {
       const org = tasksOrg();
       await send('backup:execute', { objects: ['Task'] }, 'b1');
-      expect(last('dataops:backup:response')).toMatchObject({ totalRecords: 2 });
+      expect(last('dataops:backup:response')).toMatchObject({
+        totalRecords: 3,
+        objects: [expect.objectContaining({ objectApiName: 'Task', recordCount: 3, archived: 1 })],
+      });
       expect(org.rows).toHaveLength(3);
     });
   });
