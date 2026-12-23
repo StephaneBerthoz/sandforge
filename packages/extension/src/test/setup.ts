@@ -1,6 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { syncBuiltinESMExports } from 'node:module';
+import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isMainThread } from 'node:worker_threads';
 import { afterAll, afterEach, beforeEach, vi } from 'vitest';
 
 /**
@@ -55,6 +57,22 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+/**
+ * Home folder guard.
+ *
+ * A test gives a home folder by its variable, `HOME` or `USERPROFILE`, which
+ * `os.homedir()` follows in a process. In a worker thread, where the mutation
+ * run plays the suite, the environment is a copy and `homedir()` reads the one
+ * of the process: the test read, or wrote in, the home folder of the machine.
+ * There, `homedir()` is made to follow the copy, as it does in a process.
+ */
+if (!isMainThread) {
+  const ofTheProcess = os.homedir;
+  os.homedir = () =>
+    process.env[process.platform === 'win32' ? 'USERPROFILE' : 'HOME'] || ofTheProcess();
+  syncBuiltinESMExports();
+}
 
 /**
  * Journal guard.
