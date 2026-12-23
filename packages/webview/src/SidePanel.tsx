@@ -324,7 +324,7 @@ const FirstOrgButton: React.FC<FirstOrgButtonProps> = ({
       'transition-colors',
       primary
         ? 'bg-(--sf-button-bg) text-(--sf-button-fg) hover:bg-(--sf-button-hover)'
-        : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover)',
+        : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border)',
     )}
     onClick={onClick}
     data-testid={testId}
@@ -447,7 +447,7 @@ const heroActionClass = (primary: boolean): string =>
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sf-accent)',
     primary
       ? 'bg-(--sf-button-bg) text-(--sf-button-fg) hover:bg-(--sf-button-hover)'
-      : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover)',
+      : 'bg-(--sf-button-secondary-bg) text-(--sf-button-secondary-fg) hover:bg-(--sf-button-secondary-hover) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border)',
   );
 
 /** Props for {@link RewindState}. */

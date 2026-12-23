@@ -51,6 +51,8 @@ describe('Button', () => {
     render(<Button variant="secondary">Sec</Button>);
     const btn = screen.getByRole('button');
     expect(btn.className).toContain('bg-(--vscode-button-secondaryBackground');
+    // Its outline is what shows where a theme gives it no background.
+    expect(btn.className).toContain('outline-(--sf-button-secondary-border)');
   });
 
   it('should apply danger variant classes', () => {

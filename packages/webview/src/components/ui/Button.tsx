@@ -42,8 +42,10 @@ export interface ButtonProps extends Omit<
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
     'bg-(--vscode-button-background,#0e639c) text-(--vscode-button-foreground,#fff) hover:bg-(--vscode-button-hoverBackground,#1177bb)',
+  // Outlined: some themes give it no background, and it read as a line of text.
+  // An outline takes no room, so no page moves by its two pixels.
   secondary:
-    'bg-(--vscode-button-secondaryBackground,#3a3d41) text-(--vscode-button-secondaryForeground,#fff) hover:bg-(--vscode-button-secondaryHoverBackground,#45494e)',
+    'bg-(--vscode-button-secondaryBackground,#3a3d41) text-(--vscode-button-secondaryForeground,#fff) hover:bg-(--vscode-button-secondaryHoverBackground,#45494e) outline-1 -outline-offset-1 outline-(--sf-button-secondary-border)',
   ghost:
     'bg-transparent text-(--vscode-editor-foreground,#d4d4d4) hover:bg-(--vscode-list-hoverBackground,#2a2d2e)',
   // The severity token as the fill and the editor background as the label: the

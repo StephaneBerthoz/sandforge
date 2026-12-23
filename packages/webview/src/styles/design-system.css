@@ -76,6 +76,12 @@
   --sf-button-secondary-bg: var(--vscode-button-secondaryBackground, #3a3d41);
   --sf-button-secondary-fg: var(--vscode-button-secondaryForeground, #fff);
   --sf-button-secondary-hover: var(--vscode-button-secondaryHoverBackground, #45494e);
+  /* Dark 2026 and Dark Modern leave a secondary button without a background:
+     drawn from its label, the outline shows on every theme. */
+  --sf-button-secondary-border: var(
+    --vscode-contrastBorder,
+    color-mix(in srgb, var(--sf-button-secondary-fg) 45%, transparent)
+  );
 
   --sf-badge-bg: var(--vscode-badge-background, #4d4d4d);
   --sf-badge-fg: var(--vscode-badge-foreground, #fff);

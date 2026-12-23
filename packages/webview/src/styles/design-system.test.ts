@@ -983,6 +983,34 @@ function themePairBackgrounds(theme: VsCodeTheme, resolved: Resolved): Rgba[] {
     .filter((colour): colour is Rgba => colour !== null && colour !== 'currentColor');
 }
 
+describe('secondary button outline', () => {
+  it('shows at 3:1 on every panel surface of the themes that give the button no background', () => {
+    const unfilled = VSCODE_THEMES.filter((theme) => {
+      const { colour } = resolvePaint(theme, {
+        css: 'var(--sf-button-secondary-bg)',
+        locals: {},
+      });
+      return colour !== null && colour !== 'currentColor' && colour.a === 0;
+    });
+    expect(unfilled.map((theme) => theme.name)).toContain('Dark 2026');
+    expect(unfilled.map((theme) => theme.name)).toContain('Dark Modern');
+
+    for (const theme of unfilled) {
+      const outline = resolvePaint(theme, {
+        css: 'var(--sf-button-secondary-border)',
+        locals: {},
+      }).colour;
+      if (outline === null || outline === 'currentColor') throw new Error('no outline colour');
+      for (const surface of panelSurfaces(theme)) {
+        expect(
+          rgbaContrast(over(outline, surface), surface),
+          `${theme.name} on ${JSON.stringify(surface)}`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+});
+
 const sameColour = (a: Rgba, b: Rgba): boolean =>
   Math.abs(a.r - b.r) < 0.5 &&
   Math.abs(a.g - b.g) < 0.5 &&
