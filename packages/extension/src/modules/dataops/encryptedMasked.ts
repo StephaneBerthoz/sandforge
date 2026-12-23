@@ -9,10 +9,20 @@
 
 import {
   maskedEncryptedFields,
-  viewsEncryptedDataOnce,
+  readEncryptedView,
+  type EncryptedView,
   type FieldsDescribe,
   type RowsQuery,
 } from '../sync/encryptedFields.js';
+
+/** Why a masking is refused over the encrypted fields its rules name. */
+export interface EncryptedNotKept {
+  /** `Object.Field`, each once. */
+  fields: string[];
+  message: string;
+  /** Why the org would not say whether the user reads them in clear, when it would not. */
+  unread?: string;
+}
 
 /** One object a masking writes, with the fields its rules name. */
 export interface MaskedObject {
@@ -48,8 +58,23 @@ async function fieldsReadMasked(
  * @param onPage - Whether it was asked on the DataOps page, whose Apply
  *   confirmation holds the box: the command line and a pipeline always keep
  *   the values.
+ * @param unread - Why the org would not say whether the user reads them in clear.
  */
-function encryptedNotKeptMessage(fields: readonly string[], onPage: boolean): string {
+function encryptedNotKeptMessage(
+  fields: readonly string[],
+  onPage: boolean,
+  unread: string | undefined,
+): string {
+  if (unread !== undefined) {
+    return (
+      'Nothing was masked: SandForge could not read whether the user it connects as sees ' +
+      `${fields.join(', ')} in clear (${unread}), and the backup taken first might keep a mask ` +
+      'as the value, which a restore would write over the field. Run it again once the org ' +
+      'answers; or, to mask without a way back, apply the template ' +
+      (onPage ? '' : 'from the DataOps panel ') +
+      'with “Keep the values first” unticked in its confirmation.'
+    );
+  }
   return (
     `Nothing was masked: the user SandForge connects as reads ${fields.join(', ')} masked, ` +
     'without the View Encrypted Data permission, so the backup taken first would keep the mask ' +
@@ -75,10 +100,17 @@ export async function encryptedNotKept(
   describe: FieldsDescribe,
   masked: readonly MaskedObject[],
   onPage: boolean,
-): Promise<{ fields: string[]; message: string } | undefined> {
-  const readMasked = maskedEncryptedFields(viewsEncryptedDataOnce(query), describe);
+): Promise<EncryptedNotKept | undefined> {
+  // Asked once, and only of a run that writes an object holding such a field.
+  let view: Promise<EncryptedView> | undefined;
+  const asked = (): Promise<EncryptedView> => (view ??= readEncryptedView(query));
+  const readMasked = maskedEncryptedFields(async () => (await asked()).views, describe);
   const fields = await fieldsReadMasked(masked, readMasked);
-  return fields.length > 0
-    ? { fields, message: encryptedNotKeptMessage(fields, onPage) }
-    : undefined;
+  if (fields.length === 0) return undefined;
+  const { unread } = await asked();
+  return {
+    fields,
+    message: encryptedNotKeptMessage(fields, onPage, unread),
+    ...(unread !== undefined ? { unread } : {}),
+  };
 }

@@ -67,4 +67,31 @@ describe('encryptedMasked', () => {
       'apply the template from the DataOps panel with “Keep the values first” unticked',
     );
   });
+
+  it('says of a permission the org would not say that it was not read, never that the user lacks it', async () => {
+    const down = async (): Promise<Array<Record<string, unknown>>> => {
+      throw new Error('ECONNRESET');
+    };
+    const said = await encryptedNotKept(
+      down,
+      describeOf,
+      [{ objectApiName: 'Contact', fields: ['SSN__c'] }],
+      true,
+    );
+    expect(said).toMatchObject({ fields: ['Contact.SSN__c'], unread: 'ECONNRESET' });
+    expect(said?.message).toContain(
+      'could not read whether the user it connects as sees Contact.SSN__c in clear (ECONNRESET)',
+    );
+    expect(said?.message).toContain('Run it again once the org answers');
+    expect(said?.message).not.toContain('View Encrypted Data permission');
+    expect(said?.message).toContain('with “Keep the values first” unticked');
+    // Read and answered, it says nothing of an answer missing.
+    const lacking = await encryptedNotKept(
+      user(false),
+      describeOf,
+      [{ objectApiName: 'Contact', fields: ['SSN__c'] }],
+      true,
+    );
+    expect(lacking).not.toHaveProperty('unread');
+  });
 });

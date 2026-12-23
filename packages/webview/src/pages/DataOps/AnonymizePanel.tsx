@@ -152,6 +152,8 @@ export interface AnonymizePanelProps {
    * connects as: slices, the way on past a backup's size, are refused too.
    */
   snapshotRefusedFields?: readonly string[];
+  /** Why the org would not say whether that user reads them in clear, when it would not. */
+  snapshotRefusedUnread?: string;
   /** What the last run did with the field history of what it masked, when it deleted any. */
   historyRun?: MaskingHistoryRun | null;
   /**
@@ -647,6 +649,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   onOpenRestore,
   snapshotRefused = false,
   snapshotRefusedFields = [],
+  snapshotRefusedUnread,
   historyRun,
   verifyFrom,
   asked,
@@ -1072,11 +1075,16 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     className="text-xs text-text-primary"
                     data-testid="anonymize-snapshot-refused"
                   >
-                    {snapshotRefusedFields.length > 0
-                      ? t('dataops.snapshot.refusedEncrypted', {
-                          fields: snapshotRefusedFields.join(', '),
-                        })
-                      : t('dataops.snapshot.refused')}
+                    {snapshotRefusedFields.length === 0
+                      ? t('dataops.snapshot.refused')
+                      : snapshotRefusedUnread !== undefined
+                        ? t('dataops.snapshot.refusedEncryptedUnread', {
+                            fields: snapshotRefusedFields.join(', '),
+                            reason: snapshotRefusedUnread,
+                          })
+                        : t('dataops.snapshot.refusedEncrypted', {
+                            fields: snapshotRefusedFields.join(', '),
+                          })}
                   </p>
                 )}
                 {snapshotTaken && !isApplying && (

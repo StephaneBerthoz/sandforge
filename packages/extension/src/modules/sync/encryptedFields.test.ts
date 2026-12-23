@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   maskedEncryptedFields,
+  readEncryptedView,
   viewsEncryptedData,
   viewsEncryptedDataOnce,
 } from './encryptedFields';
@@ -25,6 +26,21 @@ describe('viewsEncryptedData', () => {
       }),
     ).toBe(false);
     expect(await viewsEncryptedData(async () => [])).toBe(false);
+  });
+
+  it('tells a permission the org would not say from one the user lacks', async () => {
+    expect(await readEncryptedView(async () => [{ PermissionsViewEncryptedData: false }])).toEqual({
+      views: false,
+    });
+    expect(
+      await readEncryptedView(async () => {
+        throw new Error('ECONNRESET');
+      }),
+    ).toEqual({ views: false, unread: 'ECONNRESET' });
+    expect(await readEncryptedView(async () => [])).toEqual({
+      views: false,
+      unread: 'the org gave no answer',
+    });
   });
 
   it('asks once, however many calls write an encrypted field', async () => {

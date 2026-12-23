@@ -74,10 +74,15 @@ function readSnapshot(
     : null;
 }
 
-/** The encrypted fields a refused masking names, read masked by the user it connects as. */
-function readFieldsReadMasked(payload: unknown): string[] | undefined {
-  const fields = (payload as { fieldsReadMasked?: unknown } | undefined)?.fieldsReadMasked;
-  return Array.isArray(fields) && fields.every((f) => typeof f === 'string') ? fields : undefined;
+/**
+ * The encrypted fields a refused masking names, read masked by the user it
+ * connects as, and why the org would not say whether it is, when it would not.
+ */
+function readFieldsReadMasked(payload: unknown): { fields: string[]; unread?: string } | undefined {
+  if (typeof payload !== 'object' || payload === null) return undefined;
+  const { fieldsReadMasked: fields, permissionUnread } = payload as Record<string, unknown>;
+  if (!Array.isArray(fields) || !fields.every((f) => typeof f === 'string')) return undefined;
+  return { fields, ...(typeof permissionUnread === 'string' ? { unread: permissionUnread } : {}) };
 }
 
 /** What a masking run did with field history, as its answer says it once it ended. */
@@ -385,12 +390,16 @@ export const DataOpsPage: React.FC = () => {
   );
   // A snapshot refused over encrypted fields names them beside its code: the
   // tab's line for the code offers slices, which are refused over them too.
-  const [refusedFields, setRefusedFields] = useState<{ requestId: string; fields: string[] }>();
+  const [refusedFields, setRefusedFields] = useState<{
+    requestId: string;
+    fields: string[];
+    unread?: string;
+  }>();
   useMessageListener('dataops:error', (msg: BaseMessage & { payload?: unknown }) => {
     const requestId = anonymizeMutation.requestId;
     if (requestId === null || msg.correlationId !== requestId) return;
-    const fields = readFieldsReadMasked(msg.payload);
-    setRefusedFields(fields ? { requestId, fields } : undefined);
+    const refused = readFieldsReadMasked(msg.payload);
+    setRefusedFields(refused ? { requestId, ...refused } : undefined);
   });
   const anonymizeStop = useOperationCancel(
     anonymizeMutation.loading ? anonymizeMutation.requestId : null,
@@ -1198,7 +1207,12 @@ export const DataOpsPage: React.FC = () => {
               {...(maskedHere &&
               refusedFields &&
               refusedFields.requestId === anonymizeMutation.requestId
-                ? { snapshotRefusedFields: refusedFields.fields }
+                ? {
+                    snapshotRefusedFields: refusedFields.fields,
+                    ...(refusedFields.unread !== undefined
+                      ? { snapshotRefusedUnread: refusedFields.unread }
+                      : {}),
+                  }
                 : {})}
               historyRun={maskedHere ? readHistoryRun(anonymizeMutation.data) : null}
               {...(maskAsked && orgName

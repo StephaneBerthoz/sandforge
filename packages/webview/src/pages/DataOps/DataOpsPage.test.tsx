@@ -1599,6 +1599,42 @@ describe('DataOpsPage', () => {
       expect(line).not.toContain('Mask in slices');
     });
 
+    it('says of a permission the org would not say that it was not read, and to apply again', async () => {
+      mockAnonymizeMutationState = {
+        ...mockAnonymizeMutationState,
+        requestId: 'req-mask-1',
+        error: 'Nothing was masked: SandForge could not read whether the user sees Contact.SSN__c',
+        errorCode: 'SNAPSHOT_NOT_TAKEN',
+      } as typeof mockAnonymizeMutationState;
+      await openTemplate();
+
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'e-1',
+              type: 'dataops:error',
+              correlationId: 'req-mask-1',
+              timestamp: 0,
+              payload: {
+                code: 'SNAPSHOT_NOT_TAKEN',
+                message: 'Nothing was masked',
+                fieldsReadMasked: ['Contact.SSN__c'],
+                permissionUnread: 'ECONNRESET',
+              },
+            },
+          }),
+        );
+      });
+
+      const line = screen.getByTestId('anonymize-snapshot-refused').textContent;
+      expect(line).toContain('could not read whether');
+      expect(line).toContain('Contact.SSN__c in clear (ECONNRESET)');
+      expect(line).toContain('Apply again once the org answers');
+      // Read as lacking, the user was sent to be granted what it may hold.
+      expect(line).not.toContain('Give that user');
+    });
+
     it('asks, for the template picked, what a restore of the org’s latest backup brings back, and says it before Apply', async () => {
       mockCoverageData = {
         templateId: 'tpl-1',

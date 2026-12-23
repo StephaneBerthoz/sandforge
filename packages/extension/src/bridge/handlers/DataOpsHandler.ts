@@ -6824,6 +6824,7 @@ export class DataOpsHandler implements DomainHandler {
         if (unkept !== undefined) {
           refuseBeforeWrite(SNAPSHOT_NOT_TAKEN, unkept.message, [], {
             fieldsReadMasked: unkept.fields,
+            ...(unkept.unread !== undefined ? { permissionUnread: unkept.unread } : {}),
           });
           return;
         }

@@ -336,6 +336,33 @@ describe('DataOpsHandler — what a masking reads', () => {
       expect(org.row(idOf('003', 1))?.SSN__c).toBe('000000000');
     });
 
+    it('says the permission was not read when the org would not say, and masks once it answers', async () => {
+      let down = true;
+      const org = orgOf(contacts(), {
+        types: { SSN__c: 'encryptedstring' },
+        beforeQuery: (soql) => {
+          if (down && soql.includes(' FROM UserPermissionAccess')) throw new Error('ECONNRESET');
+        },
+      });
+      const templateId = await template(SSN);
+      const run = { templateId, objects: ['Contact'], snapshot: true };
+
+      await send('dataops:anonymize', run, 'm1');
+      const error = last('dataops:error');
+      expect(error).toMatchObject({
+        code: 'SNAPSHOT_NOT_TAKEN',
+        fieldsReadMasked: ['Contact.SSN__c'],
+        permissionUnread: 'ECONNRESET',
+      });
+      expect(String(error?.message)).toContain('could not read whether the user');
+      expect(org.row(idOf('003', 1))?.SSN__c).toBe('123451000');
+
+      // The way out it names: the same run, once the org answers.
+      down = false;
+      await send('dataops:anonymize', run, 'm2');
+      expect(org.row(idOf('003', 1))?.SSN__c).toBe('000000000');
+    });
+
     it('refuses a run in slices before its first slice', async () => {
       settings['backup.maxRecordsPerObject'] = 100;
       const org = orgOf(contacts(250), { encryptedUnseen: ['SSN__c'] });

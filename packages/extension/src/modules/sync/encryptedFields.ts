@@ -10,11 +10,35 @@
  * not written — and the removal said the value was back.
  */
 
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+
 /** Reads the target with SOQL: every row a statement returns. */
 export type RowsQuery = (soql: string) => Promise<Array<Record<string, unknown>>>;
 
 /** The field type of a classic encrypted field, as a describe names it. */
 export const ENCRYPTED_FIELD_TYPE = 'encryptedstring';
+
+/** What the org says of the permission: `unread`, and why, when it would not say. */
+export interface EncryptedView {
+  views: boolean;
+  unread?: string;
+}
+
+/**
+ * Whether the running user reads encrypted fields in clear, an answer that
+ * never came told apart from a permission the user lacks: said as lacking, a
+ * read cut short sent its reader to grant what the user already holds.
+ */
+export async function readEncryptedView(query: RowsQuery): Promise<EncryptedView> {
+  try {
+    const [row] = await query('SELECT PermissionsViewEncryptedData FROM UserPermissionAccess');
+    return row
+      ? { views: row.PermissionsViewEncryptedData === true }
+      : { views: false, unread: 'the org gave no answer' };
+  } catch (err: unknown) {
+    return { views: false, unread: extractErrorMessage(err) };
+  }
+}
 
 /**
  * Whether the running user reads encrypted fields in clear. An org that will
@@ -22,12 +46,7 @@ export const ENCRYPTED_FIELD_TYPE = 'encryptedstring';
  * the value from before writes the mask back.
  */
 export async function viewsEncryptedData(query: RowsQuery): Promise<boolean> {
-  try {
-    const [row] = await query('SELECT PermissionsViewEncryptedData FROM UserPermissionAccess');
-    return row?.PermissionsViewEncryptedData === true;
-  } catch {
-    return false;
-  }
+  return (await readEncryptedView(query)).views;
 }
 
 /**

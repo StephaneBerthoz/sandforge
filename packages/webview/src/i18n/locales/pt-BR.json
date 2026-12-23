@@ -2869,7 +2869,8 @@
       "taken_other": "Os valores de antes do mascaramento estão guardados em um backup de {{formatted}} registros: Restaurar os devolve.",
       "openRestore": "Abrir em Backups",
       "refused": "Nenhum backup pôde ser guardado, então nada foi mascarado. Um objeto com mais linhas do que um backup guarda é mascarado em partes: marque “Mascarar em partes” na confirmação. Para mascarar sem volta, desmarque “Guardar os valores antes”.",
-      "refusedEncrypted": "Nenhum backup pôde ser guardado, então nada foi mascarado. {{fields}}: campos criptografados que o usuário com que o SandForge se conecta vê mascarados, por não ter a permissão View Encrypted Data; um backup guardaria as máscaras, não os valores. Dê a esse usuário View Encrypted Data e clique em Aplicar de novo. Para mascarar sem volta, desmarque “Guardar os valores antes”."
+      "refusedEncrypted": "Nenhum backup pôde ser guardado, então nada foi mascarado. {{fields}}: campos criptografados que o usuário com que o SandForge se conecta vê mascarados, por não ter a permissão View Encrypted Data; um backup guardaria as máscaras, não os valores. Dê a esse usuário View Encrypted Data e clique em Aplicar de novo. Para mascarar sem volta, desmarque “Guardar os valores antes”.",
+      "refusedEncryptedUnread": "Nenhum backup pôde ser guardado, então nada foi mascarado. O SandForge não conseguiu ler se o usuário com que se conecta vê sem máscara os campos criptografados {{fields}} ({{reason}}): um backup poderia guardar as máscaras, não os valores. Clique em Aplicar de novo quando a org responder. Para mascarar sem volta, desmarque “Guardar os valores antes”."
     },
     "copies": {
       "beforeMasking_one": "Esta máquina guarda uma cópia dos registros desta org feita até {{date}}, antes que este mascaramento os sobrescrevesse: ela guarda os valores deles em claro, e restaurá-la ou retroceder a ela os desmascara.",
