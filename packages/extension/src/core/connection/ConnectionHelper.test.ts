@@ -576,6 +576,52 @@ describe('ConnectionHelper', () => {
       expect(mockCliInvoker).toHaveBeenCalled();
     });
 
+    it.each([
+      [
+        'sf reads the token',
+        () => {
+          const shown = JSON.stringify({
+            result: { instanceUrl: 'https://test.my.salesforce.com' },
+          });
+          mockIdentity.mockRejectedValueOnce(new Error('INVALID_SESSION_ID'));
+          mockCliInvoker
+            .mockResolvedValueOnce({ stdout: shown, stderr: '' } as never)
+            .mockRejectedValueOnce(new Error('getaddrinfo ENOTFOUND test.example') as never);
+        },
+      ],
+      [
+        'the renewed session is checked',
+        () => {
+          const fresh = JSON.stringify({ result: { accessToken: 'new-token' } });
+          mockIdentity
+            .mockRejectedValueOnce(new Error('INVALID_SESSION_ID'))
+            .mockRejectedValueOnce(new Error('connect ETIMEDOUT 203.0.113.1:443'));
+          mockCliInvoker
+            .mockResolvedValueOnce({ stdout: fresh, stderr: '' } as never)
+            .mockResolvedValueOnce({ stdout: fresh, stderr: '' } as never);
+        },
+      ],
+    ])(
+      'says the network failed, and does not mark the org expired, when it fails as %s',
+      async (_when, failing) => {
+        const orgManager = createMockOrgManager(makeOrg());
+        const orgRegistry = createMockOrgRegistry(makeCreds());
+        failing();
+
+        const failure = await getJsforceConnection('org-1', orgRegistry, orgManager).catch(
+          (err: unknown) => err as Error,
+        );
+
+        expect(failure).toBeInstanceOf(Error);
+        expect((failure as Error).message).toMatch(
+          /^Connection failed for "test-org": .*(ENOTFOUND|ETIMEDOUT)/,
+        );
+        expect(orgManager.updateStatus).not.toHaveBeenCalled();
+        // The display is not read again for a token it would not give either.
+        expect(mockCliInvoker).toHaveBeenCalledTimes(2);
+      },
+    );
+
     it('should throw an actionable error when the refreshed token is still rejected', async () => {
       const org = makeOrg();
       const creds = makeCreds();

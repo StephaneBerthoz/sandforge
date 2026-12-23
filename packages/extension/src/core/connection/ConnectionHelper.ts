@@ -7,6 +7,7 @@ import { ConnectionPool } from './ConnectionPool';
 import { CircuitBreaker } from './CircuitBreaker';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { isAuthError } from '../common/isAuthError.js';
+import { isNetworkError } from '../common/isNetworkError.js';
 import { connectionCheck } from './connectionChecks.js';
 import { OrgConnectionError } from './OrgConnectionError.js';
 import { sessionNotRenewed, sfDocumentOf } from './sfDocument.js';
@@ -328,7 +329,9 @@ export async function refreshTokenViaCli(
       return read(result.accessToken);
     }
   } catch (err: unknown) {
-    if (err instanceof SfNoAnswerError) throw err;
+    // A network that failed says nothing of the session: the display after it
+    // gave no token either, and the org was said to be signed in to again.
+    if (err instanceof SfNoAnswerError || isNetworkError(err)) throw err;
     // Older CLI without `org auth show-access-token` — fall through to legacy.
     said = extractErrorMessage(err);
   }
@@ -627,6 +630,14 @@ async function checkedConnection(
         return refreshedConn;
       } catch (recoveryErr: unknown) {
         if (recoveryErr instanceof DisconnectedMeanwhileError) throw recoveryErr;
+        // The network failed as the session was being renewed, which says
+        // nothing of the login: the org is not marked expired for it.
+        if (isNetworkError(recoveryErr)) {
+          circuitBreaker.recordFailure();
+          throw new Error(
+            `Connection failed for "${org.alias}": ${extractErrorMessage(recoveryErr)}`,
+          );
+        }
         // Refresh failed or the new token was rejected too: this DOES count
         // as a breaker failure, and the user gets an actionable message.
         circuitBreaker.recordFailure();
