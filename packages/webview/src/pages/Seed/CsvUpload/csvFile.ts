@@ -143,7 +143,8 @@ function rowsUnderHeader(
 
 /**
  * Read the text of a CSV file whose first row names its columns. A file of
- * more rows than one import takes is read one row past them and no further.
+ * more rows than one import takes is read one line past them, and whole when
+ * blank lines alone take it there.
  */
 export function parseCsv(text: string): CsvFileRows | CsvFileRefusal {
   let parsed = rowsUnderHeader(text, CSV_IMPORT_MAX_ROWS + 1);
