@@ -425,6 +425,15 @@ describe('redactText', () => {
     expect(redactText('Call 06 12 34 56 78, extra 12 34', { known: CONTACT, digest })).toBe(
       'Call *************5678, extra 12 34',
     );
+    // The start of another number is no extension, nor is a count after an "x".
+    for (const [text, expected] of [
+      ['06 12 34 56 78 poste 4111 1111 1111 1111', '*************5678 poste [CARD NUMBER]'],
+      ['06 12 34 56 78 x 3 boxes', '*************5678 x 3 boxes'],
+      ['06 12 34 56 78x 3 boxes', '*************5678x 3 boxes'],
+      ['06 12 34 56 78 ext 12, 4111 1111 1111 1111', '*************5678, [CARD NUMBER]'],
+    ]) {
+      expect(redactText(text, { known: CONTACT, digest }), text).toBe(expected);
+    }
   });
 
   it('finds each number of a field that holds two, side by side or alone, in any layout', () => {

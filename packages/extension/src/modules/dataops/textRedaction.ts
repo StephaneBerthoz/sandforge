@@ -385,6 +385,13 @@ const EXTENSIONS = new RegExp(`${EXTENSION}(?!\\d)`, 'gi');
 /** That extension, just after a number in a text. */
 const EXTENSION_AFTER = new RegExp(`^${EXTENSION}(?![\\p{L}\\p{N}])`, 'iu');
 
+/**
+ * The part of it that goes with the number: none where the digits after the
+ * word start another number, "poste 4111 1111 1111 1111", whose rest was left
+ * in clear, or count something, "x 3 boxes".
+ */
+const EXTENSION_TAKEN = /^\s*(?:x|(?:ext\.?|extension|poste)\s*)\d{1,6}(?![\p{L}\p{N}]|[ .-]?\d)/iu;
+
 /** How far after a number its extension is looked for. */
 const EXTENSION_REACH = 20;
 
@@ -701,8 +708,8 @@ export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>):
     let floor = 0;
     for (let last = 0; last < groups.length; last++) {
       let end = groups[last][1];
-      const extension = EXTENSION_AFTER.exec(text.slice(end, end + EXTENSION_REACH));
-      if (extension === null && /[\p{L}\p{N}]/u.test(text.charAt(end))) continue;
+      const after = text.slice(end, end + EXTENSION_REACH);
+      if (/^[\p{L}\p{N}]/u.test(after) && !EXTENSION_AFTER.test(after)) continue;
       let first = last;
       let digits = text.slice(...groups[last]);
       while (digits.length < 8 && first > floor) digits = text.slice(...groups[--first]) + digits;
@@ -727,7 +734,7 @@ export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>):
       if (inLink(start) || inLink(core)) continue;
       if (DATE_SHAPES.some((shape) => shape.test(text.slice(start, end)))) continue;
       const starts = groups.slice(from + 1, first + 1).map(([groupStart]) => groupStart);
-      if (extension !== null) end += extension[0].length;
+      end += EXTENSION_TAKEN.exec(after)?.[0].length ?? 0;
       held.push({ start, starts, end, key });
       floor = last + 1;
     }
