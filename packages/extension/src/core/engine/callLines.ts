@@ -75,7 +75,8 @@ export function lineRefusedNote(objectApiName: string, refused: RunFileLineError
  * that writes a run's file through a recorder, or the date of a call's answer,
  * waits for nothing, and the writer, which waits for each, is held to it by
  * its own tests. Typed as a thenable for that: a `Promise` here made every
- * such caller a floating promise to the linter.
+ * such caller a floating promise to the linter. The linter says nothing then
+ * of a writer that leaves one: `scripts/call-lines-awaited.test.mjs` does.
  */
 export type CallLine = void | PromiseLike<void>;
 
