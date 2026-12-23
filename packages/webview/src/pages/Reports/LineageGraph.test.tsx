@@ -14,6 +14,8 @@ vi.mock('@xyflow/react', () => ({
   ReactFlow: ({
     nodes,
     edges,
+    fitViewOptions,
+    forceColorMode,
   }: {
     nodes: Array<{
       id: string;
@@ -22,8 +24,16 @@ vi.mock('@xyflow/react', () => ({
       style: { width: number };
     }>;
     edges: Array<{ id: string; label?: string }>;
+    fitViewOptions?: { padding?: string };
+    forceColorMode?: string;
   }) => (
-    <div data-testid="mock-reactflow" data-nodes={nodes.length} data-edges={edges.length}>
+    <div
+      data-testid="mock-reactflow"
+      data-nodes={nodes.length}
+      data-edges={edges.length}
+      data-padding={fitViewOptions?.padding}
+      data-color-mode={forceColorMode}
+    >
       {nodes.map((n) => (
         <span
           key={n.id}
@@ -132,7 +142,7 @@ describe('LineageGraph', () => {
     it('asks the room three columns take at the zoom that keeps them readable', () => {
       const box = boxOf(2);
       // 820 pixels of graph, its fit's 10%, at 0.9. A wider panel takes over.
-      expect(box.style.minWidth).toBe('812px');
+      expect(box.style.minWidth).toBe('820px');
       expect(box.style.width).toBe('100%');
       // A graph of few rows keeps the page's 250.
       expect(box.style.height).toBe('250px');
@@ -140,7 +150,7 @@ describe('LineageGraph', () => {
 
     it('grows with its tallest column, which the fit would shrink for', () => {
       // 19 rows of 90 and a node of 50, its fit's 10%, at 0.9.
-      expect(boxOf(20).style.height).toBe('1743px');
+      expect(boxOf(20).style.height).toBe('1760px');
     });
 
     it('scrolls in a named region the keyboard can reach', () => {
@@ -204,6 +214,28 @@ describe('LineageGraph', () => {
       const width = Number(screen.getByTestId('node-source').getAttribute('data-width'));
       expect(width).toBe(180);
       expect(x('object:Account') - (x('source') + width)).toBeGreaterThanOrEqual(140);
+    });
+
+    it('gives the fit a box its text stays readable in, by the margin it sets itself', () => {
+      // On React Flow's own margin, the box was short the day that default grew.
+      render(<LineageGraph lineage={seedRun} />);
+
+      const padding = screen.getByTestId('mock-reactflow').getAttribute('data-padding') ?? '';
+      expect(padding).toMatch(/^\d+(\.\d+)?%$/);
+      const margin = Number.parseFloat(padding) / 100;
+      const boxWidth = Number.parseFloat(screen.getByTestId('lineage-flow').style.minWidth);
+      const graphWidth =
+        Number(screen.getByTestId('node-target').getAttribute('data-x')) -
+        Number(screen.getByTestId('node-source').getAttribute('data-x')) +
+        180;
+      const zoom = (boxWidth - 2 * Math.floor(boxWidth * margin)) / graphWidth;
+      expect(zoom).toBeGreaterThanOrEqual(0.9);
+    });
+
+    it("keeps the theme's colours, whatever the system's are", () => {
+      render(<LineageGraph lineage={seedRun} />);
+
+      expect(screen.getByTestId('mock-reactflow').getAttribute('data-color-mode')).toBe('light');
     });
 
     it('lists in its legend only the kinds of node it draws', () => {

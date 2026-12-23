@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ReactFlow, type Node, type Edge, Position } from '@xyflow/react';
+import { ReactFlow, type Node, type Edge, type FitViewOptions, Position } from '@xyflow/react';
 import type { DataLineageGraph, LineageNode } from '@sandforge/shared';
 import { cn } from '../../theme';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
@@ -38,12 +38,17 @@ const NODE_HEIGHT = 50;
  */
 const READABLE_ZOOM = 0.9;
 
-/** What React Flow's fit adds around the graph: its default padding of 0.1. */
-const FIT_ROOM = 1.1;
+/**
+ * The share of the box the fit leaves free on each side. Set here, not left to
+ * React Flow: {@link readableBox} counts on it, and its default went from 4.5
+ * to 5 per cent in 13, which drew the graph under {@link READABLE_ZOOM}.
+ */
+const FIT_MARGIN_PERCENT = 5;
+const FIT_VIEW: FitViewOptions = { padding: `${FIT_MARGIN_PERCENT}%` };
 
 /** The box the fit draws a graph of `columns` by `rows` in at {@link READABLE_ZOOM}, or larger. */
 function readableBox(columns: number, rows: number): { minWidth: number; height: number } {
-  const room = FIT_ROOM * READABLE_ZOOM;
+  const room = READABLE_ZOOM / (1 - (2 * FIT_MARGIN_PERCENT) / 100);
   return {
     minWidth: Math.ceil(((columns - 1) * COLUMN_STEP + NODE_WIDTH) * room),
     height: Math.max(250, Math.ceil(((rows - 1) * ROW_STEP + NODE_HEIGHT) * room)),
@@ -190,6 +195,9 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({ lineage, className }
                       nodes={nodes}
                       edges={edges}
                       fitView
+                      fitViewOptions={FIT_VIEW}
+                      // Left out, React Flow follows the system's colours, not VS Code's.
+                      forceColorMode="light"
                       nodesDraggable={false}
                       nodesConnectable={false}
                       panOnDrag={false}
