@@ -670,7 +670,7 @@ export function verificationReportLines(
   } else {
     lines.push(
       result.config?.anonymizationMode === 'everything'
-        ? 'Anonymized: yes, mode everything (every personal field of its objects).'
+        ? 'Anonymized: yes, mode everything (the fields SandForge recognizes as personal).'
         : 'Anonymized: yes, mode standard (the personal fields its selection named).',
     );
     // As the run reads its selection: every node that knows its fields.

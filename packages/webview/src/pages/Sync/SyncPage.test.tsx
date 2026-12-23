@@ -1430,7 +1430,7 @@ describe('SyncPage', () => {
         draft.value = atReview;
         const anonymizing = render(<SyncPage />);
         expect(screen.getByTestId('sync-review-anonymized').textContent).toContain(
-          'Every personal field is anonymized before it is written',
+          'Every field SandForge recognizes as personal is anonymized before it is written',
         );
         expect(screen.queryByTestId('sync-copied-as-held')).toBeNull();
         anonymizing.unmount();

@@ -182,7 +182,7 @@ describe('ForgeResultAsCode', () => {
     );
     expect(screen.queryByTestId('forge-result-code-yaml')).toBeNull();
     expect(screen.getByTestId('forge-result-code-hint').textContent).toContain(
-      'every personal field',
+      'Anonymize everything',
     );
   });
 

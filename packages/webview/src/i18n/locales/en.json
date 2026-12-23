@@ -2033,14 +2033,14 @@
       "toggle": "Anonymize every personal field",
       "toggleHint": "Names, emails, phone numbers, addresses, birthdates, long texts and the fields the source classifies are written as pseudonyms: the same value gets the same one on every run.",
       "toggleDetails": "Ticked by default when Anonymize everything is set (sandforge.anonymization.mode); a configuration unticked in that mode, or ticked in another, keeps the choice wherever it runs. Each value becomes a pseudonym keyed by the salt Frozen Dataset keeps in the editor, so the same value gets the same pseudonym on every object and every run, and a bidirectional run finds no conflict where nothing changed. A postal code keeps its first two characters; a street, a city, a state, a country and a birthdate are emptied; a long text is redacted where it stands. The field the write matches on is written as read. For a teammate's runs to give the same pseudonyms, hand them the salt: SandForge: Copy Frozen Dataset Salt.",
-      "review": "Every personal field is anonymized before it is written, the field the write matches on aside. The simulation names them, object by object.",
+      "review": "Every field SandForge recognizes as personal is anonymized before it is written, the field the write matches on aside. The simulation names them, object by object.",
       "fields_one": "{{count}} personal field anonymized before the write: {{objects}}.",
       "fields_other": "{{count}} personal fields anonymized before the write: {{objects}}.",
       "wouldFields_one": "{{count}} personal field would be anonymized before the write: {{objects}}.",
       "wouldFields_other": "{{count}} personal fields would be anonymized before the write: {{objects}}.",
       "values_one": "{{count}} value replaced.",
       "values_other": "{{count}} values replaced.",
-      "none": "No field of the objects written holds personal data.",
+      "none": "SandForge recognized no personal field in the objects written.",
       "noRows_one": "No row of {{objects}} to write: none of its fields was looked at, and nothing of it was anonymized.",
       "noRows_other": "No row of {{objects}} to write: none of their fields was looked at, and nothing of them was anonymized.",
       "salt": "Pseudonyms keyed by the salt {{fingerprint}}.",
@@ -3239,7 +3239,7 @@
       }
     },
     "automatic": {
-      "unread": "Its rules are read from this org at Preview and in Apply’s confirmation: every personal field of the objects the other templates mask, and of those where the org classifies a field.",
+      "unread": "Its rules are read from this org at Preview and in Apply’s confirmation: the personal fields found on the objects the other templates mask, and on those where the org classifies a field.",
       "rules_one": "{{count}} rule read from this org, on {{objects}}",
       "rules_other": "{{count}} rules read from this org, on {{objects}}",
       "rulesKept_one": "{{count}} rule of the run that stopped, kept with where it stopped, on {{objects}}: a resume or a new run masks with it until a run ends",
@@ -4426,7 +4426,7 @@
     "compareContent": "Compare metadata between two orgs:\n- Differences: what one org holds and the other does not, or holds differently, grouped by category and risk level\n- Deploy from Diff: pick what differs, validate it in the target first, then deploy the validation to a sandbox, a scratch org or a Developer Edition org\n- Org overview, with no comparison to run, in four sections:\n- Objects: the objects of both orgs, read live when you open the tab\n- Data: on request, the records of each object in both orgs, and the features, record types and custom settings the target lacks, by counts and names\n- Permission sets & profiles: which ones exist on each side, by name\n- Organization settings: five Organization settings side by side (name, language, locale, time zone, fiscal year start)",
     "dataopsContent": "Data operations on the org picked at the top of the page:\n- Masking masks fields in place with a built-in template such as GDPR, CCPA or HIPAA, or one of your own from Create template; unless you untick Keep the values first, it backs up what it masks, so Restore… can put it back. Create backup, beside the template, copies the objects it masks to this machine.\n- Backups lists every backup of the org, each with Restore…, Export and Delete. Restore… asks first, naming the org and each object, and whether to write every row back; unticked, it writes only the rows changed since. A backup is no checkpoint: before a risky run on a sandbox, take a checkpoint.\n- Personal data finds the fields holding personal data, then one person's records by email, name or phone, to export, erase or delete after a review and a typed confirmation.\n- Cleanup counts stale records, empty lookups, repeated values and how often each field is filled, to export or delete after a review and a typed confirmation, 1,000 at a time.\n- Emptying deletes every record of the objects you pick, or of the whole org, once Simulate has counted what goes and you have typed the org's name.",
     "automationContent": "Visual pipeline builder:\n- Under Add a step, the page offers the step types a pipeline runs: Sync, Seed, Anonymize, Backup, Checkpoint, Rewind, Compare, Pre-Check, Condition, Delay, Approval and Notification. Sync runs a configuration saved on the Sync page, and one into an org Production Guard asks about needs an Approval step before it. Seed and Anonymize run a template of their pages, never in a production org, behind an Approval step in a sandbox marked Staging, and are never tried again. A Rewind step puts an org back to a checkpoint on this machine, at most the records it is set to, once you confirm it under its preview with the org's alias, else its name or Organization Id. Restore and Delete write to an org and run only from their own pages: a pipeline holding one of them, or a Script, Loop or Parallel step, is refused before it starts\n- A pipeline starts from the Run Pipeline button, at the times a cron expression names while VS Code is open, or when SandForge notices a refresh of a sandbox you choose\n- Execution history: status, total duration and errors of each run, what each of its steps did, and the starts a trigger missed\n- Pipeline templates on the Templates tab",
-    "forgeContent": "Forge copies a record and what it relates to, from the org selected in the side panel into a sandbox, a scratch org or a Developer Edition org; it refuses any other org. IDs are remapped as records are written.\n- Before Execute Forge, on Review: Simulate checks every record here, sends nothing; Rehearse: the target tries a sample, rolled back; costs API calls.\n- Emails and phone numbers are neutralized (.invalid, fictional numbers) unless you tick Keep emails and phone numbers as they are. Anonymize PII masks people’s names, emails and birthdates.\n- Save as template, on a run's results, keeps its record or query, depth, options and decisions; the Template tab runs it again, and Import a template reads one from a file.\n- Clone directly, in Other ways to start, runs discovery then the clone without stopping on the graph or Review; Production Guard judges it as any run.\n- Graph or table: up to 25 objects are drawn as a graph, more as a table, as on a panel under 560 px; Graph View / Table View or the sandforge.forge.graphView setting picks the view.\n- A record type with no active record type of the same API name on the target keeps its source Id, and the SandForge log names it.",
+    "forgeContent": "Forge copies a record and what it relates to, from the org selected in the side panel into a sandbox, a scratch org or a Developer Edition org; it refuses any other org. IDs are remapped as records are written.\n- Before Execute Forge, on Review: Simulate checks every record here, sends nothing; Rehearse: the target tries a sample, rolled back; costs API calls.\n- Emails and phone numbers are neutralized (.invalid, fictional numbers) unless you tick Keep emails and phone numbers as they are. Anonymize PII masks the names, emails and birthdates it finds.\n- Save as template, on a run's results, keeps its record or query, depth, options and decisions; the Template tab runs it again, and Import a template reads one from a file.\n- Clone directly, in Other ways to start, runs discovery then the clone without stopping on the graph or Review; Production Guard judges it as any run.\n- Graph or table: up to 25 objects are drawn as a graph, more as a table, as on a panel under 560 px; Graph View / Table View or the sandforge.forge.graphView setting picks the view.\n- A record type with no active record type of the same API name on the target keeps its source Id, and the SandForge log names it.",
     "frozenContent": "Frozen Dataset extracts a dataset from a source sandbox once and replays it after every refresh:\n- Extract: root records chosen by coverage matrix, within a volume budget\n- Rules file: Run extraction needs one, at ~/.sandforge-sas/rules.json unless the configuration moves it. Create rules file writes an empty one, which clears every field without a rule; a rule names its field as Object.Field and a generator such as email, firstName, clear or keep (approved), and Rules format lists them all; Draft rules from the org proposes one for each field from the org's classification and the fields' types: free text is redacted, and a value such as an amount or a date is proposed for keeping, cleared until approved\n- Pseudonymization is deterministic, keyed by SANDFORGE_FROZEN_SALT where it is set, else by the salt kept in VS Code's secret storage, which the first extraction makes if none is kept yet\n- A four-point check must pass before the dataset is written\n- Load: into a sandbox, a scratch org or a Developer Edition org, never into a production org or a sandbox marked Staging, with an optional Pilot on one root record first, and a verification pass after the load",
     "aiContent": "AI Assistant, with your own Anthropic key:\n- Chat; Forge's AI tab, which drafts a SOQL query from your question; custom personas, AI field rules and Draft from your own text in Seed\n- Pipeline drafts in Automation\n- A built-in table of Salesforce error codes answers the codes it knows first, on your machine, AI on or off, and sends nothing\n- Nothing is sent for a fixed list of SandForge's own messages, such as a declined production confirmation, a duplicate run, or a CRUD, FLS or Production Guard refusal, nor for any failure while no SandForge view is open\n- While AI is on, any other failed Seed, Sync, DataOps or Automation run sends its error message, with its Salesforce Ids, email addresses, tokens and phone numbers in the usual forms replaced by <id>, <email>, <token> and <phone> — a name, another value or a number in one block of digits may remain —, and the suggestion comes back as a VS Code notification\n- Turn that sending off with sandforge.ai.errorResolution: the rest of the assistant keeps working\n- Monitor's anomaly scan is rule-based: it runs with AI off and no key\n- Configure your API key in Settings > AI",
     "shortcutsContent": "Ctrl+K — Command palette\nAlt+N — Reach the latest notification that stays on screen\nEscape — Close modals and dialogs\nTab — Navigate between elements\nArrow keys — Move between tabs\nEnter/Space — Activate buttons and links\nG then a letter — Open a page:",
@@ -4518,7 +4518,7 @@
     "autopilot": {
       "step1": "Pick an org under Source Org and another under Target Org, then click Next.",
       "step2": "Tick each object to copy, then click Next.",
-      "step3": "On Review plan, read Total records and What the plan copies; Every personal field anonymizes it all.",
+      "step3": "On Review plan, read Total records and What the plan copies; Every personal field masks the most.",
       "step4": "Click Copy into, which names the target org, then follow each wave under Progress.",
       "tip": "SandForge cannot remove what an Autopilot run writes: try it on a scratch org or a sandbox you can refresh."
     },
@@ -4974,7 +4974,7 @@
     "phaseSkipped": "skipped",
     "rootRecordSummary_one": "Root record · {{object}} · {{formatted}} field",
     "rootRecordSummary_other": "Root record · {{object}} · {{formatted}} fields",
-    "anonymizeHint": "Anonymize PII masks people’s names, emails, phones and birthdates. Company names, most of each address and texts stay as they are, unless the setting sandforge.anonymization.mode is everything.",
+    "anonymizeHint": "Anonymize PII masks people’s names, emails, phones and birthdates in the fields it recognizes. Account names, most of each address and texts stay as they are, unless the setting sandforge.anonymization.mode is everything.",
     "starterCap": "≤ {{max}} / object",
     "starter": {
       "account360": {
@@ -5740,7 +5740,9 @@
       "wholeOrg": {
         "personalAsIs_one": "{{formatted}} personal field, on {{objects}} objects, goes into {{target}} as the source holds it, not anonymized. Turn it into fiction on the Anonymization row.",
         "personalAsIs_other": "{{formatted}} personal fields, on {{objects}} objects, go into {{target}} as the source holds them, not anonymized. Turn them into fiction on the Anonymization row.",
-        "personalNone": "Every personal field discovery found is anonymized.",
+        "personalNone": "The fields discovery named personal are anonymized. Copied as they are: {{left}}.",
+        "personalOff": "Anonymize PII is off: every field goes into {{target}} as the source holds it. Discovery named none personal.",
+        "personalLeftToo": "Copied as they are too: {{left}}.",
         "personalList": "The fields, by object",
         "targetHolds_one": "{{target}} already holds about {{formatted}} record of {{objects}} of these objects. The run adds its own beside them, it does not replace them, and a unique field or a duplicate rule may refuse some.",
         "targetHolds_other": "{{target}} already holds about {{formatted}} records of {{objects}} of these objects. The run adds its own beside them, it does not replace them, and a unique field or a duplicate rule may refuse some.",
@@ -5879,7 +5881,7 @@
         "executeWaits": "The run waits for the source org's classification of its fields, which it anonymizes too.",
         "hidden": "Classified by the org, hidden from you: not read, not copied: {{fields}}. Give the user the source is read as Read access to these fields (field-level security) to copy them anonymized."
       },
-      "everything": "Anonymize everything: besides the fields named personal, company names, an assistant’s name, every part of an address, any other birthdate and long texts are anonymized, a long text redacted where it stands: a name typed there stays unless it is the record’s own. Untick a field in its object’s details to copy it as it is."
+      "everything": "Anonymize everything: besides the fields named personal, account and company names, an assistant’s name, the rest of most addresses, a birthdate under a name such as DOB__c and long texts are anonymized, a long text redacted where it stands: a name typed there stays unless it is the record’s own, and so does any field SandForge does not recognize. Untick a field in its object’s details to copy it as it is."
     },
     "truncatedRead": "Read only in part: {{objects}}. The source holds more rows than were cloned — split the run with filters that each stay under the bound to clone the rest.",
     "cappedRead": "Stopped at {{limit}} per object: {{objects}}. The source holds more rows than were cloned — raise Records per object to clone them.",
@@ -6310,6 +6312,10 @@
     },
     "graphViewSlow_one": "A clone of the whole org or a graph past 150 objects can hold the panel still for a while once drawn, and a run redraws it at each step: the table lists its {{formatted}} object at once.",
     "graphViewSlow_other": "A clone of the whole org or a graph past 150 objects can hold the panel still for a while once drawn, and a run redraws it at each step: the table lists its {{formatted}} objects at once.",
+    "personalLeft": {
+      "standard": "account names, most of each address, every text and any field SandForge does not recognize",
+      "everything": "any name typed in a text but the record’s own, and any field SandForge does not recognize"
+    },
     "wholeOrgDryRun": {
       "title": "Simulation of the whole org",
       "stopped": "It stopped at the run’s write gate once the source was counted: past the counts, only the ids of the records the run would hold back or leave aside and of the contact roles the platform writes itself were read, with the size of the emails and files, and nothing was written to either org.",
@@ -6361,7 +6367,8 @@
       "asBusinessRows_one": "{{formatted}} person account of the source goes in as a business account, the target having none, and its contact as a contact of its own",
       "asBusinessRows_other": "{{formatted}} person accounts of the source go in as business accounts, the target having none, and their contacts as contacts of their own",
       "personalAsIs": "Personal fields copied as they are",
-      "personalNone": "none: every one discovery found is anonymized",
+      "personalNone": "every field, as Anonymize PII is off; discovery named none personal",
+      "personalAnd": "{{fields}}; and {{left}}",
       "personalFields_one": "{{formatted}} field, on {{objects}}",
       "personalFields_other": "{{formatted}} fields, on {{objects}}",
       "byObject": "What it would write, by object",
@@ -6550,7 +6557,7 @@
       "templateNote": "The line and the resource read the run's template, {{file}}, which holds its decisions, exclusions, filters, mappings and anonymization: export it with Export template… into the folder of your sandforge.yaml. The resource names the source org by its role, its alias read from SANDFORGE_SOURCE_ALIAS.",
       "choicesNote": "The line reads the run's choices from {{file}}: the objects and fields left out, the filters, the owners and fields mapped, and the decisions taken on its gaps. Write it with Export choices… into the folder you run the line from.",
       "wholeOrgNote": "A clone of the whole org takes no template: the line and the resource say its anonymization, each category by its default method, its emails and phone numbers, its owners and its sample. The resource names the source org by its role, its alias read from SANDFORGE_SOURCE_ALIAS.",
-      "wholeOrgLineNote": "A clone of the whole org takes no template: the line says its anonymization, each category by its default method, its emails and phone numbers, its owners and its sample. A forge resource of sandforge.yaml cannot say all this run did (every personal field, the choices of Review, the assignment rules, or a sample's parents, children, objects copied whole and floor), so none is offered."
+      "wholeOrgLineNote": "A clone of the whole org takes no template: the line says its anonymization, each category by its default method, its emails and phone numbers, its owners and its sample. A forge resource of sandforge.yaml cannot say all this run did (Anonymize everything, the choices of Review, the assignment rules, or a sample's parents, children, objects copied whole and floor), so none is offered."
     },
     "outcome": {
       "theTarget": "the target org",
@@ -9886,7 +9893,7 @@
         },
         "masked": "Masked: {{fields}}.",
         "unmaskedFreeText": "Free-text fields the masking does not read, which go as they are: {{fields}}.",
-        "maskedEverything": "Masked in the mode everything: company names, an assistant’s name, every part of an address and any other birthdate too.",
+        "maskedEverything": "Masked in the mode everything: account and company names, an assistant’s name, the rest of most addresses and a birthdate under a name such as DOB__c too.",
         "classified": "Classified as personal by the org, masked: {{fields}}.",
         "classificationKept": "The org’s classification of {{objects}}: as the take kept it.",
         "classificationTarget": "The org’s classification of {{objects}}: as {{target}} holds it, the checkpoint keeping none of it.",

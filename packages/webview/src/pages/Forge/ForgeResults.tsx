@@ -1679,6 +1679,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             dry={wholeOrgDryRun}
             source={sourceOrgName ?? sourceOrgId ?? ''}
             target={targetOrgName ?? targetOrgId ?? ''}
+            anonymization={result?.config ?? config}
             checkpointAsked={checkpointAsked}
             sampleOffer={sampleOffer}
             onCopySample={copySampleInstead}

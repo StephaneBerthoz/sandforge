@@ -209,9 +209,12 @@ describe('ReviewAnonymizationTab', () => {
     mockAnonymize.everything = true;
     try {
       render(<ReviewAnonymizationTab />);
-      expect(screen.getByTestId('anonymization-everything').textContent).toContain(
-        'company names, an assistant’s name, every part of an address, any other birthdate and long texts',
+      const said = screen.getByTestId('anonymization-everything').textContent;
+      expect(said).toContain(
+        'account and company names, an assistant’s name, the rest of most addresses, a birthdate ' +
+          'under a name such as DOB__c and long texts',
       );
+      expect(said).toContain('and so does any field SandForge does not recognize');
     } finally {
       mockAnonymize.everything = false;
     }

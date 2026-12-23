@@ -59,11 +59,11 @@ describe('SyncAnonymizedLine', () => {
     expect(said).toContain("The source's classification was not read for Lead");
   });
 
-  it('says so when no field written holds personal data', () => {
+  it('says it recognized no personal field, never that none holds personal data', () => {
     render(<SyncAnonymizedLine report={{ ...REPORT, fields: {} }} testId="line" />);
-    expect(screen.getByTestId('line').textContent).toContain(
-      'No field of the objects written holds personal data.',
-    );
+    const said = screen.getByTestId('line').textContent ?? '';
+    expect(said).toContain('SandForge recognized no personal field in the objects written.');
+    expect(said).not.toContain('holds personal data');
   });
 
   it('says no object had a row to write, never that none holds personal data, when no row reached it', () => {

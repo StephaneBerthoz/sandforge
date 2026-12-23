@@ -185,7 +185,7 @@ test.describe('Sync panel — simulate, then run', () => {
     await openSyncOnDraft(page, { ...READY_DRAFT, currentStep: 3 });
     await everything();
     await expect(page.getByTestId('sync-review-anonymized')).toContainText(
-      'Every personal field is anonymized before it is written',
+      'Every field SandForge recognizes as personal is anonymized before it is written',
     );
     await expect(page.getByTestId('sync-copied-as-held')).toHaveCount(0);
 

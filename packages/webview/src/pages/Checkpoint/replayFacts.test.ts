@@ -352,7 +352,7 @@ describe('what a replay says beside its plan', () => {
     );
     const said = Object.fromEntries(lines.map((line) => [line.id, line]));
     expect(said['masked-everything'].text).toBe(
-      'Masked in the mode everything: company names, an assistant’s name, every part of an address and any other birthdate too.',
+      'Masked in the mode everything: account and company names, an assistant’s name, the rest of most addresses and a birthdate under a name such as DOB__c too.',
     );
     expect(said['masked-classified'].text).toBe(
       'Classified as personal by the org, masked: Contact.Badge__c.',

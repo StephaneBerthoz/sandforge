@@ -7,6 +7,7 @@ import { useAppStore } from '../../stores/useAppStore';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { wholeOrgGraph } from './testing/wholeOrg';
+import type { ForgeRunAnonymizationChoice as Notes } from './forgeRunMode';
 
 /* ---- Bridge double: what the notes post, and a way to answer it ---- */
 const mockPostMessage = vi.fn();
@@ -72,16 +73,28 @@ describe('ReviewWholeOrgNotes', () => {
     mockPostMessage.mockClear();
   });
 
-  function renderNotes(anonymizePII = false): void {
+  function renderNotes(anonymization: Notes = { anonymizePII: false }, graph = wholeOrgGraph()) {
     render(
       <ReviewWholeOrgNotes
-        graph={wholeOrgGraph()}
-        anonymizePII={anonymizePII}
+        graph={graph}
+        anonymization={anonymization}
         targetOrgId="org-tgt"
         target="uat"
       />,
     );
   }
+
+  /** The graph, every personal field discovery named selected but the birthdate when `but` says so. */
+  function allSelected(but?: 'Birthdate'): ReturnType<typeof wholeOrgGraph> {
+    const graph = wholeOrgGraph();
+    graph.nodes = graph.nodes.map((node) => ({
+      ...node,
+      anonymizeFields: node.piiFields.filter((field) => field !== but),
+    }));
+    return graph;
+  }
+
+  const said = () => screen.getByTestId('review-personal-as-is').textContent;
 
   it('says before Execute how many personal fields go in as they are, and lists them by object', () => {
     renderNotes();
@@ -95,15 +108,45 @@ describe('ReviewWholeOrgNotes', () => {
     );
   });
 
-  it('says every personal field is anonymized when none goes as it is', () => {
-    const graph = wholeOrgGraph();
-    graph.nodes = graph.nodes.map((node) => ({ ...node, anonymizeFields: [...node.piiFields] }));
-    render(<ReviewWholeOrgNotes graph={graph} anonymizePII targetOrgId="org-tgt" target="uat" />);
+  it('says what a run in the mode standard copies all the same, once each field discovery named is anonymized', () => {
+    renderNotes({ anonymizePII: true }, allSelected());
 
-    expect(screen.getByTestId('review-personal-as-is').textContent).toBe(
-      'Every personal field discovery found is anonymized.',
+    expect(said()).toBe(
+      'The fields discovery named personal are anonymized. Copied as they are: account names, ' +
+        'most of each address, every text and any field SandForge does not recognize.',
     );
     expect(screen.queryByTestId('review-personal-as-is-list')).toBeNull();
+  });
+
+  it('says what stays in the mode everything too, which promises no more than SandForge recognizes', () => {
+    renderNotes({ anonymizePII: true, anonymizationMode: 'everything' }, allSelected());
+
+    expect(said()).toBe(
+      'The fields discovery named personal are anonymized. Copied as they are: any name typed ' +
+        'in a text but the record’s own, and any field SandForge does not recognize.',
+    );
+  });
+
+  it('says both the fields taken out of the selection and what the mode copies all the same', () => {
+    renderNotes({ anonymizePII: true }, allSelected('Birthdate'));
+
+    expect(said()).toBe(
+      '1 personal field, on 1 objects, goes into uat as the source holds it, not anonymized. ' +
+        'Turn it into fiction on the Anonymization row. Copied as they are too: account names, ' +
+        'most of each address, every text and any field SandForge does not recognize.',
+    );
+  });
+
+  it('says every field goes as it is when nothing is anonymized and discovery named none', () => {
+    const graph = wholeOrgGraph();
+    graph.nodes = graph.nodes.map((node) => ({ ...node, piiFields: [], anonymizeFields: [] }));
+    // The mode counts for nothing with the switch off.
+    renderNotes({ anonymizePII: false, anonymizationMode: 'everything' }, graph);
+
+    expect(said()).toBe(
+      'Anonymize PII is off: every field goes into uat as the source holds it. Discovery named ' +
+        'none personal.',
+    );
   });
 
   it('asks once what the target holds of every object of the graph', () => {

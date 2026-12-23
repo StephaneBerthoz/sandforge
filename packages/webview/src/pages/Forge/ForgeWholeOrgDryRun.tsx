@@ -15,6 +15,8 @@ import { storageCountedWords } from '../../utils/storageCounted';
 import { Button } from '../../components/ui/Button';
 import { gateStopSentence } from './ForgeRunGateNotice';
 import { leftOutReasonLabel } from './forgeLeftOut';
+import { copiedAllTheSame } from './copiedAllTheSame';
+import type { ForgeRunAnonymizationChoice } from './forgeRunMode';
 import { ForgeWholeOrgSample } from './ForgeWholeOrgSample';
 import { mbOf } from './sampleWords';
 
@@ -24,6 +26,8 @@ export interface ForgeWholeOrgDryRunResultProps {
   /** The two orgs, as the user knows them. */
   source: string;
   target: string;
+  /** What the run's config says of its anonymization: what it copies as it is depends on it. */
+  anonymization?: ForgeRunAnonymizationChoice | null;
   /** The run was to take a checkpoint first, which its requests count. */
   checkpointAsked: boolean;
   /**
@@ -108,6 +112,29 @@ function refusalWords(
 }
 
 /**
+ * What the run copies of personal data as it is: the fields discovery named
+ * that it does not anonymize, if any, and what no field's name tells, which a
+ * run that anonymizes copies too. "None" was said of a run in the mode
+ * standard, which copies every account's name.
+ *
+ * @param left - What a run that anonymizes copies all the same; absent for one that does not.
+ */
+function personalWords(
+  t: TFunction,
+  asIs: WholeOrgDryRun['personalAsIs'],
+  left: string | undefined,
+): string {
+  const count = asIs.reduce((sum, { fields }) => sum + fields.length, 0);
+  if (count === 0) return left ?? t('forgeRun.wholeOrgDryRun.personalNone');
+  const fields = t('forgeRun.wholeOrgDryRun.personalFields', {
+    count,
+    formatted: n(count),
+    objects: asIs.map(({ objectApiName }) => objectApiName).join(', '),
+  });
+  return left === undefined ? fields : t('forgeRun.wholeOrgDryRun.personalAnd', { fields, left });
+}
+
+/**
  * What the dry run of a clone of the whole org said, on its results: it
  * stops at the run's write gate once the source is counted, reading no row
  * and writing nothing, and says what the run would write of each object, what
@@ -120,6 +147,7 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
   dry,
   source,
   target,
+  anonymization,
   checkpointAsked,
   sampleOffer,
   onCopySample,
@@ -128,7 +156,6 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
   const tableId = useId();
   const refused = dry.wouldBeRefused.length > 0;
   const written = dry.wouldInsert.filter(({ rows }) => rows > 0);
-  const personalFields = dry.personalAsIs.reduce((sum, { fields }) => sum + fields.length, 0);
   const leftOutObjects = dry.leftOut.objects.length;
   const leftOutReasons = useMemo(
     () =>
@@ -270,14 +297,7 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
     {
       id: 'personal',
       label: t('forgeRun.wholeOrgDryRun.personalAsIs'),
-      value:
-        personalFields === 0
-          ? t('forgeRun.wholeOrgDryRun.personalNone')
-          : t('forgeRun.wholeOrgDryRun.personalFields', {
-              count: personalFields,
-              formatted: n(personalFields),
-              objects: dry.personalAsIs.map(({ objectApiName }) => objectApiName).join(', '),
-            }),
+      value: personalWords(t, dry.personalAsIs, copiedAllTheSame(t, anonymization)),
     },
   ];
 

@@ -922,6 +922,18 @@ describe('syncAnonymizationLines', () => {
     ]);
   });
 
+  it('says it recognized no personal field, never that none holds personal data', () => {
+    const [line] = syncAnonymizationLines({
+      fields: {},
+      noRows: [],
+      values: 0,
+      saltFingerprint: 'a1b2c3d4e5f6',
+      saltSource: 'environment',
+    });
+
+    expect(line).toBe('anonymize: SandForge recognized no personal field in the objects it writes');
+  });
+
   it('says nothing was anonymized, never that no field holds personal data, when no object had a row to write', () => {
     const lines = syncAnonymizationLines({
       fields: {},

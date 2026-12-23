@@ -1,16 +1,21 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, within, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import { ForgeWholeOrgDryRunResult } from './ForgeWholeOrgDryRun';
+import type { ForgeRunAnonymizationChoice } from './forgeRunMode';
 import { sampleBudgetTerms, wholeOrgDryRun, wholeOrgSample } from './testing/wholeOrg';
 
 /** The result as the results screen draws it, the source `prod` into `uat`. */
-function renderDry(over: Parameters<typeof wholeOrgDryRun>[0] = {}): void {
+function renderDry(
+  over: Parameters<typeof wholeOrgDryRun>[0] = {},
+  anonymization?: ForgeRunAnonymizationChoice,
+): void {
   render(
     <ForgeWholeOrgDryRunResult
       dry={wholeOrgDryRun(over)}
       source="prod"
       target="uat"
+      anonymization={anonymization}
       checkpointAsked={false}
     />,
   );
@@ -199,6 +204,34 @@ describe('ForgeWholeOrgDryRunResult', () => {
     expect(screen.getByTestId('forge-whole-org-dry-run-personal').textContent).toBe(
       '5 fields, on Account, Contact, Lead',
     );
+  });
+
+  it('says what a run copies as it is by its mode, never none of one that anonymizes', () => {
+    const personal = () => screen.getByTestId('forge-whole-org-dry-run-personal').textContent;
+    const standard =
+      'account names, most of each address, every text and any field SandForge does not recognize';
+    const everything =
+      'any name typed in a text but the record’s own, and any field SandForge does not recognize';
+    const birthdate = [{ objectApiName: 'Contact', fields: ['Birthdate'] }];
+
+    for (const [asIs, anonymization, said] of [
+      [[], { anonymizePII: true }, standard],
+      [[], { anonymizePII: true, anonymizationMode: 'everything' }, everything],
+      [birthdate, { anonymizePII: true }, `1 field, on Contact; and ${standard}`],
+      [birthdate, { anonymizePII: false }, '1 field, on Contact'],
+      [
+        [],
+        { anonymizePII: false, anonymizationMode: 'everything' },
+        'every field, as Anonymize PII is off; discovery named none personal',
+      ],
+    ] as const) {
+      renderDry(
+        { personalAsIs: asIs.map((o) => ({ ...o, fields: [...o.fields] })) },
+        anonymization,
+      );
+      expect(personal()).toBe(said);
+      cleanup();
+    }
   });
 
   it('says the person accounts a target without any takes as business accounts, and nothing of a target that has them', () => {

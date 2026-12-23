@@ -189,7 +189,7 @@ describe('QuickSyncPreviewStep', () => {
       useAnonymizationModeStore.setState({ setting: 'everything' });
       const before = render(<QuickSyncPreviewStep {...defaultProps} />);
       expect(screen.getByTestId('quick-sync-anonymized-note').textContent).toContain(
-        'Every personal field is anonymized before it is written',
+        'Every field SandForge recognizes as personal is anonymized before it is written',
       );
       before.unmount();
 

@@ -10,6 +10,8 @@ import { useForgeStore } from '../../stores/useForgeStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { Button } from '../../components/ui/Button';
 import { uiLocale } from '../../utils/formatters';
+import { copiedAllTheSame } from './copiedAllTheSame';
+import type { ForgeRunAnonymizationChoice } from './forgeRunMode';
 import { ReviewWholeOrgSample } from './ReviewWholeOrgSample';
 
 /** The id of the line that says the personal fields copied as they are, which Execute is described by. */
@@ -38,7 +40,8 @@ export function personalFieldsAsIs(
 /** Props for {@link ReviewWholeOrgNotes}. */
 export interface ReviewWholeOrgNotesProps {
   graph: ForgeGraph;
-  anonymizePII: boolean;
+  /** What the run's config says of its anonymization: what it copies as it is depends on it. */
+  anonymization: ForgeRunAnonymizationChoice;
   targetOrgId: string;
   /** The target org, as the user knows it. */
   target: string;
@@ -49,20 +52,23 @@ export interface ReviewWholeOrgNotesProps {
  * rows: first, what it copies of each object — every record, or a sample
  * that fits the target, read against what the target has left
  * (`ReviewWholeOrgSample`) —; the personal fields it copies as they are, not anonymized, by
- * object — said before the run, not only in the confirmation — and what the
+ * object — said before the run, not only in the confirmation —, and what a
+ * run that anonymizes copies all the same, by its mode; and what the
  * target already holds of the objects it copies, read of the org's own
  * record counts, with where to empty them first: the run adds its records
  * beside those, it does not replace them.
  */
 export const ReviewWholeOrgNotes: React.FC<ReviewWholeOrgNotesProps> = ({
   graph,
-  anonymizePII,
+  anonymization,
   targetOrgId,
   target,
 }) => {
   const { t } = useTranslation();
   const locale = uiLocale();
+  const { anonymizePII } = anonymization;
   const asIs = useMemo(() => personalFieldsAsIs(graph, anonymizePII), [graph, anonymizePII]);
+  const left = copiedAllTheSame(t, anonymization);
   const fieldCount = asIs.reduce((sum, { fields }) => sum + fields.length, 0);
   // Every node, included or not, so a node taken in or out asks nothing again:
   // the objects shown are those the run copies.
@@ -124,14 +130,19 @@ export const ReviewWholeOrgNotes: React.FC<ReviewWholeOrgNotesProps> = ({
             data-testid="review-personal-as-is"
             className="text-text-primary"
           >
-            {fieldCount === 0
-              ? t('forgeRun.review.wholeOrg.personalNone')
-              : t('forgeRun.review.wholeOrg.personalAsIs', {
+            {fieldCount > 0
+              ? t('forgeRun.review.wholeOrg.personalAsIs', {
                   count: fieldCount,
                   formatted: fieldCount.toLocaleString(locale),
                   objects: asIs.length.toLocaleString(locale),
                   target,
-                })}
+                })
+              : left !== undefined
+                ? t('forgeRun.review.wholeOrg.personalNone', { left })
+                : t('forgeRun.review.wholeOrg.personalOff', { target })}
+            {fieldCount > 0 &&
+              left !== undefined &&
+              ` ${t('forgeRun.review.wholeOrg.personalLeftToo', { left })}`}
           </p>
           {fieldCount > 0 && (
             // On the warning's tint the secondary text falls under AA: the

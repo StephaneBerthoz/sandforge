@@ -603,7 +603,7 @@ export const ForgeReview: React.FC = () => {
         {graph && config && wholeOrg && (
           <ReviewWholeOrgNotes
             graph={graph}
-            anonymizePII={config.anonymizePII}
+            anonymization={config}
             targetOrgId={config.targetOrgId}
             target={targetName}
           />

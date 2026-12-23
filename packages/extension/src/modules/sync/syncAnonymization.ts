@@ -784,7 +784,7 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
       : noRows.length > 0
         ? `anonymize: no row of ${noRows.join(', ')} to write: none of their fields was looked ` +
           'at, nothing anonymized'
-        : 'anonymize: no field of the objects it writes holds personal data',
+        : 'anonymize: SandForge recognized no personal field in the objects it writes',
   ];
   if (total > 0 && noRows.length > 0) {
     lines.push(
