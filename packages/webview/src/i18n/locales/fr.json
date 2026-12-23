@@ -8373,6 +8373,10 @@
     "syncInto": "Synchroniser vers {{target}}",
     "insertsNeutralized": "Insère chaque enregistrement ; les e-mails et les numéros de téléphone sont neutralisés.",
     "readCut": "{{read}} des {{held}} enregistrements de l'org source : le reste n'est pas copié.",
+    "notCopied_one": "{{count}} champ n'est pas copié",
+    "notCopied_other": "{{count}} champs ne sont pas copiés",
+    "notCopiedWhy": "L'org cible n'a pas de champ de ces noms, ou l'utilisateur sous lequel l'exécution écrit ne peut pas les remplir. Pour en copier un dans un champ d'un autre nom, faites la correspondance dans l'assistant complet.",
+    "fieldsUnread": "Les champs que l'org cible accepte n'ont pas pu être lus ({{reason}}) : l'exécution peut en laisser de côté, ou être refusée.",
     "refusal": {
       "storage": "La synchronisation a été refusée avant d'écrire quoi que ce soit : ses enregistrements prennent plus de stockage de données qu'il n'en reste à l'org cible. Sync rapide n'a pas de filtre : retirez des objets ici, ou ouvrez-les dans l'assistant, où chaque objet prend un filtre. Pour copier une partie de la source qui tient dans la cible, utilisez Forge avec la profondeur ALL et Enregistrements / objet réglé sur Un échantillon qui tient dans la cible. Ou libérez du stockage de données dans l'org cible : DataOps → Vidage → Vider des objets supprime ce qu'elle contient de ces objets.",
       "openInWizard": "Ouvrir dans l'assistant",

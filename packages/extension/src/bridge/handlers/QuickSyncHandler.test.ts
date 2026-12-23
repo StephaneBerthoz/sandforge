@@ -240,6 +240,60 @@ describe('QuickSyncHandler', () => {
     });
   });
 
+  it('names on the estimate the source fields the target takes none of, before anything is copied', async () => {
+    const field = (name: string) => ({ name, label: name, type: 'string', createable: true });
+    mockGetConn.mockImplementation(
+      async (orgId: string) =>
+        ({
+          query: async () => ({ totalSize: 3 }),
+          describe: async (objectApiName: string) => {
+            if (orgId === 'org-left-tgt' && objectApiName === 'Gone__c') {
+              throw new Error('NOT_FOUND: The requested resource does not exist');
+            }
+            return {
+              fields:
+                orgId === 'org-left-src'
+                  ? [field('Name'), field('Region__c'), field('Score__c')]
+                  : [field('Name'), ...(objectApiName === 'Contact' ? [field('Region__c')] : [])],
+            };
+          },
+        }) as never,
+    );
+
+    await handler.handle(
+      inboundRequest({
+        id: 'req-left',
+        type: 'quicksync:preview',
+        timestamp: Date.now(),
+        payload: {
+          sourceOrgId: 'org-left-src',
+          targetOrgId: 'org-left-tgt',
+          selectedObjects: ['Account', 'Contact', 'Gone__c'],
+          parentObjects: [],
+        },
+      }),
+    );
+
+    const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
+    const response = postToWebview.mock.calls[0][0] as BaseMessage & {
+      payload: { preview: QuickSyncPreview };
+    };
+    // An object the target would not describe keeps its count, with why.
+    expect(response.payload.preview.objects).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Account',
+        recordCount: 3,
+        fieldsNotCopied: ['Region__c', 'Score__c'],
+      }),
+      expect.objectContaining({ objectApiName: 'Contact', fieldsNotCopied: ['Score__c'] }),
+      expect.objectContaining({
+        objectApiName: 'Gone__c',
+        recordCount: 3,
+        fieldsUnread: 'NOT_FOUND: The requested resource does not exist',
+      }),
+    ]);
+  });
+
   it('handles quicksync:execute with valid config and returns sync config', async () => {
     const mockDescribe = vi.fn().mockResolvedValue({
       fields: [

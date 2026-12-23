@@ -292,39 +292,65 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
             {preview.objects.map((obj) => (
               <div
                 key={obj.objectApiName}
-                className="flex items-center justify-between px-3 py-2 rounded-sm bg-(--sf-bg-primary) border border-(--sf-border)"
+                className="flex flex-col gap-1 px-3 py-2 rounded-sm bg-(--sf-bg-primary) border border-(--sf-border)"
               >
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-(--sf-text-primary)">
-                    {obj.objectApiName}
-                  </span>
-                  {obj.isParentDependency && (
-                    <Badge variant="warning" className="text-[8px]">
-                      {t('quickSync.parentDependency')}
-                    </Badge>
-                  )}
-                </div>
-                {/* The records are counted; the calls are a guess — one for
-                    each batch of them — and are said to be one, as the
-                    summary above says its own. */}
-                <div className="flex items-center gap-4 text-[10px] text-(--sf-text-secondary)">
-                  {/* Counted past the bound a run reads to: said, as the
-                      run copies the bound's worth alone. */}
-                  {obj.heldInSource !== undefined ? (
-                    <span
-                      className="text-status-warning"
-                      data-testid={`quick-sync-preview-read-cut-${obj.objectApiName}`}
-                    >
-                      {t('quickSync.readCut', {
-                        read: formatNumber(obj.recordCount),
-                        held: formatNumber(obj.heldInSource),
-                      })}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-(--sf-text-primary)">
+                      {obj.objectApiName}
                     </span>
-                  ) : (
-                    <span>{t('common.recordCount', { count: obj.recordCount })}</span>
-                  )}
-                  <span>{t('common.estimatedApiCallCount', { count: obj.estimatedApiCalls })}</span>
+                    {obj.isParentDependency && (
+                      <Badge variant="warning" className="text-[8px]">
+                        {t('quickSync.parentDependency')}
+                      </Badge>
+                    )}
+                  </div>
+                  {/* The records are counted; the calls are a guess — one for
+                      each batch of them — and are said to be one, as the
+                      summary above says its own. */}
+                  <div className="flex items-center gap-4 text-[10px] text-(--sf-text-secondary)">
+                    {/* Counted past the bound a run reads to: said, as the
+                        run copies the bound's worth alone. */}
+                    {obj.heldInSource !== undefined ? (
+                      <span
+                        className="text-status-warning"
+                        data-testid={`quick-sync-preview-read-cut-${obj.objectApiName}`}
+                      >
+                        {t('quickSync.readCut', {
+                          read: formatNumber(obj.recordCount),
+                          held: formatNumber(obj.heldInSource),
+                        })}
+                      </span>
+                    ) : (
+                      <span>{t('common.recordCount', { count: obj.recordCount })}</span>
+                    )}
+                    <span>
+                      {t('common.estimatedApiCallCount', { count: obj.estimatedApiCalls })}
+                    </span>
+                  </div>
                 </div>
+                {/* What the copies go without: Quick Sync shows no mapping, and
+                    left these fields out without a word. */}
+                {obj.fieldsNotCopied && obj.fieldsNotCopied.length > 0 && (
+                  <details
+                    className="text-xs text-(--sf-text-secondary)"
+                    data-testid={`quick-sync-not-copied-${obj.objectApiName}`}
+                  >
+                    <summary className="cursor-pointer">
+                      {t('quickSync.notCopied', { count: obj.fieldsNotCopied.length })}
+                    </summary>
+                    <p className="font-mono wrap-break-word">{obj.fieldsNotCopied.join(', ')}</p>
+                    <p>{t('quickSync.notCopiedWhy')}</p>
+                  </details>
+                )}
+                {obj.fieldsUnread !== undefined && (
+                  <p
+                    className="text-xs text-status-warning"
+                    data-testid={`quick-sync-fields-unread-${obj.objectApiName}`}
+                  >
+                    {t('quickSync.fieldsUnread', { reason: obj.fieldsUnread })}
+                  </p>
+                )}
               </div>
             ))}
           </div>

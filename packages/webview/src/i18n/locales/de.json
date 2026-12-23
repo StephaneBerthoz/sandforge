@@ -8373,6 +8373,10 @@
     "syncInto": "In {{target}} synchronisieren",
     "insertsNeutralized": "Fügt jeden Datensatz ein; E-Mail-Adressen und Telefonnummern werden neutralisiert.",
     "readCut": "{{read}} der {{held}} Datensätze der Quell-Org: Der Rest wird nicht kopiert.",
+    "notCopied_one": "{{count}} Feld wird nicht kopiert",
+    "notCopied_other": "{{count}} Felder werden nicht kopiert",
+    "notCopiedWhy": "Die Ziel-Org hat kein Feld mit diesen Namen, oder der Benutzer, unter dem der Lauf schreibt, darf sie nicht füllen. Um eines in ein Feld mit anderem Namen zu kopieren, ordnen Sie es im vollständigen Assistenten zu.",
+    "fieldsUnread": "Welche Felder die Ziel-Org annimmt, konnte nicht gelesen werden ({{reason}}): Der Lauf lässt möglicherweise einige aus oder wird abgelehnt.",
     "refusal": {
       "storage": "Die Synchronisierung wurde abgelehnt, bevor sie etwas geschrieben hat: Ihre Datensätze brauchen mehr Datenspeicher, als der Ziel-Org bleibt. Schnell-Sync hat keinen Filter: Lassen Sie hier Objekte weg, oder öffnen Sie sie im Assistenten, wo jedes Objekt einen Filter erhält. Um einen Teil der Quelle zu kopieren, der in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und Datensätze pro Objekt auf Eine Stichprobe, die in das Ziel passt. Oder geben Sie Datenspeicher in der Ziel-Org frei: DataOps → Leeren → Objekte leeren löscht, was sie von diesen Objekten enthält.",
       "openInWizard": "Im Assistenten öffnen",

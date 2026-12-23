@@ -8,6 +8,10 @@ export interface RecordCountResult {
   count: number;
   /** The records counted, when past that bound. */
   heldInSource?: number;
+  /** The source's fields the run leaves out, the target taking none of their name. */
+  fieldsNotCopied?: string[];
+  /** Why those could not be told, in the org's words. */
+  fieldsUnread?: string;
 }
 
 /** Default batch size for API call estimation. */
@@ -44,6 +48,8 @@ export class QuickSyncPreviewEstimator {
       ...(rc.heldInSource !== undefined ? { heldInSource: rc.heldInSource } : {}),
       estimatedApiCalls: rc.count > 0 ? Math.ceil(rc.count / effectiveBatchSize) : 0,
       isParentDependency: parentObjects.has(rc.objectApiName),
+      ...(rc.fieldsNotCopied ? { fieldsNotCopied: rc.fieldsNotCopied } : {}),
+      ...(rc.fieldsUnread !== undefined ? { fieldsUnread: rc.fieldsUnread } : {}),
     }));
 
     const totalRecords = objects.reduce((sum, o) => sum + o.recordCount, 0);

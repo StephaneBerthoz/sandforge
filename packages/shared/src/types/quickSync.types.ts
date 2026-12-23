@@ -32,6 +32,13 @@ export interface QuickSyncObjectPreview {
   estimatedApiCalls: number;
   /** Whether this object was auto-added as a parent dependency. */
   isParentDependency: boolean;
+  /**
+   * The source's fields the run leaves out: the target has no field of their
+   * name, or its user may not set it. Absent when it copies them all.
+   */
+  fieldsNotCopied?: string[];
+  /** Why those could not be told, in the org's words; absent when they were. */
+  fieldsUnread?: string;
 }
 
 /** Preview data shown before Quick Sync execution. */

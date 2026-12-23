@@ -8373,6 +8373,10 @@
     "syncInto": "Sincronizar em {{target}}",
     "insertsNeutralized": "Insere cada registro; e-mails e números de telefone são neutralizados.",
     "readCut": "{{read}} dos {{held}} registros da org de origem: o restante não é copiado.",
+    "notCopied_one": "{{count}} campo não é copiado",
+    "notCopied_other": "{{count}} campos não são copiados",
+    "notCopiedWhy": "A org de destino não tem campo com estes nomes, ou o usuário com que a execução grava não pode preenchê-los. Para copiar um deles em um campo de outro nome, mapeie-o no assistente completo.",
+    "fieldsUnread": "Não foi possível ler quais campos a org de destino aceita ({{reason}}): a execução pode deixar alguns de fora, ou ser recusada.",
     "refusal": {
       "storage": "A sincronização foi recusada antes de gravar qualquer coisa: seus registros ocupam mais armazenamento de dados do que resta à org de destino. O Sync rápido não tem filtro: retire objetos aqui, ou abra-os no assistente, onde cada objeto aceita um filtro. Para copiar uma parte da origem que caiba no destino, use o Forge com a profundidade ALL e Registros por objeto em Uma amostra que caiba no destino. Ou libere armazenamento de dados na org de destino: DataOps → Esvaziamento → Esvaziar objetos exclui o que ela contém desses objetos.",
       "openInWizard": "Abrir no assistente",

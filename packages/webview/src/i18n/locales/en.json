@@ -8373,6 +8373,10 @@
     "syncInto": "Sync into {{target}}",
     "insertsNeutralized": "Inserts every record; emails and phone numbers are neutralized.",
     "readCut": "{{read}} of the {{held}} records the source org holds: the rest is not copied.",
+    "notCopied_one": "{{count}} field is not copied",
+    "notCopied_other": "{{count}} fields are not copied",
+    "notCopiedWhy": "The target org has no field of these names, or the user the run writes as may not set them. To copy one into a field of another name, map it in the full wizard.",
+    "fieldsUnread": "Which fields the target org takes could not be read ({{reason}}): the run may go without some, or be refused.",
     "refusal": {
       "storage": "The sync was refused before it wrote anything: its records take more data storage than the target org has left. Quick Sync has no filter: leave objects out here, or open them in the wizard, where each object takes a filter. To copy part of the source that fits the target, use Forge with Depth ALL and Records per object set to A sample that fits the target. Or free data storage in the target org: DataOps → Emptying → Empty objects deletes what it holds of these objects.",
       "openInWizard": "Open in the wizard",

@@ -2067,7 +2067,7 @@ export const quickSyncDetectRelationshipsPayloadSchema = z
 export const quickSyncPreviewPayloadSchema = z
   .object({
     sourceOrgId: orgIdSchema,
-    // Sent by the webview flow; not consumed by the handler today.
+    // The estimate names the source's fields this org does not take.
     targetOrgId: orgIdSchema.optional(),
     selectedObjects: z.array(sfApiNameSchema).min(1).max(MAX_OBJECTS_PER_REQUEST),
     parentObjects: z.array(sfApiNameSchema).max(MAX_OBJECTS_PER_REQUEST).optional(),

@@ -15,9 +15,14 @@ import type { DescribeFieldInfo } from '../../modules/sync/RelationshipDetector.
 import { QuickSyncPreviewEstimator } from '../../modules/sync/QuickSyncPreviewEstimator.js';
 import type { RecordCountResult } from '../../modules/sync/QuickSyncPreviewEstimator.js';
 import { AutoFieldMapper } from '../../modules/sync/AutoFieldMapper.js';
-import type { AutoMapFieldInfo } from '../../modules/sync/AutoFieldMapper.js';
+import {
+  quickSyncFieldsOf,
+  type QuickSyncField,
+  type QuickSyncFieldMap,
+} from '../../modules/sync/quickSyncFields.js';
 import { describeCached } from '../../core/connection/describeCache.js';
 import { syncReadCapOf } from '../../modules/sync/syncReadCap.js';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 
 /** Message types handled by QuickSyncHandler. */
 const QUICKSYNC_TYPES = new Set([
@@ -250,6 +255,9 @@ export class QuickSyncHandler implements DomainHandler {
           objectApiName,
           count: Math.min(held, readCap),
           ...(held > readCap ? { heldInSource: held } : {}),
+          ...(payload.targetOrgId
+            ? await this.fieldsSaid(payload.sourceOrgId, payload.targetOrgId, objectApiName)
+            : {}),
         });
       }
 
@@ -261,6 +269,48 @@ export class QuickSyncHandler implements DomainHandler {
       this.deps.log(`[TX] ${response.type} id=${response.id}`);
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'quicksync:preview', 'quicksync:error', msg, err);
+    }
+  }
+
+  /**
+   * The fields a run copies of an object and those it leaves out. Described
+   * once per org for a few minutes: the estimate, the configuration and the
+   * run ask the same of the same orgs.
+   */
+  private async fieldsOf(
+    sourceOrgId: string,
+    targetOrgId: string,
+    objectApiName: string,
+  ): Promise<QuickSyncFieldMap> {
+    const described = async (orgId: string): Promise<QuickSyncField[]> => {
+      const { fields } = await describeCached(orgId, objectApiName, async () =>
+        (await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager)).describe(
+          objectApiName,
+        ),
+      );
+      return fields as QuickSyncField[];
+    };
+    const [source, target] = await Promise.all([described(sourceOrgId), described(targetOrgId)]);
+    return quickSyncFieldsOf(this.autoFieldMapper, source, target);
+  }
+
+  /**
+   * What the estimate says of an object's fields: those the run leaves out, or
+   * why they could not be read. An org that does not describe the object costs
+   * the estimate its fields, not its counts.
+   */
+  private async fieldsSaid(
+    sourceOrgId: string,
+    targetOrgId: string,
+    objectApiName: string,
+  ): Promise<Pick<RecordCountResult, 'fieldsNotCopied' | 'fieldsUnread'>> {
+    try {
+      const { notCopied } = await this.fieldsOf(sourceOrgId, targetOrgId, objectApiName);
+      return notCopied.length > 0 ? { fieldsNotCopied: notCopied } : {};
+    } catch (err: unknown) {
+      const reason = extractErrorMessage(err);
+      this.deps.log(`[WARN] quicksync:preview fields of ${objectApiName} unread: ${reason}`);
+      return { fieldsUnread: reason };
     }
   }
 
@@ -287,17 +337,6 @@ export class QuickSyncHandler implements DomainHandler {
       // Validate with Zod
       const validatedConfig = QuickSyncConfigSchema.parse(payload.config);
 
-      const sourceConn = await getJsforceConnection(
-        validatedConfig.sourceOrgId,
-        this.deps.orgRegistry,
-        this.deps.orgManager,
-      );
-      const targetConn = await getJsforceConnection(
-        validatedConfig.targetOrgId,
-        this.deps.orgRegistry,
-        this.deps.orgManager,
-      );
-
       // Build per-object configs with auto-field mapping
       // Deduplicated for the same reason as in handlePreview above.
       const allObjects = [
@@ -317,42 +356,11 @@ export class QuickSyncHandler implements DomainHandler {
         const objectApiName = allObjects[i];
         const isParent = validatedConfig.parentObjects.includes(objectApiName);
 
-        // Describe both source and target to get field metadata for auto-mapping.
-        // Cached: the run describes the same objects on the same orgs again a
-        // few seconds later, to compare field types before writing.
-        const [sourceDesc, targetDesc] = await Promise.all([
-          describeCached(validatedConfig.sourceOrgId, objectApiName, () =>
-            sourceConn.describe(objectApiName),
-          ),
-          describeCached(validatedConfig.targetOrgId, objectApiName, () =>
-            targetConn.describe(objectApiName),
-          ),
-        ]);
-
-        const sourceFields: AutoMapFieldInfo[] = (
-          sourceDesc.fields as Array<{
-            name: string;
-            label: string;
-            type: string;
-            createable: boolean;
-          }>
-        )
-          .filter((f) => f.createable)
-          .map((f) => ({ apiName: f.name, label: f.label, type: f.type }));
-
-        const targetFields: AutoMapFieldInfo[] = (
-          targetDesc.fields as Array<{
-            name: string;
-            label: string;
-            type: string;
-            createable: boolean;
-          }>
-        )
-          .filter((f) => f.createable)
-          .map((f) => ({ apiName: f.name, label: f.label, type: f.type }));
-
-        const suggestions = this.autoFieldMapper.suggest(sourceFields, targetFields);
-        const fieldMappings = this.autoFieldMapper.toMappings(suggestions);
+        const { fieldMappings } = await this.fieldsOf(
+          validatedConfig.sourceOrgId,
+          validatedConfig.targetOrgId,
+          objectApiName,
+        );
 
         objectConfigs.push({
           objectApiName,

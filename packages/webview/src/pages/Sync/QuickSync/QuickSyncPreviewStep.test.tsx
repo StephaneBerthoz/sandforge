@@ -129,6 +129,38 @@ describe('QuickSyncPreviewStep', () => {
     onBack: vi.fn(),
   };
 
+  it('names under each object the source fields its copies go without, and what could not be read', () => {
+    render(
+      <QuickSyncPreviewStep
+        {...defaultProps}
+        preview={{
+          ...mockPreview,
+          objects: [
+            { ...mockPreview.objects[0], fieldsNotCopied: ['Region__c', 'Score__c'] },
+            { ...mockPreview.objects[1], fieldsUnread: 'NOT_FOUND' },
+          ],
+        }}
+      />,
+    );
+
+    const left = screen.getByTestId('quick-sync-not-copied-Account');
+    expect(within(left).getByText('2 fields are not copied')).toBeDefined();
+    expect(within(left).getByText('Region__c, Score__c')).toBeDefined();
+    // The way to copy one all the same.
+    expect(left.textContent).toContain('map it in the full wizard');
+    expect(screen.getByTestId('quick-sync-fields-unread-Contact').textContent).toContain(
+      'could not be read (NOT_FOUND)',
+    );
+    expect(screen.queryByTestId('quick-sync-not-copied-Contact')).toBeNull();
+  });
+
+  it('says nothing of the fields of an object copied whole', () => {
+    render(<QuickSyncPreviewStep {...defaultProps} />);
+
+    expect(screen.queryByTestId('quick-sync-not-copied-Account')).toBeNull();
+    expect(screen.queryByTestId('quick-sync-fields-unread-Account')).toBeNull();
+  });
+
   it('asks what the last run between the two orgs left of the objects before it inserts them again', () => {
     mockPostMessage.mockClear();
     render(
