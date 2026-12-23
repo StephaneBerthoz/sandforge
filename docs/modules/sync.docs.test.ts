@@ -572,7 +572,7 @@ describe('docs/modules/sync.md', () => {
     expect(DOC).toContain('Verify is not offered under it');
   });
 
-  it('says the texts 1.92.0 redacts otherwise are read whole by no run, and kept in the target by a delta configuration or target wins', () => {
+  it('says the texts 1.92.0 and 1.93.0 redact otherwise are read whole by no run, and kept in the target by a delta configuration or target wins', () => {
     // Positive control: the rule a watermark records is still that of 1.91.0,
     // a bidirectional run compares the target's records at every run, and
     // target wins leaves every field of a conflict to the target, out of the
@@ -586,10 +586,11 @@ describe('docs/modules/sync.md', () => {
     const flat = (doc: string): string => doc.replace(/\s+/g, ' ');
     const dataOps = readFileSync(resolve(HERE, 'dataops.md'), 'utf8');
 
-    expect(DOC).toContain('1.89.0 or 1.91.0, not 1.92.0');
+    expect(DOC).toContain('1.89.0 or 1.91.0, not 1.92.0 nor 1.93.0');
     for (const doc of [DOC, dataOps].map(flat)) {
       expect(doc).toContain('SandForge 1.92.0 also replaces, in the texts,');
-      expect(doc).toContain('It reads no object whole for its new rules.');
+      expect(doc).toContain('SandForge 1.93.0 also replaces a card');
+      expect(doc).toContain('Neither reads an object whole for its new rules.');
       expect(doc).toContain(
         'until **Run full next time** (Saved tab) writes them by the new rules',
       );
