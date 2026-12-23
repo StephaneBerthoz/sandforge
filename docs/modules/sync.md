@@ -401,9 +401,11 @@ Before execution, the Review step shows:
   toward each other, do not echo forever.
 - **Stopping and resuming** -- After each batch the session stores, per
   channel, where it got to. The next session from the same source org to the
-  same target resumes right after it, whatever other sessions of the source ran
-  in between, so changes made while nothing was listening are replayed; a
-  session that writes nothing resumes where the last such session stopped. An
+  same target resumes each object it writes right after the last session that
+  wrote it there, whatever other sessions of the source ran in between, so
+  changes made while nothing was listening are replayed; an object a session
+  only watches resumes where the last session that only watched it stopped,
+  and watching it uses up none of the changes a target is owed. An
   object that had no change yet resumes from when a session first listened to
   it. What was received and not yet written when a session stopped is replayed
   too. The org keeps change events for three days: a resume point it no longer

@@ -40,7 +40,7 @@ import { ContactPointNeutralizer } from '../../modules/forge/stages/ContactPoint
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { targetWriteFieldsOf } from '../../modules/sync/targetWriteFields.js';
 import { applyPlanFor } from '../../modules/realtime/applyPlan.js';
-import { REALTIME_CLIENT_ID } from '../../modules/realtime/changeEvent.js';
+import { REALTIME_CLIENT_ID, changeEventChannel } from '../../modules/realtime/changeEvent.js';
 import { fayeTransport, type CometdTransport } from '../../modules/realtime/cometdTransport.js';
 import {
   CHANNEL_MEMBERS_QUERY,
@@ -678,6 +678,7 @@ export class RealtimeHandler implements DomainHandler {
           );
         }
       };
+      const written = new Set(plans.map((plan) => changeEventChannel(plan.objectApiName)));
       const session: RealtimeSession = new RealtimeSession(
         {
           sessionId,
@@ -688,12 +689,11 @@ export class RealtimeHandler implements DomainHandler {
         },
         {
           openTransport: () => this.access.openTransport(parsed.sourceOrgId),
-          // Where the last session writing to the same org stopped; one that
-          // writes nothing reads on its own points.
-          replayStore: new ReplayStore(
-            this.deps.configStore,
-            parsed.sourceOrgId,
-            plans.length > 0 ? parsed.targetOrgId : 'watch',
+          // Each object written resumes where the last session writing it to
+          // the same org stopped; an object only watched reads on its own
+          // points, so watching it uses up none of the target's changes.
+          replayStore: new ReplayStore(this.deps.configStore, parsed.sourceOrgId, (channel) =>
+            written.has(channel) ? parsed.targetOrgId : 'watch',
           ),
           sink: {
             events: (batch) => this.pushEvents(batch),

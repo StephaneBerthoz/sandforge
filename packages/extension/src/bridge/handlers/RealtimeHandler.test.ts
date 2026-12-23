@@ -981,4 +981,41 @@ describe('RealtimeHandler', () => {
       '/data/LeadChangeEvent': 10,
     });
   });
+
+  it('resumes an object from where the last session writing it stopped, past one that wrote another object and only watched it', async () => {
+    const { handler, transport, configStore } = setup();
+    await handler.handle(start());
+    transport.send('/data/LeadChangeEvent', leadUpdate(9, 'Buyer'));
+    await vi.advanceTimersByTimeAsync(150);
+    await handler.handle(request('realtime:stop', { sessionId: '' }));
+    // Writes Contact to the same org, and only watches Lead.
+    await handler.handle(
+      start({
+        watchedObjects: ['Lead', 'Contact'],
+        apply: [
+          {
+            objectApiName: 'Contact',
+            match: { kind: 'externalId', field: 'Ext__c' },
+            applyDeletes: false,
+          },
+        ],
+      }),
+    );
+    transport.send('/data/LeadChangeEvent', leadUpdate(10, 'Owner'));
+    await vi.advanceTimersByTimeAsync(150);
+    await handler.handle(request('realtime:stop', { sessionId: '' }));
+    vi.mocked(transport.transport.subscribe).mockClear();
+
+    await handler.handle(start());
+
+    // Change 10 was only watched: the session writing Lead replays it.
+    expect(transport.transport.subscribe).toHaveBeenCalledWith(
+      '/data/LeadChangeEvent',
+      9,
+      expect.any(Function),
+    );
+    expect(configStore.get('realtime:replay:org-source:watch')).toMatchObject({
+      '/data/LeadChangeEvent': 10,
+    });
+  });
 });

@@ -24,10 +24,10 @@ const SINCE_PREFIX = 'since:';
  * after it, and the changes made while nothing was listening are replayed
  * instead of lost. The org keeps them three days.
  *
- * The points are kept per target org, and apart for the sessions that write
- * nothing: shared by every session of the source org, a session that only
- * watched, or wrote to another org, moved them on past changes the first
- * target never got.
+ * The points are kept per target org, and apart for the channels a session
+ * only watches: shared by every session of the source org, a session that
+ * only watched an object, or wrote it to another org, moved them on past
+ * changes the first target never got.
  */
 export class ReplayStore {
   /**
@@ -37,8 +37,12 @@ export class ReplayStore {
   constructor(
     private readonly configStore: Pick<ConfigStore, 'get' | 'set' | 'delete' | 'getByCategory'>,
     private readonly sourceOrgId: string,
-    /** The target org the session writes to, or `watch` for one that writes nothing. */
-    private readonly readFor?: string,
+    /**
+     * The target org a channel's changes are written to, or `watch` for one
+     * only watched; a function of the channel for a session that writes some
+     * of its objects and watches others.
+     */
+    private readonly readFor?: string | ((channel: string) => string),
   ) {}
 
   /** The key of the whole source org, as earlier versions kept it. */
@@ -46,11 +50,13 @@ export class ReplayStore {
     return `${REPLAY_KEY_PREFIX}${this.sourceOrgId}`;
   }
 
-  private get key(): string {
-    return this.readFor === undefined ? this.orgKey : `${this.orgKey}:${this.readFor}`;
+  /** The key `channel`'s points are kept under. */
+  private keyOf(channel: string): string {
+    const readFor = typeof this.readFor === 'function' ? this.readFor(channel) : this.readFor;
+    return readFor === undefined ? this.orgKey : `${this.orgKey}:${readFor}`;
   }
 
-  private read(key = this.key): Record<string, number> {
+  private read(key: string): Record<string, number> {
     const stored = this.configStore.get<Record<string, unknown>>(key);
     const positions: Record<string, number> = {};
     if (!stored || typeof stored !== 'object') return positions;
@@ -66,8 +72,9 @@ export class ReplayStore {
    * whole source org.
    */
   get(channel: string): number | undefined {
-    const own = this.read()[channel];
-    if (own !== undefined || this.readFor === undefined) return own;
+    const key = this.keyOf(channel);
+    const own = this.read(key)[channel];
+    if (own !== undefined || key === this.orgKey) return own;
     return this.read(this.orgKey)[channel];
   }
 
@@ -76,7 +83,7 @@ export class ReplayStore {
    * epoch milliseconds, or `undefined` when it never was.
    */
   since(channel: string): number | undefined {
-    return this.read()[`${SINCE_PREFIX}${channel}`];
+    return this.read(this.keyOf(channel))[`${SINCE_PREFIX}${channel}`];
   }
 
   /**
@@ -86,17 +93,21 @@ export class ReplayStore {
    */
   markSince(channel: string, at: number): void {
     if (this.since(channel) !== undefined) return;
-    this.save(new Map([[`${SINCE_PREFIX}${channel}`, at]]));
+    this.write(this.keyOf(channel), { [`${SINCE_PREFIX}${channel}`]: at });
   }
 
   /** Record how far each channel has been read, keeping the other channels as they were. */
   save(positions: ReadonlyMap<string, number>): void {
-    if (positions.size === 0) return;
-    this.configStore.set(
-      this.key,
-      { ...this.read(), ...Object.fromEntries(positions) },
-      REPLAY_CATEGORY,
-    );
+    const byKey = new Map<string, Record<string, number>>();
+    for (const [channel, replayId] of positions) {
+      const key = this.keyOf(channel);
+      byKey.set(key, { ...byKey.get(key), [channel]: replayId });
+    }
+    for (const [key, entries] of byKey) this.write(key, entries);
+  }
+
+  private write(key: string, entries: Record<string, number>): void {
+    this.configStore.set(key, { ...this.read(key), ...entries }, REPLAY_CATEGORY);
   }
 
   /**
