@@ -181,6 +181,15 @@ describe("what a Frozen load's dry run ends on", () => {
       '--reload deletes what the loads before it created, then loads again.',
     );
   });
+
+  it('says of a pilot reload no deletion, since a pilot purges nothing', () => {
+    const pilot = [...words, '--pilot', '--reload'];
+    const lines = said(frozenLoadVerdict(pilot, 'TGT', plan(3), [], false));
+    expect(lines.at(-1)).toMatch(/ load --config f\.json --target TGT --pilot --reload$/);
+    expect(said(frozenLoadVerdict(pilot, 'TGT', plan(0), [], false)).at(-1)).toBe(
+      'A load would create nothing, as the lines above say.',
+    );
+  });
 });
 
 describe("what a rewind's dry run ends on", () => {

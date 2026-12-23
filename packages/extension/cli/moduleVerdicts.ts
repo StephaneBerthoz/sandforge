@@ -159,7 +159,8 @@ export function frozenLoadVerdict(
     objectApiName,
     count: toInsert,
   }));
-  const reload = words.includes('--reload');
+  // With --pilot, a reload purges nothing.
+  const reload = words.includes('--reload') && !words.includes('--pilot');
   return {
     target,
     ...(plan !== undefined ? { writes: { verb: 'create', objects } } : {}),
