@@ -36,6 +36,7 @@ import {
   callsInFlight,
   objectsInFlight,
   reconcileInFlight,
+  rowsSentIn,
   type InFlightReconciliation,
   type InFlightTarget,
 } from './ForgeInFlight.js';
@@ -859,6 +860,19 @@ export class ForgeRunJournal {
     const file = this.deps.openRunFile(filePath);
     try {
       return objectsInFlight(file);
+    } finally {
+      file.close();
+    }
+  }
+
+  /** When the rows `sourceIds` names of the journal at `filePath` were sent: see {@link rowsSentIn}. */
+  rowsSentAt(
+    filePath: string,
+    sourceIds: ReadonlySet<string>,
+  ): Map<string, { from: number; to: number }> {
+    const file = this.deps.openRunFile(filePath);
+    try {
+      return rowsSentIn(file, sourceIds);
     } finally {
       file.close();
     }

@@ -5,6 +5,7 @@
  */
 
 import { existsSync } from 'node:fs';
+import type { ForgeWrittenBetween } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 
 import { journalDirOf } from '../journalDir.js';
@@ -12,7 +13,7 @@ import type { RunSummary } from './sweepCli.js';
 import { nodeRunJournal, type ForgeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
 import { removalOrg } from '../../src/modules/forge/ForgeRunRemoval.js';
 import type { SweepTies } from '../../src/modules/forge/ForgeRunSweep.js';
-import type { RunWrites } from '../../src/modules/seed/seedRunSweep.js';
+import { orgAheadOf, type RunWrites } from '../../src/modules/seed/seedRunSweep.js';
 
 /** What these read of a summary: its journal, which part of it the summary is of, and its lost calls. */
 type JournaledRun = Pick<RunSummary, 'journal' | 'part'> & {
@@ -62,19 +63,57 @@ export function calledObjectsOf(
  * as made by hand where the run wrote nothing, and `--sweep` left it. The
  * run's journal names their object; without it, the target does, by the
  * first three characters of their ids. Nothing for a run that wrote over none.
+ *
+ * With when the calls that wrote over them went, as the run's journal keeps
+ * them, on the org's clock. Without, a record the run's user made under one
+ * of them at any time of the run was taken for the automation's: a task typed
+ * by hand twenty minutes after the run had written over its account, the run
+ * still writing something else, went with `--sweep`.
  */
 export async function writtenOverOf(
-  conn: Pick<Connection, 'describeGlobal'>,
-  summary: { result: WrittenOverIds },
+  conn: Connection,
+  summary: JournaledRun & { result: WrittenOverIds },
+  journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
 ): Promise<NonNullable<SweepTies['writtenOver']>> {
   const { remapTable, updatedByObject, updatedSourceIds } = summary.result;
   const targetsOf = (sourceIds: readonly string[]): string[] =>
     sourceIds.flatMap((id) => (remapTable[id] ? [remapTable[id]] : []));
   if (updatedByObject) {
-    return updatedByObject.map(({ objectApiName, sourceIds }) => ({
+    const whole = updatedByObject.map(({ objectApiName, sourceIds }) => ({
       objectApiName,
       ids: targetsOf(sourceIds),
     }));
+    const { journal } = summary;
+    const writes = callWritesOf(conn, summary, journals);
+    if (journal === undefined || writes === undefined) return whole;
+    const sent = journals.rowsSentAt(
+      journal,
+      new Set(updatedByObject.flatMap(({ sourceIds }) => sourceIds)),
+    );
+    const ahead = sent.size > 0 ? await orgAheadOf(writes) : undefined;
+    if (ahead === undefined) return whole;
+    return updatedByObject.flatMap(({ objectApiName, sourceIds }) => {
+      /** Its records by the span of the calls that wrote over them. */
+      const bySpan = new Map<string, { ids: string[]; between?: ForgeWrittenBetween }>();
+      for (const sourceId of sourceIds) {
+        const span = sent.get(sourceId);
+        const key = span ? `${span.from} ${span.to}` : '';
+        const group = bySpan.get(key) ?? {
+          ids: [],
+          ...(span
+            ? {
+                between: {
+                  first: new Date(span.from + ahead).toISOString(),
+                  last: new Date(span.to + ahead).toISOString(),
+                },
+              }
+            : {}),
+        };
+        group.ids.push(...targetsOf([sourceId]));
+        bySpan.set(key, group);
+      }
+      return [...bySpan.values()].map((group) => ({ objectApiName, ...group }));
+    });
   }
   const ids = targetsOf(updatedSourceIds);
   if (ids.length === 0) return [];

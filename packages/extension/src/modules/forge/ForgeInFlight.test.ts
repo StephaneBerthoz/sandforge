@@ -9,6 +9,7 @@ import {
   inFlightLines,
   inFlightTargetOf,
   openCallsOf,
+  rowsSentIn,
   reconcileInFlight,
   rowFingerprint,
   uncertainRows,
@@ -606,6 +607,68 @@ describe('the upsert calls a journal names no answer of, looked for by their ext
 
   it('counts an upsert call under way among the calls a journal names no answer of', () => {
     expect(callsInFlight(memoryRunFile(upsertJournal([1, 2])))).toBe(1);
+  });
+});
+
+describe('when the rows of a journal were sent', () => {
+  const time = (at: string): Date => new Date(`2026-10-16T${at}.000Z`);
+  /** The seconds after ten each row was sent from and to, of the calls `write` keeps. */
+  function sent(
+    write: (store: ForgeRunStore, call: (rows: number[], at: string) => string) => void,
+    asked: number[],
+  ): Array<[number, number] | undefined> {
+    const disk = memoryRunFile(HEAD);
+    const store = ForgeRunStore.open(disk);
+    store.beginPart(time('10:00:00'));
+    write(store, (rows, at) =>
+      store.sent(
+        'Contact',
+        ['LastName'],
+        rows.map((n) => ({ sourceId: source(n), fingerprint: 'f' })),
+        time(at),
+      ),
+    );
+    store.close();
+    const spans = rowsSentIn(disk, new Set(asked.map(source)));
+    const seconds = (at: number): number => (at - time('10:00:00').getTime()) / 1_000;
+    return asked.map((n) => {
+      const span = spans.get(source(n));
+      return span && [seconds(span.from), seconds(span.to)];
+    });
+  }
+
+  it('are those of their calls, up to the last one gone when each was answered', () => {
+    expect(
+      sent(
+        (store, call) => {
+          const first = call([1, 2], '10:00:01');
+          const beside = call([3], '10:00:05');
+          store.answered(first);
+          // Sent again, smaller, once the target refused the call.
+          store.answered(call([2], '10:00:09'));
+          store.answered(beside);
+          call([4], '10:00:30');
+        },
+        [1, 2, 3, 4, 5],
+      ),
+    ).toEqual([[1, 5], [1, 9], [5, 9], [30, 30], undefined]);
+  });
+
+  it('go, of a Bulk API job, to the first time the journal gives after its answer', () => {
+    expect(
+      sent(
+        (store, call) => {
+          const job = call([1], '10:00:01');
+          store.jobOpened(job, '750000000000001AAA');
+          store.answered(job);
+          call([2], '10:04:00');
+        },
+        [1, 2],
+      ),
+    ).toEqual([
+      [1, 240],
+      [240, 240],
+    ]);
   });
 });
 

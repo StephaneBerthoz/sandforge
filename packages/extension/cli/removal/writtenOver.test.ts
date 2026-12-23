@@ -135,9 +135,11 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
   /**
    * The journal of a run that sent the account by upsert at 10:00:01, which
    * wrote over the target's; then, unless told not to, created the
-   * opportunity at 10:00:04.
+   * opportunity at 10:00:04, or `minutes` later, the run ending two seconds after.
    */
-  async function upserted(creates = true): Promise<string> {
+  async function upserted(creates = true, minutes = 0): Promise<string> {
+    const later = (time: string): string =>
+      at(time.replace(':00:', `:${String(minutes).padStart(2, '0')}:`));
     const journals = nodeRunJournal(join(dir, 'journal'));
     vi.setSystemTime(at('10:00:00'));
     await journals.begin('upserted', ORG_ID, new Date(), undefined, USER);
@@ -153,18 +155,22 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
     store.setMapping('updated', SOURCE.account, TARGET.account, 'Account');
     calls.answered(upsert ?? '');
     if (creates) {
-      vi.setSystemTime(at('10:00:04'));
+      vi.setSystemTime(later('10:00:04'));
       const insert = calls.sending('Opportunity', [
         { sourceId: SOURCE.opportunity, payload: { Name: 'O' } },
       ]);
       store.setMapping('created', SOURCE.opportunity, TARGET.opportunity, 'Opportunity');
       calls.answered(insert ?? '');
-      org.add('Opportunity', made(TARGET.opportunity, '10:00:04', { AccountId: TARGET.account }));
+      org.add('Opportunity', {
+        ...made(TARGET.opportunity, '10:00:04', { AccountId: TARGET.account }),
+        CreatedDate: later('10:00:04'),
+        LastModifiedDate: later('10:00:04'),
+      });
     }
     store.close();
-    vi.setSystemTime(at('10:00:06'));
+    vi.setSystemTime(later('10:00:06'));
     await journals.stop('upserted', 'success', 'upserted#0');
-    vi.setSystemTime(at('10:05:00'));
+    vi.setSystemTime(minutes > 0 ? at('11:00:00') : at('10:05:00'));
     return journals.pathOf('upserted');
   }
 
@@ -327,6 +333,26 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
       expect(org.ids('Contact')).toEqual([]);
       expect(org.ids('Opportunity')).toEqual([]);
       expect(org.ids('Account')).toEqual([TARGET.account]);
+    });
+
+    it('leaves a task typed by hand under the account it wrote over, minutes after, while the run went on', async () => {
+      const journal = await upserted(true, 40);
+      org.shape('Task', { references: { WhatId: ['Account', 'Opportunity'] } });
+      // By the target's automation as the run updated the account; then by a
+      // person signed in as the run's user, the run writing something else.
+      org.add('Task', made(fakeId('00T', 1), '10:00:02', { WhatId: TARGET.account }));
+      org.add('Task', made(fakeId('00T', 2), '10:05:00', { WhatId: TARGET.account }));
+      org.add('Task', made(fakeId('00T', 3), '10:20:00', { WhatId: TARGET.account }));
+
+      const listed = await remove(journal, '--sweep-list');
+      expect(listed.listing?.found).toMatchObject([
+        { objectApiName: 'Task', classes: { madeOver: 1, late: 1, untied: 1 } },
+      ]);
+
+      const removed = await remove(journal, '--sweep');
+
+      expect(removed.result?.sweep?.objects).toMatchObject([{ objectApiName: 'Task', deleted: 1 }]);
+      expect(org.ids('Task')).toEqual([fakeId('00T', 2), fakeId('00T', 3)]);
     });
 
     it('leaves the window of a run that wrote over nothing to its creations', async () => {

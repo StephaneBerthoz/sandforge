@@ -597,7 +597,7 @@ export async function writtenSince(
  *   caller that settles on a user it could not read must not take the failure
  *   for "no user".
  */
-async function orgAheadOf(writes: RunWrites, strict = false): Promise<number | undefined> {
+export async function orgAheadOf(writes: RunWrites, strict = false): Promise<number | undefined> {
   const now = writes.now ?? (() => new Date());
   try {
     const before = now().getTime();

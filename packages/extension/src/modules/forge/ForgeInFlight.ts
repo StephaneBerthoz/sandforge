@@ -947,6 +947,66 @@ export function openCallsOf(file: RunFile): OpenInsertCall[] {
 }
 
 /**
+ * When the journal `file` says each of the rows `sourceIds` names was sent,
+ * by source id, in epoch milliseconds on the clock of the machine that ran it:
+ * from its first call to the last call the journal had seen go when the last
+ * of its own was answered. A call's answer carries no time: it came no
+ * sooner than that. A Bulk API job writes for minutes with no other call
+ * going: the rows of one are sent until the first time the journal gives
+ * after its answer.
+ */
+export function rowsSentIn(
+  file: RunFile,
+  sourceIds: ReadonlySet<string>,
+): Map<string, { from: number; to: number }> {
+  const spans = new Map<string, { from: number; to: number }>();
+  /** The calls under way, each with those of its rows asked about. */
+  const open = new Map<string, string[]>();
+  const jobs = new Set<string>();
+  /** The rows of the jobs answered since the last time the journal gave. */
+  let ofJobs: string[] = [];
+  let last = Number.NEGATIVE_INFINITY;
+  const until = (sourceIds: readonly string[]): void => {
+    for (const sourceId of sourceIds) {
+      const span = spans.get(sourceId);
+      if (span) span.to = Math.max(span.to, last);
+    }
+  };
+  for (const line of journalLines(file)) {
+    const answered = answeredCallOf(line.text);
+    if (answered !== undefined) {
+      const rows = open.get(answered) ?? [];
+      if (jobs.has(answered)) ofJobs = ofJobs.concat(rows);
+      else until(rows);
+      open.delete(answered);
+      continue;
+    }
+    const job = jobOf(line.text);
+    if (job && open.has(job.callId)) jobs.add(job.callId);
+    const call = sentCallOf(line.text);
+    const at =
+      call?.at ??
+      Date.parse(/^\{"(?:end|part)":.*"(?:at|startedAt)":"([^"]+)"/.exec(line.text)?.[1] ?? '');
+    if (!Number.isFinite(at)) continue;
+    last = Math.max(last, at);
+    until(ofJobs);
+    ofJobs = [];
+    if (!call) continue;
+    const asked = call.rows.flatMap((row) => (sourceIds.has(row.sourceId) ? [row.sourceId] : []));
+    if (asked.length === 0) continue;
+    open.set(call.callId, asked);
+    for (const sourceId of asked) {
+      const span = spans.get(sourceId);
+      spans.set(sourceId, {
+        from: Math.min(span?.from ?? call.at, call.at),
+        to: Math.max(span?.to ?? call.at, call.at),
+      });
+    }
+  }
+  return spans;
+}
+
+/**
  * Look for the rows of the insert calls the journal names no answer of in
  * the target, and keep in the journal what was found: a line per row found,
  * as a record the run created, and, for each call whose every row is found
