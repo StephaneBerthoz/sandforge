@@ -38,6 +38,7 @@ import {
   type SweepTicks,
 } from '../Forge/ForgeRemovalSweep';
 import {
+  ProductionCall,
   RUN_REMOVAL_AUTOMATION_TIMEOUT_MS,
   RemovalCallSaid,
   RunJobsLeft,
@@ -80,6 +81,12 @@ const SEED_CALL_KEYS: RemovalCallKeys = {
   unchecked: 'seed.removal.callUnchecked',
   uncheckedUser: 'seed.removal.callUncheckedUser',
 };
+
+/** What it says of that call where the target allows no delete, and so no sweep. */
+const SEED_PRODUCTION_CALL_KEYS = {
+  list: 'seed.removal.callProduction',
+  word: 'seed.removal.callProductionWord',
+} as const;
 
 /** What `seed:remove` answers. */
 interface RemoveAnswer {
@@ -335,6 +342,22 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
           {t(REFUSAL_KEYS[kept.refusal.code], { org })}
         </p>
         <p className="text-[10px] text-text-secondary wrap-break-word">{kept.refusal.message}</p>
+        {/* No sweep goes there: said refused and no more, the call had no way
+            out of the card, and the seed read as open for good. */}
+        {kept.refusal.code === 'GUARD_BLOCKED' &&
+          callNamed &&
+          kept.inFlight &&
+          kept.runFile !== undefined && (
+            <ProductionCall
+              call={kept.inFlight}
+              userUntold={kept.userUntold === true}
+              runFile={kept.runFile}
+              targetWord={targetWord}
+              org={org}
+              module="seed"
+              keys={SEED_PRODUCTION_CALL_KEYS}
+            />
+          )}
       </div>
     );
   } else if (offered) {

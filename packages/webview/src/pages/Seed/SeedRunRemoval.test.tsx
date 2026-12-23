@@ -335,6 +335,52 @@ describe('SeedRunRemoval', () => {
     );
   });
 
+  it('gives, where no delete goes, the command line that settles the call the seed stopped during', () => {
+    // Refused and no more, the card left the call named with no way out.
+    render(<SeedRunRemoval runId="op-1" />);
+    const refused: SeedRunRemovalInfo = {
+      ...CUT,
+      inFlight: { objectApiName: 'Contact', rows: 20, at: '2026-10-17T08:00:30.000Z' },
+      runFile: '/home/user/seed-runs/op-1.ndjson',
+      refusal: { code: 'GUARD_BLOCKED', message: 'delete is not allowed on production org' },
+    };
+    answer('seed:removal:info', 'seed:removal:info:response', { info: refused });
+
+    expect(screen.queryByTestId('seed-removal-remove')).toBeNull();
+    const call = screen.getByTestId('seed-removal-call-production').textContent;
+    expect(call).toContain(
+      'The call of 20 Contact rows the run stopped during stays named: no sweep deletes in ' +
+        'DEV-SANDBOX, a production org.',
+    );
+    // No next run waits on a seed's call.
+    expect(call).not.toContain('configuration');
+    expect(call).toContain(
+      'sandforge seed --remove /home/user/seed-runs/op-1.ndjson --target DEV-SANDBOX --sweep-list',
+    );
+  });
+
+  it('gives the word instead of the list for a seed whose user nothing tells, and nothing of the call when the org is gone', () => {
+    const { unmount } = render(<SeedRunRemoval runId="op-1" />);
+    const untold: SeedRunRemovalInfo = {
+      ...CUT,
+      inFlight: { objectApiName: 'Contact', rows: 20, at: '2026-10-17T08:00:30.000Z' },
+      userUntold: true,
+      runFile: '/home/user/seed-runs/op-1.ndjson',
+      refusal: { code: 'GUARD_BLOCKED', message: 'delete is not allowed on production org' },
+    };
+    answer('seed:removal:info', 'seed:removal:info:response', { info: untold });
+    const call = screen.getByTestId('seed-removal-call-production').textContent;
+    expect(call).toContain('--accept-unread-call Contact@2026-10-17T08:00:30.000Z');
+    expect(call).not.toContain('--sweep-list');
+    unmount();
+
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', {
+      info: { ...untold, refusal: { code: 'ORG_GONE', message: 'gone' } },
+    });
+    expect(screen.queryByTestId('seed-removal-call-production')).toBeNull();
+  });
+
   it('says so when nothing of the run is kept any more', () => {
     render(<SeedRunRemoval runId="op-1" />);
     answer('seed:removal:info', 'seed:removal:info:response', { info: null });

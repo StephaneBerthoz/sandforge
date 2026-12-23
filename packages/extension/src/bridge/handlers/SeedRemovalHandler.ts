@@ -76,6 +76,7 @@ import {
   sweepInputOfRun,
 } from '../../modules/sync/inFlightCall.js';
 import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
+import { userUntold, wordGoesAlone } from '../../modules/sync/wordAlone.js';
 import { brokeOf, callNamedWords, callOfRemoval, uncheckedOf } from './removalCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
@@ -308,10 +309,13 @@ export class SeedRemovalHandler implements DomainHandler {
               objectApiName: call.objectApiName,
               rows: call.rows,
               ...(call === broken ? { broke: true as const } : {}),
-              ...(call.job !== undefined ? { job: true as const } : {}),
+              ...(call.job !== undefined ? { job: true as const } : { at: call.at }),
             },
           }
         : {}),
+      // No list can look for its user: where no removal goes, the card names
+      // the word instead, where the command line takes it alone.
+      ...(callOpen && userUntold(run) && wordGoesAlone(run) ? { userUntold: true as const } : {}),
       // A job is no sweep's to settle: read back by its id as the run is
       // listed, or accepted from the command line once the org can no longer
       // be asked about it. A removal that leaves one ends partial, and the

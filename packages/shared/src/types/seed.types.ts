@@ -641,9 +641,19 @@ export interface SeedRunRemovalInfo {
    * call that broke once it was out, its answer never back, which a run
    * that went on, or ended, names until a sweep settles it. `job` for a
    * call that went as a Bulk API job, read back by its id (`jobs`), which no
-   * sweep settles.
+   * sweep settles. `at` is when a call that is no job went, by this machine's
+   * clock, as `--accept-unread-call` names it.
    */
-  inFlight?: { objectApiName: string; rows: number; broke?: true; job?: true };
+  inFlight?: { objectApiName: string; rows: number; at?: string; broke?: true; job?: true };
+  /**
+   * Set, with `inFlight`, for a run that kept no user it wrote as, created
+   * nothing and wrote over nothing, and has no Bulk API job unanswered: no
+   * sweep or list can look for what that user created in the call's window,
+   * and the call is settled at the person's word alone
+   * (`--accept-unread-call`), which a command line takes in a production org
+   * too, as a Sync run's.
+   */
+  userUntold?: true;
   /**
    * The Bulk API jobs of the run no line of its file answers, read back by
    * their ids as the run is listed: `running` while the org still runs one,

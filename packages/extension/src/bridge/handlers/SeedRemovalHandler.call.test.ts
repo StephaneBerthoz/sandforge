@@ -339,6 +339,50 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
     expect((await runs.get('seed-killed'))?.inFlight).toBeUndefined();
   });
 
+  it('gives the card, of a seed into a production org naming its call alone, the date and the file the command line settles it with', async () => {
+    // Said refused and no more, the call had no way out of the page.
+    runFileOf({ sending: { object: 'Contact', rows: 2, at: CALL_AT } });
+    vi.mocked(deps.orgManager.getOrg).mockReturnValue({
+      orgType: 'Production',
+      alias: 'PROD',
+      metadata: { edition: 'Enterprise Edition' },
+    } as never);
+
+    await handler.handle(buildMsg('seed:removal:info', { runId: 'seed-killed' }));
+
+    expect(infoAnswered()).toMatchObject({
+      inFlight: { objectApiName: 'Contact', rows: 2, at: CALL_AT },
+      runFile: runs.pathOf('seed-killed'),
+      refusal: { code: 'GUARD_BLOCKED' },
+    });
+    // Its user is kept: the list can look for what that user created.
+    expect(infoAnswered()).not.toHaveProperty('userUntold');
+    expect(getJsforceConnection).not.toHaveBeenCalled();
+
+    // Kept nowhere, and no record of the seed tells it: the word alone settles it.
+    writeFileSync(
+      join(storage, SEED_RUNS_DIR, 'seed-killed.ndjson'),
+      [
+        {
+          run: {
+            runId: 'seed-killed',
+            configId: 'sandforge-seed',
+            configName: 'sandforge-seed',
+            sourceOrgId: TARGET_ORG,
+            targetOrgId: TARGET_ORG,
+            startedAt: STARTED,
+            answersNameJobs: true,
+          },
+        },
+        { sending: { object: 'Contact', rows: 2, at: CALL_AT } },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n') + '\n',
+    );
+    await handler.handle(buildMsg('seed:removal:info', { runId: 'seed-killed' }));
+    expect(infoAnswered()).toMatchObject({ userUntold: true });
+  });
+
   it('settles the call in one removal with the sweep, the contact it wrote swept with the seed', async () => {
     await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
 

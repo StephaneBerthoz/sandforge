@@ -97,7 +97,7 @@ import {
 import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
 import { brokeOf, callNamedWords, callOfRemoval, uncheckedOf } from './removalCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
-import { wordGoesAlone } from '../../modules/sync/wordAlone.js';
+import { userUntold, wordGoesAlone } from '../../modules/sync/wordAlone.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
 import {
   duplicateSetsOfRemoval,
@@ -1631,18 +1631,6 @@ export class SyncRemovalHandler implements DomainHandler {
       settle(runError);
     }
   }
-}
-
-/**
- * Whether no sweep or list can tell the user a run wrote as: kept nowhere,
- * and told by nothing it created or wrote over (`USER_UNTOLD_REFUSAL`).
- * Offered the list for its call, a run into a production org was sent to a
- * listing that refuses, and to a word the card never named.
- */
-function userUntold(run: Pick<SyncRunKept, 'runUserId' | 'created' | 'overwritten'>): boolean {
-  const none = (objects: ReadonlyArray<{ ids: readonly string[] }>): boolean =>
-    objects.every(({ ids }) => ids.length === 0);
-  return run.runUserId === undefined && none(run.created) && none(run.overwritten ?? []);
 }
 
 /**

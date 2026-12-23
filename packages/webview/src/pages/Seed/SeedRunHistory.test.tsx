@@ -315,6 +315,25 @@ describe('SeedRunHistory', () => {
     expect(screen.queryByTestId('seed-run-history-in-flight-op-none')).toBeNull();
   });
 
+  it('sends no one to a sweep for the call of a seed in an org no delete goes in, but to its card', () => {
+    render(<SeedRunHistory />);
+    answer('seed:removal:list', 'seed:removal:list:response', {
+      runs: [
+        {
+          ...RUNS[0],
+          runId: 'op-prod',
+          unfinished: true,
+          inFlight: { objectApiName: 'Case', rows: 200 },
+          refusal: { code: 'GUARD_BLOCKED', message: 'delete is not allowed on production org' },
+        },
+      ],
+    });
+    expect(screen.getByTestId('seed-run-history-in-flight-op-prod').textContent).toBe(
+      'It stopped while it was writing 200 Case records: those the org took are not in this count. ' +
+        'No removal goes in this org: Show gives the command line that settles the call.',
+    );
+  });
+
   it('says a Bulk API job a seed had under way is taken once it has answered, read back by its id', () => {
     render(<SeedRunHistory />);
     answer('seed:removal:list', 'seed:removal:list:response', {

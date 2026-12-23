@@ -5,8 +5,8 @@
  * (`--accept-unread-job`), still goes alone: it writes a mark in the run's
  * file, behind its own guard, and nothing in the org. What tells whether it
  * goes, of the run itself, is here, for the command lines that take the word
- * and for the Sync page, which names it on its card: told it went where the
- * command line refused it, the card named a word that ended on exit 1.
+ * and for the Sync and Seed pages, which name it on their cards: told it went
+ * where the command line refused it, the card named a word that ended on exit 1.
  */
 
 import type { SyncRunKept } from './SyncRunCreations.js';
@@ -25,4 +25,18 @@ export function wordGoesAlone(
   accepted: readonly string[] = [],
 ): boolean {
   return (run.jobs ?? []).every(({ job }) => job !== undefined && accepted.includes(job));
+}
+
+/**
+ * Whether no sweep or list can tell the user a run wrote as: kept nowhere,
+ * and told by nothing it created or wrote over (`USER_UNTOLD_REFUSAL`).
+ * Offered the list for its call, a run into a production org was sent to a
+ * listing that refuses, and to a word the card never named.
+ */
+export function userUntold(
+  run: Pick<SyncRunKept, 'runUserId' | 'created' | 'overwritten'>,
+): boolean {
+  const none = (objects: ReadonlyArray<{ ids: readonly string[] }>): boolean =>
+    objects.every(({ ids }) => ids.length === 0);
+  return run.runUserId === undefined && none(run.created) && none(run.overwritten ?? []);
 }

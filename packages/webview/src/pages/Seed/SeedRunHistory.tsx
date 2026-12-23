@@ -177,7 +177,10 @@ export const SeedRunHistory: React.FC = () => {
                             ? 'seed.removal.historyBroken'
                             : run.inFlight.job
                               ? 'seed.removal.historyInFlight'
-                              : 'seed.removal.historyInFlightCall',
+                              : run.refusal?.code === 'GUARD_BLOCKED'
+                                ? // No sweep goes there: its card gives what settles the call.
+                                  'seed.removal.historyInFlightRefused'
+                                : 'seed.removal.historyInFlightCall',
                           {
                             count: run.inFlight.rows,
                             formatted: formatNumber(run.inFlight.rows),

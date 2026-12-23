@@ -316,6 +316,12 @@ export const RunJobsLeft: React.FC<{
   );
 };
 
+/** What the card says of the call of a run whose target allows no delete. */
+const SYNC_PRODUCTION_CALL_KEYS = {
+  list: 'runRemoval.sync.callProduction',
+  word: 'runRemoval.sync.callProductionWord',
+} as const;
+
 /**
  * Of a run whose target allows no delete, the command line that settles the
  * call it names: no sweep of the page's can, and the next run of the
@@ -328,27 +334,35 @@ export const RunJobsLeft: React.FC<{
  * whose user nothing tells (`userUntold`), whose list is refused for it, the
  * word that settles the call at the person's own (`--accept-unread-call`),
  * which takes nothing else back. Given the list for such a run, the card
- * promised a settlement the list never made.
+ * promised a settlement the list never made. A seed's card gives its own
+ * words: no next run waits on its call.
  */
-const ProductionCall: React.FC<{
+export const ProductionCall: React.FC<{
   call: NonNullable<SyncRunRemovalInfo['inFlight']>;
   userUntold: boolean;
   runFile: string;
   targetWord: string;
   org: string;
-}> = ({ call, userUntold, runFile, targetWord, org }) => {
+  module?: RemovalModule;
+  keys?: Readonly<Record<'list' | 'word', string>>;
+}> = ({
+  call,
+  userUntold,
+  runFile,
+  targetWord,
+  org,
+  module = 'sync',
+  keys = SYNC_PRODUCTION_CALL_KEYS,
+}) => {
   const { t } = useTranslation();
   const word = userUntold && call.at !== undefined;
   return (
-    <div className="flex flex-col gap-0.5" data-testid="sync-removal-call-production">
+    <div className="flex flex-col gap-0.5" data-testid={`${module}-removal-call-production`}>
       <p className="text-[11px] text-status-warning">
-        {t(word ? 'runRemoval.sync.callProductionWord' : 'runRemoval.sync.callProduction', {
-          call: callNamedOf(t, call),
-          org,
-        })}
+        {t(word ? keys.word : keys.list, { call: callNamedOf(t, call), org })}
       </p>
       <code className="text-[10px] font-mono text-text-primary wrap-break-word">
-        {`sandforge sync --remove ${quotedPath(runFile)} --target ${targetWord} ` +
+        {`sandforge ${module} --remove ${quotedPath(runFile)} --target ${targetWord} ` +
           (word ? `--accept-unread-call ${call.objectApiName}@${call.at}` : '--sweep-list')}
       </code>
       {targetWord === ALIAS_PLACEHOLDER && (

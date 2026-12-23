@@ -1309,6 +1309,8 @@
       "historyInFlight_other": "It stopped while it was writing {{formatted}} {{object}} records: those the org took are not in this count, and a removal takes them only once the call has answered.",
       "historyInFlightCall_one": "It stopped while it was writing {{formatted}} {{object}} record: if the org took it, it is not in this count. Remove this seed with “Sweep first” ticked: the sweep looks for it in the call's window, and settles the call once nothing of it is left there.",
       "historyInFlightCall_other": "It stopped while it was writing {{formatted}} {{object}} records: those the org took are not in this count. Remove this seed with “Sweep first” ticked: the sweep looks for them in the call's window, and settles the call once nothing of it is left there.",
+      "historyInFlightRefused_one": "It stopped while it was writing {{formatted}} {{object}} record: if the org took it, it is not in this count. No removal goes in this org: Show gives the command line that settles the call.",
+      "historyInFlightRefused_other": "It stopped while it was writing {{formatted}} {{object}} records: those the org took are not in this count. No removal goes in this org: Show gives the command line that settles the call.",
       "historyBroken_one": "A call of {{formatted}} {{object}} record broke once it was out, its answer never back: if the org took it, it is not in this count, and no file names it.",
       "historyBroken_other": "A call of {{formatted}} {{object}} records broke once it was out, its answer never back: those the org took are not in this count, and no file names them.",
       "historyShow": "Show",
@@ -1322,6 +1324,8 @@
       "callUnswept": "{{call}} stays named: no sweep looked through its window, and what it wrote may still be in {{org}}. Remove this seed again with “Sweep first” ticked.",
       "callUnchecked": "Nothing the seed created is left in {{org}} or its recycle bin to date the window of its call of {{object}}: no sweep can check it. Once you are sure nothing of it is left, the command line settles it at your word, deleting nothing of the call, as that removal takes back the rest of the seed:",
       "callUncheckedUser": "The seed created nothing in {{org}} to tell the user it wrote as, whom a sweep looks for: no sweep can check the window of its call of {{object}}. Once you are sure nothing of it is left, the command line settles it at your word, as that removal takes back the rest of the seed:",
+      "callProduction": "{{call}} stays named: no sweep deletes in {{org}}, a production org. The command line lists what the seed's user created in the call's window, deleting nothing, and settles the call once it finds nothing of it there, or, nothing of the seed left there to date that window, names the word that settles it at yours. What it lists, that user's own work by hand among it, is yours to check, then to delete in {{org}} itself if the call wrote it:",
+      "callProductionWord": "{{call}} stays named: no sweep deletes in {{org}}, a production org, and no list can look for what the seed's user created, the seed having neither kept that user nor written a record that tells it. Once you are sure nothing of the call is left in {{org}}, the command line settles it at your word, deleting nothing and taking nothing else back:",
       "resultLeftOpen": "Every record this seed's file names was removed from {{org}}; what is said above may still be there."
     },
     "start": {
