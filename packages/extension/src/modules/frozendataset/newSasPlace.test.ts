@@ -70,6 +70,21 @@ describe('newSasRefusal', () => {
     expect(newSasRefusal(join(checkout, 'state', 'env', 'frozen', 'people'))).toBeUndefined();
     expect(newSasRefusal(join(checkout, 'sas'))?.repoRoot).toBe(checkout);
   });
+
+  it('refuses any other sas named in that folder, which its repository would commit unsaid', () => {
+    const checkout = repository('checkout');
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(checkout, 'state'));
+    expect(newSasRefusal(join(checkout, 'state', 'my-sas'))?.repoRoot).toBe(checkout);
+
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', '');
+    mkdirSync(join(home, '.git'));
+    expect(newSasRefusal(join(home, '.sandforge', 'my-sas'))?.repoRoot).toBe(home);
+    expect(
+      newSasRefusal(join(home, '.sandforge', 'env', 'org', 'dev', 'frozen', 'people')),
+    ).toBeUndefined();
+    rmSync(join(home, '.git'), { recursive: true });
+    expect(newSasRefusal(join(home, '.sandforge', 'my-sas'))).toBeUndefined();
+  });
 });
 
 describe('newDatasetRefusal', () => {
@@ -108,15 +123,37 @@ describe('sasCommittedWithHome', () => {
     expect(sasCommittedWithHome(join(dir, 'sas'))).toBeUndefined();
   });
 
-  it.each(['.sandforge-sas/', '.sandforge-sas', '/.sandforge-sas/', '*', '/*', '.*'])(
-    'says nothing once the .gitignore holds %s',
-    (line) => {
-      mkdirSync(join(home, '.git'));
-      writeFileSync(join(home, '.gitignore'), `node_modules\r\n${line}\r\n`);
+  it.each([
+    '.sandforge-sas/',
+    '.sandforge-sas',
+    '/.sandforge-sas/',
+    '*',
+    '/*',
+    '.*',
+    '.sandforge*',
+    '**/.sandforge-sas/',
+    '.sandforge-sas/*',
+  ])('says nothing once the .gitignore holds %s', (line) => {
+    mkdirSync(join(home, '.git'));
+    writeFileSync(join(home, '.gitignore'), `node_modules\r\n${line}\r\n`);
 
-      expect(sasCommittedWithHome(join(home, '.sandforge-sas'))).toBeUndefined();
-    },
-  );
+    expect(sasCommittedWithHome(join(home, '.sandforge-sas'))).toBeUndefined();
+  });
+
+  it('says nothing of a sas whose own .gitignore leaves out what it holds', () => {
+    mkdirSync(join(home, '.git'));
+    mkdirSync(join(home, '.sandforge-sas'));
+    writeFileSync(join(home, '.sandforge-sas', '.gitignore'), '*\n');
+
+    expect(sasCommittedWithHome(join(home, '.sandforge-sas'))).toBeUndefined();
+  });
+
+  it('names it when a line after the one that leaves it out puts it back', () => {
+    mkdirSync(join(home, '.git'));
+    writeFileSync(join(home, '.gitignore'), '/*\n!.sandforge-sas/\n');
+
+    expect(sasCommittedWithHome(join(home, '.sandforge-sas'))).toBe(home);
+  });
 
   it('still names it while the .gitignore leaves the sas out of what it ignores', () => {
     mkdirSync(join(home, '.git'));
