@@ -573,8 +573,11 @@ async function checkedConnection(
     // Authentication failure (expired/revoked token): attempt ONE token
     // refresh via the SF CLI, then re-validate the rebuilt connection ONCE.
     if (isAuthError(err)) {
+      // sf could not renew the session, which it says without saying why.
+      let notRenewed = false;
       try {
         const fresh = await refreshTokenViaCli(org.username);
+        notRenewed = fresh.notRenewed === true;
 
         // The CLI's current instance URL wins over the stored one: after a
         // sandbox refresh or My Domain change, the vault URL points at the
@@ -586,8 +589,11 @@ async function checkedConnection(
         // instance — its store is stale too (no usable refresh token, e.g. a
         // strict Connected App policy). Retrying would fail identically, and
         // persisting it would overwrite the vault with a known-bad token:
-        // bail out now with a precise cause instead.
+        // bail out now with a precise cause instead. Not when sf says that it
+        // could not renew the session: the network may have failed it as well
+        // as a login that ended, and asking the org again tells one from the other.
         if (
+          !notRenewed &&
           fresh.accessToken === credentials.accessToken &&
           instanceUrl === credentials.instanceUrl
         ) {
@@ -632,9 +638,17 @@ async function checkedConnection(
         return refreshedConn;
       } catch (recoveryErr: unknown) {
         if (recoveryErr instanceof DisconnectedMeanwhileError) throw recoveryErr;
+        // A scratch org past its expiration date is gone, whatever failed here:
+        // Salesforce deletes it. "Reconnect" sent the user to an import that
+        // leaves such an org out, and the card stayed as it was.
+        const expiredOn = expiredScratchDate(org, new Date().toISOString().slice(0, 10));
         // The network failed as the session was being renewed, which says
         // nothing of the login: the org is not marked expired for it.
-        if (isNetworkError(recoveryErr)) {
+        if (
+          expiredOn === undefined &&
+          (isNetworkError(recoveryErr) ||
+            extractErrorMessage(recoveryErr) === identityTimeoutMessage)
+        ) {
           circuitBreaker.recordFailure();
           throw new Error(
             `Connection failed for "${org.alias}": ${extractErrorMessage(recoveryErr)}`,
@@ -647,10 +661,6 @@ async function checkedConnection(
         // The org is shown as expired everywhere, its card on Organizations
         // offering Reconnect: a run that met the expiry left it "connected".
         orgManager.updateStatus(orgId, 'expired');
-        // A scratch org past its expiration date is gone: Salesforce deletes
-        // it. "Reconnect" sent the user to an import that leaves such an org
-        // out, and the card stayed as it was.
-        const expiredOn = expiredScratchDate(org, new Date().toISOString().slice(0, 10));
         if (expiredOn !== undefined) {
           throw new OrgConnectionError(
             'SCRATCH_ORG_EXPIRED',
@@ -663,7 +673,11 @@ async function checkedConnection(
         throw new OrgConnectionError(
           'ORG_AUTH_EXPIRED',
           orgId,
-          `The session with "${org.alias}" has expired and could not be renewed. ` +
+          `The session with "${org.alias}" has expired and could not be renewed` +
+            (notRenewed
+              ? ': its login has ended, or sf did not reach Salesforce. Try again first. If it ' +
+                'still fails: '
+              : '. ') +
             `${sessionRenewalWords(org.alias, org.orgType)} (cause: ${cause})`,
         );
       }

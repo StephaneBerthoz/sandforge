@@ -579,7 +579,35 @@ describe('ConnectionHelper', () => {
       expect(mockCliInvoker).toHaveBeenCalled();
     });
 
+    /** What sf 2.159 answers when it cannot renew a session: exit 0, the token it had stored, and a warning. */
+    const sfCouldNotRenew = (): void => {
+      const said = (result: Record<string, string>, warning: string) =>
+        ({
+          stdout: JSON.stringify({ status: 0, result, warnings: [warning] }),
+          stderr: '',
+        }) as never;
+      mockCliInvoker
+        .mockResolvedValueOnce(
+          said({ instanceUrl: 'https://test.my.salesforce.com' }, 'unable to refresh auth for org'),
+        )
+        .mockResolvedValueOnce(
+          said(
+            { accessToken: 'token-123' },
+            'Unable to refresh auth for org. Access token may be stale.',
+          ),
+        );
+    };
+
     it.each([
+      [
+        'sf renews the session, which it says in a warning only',
+        () => {
+          mockIdentity
+            .mockRejectedValueOnce(new Error('INVALID_SESSION_ID'))
+            .mockRejectedValueOnce(new Error('getaddrinfo ENOTFOUND test.example'));
+          sfCouldNotRenew();
+        },
+      ],
       [
         'sf reads the token',
         () => {
@@ -624,6 +652,48 @@ describe('ConnectionHelper', () => {
         expect(mockCliInvoker).toHaveBeenCalledTimes(2);
       },
     );
+
+    it('marks the org expired when it refuses again the session sf could not renew, and says to try again first: sf does not say whether the login ended or the network failed', async () => {
+      const orgManager = createMockOrgManager(makeOrg());
+      const orgRegistry = createMockOrgRegistry(makeCreds());
+      mockIdentity
+        .mockRejectedValueOnce(new Error('INVALID_SESSION_ID'))
+        .mockRejectedValueOnce(new Error('INVALID_SESSION_ID'));
+      sfCouldNotRenew();
+
+      const failure = await getJsforceConnection('org-1', orgRegistry, orgManager).catch(
+        (err: unknown) => err as Error,
+      );
+
+      expect(failure).toBeInstanceOf(OrgConnectionError);
+      expect((failure as Error).message).toBe(
+        'ORG_AUTH_EXPIRED: The session with "test-org" has expired and could not be renewed: ' +
+          'its login has ended, or sf did not reach Salesforce. Try again first. If it still ' +
+          'fails: Reconnect it on the Organizations page (Try Reconnect on its card). (cause: ' +
+          'INVALID_SESSION_ID)',
+      );
+      expect(orgManager.updateStatus).toHaveBeenCalledWith('org-1', 'expired');
+      expect(mockIdentity).toHaveBeenCalledTimes(2);
+      expect(orgRegistry.saveOrg).not.toHaveBeenCalled();
+    });
+
+    it('says a scratch org past its date is gone, though the network failed as its session was renewed', async () => {
+      const org = {
+        ...makeOrg(),
+        orgType: 'Scratch' as const,
+        metadata: { ...makeOrg().metadata, expirationDate: '2020-01-31' },
+      };
+      const orgManager = createMockOrgManager(org);
+      mockIdentity
+        .mockRejectedValueOnce(new Error('INVALID_SESSION_ID'))
+        .mockRejectedValueOnce(new Error('getaddrinfo ENOTFOUND test.example'));
+      sfCouldNotRenew();
+
+      await expect(
+        getJsforceConnection('org-1', createMockOrgRegistry(makeCreds()), orgManager),
+      ).rejects.toMatchObject({ code: 'SCRATCH_ORG_EXPIRED' });
+      expect(orgManager.updateStatus).toHaveBeenCalledWith('org-1', 'expired');
+    });
 
     it('should throw an actionable error when the refreshed token is still rejected', async () => {
       const org = makeOrg();
@@ -936,7 +1006,9 @@ describe('ConnectionHelper', () => {
       await vi.advanceTimersByTimeAsync(60_000);
 
       const err = await settled;
-      expect((err as Error).message).toMatch(/^ORG_AUTH_EXPIRED: .*did not answer/);
+      // Unanswered, as the first check is: it says nothing of the login.
+      expect((err as Error).message).toMatch(/^Connection failed for "test-org": .*did not answer/);
+      expect(orgManager.updateStatus).not.toHaveBeenCalled();
       expect(orgRegistry.saveOrg).not.toHaveBeenCalled();
       expect(getCircuitBreaker('org-1').getFailureCount()).toBe(1);
     });
