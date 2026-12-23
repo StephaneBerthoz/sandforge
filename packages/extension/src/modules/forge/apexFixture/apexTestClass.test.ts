@@ -16,6 +16,7 @@ import {
   type ApexTestClassInput,
   type ApexTestClassWritten,
 } from './apexTestClass.js';
+import { PersonalValues } from './personalValues.js';
 
 const PREFIX: Record<string, string> = {
   Account: '001',
@@ -129,6 +130,7 @@ function input(rows: RehearsedRow[], more: Partial<ApexTestClassInput> = {}): Ap
     updated: [],
     fieldsOf: FIELDS,
     recordTypes: [],
+    personal: new PersonalValues(),
     ...more,
   };
 }
@@ -376,7 +378,7 @@ describe('the Apex test class of a clone of one record', () => {
         '            Pricebook2Id = Test.getStandardPricebookId(),',
         '            UnitPrice = 10.0,',
         '            IsActive = true,',
-        '            Product2Id = product21.Id',
+        '            Product2Id = product2_1.Id',
         '        );',
       ].join('\n'),
     );

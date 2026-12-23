@@ -1,103 +1,374 @@
 /**
- * The Apex test class of a clone of one record, from the org that holds it:
- * the clone's rows read and prepared as a run would, anonymized, into a
- * rehearsal's writer, which writes nothing, then written as a class
- * (`apexTestClassOf`). The org is read and never written.
+ * The Apex test class of one record, from the org that holds it: the clone of
+ * the record discovered, read and prepared as a run would, every personal
+ * field anonymized, into a rehearsal's writer, which writes nothing, then
+ * written as a class (`apexTestClassOf`). The org is read and never written.
+ *
+ * What the command line (`clone --as-apex`) and Forge's page both do, so that
+ * neither holds a rule of its own on what may reach the file.
  */
+import type {
+  ForgeClassificationResult,
+  ForgeConfig,
+  ForgeExecutionResult,
+  ForgeGraph,
+  ForgeTraversalDepth,
+} from '@sandforge/shared';
+import { withForgeClassification } from '@sandforge/shared';
 import {
   RECORD_TYPE_NAMES_SOQL,
   parseNamespacedRecordTypes,
 } from '../../../core/metadata/recordTypeNames.js';
+import { personalFieldsOfMode } from '../../dataops/everyPersonalField.js';
+import type { ForgeExecutorDeps } from '../ForgeExecutor.js';
+import type { GraphDiscoveryService } from '../GraphDiscoveryService.js';
+import { prepareRows } from '../rehearsal/ForgeRehearser.js';
 import { RehearsalWriter, type RehearsedRow } from '../rehearsal/RehearsalWriter.js';
 import {
   APEX_TEST_CLASS_MAX_ROWS,
+  RECORD_STAMPS,
   apexTestClassOf,
+  defaultApexClassName,
+  namesAUser,
   type ApexFieldFacts,
+  type ApexLeftOut,
+  type ApexNotCreated,
   type ApexTestClass,
+  type ApexTestClassRefused,
 } from './apexTestClass.js';
+import { PersonalValues } from './personalValues.js';
 
 /** The standard price book, which a test reaches by `Test.getStandardPricebookId()`. */
 export const STANDARD_PRICEBOOK_SOQL = 'SELECT Id FROM Pricebook2 WHERE IsStandard = true LIMIT 1';
 
-/** What the class of a record is made with: the org's reads, and the clone run on a writer. */
+/** The record a class is made of, and how far its clone goes. */
+export interface RecordAsApexAsked {
+  /** The org that holds the record: the only one there is. */
+  orgId: string;
+  recordId: string;
+  depth: ForgeTraversalDepth;
+  customDepth?: number;
+  maxRecordsPerObject?: number;
+}
+
+/** The reads of the org a class is made with. */
 export interface RecordAsApexDeps {
-  /**
-   * Run the clone of the record into `writer` as a run would, anonymizing
-   * every personal field; resolve with what the run said it anonymized,
-   * absent when it anonymized nothing.
-   */
-  prepare: (writer: RehearsalWriter) => Promise<{ anonymizedAsWritten?: unknown }>;
-  /** The org's key prefix of an object; `null` when it gives none. */
-  keyPrefixOf: (objectApiName: string) => Promise<string | null>;
-  /** The org's fields of an object, as the run's describe gives them. */
-  describeFields: (objectApiName: string) => Promise<readonly ApexFieldFacts[]>;
-  /** One statement read from the org. */
-  query: (soql: string) => Promise<Record<string, unknown>[]>;
-  /** The org's API version, `62.0`. */
-  apiVersion: string;
+  /** What a run reads an org with. Its writes are never called. */
+  reads: ForgeExecutorDeps;
+  discovery: GraphDiscoveryService;
+  /** Stops the reads still to start. */
+  signal?: AbortSignal;
+  /** Told the object being read. */
+  onReading?: (objectApiName: string) => void;
+}
+
+/** The clone a class is made of, discovered and not read yet. */
+export interface RecordAsApexPlan {
+  config: ForgeConfig;
+  graph: ForgeGraph;
+  /** The class's name when none is given: `CaseTestSetup`. */
+  defaultClassName: string;
+  /** How the org classifies the fields of the clone, when the session reads it. */
+  classification?: ForgeClassificationResult;
+}
+
+/**
+ * Discover what the clone of the record takes. Anonymized in the mode
+ * `everything`, whatever the settings say: a name or an address in a sandbox
+ * is behind a login, and one in a repository is in every clone of it.
+ */
+export async function planRecordAsApex(
+  deps: Pick<RecordAsApexDeps, 'discovery' | 'signal'>,
+  asked: RecordAsApexAsked,
+): Promise<RecordAsApexPlan> {
+  const config: ForgeConfig = {
+    inputMode: 'record',
+    recordId: asked.recordId,
+    depth: asked.depth,
+    ...(asked.customDepth !== undefined ? { customDepth: asked.customDepth } : {}),
+    // One org on both sides: the rows are prepared for the org they are read from.
+    sourceOrgId: asked.orgId,
+    targetOrgId: asked.orgId,
+    anonymizePII: true,
+    anonymizationMode: 'everything',
+    skipEmpty: true,
+    batchSize: 'auto',
+    ...(asked.maxRecordsPerObject !== undefined
+      ? { maxRecordsPerObject: asked.maxRecordsPerObject }
+      : {}),
+  };
+  const discovered = await deps.discovery.discover(config, { signal: deps.signal });
+  const classification = await deps.discovery.readClassification(
+    asked.orgId,
+    discovered.nodes.filter((node) => node.included).map((node) => node.objectApiName),
+    deps.signal,
+  );
+  return {
+    config,
+    graph: classification ? withForgeClassification(discovered, classification, true) : discovered,
+    defaultClassName: defaultApexClassName(discovered.nodes[0]?.objectApiName ?? 'Record'),
+    ...(classification ? { classification } : {}),
+  };
+}
+
+/** The records a clone read, as the org gave them, by the first 15 characters of their Id. */
+class RecordsRead {
+  private readonly byId = new Map<string, Record<string, unknown>>();
+  private readonly objects = new Map<string, Set<string>>();
+
+  /** The same reads, each record they answer kept. */
+  watch(reads: ForgeExecutorDeps): ForgeExecutorDeps {
+    return {
+      ...reads,
+      queryRecords: async (orgId, soql, onTruncated) => {
+        const records = await reads.queryRecords(orgId, soql, onTruncated);
+        const objectApiName = /\bFROM\s+(\w+)/i.exec(soql)?.[1];
+        for (const record of records) {
+          const id = record['Id'];
+          if (typeof id !== 'string' || objectApiName === undefined) continue;
+          const key = id.slice(0, 15);
+          this.byId.set(key, { ...this.byId.get(key), ...record });
+          const ids = this.objects.get(objectApiName) ?? new Set<string>();
+          this.objects.set(objectApiName, ids.add(key));
+        }
+        return records;
+      },
+    };
+  }
+
+  get(id: string): Record<string, unknown> | undefined {
+    return this.byId.get(id.slice(0, 15));
+  }
+
+  /** Each object read, with its records. */
+  *each(): Iterable<[string, Record<string, unknown>[]]> {
+    for (const [objectApiName, ids] of this.objects) {
+      yield [objectApiName, [...ids].flatMap((id) => this.byId.get(id) ?? [])];
+    }
+  }
+}
+
+/** The record each row the run creates was read as, by the row's placeholder. */
+function sourceIdsOf(run: ForgeExecutionResult): Map<string, string> {
+  const table = run.idRemapTable ?? {};
+  const byPlaceholder = new Map<string, string>();
+  for (const { sourceIds } of run.idRemapCreated ?? []) {
+    for (const sourceId of sourceIds) {
+      const placeholder = table[sourceId];
+      if (placeholder !== undefined) byPlaceholder.set(placeholder.slice(0, 15), sourceId);
+    }
+  }
+  return byPlaceholder;
+}
+
+const isEmpty = (value: unknown): boolean => value === null || value === undefined || value === '';
+
+/**
+ * The fields a record held and its row does not: the clone empties a lookup
+ * to a record it does not take, and drops what a new record refuses, before
+ * its writer sees the row. Those it sets by an update are not among them.
+ */
+function leftOutOf(
+  row: RehearsedRow,
+  source: Record<string, unknown>,
+  setLater: ReadonlySet<string>,
+  facts: readonly ApexFieldFacts[],
+  personal: ReadonlySet<string>,
+): Array<Omit<ApexLeftOut, 'records'>> {
+  const { objectApiName, fields } = row;
+  return facts.flatMap((f) => {
+    if (f.createable !== true || f.name === 'Id' || RECORD_STAMPS.has(f.name)) return [];
+    if (isEmpty(source[f.name]) || !isEmpty(fields[f.name]) || setLater.has(f.name)) return [];
+    const why = personal.has(f.name)
+      ? 'personal'
+      : !f.isReference
+        ? 'notCarried'
+        : namesAUser(f.name, f)
+          ? 'user'
+          : 'orgRecord';
+    return [{ objectApiName, field: f.name, why } as const];
+  });
+}
+
+/**
+ * The records the clone set out to create and does not, per object: held
+ * back, of an object the org takes no new record of, or not answered. A pass
+ * the run reports by a name of its own (`__pass2__`) is no object: the lookups
+ * it could not fill are among the fields left out.
+ */
+function notCreatedOf(run: ForgeExecutionResult): ApexNotCreated[] {
+  const held = new Map<string, number>();
+  for (const { objectApiName, failedCount, skipped } of run.errors ?? []) {
+    if (objectApiName.startsWith('__') || (failedCount === 0 && skipped !== true)) continue;
+    held.set(objectApiName, (held.get(objectApiName) ?? 0) + failedCount);
+  }
+  for (const objectApiName of run.failedReads ?? []) held.set(objectApiName, 0);
+  return [...held].map(([objectApiName, records]) =>
+    records > 0 ? { objectApiName, records } : { objectApiName },
+  );
+}
+
+/** Why the record the class is made of is not among those the clone creates, when it is not. */
+function recordMissing(
+  run: ForgeExecutionResult,
+  config: ForgeConfig,
+  graph: ForgeGraph,
+  created: Iterable<string>,
+): ApexTestClassRefused | undefined {
+  const root = (config.recordId ?? '').slice(0, 15);
+  for (const id of created) if (id.slice(0, 15) === root) return undefined;
+  const why = (run.errors ?? [])
+    .find((e) => e.objectApiName === graph.nodes[0]?.objectApiName)
+    ?.samples[0]?.messages[0]?.replace(/\.$/, '');
+  if (why === undefined && (run.createdCount ?? 0) === 0) return undefined;
+  return {
+    ok: false,
+    code: 'APEX_RECORD_NOT_CREATED',
+    message:
+      `The clone does not create the record itself${why ? ` (${why})` : ''}, and a class ` +
+      'without it is of no use. Start from a record it belongs to instead. No class was written.',
+  };
 }
 
 /** Whether a value of one of the rows names `field` with a record the class does not create. */
 function namesAnOrgRecord(
-  rows: readonly RehearsedRow[],
-  updated: ReadonlyArray<{ fields: Record<string, unknown> }>,
+  rows: ReadonlyArray<{ fields: Record<string, unknown> }>,
   field: string,
   writer: RehearsalWriter,
 ): boolean {
-  return [...rows, ...updated].some(({ fields }) => {
+  return rows.some(({ fields }) => {
     const value = fields[field];
     return typeof value === 'string' && value !== '' && !writer.rowOf(value);
   });
 }
 
 /**
- * The Apex test class named `className` of what the clone `deps.prepare`
- * runs would create, or why none: a clone that anonymized nothing is
- * refused, a class holding the org's personal data as read going into a
- * repository.
+ * The Apex test class named `className` of what the clone of `plan` creates,
+ * or why none. Refused when the clone did not anonymize — nothing at all, or a
+ * personal field of a record it creates —: the class goes into a repository.
  */
 export async function recordAsApexClass(
-  deps: RecordAsApexDeps,
+  deps: RecordAsApexDeps & { apiVersion: string },
+  plan: RecordAsApexPlan,
   className: string,
 ): Promise<ApexTestClass> {
-  const writer = new RehearsalWriter(deps.keyPrefixOf);
-  const run = await deps.prepare(writer);
+  const { config, graph } = plan;
+  const org = config.sourceOrgId;
+  const read = new RecordsRead();
+  const reads = read.watch(deps.reads);
+  const writer = new RehearsalWriter(
+    async (name) => (await reads.describeObject?.(org, name))?.keyPrefix ?? null,
+  );
+  // No record type table: one org on both sides, each keeps its own.
+  const run = await prepareRows(
+    { reads, discoveryService: deps.discovery },
+    writer,
+    graph,
+    config,
+    {
+      onProgress: (event) => {
+        if (event.phase === 'reading') deps.onReading?.(event.objectApiName);
+      },
+      ...(deps.signal ? { signal: deps.signal } : {}),
+    },
+  );
   const { rows, updated } = writer;
-  if (run.anonymizedAsWritten === undefined) {
-    return {
-      ok: false,
-      code: 'APEX_NOT_ANONYMIZED',
-      message:
-        'The clone did not anonymize the records, and the class would hold the personal data of ' +
-        'the org as read. No class was written.',
-    };
-  }
   const base = {
     className,
     apiVersion: deps.apiVersion,
     rows,
     updated,
+    personal: new PersonalValues(),
     personContactOf: (value: unknown) => writer.personContactOf(value),
   };
+  const sourceIds = sourceIdsOf(run);
   // Refused on its rows alone, before any describe is sent.
+  if (rows.length <= APEX_TEST_CLASS_MAX_ROWS) {
+    const missing = recordMissing(run, config, graph, sourceIds.values());
+    if (missing) return missing;
+  }
   if (rows.length === 0 || rows.length > APEX_TEST_CLASS_MAX_ROWS) {
     return apexTestClassOf({ ...base, fieldsOf: new Map(), recordTypes: [] });
   }
-  const objects = [...new Set([...rows, ...updated].map((row) => row.objectApiName))];
-  const fieldsOf = new Map<string, readonly ApexFieldFacts[]>();
-  for (const objectApiName of objects) {
-    fieldsOf.set(objectApiName, await deps.describeFields(objectApiName));
+
+  const describes = new Map<string, readonly ApexFieldFacts[]>();
+  const personalOf = new Map<string, ReadonlySet<string>>();
+  const personal = new PersonalValues();
+  const cloned = new Set([...graph.nodes, ...rows].map((o) => o.objectApiName));
+  for (const [objectApiName, records] of read.each()) {
+    // What the run reads for itself — an org's settings, its users — is no part of the clone.
+    if (!cloned.has(objectApiName)) continue;
+    const facts = await reads.describeFields(org, objectApiName);
+    describes.set(objectApiName, facts);
+    const named = new Set([
+      ...(graph.nodes.find((n) => n.objectApiName === objectApiName)?.anonymizeFields ?? []),
+      ...personalFieldsOfMode(
+        (fields) => deps.discovery.personalFields(fields),
+        objectApiName,
+        facts.map((f) => ({ ...f, type: f.type ?? '' })),
+        'everything',
+      ),
+    ]);
+    personalOf.set(objectApiName, named);
+    for (const f of facts) {
+      if (!named.has(f.name)) continue;
+      for (const record of records) personal.add(objectApiName, f, record[f.name]);
+    }
   }
+
+  const anonymized = new Map(
+    (run.anonymizedAsWritten ?? []).map((o) => [o.objectApiName, new Set(o.fields)]),
+  );
+  const asRead = new Set<string>();
+  const leftOutOfRows: Array<Omit<ApexLeftOut, 'records'>> = [];
+  for (const row of rows) {
+    const { objectApiName, fields } = row;
+    const named = personalOf.get(objectApiName) ?? new Set<string>();
+    const source = read.get(sourceIds.get(row.placeholderId.slice(0, 15)) ?? '') ?? {};
+    for (const field of named) {
+      const value = fields[field];
+      if (isEmpty(value)) continue;
+      const madeUp = anonymized.get(objectApiName)?.has(field) === true;
+      if (!madeUp || (typeof value === 'number' && value === source[field])) {
+        asRead.add(`${objectApiName}.${field}`);
+      }
+    }
+    const setLater = new Set(
+      updated.flatMap((u) => (writer.rowOf(u.recordId) === row ? Object.keys(u.fields) : [])),
+    );
+    leftOutOfRows.push(
+      ...leftOutOf(row, source, setLater, describes.get(objectApiName) ?? [], named),
+    );
+  }
+  if (run.anonymizedAsWritten === undefined || asRead.size > 0) {
+    return {
+      ok: false,
+      code: 'APEX_NOT_ANONYMIZED',
+      message:
+        (asRead.size > 0
+          ? `The clone did not anonymize ${[...asRead].sort().join(', ')}`
+          : 'The clone did not anonymize the records') +
+        ', and the class would hold the personal data of the org as read. No class was written.',
+    };
+  }
+
   // Read only when a row names one; unread, each is left out and named.
-  const recordTypes = namesAnOrgRecord(rows, updated, 'RecordTypeId', writer)
-    ? parseNamespacedRecordTypes(await deps.query(RECORD_TYPE_NAMES_SOQL).catch(() => []))
+  const every = [...rows, ...updated];
+  const query = (soql: string): Promise<Record<string, unknown>[]> =>
+    deps.reads.queryRecords(org, soql).catch(() => []);
+  const recordTypes = namesAnOrgRecord(every, 'RecordTypeId', writer)
+    ? parseNamespacedRecordTypes(await query(RECORD_TYPE_NAMES_SOQL))
     : [];
-  const pricebook = namesAnOrgRecord(rows, updated, 'Pricebook2Id', writer)
-    ? (await deps.query(STANDARD_PRICEBOOK_SOQL).catch(() => []))[0]?.['Id']
+  const pricebook = namesAnOrgRecord(every, 'Pricebook2Id', writer)
+    ? (await query(STANDARD_PRICEBOOK_SOQL))[0]?.['Id']
     : undefined;
   return apexTestClassOf({
     ...base,
-    fieldsOf,
+    personal,
+    anonymized,
+    leftOutOfRows,
+    notCreated: notCreatedOf(run),
+    fieldsOf: describes,
     recordTypes,
     ...(typeof pricebook === 'string' ? { standardPricebookId: pricebook } : {}),
   });

@@ -12,15 +12,23 @@
  * reaches by `Test.getStandardPricebookId()`. A required field that names such
  * a record refuses the class: it would never insert.
  */
+import { canonicalRecordId } from '../../../core/common/existingRecordMatch.js';
 import type { NamespacedRecordType } from '../../../core/metadata/recordTypeNames.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import type { RehearsedRow, RehearsedUpdate } from '../rehearsal/RehearsalWriter.js';
+import type { PersonalValues } from './personalValues.js';
 
 /** The most records one class creates: past it, a smaller depth is the way. */
 export const APEX_TEST_CLASS_MAX_ROWS = 200;
 
-/** What every text area holds in the class, whatever the record held: free text is a person's story. */
+/**
+ * What every text area holds in the class, whatever the record held — free
+ * text is a person's story —, and a one-line text a personal value was found in.
+ */
 export const APEX_TEXT_LITERAL = 'Text written for the test.';
+
+/** What every web address holds in the class: a site or a profile says whose it is. */
+export const APEX_URL_LITERAL = 'https://example.invalid';
 
 /** What the class reads of a field: the org's describe of it. */
 export type ApexFieldFacts = Pick<
@@ -57,6 +65,24 @@ export interface ApexTestClassInput {
    * placeholder of the contact the platform writes with a person account.
    */
   personContactOf?: (value: unknown) => RehearsedRow | undefined;
+  /** The personal values of the records read: no text of the class holds one. */
+  personal: PersonalValues;
+  /**
+   * Per object, the fields the clone wrote a made-up value in: the other
+   * one-line texts are the org's own, which the header lists to be read.
+   */
+  anonymized?: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The fields the clone itself left out of its rows, as many times as rows. */
+  leftOutOfRows?: ReadonlyArray<Omit<ApexLeftOut, 'records'>>;
+  /** The records the clone read and creates none of, per object. */
+  notCreated?: readonly ApexNotCreated[];
+}
+
+/** Records of an object the clone set out to create and does not. */
+export interface ApexNotCreated {
+  objectApiName: string;
+  /** How many, or undefined when the clone never counted them: not answered, or an object the org takes no new record of. */
+  records?: number;
 }
 
 /** Why a field of the rows is not in the class. */
@@ -69,6 +95,10 @@ export type ApexLeftOutWhy =
   | 'recordType'
   /** A file's content, or a value of a type a class does not write. */
   | 'notWritten'
+  /** Personal data a class writes no made-up value of: a birthdate, a coordinate. */
+  | 'personal'
+  /** A value the clone does not carry: the platform sets it, or refuses it on a new record. */
+  | 'notCarried'
   /** An update of a record the org already holds: the class creates its own. */
   | 'orgRecordUpdate';
 
@@ -92,8 +122,12 @@ export interface ApexTestClassWritten {
   objects: Array<{ objectApiName: string; records: number }>;
   /** The fields left out, by object then field. */
   leftOut: ApexLeftOut[];
-  /** The text areas written with {@link APEX_TEXT_LITERAL}, as `Object.Field`. */
+  /** The texts written with a fixed value in place of the record's, as `Object.Field`. */
   textsReplaced: string[];
+  /** The one-line texts written as the org holds them, as `Object.Field`: to read before a commit. */
+  textsAsRead: string[];
+  /** The records the clone read and the class does not create. */
+  notCreated: ApexNotCreated[];
   /** The records the class updates once every record exists. */
   updates: number;
 }
@@ -105,6 +139,7 @@ export interface ApexTestClassRefused {
     | 'APEX_NOTHING_TO_CREATE'
     | 'APEX_TOO_MANY_RECORDS'
     | 'APEX_REQUIRED_RECORD'
+    | 'APEX_RECORD_NOT_CREATED'
     | 'APEX_NOT_ANONYMIZED';
   message: string;
 }
@@ -193,8 +228,20 @@ function apexDateOrTime(value: unknown, type: string): string | undefined {
 /** Types a class writes nothing of: a file's body, an address read whole, a value of no shape. */
 const NOT_WRITTEN_TYPES = new Set(['base64', 'address', 'location', 'anyType', 'complexvalue']);
 
+/**
+ * The stamps of a record, which a class cannot set: `Field is not writeable`,
+ * whatever the describe says to a user allowed to set them on creation.
+ */
+export const RECORD_STAMPS: ReadonlySet<string> = new Set([
+  'CreatedDate',
+  'CreatedById',
+  'LastModifiedDate',
+  'LastModifiedById',
+  'SystemModstamp',
+]);
+
 /** Whether the org refuses a record that leaves the field empty. */
-function isRequired(facts: ApexFieldFacts | undefined): boolean {
+export function isRequired(facts: ApexFieldFacts | undefined): boolean {
   return (
     facts !== undefined &&
     facts.nillable === false &&
@@ -204,7 +251,7 @@ function isRequired(facts: ApexFieldFacts | undefined): boolean {
 }
 
 /** Whether a field names a user, a queue or a group: who owns a record, who it is assigned to. */
-function namesAUser(field: string, facts: ApexFieldFacts | undefined): boolean {
+export function namesAUser(field: string, facts: ApexFieldFacts | undefined): boolean {
   const to = facts?.referenceTo ?? [];
   return to.includes('User') || to.includes('Group') || field === 'OwnerId';
 }
@@ -212,9 +259,13 @@ function namesAUser(field: string, facts: ApexFieldFacts | undefined): boolean {
 /** The master record type: what an object without record types holds. */
 const MASTER_RECORD_TYPE = /^012000000000000/;
 
-/** What a value becomes in the class: an expression, nothing, or a reason it is left out. */
+/**
+ * What a value becomes in the class: an expression — `text`, when it is a
+ * one-line text: a fixed one, or the org's own —, nothing, or a reason it is
+ * left out.
+ */
 type Written =
-  | { expr: string; after?: RehearsedRow; text?: true }
+  | { expr: string; after?: RehearsedRow; text?: 'fixed' | 'asRead' }
   | { skip: true }
   | { leftOut: ApexLeftOutWhy; required: boolean };
 
@@ -272,7 +323,9 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     let base = bases.get(row.objectApiName);
     if (base === undefined) {
       const name = baseNameOf(row.objectApiName);
-      base = `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+      // `product2_1`: run together, the first of Product2 and the 21st of a
+      // Product object would share a name.
+      base = `${name.charAt(0).toLowerCase()}${name.slice(1)}${/\d$/.test(name) ? '_' : ''}`;
       if ([...bases.values()].includes(base)) base = `${base}${bases.size + 1}x`;
       bases.set(row.objectApiName, base);
     }
@@ -281,10 +334,38 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     varOf.set(row.seq, `${base}${n}`);
   }
 
-  const written = (objectApiName: string, field: string, value: unknown): Written => {
+  const { personal } = input;
+  /** A text of one line: the org's own, or a fixed one when it holds a personal value. */
+  const oneLineText = (
+    row: RehearsedRow,
+    f: ApexFieldFacts | undefined,
+    value: string,
+  ): Written => {
+    const fixed = (text: string): Written => ({
+      expr: apexString(f?.length && f.length > 0 ? text.slice(0, f.length) : text),
+      text: 'fixed',
+    });
+    const type = f?.type ?? '';
+    if (type === 'url') return fixed(APEX_URL_LITERAL);
+    // Encrypted at rest, or masked to whoever read it: not for a repository.
+    if (type === 'encryptedstring') return fixed(APEX_TEXT_LITERAL);
+    if (!personal.foundIn(value)) {
+      const madeUp = f !== undefined && input.anonymized?.get(row.objectApiName)?.has(f.name);
+      return { expr: apexString(value), ...(madeUp ? {} : { text: 'asRead' as const }) };
+    }
+    const name = varOf.get(row.seq) ?? '';
+    if (type === 'email') return fixed(`${name}@example.invalid`);
+    if (type === 'phone' && !isRequired(f)) return { leftOut: 'personal', required: false };
+    // One text for every record would be a duplicate in a field held unique.
+    return fixed(f?.unique === true || f?.externalId === true ? name : APEX_TEXT_LITERAL);
+  };
+
+  const written = (row: RehearsedRow, field: string, value: unknown): Written => {
+    const { objectApiName } = row;
     if (value === null || value === undefined || field === 'Id' || field === 'attributes') {
       return { skip: true };
     }
+    if (RECORD_STAMPS.has(field)) return { skip: true };
     const f = factsOf(objectApiName, field);
     const type = f?.type ?? '';
     // A field the describe does not give, holding an id, is taken for a lookup:
@@ -331,7 +412,7 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     if (NOT_WRITTEN_TYPES.has(type)) return { leftOut: 'notWritten', required: false };
     if (type === 'textarea') {
       const max = f?.length && f.length > 0 ? f.length : APEX_TEXT_LITERAL.length;
-      return { expr: apexString(APEX_TEXT_LITERAL.slice(0, max)), text: true };
+      return { expr: apexString(APEX_TEXT_LITERAL.slice(0, max)), text: 'fixed' };
     }
     if (type === 'boolean' || typeof value === 'boolean') {
       return { expr: value === true || value === 'true' ? 'true' : 'false' };
@@ -339,6 +420,20 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     if (['int', 'long', 'double', 'currency', 'percent'].includes(type)) {
       const expr = apexNumber(value, type);
       return expr ? { expr } : { leftOut: 'notWritten', required: false };
+    }
+    // The day a contact was born, or the city they live in, held by a field no
+    // rule names. A value picked in a list is one of the org's own words: it
+    // stays where the record cannot go without one.
+    if (
+      typeof value === 'string' &&
+      ['date', 'datetime', 'picklist', 'multipicklist'].includes(type) &&
+      personal.is(type === 'datetime' ? value.slice(0, 10) : value)
+    ) {
+      if (!isRequired(f)) return { leftOut: 'personal', required: false };
+      if (type === 'date') return { expr: 'Date.newInstance(2000, 1, 1)', text: 'fixed' };
+      if (type === 'datetime') {
+        return { expr: 'DateTime.newInstanceGmt(2000, 1, 1, 0, 0, 0)', text: 'fixed' };
+      }
     }
     if (type === 'date' || type === 'datetime' || type === 'time') {
       const expr = apexDateOrTime(value, type);
@@ -348,8 +443,13 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
       const expr = apexNumber(value, 'double');
       return expr ? { expr } : { leftOut: 'notWritten', required: false };
     }
-    if (typeof value === 'string') return { expr: apexString(value) };
-    return { leftOut: 'notWritten', required: false };
+    if (typeof value !== 'string') return { leftOut: 'notWritten', required: false };
+    if (type === 'picklist' || type === 'multipicklist') return { expr: apexString(value) };
+    // The Id of a record kept as a text: no test sees the record, and it is the org's.
+    if (/^[A-Za-z0-9]{18}$/.test(value) && canonicalRecordId(value) !== undefined) {
+      return { leftOut: 'orgRecord', required: isRequired(f) };
+    }
+    return oneLineText(row, f, value);
   };
 
   const leftOut = new Map<string, ApexLeftOut>();
@@ -361,6 +461,16 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
   };
   const required = new Set<string>();
   const texts = new Set<string>();
+  const asRead = new Set<string>();
+  const noteText = (objectApiName: string, field: string, text?: 'fixed' | 'asRead'): void => {
+    if (text !== undefined) (text === 'fixed' ? texts : asRead).add(`${objectApiName}.${field}`);
+  };
+  for (const { objectApiName, field, why } of input.leftOutOfRows ?? []) {
+    if (why === 'orgRecord' && isRequired(factsOf(objectApiName, field))) {
+      required.add(`${objectApiName}.${field}`);
+    }
+    leave(objectApiName, field, why);
+  }
   /** What is set once every record exists, by record, in the order first set. */
   const later = new Map<number, { row: RehearsedRow; sets: Array<[string, string]> }>();
   const setLater = (row: RehearsedRow, field: string, expr: string): void => {
@@ -377,14 +487,14 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     const sets: Array<[string, string]> = [];
     const names = new Set<number>();
     for (const [field, value] of Object.entries(row.fields)) {
-      const out = written(row.objectApiName, field, value);
+      const out = written(row, field, value);
       if ('skip' in out) continue;
       if ('leftOut' in out) {
         if (out.required) required.add(`${row.objectApiName}.${field}`);
         leave(row.objectApiName, field, out.leftOut);
         continue;
       }
-      if (out.text) texts.add(`${row.objectApiName}.${field}`);
+      noteText(row.objectApiName, field, out.text);
       if (out.after && out.after.seq >= row.seq) {
         setLater(row, field, out.expr);
         continue;
@@ -404,13 +514,13 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
       continue;
     }
     for (const [field, value] of Object.entries(update.fields)) {
-      const out = written(row.objectApiName, field, value);
+      const out = written(row, field, value);
       if ('skip' in out) continue;
       if ('leftOut' in out) {
         leave(row.objectApiName, field, out.leftOut);
         continue;
       }
-      if (out.text) texts.add(`${row.objectApiName}.${field}`);
+      noteText(row.objectApiName, field, out.text);
       setLater(row, field, out.expr);
     }
   }
@@ -428,13 +538,27 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
   }
 
   // Inserts: the rows in order, those of one object together until one names
-  // a record of the group, which must exist first.
+  // a record of the group, which must exist first. A price of a book of its own
+  // needs the standard price of its product there as well.
+  const inStandardBook = (row: RehearsedRow): boolean => {
+    const book = row.fields['Pricebook2Id'];
+    return (
+      row.objectApiName === 'PricebookEntry' &&
+      typeof book === 'string' &&
+      book.slice(0, 15) === standardPricebook
+    );
+  };
   const groups: RehearsedRow[][] = [];
   for (const row of rows) {
     const group = groups[groups.length - 1];
     const named = namesOf.get(row.seq) ?? new Set<number>();
     const namesTheGroup = group?.some((member) => named.has(member.seq)) === true;
-    if (group && group[0].objectApiName === row.objectApiName && !namesTheGroup) group.push(row);
+    const together =
+      group !== undefined &&
+      group[0].objectApiName === row.objectApiName &&
+      inStandardBook(group[0]) === inStandardBook(row) &&
+      !namesTheGroup;
+    if (together) group.push(row);
     else groups.push([row]);
   }
   const body: string[] = [];
@@ -485,7 +609,11 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     (a, b) => a.objectApiName.localeCompare(b.objectApiName) || a.field.localeCompare(b.field),
   );
   const cls = [
-    ...headerOf(input, objects, left, [...texts].sort(), keysOf(rows, factsOf)),
+    ...headerOf(input, objects, left, {
+      fixed: [...texts].sort(),
+      asRead: [...asRead].sort(),
+      keys: keysOf(rows, factsOf, texts),
+    }),
     '@IsTest',
     `global class ${className} {`,
     '    @TestSetup',
@@ -520,6 +648,8 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     objects,
     leftOut: left,
     textsReplaced: [...texts].sort(),
+    textsAsRead: [...asRead].sort(),
+    notCreated: [...(input.notCreated ?? [])],
     updates: later.size,
   };
 }
@@ -528,13 +658,19 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
 function keysOf(
   rows: readonly RehearsedRow[],
   factsOf: (objectApiName: string, field: string) => ApexFieldFacts | undefined,
+  fixed: ReadonlySet<string>,
 ): string[] {
   const keys = new Map<string, string>();
   for (const row of rows) {
     if (keys.has(row.objectApiName)) continue;
     const set = Object.keys(row.fields).filter((field) => {
       const value = row.fields[field];
-      const type = factsOf(row.objectApiName, field)?.type ?? '';
+      const facts = factsOf(row.objectApiName, field);
+      const type = facts?.type ?? '';
+      // One fixed text for every record finds none of them.
+      if (fixed.has(`${row.objectApiName}.${field}`) && !facts?.unique && !facts?.externalId) {
+        return false;
+      }
       return (
         typeof value === 'string' && value !== '' && type !== 'textarea' && type !== 'reference'
       );
@@ -554,6 +690,8 @@ const WHY_WORDS: Record<ApexLeftOutWhy, string> = {
   orgRecord: 'names a record of the org the class does not create',
   recordType: 'a record type the class cannot name: the org default applies',
   notWritten: 'a value of a type the class does not write',
+  personal: 'personal data',
+  notCarried: 'set by the platform, or not taken on a new record',
   orgRecordUpdate: 'an update of a record the org already holds',
 };
 
@@ -562,17 +700,24 @@ function headerOf(
   input: ApexTestClassInput,
   objects: ReadonlyArray<{ objectApiName: string; records: number }>,
   leftOut: readonly ApexLeftOut[],
-  texts: readonly string[],
-  keys: readonly string[],
+  texts: { fixed: readonly string[]; asRead: readonly string[]; keys: readonly string[] },
 ): string[] {
   const lines = [
     '// Test data made by SandForge from one record of an org, anonymized: every personal field',
-    "// is rewritten, every text area holds a fixed text. A test sees none of the org's records:",
-    '// this class creates its own in @TestSetup, and every test method of the class reads them.',
+    '// holds a made-up value or none, every text area a fixed text. A test sees none of the',
+    "// org's records: this class creates its own in @TestSetup, and every test method of the",
+    '// class reads them.',
     '//',
     `// Creates: ${objects.map((o) => `${o.records} ${o.objectApiName}`).join(', ')}.`,
   ];
-  if (keys.length > 0) lines.push(`// Find them by: ${keys.join(', ')}.`);
+  if (texts.keys.length > 0) lines.push(`// Find them by: ${texts.keys.join(', ')}.`);
+  for (const { objectApiName, records } of input.notCreated ?? []) {
+    lines.push(
+      records === undefined
+        ? `// Not created: ${objectApiName}, not read, or not taken by the org.`
+        : `// Not created: ${records} ${objectApiName}, which the clone holds back.`,
+    );
+  }
   if (leftOut.length > 0) {
     lines.push('// Left out:');
     for (const left of leftOut) {
@@ -581,10 +726,15 @@ function headerOf(
       );
     }
   }
-  if (texts.length > 0) lines.push(`// Fixed text in place of: ${texts.join(', ')}.`);
+  if (texts.fixed.length > 0) lines.push(`// Fixed text in place of: ${texts.fixed.join(', ')}.`);
+  if (texts.asRead.length > 0) {
+    lines.push(
+      `// As the org holds them: ${texts.asRead.join(', ')}.`,
+      '// No name, address, email or phone of the records read is in them. Any other name would',
+      '// be: read them before you commit the class.',
+    );
+  }
   lines.push(
-    '// One-line texts keep what was read, the personal data found in them replaced: read them',
-    '// before you commit the class.',
     '//',
     '// Check it in the org, nothing saved, from the project that holds it:',
     `//   ${apexCheckLine(input.className, '<alias>')}`,
