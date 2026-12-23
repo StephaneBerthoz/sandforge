@@ -97,6 +97,8 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
 
   const currentIndex = STEP_INDEX[csv.step];
   const unlisted = csv.validationResult?.unlistedValues ?? [];
+  const stoppedFor = csv.executionResult?.stoppedFor ?? [];
+  const rowErrors = (csv.executionResult?.errors ?? []).filter((why) => !stoppedFor.includes(why));
   // What Proceed Anyway leaves of the file: rows not sent, and rows sent in error.
   const unsentRows = csv.validationResult?.unsentRowCount ?? 0;
   const doubtfulRows = (csv.validationResult?.errorRowCount ?? 0) - unsentRows;
@@ -452,7 +454,11 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
             {csv.executionStatus === 'complete' && csv.executionResult && (
               <div className="flex flex-col items-center gap-3 py-6" data-testid="csv-complete">
                 {/* A stopped import is said as one: it read as a success. */}
-                {csv.executionResult.cancelled ? (
+                {stoppedFor.length > 0 ? (
+                  <Badge variant="warning" data-testid="csv-stopped">
+                    {t('seed.csv.wizard.stopped', { count: csv.executionResult.insertedCount })}
+                  </Badge>
+                ) : csv.executionResult.cancelled ? (
                   <Badge variant="warning" data-testid="csv-cancelled">
                     {t('seed.csv.wizard.cancelled', {
                       count: csv.executionResult.insertedCount,
@@ -468,6 +474,14 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                     {t('seed.csv.wizard.failed', { count: csv.executionResult.failedCount })}
                   </Badge>
                 )}
+                {/* What stopped it, when nobody did, apart from what refused rows. */}
+                {stoppedFor.length > 0 && (
+                  <ErrorBanner
+                    message={[t('seed.csv.wizard.stoppedWhy'), ...stoppedFor].join('\n')}
+                    className="self-stretch max-w-md mx-auto w-full"
+                    data-testid="csv-stopped-why"
+                  />
+                )}
                 {/* The smaller calls a limit of the target's automation cost,
                     under the counts and apart from the errors, as a seed's
                     card says them. */}
@@ -482,9 +496,9 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                     <ForgeContactPointsResult report={csv.executionResult.contactPoints} />
                   </div>
                 )}
-                {csv.executionResult.errors.length > 0 && (
+                {rowErrors.length > 0 && (
                   <div className="flex flex-col gap-1 max-w-md">
-                    {csv.executionResult.errors.slice(0, 5).map((err, i) => (
+                    {rowErrors.slice(0, 5).map((err, i) => (
                       <span key={i} className="text-[10px] text-status-error">
                         {err}
                       </span>

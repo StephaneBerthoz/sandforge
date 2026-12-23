@@ -1014,6 +1014,7 @@ export class SeedCsvHandler implements DomainHandler {
         failedCount,
         errors,
         ...(cancelled ? { cancelled: true } : {}),
+        ...(stoppedByItsFile ? { stoppedFor: stops.said() } : {}),
         ...(keptAll && created > 0 ? { runId: operationId } : {}),
         ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),
         ...(contactPointsSaid ? { contactPoints: contactPointsSaid } : {}),

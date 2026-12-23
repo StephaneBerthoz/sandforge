@@ -316,6 +316,35 @@ describe('CsvUploadWizard, once the import is asked to run', () => {
     expect(onRunningChange).toHaveBeenLastCalledWith(false);
   });
 
+  it('says an import its own file stopped was stopped, and why, where it read as cancelled by the person', () => {
+    const why = 'The file of the run could not take the line of a call of Account (ENOSPC).';
+    csvState = executeStep({
+      executionStatus: 'complete',
+      executionResult: {
+        insertedCount: 2,
+        failedCount: 1,
+        errors: [why, 'REQUIRED_FIELD_MISSING'],
+        cancelled: true,
+        stoppedFor: [why],
+      },
+    });
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+
+    expect(screen.queryByTestId('csv-cancelled')).toBeNull();
+    expect(screen.queryByText(/Cancelled/)).toBeNull();
+    expect(screen.getByTestId('csv-stopped').textContent).toBe(
+      'Stopped: 2 records imported before the stop stay in the org',
+    );
+    const said = screen.getByTestId('csv-stopped-why').textContent;
+    expect(said).toContain(
+      'Then remove what this import created, if anything, and import the file again.',
+    );
+    expect(said).toContain(why);
+    // Said once, apart from what refused the rows.
+    expect(screen.getAllByText(new RegExp('ENOSPC'))).toHaveLength(1);
+    expect(screen.getByText('REQUIRED_FIELD_MISSING')).toBeDefined();
+  });
+
   it('still reads an import that ran to its end as inserted', () => {
     csvState = executeStep({
       executionStatus: 'complete',

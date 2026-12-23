@@ -41,8 +41,10 @@ export interface CsvExecutionResult {
   insertedCount: number;
   failedCount: number;
   errors: string[];
-  /** Set when a cancel stopped the import: the rows it wrote stay in the org. */
+  /** Set when the import stopped before its end: the rows it wrote stay in the org. */
   cancelled?: boolean;
+  /** Why it stopped with nobody cancelling it, each among its errors too. */
+  stoppedFor?: string[];
   /**
    * The id what the import created is kept under, for its removal from the
    * results or Earlier seeds. Absent when it created nothing.

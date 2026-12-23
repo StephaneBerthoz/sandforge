@@ -557,8 +557,13 @@ export interface SeedCsvExecuteResponse extends BaseMessage {
     insertedCount: number;
     failedCount: number;
     errors: string[];
-    /** Set when a cancel stopped the import before its rows were written. */
+    /** Set when the import stopped before all its rows were written, by a cancel or by itself. */
     cancelled?: boolean;
+    /**
+     * Why it stopped with nobody cancelling it: the file that keeps what it
+     * creates could not be written. Among {@link errors} too, first.
+     */
+    stoppedFor?: string[];
     /**
      * The id what the import created is kept under, for its removal from the
      * results or Seed's History (`seed:remove`): set when it created a record.

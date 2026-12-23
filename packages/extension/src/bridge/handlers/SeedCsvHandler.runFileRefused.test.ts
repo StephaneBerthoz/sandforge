@@ -83,7 +83,11 @@ function depsRecording(): { deps: HandlerDeps; store: ConfigStore } {
   return { deps, store };
 }
 
-function answerOf(deps: HandlerDeps): { errors: string[]; cancelled?: boolean } {
+function answerOf(deps: HandlerDeps): {
+  errors: string[];
+  cancelled?: boolean;
+  stoppedFor?: string[];
+} {
   const response = vi
     .mocked(deps.broker.postToWebview)
     .mock.calls.map((call) => call[0] as BaseMessage & { payload: never })
@@ -140,7 +144,8 @@ describe('SeedCsvHandler — an import its writer stopped with no cancel', () =>
 
     await handler.handle(buildMsg('seed:csv:execute', twoRows));
 
-    expect(answerOf(deps)).toMatchObject({ insertedCount: 1, errors: [WHY] });
+    // The page says of it that it stopped, and why, never that it was cancelled.
+    expect(answerOf(deps)).toMatchObject({ insertedCount: 1, errors: [WHY], stoppedFor: [WHY] });
     const [entry] = new AuditTrailStore(store).list().entries;
     expect(entry).toMatchObject({ outcome: 'partial', details: { code: 'RUN_FILE_UNWRITTEN' } });
   });
@@ -210,6 +215,7 @@ describe('SeedCsvHandler — an import its writer stopped with no cancel', () =>
 
     await handler.handle(buildMsg('seed:csv:execute', twoRows));
 
+    expect(answerOf(deps)).not.toHaveProperty('stoppedFor');
     const [entry] = new AuditTrailStore(store).list().entries;
     expect(entry.outcome).toBe('cancelled');
     expect(entry.details).not.toHaveProperty('code');
