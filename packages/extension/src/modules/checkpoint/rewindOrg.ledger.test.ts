@@ -102,6 +102,9 @@ describe('the end of a rewind, in its org’s ledger', () => {
     // The org's clock, read by the rewind against this machine's: the
     // memory org's runs days behind it.
     expect(records[0]?.kind === 'rewind' && records[0].orgAheadMs).toBeLessThan(0);
+    // And kept in its journal, whose lines are dated by this machine's clock:
+    // what an undo made once that clock was set right dates them by.
+    expect(journal.orgAheadMs).toBe(records[0]?.kind === 'rewind' && records[0].orgAheadMs);
     expect(rewindTotalsOf(result).deleted).toBeGreaterThan(0);
     if (outcome.rewound) expect(outcome.notes).toEqual([]);
   });

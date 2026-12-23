@@ -2704,7 +2704,7 @@ class Rewind {
       }
     }
     if (!cancelled) {
-      await journal.end();
+      await journal.end(this.clock.aheadMs());
       this.ended = true;
       const endedAt = verify?.diff.readAt ?? this.now().toISOString();
       // Through with nothing written, it is not the org's last rewind: nothing
@@ -3388,7 +3388,7 @@ class Rewind {
     const wrote = async (done: number): Promise<void> => {
       if (done === 0) return;
       tally.wrote = true;
-      await journal.wrote();
+      await journal.wrote(this.clock.aheadMs());
     };
     const unlink = await linksIn(plan.links.unlink.file, 'linkAdded');
     const named = new Set(unlink.map((link) => keyOf(link.Id)));
@@ -3834,7 +3834,7 @@ class Rewind {
             // the checkpoint names them by their new Ids from now on.
             await Recreated.add(folder, pairs);
             await journal.recreated(objectApiName, theirs.journaled(pairs));
-            await journal.wrote();
+            await journal.wrote(this.clock.aheadMs());
             tally.wrote = true;
             result.created += pairs.length;
             for (const pair of pairs) madeNow.add(pair.from.slice(0, 15));
@@ -4070,7 +4070,7 @@ class Rewind {
         tally.leftBy('undelete', objectApiName, outcome.left);
         if (outcome.wrote) {
           tally.wrote = true;
-          await journal.wrote();
+          await journal.wrote(this.clock.aheadMs());
         }
         if (outcome.cancelled) tally.cancelled = true;
       }
@@ -4558,7 +4558,7 @@ class Rewind {
           stamp(outcome.stamps);
           if (outcome.wrote) {
             tally.wrote = true;
-            await journal.wrote();
+            await journal.wrote(this.clock.aheadMs());
           }
           if (outcome.cancelled) tally.cancelled = true;
           return outcome;

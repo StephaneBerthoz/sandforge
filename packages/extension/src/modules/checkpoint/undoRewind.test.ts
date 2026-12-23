@@ -149,13 +149,17 @@ function stateOf(org: MemoryRestoreOrg): OrgState {
   };
 }
 
+/** How far the org's clock is ahead of this machine's, a test setting the machine's right or wrong. */
+let orgAheadMs = 0;
+
 /** The org before the rewind: see the module's comment. */
 function orgBeforeTheRewind(
   facts: Partial<MemoryOrgFacts> = {},
   children: Record<string, MemoryChild[]> = CHILDREN,
 ): MemoryRestoreOrg {
   vi.setSystemTime(LONG_AGO);
-  const org = new MemoryRestoreOrg(children, { now: () => Date.now(), facts });
+  orgAheadMs = 0;
+  const org = new MemoryRestoreOrg(children, { now: () => Date.now() + orgAheadMs, facts });
   org.add('Account', { Id: A1, Name: 'A1 at the checkpoint' });
   org.add('Account', { Id: A2, Name: 'A2 at the checkpoint' });
   org.add('Contact', { Id: C2, LastName: 'C2', AccountId: A2 });
@@ -342,7 +346,7 @@ async function rewindPass(
     if (outcome.cancelled || undeleted?.cancelled || restored?.cancelled || signal?.aborted) {
       return false;
     }
-    await journal.end();
+    await journal.end(orgAheadMs);
     return true;
   } finally {
     await journal.close();
@@ -627,6 +631,45 @@ describe('undoRewind, on the memory org', () => {
     expect(outcome.status).toBe('partial');
   });
 
+  it('undoes a rewind made while this machine’s clock ran late, once it was set right', async () => {
+    // Its journal dates the writes by that clock, five minutes before the org
+    // did: read by the clock as it is now, every record it wrote over looked
+    // changed since, and the undo left them.
+    const org = orgBeforeTheRewind();
+    const before = stateOf(org);
+    const folder = await checkpointFolder();
+    orgAheadMs = 5 * 60_000;
+    const rewindId = await rewound(folder, org);
+
+    orgAheadMs = 0;
+    vi.setSystemTime(TR + 10 * 60_000);
+    const outcome = await undo(folder, rewindId, org);
+
+    expect(outcome.restored.map(({ keptChanged }) => keptChanged ?? 0)).toEqual([0, 0]);
+    expect(stateOf(org)).toEqual(before);
+    expect(outcome.status).toBe('success');
+  });
+
+  it('keeps a colleague’s change made after a rewind this machine’s clock dated too late', async () => {
+    // Five minutes early, that clock dated the rewind's writes after the
+    // change made two minutes behind them, which the undo then wrote over.
+    const org = orgBeforeTheRewind();
+    const folder = await checkpointFolder();
+    orgAheadMs = -5 * 60_000;
+    const rewindId = await rewound(folder, org);
+    orgAheadMs = 0;
+    vi.setSystemTime(TR - 2 * 60_000);
+    org.edit('Account', A1, { Name: 'A1 by the colleague, after the rewind' }, COLLEAGUE);
+
+    vi.setSystemTime(TR + 10 * 60_000);
+    const outcome = await undo(folder, rewindId, org);
+
+    expect(org.all('Account').find((row) => row.Id === A1)?.Name).toBe(
+      'A1 by the colleague, after the rewind',
+    );
+    expect(outcome.status).toBe('partial');
+  });
+
   it('takes along to the bin, with what the rewind brought back, what the org created under it in answer while the rewind ran', async () => {
     const org = orgBeforeTheRewind();
     const folder = await checkpointFolder();
@@ -872,7 +915,7 @@ describe('undoRewind, on the memory org', () => {
       );
       for (const account of batch) org.edit('Account', account, { Name: 'At the checkpoint' });
     }
-    await journal.end();
+    await journal.end(0);
     await journal.close();
     const plans = await undoPlansOf(folder, journal.rewindId, READ_ORDER);
     const estimate = undoEstimate({
@@ -893,8 +936,9 @@ describe('undoRewind, on the memory org', () => {
     expect(org.requests + org.soapCalls - sentBefore).toBe(
       estimate.apiRequests - actFixed.apiRequests,
     );
-    // The clock, once a chunk: no removal read the clock and the user.
-    expect(org.soapCalls - soapBefore).toBe(2);
+    // The clock, once before the first write and once a chunk: no removal read
+    // the clock and the user.
+    expect(org.soapCalls - soapBefore).toBe(3);
   });
 
   it('gives back the values the records it deleted held in place before those records come back, and sends exactly what its estimate counts', async () => {
@@ -935,7 +979,7 @@ describe('undoRewind, on the memory org', () => {
     org.trash('Contact', N1C);
     await journal.deleted({ left: async function* () {} });
     org.edit('Account', A1, { Name: 'At the checkpoint' });
-    await journal.end();
+    await journal.end(0);
     await journal.close();
     const plans = await undoPlansOf(folder, journal.rewindId, READ_ORDER);
     const order = heldInPlaceOrder(plans);
@@ -982,7 +1026,7 @@ describe('undoRewind, on the memory org', () => {
     await journal.deleting(deleted);
     trash();
     await journal.deleted({ left: async function* () {} });
-    await journal.end();
+    await journal.end(0);
     await journal.close();
     vi.setSystemTime(TR + 10 * 60_000);
     return { folder, rewindId: journal.rewindId };
@@ -1113,7 +1157,7 @@ describe('undoRewind, on the memory org', () => {
       startedAt: new Date().toISOString(),
       userId: MEMORY_ORG_USER,
     });
-    await journal.end();
+    await journal.end(0);
     await journal.close();
     const sentBefore = org.requests + org.soapCalls;
 

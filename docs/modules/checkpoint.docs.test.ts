@@ -1140,7 +1140,7 @@ describe('docs/modules/checkpoint.md', () => {
     // longer reaches — the store offers it for the org's last rewind alone —
     // keeping one still open; the panel's log and the command's output name each.
     expect(REWIND).toMatch(
-      /await journal\.end\(\);[\s\S]*?removeEarlierJournals\(this\.deps\.store, this\.lock, \{/,
+      /await journal\.end\(this\.clock\.aheadMs\(\)\);[\s\S]*?removeEarlierJournals\(this\.deps\.store, this\.lock, \{/,
     );
     expect(JOURNAL).toContain(
       'const open = journal.facts.endedAt === undefined && journal.facts.undos.length === 0;',

@@ -352,11 +352,26 @@ const linksUndoneLineSchema = z.object({
   at: instantSchema,
 });
 
+/**
+ * How far the org's clock was ahead of this machine's as the line was
+ * written, in milliseconds: `at` is this machine's, which may be set right
+ * before an undo reads it. Absent when the rewind had not read the org's.
+ */
+const orgAheadMsSchema = z.number().optional();
+
 /** A write answered, said once it has. */
-const wroteLineSchema = z.object({ kind: z.literal('wrote'), at: instantSchema });
+const wroteLineSchema = z.object({
+  kind: z.literal('wrote'),
+  at: instantSchema,
+  orgAheadMs: orgAheadMsSchema,
+});
 
 /** The rewind went through. */
-const endLineSchema = z.object({ kind: z.literal('end'), at: instantSchema });
+const endLineSchema = z.object({
+  kind: z.literal('end'),
+  at: instantSchema,
+  orgAheadMs: orgAheadMsSchema,
+});
 
 /** An undo of the rewind ended: what it left for the next, and how it ended. */
 const undoLineSchema = z.object({
@@ -509,6 +524,12 @@ export interface RewindJournalRead {
    * it; absent when it wrote nothing.
    */
   lastWriteAt?: string;
+  /**
+   * How far the org's clock was ahead of this machine's as the rewind wrote,
+   * in milliseconds, by the last line that says it; absent from a journal
+   * none of whose lines does, as of an earlier version.
+   */
+  orgAheadMs?: number;
   /** When it went through, by this machine's clock; absent from one stopped part way. */
   endedAt?: string;
   /** What its removals left on records, and when they ran: for its next pass. */
@@ -626,10 +647,13 @@ export interface RewindJournal {
   linksUpdateLeft(ids: readonly string[]): Promise<void>;
   /** What an undo took back of the links, as it went: see the line's comment. */
   linksUndone(part: 'reinserted' | 'removed' | 'shared', ids: readonly string[]): Promise<void>;
-  /** A write answered: the latest time the rewind wrote moves to now. */
-  wrote(): Promise<void>;
+  /**
+   * A write answered: the latest time the rewind wrote moves to now, the org's
+   * clock `orgAheadMs` ahead of this machine's when it is known.
+   */
+  wrote(orgAheadMs?: number): Promise<void>;
   /** The rewind went through: the next rewind of the checkpoint starts a journal of its own. */
-  end(): Promise<void>;
+  end(orgAheadMs?: number): Promise<void>;
   /** An undo ended: what it did, for the next one, and how it ended. */
   undone(change: SyncRunRemovalState, status: ForgeUndoStatus): Promise<void>;
   /** The journal as it stands on disk, what the rewind did held in memory. */
@@ -1063,12 +1087,12 @@ class JournalFile implements RewindJournal {
     for (const chunk of chunksOf(ids)) await this.append({ kind: 'linksUndone', part, ids: chunk });
   }
 
-  async wrote(): Promise<void> {
-    await this.append({ kind: 'wrote' });
+  async wrote(orgAheadMs?: number): Promise<void> {
+    await this.append({ kind: 'wrote', ...(orgAheadMs !== undefined ? { orgAheadMs } : {}) });
   }
 
-  async end(): Promise<void> {
-    await this.append({ kind: 'end' });
+  async end(orgAheadMs?: number): Promise<void> {
+    await this.append({ kind: 'end', ...(orgAheadMs !== undefined ? { orgAheadMs } : {}) });
   }
 
   async undone(change: SyncRunRemovalState, status: ForgeUndoStatus): Promise<void> {
@@ -1274,6 +1298,7 @@ class FactsFold {
   private readonly undos: RewindJournalRead['undos'] = [];
   private lastWrite = Number.NEGATIVE_INFINITY;
   private endedAt: string | undefined;
+  private orgAheadMs: number | undefined;
 
   line(line: Line): void {
     if (this.head === undefined) {
@@ -1289,6 +1314,7 @@ class FactsFold {
     }
     if (WRITE_LINES.has(line.kind)) this.lastWrite = Math.max(this.lastWrite, Date.parse(line.at));
     if ('step' in line) this.step = Math.max(this.step, line.step);
+    if ('orgAheadMs' in line) this.orgAheadMs = line.orgAheadMs ?? this.orgAheadMs;
     switch (line.kind) {
       case 'head':
         throw new CheckpointStoreError('damaged', 'The rewind’s journal has two heads.');
@@ -1334,6 +1360,7 @@ class FactsFold {
       ...(Number.isFinite(this.lastWrite)
         ? { lastWriteAt: new Date(this.lastWrite).toISOString() }
         : {}),
+      ...(this.orgAheadMs !== undefined ? { orgAheadMs: this.orgAheadMs } : {}),
       ...(this.endedAt !== undefined ? { endedAt: this.endedAt } : {}),
       rewind: foldState(this.rewindStates),
       undo: foldState(this.undoStates),

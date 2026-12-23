@@ -605,6 +605,20 @@ describe('the journal, read back', () => {
     expect(read.lastWriteAt).toBe('2026-10-22T15:00:09.000Z');
   });
 
+  it('says how far ahead the org’s clock was as it last wrote, and nothing when no line says it', async () => {
+    const journal = await journalOpened();
+    await journal.wrote();
+    expect(await journal.facts()).not.toHaveProperty('orgAheadMs');
+    await journal.wrote(-300_000);
+    await journal.wrote();
+    expect((await journal.facts()).orgAheadMs).toBe(-300_000);
+    await journal.end(1_250);
+    const read = await journal.read();
+    await journal.close();
+
+    expect(read.orgAheadMs).toBe(1_250);
+  });
+
   it('keeps what the rewind’s removals left on records, stamps merged and spans in turn, for its next pass', async () => {
     const journal = await journalOpened();
     await journal.removal({

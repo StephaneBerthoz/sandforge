@@ -2206,6 +2206,9 @@ function undoRestoreCost(object: RewoundObject, fields: readonly string[]): Cost
  */
 const UNDO_RESTAMPED_FIXED_REQUESTS = 2;
 
+/** The org's clock, read before an undo's first write: what dates the rewind's last one. */
+const UNDO_CLOCK_REQUESTS = 1;
+
 /**
  * What reading what an undo's undeletes restamped of one object's records it
  * gives back costs (`undoRewind`): before its first undelete, a read by id
@@ -2242,13 +2245,13 @@ export interface UndoEstimateInput {
 /**
  * The API requests and time an undo costs, about, from what the rewind's
  * journal says it did (`rewoundObjects`), each brick as `undoRewind` sends
- * it: the guard and the day's limits; the automation read; the removal of
- * what the rewind brought back; what it deleted brought back, saying back no
- * stamps; what its undeletes restamped of what it gives back, read before each
- * give-back; what it wrote over given back, by chunks of 2,000; and one verify,
- * the records it gave back read again by their ids. What it brought back and
- * sent back the bricks read around their own writes, and are not read again.
- * It keeps nothing more on this machine.
+ * it: the guard and the day's limits; the automation read; the org's clock;
+ * the removal of what the rewind brought back; what it deleted brought back,
+ * saying back no stamps; what its undeletes restamped of what it gives back,
+ * read before each give-back; what it wrote over given back, by chunks of
+ * 2,000; and one verify, the records it gave back read again by their ids.
+ * What it brought back and sent back the bricks read around their own writes,
+ * and are not read again. It keeps nothing more on this machine.
  */
 export function undoEstimate(
   input: UndoEstimateInput,
@@ -2283,6 +2286,7 @@ export function undoEstimate(
   const cost = sum(
     fixed,
     calls(input.automationRequests, SECONDS_PER_READ),
+    calls(UNDO_CLOCK_REQUESTS, SECONDS_PER_SMALL_CALL),
     restamped,
     removalCost(
       input.rewound.map((object) => ({
