@@ -1315,6 +1315,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const outsideRun = lookupsOutsideRunOf(pastTheCut, scan.scope);
     for (const line of lookupsOutsideRunLines(outsideRun, pastTheCut?.unread ?? [])) log(line);
     for (const refused of refusedFor) log(`  ${wouldBeRefusedLine(refused)}`);
+    const elapsedMs = elapsedSince(t0);
     if (args.json) {
       process.stdout.write(
         `${JSON.stringify(
@@ -1365,11 +1366,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             ...(checkpointPlanned ? { checkpoint: checkpointPlanned.estimate } : {}),
             // What the fit kept and cut, and the ids a real run would copy.
             ...(fit ? { fit: autopilotFitJson(fit) } : {}),
+            elapsedMs,
           },
           null,
           2,
         )}\n`,
       );
+    } else {
+      log(`\ndone in ${elapsedMs}ms`);
     }
     // What it ends on, last on stderr under --json: what a real run would
     // copy, and its line or what would refuse it.

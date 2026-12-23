@@ -533,6 +533,8 @@ describe('sandforge-autopilot — what a plan copies', () => {
 
     const lines = out.join('').trimEnd().split('\n');
     expect(lines.at(-4)).toBe('Dry run: nothing was written to TGT.');
+    // How long it took, right before, as a Sync's and a Seed's dry run say it.
+    expect(out.join('')).toMatch(/\ndone in \d+ms\n+Dry run: nothing was written/);
     expect(lines.at(-3)).toMatch(/^Would copy \d+ records? in \d+ objects? \(.*Lead \d+.*\)\.$/);
     expect(lines.slice(-2)).toEqual([
       'A real run would go. To run it:',
@@ -542,6 +544,18 @@ describe('sandforge-autopilot — what a plan copies', () => {
       ...parseArgs(argv('--object', 'Lead', '--plan-only')),
       planOnly: false,
     });
+  });
+
+  it('gives how long the plan took in --json, as the summary of a real run does', async () => {
+    orgs(150);
+
+    await main(argv('--object', 'Lead', '--plan-only', '--json'));
+
+    expect(JSON.parse(out.join(''))).toMatchObject({
+      planOnly: true,
+      elapsedMs: expect.any(Number),
+    });
+    expect(out.join('')).not.toContain('done in');
   });
 
   it('gives no line to run when a real run would be refused, but each reason under its code', async () => {
