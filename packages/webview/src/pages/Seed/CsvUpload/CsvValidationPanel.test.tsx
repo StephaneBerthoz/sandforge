@@ -161,6 +161,34 @@ describe('CsvValidationPanel', () => {
     );
   });
 
+  it('names the required fields no column goes to, and says when going on makes sense', () => {
+    // The check read "All 3 rows are valid", then the org refused all three.
+    render(
+      <CsvValidationPanel
+        validationResult={{
+          ...validResult,
+          valid: false,
+          requiredUnmapped: [
+            { field: 'LastName', label: 'Last Name' },
+            { field: 'CloseDate', label: 'Close Date' },
+          ],
+        }}
+        totalRows={3}
+        onBack={onBack}
+        onProceed={onProceed}
+      />,
+    );
+
+    expect(screen.getByTestId('validation-required-unmapped').textContent).toBe(
+      'Every new record needs these fields, and no column of the file goes to them: Last Name (LastName), Close Date (CloseDate). Map a column to each, or add the missing columns to the file.',
+    );
+    expect(screen.queryByTestId('validation-error-count')).toBeNull();
+    expect(screen.getByTestId('proceed-anyway-button')).toBeDefined();
+    expect(screen.getByTestId('validation-actions').textContent).toContain(
+      'Go on only if a trigger or a Flow of the org fills these fields: otherwise it refuses every row.',
+    );
+  });
+
   it('should call onBack when "Fix and Re-validate" is clicked', () => {
     render(
       <CsvValidationPanel

@@ -162,6 +162,22 @@ describe('SeedCsvHandler — the columns of a real describe', () => {
     ]);
   });
 
+  it('names the fields every new record needs and no column goes to, where it said the file valid', async () => {
+    const payload = await importOf([{ Name: 'Renewal', Amount: '1250.50' }]);
+    const columnMappings = (payload.columnMappings as { sfFieldApiName: string }[]).filter((m) =>
+      ['Name', 'Amount'].includes(m.sfFieldApiName),
+    );
+
+    await handler.handle(message('seed:csv:validate', { ...payload, columnMappings }));
+
+    // Reviewed__c needs a value too, which the org gives it.
+    expect(posted('seed:csv:validate:response')[0].payload).toMatchObject({
+      valid: false,
+      errorCount: 0,
+      requiredUnmapped: [{ field: 'CloseDate', label: 'CloseDate' }],
+    });
+  });
+
   it('sends the good rows of a file with a misread cell, and counts that row as failed, unsent', async () => {
     // One such cell may have the org refuse the call that holds it whole.
     const good = { CloseDate: '2026-12-31', Reviewed__c: 'no' };

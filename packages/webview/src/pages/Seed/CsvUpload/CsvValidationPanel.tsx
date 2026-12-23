@@ -5,6 +5,7 @@ import type { CsvCellForm, CsvValidationResult, CsvValidationError } from '@sand
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Accordion } from '../../../components/ui/Accordion';
+import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 
 /** Props for the CsvValidationPanel component. */
 export interface CsvValidationPanelProps {
@@ -41,7 +42,8 @@ const EXPECTED_KEYS: Record<CsvCellForm, string> = {
 /**
  * Displays CSV validation results. When all rows are valid, shows a
  * success message with a proceed button. When errors exist, groups
- * them by error type in accordion sections with row/column details.
+ * them by error type in accordion sections with row/column details, under
+ * the required fields no column goes to.
  * Allows "Proceed Anyway" only when errors affect less than 10% of rows.
  */
 export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
@@ -64,6 +66,7 @@ export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
     return groups;
   }, [validationResult.errors]);
 
+  const requiredUnmapped = validationResult.requiredUnmapped ?? [];
   const canProceedAnyway =
     !validationResult.valid && validationResult.errorRowCount / Math.max(totalRows, 1) < 0.1;
 
@@ -127,16 +130,28 @@ export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
 
   return (
     <div className="flex flex-col gap-4" data-testid="csv-validation-panel">
+      {/* What the file lacks as a whole, before what its rows hold. */}
+      {requiredUnmapped.length > 0 && (
+        <ErrorBanner
+          message={t('seed.csv.validation.requiredUnmapped', {
+            count: requiredUnmapped.length,
+            fields: requiredUnmapped.map(({ field, label }) => `${label} (${field})`).join(', '),
+          })}
+          data-testid="validation-required-unmapped"
+        />
+      )}
       {/* Error summary */}
-      <div className="flex items-center gap-2">
-        <AlertTriangle className="w-5 h-5 text-status-error" />
-        <span
-          className="text-sm font-medium text-status-error"
-          data-testid="validation-error-count"
-        >
-          {t('seed.csv.validation.errors', { count: validationResult.errorCount })}
-        </span>
-      </div>
+      {validationResult.errorCount > 0 && (
+        <div className="flex items-center gap-2">
+          <AlertTriangle className="w-5 h-5 text-status-error" />
+          <span
+            className="text-sm font-medium text-status-error"
+            data-testid="validation-error-count"
+          >
+            {t('seed.csv.validation.errors', { count: validationResult.errorCount })}
+          </span>
+        </div>
+      )}
       {validationResult.errorCount > validationResult.errors.length && (
         <span className="text-xs text-(--sf-text-secondary)" data-testid="validation-listed">
           {t('seed.csv.validation.listed', { shown: validationResult.errors.length })}
@@ -144,7 +159,9 @@ export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
       )}
 
       {/* Error groups accordion */}
-      <Accordion items={accordionItems} data-testid="error-accordion" />
+      {accordionItems.length > 0 && (
+        <Accordion items={accordionItems} data-testid="error-accordion" />
+      )}
 
       {/* Action buttons */}
       <div className="flex gap-2" data-testid="validation-actions">
@@ -162,7 +179,11 @@ export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
               {t('seed.csv.validation.proceedAnyway')}
             </Button>
             <span className="text-[10px] text-status-warning">
-              {t('seed.csv.validation.warningProceed')}
+              {t(
+                requiredUnmapped.length > 0
+                  ? 'seed.csv.validation.warningProceedRequired'
+                  : 'seed.csv.validation.warningProceed',
+              )}
             </span>
           </div>
         )}

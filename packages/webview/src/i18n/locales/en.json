@@ -978,6 +978,9 @@
         "fixAndRevalidate": "Fix and Re-validate",
         "andMore": "and {{count}} more...",
         "warningProceed": "Errors affect less than 10% of rows. You can proceed with partial import.",
+        "warningProceedRequired": "Go on only if a trigger or a Flow of the org fills these fields: otherwise it refuses every row.",
+        "requiredUnmapped_one": "Every new record needs this field, and no column of the file goes to it: {{fields}}. Map a column to it, or add the missing column to the file.",
+        "requiredUnmapped_other": "Every new record needs these fields, and no column of the file goes to them: {{fields}}. Map a column to each, or add the missing columns to the file.",
         "row": "Row {{row}}",
         "errorTypes": {
           "type_mismatch": "Type Mismatch",

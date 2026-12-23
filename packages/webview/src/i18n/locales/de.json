@@ -978,6 +978,9 @@
         "fixAndRevalidate": "Korrigieren und erneut validieren",
         "andMore": "und {{count}} weitere...",
         "warningProceed": "Fehler betreffen weniger als 10% der Zeilen. Sie können mit teilweisem Import fortfahren.",
+        "warningProceedRequired": "Fahren Sie nur fort, wenn ein Trigger oder ein Flow der Org diese Felder füllt: Sonst lehnt sie jede Zeile ab.",
+        "requiredUnmapped_one": "Jeder neue Datensatz braucht dieses Feld, und keine Spalte der Datei geht dorthin: {{fields}}. Ordnen Sie ihm eine Spalte zu oder ergänzen Sie die fehlende Spalte in der Datei.",
+        "requiredUnmapped_other": "Jeder neue Datensatz braucht diese Felder, und keine Spalte der Datei geht dorthin: {{fields}}. Ordnen Sie jedem eine Spalte zu oder ergänzen Sie die fehlenden Spalten in der Datei.",
         "row": "Zeile {{row}}",
         "errorTypes": {
           "type_mismatch": "Typenkonflikt",

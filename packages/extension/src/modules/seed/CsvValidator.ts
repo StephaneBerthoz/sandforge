@@ -11,6 +11,31 @@ function listedValues(field: DescribeField): ReadonlySet<string> | undefined {
   return new Set(field.picklistValues.map((pv) => pv.value));
 }
 
+/** Whether a record is refused without a value of the field: the org gives it none itself. */
+function needsValue(field: DescribeField): boolean {
+  return !field.nillable && !field.defaultedOnCreate && field.defaultValue === null;
+}
+
+/**
+ * The fields every new record needs that no column goes to: the check said
+ * such a file valid, and the org refused each of its rows. The name of a
+ * person account is made of its `LastName`.
+ */
+function requiredUnmapped(
+  fields: readonly DescribeField[],
+  mapped: ReadonlySet<string>,
+): { field: string; label: string }[] {
+  return fields
+    .filter(
+      (field) =>
+        field.createable !== false &&
+        needsValue(field) &&
+        !mapped.has(field.name) &&
+        !(field.name === 'Name' && mapped.has('LastName')),
+    )
+    .map(({ name, label }) => ({ field: name, label }));
+}
+
 /**
  * Validates CSV records against Salesforce field metadata.
  *
@@ -31,7 +56,9 @@ export class CsvValidator {
    * 4. **Invalid picklist** -- value not in the values of a restricted picklist (case-sensitive).
    *    One outside the list of a picklist that takes others is counted, and refuses nothing.
    *
-   * Additionally, if `externalIdField` is provided, checks for duplicate values across all rows.
+   * Of the file as a whole, the fields every new record needs that no column goes to, unless
+   * the rows update records by `externalIdField`; and, if that field is provided, duplicate
+   * values of it across all rows.
    *
    * @param records - Array of CSV rows as key-value objects (string values).
    * @param columnMappings - Mappings from CSV headers to Salesforce fields.
@@ -74,7 +101,7 @@ export class CsvValidator {
 
         // Missing required
         if (empty) {
-          if (!field.nillable && !field.defaultedOnCreate && field.defaultValue === null) {
+          if (needsValue(field)) {
             report({
               ...at,
               errorType: 'missing_required',
@@ -150,11 +177,15 @@ export class CsvValidator {
     }
 
     const unlistedValues = [...unlisted].map(([field, count]) => ({ field, count }));
+    const missing = externalIdField
+      ? []
+      : requiredUnmapped(describeFields, new Set(columnMappings.map((m) => m.sfFieldApiName)));
     return {
-      valid: errorCount === 0,
+      valid: errorCount === 0 && missing.length === 0,
       errors,
       errorCount,
       errorRowCount: errorRows.size,
+      ...(missing.length > 0 ? { requiredUnmapped: missing } : {}),
       ...(unlistedValues.length > 0 ? { unlistedValues } : {}),
       warningCount: unlistedValues.reduce((total, { count }) => total + count, 0),
     };

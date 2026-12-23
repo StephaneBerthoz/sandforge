@@ -191,6 +191,23 @@ describe('CsvValidator', () => {
     expect(validator.validate([{ Owner: '' }], mappings, fields).valid).toBe(true);
   });
 
+  it('names a required field no column goes to, but neither one no file can give nor the Name of a person account, made of its LastName', () => {
+    const fields = [
+      makeField({ name: 'Name', type: 'string', nillable: false }),
+      makeField({ name: 'LastName', type: 'string' }),
+      // Read only: no file can give it.
+      makeField({ name: 'Number__c', type: 'string', nillable: false, createable: false }),
+    ];
+    const person = [makeMapping('Family', 'LastName', 'string')];
+
+    expect(validator.validate([{ Family: 'Doe' }], person, fields).valid).toBe(true);
+    const unnamed = validator.validate([{ City: 'Lyon' }], [makeMapping('City', '', '')], fields);
+    expect(unnamed).toMatchObject({
+      valid: false,
+      requiredUnmapped: [{ field: 'Name', label: 'Name' }],
+    });
+  });
+
   it('detects duplicate external IDs', () => {
     const fields = [makeField({ name: 'ExtId__c', type: 'string', externalId: true })];
     const mappings = [makeMapping('ExtId', 'ExtId__c', 'string')];

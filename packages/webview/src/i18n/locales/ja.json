@@ -913,6 +913,8 @@
         "fixAndRevalidate": "修正して再検証",
         "andMore": "他{{count}}件...",
         "warningProceed": "エラーは行の10%未満です。部分インポートで続行できます。",
+        "warningProceedRequired": "組織のトリガまたはフローがこれらの項目に値を入れる場合にのみ続行してください。そうでない場合、組織はすべての行を拒否します。",
+        "requiredUnmapped_other": "新しいレコードには次の項目が必要ですが、ファイルのどの列もマッピングされていません: {{fields}}。それぞれに列をマッピングするか、不足している列をファイルに追加してください。",
         "row": "行{{row}}",
         "errorTypes": {
           "type_mismatch": "型の不一致",

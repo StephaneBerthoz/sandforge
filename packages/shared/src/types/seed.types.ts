@@ -539,6 +539,12 @@ export interface CsvValidationResult {
   /** The rows holding at least one error. */
   errorRowCount: number;
   /**
+   * The fields every new record needs that no column goes to and the org gives
+   * no value itself: it refuses every row for one, unless its own automation
+   * fills it. Absent when there is none.
+   */
+  requiredUnmapped?: { field: string; label: string }[];
+  /**
    * The values outside the list of a picklist that takes others, by field:
    * the import writes them, so they are counted and refuse nothing. Absent
    * when there is none.

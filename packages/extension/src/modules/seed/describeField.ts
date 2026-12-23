@@ -9,6 +9,8 @@ export interface DescribeField {
   name: string;
   label: string;
   type: string;
+  /** False for a field no record is created with: read only, or made by the org. */
+  createable?: boolean;
   nillable: boolean;
   defaultValue: unknown;
   /** Whether the org gives the field a value on create when the row has none. */

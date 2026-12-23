@@ -978,6 +978,9 @@
         "fixAndRevalidate": "Corregir y revalidar",
         "andMore": "y {{count}} más...",
         "warningProceed": "Los errores afectan a menos del 10% de las filas. Puede continuar con la importación parcial.",
+        "warningProceedRequired": "Continúe solo si un desencadenador o un Flow de la org rellena estos campos: de lo contrario, rechaza todas las filas.",
+        "requiredUnmapped_one": "Cada registro nuevo necesita este campo, y ninguna columna del archivo va a él: {{fields}}. Mapee una columna a este campo, o añada al archivo la columna que falta.",
+        "requiredUnmapped_other": "Cada registro nuevo necesita estos campos, y ninguna columna del archivo va a ellos: {{fields}}. Mapee una columna a cada uno, o añada al archivo las columnas que faltan.",
         "row": "Fila {{row}}",
         "errorTypes": {
           "type_mismatch": "Tipo incompatible",

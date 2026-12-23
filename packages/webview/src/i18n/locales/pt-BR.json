@@ -978,6 +978,9 @@
         "fixAndRevalidate": "Corrigir e revalidar",
         "andMore": "e mais {{count}}...",
         "warningProceed": "Erros afetam menos de 10% das linhas. Você pode continuar com importação parcial.",
+        "warningProceedRequired": "Continue somente se um gatilho ou um Flow da org preencher estes campos: caso contrário, ela recusa todas as linhas.",
+        "requiredUnmapped_one": "Todo registro novo precisa deste campo, e nenhuma coluna do arquivo vai para ele: {{fields}}. Mapeie uma coluna para ele, ou acrescente ao arquivo a coluna que falta.",
+        "requiredUnmapped_other": "Todo registro novo precisa destes campos, e nenhuma coluna do arquivo vai para eles: {{fields}}. Mapeie uma coluna para cada um, ou acrescente ao arquivo as colunas que faltam.",
         "row": "Linha {{row}}",
         "errorTypes": {
           "type_mismatch": "Tipo incompatível",
