@@ -835,6 +835,48 @@ describe('QuickSeedFlow', () => {
       expect(summary.textContent).toContain('Execution time: 5.0s');
     });
 
+    it('says the refusals of a partial run right under its sentence, above the record to open and the table', () => {
+      render(
+        <QuickSeedFlow
+          quickSeed={{
+            ...results,
+            executionResult: {
+              ...mockExecutionResult,
+              status: 'partial',
+              objectResults: [
+                {
+                  ...mockExecutionResult.objectResults[0],
+                  recordsCreated: 97,
+                  recordsFailed: 3,
+                  errors: Array.from(
+                    { length: 3 },
+                    () => 'REQUIRED_FIELD_MISSING: Required fields are missing: [LastName]',
+                  ),
+                },
+                mockExecutionResult.objectResults[1],
+              ],
+              totalRecordsCreated: 147,
+              totalRecordsFailed: 3,
+            },
+          }}
+          orgs={mockOrgs}
+        />,
+      );
+
+      const order = [
+        'quick-seed-result-sentence',
+        'seed-result-refusals',
+        'quick-seed-result-primary',
+        'quick-seed-result-objects',
+      ].map((testId) => screen.getByTestId(testId));
+      for (let at = 1; at < order.length; at += 1) {
+        expect(
+          order[at - 1].compareDocumentPosition(order[at]) & Node.DOCUMENT_POSITION_FOLLOWING,
+          `${order[at - 1].dataset.testid} before ${order[at].dataset.testid}`,
+        ).toBeTruthy();
+      }
+    });
+
     it('opens first a created account in the org the run wrote to, naming the run and the record', () => {
       // The payoff was one step away and not offered: nothing led to the data.
       render(<QuickSeedFlow quickSeed={results} orgs={mockOrgs} />);
