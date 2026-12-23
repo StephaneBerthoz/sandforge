@@ -327,7 +327,8 @@ export function targetRefusalMessage(
       return (
         `The upsert of ${objectApiName} matches on ${detail ?? 'a field'}, which the target org ` +
         'does not match an upsert on: it takes an External ID field, the Id, or a field its ' +
-        'describe marks idLookup; or match on it as a field. None of its records were sent.'
+        'describe marks idLookup; or, in a run that writes one way only, match on it as a ' +
+        'field. None of its records were sent.'
       );
     case 'notAMatchKey':
       return (

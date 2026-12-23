@@ -8954,7 +8954,7 @@
     },
     "syncTargetUnwritable": {
       "explanation": "The sync was refused before it wrote anything: the target org would take no record of an object it writes. It has not the object, the user the sync writes as may not see, create or edit it there, or its upsert matches on a field the target org matches none on.",
-      "action": "Leave those objects out of the run, give the user the sync writes as access to an object it may not write in the target org, deploy from the source with Compare an object the target org has not, or match an upsert on an External ID field of that org or on other fields: the message says which each object needs. Started from the page, the sync asks whether to leave them out and writes the rest."
+      "action": "Leave those objects out of the run, give the user the sync writes as access to an object it may not write in the target org, deploy from the source with Compare an object the target org has not, or match an upsert on an External ID field of that org or, in a sync that writes one way only, on other fields: the message says which each object needs. Started from the page, the sync asks whether to leave them out and writes the rest."
     },
     "apiBudgetExceeded": {
       "explanation": "The run was refused before it wrote anything: it takes more API requests than the target org has left today, and would have stopped part way through, its records refused with REQUEST_LIMIT_EXCEEDED.",

@@ -429,7 +429,9 @@ describe('an object whose key the target cannot find a record by', () => {
     expect(said).toContain(
       'Product2 (5 records): it is matched on Description, which TGT cannot find a record by',
     );
-    expect(said).toContain('or match on an External ID field of TGT or on other fields.');
+    expect(said).toContain(
+      'or match on an External ID field of TGT or, in a run that writes one way only, on other fields.',
+    );
     expect(said).not.toContain('access');
   });
 });

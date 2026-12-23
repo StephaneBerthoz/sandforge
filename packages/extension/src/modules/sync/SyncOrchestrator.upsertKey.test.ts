@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
+import { syncMatchKeyRefusal } from '@sandforge/shared';
 import type { SyncConfig, SyncObjectConfig, SyncWriteCheck } from '@sandforge/shared';
 import { SyncOrchestrator, type SyncOrchestratorDeps } from './SyncOrchestrator.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
-import { targetWriteFieldsOf } from './targetWriteFields.js';
+import { targetRefusalMessage, targetWriteFieldsOf } from './targetWriteFields.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import { ConflictResolver } from './ConflictResolver.js';
@@ -536,9 +537,27 @@ describe('unwritableRefusal', () => {
       'Account (3 records): its upsert matches on Name, neither an External ID nor an idLookup field in TGT',
     );
     expect(said).toContain(
-      'Leave it out of the run, or match on an External ID field of TGT or on other fields.',
+      'Leave it out of the run, or match on an External ID field of TGT or, in a run that ' +
+        'writes one way only, on other fields.',
     );
     expect(said).not.toContain('access');
+  });
+
+  // It named matching on other fields with no word of the direction: a run
+  // that writes both ways, changed as told, was refused again for doing so.
+  it('names no way a run that writes both ways is refused for', () => {
+    const said = unwritableRefusal(
+      [{ objectApiName: 'Account', rows: 3, why: 'notAKey', key: 'Name' }],
+      'TGT',
+    );
+    const onFields = objectConfig({ externalIdField: undefined, matchKey: ['Name'] });
+
+    expect(syncMatchKeyRefusal(onFields, 'source_to_target')).toBeUndefined();
+    expect(syncMatchKeyRefusal(onFields, 'bidirectional')).toContain('writes both ways');
+    expect(said).toContain('in a run that writes one way only, on other fields');
+    expect(targetRefusalMessage('Account', 'notAKey', 'Name')).toContain(
+      'in a run that writes one way only, match on it as a field',
+    );
   });
 
   it('says beside a key what lifts it, and the access only of the objects access lifts', () => {
@@ -553,7 +572,8 @@ describe('unwritableRefusal', () => {
 
     expect(said).toContain(
       'Leave them out of the run, give the user SandForge writes as access to Invoice__c and ' +
-        'Case in TGT, or match Account on an External ID field of TGT or on other fields.',
+        'Case in TGT, or match Account on an External ID field of TGT or, in a run that ' +
+        'writes one way only, on other fields.',
     );
     expect(said).toMatch(/Nothing was written\.$/);
   });

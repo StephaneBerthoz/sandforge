@@ -350,7 +350,7 @@ describe('a key of fields', () => {
 
   it('offers to match on a field when it refuses an upsert key the target does not match on', () => {
     expect(targetRefusalMessage('Account', 'notAKey', 'Name')).toContain(
-      'or match on it as a field',
+      'or, in a run that writes one way only, match on it as a field',
     );
   });
 });
