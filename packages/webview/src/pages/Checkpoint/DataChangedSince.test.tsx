@@ -124,6 +124,26 @@ describe('a rewind preview after DataOps masked or erased since the checkpoint',
     expect(given.textContent).not.toContain('the org is unmasked');
   });
 
+  it('says of a masked field its owner stopped comparing what becomes of each record, never that the org is unmasked', () => {
+    renderPreview();
+    const maskedSince = { fields: [], notCompared: ['Contact.Description'], at: MASKED.at };
+    answerPreview({ diff: previewDiff({ maskedSince }) });
+
+    const section = screen.getByTestId('checkpoint-preview-masked-since');
+    expect(section.querySelectorAll('p')).toHaveLength(1);
+    expect(section.textContent).toContain('masked Contact.Description after');
+    expect(section.textContent).toContain('You chose not to compare these fields');
+    expect(section.textContent).toContain('deleted before the masking stays in the recycle bin');
+
+    fireEvent.click(screen.getByTestId('checkpoint-preview-accept-unmask'));
+    answerPreview({
+      diff: previewDiff({ previewId: 'pv-2', maskedSince: { ...maskedSince, givenBack: true } }),
+    });
+    const given = screen.getByTestId('checkpoint-preview-masked-since');
+    expect(given.textContent).toContain('has the values it was deleted with');
+    expect(given.textContent).not.toContain('the org is unmasked');
+  });
+
   it('holds Rewind after an erasure since until its box is ticked, then rewinds accepting it', () => {
     const { onRewind } = renderPreview();
     answerPreview({

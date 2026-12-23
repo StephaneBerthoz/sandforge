@@ -26,6 +26,7 @@ import {
   automationObjects,
   changedDuringRewind,
   deletedStatus,
+  isIgnored,
   keptChangedSinceRewind,
   notRewound,
   remadeDeleted,
@@ -121,12 +122,14 @@ const UNDO_RESTORED: RestoredResultWords = {
 /**
  * What a rewind made again with new Ids, object by object: those the recycle
  * bin no longer gave back, and of them what the org refused, in its words, or
- * a stop left.
+ * a stop left. A field they went without is said with what has it written:
+ * compared again (`ignoredFields`), given back from before a masking, or both.
  */
 const RecreatedResult: React.FC<{
   recreated: readonly RewindRecreatedObject[];
+  ignoredFields: readonly string[];
   orgName: string;
-}> = ({ recreated, orgName }) => {
+}> = ({ recreated, ignoredFields, orgName }) => {
   const { t } = useTranslation();
   const headingId = useId();
   return (
@@ -140,8 +143,12 @@ const RecreatedResult: React.FC<{
       </h3>
       <ul className="ml-4 list-disc">
         {recreated.map((object) => {
-          const masked = object.withoutMasked ?? [];
-          const notCompared = (object.without ?? []).filter((field) => !masked.includes(field));
+          const maskedSince = object.withoutMasked ?? [];
+          const chosen = (field: string): boolean =>
+            isIgnored(`${object.objectApiName}.${field}`, ignoredFields);
+          const masked = maskedSince.filter((field) => !chosen(field));
+          const both = maskedSince.filter(chosen);
+          const notCompared = (object.without ?? []).filter((f) => !maskedSince.includes(f));
           return (
             <li
               key={object.objectApiName}
@@ -165,6 +172,13 @@ const RecreatedResult: React.FC<{
               {masked.length > 0 && (
                 <span className="block">
                   {t('checkpoint.result.recreated.withoutMasked', { fields: listWords(masked, t) })}
+                </span>
+              )}
+              {both.length > 0 && (
+                <span className="block">
+                  {t('checkpoint.result.recreated.withoutMaskedNotCompared', {
+                    fields: listWords(both, t),
+                  })}
                 </span>
               )}
             </li>
@@ -470,7 +484,11 @@ export const RewindResult: React.FC<RewindResultProps> = ({
         />
       )}
       {rewinding && (result.recreated?.length ?? 0) > 0 && (
-        <RecreatedResult recreated={result.recreated ?? []} orgName={orgName} />
+        <RecreatedResult
+          recreated={result.recreated ?? []}
+          ignoredFields={checkpoint.ignoredFields}
+          orgName={orgName}
+        />
       )}
       {rewinding && (result.draftsLeft?.length ?? 0) > 0 && (
         <DraftsLeftResult draftsLeft={result.draftsLeft ?? []} orgName={orgName} />

@@ -1690,7 +1690,10 @@ export interface RewindDiff {
  * masking wrote over one of them since.
  */
 export interface RewindMaskedSince {
-  /** `Object.Field`, as the checkpoint names them; none when only {@link madeAgain} were masked. */
+  /**
+   * `Object.Field`, as the checkpoint names them; none when only
+   * {@link madeAgain} or {@link notCompared} were masked.
+   */
   fields: string[];
   /**
    * Fields masked since that a rewind compares with nothing and writes on a
@@ -1699,6 +1702,14 @@ export interface RewindMaskedSince {
    * unless `givenBack`; a record still in the org keeps its own either way.
    */
   madeAgain?: string[];
+  /**
+   * Fields masked since that its owner stopped comparing, `Object.Field`: a
+   * record still in the org keeps its own and one made again goes without
+   * them, `givenBack` or not. A record deleted before the masking, which the
+   * recycle bin holds with the values from before, comes back only with
+   * `givenBack`.
+   */
+  notCompared?: string[];
   /** When the last of those maskings ended, this machine's clock. */
   at: ISODateString;
   /** The rewind compares them and gives their values back, as it was asked. */

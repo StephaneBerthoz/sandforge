@@ -2207,8 +2207,8 @@ function automationLines(
  * What a preview says of what DataOps masked and erased in the org since the
  * checkpoint was taken (`dataChangeMarks.ts`): the fields masked since left
  * masked — or given back, the org unmasked —, those it writes on a record
- * made again alone, and the objects an erasure wrote to, whose person the
- * rewind brings back.
+ * made again alone, those the user stopped comparing, and the objects an
+ * erasure wrote to, whose person the rewind brings back.
  */
 export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erasedSince'>): string[] {
   const lines: string[] = [];
@@ -2233,6 +2233,19 @@ export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erased
             'and one still in the org keeps the price it has'
           : `${prices}, written only on a product made again: Salesforce refuses it without a ` +
             'price, and rewind --accept-unmask makes it with its price from before'),
+    );
+  }
+  if (masked?.notCompared) {
+    const notCompared = `${masked.notCompared.join(', ')}, not compared (you chose)`;
+    lines.push(
+      `  masked by DataOps since it was taken (${whenExactly(masked.at)}): ${notCompared}; ` +
+        (masked.givenBack
+          ? 'as --accept-unmask asks, a record brought back from the recycle bin has the value it ' +
+            'was deleted with, which may be from before the masking; one still in the org keeps ' +
+            'the value it has, and one made again goes without it'
+          : 'a record still in the org keeps the value it has, one made again goes without it, ' +
+            'and one deleted before the masking stays in the recycle bin, which holds its value ' +
+            'from before: rewind --accept-unmask brings it back'),
     );
   }
   // Kept in another store than the checkpoints: its resume takes these records for masked.
@@ -3248,7 +3261,7 @@ function stoppedBeforeWritingWords(orgName: string, checkpointName: string): str
  */
 export function rewindLines(
   orgName: string,
-  checkpoint: Pick<OrgCheckpoint, 'checkpointId' | 'name'>,
+  checkpoint: Pick<OrgCheckpoint, 'checkpointId' | 'name' | 'ignoredFields'>,
   result: RewindResult,
   names: Readonly<Record<string, string>> = {},
   store?: string,
@@ -3353,7 +3366,19 @@ export function rewindLines(
         `of '${checkpoint.name}' in the Checkpoint panel, then rewind again`,
     );
   }
-  const masked = without.filter((entry) => entry.masked).map(({ field }) => field);
+  const ignored = new Set(checkpoint.ignoredFields.map((field) => field.toLowerCase()));
+  const maskedSince = without.filter((entry) => entry.masked).map(({ field }) => field);
+  const both = maskedSince.filter((field) => ignored.has(field.toLowerCase()));
+  if (both.length > 0) {
+    const them = both.length === 1 ? 'it' : 'them';
+    lines.push(
+      `  made again without ${someOf(both)}, not compared (you chose) and masked since the ` +
+        `checkpoint: to write what ${both.length === 1 ? 'it' : 'they'} held before the masking, ` +
+        `untick ${them} in Stop comparing fields… of '${checkpoint.name}' in the Checkpoint ` +
+        'panel, then rewind again with --accept-unmask, which unmasks the org',
+    );
+  }
+  const masked = maskedSince.filter((field) => !ignored.has(field.toLowerCase()));
   if (masked.length > 0) {
     lines.push(
       `  made again without ${someOf(masked)}, masked since the checkpoint: rewind again with ` +
@@ -4813,14 +4838,10 @@ async function rewind(
   // Not compared, the fields masked since read as nothing that differs: said
   // after the verify, as what the rewind left as it found it.
   const masked = preview.diff.maskedSince;
-  if (
-    masked &&
-    masked.fields.length > 0 &&
-    masked.givenBack !== true &&
-    result.status !== 'cancelled'
-  ) {
+  const leftMasked = [...(masked?.fields ?? []), ...(masked?.notCompared ?? [])];
+  if (leftMasked.length > 0 && masked?.givenBack !== true && result.status !== 'cancelled') {
     say(
-      `  left masked, as DataOps masked them since '${checkpoint.name}': ${masked.fields.join(', ')}`,
+      `  left masked, as DataOps masked them since '${checkpoint.name}': ${leftMasked.join(', ')}`,
     );
   }
   for (const line of result.mutedAutomation ? muteLines(result.mutedAutomation, args.org) : []) {

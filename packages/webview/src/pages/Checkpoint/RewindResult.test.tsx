@@ -216,6 +216,31 @@ describe('RewindResult', () => {
     );
   });
 
+  it('says of a field both not compared and masked since the two things that have it written: neither is enough alone', () => {
+    renderResult(
+      rewindResult({
+        recreated: [
+          {
+            objectApiName: 'Case',
+            planned: 1,
+            created: 1,
+            refused: 0,
+            reasons: [],
+            without: ['Subject', 'Last_Touched__c'],
+            withoutMasked: ['Subject', 'Last_Touched__c'],
+          },
+        ],
+      }),
+      'rewind',
+      caseCheckpoint({ ignoredFields: ['case.subject'] }),
+    );
+    expect(screen.getByTestId('checkpoint-result-recreated-Case').textContent).toBe(
+      'Case: 1 of 1 made again' +
+        'Made without Last_Touched__c, masked since this checkpoint. To write what they held before the masking, tick “Give back the values from before the masking, unmasking the org” in the preview of the next rewind.' +
+        'Made without Subject, which you chose not to compare and DataOps masked since this checkpoint. To write what they held before the masking, untick them under More, Stop comparing fields…, then tick “Give back the values from before the masking, unmasking the org” in the preview of the next rewind.',
+    );
+  });
+
   it('says what each left, and names records changed by someone else during the rewind as theirs', () => {
     renderResult(
       rewindResult({

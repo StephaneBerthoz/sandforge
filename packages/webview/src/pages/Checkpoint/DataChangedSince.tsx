@@ -29,7 +29,9 @@ export interface DataChangedSinceProps {
  * without a word. The fields masked since are left masked unless their box
  * asks for the values from before, and the preview is read again for it. The
  * price only a product made again is written with (`madeAgain`) is said apart,
- * as a product still in the org keeps its own. An erasure since refuses the
+ * as a product still in the org keeps its own, and so are the fields its
+ * owner stopped comparing (`notCompared`), which only a record of the recycle
+ * bin comes back with. An erasure since refuses the
  * rewind until its own box is ticked.
  *
  * Says nothing when DataOps changed nothing of the kind since.
@@ -80,6 +82,16 @@ export const DataChangedSince: React.FC<DataChangedSinceProps> = ({
                   ? 'checkpoint.preview.maskedSince.madeAgainGivenBack'
                   : 'checkpoint.preview.maskedSince.madeAgainLeft',
                 { fields: listWords(maskedSince.madeAgain, t), at: when(maskedSince.at) },
+              )}
+            </p>
+          )}
+          {maskedSince.notCompared && (
+            <p>
+              {t(
+                maskedSince.givenBack
+                  ? 'checkpoint.preview.maskedSince.notComparedGivenBack'
+                  : 'checkpoint.preview.maskedSince.notComparedLeft',
+                { fields: listWords(maskedSince.notCompared, t), at: when(maskedSince.at) },
               )}
             </p>
           )}

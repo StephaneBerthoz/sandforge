@@ -1081,6 +1081,40 @@ describe('previewLines', () => {
     ).toEqual([expect.stringMatching(/: Contact\.Email$/), left[0]]);
   });
 
+  it('says a field the user stopped comparing masked since, and what a rewind makes of each record, never the org unmasked', () => {
+    const maskedSince = {
+      fields: [],
+      notCompared: ['Contact.Description'],
+      at: '2026-11-21T08:00:00.000Z',
+    };
+
+    const left = changedSinceLines({ maskedSince });
+    expect(left).toHaveLength(1);
+    expect(left[0]).toMatch(/^ {2}masked by DataOps since it was taken \(/);
+    expect(left[0]).toContain('Contact.Description, not compared (you chose)');
+    expect(left[0]).toContain('one deleted before the masking stays in the recycle bin');
+    expect(left[0]).toContain('rewind --accept-unmask brings it back');
+
+    const given = changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } });
+    // A value from before may be back in the org: a masking left open is not told of it either.
+    expect(given).toEqual([
+      expect.any(String),
+      expect.stringContaining('stopped part way is not told of it'),
+    ]);
+    expect(given[0]).toContain('has the value it was deleted with');
+    expect(given[0]).not.toContain('the org unmasked');
+
+    // The user chose it too: it is still said not compared.
+    expect(
+      previewLines('DEV-SB', checkpoint, {
+        diff: diffOf([object({ objectApiName: 'Contact', notCompared: ['Description'] })], {
+          maskedSince,
+        }),
+        estimate,
+      }),
+    ).toEqual(expect.arrayContaining([left[0], '  not compared (you chose): Contact.Description']));
+  });
+
   it('says a field was left out by choice only when it was, not when the org lost it', () => {
     const lines = previewLines('DEV-SB', checkpoint, {
       diff: diffOf([
@@ -2753,6 +2787,15 @@ describe('rewindLines, undoLines and resultJson', () => {
     expect(lines).toContain(
       '  made again without Contact.Email, masked since the checkpoint: rewind again with ' +
         '--accept-unmask to write what it held before the masking, which unmasks the org',
+    );
+    // Both: unticked alone, the next rewind leaves it masked; accepted alone, not compared.
+    expect(
+      rewindLines('DEV-SB', { ...checkpoint, ignoredFields: ['contact.email'] }, result),
+    ).toContain(
+      '  made again without Contact.Email, not compared (you chose) and masked since the ' +
+        'checkpoint: to write what it held before the masking, untick it in Stop comparing ' +
+        "fields… of 'Before UAT' in the Checkpoint panel, then rewind again with " +
+        '--accept-unmask, which unmasks the org',
     );
     const json = resultJson('rewind', 'DEV-SB', checkpoint, result);
     expect(json.recreated).toEqual({ planned: 3, done: 2, left: 1 });

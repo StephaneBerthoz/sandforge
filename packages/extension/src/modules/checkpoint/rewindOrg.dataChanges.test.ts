@@ -393,3 +393,93 @@ describe('a rewind after a masking, of records deleted since the checkpoint', ()
     expect(stateOf(t.org).live).toEqual(t.atCheckpoint.live);
   });
 });
+
+describe('a rewind after a masking of a field its owner stopped comparing', () => {
+  const MASKED = SINCE + 1_000;
+  const live = (t: Taken, id: string): Record<string, unknown> | undefined =>
+    t.org.all('Contact').find((row) => row.Id === id && row.IsDeleted !== true);
+
+  /** The checkpoint once its owner stopped comparing `field`. */
+  async function aside(field: string): Promise<Taken> {
+    const t = await taken();
+    const checkpoint = await t.store.update(t.checkpoint.checkpointId, (held) => ({
+      ...held,
+      ignoredFields: [field],
+    }));
+    return { ...t, checkpoint };
+  }
+
+  it('says it masked, and leaves in the recycle bin a contact deleted before the masking, which would come back with its name', async () => {
+    const t = await aside('Contact.LastName');
+    clock.now = SINCE;
+    t.org.trash('Contact', contact(1), COLLEAGUE);
+    await masking(t, ['Contact.LastName'], MASKED);
+    clock.now = MASKED + 10 * 60_000;
+    t.org.trash('Contact', contact(3), COLLEAGUE);
+
+    const diff = await previewed(t);
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(diff.maskedSince).toEqual({
+      fields: [],
+      notCompared: ['Contact.LastName'],
+      at: new Date(MASKED).toISOString(),
+    });
+    expect(t.org.inBin('Contact').map((row) => row.Id)).toEqual([contact(1)]);
+    expect(live(t, contact(3))).toBeDefined();
+    expect(result.residual).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          objectApiName: 'Contact',
+          count: 1,
+          message: DELETED_BEFORE_MASKING_WORDS,
+        }),
+      ]),
+    );
+  });
+
+  it('brings that contact back, with the name it was deleted with, once asked to unmask', async () => {
+    const t = await aside('Contact.LastName');
+    const name = live(t, contact(1))?.LastName;
+    clock.now = SINCE;
+    t.org.trash('Contact', contact(1), COLLEAGUE);
+    await masking(t, ['Contact.LastName'], MASKED);
+
+    const diff = await previewed(t, { acceptUnmask: true });
+    const result = resultOf(await rewound(t, diff.previewId, { request: { acceptUnmask: true } }));
+
+    expect(diff.maskedSince).toMatchObject({ notCompared: ['Contact.LastName'], givenBack: true });
+    expect(result.status).toBe('success');
+    expect(live(t, contact(1))?.LastName).toBe(name);
+  });
+
+  it('makes a record again without it, named as masked, and writes it once it is compared again and the rewind asked to unmask', async () => {
+    const t = await aside('Account.Industry');
+    await masking(t, ['Account.Industry'], SINCE);
+    clock.now = SINCE + 10 * 60_000;
+    t.org.trash('Account', account(3), COLLEAGUE);
+    t.org.purge(account(3));
+
+    const read = await previewed(t);
+    const result = resultOf(
+      await rewound(t, read.previewId, { request: { acceptRecreate: true } }),
+    );
+
+    const made = result.recreated?.find((object) => object.objectApiName === 'Account');
+    expect(made).toMatchObject({ created: 1, without: ['Industry'], withoutMasked: ['Industry'] });
+    const remade = t.org.creates.find((call) => call.objectApiName === 'Account')?.records[0];
+    expect(remade).not.toHaveProperty('Industry');
+
+    // The way out its line names: compared again, and the rewind asked to unmask.
+    const checkpoint = await t.store.update(t.checkpoint.checkpointId, (held) => ({
+      ...held,
+      ignoredFields: [],
+    }));
+    const again = { ...t, checkpoint };
+    clock.now += 60_000;
+    const next = await previewed(again, { acceptUnmask: true });
+    resultOf(await rewound(again, next.previewId, { request: { acceptUnmask: true } }));
+
+    expect(t.org.all('Account').map((row) => row.Industry)).toEqual(['Energy', 'Energy', 'Energy']);
+  });
+});

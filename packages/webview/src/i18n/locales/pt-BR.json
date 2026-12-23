@@ -9417,6 +9417,8 @@
         "givenBack": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O retrocesso devolve os valores de antes: a org fica sem mascaramento, e eles voltam ao histórico de campos.",
         "madeAgainLeft": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O retrocesso só o grava em um produto que recria. Ele deixa de fora o preço de antes do mascaramento, e o Salesforce recusa um produto sem preço.",
         "madeAgainGivenBack": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). Um produto que o retrocesso recria recebe o preço de antes do mascaramento, um que ele restaura da lixeira mantém o preço com que foi excluído, e um que ainda está na org mantém o preço atual.",
+        "notComparedLeft": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). Você escolheu não comparar estes campos. Um registro excluído antes do mascaramento fica na lixeira, que guarda os valores de antes. Um registro que ainda está na org mantém os valores atuais, e um recriado fica sem estes campos.",
+        "notComparedGivenBack": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). Você escolheu não comparar estes campos. Um registro que o retrocesso restaura da lixeira mantém os valores com que foi excluído, talvez os de antes do mascaramento. Um registro que ainda está na org mantém os valores atuais, e um recriado fica sem estes campos.",
         "accept": "Devolver os valores de antes do mascaramento, removendo o mascaramento da org"
       },
       "erasedSince": {
@@ -9684,7 +9686,8 @@
         "title": "Recriados em {{org}}, com Ids novos",
         "line": "{{object}}: {{created}} de {{planned}} recriados",
         "without": "Recriados sem {{fields}}, que você escolheu não comparar. Para gravá-los, desmarque-os em “Mais”, “Parar de comparar campos…”, e retroceda de novo.",
-        "withoutMasked": "Recriados sem {{fields}}, mascarados desde este ponto de verificação. Para gravar o que continham antes do mascaramento, marque “Devolver os valores de antes do mascaramento, removendo o mascaramento da org” na prévia do próximo retrocesso."
+        "withoutMasked": "Recriados sem {{fields}}, mascarados desde este ponto de verificação. Para gravar o que continham antes do mascaramento, marque “Devolver os valores de antes do mascaramento, removendo o mascaramento da org” na prévia do próximo retrocesso.",
+        "withoutMaskedNotCompared": "Recriados sem {{fields}}, que você escolheu não comparar e que o DataOps mascarou desde este ponto de verificação. Para gravar o que continham antes do mascaramento, desmarque-os em “Mais”, “Parar de comparar campos…”, e marque “Devolver os valores de antes do mascaramento, removendo o mascaramento da org” na prévia do próximo retrocesso."
       },
       "carriers": {
         "title": "Recuperados por um momento da lixeira de {{org}}, para recuperar os registros do ponto de verificação que tinham levado junto",

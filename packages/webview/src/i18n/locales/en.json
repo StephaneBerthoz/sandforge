@@ -9417,6 +9417,8 @@
         "givenBack": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). The rewind gives back the values from before: the org is unmasked, and they go into field history again.",
         "madeAgainLeft": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). The rewind writes it only on a product it makes again. It leaves out the price from before the masking, and Salesforce refuses a product without a price.",
         "madeAgainGivenBack": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). A product the rewind makes again gets its price from before the masking, one it brings back from the recycle bin the price it was deleted with, and one still in the org keeps the price it has.",
+        "notComparedLeft": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). You chose not to compare these fields. A record deleted before the masking stays in the recycle bin, which holds its values from before. A record still in the org keeps the values it has, and one made again goes without them.",
+        "notComparedGivenBack": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). You chose not to compare these fields. A record the rewind brings back from the recycle bin has the values it was deleted with, which may be from before the masking. A record still in the org keeps the values it has, and one made again goes without them.",
         "accept": "Give back the values from before the masking, unmasking the org"
       },
       "erasedSince": {
@@ -9684,7 +9686,8 @@
         "title": "Made again in {{org}}, with new Ids",
         "line": "{{object}}: {{created}} of {{planned}} made again",
         "without": "Made without {{fields}}, which you chose not to compare. To write them, untick them under More, Stop comparing fields…, then rewind again.",
-        "withoutMasked": "Made without {{fields}}, masked since this checkpoint. To write what they held before the masking, tick “Give back the values from before the masking, unmasking the org” in the preview of the next rewind."
+        "withoutMasked": "Made without {{fields}}, masked since this checkpoint. To write what they held before the masking, tick “Give back the values from before the masking, unmasking the org” in the preview of the next rewind.",
+        "withoutMaskedNotCompared": "Made without {{fields}}, which you chose not to compare and DataOps masked since this checkpoint. To write what they held before the masking, untick them under More, Stop comparing fields…, then tick “Give back the values from before the masking, unmasking the org” in the preview of the next rewind."
       },
       "carriers": {
         "title": "Brought back for a moment from the recycle bin of {{org}}, to bring back the records of the checkpoint they had taken along",

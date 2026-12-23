@@ -9417,6 +9417,8 @@
         "givenBack": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). El retroceso devuelve los valores de antes: la org queda sin enmascarar, y vuelven al historial de campos.",
         "madeAgainLeft": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). El retroceso solo lo escribe en un producto que vuelve a crear. Omite el precio de antes del enmascaramiento, y Salesforce rechaza un producto sin precio.",
         "madeAgainGivenBack": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). Un producto que el retroceso vuelve a crear recibe su precio de antes del enmascaramiento, uno que recupera de la papelera de reciclaje conserva el precio con el que se eliminó, y uno que sigue en la org conserva su precio actual.",
+        "notComparedLeft": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). Usted eligió no comparar estos campos. Un registro eliminado antes del enmascaramiento se queda en la papelera de reciclaje, que guarda sus valores de antes. Un registro que sigue en la org conserva sus valores actuales, y uno que se vuelve a crear se crea sin estos campos.",
+        "notComparedGivenBack": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). Usted eligió no comparar estos campos. Un registro que el retroceso recupera de la papelera de reciclaje conserva los valores con los que se eliminó, quizá los de antes del enmascaramiento. Un registro que sigue en la org conserva sus valores actuales, y uno que se vuelve a crear se crea sin estos campos.",
         "accept": "Devolver los valores de antes del enmascaramiento, quitando el enmascaramiento de la org"
       },
       "erasedSince": {
@@ -9684,7 +9686,8 @@
         "title": "Creados de nuevo en {{org}}, con Id nuevos",
         "line": "{{object}}: {{created}} de {{planned}} creados de nuevo",
         "without": "Creados sin {{fields}}, que usted eligió no comparar. Para escribirlos, desmárquelos en «Más», «Dejar de comparar campos…», y retroceda de nuevo.",
-        "withoutMasked": "Creados sin {{fields}}, enmascarados desde este punto de control. Para escribir lo que contenían antes del enmascaramiento, marque «Devolver los valores de antes del enmascaramiento, quitando el enmascaramiento de la org» en la vista previa del próximo retroceso."
+        "withoutMasked": "Creados sin {{fields}}, enmascarados desde este punto de control. Para escribir lo que contenían antes del enmascaramiento, marque «Devolver los valores de antes del enmascaramiento, quitando el enmascaramiento de la org» en la vista previa del próximo retroceso.",
+        "withoutMaskedNotCompared": "Creados sin {{fields}}, que usted eligió no comparar y que DataOps enmascaró desde este punto de control. Para escribir lo que contenían antes del enmascaramiento, desmárquelos en «Más», «Dejar de comparar campos…», y marque «Devolver los valores de antes del enmascaramiento, quitando el enmascaramiento de la org» en la vista previa del próximo retroceso."
       },
       "carriers": {
         "title": "Recuperados un momento de la papelera de {{org}}, para recuperar los registros del punto de control que se habían llevado",

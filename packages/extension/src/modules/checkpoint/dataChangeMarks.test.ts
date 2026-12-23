@@ -140,13 +140,36 @@ describe('changedSince', () => {
     );
 
     // LastName was masked before the take began: the checkpoint holds it
-    // masked. Lead is not held, Description was set aside by its owner, and
-    // a stamp is never compared.
+    // masked. Lead is not held, and a stamp is never compared. Description,
+    // which its owner stopped comparing, is named apart.
     expect(since.maskedSince).toEqual({
       fields: ['Account.Phone', 'Contact.Email'],
+      notCompared: ['Contact.Description'],
       at: '2026-11-21T10:00:00.000Z',
     });
     expect(since.erasedSince).toBeUndefined();
+  });
+
+  it('says a field its owner stopped comparing masked, alone as beside others, and leaves in the recycle bin what holds it from before', () => {
+    const { maskedSince } = changedSince(
+      [masked('2026-11-21T10:00:00.000Z', ['contact.description'])],
+      checkpoint,
+    );
+
+    expect(maskedSince).toEqual({
+      fields: [],
+      notCompared: ['Contact.Description'],
+      at: '2026-11-21T10:00:00.000Z',
+    });
+    expect(maskedAsideOf(maskedSince, false)).toEqual({
+      objects: ['Contact'],
+      fields: ['Contact.Description'],
+      endedAt: '2026-11-21T10:00:00.000Z',
+    });
+    expect(maskedAsideOf(maskedSince, true)).toBeUndefined();
+    expect(withMaskedAside(checkpoint, maskedSince, false).ignoredFields).toEqual([
+      'Contact.Description',
+    ]);
   });
 
   it('names the unit price of an opportunity product whose total price was masked, the org having worked it out again', () => {

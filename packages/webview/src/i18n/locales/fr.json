@@ -9417,6 +9417,8 @@
         "givenBack": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le retour arrière rend les valeurs d'avant : l'org est démasquée, et elles repassent dans l'historique des champs.",
         "madeAgainLeft": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le retour arrière ne l'écrit que sur un produit qu'il recrée. Il laisse de côté le prix d'avant le masquage, et Salesforce refuse un produit sans prix.",
         "madeAgainGivenBack": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Un produit que le retour arrière recrée reçoit son prix d'avant le masquage, un produit qu'il restaure de la corbeille garde le prix qu'il avait à sa suppression, et un produit encore dans l'org garde son prix actuel.",
+        "notComparedLeft": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Vous avez choisi de ne plus comparer ces champs. Un enregistrement supprimé avant le masquage reste dans la corbeille, qui contient ses valeurs d'avant. Un enregistrement encore dans l'org garde ses valeurs actuelles, et un enregistrement recréé l'est sans ces champs.",
+        "notComparedGivenBack": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Vous avez choisi de ne plus comparer ces champs. Un enregistrement que le retour arrière restaure de la corbeille garde les valeurs qu'il avait à sa suppression, peut-être celles d'avant le masquage. Un enregistrement encore dans l'org garde ses valeurs actuelles, et un enregistrement recréé l'est sans ces champs.",
         "accept": "Rendre les valeurs d'avant le masquage, et démasquer l'org"
       },
       "erasedSince": {
@@ -9684,7 +9686,8 @@
         "title": "Recréés dans {{org}}, avec de nouveaux Id",
         "line": "{{object}} : {{created}} sur {{planned}} recréés",
         "without": "Recréés sans {{fields}}, que vous avez choisi de ne plus comparer. Pour les écrire, décochez-les sous « Plus », « Ne plus comparer des champs… », puis revenez à ce point de contrôle de nouveau.",
-        "withoutMasked": "Recréés sans {{fields}}, masqués depuis ce point de contrôle. Pour écrire leurs valeurs d'avant le masquage, cochez « Rendre les valeurs d'avant le masquage, et démasquer l'org » dans l'aperçu du prochain retour arrière."
+        "withoutMasked": "Recréés sans {{fields}}, masqués depuis ce point de contrôle. Pour écrire leurs valeurs d'avant le masquage, cochez « Rendre les valeurs d'avant le masquage, et démasquer l'org » dans l'aperçu du prochain retour arrière.",
+        "withoutMaskedNotCompared": "Recréés sans {{fields}}, que vous avez choisi de ne plus comparer et que DataOps a masqués depuis ce point de contrôle. Pour écrire leurs valeurs d'avant le masquage, décochez-les sous « Plus », « Ne plus comparer des champs… », puis cochez « Rendre les valeurs d'avant le masquage, et démasquer l'org » dans l'aperçu du prochain retour arrière."
       },
       "carriers": {
         "title": "Rétablis un instant depuis la corbeille de {{org}}, pour rétablir les enregistrements du point de contrôle qu'ils avaient emportés",

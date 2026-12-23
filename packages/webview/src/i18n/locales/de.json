@@ -9417,6 +9417,8 @@
         "givenBack": "DataOps hat auf diesem Rechner {{fields}} nach dem Erstellen dieses Prüfpunkts maskiert (zuletzt am {{at}}). Das Zurücksetzen schreibt die Werte von vorher zurück: Die Org ist demaskiert, und sie landen wieder im Feldverlauf.",
         "madeAgainLeft": "DataOps hat auf diesem Rechner {{fields}} nach dem Erstellen dieses Prüfpunkts maskiert (zuletzt am {{at}}). Das Zurücksetzen schreibt es nur bei einem Produkt, das es neu anlegt. Den Preis von vor der Maskierung lässt es weg, und Salesforce lehnt ein Produkt ohne Preis ab.",
         "madeAgainGivenBack": "DataOps hat auf diesem Rechner {{fields}} nach dem Erstellen dieses Prüfpunkts maskiert (zuletzt am {{at}}). Ein Produkt, das das Zurücksetzen neu anlegt, erhält seinen Preis von vor der Maskierung, ein aus dem Papierkorb wiederhergestelltes behält den Preis, mit dem es gelöscht wurde, und ein noch in der Org vorhandenes behält seinen jetzigen Preis.",
+        "notComparedLeft": "DataOps hat auf diesem Rechner {{fields}} nach dem Erstellen dieses Prüfpunkts maskiert (zuletzt am {{at}}). Diese Felder vergleichen Sie nicht mehr. Ein vor der Maskierung gelöschter Datensatz bleibt im Papierkorb, der seine Werte von vorher enthält. Ein noch in der Org vorhandener Datensatz behält seine jetzigen Werte, und ein neu angelegter erhält diese Felder nicht.",
+        "notComparedGivenBack": "DataOps hat auf diesem Rechner {{fields}} nach dem Erstellen dieses Prüfpunkts maskiert (zuletzt am {{at}}). Diese Felder vergleichen Sie nicht mehr. Ein Datensatz, den das Zurücksetzen aus dem Papierkorb wiederherstellt, behält die Werte, mit denen er gelöscht wurde, möglicherweise die von vor der Maskierung. Ein noch in der Org vorhandener Datensatz behält seine jetzigen Werte, und ein neu angelegter erhält diese Felder nicht.",
         "accept": "Die Werte von vor der Maskierung zurückschreiben und die Org demaskieren"
       },
       "erasedSince": {
@@ -9684,7 +9686,8 @@
         "title": "In {{org}} neu angelegt, mit neuen Ids",
         "line": "{{object}}: {{created}} von {{planned}} neu angelegt",
         "without": "Angelegt ohne {{fields}}, die Sie nicht mehr vergleichen. Um sie zu schreiben, heben Sie ihre Auswahl unter „Mehr“, „Felder nicht mehr vergleichen…“ auf und setzen Sie erneut zurück.",
-        "withoutMasked": "Angelegt ohne {{fields}}, seit diesem Prüfpunkt maskiert. Um ihre Werte von vor der Maskierung zu schreiben, aktivieren Sie „Die Werte von vor der Maskierung zurückschreiben und die Org demaskieren“ in der Vorschau des nächsten Zurücksetzens."
+        "withoutMasked": "Angelegt ohne {{fields}}, seit diesem Prüfpunkt maskiert. Um ihre Werte von vor der Maskierung zu schreiben, aktivieren Sie „Die Werte von vor der Maskierung zurückschreiben und die Org demaskieren“ in der Vorschau des nächsten Zurücksetzens.",
+        "withoutMaskedNotCompared": "Angelegt ohne {{fields}}, die Sie nicht mehr vergleichen und die DataOps seit diesem Prüfpunkt maskiert hat. Um ihre Werte von vor der Maskierung zu schreiben, heben Sie ihre Auswahl unter „Mehr“, „Felder nicht mehr vergleichen…“ auf und aktivieren Sie dann „Die Werte von vor der Maskierung zurückschreiben und die Org demaskieren“ in der Vorschau des nächsten Zurücksetzens."
       },
       "carriers": {
         "title": "Kurz aus dem Papierkorb von {{org}} zurückgeholt, um die Datensätze des Prüfpunkts zurückzuholen, die sie mitgenommen hatten",
