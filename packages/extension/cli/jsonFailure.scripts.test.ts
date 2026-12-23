@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -153,6 +155,7 @@ function run(tool: string, args: readonly string[], bin = noSf): Promise<Ran> {
  */
 async function runAll(
   lines: ReadonlyArray<{ tool: string; args: readonly string[] }>,
+  bin = noSf,
 ): Promise<Array<Ran | Error>> {
   const ran: Array<Ran | Error> = [];
   let next = 0;
@@ -161,7 +164,7 @@ async function runAll(
       const at = next++;
       const line = lines[at];
       if (line === undefined) continue;
-      ran[at] = await run(line.tool, line.args).catch((error: unknown) =>
+      ran[at] = await run(line.tool, line.args, bin).catch((error: unknown) =>
         error instanceof Error ? error : new Error(String(error)),
       );
     }
@@ -430,6 +433,105 @@ describe('a script that ends on a failure with --json', () => {
     STARTS_WITHIN,
   );
 });
+
+describe.skipIf(process.platform === 'win32')(
+  'a script whose org takes its session no longer',
+  () => {
+    const PAIR = ['--source', 'SRC', '--target', 'DEV'];
+    /** A line of each script that opens a connection by its own alias, and the org it is refused for. */
+    const OPENING: ReadonlyArray<{ tool: string; args: readonly string[]; org: string }> = [
+      { tool: 'clone', args: ['--record', '001000000000001AAA', ...PAIR, '--dry-run'], org: 'SRC' },
+      { tool: 'sync', args: [...PAIR, '--object', 'Account', '--dry-run'], org: 'SRC' },
+      { tool: 'autopilot', args: [...PAIR, '--object', 'Account', '--dry-run'], org: 'SRC' },
+      { tool: 'compare', args: [...PAIR, '--type', 'ApexClass'], org: 'SRC' },
+      {
+        tool: 'seed',
+        args: ['--target', 'DEV', '--template', 'prebuilt-minimal-demo', '--dry-run'],
+        org: 'DEV',
+      },
+      { tool: 'cleanup', args: ['--target', 'DEV', '--since', 'today', '--dry-run'], org: 'DEV' },
+      { tool: 'backup', args: ['--org', 'DEV', '--object', 'Account'], org: 'DEV' },
+      {
+        tool: 'dataops',
+        args: [
+          ...['anonymize', '--org', 'DEV', '--object', 'Contact'],
+          ...['--template', 'tpl-gdpr-standard', '--dry-run'],
+        ],
+        org: 'DEV',
+      },
+      { tool: 'monitor', args: ['--org', 'DEV', '--op', 'api-usage'], org: 'DEV' },
+      { tool: 'users', args: ['plan', '--org', 'DEV', '--config', '<users>'], org: 'DEV' },
+      { tool: 'empty', args: ['--target', 'DEV', '--objects', 'Contact', '--dry-run'], org: 'DEV' },
+      { tool: 'checkpoint', args: ['take', '--org', 'DEV', '--name', 'baseline'], org: 'DEV' },
+    ];
+    /** Those that code any org they could not reach the same way, in the same words. */
+    const NOT_CONNECTED = new Set(['empty', 'checkpoint']);
+
+    let server: Server;
+    let ended: Array<Ran | Error> = [];
+
+    beforeAll(async () => {
+      server = createServer((_request, response) => {
+        response.writeHead(401, { 'content-type': 'application/json' });
+        response.end('[{"message":"Session expired or invalid","errorCode":"INVALID_SESSION_ID"}]');
+      });
+      await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+      const instanceUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const bin = join(folder, 'expired-sf');
+      mkdirSync(bin);
+      // Exit 0 for a login that ended: the token sf had stored, and a warning.
+      writeFileSync(
+        join(bin, 'sf'),
+        '#!/bin/sh\ncase "$*" in *DEV*) n=2 ;; *) n=1 ;; esac\ncase "$*" in\n*show-access-token*)\n' +
+          'printf \'%s\\n\' \'{"status":0,"result":{"accessToken":"stored-token"},"warnings":' +
+          '["Unable to refresh auth for org. Access token may be stale."]}\' ;;\n*)\n' +
+          'printf \'%s%s%s\\n\' \'{"status":0,"result":{"id":"00D00000000000\' "$n" \'AAA",' +
+          `"instanceUrl":"${instanceUrl}","username":"user@example.invalid",` +
+          '"connectedStatus":"RefreshTokenAuthError"},"warnings":["unable to refresh auth for org"]}' +
+          "' ;;\nesac\n",
+      );
+      chmodSync(join(bin, 'sf'), 0o755);
+      const users = join(folder, 'users.json');
+      writeFileSync(users, '{"users":[{"username":"qa@example.invalid","email":"keep"}]}');
+      ended = await runAll(
+        OPENING.map(({ tool, args }) => ({
+          tool,
+          args: [...args.map((word) => (word === '<users>' ? users : word)), '--json'],
+        })),
+        bin,
+      );
+    }, ALL_WITHIN);
+
+    afterAll(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+
+    it.each(OPENING.map(({ tool, org }, at) => [tool, org, at] as const))(
+      'sandforge %s names %s and the line that signs in to it again, with no stack',
+      (tool, org, at) => {
+        const ran = ended[at];
+        if (ran === undefined || ran instanceof Error) throw ran ?? new Error(`${tool} never ran`);
+        expect(ran.code, ran.stderr).toBe(1);
+        expect(ran.stderr).not.toMatch(/FATAL|\n\s+at /);
+        const { refused, refusal } = JSON.parse(ran.stdout) as Record<
+          'refused' | 'refusal',
+          { code: string; message: string } | undefined
+        >;
+        expect(refused ?? refusal).toEqual({
+          code: NOT_CONNECTED.has(tool) ? 'NOT_CONNECTED' : 'SESSION_REFUSED',
+          message: expect.stringMatching(
+            new RegExp(
+              `^${org} refused the session sf holds for it \\(INVALID_SESSION_ID: Session expired or ` +
+                'invalid\\), and sf could not renew it \\(RefreshTokenAuthError\\)\\. Sign in to it ' +
+                `again with "sf org login web --alias ${org}" `,
+            ),
+          ),
+        });
+      },
+    );
+  },
+);
 
 describe('a script that gives no answer', () => {
   /**

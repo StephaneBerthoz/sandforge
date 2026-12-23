@@ -1,9 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetSfReading } from '../src/core/connection/sfRun.js';
 import { stubSf, type StubSf } from '../src/test/stubSf.js';
+import { SfSessionError } from './sfFailure.js';
 import { countRequests, loadOrg, makeConn } from './sfSession.js';
 
 /** An org loaded through an `sf` that is a process of its own, `sf.cmd` on Windows. */
@@ -72,6 +75,89 @@ describe('an org loaded through the sf of the machine', () => {
     sf(`${ANSWERS} writeSync(1, ' >   Warning: a newer version of sf is out\\n'); print(answer);`);
 
     expect(await loadOrg('dev')).toEqual(LOADED);
+  });
+
+  /**
+   * An org at a port of this machine that answers every call with `status`,
+   * and an sf that could not renew its session: exit 0, the token it had
+   * stored, and a warning.
+   */
+  async function notRenewed(
+    status: number,
+    body: unknown,
+  ): Promise<{ url: string; calls: string[]; close: () => Promise<void> }> {
+    const calls: string[] = [];
+    const server = createServer((request, response) => {
+      calls.push(`${request.method} ${request.url} ${request.headers.authorization}`);
+      response.writeHead(status, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(body));
+    });
+    await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    sf(`
+      print(line.startsWith('org auth')
+        ? { status: 0, result: { accessToken: 'stored-token' },
+            warnings: ['Unable to refresh auth for org. Access token may be stale.'] }
+        : { status: 0, result: { username: 'user@example.com', instanceUrl: '${url}',
+              connectedStatus: 'RefreshTokenAuthError' },
+            warnings: ['unable to refresh auth for org'] });
+    `);
+    return {
+      url,
+      calls,
+      close: () =>
+        new Promise((closed) => {
+          server.closeAllConnections();
+          server.close(() => closed());
+        }),
+    };
+  }
+  /** The one call that asks the org whether it takes the session. */
+  const ASKED = 'GET /services/data/v66.0 Bearer stored-token';
+
+  it('refuses a session sf could not renew and the org takes no longer, naming the org and the sign-in', async () => {
+    const org = await notRenewed(401, [
+      { message: 'Session expired or invalid', errorCode: 'INVALID_SESSION_ID' },
+    ]);
+    try {
+      const refusal = await loadOrg('dev').catch((err: unknown) => err);
+
+      expect(refusal).toBeInstanceOf(SfSessionError);
+      expect(refusal).toMatchObject({ code: 'SESSION_REFUSED' });
+      expect((refusal as Error).message).toBe(
+        'dev refused the session sf holds for it (INVALID_SESSION_ID: Session expired or ' +
+          'invalid), and sf could not renew it (RefreshTokenAuthError). Sign in to it again with ' +
+          '"sf org login web --alias dev" (in a CI job, "sf org login jwt" or "sf org login ' +
+          'sfdx-url"), then run again. Nothing was read from dev.',
+      );
+      expect(org.calls).toEqual([ASKED]);
+    } finally {
+      await org.close();
+    }
+  });
+
+  it('goes on with a session sf could not renew that the org still takes, its check counted', async () => {
+    const org = await notRenewed(200, {});
+    try {
+      const loaded = await loadOrg('dev');
+
+      expect(loaded.accessToken).toBe('stored-token');
+      expect(org.calls).toEqual([ASKED]);
+      expect(countRequests(makeConn(loaded))()).toBe(3);
+    } finally {
+      await org.close();
+    }
+  });
+
+  it("leaves an org that answers neither yes nor no to the command's own first read", async () => {
+    const org = await notRenewed(503, [{ message: 'Down', errorCode: 'SERVER_UNAVAILABLE' }]);
+    try {
+      expect((await loadOrg('dev')).accessToken).toBe('stored-token');
+      // Asked once: jsforce's own retries would hold the command half a minute.
+      expect(org.calls).toEqual([ASKED]);
+    } finally {
+      await org.close();
+    }
   });
 
   // cmd.exe looks in the folder it runs in before the PATH unless told not to.

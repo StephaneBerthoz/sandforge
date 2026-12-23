@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
+vi.mock('../src/core/connection/sfRun.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/core/connection/sfRun.js')>()),
+  askSf: vi.fn(),
+}));
 vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/core/connection/ConnectionHelper.js')>()),
   refreshTokenViaCli: vi.fn(),
@@ -8,7 +11,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => 
 
 import { createServer, type IncomingMessage } from 'node:http';
 import { connect, createServer as createTcpServer, type AddressInfo, type Socket } from 'node:net';
-import { refreshTokenViaCli } from '../src/core/connection/ConnectionHelper.js';
+import { NoSfTokenError, refreshTokenViaCli } from '../src/core/connection/ConnectionHelper.js';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import { askSf, type SfAnswer } from '../src/core/connection/sfRun.js';
 import * as live from '../src/core/precheck/orgKindLive.js';
@@ -89,6 +92,33 @@ describe('loadOrg', () => {
 
     await expect(loadOrg('TARGET-DEV', readToken)).rejects.toThrow(/returned a token/);
   });
+
+  it.each([
+    ['https://acme--uat.sandbox.my.salesforce.com', ' --instance-url https://test.salesforce.com'],
+    ['https://acme-dev-ed.develop.my.salesforce.com', ''],
+  ])(
+    'refuses an org sf gives no token for in what sf said, with the sign-in of its kind: %s',
+    async (instanceUrl, host) => {
+      shows({
+        instanceUrl,
+        username: 'user@example.com',
+        connectedStatus: 'RefreshTokenAuthError',
+      });
+      const readToken = vi
+        .fn()
+        .mockRejectedValue(new NoSfTokenError('expired access/refresh token'));
+
+      const refusal = await loadOrg('UAT', readToken).catch((err: unknown) => err);
+
+      expect(refusal).toBeInstanceOf(SfSessionError);
+      expect(refusal).toMatchObject({ code: 'SESSION_REFUSED' });
+      expect((refusal as Error).message).toBe(
+        'sf gave no session for UAT: expired access/refresh token. Sign in to it again with ' +
+          `"sf org login web --alias UAT${host}" (in a CI job, "sf org login jwt" or "sf org ` +
+          'login sfdx-url"), then run again. Nothing was read from UAT.',
+      );
+    },
+  );
 
   it('fails when the CLI read hands back the placeholder, and says how to sign in again', async () => {
     const readToken = vi.fn().mockResolvedValue({ accessToken: PLACEHOLDER });

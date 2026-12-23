@@ -15,6 +15,19 @@ const sfDocumentSchema = z
 export type SfDocument = z.infer<typeof sfDocumentSchema>;
 
 /**
+ * Whether `sf` warned that it could not renew the org's session. It ends on
+ * exit 0 all the same, with the token it had stored: `sf org display` and `sf
+ * org auth show-access-token` both ask the org first, and say so of a login
+ * that ended as of a network that failed.
+ */
+export function sessionNotRenewed(document: SfDocument): boolean {
+  const { warnings } = document;
+  return (
+    Array.isArray(warnings) && warnings.some((said) => /unable to refresh auth/i.test(String(said)))
+  );
+}
+
+/**
  * The document `sf` printed, or undefined when `text` holds none it could
  * have written. Colour codes are left out, and so is what came before it: an
  * update notice or a plugin's warning, even one with a brace of its own, as

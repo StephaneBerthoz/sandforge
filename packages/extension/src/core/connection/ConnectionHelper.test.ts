@@ -6,6 +6,7 @@ import {
   getCircuitBreaker,
   isUsableAccessToken,
   observeValidatedIdentities,
+  NoSfTokenError,
   refreshTokenViaCli,
   renewSessionsFrom,
   resetCircuitBreakers,
@@ -1438,6 +1439,36 @@ describe('ConnectionHelper', () => {
         instanceUrl: 'https://test.my.salesforce.com',
         sfRequests: 2,
       });
+    });
+
+    it('says of a token that it is the one sf had stored, when sf could not renew the session', async () => {
+      const warned = JSON.stringify({
+        result: { accessToken: 'stored-token' },
+        warnings: ['Unable to refresh auth for org. Access token may be stale.'],
+      });
+      cli(shown, { stdout: warned }, shown, token('fresh-token'));
+
+      expect(await refreshTokenViaCli('admin@test.com')).toMatchObject({
+        accessToken: 'stored-token',
+        notRenewed: true,
+      });
+      expect(await refreshTokenViaCli('admin@test.com')).not.toHaveProperty('notRenewed');
+    });
+
+    it('keeps what sf said as it gave no token, which its display after it says nothing of', async () => {
+      const refused =
+        'Error authenticating with the refresh token due to: expired access/refresh token';
+      cli(
+        shown,
+        new Error(refused),
+        token("[REDACTED] Use 'sf org auth show-access-token' to view"),
+      );
+
+      const failure = await refreshTokenViaCli('admin@test.com').catch((err: unknown) => err);
+
+      expect(failure).toBeInstanceOf(NoSfTokenError);
+      expect((failure as NoSfTokenError).said).toBe(refused);
+      expect((failure as Error).message).toContain(`returned an access token (${refused}). The`);
     });
 
     it('counts a show-access-token that answered with no usable token, and the display after it', async () => {

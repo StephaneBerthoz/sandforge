@@ -9,7 +9,7 @@ import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { isAuthError } from '../common/isAuthError.js';
 import { connectionCheck } from './connectionChecks.js';
 import { OrgConnectionError } from './OrgConnectionError.js';
-import { sfDocumentOf } from './sfDocument.js';
+import { sessionNotRenewed, sfDocumentOf } from './sfDocument.js';
 import { SfNoAnswerError } from './SfNoAnswerError.js';
 import { askSf } from './sfRun.js';
 import { expiredScratchDate } from '@sandforge/shared';
@@ -199,6 +199,11 @@ export interface CliCredentials {
    * runs no `sf`.
    */
   sfRequests?: number;
+  /**
+   * The CLI could not renew the session, and this is the token it had stored:
+   * the org may refuse it. Absent when the org took the token as it was read.
+   */
+  notRenewed?: true;
 }
 
 /**
@@ -221,6 +226,19 @@ export function isUsableAccessToken(token: unknown): token is string {
     !token.startsWith(REDACTED_TOKEN_PREFIX) &&
     !/\s/.test(token)
   );
+}
+
+/** `sf` answered, and gave no token Salesforce takes: the org is to be signed in to again. */
+export class NoSfTokenError extends Error {
+  /** @param said - What `sf` said as it gave none, when it said why. */
+  constructor(readonly said?: string) {
+    super(
+      'Neither "sf org auth show-access-token" nor "sf org display" returned an access token' +
+        `${said ? ` (${said.replace(/[.\s]+$/, '')})` : ''}. The org session may have expired — ` +
+        'try re-authenticating with "sf org login".',
+    );
+    this.name = 'NoSfTokenError';
+  }
 }
 
 /**
@@ -264,6 +282,8 @@ export async function refreshTokenViaCli(
    * show-access-token refuses the command before reaching any org.
    */
   let sfRequests = 0;
+  /** Whether the last command that answered could not renew the session. */
+  let notRenewed = false;
   const ask = async (command: string, orgFlag: string): Promise<Record<string, unknown>> => {
     const answer = await askSf([...command.split(' '), orgFlag, username, '--json']);
     const document = sfDocumentOf(answer.stdout);
@@ -275,11 +295,18 @@ export async function refreshTokenViaCli(
         `Failed to parse "sf ${command}" output: no JSON found. Ensure Salesforce CLI (sf) is installed and the org is authenticated.`,
       );
     }
+    notRenewed = sessionNotRenewed(document);
     return (document.result ?? {}) as Record<string, unknown>;
   };
 
   // The org's current instance URL (local store read — token field ignored).
   let instanceUrl = shown?.instanceUrl;
+  const read = (accessToken: string): CliCredentials => ({
+    accessToken,
+    instanceUrl,
+    sfRequests,
+    ...(notRenewed ? { notRenewed } : {}),
+  });
   if (!instanceUrl) {
     try {
       const result = await ask('org display', '-u');
@@ -294,14 +321,16 @@ export async function refreshTokenViaCli(
   // The live token. Preferred: show-access-token (refreshing). Legacy
   // fallback for old CLIs: display's stored token (may be stale — the
   // identity() revalidation in the caller is the safety net either way).
+  let said: string | undefined;
   try {
     const result = await ask('org auth show-access-token', '-o');
     if (isUsableAccessToken(result.accessToken)) {
-      return { accessToken: result.accessToken, instanceUrl, sfRequests };
+      return read(result.accessToken);
     }
   } catch (err: unknown) {
     if (err instanceof SfNoAnswerError) throw err;
     // Older CLI without `org auth show-access-token` — fall through to legacy.
+    said = extractErrorMessage(err);
   }
 
   const legacy = await ask('org display', '-u');
@@ -309,14 +338,12 @@ export async function refreshTokenViaCli(
   // token, it cost a doomed identity call here, whose failure then stood as
   // the cause, and it would be stored as the token of an org being imported.
   if (!isUsableAccessToken(legacy.accessToken)) {
-    throw new Error(
-      'Neither "sf org auth show-access-token" nor "sf org display" returned an access token. The org session may have expired — try re-authenticating with "sf org login".',
-    );
+    throw new NoSfTokenError(said);
   }
   if (!instanceUrl && typeof legacy.instanceUrl === 'string') {
     instanceUrl = legacy.instanceUrl;
   }
-  return { accessToken: legacy.accessToken, instanceUrl, sfRequests };
+  return read(legacy.accessToken);
 }
 
 /**

@@ -19,19 +19,26 @@ import jsforce from 'jsforce';
 import { HttpProxyTransport } from 'jsforce/lib/transport';
 import { expiredScratchDate } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
+import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
+import { isAuthError } from '../src/core/common/isAuthError.js';
 import {
   isUsableAccessToken,
+  NoSfTokenError,
   refreshTokenViaCli,
   type CliCredentials,
 } from '../src/core/connection/ConnectionHelper.js';
 import { sfDocumentOf } from '../src/core/connection/sfDocument.js';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
-import { askSf, type SfAnswer } from '../src/core/connection/sfRun.js';
+import { askSf, quoted, type SfAnswer } from '../src/core/connection/sfRun.js';
 import { SF_ALIAS_RE } from './commandLine.js';
-import { sfDisplayFailure, SfSessionError } from './sfFailure.js';
+import { sessionRefusal, sfDisplayFailure, SfSessionError } from './sfFailure.js';
+import { kindShown, signInLine } from './signInLine.js';
 import { proxyFor } from '../src/core/connection/proxyFor.js';
 import { withTokenFreeIdentity } from '../src/core/connection/tokenFreeIdentity.js';
 import { startFirstCountAt } from '../src/core/precheck/orgKindLive.js';
+
+/** The version of the API every connection of the command lines speaks. */
+const API_VERSION = '66.0';
 
 /** An authenticated org, as the `sf` CLI knows it. */
 export interface SfOrg {
@@ -85,9 +92,13 @@ const shownSchema = z
     devHubId: z.unknown(),
     status: z.unknown(),
     expirationDate: z.unknown(),
+    connectedStatus: z.unknown(),
   })
   .partial()
   .loose();
+
+/** What `sf org display` showed of an org. */
+type ShownSession = z.infer<typeof shownSchema>;
 
 /**
  * What `sf org display` shows of `alias`, and how many times it ran to show
@@ -96,9 +107,7 @@ const shownSchema = z
  * @throws {SfSessionError} When `sf` is missing, gives no answer, or answers
  *   with an error or with no JSON.
  */
-async function displayOf(
-  alias: string,
-): Promise<{ shown: z.infer<typeof shownSchema>; runs: number }> {
+async function displayOf(alias: string): Promise<{ shown: ShownSession; runs: number }> {
   let answer: SfAnswer;
   try {
     answer = await askSf(['org', 'display', '--target-org', alias, '--json']);
@@ -122,18 +131,63 @@ async function displayOf(
   return { shown: shown.success ? shown.data : {}, runs };
 }
 
-/** `readToken` of the org shown, an `sf` that gave it no answer refused as its display is. */
+/**
+ * `readToken` of the org shown; an `sf` that gave it no answer refused as its
+ * display is, and one that gave no token as a session to sign in to again.
+ */
 async function tokenOf(
   alias: string,
+  shown: ShownSession,
   instanceUrl: string,
   readToken: SfTokenReader,
 ): Promise<CliCredentials> {
   try {
     return await readToken(alias, { instanceUrl });
   } catch (err: unknown) {
-    throw err instanceof SfNoAnswerError ? sfDisplayFailure(alias, err) : err;
+    if (err instanceof SfNoAnswerError) throw sfDisplayFailure(alias, err);
+    const said = err instanceof NoSfTokenError ? err.said : extractErrorMessage(err);
+    throw sessionRefusal(
+      alias,
+      `sf gave no session for ${alias}${said ? `: ${said}` : ''}`,
+      kindShown(shown),
+    );
   }
 }
+
+/** Longest the org may take to say whether it takes a session `sf` could not renew. */
+const SESSION_CHECK_TIMEOUT_MS = 20_000;
+
+/**
+ * Ask the org once whether it takes the session `sf` holds and could not
+ * renew. `sf` says so in a warning, ends on exit 0 and gives the token it had
+ * stored: an expired session went on to the command's first read, and a clone
+ * ended on the stack of its INVALID_SESSION_ID, with neither the org nor the
+ * sign-in named. A login that ended may leave a token that still works, and
+ * any failure but a refused session is left to the command's own first read.
+ *
+ * @throws {SfSessionError} When the org refuses the session.
+ */
+async function refuseEndedSession(org: SfOrg, shown: ShownSession): Promise<void> {
+  try {
+    await makeConn(org).request(`/services/data/v${API_VERSION}`, {
+      retry: { maxRetries: 0 },
+      timeout: SESSION_CHECK_TIMEOUT_MS,
+    });
+  } catch (err: unknown) {
+    if (!isAuthError(err)) return;
+    const status = typeof shown.connectedStatus === 'string' ? shown.connectedStatus : '';
+    const why = status === '' || status === 'Connected' ? '' : ` (${quoted(status) ?? ''})`;
+    throw sessionRefusal(
+      org.alias,
+      `${org.alias} refused the session sf holds for it (${extractErrorMessage(err)}), and sf ` +
+        `could not renew it${why}`,
+      kindShown(shown),
+    );
+  }
+}
+
+/** What {@link refuseEndedSession} sends the org. */
+const SESSION_CHECK_REQUESTS = 1;
 
 /**
  * The org an `sf` alias names, with a token Salesforce takes.
@@ -141,7 +195,8 @@ async function tokenOf(
  * @param alias - The `sf` alias of the org.
  * @param readToken - How the token is read; the extension's CLI read unless
  *   a test gives another.
- * @throws When the CLI gives no usable token; the message says what to do.
+ * @throws {SfSessionError} When the CLI gives no usable token, or one the org
+ *   refuses; the message says what to do.
  */
 export async function loadOrg(
   alias: string,
@@ -176,7 +231,8 @@ export async function loadOrg(
           )
         : undefined;
     if (expiredOn !== undefined || shown.status === 'Deleted') {
-      throw new Error(
+      throw new SfSessionError(
+        alias,
         `The scratch org '${alias}' ${expiredOn !== undefined ? `expired on ${expiredOn}` : 'is deleted'}: ` +
           'Salesforce deletes a scratch org when it expires, and no sign-in brings it back. ' +
           'Create a new one ("sf org create scratch") and give its alias.',
@@ -184,15 +240,19 @@ export async function loadOrg(
     }
   }
   if (!shown.instanceUrl) {
-    throw new Error(`sf org display did not return a usable session for alias '${alias}'.`);
+    throw sessionRefusal(
+      alias,
+      `sf org display did not return a usable session for alias '${alias}'`,
+    );
   }
-  const live = await tokenOf(alias, shown.instanceUrl, readToken);
+  const live = await tokenOf(alias, shown, shown.instanceUrl, readToken);
   if (!isUsableAccessToken(live.accessToken)) {
     // A CI job has no browser for `sf org login web`, which was the one way
     // the message named: it signs in with a JWT or an auth URL.
-    throw new Error(
+    throw new SfSessionError(
+      alias,
       `The Salesforce CLI showed no usable access token for alias '${alias}'. Sign in again ` +
-        `with "sf org login web --alias ${alias}" where a browser opens; in a CI job, with ` +
+        `with "${signInLine(alias, kindShown(shown))}" where a browser opens; in a CI job, with ` +
         `"sf org login jwt --alias ${alias}" (a client id, a key file and a username) or ` +
         `"sf org login sfdx-url --alias ${alias} --sfdx-url-file <file>" (see ci-examples/README.md).`,
     );
@@ -210,7 +270,12 @@ export async function loadOrg(
       ? { scratch: true as const }
       : {}),
   };
-  sentLoading.set(org, DISPLAY_REQUESTS * runs + Math.max(0, live.sfRequests ?? 0));
+  let sent = DISPLAY_REQUESTS * runs + Math.max(0, live.sfRequests ?? 0);
+  if (live.notRenewed === true) {
+    await refuseEndedSession(org, shown);
+    sent += SESSION_CHECK_REQUESTS;
+  }
+  sentLoading.set(org, sent);
   return org;
 }
 
@@ -237,7 +302,7 @@ export function makeConn(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Conn
   const conn = new jsforce.Connection({
     instanceUrl: org.instanceUrl,
     accessToken: org.accessToken,
-    version: '66.0',
+    version: API_VERSION,
     ...(proxy !== undefined ? { httpProxy: proxy } : {}),
   });
   if (proxy === undefined) conn._transport = new HttpProxyTransport('');

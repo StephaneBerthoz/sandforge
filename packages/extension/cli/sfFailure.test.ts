@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import { failureAnswer } from './jsonFailure.js';
-import { SfSessionError, doctorSentence, sfDisplayFailure, sfIsMissing } from './sfFailure.js';
+import {
+  SfSessionError,
+  doctorSentence,
+  sessionRefusal,
+  sfDisplayFailure,
+  sfIsMissing,
+} from './sfFailure.js';
 
 /** What each refusal of sf but its timeout ends on: the command that reads the whole machine. */
 const DOCTOR =
@@ -67,7 +73,7 @@ describe('what sf said when it could not show an org', () => {
     expect(onStderr.reason).toMatch(/^sf does not know DEV:/);
   });
 
-  it("says any other failure in sf's own words, and Node's only when sf said nothing", () => {
+  it('names the sign-in of a login that ended, with what a sandbox adds, for its kind is not shown', () => {
     expect(
       sfDisplayFailure(
         'DEV',
@@ -82,8 +88,28 @@ describe('what sf said when it could not show an org', () => {
       ).message,
     ).toBe(
       'sf could not show DEV: Error authenticating with the refresh token due to: expired ' +
-        `access/refresh token. ${DOCTOR} Nothing was read from DEV.`,
+        'access/refresh token. Sign in to it again with "sf org login web --alias DEV", with ' +
+        '"--instance-url https://test.salesforce.com" added for a sandbox or a scratch org (in a ' +
+        'CI job, "sf org login jwt" or "sf org login sfdx-url"), then run again. Nothing was read ' +
+        'from DEV.',
     );
+  });
+
+  it('sends no one to a sign-in for a network that failed, which a sign-in goes through too', () => {
+    const refusal = sessionRefusal(
+      'DEV',
+      'sf gave no session for DEV: request failed, reason: getaddrinfo ENOTFOUND example.invalid.',
+      'sandbox',
+    );
+
+    expect(refusal.code).toBe('SESSION_REFUSED');
+    expect(refusal.message).toBe(
+      'sf gave no session for DEV: request failed, reason: getaddrinfo ENOTFOUND ' +
+        'example.invalid. Run again once the network answers. Nothing was read from DEV.',
+    );
+  });
+
+  it("says any other failure in sf's own words, and Node's only when sf said nothing", () => {
     expect(
       sfDisplayFailure('DEV', sfFailed('', 'Error: the config file is damaged\nat …')).reason,
     ).toBe(`sf could not show DEV: Error: the config file is damaged. ${DOCTOR}`);
@@ -154,7 +180,7 @@ describe('what sf said when it could not show an org', () => {
     expect(said(noSf())).toContain(DOCTOR);
     expect(said(new SfNoAnswerError('silent', 'sf printed nothing.'))).toContain(DOCTOR);
     expect(said(sfFailed(JSON.stringify({ name: 'NamedOrgNotFoundError' })))).toContain(DOCTOR);
-    expect(said(sfFailed(JSON.stringify({ message: 'expired token' })))).toContain(DOCTOR);
+    expect(said(sfFailed(JSON.stringify({ message: 'damaged file' })))).toContain(DOCTOR);
     // Its own message says what to look at, and doctor would say it took as long.
     expect(said(new SfNoAnswerError('timeout', 'sf did not answer within 30 s'))).not.toContain(
       'doctor',

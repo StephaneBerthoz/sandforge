@@ -8,6 +8,8 @@
  */
 
 import { SF_CLI_INSTALL_URL, SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
+import { isNetworkError } from '../src/core/common/isNetworkError.js';
+import { cliLoginEnded } from '../src/core/connection/cliLoginEnded.js';
 import { sfDocumentOf } from '../src/core/connection/sfDocument.js';
 import { SfNoAnswerError, sfIsMissing } from '../src/core/connection/SfNoAnswerError.js';
 import { doctorCommand } from './invocation.js';
@@ -20,6 +22,7 @@ import {
   SF_TIMEOUT,
   type NotedCode,
 } from './jsonFailure.js';
+import { SANDBOX_HOST_WORDS, signInLine } from './signInLine.js';
 
 export { sfIsMissing };
 
@@ -66,6 +69,37 @@ export function doctorSentence(): string {
 /** `reason`, closed as a sentence, then {@link doctorSentence}. */
 function withDoctor(reason: string): string {
   return `${reason}${/[.!?]$/.test(reason) ? '' : '.'} ${doctorSentence()}`;
+}
+
+/**
+ * What signs in to an org again, where a browser opens and in a CI job.
+ *
+ * @param kind - What the org is, when `sf` showed enough of it to say.
+ */
+function signInAgain(alias: string, kind?: string): string {
+  return (
+    `Sign in to it again with "${signInLine(alias, kind)}"` +
+    `${kind === undefined ? `, ${SANDBOX_HOST_WORDS}` : ''} (in a CI job, "sf org login jwt" or ` +
+    '"sf org login sfdx-url"), then run again.'
+  );
+}
+
+/**
+ * The refusal of an org `sf` knows and gives no session for, or one the org
+ * takes no longer: what was said of it, then what signs in to it again. A
+ * network that failed is run again instead: a sign-in goes through it too.
+ *
+ * @param why - The reason, which names the org.
+ * @param kind - What the org is, when it is known.
+ */
+export function sessionRefusal(alias: string, why: string, kind?: string): SfSessionError {
+  const said = why.replace(/[.\s]+$/, '');
+  return new SfSessionError(
+    alias,
+    isNetworkError(why)
+      ? `${said}. Run again once the network answers.`
+      : `${said}. ${signInAgain(alias, kind)}`,
+  );
 }
 
 /**
@@ -136,5 +170,8 @@ export function sfDisplayFailure(
     document?.message?.trim() ||
     stderrLine?.trim() ||
     (err instanceof Error ? err.message : String(err));
+  if (cliLoginEnded(`${document?.name ?? ''} ${said}`)) {
+    return sessionRefusal(alias, `sf could not show ${alias}: ${said}`);
+  }
   return new SfSessionError(alias, withDoctor(`sf could not show ${alias}: ${said}`));
 }

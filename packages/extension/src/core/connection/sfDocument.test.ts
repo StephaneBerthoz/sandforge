@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sfDocumentOf } from './sfDocument.js';
+import { sessionNotRenewed, sfDocumentOf } from './sfDocument.js';
 
 const DOCUMENT = '{\n  "status": 0,\n  "result": {\n    "username": "user@example.com"\n  }\n}\n';
 const READ = { status: 0, result: { username: 'user@example.com' } };
@@ -23,5 +23,22 @@ describe('sfDocumentOf', () => {
     ['no text at all', undefined],
   ])('reads none in %s', (_what, printed) => {
     expect(sfDocumentOf(printed)).toBeUndefined();
+  });
+});
+
+describe('sessionNotRenewed', () => {
+  it.each([
+    ['sf org display', 'unable to refresh auth for org'],
+    ['show-access-token', 'Unable to refresh auth for org. Access token may be stale.'],
+  ])('reads the warning of %s, which ends on exit 0 all the same', (_command, warning) => {
+    expect(sessionNotRenewed({ status: 0, warnings: ['a plugin is old', warning] })).toBe(true);
+  });
+
+  it.each([
+    ['no warning', { status: 0 }],
+    ['another warning', { status: 0, warnings: ['This token is a secret'] }],
+    ['warnings of another shape', { status: 0, warnings: 'unable to refresh auth for org' }],
+  ])('reads none in %s', (_what, document) => {
+    expect(sessionNotRenewed(document)).toBe(false);
   });
 });
