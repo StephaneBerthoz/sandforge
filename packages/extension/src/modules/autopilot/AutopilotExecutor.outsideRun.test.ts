@@ -713,6 +713,77 @@ describe('AutopilotExecutor — a lookup the second pass cannot set', () => {
     expect(JSON.stringify(result.lookups)).not.toContain(PARENT_OUTSIDE_RUN);
   });
 
+  it.each([
+    ['in the target', 'Contact'],
+    ['kept from it by the stop too', 'Note__c'],
+  ])(
+    'names the object of the record a lookup to two objects names, that record %s',
+    async (_where, stoppedAfter) => {
+      // The accounts, listed first, were kept from the target by the stop: the
+      // run said the lookup named an account, and to wait for one.
+      const deps = depsOf({
+        Note__c: [{ Id: id('a01', 1), Name: 'N1', About__c: id('003', 1) }],
+        Contact: [{ Id: id('003', 1), LastName: 'C1' }],
+        Account: [{ Id: id('001', 1), Name: 'A1' }],
+      });
+      deps.describeLookups = async (objectApiName) =>
+        objectApiName === 'Note__c'
+          ? [
+              {
+                name: 'About__c',
+                referenceTo: ['Account', 'Contact'],
+                createable: true,
+                updateable: false,
+              },
+            ]
+          : [];
+      deps.describeKeyPrefix = async (objectApiName) =>
+        objectApiName === 'Account' ? '001' : objectApiName === 'Contact' ? '003' : 'a01';
+      const stop = new AbortController();
+      const insert = deps.insert;
+      deps.insert = vi.fn<InsertFn>(async (objectApiName, records) => {
+        const outcomes = await insert(objectApiName, records);
+        if (objectApiName === stoppedAfter) stop.abort();
+        return outcomes;
+      });
+
+      const result = await new AutopilotExecutor(deps).execute(
+        {
+          ...planOf({}),
+          waves: [
+            { order: 0, objects: ['Note__c' as ApiName], dependsOn: [] },
+            { order: 1, objects: ['Contact' as ApiName], dependsOn: [0] },
+            { order: 2, objects: ['Account' as ApiName], dependsOn: [0] },
+          ],
+        },
+        (['Account', 'Contact'] as ApiName[]).map((from) => ({
+          from,
+          to: 'Note__c' as ApiName,
+          fieldApiName: 'About__c',
+          relationshipType: 'lookup' as const,
+          required: false,
+        })),
+        [],
+        new Map([
+          ['Note__c', 1],
+          ['Contact', 1],
+          ['Account', 1],
+        ]),
+        stop.signal,
+      );
+
+      expect(result.stopped).toBe(true);
+      expect(result.stoppedObjects).toContain('Account');
+      expect(result.lookups?.['Note__c']?.refusals).toEqual([
+        expect.objectContaining({
+          statusCode: PARENT_WRITTEN_AFTER,
+          fields: ['About__c'],
+          message: expect.stringContaining('the Contact record its About__c names'),
+        }),
+      ]);
+    },
+  );
+
   it('keeps two hundred thousand of them owed from wave to wave, and says them all', async () => {
     // Each kept owed was handed back in one call's arguments: past some
     // 125 000, the run threw RangeError once its first wave was written.

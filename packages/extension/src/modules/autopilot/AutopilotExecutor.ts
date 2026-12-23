@@ -2248,6 +2248,34 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     }
   }
 
+  /**
+   * The object of the record `lookup` names, when that record came to the
+   * target after the one that names it, or would have had the run not been
+   * stopped: of a lookup to several objects, the one that holds it in the
+   * target, else, of those the stop kept from it, the one its Id is of. The
+   * first of them is taken only when no Id prefix tells which.
+   */
+  private async comingAfter(
+    lookup: OwedLookup,
+    edges: readonly AutopilotEdge[],
+  ): Promise<string | undefined> {
+    const { objectApiName, fieldApiName, parents, sourceId } = lookup;
+    const written = parents.find(
+      (parent) => this.deps.remapper.getTargetId(parent, sourceId) !== undefined,
+    );
+    if (written !== undefined) return written;
+    const stopped = parents.filter((parent) => this.stoppedBefore.has(parent));
+    for (const parent of stopped) {
+      const edge = edges.find(
+        (e) => e.from === parent && e.to === objectApiName && e.fieldApiName === fieldApiName,
+      );
+      if (edge && (await this.namesARecordOf(objectApiName, edge, sourceId, parents.length))) {
+        return parent;
+      }
+    }
+    return stopped[0];
+  }
+
   /** Why a lookup still owed at the end stays empty, or nothing when no reason holds. */
   private async whyLeftOwed(
     lookup: OwedLookup,
@@ -2299,13 +2327,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // In the target since, or of an object the stop kept from it, and a
     // lookup the second pass cannot set: had the run gone on, the record
     // would have come after this one all the same.
-    const writtenAfter = lookup.unsettable
-      ? lookup.parents.find(
-          (parent) =>
-            this.deps.remapper.getTargetId(parent, sourceId) !== undefined ||
-            this.stoppedBefore.has(parent),
-        )
-      : undefined;
+    const writtenAfter = lookup.unsettable ? await this.comingAfter(lookup, edges) : undefined;
     if (writtenAfter && lookup.unsettable) {
       // No later write sets it: the way through is a copy made once the
       // record it names is there, or the lookup left empty.
