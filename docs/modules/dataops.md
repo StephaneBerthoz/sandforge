@@ -650,12 +650,16 @@ mask:
   field whose name says another word, `Nom_Prenom__c` or
   `Prenom_Patronyme__c`, is looked for alone, and there a first name that is
   a common word takes "Dean of Students" for the record's, as in 1.90.0 --
-  is looked for only beside its last name, spaces or one sign between them,
+  is looked for only beside another of the record's names, its last name or
+  its company's, spaces or one sign between them,
   a bracket among them, and two words at most, a middle name, an initial or
   a particle, `Dean Martinez`, `MARTINEZ, Dean`, `dean.martinez`,
-  `dean.j.martinez`, `Martinez (Dean)` or `Dean de Martinez`, and where it is the
+  `dean j martinez`, `Martinez (Dean)` or `Dean de Martinez`, in a couple,
+  `Dean and Jane Martinez`, and where it is the
   whole text, a nickname: a contact named Dean keeps "Dean of Students" as
-  his title, and "Martinez, Dean of Students" keeps it too; a first name
+  his title, and "Martinez, Dean of Students" keeps it too; a middle name,
+  `MiddleName` or `Middle_Name__c`, is looked for so too, "Dean James" being
+  a first and a middle name side by side; a first name
   written alone in a sentence, "Rémi called", stays as written, a rare one
   too; the last name is looked for alone. Never
   read: an External ID, a field the org holds unique, the fields a Sync

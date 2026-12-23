@@ -44,9 +44,10 @@
  * - a short text no rule names (`shortTextsOf`): what proves to be personal
  *   data in it replaced where it stands, an address, an IBAN, a card or a
  *   social security number whose check holds, a number written after its
- *   country code, the row's name, email or phone, its first name only beside
- *   its last name or alone in the field (`redactShortText`); any other code
- *   or number stays, and so does a name the row does not hold.
+ *   country code, the row's name, email or phone, a first or a middle name
+ *   only beside another of its names or alone in the field
+ *   (`redactShortText`); any other code or number stays, and so does a name
+ *   the row does not hold.
  *   Never one the write matches on, the target holds unique or a constant
  *   mapping writes.
  *
@@ -204,6 +205,8 @@ function addressTreatment(name: string, type: string): SyncFieldTreatment {
 const WHICH_FIRST_NAME: ReadonlySet<string> = new Set([
   'local',
   'preferred',
+  'usual',
+  'usuel',
   'legal',
   'informal',
   'spouse',
@@ -548,7 +551,7 @@ export function anonymizeSyncRow(
         : fit(pseudonyms.pseudonymize(field.treatment.generator, held), field.length);
     row[key] = now;
     if (typeof held === 'string') {
-      // Its field said: a short text looks for a first name beside the last name alone.
+      // Its field said: a short text looks for a first name beside another of its names alone.
       const value: KnownValue = {
         original: held,
         masked: typeof now === 'string' && now !== '' ? now : null,
@@ -795,8 +798,8 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
     lines.push(
       `  ${count} short text(s) of ${texts.length} object(s) no rule names, read for an address, ` +
         'an IBAN, a card or a social security number whose check holds, a number after its ' +
-        "country code and the row's name, email or phone, each replaced where it stands, its " +
-        'first name only beside its last name or alone in the field; any other code or number, ' +
+        "country code and the row's name, email or phone, each replaced where it stands, a " +
+        'first or a middle name only beside another of its names or alone in the field; any other code or number, ' +
         'and a name the row does not hold, stay as read (--json names each)',
     );
   }

@@ -128,6 +128,7 @@ describe('syncTreatmentOf', () => {
       'Preferred_First_Name__c',
       'Legal_First_Name__c',
       'Informal_First_Name__c',
+      'Prenom_Usuel__c',
       'Spouse_First_Name__c',
     ]) {
       expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
@@ -843,8 +844,8 @@ describe('SyncRunAnonymizer', () => {
     expect(syncAnonymizationLines(report)).toContain(
       '  2 short text(s) of 1 object(s) no rule names, read for an address, an IBAN, a card or ' +
         'a social security number whose check holds, a number after its country code and the ' +
-        "row's name, email or phone, each replaced where it stands, its first name only beside " +
-        'its last name or alone in the field; any other code or number, and a name the row does ' +
+        "row's name, email or phone, each replaced where it stands, a first or a middle name only " +
+        'beside another of its names or alone in the field; any other code or number, and a name the row does ' +
         'not hold, stay as read (--json names each)',
     );
   });

@@ -116,8 +116,8 @@ export interface ForgeRunAnonymization {
 export const SHORT_TEXTS_LINE =
   'anonymize, mode everything: each text field of one line no rule names is read for an ' +
   'address, an IBAN, a card or a social security number whose check holds, a number after ' +
-  "its country code and the record's name, email or phone, each replaced where it stands, its " +
-  'first name only beside its last name or alone in the field; any other code or number ' +
+  "its country code and the record's name, email or phone, each replaced where it stands, a first " +
+  'or a middle name only beside another of its names or alone in the field; any other code or number ' +
   'stays as read, and so does a name the record does not hold: ' +
   '--verify --values looks for the full names of the run in the copies';
 
@@ -597,7 +597,7 @@ export class ForgeAnonymizer {
           const held = original[field.name];
           if (typeof held !== 'string' || held.trim() === '') return [];
           const now = written[field.name];
-          // Its field said: a short text looks for a first name beside the last name alone.
+          // Its field said: a short text looks for a first name beside another of its names alone.
           return [
             {
               original: held,

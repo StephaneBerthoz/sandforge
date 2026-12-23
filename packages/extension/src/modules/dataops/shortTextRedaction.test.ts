@@ -496,6 +496,60 @@ describe('redactShortText', () => {
     );
   });
 
+  it('takes the first name beside a lower-case initial, and that of a couple written before or after their name', () => {
+    const known: KnownValue[] = [
+      { original: 'Dean', masked: 'Jordan', field: 'FirstName' },
+      { original: 'Martinez', masked: 'Lane', field: 'LastName' },
+    ];
+    const redact = (text: string): string => redactShortText(text, { known, digest, length: 80 });
+    expect(redact('dean j martinez')).toBe('Jordan j Lane');
+    expect(redact('martinez j dean')).toBe('Lane j Jordan');
+    // A couple: another first name between them, joined by a word or a sign.
+    expect(redact('Dean and Jane Martinez')).toBe('Jordan and Jane Lane');
+    expect(redact('Dean & Jane Martinez - Mortgage')).toBe('Jordan & Jane Lane - Mortgage');
+    expect(redact('Jane et Dean Martinez')).toBe('Jane et Jordan Lane');
+    expect(redact('Dean und Anna Martinez')).toBe('Jordan und Anna Lane');
+    expect(redact('Martinez, Dean and Jane')).toBe('Lane, Jordan and Jane');
+    expect(redact('Martinez, Dean & Jane')).toBe('Lane, Jordan & Jane');
+    // A title is none: a word in lower case after the join, or no join at all.
+    for (const [text, expected] of [
+      ['Martinez, Dean and lecturer', 'Lane, Dean and lecturer'],
+      ['Martinez, Dean of Students', 'Lane, Dean of Students'],
+      ['Dean of Arts and Jane Martinez', 'Dean of Arts and Jane Lane'],
+      ['Dean and Martinez', 'Dean and Lane'],
+      ['Dean and faculty, Martinez', 'Dean and faculty, Lane'],
+    ]) {
+      expect(redact(text), text).toBe(expected);
+    }
+  });
+
+  it('looks for a middle name as for a first name: beside another of the record’s names, or alone in the field', () => {
+    const known: KnownValue[] = [
+      { original: 'Dean', masked: 'Jordan', field: 'FirstName' },
+      { original: 'Rose', masked: 'Kim', field: 'MiddleName' },
+      { original: 'Martinez', masked: 'Lane', field: 'LastName' },
+    ];
+    const redact = (text: string): string => redactShortText(text, { known, digest, length: 80 });
+    // Looked for alone, a common word took any text that holds it for the record's.
+    expect(redact('Rose garden, 12 plants')).toBe('Rose garden, 12 plants');
+    expect(redact('Dean of the Rose School')).toBe('Dean of the Rose School');
+    expect(redact('Dean Rose Martinez')).toBe('Jordan Kim Lane');
+    expect(redact('Martinez, Dean Rose')).toBe('Lane, Jordan Kim');
+    expect(redact('Rose Martinez')).toBe('Kim Lane');
+    // The first and the middle name side by side name the person without the last one.
+    expect(redact('Call Dean Rose')).toBe('Call Jordan Kim');
+    expect(redact('Rose')).toBe('Kim');
+    // A custom field that holds one, of any role; one whose name says another word is looked for alone.
+    const custom = (field: string): string =>
+      redactShortText('Rose garden', {
+        known: [{ original: 'Rose', masked: 'Kim', field }],
+        digest,
+        length: 80,
+      });
+    expect(custom('Contact_Middle_Name__c')).toBe('Rose garden');
+    expect(custom('Middle_Name_Alias__c')).toBe('Kim garden');
+  });
+
   it('takes a field for a first name by the words of its name, never one that names a last name too', () => {
     // "First" alone named the last name of a first applicant a first name: it
     // was looked for only beside one, and stayed whole in the text.

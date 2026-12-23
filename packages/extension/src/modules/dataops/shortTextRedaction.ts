@@ -39,13 +39,13 @@
  * is a placeholder a record holds for a name — "Unknown", "N/A", "TBD",
  * "None", "Inconnu", "Non renseigné", "Non communiqué", "NC", "N/C",
  * "[not provided]" —, whatever the case, the accents and the signs around it.
- * A first name, where the value says the field it came from, is looked for
- * only beside the record's other name — "Dean Martinez", "MARTINEZ, Dean",
- * "dean.martinez", "dean.j.martinez", "Martinez (Dean)" — or where it is
- * the whole text, a nickname: alone in a sentence, a common word, "Dean"
- * took "Dean of Students" for the record's.
- * A first name alone in a sentence stays as written, a rare one too; the
- * last name is looked for alone.
+ * A first or a middle name, where the value says the field it came from, is
+ * looked for only beside another of the record's names — "Dean Martinez",
+ * "MARTINEZ, Dean", "dean.martinez", "dean.j.martinez", "Martinez (Dean)",
+ * "Dean and Jane Martinez" — or where it is the whole text, a nickname: alone
+ * in a sentence, a common word, "Dean" took "Dean of Students" for the
+ * record's. Alone in a sentence it stays as written, a rare one too; the last
+ * name is looked for alone.
  */
 
 import { IBAN_PATTERN_SOURCE, ibanLengthAt } from '../../core/precheck/paymentIdentifiers.js';
@@ -183,6 +183,9 @@ function isPlaceholder(original: string): boolean {
  */
 const FIRST_NAME_WORDS = /(first[\s_]?name|given[\s_]?name|pr[eé]nom|vorname)([sn]?)/giu;
 
+/** The words of a field's API name that say it holds a middle name: `MiddleName`, `Middle_Name__c`. */
+const MIDDLE_NAME_WORDS = /(middle[\s_]?name)(s?)/giu;
+
 /**
  * Whether the letter after a word of a first name is its plural's — an S
  * after a first name, a given name or a prénom, an N after a Vorname —:
@@ -244,11 +247,14 @@ const NO_NAME_WORDS: ReadonlySet<string> = new Set([
  *   in it.
  */
 export function isFirstNameField(apiName: string, alsoNoName?: ReadonlySet<string>): boolean {
+  return holdsOnly(apiName, FIRST_NAME_WORDS, alsoNoName);
+}
+
+/** Whether a field's API name says, by one of `words`, what it holds, and no other name beside ({@link NO_NAME_WORDS}). */
+function holdsOnly(apiName: string, words: RegExp, alsoNoName?: ReadonlySet<string>): boolean {
   const bare = apiName.replace(/__(?:c|pc)$/i, '').replace(/^[A-Za-z0-9]+__/, '');
-  const rest = bare.replace(
-    FIRST_NAME_WORDS,
-    (all: string, word: string, letter: string, at: number) =>
-      pluralOf(word, letter, bare.slice(at + all.length)) ? ' ' : ` ${letter}`,
+  const rest = bare.replace(words, (all: string, word: string, letter: string, at: number) =>
+    pluralOf(word, letter, bare.slice(at + all.length)) ? ' ' : ` ${letter}`,
   );
   if (rest === bare) return false;
   return rest
@@ -260,16 +266,18 @@ export function isFirstNameField(apiName: string, alsoNoName?: ReadonlySet<strin
 }
 
 /**
- * Whether a value of the record is a first name, by the field it says it
+ * Whether a value of the record is a first or a middle name, by the field it says it
  * came from, and of one word — "Jean-Pierre" is one. A value of several words
  * is looked for alone whatever its field's name says, as before 1.91.0: no
  * list of the words of a name is whole, and a field named with one it lacks,
  * `Prenom_Patronyme__c`, `FirstName_LN__c`, left the whole name to the rule
  * of a first name, which kept it in the text.
  */
-function isFirstName(value: KnownValue): boolean {
+function isGivenName(value: KnownValue): boolean {
   return (
-    value.field !== undefined && isFirstNameField(value.field) && !/\s/.test(value.original.trim())
+    value.field !== undefined &&
+    (isFirstNameField(value.field) || holdsOnly(value.field, MIDDLE_NAME_WORDS)) &&
+    !/\s/.test(value.original.trim())
   );
 }
 
@@ -277,7 +285,7 @@ function isFirstName(value: KnownValue): boolean {
 const PARTICLES = 'de|del|della|des|di|du|da|das|dos|van|von|der|den|ter|ten|zu';
 
 /**
- * What stands between a first name and the record's other name for the two
+ * What stands between a first name and another of the record's names for the two
  * to name one person: spaces, a no-break space among them, or one sign — a
  * comma, a dot, a dash, an underscore, a slash, a bracket —, then two words
  * at most, each a middle name, an initial of either case or a particle —
@@ -285,16 +293,29 @@ const PARTICLES = 'de|del|della|des|di|du|da|das|dos|van|von|der|den|ter|ten|zu'
  * "dean.j.martinez", "Martinez (Dean)", "Dean de Martinez". Spaces alone
  * kept "Martinez, Dean" in a sorted name and "dean" in an alias, beside the
  * last name the run drew; one word between them kept "dean" in
- * "dean.j.martinez".
+ * "dean.j.martinez", and a sign asked after a lower-case initial, "dean j
+ * martinez".
  */
 const BESIDE = new RegExp(
   String.raw`^(?:\s+|\s*[,._\-/(]\s*)` +
-    String.raw`(?:(?:\p{Lu}[\p{L}'’-]*\.?|${PARTICLES})\s+|\p{L}(?:\.\s*|\s*[._\-]\s*)){0,2}$`,
+    String.raw`(?:(?:\p{Lu}[\p{L}'’-]*\.?|${PARTICLES})\s+|\p{L}(?:\s+|\.\s*|\s*[._\-]\s*)){0,2}$`,
   'u',
 );
 
-/** A word in lower case after a first name: "Martinez, Dean of Students" names a title. */
-const TITLE_AFTER = /^\s+\p{Ll}/u;
+/** What joins the first names of a couple: "Dean and Jane Martinez", "Dean et Jane", "Dean & Jane". */
+const JOIN = String.raw`(?:and|et|und|en|och|og|y|e|i|&|\+)`;
+
+/** Between a first name and the last name of a couple, the other's: "Dean and Jane Martinez". */
+const COUPLE = new RegExp(String.raw`^\s+${JOIN}\s+\p{Lu}[\p{L}'’-]*\.?\s+$`, 'u');
+
+/**
+ * A word in lower case after a first name: "Martinez, Dean of Students" names
+ * a title, "Martinez, Dean and Jane" two people.
+ */
+const TITLE_AFTER = new RegExp(String.raw`^\s+(?!${JOIN}\s+\p{Lu})\p{Ll}`, 'u');
+
+/** The most characters between two names that name one person: past it, nothing is read. */
+const BESIDE_REACH = 160;
 
 /**
  * Whether a first name, from `start` to `end`, stands beside one of the
@@ -303,10 +324,17 @@ const TITLE_AFTER = /^\s+\p{Ll}/u;
  * Students", and is not one.
  */
 function besideName(text: string, start: number, end: number, from: number, to: number): boolean {
-  if (from >= end) return BESIDE.test(text.slice(end, from));
-  if (to > start) return false;
+  if (from >= end) {
+    if (from - end > BESIDE_REACH) return false;
+    const between = text.slice(end, from);
+    return BESIDE.test(between) || COUPLE.test(between);
+  }
+  if (to > start || start - to > BESIDE_REACH) return false;
   const between = text.slice(to, start);
-  return BESIDE.test(between) && !(/\S/.test(between) && TITLE_AFTER.test(text.slice(end)));
+  return (
+    BESIDE.test(between) &&
+    !(/\S/.test(between) && TITLE_AFTER.test(text.slice(end, end + BESIDE_REACH)))
+  );
 }
 
 /**
@@ -318,7 +346,7 @@ function besideName(text: string, start: number, end: number, from: number, to: 
  */
 function namesBeside(values: readonly KnownValue[]): string[] {
   return values
-    .filter((value) => !isFirstName(value) && !isContactPointValue(value.original))
+    .filter((value) => !isGivenName(value) && !isContactPointValue(value.original))
     .map((value) => value.original.trim())
     .filter((name) => name !== '' && !isPlaceholder(name))
     .flatMap((name) => {
@@ -378,14 +406,14 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
   }
   const phones = new Map<string, string>();
   const words: KnownValue[] = [];
-  const firstNames: KnownValue[] = [];
+  const givenNames: KnownValue[] = [];
   for (const value of known) {
     if (isContactPointValue(value.original)) {
       if (!value.original.includes('@')) {
         const { key, prefix } = phoneParts(value.original);
         phones.set(key, prefix);
       }
-    } else if (isFirstName(value)) firstNames.push(value);
+    } else if (isGivenName(value)) givenNames.push(value);
     else words.push(value);
   }
   const held = heldPhonesIn(text, phones);
@@ -405,24 +433,31 @@ function provenSpans(text: string, known: readonly KnownValue[], names: readonly
       add(match.index, match[0].length);
     }
   }
-  // A first name beside the record's other name alone: looked for alone, a
-  // common word — "Dean" — took "Dean of Students" for the record's.
-  const others = (firstNames.length > 0 ? names : []).flatMap((name) =>
-    [...text.matchAll(wordsPattern(name))].map((match): [number, number] => [
+  // A first or a middle name beside another of the record's names alone, each
+  // the other's among them: looked for alone, a common word — "Dean" — took
+  // "Dean of Students" for the record's.
+  const foundOf = (name: string): Array<[number, number]> =>
+    [...text.matchAll(wordsPattern(name))].map((match) => [
       match.index,
       match.index + match[0].length,
-    ]),
-  );
-  for (const value of firstNames) {
+    ]);
+  const others = (givenNames.length > 0 ? names : []).flatMap(foundOf);
+  const given = givenNames.map((value) => {
     const name = value.original.trim();
-    // A field that holds the first name alone, a nickname or a name in use:
-    // the person's, whatever the word.
-    const alone = text.replace(AROUND, '').toLowerCase() === name.toLowerCase();
-    for (const match of text.matchAll(wordsPattern(name))) {
-      const start = match.index;
-      const end = start + match[0].length;
-      const named = alone || others.some(([from, to]) => besideName(text, start, end, from, to));
-      if (named) add(start, match[0].length);
+    return { name: name.toLowerCase(), found: foundOf(name) };
+  });
+  for (const { name, found } of given) {
+    // A field that holds the name alone, a nickname or a name in use: the
+    // person's, whatever the word.
+    const alone = text.replace(AROUND, '').toLowerCase() === name;
+    const beside = [
+      ...others,
+      ...given.flatMap((other) => (other.name === name ? [] : other.found)),
+    ];
+    for (const [start, end] of found) {
+      if (alone || beside.some(([from, to]) => besideName(text, start, end, from, to))) {
+        add(start, end - start);
+      }
     }
   }
   spans.sort((a, b) => a.start - b.start || b.end - a.end);

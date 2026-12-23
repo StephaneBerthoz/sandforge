@@ -1328,8 +1328,8 @@ describe('ForgeAnonymizer', () => {
       expect(SHORT_TEXTS_LINE).toContain('a name the record does not hold');
       // A first name alone in a sentence is not replaced: the line says where it is.
       expect(SHORT_TEXTS_LINE).toContain(
-        "the record's name, email or phone, each replaced where it stands, its first name only " +
-          'beside its last name or alone in the field;',
+        "the record's name, email or phone, each replaced where it stands, a first or a middle " +
+          'name only beside another of its names or alone in the field;',
       );
       expect(SHORT_TEXTS_LINE).toContain('--verify --values');
     });

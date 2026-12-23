@@ -162,7 +162,7 @@ export function shortTextsSummaryLines(
       `${objects.map(({ objectApiName, fields }) => `${objectApiName} ${fields.length}`).join(', ')} ` +
       '(an address, an IBAN, a card or a social security number whose check holds, a number ' +
       "after its country code and the record's name, email or phone replaced where they stand, " +
-      'its first name only beside its last name or alone in the field; any other code or ' +
+      'a first or a middle name only beside another of its names or alone in the field; any other code or ' +
       'number, and a name the record does not hold, as read; --json names ' +
       'each under shortTexts)',
   ];
