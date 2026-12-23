@@ -1,6 +1,6 @@
 # Getting Started with SandForge
 
-Install SandForge, connect an org, fill it with demo data and take it back: ten minutes, one org. A second org adds the clone.
+Install SandForge, connect an org, fill it with demo data and take it back, in ten minutes. A second org adds the clone.
 
 ## Before you start
 
@@ -22,7 +22,7 @@ Other ways in: [Connecting orgs](connecting-orgs.md). The launcher, part by part
 
 ## One empty org: fill it with Seed
 
-No second org, no AI key, no field rule to write.
+No second org, no AI key, no field rule.
 
 1. Click **Fill \<alias\> with demo data** at the top of the launcher. Seed opens on the confirmation of **CRM Starter**, marked _Start here_, or on **Generate data** when custom objects of the org's own hold no record.
 2. CRM Starter writes 295 records, about 0.6 MB of a Developer Edition's 5 MB. **Other templates** opens the gallery.
@@ -32,13 +32,13 @@ No second org, no AI key, no field rule to write.
 
 ![Seed — the template gallery that fills an empty dev org, CRM Starter first](../assets/screenshots/seed.png)
 
-Seed also generates data from your own rules, imports CSV files and copies records between orgs: [Seed guide](modules/seed.md).
+Your own rules, a CSV file, a copy from another org: [Seed guide](modules/seed.md).
 
 ## Take it back
 
 - **One run.** **What this run created**, on Seed's results or later under **History**, removes what the run created.
 - **The whole org.** **Rewind…** previews what it will change, then, once you confirm, puts the org's data back as the checkpoint holds it: [Checkpoints](modules/checkpoint.md).
-- **What is left.** Reports → **In this org** lists what this machine's runs left in the org, each with the way to take it back, as `npx sandforge audit --org <alias> --left` does.
+- **What is left.** Reports → **In this org** lists what this machine's runs left there and how to take it back, as `npx sandforge audit --org <alias> --left` does.
 
 ## Two orgs? Clone a record with Forge
 
@@ -51,7 +51,7 @@ With a second org connected, the launcher leads with **Forge**:
 
 ![Forge Review — the Gaps row with two gaps decided and one still refusing rows, above the Automation row](../assets/screenshots/forge-review.png)
 
-**Remove the records this run created**, on the results or under **History**, takes the run back. The [Forge quickstart](forge-quickstart.md) goes on from here.
+**Remove the records this run created**, on the results or under **History**, takes the run back.
 
 Forge refuses a Production org, or any org it cannot tell is a sandbox, scratch org or Developer Edition org; so do a Frozen Dataset load and Checkpoints. Seed, Sync, Autopilot and DataOps ask before every write to one.
 
@@ -59,7 +59,7 @@ Forge refuses a Production org, or any org it cannot tell is a sandbox, scratch 
 
 The `sandforge` npm package runs sixteen command-line scripts with Node.js 20.19 or later: `npx sandforge --help`. From a checkout, `pnpm exec tsx` runs them once `pnpm install` and `pnpm build:shared` have run: [Command line & CI](../ci-examples/README.md).
 
-`npx sandforge doctor` says what this machine lacks to run them, and the first line to run.
+`npx sandforge doctor` says what this machine lacks, and the first line to run.
 
 A new scratch org, filled from your project's `sandforge.yaml`:
 
@@ -71,7 +71,7 @@ sf org create scratch --definition-file config/project-scratch-def.json --alias 
 
 No file yet: `npx sandforge env init --org <alias>` writes one, a sandbox listed in it. In CI, `apply` takes `--yes`, and `--accept-no-state` the first time outside a scratch org.
 
-An AI agent reaches Seed, Forge, Checkpoints and `sandforge env` through the [MCP server](mcp.md); `--write-orgs` names the orgs it may write to.
+For an AI agent, the [MCP server](mcp.md): `--write-orgs` names the orgs it may write to.
 
 ## Where next
 
