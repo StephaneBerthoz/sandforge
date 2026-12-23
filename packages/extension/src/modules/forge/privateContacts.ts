@@ -337,8 +337,9 @@ export class PrivateContacts {
   /**
    * @param graph - The graph the run writes.
    * @param target - What reads the target, and the target's org.
-   * @param remembered - The most contacts of earlier parts the read of the
-   *   journal keeps: `REMEMBERED`, but for a test of the bound.
+   * @param remembered - The most contacts it remembers of each kind, those
+   *   its read of the journal keeps among them: `REMEMBERED`, but for a test
+   *   of the bound.
    */
   constructor(
     graph: { readonly nodes: readonly Pick<ForgeGraphNode, 'objectApiName' | 'included'>[] },
@@ -393,17 +394,17 @@ export class PrivateContacts {
       if (typeof contact !== 'string') return;
       const payload = payloads[index] ?? {};
       const linked = by(simulation?.linkedByTheirValue.get(payload), payload);
-      if (linked && this.linkedBy.size < REMEMBERED) this.linkedBy.set(idKey(contact), linked);
+      if (linked && this.linkedBy.size < this.remembered) this.linkedBy.set(idKey(contact), linked);
       const upserted = by(simulation?.upsertKey, payload, false);
-      if (upserted && this.upsertedBy.size < REMEMBERED) {
+      if (upserted && this.upsertedBy.size < this.remembered) {
         this.upsertedBy.set(idKey(contact), upserted);
       }
       const account = source[ACCOUNT_OF_A_CONTACT];
       if (typeof account !== 'string' || account === '') return;
       if (hasAnAccount(payload)) {
         this.sentWithout.delete(idKey(contact));
-        if (this.sentWith.size < REMEMBERED) this.sentWith.set(idKey(contact), account);
-      } else if (this.sentWithout.size < REMEMBERED) {
+        if (this.sentWith.size < this.remembered) this.sentWith.set(idKey(contact), account);
+      } else if (this.sentWithout.size < this.remembered) {
         this.sentWith.delete(idKey(contact));
         const owed = nullifiedFks.some(
           (nf) => nf.field === ACCOUNT_OF_A_CONTACT && nf.insertOnly !== true,
@@ -655,7 +656,7 @@ export class PrivateContacts {
 
   /** Keep an Id among those counted, up to the bound. */
   private remember(kept: Set<string>, id: string): void {
-    if (kept.size < REMEMBERED) kept.add(id);
+    if (kept.size < this.remembered) kept.add(id);
   }
 
   /**

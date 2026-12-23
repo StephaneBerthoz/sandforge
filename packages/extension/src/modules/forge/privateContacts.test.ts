@@ -705,6 +705,23 @@ describe('PrivateContacts', () => {
     expect(read.queryRecords).not.toHaveBeenCalled();
   });
 
+  it('remembers no more contacts sent without their account than its bound, and lets the relation of one past it go, for the target to answer', async () => {
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt', 1);
+    const { cleaned, payloads } = contacts(
+      { id: FAR, account: ACCOUNT_OUT },
+      { id: ALONE, account: ACCOUNT_OUT },
+    );
+    kept.note(CONTACT, cleaned, payloads);
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }, { ContactId: ALONE }],
+      aRun(written({ [FAR]: TARGET_COPY, [ALONE]: '003T00000000002AAA' })),
+    );
+
+    expect([...held.keys()]).toEqual([0]);
+  });
+
   it('lets the relation go when the target will not say, for it to answer', async () => {
     const kept = new PrivateContacts(
       WITH_RELATIONS,
