@@ -1010,6 +1010,21 @@ describe('SyncScheduleExecutor', () => {
       );
     });
 
+    it('runs nothing on a weekly schedule stored with no day, whose next run was made up', async () => {
+      // `0 9 * * ` read as every minute of an hour of the 9th: the time stored is due.
+      const store = storeHolding([
+        createScheduleEntry({ cron: '0 9 * * ', nextRunAt: '2026-03-09T00:00:00.000Z' }),
+      ]);
+      deps = createMockDeps({ scheduleStore: store });
+      executor = new SyncScheduleExecutor(deps);
+
+      executor.start();
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+
+      expect(deps.onExecute).not.toHaveBeenCalled();
+      expect(store.loadAll()[0]?.nextRunAt).toBe('');
+    });
+
     it('keeps a schedule with no next run as it is', () => {
       // An expression with no run in the coming year is stored with none.
       deps = createMockDeps();

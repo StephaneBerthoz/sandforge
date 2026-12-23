@@ -37,6 +37,24 @@ export function isKnownTimezone(timezone: string): boolean {
 }
 
 /**
+ * What is wrong with an expression short of its five fields, or undefined for
+ * one that has them, or a macro such as `@daily`.
+ *
+ * The parser fills in the fields missing at the front with "every": the
+ * weekly schedule saved at 09:00 with no day picked, `0 9 * * `, read as
+ * every minute from midnight to 00:59 on the 9th of each month, and its sync
+ * ran sixty times.
+ */
+export function cronFieldsMissing(cron: string): string | undefined {
+  const fields = cron.split(/\s+/).filter((field) => field !== '');
+  if (fields.length >= 5 || (fields.length === 1 && fields[0].startsWith('@'))) return undefined;
+  return (
+    'a schedule takes five fields (minute, hour, day of the month, month, day of the week); ' +
+    `this one has ${fields.length}`
+  );
+}
+
+/**
  * The first time a cron expression falls due after `after`, in epoch
  * milliseconds, when that is within {@link SCHEDULE_HORIZON_MS}; otherwise
  * why it gives none.
@@ -64,6 +82,8 @@ export function nextCronRun(cron: string, timezone: string, after: number): numb
       reason: `SandForge does not know the time zone "${timezone}".`,
     };
   }
+  const missing = cronFieldsMissing(cron);
+  if (missing !== undefined) return { refused: 'unreadable', reason: missing };
   let expression: ReturnType<typeof CronExpressionParser.parse>;
   try {
     expression = CronExpressionParser.parse(cron, {

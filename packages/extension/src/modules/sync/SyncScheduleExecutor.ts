@@ -1,5 +1,9 @@
 import type { SyncScheduleEntry, SyncConfig, SyncExecutionResult } from '@sandforge/shared';
-import { nextCronRun, SCHEDULE_HORIZON_MS } from '../../core/common/cronSchedule.js';
+import {
+  cronFieldsMissing,
+  nextCronRun,
+  SCHEDULE_HORIZON_MS,
+} from '../../core/common/cronSchedule.js';
 import type { SyncScheduleStore } from './SyncScheduleStore.js';
 import { memoryTriggerClaims, type TriggerClaims } from '../automation/TriggerClaims.js';
 import { runReadCutSaid } from './syncReadCap.js';
@@ -112,6 +116,9 @@ export class SyncScheduleExecutor {
    * threw ("Invalid time value") and the Sync tab's schedules did not render,
    * and the Scheduler listed the schedule as having no next run.
    *
+   * One stored with an expression short of a field was computed from what the
+   * parser made of it, a time nobody asked for (see `cronFieldsMissing`).
+   *
    * @param entry - The schedule as stored.
    * @param now - When the schedules were loaded.
    */
@@ -119,7 +126,8 @@ export class SyncScheduleExecutor {
     if (!entry.nextRunAt) return entry;
     const stored = new Date(entry.nextRunAt).getTime();
     const unreadable = Number.isNaN(stored);
-    if (!unreadable && stored <= now + SCHEDULE_HORIZON_MS) return entry;
+    const incomplete = cronFieldsMissing(entry.cron) !== undefined;
+    if (!unreadable && !incomplete && stored <= now + SCHEDULE_HORIZON_MS) return entry;
     const corrected: SyncScheduleEntry = {
       ...entry,
       nextRunAt: this.computeNextRunAt(entry.cron, entry.timezone),

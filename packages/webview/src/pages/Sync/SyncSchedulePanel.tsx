@@ -402,6 +402,15 @@ const ScheduleCards: React.FC<ScheduleLayoutProps> = ({ schedules, actionsFor })
                         t('common.dateUnknown')}
                     </span>
                   )}
+                  {/* On, and with no time to start at: nothing said so. */}
+                  {schedule.enabled && !schedule.nextRunAt && (
+                    <span
+                      className="text-status-warning"
+                      data-testid={`schedule-no-next-run-${schedule.id}`}
+                    >
+                      {t('syncParts.schedules.noNextRun')}
+                    </span>
+                  )}
                   {schedule.lastRunAt && (
                     <span>
                       {t('syncParts.schedules.lastRun')}:{' '}

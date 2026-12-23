@@ -129,7 +129,7 @@ export function cronToHuman(cron: string, t: TFunction, locale: string = uiLocal
   if (minute === '0' && hour === '*' && dayOfMonth === '*' && month === '*' && dayOfWeek === '*') {
     return t('syncParts.schedules.cron.hourly');
   }
-  if (!atTime || month !== '*') return cron;
+  if (!atTime || month !== '*' || dayOfWeek === '') return cron;
   if (dayOfMonth === '*' && dayOfWeek === '*') {
     return t('syncParts.schedules.cron.daily', { time });
   }
@@ -232,11 +232,14 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
   }, [preset, hour, minute, dayOfWeek, dayOfMonth, rawCron]);
 
   const currentCron = mode === 'simple' ? buildSimpleCron() : rawCron;
+  // With no day, the expression lacks its last field: read one field off, it
+  // ran every minute of the first hour of a day of the month.
+  const noDay = mode === 'simple' && preset === 'weekly' && dayOfWeek.length === 0;
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
-      if (!configPicked) return;
+      if (!configPicked || noDay) return;
       onSubmit({
         name,
         cron: currentCron,
@@ -256,6 +259,7 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
       notifyOnComplete,
       notifyOnFailure,
       configPicked,
+      noDay,
       onSubmit,
     ],
   );
@@ -418,6 +422,15 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
                   </button>
                 ))}
               </div>
+              {noDay && (
+                <p
+                  className="mt-1 text-xs text-status-warning"
+                  role="status"
+                  data-testid="schedule-no-day"
+                >
+                  {t('syncParts.schedules.pickADay')}
+                </p>
+              )}
             </div>
           )}
 
@@ -532,7 +545,7 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
         data-testid="cron-preview"
       >
         <span className="font-semibold">{t('syncParts.schedules.preview')}:</span>{' '}
-        {cronToHuman(currentCron, t)}
+        {noDay ? '—' : cronToHuman(currentCron, t)}
       </div>
 
       {/* Actions */}
@@ -548,7 +561,7 @@ export const CronScheduleBuilder: React.FC<CronScheduleBuilderProps> = ({
         <button
           type="submit"
           className="text-xs px-3 py-1.5 rounded-sm bg-(--sf-button-bg) text-(--sf-button-fg) hover:bg-(--sf-button-hover) disabled:opacity-50"
-          disabled={!configPicked}
+          disabled={!configPicked || noDay}
           data-testid="submit-btn"
         >
           <Icon name="check" /> {t('common.save')}

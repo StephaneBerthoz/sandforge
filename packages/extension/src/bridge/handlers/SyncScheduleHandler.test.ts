@@ -258,6 +258,17 @@ describe('SyncScheduleHandler', () => {
     expect(persistedSchedule(deps)).toBeUndefined();
   });
 
+  it('refuses a weekly schedule with no day picked, and says what its expression lacks', async () => {
+    seedSyncConfig(deps);
+    await handler.handle(upsertMessage('sched-1', { cron: '0 9 * * ' }));
+
+    const error = deps.posted.find((m) => m.type === 'sync:schedule:error');
+    const payload = error?.payload as { code?: string; message?: string } | undefined;
+    expect(payload?.code).toBe('INVALID_SCHEDULE');
+    expect(payload?.message).toContain('a schedule takes five fields');
+    expect(persistedSchedule(deps)).toBeUndefined();
+  });
+
   it('executes a due schedule on the 60s tick once startScheduler is wired', async () => {
     seedSyncConfig(deps);
     await handler.handle(upsertMessage());

@@ -737,6 +737,23 @@ describe('SyncSchedulePanel', () => {
     expect(paused.textContent).toContain('Last run');
   });
 
+  it('says that a schedule which is on has no next run, and how to give it one', () => {
+    useSyncScheduleStore.setState({
+      schedules: [
+        makeMockSchedule('dayless', { cron: '0 9 * * ', nextRunAt: '' }),
+        makeMockSchedule('off', { cron: '0 9 * * ', nextRunAt: '', enabled: false }),
+        makeMockSchedule('weekly', { cron: '0 9 * * 1' }),
+      ],
+    });
+    render(<SyncSchedulePanel />);
+
+    expect(screen.getByTestId('schedule-no-next-run-dayless').textContent).toBe(
+      'No next run: its days and time give none. Edit it to pick them again.',
+    );
+    expect(screen.queryByTestId('schedule-no-next-run-off')).toBeNull();
+    expect(screen.queryByTestId('schedule-no-next-run-weekly')).toBeNull();
+  });
+
   describe('once the next run is past', () => {
     afterEach(() => {
       vi.useRealTimers();

@@ -270,6 +270,9 @@ Before execution, the Review step shows:
   included. One the simple form cannot write again (several hours, a month, a
   minute it does not offer) opens as its cron expression, and is saved as it
   was unless changed.
+- A weekly schedule is saved with at least one day picked. One stored earlier
+  with none runs nothing, and its card says it has no next run: edit it to pick
+  its days.
 - Editing a schedule whose configuration has since been deleted opens with no
   configuration picked, says the previous one no longer exists, and cannot be
   saved until one is chosen. A schedule naming a configuration that was never

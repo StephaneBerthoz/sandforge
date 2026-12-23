@@ -147,6 +147,26 @@ describe('CronScheduleBuilder', () => {
     expect(onSubmit.mock.calls[0][0].cron).toBe(cron);
   });
 
+  it('saves no weekly schedule without a day, says to pick one, and saves it once one is', () => {
+    const onSubmit = vi.fn();
+    render(<CronScheduleBuilder {...defaultProps} onSubmit={onSubmit} initialName="n" />);
+    fireEvent.change(screen.getByTestId('preset-selector'), { target: { value: 'weekly' } });
+    expect(screen.queryByTestId('schedule-no-day')).toBeNull();
+
+    // Monday is on from the start; taken off, the expression had no last field.
+    fireEvent.click(screen.getByTestId('day-btn-MON'));
+    expect(screen.getByTestId('schedule-no-day').textContent).toBe(
+      'Pick at least one day: a weekly schedule runs on the days picked.',
+    );
+    expect((screen.getByTestId('submit-btn') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.submit(screen.getByTestId('cron-schedule-builder'));
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('day-btn-FRI'));
+    fireEvent.click(screen.getByTestId('submit-btn'));
+    expect(onSubmit.mock.calls[0][0].cron).toBe('0 9 * * 5');
+  });
+
   it.each(['0 9,17 * * *', '0 9 * 1 *', '7 9 * * *', '0 9 29 * *', '0 */2 * * *'])(
     'opens %s, which the simple form cannot show, as an expression and saves it as it was',
     (cron) => {
@@ -295,6 +315,8 @@ describe('cronToHuman', () => {
     expect(inEnglish('*/5 * * * *')).toBe('*/5 * * * *');
     // Every other hour is not a time of day.
     expect(inEnglish('0 */2 * * *')).toBe('0 */2 * * *');
+    // Weekly with no day, as one could be saved: it named an empty day.
+    expect(inEnglish('0 9 * * ')).toBe('0 9 * * ');
   });
 
   it('describes a schedule in the language of the page', () => {

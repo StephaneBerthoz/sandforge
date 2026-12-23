@@ -64,4 +64,19 @@ describe('nextCronRun', () => {
       reason: expect.stringMatching(/day of month/),
     });
   });
+
+  it('refuses an expression short of a field, which the parser read as every minute of an hour of a day of the month', () => {
+    const after = at('2026-09-23T10:00:00.000Z');
+    // Weekly at 09:00 with no day picked.
+    expect(nextCronRun('0 9 * * ', 'UTC', after)).toEqual({
+      refused: 'unreadable',
+      reason:
+        'a schedule takes five fields (minute, hour, day of the month, month, day of the week); ' +
+        'this one has 4',
+    });
+    expect(nextCronRun('', 'UTC', after)).toMatchObject({ refused: 'unreadable' });
+    // What was read before still is: a macro, and a line with its seconds first.
+    expect(nextCronRun('@daily', 'UTC', after)).toBe(at('2026-09-24T00:00:00.000Z'));
+    expect(nextCronRun('0 0 9 * * 1', 'UTC', after)).toBe(at('2026-09-28T09:00:00.000Z'));
+  });
 });
