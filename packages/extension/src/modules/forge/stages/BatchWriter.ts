@@ -326,6 +326,11 @@ export interface WriteNodeInput {
    */
   writtenByTheRun?: ReadonlySet<string>;
   /**
+   * The fields the user renames on this node, source to target: a note that
+   * names a field to leave out gives its source name, which `--exclude` reads.
+   */
+  renamed?: Readonly<Record<string, string>>;
+  /**
    * For a node written a page at a time, the external ids its upsert may match
    * by, judged on every row the run reads of it before its first page.
    * Picked on one page's rows, two pages could pick two keys, or a key one
@@ -735,6 +740,8 @@ interface NodeWrite {
   readonly ownersMapped: ReadonlySet<string> | undefined;
   /** The fields the run writes itself: see `WriteNodeInput.writtenByTheRun`. */
   readonly writtenByTheRun: ReadonlySet<string> | undefined;
+  /** The fields the user renames: see `WriteNodeInput.renamed`. */
+  readonly renamed: Readonly<Record<string, string>> | undefined;
   /** The object's source fields, lowercased: what a duplicate rule names is one of them or not. */
   readonly described: ReadonlySet<string>;
   /** The fields the run made unreachable: see `WriteNodeInput.contactPoints`. */
@@ -1344,6 +1351,7 @@ export class BatchWriter {
       upsertField,
       ownersMapped: input.ownersMapped,
       writtenByTheRun: input.writtenByTheRun,
+      renamed: input.renamed,
       described: new Set(input.fieldInfos.map((field) => field.name.toLowerCase())),
       contactPoints: input.contactPoints,
       remembered: new Set(
@@ -2569,10 +2577,25 @@ export class BatchWriter {
             ]
           : []),
         ...(byRule?.checked === true
-          ? [matchedOnTheRunsOwnNote(objectApiName, byRule.fields, drawn, write.mayBeLeftOut)]
+          ? [
+              matchedOnTheRunsOwnNote(
+                objectApiName,
+                byRule.fields,
+                drawn,
+                write.mayBeLeftOut,
+                write.renamed,
+              ),
+            ]
           : []),
         ...(byRule?.checked === false
-          ? [uncheckedRuleMatchNote(objectApiName, byRule.fields, write.mayBeLeftOut)]
+          ? [
+              uncheckedRuleMatchNote(
+                objectApiName,
+                byRule.fields,
+                write.mayBeLeftOut,
+                write.renamed,
+              ),
+            ]
           : []),
         ...(notAlone ? [notSentAloneNote(notAlone)] : []),
         ...sentAgainNotes(row.refusals),

@@ -43,6 +43,7 @@ import { uniqueCollisionGapOf, type FoundGap } from './stages/SimulationGaps.js'
 import type { BatchWriteResult, TableUpsertKeys } from './stages/BatchWriter.js';
 import type { CleanedRecord } from './stages/RecordCleaner.js';
 import { uniqueValueKey, type FieldBounds } from './describeBounds.js';
+import { namedFields, waysOut, type WaysOutFacts } from './refusalWaysOut.js';
 
 /** A field as a describe gives it, with whether it is a key. */
 export interface KeyedField {
@@ -995,39 +996,22 @@ function isEmpty(value: unknown): boolean {
   return value === undefined || value === null || value === '';
 }
 
-/** The most fields {@link unnamedRefusalNote} names; the rest are counted. */
-const NAMED_FIELDS = 5;
-
 /**
  * What a row the target refused as a duplicate without naming a field of it,
  * and the writer did not link, says of it: the fields the run wrote itself,
- * and the way to have it linked. Left out of the object, a field is neither
- * read nor sent, and the row then holds nothing of the run's own. By default
+ * and the ways to have it linked or written that work (`waysOut`). By default
  * the run draws a number for every phone: refused, a parent a rule matched
  * by its name said nothing of what would link it.
- *
- * @param drawn - The fields the contact point stage drew: kept as read
- *   (`--keep-contact-points`), they are no longer the run's own either.
  */
 export function unnamedRefusalNote(
   objectApiName: string,
   fields: readonly string[],
-  drawn: ReadonlySet<string> = new Set(),
+  facts: WaysOutFacts,
 ): string {
-  const more = fields.length - NAMED_FIELDS;
-  const excluded =
-    more > 0
-      ? `--exclude ${objectApiName}.<Field> for each`
-      : fields.map((field) => `--exclude ${objectApiName}.${field}`).join(' ');
-  const keep = fields.every((field) => drawn.has(field))
-    ? ', or keep its contact points as read (--keep-contact-points)'
-    : '';
   return (
     'Not linked to the record the target names: the refusal names no field the row was sent ' +
-    `with, and the run wrote ${fields.slice(0, NAMED_FIELDS).join(', ')}` +
-    `${more > 0 ? ` and ${more} more` : ''} itself, a value of its own or none, which that ` +
-    'record may hold by chance; a row is linked only by a field written as read. To have it ' +
-    `linked, leave ${fields.length === 1 ? fields[0] : 'each of them'} out of ` +
-    `${objectApiName}'s fields (${excluded})${keep}.`
+    `with, and the run wrote ${namedFields(fields)} itself, a value of its own or none, which ` +
+    'that record may hold by chance; a row is linked only by a field written as read. ' +
+    waysOut(objectApiName, fields, facts)
   );
 }

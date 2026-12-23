@@ -62,8 +62,11 @@ const field = (name: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
   updateable: name !== 'Id',
   isReference: false,
   type: 'string',
+  nillable: name !== 'Id' && name !== 'Name',
   ...more,
 });
+/** What tells the ways out of an account a duplicate rule refused: the target requires its name alone. */
+const RULED = { byRule: true, mayBeLeftOut: (name: string) => name !== 'Name' };
 
 /** Both orgs' fields: the account's number held unique, and a badge number no rule names. */
 const FIELDS: Record<string, FieldInfo[]> = {
@@ -499,7 +502,7 @@ describe('ForgeExecutor, a parent a blocking duplicate rule refuses', () => {
         .messages,
     ).toEqual([
       'DUPLICATES_DETECTED: Use one of these records?',
-      unnamedRefusalNote('Account', [NATIONAL]),
+      unnamedRefusalNote('Account', [NATIONAL], RULED),
     ]);
   });
 
@@ -558,7 +561,7 @@ describe('ForgeExecutor, a parent a rule matching blank fields refuses, a value 
         .messages,
     ).toEqual([
       'DUPLICATES_DETECTED: Use one of these records?',
-      unnamedRefusalNote('Account', [BIRTH]),
+      unnamedRefusalNote('Account', [BIRTH], RULED),
     ]);
   });
 });
@@ -588,7 +591,7 @@ describe('ForgeExecutor, a parent with a phone a blocking rule matches by its na
         .messages,
     ).toEqual([
       'DUPLICATES_DETECTED: Use one of these records?',
-      unnamedRefusalNote('Account', ['Phone'], new Set(['Phone'])),
+      unnamedRefusalNote('Account', ['Phone'], { ...RULED, drawn: new Set(['Phone']) }),
     ]);
     expect(summary.failedCount).toBe(1);
   });
@@ -643,7 +646,7 @@ describe('ForgeExecutor, a parent the contact point stage left a value out of, a
         .messages,
     ).toEqual([
       'DUPLICATES_DETECTED: Use one of these records?',
-      unnamedRefusalNote('Account', [LOGIN], new Set([LOGIN])),
+      unnamedRefusalNote('Account', [LOGIN], { ...RULED, drawn: new Set([LOGIN]) }),
     ]);
   });
 

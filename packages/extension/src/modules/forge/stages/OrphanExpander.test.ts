@@ -28,6 +28,9 @@ import { callsInFlight, reconcileInFlight } from '../ForgeInFlight.js';
 
 const ORPHAN_ID = '001AP00ORPHAN12'; // 15 alnum — passes SF_RECORD_ID_RE
 
+/** What tells the ways out of an account a duplicate rule refused: the target requires its name alone. */
+const RULED = { byRule: true, mayBeLeftOut: (field: string) => field !== 'Name' };
+
 type ExpanderDeps = Pick<ForgeExecutorDeps, 'describeFields' | 'queryRecords' | 'insertRecords'>;
 
 function makeNode(objectApiName: string): ForgeGraphNode {
@@ -947,7 +950,14 @@ describe('OrphanExpander', () => {
     const PARENT_FIELDS: FieldInfo[] = [
       { name: 'Id', queryable: true, createable: false, isReference: false },
       { name: 'Name', queryable: true, createable: true, isReference: false },
-      { name: 'Phone', queryable: true, createable: true, isReference: false, type: 'phone' },
+      {
+        name: 'Phone',
+        queryable: true,
+        createable: true,
+        isReference: false,
+        type: 'phone',
+        nillable: true,
+      },
       {
         name: 'RecordTypeId',
         queryable: true,
@@ -963,6 +973,7 @@ describe('OrphanExpander', () => {
         type: 'picklist',
         restrictedPicklist: true,
         picklistValues: ['Gold', 'Silver', 'Bronze'],
+        nillable: true,
       },
     ];
     const PARENT_ROW = {
@@ -1373,6 +1384,7 @@ describe('OrphanExpander', () => {
           type: 'picklist',
           restrictedPicklist: true,
           picklistValues: ['USD', 'EUR'],
+          defaultedOnCreate: true,
         },
         {
           name: 'AnnualRevenue',
@@ -1382,6 +1394,7 @@ describe('OrphanExpander', () => {
           type: 'currency',
           precision: 18,
           scale: 0,
+          nillable: true,
         },
       ];
 
@@ -1452,7 +1465,7 @@ describe('OrphanExpander', () => {
         expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
         expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
           'DUPLICATES_DETECTED: Use one of these records?',
-          unnamedRefusalNote('Account', ['Tier__c']),
+          unnamedRefusalNote('Account', ['Tier__c'], RULED),
         ]);
       });
 
@@ -1490,7 +1503,7 @@ describe('OrphanExpander', () => {
         });
         expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
         expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
-          unnamedRefusalNote('Account', ['CurrencyIsoCode', 'AnnualRevenue']),
+          unnamedRefusalNote('Account', ['CurrencyIsoCode', 'AnnualRevenue'], RULED),
         );
       });
 
@@ -2010,6 +2023,7 @@ describe('OrphanExpander', () => {
         type: 'string',
         length: 1,
         unique: true,
+        nillable: true,
       },
     ];
 
@@ -2115,7 +2129,10 @@ describe('OrphanExpander', () => {
         expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
         expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
           refusal,
-          unnamedRefusalNote('Account', ['Name', UNIQUE]),
+          unnamedRefusalNote('Account', ['Name', UNIQUE], {
+            ...RULED,
+            byRule: answer === ruleRefusal,
+          }),
         ]);
       },
     );
@@ -2145,7 +2162,7 @@ describe('OrphanExpander', () => {
         expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
         expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
           'DUPLICATES_DETECTED: Use one of these records?',
-          unnamedRefusalNote('Account', [UNIQUE]),
+          unnamedRefusalNote('Account', [UNIQUE], RULED),
         ]);
       },
     );
@@ -2159,7 +2176,7 @@ describe('OrphanExpander', () => {
 
       expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
       expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
-        unnamedRefusalNote('Account', ['Name', UNIQUE]),
+        unnamedRefusalNote('Account', ['Name', UNIQUE], RULED),
       );
     });
 
@@ -2210,6 +2227,7 @@ describe('OrphanExpander', () => {
               createable: true,
               isReference: false,
               type: 'phone',
+              nillable: true,
             },
           ]),
           queryRecords: vi
@@ -2243,7 +2261,7 @@ describe('OrphanExpander', () => {
       expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
       expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
         `DUPLICATE_VALUE: duplicate value found: Phone duplicates value on record with id: ${ANOTHERS}`,
-        unnamedRefusalNote('Account', ['Name', 'Phone']),
+        unnamedRefusalNote('Account', ['Name', 'Phone'], { ...RULED, byRule: false }),
         `Sent again without Phone after the first refusal: FIELD_CUSTOM_VALIDATION_EXCEPTION: ${rule} [Phone]`,
       ]);
     });
@@ -2469,7 +2487,14 @@ describe('OrphanExpander', () => {
       const fields: FieldInfo[] = [
         { name: 'Id', queryable: true, createable: false, isReference: false },
         { name: 'Name', queryable: true, createable: true, isReference: false, type: 'string' },
-        { name: 'Phone', queryable: true, createable: true, isReference: false, type: 'phone' },
+        {
+          name: 'Phone',
+          queryable: true,
+          createable: true,
+          isReference: false,
+          type: 'phone',
+          nillable: true,
+        },
       ];
       /** The rule's refusal, naming the account's copy the target holds. */
       const ruleRefusal = {
@@ -2614,7 +2639,36 @@ describe('OrphanExpander', () => {
 
         expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
         expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
-          matchedOnTheRunsOwnNote('Account', ['Phone'], new Set(['Phone'])),
+          matchedOnTheRunsOwnNote('Account', ['Phone'], new Set(['Phone']), RULED.mayBeLeftOut),
+        );
+      });
+
+      it('names a renamed field to leave out by its source name, which --exclude reads', async () => {
+        // Under the target's name, the command refused it: the source has no such field.
+        const deps = {
+          ...ruled(ruleRefusalOn(['Name', 'Phone'])),
+          describeFields: vi
+            .fn<ExpanderDeps['describeFields']>()
+            .mockImplementation(async (org) =>
+              org === 'src'
+                ? fields.map((f) => (f.name === 'Phone' ? { ...f, name: 'Line__c' } : f))
+                : fields,
+            ),
+          queryRecords: vi
+            .fn<ExpanderDeps['queryRecords']>()
+            .mockResolvedValue([{ Id: ORPHAN_ID, Name: 'Acme', Line__c: '01 23 45 67 89' }]),
+        };
+        const { input } = makeInput(deps, {
+          contactPoints: new ContactPointNeutralizer('salt'),
+          fieldMappings: { Account: { Line__c: 'Phone' } },
+        });
+        const expander = new OrphanExpander(deps);
+
+        await expander.expandForNode(input);
+
+        expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+        expect(expander.buildErrorReport()?.samples[0].messages[1]).toContain(
+          '(--exclude Account.Line__c)',
         );
       });
 
@@ -2628,7 +2682,7 @@ describe('OrphanExpander', () => {
 
         expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
         expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
-          unnamedRefusalNote('Account', ['Phone'], new Set(['Phone'])),
+          unnamedRefusalNote('Account', ['Phone'], { ...RULED, drawn: new Set(['Phone']) }),
         );
       });
 
@@ -2641,7 +2695,7 @@ describe('OrphanExpander', () => {
 
         expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
         expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
-          unnamedRefusalNote('Account', ['Phone'], new Set(['Phone'])),
+          unnamedRefusalNote('Account', ['Phone'], { ...RULED, drawn: new Set(['Phone']) }),
         );
       });
 
@@ -2726,6 +2780,7 @@ describe('OrphanExpander', () => {
       createable: name !== 'Id',
       isReference: false,
       type: 'string',
+      nillable: name !== 'Id' && name !== 'Name',
       ...more,
     });
 
@@ -2755,7 +2810,7 @@ describe('OrphanExpander', () => {
       expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
       expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
         'DUPLICATES_DETECTED: Use one of these records?',
-        unnamedRefusalNote('Account', ['Phone'], new Set(['Phone'])),
+        unnamedRefusalNote('Account', ['Phone'], { ...RULED, drawn: new Set(['Phone']) }),
       ]);
     });
 
@@ -2771,7 +2826,7 @@ describe('OrphanExpander', () => {
       expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([{ Name: 'Acme' }]);
       expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
       expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
-        unnamedRefusalNote('Account', [LOGIN], new Set([LOGIN])),
+        unnamedRefusalNote('Account', [LOGIN], { ...RULED, drawn: new Set([LOGIN]) }),
       );
     });
 
@@ -2792,7 +2847,7 @@ describe('OrphanExpander', () => {
       expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([{ Name: 'Acme' }]);
       expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
       expect(expander.buildErrorReport()?.samples[0].messages[1]).toBe(
-        unnamedRefusalNote('Account', ['Type']),
+        unnamedRefusalNote('Account', ['Type'], RULED),
       );
     });
 

@@ -287,6 +287,21 @@ describe('BatchWriter — a row a blocking duplicate rule matched to the record 
     expect(linked).toMatchObject({ linkedExistingCount: 1, failureCount: 0 });
   });
 
+  it('names a renamed field to leave out by its source name, which --exclude reads', async () => {
+    // By the target's name, the command refused it: no such field on the source.
+    const org = duplicateRuleOrg({
+      blocks: true,
+      twinOf: ANOTHERS,
+      compares: ['LastName', 'Phone'],
+    });
+    const drew = { ...AS_READ, Phone: '0639981234' };
+    const input = contact(drew, drew, { drawn: ['Phone'], renamed: { Mobile__c: 'Phone' } });
+
+    const refused = await new BatchWriter(describedBy(org)).writeNode(input);
+
+    expect(refused.errorSamples[0]?.messages.join(' ')).toContain('(--exclude Contact.Mobile__c)');
+  });
+
   it('never offers to leave out a last name the target requires, and the row is written once the rule is off', async () => {
     // Left out, the last name had the row refused for want of it: never linked.
     const input = contact(ANONYMIZED, AS_READ, { writtenByTheRun: new Set(['LastName']) });

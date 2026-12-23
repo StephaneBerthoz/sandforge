@@ -20178,6 +20178,7 @@ export class ForgeExecutor {
               creatableFields: effectiveCreatableSet,
               upsertMode: config.upsertMode,
               writtenByTheRun: written,
+              renamed: config.fieldMappings[node.objectApiName],
               // One key for every page of an object read page by page.
               ...(page?.tableKeys ? { tableKeys: page.tableKeys } : {}),
               ...upsert.writes(),

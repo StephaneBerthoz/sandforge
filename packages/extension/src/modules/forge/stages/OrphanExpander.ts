@@ -850,6 +850,7 @@ export class OrphanExpander {
     }
     const drawnAlone =
       notLinked !== undefined && drawn.has(notLinked) && !anonymized?.has(notLinked);
+    const mayBeLeftOut = mayBeLeftOutOf(targetSets?.fields);
     return {
       refused: [
         ...written.errors,
@@ -857,9 +858,18 @@ export class OrphanExpander {
           ? [notLinkedNote(notLinked, drawnAlone ? 'contact-point' : 'anonymized')]
           : []),
         ...(byRule !== undefined && byRule.length > 0
-          ? [matchedOnTheRunsOwnNote(objectName, byRule, drawn, mayBeLeftOutOf(targetSets?.fields))]
+          ? [matchedOnTheRunsOwnNote(objectName, byRule, drawn, mayBeLeftOut, rename)]
           : []),
-        ...(unnamed !== undefined ? [unnamedRefusalNote(objectName, unnamed, drawn)] : []),
+        ...(unnamed !== undefined
+          ? [
+              unnamedRefusalNote(objectName, unnamed, {
+                byRule: refusedByADuplicateRule(written.errors),
+                drawn,
+                mayBeLeftOut,
+                renamed: rename,
+              }),
+            ]
+          : []),
         ...(leftOut ? [sentAgainNote(leftOut, firstRefusal)] : []),
       ],
     };
