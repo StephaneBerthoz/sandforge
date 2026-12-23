@@ -962,10 +962,15 @@ describe('a replay resource', () => {
 
     const planned = await plan();
 
-    expect(planned.plan.actions[0]).toMatchObject({ resource: 'test-data', action: 'blocked' });
+    expect(planned.plan.actions[0]).toMatchObject({
+      resource: 'test-data',
+      action: 'blocked',
+      refusalCodes: ['REPLAY_CHECKPOINT_NOT_FOUND'],
+    });
     expect(planned.plan.actions[0]?.refusal).toContain(
       "no checkpoint of TGT before its refresh named 'uat-before-refresh' is kept on this machine",
     );
+    expect(planned.plan.refusalCodes).toEqual(['REPLAY_CHECKPOINT_NOT_FOUND']);
     expect(replays).toEqual([]);
     expect((await apply()).code).toBe(1);
     expect(replays).toEqual([]);

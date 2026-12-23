@@ -129,7 +129,6 @@ import { nameOf } from '../invocation.js';
 import { withoutRecordIds } from '../relayedLines.js';
 import { wouldBeRefusedJson, type RunRefusal } from '../runRefused.js';
 import { usersLicenseRefusals, usersMovedRefusals } from './envUsersTogether.js';
-import { REAL_DATA_NOT_ALLOWED } from './envServerGuard.js';
 
 /**
  * What a resource's own verification of its last run found, where its kind
@@ -516,7 +515,11 @@ function sourceRefusal(resource: EnvFileResource): string | undefined {
   return 'refusal' in read ? read.refusal : undefined;
 }
 
-/** The code of what refuses a resource's source, where it has one: the MCP server's guard of real data. */
+/**
+ * The code of what refuses a resource's source, where it has one: the MCP
+ * server's guard of real data, or a replay's checkpoint this machine does not
+ * keep (`REPLAY_CHECKPOINT_NOT_FOUND`) or cannot read.
+ */
 function sourceRefusalCodes(resource: EnvFileResource): string[] {
   const read =
     resource.kind === 'forge'
@@ -524,9 +527,7 @@ function sourceRefusalCodes(resource: EnvFileResource): string[] {
       : resource.kind === 'replay'
         ? resource.checkpoint.read
         : undefined;
-  return read !== undefined && 'refusal' in read && read.code === REAL_DATA_NOT_ALLOWED
-    ? [read.code]
-    : [];
+  return read !== undefined && 'refusal' in read && read.code !== undefined ? [read.code] : [];
 }
 
 /**
