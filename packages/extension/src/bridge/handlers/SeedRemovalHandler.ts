@@ -1089,12 +1089,13 @@ export class SeedRemovalHandler implements DomainHandler {
       return;
     }
     const again = parsed.again === true;
-    // A call the run stopped during that no sweep settled is the sweep's to
-    // settle, whatever is left of the run's records: refused here, a run
-    // whose records a first removal took had no way out, and stayed partial.
+    // A sweep asked goes whatever is left of the run's records, as the
+    // command line's does: it settles the call the run stopped during, and
+    // takes what the confirmation listed. Refused here, a run whose records a
+    // first removal took had no way out of its call, and one whose call that
+    // very list had settled kept what the list showed.
     const callUnderWay = restCallUnderWay(run);
-    const callLeft = parsed.sweep === true && callUnderWay !== undefined;
-    if (!callLeft && syncRemovalPlan(run, again).length === 0) {
+    if (parsed.sweep !== true && syncRemovalPlan(run, again).length === 0) {
       // Said removed and no more, the call it stopped during read as taken too.
       const callStays = callUnderWay
         ? ` ${callNamedWords(callUnderWay, 'The')} stays named: remove it again with the sweep ` +

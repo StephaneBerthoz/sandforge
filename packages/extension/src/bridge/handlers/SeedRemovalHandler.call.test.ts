@@ -467,6 +467,25 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
     expect(org.rows.get('Account')?.map((row) => row.Id)).toEqual([ACCOUNT]);
   });
 
+  it('takes the sweep confirmed after its list settled the call, nothing else left of the seed, never refused as done already', async () => {
+    // The list settles the call as it reads: confirmed right after, the
+    // removal answered ALREADY_REMOVED to a person who did as told.
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed' }));
+    org.rows.set('Contact', []);
+    await handler.handle(buildMsg('seed:remove:sweep', { runId: 'seed-killed' }));
+    expect(posted('seed:remove:sweep:response')[0]?.call).toMatchObject({ settled: true });
+
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed', sweep: true }));
+
+    expect(posted('seed:remove:error')).toEqual([]);
+    expect(removed()).toMatchObject({ status: 'success', objects: [] });
+    expect(removed()?.inFlightCall).toBeUndefined();
+
+    // Without the sweep, there is nothing to take: refused as before.
+    await handler.handle(buildMsg('seed:remove', { runId: 'seed-killed' }));
+    expect(posted('seed:remove:error')).toMatchObject([{ code: 'ALREADY_REMOVED' }]);
+  });
+
   it('answers partial while a Bulk API job of the seed no line answers stays, and gives the card the job and the seed’s file', async () => {
     runFileOf(
       { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },

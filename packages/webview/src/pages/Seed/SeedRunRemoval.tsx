@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Square, Trash2 } from 'lucide-react';
 import {
@@ -118,8 +118,12 @@ const SeedRemovalSweep: React.FC<{
   targetWord: string;
   ticks: SweepTicks;
   onTicksChange: (ticks: SweepTicks) => void;
-  /** Told what it read, null until it has: what the confirmation reads the automation of. */
-  onListing: (listing: ForgeSweepListing | null) => void;
+  /**
+   * Told what it read, null until it has, and whether the list settled the
+   * call the seed names: what the confirmation reads the automation of, and
+   * whether anything is left for it to take.
+   */
+  onListing: (listing: ForgeSweepListing | null, callSettled: boolean) => void;
 }> = ({ runId, org, targetWord, ticks, onTicksChange, onListing }) => {
   const { t } = useTranslation();
   const headingId = useId();
@@ -133,10 +137,11 @@ const SeedRemovalSweep: React.FC<{
     mutate({ runId });
   }, [runId, mutate]);
   const listing = read.data?.runId === runId ? (read.data?.listing ?? null) : null;
+  const callSettled = listing !== null && read.data?.call?.settled === true;
   useEffect(() => {
-    onListing(listing);
-  }, [listing, onListing]);
-  useEffect(() => () => onListing(null), [onListing]);
+    onListing(listing, callSettled);
+  }, [listing, callSettled, onListing]);
+  useEffect(() => () => onListing(null, false), [onListing]);
 
   let body: React.ReactNode;
   if (read.error) {
@@ -224,6 +229,15 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   const { sweep, setSweep, ticks, setTicks, asked } = useRemovalSweep();
   /** What the sweep's list says, while it is shown: what fires as its records go is read with the run's. */
   const [sweepListing, setSweepListing] = useState<ForgeSweepListing | null>(null);
+  /**
+   * Set, until the confirmation closes, once its list settled the call the
+   * seed names: whether that list found anything the seed's automation made.
+   */
+  const [settledByList, setSettledByList] = useState<{ found: boolean } | null>(null);
+  const takeListing = useCallback((listing: ForgeSweepListing | null, settled: boolean): void => {
+    setSweepListing(listing);
+    if (listing && settled) setSettledByList({ found: listing.found.length > 0 });
+  }, []);
   /** The confirmation's box: the removal mutes what it fires, through the org's own bypass. */
   const [muteAutomation, setMuteAutomation] = useState(false);
   const info = useBridgeQuery<{
@@ -395,6 +409,7 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
       ...(again ? { again: true } : {}),
       ...(muteAutomation ? { muteAutomation: true } : {}),
     });
+    setSettledByList(null);
     setConfirming(false);
   };
   /** The confirmation again, its sweep ticked by this gesture and its list read. */
@@ -406,6 +421,18 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
   };
   const result = removal.data?.result;
   const plan = again ? (kept.createdByObject ?? []) : kept.left;
+  // Its call settled by the list above, no record of the seed left and
+  // nothing of the automation's found: confirmed all the same, the removal
+  // was refused as done already to a person who did as told.
+  const nothingLeft = settledByList?.found === false && plan.length === 0;
+  /** Closed: a call its list settled is no longer named, by the card and by the list of seeds. */
+  const closeConfirmation = (): void => {
+    setConfirming(false);
+    if (!settledByList) return;
+    setSettledByList(null);
+    refetch();
+    onAnsweredRef.current?.();
+  };
   // Partial for a call or a job of the seed still open, every record its
   // file names gone: said so, the call and the jobs named above.
   const leftOpen =
@@ -497,7 +524,8 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
       )}
       <DangerConfirm
         open={confirming}
-        onClose={() => setConfirming(false)}
+        onClose={closeConfirmation}
+        {...(nothingLeft ? { held: t('seed.removal.nothingLeftToConfirm') } : {})}
         onConfirm={confirmRemoval}
         title={t('runRemoval.sync.removeTitle', { org })}
         description={t('seed.removal.removeDescription', { org })}
@@ -542,7 +570,7 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
             targetWord={targetWord}
             ticks={ticks}
             onTicksChange={setTicks}
-            onListing={setSweepListing}
+            onListing={takeListing}
           />
         )}
         {/* What the deletes fire, and the box that mutes it, read as the

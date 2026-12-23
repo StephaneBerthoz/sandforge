@@ -629,6 +629,71 @@ describe('SeedRunRemoval', () => {
     );
   });
 
+  it('lets no one confirm a removal the list of its sweep left with nothing to take, and reads the seed again as it closes', () => {
+    // Confirmed, the removal answered that the seed was removed already.
+    const onAnswered = vi.fn();
+    render(<SeedRunRemoval runId="op-1" onAnswered={onAnswered} />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: CUT });
+    fireEvent.click(screen.getByTestId('seed-removal-remove'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    const listing = {
+      looked: ['Contact'],
+      found: [],
+      unread: [],
+      handWork: [],
+      window: { from: '2026-10-17T07:59:59Z', to: '2026-10-17T08:02:00Z' },
+    };
+    answer('seed:remove:sweep', 'seed:remove:sweep:response', {
+      runId: 'op-1',
+      listing,
+      call: { objectApiName: 'Contact', rows: 20, settled: true },
+    });
+
+    expect(screen.getByTestId('danger-held').textContent).toBe(
+      'The list above settled the call, and nothing else is left of this seed for a removal to ' +
+        'take. Close this window: nothing was deleted.',
+    );
+    expect((screen.getByTestId('danger-confirm-btn') as HTMLButtonElement).disabled).toBe(true);
+    // Unticked, the sweep is not what is left to take either.
+    fireEvent.click(screen.getByTestId('seed-removal-sweep-toggle'));
+    expect(screen.getByTestId('danger-held')).toBeDefined();
+
+    const before = sentAll('seed:removal:info').length;
+    fireEvent.click(screen.getByTestId('danger-dismiss-btn'));
+    expect(sentAll('seed:remove')).toEqual([]);
+    expect(sentAll('seed:removal:info')).toHaveLength(before + 1);
+    expect(onAnswered).toHaveBeenCalledTimes(1);
+  });
+
+  it('confirms still, the call settled by the list, what that list shows the automation made', () => {
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: CUT });
+    fireEvent.click(screen.getByTestId('seed-removal-remove'));
+    answer('seed:remove:sweep', 'seed:remove:sweep:response', {
+      runId: 'op-1',
+      listing: {
+        looked: ['Contact', 'Task'],
+        found: [
+          {
+            objectApiName: 'Task',
+            count: 2,
+            names: [],
+            classes: { made: 2, madeOver: 0, late: 0, untied: 0 },
+          },
+        ],
+        unread: [],
+        handWork: [],
+        window: { from: '2026-10-17T07:59:59Z', to: '2026-10-17T08:02:00Z' },
+      },
+      call: { objectApiName: 'Contact', rows: 20, settled: true },
+    });
+
+    expect(screen.queryByTestId('danger-held')).toBeNull();
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    expect(sentAll('seed:remove').pop()?.payload).toEqual({ runId: 'op-1', sweep: true });
+  });
+
   it('says a call no sweep looked through, and one the sweep settled', () => {
     render(<SeedRunRemoval runId="op-1" />);
     answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });
