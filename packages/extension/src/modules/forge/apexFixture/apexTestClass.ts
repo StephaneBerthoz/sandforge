@@ -832,8 +832,8 @@ function headerOf(
   lines.push(...notCreated.map(notCreatedLine));
   if (stoppedAtObjects !== undefined) {
     lines.push(
-      `// The clone stopped looking for related objects at ${stoppedAtObjects}: records of others may be`,
-      '// missing, and are not named here.',
+      `// The clone stopped at ${stoppedAtObjects} objects, others related to them still to look at: their`,
+      '// records may be missing, and are not named here.',
     );
   }
   if (leftOut.length > 0) {

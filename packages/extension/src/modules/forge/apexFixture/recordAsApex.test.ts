@@ -343,7 +343,7 @@ describe('the Apex test class of an account of an org', () => {
       }),
     );
     expect(result.moreObjects).toBe(true);
-    expect(result.cls).toContain('// The clone stopped looking for related objects at 2:');
+    expect(result.cls).toContain('// The clone stopped at 2 objects, others related');
   });
 });
 
