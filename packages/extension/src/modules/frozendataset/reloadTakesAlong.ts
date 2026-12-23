@@ -11,7 +11,8 @@ import type { TargetObjectDescribe } from './loadTypes.js';
  * delete along with a record of a load before it: per object, how many,
  * and the objects of the records they hang from. With `lookups`, what it
  * finds that would stay, its lookups naming a purged record: the target
- * empties such a lookup as the record goes, or refuses its delete.
+ * empties such a lookup as the record goes, or refuses its delete -- or, with
+ * `deactivated`, keeps it on the record, which the purge deactivates.
  */
 export interface FoundUnderThePurge {
   objectApiName: string;
@@ -19,6 +20,8 @@ export interface FoundUnderThePurge {
   under: string[];
   /** The lookups the purge would leave without the record they name. */
   lookups?: string[];
+  /** The purge deactivates the records those lookups name, and deletes none of them. */
+  deactivated?: true;
 }
 
 /**
@@ -30,13 +33,22 @@ export interface FoundUnderThePurge {
 export class ReloadTakesAlongError extends Error {
   constructor(readonly found: readonly FoundUnderThePurge[]) {
     const deleted = found.filter((o) => o.lookups === undefined);
-    const cut = found.filter((o) => o.lookups !== undefined);
+    const cut = found.filter((o) => o.lookups !== undefined && o.deactivated !== true);
+    const stay = found.filter((o) => o.deactivated === true);
     const total = (objects: readonly FoundUnderThePurge[]): number =>
       objects.reduce((sum, object) => sum + object.count, 0);
+    const byLookup = (objects: readonly FoundUnderThePurge[]): string =>
+      objects
+        .map(
+          (o) =>
+            `${o.objectApiName} (${o.count}, ${(o.lookups ?? []).join(', ')} to ${o.under.join(', ')})`,
+        )
+        .join('; ');
     const said: string[] = [];
+    const finds = (): string => (said.length > 0 ? 'It finds' : 'This reload finds in the target');
     if (deleted.length > 0) {
       said.push(
-        `This reload finds in the target ${total(deleted)} record(s) that its purge would delete ` +
+        `${finds()} ${total(deleted)} record(s) that its purge would delete ` +
           `along with what the loads before it created — ${deleted
             .map((o) => `${o.objectApiName} (${o.count}, under ${o.under.join(', ')})`)
             .join('; ')}: the target deletes them with the record they hang from, which the ` +
@@ -46,22 +58,22 @@ export class ReloadTakesAlongError extends Error {
     }
     if (cut.length > 0) {
       said.push(
-        `${deleted.length > 0 ? 'It finds' : 'This reload finds in the target'} ${total(cut)} ` +
-          `record(s) whose lookup names a record its purge deletes — ${cut
-            .map(
-              (o) =>
-                `${o.objectApiName} (${o.count}, ${(o.lookups ?? []).join(', ')} to ${o.under.join(', ')})`,
-            )
-            .join('; ')}: the target empties such a lookup, or refuses the delete, and the ` +
+        `${finds()} ${total(cut)} record(s) whose lookup names a record its purge deletes — ` +
+          `${byLookup(cut)}: the target empties such a lookup, or refuses the delete, and the ` +
           'reload does not find that record again, so they would stand without it.',
       );
     }
-    const named =
-      deleted.length > 0 && cut.length > 0
-        ? 'hang from or name'
-        : cut.length > 0
-          ? 'name'
-          : 'hang from';
+    if (stay.length > 0) {
+      said.push(
+        `${finds()} ${total(stay)} record(s) whose lookup names a record its purge deactivates ` +
+          `— ${byLookup(stay)}: the reload does not find that record again and writes another in ` +
+          'its place, so they would stay on the deactivated one.',
+      );
+    }
+    const named = [
+      ...(deleted.length > 0 ? ['hang from'] : []),
+      ...(cut.length + stay.length > 0 ? ['name'] : []),
+    ].join(' or ');
     super(
       `${said.join(' ')} Nothing was written. Give the records they ${named} identity keys too, ` +
         'so that the reload finds them again, or take the load back first with a removal, then ' +
@@ -108,12 +120,17 @@ function recordKey(id: string): string {
  * does not tell it: a record that came with the load it replaces goes with it
  * there.
  *
+ * A record of an object the purge deactivates (`deactivated`) takes nothing
+ * along and empties nothing: what the reload finds that names it would stay
+ * on it, beside the record written in its place.
+ *
  * An object the target will not describe is not read; a read of the found
  * records that fails counts each of them as taken along.
  *
  * @param residuals - Per object, the ids the purge deletes.
  * @param mapping - What the reload found, by referenceId.
  * @param refIndex - The object of each referenceId of the dataset.
+ * @param deactivated - The objects whose records the purge deactivates instead of deleting.
  * @returns What would go along or be cut loose, per object; empty when nothing would.
  */
 export async function foundUnderThePurge(
@@ -121,6 +138,7 @@ export async function foundUnderThePurge(
   residuals: ReadonlyMap<string, readonly string[]>,
   mapping: ReadonlyMap<string, string>,
   refIndex: ReadonlyMap<string, string>,
+  deactivated: readonly string[] = [],
 ): Promise<FoundUnderThePurge[]> {
   const purged = new Map<string, string>();
   for (const [objectApiName, ids] of residuals) {
@@ -133,15 +151,28 @@ export async function foundUnderThePurge(
     foundByObject.set(objectApiName, [...(foundByObject.get(objectApiName) ?? []), id]);
   }
   if (purged.size === 0 || foundByObject.size === 0) return [];
-  const along = new Map<string, { keys: Set<string>; under: Set<string>; lookups?: Set<string> }>();
-  /** Note a found record under `entry`: its object, and ` ->` after it for one cut loose. */
+  const along = new Map<
+    string,
+    {
+      objectApiName: string;
+      deactivated: boolean;
+      keys: Set<string>;
+      under: Set<string>;
+      lookups?: Set<string>;
+    }
+  >();
+  /** Note a found record: what goes along, what is cut loose, what stays on a deactivated one. */
   const note = (
-    entry: string,
+    objectApiName: string,
     id: string,
     under: readonly string[],
     lookups?: readonly string[],
   ): void => {
+    const stays = lookups !== undefined && under.every((object) => deactivated.includes(object));
+    const entry = `${objectApiName}${lookups === undefined ? '' : stays ? ' =>' : ' ->'}`;
     const was = along.get(entry) ?? {
+      objectApiName,
+      deactivated: stays,
       keys: new Set<string>(),
       under: new Set<string>(),
       ...(lookups === undefined ? {} : { lookups: new Set<string>() }),
@@ -154,6 +185,7 @@ export async function foundUnderThePurge(
   /** The lookups read as going along, per found object: not read again as cut loose. */
   const goesAlong = new Set<string>();
   for (const parent of residuals.keys()) {
+    if (deactivated.includes(parent)) continue;
     let children: ReadonlyArray<{ childSObject: string; field: string }>;
     try {
       children = (await reads.describe(parent)).cascadeChildren ?? [];
@@ -194,7 +226,6 @@ export async function foundUnderThePurge(
       continue;
     }
     if (lookups.length === 0) continue;
-    const entry = `${objectApiName} ->`;
     let rows: Array<Record<string, unknown>>;
     try {
       rows = await reads.readRecords(
@@ -205,7 +236,7 @@ export async function foundUnderThePurge(
     } catch {
       for (const id of found) {
         note(
-          entry,
+          objectApiName,
           id,
           lookups.flatMap((l) => l.targets),
           lookups.map((l) => l.name),
@@ -218,14 +249,15 @@ export async function foundUnderThePurge(
       for (const { name } of lookups) {
         const points = row[name];
         const under = typeof points === 'string' ? purged.get(recordKey(points)) : undefined;
-        if (under !== undefined) note(entry, row.Id, [under], [name]);
+        if (under !== undefined) note(objectApiName, row.Id, [under], [name]);
       }
     }
   }
-  return [...along].map(([entry, { keys, under, lookups }]) => ({
-    objectApiName: entry.replace(/ ->$/, ''),
-    count: keys.size,
-    under: [...under],
-    ...(lookups ? { lookups: [...lookups] } : {}),
+  return [...along.values()].map((entry) => ({
+    objectApiName: entry.objectApiName,
+    count: entry.keys.size,
+    under: [...entry.under],
+    ...(entry.lookups ? { lookups: [...entry.lookups] } : {}),
+    ...(entry.deactivated ? { deactivated: true as const } : {}),
   }));
 }

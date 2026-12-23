@@ -102,6 +102,29 @@ describe('foundUnderThePurge', () => {
     });
   });
 
+  it('takes nothing along with a record the purge deactivates, and tells what still names it', async () => {
+    const target = reads();
+
+    const found = await foundUnderThePurge(target, residuals, mapping, refIndex, ['Account']);
+
+    expect(found).toEqual([
+      {
+        objectApiName: 'Contact',
+        count: 1,
+        under: ['Account'],
+        lookups: ['AccountId'],
+        deactivated: true,
+      },
+      {
+        objectApiName: 'Project__c',
+        count: 1,
+        under: ['Account'],
+        lookups: ['Account__c'],
+        deactivated: true,
+      },
+    ]);
+  });
+
   it('finds nothing when the purge deletes nothing a found record names', async () => {
     expect(await foundUnderThePurge(reads(), new Map(), mapping, refIndex)).toEqual([]);
   });
@@ -124,6 +147,45 @@ describe('ReloadTakesAlongError', () => {
         'so they would stand without it. Nothing was written. Give the records they hang from ' +
         'or name identity keys too, so that the reload finds them again, or take the load back ' +
         'first with a removal, then load the dataset again.',
+    );
+  });
+
+  it('says of a record the purge deactivates that the lookup keeps naming it, not that it is emptied', () => {
+    const error = new ReloadTakesAlongError([
+      {
+        objectApiName: 'Case',
+        count: 2,
+        under: ['Contact'],
+        lookups: ['ContactId'],
+        deactivated: true,
+      },
+    ]);
+
+    expect(error.message).toBe(
+      'This reload finds in the target 2 record(s) whose lookup names a record its purge ' +
+        'deactivates — Case (2, ContactId to Contact): the reload does not find that record ' +
+        'again and writes another in its place, so they would stay on the deactivated one. ' +
+        'Nothing was written. Give the records they name identity keys too, so that the reload ' +
+        'finds them again, or take the load back first with a removal, then load the dataset ' +
+        'again.',
+    );
+  });
+
+  it('says a lookup emptied and a lookup kept on a deactivated record each in its words', () => {
+    const { message } = new ReloadTakesAlongError([
+      { objectApiName: 'Project__c', count: 1, under: ['Account'], lookups: ['Account__c'] },
+      {
+        objectApiName: 'Project__c',
+        count: 3,
+        under: ['Contact'],
+        lookups: ['Contact__c'],
+        deactivated: true,
+      },
+    ]);
+
+    expect(message).toContain('1 record(s) whose lookup names a record its purge deletes');
+    expect(message).toContain(
+      'It finds 3 record(s) whose lookup names a record its purge deactivates',
     );
   });
 });

@@ -4281,6 +4281,7 @@ export class FrozenDatasetLoader {
       residuals,
       mapping,
       refIndex,
+      Object.keys(this.config.undeletableObjects ?? {}),
     );
   }
 
