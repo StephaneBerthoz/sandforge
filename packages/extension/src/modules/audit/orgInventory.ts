@@ -88,6 +88,7 @@ import { SEED_RUNS_DIR } from '../seed/SeedRunCreations.js';
 import { SyncConfigStore } from '../sync/SyncConfigStore.js';
 import { restCallsOpen } from '../sync/inFlightCall.js';
 import {
+  LINE_RUN,
   SYNC_RUNS_DIR,
   SyncRunCreations,
   syncRemovalPlan,
@@ -535,6 +536,12 @@ async function configurationsOf(dir: string): Promise<SyncConfigStore> {
  * run taken back whole whose folder no longer reads was said unread, for a
  * line nobody was given, and each folder of a run that left nothing was
  * parsed.
+ *
+ * A line that names no folder because the run's file says none, or because
+ * the one it says is gone or does not read, says so
+ * (`InventoryRow.configurationUntold`): the removal alone did, once it had
+ * run. A folder that reads and no longer holds the configuration has nothing
+ * left to tell.
  */
 async function withItsConfiguration(
   row: HeldRow,
@@ -542,9 +549,12 @@ async function withItsConfiguration(
   configurations: Configurations,
 ): Promise<HeldRow> {
   const { command } = row.takeBack;
-  if (row.module !== 'sync' || command === undefined || run.configStore === undefined) return row;
-  const saved = await configurations(run.configStore);
-  if (saved?.isSaved(run.configId) !== true) return row;
+  if (row.module !== 'sync' || command === undefined || run.configId === LINE_RUN) return row;
+  const saved = run.configStore !== undefined ? await configurations(run.configStore) : undefined;
+  if (run.configStore === undefined || saved === undefined) {
+    return { ...row, configurationUntold: true };
+  }
+  if (!saved.isSaved(run.configId)) return row;
   const { tool, words } = command;
   return {
     ...row,

@@ -77,6 +77,12 @@ export const SYNC_RUNS_MAX_BYTES = 4 * 1024 * 1024;
 /** The most they take before the oldest runs go, whatever they hold. */
 export const SYNC_RUNS_HARD_MAX_BYTES = 64 * 1024 * 1024;
 
+/**
+ * What a run of objects named on the command line keeps as its configuration
+ * in its file: no saved configuration was, and none is told of its removal.
+ */
+export const LINE_RUN = 'sandforge-sync';
+
 /** The objects a run's files are kept under: removed before any record they hang on. */
 export const SYNC_FILE_OBJECTS: readonly string[] = ['ContentDocument', 'Attachment'];
 

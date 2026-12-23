@@ -109,6 +109,29 @@ describe('runs_left, a Sync run of a saved configuration', () => {
     expect(settled.added.join('\n')).not.toContain('No tool of this server takes it back');
   });
 
+  it('says to give the store of a run whose file names no folder, and gives none it does not know', async () => {
+    runFile(
+      journal,
+      'sync-runs',
+      'sandforge-sync-1',
+      {
+        targetOrgId: ORG,
+        targetAlias: 'TGT',
+        targetOrganizationId: ORG,
+        configId: 'cfg-accounts',
+      },
+      [['Account', [fakeId('001', 1)]]],
+    );
+
+    const settled = await runsLeft();
+
+    expect(settled.takeBack[0]?.remove?.arguments).not.toHaveProperty('store');
+    expect(settled.added.join('\n')).toContain(
+      'give store with confirm, the folder that configuration is kept in now, as the person ' +
+        'using you names it',
+    );
+  });
+
   it('reads the store of a line back as typedWord wrote it, on POSIX and on Windows, beside the switches', () => {
     const file = '/j/sync-runs/sandforge-sync-1.ndjson';
     for (const platform of ['linux', 'win32'] as const) {

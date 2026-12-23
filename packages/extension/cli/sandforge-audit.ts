@@ -526,6 +526,10 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       lines.push(
         `${pad}  --preview: this line only previews the removal, writing nothing; the same line without --preview runs it`,
       );
+    if (row.configurationUntold)
+      lines.push(
+        `${pad}  --store <folder>: add it, naming the folder its saved configuration is kept in now, for the configuration to be told what the removal took`,
+      );
     if (take.command.tool === 'env')
       lines.push(`${pad}  from the folder of the sandforge.yaml of ${row.runId}`);
     if (take.command.tool === 'frozen')

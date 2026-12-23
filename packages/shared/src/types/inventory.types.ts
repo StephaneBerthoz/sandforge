@@ -169,6 +169,13 @@ export interface InventoryRow {
    * the assignment made or not, which its release looks up.
    */
   leftUncounted?: string[];
+  /**
+   * Of a Sync run of a saved configuration kept with `--store`, whose line
+   * names no folder: its file says none, as one made before 1.91.0, or the
+   * one it says is gone or does not read. Its removal takes the run back and
+   * tells the configuration nothing, unless it is given where that is now.
+   */
+  configurationUntold?: true;
   takeBack: InventoryTakeBack;
 }
 

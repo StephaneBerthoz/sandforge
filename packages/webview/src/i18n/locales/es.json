@@ -4172,6 +4172,7 @@
       "open": "Abrir en {{module}}",
       "takeBackLine": "Se retira desde una terminal; el panel nunca la ejecuta:",
       "previewLine": "Esta línea solo muestra una vista previa de la retirada, sin escribir nada: la misma línea sin --preview la ejecuta.",
+      "configurationLine": "Añada --store con la carpeta donde está ahora su configuración guardada, para que la configuración sepa qué se llevó la retirada.",
       "envLine": "Ejecútela desde la carpeta del sandforge.yaml de este entorno.",
       "frozenLine": "Indique en --config la configuración Frozen de la que partió la carga.",
       "usersLine": "Una retirada de usuarios lee la org por sí misma: nunca se recuenta aquí.",

@@ -152,6 +152,7 @@ import {
   earlierRunsOf,
   nodeSyncRunCreations,
   backupIdSchema,
+  LINE_RUN,
   SYNC_FILE_OBJECTS,
   SYNC_RUNS_DIR,
   syncMatchFieldsOf,
@@ -2313,12 +2314,6 @@ export function deltaLine(delta: SyncDeltaOutcome, simulated = false): string {
     : '';
   return `${read}${deletions}${mark}${owed}${filter}`;
 }
-
-/**
- * What a run of objects named on the line keeps as its configuration in its
- * file: no saved configuration was, and none is told of its removal.
- */
-export const LINE_RUN = 'sandforge-sync';
 
 /** What a run's mute leaves running on `objects`, of what it leaves on every object it read. */
 function automationOf(

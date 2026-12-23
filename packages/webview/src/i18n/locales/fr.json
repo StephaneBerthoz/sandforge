@@ -4172,6 +4172,7 @@
       "open": "Ouvrir dans {{module}}",
       "takeBackLine": "Repris depuis un terminal, le panneau ne la lance jamais :",
       "previewLine": "Cette ligne ne fait qu'un aperçu du retrait, sans rien écrire : la même ligne sans --preview le lance.",
+      "configurationLine": "Ajoutez --store avec le dossier où sa configuration enregistrée est gardée aujourd'hui, pour que la configuration sache ce que le retrait a repris.",
       "envLine": "Lancez-la depuis le dossier du sandforge.yaml de cet environnement.",
       "frozenLine": "Donnez à --config la configuration Frozen dont le chargement est parti.",
       "usersLine": "Un retrait des utilisateurs lit l'org lui-même : il n'est jamais recompté ici.",

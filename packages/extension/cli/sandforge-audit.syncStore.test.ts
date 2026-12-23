@@ -277,6 +277,17 @@ describe('audit --left, of a Sync run of a configuration kept in a store of its 
       const words = await ofTheLine();
       expect(words).not.toContain('--store');
       expect(words.at(-1)).toBe('--preview');
+      stdout = '';
+      await audit(['node', 'sandforge-audit.ts', '--org', 'TGT', '--left'], {
+        organizationIdOf: async () => ORG_ID,
+        sessionOf: () => Promise.reject(new Error('nothing is recounted here')),
+        sasDirs: () => [],
+        muteLeasesDir: () => join(dir, 'mute-leases'),
+      });
+      // Said before the removal runs, not once it has.
+      expect(stdout).toContain(
+        '--store <folder>: add it, naming the folder its saved configuration is kept in now',
+      );
 
       stdout = '';
       stderr = '';

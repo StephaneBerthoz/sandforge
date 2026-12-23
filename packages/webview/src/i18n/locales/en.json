@@ -4172,6 +4172,7 @@
       "open": "Open in {{module}}",
       "takeBackLine": "Taken back from a terminal, the panel never runs it:",
       "previewLine": "This line only previews the removal, writing nothing: the same line without --preview runs it.",
+      "configurationLine": "Add --store with the folder its saved configuration is kept in now, for the configuration to be told what the removal took.",
       "envLine": "Run it from the folder of the sandforge.yaml of this environment.",
       "frozenLine": "Give --config the Frozen configuration the load was made from.",
       "usersLine": "A removal of users reads the org itself: it is never recounted here.",

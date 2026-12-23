@@ -299,9 +299,42 @@ describe('readOrgInventory: Seed and Sync runs', () => {
 
     expect(rows.map((row) => row.runId).sort()).toEqual(['another', 'gone', 'unread']);
     for (const row of rows) expect(row.takeBack.command?.words).not.toContain('--store');
+    // The configuration may be kept elsewhere now: the line is told to be
+    // without it. One deleted from a folder that reads has nothing to be told.
+    expect(rows.filter((row) => row.configurationUntold).map((row) => row.runId)).toEqual(
+      expect.arrayContaining(['gone', 'unread']),
+    );
+    expect(rows.find((row) => row.runId === 'another')).not.toHaveProperty('configurationUntold');
     // The one there and not read is said: its line lost its --store in silence.
     expect(unread).toEqual([
       { store: 'sync-configurations', folder: join(dir, 'unread'), reason: 'does not parse' },
+    ]);
+  });
+
+  it('says a run of a saved configuration whose file names no folder leaves it untold, and nothing of the others', async () => {
+    // A run made before 1.91.0: its line had no --store, and the removal alone
+    // said, once it had run, that the configuration was not told.
+    const store = join(dir, 'kept elsewhere');
+    savedConfigFolder(store, ['cfg-accounts']);
+    const head = { targetOrgId: ORG, targetAlias: 'TGT', targetOrganizationId: ORG };
+    const created: Array<[string, string[]]> = [['Account', [fakeId('001', 1)]]];
+    runFile(journal, 'sync-runs', 'before', { ...head, configId: 'cfg-accounts' }, created);
+    runFile(
+      journal,
+      'sync-runs',
+      'named',
+      { ...head, configId: 'cfg-accounts', configStore: store },
+      created,
+    );
+    runFile(journal, 'sync-runs', 'line', head, created);
+    runFile(journal, 'seed-runs', 'seed', head, created);
+    runFile(storage, 'sync-runs', 'panel', { ...head, configId: 'cfg-accounts' }, created);
+
+    const { rows } = await read({ panelStorage: storage });
+
+    expect(rows).toHaveLength(5);
+    expect(rows.filter((row) => row.configurationUntold).map((row) => row.runId)).toEqual([
+      'before',
     ]);
   });
 

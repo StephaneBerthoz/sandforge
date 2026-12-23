@@ -27,13 +27,7 @@ import { fileConfigStore } from './fileConfigStore.js';
 import { ownOptionWords } from './relayWords.js';
 import { OTHER_ORG, refusalOfSummary, refusedLine, refusedSummaryWords } from './runRefused.js';
 import { verificationLines } from './sandforge-clone.js';
-import {
-  LINE_RUN,
-  readRunSummary,
-  removalsPathOf,
-  runFileOf,
-  runOfSummary,
-} from './sandforge-sync.js';
+import { readRunSummary, removalsPathOf, runFileOf, runOfSummary } from './sandforge-sync.js';
 import { SFDMU_FLAG, readSfdmuExport } from './sfdmuExport.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { typeTarget } from './targetKind.js';
@@ -43,6 +37,7 @@ import { savedText } from './savedText.js';
 import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
 import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
 import {
+  LINE_RUN,
   configTargetOf,
   nodeSyncRunCreations,
   readRemovalState,

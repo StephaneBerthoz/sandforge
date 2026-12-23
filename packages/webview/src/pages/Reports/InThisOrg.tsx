@@ -242,6 +242,11 @@ const RunRow: React.FC<{
               {take.command?.words.includes('--preview') && (
                 <span className="text-text-secondary">{t('reports.inThisOrg.previewLine')}</span>
               )}
+              {row.configurationUntold && (
+                <span className="text-text-secondary">
+                  {t('reports.inThisOrg.configurationLine')}
+                </span>
+              )}
               {take.command?.tool === 'env' && (
                 <span className="text-text-secondary">{t('reports.inThisOrg.envLine')}</span>
               )}

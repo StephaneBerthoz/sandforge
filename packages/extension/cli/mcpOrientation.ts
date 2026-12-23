@@ -783,6 +783,7 @@ const leftRowSchema = z
       )
       .optional(),
     leftUncounted: z.array(z.string()).optional(),
+    configurationUntold: z.boolean().optional(),
     runs: z.array(z.unknown()).optional(),
     takeBack: z
       .object({
@@ -1035,6 +1036,13 @@ export function rowTakeBack(
       '  Its last removal kept records changed since the run: includeChanged: true takes ' +
         'them too, others’ work on a shared sandbox, only once the person using you has ' +
         'accepted it.',
+    );
+  }
+  if (row.configurationUntold === true && barred === undefined) {
+    lines.push(
+      '  The run was of a saved configuration whose folder its file does not name, or that is ' +
+        'no longer there: give store with confirm, the folder that configuration is kept in now, ' +
+        'as the person using you names it, for it to be told what the removal took.',
     );
   }
   if (barred !== undefined) lines.push(`  ${barred}`);

@@ -4172,6 +4172,7 @@
       "open": "In {{module}} öffnen",
       "takeBackLine": "Aus einem Terminal zurückgenommen, das Panel führt sie nie aus:",
       "previewLine": "Diese Zeile zeigt die Entfernung nur in der Vorschau und schreibt nichts: Dieselbe Zeile ohne --preview führt sie aus.",
+      "configurationLine": "Ergänzen Sie --store mit dem Ordner, in dem die gespeicherte Konfiguration heute liegt, damit sie erfährt, was die Entfernung zurückgenommen hat.",
       "envLine": "Führen Sie sie im Ordner der sandforge.yaml dieser Umgebung aus.",
       "frozenLine": "Geben Sie --config die Frozen-Konfiguration, aus der geladen wurde.",
       "usersLine": "Eine Entfernung von Benutzern liest die Org selbst: Sie wird hier nie nachgezählt.",

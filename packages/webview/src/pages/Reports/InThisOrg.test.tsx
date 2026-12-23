@@ -120,6 +120,34 @@ describe('InThisOrg', () => {
     );
   });
 
+  it('says under the line of a run whose saved configuration it could not name to add its folder', () => {
+    const sync = (runId: string, over: Partial<InventoryRow> = {}): InventoryRow => ({
+      ...cliSeed,
+      kind: 'sync',
+      module: 'sync',
+      runId,
+      takeBack: {
+        command: { tool: 'sync', words: ['--remove', RUN_FILE, '--target', 'TGT', '--preview'] },
+      },
+      ...over,
+    });
+    render(
+      <InThisOrg
+        {...props({
+          inventory: inventory({
+            rows: [sync('sync-1', { configurationUntold: true }), sync('sync-2')],
+          }),
+        })}
+      />,
+    );
+
+    const [untold, told] = screen.getAllByTestId('in-this-org-row-sync-line');
+    expect(untold?.textContent).toContain(
+      'Add --store with the folder its saved configuration is kept in now',
+    );
+    expect(told?.textContent).not.toContain('--store');
+  });
+
   it('says the copies kept of the org and opens DataOps on them', () => {
     const onOpen = vi.fn();
     render(<InThisOrg {...props({ onOpen })} />);

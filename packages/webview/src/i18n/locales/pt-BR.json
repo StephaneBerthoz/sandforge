@@ -4172,6 +4172,7 @@
       "open": "Abrir em {{module}}",
       "takeBackLine": "Desfeita a partir de um terminal; o painel nunca a executa:",
       "previewLine": "Esta linha só mostra uma prévia da remoção, sem gravar nada: a mesma linha sem --preview a executa.",
+      "configurationLine": "Acrescente --store com a pasta em que a configuração salva dele está agora, para que a configuração saiba o que a remoção levou.",
       "envLine": "Execute-a a partir da pasta do sandforge.yaml deste ambiente.",
       "frozenLine": "Informe em --config a configuração Frozen de onde a carga partiu.",
       "usersLine": "Uma remoção de usuários lê a org por conta própria: nunca é recontada aqui.",
