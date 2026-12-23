@@ -3,7 +3,12 @@ import type { ForgeGraphNode } from '@sandforge/shared';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { StampsRead } from './changedAtResume.js';
 import { ForgeExecutor } from './ForgeExecutor.js';
-import type { FieldInfo, ForgeExecutorDeps } from './ForgeExecutor.js';
+import type {
+  ExecuteOptions,
+  FieldInfo,
+  ForgeExecutorDeps,
+  ForgeWriteBoundary,
+} from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 
 vi.mock('../../logger.js', () => ({
@@ -52,7 +57,10 @@ const node: ForgeGraphNode = {
 const isRead = (step: string): boolean => step.includes('LastModifiedDate, LastModifiedById');
 
 /** Run a clone of an account and one under it over `journal`; what it asked and wrote of the target, in order. */
-async function clone(journal: ReturnType<typeof memoryRunFile>): Promise<string[]> {
+async function clone(
+  journal: ReturnType<typeof memoryRunFile>,
+  options: ExecuteOptions = {},
+): Promise<string[]> {
   const done: string[] = [];
   const rows = [
     { Id: FIRST.source, Name: 'First', ParentId: null },
@@ -96,25 +104,28 @@ async function clone(journal: ReturnType<typeof memoryRunFile>): Promise<string[
     'src',
     'tgt',
     () => undefined,
-    { stream: { store: ForgeRunStore.open(journal) } },
+    { ...options, stream: { store: ForgeRunStore.open(journal) } },
   );
   return done;
 }
 
 const HEAD = `${JSON.stringify({ run: { journalId: 'j', targetOrgId: 'tgt', startedAt: '2026-12-22T10:00:00.000Z' } })}\n`;
 
+/** The journal of a run stopped once its first account was written. */
+const stoppedRun = (): ReturnType<typeof memoryRunFile> =>
+  memoryRunFile(
+    HEAD +
+      [
+        { part: { n: 0, startedAt: '2026-12-22T10:00:00.000Z' } },
+        ['c', FIRST.source, FIRST.target, 'Account'],
+      ]
+        .map((line) => `${JSON.stringify(line)}\n`)
+        .join(''),
+  );
+
 describe('ForgeExecutor, a run taken up', () => {
   it('keeps in its journal, around a write, how it found and left the record of the part before it', async () => {
-    const journal = memoryRunFile(
-      HEAD +
-        [
-          { part: { n: 0, startedAt: '2026-12-22T10:00:00.000Z' } },
-          ['c', FIRST.source, FIRST.target, 'Account'],
-        ]
-          .map((line) => `${JSON.stringify(line)}\n`)
-          .join(''),
-    );
-
+    const journal = stoppedRun();
     const done = await clone(journal);
 
     const steps = done.filter((step) => isRead(step) || step === 'insert Account');
@@ -148,5 +159,22 @@ describe('ForgeExecutor, a run taken up', () => {
     expect(done).toContain('insert Account');
     expect(done.filter(isRead)).toEqual([]);
     expect(journal.text()).not.toContain('["m"');
+  });
+
+  it.each<[string, ExecuteOptions]>([
+    ['of whole tables', {}],
+    ['from a record', { rootRecordId: FIRST.source, rootObjectApiName: 'Account' }],
+  ])('names for the gate of a clone %s what its writes read the dates of', async (_what, roots) => {
+    const datesReadOf = async (journal: ReturnType<typeof memoryRunFile>) => {
+      const asked: ForgeWriteBoundary[] = [];
+      const beforeWrite = async (boundary: ForgeWriteBoundary): Promise<void> => {
+        asked.push(boundary);
+      };
+      await clone(journal, { ...roots, beforeWrite });
+      return asked.flatMap(({ objects }) => objects.map(({ datesRead }) => datesRead));
+    };
+
+    expect(await datesReadOf(stoppedRun())).toEqual([{ masters: 0, others: 1 }]);
+    expect(await datesReadOf(memoryRunFile(HEAD))).toEqual([undefined]);
   });
 });

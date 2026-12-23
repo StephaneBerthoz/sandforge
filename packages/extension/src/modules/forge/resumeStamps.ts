@@ -6,11 +6,20 @@
  * of who had changed it before: see `changedAtResume`, which reads what is
  * kept here for a removal.
  *
- * It costs a read before and a read after of each object the write names
- * records of earlier parts of; a write that names none costs nothing.
+ * For each object a write names records of earlier parts of, and each those
+ * hang from, three levels up, it costs a request per {@link RECORDS_PER_CALL}
+ * of its records before the write and as many after: a hundred for a Bulk API
+ * job of 10,000 cases, each under an account of its own. While a write lasts,
+ * it costs one request an object every half minute, whatever the number of
+ * records: read by their ids each time, those of such a job took fifty, a
+ * thousand in the ten minutes it ran. A write that names none costs nothing,
+ * and an object the writes of another leave as it is is read no more for it
+ * ({@link LEFT_ALONE}). A run's gate counts them ({@link datesReadRequests}).
  */
+import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
-import { readRecordsById } from '../dataops/RecordRemoval.js';
+import { bulkJobSeconds } from '../../core/engine/bulkJobCost.js';
+import { readRecordsById, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import {
   foundBeforeLine,
   ID_RE,
@@ -35,11 +44,24 @@ const LEVELS_READ = 3;
  */
 const LEFT_ALONE = 200;
 
+/** Records a write that left alone all those it was read for counts for, at least: five such writes in a row, and it is read no more. */
+const LEFT_ALONE_BY_A_WRITE = 40;
+
 /** Reads of one object's records sent at once. */
 const READS_AT_ONCE = 4;
 
 /** How often what others changed is read again while a write is under way: a Bulk API job takes minutes. */
 const READ_AGAIN_EVERY_MS = 30_000;
+
+/** Records one such read names at most: past them, which others changed is not known. */
+const CHANGES_READ = 2_000;
+
+/**
+ * How long before the last date the org gave the records a read looks for
+ * what others changed from: a transaction may end ten minutes after it dated
+ * what it wrote.
+ */
+const CHANGES_READ_FROM_MS = 10 * 60_000;
 
 /** What {@link ResumeStamps} reads of the journal of the run taken up, and writes to it. */
 export interface ResumedJournal {
@@ -51,13 +73,19 @@ export interface ResumedJournal {
   keepStamps(line: string): void;
 }
 
+/** A field, as {@link ResumeStamps} reads its describe. */
+interface DescribedLookup {
+  name: string;
+  isReference: boolean;
+  referenceTo?: string[];
+  /** Whether a record may be written without it. */
+  nillable?: boolean;
+}
+
 /** The target, as {@link ResumeStamps} reads it. */
 export interface StampedTarget {
   queryRecords(orgId: string, soql: string): Promise<ReadonlyArray<Record<string, unknown>>>;
-  describeFields(
-    orgId: string,
-    objectApiName: string,
-  ): Promise<ReadonlyArray<{ name: string; isReference: boolean; referenceTo?: string[] }>>;
+  describeFields(orgId: string, objectApiName: string): Promise<readonly DescribedLookup[]>;
   /** The user the run writes as; without it, nothing is read. */
   runningUser?(orgId: string): Promise<string | undefined>;
 }
@@ -67,8 +95,50 @@ interface PartUnderWay {
   journal: ResumedJournal;
   target: StampedTarget;
   orgId: string;
-  /** Key of the user it writes as. */
+  /** The user it writes as. */
   user: string;
+}
+
+/** Of a write, the objects of the parts before whose records' dates it reads: see {@link ResumeStamps.withDatesRead}. */
+export interface DatesReadAbove {
+  /** Those its rows, and theirs in turn, may not go without: a master's totals date it anew at each write. */
+  masters: number;
+  /** The others, read until {@link LEFT_ALONE} of their records stayed as they were. */
+  others: number;
+}
+
+/**
+ * The requests the writes of one object take to read the dates of the records
+ * above its rows, each under records of its own, where they date anew none of
+ * the objects the rows may go without: what the gate of a run that takes
+ * another up counts with its writes.
+ *
+ * @param writes - The rows of each of its Bulk API jobs, which last, and those sent by REST.
+ */
+export function datesReadRequests(
+  { jobs, rest }: { jobs: readonly number[]; rest: number },
+  above: DatesReadAbove,
+): number {
+  const byRest = Array.from({ length: Math.ceil(rest / RECORDS_PER_CALL) }, () => 2);
+  const byJob = jobs.map((rows) => {
+    const rounds = Math.floor((bulkJobSeconds(rows, 'save') * 1_000) / READ_AGAIN_EVERY_MS);
+    return 2 * Math.ceil(rows / RECORDS_PER_CALL) + rounds;
+  });
+  return [...byJob, ...byRest].reduce(
+    (sum, reads, writesBefore) =>
+      sum +
+      reads *
+        (above.masters + (writesBefore * LEFT_ALONE_BY_A_WRITE < LEFT_ALONE ? above.others : 0)),
+    0,
+  );
+}
+
+/** What others changed as a write went, of the records it was read for. */
+interface ChangedByOthers {
+  /** The keys of those someone else than the run's user changed. */
+  records: Set<string>;
+  /** The objects a read of such changes missed, or did not hold them all of. */
+  unknownOf: Set<string>;
 }
 
 /** How the org dates a record of an object a write goes to or under. */
@@ -123,7 +193,44 @@ export class ResumeStamps {
     const user = await target.runningUser?.(orgId).catch(() => undefined);
     if (user === undefined || !ID_RE.test(user)) return;
     journal.keepStamps(stampsKeptLine(user));
-    this.part = { journal, target, orgId, user: keyOf(user) };
+    this.part = { journal, target, orgId, user };
+  }
+
+  /**
+   * `objects`, each the part under way writes with what its writes read of
+   * the dates of the records before it, for its gate to count.
+   */
+  async withDatesRead<O extends { objectApiName: string }>(
+    objects: readonly O[],
+  ): Promise<ReadonlyArray<O & { datesRead?: DatesReadAbove }>> {
+    const { part } = this;
+    if (!part) return objects;
+    return Promise.all(
+      objects.map(async (object) => {
+        /** Each object above, and whether it is a master of the one below at every level. */
+        const above = new Map<string, boolean>();
+        let below = new Map([[object.objectApiName, true]]);
+        for (let level = 0; level < LEVELS_READ && below.size > 0; level++) {
+          const next = new Map<string, boolean>();
+          for (const [objectApiName, isMaster] of below) {
+            for (const lookup of await this.lookupsOf(part, objectApiName)) {
+              const { referenceTo = [], nillable } = lookup;
+              const master = isMaster && nillable === false && referenceTo.length === 1;
+              for (const to of referenceTo) {
+                const known = above.get(to);
+                if (!part.journal.createdBefore.has(to) || known || known === master) continue;
+                above.set(to, master);
+                next.set(to, master);
+              }
+            }
+          }
+          below = next;
+        }
+        if (above.size === 0) return object;
+        const masters = [...above.values()].filter(Boolean).length;
+        return { ...object, datesRead: { masters, others: above.size - masters } };
+      }),
+    );
   }
 
   /** `deps`, each write of theirs to the target of the part under way read before and after. */
@@ -148,20 +255,23 @@ export class ResumeStamps {
     part.journal.keepStamps(foundBeforeLine(write, [...before.values()], new Date()));
     const keepAfter = (left: readonly Stamp[], lostAt?: Date): void =>
       part.journal.keepStamps(leftAfterLine(write, left, lostAt));
-    /** Keys of the records someone else changed as the write went. */
-    const others = new Set<string>();
-    const moved = async (): Promise<StampOf[]> => {
-      const now = await this.stampsOf(part, before);
-      const changed = now.filter(({ id, at }) => at !== before.get(keyOf(id))?.at);
-      for (const { id, by } of changed) if (keyOf(by) !== part.user) others.add(keyOf(id));
-      return changed.filter(({ id }) => !others.has(keyOf(id)));
-    };
+    const others: ChangedByOthers = { records: new Set(), unknownOf: new Set() };
+    const moved = async (): Promise<StampOf[]> =>
+      (await this.stampsOf(part, before)).filter(
+        ({ id, at, by, objectApiName }) =>
+          at !== before.get(keyOf(id))?.at &&
+          keyOf(by) === keyOf(part.user) &&
+          !others.records.has(keyOf(id)) &&
+          !others.unknownOf.has(objectApiName),
+      );
     const sent = send();
-    while (!(await settledWithin(sent, READ_AGAIN_EVERY_MS))) await moved();
+    while (!(await settledWithin(sent, READ_AGAIN_EVERY_MS))) {
+      await this.readChangesOfOthers(part, before, others);
+    }
     try {
       const answer = await sent;
       const left = await moved();
-      this.learn(written, before, new Set(left.map(({ id }) => keyOf(id))));
+      this.learn(written, before, new Set(left.map(({ id }) => keyOf(id))), others.unknownOf);
       keepAfter(left);
       return answer;
     } catch (thrown: unknown) {
@@ -172,6 +282,49 @@ export class ResumeStamps {
         else keepAfter(await moved(), new Date());
       }
       throw thrown;
+    }
+  }
+
+  /**
+   * Add to `others` those of `before` someone else than the run's user has
+   * changed since they were read: one request an object, whatever the number
+   * of its records. Looked for from `YESTERDAY` by the org's clock at the
+   * earliest, where a run that copied its source's dates found years-old ones.
+   *
+   * An object whose changes could not all be read is one none of whose
+   * records the write is said to have dated: what the end of it would cover
+   * is not known.
+   */
+  private async readChangesOfOthers(
+    { target, orgId, user }: PartUnderWay,
+    before: ReadonlyMap<string, StampOf>,
+    others: ChangedByOthers,
+  ): Promise<void> {
+    const objects = new Set<string>();
+    let last = 0;
+    for (const { objectApiName, at } of before.values()) {
+      objects.add(objectApiName);
+      last = Math.max(last, Date.parse(at) || 0);
+    }
+    const from = new Date(Math.max(0, last - CHANGES_READ_FROM_MS)).toISOString();
+    for (const objectApiName of objects) {
+      if (others.unknownOf.has(objectApiName)) continue;
+      try {
+        const changed = await target.queryRecords(
+          orgId,
+          `SELECT Id, LastModifiedDate FROM ${assertSoqlIdentifier(objectApiName)} ` +
+            `WHERE SystemModstamp >= YESTERDAY AND SystemModstamp >= ${from} ` +
+            `AND LastModifiedById != '${user}' LIMIT ${CHANGES_READ}`,
+        );
+        for (const { Id: id, LastModifiedDate: at } of changed) {
+          if (typeof id !== 'string') continue;
+          const found = before.get(keyOf(id));
+          if (found && found.at !== at) others.records.add(keyOf(id));
+        }
+        if (changed.length >= CHANGES_READ) others.unknownOf.add(objectApiName);
+      } catch {
+        others.unknownOf.add(objectApiName);
+      }
     }
   }
 
@@ -195,7 +348,7 @@ export class ResumeStamps {
       }
       named = new Set();
       for (const [objectApiName, ids] of byObject) {
-        const lookups = await this.lookupsOf(part, objectApiName);
+        const lookups = (await this.lookupsOf(part, objectApiName)).map(({ name }) => name);
         const { stamps, rows: read } = await this.read(part, objectApiName, ids.values(), lookups);
         for (const stamp of stamps) found.set(keyOf(stamp.id), stamp);
         for (const id of idsIn(read)) named.add(id);
@@ -205,11 +358,15 @@ export class ResumeStamps {
   }
 
   /** The lookups of `objectApiName` to the objects earlier parts created records of. */
-  private async lookupsOf(part: PartUnderWay, objectApiName: string): Promise<string[]> {
+  private async lookupsOf(
+    { journal, target, orgId }: PartUnderWay,
+    objectApiName: string,
+  ): Promise<DescribedLookup[]> {
     try {
-      const fields = await part.target.describeFields(part.orgId, objectApiName);
-      return fields.flatMap(({ name, isReference, referenceTo }) =>
-        isReference && referenceTo?.some((to) => part.journal.createdBefore.has(to)) ? [name] : [],
+      const fields = await target.describeFields(orgId, objectApiName);
+      return fields.filter(
+        ({ isReference, referenceTo }) =>
+          isReference && referenceTo?.some((to) => journal.createdBefore.has(to)),
       );
     } catch {
       return [];
@@ -267,16 +424,24 @@ export class ResumeStamps {
     return (this.leftAlone.get(`${written} ${objectApiName}`) ?? 0) >= LEFT_ALONE;
   }
 
-  /** Count the records of each object a write of `written` left as they were. */
+  /** Count the records of each object a write of `written` left as they were, `unknownOf` apart. */
   private learn(
     written: string,
     before: ReadonlyMap<string, StampOf>,
     moved: ReadonlySet<string>,
+    unknownOf: ReadonlySet<string>,
   ): void {
+    const leftOf = new Map<string, number>();
     for (const [key, { objectApiName }] of before) {
+      const left = leftOf.get(objectApiName) ?? 0;
+      leftOf.set(objectApiName, left < 0 || moved.has(key) ? -1 : left + 1);
+    }
+    for (const [objectApiName, left] of leftOf) {
+      if (unknownOf.has(objectApiName)) continue;
       const pair = `${written} ${objectApiName}`;
-      const left = this.leftAlone.get(pair) ?? 0;
-      if (left >= 0) this.leftAlone.set(pair, moved.has(key) ? -1 : left + 1);
+      const known = this.leftAlone.get(pair) ?? 0;
+      const alone = known >= 0 && left >= 0;
+      this.leftAlone.set(pair, alone ? known + Math.max(left, LEFT_ALONE_BY_A_WRITE) : -1);
     }
   }
 }

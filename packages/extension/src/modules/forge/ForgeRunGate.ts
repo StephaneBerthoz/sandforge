@@ -109,6 +109,7 @@ import { quietStepsWords, REMOVAL_STEP_WORDS } from './removalStepsQuiet.js';
 import type { SampleRefusalCode } from './sample/sampleDrawing.js';
 import { noteStorageSaid, uncountedWritesOf } from './storageWritten.js';
 import { requestsForRuledRows } from '../../core/common/rowsSentAlone.js';
+import { datesReadRequests, type DatesReadAbove } from './resumeStamps.js';
 import { heldReadsOf } from './stages/UpsertedOver.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 
@@ -277,6 +278,8 @@ export interface WritePlanObject {
   mayAdd?: number;
   /** Of `rows`, those the platform may write itself, at most: see `ForgeWriteBoundary`. */
   mayBeByThePlatform?: ForgeMayBeByThePlatform;
+  /** Of a run that takes another up, whose records' dates its writes read: see `ForgeWriteBoundary`. */
+  datesRead?: DatesReadAbove;
 }
 
 /** What a run is about to write: per object, the most first, and in all. */
@@ -412,12 +415,14 @@ export function rowBytesOf(plan: Pick<WritePlan, 'objects'>): Record<string, num
  */
 export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
   const measured = objects
-    .map(({ objectApiName, rows, counted, mayAdd = 0, mayBeByThePlatform }): WritePlanObject => {
+    .map((object): WritePlanObject => {
+      const { objectApiName, rows, counted, mayAdd = 0, mayBeByThePlatform, datesRead } = object;
       const more = {
         rows: mayAdd,
         storageBytes: mayAdd * rowStorageBytes(objectApiName, {}),
         ...(mayAdd > 0 ? { mayAdd } : {}),
         ...(mayBeByThePlatform && mayBeByThePlatform.rows > 0 ? { mayBeByThePlatform } : {}),
+        ...(datesRead ? { datesRead } : {}),
       };
       return counted
         ? {
@@ -1272,7 +1277,9 @@ export const WHOLE_ORG_SOURCE_READS_PER_OBJECT = 3;
  *   that writes through the Bulk API (`bulk`), an object's rows as its
  *   writer sends them, jobs and REST ({@link forgeWritesOf}), and what it
  *   reads of the target as it writes each object
- *   ({@link WHOLE_ORG_TARGET_READS_PER_OBJECT}); a call per file it copies
+ *   ({@link WHOLE_ORG_TARGET_READS_PER_OBJECT}); of a run that takes another
+ *   up, the reads of how each write finds and leaves the records of that run
+ *   above it (`datesReadRequests`); a call per file it copies
  *   (`files`); and what was sent the target before the gate (`sentBefore`):
  *   from the command line, all it sent, as counted; from the panel, the same
  *   told by what sent it — the discovery of the run's graph, the read of the
@@ -1355,6 +1362,15 @@ export function forgeRequestPartsOf(input: {
     : writes
         .filter(({ objectApiName }) => input.readFirst?.has(objectApiName))
         .reduce((sum, { rows }) => sum + heldReadsOf(rows), 0);
+  const datesRead = new Map(
+    input.plan.objects.map(({ objectApiName, datesRead }) => [objectApiName, datesRead]),
+  );
+  const dates = [...writes, ...updates].reduce((sum, { objectApiName, rows }) => {
+    const above = datesRead.get(objectApiName);
+    if (!above) return sum;
+    const sent = bulk ? forgeWritesOf(objectApiName, rows, bulk) : { jobs: [], rest: rows };
+    return sum + datesReadRequests(sent, above);
+  }, 0);
   return {
     run:
       (bulk
@@ -1366,6 +1382,7 @@ export function forgeRequestPartsOf(input: {
         : runRequestsEstimate([...writes, ...updates])) +
       files +
       reads +
+      dates +
       Math.max(0, input.sentBefore ?? 0),
     ...checkpointPartOf(input.checkpoint),
     ...(input.mute !== undefined && input.mute > 0 ? { mute: input.mute } : {}),

@@ -365,7 +365,7 @@ import {
 } from './privateContacts.js';
 import { AnonymizedAsWritten, type AnonymizedWrite } from './anonymizedAsWritten.js';
 import { TargetWatch } from './targetWatch.js';
-import { ResumeStamps } from './resumeStamps.js';
+import { ResumeStamps, type DatesReadAbove } from './resumeStamps.js';
 import {
   updatedNote,
   wouldBeWritten,
@@ -1110,6 +1110,8 @@ export interface ForgeWriteBoundary {
      * rows: counted in, the rows being written, and said. Absent when none.
      */
     leftEmpty?: readonly ForgeLookupLeftEmpty[];
+    /** Of a run that takes another up, the objects of that run whose records' dates its writes read. */
+    datesRead?: DatesReadAbove;
   }>;
   /**
    * The objects whose rows stop at the cap on each object with more left in
@@ -7001,7 +7003,7 @@ export class ForgeExecutor {
         definitionsOfOrg(this.deps.queryTooling, state.targetOrgId),
       );
       const answer = await config.beforeWrite({
-        objects,
+        objects: await this.stamps.withDatesRead(objects),
         ...(capped ? { capped } : {}),
         ...(readBack > 0 ? { readBack } : {}),
         ...(state.roots ? { roots: boundaryRootsOf(state.roots) } : {}),
@@ -8750,7 +8752,7 @@ export class ForgeExecutor {
     // prices as the run's: it said fewer requests than the run then took.
     const readBack = config.dryRun && !everything ? 0 : await this.readBackRequests(state, objects);
     const answer = await beforeWrite({
-      objects,
+      objects: await this.stamps.withDatesRead(objects),
       ...(perObject !== undefined && pastTheCap.length > 0
         ? { capped: { perObject, objects: pastTheCap } }
         : {}),

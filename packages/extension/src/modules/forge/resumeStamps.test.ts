@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StampsRead } from './changedAtResume';
 import { BulkJobLostError } from './forgeBulkWrite';
-import { ResumeStamps, type ResumedJournal, type StampedTarget } from './resumeStamps';
+import {
+  datesReadRequests,
+  ResumeStamps,
+  type ResumedJournal,
+  type StampedTarget,
+} from './resumeStamps';
 
 const RUN_USER = '005000000000001AAA';
 const COLLEAGUE = '005000000000002AAA';
@@ -35,11 +40,21 @@ describe('what a part that takes a run up keeps of how its writes find and leave
   const target: StampedTarget = {
     queryRecords: async (_org, soql) => {
       const object = / FROM (\w+) /.exec(soql)?.[1] ?? '';
-      done.push(`read ${object}`);
+      const [, from, but, limit] =
+        / WHERE SystemModstamp >= YESTERDAY AND SystemModstamp >= (\S+) AND LastModifiedById != '(\w+)' LIMIT (\d+)$/.exec(
+          soql,
+        ) ?? [];
+      done.push(`${from === undefined ? 'read' : 'changes of'} ${object}`);
       if (refused.has(object)) throw new Error('INVALID_FIELD: No such column');
-      return [...held].flatMap(([Id, { object: of, ...values }]) =>
-        of === object && soql.includes(Id) ? [{ Id, ...values }] : [],
+      const rows = [...held].flatMap(([Id, { object: of, ...values }]) =>
+        of === object ? [{ Id, ...values }] : [],
       );
+      return from === undefined
+        ? rows.filter(({ Id }) => soql.includes(Id))
+        : rows
+            .filter(({ LastModifiedById: by }) => by !== but)
+            .filter(({ LastModifiedDate: dated }) => Date.parse(dated) >= Date.parse(from))
+            .slice(0, Number(limit));
     },
     describeFields: async (_org, object) =>
       object === 'Order'
@@ -136,21 +151,80 @@ describe('what a part that takes a run up keeps of how its writes find and leave
     expect(kept()?.[0]).toEqual({ ...order, to: at('10:00:02') });
   });
 
-  it('reads them again as a write lasts, for a change the end of it would cover', async () => {
+  /** An insert under `orders` that lasts 70 s, `during` happening 29 s in; the org dates the orders again at its end. */
+  const insertThatLasts = async (during: () => void, orders = [ORDER]): Promise<unknown> => {
     vi.useFakeTimers();
     let ended = (): void => undefined;
     landed = () => dated(ORDER, '10:02:01');
     answer = () => new Promise((resolve) => (ended = () => resolve(['ok'])));
-    const written = insertItem();
+    const rows = orders.map((OrderId) => ({ OrderId }));
+    const written = stamps.watching(deps).insertRecords(TARGET, 'OrderItem', rows);
     await vi.advanceTimersByTimeAsync(29_000);
-    dated(ORDER, '10:02:20', COLLEAGUE);
-    await vi.advanceTimersByTimeAsync(2_000);
-    dated(ORDER, '10:02:40');
+    during();
+    await vi.advanceTimersByTimeAsync(41_000);
+    for (const one of orders) dated(one, '10:03:10');
     ended();
     await vi.runAllTimersAsync();
+    return written;
+  };
 
-    expect(await written).toEqual(['ok']);
+  it('asks again as a write lasts what others changed, for a change the end of it would cover', async () => {
+    expect(await insertThatLasts(() => dated(ORDER, '10:02:20', COLLEAGUE))).toEqual(['ok']);
     expect(kept()?.[0]).toEqual({ ...order, to: at('10:00:02') });
+  });
+
+  it('takes for its own the last date it gave one nobody changed as it lasted', async () => {
+    await insertThatLasts(() => undefined);
+    expect(kept()?.[0]).toEqual({ ...order, to: at('10:03:10') });
+  });
+
+  it('dates by its own last one that someone had changed before a write that lasts', async () => {
+    dated(ORDER, '10:01:00', COLLEAGUE);
+    answer = async () => ['ok'];
+    landed = () => undefined;
+    await insertThatLasts(() => undefined);
+
+    expect(kept()?.[0]).toMatchObject({ from: at('10:01:00'), by: COLLEAGUE });
+    expect(kept()?.[0]).toMatchObject({ to: at('10:03:10') });
+  });
+
+  it('asks one request an object each half minute a write lasts, whatever the number of its records', async () => {
+    const orders = Array.from({ length: 1_000 }, (_, n) => id('801', n + 1));
+    for (const one of orders) held.set(one, { ...(held.get(ORDER) as Row) });
+
+    await insertThatLasts(() => dated(orders[700] as string, '10:02:20', COLLEAGUE), orders);
+
+    const during = done.slice(done.indexOf('insert OrderItem') + 1);
+    expect(during.slice(0, 4)).toEqual([
+      'changes of Order',
+      'changes of Account',
+      'changes of Order',
+      'changes of Account',
+    ]);
+    expect(during.filter((one) => one === 'read Order')).toHaveLength(5);
+    const own = kept()?.filter(({ to }) => to === at('10:03:10'));
+    expect(own).toHaveLength(999);
+    expect(own).not.toContainEqual(expect.objectContaining({ id: orders[700] }));
+  });
+
+  it.each<[string, () => void]>([
+    ['one of these reads fails', () => refused.add('Order')],
+    [
+      'more records were changed by others than one of them names',
+      () => {
+        const byColleague = { LastModifiedDate: at('10:02:15'), LastModifiedById: COLLEAGUE };
+        for (let n = 10; n < 2_010; n++)
+          held.set(id('801', n), { object: 'Order', ...byColleague });
+      },
+    ],
+  ])('takes no date of an object for its own once %s', async (_what, during) => {
+    await insertThatLasts(() => {
+      during();
+      setTimeout(() => refused.clear(), 2_000);
+    });
+
+    // Its account was read all along, and nothing dated it.
+    expect(kept()).toEqual([{ ...order, to: at('10:00:02') }, account]);
   });
 
   it('keeps when the answer of a write was lost, and what had landed by then', async () => {
@@ -202,6 +276,68 @@ describe('what a part that takes a run up keeps of how its writes find and leave
     expect(done).toEqual(['read Order', 'before', 'insert OrderItem', 'read Order', 'after']);
   });
 
+  it('stops after five writes in a row that left alone the few records they were read for', async () => {
+    for (let n = 0; n < 5; n++) {
+      done = [];
+      await insertItem();
+      expect(done).toContain('read Account');
+    }
+    done = [];
+    await insertItem();
+
+    expect(done).toEqual(['read Order', 'before', 'insert OrderItem', 'read Order', 'after']);
+  });
+
+  it('counts none of the records it could not follow as left alone', async () => {
+    for (let n = 0; n < 6; n++) {
+      await insertThatLasts(() => {
+        refused.add('Account');
+        setTimeout(() => refused.clear(), 2_000);
+      });
+      vi.useRealTimers();
+    }
+    answer = async () => ['ok'];
+    done = [];
+    await insertItem();
+
+    expect(done).toContain('read Account');
+  });
+
+  it('names for its gate the objects before it whose records a write dates, or may', async () => {
+    const lookup = (name: string, to: string, nillable: boolean) => ({
+      name,
+      isReference: true,
+      referenceTo: [to],
+      nillable,
+    });
+    const fields: Record<string, ReturnType<typeof lookup>[]> = {
+      OrderItem: [
+        lookup('OrderId', 'Order', false),
+        lookup('PricebookEntryId', 'PricebookEntry', true),
+        lookup('OwnerId', 'User', false),
+      ],
+      Order: [lookup('AccountId', 'Account', true), lookup('OriginalOrderId', 'Order', true)],
+      Contact: [lookup('AccountId', 'Account', true)],
+    };
+    const describing: StampedTarget = {
+      ...target,
+      describeFields: async (_org, object) => fields[object] ?? [],
+    };
+    const before = new Set(['Account', 'Order', 'PricebookEntry']);
+    await stamps.begin(journal({ createdBefore: before }), describing, TARGET);
+    const written = ['OrderItem', 'Order', 'Contact', 'Product2'].map((objectApiName) => ({
+      objectApiName,
+      rows: [],
+    }));
+
+    expect(await stamps.withDatesRead(written)).toEqual([
+      { objectApiName: 'OrderItem', rows: [], datesRead: { masters: 1, others: 2 } },
+      { objectApiName: 'Order', rows: [], datesRead: { masters: 0, others: 2 } },
+      { objectApiName: 'Contact', rows: [], datesRead: { masters: 0, others: 1 } },
+      { objectApiName: 'Product2', rows: [] },
+    ]);
+  });
+
   it('asks nothing for a write that names no record before it, nor one to another org', async () => {
     await insertItem(id('801', 9));
     await stamps.watching(deps).insertRecords('SRC', 'OrderItem', [{ OrderId: ORDER }]);
@@ -225,5 +361,26 @@ describe('what a part that takes a run up keeps of how its writes find and leave
 
     expect(done).toEqual(['insert OrderItem']);
     expect(kept()).toBeUndefined();
+    const objects = [{ objectApiName: 'OrderItem' }];
+    expect(await stamps.withDatesRead(objects)).toEqual(objects);
+  });
+});
+
+describe('the requests the reads of those dates are counted for', () => {
+  it.each([
+    // 50 before a job of ten thousand and 50 after, and one each half minute it lasts.
+    ['a job under accounts', { jobs: [10_000], rest: 0 }, { masters: 0, others: 1 }, 106],
+    [
+      'a job under orders and accounts',
+      { jobs: [10_000], rest: 0 },
+      { masters: 1, others: 1 },
+      212,
+    ],
+    // Two a call of 200 rows, for the five calls after which an object left alone is read no more.
+    ['calls under accounts', { jobs: [], rest: 2_000 }, { masters: 0, others: 1 }, 10],
+    ['calls under orders and accounts', { jobs: [], rest: 2_000 }, { masters: 1, others: 1 }, 30],
+    ['no write', { jobs: [], rest: 0 }, { masters: 1, others: 1 }, 0],
+  ])('counts %s', (_what, writes, above, requests) => {
+    expect(datesReadRequests(writes, above)).toBe(requests);
   });
 });
