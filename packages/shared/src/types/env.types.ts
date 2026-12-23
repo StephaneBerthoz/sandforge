@@ -109,6 +109,17 @@ export interface EnvForgeAccept extends EnvAccept {
   realData?: boolean;
 }
 
+/** A replay resource's acceptances: those of every resource, and what DataOps changed since. */
+export interface EnvReplayAccept extends EnvAccept {
+  /**
+   * `--accept-unmask`: replay the values a DataOps masking of the
+   * checkpoint's org wrote over since it was taken, reviewed in the file.
+   */
+  unmask?: boolean;
+  /** `--accept-erased`: replay a person DataOps erased from it since, too. */
+  erased?: boolean;
+}
+
 /** A field rule's config in a file, with the `referenceField` an older panel saved. */
 interface EnvFieldRuleConfig extends FieldRuleConfig {
   /** No run reads it. */
@@ -411,7 +422,7 @@ export interface EnvReplayCheckpoint {
 export interface EnvReplayResource {
   kind: 'replay';
   dependsOn?: string[];
-  accept?: EnvAccept;
+  accept?: EnvReplayAccept;
   checkpoint: EnvReplayCheckpoint;
   /** With `checkpoint.name`: the org role the checkpoint of that name was taken of. */
   from?: string;

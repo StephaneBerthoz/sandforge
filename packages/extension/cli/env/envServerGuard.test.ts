@@ -51,4 +51,17 @@ describe('what an environment the MCP server relays may not do with real data', 
     );
     expect(serverReplayRefusal({}, relay)).toBeUndefined();
   });
+
+  it('refuses a replay whose file accepts what DataOps masked or erased since: a person applies it', () => {
+    const relay = { line: 'sandforge env apply --file sandforge.yaml --org uat' };
+    expect(serverReplayRefusal({ acceptUnmask: true, acceptErased: true }, relay)).toBe(
+      'its file accepts what DataOps masked or erased since its checkpoint (accept: { unmask: ' +
+        'true, erased: true }): the MCP server never takes that from a file. A person applies ' +
+        'it on a terminal, the file reviewed: sandforge env apply --file sandforge.yaml --org ' +
+        'uat. Or take it out of the file: the replay then says whether it needs it.',
+    );
+    expect(serverReplayRefusal({ acceptErased: true }, relay)).toContain(
+      '(accept: { erased: true })',
+    );
+  });
 });

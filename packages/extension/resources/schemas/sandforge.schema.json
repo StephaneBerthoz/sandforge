@@ -1533,6 +1533,16 @@
                     "type": "boolean",
                     "markdownDescription": "`true` gives the removals of this resource the `--accept-automation` of the command line, reviewed in the file: the `apply` of a `replace` or a `delete`, and a `destroy`, take its records back although the org runs flows, Apex triggers, processes or workflow rules as they go. Without it, `false` by default, such a removal deletes nothing. The replay that writes the resource is given it too.",
                     "description": "`true` gives the removals of this resource the `--accept-automation` of the command line, reviewed in the file: the `apply` of a `replace` or a `delete`, and a `destroy`, take its records back although the org runs flows, Apex triggers, processes or workflow rules as they go. Without it, `false` by default, such a removal deletes nothing. The replay that writes the resource is given it too."
+                  },
+                  "unmask": {
+                    "type": "boolean",
+                    "markdownDescription": "`true`: replay the values a DataOps masking of the checkpoint’s org wrote over after it was taken, as `--accept-unmask`: the org this resource fills gets them as they were before the masking. Without it, `false` by default, such a replay is blocked at the plan, the fields named; `mask: true`, or `excludeObjects`, goes without them where it can.",
+                    "description": "`true`: replay the values a DataOps masking of the checkpoint’s org wrote over after it was taken, as `--accept-unmask`: the org this resource fills gets them as they were before the masking. Without it, `false` by default, such a replay is blocked at the plan, the fields named; `mask: true`, or `excludeObjects`, goes without them where it can."
+                  },
+                  "erased": {
+                    "type": "boolean",
+                    "markdownDescription": "`true`: replay a checkpoint taken before a DataOps erasure of a person from its org, as `--accept-erased`: it may still hold them, and the org this resource fills gets their records. Without it, `false` by default, such a replay is blocked at the plan, the objects named.",
+                    "description": "`true`: replay a checkpoint taken before a DataOps erasure of a person from its org, as `--accept-erased`: it may still hold them, and the org this resource fills gets their records. Without it, `false` by default, such a replay is blocked at the plan, the objects named."
                   }
                 },
                 "additionalProperties": false,

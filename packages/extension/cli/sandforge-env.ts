@@ -463,6 +463,8 @@ A replay resource replays a checkpoint through sandforge checkpoint replay: by i
 newest of a name — of this sandbox before its refresh, or of the org its role from: names —,
 or an exported file whose key the variable keyEnv names. The plan resolves it to one checkpoint
 of this machine, which the replay writes from; one it does not find blocks the apply.
+A checkpoint DataOps masked or erased its org after blocks it too, the fields and objects named,
+unless the resource's accept: { unmask: true } or accept: { erased: true } takes it, reviewed.
 
 A seed relation may draw its parents from the records another resource created:
 parents: { from: <resource>.<Object> }. They are read from that resource's own run, handed to

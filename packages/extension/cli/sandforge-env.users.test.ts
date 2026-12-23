@@ -46,6 +46,7 @@ import {
   organizationKey,
 } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import { fabricateCheckpoint } from '../src/test/replayOrgs.js';
+import { replayWords } from './checkpointReplay.js';
 import { fakeAuditOrg, type FakeAuditOrgInit } from './env/audit/auditFakeOrg.js';
 import { newEnvState, openEnvStore } from './env/envState.js';
 import type { CommandRun, CommandRunner } from './scriptRunner.js';
@@ -356,6 +357,12 @@ class UsersScript {
  */
 let replayRefuses: { refused: unknown[]; estimate: number } | undefined;
 
+/**
+ * The refusal of a replay whose checkpoint DataOps masked its org after, as
+ * the replay words it unrelayed: undefined unless a test sets it.
+ */
+let maskedSince: string | undefined;
+
 /** `sandforge checkpoint replay`: its dry run, its run held to a count, and its removal. */
 function replayAnswer(args: readonly string[]): CommandRun {
   const value = (flag: string): string => args[args.indexOf(flag) + 1] ?? '';
@@ -395,6 +402,20 @@ function replayAnswer(args: readonly string[]): CommandRun {
       stderr: '',
     };
   }
+  const refusal =
+    maskedSince !== undefined && !args.includes('--accept-unmask')
+      ? {
+          code: 'REWIND_PREDATES_ERASURE',
+          message: replayWords('REWIND_PREDATES_ERASURE', maskedSince, value('--target')),
+        }
+      : undefined;
+  if (refusal !== undefined && !args.includes('--dry-run')) {
+    return {
+      code: 1,
+      stdout: JSON.stringify({ ...base, exit: 1, action: 'replay', refused: refusal }),
+      stderr: `a replay would be refused (${refusal.code}): ${refusal.message}\nNothing written.\n`,
+    };
+  }
   if (args.includes('--dry-run')) {
     const object = (objectApiName: string, n: number) => ({
       objectApiName,
@@ -404,12 +425,17 @@ function replayAnswer(args: readonly string[]): CommandRun {
       notSent: 0,
       toPurge: 0,
     });
+    const exit = refusal !== undefined ? 1 : 0;
     return {
-      code: 0,
+      code: exit,
       stdout: JSON.stringify({
         ...base,
+        exit,
         action: 'dryRun',
         objects: [object('Account', 3), object('Contact', 6)],
+        ...(refusal !== undefined
+          ? { refusals: [refusal.message], refusalCodes: [refusal.code] }
+          : {}),
         ...(refuses !== undefined
           ? { plan: { apiRequests: { verdict: 'fits', estimate: refuses.estimate } } }
           : {}),
@@ -530,6 +556,7 @@ beforeEach(() => {
   users = new UsersScript(() => journalDir);
   replays = [];
   replayRefuses = undefined;
+  maskedSince = undefined;
   calls = [];
   stdout = [];
   stderr = [];
@@ -1031,6 +1058,62 @@ describe('a replay resource', () => {
     expect(replays.at(-1)).toEqual(
       expect.arrayContaining(['--checkpoint', CHECKPOINT, '--remove', '--yes', '--json']),
     );
+  });
+
+  it('is blocked, exit 1 and nothing written, once DataOps masked what its checkpoint holds, naming the keys of the file that let it go, and goes once the file accepts it', async () => {
+    await kept();
+    const refusedWords =
+      "DataOps masked Contact.Email in DEV1 on 2026-11-15 08:00 UTC, after checkpoint 'uat-before-" +
+      "refresh' was taken: its replay would set TGT up with the values from before the masking. " +
+      'Replay refused; accept it under its simulation in the Checkpoint panel, or give ' +
+      '--accept-unmask to sandforge checkpoint replay, to replay it all the same; or replay it ' +
+      'masked (--mask); or leave Contact out (--exclude-object Contact). Nothing was written.';
+    const inTheFile =
+      'accept it in the file, reviewed (accept: { unmask: true } on this resource), to replay ' +
+      'it all the same; or replay it masked (mask: true); or leave Contact out ' +
+      '(excludeObjects: [Contact])';
+    maskedSince = refusedWords;
+    writeFile(replayFile({ id: CHECKPOINT }));
+
+    const planned = await plan();
+    expect(planned.plan.actions[0]).toMatchObject({
+      resource: 'test-data',
+      action: 'blocked',
+      refusalCodes: ['REWIND_PREDATES_ERASURE'],
+    });
+    expect(planned.plan.actions[0]?.refusal).toContain(inTheFile);
+    expect(planned.plan.refusalCodes).toEqual(['REWIND_PREDATES_ERASURE']);
+    const applied = await apply();
+    expect(applied.code, applied.said).toBe(1);
+    expect(replays.every((line) => line.includes('--dry-run'))).toBe(true);
+
+    // Masked between its dry run and its run: the run is refused, in the same words.
+    maskedSince = undefined;
+    const raced = await run(['apply', '--org', 'TGT', '--yes', '--json'], {
+      runner: (script, args, signal) => {
+        if (args[0] === 'replay' && !args.includes('--dry-run')) maskedSince = refusedWords;
+        return runner(script, args, signal);
+      },
+    });
+    expect(raced.code, raced.said).toBe(1);
+    expect(raced.said).toContain(inTheFile);
+    const run1 = (await stateOf()).state?.resources['test-data'];
+    expect(run1?.status).not.toBe('applied');
+
+    writeFile({
+      version: 1,
+      name: ENV,
+      resources: {
+        'test-data': {
+          kind: 'replay',
+          checkpoint: { id: CHECKPOINT },
+          accept: { unmask: true },
+        },
+      },
+    });
+    const accepted = await apply();
+    expect(accepted.code, accepted.said).toBe(0);
+    expect(replays.at(-1)).toEqual(expect.arrayContaining(['--accept-unmask', '--yes']));
   });
 
   it('takes back what an older checkpoint replayed before it replays the newer one the file names, which destroy then takes back alone', async () => {

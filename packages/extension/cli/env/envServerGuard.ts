@@ -3,7 +3,9 @@
  * says: copy a production org's personal data as read (`accept: { realData:
  * true }` without an anonymization), keep the emails and phone numbers it
  * holds (`keepContactPoints: true`), or have a replay keep those a
- * checkpoint holds. The file is written by whoever can
+ * checkpoint holds, or set up what DataOps masked or erased since it
+ * (`accept: { unmask: true, erased: true }`), which the server's own replay
+ * takes once the person said so. The file is written by whoever can
  * write a file, an agent among them, and nothing checks it was reviewed: a
  * person applies it on a terminal, or in CI, where the file is the
  * project's. No setting of the server lifts it, as no tool takes the
@@ -67,13 +69,26 @@ export function serverRealDataRefusal(
 
 /**
  * Why the server refuses a replay resource that keeps the emails and phone
- * numbers of its checkpoint, real people's in a copy of production; or
- * undefined when it does not.
+ * numbers of its checkpoint, real people's in a copy of production, or whose
+ * file accepts what DataOps masked or erased since it; or undefined when it
+ * does neither.
  */
 export function serverReplayRefusal(
-  run: { keepContactPoints?: boolean },
+  run: { keepContactPoints?: boolean; acceptUnmask?: boolean; acceptErased?: boolean },
   relay: EnvServerRelay,
 ): string | undefined {
+  const accepted = [
+    ...(run.acceptUnmask === true ? ['unmask: true'] : []),
+    ...(run.acceptErased === true ? ['erased: true'] : []),
+  ];
+  if (accepted.length > 0) {
+    return (
+      'its file accepts what DataOps masked or erased since its checkpoint (accept: { ' +
+      `${accepted.join(', ')} }): the MCP server never takes that from a file. A person applies ` +
+      `it on a terminal, the file reviewed: ${relay.line}. Or take it out of the file: the ` +
+      'replay then says whether it needs it.'
+    );
+  }
   if (run.keepContactPoints !== true) return undefined;
   return (
     'it keeps the emails and phone numbers of its checkpoint (keepContactPoints: true), which ' +

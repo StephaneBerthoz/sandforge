@@ -101,6 +101,10 @@ export interface EnvReplayRun {
   maxRecords?: number;
   /** What fires as the replay writes, or as `--again` purges, is accepted in the file. */
   acceptAutomation?: true;
+  /** What DataOps masked in the checkpoint's org since is accepted in the file. */
+  acceptUnmask?: true;
+  /** What it erased a person from since is, too. */
+  acceptErased?: true;
 }
 
 /** The choices of a replay, as the replay's own line makes them of its flags. */
@@ -147,6 +151,8 @@ export function replayRunOfResource(
       : {}),
     ...(resource.maxRecords !== undefined ? { maxRecords: resource.maxRecords } : {}),
     ...(resource.accept?.automation === true ? { acceptAutomation: true } : {}),
+    ...(resource.accept?.unmask === true ? { acceptUnmask: true } : {}),
+    ...(resource.accept?.erased === true ? { acceptErased: true } : {}),
   };
   const checked = checkpointReplayChoicesSchema.safeParse(replayChoicesOf(run));
   if (!checked.success) {
@@ -537,6 +543,8 @@ function replaySwitches(input: ReplayLine & { again: boolean }): string[] {
     ...(input.acceptAutomation === true || input.run.acceptAutomation === true
       ? ['--accept-automation']
       : []),
+    ...(input.run.acceptUnmask === true ? ['--accept-unmask'] : []),
+    ...(input.run.acceptErased === true ? ['--accept-erased'] : []),
   ];
 }
 

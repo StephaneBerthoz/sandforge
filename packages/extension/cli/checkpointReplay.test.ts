@@ -1032,6 +1032,31 @@ describe('sandforge checkpoint replay --dry-run, every refusal and the line it h
     expect(await run(world, ...of(world, '--dry-run', '--exclude-object', 'Contact'))).toBe(0);
   });
 
+  it('says to an environment’s reader the keys of its file that accept what DataOps changed since, or go without it, and through the MCP server that a person applies them', async () => {
+    const world = await made({ spec: REACHABLE });
+    const now = new Date(Date.now() + 60_000);
+    await markDataChange(SOURCE_ORG_ID, { kind: 'masked', fields: ['Contact.Email'] }, { now });
+
+    vi.stubEnv('SANDFORGE_RELAYED_BY', 'sandforge env plan');
+    expect(await run(world, ...of(world, '--dry-run'))).toBe(1);
+    expect(stdout).toContain(
+      'Replay refused; accept it in the file, reviewed (accept: { unmask: true } on this ' +
+        'resource), to replay it all the same; or replay it masked (mask: true); or leave ' +
+        'Contact out (excludeObjects: [Contact]). Nothing was written.',
+    );
+    expect(stdout).not.toContain('--accept-unmask');
+
+    await markDataChange(SOURCE_ORG_ID, { kind: 'erased', objects: ['Contact'] }, { now });
+    vi.stubEnv('SANDFORGE_RELAYED_BY', 'sandforge env apply, relayed by sandforge mcp');
+    expect(await run(world, ...of(world, '--yes'))).toBe(1);
+    expect(stdout).toContain(
+      'accept it in the file, reviewed (accept: { unmask: true, erased: true } on this ' +
+        'resource), which a person applies on a terminal, the MCP server never, to replay it ' +
+        'all the same. Nothing was written.',
+    );
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+  });
+
   it('gives the line that replays it with every flag that changes what it does, which typed again asks what the dry run asked', async () => {
     // Run for real: the line left --replay-config out, and typed as it was
     // given it failed on the required field the configuration covered.

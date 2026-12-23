@@ -1303,6 +1303,19 @@ function replayObjectsSchema() {
 }
 
 /**
+ * A replay resource's acceptances, reviewed in the file: those every resource
+ * takes, and what DataOps masked or erased in the checkpoint's org since,
+ * which the replay is refused for otherwise.
+ */
+const replayAcceptSchema = strictObject('accept', {
+  automation: z.boolean().optional(),
+  /** `--accept-unmask`: the values from before the masking go into the org. */
+  unmask: z.boolean().optional(),
+  /** `--accept-erased`: the person erased since goes into the org. */
+  erased: z.boolean().optional(),
+});
+
+/**
  * A checkpoint replayed into the org by `sandforge checkpoint replay` — the
  * records a sandbox held before its refresh, or those of another org's
  * checkpoint —, its choices each under its flag's name, and taken back by
@@ -1311,6 +1324,7 @@ function replayObjectsSchema() {
 export const envReplayResourceSchema = strictObject('a replay resource', {
   kind: z.literal('replay'),
   ...commonResourceShape,
+  accept: replayAcceptSchema.optional(),
   checkpoint: replayCheckpointRefSchema,
   /** With `checkpoint.name`: the org role the checkpoint of that name was taken of. */
   from: envNameSchema.optional(),

@@ -80,6 +80,7 @@ import { EVERYTHING_ADDS } from './anonymizationWords.js';
 import { CHECKPOINT_FIRST_FLAGS, checkpointFirstArgs } from './beforeRunCheckpoint.js';
 import { commandOf, typedWord } from './invocation.js';
 import { hidden } from './prompt.js';
+import { relayedBy, relayedByAnEnvironment } from './relayWords.js';
 import type { RunRefusal } from './runRefused.js';
 import { SWEEP_CLASS_FLAGS, sweepClassArgsOf } from './sandforge-clone.js';
 import {
@@ -913,6 +914,8 @@ export function replayWords(
   payload: Record<string, unknown> = {},
 ): string {
   switch (code) {
+    case 'REWIND_PREDATES_ERASURE':
+      return predatesWords(message);
     case 'TARGET_REFRESHED':
       if (/dataset/i.test(message)) {
         return (
@@ -997,6 +1000,37 @@ export function replayWords(
         .replace(/the dataset/gi, 'the checkpoint')
         .replace(/datasets?/gi, 'checkpoint')
     : message;
+}
+
+/**
+ * The refusal of a replay for what DataOps masked or erased since, by what its
+ * reader can give: relayed by an environment, whose line takes none of the
+ * replay's flags, the keys of its file that stand for them, which the MCP
+ * server never takes from a file.
+ */
+function predatesWords(message: string): string {
+  if (!relayedByAnEnvironment()) return message;
+  const keys = [
+    ...(message.includes('--accept-unmask') ? ['unmask: true'] : []),
+    ...(message.includes('--accept-erased') ? ['erased: true'] : []),
+  ];
+  const byAPerson = relayedBy()?.includes('relayed by sandforge mcp')
+    ? 'which a person applies on a terminal, the MCP server never, '
+    : '';
+  return message
+    .replace(
+      /accept it under its simulation .*? to sandforge checkpoint replay, /,
+      `accept it in the file, reviewed (accept: { ${keys.join(', ')} } on this resource), ${byAPerson}`,
+    )
+    .replace('(--mask)', '(mask: true)')
+    .replace(
+      /\((--exclude-object [^)]*)\)/,
+      (_, flags: string) =>
+        `(excludeObjects: [${flags
+          .replace(/^--exclude-object /, '')
+          .split(' --exclude-object ')
+          .join(', ')}])`,
+    );
 }
 
 // ─── Running it ──────────────────────────────────────────────────────────────

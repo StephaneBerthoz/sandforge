@@ -1419,6 +1419,18 @@ describe('a replay resource', () => {
       ]);
     }
   });
+
+  it('accepts in the file what DataOps masked or erased since the checkpoint, a replay resource alone', () => {
+    const accept = { automation: true, unmask: true, erased: true };
+    expect(refusalsOf(refreshedWith([...replay, 'accept'], accept))).toEqual([]);
+    expect(refusalsOf(refreshedWith([...replay, 'accept'], { emails: true })).join('\n')).toContain(
+      '"emails" is not a key of accept, which takes automation, unmask, erased',
+    );
+    // A seed writes what it draws: no value from before a masking to accept.
+    expect(
+      refusalsOf(exampleWith(['resources', 'accounts', 'accept'], { unmask: true })).join('\n'),
+    ).toContain('"unmask" is not a key of accept, which takes automation');
+  });
 });
 
 describe('the audits a file asks', () => {

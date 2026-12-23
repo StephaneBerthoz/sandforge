@@ -145,6 +145,38 @@ describe('a replay resource, converted', () => {
     expect(replayObjectsOf(byName)).toEqual([]);
   });
 
+  it('takes from the file what accepts the values DataOps masked and the person it erased since, given to its dry run and its run', () => {
+    const checkpoint = { id: 'ck-20261114-090000-aaaa' };
+    const converted = replayRunOfResource('test-data', {
+      kind: 'replay',
+      checkpoint,
+      accept: { unmask: true, erased: true },
+    });
+    if ('refusals' in converted) throw new Error('refused');
+    expect(converted.run).toMatchObject({ acceptUnmask: true, acceptErased: true });
+    const line = {
+      name: 'test-data',
+      run: converted.run,
+      place: {},
+      target: 'uat',
+      store: '/journal/checkpoints',
+      again: false,
+    };
+    const accepts = ['--accept-unmask', '--accept-erased'];
+    expect(replayDryRunLine(line).slice(-4)).toEqual([...accepts, '--dry-run', '--json']);
+    expect(replayApplyLine({ ...line, maxRecords: 3 }).slice(-6)).toEqual([
+      ...accepts,
+      '--max-records',
+      '3',
+      '--yes',
+      '--json',
+    ]);
+    // What a file accepts changes no record: an accepted resource is not another.
+    expect(replayWritten(converted.run, undefined)).toEqual(
+      replayWritten({ checkpoint }, undefined),
+    );
+  });
+
   it('refuses a choice the replay refuses, where the file wrote it', () => {
     const resource = {
       kind: 'replay',

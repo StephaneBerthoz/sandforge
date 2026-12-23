@@ -797,6 +797,16 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'resources.<name>{replay}.dependsOn': DEPENDS_ON,
   'resources.<name>{replay}.accept': ACCEPT,
   'resources.<name>{replay}.accept.automation': `${ACCEPT_AUTOMATION_REMOVAL} The replay that writes the resource is given it too.`,
+  'resources.<name>{replay}.accept.unmask':
+    '`true`: replay the values a DataOps masking of the checkpoint’s org wrote over after it ' +
+    'was taken, as `--accept-unmask`: the org this resource fills gets them as they were ' +
+    'before the masking. Without it, `false` by default, such a replay is blocked at the plan, ' +
+    'the fields named; `mask: true`, or `excludeObjects`, goes without them where it can.',
+  'resources.<name>{replay}.accept.erased':
+    '`true`: replay a checkpoint taken before a DataOps erasure of a person from its org, as ' +
+    '`--accept-erased`: it may still hold them, and the org this resource fills gets their ' +
+    'records. Without it, `false` by default, such a replay is blocked at the plan, the ' +
+    'objects named.',
   'resources.<name>{replay}.checkpoint':
     'The checkpoint it replays, by one of three forms: `id`, a checkpoint kept on this ' +
     'machine; `name`, the newest of that name taken of this sandbox before its refresh, or of ' +
