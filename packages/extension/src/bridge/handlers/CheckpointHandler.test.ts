@@ -53,6 +53,11 @@ import {
   type WritePathStep,
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import { StepCancelledError } from '../../modules/automation/StepExecutor.js';
+import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
+import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
+import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
+import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
+import { RefusedRows } from '../../modules/dataops/slices/refusedRows.js';
 import { mutedOfError } from '../../modules/forge/AutomationMuteLease.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { SandboxRefreshDetector } from '../../modules/monitor/SandboxRefreshDetector.js';
@@ -2146,6 +2151,94 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     );
     expect(resultOf(h, 'wv-rewind-2', 'checkpoint:rewind:response').status).toBe('success');
     expect(h.org.all('Account').find((row) => row.Id === id('001', 1))?.Name).not.toBe('Renamed');
+  });
+
+  it('has the resume of a masking in slices left open mask again what a rewind that unmasks puts back', async () => {
+    const config = new ConfigStore(new InMemoryConfigStoreBackend());
+    config.initialize();
+    const folder = mkdtempSync(join(tmpdir(), 'sandforge-rewind-open-set-'));
+    dirs.push(folder);
+    const files = new BackupRecordStore(nodeBackupFiles(folder));
+    await files.begin('set-1-s0001', 'Account');
+    const h = harness({
+      writers: {
+        maskingRuns: (orgId) =>
+          new RunsPutBack({
+            orgId,
+            checkpoints: new MaskingCheckpointStore(config),
+            journals: { adopted: () => new MaskingCheckpointStore(config) },
+            sets: new BackupSetStore(config),
+            files,
+          }),
+      },
+    });
+    noAutomation(h);
+    const checkpointId = await taken(h);
+    changedSince(h);
+    await markDataChange(
+      ORG_ID,
+      { kind: 'masked', fields: ['Account.Name'] },
+      { root: h.store.root, now: new Date(Date.now() + 60_000) },
+    );
+    const at = new Date(T0).toISOString();
+    new BackupSetStore(config).save({
+      setId: 'set-1',
+      kind: 'masking',
+      orgId: registered().id,
+      templateId: 'tpl-1',
+      size: 100,
+      state: 'open',
+      startedAt: at,
+      lastActivityAt: at,
+      requestsSpent: 1,
+      objects: [
+        {
+          objectApiName: 'Account',
+          select: 'Id, Name',
+          done: false,
+          slices: [
+            {
+              index: 1,
+              lastId: id('001', 9),
+              rows: 9,
+              snapshotId: 'set-1-s0001',
+              state: 'masked',
+              masked: 9,
+              refused: 0,
+              deletedSince: 0,
+              nothingToMask: 0,
+              sizeUsed: 100,
+            },
+          ],
+        },
+      ],
+    });
+    h.org.ticking = true;
+    const putBackIn = (): number | undefined =>
+      new BackupSetStore(config).get('set-1')?.objects[0]?.slices[0]?.putBack;
+
+    const asked = { checkpointId, acceptUnmask: true };
+    await h.send('wv-preview-1', 'checkpoint:preview', asked);
+    const { previewId } = (answerOf(h, 'wv-preview-1').payload as { diff: { previewId: string } })
+      .diff;
+    await h.send(
+      'wv-rewind-1',
+      'checkpoint:rewind',
+      rewindOf(checkpointId, previewId, { acceptUnmask: true, fromPage: true }),
+    );
+
+    expect(resultOf(h, 'wv-rewind-1', 'checkpoint:rewind:response').status).toBe('success');
+    expect(h.posted.filter((m) => m.type === 'notification').map((m) => m.payload)).toEqual([
+      expect.objectContaining({
+        level: 'warning',
+        message: expect.stringMatching(
+          /^The masking in slices set-1 is still open, and \d+ of the records it had handled hold their values again: Resume, on the Masking tab, masks them/,
+        ) as unknown,
+      }),
+    ]);
+    expect(putBackIn()).toBeGreaterThan(0);
+    const { slices } = new BackupSetStore(config).get('set-1')!.objects[0]!;
+    expect(await new RefusedRows(files, 'Account').idsOf(slices[0]!)).toContain(id('001', 1));
   });
 
   it('names every refusal a rewind’s gate meets once the org is read again: to the page in one message in its words, saying once that nothing was written, to the command line the first beside the others, each whole', async () => {

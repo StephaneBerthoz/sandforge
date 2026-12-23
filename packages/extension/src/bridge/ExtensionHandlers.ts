@@ -396,6 +396,7 @@ export class ExtensionHandlers {
         this.seedCloneHandler.isRunning(runId),
       writingTo: (orgId, except) =>
         orgWriters().some((writer) => writer.isWritingTo(orgId, except)),
+      maskingRuns: (orgId) => this.dataOpsHandler.runsPutBack(orgId),
     });
     this.beforeRunCheckpoints = {
       scope: (ask, own) => this.checkpointHandler.scopeBeforeRun(ask, own),

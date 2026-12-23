@@ -11,7 +11,7 @@ import { MaskingJournals, maskingJournalFile } from './maskingWriteAhead.js';
 import { BackupRecordStore, nodeBackupFiles } from './BackupRecordStore.js';
 import { BackupSetStore, type BackupSet, type BackupSlice } from './slices/backupSet.js';
 import { RefusedRows } from './slices/refusedRows.js';
-import { RUN_FORGOTTEN, RunsPutBack } from './restoredRuns.js';
+import { RUN_FORGOTTEN, RunsPutBack, tellingRuns } from './restoredRuns.js';
 
 const FINGERPRINT = 'a'.repeat(64);
 
@@ -89,7 +89,7 @@ describe('a masking run that stopped, once its records are put back', () => {
 
     expect([kept('tpl-1'), kept('tpl-2')]).toEqual([false, false]);
     expect(restore.touched).toBe(true);
-    expect(restore.sentence(undefined, true)).toBe(RUN_FORGOTTEN);
+    expect(restore.sentence(undefined, true)).toBe(`; ${RUN_FORGOTTEN}`);
   });
 
   it('keeps the place of a run that has still to read, or to try again, the records put back', async () => {
@@ -126,6 +126,29 @@ describe('a masking run that stopped, once its records are put back', () => {
 
     expect(restore.touched).toBe(false);
     expect([kept('tpl-1'), kept('tpl-2'), kept('tpl-3', 'org-10')]).toEqual([true, true, true]);
+  });
+
+  it('is told by a rewind of each record before it goes, those of the recycle bin by what their Ids begin with', async () => {
+    stopped('tpl-1', [{ objectApiName: 'Contact', done: false, afterId: idOf(200), refused: [] }]);
+    const calls: string[] = [];
+    const place = (): string => (kept('tpl-1') ? 'kept' : 'forgotten');
+    const org = {
+      update: async (objectApiName: string, records: Array<Record<string, unknown>>) => {
+        calls.push(`update ${objectApiName} ${records.length} ${place()}`);
+        return [];
+      },
+      describe: () => 'as it was',
+    };
+    const told = tellingRuns(putBack(), org, async (ids) => {
+      calls.push(`undelete ${ids.length} ${place()}`);
+      return [];
+    });
+
+    expect(told.org.describe()).toBe('as it was');
+    await told.undelete(['001000000000001', idOf(201)]);
+    await told.org.update('Contact', [{ Id: idOf(300), Email: 'a@example.com' }]);
+    await told.undelete([idOf(7)]);
+    expect(calls).toEqual(['undelete 2 kept', 'update Contact 1 kept', 'undelete 1 forgotten']);
   });
 
   it('forgets a run killed outright too, whose place its journal alone holds', async () => {

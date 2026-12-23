@@ -548,6 +548,14 @@ export class MaskingCheckpointStore {
     return behind;
   }
 
+  /** How far the runs of whole objects that stopped on an org got, object by object. */
+  progressOn(orgId: string): MaskingProgress[] {
+    return this.templatesOf(orgId).flatMap((templateId) => {
+      const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
+      return parsed.success && parsed.data.setId === undefined ? parsed.data.objects : [];
+    });
+  }
+
   /**
    * How far the last run in slices of set `setId` got through an object, as
    * its checkpoint keeps it: nothing when none is kept, or it is another's.

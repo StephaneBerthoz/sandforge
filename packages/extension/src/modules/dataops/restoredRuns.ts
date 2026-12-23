@@ -29,8 +29,11 @@ import { RefusedRows, type RefusedRowsFiles } from './slices/refusedRows.js';
 
 /** What the result of a restore says once it made a masking run start over. */
 export const RUN_FORGOTTEN =
-  '; where a masking of these records had stopped is forgotten: run it again, and it masks ' +
+  'where a masking of these records had stopped is forgotten: run it again, and it masks ' +
   'every record';
+
+/** How many characters of an Id say its object. */
+const KEY_PREFIX = 3;
 
 /** Rows of a slice's snapshot read at a time, to tell those it holds. */
 const ROWS_PER_READ = 1000;
@@ -130,14 +133,44 @@ export class RunsPutBack {
     return this.forgotten || this.toMaskAgain.size > 0;
   }
 
-  /** What the result of the restore adds, `; …`; empty when it touched no run. */
+  /** What the result of a restore adds, `; …`; empty when it touched no run. */
   sentence(voice: DataOpsVoice | undefined, onCommandLine: boolean): string {
+    return this.lines(voice, onCommandLine)
+      .map((line) => `; ${line}`)
+      .join('');
+  }
+
+  /** What became of each run touched, a line each. */
+  lines(voice: DataOpsVoice | undefined, onCommandLine: boolean): string[] {
     const sets = [...this.toMaskAgain].map(
       ([setId, count]) =>
-        `; the masking in slices ${setId} is still open, and ${count} of the records it had ` +
+        `the masking in slices ${setId} is still open, and ${count} of the records it had ` +
         `handled hold their values again: ${waysOf(voice, onCommandLine)}`,
     );
-    return (this.forgotten ? RUN_FORGOTTEN : '') + sets.join('');
+    return [...(this.forgotten ? [RUN_FORGOTTEN] : []), ...sets];
+  }
+
+  /**
+   * As {@link before}, of records about to come back from the recycle bin
+   * whose object is not said: told by the characters their Ids begin with,
+   * the same as those of the records a run went through.
+   */
+  async beforeUndelete(ids: readonly string[]): Promise<void> {
+    const { orgId, checkpoints, sets } = this.deps;
+    const objects = new Map<string, string>();
+    const know = (objectApiName: string, id: string | undefined): void => {
+      if (id !== undefined) objects.set(id.slice(0, KEY_PREFIX), objectApiName);
+    };
+    for (const progress of checkpoints.progressOn(orgId)) {
+      know(progress.objectApiName, progress.afterId);
+    }
+    for (const set of sets.list(orgId)) {
+      for (const entry of set.objects) know(entry.objectApiName, entry.slices[0]?.lastId);
+    }
+    for (const [prefix, objectApiName] of objects) {
+      const rows = ids.filter((id) => id.startsWith(prefix)).map((id) => ({ id }));
+      await this.before(objectApiName, rows, true);
+    }
   }
 
   /** Put on the lists of a set's slices the records of `rows` they had masked. */
@@ -256,4 +289,36 @@ function takeOff(slice: BackupSlice, rows: number, undeleted: boolean): void {
     slice[count] -= taken;
     left -= taken;
   }
+}
+
+/**
+ * What a rewind writes through, `runs` told of each record before it is put
+ * back: an update sends the fields the org holds otherwise.
+ */
+export function tellingRuns<
+  Org extends {
+    update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
+  },
+>(
+  runs: Pick<RunsPutBack, 'before' | 'beforeUndelete'>,
+  org: Org,
+  undelete: (ids: string[]) => Promise<unknown>,
+): { org: Org; undelete: (ids: string[]) => Promise<unknown> } {
+  const told = Object.create(org) as Org;
+  told.update = async (objectApiName, records) => {
+    await runs.before(
+      objectApiName,
+      records.flatMap(({ Id, ...fields }) =>
+        typeof Id === 'string' ? [{ id: Id, fields: Object.keys(fields) }] : [],
+      ),
+    );
+    return org.update(objectApiName, records);
+  };
+  return {
+    org: told,
+    undelete: async (ids) => {
+      await runs.beforeUndelete(ids);
+      return undelete(ids);
+    },
+  };
 }

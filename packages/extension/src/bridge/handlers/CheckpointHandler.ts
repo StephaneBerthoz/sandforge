@@ -54,6 +54,7 @@ import type {
 import {
   buildResponse,
   sendHandlerError,
+  sendNotification,
   sendOperationCompleted,
   sendOperationProgress,
   sendOperationStarted,
@@ -87,6 +88,7 @@ import {
   recordWriteRun,
 } from '../../modules/audit/auditTrail.js';
 import { StepCancelledError } from '../../modules/automation/StepExecutor.js';
+import { tellingRuns, type RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { removalAuditObjects } from '../../modules/forge/removalOutcome.js';
 import { withRestoreAudit } from '../../modules/sync/SyncRunRestore.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
@@ -279,6 +281,12 @@ export interface WindowWriters {
    * mark, and only its own, does not count.
    */
   writingTo?: (orgId: string, except?: string) => boolean;
+  /**
+   * The masking runs of the registered org DataOps left stopped: a rewind
+   * asked to put masked values back tells them of each record first, so that
+   * a resume does not take it for masked.
+   */
+  maskingRuns?: (orgId: string) => RunsPutBack;
 }
 
 /** A refusal of an export or an import, by its code, in the words a person reads. */
@@ -3132,6 +3140,8 @@ export class CheckpointHandler implements DomainHandler {
     const registry = this.deps.infraServices?.backgroundRegistry;
     // Held from the request on: the page offers Stop as soon as it asks.
     const pending = registry?.holdUntilStart(msg.id);
+    /** The maskings of the org left stopped, when the rewind puts masked values back. */
+    let maskings: RunsPutBack | undefined;
     try {
       const m = await this.modules();
       const store = await this.openedStore();
@@ -3168,10 +3178,15 @@ export class CheckpointHandler implements DomainHandler {
         checkpoint,
         `Rewinding ${orgName} to '${checkpoint.name}'`,
         async (signal, onProgress) => {
+          // Masked fields go back only when asked: without it, no masking is undone.
+          if (parsed.acceptUnmask === true) maskings = this.writers.maskingRuns?.(org.id);
+          const direct = {
+            org: m.rewindOrgOf(conn),
+            undelete: (ids: string[]): Promise<unknown> => conn.soap.undelete(ids),
+          };
           const outcome = await m.rewindOrg(
             {
-              org: m.rewindOrgOf(conn),
-              undelete: (ids) => conn.soap.undelete(ids),
+              ...(maskings ? tellingRuns(maskings, direct.org, direct.undelete) : direct),
               store,
               readAutomation: (objects) => this.readAutomation(org.id, objects),
               runWriting: this.runWriting(
@@ -3226,6 +3241,12 @@ export class CheckpointHandler implements DomainHandler {
       this.fail(msg, err, 'REWIND_ERROR');
     } finally {
       pending?.release();
+      // Stopped part way too, it put back what a masking still open has to mask again.
+      const voice = parsed.fromPage === true ? 'page' : undefined;
+      for (const line of maskings?.lines(voice, false) ?? []) {
+        const said = `${line.charAt(0).toUpperCase()}${line.slice(1)}.`;
+        sendNotification(this.deps, 'warning', 'Rewind', said, { autoDismissMs: null });
+      }
     }
   }
 
