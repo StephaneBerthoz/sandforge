@@ -529,8 +529,14 @@ describe('how far a clone of the whole org is anonymized', () => {
       anonymizationMode: 'everything',
       personalFieldsCopied: { objects: 0, fields: 0 },
     });
-    expect(textOf(result)).toContain(', every personal field anonymized');
+    expect(textOf(result)).toContain(', anonymized in the mode everything');
+    expect(textOf(result)).not.toContain('every personal field');
+    expect(textOf(result)).toContain('No field SandForge recognizes is copied as it is');
     expect(textOf(result)).not.toContain(ASKS);
+    // The plan keeps the parameter: its clone is not told to give it again.
+    expect(textOf(result)).not.toContain('again in the clone');
+    const unconfirmed = await c.call('clone_org', { plan: id });
+    expect(textOf(unconfirmed)).toContain('It goes in the mode everything. ');
 
     const other = await c.call('clone_org', {
       plan: id,
@@ -636,6 +642,7 @@ describe('clone_org', () => {
     expect(unconfirmed.structuredContent.refusal?.code).toBe('CONFIRM');
     expect(textOf(unconfirmed)).toContain('clone_org writes to TGT');
     expect(textOf(unconfirmed)).toContain('clone_org_plan says what it would write');
+    expect(textOf(unconfirmed)).toContain('Its plan goes in the mode standard. ');
     const other = await c.call('clone_org', { plan: id, confirm: 'SRC' });
     expect(other.structuredContent.refusal?.code).toBe('CONFIRM');
 

@@ -31,7 +31,7 @@ import {
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 import { runInProcess } from './testing/envWorld.js';
 import { undeletableRefusal } from './undeletableAnswer.js';
-import { anonymizationWords } from './anonymizationWords.js';
+import { anonymizationWords, briefWords } from './anonymizationWords.js';
 import { commandOf } from './invocation.js';
 import { STRUCTURED_BUDGET, TEXT_BUDGET } from './mcpAnswerDigest.js';
 
@@ -213,6 +213,21 @@ describe('sandforge-mcp: its help and how its process ends', () => {
     }
     expect(exits).toEqual([2, 2]);
     expect(err).toContain('Run with --help.');
+
+    // How far the clones anonymize, set to a word it took for nothing.
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'all');
+    await expect(main(['node', 'sandforge-mcp.ts'])).rejects.toThrow('exit 2');
+    vi.unstubAllEnvs();
+    expect(err).toContain('SANDFORGE_ANONYMIZATION is "all": everything has clone_record, ');
+    expect(out.replace(/\s+/g, ' ')).toContain(
+      'SANDFORGE_ANONYMIZATION neither everything nor standard',
+    );
+    // Which tools the variable reaches, and the two it does not.
+    expect(out.replace(/\s+/g, ' ')).toContain(
+      'SANDFORGE_ANONYMIZATION=everything clone_record, clone_records and clone_org_plan go as ' +
+        'with anonymizeEverything: true, and none asks for less; env_apply goes by its file and ' +
+        'checkpoint_replay by its mask, whatever it says',
+    );
   });
 });
 
@@ -3081,7 +3096,8 @@ describe('sandforge-mcp: what the tools reach', () => {
       'clone_org_plan, show the person the question its plan comes back with, then clone_org ' +
         'with that plan and confirm. Every clone of the whole org is anonymized, and so are ' +
         'those clone_record and clone_records make of a production source: no parameter turns ' +
-        `it off. ${anonymizationWords('standard', 'anonymizeEverything: true')}`,
+        'it off, and none replaces all that is personal. A dry run and a plan say what stays: ask ' +
+        'the person which they want before you confirm.',
     );
     expect(said).toContain(
       'A call still running after 45 seconds hands back a run: run_status follows it, run_stop ' +
@@ -3190,9 +3206,8 @@ describe('sandforge-mcp: a production source, cloned by clone_record and clone_r
       const description = tools.find((tool) => tool.name === name)?.description ?? '';
       expect(description, name).toContain(
         'A source that is a production org, or will not say whether it is one, is anonymized, ' +
-          `always. ${anonymizationWords('standard', 'anonymizeEverything: true')} The dry run ` +
-          'names the fields it would copy as they are: ask the person using you which they want ' +
-          'before you confirm.',
+          `always. ${briefWords('anonymizeEverything: true')} The dry run names the fields it ` +
+          'recognizes and would copy: ask the person using you which they want before you confirm.',
       );
     }
     await c.close();
@@ -3237,7 +3252,7 @@ describe('sandforge-mcp: a production source, cloned by clone_record and clone_r
 
     const said = textOf(await c.call('clone_record', { ...RECORD, dryRun: false, confirm: 'SB' }));
 
-    expect(said).toContain('Copied as they are: company names');
+    expect(said).toContain('Copied as they are: account and company names');
     expect(said).toContain('  Account: BillingCity, Name');
     expect(said).not.toContain(ASKS);
     await c.close();
@@ -3264,6 +3279,10 @@ describe('sandforge-mcp: a production source, cloned by clone_record and clone_r
       expect(asked).toContain(anonymizationWords('everything'));
       expect(asked).not.toContain('set for this server');
       expect(asked).not.toContain(ASKS);
+      expect(asked).toContain(
+        'No field SandForge recognizes is copied as it is: an empty personalFieldsCopied does not ' +
+          'say that nothing personal is.',
+      );
 
       const refused = await c.call(tool, { ...base, anonymizeEverything: false });
       expect(refused.structuredContent).toMatchObject({ refusal: { code: 'ARGUMENTS' } });
@@ -3271,6 +3290,18 @@ describe('sandforge-mcp: a production source, cloned by clone_record and clone_r
       expect(ran).toHaveLength(1);
       await c.call(tool, base);
       expect(ran[1]?.args).not.toContain('--anonymize-everything');
+
+      // The clone that follows goes in its own mode, not the dry run's: both say so.
+      expect(asked).toContain(
+        'Give anonymizeEverything: true again in the clone: without it, it goes in the mode standard.',
+      );
+      const forgotten = textOf(await c.call(tool, { ...base, dryRun: false }));
+      expect(forgotten).toContain(
+        'It goes in the mode standard: anonymizeEverything: true has it go further, given here too.',
+      );
+      const kept = await c.call(tool, { ...base, dryRun: false, anonymizeEverything: true });
+      expect(textOf(kept)).toContain('It goes in the mode everything. ');
+      expect(ran).toHaveLength(2);
     }
 
     vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
@@ -3281,6 +3312,7 @@ describe('sandforge-mcp: a production source, cloned by clone_record and clone_r
       expect(set).toContain(
         'SANDFORGE_ANONYMIZATION=everything, set for this server, asks for it.',
       );
+      expect(set).not.toContain('again in the clone');
     } finally {
       vi.unstubAllEnvs();
     }

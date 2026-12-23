@@ -19,7 +19,7 @@ import {
   type RunAnonymizationMode,
 } from '@sandforge/shared';
 import { z } from 'zod';
-import { anonymizationWords } from './anonymizationWords.js';
+import { anonymizationWords, briefWords } from './anonymizationWords.js';
 import { commandOf } from './invocation.js';
 import type { ClonePlanReceipt } from './mcpClonePlans.js';
 
@@ -27,25 +27,26 @@ import type { ClonePlanReceipt } from './mcpClonePlans.js';
 export const EVERYTHING_PARAMETER = 'anonymizeEverything: true';
 
 /** What a clone of a tool replaces unless told more, and the parameter that tells it. */
-const BY_DEFAULT = anonymizationWords('standard', EVERYTHING_PARAMETER);
+const BY_DEFAULT = briefWords(EVERYTHING_PARAMETER);
 
-/** What the server says as a whole of what its clones anonymize. */
+/** What the server says as a whole of what its clones anonymize: each tool says what stays. */
 export const CLONES_ANONYMIZE_WORDS =
   'Every clone of the whole org is anonymized, and so are those clone_record and clone_records ' +
-  `make of a production source: no parameter turns it off. ${BY_DEFAULT} A dry run and a plan ` +
-  'name the fields they would copy as they are: ask the person which they want before you confirm.';
+  'make of a production source: no parameter turns it off, and none replaces all that is ' +
+  'personal. A dry run and a plan say what stays: ask the person which they want before you ' +
+  'confirm.';
 
 /** What `clone_record` and `clone_records` say of a production source, in their description. */
 export const ANONYMIZED_SOURCE_WORDS =
   'A source that is a production org, or will not say whether it is one, is anonymized, always. ' +
-  `${BY_DEFAULT} The dry run names the fields it would copy as they are: ask the person using ` +
+  `${BY_DEFAULT} The dry run names the fields it recognizes and would copy: ask the person using ` +
   'you which they want before you confirm. anonymize: true anonymizes any other source too; the ' +
   "answer's anonymize and anonymizationMode say what the clone did.";
 
 /** What `clone_org_plan` says of it, in its description. */
 export const ANONYMIZED_ORG_WORDS =
-  `The clone is anonymized, always. ${BY_DEFAULT} The plan says how many fields it would copy as ` +
-  'they are: ask the person which they want before clone_org.';
+  `The clone is anonymized, always. ${BY_DEFAULT} The plan counts the fields it recognizes and ` +
+  'would copy: ask the person which they want before clone_org.';
 
 /** What the `anonymize` parameter of `clone_record` and `clone_records` says. */
 export const ANONYMIZE_WORDS =
@@ -59,9 +60,28 @@ export const ANONYMIZE_ORG_WORDS =
 
 /** What the `anonymizeEverything` parameter of the clones says. */
 export const ANONYMIZE_EVERYTHING_WORDS =
-  'true: anonymize the source whatever it is, and as far as it goes. ' +
-  `${anonymizationWords('everything')} Ask the person using you whether they want it before a ` +
-  'clone writes. false is refused: leave it out instead.';
+  'true: anonymize the source whatever it is, and replace account names, addresses and, in ' +
+  "texts, emails, phone numbers and the record's own names too; the answer says what stays. Ask " +
+  'the person using you whether they want it before a clone writes, and give it again in the ' +
+  'clone. false is refused: leave it out instead.';
+
+/**
+ * Why the server does not start on the value of `SANDFORGE_ANONYMIZATION`
+ * it was given, or undefined when it reads it: `everything`, `standard`, or
+ * nothing. A value it did not know — `all`, `true`, `1` — was read as
+ * nothing, and whoever set it believed every clone went further.
+ */
+export function anonymizationSettingRefusal(
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const value = env[ANONYMIZATION_ENV];
+  if (['', 'standard', 'everything'].includes(value?.trim().toLowerCase() ?? '')) return undefined;
+  return (
+    `${ANONYMIZATION_ENV} is "${value}": everything has clone_record, clone_records and ` +
+    `clone_org_plan go as with ${EVERYTHING_PARAMETER}, standard or leaving it out has each go as ` +
+    'its call says. The server did not start.'
+  );
+}
 
 /**
  * The mode a clone of a tool goes in: `everything` when its call asks for
@@ -104,13 +124,33 @@ export function planBelowTheServer(
       `clone_org: this server is set to anonymize everything (${ANONYMIZATION_ENV}=everything), ` +
       `and plan "${receipt.id}" was made without it. ` +
       (written
-        ? 'What its run wrote stays as it is: run_remove with module "forge" takes it back, then ' +
-          'clone_org_plan plans again, everything anonymized. To finish this plan as it was ' +
-          'shown, the person starts the server without the variable.'
-        : 'clone_org_plan again with the same parameters plans with everything anonymized: show ' +
-          'the person its question, then clone_org with its plan.') +
+        ? `What its run wrote stays as it is: runs_left with org "${receipt.target}" gives the ` +
+          'call that takes it back, then clone_org_plan again with the same parameters plans in ' +
+          'the mode everything. To finish this plan as it was shown, the person starts the ' +
+          'server without the variable.'
+        : 'clone_org_plan again with the same parameters plans in the mode everything: show the ' +
+          'person its question, then clone_org with its plan.') +
       ' Refused: nothing was read or written.',
   };
+}
+
+/** The tools that clone, whose call says how far the source is anonymized. */
+const CLONES: ReadonlySet<string> = new Set(['clone_record', 'clone_records', 'clone_org']);
+
+/**
+ * What the refusal of a clone called without its `confirm` says of the mode
+ * it would go in; nothing for another tool. A dry run in the mode
+ * `everything`, then a clone without the parameter, went in `standard`
+ * without a word.
+ *
+ * @param line - The arguments its script would run with.
+ */
+export function modeOfUnconfirmed(tool: string, line: readonly string[]): string {
+  if (!CLONES.has(tool)) return '';
+  if (line.includes(ANONYMIZE_EVERYTHING_FLAG)) return 'It goes in the mode everything. ';
+  return tool === 'clone_org'
+    ? 'Its plan goes in the mode standard. '
+    : `It goes in the mode standard: ${EVERYTHING_PARAMETER} has it go further, given here too. `;
 }
 
 /** The records a terminal's clone takes as `clone_records` takes them, as its flag writes them. */
@@ -224,15 +264,26 @@ function named(names: readonly string[], most: number): string {
   return names.slice(0, most).join(', ') + (more > 0 ? ` and ${more} more` : '');
 }
 
-/** The fields a clone copies as they are, a line an object, the most fields first. */
-function copiedLines({ copied }: AnonymizationSaid, source: string): string[] {
+/**
+ * The fields a clone copies as they are, a line an object, the most fields
+ * first: those SandForge recognizes, which it says, and says of none too. An
+ * empty list was read as a copy that held nothing personal.
+ */
+function copiedLines({ mode, copied }: AnonymizationSaid, source: string): string[] {
   const objects = Object.entries(copied).sort(
     ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
   );
-  if (objects.length === 0) return [];
+  if (objects.length === 0) {
+    return [
+      'No field SandForge recognizes is copied as it is: an empty personalFieldsCopied does not ' +
+        'say that nothing personal is.',
+    ];
+  }
   const more = objects.length - OBJECTS_NAMED;
   return [
-    `Fields that may hold personal data, copied as ${source} holds them:`,
+    `Fields SandForge recognizes as personal, copied as ${source} holds them` +
+      (mode === 'standard' ? ' (one-line texts are copied too, and not named)' : '') +
+      ':',
     ...objects
       .slice(0, OBJECTS_NAMED)
       .map(([object, fields]) => `  ${object}: ${named(fields, FIELDS_NAMED)}`),
@@ -261,12 +312,13 @@ function askedByTheServer(
  * anything is written, the question the person answers. Told "anonymized"
  * alone, a person agreed to a copy that held every company's name.
  *
- * @param how - How the person's yes is given to the tool, as the question says it.
+ * @param how - How the person's yes is given to the tool, as the question
+ *   says it; absent for a tool that is given it in its dry run, then in its clone.
  */
 export function anonymizationLines(
   said: AnonymizationSaid | undefined,
   call: { source: string; anonymizeEverything?: boolean | undefined; asks: boolean },
-  how = `${EVERYTHING_PARAMETER} in the dry run and in the clone`,
+  how?: string,
 ): string[] {
   if (said === undefined) return [];
   return [
@@ -275,7 +327,17 @@ export function anonymizationLines(
     ...(call.asks && leavesAChoice(said)
       ? [
           'Ask the person using you before you confirm, and wait for the answer: should these ' +
-            `fields be replaced too (${how}), or copied as they are?`,
+            `fields be replaced too (${how ?? `${EVERYTHING_PARAMETER} in the dry run and in the clone`}), ` +
+            'or copied as they are?',
+        ]
+      : []),
+    // The dry run's parameter is not kept for the clone, but by a plan or by this server's setting.
+    ...(call.asks &&
+    how === undefined &&
+    call.anonymizeEverything === true &&
+    modeOfCall({}) === 'standard'
+      ? [
+          `Give ${EVERYTHING_PARAMETER} again in the clone: without it, it goes in the mode standard.`,
         ]
       : []),
   ];

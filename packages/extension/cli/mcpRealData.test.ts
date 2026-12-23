@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { anonymizationWords } from './anonymizationWords';
+import { anonymizationWords, briefWords } from './anonymizationWords';
 import { parseArgs } from './clone/args';
 import { commandOf } from './invocation';
 import {
@@ -11,8 +11,10 @@ import {
   REAL_DATA_WORDS,
   anonymizationLines,
   anonymizationOf,
+  anonymizationSettingRefusal,
   everythingFlagOf,
   modeOfPlan,
+  modeOfUnconfirmed,
   planBelowTheServer,
   realDataRefusalOf,
   scopedRealDataWords,
@@ -53,7 +55,7 @@ describe('the words of a production source, in a clone of a record or of a query
 
     expect(refused()).toBe(
       'clone_org_plan: anonymizeEverything takes true alone. Left out, the clone is anonymized ' +
-        `all the same. ${anonymizationWords('standard', 'anonymizeEverything: true')} Nothing was run.`,
+        `all the same. ${briefWords('anonymizeEverything: true')} Nothing was run.`,
     );
 
     vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
@@ -103,15 +105,26 @@ describe('the words of a production source, in a clone of a record or of a query
   });
 
   it('says in each description what a clone replaces, what it copies as it is, and to ask the person', () => {
-    const byDefault = anonymizationWords('standard', 'anonymizeEverything: true');
-    for (const words of [CLONES_ANONYMIZE_WORDS, ANONYMIZED_SOURCE_WORDS, ANONYMIZED_ORG_WORDS]) {
-      expect(words).toContain(byDefault);
-      expect(words).toMatch(/ask the person (?:using you )?which they want/);
-      expect(words).not.toMatch(/every personal field|its personal fields/i);
+    for (const words of [ANONYMIZED_SOURCE_WORDS, ANONYMIZED_ORG_WORDS]) {
+      expect(words).toContain(briefWords('anonymizeEverything: true'));
     }
+    for (const words of [CLONES_ANONYMIZE_WORDS, ANONYMIZED_SOURCE_WORDS, ANONYMIZED_ORG_WORDS]) {
+      expect(words).toMatch(/ask the person (?:using you )?which they want/);
+    }
+    expect(CLONES_ANONYMIZE_WORDS).toContain('none replaces all that is personal');
     expect(ANONYMIZED_SOURCE_WORDS).toContain('production org');
     expect(ANONYMIZED_SOURCE_WORDS).toContain('is anonymized, always');
-    expect(ANONYMIZE_EVERYTHING_WORDS).toContain(anonymizationWords('everything'));
+    // What the dry run names is what SandForge recognizes, never all of it.
+    expect(ANONYMIZED_SOURCE_WORDS).toContain('names the fields it recognizes and would copy');
+    expect(ANONYMIZE_EVERYTHING_WORDS).toContain('give it again in the clone');
+    for (const words of [
+      CLONES_ANONYMIZE_WORDS,
+      ANONYMIZED_SOURCE_WORDS,
+      ANONYMIZED_ORG_WORDS,
+      ANONYMIZE_EVERYTHING_WORDS,
+    ]) {
+      expect(words).not.toMatch(/(?:every|its|all) personal fields?|company names/i);
+    }
   });
 });
 
@@ -151,13 +164,42 @@ describe('how far a clone of a tool goes', () => {
       message:
         'clone_org: this server is set to anonymize everything ' +
         '(SANDFORGE_ANONYMIZATION=everything), and plan "co-20261223-120000-abcd" was made ' +
-        'without it. clone_org_plan again with the same parameters plans with everything ' +
-        'anonymized: show the person its question, then clone_org with its plan. Refused: ' +
+        'without it. clone_org_plan again with the same parameters plans in the mode ' +
+        'everything: show the person its question, then clone_org with its plan. Refused: ' +
         'nothing was read or written.',
     });
+    // Part of it written: runs_left finds the run, whose journal no one was shown.
     expect(planBelowTheServer(plan, true)?.message).toContain(
-      'run_remove with module "forge" takes it back, then clone_org_plan plans again',
+      'What its run wrote stays as it is: runs_left with org "TGT" gives the call that takes it ' +
+        'back, then clone_org_plan again with the same parameters plans in the mode everything.',
     );
+  });
+
+  it('says of a clone called without its confirm the mode it goes in, and of no other tool', () => {
+    const all = ['--source', 'SRC', '--anonymize-everything', '--json'];
+    for (const tool of ['clone_record', 'clone_records', 'clone_org']) {
+      expect(modeOfUnconfirmed(tool, all)).toBe('It goes in the mode everything. ');
+    }
+    for (const tool of ['clone_record', 'clone_records']) {
+      expect(modeOfUnconfirmed(tool, ['--json'])).toBe(
+        'It goes in the mode standard: anonymizeEverything: true has it go further, given here too. ',
+      );
+    }
+    expect(modeOfUnconfirmed('clone_org', ['--json'])).toBe('Its plan goes in the mode standard. ');
+    expect(modeOfUnconfirmed('env_apply', ['--json'])).toBe('');
+  });
+
+  it('refuses a value of the variable it does not know, which it took for nothing, naming the two it does', () => {
+    for (const value of ['all', 'true', '1', 'every', 'ask', '--anonymize-everything']) {
+      expect(anonymizationSettingRefusal({ SANDFORGE_ANONYMIZATION: value })).toBe(
+        `SANDFORGE_ANONYMIZATION is "${value}": everything has clone_record, clone_records and ` +
+          'clone_org_plan go as with anonymizeEverything: true, standard or leaving it out has ' +
+          'each go as its call says. The server did not start.',
+      );
+    }
+    for (const value of [undefined, '', ' ', 'standard', 'everything', ' Everything ']) {
+      expect(anonymizationSettingRefusal({ SANDFORGE_ANONYMIZATION: value })).toBeUndefined();
+    }
   });
 });
 
@@ -167,7 +209,8 @@ describe('what the server adds to the answer of a clone', () => {
 
     expect(anonymizationLines(said, { source: 'SRC', asks: true })).toEqual([
       `This clone is anonymized. ${anonymizationWords('standard')}`,
-      'Fields that may hold personal data, copied as SRC holds them:',
+      'Fields SandForge recognizes as personal, copied as SRC holds them (one-line texts are ' +
+        'copied too, and not named):',
       '  Account: BillingCity, Name',
       '  Contact: Description',
       'Ask the person using you before you confirm, and wait for the answer: should these fields ' +
@@ -176,7 +219,12 @@ describe('what the server adds to the answer of a clone', () => {
     ]);
   });
 
-  it('asks nothing of a clone that wrote, of one that leaves none, or of one asked for everything', () => {
+  /** That no field is named, which is no promise. */
+  const NONE_NAMED =
+    'No field SandForge recognizes is copied as it is: an empty personalFieldsCopied does not say ' +
+    'that nothing personal is.';
+
+  it('asks nothing of a clone that wrote, of one that copies none it recognizes, or of one asked for everything', () => {
     const asked = (said: ReturnType<typeof anonymizationOf>, asks: boolean) =>
       anonymizationLines(said, { source: 'SRC', asks }).filter((line) => line.endsWith('?'));
 
@@ -185,16 +233,40 @@ describe('what the server adds to the answer of a clone', () => {
     expect(asked(anonymizationOf(answer('everything'), WRITTEN), true)).toEqual([]);
   });
 
+  it('says of an empty list, in either mode, that it is no promise that nothing personal is copied', () => {
+    for (const said of [
+      anonymizationOf(answer(), new Set(['Case'])),
+      anonymizationOf(answer('everything'), WRITTEN),
+    ]) {
+      expect(anonymizationLines(said, { source: 'SRC', asks: false })).toContain(NONE_NAMED);
+    }
+  });
+
   it('says of a clone in the mode everything who asked for it, when no parameter did', () => {
     const said = anonymizationOf(answer('everything'), WRITTEN);
 
     expect(anonymizationLines(said, { source: 'SRC', asks: true })).toEqual([
       `This clone is anonymized. ${anonymizationWords('everything')} ` +
         'SANDFORGE_ANONYMIZATION=everything, set for this server, asks for it.',
+      NONE_NAMED,
     ]);
-    expect(
-      anonymizationLines(said, { source: 'SRC', asks: true, anonymizeEverything: true }),
-    ).toEqual([`This clone is anonymized. ${anonymizationWords('everything')}`]);
+  });
+
+  it('has the parameter given again after a dry run it was given to, but where a plan or this server keeps it', () => {
+    const said = anonymizationOf(answer('everything'), WRITTEN);
+    const asked = { source: 'SRC', asks: true, anonymizeEverything: true };
+    const GIVE_IT_AGAIN =
+      'Give anonymizeEverything: true again in the clone: without it, it goes in the mode standard.';
+
+    expect(anonymizationLines(said, asked)).toEqual([
+      `This clone is anonymized. ${anonymizationWords('everything')}`,
+      NONE_NAMED,
+      GIVE_IT_AGAIN,
+    ]);
+    expect(anonymizationLines(said, { ...asked, asks: false })).not.toContain(GIVE_IT_AGAIN);
+    expect(anonymizationLines(said, asked, 'clone_org_plan again')).not.toContain(GIVE_IT_AGAIN);
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+    expect(anonymizationLines(said, asked)).not.toContain(GIVE_IT_AGAIN);
   });
 
   it('says nothing of a clone that does not anonymize, or did not say, and holds a long list short', () => {

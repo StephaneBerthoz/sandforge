@@ -135,6 +135,12 @@ describe('startSettingsOf: what the server is started with', () => {
     expect(badList).toMatchObject({
       refusal: expect.stringContaining(`${WRITE_ORGS_VARIABLE} names no org`) as string,
     });
+    // How far the clones anonymize, set to a value nothing reads.
+    expect(startSettingsOf([], TOOLS, { SANDFORGE_ANONYMIZATION: 'all' })).toEqual({
+      refusal: expect.stringMatching(
+        /^SANDFORGE_ANONYMIZATION is "all": everything has .* The server did not start\.$/,
+      ) as string,
+    });
     expect(startSettingsOf([], TOOLS, { [READ_ONLY_VARIABLE]: '1' })).toMatchObject({
       writeOrgs: { kind: 'none' },
       unattended: false,

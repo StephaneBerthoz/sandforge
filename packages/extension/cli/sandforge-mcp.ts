@@ -100,6 +100,7 @@ import {
   anonymizationOf,
   everythingFlagOf,
   modeOfPlan,
+  modeOfUnconfirmed,
   planBelowTheServer,
   realDataRefusalOf,
   scopedRealDataWords,
@@ -944,6 +945,7 @@ export function confirmRefusal(
   served: Pick<ServedTool, 'definition' | 'writes' | 'readFirst'>,
   org: string,
   given: string | undefined,
+  line: readonly string[] = [],
 ): string {
   const asked =
     given === undefined
@@ -952,6 +954,7 @@ export function confirmRefusal(
   return (
     `${served.definition.name} writes to ${org}: it ${served.writes ?? 'writes to the org'}. ` +
     `This call ${asked}. ` +
+    modeOfUnconfirmed(served.definition.name, line) +
     (served.readFirst !== undefined ? `Before it, ${served.readFirst}. ` : '') +
     `Give confirm: "${org}" once the person using you has agreed to this write. Refused: ` +
     'nothing was read or written.'
@@ -1955,7 +1958,7 @@ export function planLines(plan: PlanSummary, writeOrgs: WriteOrgs = ANY_ORG): st
   return [
     `The plan "${plan.id}": ${plan.records} records of ${plan.objects} objects into ` +
       `${plan.target}, ${what}, ` +
-      (plan.anonymizationMode === 'everything' ? 'every personal field anonymized' : 'anonymized') +
+      `anonymized in the mode ${plan.anonymizationMode}` +
       (plan.durationSeconds !== undefined
         ? `; its writes take about ${plan.durationSeconds} seconds`
         : '') +
@@ -3667,8 +3670,9 @@ export const TOOLS: readonly ServedTool[] = [
             'kept, never written over.',
         ),
         mask: acceptance(
-          'Mask the names, emails, phone numbers and birthdates of people, and redact the texts; ' +
-            "company names, most of each address and another record's names in a text stay. " +
+          'Mask the names, emails, phone numbers and birthdates of people, and redact the long ' +
+            'texts; account names, most of each address, one-line texts such as a subject and ' +
+            "another record's names stay. " +
             'Required of a checkpoint of a Partial Copy, a Full or a Staging sandbox, which may ' +
             'hold real data.',
         ),
@@ -5085,7 +5089,8 @@ export function serve(options: ServeOptions): Serving {
         const busy = other && served.whileBusy?.(other, call.writesTo);
         if (busy) return { result: completed(era, { ...refused(busy.code, busy.message) }) };
         if (call.confirm !== call.writesTo) {
-          const unconfirmed = confirmRefusal(served, call.writesTo, call.confirm);
+          const line = 'args' in call.run ? call.run.args : [];
+          const unconfirmed = confirmRefusal(served, call.writesTo, call.confirm, line);
           return { result: completed(era, { ...refused('CONFIRM', unconfirmed) }) };
         }
         // Nothing awaited since the org was found free: a call sent with this one finds it taken.
@@ -5422,7 +5427,8 @@ Exit codes:
   1              an error stopped the server, said on stderr
   2              a bad line or setting, nothing served: a flag it does not read, a list of
                  ${WRITE_ORGS_FLAG} or ${WRITE_ORGS_VARIABLE} that names no org or a word no alias,
-                 ${READ_ONLY_VARIABLE} neither on nor off
+                 ${READ_ONLY_VARIABLE} neither on nor off,
+                 ${ANONYMIZATION_ENV} neither everything nor standard
   129, 130, 143  a SIGHUP, a Ctrl-C or a SIGTERM stopped it, the scripts under way stopped
                  first
   A tool's script ends with its own code, which the call's answer says, never the server's:
@@ -5440,8 +5446,11 @@ Environment:
                                 as ${WRITE_ORGS_FLAG}, for a client whose configuration sets
                                 variables
   ${ANONYMIZATION_ENV}=everything
-                                every clone of a tool goes as with ${EVERYTHING_PARAMETER},
-                                and none asks for less
+                                clone_record, clone_records and clone_org_plan go as with
+                                ${EVERYTHING_PARAMETER}, and none asks for less;
+                                env_apply goes by its file and checkpoint_replay by its mask,
+                                whatever it says; standard, or leaving it out: as each call
+                                says
   ${READ_ONLY_VARIABLE}=1     as ${READ_ONLY_FLAG}
 
   --help                        this text
