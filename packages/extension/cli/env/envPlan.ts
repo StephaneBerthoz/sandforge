@@ -1635,6 +1635,8 @@ function usersLines(action: EnvAction): string[] {
 export interface EnvPlanLinesExtra {
   /** What the audits the file asks cost once the apply wrote: `auditPlanLine`'s. */
   audits?: string;
+  /** No earlier apply is known here: an apply on a terminal asks the alias rather than refuses. */
+  asksFirst?: boolean;
 }
 
 /**
@@ -1716,8 +1718,15 @@ export function planLines(
   for (const warning of plan.warnings ?? []) lines.push(`warning: ${warning}`);
   // Each refusal on its line, its code named, as a dry run names what a real run would meet.
   const refusals = planRefusals(plan);
+  // A first apply the reader is about to type goes through once the alias is
+  // typed: told it "would be refused", they stopped at their first plan.
+  const asked = extra.asksFirst === true && refusals.length === 1;
   for (const { code, message } of refusals) {
-    lines.push(`${ACT_NOW[act]} would be refused (${code}): ${message}`);
+    lines.push(
+      asked && code === 'NO_STATE'
+        ? `an apply now asks you to type ${alias} first; with --yes, it would be refused (${code}): ${message}`
+        : `${ACT_NOW[act]} would be refused (${code}): ${message}`,
+    );
   }
   if (plan.refusal !== undefined && refusals.length === 0) {
     lines.push(`${ACT_NOW[act]} would be refused: ${plan.refusal}`);

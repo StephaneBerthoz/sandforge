@@ -1115,6 +1115,8 @@ interface Prepared {
   noState?: EnvRefusal;
   /** No state and no run kept, which the apply's question on a terminal says: the alias typed accepts it. */
   noStateAsked?: true;
+  /** The same, of a plan: the apply it plans asks the alias on a terminal, and refuses with --yes. */
+  noStateAsks?: true;
   /** The state this machine kept of the sandbox before its refresh, set aside: the plan says it. */
   refreshed?: EnvPlanRefreshed;
   /** The file lets the sandbox through by its My Domain. */
@@ -1229,6 +1231,7 @@ async function prepare(
   const warnings: string[] = [];
   let noState: EnvRefusal | undefined;
   let noStateAsked = false;
+  let noStateAsks = false;
   let refreshed: EnvPlanRefreshed | undefined;
   if (state === undefined && plans) {
     const runsKept = await envRunsKept({ store, journalDir }, { resolved, target });
@@ -1237,8 +1240,8 @@ async function prepare(
     const before = await store.refreshedOf(target, resolved.checked.file.name);
     // A first apply on a terminal asks the alias, which accepts it: a job
     // with --yes, --json or no terminal, its cache lost, stays refused.
-    const asked =
-      !args.acceptNoState && !runsKept && asksOnTerminal(args, deps) && target.kind !== 'scratch';
+    const first = !args.acceptNoState && !runsKept && target.kind !== 'scratch';
+    const asked = first && asksOnTerminal(args, deps);
     const guarded = noStateGuard(
       target,
       resolved.checked.file.name,
@@ -1246,8 +1249,11 @@ async function prepare(
       runsKept,
       before,
     );
-    if ('refusal' in guarded) noState = guarded.refusal;
-    else if (guarded.refreshed !== undefined) refreshed = guarded.refreshed;
+    if ('refusal' in guarded) {
+      noState = guarded.refusal;
+      // A plan kept is applied by --plan, which asks no question.
+      noStateAsks = first && args.out === undefined;
+    } else if (guarded.refreshed !== undefined) refreshed = guarded.refreshed;
     else {
       warnings.push(guarded.warning);
       noStateAsked = asked;
@@ -1310,6 +1316,7 @@ async function prepare(
     warnings,
     ...(noState !== undefined ? { noState } : {}),
     ...(noStateAsked ? { noStateAsked: true as const } : {}),
+    ...(noStateAsks ? { noStateAsks: true as const } : {}),
     ...(refreshed !== undefined ? { refreshed } : {}),
     listedByMyDomain,
     runner:
@@ -2763,9 +2770,11 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           planOf(prepared, args, say, signal),
         );
         const audits = auditsPlanLineOf(prepared.resolved);
-        for (const line of planLines(plan, 'apply', audits !== undefined ? { audits } : {})) {
-          say(line);
-        }
+        const extra = {
+          ...(audits !== undefined ? { audits } : {}),
+          asksFirst: prepared.noStateAsks === true,
+        };
+        for (const line of planLines(plan, 'apply', extra)) say(line);
         if (args.out !== undefined) {
           const saved = savedPlanOf({
             plan,

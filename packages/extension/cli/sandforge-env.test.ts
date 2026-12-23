@@ -1033,6 +1033,16 @@ describe('the guards, as the command line meets them', () => {
       expect(world.records('Account')).toHaveLength(2);
     });
 
+    it('is said by its plan to ask the alias, where a plan kept with --out is refused', async () => {
+      worldOf();
+      await run(['plan', '--org', 'DEV']);
+      expect(stdout.join('')).toContain(
+        'an apply now asks you to type DEV first; with --yes, it would be refused (NO_STATE): ',
+      );
+      await run(['plan', '--org', 'DEV', '--out', join(dir, 'kept.json')]);
+      expect(stdout.join('')).toContain('an apply now would be refused (NO_STATE): ');
+    });
+
     it('writes nothing when the alias typed is not the org’s, exit 1', async () => {
       worldOf();
       const { asked, ask } = terminal('dev');

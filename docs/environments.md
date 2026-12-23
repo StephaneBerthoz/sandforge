@@ -448,7 +448,7 @@ state: none on this machine
 totals: 1 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
 API requests: about 0, 14000 left; not counted: the requests of the run of customers, which its script does not estimate
 data storage: about 0 MB, 5 MB left
-an apply now would be refused (NO_STATE): This machine keeps no state of uat-masked on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. If no apply ran there before, go ahead: on a terminal, apply asks you to type the alias; with --yes, it takes --accept-no-state. If one did, restore the journal directory it kept. Nothing was written.
+an apply now asks you to type uat first; with --yes, it would be refused (NO_STATE): This machine keeps no state of uat-masked on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. If no apply ran there before, go ahead: on a terminal, apply asks you to type the alias; with --yes, it takes --accept-no-state. If one did, restore the journal directory it kept. Nothing was written.
 
 Plan: nothing was written to uat.
 A real run would be refused, 1 reason, said above: NO_STATE.
@@ -658,7 +658,7 @@ API requests: about 45, 14000 left
 data storage: about 0 MB, 5 MB left
 emails to people: 2, which the line accepts with --accept-user-emails
 warning: uat: listed by its My Domain
-an apply now would be refused (NO_STATE): This machine keeps no state of uat-testers on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. If no apply ran there before, go ahead: on a terminal, apply asks you to type the alias; with --yes, it takes --accept-no-state. If one did, restore the journal directory it kept. Nothing was written.
+an apply now asks you to type uat first; with --yes, it would be refused (NO_STATE): This machine keeps no state of uat-testers on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. If no apply ran there before, go ahead: on a terminal, apply asks you to type the alias; with --yes, it takes --accept-no-state. If one did, restore the journal directory it kept. Nothing was written.
 
 Plan: nothing was written to uat.
 A real run would be refused, 1 reason, said above: NO_STATE.
@@ -2211,7 +2211,7 @@ And:
 - **a replay resource's checkpoint this machine does not keep** (`REPLAY_CHECKPOINT_NOT_FOUND`), with the line that takes one before the next refresh, exit `1`; and what the replay itself refuses, in its words ([A replay resource](#a-replay-resource));
 - **the handoff note inside the repository that holds the file**, `--handoff` without `--out-in-repository`, exit `2`, before any org is reached.
 
-Each refusal of a plan is said on its line, its code named -- `an apply now would be refused (NO_STATE): …` --, and so is each refusal of an `apply` or a `destroy` refused at its plan or by its own guard: `refused (LOCKED): …`. A resource the plan blocks is said under the code its script gave, or `RESOURCE_BLOCKED` when it gave none -- its source or what the org holds of it not read, its dry run that did not answer --; the sums of the day come after the resources blocked on their own, each under its `ENV_` code and in its own sentence. With `--json`, every answer that refuses carries `refused: { code, message }`, the first of its refusals, the others under `alsoRefused`, as every other script's does, and a plan, the dry run of the apply, also `wouldBeRefused` and `wouldBeRefusedCodes`. `refusal` and `refusalCodes` stay as they were: `refusal` is an object of a command its guard stopped (`STORE_IN_REPOSITORY`) and a sentence of a plan (`NO_STATE`), and `jq -r '(.refused // .refusal).code'` reads a code from either.
+Each refusal of a plan is said on its line, its code named -- `an apply now would be refused (RESOURCE_BLOCKED): …` --, and so is each refusal of an `apply` or a `destroy` refused at its plan or by its own guard: `refused (LOCKED): …`. A resource the plan blocks is said under the code its script gave, or `RESOURCE_BLOCKED` when it gave none -- its source or what the org holds of it not read, its dry run that did not answer --; the sums of the day come after the resources blocked on their own, each under its `ENV_` code and in its own sentence. With `--json`, every answer that refuses carries `refused: { code, message }`, the first of its refusals, the others under `alsoRefused`, as every other script's does, and a plan, the dry run of the apply, also `wouldBeRefused` and `wouldBeRefusedCodes`. `refusal` and `refusalCodes` stay as they were: `refusal` is an object of a command its guard stopped (`STORE_IN_REPOSITORY`) and a sentence of a plan (`NO_STATE`), and `jq -r '(.refused // .refusal).code'` reads a code from either.
 
 ## The state
 

@@ -811,6 +811,24 @@ describe('the plan, on the memory org', () => {
     ]);
   });
 
+  it('says an apply asks the alias first where no earlier apply is known, and is refused where another refusal stands beside', async () => {
+    const said = 'This machine keeps no state of case-flow on TGT. Nothing was written.';
+    const plan = await planOf(resolvedOf(document()), undefined, {
+      refusal: said,
+      refusalCodes: ['NO_STATE'],
+    });
+    expect(plan.refusalCodes).toEqual(['NO_STATE']);
+
+    expect(planLines(plan, 'apply', { asksFirst: true }).at(-1)).toBe(
+      `an apply now asks you to type ${plan.org.alias} first; with --yes, it would be refused (NO_STATE): ${said}`,
+    );
+    // A plan kept, or one whose runs this machine keeps, is refused all the same.
+    expect(planLines(plan).at(-1)).toBe(`an apply now would be refused (NO_STATE): ${said}`);
+
+    const two = { ...plan, refusalCodes: ['NO_STATE', 'ENV_STORAGE_EXCEEDED'] };
+    expect(planLines(two, 'apply', { asksFirst: true }).join('\n')).not.toContain('asks you to');
+  });
+
   it('answers a plan that refuses under refused and wouldBeRefused, as every script answers, its refusal and its codes as they were', async () => {
     const guarded = await planOf(resolvedOf(document()), undefined, {
       refusal: 'This machine keeps no state of case-flow on TGT.',
