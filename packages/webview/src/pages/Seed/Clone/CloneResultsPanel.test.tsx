@@ -530,9 +530,14 @@ describe('CloneResultsPanel', () => {
       expect(summary.textContent).toContain('Partially complete');
       expect(summary.textContent).not.toContain('Cancelled');
       const said = screen.getByTestId('clone-results-cancelled').textContent;
-      expect(said).toContain('its own file could not be written');
+      expect(said).toContain('its own file, which lists what it creates, could not be written');
       expect(said).toContain(why);
       expect(said).not.toContain('cancelled');
+      // Its file cut short, the results name no run: the removal is in History.
+      expect(screen.queryByTestId('seed-removal-of')).toBeNull();
+      expect(said).toContain(
+        'If History on the Seed page lists this clone, remove it there with “Sweep first” ticked: the sweep counts what it finds of those records, and what it does not take, you delete by hand. Then run the clone again.',
+      );
     });
 
     it('says the lookups it owed stay empty when the cancel came before its second pass', () => {

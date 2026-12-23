@@ -190,6 +190,7 @@ export interface CloneExecutionResult {
    * The id what the clone created in the target is kept under, as a seed's
    * is, for its removal from the results or Earlier seeds (`seed:remove`).
    * Set when it created a record; a record it linked to was the target's.
+   * Absent when its file lacks some of it: Earlier seeds lists it all the same.
    */
   runId?: string;
   /**

@@ -1204,7 +1204,7 @@
         "cancelled_one": "The clone was cancelled before it finished. By then it had created {{count}} record in the target org; it stays there.",
         "cancelled_other": "The clone was cancelled before it finished. By then it had created {{count}} records in the target org; they stay there.",
         "cancelledNothing": "The clone was cancelled before it created any record in the target org.",
-        "stoppedByFile": "The clone stopped before it finished: its own file could not be written, so nothing was sent after that. Free some disk space, or give yourself write access to the SandForge folder. Remove what this run created, if it created anything, then run the clone again.",
+        "stoppedByFile": "The clone stopped before it finished: its own file, which lists what it creates, could not be written, so nothing was sent after that. Free some disk space, or give yourself write access to the SandForge folder. The last records it wrote may be missing from that file. If History on the Seed page lists this clone, remove it there with “Sweep first” ticked: the sweep counts what it finds of those records, and what it does not take, you delete by hand. Then run the clone again.",
         "fieldsNotInTarget": "Left out of every record: the target org does not have these fields.",
         "lookupsNotCarried": "Written without a user or a queue the target org does not have: the platform filled the field itself, the owner with the user the clone writes as.",
         "lookupNotCarried_one": "{{field}} on {{count}} record",
