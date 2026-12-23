@@ -686,8 +686,9 @@ export interface CheckpointReplayChoices {
   /**
    * The mode a masking replay goes in (`sandforge.anonymization.mode`,
    * `--anonymize-everything`, `SANDFORGE_ANONYMIZATION`): in `everything`,
-   * company names, an assistant's name, every part of an address and a
-   * birthdate under another name are masked too. Absent, `standard`.
+   * account and company names, an assistant's name, the rest of most
+   * addresses and a birthdate under a name such as `DOB__c` are masked too.
+   * Absent, `standard`.
    */
   anonymizationMode?: RunAnonymizationMode;
 }

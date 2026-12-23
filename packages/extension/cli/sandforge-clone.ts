@@ -855,8 +855,8 @@ export function cloneInputLine(
 
 /**
  * The line a clone says of what it anonymizes, before it reads the source:
- * on, every personal field in the mode `everything`; off, the personal data
- * copied as the source holds it.
+ * on, and in the mode `everything` as far as SandForge goes; off, the
+ * personal data copied as the source holds it.
  *
  * @param why - Why it is on, when the line has to say it: a production source.
  */
@@ -867,7 +867,9 @@ export function anonymizeLine(
   if (!args.anonymize) return `anonymize: off, the personal data copied as ${args.source} holds it`;
   return (
     'anonymize: on' +
-    (args.anonymizationMode === 'everything' ? ', every personal field' : '') +
+    (args.anonymizationMode === 'everything'
+      ? ', every field SandForge recognizes as personal'
+      : '') +
     (why !== undefined ? `, ${why}` : '')
   );
 }

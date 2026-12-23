@@ -7,9 +7,11 @@
  *   setting. A question closed unanswered keeps `ask`, and the run goes as
  *   `standard`.
  * - `standard`: each module as it did before the setting.
- * - `everything`: every personal field is anonymized by default — the names
- *   of people and companies, the addresses, the email addresses and phone
- *   numbers, the birthdates, the fields the org classifies, the free text.
+ * - `everything`: what SandForge recognizes as personal is anonymized by
+ *   default — the names of people and accounts, the addresses, the email
+ *   addresses and phone numbers, the birthdates, the fields the org
+ *   classifies, and what it finds in texts. A field it does not recognize is
+ *   copied as it is.
  *
  * A command line and a pipeline have no editor setting: they go `standard`
  * unless given `--anonymize-everything`, or the environment variable

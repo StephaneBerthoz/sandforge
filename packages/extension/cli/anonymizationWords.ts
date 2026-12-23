@@ -3,9 +3,11 @@
  * source holds it, by its mode: the one place these words are written, for
  * the lines and the question of the clone, the MCP server's tools and the
  * plan of an environment. Each said its own, and "every personal field" was
- * promised of a clone that copies company names, most of an address and the
- * texts as they are. `mcpRealData.fields.test.ts` holds them to what a clone
- * writes, field by field.
+ * promised of a clone that copies account names, most of an address and the
+ * texts as they are. No mode replaces them all: SandForge replaces what it
+ * recognizes, by a field's name, its type and the org's classification, and
+ * these words say what stays. `mcpRealData.fields.test.ts` holds them to what
+ * a clone writes, field by field.
  */
 
 import {
@@ -30,21 +32,22 @@ interface ModeWords {
 const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
   standard: {
     replaced:
-      'the first and last names of people, email addresses, phone numbers, birthdates, the ' +
-      'street of a mailing or billing address, and the fields the source org classifies as ' +
-      'personal',
+      "people's first and last names, emails, phone numbers, birthdates, the street of a mailing " +
+      'or billing address, and what the source org classifies as personal',
     left:
-      'company names, the name of an assistant, the rest of the addresses, and texts such as a ' +
-      'description or a comment, with the names, emails and phone numbers typed in them',
+      "account and company names, the name of an assistant, of an email's sender or on a quote, " +
+      'the rest of the addresses, a birthdate in a field such as DOB__c, every text whatever it ' +
+      'holds, and any field SandForge does not recognize',
   },
   everything: {
     replaced:
-      'the names of people and companies, email addresses, phone numbers, birthdates, standard ' +
-      'addresses, the fields the source org classifies as personal, and, in the texts, the ' +
-      "email addresses, the phone numbers and the record's own names",
+      'the names of people and accounts, emails, phone numbers, birthdates, addresses, what the ' +
+      'source org classifies as personal, and, in texts, emails, phone numbers and the ' +
+      "record's own names",
     left:
-      "websites, custom address fields, and names typed in a text unless they are the record's " +
-      "own: a contact's name in a case stays",
+      "anyone else's name or a postal address in a text, a number without its country code in a " +
+      'one-line text, the names on a quote and part of its addresses, websites, fields of the ' +
+      'Address type, and any field SandForge does not recognize',
   },
 };
 
@@ -56,7 +59,8 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
  * a run in `standard` to copy them.
  */
 export const EVERYTHING_ADDS =
-  "company names, an assistant's name, every part of an address and a birthdate under another name";
+  "account and company names, an assistant's name, the rest of most addresses and a birthdate " +
+  'under a name such as DOB__c';
 
 /** What a clone in `mode` replaces, and what it copies as the source holds it. */
 export function modeWords(mode: RunAnonymizationMode): ModeWords {
@@ -66,16 +70,32 @@ export function modeWords(mode: RunAnonymizationMode): ModeWords {
 /**
  * What a clone in `mode` does to personal data, in two or three short
  * sentences: what it replaces, what it copies as it is, and how to have
- * that replaced too, or, in `everything`, what is left to read.
+ * more of that replaced, or, in `everything`, what is left to read. Said
+ * where a clone answers; before one is asked for, {@link briefWords}.
  *
  * @param everything - What asks for the rest, as its reader gives it: the
  *   flag on a terminal, the parameter of a tool.
  */
 export function anonymizationWords(mode: RunAnonymizationMode, everything?: string): string {
   const { replaced, left } = MODE_WORDS[mode];
-  const said = `Replaced: ${replaced}. Copied as they are: ${left}.`;
+  const said = `Replaced in the fields SandForge recognizes: ${replaced}. Copied as they are: ${left}.`;
   if (mode === 'everything') return `${said} Read the texts before you share the copy.`;
-  return everything === undefined ? said : `${said} ${everything} replaces those too.`;
+  return everything === undefined ? said : `${said} ${everything} replaces most of those too.`;
+}
+
+/**
+ * The same of a clone nobody asked more of, in the two sentences a tool's
+ * description holds: an agent reads them at each call, and the dry run says
+ * the rest.
+ *
+ * @param everything - What asks for more, as its reader gives it.
+ */
+export function briefWords(everything: string): string {
+  return (
+    "People's names, emails, phone numbers and birthdates are replaced in the fields SandForge " +
+    'recognizes; account names, most of each address and every text are copied as they are. ' +
+    `${everything} replaces most of those too, never all.`
+  );
 }
 
 /** What of a run says which personal fields it copies: its mode, and the fields it leaves out. */
@@ -86,12 +106,13 @@ interface CopyingRun {
 }
 
 /**
- * The fields that may hold personal data a run that anonymizes copies as the
- * source holds them, per object it writes: in `standard`, those the mode
- * `everything` would replace besides; in either, those discovery named
- * personal that its reader took out of the selection. An object with none is
- * left out. Read from the describes discovery read, of which none is asked
- * again.
+ * The fields SandForge recognizes as personal that a run that anonymizes
+ * copies as the source holds them, per object it writes: in `standard`, those
+ * the mode `everything` would replace besides; in either, those discovery
+ * named personal that its reader took out of the selection. An object with
+ * none is left out, and none at all is no promise: a text of one line and a
+ * field SandForge does not recognize are copied and not named here. Read from
+ * the describes discovery read, of which none is asked again.
  *
  * @param graph - The graph the run executes.
  * @param fieldsOf - An object's fields, as the source describes them.
@@ -156,17 +177,21 @@ export function copiedFieldsLines(
       ? `; ${ownOptionWords(ANONYMIZE_EVERYTHING_FLAG)} replaces them too`
       : '';
   return [
-    `copies ${countWords(copied)} that may hold personal data as ${run.source} holds them: ` +
+    `copies as ${run.source} holds them ${countWords(copied)} it recognizes as personal: ` +
       `${objects.map(([object, names]) => `${object} ${names.length}`).join(', ')} (--json ` +
       `names each)${more}`,
   ];
 }
 
+/** What a clone copies as it is and names nowhere, whatever its mode: what it does not recognize. */
+const NOT_RECOGNIZED = 'any field SandForge does not recognize';
+
 /**
  * What the question of a clone of the whole org says of personal data, for
- * whoever answers it: what is replaced, and how much is not. It said "no
+ * whoever answers it: what is replaced, and what is not. It said "no
  * personal field copied as it is" of a clone that copied the name of every
- * account.
+ * account, and "every personal field anonymized" of one that copied the
+ * names on its quotes.
  *
  * @param asIs - The personal fields it does not anonymize, by its gate: every
  *   one with `--no-anonymize`.
@@ -181,21 +206,22 @@ export function personalDataWords(
     const fields = asIs.reduce((sum, { fields: names }) => sum + names.length, 0);
     return fields > 0
       ? `${fields} personal field(s) of ${asIs.length} object(s) copied as they are`
-      : 'no personal field copied as it is';
+      : 'every field copied as it is, none recognized as personal';
   }
   const { mode, copied } = anonymization;
   const left = Object.keys(copied).length > 0;
   if (mode === 'everything') {
     return (
-      'every personal field anonymized, company names, addresses and texts among them' +
-      (left ? `, but for ${countWords(copied)} left out of the selection` : '') +
-      "; a name typed in a text stays unless it is the record's own"
+      'names, emails, phone numbers, addresses and texts anonymized in the fields SandForge ' +
+      `recognizes${left ? `, but for ${countWords(copied)} left out of the selection` : ''}; ` +
+      `copied as they are: in a text, anyone's name but the record's own, and ${NOT_RECOGNIZED}`
     );
   }
-  return left
-    ? `names, emails and phone numbers of people anonymized; ${countWords(copied)} copied as ` +
-        `they are: ${MODE_WORDS.standard.left}`
-    : 'no personal field copied as it is';
+  return (
+    "people's names, emails and phone numbers anonymized in the fields SandForge recognizes; " +
+    `copied as they are: ${left ? `${countWords(copied)} such as account names, addresses and long texts, ` : ''}` +
+    `every text of one line, and ${NOT_RECOGNIZED}`
+  );
 }
 
 /** The same of the objects a run writes rows of alone, as its plan counts them. */

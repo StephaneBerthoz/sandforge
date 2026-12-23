@@ -1030,8 +1030,10 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       // The names of the accounts go as they are, and whoever says yes reads so.
       expect(summary.personalFieldsCopied).toEqual({ Account: ['Name'] });
       expect(summary.wholeOrg.question).toContain(
-        'names, emails and phone numbers of people anonymized; 1 field(s) of 1 object(s) copied ' +
-          'as they are: company names, ',
+        "; people's names, emails and phone numbers anonymized in the fields SandForge " +
+          'recognizes; copied as they are: 1 field(s) of 1 object(s) such as account names, ' +
+          'addresses and long texts, every text of one line, and any field SandForge does not ' +
+          'recognize',
       );
       expect(summary.wholeOrg.question).not.toContain('no personal field copied as it is');
 
@@ -1040,7 +1042,12 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       expect(await run(argv('--dry-run', '--json', '--anonymize-everything'))).toBeUndefined();
       const all = JSON.parse(stdout.join('')) as typeof summary;
       expect(all.personalFieldsCopied).toEqual({});
-      expect(all.wholeOrg.question).toContain('; every personal field anonymized, company names, ');
+      expect(all.wholeOrg.question).toContain(
+        '; names, emails, phone numbers, addresses and texts anonymized in the fields SandForge ' +
+          "recognizes; copied as they are: in a text, anyone's name but the record's own, and any " +
+          'field SandForge does not recognize',
+      );
+      expect(all.wholeOrg.question).not.toContain('every personal field');
 
       stdout = [];
       withFakeOrgs({ source: { sandbox: false } });

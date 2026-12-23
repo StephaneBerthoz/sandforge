@@ -32,7 +32,7 @@ npx -y sandforge@<version> clone --record RECORD_ID --source SRC --target DEV --
 npx -y sandforge@<version> clone --record RECORD_ID --source SRC --target DEV --fail-on-partial --summary clone-run.json --json > clone-out.json
 ```
 
-From production, company names, most of an address and texts stay as read unless `clone --anonymize-everything`: ask the person.
+From production, account names, most of an address and texts stay as read unless `clone --anonymize-everything`: ask the person.
 
 ### Mask every personal field of a sandbox
 

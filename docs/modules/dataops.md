@@ -551,7 +551,7 @@ mask:
   out what your org refuses
 - **Redact, in a text.** Redact is for free text -- a description, a
   comment -- whose value is not personal as a whole: it replaces the personal
-  data the text holds and keeps the rest of it. It replaces what the personal
+  data it finds in the text and keeps the rest. It replaces what the personal
   data detector's content patterns find: an email address becomes one at
   `example.invalid`; a phone number one of the range kept for fiction,
   `+33 6 39 98 XX XX`, the range the rest of SandForge writes; an IBAN, a card

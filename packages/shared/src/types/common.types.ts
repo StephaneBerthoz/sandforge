@@ -108,9 +108,9 @@ export interface DateRange {
 /**
  * The framework an Autopilot run anonymizes by. `every_personal_field` is the
  * mode `everything` of `sandforge.anonymization.mode`: the fields the detector
- * names and those the org classifies, and company names, an assistant's name,
- * every part of an address, a birthdate under another name and the long texts
- * too.
+ * names and those the org classifies, and account and company names, an
+ * assistant's name, the rest of most addresses, a birthdate under a name such
+ * as `DOB__c` and the long texts too.
  */
 export type ComplianceFrameworkType =
   'gdpr' | 'ccpa' | 'hipaa' | 'pci_dss' | 'every_personal_field' | 'custom' | 'none';

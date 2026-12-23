@@ -3009,7 +3009,7 @@ describe('sandforge-clone describes', () => {
         [
           ['--anonymize-everything'],
           {},
-          'anonymize: on, every personal field',
+          'anonymize: on, every field SandForge recognizes as personal',
           {
             anonymize: true,
             anonymizationMode: 'everything',
@@ -3018,7 +3018,7 @@ describe('sandforge-clone describes', () => {
         [
           [],
           { SANDFORGE_ANONYMIZATION: 'everything' },
-          'anonymize: on, every personal field',
+          'anonymize: on, every field SandForge recognizes as personal',
           {
             anonymize: true,
             anonymizationMode: 'everything',

@@ -123,9 +123,10 @@ export interface ForgeConfig {
   anonymizePII: boolean;
   /**
    * What the run anonymizes when it anonymizes: `everything` adds, to the
-   * fields the detector names and those the org classifies, company names, an
-   * assistant's name, every part of an address, a birthdate under another
-   * name and the long texts (redacted where they stand). Absent or
+   * fields the detector names and those the org classifies, account and
+   * company names, an assistant's name, the rest of most addresses, a
+   * birthdate under a name such as `DOB__c` and the texts (redacted where
+   * they stand). Absent or
    * `standard`, the detector's and the org's fields, the first and last names
    * of people among them, as before the setting.
    */

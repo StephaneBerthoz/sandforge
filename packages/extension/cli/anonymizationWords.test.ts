@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   anonymizationOfPlan,
   anonymizationWords,
+  briefWords,
   copiedFieldsLines,
   personalDataWords,
   personalFieldsCopiedOf,
@@ -37,25 +38,42 @@ const EVERYTHING = { anonymizationMode: 'everything', fieldExclusions: {} } as c
 afterEach(() => vi.unstubAllEnvs());
 
 describe('anonymizationWords', () => {
-  it('says what a standard run replaces and leaves, and what replaces the rest, as its reader gives it', () => {
+  it('says what a standard run replaces and leaves, and what replaces more, as its reader gives it', () => {
     expect(anonymizationWords('standard', 'anonymizeEverything: true')).toBe(
-      'Replaced: the first and last names of people, email addresses, phone numbers, birthdates, ' +
-        'the street of a mailing or billing address, and the fields the source org classifies as ' +
-        'personal. Copied as they are: company names, the name of an assistant, the rest of the ' +
-        'addresses, and texts such as a description or a comment, with the names, emails and ' +
-        'phone numbers typed in them. anonymizeEverything: true replaces those too.',
+      "Replaced in the fields SandForge recognizes: people's first and last names, emails, phone " +
+        'numbers, birthdates, the street of a mailing or billing address, and what the source org ' +
+        'classifies as personal. Copied as they are: account and company names, the name of an ' +
+        "assistant, of an email's sender or on a quote, the rest of the addresses, a birthdate in " +
+        'a field such as DOB__c, every text whatever it holds, and any field SandForge does not ' +
+        'recognize. anonymizeEverything: true replaces most of those too.',
     );
   });
 
-  it('offers nothing more to a run that replaces everything, says what stays and has the texts read', () => {
+  it('offers nothing more to a run in the mode everything, says what stays and has the texts read', () => {
     expect(anonymizationWords('everything', 'anonymizeEverything: true')).toBe(
-      'Replaced: the names of people and companies, email addresses, phone numbers, birthdates, ' +
-        'standard addresses, the fields the source org classifies as personal, and, in the ' +
-        "texts, the email addresses, the phone numbers and the record's own names. Copied as " +
-        'they are: websites, custom address fields, and names typed in a text unless they are ' +
-        "the record's own: a contact's name in a case stays. Read the texts before you share " +
-        'the copy.',
+      'Replaced in the fields SandForge recognizes: the names of people and accounts, emails, ' +
+        'phone numbers, birthdates, addresses, what the source org classifies as personal, and, ' +
+        "in texts, emails, phone numbers and the record's own names. Copied as they are: anyone " +
+        "else's name or a postal address in a text, a number without its country code in a " +
+        'one-line text, the names on a quote and part of its addresses, websites, fields of the ' +
+        'Address type, and any field SandForge does not recognize. Read the texts before you ' +
+        'share the copy.',
     );
+  });
+
+  it('says the same in brief of a clone nobody asked more of, and promises all of it in no mode', () => {
+    expect(briefWords('anonymizeEverything: true')).toBe(
+      "People's names, emails, phone numbers and birthdates are replaced in the fields SandForge " +
+        'recognizes; account names, most of each address and every text are copied as they are. ' +
+        'anonymizeEverything: true replaces most of those too, never all.',
+    );
+    for (const words of [
+      briefWords('--anonymize-everything'),
+      anonymizationWords('standard'),
+      anonymizationWords('everything'),
+    ]) {
+      expect(words).not.toMatch(/(?:every|all|no) personal|birthdates[^.]*\bnone\b/i);
+    }
   });
 });
 
@@ -106,7 +124,7 @@ describe('copiedFieldsLines', () => {
 
   it('counts them per object, the most first, and names the flag that replaces them too', () => {
     expect(copiedFieldsLines({ mode: 'standard', copied }, { source: 'SRC' })).toEqual([
-      'copies 3 field(s) of 2 object(s) that may hold personal data as SRC holds them: Account 2, ' +
+      'copies as SRC holds them 3 field(s) of 2 object(s) it recognizes as personal: Account 2, ' +
         'Contact 1 (--json names each); --anonymize-everything replaces them too',
     ]);
   });
@@ -131,30 +149,39 @@ describe('copiedFieldsLines', () => {
 describe('personalDataWords', () => {
   const copied = { Account: ['BillingCity', 'Name'], Contact: ['Description'] };
 
-  it('says of a standard run what it replaces of people, and how much it copies as it is', () => {
+  it('says of a standard run what it replaces of people, how much it recognizes and copies, and what it does not name', () => {
     expect(personalDataWords([], { mode: 'standard', copied })).toBe(
-      'names, emails and phone numbers of people anonymized; 3 field(s) of 2 object(s) copied as ' +
-        'they are: company names, the name of an assistant, the rest of the addresses, and texts ' +
-        'such as a description or a comment, with the names, emails and phone numbers typed in them',
+      "people's names, emails and phone numbers anonymized in the fields SandForge recognizes; " +
+        'copied as they are: 3 field(s) of 2 object(s) such as account names, addresses and long ' +
+        'texts, every text of one line, and any field SandForge does not recognize',
     );
+    // None it recognizes: the answer still says what it copies.
     expect(personalDataWords([], { mode: 'standard', copied: {} })).toBe(
-      'no personal field copied as it is',
+      "people's names, emails and phone numbers anonymized in the fields SandForge recognizes; " +
+        'copied as they are: every text of one line, and any field SandForge does not recognize',
     );
   });
 
-  it('promises every personal field of the mode everything alone, less those taken out of it', () => {
+  it('promises of the mode everything what SandForge recognizes, less those taken out of it, and says what stays', () => {
+    const left =
+      "; copied as they are: in a text, anyone's name but the record's own, and any field " +
+      'SandForge does not recognize';
     expect(personalDataWords([], { mode: 'everything', copied: {} })).toBe(
-      'every personal field anonymized, company names, addresses and texts among them; a name ' +
-        "typed in a text stays unless it is the record's own",
+      'names, emails, phone numbers, addresses and texts anonymized in the fields SandForge ' +
+        `recognizes${left}`,
     );
-    expect(personalDataWords([], { mode: 'everything', copied: { Contact: ['Email'] } })).toContain(
-      'but for 1 field(s) of 1 object(s) left out of the selection',
+    expect(personalDataWords([], { mode: 'everything', copied: { Contact: ['Email'] } })).toBe(
+      'names, emails, phone numbers, addresses and texts anonymized in the fields SandForge ' +
+        `recognizes, but for 1 field(s) of 1 object(s) left out of the selection${left}`,
     );
   });
 
-  it('counts the personal fields of a run that anonymizes none', () => {
+  it('counts the personal fields of a run that anonymizes none, and says of none recognized that all is copied', () => {
     expect(personalDataWords([{ fields: ['Email', 'Phone'] }], undefined)).toBe(
       '2 personal field(s) of 1 object(s) copied as they are',
+    );
+    expect(personalDataWords([], undefined)).toBe(
+      'every field copied as it is, none recognized as personal',
     );
   });
 });

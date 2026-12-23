@@ -14,18 +14,19 @@ import { askSf } from '../src/core/connection/sfRun.js';
 import { realDescribe } from '../src/test/realDescribes.js';
 import { SampleSourceOrg } from '../src/test/sampleSourceOrg.js';
 import { loadOrg, makeConn } from './sfSession.js';
-import { anonymizationWords, modeWords } from './anonymizationWords.js';
+import { modeWords } from './anonymizationWords.js';
 import { main } from './sandforge-clone';
 import { TOOLS } from './sandforge-mcp';
 import { sourceConn, sourceId, targetConn, type TargetCreate } from './testing/cloneRootsWorld.js';
 
 /*
- * What a clone an agent starts writes of a contact, an account, a lead and a
- * case of a production org, field by field: the line of `clone_record` run by
- * the clone itself, from a source that describes the four objects as a real
- * org does (`src/test/describes`), every field a user may set holding a
- * value; and which of them the target is sent as the source held them. The
- * words the server says of a copy are held to this.
+ * What a clone an agent starts writes of a contact, an account, a lead, a
+ * case, a task, an event, a quote and an email of a production org, field by
+ * field: the line of `clone_record` run by the clone itself, from a source
+ * that describes these objects as a real org does (`src/test/describes`),
+ * every field a user may set holding a value; and which of them the target is
+ * sent as the source held them. The words the server says of a copy are held
+ * to this.
  */
 
 /** Thrown in place of `process.exit`, so a refusal reads as one. */
@@ -39,8 +40,15 @@ const ACCOUNT = sourceId('001', 1);
 const CONTACT = sourceId('003', 1);
 const LEAD = sourceId('00Q', 1);
 const CASE = sourceId('500', 1);
+/** Each cloned on its own: a call planned, a meeting, a quote, an email. */
+const ON_ITS_OWN = {
+  Task: sourceId('00T', 1),
+  Event: sourceId('00U', 1),
+  Quote: sourceId('0Q0', 1),
+  EmailMessage: sourceId('02s', 1),
+} as const;
 
-/** The lookups of the four objects that are followed here, the other references left out. */
+/** The lookups of these objects that are followed here, the other references left out. */
 const LOOKUPS: Record<string, Record<string, [to: string, relationshipName: string]>> = {
   Contact: { AccountId: ['Account', 'Account'] },
   Case: { AccountId: ['Account', 'Account'], ContactId: ['Contact', 'Contact'] },
@@ -59,6 +67,13 @@ const CUSTOM_ADDRESS: Record<string, string> = {
 /** A field of the admin's own that holds a name, under one no rule reads as a name's. */
 const UNKNOWN_NAME = { Spouse_Name__c: 'string' };
 
+/** Birthdates in the admin's own fields: two everything reads by their names, one no mode does. */
+const BIRTHDATES = {
+  Date_de_naissance__c: 'date',
+  DOB__c: 'date',
+  Geburtsdatum__c: 'date',
+};
+
 /** An object as a real org describes it, but for the references and choices this test does not follow. */
 function describedAsReal(name: string, keyPrefix: string): DescribeSObjectResult {
   const real = realDescribe(name);
@@ -67,10 +82,9 @@ function describedAsReal(name: string, keyPrefix: string): DescribeSObjectResult
     ...real.fields,
     ...(name === 'Contact'
       ? Object.fromEntries(
-          Object.entries({ ...CUSTOM_ADDRESS, ...UNKNOWN_NAME }).map(([part, type]) => [
-            part,
-            [type, 'create', 'update'],
-          ]),
+          Object.entries({ ...CUSTOM_ADDRESS, ...UNKNOWN_NAME, ...BIRTHDATES }).map(
+            ([part, type]) => [part, [type, 'create', 'update']],
+          ),
         )
       : {}),
   };
@@ -114,6 +128,10 @@ const DESCRIBES = {
   Contact: describedAsReal('Contact', '003'),
   Lead: describedAsReal('Lead', '00Q'),
   Case: describedAsReal('Case', '500'),
+  Task: describedAsReal('Task', '00T'),
+  Event: describedAsReal('Event', '00U'),
+  Quote: describedAsReal('Quote', '0Q0'),
+  EmailMessage: describedAsReal('EmailMessage', '02s'),
 };
 type ObjectName = keyof typeof DESCRIBES;
 
@@ -127,16 +145,40 @@ const VALUES: Record<string, unknown> = {
   SuppliedPhone: '+33 1 23 45 67 89',
   Home__Street__s: '4 quai de la Loire',
   Spouse_Name__c: 'Odile Marchand',
+  Date_de_naissance__c: '1984-02-09',
+  DOB__c: '1984-02-09',
+  Geburtsdatum__c: '1984-02-09',
+  // On a quote and an email: who it is for, who wrote and who was written to.
+  QuoteToName: 'Quentin Lemaire',
+  BillingName: 'Quentin Lemaire',
+  ShippingName: 'Odile Marchand',
+  AdditionalName: 'Odile Marchand',
+  FromName: 'Quentin Lemaire',
+  ToAddress: 'service@corp.example',
+  CcAddress: 'odile.marchand@home.example',
+  BccAddress: 'q.lemaire@home.example',
 };
 
-/** What a text of the source says: a person, their number, an address of theirs, and someone else. */
+/**
+ * The subject of a case, a task, an event and an email, as people write one:
+ * who, a number as it is dialled at home, one after its country code, an
+ * address.
+ */
+const SUBJECT =
+  'Call Quentin Lemaire on 06 12 34 56 78 or +33 6 39 98 74 01, q.lemaire@home.example';
+
+/**
+ * What a text of the source says: a person, their numbers, an address of
+ * theirs, and what no rule finds in a text: someone else, a street, a date.
+ */
 const TEXT =
-  'Quentin Lemaire asked to be called on +33 1 23 45 67 89 or written to at ' +
-  'q.lemaire@home.example, Odile Marchand agreed.';
+  'Quentin Lemaire, born on 9/2/1984, asked to be called on 06 12 34 56 78 or +33 1 23 45 67 89, ' +
+  'written to at q.lemaire@home.example or 4 quai de la Loire, Odile Marchand agreed.';
 
 /** What the source holds in a field a user may set: a value of its type. */
 function valueOf(name: string, type: string): unknown {
   if (name in VALUES) return VALUES[name];
+  if (name === 'Subject') return SUBJECT;
   switch (type) {
     case 'email':
       return 'quentin.lemaire@corp.example';
@@ -183,6 +225,10 @@ const RECORDS: Record<ObjectName, Record<string, unknown>> = {
     ...rowOf('Case', CASE, { AccountId: ACCOUNT, ContactId: CONTACT }),
     SuppliedName: 'Ines Duval',
   },
+  Task: rowOf('Task', ON_ITS_OWN.Task),
+  Event: rowOf('Event', ON_ITS_OWN.Event),
+  Quote: rowOf('Quote', ON_ITS_OWN.Quote),
+  EmailMessage: rowOf('EmailMessage', ON_ITS_OWN.EmailMessage),
 };
 
 let stdout: string[];
@@ -230,7 +276,7 @@ afterEach(() => {
   rmSync(journalDir, { recursive: true, force: true });
 });
 
-/** The two orgs: a production source that holds the four records, and an empty sandbox. */
+/** The two orgs: a production source that holds the records, and an empty sandbox. */
 function withOrgs(): void {
   const org = new SampleSourceOrg();
   for (const [name, { fields }] of Object.entries(DESCRIBES)) {
@@ -288,9 +334,9 @@ function replaced(): Record<string, string[]> {
   return said;
 }
 
-/** The description of the record of an object, as the target was sent it. */
-function sentText(object: ObjectName): string {
-  return String(creates.find(({ name }) => name === object)?.rows[0]?.['Description']);
+/** A text of the record of an object, its description unless told, as the target was sent it. */
+function sentText(object: ObjectName, field = 'Description'): string {
+  return String(creates.find(({ name }) => name === object)?.rows[0]?.[field]);
 }
 
 /** The fields of an object a clone writes a value of its own in, the lookups aside. */
@@ -301,12 +347,14 @@ function settable(object: ObjectName): string[] {
     .sort();
 }
 
-/** What the clone of the case, then of the lead, replaced on the four objects. */
+/** What the clone of the case, then of each other record, replaced on each object. */
 async function replacedOf(extra: Record<string, unknown> = {}): Promise<Record<string, string[]>> {
-  await clone(CASE, extra);
-  const ofTheCase = replaced();
-  await clone(LEAD, extra);
-  return { ...ofTheCase, ...replaced() };
+  const said: Record<string, string[]> = {};
+  for (const id of [CASE, LEAD, ...Object.values(ON_ITS_OWN)]) {
+    await clone(id, extra);
+    Object.assign(said, replaced());
+  }
+  return said;
 }
 
 /** Of `fields`, by object, those not in `others`. */
@@ -341,123 +389,207 @@ const BY_DEFAULT = {
     'Phone',
     'Salutation',
   ],
+  EmailMessage: ['BccAddress', 'CcAddress', 'FromAddress', 'ToAddress'],
+  Event: [],
   Lead: ['Email', 'Fax', 'FirstName', 'LastName', 'MobilePhone', 'Phone', 'Salutation'],
+  Quote: ['BillingStreet', 'Email', 'Fax', 'Phone'],
+  Task: [],
 };
+
+/** The parts of an address but its street. */
+const REST_OF = (prefix: string): string[] =>
+  ['City', 'Country', 'Latitude', 'Longitude', 'PostalCode', 'State'].map((p) => prefix + p);
 
 /** What it replaces besides when everything is asked for: left as the source holds it otherwise. */
 const WITH_EVERYTHING = {
-  Account: [
-    'BillingCity',
-    'BillingCountry',
-    'BillingLatitude',
-    'BillingLongitude',
-    'BillingPostalCode',
-    'BillingState',
-    'Description',
-    'Name',
-    'ShippingCity',
-    'ShippingCountry',
-    'ShippingLatitude',
-    'ShippingLongitude',
-    'ShippingPostalCode',
-    'ShippingState',
-    'ShippingStreet',
-  ],
+  Account: [...REST_OF('Billing'), 'Description', 'Name', ...REST_OF('Shipping'), 'ShippingStreet'],
   Case: ['Comments', 'Description', 'SuppliedCompany'],
   Contact: [
     'AssistantName',
+    'DOB__c',
+    'Date_de_naissance__c',
     'Description',
-    'MailingCity',
-    'MailingCountry',
-    'MailingLatitude',
-    'MailingLongitude',
-    'MailingPostalCode',
-    'MailingState',
-    'OtherCity',
-    'OtherCountry',
-    'OtherLatitude',
-    'OtherLongitude',
-    'OtherPostalCode',
-    'OtherState',
+    ...REST_OF('Mailing'),
+    ...REST_OF('Other'),
     'OtherStreet',
   ],
-  Lead: [
-    'City',
-    'Company',
-    'Country',
+  EmailMessage: ['FromName', 'Headers', 'HtmlBody', 'TextBody'],
+  Event: ['Description', 'Recurrence2PatternText'],
+  Lead: ['Company', 'Description', ...REST_OF(''), 'Street'].sort(),
+  Quote: [
+    'AdditionalStreet',
+    ...REST_OF('Billing'),
     'Description',
-    'Latitude',
-    'Longitude',
-    'PostalCode',
-    'State',
-    'Street',
+    'QuoteToStreet',
+    ...REST_OF('Shipping'),
+    'ShippingStreet',
   ],
+  Task: ['Description'],
 };
 
-/** What the words say is copied as it is, and the fields of the four objects each stands for. */
-const LEFT_BY_DEFAULT: Record<string, RegExp> = {
-  'company names': /^(?:Account\.Name|Lead\.Company|Case\.SuppliedCompany)$/,
-  'the name of an assistant': /\.AssistantName$/,
-  'the rest of the addresses': /(?:Street|City|State|PostalCode|Country|Latitude|Longitude)$/,
-  'texts such as a description or a comment': /\.(?:Description|Comments)$/,
+/** The one-line texts everything takes the emails and the numbers out of, which no answer names. */
+const ONE_LINE_TEXTS = {
+  Case: ['Subject'],
+  EmailMessage: ['Subject'],
+  Event: ['Subject'],
+  Task: ['Subject'],
 };
+
+/** Per object, the fields sent whole although a person can be read in them, everything asked for. */
+const STILL_NAMES_SOMEONE = {
+  Account: ['Website'],
+  Case: [],
+  Contact: ['Geburtsdatum__c', 'Home__Street__s', 'Spouse_Name__c'],
+  EmailMessage: [],
+  Event: [],
+  Lead: ['Website'],
+  Quote: ['AdditionalName', 'BillingName', 'QuoteToName', 'ShippingName'],
+  Task: [],
+};
+
+/** Per object, the parts of an address sent as the source holds them, everything asked for. */
+const ADDRESS_PARTS_LEFT = {
+  Contact: ['Home__City__s', 'Home__PostalCode__s'],
+  Quote: [...REST_OF('Additional'), ...REST_OF('QuoteTo')],
+};
+
+/** Who can be read in a value of the source: a name, a number, an address, a birthdate. */
+const SOMEONE = /Quentin|Lemaire|Marchand|06 12 34 56 78|quai de la Loire|1984-02-09|9\/2\/1984/i;
+
+/** A part of an address, by its field's name, the custom ones' suffix aside. */
+const ADDRESS_PART = /(?:City|State|PostalCode|Country|Latitude|Longitude)(?:__s)?$/;
+
+/** What the words say is copied as it is in each mode, and the fields each phrase stands for. */
+const LEFT: Record<'standard' | 'everything', Record<string, RegExp>> = {
+  standard: {
+    'account and company names': /^(?:Account\.Name|Lead\.Company|Case\.SuppliedCompany)$/,
+    "the name of an assistant, of an email's sender or on a quote":
+      /^(?:Contact\.AssistantName|EmailMessage\.FromName|Quote\.\w+Name)$/,
+    'the rest of the addresses': /(?:Street|City|State|PostalCode|Country|Latitude|Longitude)$/,
+    'a birthdate in a field such as DOB__c': /^Contact\.(?:DOB|Date_de_naissance)__c$/,
+    'every text whatever it holds':
+      /\.(?:Description|Comments|Headers|HtmlBody|TextBody|Recurrence2PatternText|Subject)$/,
+    'any field SandForge does not recognize': /^(?:Contact\.\w+__[cs]|\w+\.Website)$/,
+  },
+  everything: {
+    'the names on a quote and part of its addresses':
+      /^Quote\.(?:\w+Name|(?:Additional|QuoteTo)\w+)$/,
+    websites: /\.Website$/,
+    'fields of the Address type': /^Contact\.Home__\w+__s$/,
+    'any field SandForge does not recognize': /^Contact\.(?:Spouse_Name|Geburtsdatum)__c$/,
+  },
+};
+
+/** `fields` by object, each as `Object.Field`. */
+const flat = (fields: Record<string, readonly string[]>): string[] =>
+  Object.entries(fields).flatMap(([object, names]) => names.map((name) => `${object}.${name}`));
+
+/** Of the fields of an object the target was sent as the source holds them, those `keep` keeps. */
+function sentWhole(
+  all: Record<string, string[]>,
+  keep: (field: string, value: string) => boolean,
+): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.keys(DESCRIBES).map((object) => [
+      object,
+      settable(object as ObjectName).filter(
+        (field) =>
+          !all[object]?.includes(field) &&
+          keep(field, String(RECORDS[object as ObjectName][field] ?? '')),
+      ),
+    ]),
+  );
+}
 
 /** The `--json` of the clone just run. */
 const answered = () => JSON.parse(stdout.join('')) as Record<string, unknown>;
 
 describe('what a clone an agent starts from a production org sends the target, field by field', () => {
-  it("replaces people's names, birthdates, emails, phones and two streets, and sends the rest as the source holds it", async () => {
+  it("replaces people's names, birthdates, emails, phones and the street of a mailing or billing address, and sends the rest as the source holds it", async () => {
     expect(await replacedOf()).toEqual(BY_DEFAULT);
   });
 
-  it('asked to anonymize everything, replaces besides the companies, the addresses and the texts, and leaves websites and custom addresses', async () => {
+  it('asked to anonymize everything, replaces besides the accounts, the addresses and the texts, and still sends names, parts of addresses and a birthdate it does not recognize', async () => {
     const all = await replacedOf({ anonymizeEverything: true });
 
-    expect(without(all, BY_DEFAULT)).toEqual(WITH_EVERYTHING);
-    expect(without(BY_DEFAULT, all)).toEqual({ Account: [], Case: [], Contact: [], Lead: [] });
-    // Named here because the words the server says of this copy name them.
-    expect(settable('Account').filter((field) => !all['Account']?.includes(field))).toContain(
-      'Website',
+    expect(without(all, BY_DEFAULT)).toEqual({
+      ...WITH_EVERYTHING,
+      ...Object.fromEntries(
+        Object.entries(ONE_LINE_TEXTS).map(([object, texts]) => [
+          object,
+          [...WITH_EVERYTHING[object as keyof typeof ONE_LINE_TEXTS], ...texts].sort(),
+        ]),
+      ),
+    });
+    expect(flat(without(BY_DEFAULT, all))).toEqual([]);
+    expect(sentWhole(all, (_field, value) => SOMEONE.test(value))).toEqual(STILL_NAMES_SOMEONE);
+    expect(flat(sentWhole(all, (field) => ADDRESS_PART.test(field)))).toEqual(
+      flat(ADDRESS_PARTS_LEFT),
     );
-    for (const part of Object.keys(CUSTOM_ADDRESS)) expect(all['Contact']).not.toContain(part);
   });
 
-  it('copies in either mode a name held by a field whose own name does not say so, and names it nowhere', async () => {
-    for (const extra of [{}, { anonymizeEverything: true }]) {
-      await clone(CONTACT, extra);
-      const contact = creates.find(({ name }) => name === 'Contact')?.rows[0];
-      expect(contact?.['Spouse_Name__c']).toBe('Odile Marchand');
-      expect(JSON.stringify(answered()['personalFieldsCopied'])).not.toContain('Spouse_Name__c');
+  it('names nowhere a field it does not recognize, nor a one-line text, copied as they are', async () => {
+    await clone(CASE);
+    const named = JSON.stringify(answered()['personalFieldsCopied']);
+    for (const field of ['Spouse_Name__c', 'Geburtsdatum__c', 'Subject']) {
+      expect(named).not.toContain(`"${field}"`);
     }
+    expect(sentText('Case', 'Subject')).toBe(SUBJECT);
   });
 
   it('copies the texts whole by default, the emails and phone numbers typed there among them', async () => {
     await clone(CASE);
     expect([sentText('Case'), sentText('Contact')]).toEqual([TEXT, TEXT]);
-    expect(modeWords('standard').left).toMatch(
-      /texts such as a description or a comment, with the names, emails and phone numbers typed in them$/,
-    );
+    await clone(ON_ITS_OWN.Task);
+    expect([sentText('Task', 'Subject'), sentText('Task')]).toEqual([SUBJECT, TEXT]);
   });
 
-  it("asked to anonymize everything, takes the emails, the numbers and the record's own names out of the texts, and leaves the other names", async () => {
+  it("asked to anonymize everything, takes the emails, the numbers and the record's own names out of the long texts, and leaves the other names, a street and a date", async () => {
     await clone(LEAD, { anonymizeEverything: true });
     const ofTheLead = sentText('Lead');
     await clone(CASE, { anonymizeEverything: true });
     const texts = [ofTheLead, sentText('Contact'), sentText('Case')];
 
     for (const text of texts) {
-      expect(text).not.toContain('23 45 67 89');
-      expect(text).not.toContain('q.lemaire@home.example');
-      expect(text).toContain('Odile Marchand');
+      expect(text).not.toMatch(/23 45 67 89|12 34 56 78|q\.lemaire@/);
+      for (const left of ['Odile Marchand', '4 quai de la Loire', '9/2/1984']) {
+        expect(text).toContain(left);
+      }
     }
+    // The case names its contact, whose name another record holds.
     expect(texts.map((text) => /Quentin|Lemaire/.test(text))).toEqual([false, false, true]);
-    // The case names its contact, whose name another record holds: said, and to be read.
-    expect(anonymizationWords('everything')).toMatch(
-      /names typed in a text unless they are the record's own: a contact's name in a case stays\. Read the texts before you share the copy\.$/,
+    expect(modeWords('everything').left).toMatch(
+      /^anyone else's name or a postal address in a text, /,
     );
   });
 
-  it('names in its answer each field it copied as the source holds it, and none once everything is asked for', async () => {
+  it('asked to anonymize everything, takes an email and a number after its country code out of a subject, and leaves a number dialled at home', async () => {
+    const everything = { anonymizeEverything: true };
+    const subjects: string[] = [];
+    await clone(CASE, everything);
+    subjects.push(sentText('Case', 'Subject'));
+    for (const object of ['Task', 'Event', 'EmailMessage'] as const) {
+      await clone(ON_ITS_OWN[object], everything);
+      subjects.push(sentText(object, 'Subject'));
+    }
+
+    for (const subject of subjects) {
+      expect(subject).not.toMatch(/98 74 01|q\.lemaire@/);
+      expect(subject).toContain(' on 06 12 34 56 78 or ');
+    }
+    // An email holds the name of who sent it: its own, taken out of its subject.
+    expect(subjects.map((subject) => subject.includes('Quentin Lemaire'))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(modeWords('everything').left).toContain(
+      'a number without its country code in a one-line text',
+    );
+  });
+
+  it('names in its answer each field it recognizes and copied as the source holds it, and none once everything is asked for', async () => {
     await clone(CASE);
     const { Account, Case, Contact } = WITH_EVERYTHING;
     expect(answered()).toMatchObject({
@@ -467,8 +599,8 @@ describe('what a clone an agent starts from a production org sends the target, f
       personalFieldsCopied: { Account, Case, Contact: [...Contact, 'Home__Street__s'].sort() },
     });
     expect(stderr.join('')).toContain(
-      'copies 34 field(s) of 3 object(s) that may hold personal data as SRC holds them: ' +
-        'Contact 16, Account 15, Case 3 (--json names each); --anonymize-everything replaces them too',
+      'copies as SRC holds them 36 field(s) of 3 object(s) it recognizes as personal: ' +
+        'Contact 18, Account 15, Case 3 (--json names each); --anonymize-everything replaces them too',
     );
 
     await clone(CASE, { anonymizeEverything: true });
@@ -478,21 +610,31 @@ describe('what a clone an agent starts from a production org sends the target, f
     });
   });
 
-  it('is said in words that stand for each field it leaves, and for no other', () => {
-    const left = Object.entries(WITH_EVERYTHING).flatMap(([object, fields]) =>
-      fields.map((field) => `${object}.${field}`),
-    );
-    const said = Object.entries(LEFT_BY_DEFAULT);
-
-    for (const [phrase, fields] of said) {
-      expect(modeWords('standard').left).toContain(phrase);
-      expect(left.filter((field) => fields.test(field))).not.toEqual([]);
+  it('is said in words that stand for each field it leaves in either mode, each phrase for one at least', () => {
+    const left = {
+      standard: [
+        ...flat(WITH_EVERYTHING),
+        ...flat(ONE_LINE_TEXTS),
+        ...flat(STILL_NAMES_SOMEONE),
+        ...flat(ADDRESS_PARTS_LEFT),
+      ],
+      everything: [...flat(STILL_NAMES_SOMEONE), ...flat(ADDRESS_PARTS_LEFT)],
+    };
+    for (const mode of ['standard', 'everything'] as const) {
+      const said = Object.entries(LEFT[mode]);
+      for (const [phrase, fields] of said) {
+        expect(modeWords(mode).left).toContain(phrase);
+        expect(
+          left[mode].filter((field) => fields.test(field)),
+          phrase,
+        ).not.toEqual([]);
+      }
+      expect(left[mode].filter((field) => !said.some(([, fields]) => fields.test(field)))).toEqual(
+        [],
+      );
     }
-    expect(left.filter((field) => !said.some(([, fields]) => fields.test(field)))).toEqual([]);
-    // The names of people are replaced in both: only the companies' wait for everything.
-    expect(anonymizationWords('standard')).toContain(
-      'Replaced: the first and last names of people',
-    );
-    expect(modeWords('everything').left).toMatch(/^websites, custom address fields, /);
+    // The names of people are replaced in both: only the accounts' wait for everything.
+    expect(modeWords('standard').replaced).toMatch(/^people's first and last names, /);
+    expect(modeWords('everything').replaced).toMatch(/^the names of people and accounts, /);
   });
 });

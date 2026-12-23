@@ -233,9 +233,9 @@ Options:
                          (default: none). every_personal_field anonymizes the
                          fields the detector names (the first and last names of
                          people among them) and those the org classifies, and
-                         company names, an assistant's name, every part of an
-                         address and a birthdate under another name, and the
-                         long texts
+                         account and company names, an assistant's name, the
+                         rest of most addresses and a birthdate under a name
+                         such as DOB__c, and the long texts
   --anonymize-everything the same as --compliance every_personal_field;
                          ${ANONYMIZATION_ENV}=everything does the same when
                          --compliance is not given

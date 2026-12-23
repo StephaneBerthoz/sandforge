@@ -665,10 +665,12 @@ Options:
                          production org's too, whatever a template says
   --anonymize-everything anonymize, besides the fields the detector names (the
                          first and last names of people among them) and those
-                         the org classifies, company names, an assistant's name,
-                         every part of an address and a birthdate under another
-                         name, and the long texts, redacted where they stand: a
-                         name typed there stays unless it is the record's own.
+                         the org classifies, account and company names, an
+                         assistant's name, the rest of most addresses and a
+                         birthdate under a name such as DOB__c, and the texts,
+                         redacted where they stand: a name typed there stays
+                         unless it is the record's own. A field SandForge does
+                         not recognize is copied.
                          ${ANONYMIZATION_ENV}=everything does the same unless
                          --no-anonymize is given
   --keep-contact-points  write emails and phone numbers as read (default: off)
@@ -2576,7 +2578,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   // points off, and the flag adds to it.
   if (has(ANONYMIZE_EVERYTHING_FLAG) && has('--no-anonymize')) {
     process.stderr.write(
-      `${ANONYMIZE_EVERYTHING_FLAG} anonymizes every personal field, and --no-anonymize none: ` +
+      `${ANONYMIZE_EVERYTHING_FLAG} anonymizes all SandForge recognizes as personal, --no-anonymize none of it: ` +
         'give one of them.\n',
     );
     process.exit(2);

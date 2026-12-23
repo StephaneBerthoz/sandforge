@@ -360,9 +360,9 @@ replay:
                                  it, the free text redacted where it stands;
                                  required of a checkpoint of a Partial Copy, a Full or a Staging
                                  sandbox, told by its data storage and its mark
-  --anonymize-everything         mask, and company names, an assistant's name, every part of an
-                                 address and a birthdate under another name too;
-                                 SANDFORGE_ANONYMIZATION=everything does the same
+  --anonymize-everything         mask, and account and company names, an assistant's name, the rest
+                                 of most addresses and a birthdate under a name such as DOB__c
+                                 too; SANDFORGE_ANONYMIZATION=everything does the same
   --no-real-data                 declare that a sandbox's checkpoint taken before SandForge 1.81,
                                  which does not say which sandbox, holds no real data: replayed
                                  unmasked, the declaration kept in the audit trail
