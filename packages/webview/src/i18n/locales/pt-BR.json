@@ -2183,6 +2183,8 @@
       "stopped_one": "Parada após sincronizar {{formatted}} registro com {{org}}.",
       "stopped_other": "Parada após sincronizar {{formatted}} registros com {{org}}.",
       "stoppedNothing": "Parada: nada foi gravado. Destino: {{org}}.",
+      "removed_one": "{{formatted}} registro excluído. Destino: {{org}}.",
+      "removed_other": "{{formatted}} registros excluídos. Destino: {{org}}.",
       "deleted_one": "{{formatted}} registro excluído lá, como na origem.",
       "deleted_other": "{{formatted}} registros excluídos lá, como na origem.",
       "failed_one": "{{formatted}} registro com falha.",

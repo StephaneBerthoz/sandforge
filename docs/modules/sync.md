@@ -559,7 +559,7 @@ Before execution, the Review step shows:
   the org's daily API request limit, production included. An insert of a saved configuration that earlier runs wrote reads
   the ids its filter returns, and asks the target which of their copies it
   still holds, a request per two hundred.
-- The results open on one sentence -- what was synced, into which org, and how many records failed -- then the records refused, grouped by reason, and what to do next: remove what the run created, verify what it wrote, rewind to its checkpoint. Quick Sync's results open the same way
+- The results open on one sentence -- what was synced, into which org, what was deleted there, and how many records failed -- then the records refused, grouped by reason, and what to do next: remove what the run created, verify what it wrote, rewind to its checkpoint. Quick Sync's results open the same way
 - Per-object result breakdown: processed, succeeded, and failed counts
 - A write of more than 200 records goes in one Bulk API 2.0 job, its rows
   with every field any of them carries. A field a row does not carry goes

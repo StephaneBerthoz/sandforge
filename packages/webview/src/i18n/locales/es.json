@@ -2183,6 +2183,8 @@
       "stopped_one": "Detenida tras sincronizar {{formatted}} registro en {{org}}.",
       "stopped_other": "Detenida tras sincronizar {{formatted}} registros en {{org}}.",
       "stoppedNothing": "Detenida: no se escribió nada en {{org}}.",
+      "removed_one": "Se eliminó {{formatted}} registro de {{org}}.",
+      "removed_other": "Se eliminaron {{formatted}} registros de {{org}}.",
       "deleted_one": "Se eliminó allí {{formatted}} registro, como en el origen.",
       "deleted_other": "Se eliminaron allí {{formatted}} registros, como en el origen.",
       "failed_one": "{{formatted}} registro fallido.",

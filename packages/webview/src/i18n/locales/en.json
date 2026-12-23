@@ -2183,6 +2183,8 @@
       "stopped_one": "Stopped after syncing {{formatted}} record into {{org}}.",
       "stopped_other": "Stopped after syncing {{formatted}} records into {{org}}.",
       "stoppedNothing": "Stopped: nothing was written to {{org}}.",
+      "removed_one": "{{formatted}} record deleted from {{org}}.",
+      "removed_other": "{{formatted}} records deleted from {{org}}.",
       "deleted_one": "{{formatted}} record deleted there, as in the source.",
       "deleted_other": "{{formatted}} records deleted there, as in the source.",
       "failed_one": "{{formatted}} record failed.",

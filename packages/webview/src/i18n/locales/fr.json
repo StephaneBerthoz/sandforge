@@ -2183,6 +2183,8 @@
       "stopped_one": "Arrêté après avoir synchronisé {{formatted}} enregistrement dans {{org}}.",
       "stopped_other": "Arrêté après avoir synchronisé {{formatted}} enregistrements dans {{org}}.",
       "stoppedNothing": "Arrêté : rien n'a été écrit dans {{org}}.",
+      "removed_one": "{{formatted}} enregistrement supprimé dans {{org}}.",
+      "removed_other": "{{formatted}} enregistrements supprimés dans {{org}}.",
       "deleted_one": "{{formatted}} enregistrement y a été supprimé, comme dans la source.",
       "deleted_other": "{{formatted}} enregistrements y ont été supprimés, comme dans la source.",
       "failed_one": "{{formatted}} enregistrement en échec.",

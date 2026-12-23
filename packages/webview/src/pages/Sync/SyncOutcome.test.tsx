@@ -48,6 +48,15 @@ const delta = (deleted: number, deleteFailed = 0) => ({
 
 const nothingDone = { ...ACCOUNT, processed: 0, success: 0 };
 
+/** An object a saved configuration deletes in the target: 50 cases, all deleted. */
+const CASES_DELETED: SyncObjectResult = {
+  ...ACCOUNT,
+  objectApiName: 'Case',
+  operation: 'delete',
+  processed: 50,
+  success: 50,
+};
+
 describe('syncOutcomeSentence', () => {
   it.each<[string, SyncExecutionResult, string]>([
     ['a run that wrote all it sent', runOf([ACCOUNT]), 'Synced 100 records into UAT.'],
@@ -77,6 +86,36 @@ describe('syncOutcomeSentence', () => {
       'one that only deleted what the source had',
       runOf([{ ...nothingDone, delta: delta(3, 1) }], { status: 'partial' }),
       '3 records deleted there, as in the source. 1 record failed.',
+    ],
+    [
+      // Its successes are counted with the others: they read "synced into" the target.
+      'one that only deletes',
+      runOf([CASES_DELETED]),
+      '50 records deleted from UAT.',
+    ],
+    [
+      'one that writes an object and deletes another',
+      runOf([ACCOUNT, CASES_DELETED]),
+      'Synced 100 records into UAT. 50 records deleted from UAT.',
+    ],
+    [
+      'one the target refused a write and two deletes of',
+      runOf(
+        [
+          { ...ACCOUNT, success: 99, failed: 1 },
+          { ...CASES_DELETED, success: 48, failed: 2 },
+        ],
+        { status: 'partial' },
+      ),
+      'Synced 99 of 100 records into UAT. 48 records deleted from UAT. 3 records failed.',
+    ],
+    [
+      'one a cancel stopped as it deleted',
+      runOf([ACCOUNT, { ...CASES_DELETED, processed: 1, success: 1 }], {
+        status: 'partial',
+        cancelled: true,
+      }),
+      'Stopped after syncing 100 records into UAT. 1 record deleted from UAT.',
     ],
     [
       'one that only set lookups an earlier run left owed',
@@ -230,6 +269,12 @@ describe('SyncRunOutcome', () => {
     ],
     ['with nothing to write', runOf([{ ...nothingDone, delta: delta(0) }]), 'quiet'],
     ['that only deleted', runOf([{ ...nothingDone, delta: delta(3) }]), 'done'],
+    ['of an object it deletes', runOf([CASES_DELETED]), 'done'],
+    [
+      'whose deletes were all refused',
+      runOf([{ ...CASES_DELETED, success: 0, failed: 50 }], { status: 'failure' }),
+      'failed',
+    ],
   ])('draws a run %s as what it is', (_case, result, tone) => {
     render(
       <SyncRunOutcome result={result} org="UAT" testId="sync-result">

@@ -19,21 +19,35 @@ function sumOf(result: SyncExecutionResult, count: (object: SyncObjectResult) =>
  * this one set: a run that did nothing else read as one that wrote nothing.
  */
 function countsOf(result: SyncExecutionResult): {
+  /** The records it wrote. */
   synced: number;
+  /** Of the records it sent to be written, those refused. */
+  unwritten: number;
+  /** The records of the objects its configuration deletes. */
+  removed: number;
+  /** The records it deleted because the source had. */
   deleted: number;
+  /** Every record refused, written or deleted. */
   failed: number;
 } {
   const set = sumOf(result, (object) => object.lookupsFromEarlierRuns?.set ?? 0);
+  // The totals add an object the run deletes to those it writes.
+  const deletes = (count: 'success' | 'failed'): number =>
+    sumOf(result, (object) => (object.operation === 'delete' ? object[count] : 0));
+  const removed = deletes('success');
+  const written = result.totalSuccess - removed;
   return {
-    synced: result.totalSuccess > 0 ? result.totalSuccess : set,
+    synced: written > 0 ? written : set,
+    unwritten: written > 0 ? result.totalFailed - deletes('failed') : 0,
+    removed,
     deleted: sumOf(result, (object) => object.delta?.deleted ?? 0),
     failed: result.totalFailed + sumOf(result, (object) => object.delta?.deleteFailed ?? 0),
   };
 }
 
 /**
- * The run in one sentence: what it wrote and where, what it deleted as the
- * source had, and how many records failed. "Of" only when the target refused
+ * The run in one sentence: what it wrote and where, what it deleted, as its
+ * configuration asks or as the source had, and how many records failed. "Of" only when the target refused
  * some: what a run skips, an earlier run copied, or the target held.
  */
 export function syncOutcomeSentence(
@@ -41,28 +55,37 @@ export function syncOutcomeSentence(
   result: SyncExecutionResult,
   org: string,
 ): string {
-  const { synced, deleted, failed } = countsOf(result);
+  const { synced, unwritten, removed, deleted, failed } = countsOf(result);
   const where = org || t('syncParts.outcome.theTarget');
   const count = { count: synced, formatted: formatNumber(synced), org: where };
   const said: string[] = [];
   if (result.cancelled) {
     said.push(
-      synced + deleted > 0
+      synced + removed + deleted > 0
         ? t('syncParts.outcome.stopped', count)
         : t('syncParts.outcome.stoppedNothing', { org: where }),
     );
   } else if (synced > 0) {
     said.push(
-      result.totalFailed > 0 && result.totalSuccess > 0
+      unwritten > 0
         ? t('syncParts.outcome.syncedOf', {
             written: formatNumber(synced),
-            total: formatNumber(synced + result.totalFailed),
+            total: formatNumber(synced + unwritten),
             org: where,
           })
         : t('syncParts.outcome.synced', count),
     );
-  } else if (deleted === 0) {
+  } else if (removed + deleted === 0) {
     said.push(t('syncParts.outcome.nothing', { org: where }));
+  }
+  if (removed > 0) {
+    said.push(
+      t('syncParts.outcome.removed', {
+        count: removed,
+        formatted: formatNumber(removed),
+        org: where,
+      }),
+    );
   }
   if (deleted > 0) {
     said.push(
@@ -129,7 +152,7 @@ export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
   testId,
 }) => {
   const { t } = useTranslation();
-  const { synced, deleted, failed } = countsOf(result);
+  const { synced, removed, deleted, failed } = countsOf(result);
   const cancelled = result.cancelled === true;
   const short = syncObjectsShort(result);
   const refused = result.objectResults.filter((object) => object.errors.length > 0);
@@ -139,7 +162,7 @@ export const SyncRunOutcome: React.FC<SyncRunOutcomeProps> = ({
         status: result.status,
         stopped: cancelled || result.error !== undefined,
         simulation: false,
-        written: synced + deleted,
+        written: synced + removed + deleted,
         shortfalls: short,
       })}
       failed={runDrawnAsFailed({ status: result.status, cancelled, failedRecords: failed })}
