@@ -213,6 +213,32 @@ describe('planObjectRead', () => {
     expect(plan).toMatchObject({ read: 'full', reason: 'removed' });
   });
 
+  it('reads whole an object whose target a sandbox refresh replaced, whatever else changed since', () => {
+    const refreshed = {
+      kind: 'stored' as const,
+      state: {
+        version: 1 as const,
+        entries: [
+          {
+            ...watermark(),
+            removedAt: '2026-10-14T08:00:00.000Z',
+            refreshedAt: '2026-10-14T09:00:00.000Z',
+          },
+        ],
+      },
+    };
+
+    // Nothing an earlier run wrote is in the new org: neither its scope, its
+    // anonymization nor a removal says why every record is read.
+    for (const plan of [
+      planObjectRead(CONFIG, account(), refreshed),
+      planObjectRead(CONFIG, account({ where: "Type = 'B'" }), refreshed),
+      planObjectRead(CONFIG, account(), refreshed, 'run+shorttexts'),
+    ]) {
+      expect(plan).toMatchObject({ read: 'full', reason: 'target_refreshed' });
+    }
+  });
+
   it('keeps at hand the watermark of an object read whole for another reason, to look for deletions from', () => {
     const known = {
       kind: 'stored' as const,

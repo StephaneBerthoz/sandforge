@@ -1850,6 +1850,7 @@
         "no_modstamp": "全件読み取り (ソースがこのオブジェクトの SystemModstamp を返しません)",
         "not_saved": "全件読み取り (保存済みの設定ではないため、基準点は保持されません)",
         "removed": "全件読み取り (削除により書き込んだコピーを取り消し)",
+        "target_refreshed": "全件読み取り (ターゲットの Sandbox がリフレッシュされました)",
         "anonymization_changed": "全件読み取り (匿名化のオン・オフ、またはソルトの変更)",
         "anonymization_rule_changed": "全件読み取り (SandForge が匿名化ルールを更新)"
       },

@@ -1993,6 +1993,7 @@
         "no_modstamp": "Vollständig gelesen (die Quelle liefert für dieses Objekt kein SystemModstamp)",
         "not_saved": "Vollständig gelesen (keine gespeicherte Konfiguration: es wird kein Wasserzeichen aufbewahrt)",
         "removed": "Vollständig gelesen (ein Entfernen hat geschriebene Kopien zurückgenommen)",
+        "target_refreshed": "Vollständig gelesen (die Ziel-Sandbox wurde aktualisiert)",
         "anonymization_changed": "Vollständig gelesen (Anonymisierung ein- oder ausgeschaltet oder anderes Salt)",
         "anonymization_rule_changed": "Vollständig gelesen (Anonymisierungsregeln von SandForge aktualisiert)"
       },

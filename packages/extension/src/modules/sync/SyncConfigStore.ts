@@ -269,10 +269,12 @@ export class SyncConfigStore {
    * replaced: none of it is in the org that answers now. The copies of files:
    * a run asks the target for those it meets, and those it does not meet took
    * the room of files not copied yet, of the {@link SYNC_FILE_MAP_MAX} kept.
-   * The dates of the last writes, which say nothing of the new org's. And the
-   * watermarks: read from one, a delta run passed over every record its source
-   * had not changed since, none of which the new org holds, and ended in
-   * success. Its next run reads each object whole, as a first run.
+   * And the dates of the last writes, which say nothing of the new org's. The
+   * watermarks are marked, not forgotten: read from one, a delta run passed
+   * over every record its source had not changed since, none of which the new
+   * org holds, and ended in success. Its next run reads each object whole, and
+   * looks for what the source deleted since the watermark, which a sandbox
+   * refreshed from that source holds still.
    *
    * @param targetOrgId - The registered org that was refreshed.
    */
@@ -288,17 +290,18 @@ export class SyncConfigStore {
         );
       }
       const delta = this.loadDelta(id);
-      if (delta.kind === 'stored') {
-        const entries = delta.state.entries.filter((entry) => entry.targetOrgId !== targetOrgId);
-        // Without the date of a "Run full next time" asked for the org that
-        // is gone: the run would say it was asked to read whole.
-        if (entries.length < delta.state.entries.length) {
-          this.configStore.set(
-            `${SYNC_DELTA_PREFIX}${id}`,
-            { version: 1, entries },
-            SYNC_DELTA_CATEGORY,
-          );
-        }
+      if (
+        delta.kind === 'stored' &&
+        delta.state.entries.some((entry) => entry.targetOrgId === targetOrgId)
+      ) {
+        const refreshedAt = new Date().toISOString();
+        const state: SyncDeltaState = {
+          ...delta.state,
+          entries: delta.state.entries.map((entry) =>
+            entry.targetOrgId === targetOrgId ? { ...entry, refreshedAt } : entry,
+          ),
+        };
+        this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, state, SYNC_DELTA_CATEGORY);
       }
       const current = this.loadFiles(id);
       if (current.kind !== 'stored') continue;

@@ -78,6 +78,12 @@ describe('SyncDeltaLine', () => {
     );
   });
 
+  it('says a full read once the target sandbox was refreshed', () => {
+    expect(lineText(outcome({ read: 'full', reason: 'target_refreshed' }))).toMatch(
+      /^Full read \(the target sandbox was refreshed\) · 3 changed/,
+    );
+  });
+
   it('says a full read once the anonymization was turned on or off, or keyed by another salt', () => {
     expect(lineText(outcome({ read: 'full', reason: 'anonymization_changed' }))).toMatch(
       /^Full read \(anonymization turned on or off, or another salt\)/,

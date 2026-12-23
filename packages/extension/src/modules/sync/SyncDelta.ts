@@ -83,6 +83,14 @@ export const syncWatermarkSchema = z.object({
    */
   removedAt: z.iso.datetime().optional(),
   /**
+   * When a sandbox refresh was noticed to have replaced the target: the org
+   * that answers now holds none of what the runs wrote, so the next run reads
+   * the object whole. The watermark stays for what the source deleted since: a
+   * sandbox refreshed from the source holds it still. A clean run records over
+   * it.
+   */
+  refreshedAt: z.iso.datetime().optional(),
+  /**
    * The org's time, read before the watermark was: the next read starts five
    * minutes before it, or at the watermark when that is earlier. Absent from a
    * watermark recorded before it was kept, which reads from five minutes
@@ -304,6 +312,9 @@ export function planObjectRead(
       ...(entry.readAt !== undefined ? { readAt: entry.readAt } : {}),
     },
   });
+  // Before what an earlier run wrote under another scope, or was taken back:
+  // none of it is in the org that answers now.
+  if (entry.refreshedAt !== undefined) return whole('target_refreshed');
   if (entry.fingerprint !== fingerprint) return whole('scope_changed');
   if (entry.anonymizedWith !== anonymizedWith) {
     if (

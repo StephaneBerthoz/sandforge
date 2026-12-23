@@ -1993,6 +1993,7 @@
         "no_modstamp": "Leitura completa (a origem não fornece SystemModstamp para este objeto)",
         "not_saved": "Leitura completa (configuração não salva: nenhuma marca é guardada)",
         "removed": "Leitura completa (uma remoção retirou cópias gravadas)",
+        "target_refreshed": "Leitura completa (a sandbox de destino foi atualizada)",
         "anonymization_changed": "Leitura completa (anonimização ligada ou desligada, ou outro salt)",
         "anonymization_rule_changed": "Leitura completa (regras de anonimização atualizadas pelo SandForge)"
       },

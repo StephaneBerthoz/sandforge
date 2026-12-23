@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SyncConfigStore } from './SyncConfigStore';
 import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
-import { planObjectRead, type SyncWatermark } from './SyncDelta';
+import {
+  changedSinceLiteral,
+  deletionsFrom,
+  planObjectRead,
+  type SyncWatermark,
+} from './SyncDelta';
 import type { SyncCopiedFile } from './SyncFiles';
 
 /** Minimal in-memory ConfigStore mock. */
@@ -276,7 +281,7 @@ describe('SyncConfigStore', () => {
       ]);
     });
 
-    it('forgets the watermarks of an org a sandbox refresh replaced: the next delta run reads it whole, as a first run', () => {
+    it('marks the watermarks of an org a sandbox refresh replaced: the next delta run reads it whole, and its deletions from the watermark it had', () => {
       const config = createSyncConfig();
       const object: SyncObjectConfig = {
         objectApiName: 'Account',
@@ -299,11 +304,23 @@ describe('SyncConfigStore', () => {
 
       const load = store.loadDelta('cfg-1');
       expect(load.kind === 'stored' ? load.state.entries : []).toEqual([
+        { ...watermark(), refreshedAt: expect.any(String) },
         watermark({ targetOrgId: 'other-org' }),
       ]);
-      expect(planObjectRead(config, object, load)).toMatchObject({
-        read: 'full',
-        reason: 'first_run',
+      const plan = planObjectRead(config, object, load);
+      expect(plan).toMatchObject({ read: 'full', reason: 'target_refreshed' });
+      expect(deletionsFrom(plan)).toBe(
+        changedSinceLiteral(watermark().watermark, watermark().readAt),
+      );
+
+      // Recorded by the first good run in the new org, it is read from again.
+      store.recordWatermark('cfg-1', watermark());
+      expect(store.loadDelta('cfg-1')).toMatchObject({
+        state: {
+          entries: expect.arrayContaining([
+            expect.not.objectContaining({ refreshedAt: expect.anything() }),
+          ]),
+        },
       });
     });
 

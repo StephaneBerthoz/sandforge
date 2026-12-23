@@ -231,8 +231,7 @@ export interface SyncFilesStorage {
 /**
  * Why an object of a delta configuration was read whole rather than from its
  * watermark:
- * - `first_run`: no run of the object has succeeded yet, or none since a
- *   sandbox refresh replaced the target;
+ * - `first_run`: no run of the object has succeeded yet;
  * - `reset`: "Run full next time" cleared its watermark;
  * - `scope_changed`: its filter, fields, mapping, key or operation changed
  *   since the watermark was recorded, so the records it holds in the target
@@ -244,6 +243,8 @@ export interface SyncFilesStorage {
  *   kept for a saved configuration only;
  * - `removed`: a removal took back records or files a run of it had created
  *   for the object, so the copies its watermark counted on are gone;
+ * - `target_refreshed`: a sandbox refresh replaced the target since its
+ *   watermark was recorded, so nothing the runs wrote is there;
  * - `anonymization_changed`: the run anonymizes and its watermark was recorded
  *   by one that did not, or the reverse, or under another salt: the records a
  *   delta read would pass over hold in the target what the earlier run wrote;
@@ -263,6 +264,7 @@ export type SyncFullReadReason =
   | 'no_modstamp'
   | 'not_saved'
   | 'removed'
+  | 'target_refreshed'
   | 'anonymization_changed'
   | 'anonymization_rule_changed';
 

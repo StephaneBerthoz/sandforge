@@ -12,7 +12,7 @@ import { StepCancelledError, StepExecutor } from '../../modules/automation/StepE
 import type { StepContext } from '../../modules/automation/StepExecutor.js';
 import type { HealthSignal } from '../../modules/monitor/HealthCheck.js';
 import type { HealthSignalName } from '../../modules/monitor/MonitorOpsFactory.js';
-import { describeSyncConfigs, registerPipelineSteps } from './pipelineSteps.js';
+import { deltaReadWords, describeSyncConfigs, registerPipelineSteps } from './pipelineSteps.js';
 import type { PipelineStepRunners, SyncGuardVerdict } from './pipelineSteps.js';
 
 /** Two registered orgs, by id, and the names the user knows them by. */
@@ -701,6 +701,34 @@ describe('registerPipelineSteps', () => {
       expect(result.output?.['objects']).toEqual([
         expect.objectContaining({ objectApiName: 'Lead', delta: fromWatermark }),
         expect.objectContaining({ objectApiName: 'Contact' }),
+      ]);
+    });
+
+    it('says of a run that follows a refresh of its target that every record was read for it', () => {
+      const read = (objectApiName: string, reason: 'target_refreshed' | 'scope_changed') => ({
+        objectApiName,
+        delta: {
+          read: 'full' as const,
+          reason,
+          changed: 3,
+          deletionsChecked: false,
+          deleted: 0,
+          deleteFailed: 0,
+        },
+      });
+      const objects = [
+        read('Account', 'target_refreshed'),
+        read('Contact', 'target_refreshed'),
+        read('Lead', 'scope_changed'),
+      ];
+
+      expect(deltaReadWords(objects, true)).toEqual([
+        'the target sandbox was refreshed since the last run: every record of Account, Contact ' +
+          'was read',
+      ]);
+      expect(deltaReadWords(objects, false)).toEqual([
+        'the target sandbox was refreshed since the last run: every record of Account, Contact ' +
+          'is read',
       ]);
     });
 

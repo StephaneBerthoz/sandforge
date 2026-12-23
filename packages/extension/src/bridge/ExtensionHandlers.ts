@@ -580,8 +580,8 @@ export class ExtensionHandlers {
    * so whatever is keyed by that id describes the org the refresh replaced:
    * the pooled connection, the describes of every module, Forge's discovered
    * graphs, the Monitor's readings, the Smart Action recommendation, the
-   * files Sync's configurations copied there, when they wrote and the
-   * watermarks their delta runs read from.
+   * files Sync's configurations copied there and when they wrote. Their delta
+   * runs read each object whole the next time.
    *
    * @param orgId - The registered org.
    */

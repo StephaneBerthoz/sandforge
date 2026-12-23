@@ -1993,6 +1993,7 @@
         "no_modstamp": "Full read (the source gives no SystemModstamp for this object)",
         "not_saved": "Full read (not a saved configuration: no watermark is kept)",
         "removed": "Full read (a removal took back copies it had written)",
+        "target_refreshed": "Full read (the target sandbox was refreshed)",
         "anonymization_changed": "Full read (anonymization turned on or off, or another salt)",
         "anonymization_rule_changed": "Full read (anonymization rules updated by SandForge)"
       },

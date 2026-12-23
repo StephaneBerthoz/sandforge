@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
+import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { fakeId } from '../../test/sampleSource.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
@@ -8,8 +9,10 @@ import {
   scopeFingerprint,
   type SyncDeltaLoad,
   type SyncDeltaReads,
+  type SyncDeltaStore,
   type SyncWatermark,
 } from './SyncDelta.js';
+import { SyncConfigStore } from './SyncConfigStore.js';
 import { SyncOrchestrator } from './SyncOrchestrator.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
 import { TransformPipeline } from './TransformPipeline.js';
@@ -94,6 +97,8 @@ function orgs(
     raisable?: boolean;
     cancelDeletes?: boolean;
     describes?: boolean;
+    /** Where the run keeps its watermarks, in place of {@link orgs}' own. */
+    deltaStore?: SyncDeltaStore;
   } = {},
 ) {
   const source: Record<Name, Row[]> = {
@@ -205,7 +210,7 @@ function orgs(
       ...(given.describes === false ? {} : { describeTargetFields }),
       signal: stop.signal,
       deltaReads,
-      deltaStore: {
+      deltaStore: given.deltaStore ?? {
         load: (): SyncDeltaLoad => ({
           kind: 'stored',
           state: { version: 1, entries: [...marks.values()] },
@@ -314,6 +319,33 @@ describe('the deletions of a delta run', () => {
 
     expect(pair.target.has(CT)).toBe(false);
     expect(result.objectResults[1].delta).toMatchObject({ deleted: 1, recorded: LATEST });
+  });
+
+  it('reach what the source deleted before the first run after a refresh of the target', async () => {
+    // The sandbox was refreshed from the source while it still held A, then
+    // the source deleted A: its copy stayed in the target for good.
+    const kept = new Map<string, unknown>();
+    const store = new SyncConfigStore({
+      get: (key: string) => kept.get(key),
+      set: (key: string, value: unknown) => void kept.set(key, value),
+      getByCategory: () => ({ config: config() }),
+    } as unknown as ConfigStore);
+    store.save(config());
+    const pair = orgs({ deltaStore: store.deltaStore() });
+    for (const mark of pair.marks.values()) store.recordWatermark(config().id, mark);
+
+    store.forgetTarget('tgt-org');
+    const result = await pair.run();
+
+    expect(result.objectResults.map((r) => r.delta)).toEqual([
+      expect.objectContaining({ read: 'full', reason: 'target_refreshed', deleted: 1 }),
+      expect.objectContaining({ read: 'full', reason: 'target_refreshed', deleted: 0 }),
+    ]);
+    expect(pair.target.has(AT)).toBe(false);
+    expect(pair.target.get(CT)).toMatchObject({ AccountId: BT, Kept__c: 'by hand' });
+    // The next run reads what changed since this one.
+    const [again] = (await pair.run()).objectResults;
+    expect(again.delta).toMatchObject({ read: 'delta', since: LATEST });
   });
 
   it('stopped by a cancel leave the watermark where it was, and the run says so', async () => {

@@ -1036,8 +1036,9 @@ function givenAnswer(context: StepContext): GivenAnswer {
 /**
  * How a delta configuration's objects are read, said beside the counts: those
  * read whole for want of a watermark in this store — on a machine, or a
- * command line's store, that never ran the configuration — and those read
- * from the last run's watermark. A dry run says what its run would read, a
+ * command line's store, that never ran the configuration —, those read whole
+ * since a refresh replaced the target, and those read from the last run's
+ * watermark. A dry run says what its run would read, a
  * run what it read: its dry run said "Lead read from the last run's
  * watermark", and the run that followed said only "0 records written … of 0
  * read".
@@ -1056,6 +1057,15 @@ export function deltaReadWords(
     words.push(
       `first run from this store for ${firstRun.join(', ')}: no watermark yet, every record ` +
         `${ran ? 'was' : 'is'} read`,
+    );
+  }
+  const refreshed = objects
+    .filter((o) => o.delta?.reason === 'target_refreshed')
+    .map((o) => o.objectApiName);
+  if (refreshed.length > 0) {
+    words.push(
+      `the target sandbox was refreshed since the last run: every record of ` +
+        `${refreshed.join(', ')} ${ran ? 'was' : 'is'} read`,
     );
   }
   const fromWatermark = objects.filter((o) => o.delta?.read === 'delta');
