@@ -22,6 +22,8 @@ const work = mkdtempSync(join(tmpdir(), 'canary-report-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 const RUN = 'https://github.com/o/r/actions/runs/1';
+/** The line an issue opens on: the run, whole. */
+const FAILED_RUN = `SandForge's weekly run against the two Developer Editions kept for it failed: ${RUN}`;
 
 test('says per module what was written and what its removal left', () => {
   const table = moduleTable({
@@ -74,7 +76,7 @@ test('names the failed check in the title of the issue, with its counts in the t
 
   assert.equal(title, 'Weekly real-org run: forge clone failed');
   assert.match(body, /\*\*forge clone\*\*: written 37, failed 1$/m);
-  assert.ok(body.includes(RUN));
+  assert.equal(body.split('\n')[0], FAILED_RUN);
   assert.doesNotMatch(body, /trap probes|partial/);
 });
 
@@ -101,7 +103,7 @@ test('says so when the run ended before its checks were through', () => {
   for (const steps of [undefined, [], [{ name: 'forge clone', ok: true }]]) {
     const { title, body } = failureIssue(steps, RUN);
     assert.equal(title, 'Weekly real-org run: it stopped before its checks were through');
-    assert.ok(body.includes(RUN));
+    assert.equal(body.split('\n')[0], FAILED_RUN);
   }
 });
 
