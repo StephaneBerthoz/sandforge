@@ -722,6 +722,91 @@ describe('PrivateContacts', () => {
     expect([...held.keys()]).toEqual([0]);
   });
 
+  it('remembers no more contacts a simulation sends with their account than its bound, and leaves the direct relation of one past it counted as inserted', () => {
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt', 1);
+    const { cleaned, payloads } = contacts(
+      { id: NEAR, account: ACCOUNT_IN, sent: '001T1' },
+      { id: FAR, account: ACCOUNT_IN, sent: '001T1' },
+    );
+    kept.note(CONTACT, cleaned, payloads, { linkedByTheirValue: new Map(), fields: [] });
+    const run = {
+      remapper: written({ [NEAR]: simulatedId(1), [FAR]: simulatedId(2) }),
+      readsEverythingFirst: true,
+    };
+
+    const withTheirContact = [NEAR, FAR].map((contact) =>
+      kept.writtenWithTheirContact({ AccountId: ACCOUNT_IN, ContactId: contact }, run),
+    );
+
+    expect(withTheirContact).toEqual([true, false]);
+  });
+
+  it('remembers the unique value of no more contacts than its bound, and lets the relation of one past it go unasked', async () => {
+    const read = target([
+      { Id: TARGET_COPY, AccountId: null, Badge__c: 'B-1' },
+      { Id: '003T00000000002AAA', AccountId: null, Badge__c: 'B-2' },
+    ]);
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt', 1);
+    const { cleaned } = contacts({ id: NEAR }, { id: FAR });
+    const sent = [{ Badge__c: 'B-1' }, { Badge__c: 'B-2' }];
+    kept.note(CONTACT, cleaned, sent, {
+      linkedByTheirValue: new Map(sent.map((payload) => [payload, 'Badge__c'])),
+      fields: [],
+    });
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: NEAR }, { ContactId: FAR }],
+      aSimulation(written({}, { [NEAR]: simulatedId(1), [FAR]: simulatedId(2) })),
+    );
+
+    expect([...held.keys()]).toEqual([0]);
+    expect(read.queryRecords.mock.calls.map(([, soql]) => soql)).toEqual([
+      "SELECT Id, Badge__c, AccountId FROM Contact WHERE Badge__c IN ('B-1')",
+    ]);
+  });
+
+  it('remembers the upsert key of no more contacts than its bound, and holds the relation of one past it as of a contact created', async () => {
+    const read = target([{ Id: TARGET_COPY, AccountId: '001T00000000005AAA', Ext__c: 'X-2' }]);
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt', 1);
+    // The first is private in the source: it takes the one place of a key,
+    // none of a contact sent without its account.
+    const { cleaned } = contacts({ id: NEAR }, { id: FAR, account: ACCOUNT_OUT });
+    kept.note(CONTACT, cleaned, [{ Ext__c: 'X-1' }, { Ext__c: 'X-2' }], {
+      linkedByTheirValue: new Map(),
+      upsertKey: 'Ext__c',
+      fields: [],
+    });
+
+    const held = await kept.held(
+      'AccountContactRelation',
+      [{ ContactId: FAR }],
+      aSimulation(written({ [NEAR]: simulatedId(1), [FAR]: simulatedId(2) })),
+    );
+
+    expect(held.get(0)?.reason).toBe(outsideTheCloneReason(one(ACCOUNT_OUT)));
+    expect(read.queryRecords).not.toHaveBeenCalled();
+  });
+
+  it('counts in its gap no more contacts of the target than its bound, and every relation held back', async () => {
+    const other = '003T00000000002AAA';
+    const read = target([
+      { Id: TARGET_COPY, AccountId: null },
+      { Id: other, AccountId: null },
+    ]);
+    const kept = new PrivateContacts(WITH_RELATIONS, read, 'tgt', 1);
+    const gaps = new SimulationGaps();
+
+    await kept.held('AccountContactRelation', [{ ContactId: NEAR }, { ContactId: FAR }], {
+      ...aRun(written({}, { [NEAR]: TARGET_COPY, [FAR]: other })),
+      gaps,
+    });
+
+    expect(gaps.list(new Set())).toEqual([
+      expect.objectContaining({ rows: 2, detail: { targetContactsWithoutAccount: 1 } }),
+    ]);
+  });
+
   it('lets the relation go when the target will not say, for it to answer', async () => {
     const kept = new PrivateContacts(
       WITH_RELATIONS,
