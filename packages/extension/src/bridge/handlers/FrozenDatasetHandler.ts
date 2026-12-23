@@ -206,6 +206,7 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 import { readOrgClassification, toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { currentUserName } from '../../core/connection/sfEnvironment.js';
+import { orgCurrencyOf } from '../../core/common/recordCurrencies.js';
 import { queryAll } from '../../core/common/soqlQueryHelper.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
 import { loadWriters } from '../../modules/frozendataset/loadWriters.js';
@@ -1362,6 +1363,7 @@ export function toLoadReportInfo(report: FrozenLoadReport): FrozenLoadReportInfo
     ...(report.quotesLeftUnsynced ? { quotesLeftUnsynced: report.quotesLeftUnsynced } : {}),
     ...(report.keysLeftEmpty ? { keysLeftEmpty: report.keysLeftEmpty } : {}),
     ...(report.keysShared ? { keysShared: report.keysShared } : {}),
+    ...(report.pricesStoodFor ? { pricesStoodFor: report.pricesStoodFor } : {}),
     ...(report.recordTypesGiven ? { recordTypesGiven: report.recordTypesGiven } : {}),
     ...(report.runUserId ? { runUserId: report.runUserId } : {}),
     mappingPath: report.mappingPath,
@@ -2688,6 +2690,10 @@ export class FrozenDatasetHandler implements DomainHandler {
       userId: async (orgId) => {
         const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
         return (await conn.soap.getUserInfo()).userId;
+      },
+      currency: async (orgId) => {
+        const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+        return orgCurrencyOf(await conn.soap.getUserInfo());
       },
     };
   }

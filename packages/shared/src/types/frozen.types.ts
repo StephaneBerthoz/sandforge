@@ -950,6 +950,12 @@ export interface FrozenLoadReportInfo {
    */
   keysShared?: FrozenKeysShared[];
   /**
+   * The prices the load left out because the target, which has one currency,
+   * takes one per product in a price book: what names one was written with
+   * the price kept. Absent when it sent every price.
+   */
+  pricesStoodFor?: FrozenLeftToThePlatform[];
+  /**
    * What the sweep asked with a reload did, per load it replaced, as a
    * removal of that load would have swept it: what the target's automation
    * made for the load, taken around the purge. Absent when no sweep was
@@ -1133,6 +1139,12 @@ export interface FrozenLoadPlanInfo {
    * than the dataset. Absent when none would be.
    */
   keysShared?: FrozenKeysShared[];
+  /**
+   * The prices the load would leave out because the target, which has one
+   * currency, takes one per product in a price book: what names one would be
+   * written with the price kept. Absent when it would send every price.
+   */
+  pricesStoodFor?: FrozenLeftToThePlatform[];
   /**
    * On a reload, per object, records of a load recorded before loads kept
    * what they created that the purge would leave in place: that load may have

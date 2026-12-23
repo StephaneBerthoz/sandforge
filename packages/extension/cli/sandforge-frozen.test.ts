@@ -2402,7 +2402,7 @@ describe('messageLines', () => {
     expect(planned).toContain(`  Quote: ${would}`);
   });
 
-  it('says, in a load and its dry run, the records sharing a key the target holds fewer of', () => {
+  it('says, in a load and its dry run, the records sharing a key the target holds fewer of, and the prices it does not take', () => {
     const wrote = '2 records share an identity key the target holds fewer records of: 1 inserted';
     const would =
       '2 records share an identity key the target holds fewer records of: 1 would be inserted';
@@ -2418,6 +2418,7 @@ describe('messageLines', () => {
           pass2: { resolved: 0, unresolved: [] },
           purge: { deleted: {}, failures: [] },
           keysShared: [{ objectApiName: 'Account', count: 2, inserted: 1, note: wrote }],
+          pricesStoodFor: [{ objectApiName: 'PricebookEntry', count: 2, note: '2 not sent' }],
         },
       },
     });
@@ -2434,12 +2435,17 @@ describe('messageLines', () => {
           personContacts: 0,
           earlierLoads: 1,
           keysShared: [{ objectApiName: 'Account', count: 2, inserted: 1, note: would }],
+          pricesStoodFor: [
+            { objectApiName: 'PricebookEntry', count: 2, note: '2 would not be sent' },
+          ],
         },
       },
     });
 
     expect(loaded).toContain(`  Account: ${wrote}`);
     expect(planned).toContain(`  Account: ${would}`);
+    expect(loaded).toContain('  PricebookEntry: 2 not sent');
+    expect(planned).toContain('  PricebookEntry: 2 would not be sent');
   });
 
   it('says what a reload purged, and what it left of a load that did not say what it created', () => {

@@ -133,6 +133,12 @@ export interface TargetOrgAccess {
    * modified the record last. Absent, it keeps none.
    */
   userId?(orgId: string): Promise<string>;
+  /**
+   * The currency of an org of one: which of a product's prices a load of
+   * several currencies keeps. Nothing from an org of several; absent, the
+   * load keeps the first live one.
+   */
+  currency?(orgId: string): Promise<string | undefined>;
 }
 
 /**
@@ -612,6 +618,12 @@ export interface FrozenLoadReport {
    * Absent when none was.
    */
   keysShared?: FrozenKeysShared[];
+  /**
+   * The prices the load left out because the target, which has one currency,
+   * takes one per product in a price book: what names one is written with the
+   * price kept. Absent when it sent every price.
+   */
+  pricesStoodFor?: FrozenLeftToThePlatform[];
   /**
    * Per object, the record type the target gave the records the load created
    * without one, as read back. Absent when there was nothing to say.

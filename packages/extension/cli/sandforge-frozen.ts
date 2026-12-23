@@ -2061,6 +2061,7 @@ export function messageLines(
         quotesLeftUnsynced?: Array<{ objectApiName: string; note: string }>;
         keysLeftEmpty?: Array<{ objectApiName: string; note: string }>;
         keysShared?: Array<{ objectApiName: string; note: string }>;
+        pricesStoodFor?: Array<{ objectApiName: string; note: string }>;
       };
       const lines = [
         `${words.run}: ${r.status} in ${r.durationMs}ms — ${r.alignment.excludedObjects.length} object(s) ` +
@@ -2115,6 +2116,7 @@ export function messageLines(
         ...(r.quotesLeftUnsynced ?? []),
         ...(r.keysLeftEmpty ?? []),
         ...(r.keysShared ?? []),
+        ...(r.pricesStoodFor ?? []),
       ]) {
         lines.push(`  ${left.objectApiName}: ${left.note}`);
       }
@@ -2320,6 +2322,7 @@ export function messageLines(
         quotesLeftUnsynced?: Array<{ objectApiName: string; note: string }>;
         keysLeftEmpty?: Array<{ objectApiName: string; note: string }>;
         keysShared?: Array<{ objectApiName: string; note: string }>;
+        pricesStoodFor?: Array<{ objectApiName: string; note: string }>;
         validationRulesUnread?: string;
       };
       const sum = (pick: (o: (typeof plan.perObject)[number]) => number): number =>
@@ -2361,6 +2364,7 @@ export function messageLines(
         ...(plan.quotesLeftUnsynced ?? []),
         ...(plan.keysLeftEmpty ?? []),
         ...(plan.keysShared ?? []),
+        ...(plan.pricesStoodFor ?? []),
       ]) {
         lines.push(`  ${held.objectApiName}: ${held.note}`);
       }

@@ -273,17 +273,17 @@ const GOLD_REFUSED =
   'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Gold';
 
 /**
- * A product priced in the standard book and in a custom one, a price per
- * entry of `custom` — and the target's describe of each object, every field
+ * A product priced in the standard book, and a price per entry of `custom` in
+ * a custom one, each of a product of its own — and the target's describe of each object, every field
  * createable — with a standard price book the target holds.
  */
 function prices(
   standard: number,
   custom: number[],
 ): { dataset: FrozenDataset; describes: Record<string, TargetObjectDescribe> } {
-  const entry = (n: number, book: string, unitPrice: number) => ({
+  const entry = (n: number, book: string, unitPrice: number, product = 1) => ({
     referenceId: `PricebookEntry-00000${n}`,
-    fields: { Pricebook2Id: book, Product2Id: 'Product2-000001', UnitPrice: unitPrice },
+    fields: { Pricebook2Id: book, Product2Id: `Product2-00000${product}`, UnitPrice: unitPrice },
   });
   const dataset: FrozenDataset = {
     datasetVersion: '1.0.0',
@@ -297,13 +297,16 @@ function prices(
       },
       {
         objectApiName: 'Product2',
-        records: [{ referenceId: 'Product2-000001', fields: { Name: 'A' } }],
+        records: (custom.length === 0 ? [0] : custom).map((_, i) => ({
+          referenceId: `Product2-00000${i + 1}`,
+          fields: { Name: `Product ${i + 1}` },
+        })),
       },
       {
         objectApiName: 'PricebookEntry',
         records: [
           entry(1, 'Pricebook2-000002', standard),
-          ...custom.map((unitPrice, i) => entry(i + 2, 'Pricebook2-000001', unitPrice)),
+          ...custom.map((unitPrice, i) => entry(i + 2, 'Pricebook2-000001', unitPrice, i + 1)),
         ],
       },
     ],

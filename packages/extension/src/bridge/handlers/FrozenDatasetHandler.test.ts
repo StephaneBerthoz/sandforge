@@ -3988,6 +3988,13 @@ describe('toLoadReportInfo', () => {
     expect(toLoadReportInfo(report)).not.toHaveProperty('keysShared');
   });
 
+  it('hands the panel the prices a target of one currency does not take', () => {
+    const pricesStoodFor = [{ objectApiName: 'PricebookEntry', count: 2, note: '2 not sent' }];
+
+    expect(toLoadReportInfo({ ...report, pricesStoodFor }).pricesStoodFor).toEqual(pricesStoodFor);
+    expect(toLoadReportInfo(report)).not.toHaveProperty('pricesStoodFor');
+  });
+
   it('hands the panel per object the updates and the purge deletes sent again for a record lock', () => {
     const sentAgainForALock = [
       { objectApiName: 'Order', write: 'update' as const, rows: 2, written: 1, stillLocked: 1 },

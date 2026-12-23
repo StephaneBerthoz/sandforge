@@ -981,6 +981,39 @@ describe('FrozenLoadTab', () => {
       );
     });
 
+    it('says, in the preview and in the report, the prices a target of one currency does not take', () => {
+      const pricesStoodFor = [{ objectApiName: 'PricebookEntry', count: 2, note: '2 not sent' }];
+      answers['frozen:load:preview'] = { data: { plan: { ...PLAN, pricesStoodFor } } };
+      useFrozenStore.setState({
+        loadReport: {
+          status: 'completed',
+          orgId: 'org-dev',
+          mode: { pilot: false, reload: false },
+          startedAt: '2026-10-09T10:00:00.000Z',
+          durationMs: 10,
+          alignment: { excludedObjects: [], removals: [], adjustments: [], recordTypeIssues: [] },
+          placeholders: [],
+          requiredDefaults: [],
+          perObject: [],
+          pass2: { resolved: 0, unresolved: [] },
+          personContact: { restored: 0, unresolved: [] },
+          purge: { deleted: {}, deactivated: {}, failures: [] },
+          pricesStoodFor,
+          mappingPath: '',
+          contractPath: '',
+        },
+      });
+
+      render(tab());
+
+      expect(screen.getByTestId('frozen-preview-prices-stood-for').textContent).toBe(
+        'Would not be sent — the target has one currency, and a price book of it takes one price per product: the one in its currency is kept where the dataset holds it, and the records naming another would be written with the price kept: PricebookEntry (2)',
+      );
+      expect(screen.getByTestId('frozen-report-prices-stood-for').textContent).toBe(
+        'Not sent — the target has one currency, and a price book of it takes one price per product: the one in its currency was kept where the dataset holds it, and the records naming another were written with the price kept: PricebookEntry (2)',
+      );
+    });
+
     it('names in the preview the lookup filters of what the load inserts, which it cannot check', () => {
       // On the trap org, a filter on the contacts' preferred account refused
       // six records the preview had counted to insert, and nothing named it.

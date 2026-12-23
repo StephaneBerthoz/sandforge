@@ -163,6 +163,12 @@ import {
   quotesLeftUnsyncedNote,
 } from './syncedQuotes.js';
 import {
+  keepOnePricePerProduct,
+  pricesStoodForNote,
+  pricesStoodForOf,
+  type PricesStoodFor,
+} from './oneCurrencyPrices.js';
+import {
   writeCountingContract,
   countingContractPath,
   type CountingContractEntry,
@@ -713,6 +719,8 @@ interface PreparedLoad {
   keysLeftEmpty: KeysLeftEmpty[];
   /** Per object, the records sharing a key the target holds fewer of: see {@link KeysShared}. */
   keysShared: KeysShared[];
+  /** The prices left out for one a target of one currency takes: see `oneCurrencyPrices.ts`. */
+  pricesStoodFor: PricesStoodFor | undefined;
 }
 
 /**
@@ -1827,7 +1835,7 @@ export class FrozenDatasetLoader {
     // Nor is a feed item whose type the dataset does not carry: see
     // `UNTYPED_FEED_ITEMS`. What hangs from one goes with it, the same way.
     const untypedFeedItems = new RowsLeftToThePlatform(untypedFeedItem);
-    const loading: FrozenDataset = {
+    const sendable: FrozenDataset = {
       ...working,
       objects: working.objects.map((objectData) => ({
         ...objectData,
@@ -1847,6 +1855,11 @@ export class FrozenDatasetLoader {
         ),
       })),
     };
+    const { dataset: loading, stoodFor: pricesStoodFor } = await keepOnePricePerProduct(
+      sendable,
+      this.deps.orgAccess,
+      orgId,
+    );
 
     // 3. What the target already holds, found before anything is written: on
     //    a reload what the identity keys find, then the catalog — the
@@ -2266,6 +2279,7 @@ export class FrozenDatasetLoader {
       withoutRecordType,
       keysLeftEmpty: [...kept.leftEmpty, ...keyed.leftEmpty],
       keysShared: [...keysShared, ...kept.shared, ...keyed.shared],
+      pricesStoodFor,
     };
   }
 
@@ -2821,6 +2835,9 @@ export class FrozenDatasetLoader {
         ...heldForExclusions
           .counts(objectApiName)
           .map(({ why, count }) => heldForExclusionNote(count, why)),
+        ...(isPricebookEntry(objectApiName) && prepared.pricesStoodFor
+          ? [pricesStoodForNote(prepared.pricesStoodFor)]
+          : []),
       ]
         .map((note) => `, ${note}`)
         .join('');
@@ -3505,6 +3522,15 @@ export class FrozenDatasetLoader {
           count,
           reason: 'excluded-parent',
         })),
+        ...(prepared.pricesStoodFor
+          ? [
+              {
+                objectApiName: PRICEBOOK_ENTRY_OBJECT,
+                count: prepared.pricesStoodFor.count,
+                reason: 'price-stood-for',
+              },
+            ]
+          : []),
       ],
       personContactsNotSent.size,
       writtenWithout,
@@ -3562,6 +3588,7 @@ export class FrozenDatasetLoader {
       ...quotesLeftUnsyncedOf(unsynced, this.config),
       ...keysLeftEmptyOf(prepared.keysLeftEmpty),
       ...keysSharedOf(prepared.keysShared),
+      ...pricesStoodForOf(prepared.pricesStoodFor),
       ...(recordTypesGiven.length > 0 ? { recordTypesGiven } : {}),
       ...(runUserId ? { runUserId } : {}),
       mappingPath: this.deps.mappingStore.filePath,
@@ -6695,6 +6722,7 @@ function loadPlanOf(
     ),
     ...keysLeftEmptyOf(prepared.keysLeftEmpty, true),
     ...keysSharedOf(prepared.keysShared, true),
+    ...pricesStoodForOf(prepared.pricesStoodFor, true),
     ...(recordTypesGiven.length > 0 ? { recordTypesGiven } : {}),
   };
 }
