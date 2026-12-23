@@ -6350,6 +6350,14 @@
       "fileContent_other": "{{formatted}} Felder mit dem Inhalt einer Datei blieben leer. Details unten.",
       "filesLeftOut_one": "{{formatted}} Datei wurde nicht kopiert. Details unten.",
       "filesLeftOut_other": "{{formatted}} Dateien wurden nicht kopiert. Details unten.",
+      "picklistLeftOut_one": "{{formatted}} Datensatz wurde ohne einen Auswahllistenwert geschrieben, den das Ziel abgelehnt hätte. Details unter „Was der Lauf getan hat, im Detail“.",
+      "picklistLeftOut_other": "{{formatted}} Datensätze wurden ohne einen Auswahllistenwert geschrieben, den das Ziel abgelehnt hätte. Details unter „Was der Lauf getan hat, im Detail“.",
+      "userLookupsLeftEmpty_one": "{{formatted}} Referenz auf einen Benutzer kam leer an: Das Ziel hat keinen passenden Benutzer. Details unter „Was der Lauf getan hat, im Detail“.",
+      "userLookupsLeftEmpty_other": "{{formatted}} Referenzen auf einen Benutzer kamen leer an: Das Ziel hat keinen passenden Benutzer. Details unter „Was der Lauf getan hat, im Detail“.",
+      "numbersExhausted_one": "{{formatted}} Telefonnummer kam leer an: Die 10.000 fiktiven Nummern waren alle vergeben. Details unter „Was der Lauf getan hat, im Detail“.",
+      "numbersExhausted_other": "{{formatted}} Telefonnummern kamen leer an: Die 10.000 fiktiven Nummern waren alle vergeben. Details unter „Was der Lauf getan hat, im Detail“.",
+      "currencies_one": "{{formatted}} Datensatz wurde in einer anderen Währung geschrieben, als er gelesen wurde. Details unter „Was der Lauf getan hat, im Detail“.",
+      "currencies_other": "{{formatted}} Datensätze wurden in einer anderen Währung geschrieben, als sie gelesen wurden. Details unter „Was der Lauf getan hat, im Detail“.",
       "failed_one": "{{formatted}} Datensatz fehlgeschlagen.",
       "failed_other": "{{formatted}} Datensätze fehlgeschlagen."
     }

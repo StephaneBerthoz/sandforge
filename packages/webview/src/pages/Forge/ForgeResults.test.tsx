@@ -4068,6 +4068,59 @@ describe('ForgeResults', () => {
         'forge-results-short-fileContent',
         "1 field holding a file's content was left empty. Listed below.",
       ],
+      [
+        'picklist values left out',
+        {
+          picklistValuesChanged: [
+            {
+              objectApiName: 'Account',
+              field: 'Industry',
+              reason: 'not-in-target',
+              values: ['Retail'],
+              rows: 2,
+            },
+            {
+              objectApiName: 'Account',
+              field: 'Type',
+              reason: 'record-type',
+              values: ['Partner'],
+              rows: 3,
+              replacedBy: 'Customer',
+              replacement: 'default',
+            },
+          ],
+        },
+        'forge-results-short-picklistLeftOut',
+        '2 records went in without a picklist value the target would have refused. Listed under “What the run did, in detail”.',
+      ],
+      [
+        'lookups at a user left empty',
+        {
+          owners: {
+            choice: 'same',
+            kept: 4,
+            byUsername: 0,
+            toRunningUser: 0,
+            reasons: { notInTarget: 0, inactive: 0, queueMissing: 0 },
+            userLookups: { kept: 1, leftEmpty: 4 },
+          },
+        },
+        'forge-results-short-userLookupsLeftEmpty',
+        '4 lookups at a user went in empty: the target holds no matching user. Listed under “What the run did, in detail”.',
+      ],
+      [
+        'phone numbers left empty once the fictional ones ran out',
+        {
+          contactPoints: {
+            neutralized: true,
+            fields: [{ objectApiName: 'Contact', field: 'Phone', kind: 'phone', values: 3 }],
+            values: 3,
+            numbersExhausted: 2,
+          },
+        },
+        'forge-results-short-numbersExhausted',
+        '2 phone numbers went in empty: the 10,000 fictional numbers were all used. Listed under “What the run did, in detail”.',
+      ],
     ];
 
     for (const [what, short, testId, line] of SHORT_OF) {
@@ -4084,6 +4137,66 @@ describe('ForgeResults', () => {
         expect(successDrawn()).toBe(false);
       });
     }
+
+    it('says under the sentence, out of the fold, the records written in another currency, which are no shortfall', () => {
+      // Their amounts changed, converted or kept as read: said on top, though
+      // the records went in whole.
+      mockResult = Object.assign(COPIED(), {
+        currenciesReplaced: [
+          {
+            objectApiName: 'Opportunity',
+            from: 'GBP',
+            to: 'EUR',
+            chosenBy: 'corporate',
+            rows: 3,
+            fields: ['Amount'],
+          },
+        ],
+      }) as typeof mockResult;
+      render(<ForgeResults />);
+
+      const said = screen.getByTestId('forge-results-short-currencies');
+      expect(said.textContent).toBe(
+        '3 records were written in another currency than they were read in. Listed under “What the run did, in detail”.',
+      );
+      expect(screen.getByTestId('forge-results-outcome-header').contains(said)).toBe(true);
+      expect(screen.getByTestId('forge-results-outcome-header').getAttribute('data-tone')).toBe(
+        'done',
+      );
+    });
+
+    it('counts once the records written without an email or a phone the target refused in every form', () => {
+      // The writer counts such a row among those written without a field and
+      // among the contact points' refused forms: one line says it.
+      mockResult = Object.assign(COPIED(), {
+        writtenWithoutFields: [
+          {
+            objectApiName: 'Contact',
+            rows: 3,
+            fields: [{ field: 'Email', reason: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', rows: 3 }],
+          },
+        ],
+        contactPoints: {
+          neutralized: true,
+          fields: [{ objectApiName: 'Contact', field: 'Email', kind: 'email', values: 3 }],
+          values: 3,
+          refusedForms: [
+            {
+              objectApiName: 'Contact',
+              field: 'Email',
+              kind: 'email',
+              otherForm: 0,
+              withoutField: 3,
+            },
+          ],
+        },
+      }) as typeof mockResult;
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-short').textContent).toBe(
+        '3 records went in without a field the target refused. Listed below.',
+      );
+    });
 
     it('says a run that wrote nothing wrote nothing, drawn as an error when it failed', () => {
       mockResult = Object.assign(PARTIAL(), { status: 'failure' as const, createdCount: 0 });

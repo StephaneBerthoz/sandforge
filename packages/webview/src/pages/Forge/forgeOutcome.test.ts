@@ -4,6 +4,7 @@ import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { formatNumber } from '../../utils/formatters';
 import {
+  currencyRowsOf,
   forgeOutcomeSentence,
   forgeShortfallsOf,
   failedRecordsOf,
@@ -118,6 +119,18 @@ describe('forgeShortfallsOf', () => {
       encryptedFieldsLeftOut: [{ objectApiName: 'Contact', fields: ['SSN__c', 'Tax__c'] }],
       fileContentFieldsLeftOut: [{ objectApiName: 'Document', fields: ['Body'] }],
       files: { leftOut: [{}, {}] },
+      picklistValuesChanged: [
+        { objectApiName: 'Account', field: 'Industry', values: ['Retail'], rows: 2 },
+        {
+          objectApiName: 'Account',
+          field: 'Type',
+          values: ['Partner'],
+          rows: 5,
+          replacedBy: 'Customer',
+        },
+      ],
+      owners: { userLookups: { kept: 1, leftEmpty: 4 } },
+      contactPoints: { neutralized: true, fields: [], values: 0, numbersExhausted: 2 },
     } as unknown as ForgeExecutionResult;
     const shortfalls = forgeShortfallsOf(result);
     expect(shortfalls).toEqual({
@@ -129,12 +142,51 @@ describe('forgeShortfallsOf', () => {
       encrypted: 2,
       fileContent: 1,
       filesLeftOut: 2,
+      picklistLeftOut: 2,
+      userLookupsLeftEmpty: 4,
+      numbersExhausted: 2,
     });
-    expect(shortfallCount(shortfalls)).toBe(13);
+    expect(shortfallCount(shortfalls)).toBe(21);
+  });
+
+  it('leaves out the picklist values replaced, which went in, and the rows written without a contact point', () => {
+    // The rows written without an email or a phone the target refused in every
+    // form are among those written without a field: counted there, once.
+    const result = {
+      picklistValuesChanged: [
+        {
+          objectApiName: 'Account',
+          field: 'Type',
+          values: ['Partner'],
+          rows: 5,
+          replacedBy: 'Customer',
+        },
+      ],
+      contactPoints: {
+        neutralized: true,
+        fields: [],
+        values: 0,
+        refusedForms: [{ objectApiName: 'Contact', field: 'Email', otherForm: 1, withoutField: 3 }],
+      },
+    } as unknown as ForgeExecutionResult;
+    expect(shortfallCount(forgeShortfallsOf(result))).toBe(0);
   });
 
   it('counts nothing of a result recorded before it said what it left out', () => {
     expect(shortfallCount(forgeShortfallsOf({} as ForgeExecutionResult))).toBe(0);
     expect(shortfallCount(forgeShortfallsOf(null))).toBe(0);
+  });
+});
+
+describe('currencyRowsOf', () => {
+  it('counts the records written in another currency than they were read in, every object together', () => {
+    const result = {
+      currenciesReplaced: [
+        { objectApiName: 'Opportunity', from: 'GBP', to: 'EUR', rows: 3, fields: ['Amount'] },
+        { objectApiName: 'Quote', from: 'GBP', to: 'EUR', rows: 1, fields: [], notConverted: true },
+      ],
+    } as unknown as ForgeExecutionResult;
+    expect(currencyRowsOf(result)).toBe(4);
+    expect(currencyRowsOf(null)).toBe(0);
   });
 });

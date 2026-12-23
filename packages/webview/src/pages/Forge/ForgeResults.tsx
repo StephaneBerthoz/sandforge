@@ -107,6 +107,7 @@ import { ForgeRootsResult } from './ForgeRootsResult';
 import { ReviewOnceLine } from '../../components/ui/runReportParts';
 import { RunOutcome, runOutcomeOf } from '../../components/ui/RunOutcome';
 import {
+  currencyRowsOf,
   forgeOutcomeSentence,
   forgeShortfallsOf,
   failedRecordsOf,
@@ -1161,8 +1162,10 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
               </div>
             )}
             {/* The values the target took none of, counted here: each is listed
-                under the table, and none is only in the detail. */}
-            {!simulation && <ForgeShortfallLines shortfalls={shortfalls} />}
+                under the table or in the detail, and none is only there. */}
+            {!simulation && (
+              <ForgeShortfallLines shortfalls={shortfalls} currencyRows={currencyRowsOf(result)} />
+            )}
           </>
         }
         refusals={
@@ -2117,24 +2120,35 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   );
 };
 
-/** The line of each kind of value the run is short of, with its i18n key. */
+/**
+ * The line of each kind of value the run is short of, with its i18n key. The
+ * first five are listed in full under the table, the last three in the
+ * detail, which their line names.
+ */
 const SHORTFALL_LINES: ReadonlyArray<[keyof ForgeShortfalls, string]> = [
   ['fieldsNotWritten', 'forgeRun.outcome.fieldsNotWritten'],
   ['writtenWithout', 'forgeRun.outcome.writtenWithout'],
   ['encrypted', 'forgeRun.outcome.encrypted'],
   ['fileContent', 'forgeRun.outcome.fileContent'],
   ['filesLeftOut', 'forgeRun.outcome.filesLeftOut'],
+  ['picklistLeftOut', 'forgeRun.outcome.picklistLeftOut'],
+  ['userLookupsLeftEmpty', 'forgeRun.outcome.userLookupsLeftEmpty'],
+  ['numbersExhausted', 'forgeRun.outcome.numbersExhausted'],
 ];
 
 /**
- * Under the sentence, the values the run did not write, counted by kind:
- * each is listed in full under the table. The lines of the reads it could not
- * finish are the page's own notices, said above these.
+ * Under the sentence, the values the run did not write, counted by kind, and
+ * the records it wrote in another currency: each is listed in full under the
+ * table or in the detail. The lines of the reads it could not finish are the
+ * page's own notices, said above these.
  */
-const ForgeShortfallLines: React.FC<{ shortfalls: ForgeShortfalls }> = ({ shortfalls }) => {
+const ForgeShortfallLines: React.FC<{ shortfalls: ForgeShortfalls; currencyRows: number }> = ({
+  shortfalls,
+  currencyRows,
+}) => {
   const { t } = useTranslation();
   const lines = SHORTFALL_LINES.filter(([kind]) => shortfalls[kind] > 0);
-  if (lines.length === 0) return null;
+  if (lines.length === 0 && currencyRows === 0) return null;
   return (
     <ul
       className="flex list-disc flex-col gap-0.5 pl-5 text-xs text-text-primary"
@@ -2145,6 +2159,14 @@ const ForgeShortfallLines: React.FC<{ shortfalls: ForgeShortfalls }> = ({ shortf
           {t(key, { count: shortfalls[kind], formatted: formatNumber(shortfalls[kind]) })}
         </li>
       ))}
+      {currencyRows > 0 && (
+        <li data-testid="forge-results-short-currencies">
+          {t('forgeRun.outcome.currencies', {
+            count: currencyRows,
+            formatted: formatNumber(currencyRows),
+          })}
+        </li>
+      )}
     </ul>
   );
 };

@@ -6350,6 +6350,14 @@
       "fileContent_other": "{{formatted}} campos com o conteúdo de um arquivo foram deixados vazios. Detalhes abaixo.",
       "filesLeftOut_one": "{{formatted}} arquivo não foi copiado. Detalhes abaixo.",
       "filesLeftOut_other": "{{formatted}} arquivos não foram copiados. Detalhes abaixo.",
+      "picklistLeftOut_one": "{{formatted}} registro foi gravado sem um valor de lista de opções que o destino teria recusado. Detalhes em “O que a execução fez, em detalhe”.",
+      "picklistLeftOut_other": "{{formatted}} registros foram gravados sem um valor de lista de opções que o destino teria recusado. Detalhes em “O que a execução fez, em detalhe”.",
+      "userLookupsLeftEmpty_one": "{{formatted}} referência a um usuário chegou vazia: o destino não tem nenhum usuário correspondente. Detalhes em “O que a execução fez, em detalhe”.",
+      "userLookupsLeftEmpty_other": "{{formatted}} referências a um usuário chegaram vazias: o destino não tem nenhum usuário correspondente. Detalhes em “O que a execução fez, em detalhe”.",
+      "numbersExhausted_one": "{{formatted}} número de telefone chegou vazio: os 10.000 números fictícios já tinham sido todos usados. Detalhes em “O que a execução fez, em detalhe”.",
+      "numbersExhausted_other": "{{formatted}} números de telefone chegaram vazios: os 10.000 números fictícios já tinham sido todos usados. Detalhes em “O que a execução fez, em detalhe”.",
+      "currencies_one": "{{formatted}} registro foi gravado em uma moeda diferente daquela em que foi lido. Detalhes em “O que a execução fez, em detalhe”.",
+      "currencies_other": "{{formatted}} registros foram gravados em uma moeda diferente daquela em que foram lidos. Detalhes em “O que a execução fez, em detalhe”.",
       "failed_one": "{{formatted}} registro com falha.",
       "failed_other": "{{formatted}} registros com falha."
     }

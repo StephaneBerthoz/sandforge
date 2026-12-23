@@ -9,7 +9,9 @@ import { isPassReport } from './forgeResultsExport';
  * bound or Records per object stopped, the fields the target took none of
  * the values of, the records written again without a field the target
  * refused, the fields left out as masked or holding a file, the files not
- * copied. A status of "success" ignores the reads stopped at a bound.
+ * copied, the records written without a picklist value the target would
+ * have refused, the lookups at a user and the phone numbers left empty. A
+ * status of "success" ignores the reads stopped at a bound.
  */
 export interface ForgeShortfalls {
   failedReads: number;
@@ -20,9 +22,17 @@ export interface ForgeShortfalls {
   encrypted: number;
   fileContent: number;
   filesLeftOut: number;
+  picklistLeftOut: number;
+  userLookupsLeftEmpty: number;
+  numbersExhausted: number;
 }
 
-/** What `result` is short of; nothing of a result recorded before it said so. */
+/**
+ * What `result` is short of; nothing of a result recorded before it said so.
+ * A row written without an email or a phone the target refused in every form
+ * is among `writtenWithout`, as the writer counts it: the contact points'
+ * refused forms are not counted again.
+ */
 export function forgeShortfallsOf(result: ForgeExecutionResult | null): ForgeShortfalls {
   const fieldsOf = (entries: ReadonlyArray<{ fields: readonly string[] }> | undefined): number =>
     (entries ?? []).reduce((sum, entry) => sum + entry.fields.length, 0);
@@ -35,7 +45,22 @@ export function forgeShortfallsOf(result: ForgeExecutionResult | null): ForgeSho
     encrypted: fieldsOf(result?.encryptedFieldsLeftOut),
     fileContent: fieldsOf(result?.fileContentFieldsLeftOut),
     filesLeftOut: result?.files?.leftOut.length ?? 0,
+    // A value replaced went in: only those left out leave the field empty.
+    picklistLeftOut: (result?.picklistValuesChanged ?? [])
+      .filter((change) => change.replacedBy === undefined)
+      .reduce((sum, change) => sum + change.rows, 0),
+    userLookupsLeftEmpty: result?.owners?.userLookups?.leftEmpty ?? 0,
+    numbersExhausted: result?.contactPoints?.numbersExhausted ?? 0,
   };
+}
+
+/**
+ * The records the run wrote in another currency than it read them in, their
+ * amounts converted or kept: written whole, so no shortfall, but said at the
+ * top, the amounts having changed.
+ */
+export function currencyRowsOf(result: ForgeExecutionResult | null): number {
+  return (result?.currenciesReplaced ?? []).reduce((sum, entry) => sum + entry.rows, 0);
 }
 
 /** How many things the run is short of, of every kind. */
