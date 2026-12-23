@@ -303,6 +303,24 @@ describe('redactShortText', () => {
     }
   });
 
+  it('takes a card and the number after it apart, though the digits of the two pass Luhn as one card', () => {
+    const redact = (text: string, known: readonly KnownValue[] = KNOWN): string =>
+      redactShortText(text, { known, digest, length: 80 });
+
+    // Read as a card of nineteen digits, it left the end of the other number in clear.
+    expect(redact('4000 0000 0000 9995 - 123-45-6789')).toBe('[CARD NUMBER] - [SSN]');
+    expect(redact('4000 0000 0000 9995 / 123-45-6789')).toBe('[CARD NUMBER] / [SSN]');
+    expect(redact('4111 1111 1111 1111 (078-05-1120)')).toBe('[CARD NUMBER] ([SSN])');
+    expect(redact('4111 1111 1111 1111 078-05-1120')).toBe('[CARD NUMBER] [SSN]');
+    const phone: KnownValue[] = [{ original: '612 345 678', masked: 'PHONE', field: 'Phone' }];
+    expect(redact('6011 1111 1111 1117 / 612 345 678', phone)).toBe('[CARD NUMBER] / PHONE');
+    // The end of the card is not the phone's trunk prefix.
+    const short: KnownValue[] = [{ original: '5551 2345', masked: 'PHONE', field: 'Phone' }];
+    expect(redact('4000 0025 0000 0003 5551 2345', short)).toBe('[CARD NUMBER] PHONE');
+    expect(redact('4000 0000 0000 0002 2 91 03 2A 012 345 91')).toBe('[CARD NUMBER] [SSN]');
+    expect(redact('BE86 5390 0000 2050 4111 1111 1111 1111')).toBe('[IBAN] [CARD NUMBER]');
+  });
+
   it('takes a card a slash, a tab, two spaces or a bracket splits, run into a word, or beside a phone', () => {
     const redact = (text: string): string =>
       redactShortText(text, { known: KNOWN, digest, length: 80 });

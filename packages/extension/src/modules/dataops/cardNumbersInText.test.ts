@@ -140,6 +140,38 @@ describe('cardNumbersIn', () => {
     }
   });
 
+  it('takes none of the digits of a US social security number beside a card, though they pass Luhn with it', () => {
+    expect(luhn('4000000000009995123')).toBe(true);
+    expect(luhn('4111111111111111078')).toBe(true);
+    for (const between of [' ', ' - ', ' / ', ' (', '  ']) {
+      expect(cardsOf(`4000 0000 0000 9995${between}123-45-6789`), between).toEqual([
+        '4000 0000 0000 9995',
+      ]);
+      expect(cardsOf(`4111 1111 1111 1111${between}078-05-1120`), between).toEqual([
+        '4111 1111 1111 1111',
+      ]);
+    }
+  });
+
+  it('takes no part of what the caller found beside a card: a phone, an IBAN', () => {
+    const beside = (text: string, found: string): string[] => {
+      const start = text.indexOf(found);
+      return cardNumbersIn(text, [[start, start + found.length]]).map(([from, to]) =>
+        text.slice(from, to),
+      );
+    };
+    expect(luhn('6011111111111117612')).toBe(true);
+    expect(beside('6011 1111 1111 1117 / 612 345 678', '612 345 678')).toEqual([
+      '6011 1111 1111 1117',
+    ]);
+    expect(luhn('5390000020504111')).toBe(true);
+    expect(beside('BE86 5390 0000 2050 4111 1111 1111 1111', 'BE86 5390 0000 2050')).toEqual([
+      '4111 1111 1111 1111',
+    ]);
+    // What a card holds whole takes nothing from it.
+    expect(beside('Card 4111 1111 1111 1111', '1111 1111')).toEqual(['4111 1111 1111 1111']);
+  });
+
   it('leaves the year before a card, though it passes Luhn with the card’s first groups', () => {
     expect(luhn('2028411111111111')).toBe(true);
     expect(cardsOf('2028 4111 1111 1111 1111')).toEqual(['4111 1111 1111 1111']);

@@ -26,6 +26,12 @@ import { passesLuhn } from '../../core/precheck/paymentIdentifiers.js';
 export const NUMBER_IN_TEXT =
   /(?<![\p{L}\p{N}+])(?:\+ ?)?(?:\(\d{1,4}\) ?)?\d(?:[ .-]?\d|[ .-]?\(\d{1,4}\)[ .-]?\d)*(?![\p{L}\p{N}])/gu;
 
+/**
+ * A US social security number among other numbers, a space or a bracket
+ * apart: joined to more digits by a sign, it is a part of theirs.
+ */
+export const US_SSN_AMONG = /(?<![\d.-])\d{3}-\d{2}-\d{4}(?![.-]?\d)/g;
+
 /** Digits with up to three signs between each two of them: "4111 / 1111 / 1111 / 1111". */
 const DIGITS_AND_SIGNS = /(?<![\p{N}+])\d(?:[ \t./()\-\u2013]{0,3}\d)*/gu;
 
@@ -110,11 +116,18 @@ function writtenAsACard(lengths: readonly number[]): boolean {
  * beside it: two numbers side by side, "Lot 20241105 0001234509", make none.
  *
  * @param glued - Whether the first group is run into a word that says a card.
+ * @param others - The groups of other numbers ({@link groupsOfOthers}).
  */
-function runsOf(text: string, groups: readonly Group[], glued: boolean): Run[] {
+function runsOf(
+  text: string,
+  groups: readonly Group[],
+  glued: boolean,
+  others: ReadonlyMap<number, boolean>,
+): Run[] {
   const runs: Run[] = [];
   for (let first = 0; first < groups.length; first++) {
     const [start, startEnd] = groups[first];
+    if (others.get(start)) continue;
     // A card starts with a group of four, or is one group run together.
     const run = startEnd - start;
     if (run !== 4 && (run < CARD_FEWEST_DIGITS || run > CARD_MOST_DIGITS)) continue;
@@ -128,6 +141,7 @@ function runsOf(text: string, groups: readonly Group[], glued: boolean): Run[] {
       lengths.push(to - from);
       if (last > first) usual &&= USUAL_SIGN.test(text.slice(groups[last - 1][1], from));
       if (digits.length < CARD_FEWEST_DIGITS) continue;
+      if (last + 1 < groups.length && others.get(groups[last + 1][0])) continue;
       if (!writtenAsACard(lengths) || !passesLuhn(digits)) continue;
       const issued = hasAnIssuer(digits);
       if (issued || (usual && !YEARS.test(digits))) runs.push({ first, last, digits, issued });
@@ -213,8 +227,13 @@ const NEIGHBOURS_READ = BESIDE_A_CARD_DIGITS + 1;
  *
  * @returns Where each card starts and ends in the text, in order.
  */
-function cardsAmong(text: string, groups: readonly Group[], glued: boolean): Group[] {
-  const runs = runsOf(text, groups, glued);
+function cardsAmong(
+  text: string,
+  groups: readonly Group[],
+  glued: boolean,
+  others: ReadonlyMap<number, boolean>,
+): Group[] {
+  const runs = runsOf(text, groups, glued, others);
   if (runs.length === 0) return [];
   // A group another card holds is no neighbour of a run it does not overlap:
   // two cards one after the other. Per group, the latest start and the
@@ -230,6 +249,7 @@ function cardsAmong(text: string, groups: readonly Group[], glued: boolean): Gro
   const kept = runs.filter(({ first, last, digits, issued }) => {
     let before: Group[] = [];
     for (let at = first - 1; at >= 0 && before.length < NEIGHBOURS_READ; at--) {
+      if (others.has(groups[at][0])) break;
       if (earliestEnd[at] < first) {
         // Between two cards, the date and the cryptogram are the first one's.
         if (besideItsDate(text, before, true)) before = [];
@@ -239,7 +259,7 @@ function cardsAmong(text: string, groups: readonly Group[], glued: boolean): Gro
     }
     const after: Group[] = [];
     for (let at = last + 1; at < groups.length && after.length < NEIGHBOURS_READ; at++) {
-      if (latestStart[at] > last) break;
+      if (latestStart[at] > last || others.has(groups[at][0])) break;
       after.push(groups[at]);
     }
     const amex = AMEX.test(digits);
@@ -289,19 +309,45 @@ function withItsBrackets(text: string, [start, end]: Group): Group {
 }
 
 /**
+ * The groups of digits of numbers proved to be no card's, by where each
+ * starts, and whether it goes on with the number of the one before it. A card
+ * neither starts at one that does nor ends just before one: read with the
+ * first three digits of a social security number, nineteen digits pass Luhn
+ * one time in ten, and the rest of that number was left in the text. None
+ * is a card's neighbour: after an IBAN written by four, a card was read as
+ * more of its groups, and left.
+ */
+function groupsOfOthers(text: string, numbers: readonly Group[]): Map<number, boolean> {
+  const groups = new Map<number, boolean>();
+  for (const [start, end] of numbers) {
+    groupsOf(start, text.slice(start, end)).forEach(([group], at) => {
+      groups.set(group, at > 0 || groups.get(group) === true);
+    });
+  }
+  return groups;
+}
+
+/**
  * Where the card numbers of a text stand, start and end, in order and never
  * overlapping (see the module's comment).
  *
  * @param text - Its spaces and hyphens written as such (`withPlainSeparators`).
+ * @param proven - The numbers the caller proved to be something else, start
+ *   and end: an IBAN, the record's phone. A card holds one whole or none of
+ *   it, as it does a US social security number.
  */
-export function cardNumbersIn(text: string): Group[] {
+export function cardNumbersIn(text: string, proven: readonly Group[] = []): Group[] {
+  const others = groupsOfOthers(text, [
+    ...proven,
+    ...[...text.matchAll(US_SSN_AMONG)].map((ssn): Group => [ssn.index, ssn.index + ssn[0].length]),
+  ]);
   const found: Group[] = [];
   // As a number is usually written, then with any signs between its groups:
   // read by the second alone, a card before a bracket or a dash with more
   // digits behind, "4111 1111 1111 1111 (5678 1234)", would be left.
   for (const match of text.matchAll(NUMBER_IN_TEXT)) {
     if (match[0].startsWith('+')) continue;
-    found.push(...cardsAmong(text, groupsOf(match.index, match[0]), false));
+    found.push(...cardsAmong(text, groupsOf(match.index, match[0]), false, others));
   }
   for (const match of text.matchAll(DIGITS_AND_SIGNS)) {
     const groups = groupsOf(match.index, match[0]);
@@ -318,7 +364,7 @@ export function cardNumbersIn(text: string): Group[] {
     ) {
       groups.pop();
     }
-    found.push(...cardsAmong(text, groups, named));
+    found.push(...cardsAmong(text, groups, named, others));
   }
   found.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
   const cards: Array<[number, number]> = [];

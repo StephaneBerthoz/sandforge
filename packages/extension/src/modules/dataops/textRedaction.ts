@@ -39,7 +39,7 @@ import {
   ibanLengthAt,
   passesLuhn,
 } from '../../core/precheck/paymentIdentifiers.js';
-import { NUMBER_IN_TEXT, cardNumbersIn } from './cardNumbersInText.js';
+import { NUMBER_IN_TEXT, US_SSN_AMONG, cardNumbersIn } from './cardNumbersInText.js';
 
 /** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
 const UNDELIVERABLE_DOMAIN = 'example.invalid';
@@ -326,9 +326,6 @@ const DATE_AND_CRYPTOGRAM =
 
 /** A US social security number as it is written. */
 const US_SSN = /^\d{3}-\d{2}-\d{4}$/;
-
-/** One among other numbers, a space or a bracket apart: joined to more digits by a sign, it is a part of theirs. */
-const US_SSN_AMONG = /(?<![\d.-])\d{3}-\d{2}-\d{4}(?![.-]?\d)/g;
 
 /**
  * What says, just before a number, that it is an account's: "Account number:",
@@ -738,6 +735,16 @@ export function heldPhonesIn(text: string, phones: ReadonlyMap<string, string>):
   return held;
 }
 
+/**
+ * Where one of the record's phones stands without its country and area codes:
+ * the digits it is known by, which a card beside it takes none of. Those
+ * codes, read by their zeros alone, may be the card's end: "4000 0025 0000
+ * 0003 5551 2345".
+ */
+export function ownDigitsOf({ start, starts, end }: HeldPhone): [number, number] {
+  return [starts.at(-1) ?? start, end];
+}
+
 /** What proves itself in a text, found before its numbers are read. */
 export interface Surer {
   /** The record's phones ({@link heldPhonesIn}). */
@@ -927,7 +934,9 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
     text,
     new Map([...known.phones].map(([key, { prefix }]) => [key, prefix])),
   );
-  const cards = cardNumbersIn(text).filter(([start]) => !inLink(start));
+  const cards = cardNumbersIn(text, [...ibans, ...held.map(ownDigitsOf)]).filter(
+    ([start]) => !inLink(start),
+  );
   /** Each card with what it takes beside it. */
   const taken = cards.map(([start, end]): [number, number] => [start, end]);
   for (const { start, end, card } of numbersApartFrom(text, { held, ibans, cards })) {

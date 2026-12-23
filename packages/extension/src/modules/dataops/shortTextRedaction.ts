@@ -59,6 +59,7 @@ import {
   isLookedForAsWritten,
   isPlaceholder,
   numbersApartFrom,
+  ownDigitsOf,
   phonesOf,
   startPast,
   redactText,
@@ -368,9 +369,10 @@ function provenSpans(
   for (const match of text.matchAll(EMAIL_IN_TEXT)) add(match.index, match[0].length);
   const ibans = ibansOf(text);
   for (const [start, end] of ibans) add(start, end - start, REDACTION_TOKENS.iban);
-  for (const match of text.matchAll(NIR_WITH_KEY)) {
-    if (nirKeyHolds(match[0])) add(match.index, match[0].length, REDACTION_TOKENS.ssn);
-  }
+  const nirs = [...text.matchAll(NIR_WITH_KEY)]
+    .filter((match) => nirKeyHolds(match[0]))
+    .map((match): [number, number] => [match.index, match.index + match[0].length]);
+  for (const [start, end] of nirs) add(start, end - start, REDACTION_TOKENS.ssn);
   const phones = new Map<string, string>();
   const words: KnownValue[] = [];
   const givenNames: KnownValue[] = [];
@@ -380,7 +382,7 @@ function provenSpans(
     (isGivenName(value) ? givenNames : words).push(value);
   }
   const held = heldPhonesIn(text, phones);
-  const cards = cardNumbersIn(text);
+  const cards = cardNumbersIn(text, [...ibans, ...nirs, ...held.map(ownDigitsOf)]);
   for (const { start, end } of numbersApartFrom(text, { held, ibans, cards })) {
     const proof = numberProof(text.slice(start, end), phones);
     if (proof === undefined) continue;
