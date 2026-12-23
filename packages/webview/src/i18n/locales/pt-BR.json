@@ -8147,6 +8147,8 @@
         "queueMissing_other": "{{count}} registros: a org de destino não tem nenhuma fila com esse nome que aceite o objeto."
       },
       "userLookups": "Outras referências a um usuário: {{kept}} mantidas para o mesmo usuário, {{leftEmpty}} deixadas vazias.",
+      "mappedNotMet_one": "{{count}} proprietário que você mapeou não possui nenhum registro desta execução: {{ids}}. Verifique o Id se esperava algum.",
+      "mappedNotMet_other": "{{count}} proprietários que você mapeou não possuem nenhum registro desta execução: {{ids}}. Verifique os Ids se esperava algum.",
       "choiceSame": "A execução manteve o mesmo usuário ou a mesma fila que a org de destino tem; um registro sem correspondência foi para o usuário com que ela escreve.",
       "choiceMe": "A execução deu os registros ao usuário com que ela escreve. Escolha Manter o mesmo usuário ou a mesma fila em Review → Controles para manter os proprietários."
     },

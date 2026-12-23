@@ -8147,6 +8147,8 @@
         "queueMissing_other": "{{count}} enregistrements : l'org cible ne contient aucune file de ce nom qui prenne l'objet."
       },
       "userLookups": "Autres références à un utilisateur : {{kept}} gardées pour le même utilisateur, {{leftEmpty}} laissées vides.",
+      "mappedNotMet_one": "{{count}} propriétaire que vous avez associé ne possède aucun enregistrement de cette exécution : {{ids}}. Vérifiez son Id si vous en attendiez un.",
+      "mappedNotMet_other": "{{count}} propriétaires que vous avez associés ne possèdent aucun enregistrement de cette exécution : {{ids}}. Vérifiez leurs Ids si vous en attendiez un.",
       "choiceSame": "L'exécution a gardé le même utilisateur ou la même file que l'org cible contient ; un enregistrement sans correspondance est allé à l'utilisateur sous lequel elle écrit.",
       "choiceMe": "L'exécution a donné les enregistrements à l'utilisateur sous lequel elle écrit. Choisissez Garder le même utilisateur ou la même file dans Review → Contrôles pour garder leurs propriétaires."
     },

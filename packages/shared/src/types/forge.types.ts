@@ -2661,6 +2661,12 @@ export interface ForgeOwnersReport {
    * Absent from any other run under `me`.
    */
   userLookups?: { kept: number; leftEmpty: number };
+  /**
+   * The source owners a mapping names that no record of the run had: an id
+   * mistyped, or a user who owns nothing of what was cloned. Absent when each
+   * was met, and from a run that takes up or retries another.
+   */
+  mappedNotMet?: string[];
 }
 
 /**

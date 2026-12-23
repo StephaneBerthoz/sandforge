@@ -8147,6 +8147,8 @@
         "queueMissing_other": "{{count}} records: the target org holds no queue of that name that takes the object."
       },
       "userLookups": "Other lookups at a user: {{kept}} kept for the same user, {{leftEmpty}} left empty.",
+      "mappedNotMet_one": "{{count}} owner you mapped owns no record of this run: {{ids}}. Check its id if you expected one.",
+      "mappedNotMet_other": "{{count}} owners you mapped own no record of this run: {{ids}}. Check their ids if you expected one.",
       "choiceSame": "The run kept the same user or queue the target org holds; a record without one went to the user it writes as.",
       "choiceMe": "The run gave the records the user it writes as. Choose Keep the same user or queue the target org holds on Review → Controls to keep their owners."
     },

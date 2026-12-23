@@ -14,7 +14,7 @@ export interface ForgeOwnersResultProps {
  * Whose the records a run wrote went in as (`ForgeConfig.owners`): how many
  * kept their owner — the same user or queue the target holds, or the one a
  * mapping gives — and how many went to the user the run writes as, with why
- * when that was not the choice. A clone that gave every record that user
+ * when that was not the choice, and the owners mapped that no record had. A clone that gave every record that user
  * said nothing of it, and the sharing, assignment and reports tested on the
  * copy were one user's.
  */
@@ -28,6 +28,7 @@ export const ForgeOwnersResult: React.FC<ForgeOwnersResultProps> = ({
     (reason) => report.reasons[reason] > 0,
   );
   const lookups = report.userLookups;
+  const notMet = report.mappedNotMet ?? [];
   return (
     <section
       aria-labelledby={headingId}
@@ -63,6 +64,14 @@ export const ForgeOwnersResult: React.FC<ForgeOwnersResultProps> = ({
       {lookups !== undefined && lookups.kept + lookups.leftEmpty > 0 && (
         <p className="mt-1" data-testid="forge-results-owners-lookups">
           {t('runResults.owners.userLookups', { kept: lookups.kept, leftEmpty: lookups.leftEmpty })}
+        </p>
+      )}
+      {notMet.length > 0 && (
+        <p className="mt-1" data-testid="forge-results-owners-not-met">
+          {t('runResults.owners.mappedNotMet', {
+            count: notMet.length,
+            ids: `${notMet.slice(0, 5).join(', ')}${notMet.length > 5 ? '…' : ''}`,
+          })}
         </p>
       )}
       <p className="mt-1" data-testid="forge-results-owners-choice">

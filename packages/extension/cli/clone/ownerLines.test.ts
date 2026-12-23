@@ -36,6 +36,20 @@ describe('what a clone says of whose its records went in as', () => {
     ]);
   });
 
+  it('names the owners mapped that no record of the clone had, five at most', () => {
+    const ids = Array.from({ length: 7 }, (_, at) => `00500000000000${at + 1}AAA`);
+    const said = (mappedNotMet: string[]) =>
+      ownerLines({ ...SAME, userLookups: undefined, mappedNotMet }, false).slice(1);
+    expect(said(ids.slice(0, 1))).toEqual([
+      `  --owner-map: no record of this clone is owned by ${ids[0]}: check those ids if you ` +
+        'expected one',
+    ]);
+    expect(said(ids)).toEqual([
+      `  --owner-map: no record of this clone is owned by ${ids.slice(0, 5).join(', ')} and 2 ` +
+        'more: check those ids if you expected one',
+    ]);
+  });
+
   it('says under me how many other lookups at a user are left empty, and what fills them in', () => {
     const me: ForgeOwnersReport = {
       choice: 'me',

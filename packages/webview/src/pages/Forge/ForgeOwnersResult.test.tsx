@@ -62,4 +62,23 @@ describe('ForgeOwnersResult', () => {
       'Review → Controls',
     );
   });
+
+  it('names the owners mapped that no record of the run had', () => {
+    render(
+      <ForgeOwnersResult
+        report={{
+          choice: 'me',
+          kept: 1,
+          byUsername: 0,
+          toRunningUser: 0,
+          reasons: { notInTarget: 0, inactive: 0, queueMissing: 0 },
+          mappedNotMet: ['005000000000001AAA'],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-results-owners-not-met').textContent).toBe(
+      '1 owner you mapped owns no record of this run: 005000000000001AAA. Check its id if you expected one.',
+    );
+  });
 });

@@ -8147,6 +8147,8 @@
         "queueMissing_other": "{{count}} Datensätze: Die Ziel-Org hat keine Queue dieses Namens, die das Objekt annimmt."
       },
       "userLookups": "Andere Referenzen auf einen Benutzer: {{kept}} für denselben Benutzer behalten, {{leftEmpty}} leer gelassen.",
+      "mappedNotMet_one": "{{count}} von Ihnen zugeordneter Besitzer besitzt keinen Datensatz dieses Laufs: {{ids}}. Prüfen Sie seine Id, falls Sie einen erwartet haben.",
+      "mappedNotMet_other": "{{count}} von Ihnen zugeordnete Besitzer besitzen keinen Datensatz dieses Laufs: {{ids}}. Prüfen Sie ihre Ids, falls Sie einen erwartet haben.",
       "choiceSame": "Der Lauf hat denselben Benutzer oder dieselbe Queue der Ziel-Org behalten; ein Datensatz ohne Treffer ging an den Benutzer, als der er schreibt.",
       "choiceMe": "Der Lauf hat die Datensätze dem Benutzer gegeben, als der er schreibt. Wählen Sie unter Review → Steuerung „Denselben Benutzer oder dieselbe Queue der Ziel-Org behalten“, um ihre Besitzer zu behalten."
     },

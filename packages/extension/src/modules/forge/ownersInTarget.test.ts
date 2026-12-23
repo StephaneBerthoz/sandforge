@@ -209,6 +209,33 @@ describe('ownersNamed', () => {
 });
 
 describe('the count of whose the records went in as', () => {
+  /** A run whose choice is `owners`, mapping `ownerMappings`, that takes up `before` records. */
+  const runOf = (
+    owners: 'same' | 'me',
+    ownerMappings: Record<string, string> = {},
+    before = 0,
+  ) => ({
+    config: { owners, ownerMappings, writtenBefore: { size: before } },
+  });
+
+  it('names an owner mapped that no record had, but of a run that takes up another', () => {
+    const tally = emptyOwnersTally();
+    countOwners(tally, [
+      { owner: 'kept', source: { OwnerId: SOURCE_ADA } },
+      { owner: 'toRunningUser', source: { OwnerId: SOURCE_BEN } },
+    ]);
+    const mappings = { [SOURCE_ADA]: TARGET_BEN, [SOURCE_CY]: TARGET_BEN };
+
+    expect(ownersReportOf(runOf('me', mappings), tally, false)?.mappedNotMet).toEqual([SOURCE_CY]);
+    expect(
+      ownersReportOf(runOf('me', { [SOURCE_ADA]: TARGET_BEN }), tally, false),
+    ).not.toHaveProperty('mappedNotMet');
+    // The part it takes up may have met it.
+    expect(ownersReportOf(runOf('me', mappings, 1), tally, false)).not.toHaveProperty(
+      'mappedNotMet',
+    );
+  });
+
   it('counts each row by its owner, the reasons among those given to the user the run writes as', () => {
     const tally = emptyOwnersTally();
     countOwners(tally, [
@@ -221,7 +248,7 @@ describe('the count of whose the records went in as', () => {
       {},
     ]);
 
-    expect(ownersReportOf('same', tally, true)).toEqual({
+    expect(ownersReportOf(runOf('same'), tally, true)).toEqual({
       choice: 'same',
       kept: 2,
       byUsername: 1,
@@ -232,16 +259,16 @@ describe('the count of whose the records went in as', () => {
   });
 
   it('says nothing of a run that sent no owner, and no other lookups of a run that looked for none', () => {
-    expect(ownersReportOf('me', emptyOwnersTally(), false)).toBeUndefined();
+    expect(ownersReportOf(runOf('me'), emptyOwnersTally(), false)).toBeUndefined();
     const tally = emptyOwnersTally();
     countOwners(tally, [{ owner: 'toRunningUser' }]);
-    expect(ownersReportOf('me', tally, false)).not.toHaveProperty('userLookups');
+    expect(ownersReportOf(runOf('me'), tally, false)).not.toHaveProperty('userLookups');
   });
 
   it('says under me the other lookups at a user the run left empty', () => {
     const tally = emptyOwnersTally();
     countOwners(tally, [{ owner: 'toRunningUser', userLookups: { kept: 0, leftEmpty: 1 } }, {}]);
-    expect(ownersReportOf('me', tally, false)).toMatchObject({
+    expect(ownersReportOf(runOf('me'), tally, false)).toMatchObject({
       choice: 'me',
       toRunningUser: 1,
       userLookups: { kept: 0, leftEmpty: 1 },

@@ -317,6 +317,8 @@ export interface OwnersTally {
   toRunningUser: number;
   reasons: { notInTarget: number; inactive: number; queueMissing: number };
   userLookups: { kept: number; leftEmpty: number };
+  /** The source's owners those rows named: what an owner mapping is held against. */
+  owners: Set<string>;
 }
 
 /** A tally of no row. */
@@ -327,6 +329,7 @@ export function emptyOwnersTally(): OwnersTally {
     toRunningUser: 0,
     reasons: { notInTarget: 0, inactive: 0, queueMissing: 0 },
     userLookups: { kept: 0, leftEmpty: 0 },
+    owners: new Set(),
   };
 }
 
@@ -335,11 +338,14 @@ export interface RowOwner {
   readonly owner?:
     'kept' | 'byUsername' | 'toRunningUser' | 'notInTarget' | 'inactive' | 'queueMissing';
   readonly userLookups?: { readonly kept: number; readonly leftEmpty: number };
+  /** The row as read. */
+  readonly source?: Readonly<Record<string, unknown>>;
 }
 
 /** Add `rows` to `tally`, each by what became of its owner and of its other lookups at a user. */
 export function countOwners(tally: OwnersTally, rows: readonly RowOwner[]): void {
-  for (const { owner, userLookups } of rows) {
+  for (const { owner, userLookups, source } of rows) {
+    if (typeof source?.['OwnerId'] === 'string') tally.owners.add(source['OwnerId']);
     if (owner === 'kept' || owner === 'byUsername') {
       tally.kept++;
       if (owner === 'byUsername') tally.byUsername++;
@@ -354,28 +360,45 @@ export function countOwners(tally: OwnersTally, rows: readonly RowOwner[]): void
   }
 }
 
+/** What {@link ownersReportOf} reads of a run: its choices of owners, and whether it goes on from another. */
+export interface OwnersRun {
+  readonly config: {
+    readonly owners: ForgeOwnersChoice;
+    readonly ownerMappings: Readonly<Record<string, string>>;
+    readonly writtenBefore: { readonly size: number };
+  };
+}
+
 /**
  * What a run says of whose its records went in as (`ForgeOwnersReport`):
  * nothing when it sent no row with an owner, nor any other lookup at a user
- * it looked for the same of.
+ * it looked for the same of. An owner mapped that none of its rows named is
+ * named: an Id mistyped, or of a user who owns nothing here, left the records
+ * it was meant for to another owner without a word. Not of a run that takes
+ * up or retries another, whose first part may have met it.
  *
  * @param looked - Whether the run looked for the same users in the target
  *   (`same`): it says of the other lookups at a user even that it met none,
  *   where a run under `me` says only those it left empty.
  */
 export function ownersReportOf(
-  choice: ForgeOwnersChoice,
+  { config }: OwnersRun,
   tally: OwnersTally,
   looked: boolean,
 ): ForgeOwnersReport | undefined {
   const users = tally.userLookups.kept + tally.userLookups.leftEmpty;
   if (tally.kept + tally.toRunningUser === 0 && users === 0) return undefined;
+  const mappedNotMet =
+    config.writtenBefore.size > 0
+      ? []
+      : Object.keys(config.ownerMappings).filter((id) => !tally.owners.has(id));
   return {
-    choice,
+    choice: config.owners,
     kept: tally.kept,
     byUsername: tally.byUsername,
     toRunningUser: tally.toRunningUser,
     reasons: { ...tally.reasons },
     ...(looked || users > 0 ? { userLookups: { ...tally.userLookups } } : {}),
+    ...(mappedNotMet.length > 0 ? { mappedNotMet } : {}),
   };
 }

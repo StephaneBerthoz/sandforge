@@ -3,15 +3,19 @@
 import type { ForgeOwnersReport } from '@sandforge/shared';
 import { envWords } from '../relayWords.js';
 
+/** The most owners a line names. */
+const NAMED = 5;
+
 /**
  * Whose the records went in as (`--owners`): how many kept their owner — the
  * same user or queue, or the one `--owner-map` gives — and how many went to
  * the user the clone writes as, with why when that was not the choice; under
  * `same`, the other lookups at a user kept and left empty; under `me`, those
- * left empty, which a clone of records empties whatever the target holds.
+ * left empty, which a clone of records empties whatever the target holds; and
+ * the owners mapped that no record had.
  */
 export function ownerLines(report: ForgeOwnersReport, dryRun: boolean): string[] {
-  const { kept, byUsername, toRunningUser, reasons, userLookups } = report;
+  const { kept, byUsername, toRunningUser, reasons, userLookups, mappedNotMet } = report;
   const why = [
     reasons.notInTarget > 0 ? `${reasons.notInTarget} whose user the target does not hold` : '',
     reasons.inactive > 0
@@ -38,6 +42,14 @@ export function ownerLines(report: ForgeOwnersReport, dryRun: boolean): string[]
               `${same} fills in those whose user the target holds`
             : `  other lookups at a user: ${userLookups.kept} kept for the same user, ` +
               `${userLookups.leftEmpty} left empty, the target holding no such active user`,
+        ]
+      : []),
+    ...(mappedNotMet && mappedNotMet.length > 0
+      ? [
+          `  ${envWords('--owner-map', 'ownerMappings')}: no record of this clone is owned by ` +
+            `${mappedNotMet.slice(0, NAMED).join(', ')}` +
+            (mappedNotMet.length > NAMED ? ` and ${mappedNotMet.length - NAMED} more` : '') +
+            ': check those ids if you expected one',
         ]
       : []),
   ];

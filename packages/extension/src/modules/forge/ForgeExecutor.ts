@@ -12285,9 +12285,7 @@ export class ForgeExecutor {
       // verification of the values left its copies unread and uncounted.
       ...(state.anonymize ? state.anonymizedAsWritten.report() : {}),
       ...state.keysAsRead.report(),
-      ...ownersOrNothing(
-        ownersReportOf(state.config.owners, state.ownersSent, state.sameOwners !== undefined),
-      ),
+      ...ownersOrNothing(ownersReportOf(state, state.ownersSent, state.sameOwners !== undefined)),
       ...(state.writtenBetween ? { writtenBetween: { ...state.writtenBetween } } : {}),
       ...(state.requestsBefore !== undefined && requestsNow !== undefined
         ? { apiCalls: requestsNow - state.requestsBefore }

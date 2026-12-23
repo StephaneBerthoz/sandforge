@@ -8147,6 +8147,8 @@
         "queueMissing_other": "{{count}} registros: la org de destino no tiene ninguna cola con ese nombre que admita el objeto."
       },
       "userLookups": "Otras referencias a un usuario: {{kept}} conservadas para el mismo usuario, {{leftEmpty}} dejadas vacías.",
+      "mappedNotMet_one": "{{count}} propietario que asignó no posee ningún registro de esta ejecución: {{ids}}. Compruebe su Id si esperaba alguno.",
+      "mappedNotMet_other": "{{count}} propietarios que asignó no poseen ningún registro de esta ejecución: {{ids}}. Compruebe sus Ids si esperaba alguno.",
       "choiceSame": "La ejecución conservó el mismo usuario o la misma cola que tiene la org de destino; un registro sin coincidencia fue al usuario con el que escribe.",
       "choiceMe": "La ejecución dio los registros al usuario con el que escribe. Elija Conservar el mismo usuario o la misma cola en Review → Controles para conservar sus propietarios."
     },
