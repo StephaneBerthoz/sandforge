@@ -122,6 +122,59 @@ describe('seedPlannedOf', () => {
     ).toBe(150);
   });
 
+  it('counts of an object the seed wrote what it sent of it, fewer than its count when its relation placed fewer', () => {
+    // The count of a relation's children is the most it takes: ten accounts of
+    // one to three contacts each leave a seed of "100 contacts" a success.
+    expect(
+      seedPlannedOf(COUNTS, {
+        objectResults: [
+          object({ recordsCreated: 50 }),
+          object({ objectApiName: 'Contact', recordsCreated: 60, recordsFailed: 3 }),
+          object({ objectApiName: 'Knowledge__kav', recordsCreated: 20 }),
+        ],
+        totalRecordsCreated: 130,
+        totalRecordsFailed: 3,
+      }),
+    ).toBe(133);
+  });
+
+  it('leaves out the contact roles linked to the ones the platform wrote, which are none it creates', () => {
+    const roles = [
+      { objectApiName: 'Opportunity', recordCount: 10 },
+      { objectApiName: 'OpportunityContactRole', recordCount: 10 },
+    ];
+    const seeded = (created: number, linked: number) =>
+      seedPlannedOf(roles, {
+        objectResults: [
+          object({ objectApiName: 'Opportunity', recordsCreated: 10 }),
+          object({
+            objectApiName: 'OpportunityContactRole',
+            recordsCreated: created,
+            writtenByThePlatform: { records: linked, given: linked },
+          }),
+        ],
+        totalRecordsCreated: 10 + created,
+        totalRecordsFailed: 0,
+      });
+    expect(seeded(6, 4)).toBe(16);
+    // Every one linked, with a word of what the org refused of their fields: none skipped.
+    expect(seeded(0, 10)).toBe(10);
+  });
+
+  it('counts whole each object of a seed a cancel stopped, the one it cut short and those it never reached', () => {
+    expect(
+      seedPlannedOf(COUNTS, {
+        cancelled: true,
+        objectResults: [
+          object({ recordsCreated: 50 }),
+          object({ objectApiName: 'Contact', recordsCreated: 40 }),
+        ],
+        totalRecordsCreated: 90,
+        totalRecordsFailed: 0,
+      }),
+    ).toBe(170);
+  });
+
   it('is never fewer than the records the seed created and failed', () => {
     expect(
       seedPlannedOf([], {

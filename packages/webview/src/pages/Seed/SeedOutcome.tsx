@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next';
 import type { SeedExecutionResult, SeedObjectResult } from '@sandforge/shared';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { formatNumber } from '../../utils/formatters';
-import { SeedObjectBadge, SeedWrittenByThePlatformLine } from './SeedObjectBadge';
+import { SeedObjectBadge, SeedWrittenByThePlatformLine, wasSkipped } from './SeedObjectBadge';
 import { hasNotes, SeedObjectNotes } from './SeedObjectNotes';
 
 /** What the sentence of a seed's results is told. */
@@ -52,21 +52,28 @@ export function seedOutcomeSentence(
 }
 
 /**
- * The records a seed set out to create: the count of each object it was sent
- * with, less those of an optional object the org did not take, which leaves
- * its status a success. Never fewer than it created and failed. The sentence
- * and what a screen reader hears of the run both say it.
+ * The records a seed set out to create. Of an object it wrote, those it sent:
+ * the count of a relation's children is the most it takes, and a contact role
+ * linked to the one the platform wrote is none the seed creates. Of an object
+ * it skipped or never reached, and of each of a seed a cancel stopped, its
+ * count; nothing of an optional object the org did not take, which leaves the
+ * seed a success. The sentence and what a screen reader hears both say it.
  */
 export function seedPlannedOf(
   objects: ReadonlyArray<{ objectApiName: string; recordCount: number }>,
-  result: Pick<SeedExecutionResult, 'objectResults' | 'totalRecordsCreated' | 'totalRecordsFailed'>,
+  result: Pick<
+    SeedExecutionResult,
+    'objectResults' | 'totalRecordsCreated' | 'totalRecordsFailed' | 'cancelled'
+  >,
 ): number {
-  const notTaken = new Set(
-    result.objectResults.filter((object) => object.optional === true).map((o) => o.objectApiName),
-  );
-  const planned = objects
-    .filter((object) => !notTaken.has(object.objectApiName))
-    .reduce((sum, object) => sum + object.recordCount, 0);
+  const results = new Map(result.objectResults.map((object) => [object.objectApiName, object]));
+  const planned = objects.reduce((sum, { objectApiName, recordCount }) => {
+    const reached = results.get(objectApiName);
+    if (reached?.optional === true) return sum;
+    return !reached || result.cancelled === true || wasSkipped(reached)
+      ? sum + recordCount
+      : sum + reached.recordsCreated + reached.recordsFailed;
+  }, 0);
   return Math.max(planned, result.totalRecordsCreated + result.totalRecordsFailed);
 }
 

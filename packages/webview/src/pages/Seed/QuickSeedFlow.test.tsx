@@ -1044,6 +1044,68 @@ describe('QuickSeedFlow', () => {
       );
     });
 
+    it('says whole a success whose relation placed fewer children than their count, the most it takes', () => {
+      // Under the success colour, "Created 113 of 150 records" read as a seed
+      // that lost some, where none was refused and none skipped.
+      render(
+        <QuickSeedFlow
+          quickSeed={{
+            ...results,
+            executionResult: {
+              ...mockExecutionResult,
+              objectResults: [
+                { ...mockExecutionResult.objectResults[0], recordsCreated: 63 },
+                mockExecutionResult.objectResults[1],
+              ],
+              totalRecordsCreated: 113,
+            },
+          }}
+          orgs={mockOrgs}
+        />,
+      );
+
+      expect(screen.getByTestId('quick-seed-result-sentence').textContent).toBe(
+        'Created 113 records in dev1.',
+      );
+      expect(screen.getByTestId('quick-seed-result-header').getAttribute('data-tone')).toBe('done');
+      expect(screen.getByTestId('quick-seed-result-status').textContent).toBe(
+        'Seed complete. Written: 113 of 113.',
+      );
+    });
+
+    it('draws as an error a seed the org refused every record of', () => {
+      render(
+        <QuickSeedFlow
+          quickSeed={{
+            ...results,
+            executionResult: {
+              ...mockExecutionResult,
+              status: 'failure',
+              objectResults: [
+                {
+                  ...mockExecutionResult.objectResults[1],
+                  recordsCreated: 0,
+                  recordsFailed: 50,
+                  createdIds: [],
+                  errors: ['REQUIRED_FIELD_MISSING: Required fields are missing: [Name]'],
+                },
+              ],
+              totalRecordsCreated: 0,
+              totalRecordsFailed: 50,
+            },
+          }}
+          orgs={mockOrgs}
+        />,
+      );
+
+      expect(screen.getByTestId('quick-seed-result-sentence').textContent).toBe(
+        'Nothing was created in dev1. 50 records failed.',
+      );
+      expect(screen.getByTestId('quick-seed-result-header').getAttribute('data-tone')).toBe(
+        'failed',
+      );
+    });
+
     it('says whole a seed whose optional object the org did not take, on the page and to a screen reader', () => {
       render(
         <QuickSeedFlow
