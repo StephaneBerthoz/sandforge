@@ -12,6 +12,7 @@ import type { ForgeContactPointKind } from '@sandforge/shared';
 import { contactPointOf } from '../../src/core/precheck/PIIDetector.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import { upsertKeyNames } from '../../src/modules/forge/uniquePersonalFields.js';
+import { asksWhatIsHeld } from '../../src/modules/forge/stages/UpsertedOver.js';
 
 /** A field as the source describes it, what the keys are read from. */
 export interface UpsertKeyField {
@@ -19,6 +20,7 @@ export interface UpsertKeyField {
   type: string;
   externalId?: boolean;
   createable?: boolean;
+  updateable?: boolean;
 }
 
 /** An external id `--upsert` may match the target's records by. */
@@ -169,6 +171,23 @@ export async function upsertKeysOf(
     result.keys.push(...keys);
   }
   return result;
+}
+
+/**
+ * The objects whose rows the target is asked for by their key before each
+ * write (`fitToTheRecordsHeld`), which the gate counts a request per 180 rows
+ * of. An object whose fields the target will not say is asked for none.
+ */
+export async function objectsReadFirst(
+  keys: UpsertKeys | undefined,
+  describeTarget: (objectApiName: string) => Promise<{ fields: readonly UpsertKeyField[] }>,
+): Promise<Set<string>> {
+  const readFirst = new Set<string>();
+  for (const object of new Set(keys?.keys.map(({ objectApiName }) => objectApiName))) {
+    const target = await fieldsRead(object, async (name) => (await describeTarget(name)).fields);
+    if ('fields' in target && asksWhatIsHeld(object, target.fields)) readFirst.add(object);
+  }
+  return readFirst;
 }
 
 /**

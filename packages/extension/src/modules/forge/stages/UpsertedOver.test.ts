@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StatusCategories } from '../../../core/common/platformRecords.js';
 import { logger } from '../../../logger.js';
-import { fitToTheRecordsHeld, type UpsertedOverInput } from './UpsertedOver.js';
+import {
+  asksWhatIsHeld,
+  fitToTheRecordsHeld,
+  heldReadsOf,
+  type UpsertedOverInput,
+} from './UpsertedOver.js';
 
 vi.mock('../../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -133,6 +138,39 @@ describe('fitToTheRecordsHeld', () => {
     const { asked } = await fit(rows, []);
 
     expect(asked).toHaveLength(3);
+  });
+
+  it.each([1, 200, 450, 2_000])(
+    'asks no more statements for %i rows keyed by a legacy id than its price says',
+    async (count) => {
+      const rows = Array.from({ length: count }, (_, i) => ({
+        Ext__c: `a0B${String(i).padStart(15, '0')}`,
+        Site__c: 'a01T',
+      }));
+
+      const { asked } = await fit(rows, []);
+
+      expect(asked.length).toBeLessThanOrEqual(heldReadsOf(count));
+      expect(heldReadsOf(count) - asked.length).toBeLessThanOrEqual(1);
+    },
+  );
+
+  it('is said of an object a field of which only an insert sets, or whose status it reads', async () => {
+    const more = { createable: true };
+    expect(
+      asksWhatIsHeld('Lot__c', [
+        { ...KEY, ...more },
+        { ...MASTER, ...more },
+      ]),
+    ).toBe(true);
+    expect(asksWhatIsHeld('Contract', [{ ...KEY, ...more }])).toBe(true);
+    // A field no write sets, the id or a formula, is in no row; nor is asked an object all of whose fields an update sets.
+    expect(
+      asksWhatIsHeld('Lot__c', [
+        { ...KEY, ...more },
+        { ...MASTER, createable: false },
+      ]),
+    ).toBe(false);
   });
 
   describe('of contracts, which the platform never sets back to Draft', () => {

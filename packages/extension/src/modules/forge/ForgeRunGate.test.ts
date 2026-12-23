@@ -2525,6 +2525,20 @@ describe('the named parts of a run’s API requests', () => {
     ).toEqual({ ...without, duplicates: 60 + ROWS_SENT_ALONE });
   });
 
+  it('counts among the run’s own requests the reads an upsert makes of the rows the target holds', () => {
+    const plan = writePlanOf([
+      { objectApiName: 'Account', rows: rows(60) },
+      { objectApiName: 'Contact', rows: rows(400) },
+    ]);
+    const { run } = forgeRequestPartsOf({ plan });
+
+    // A statement asks for 180 keys: three of the contacts, none of the
+    // accounts, whose every field an update sets.
+    expect(forgeRequestPartsOf({ plan, readFirst: new Set(['Contact']) })).toEqual({
+      run: run + 3,
+    });
+  });
+
   it('names the rows sent again on their own among the parts, and never refuses a run for them alone', () => {
     const kept = apiBudgetCheckOf({ run: 100, duplicates: 30 }, { max: 15_000, remaining: 9_000 });
     expect(kept).toMatchObject({ verdict: 'fits', estimate: 130, parts: { duplicates: 30 } });

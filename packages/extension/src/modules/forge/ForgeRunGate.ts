@@ -109,6 +109,7 @@ import { quietStepsWords, REMOVAL_STEP_WORDS } from './removalStepsQuiet.js';
 import type { SampleRefusalCode } from './sample/sampleDrawing.js';
 import { noteStorageSaid, uncountedWritesOf } from './storageWritten.js';
 import { requestsForRuledRows } from './ruledRows.js';
+import { heldReadsOf } from './stages/UpsertedOver.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 
 /** The volume past which the extension asks before a run writes (`sandforge.safety.confirmAboveRecords`). */
@@ -1298,6 +1299,8 @@ export function forgeRequestPartsOf(input: {
    * and no request is counted for the rows sent again on their own.
    */
   mayBlock?: ReadonlySet<string>;
+  /** The objects whose rows an upsert asks the target for before it writes them (`asksWhatIsHeld`). */
+  readFirst?: ReadonlySet<string>;
   /** How the run sends its writes when it writes through the Bulk API; absent, every one by REST. */
   bulk?: ForgeBulkWrites;
   /** The files the run copies, a call each. */
@@ -1339,7 +1342,9 @@ export function forgeRequestPartsOf(input: {
   const files = input.files !== undefined && input.files > 0 ? input.files : 0;
   const reads = bulk
     ? WHOLE_ORG_TARGET_READS_PER_OBJECT * writes.filter(({ rows }) => rows > 0).length
-    : 0;
+    : writes
+        .filter(({ objectApiName }) => input.readFirst?.has(objectApiName))
+        .reduce((sum, { rows }) => sum + heldReadsOf(rows), 0);
   return {
     run:
       (bulk
@@ -1776,6 +1781,8 @@ export interface ForgeWriteBudgetInput {
   sentBefore?: number;
   /** The objects a duplicate rule of the target may refuse a record of: see {@link forgeRequestPartsOf}. */
   mayBlock?: ReadonlySet<string>;
+  /** The objects an upsert asks the target the rows of first: see {@link forgeRequestPartsOf}. */
+  readFirst?: ReadonlySet<string>;
   budget: ApiBudget | { unread: string } | undefined;
   target: string;
   wholeOrg?: WholeOrgBudgetInput;

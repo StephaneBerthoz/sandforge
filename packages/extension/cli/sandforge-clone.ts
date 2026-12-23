@@ -514,6 +514,7 @@ import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
 import { textNamedBy } from './savedText.js';
 import {
   neutralizedUpsertKeys,
+  objectsReadFirst,
   upsertKeyLines,
   upsertKeysOf,
   upsertsBySome,
@@ -7724,6 +7725,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       ...observePartOf(!args.rehearse && plan.totalRows > 0),
       sentBefore: sentBeforeTheGate().target,
       mayBlock,
+      readFirst: await objectsReadFirst(keysOfUpsert, (name) => describe(args.target, name)),
       budget,
       target: args.target,
     });

@@ -29,6 +29,33 @@ import {
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { logger } from '../../../logger.js';
 
+/**
+ * The keys one statement asks for, as a run's gate counts them: 200, or as
+ * many as 4,000 characters hold (`keyBatches`) — 181 of a record id's length,
+ * the key clones are matched by most.
+ */
+const KEYS_A_STATEMENT = 180;
+
+/** The requests that ask a target which of `rows` it holds, before their write. */
+export function heldReadsOf(rows: number): number {
+  return Math.ceil(rows / KEYS_A_STATEMENT);
+}
+
+/**
+ * Whether the rows of an object an upsert keys are asked for before their
+ * write: it has a field a write sets that only an insert may, or a status the
+ * platform does not set back. What a run's gate counts the reads of.
+ */
+export function asksWhatIsHeld(
+  objectApiName: string,
+  fields: readonly { createable?: boolean; updateable?: boolean }[],
+): boolean {
+  return (
+    DELETED_PAST_DRAFT.has(objectApiName) ||
+    fields.some((field) => field.createable === true && field.updateable === false)
+  );
+}
+
 /** The rows of one upsert, and what their target says of itself. */
 export interface UpsertedOverInput {
   objectApiName: string;

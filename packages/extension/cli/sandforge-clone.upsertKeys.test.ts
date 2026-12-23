@@ -234,4 +234,25 @@ describe('sandforge-clone, a personal External ID under --anonymize --upsert', (
     expect(document.anonymizedFields?.Contact).toContain('Customer_SSN__c');
     expect(printed.some((line) => line.startsWith('written as read:'))).toBe(false);
   });
+
+  it('prices the read of the rows the target holds that comes before the upsert', async () => {
+    // Sent and left out of the price: each page of an object with a field
+    // only an insert sets asks the target which of its keys it holds.
+    const key = { name: 'Legacy_Id__c', externalId: true, unique: true };
+    const estimates: number[] = [];
+    for (const updateable of [true, false]) {
+      stdout = '';
+      withOrgs([key, { name: 'Opened_On__c', updateable }], {
+        Legacy_Id__c: 'L-1',
+        Opened_On__c: 'a day',
+      });
+      expect(await run('--json')).toBeUndefined();
+      const { apiRequests } = JSON.parse(stdout) as {
+        apiRequests: { target: { estimate: number } };
+      };
+      estimates.push(apiRequests.target.estimate);
+    }
+
+    expect(estimates[1]).toBe(estimates[0] + 1);
+  });
 });

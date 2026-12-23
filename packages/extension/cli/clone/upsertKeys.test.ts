@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   neutralizedUpsertKeys,
+  objectsReadFirst,
   upsertKeyLines,
   upsertKeysOf,
   upsertsBySome,
@@ -281,5 +282,37 @@ describe('wouldBeWrittenLine', () => {
         'nothing written)',
     );
     expect(wouldBeWrittenLine(3, false)).toBe('would be inserted: 3 (dry run, nothing written)');
+  });
+});
+
+describe('objectsReadFirst', () => {
+  const master = { name: 'Site__c', type: 'reference', createable: true, updateable: false };
+  const target = async (object: string) => {
+    if (object === 'Lead') throw new Error('INVALID_SESSION_ID: Session expired or invalid');
+    return {
+      fields: [
+        field('Ext__c', 'string', { updateable: true }),
+        ...(object === 'Contact' ? [] : [master]),
+      ],
+    };
+  };
+
+  it('names the objects with a key and a field only an insert sets, as the target describes them', async () => {
+    const keys = ['Lot__c', 'Contact', 'Lead'].map((objectApiName) => ({
+      objectApiName,
+      field: 'Ext__c',
+    }));
+
+    const first = await objectsReadFirst(
+      { keys, setAside: [], unread: [], targetUnread: [] },
+      target,
+    );
+
+    // An upsert reads no row of an object whose fields the target will not say.
+    expect([...first]).toEqual(['Lot__c']);
+  });
+
+  it('names none of a run that does not upsert', async () => {
+    expect((await objectsReadFirst(undefined, target)).size).toBe(0);
   });
 });
