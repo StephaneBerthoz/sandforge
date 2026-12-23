@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resultWroteSome, wroteSome } from './wroteSome.js';
+import { leftWithoutCreating, resultWroteSome, wroteSome } from './wroteSome.js';
 
 const LOST = [{ objectApiName: 'Account', sourceIds: ['001000000000001AAA'] }];
 
@@ -28,5 +28,31 @@ describe('resultWroteSome', () => {
     ['nothing', { idRemapCount: 0 }, false],
   ])('reads a run of %s', (_name, run, wrote) => {
     expect(resultWroteSome(run)).toBe(wrote);
+  });
+});
+
+describe('leftWithoutCreating', () => {
+  const draft = {
+    objectApiName: 'Order',
+    stage: 'insert' as const,
+    failedCount: 1,
+    attemptedCount: 1,
+    samples: [],
+    leftDraft: true,
+  };
+
+  it.each([
+    ['a call whose answer was lost', { errors: [], mayHaveBeenWritten: LOST }, false, true],
+    [
+      'the same, of a part that took a run up',
+      { errors: [], mayHaveBeenWritten: LOST },
+      true,
+      true,
+    ],
+    ['an order it set back to Draft', { errors: [draft] }, false, true],
+    ['the draft of a part before it', { errors: [draft] }, true, false],
+    ['records the target refused', { errors: [{ ...draft, leftDraft: undefined }] }, false, false],
+  ])('reads %s', (_name, run, resumed, left) => {
+    expect(leftWithoutCreating(run, resumed)).toBe(left);
   });
 });

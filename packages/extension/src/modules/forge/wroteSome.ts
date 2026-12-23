@@ -26,6 +26,23 @@ export function resultWroteSome(
   return created + (run.updatedCount ?? 0) > 0 || mayHaveWritten(run);
 }
 
+/**
+ * Whether a run stopped before it created a record leaves something to come
+ * back to all the same: a call whose answer was lost, whose records a resume
+ * looks for in the target, or an order a retry set back to Draft. A part that
+ * took up a run says nothing of the drafts of the parts before it, which their
+ * own results name.
+ */
+export function leftWithoutCreating(
+  run: Pick<ExecutionSummary, 'mayHaveBeenWritten' | 'errors'>,
+  resumed: boolean,
+): boolean {
+  return (
+    mayHaveWritten(run) ||
+    (!resumed && run.errors.some((error) => error.leftDraft === true && error.failedCount > 0))
+  );
+}
+
 /** Whether a call of the run lost its answer once it was out: the target may hold its records. */
 export function mayHaveWritten(run: Pick<ExecutionSummary, 'mayHaveBeenWritten'>): boolean {
   return (run.mayHaveBeenWritten ?? []).length > 0;

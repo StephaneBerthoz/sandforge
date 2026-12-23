@@ -358,7 +358,7 @@ import {
   lockForgeRun,
   type ForgeRunLockHolder,
 } from '../../modules/forge/ForgeRunLock.js';
-import { resultWroteSome, wroteSome } from '../../modules/forge/wroteSome.js';
+import { leftWithoutCreating, resultWroteSome, wroteSome } from '../../modules/forge/wroteSome.js';
 import {
   rootsCapOf,
   rootsQueryOf,
@@ -4369,7 +4369,7 @@ export class ForgeHandler implements DomainHandler {
       });
       // Kept in the history with what it created and where, so those records
       // can be removed from there: the run that went wrong is the one most
-      // worth taking back. A run that created nothing is not kept.
+      // worth taking back. A run that left nothing in the target is not kept.
       const stoppedRun =
         partial && !dryRun
           ? this.keepStoppedRun(withSampleWhy(partial, sample), graph, config, {
@@ -4565,7 +4565,9 @@ export class ForgeHandler implements DomainHandler {
    * Never a success: the run did not reach its end. A cancelled run reads as
    * partial and says it was cancelled, as a cancelled Sync does; one that
    * failed reads as failed. A run that created nothing leaves nothing to
-   * remove, and is not kept.
+   * remove, and is not kept, unless a call of it lost its answer or it left an
+   * order a draft (`leftWithoutCreating`): dropped with its journal, nothing
+   * looked for what that call wrote.
    *
    * @returns The run as it was kept, without the config and the org the
    *   history adds to it, as a finished run is answered; undefined when none was.
@@ -4599,7 +4601,7 @@ export class ForgeHandler implements DomainHandler {
     const createdSome = summary.remapInJournal
       ? summary.successCount > 0
       : summary.createdByObject.some((object) => object.sourceIds.length > 0);
-    if (!createdSome) return undefined;
+    if (!createdSome && !leftWithoutCreating(summary, run.resumed === true)) return undefined;
     const result = withCallsBefore(
       forgeRunResult(summary, graph, {
         startedAt: run.startedAt,

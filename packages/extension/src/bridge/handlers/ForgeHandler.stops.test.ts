@@ -105,27 +105,37 @@ const RESULT: ForgeExecutionResult = {
 const SOURCE_IDS = ['001000000000001AAA', '001000000000002AAA'] as const;
 const TARGET_IDS = ['001000000000011AAA', '001000000000012AAA'] as const;
 
+/** What a run held that stopped before the target took a record. */
+const NOTHING_CREATED: ExecutionSummary = {
+  successCount: 0,
+  updatedCount: 0,
+  linkedCount: 0,
+  wouldInsertCount: 0,
+  failedCount: 0,
+  skippedCount: 0,
+  remapCount: 0,
+  errors: [],
+  truncatedObjects: [],
+  remapTable: {},
+  existingRecords: [],
+  existingSourceIds: [],
+  updatedSourceIds: [],
+  remapByObject: [],
+  createdByObject: [],
+  readByObject: [{ objectApiName: 'Account', read: 2 }],
+  failedReads: [],
+};
+
 /** What a run held when a cancel stopped it: two accounts created. */
 function cancelledAfterTwoAccounts(): ForgeAbortedError {
   const cancel = new ForgeAbortedError('Forge execution was aborted by user request.');
   const summary: ExecutionSummary = {
+    ...NOTHING_CREATED,
     successCount: 2,
-    updatedCount: 0,
-    linkedCount: 0,
-    wouldInsertCount: 0,
-    failedCount: 0,
-    skippedCount: 0,
     remapCount: 2,
-    errors: [],
-    truncatedObjects: [],
     remapTable: { [SOURCE_IDS[0]]: TARGET_IDS[0], [SOURCE_IDS[1]]: TARGET_IDS[1] },
-    existingRecords: [],
-    existingSourceIds: [],
-    updatedSourceIds: [],
     remapByObject: [{ objectApiName: 'Account', created: 2, linked: 0 }],
     createdByObject: [{ objectApiName: 'Account', sourceIds: [...SOURCE_IDS] }],
-    readByObject: [{ objectApiName: 'Account', read: 2 }],
-    failedReads: [],
   };
   keepPartialSummary(cancel, summary);
   return cancel;
@@ -842,6 +852,72 @@ describe('ForgeHandler stops and discoveries, with two panels', () => {
         },
       });
     }
+
+    it.each([
+      [
+        'whose only call lost its answer',
+        {
+          failedCount: 2,
+          mayHaveBeenWritten: [{ objectApiName: 'Account', sourceIds: [...SOURCE_IDS] }],
+        },
+      ],
+      [
+        'that left an order it set back to Draft so',
+        {
+          errors: [
+            {
+              objectApiName: 'Order',
+              stage: 'insert' as const,
+              failedCount: 1,
+              attemptedCount: 1,
+              samples: [],
+              leftDraft: true,
+            },
+          ],
+        },
+      ],
+    ])('keeps a run %s, and offers to resume it, though it created nothing', async (_how, left) => {
+      const files = new Map<string, string>();
+      const journal = journalRefusingASecondClose(files);
+      const stop = vi.spyOn(journal, 'stop');
+      handler.setForgeOrchestrator(orchestrator, { runJournal: journal });
+      const lost = new Error('The target could no longer be written to.');
+      keepPartialSummary(lost, { ...NOTHING_CREATED, ...left });
+
+      const run = send(panelA, 'wv-run-a', 'forge:execute', {
+        graph: graphOf('Account'),
+        config: CONFIG,
+      });
+      await vi.waitFor(() => expect(orchestrator.execute).toHaveBeenCalledTimes(1));
+      stopRun(lost);
+      await run;
+
+      expect(stop).toHaveBeenCalledWith(expect.any(String), 'failure', expect.any(String));
+      const [error] = taken(panelA, 'forge:execute:error');
+      expect(error.payload.result).toMatchObject({ status: 'failure', resumable: true });
+      await send(panelA, 'wv-history', 'forge:history:list', {});
+      const [listed] = taken(panelA, 'forge:history:list:response');
+      expect(listed.payload.history).toEqual([expect.objectContaining({ resumable: true })]);
+    });
+
+    it('keeps no run that left nothing in the target, nor its journal', async () => {
+      const files = new Map<string, string>();
+      const journal = journalRefusingASecondClose(files);
+      handler.setForgeOrchestrator(orchestrator, { runJournal: journal });
+      const failed = new Error('The target could no longer be written to.');
+      keepPartialSummary(failed, { ...NOTHING_CREATED, failedCount: 2 });
+
+      const run = send(panelA, 'wv-run-a', 'forge:execute', {
+        graph: graphOf('Account'),
+        config: CONFIG,
+      });
+      await vi.waitFor(() => expect(orchestrator.execute).toHaveBeenCalledTimes(1));
+      stopRun(failed);
+      await run;
+
+      expect(taken(panelA, 'forge:execute:error')[0].payload).not.toHaveProperty('result');
+      expect([...files.keys()]).toEqual([]);
+    });
 
     it('ends the run the user stopped, its journal told so, and lets the next run start', async () => {
       // The journal's file was closed as the executor settled, and again as
