@@ -200,6 +200,7 @@ import {
   type RewindPreview,
 } from './env/envCheckpoints.js';
 import {
+  RESOURCE_BLOCKED,
   classifyResources,
   destructionPlan,
   envPlan,
@@ -1377,7 +1378,8 @@ async function reachOrg(alias: string): Promise<Reached> {
  * part way, the resources before it gone. A users resource's last run known
  * is previewed when it is taken back — gone from the file, or `whole`, a
  * destroy —: what the org runs as its users are put back refused it once
- * the resources before it were deleted.
+ * the resources before it were deleted. With `only`, the resources of that
+ * kind alone are read.
  */
 async function previewRuns(
   prepared: Prepared,
@@ -1387,6 +1389,7 @@ async function previewRuns(
     refresh: boolean;
     sweep?: boolean;
     whole?: boolean;
+    only?: EnvResourceState['kind'];
   },
   say: (line: string) => void,
   signal: AbortSignal,
@@ -1402,6 +1405,7 @@ async function previewRuns(
   for (const name of names) {
     const resource = state.resources[name];
     if (resource === undefined) continue;
+    if (options.only !== undefined && resource.kind !== options.only) continue;
     const accept =
       options.acceptAutomation ||
       resolved.checked.file.resources[name]?.accept?.automation === true;
@@ -2521,6 +2525,7 @@ async function rewindVerb(
   const refused = rewindRefusalOf(input);
   if (refused !== undefined) throw stopWith(refused);
   for (const warning of prepared.warnings) say(`warning: ${warning}`);
+  if (verb === 'destroy') await usersTakenBackAfterRewind(prepared, args, deps, say);
   let preview: RewindPreview | undefined;
   if (!args.yes) {
     const read = await stoppable(deps, 'reading what a rewind would do', (signal) =>
@@ -2551,6 +2556,58 @@ async function rewindVerb(
   for (const line of rewindResultLines(outcome.result)) say(line);
   answerJson({ ...outcome.result, ...refusedJson(refusalsOfAnswer(outcome.result)) });
   endWith(outcome.exitCode);
+}
+
+/**
+ * Of `destroy --rewind`, what each users resource's removal would be refused
+ * for, read before the rewind: no checkpoint holds a user's activation, so
+ * each is taken back by its own removal once the org is rewound. Refused
+ * then, everyone's work since the first apply was already taken back and
+ * the users were left as the environment set them up.
+ */
+async function usersTakenBackAfterRewind(
+  prepared: Prepared,
+  args: CliArgs,
+  deps: EnvCliDeps,
+  say: (line: string) => void,
+): Promise<void> {
+  const previews = await stoppable(
+    deps,
+    'reading what the org runs as users are put back',
+    (signal) =>
+      previewRuns(
+        prepared,
+        {
+          includeChanged: false,
+          acceptAutomation: args.acceptAutomation,
+          refresh: false,
+          whole: true,
+          only: 'users',
+        },
+        say,
+        signal,
+      ),
+  );
+  const plan = destructionPlan({
+    resolved: prepared.resolved,
+    org: { organizationId: prepared.target.organizationId, kind: prepared.target.kind },
+    state: prepared.state,
+    previews,
+  });
+  const blocked = plan.actions.filter((action) => action.action === 'blocked');
+  if (blocked.length === 0) return;
+  throw new Stop(
+    {
+      refusal: {
+        code: plan.refusalCodes?.[0] ?? RESOURCE_BLOCKED,
+        message:
+          `${blocked.map((action) => `${action.resource}: ${action.refusal ?? ''}`).join(' ')} ` +
+          'Nothing was rewound: the users are put back once the org is rewound, so their ' +
+          'removal is read first.',
+      },
+    },
+    FAILED_EXIT,
+  );
 }
 
 /** Run the command; exported so it can be run on the memory org. */

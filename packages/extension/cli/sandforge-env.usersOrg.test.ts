@@ -75,6 +75,8 @@ let failSeed = false;
 /** Hears each read of the users' objects, and each delete of theirs: a test throws from it. */
 let onQuery: (soql: string) => void = () => undefined;
 let onDestroy: (object: string) => void = () => undefined;
+/** Hears each script the environment runs, before it runs. */
+let onScript: (script: string, args: readonly string[]) => void = () => undefined;
 
 const later = (ms: number): void => {
   vi.setSystemTime(Date.now() + ms);
@@ -144,6 +146,7 @@ function orgOf(setup: UsersTestOrgSetup = acmeSetup()): void {
     tick: () => later(30_000),
   });
   runner = async (script, args, signal) => {
+    onScript(script, args);
     const seedRun = !args.includes('--dry-run') && !args.includes('--remove');
     if (failSeed && script === 'sandforge-seed' && seedRun) {
       return { code: 1, stdout: '', stderr: 'the seed failed\n' };
@@ -167,7 +170,7 @@ beforeEach(() => {
   open = false;
   failNextApply = false;
   failSeed = false;
-  onQuery = onDestroy = () => undefined;
+  onQuery = onDestroy = onScript = () => undefined;
   orgRuns.objects = [];
   orgOf();
 });
@@ -181,7 +184,9 @@ afterEach(() => {
 });
 
 /** A verb of `sandforge env` on the org, with `--json`: its exit code and its answer. */
-async function env(...args: string[]): Promise<{ code: number; answer: Record<string, unknown> }> {
+async function env(
+  ...args: string[]
+): Promise<{ code: number; answer: Record<string, unknown>; said: string }> {
   const ran = await runInProcess(() =>
     main(['node', 'sandforge-env.ts', ...args, '--org', 'TGT', '--json'], {
       runner,
@@ -194,6 +199,7 @@ async function env(...args: string[]): Promise<{ code: number; answer: Record<st
   return {
     code: ran.code,
     answer: ran.stdout.trim() === '' ? {} : (JSON.parse(ran.stdout) as Record<string, unknown>),
+    said: ran.stderr,
   };
 }
 
@@ -387,6 +393,67 @@ describe('a users resource taken back while the org runs automation on User', ()
     });
     expect((await env('destroy', '--file', file, '--yes', '--accept-automation')).code).toBe(0);
     expect(user(ACME.users.paul).isActive).toBe(false);
+  });
+
+  it('blocks destroy --rewind before the rewind, the first apply having accepted it on the line', async () => {
+    orgRuns.objects = [trigger];
+    const file = write(
+      'uat',
+      { testers: users(PAUL), accounts: seed(2) },
+      { checkpoint: { before: true } },
+    );
+    expect((await env('apply', '--file', file, '--yes', '--accept-automation')).code).toBe(0);
+
+    const gone = await env('destroy', '--file', file, '--rewind', '--yes');
+
+    expect(gone.answer['refused']).toMatchObject({ code: 'AUTOMATION_NOT_ACCEPTED' });
+    expect({
+      code: gone.code,
+      accounts: world.records('Account').length,
+      active: user(ACME.users.paul).isActive,
+    }).toEqual({ code: 1, accounts: 2, active: true });
+    const accepted = await env(
+      'destroy',
+      '--file',
+      file,
+      '--rewind',
+      '--yes',
+      '--accept-automation',
+    );
+    expect({
+      code: accepted.code,
+      accounts: world.records('Account').length,
+      active: user(ACME.users.paul).isActive,
+      sets: sets(ACME.users.paul),
+    }).toEqual({ code: 0, accounts: 0, active: false, sets: 0 });
+  });
+
+  it('names destroy --accept-automation once the rewind is done and the users removal is refused after it', async () => {
+    const file = write(
+      'uat',
+      { testers: users(PAUL), accounts: seed(2) },
+      { checkpoint: { before: true } },
+    );
+    expect((await env('apply', '--file', file, '--yes')).code).toBe(0);
+    // A trigger on User deployed while the org is rewound.
+    onScript = (script, args) => {
+      if (script === 'sandforge-checkpoint' && args[0] === 'rewind' && args.includes('--yes')) {
+        orgRuns.objects = [trigger];
+      }
+    };
+
+    const gone = await env('destroy', '--file', file, '--rewind', '--yes');
+
+    expect({ code: gone.code, accounts: world.records('Account').length }).toEqual({
+      code: 3,
+      accounts: 0,
+    });
+    expect(gone.said).toContain('destroy --accept-automation takes them back');
+    expect((await env('destroy', '--file', file, '--yes', '--accept-automation')).code).toBe(0);
+    expect({ active: user(ACME.users.paul).isActive, sets: sets(ACME.users.paul) }).toEqual({
+      active: false,
+      sets: 0,
+    });
   });
 });
 

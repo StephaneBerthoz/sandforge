@@ -596,9 +596,11 @@ export async function rewindEnvironment(
           'apply creates it again',
       );
     } else if (steps.length > 0) {
+      // Refused for what the org runs, a destroy without the acceptance is refused again.
+      const destroy = steps.some(refusedForAutomation) ? 'destroy --accept-automation' : 'destroy';
       deps.say(
         `${env} is rewound on ${target.alias}, but its users are not all put back: the state ` +
-          `keeps them, and destroy takes them back`,
+          `keeps them, and ${destroy} takes them back`,
       );
     }
     const undo = rewindUndoOf(
@@ -639,6 +641,16 @@ export async function rewindEnvironment(
     release();
     taken.lock.release();
   }
+}
+
+/**
+ * Whether a users removal was refused for what the org runs as its users are
+ * put back: refused before its first write, it said so on its refused line.
+ */
+function refusedForAutomation(step: EnvStepResult): boolean {
+  return (
+    step.refusal?.startsWith(refusedLine({ code: 'AUTOMATION_NOT_ACCEPTED', message: '' })) === true
+  );
 }
 
 /** The lines a reset or a destroy --rewind ends with. */
