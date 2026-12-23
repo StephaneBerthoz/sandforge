@@ -41,6 +41,26 @@ describe('UpdateResends', () => {
     expect(lasts).toEqual([false, false, true]);
   });
 
+  it('sends updates once more at most, and waits for nothing, once the target is given up on', async () => {
+    const waits: number[] = [];
+    let calls = 0;
+    const resends = new UpdateResends(
+      async (ms) => void waits.push(ms),
+      () => calls >= 2,
+    );
+    const unreached = async (updates: readonly string[], again: string[] | undefined) => {
+      calls++;
+      again?.push(...updates);
+    };
+
+    // Given up on as the second send ends: the third goes at once, the last.
+    await resends.send('Account', ['a'], UPDATE_SENDS, unreached);
+    expect([calls, waits.length]).toEqual([3, 1]);
+
+    await resends.send('Account', ['b'], UPDATE_SENDS, unreached);
+    expect([calls, waits.length]).toEqual([4, 1]);
+  });
+
   it('sends nothing of no update', async () => {
     const send = vi.fn();
     await new UpdateResends().send('Account', [], UPDATE_SENDS, send);

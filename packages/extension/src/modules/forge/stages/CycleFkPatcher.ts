@@ -172,6 +172,8 @@ export interface CycleFkPatchInput {
   bulkUnsupported?: Set<string>;
   /** Waits out the delay before updates the target could not take yet go again. */
   wait?: (ms: number) => Promise<void>;
+  /** Whether no call of the run reaches the target any more: see {@link UpdateResends}. */
+  targetGone?: () => boolean;
   /**
    * Of a sample of the whole org, whether a lookup owed names a record the
    * run was never to write: one outside its plan, or one of the plan gone
@@ -453,7 +455,7 @@ export class CycleFkPass {
     this.splits = input.splitting !== undefined;
     this.splitting = input.splitting ?? limitSplitting(0);
     this.bulkUnsupported = input.bulkUnsupported ?? new Set<string>();
-    this.resends = new UpdateResends(input.wait);
+    this.resends = new UpdateResends(input.wait, input.targetGone);
   }
 
   /** The limit an update was refused for, when the pass splits: see {@link splits}. */

@@ -52,6 +52,8 @@ export interface StatusRestorerInput {
   onGiven?: (objectApiName: string, id: string) => void;
   /** Waits out the delay before statuses the target could not take yet go again. */
   wait?: (ms: number) => Promise<void>;
+  /** Whether no call of the run reaches the target any more: see {@link UpdateResends}. */
+  targetGone?: () => boolean;
 }
 
 /** What giving the statuses of one object back came to. */
@@ -67,7 +69,7 @@ export class StatusRestorer {
   private readonly resends: UpdateResends;
 
   constructor(private readonly input: StatusRestorerInput) {
-    this.resends = new UpdateResends(input.wait);
+    this.resends = new UpdateResends(input.wait, input.targetGone);
   }
 
   /** Give `owed` back to records of `objectApiName`. */

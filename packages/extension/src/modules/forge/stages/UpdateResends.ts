@@ -43,8 +43,17 @@ export function refusedForALock(result: UpdateResult): boolean {
 export class UpdateResends {
   private readonly backoff = new RetryStrategy({ initialDelay: RESEND_DELAY_MS });
 
-  /** @param wait - Waits out the delay before updates go again. */
-  constructor(private readonly wait: (ms: number) => Promise<void> = sleep) {}
+  /**
+   * @param wait - Waits out the delay before updates go again.
+   * @param targetGone - Whether the target was given up on, no call of the run
+   *   reaching it any more: updates go once more at most then, and at once,
+   *   where every call left waited out its resends before the run said why it
+   *   stopped.
+   */
+  constructor(
+    private readonly wait: (ms: number) => Promise<void> = sleep,
+    private readonly targetGone: () => boolean = () => false,
+  ) {}
 
   /**
    * Send `updates` of `objectApiName` through `sendOnce`, then those it hands
@@ -63,7 +72,7 @@ export class UpdateResends {
   ): Promise<void> {
     let left = updates;
     for (let sent = 0; left.length > 0; sent++) {
-      if (sent > 0) {
+      if (sent > 0 && !this.targetGone()) {
         const delay = this.backoff.calculateDelay(sent - 1);
         logger.warn(
           `[forge] ${objectApiName}: the target could not take ${left.length} ` +
@@ -72,7 +81,8 @@ export class UpdateResends {
         await this.wait(delay);
       }
       const again: T[] = [];
-      await sendOnce(left, sent < sends - 1 ? again : undefined, sent);
+      const last = sent >= sends - 1 || this.targetGone();
+      await sendOnce(left, last ? undefined : again, sent);
       left = again;
     }
   }

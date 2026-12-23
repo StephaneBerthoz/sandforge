@@ -7072,6 +7072,7 @@ export class ForgeExecutor {
             deferUnresolved: true,
             stillPending,
             stopped: () => this.isAborted,
+            targetGone: () => this.target.gone,
             splitting: state.splitting,
             ...this.bulkUpdatesOf(state),
             onPatched: this.patchedInTheJournal(state),
@@ -7105,6 +7106,7 @@ export class ForgeExecutor {
           enabled: !config.dryRun,
           onProgress,
           stopped: () => this.isAborted,
+          targetGone: () => this.target.gone,
           splitting: state.splitting,
           ...this.bulkUpdatesOf(state),
           onPatched: this.patchedInTheJournal(state),
@@ -11252,6 +11254,7 @@ export class ForgeExecutor {
       targetOrgId: state.targetOrgId,
       splitting: state.splitting,
       stopped: () => this.isAborted,
+      targetGone: () => this.target.gone,
       ...(store ? { onGiven: (object, id) => store.gaveStatus(object, id) } : {}),
     });
     if (store) {
@@ -18501,6 +18504,7 @@ export class ForgeExecutor {
       enabled: !state.config.dryRun,
       onProgress: state.onProgress,
       stopped: () => this.isAborted,
+      targetGone: () => this.target.gone,
       splitting: state.splitting,
       ...this.bulkUpdatesOf(state),
       // Each lookup the target filled in is marked, on disk before the pass
