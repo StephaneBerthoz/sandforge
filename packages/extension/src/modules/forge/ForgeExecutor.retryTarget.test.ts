@@ -628,6 +628,42 @@ describe('ForgeExecutor, the products of an order the run retried activated', ()
     expect(finishedRunStatus(last)).toBe('success');
   });
 
+  it('are written by the run that takes up a retry cancelled while the order waited to be set back', async () => {
+    const { org, first, order } = await oneItemRefused();
+    const { updateRecords } = org.deps;
+    const file = memoryRunFile();
+    const executor = new ForgeExecutor(org.deps);
+    org.deps.updateRecords = async (_at, _name, rows) => {
+      executor.abort();
+      return rows.map(({ Id }) => ({
+        id: String(Id),
+        success: false,
+        errors: ['UNABLE_TO_LOCK_ROW: unable to obtain exclusive access'],
+      }));
+    };
+    const stopped = await executor
+      .execute(orderGraph(), 'src', 'tgt', () => undefined, {
+        ...retryOf(first),
+        stream: { store: ForgeRunStore.open(file) },
+      })
+      .catch((err: unknown) => partialSummaryOf(err));
+
+    org.deps.updateRecords = updateRecords;
+    const store = ForgeRunStore.open(file);
+    store.beginPart(new Date());
+    const last = await clones(org, orderGraph).run({ ...ROOT, stream: { store } });
+
+    expect(calls(org)).toEqual([
+      'update Order Draft',
+      'insert OrderItem bad',
+      'update Order Activated',
+    ]);
+    expect(order['Status']).toBe('Activated');
+    expect(finishedRunStatus(last)).toBe('success');
+    // Nor did the cancelled retry say what to do by hand of an order Resume sets back.
+    expect(stopped?.errors).toEqual([]);
+  });
+
   /** Take up the run of `file`, cancelled as it reads the products; what it says it left in Draft. */
   async function takenUpThenCancelled(org: Org, file: RunFile) {
     const { queryRecords } = org.deps;

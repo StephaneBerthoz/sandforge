@@ -187,6 +187,24 @@ describe('StatusRestorer', () => {
     ]);
   });
 
+  it('gives their status once more to the orders set aside, the run cancelled since', async () => {
+    let calls = 0;
+    const { given, errors } = await restore(
+      (rows, call) => {
+        calls = call;
+        if (call <= 4) {
+          throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+        }
+        return rows.map(taken);
+      },
+      [owed(2), [{ id: orderId(2), status: 'Activated' }]],
+      { stopped: () => calls > 4 },
+    );
+
+    expect(given).toEqual([orderId(2), orderId(0), orderId(1)]);
+    expect(errors).toEqual([]);
+  });
+
   it('never sends again a call whose answer was lost: what an update fires would fire twice', async () => {
     const { calls, given, errors } = await restore(() => {
       throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });

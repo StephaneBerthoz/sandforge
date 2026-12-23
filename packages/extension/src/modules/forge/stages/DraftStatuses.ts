@@ -239,9 +239,9 @@ export interface DraftsAgain {
  * is owed the status it has now — someone may have moved it on since — and
  * owed it before its call, as an update the target applied without answering
  * is given its status back all the same. One the target will not take back to
- * a draft keeps its status, and is said with the reason; so does each of
- * those asked of a target that is gone, which stays owed: the run stops, and
- * the one that takes it up asks again.
+ * a draft keeps its status, and is said with the reason. So does, unsaid,
+ * each one not set back when the target went or the run was cancelled, which
+ * stays owed: the run stops, and the one that takes it up asks again.
  *
  * @param input.calls - What the drafts are asked through; nothing for a dry run.
  * @param input.childApiName - The object of the rows to write under them.
@@ -327,7 +327,7 @@ export async function draftsAgain(input: {
         noteHeldAs(owed, 'draft');
       } else if (notWritten.answerLost) {
         return;
-      } else if (input.calls.targetGone?.()) {
+      } else if (input.calls.targetGone?.() || input.calls.stopped?.()) {
         noteHeldAs(owed, 'past');
       } else {
         input.release(owed);
@@ -335,7 +335,7 @@ export async function draftsAgain(input: {
       }
     });
   }
-  await calls.sendAgain();
+  await calls.sendAgain(input.calls.stopped);
   return left.length > 0 ? { count, report: note(left) } : { count };
 }
 

@@ -22,6 +22,7 @@ async function send(
   answer: (rows: Row[], call: number) => UpdateResult[],
   lists: StatusToWrite[][],
   gone: () => boolean = () => false,
+  leaveAfter?: number,
 ) {
   const calls: string[] = [];
   const update = vi.fn<Update>(async (_org, _object, rows) => {
@@ -43,7 +44,7 @@ async function send(
   };
   for (const list of lists) await statuses.send('Order', list, settle);
   const before = new Set(settled.keys());
-  await statuses.sendAgain();
+  await statuses.sendAgain(leaveAfter === undefined ? undefined : () => calls.length >= leaveAfter);
   return { calls, settled, before };
 }
 
@@ -73,6 +74,22 @@ describe('StatusCalls', () => {
     expect(calls).toEqual(['a b', 'a b', 'a b', 'a b', 'c', 'a b']);
     expect([...before]).toEqual(['c']);
     expect([...settled.values()]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('sends no more of them once told to stop, and settles those left as never written', async () => {
+    // The first list went once more, and the second was set aside for good.
+    const { calls, settled } = await send(
+      (rows, call) => (call <= 8 ? never() : rows.map(taken)),
+      [drafts('a'), drafts('b')],
+      undefined,
+      9,
+    );
+
+    expect(calls).toHaveLength(9);
+    expect([...settled]).toEqual([
+      ['a', undefined],
+      ['b', { errors: [] }],
+    ]);
   });
 
   it('fails them when the target is still not there', async () => {

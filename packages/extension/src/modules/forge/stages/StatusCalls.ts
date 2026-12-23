@@ -38,7 +38,7 @@ export interface StatusCallsInput {
   targetOrgId: string;
   /** The size each object's updates go at and the smaller calls the run allows itself: the run's. */
   splitting: LimitSplitting;
-  /** Whether the run was cancelled: nothing is sent again then. */
+  /** Whether the run was cancelled: a call refused or never received is not sent again at once then. */
   stopped?: () => boolean;
   /** Waits out the delay before statuses the target could not take yet go again. */
   wait?: (ms: number) => Promise<void>;
@@ -63,7 +63,7 @@ export type SettleStatus<T extends StatusToWrite> = (
 export class StatusCalls {
   private readonly resends: UpdateResends;
   /** Those no call brought to a target that was there before: see {@link StatusCalls.sendAgain}. */
-  private aside: Array<() => Promise<void>> = [];
+  private aside: Array<{ send: () => Promise<void>; leave: () => void }> = [];
 
   constructor(private readonly input: StatusCallsInput) {
     this.resends = new UpdateResends(input.wait, input.targetGone);
@@ -80,16 +80,26 @@ export class StatusCalls {
     const keptAside: T[] | undefined = this.input.targetGone?.() === true ? undefined : [];
     await this.sendNow(objectApiName, statuses, settle, keptAside);
     if (keptAside === undefined || keptAside.length === 0) return;
-    this.aside.push(() => this.sendNow(objectApiName, keptAside, settle, undefined));
+    this.aside.push({
+      send: () => this.sendNow(objectApiName, keptAside, settle, undefined),
+      leave: () => keptAside.forEach((status) => settle(status, { errors: [] })),
+    });
   }
 
   /**
    * Send once more the statuses no call brought to the target, those after
    * them having gone. A network gone for a quarter of a minute left the first
    * 200 orders drafts, and gave the others their status.
+   *
+   * @param stopped - Whether to send no more of them, asked before each call:
+   *   those left are settled as never written. Without it they all go, as the
+   *   statuses a cancelled run gives back do.
    */
-  async sendAgain(): Promise<void> {
-    for (const send of this.aside.splice(0, this.aside.length)) await send();
+  async sendAgain(stopped?: () => boolean): Promise<void> {
+    for (const { send, leave } of this.aside.splice(0, this.aside.length)) {
+      if (stopped?.()) leave();
+      else await send();
+    }
   }
 
   /** @param unreached - Takes the statuses of the calls that never arrived; without it, they have failed. */

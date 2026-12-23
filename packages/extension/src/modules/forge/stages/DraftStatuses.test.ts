@@ -282,6 +282,52 @@ describe('draftsAgain', () => {
     expect(done.owed).toHaveLength(200);
   });
 
+  it('sends no draft again once the run is cancelled, and keeps owing the statuses it asked for', async () => {
+    let calls = 0;
+    const done = await run(
+      async (_org, _object, rows) => {
+        calls++;
+        if (calls <= 4) {
+          throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+        }
+        return rows.map(({ Id }) => ({ id: String(Id), success: true, errors: [] }));
+      },
+      Object.fromEntries(owedTo(401).map(({ id }) => [id, 'Activated'])),
+      // Cancelled once the second two hundred went, the first set aside.
+      { stopped: () => calls > 4 },
+    );
+
+    expect(calls).toBe(5);
+    expect(done).toMatchObject({ count: 200, released: [], perhaps: [] });
+    expect(done.asIs).toEqual(owedTo(200).map(({ id }) => id));
+    expect(done.owed).toHaveLength(400);
+  });
+
+  it('keeps owing the status of an order locked when the run was cancelled', async () => {
+    let calls = 0;
+    const done = await run(
+      async (_org, _object, rows) => {
+        calls++;
+        return rows.map(({ Id }) => ({
+          id: String(Id),
+          success: false,
+          errors: ['UNABLE_TO_LOCK_ROW: no'],
+        }));
+      },
+      { a: 'Activated' },
+      { stopped: () => calls > 0 },
+    );
+
+    expect(calls).toBe(1);
+    expect(done).toEqual({
+      count: 0,
+      owed: ['a Activated'],
+      released: [],
+      asIs: ['a'],
+      perhaps: [],
+    });
+  });
+
   it('says in a dry run that one the target would not take back stays a draft', async () => {
     const update = vi.fn();
     const { report } = await run(update, { a: 'Activated' }, { dryRun: true });
