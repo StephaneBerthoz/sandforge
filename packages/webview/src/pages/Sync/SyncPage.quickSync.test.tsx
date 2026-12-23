@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
 import { sandboxOrg, settle } from '../../hooks/testing/hostDouble';
@@ -167,7 +167,8 @@ describe('SyncPage with a Quick Sync run under way', () => {
     await openOnPreview();
     startRun();
     fireEvent.click(screen.getByTestId('tab-schedules'));
-    await settle();
+    // Asked by the tab's part once its chunk is in, which a loaded machine takes past a settle.
+    await waitFor(() => expect(host.sent('sync:config:list')).not.toHaveLength(0));
     host.answerLast('sync:config:list', 'sync:config:list:response', {
       configs: [
         { id: 'cfg-saved', name: 'Nightly', description: '', updatedAt: '2026-01-01T00:00:00Z' },
