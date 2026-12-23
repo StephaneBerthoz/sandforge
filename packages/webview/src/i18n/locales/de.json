@@ -9627,7 +9627,8 @@
       "recreated": {
         "title": "In {{org}} neu angelegt, mit neuen Ids",
         "line": "{{object}}: {{created}} von {{planned}} neu angelegt",
-        "without": "Angelegt ohne {{fields}}, die dieses Zurücksetzen beiseite gelassen hat. Vergleichen Sie diese Felder wieder oder schreiben Sie die Werte von vor der Maskierung zurück, und setzen Sie erneut zurück, um sie zu schreiben."
+        "without": "Angelegt ohne {{fields}}, die Sie nicht mehr vergleichen. Um sie zu schreiben, heben Sie ihre Auswahl unter „Mehr“, „Felder nicht mehr vergleichen…“ auf und setzen Sie erneut zurück.",
+        "withoutMasked": "Angelegt ohne {{fields}}, seit diesem Prüfpunkt maskiert. Um ihre Werte von vor der Maskierung zu schreiben, aktivieren Sie „Die Werte von vor der Maskierung zurückschreiben und die Org demaskieren“ in der Vorschau des nächsten Zurücksetzens."
       },
       "carriers": {
         "title": "Kurz aus dem Papierkorb von {{org}} zurückgeholt, um die Datensätze des Prüfpunkts zurückzuholen, die sie mitgenommen hatten",

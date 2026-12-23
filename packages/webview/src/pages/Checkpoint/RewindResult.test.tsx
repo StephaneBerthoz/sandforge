@@ -203,14 +203,16 @@ describe('RewindResult', () => {
             created: 1,
             refused: 0,
             reasons: [],
-            without: ['Industry', 'Rating'],
+            without: ['Industry', 'Rating', 'Phone'],
+            withoutMasked: ['Phone'],
           },
         ],
       }),
     );
     expect(screen.getByTestId('checkpoint-result-recreated-Account').textContent).toBe(
       'Account: 1 of 1 made again' +
-        'Made without Industry and Rating, which this rewind left aside. Compare them again, or give back the values from before the masking, and rewind again to write them.',
+        'Made without Industry and Rating, which you chose not to compare. To write them, untick them under More, Stop comparing fields…, then rewind again.' +
+        'Made without Phone, masked since this checkpoint. To write what they held before the masking, tick “Give back the values from before the masking, unmasking the org” in the preview of the next rewind.',
     );
   });
 

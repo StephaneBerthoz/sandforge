@@ -1781,6 +1781,8 @@ export interface RewindRecreatedObject {
    * them. Absent when there is none.
    */
   without?: string[];
+  /** Of {@link without}, those a masking since wrote over. Absent when there is none. */
+  withoutMasked?: string[];
 }
 
 /** What a rewind, or an undo of one, did, object by object. */

@@ -2705,7 +2705,8 @@ describe('rewindLines, undoLines and resultJson', () => {
           created: 2,
           refused: 1,
           reasons: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: A phone is required'],
-          without: ['Email'],
+          without: ['Email', 'Department'],
+          withoutMasked: ['Email'],
         },
       ],
     });
@@ -2715,7 +2716,12 @@ describe('rewindLines, undoLines and resultJson', () => {
       '  made again 2 record(s) the recycle bin no longer held, with new Ids',
     );
     expect(lines).toContain(
-      '  made again without Contact.Email: not compared, or masked since, and so not written',
+      '  made again without Contact.Department, not compared (you chose): to write it, untick it in ' +
+        "Stop comparing fields… of 'Before UAT' in the Checkpoint panel, then rewind again",
+    );
+    expect(lines).toContain(
+      '  made again without Contact.Email, masked since the checkpoint: rewind again with ' +
+        '--accept-unmask to write what it held before the masking, which unmasks the org',
     );
     const json = resultJson('rewind', 'DEV-SB', checkpoint, result);
     expect(json.recreated).toEqual({ planned: 3, done: 2, left: 1 });

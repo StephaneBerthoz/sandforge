@@ -9627,7 +9627,8 @@
       "recreated": {
         "title": "Creados de nuevo en {{org}}, con Id nuevos",
         "line": "{{object}}: {{created}} de {{planned}} creados de nuevo",
-        "without": "Creados sin {{fields}}, que este retroceso dejó aparte. Vuelva a comparar estos campos, o devuelva los valores de antes del enmascaramiento, y retroceda de nuevo para escribirlos."
+        "without": "Creados sin {{fields}}, que usted eligió no comparar. Para escribirlos, desmárquelos en «Más», «Dejar de comparar campos…», y retroceda de nuevo.",
+        "withoutMasked": "Creados sin {{fields}}, enmascarados desde este punto de control. Para escribir lo que contenían antes del enmascaramiento, marque «Devolver los valores de antes del enmascaramiento, quitando el enmascaramiento de la org» en la vista previa del próximo retroceso."
       },
       "carriers": {
         "title": "Recuperados un momento de la papelera de {{org}}, para recuperar los registros del punto de control que se habían llevado",

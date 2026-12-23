@@ -139,30 +139,37 @@ const RecreatedResult: React.FC<{
         {t('checkpoint.result.recreated.title', { org: orgName })}
       </h3>
       <ul className="ml-4 list-disc">
-        {recreated.map((object) => (
-          <li
-            key={object.objectApiName}
-            data-testid={`checkpoint-result-recreated-${object.objectApiName}`}
-          >
-            {t('checkpoint.result.recreated.line', {
-              object: object.objectApiName,
-              created: formatNumber(object.created),
-              planned: formatNumber(object.planned),
-            })}
-            {object.refused > 0 &&
-              ` · ${t('checkpoint.result.refused', { org: orgName, n: formatNumber(object.refused) })}` +
-                (object.reasons[0] ? ` (${object.reasons[0]})` : '')}
-            {(object.notReached ?? 0) > 0 &&
-              ` · ${t('checkpoint.result.notReached', { n: formatNumber(object.notReached ?? 0) })}`}
-            {(object.without?.length ?? 0) > 0 && (
-              <span className="block">
-                {t('checkpoint.result.recreated.without', {
-                  fields: listWords(object.without ?? [], t),
-                })}
-              </span>
-            )}
-          </li>
-        ))}
+        {recreated.map((object) => {
+          const masked = object.withoutMasked ?? [];
+          const notCompared = (object.without ?? []).filter((field) => !masked.includes(field));
+          return (
+            <li
+              key={object.objectApiName}
+              data-testid={`checkpoint-result-recreated-${object.objectApiName}`}
+            >
+              {t('checkpoint.result.recreated.line', {
+                object: object.objectApiName,
+                created: formatNumber(object.created),
+                planned: formatNumber(object.planned),
+              })}
+              {object.refused > 0 &&
+                ` · ${t('checkpoint.result.refused', { org: orgName, n: formatNumber(object.refused) })}` +
+                  (object.reasons[0] ? ` (${object.reasons[0]})` : '')}
+              {(object.notReached ?? 0) > 0 &&
+                ` · ${t('checkpoint.result.notReached', { n: formatNumber(object.notReached ?? 0) })}`}
+              {notCompared.length > 0 && (
+                <span className="block">
+                  {t('checkpoint.result.recreated.without', { fields: listWords(notCompared, t) })}
+                </span>
+              )}
+              {masked.length > 0 && (
+                <span className="block">
+                  {t('checkpoint.result.recreated.withoutMasked', { fields: listWords(masked, t) })}
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

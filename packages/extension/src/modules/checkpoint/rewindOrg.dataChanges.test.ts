@@ -205,6 +205,38 @@ describe('rewindOrg after a masking since the checkpoint', () => {
   });
 });
 
+describe('a record made again after a masking', () => {
+  it('goes without the field masked since, named so apart from one its owner stopped comparing, and gets it once a rewind gives the masked values back', async () => {
+    const t = await taken();
+    await t.store.update(t.checkpoint.checkpointId, (held) => ({
+      ...held,
+      ignoredFields: ['Account.Name'],
+    }));
+    await masking(t, ['Account.Industry'], SINCE);
+    clock.now = SINCE + 10 * 60_000;
+    t.org.trash('Account', account(3), COLLEAGUE);
+    t.org.purge(account(3));
+
+    const read = await previewed(t);
+    const result = resultOf(
+      await rewound(t, read.previewId, { request: { acceptRecreate: true } }),
+    );
+
+    const made = result.recreated?.find((object) => object.objectApiName === 'Account');
+    expect(made).toMatchObject({ created: 1, withoutMasked: ['Industry'] });
+    expect([...(made?.without ?? [])].sort()).toEqual(['Industry', 'Name']);
+    const remade = t.org.creates.find((call) => call.objectApiName === 'Account')?.records[0];
+    expect(remade).not.toHaveProperty('Industry');
+
+    clock.now += 60_000;
+    const again = await preview(t, { acceptUnmask: true });
+    if (!again.previewed) throw new Error(again.refusal.message);
+    resultOf(await rewound(t, again.diff.previewId, { request: { acceptUnmask: true } }));
+
+    expect(t.org.all('Account').map((row) => row.Industry)).toEqual(['Energy', 'Energy', 'Energy']);
+  });
+});
+
 describe('a rewind to a checkpoint taken before an erasure', () => {
   async function erased(t: Taken): Promise<void> {
     clock.now = SINCE;

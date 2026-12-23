@@ -9627,7 +9627,8 @@
       "recreated": {
         "title": "Recréés dans {{org}}, avec de nouveaux Id",
         "line": "{{object}} : {{created}} sur {{planned}} recréés",
-        "without": "Recréés sans {{fields}}, que ce retour arrière a laissé de côté. Comparez ces champs de nouveau, ou rendez les valeurs d'avant le masquage, puis revenez à ce point de nouveau pour les écrire."
+        "without": "Recréés sans {{fields}}, que vous avez choisi de ne plus comparer. Pour les écrire, décochez-les sous « Plus », « Ne plus comparer des champs… », puis revenez à ce point de contrôle de nouveau.",
+        "withoutMasked": "Recréés sans {{fields}}, masqués depuis ce point de contrôle. Pour écrire leurs valeurs d'avant le masquage, cochez « Rendre les valeurs d'avant le masquage, et démasquer l'org » dans l'aperçu du prochain retour arrière."
       },
       "carriers": {
         "title": "Rétablis un instant depuis la corbeille de {{org}}, pour rétablir les enregistrements du point de contrôle qu'ils avaient emportés",

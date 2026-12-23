@@ -9627,7 +9627,8 @@
       "recreated": {
         "title": "Made again in {{org}}, with new Ids",
         "line": "{{object}}: {{created}} of {{planned}} made again",
-        "without": "Made without {{fields}}, which this rewind left aside. Compare them again, or give back the values from before the masking, and rewind again to write them."
+        "without": "Made without {{fields}}, which you chose not to compare. To write them, untick them under More, Stop comparing fields…, then rewind again.",
+        "withoutMasked": "Made without {{fields}}, masked since this checkpoint. To write what they held before the masking, tick “Give back the values from before the masking, unmasking the org” in the preview of the next rewind."
       },
       "carriers": {
         "title": "Brought back for a moment from the recycle bin of {{org}}, to bring back the records of the checkpoint they had taken along",

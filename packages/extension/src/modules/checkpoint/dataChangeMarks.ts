@@ -302,6 +302,8 @@ export function withMaskedAside<T extends Pick<OrgCheckpoint, 'ignoredFields'>>(
 export interface MaskedAside {
   /** The objects of the fields, by API name as the checkpoint names them. */
   objects: string[];
+  /** The fields, by API name as the checkpoint names them, `Object.Field`. */
+  fields: string[];
   /** When the last of the maskings ended, this machine's clock. */
   endedAt: string;
 }
@@ -318,6 +320,7 @@ export function maskedAsideOf(
   if (maskedSince === undefined || acceptUnmask) return undefined;
   return {
     objects: unique(maskedSince.fields.map((field) => field.slice(0, field.indexOf('.')))),
+    fields: [...maskedSince.fields],
     endedAt: maskedSince.at,
   };
 }

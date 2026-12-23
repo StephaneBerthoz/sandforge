@@ -9627,7 +9627,8 @@
       "recreated": {
         "title": "Recriados em {{org}}, com Ids novos",
         "line": "{{object}}: {{created}} de {{planned}} recriados",
-        "without": "Recriados sem {{fields}}, que este retrocesso deixou de lado. Volte a comparar estes campos, ou devolva os valores de antes do mascaramento, e retroceda de novo para gravá-los."
+        "without": "Recriados sem {{fields}}, que você escolheu não comparar. Para gravá-los, desmarque-os em “Mais”, “Parar de comparar campos…”, e retroceda de novo.",
+        "withoutMasked": "Recriados sem {{fields}}, mascarados desde este ponto de verificação. Para gravar o que continham antes do mascaramento, marque “Devolver os valores de antes do mascaramento, removendo o mascaramento da org” na prévia do próximo retrocesso."
       },
       "carriers": {
         "title": "Recuperados por um momento da lixeira de {{org}}, para recuperar os registros do ponto de verificação que tinham levado junto",

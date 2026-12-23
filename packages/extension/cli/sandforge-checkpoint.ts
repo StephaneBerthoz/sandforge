@@ -3326,11 +3326,25 @@ export function rewindLines(
     );
   }
   const without = (result.recreated ?? []).flatMap((o) =>
-    (o.without ?? []).map((field) => `${o.objectApiName}.${field}`),
+    (o.without ?? []).map((field) => ({
+      field: `${o.objectApiName}.${field}`,
+      masked: o.withoutMasked?.includes(field) === true,
+    })),
   );
-  if (without.length > 0) {
+  const chosen = without.filter(({ masked }) => !masked).map(({ field }) => field);
+  if (chosen.length > 0) {
     lines.push(
-      `  made again without ${someOf(without)}: not compared, or masked since, and so not written`,
+      `  made again without ${someOf(chosen)}, not compared (you chose): to write ` +
+        `${chosen.length === 1 ? 'it, untick it' : 'them, untick them'} in Stop comparing fields… ` +
+        `of '${checkpoint.name}' in the Checkpoint panel, then rewind again`,
+    );
+  }
+  const masked = without.filter((entry) => entry.masked).map(({ field }) => field);
+  if (masked.length > 0) {
+    lines.push(
+      `  made again without ${someOf(masked)}, masked since the checkpoint: rewind again with ` +
+        `--accept-unmask to write what ${masked.length === 1 ? 'it' : 'they'} held before the ` +
+        'masking, which unmasks the org',
     );
   }
   // Stopped between their insert and their status: drafts, named by their new Ids.

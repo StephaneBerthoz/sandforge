@@ -1359,6 +1359,9 @@ function addRecreated(into: RewindRecreatedObject, from: RewindRecreatedObject):
   if (from.notReached) into.notReached = (into.notReached ?? 0) + from.notReached;
   for (const reason of from.reasons) addReason(into.reasons, reason);
   if (from.without) into.without = [...new Set([...(into.without ?? []), ...from.without])];
+  if (from.withoutMasked) {
+    into.withoutMasked = [...new Set([...(into.withoutMasked ?? []), ...from.withoutMasked])];
+  }
 }
 
 function addDeleted(into: ForgeUndoObjectResult, from: ForgeUndoObjectResult): void {
@@ -3802,7 +3805,14 @@ class Rewind {
               pairs.push({ objectApiName, from: from[place], to: answer.id });
               const without = insert.aside.filter((field) => (row[field] ?? null) !== null);
               if (without.length > 0) {
-                addRecreated(result, { ...emptyRecreated(objectApiName), without });
+                const masked = without.filter((field) =>
+                  this.maskedAside?.fields.includes(`${objectApiName}.${field}`),
+                );
+                addRecreated(result, {
+                  ...emptyRecreated(objectApiName),
+                  without,
+                  ...(masked.length > 0 ? { withoutMasked: masked } : {}),
+                });
               }
               if (objectApiName === ACCOUNT && isPersonAccountRow(row)) {
                 people.push({ objectApiName, from: from[place], to: answer.id });
