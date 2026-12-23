@@ -531,9 +531,15 @@ export const request = (
 });
 
 /** The preview the user confirms, read at PREVIEWED unless the clock is later. */
-export async function previewed(t: Taken): Promise<RewindDiff> {
+export async function previewed(
+  t: Taken,
+  asked: { acceptUnmask?: boolean } = {},
+): Promise<RewindDiff> {
   clock.now = Math.max(clock.now, PREVIEWED);
-  const outcome = await previewCheckpoint({ org: t.org, store: t.store }, request(t));
+  const outcome = await previewCheckpoint(
+    { org: t.org, store: t.store },
+    { ...request(t), ...asked },
+  );
   if (!outcome.previewed) throw new Error(outcome.refusal.message);
   return outcome.diff;
 }

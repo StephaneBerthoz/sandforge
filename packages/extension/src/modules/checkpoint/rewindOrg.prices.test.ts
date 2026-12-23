@@ -191,6 +191,34 @@ describe('a rewind of an opportunity product and its two prices', () => {
     ]);
   });
 
+  it('says of a masked price its owner set aside only what a rewind writes of it: a product still in the org keeps its own', async () => {
+    const t = await unitPriceAside();
+    clock.now = SINCE;
+    t.org.edit(PRODUCT, line(1), { UnitPrice: 99, TotalPrice: 198 });
+    await markDataChange(
+      ORG_ID,
+      { kind: 'masked', fields: [`${PRODUCT}.UnitPrice`] },
+      { root: t.store.root, now: new Date(SINCE) },
+    );
+    clock.now = SINCE + 60_000;
+
+    const diff = await previewed(t, { acceptUnmask: true });
+    const result = resultOf(
+      await rewound(t, diff.previewId, { request: { acceptUnmask: true, acceptNoUndo: true } }),
+    );
+
+    expect(result.status).toBe('success');
+    expect(t.org.all(PRODUCT)).toEqual([
+      expect.objectContaining({ Id: line(1), UnitPrice: 99, TotalPrice: 198 }),
+    ]);
+    // No field the rewind gives back to the org: it was not unmasked.
+    expect(diff.maskedSince).toMatchObject({
+      fields: [],
+      madeAgain: [`${PRODUCT}.TotalPrice`],
+      givenBack: true,
+    });
+  });
+
   it.each([
     ['compared', 'UnitPrice', async () => taken(priced, new PricesOrg())],
     ['compared', 'TotalPrice', async () => taken(priced, new PricesOrg())],

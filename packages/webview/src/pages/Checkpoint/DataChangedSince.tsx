@@ -27,8 +27,10 @@ export interface DataChangedSinceProps {
  * checkpoint was taken (`RewindDiff.maskedSince`, `RewindDiff.erasedSince`):
  * a rewind gave the masked values back and brought the erased person back
  * without a word. The fields masked since are left masked unless their box
- * asks for the values from before, and the preview is read again for it; an
- * erasure since refuses the rewind until its own box is ticked.
+ * asks for the values from before, and the preview is read again for it. The
+ * price only a product made again is written with (`madeAgain`) is said apart,
+ * as a product still in the org keeps its own. An erasure since refuses the
+ * rewind until its own box is ticked.
  *
  * Says nothing when DataOps changed nothing of the kind since.
  */
@@ -61,14 +63,26 @@ export const DataChangedSince: React.FC<DataChangedSinceProps> = ({
           <h3 id={maskedId} className="text-sm font-semibold">
             {t('checkpoint.preview.maskedSince.title')}
           </h3>
-          <p>
-            {t(
-              maskedSince.givenBack
-                ? 'checkpoint.preview.maskedSince.givenBack'
-                : 'checkpoint.preview.maskedSince.left',
-              { fields: listWords(maskedSince.fields, t), at: when(maskedSince.at) },
-            )}
-          </p>
+          {maskedSince.fields.length > 0 && (
+            <p>
+              {t(
+                maskedSince.givenBack
+                  ? 'checkpoint.preview.maskedSince.givenBack'
+                  : 'checkpoint.preview.maskedSince.left',
+                { fields: listWords(maskedSince.fields, t), at: when(maskedSince.at) },
+              )}
+            </p>
+          )}
+          {maskedSince.madeAgain && (
+            <p>
+              {t(
+                maskedSince.givenBack
+                  ? 'checkpoint.preview.maskedSince.madeAgainGivenBack'
+                  : 'checkpoint.preview.maskedSince.madeAgainLeft',
+                { fields: listWords(maskedSince.madeAgain, t), at: when(maskedSince.at) },
+              )}
+            </p>
+          )}
           {offer && (
             <label className="flex items-start gap-2 text-xs font-medium">
               <input

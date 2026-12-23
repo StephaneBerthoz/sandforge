@@ -9363,6 +9363,8 @@
         "title": "Mascarados desde este ponto de verificação",
         "left": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O ponto de verificação guarda os valores de antes: o retrocesso deixa estes campos mascarados, sem compará-los nem regravá-los.",
         "givenBack": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O retrocesso devolve os valores de antes: a org fica sem mascaramento, e eles voltam ao histórico de campos.",
+        "madeAgainLeft": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O retrocesso só o grava em um produto que recria. Ele deixa de fora o preço de antes do mascaramento, e o Salesforce recusa um produto sem preço.",
+        "madeAgainGivenBack": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). Um produto que o retrocesso recria recebe o preço de antes do mascaramento, um que ele restaura da lixeira mantém o preço com que foi excluído, e um que ainda está na org mantém o preço atual.",
         "accept": "Devolver os valores de antes do mascaramento, removendo o mascaramento da org"
       },
       "erasedSince": {

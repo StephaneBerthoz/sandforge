@@ -11,6 +11,7 @@ import {
   dataChangesOf,
   erasedSinceRefusal,
   markDataChange,
+  maskedAsideOf,
   maskedSinceSaid,
   withMaskedAside,
   type DataChangeMark,
@@ -162,6 +163,39 @@ describe('changedSince', () => {
 
     expect(since.maskedSince?.fields).toEqual(['OpportunityLineItem.UnitPrice']);
   });
+
+  it.each(['UnitPrice', 'TotalPrice'])(
+    'names apart the total price a product is made again with once its owner stopped comparing the unit one, %s masked, and sets it aside with the rest',
+    (field) => {
+      const lines = {
+        ...checkpoint,
+        ignoredFields: ['OpportunityLineItem.UnitPrice'],
+        objects: [
+          { objectApiName: 'OpportunityLineItem', fields: ['Id', 'UnitPrice', 'TotalPrice'] },
+        ] as unknown as OrgCheckpoint['objects'],
+      };
+      const { maskedSince } = changedSince(
+        [masked('2026-11-21T10:00:00.000Z', [`OpportunityLineItem.${field}`])],
+        lines,
+      );
+
+      // Neither compared nor given back to a product still in the org: named
+      // among those that are, the rewind said the org was unmasked.
+      expect(maskedSince).toEqual({
+        fields: [],
+        madeAgain: ['OpportunityLineItem.TotalPrice'],
+        at: '2026-11-21T10:00:00.000Z',
+      });
+      expect(withMaskedAside(lines, maskedSince, false).ignoredFields).toEqual([
+        'OpportunityLineItem.UnitPrice',
+        'OpportunityLineItem.TotalPrice',
+      ]);
+      expect(maskedAsideOf(maskedSince, false)).toMatchObject({
+        objects: ['OpportunityLineItem'],
+        fields: ['OpportunityLineItem.TotalPrice'],
+      });
+    },
+  );
 
   it('counts a masking that ended while the take read, which may have changed rows it read before', () => {
     const since = changedSince([masked(TAKEN_FROM, ['Contact.Email'])], checkpoint);

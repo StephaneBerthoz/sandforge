@@ -205,8 +205,9 @@ export interface ChangedSince {
 /**
  * What of `marks` ended after `checkpoint` began to be read: the fields it
  * compares that a masking wrote over — as the checkpoint names them, those
- * its owner already set aside left out — and the objects an erasure wrote
- * to, each with when the last such run ended.
+ * its owner already set aside left out —, apart from them those it writes on
+ * a record made again alone, and the objects an erasure wrote to, each with
+ * when the last such run ended.
  */
 export function changedSince(
   marks: readonly DataChangeMark[],
@@ -215,6 +216,7 @@ export function changedSince(
   const from = Date.parse(checkpoint.readFrom);
   const since = marks.filter((mark) => !(Date.parse(mark.at) <= from));
   const compared = new Map<string, string>();
+  const standIns = new Map<string, string>();
   for (const object of checkpoint.objects) {
     for (const field of comparedFields(
       object.objectApiName,
@@ -234,30 +236,32 @@ export function changedSince(
         compared.set(`${object.objectApiName}.${other}`.toLowerCase(), named);
     }
     // Its unit price set aside by its owner, a product is made again with the
-    // total one, which a masking of either changed.
+    // total one, which a masking of either changed. Kept apart: a product
+    // still in the org is given neither back.
     for (const [kept, standIn] of standInFields(
       object.objectApiName,
       object.fields,
       checkpoint.ignoredFields,
     )) {
       const named = `${object.objectApiName}.${standIn}`;
-      compared.set(named.toLowerCase(), named);
-      compared.set(`${object.objectApiName}.${kept}`.toLowerCase(), named);
+      standIns.set(named.toLowerCase(), named);
+      standIns.set(`${object.objectApiName}.${kept}`.toLowerCase(), named);
     }
   }
   const masked = new Set<string>();
+  const madeAgain = new Set<string>();
   let maskedAt: string | undefined;
   const erased = new Set<string>();
   let erasedAt: string | undefined;
   for (const mark of since) {
     if (mark.kind === 'masked') {
-      const held = mark.fields.flatMap((field) => {
+      for (const field of mark.fields) {
         const named = compared.get(field.toLowerCase());
-        return named === undefined ? [] : [named];
-      });
-      if (held.length === 0) continue;
-      for (const field of held) masked.add(field);
-      maskedAt = latest(maskedAt, mark.at);
+        const standIn = standIns.get(field.toLowerCase());
+        if (named !== undefined) masked.add(named);
+        if (standIn !== undefined) madeAgain.add(standIn);
+        if (named !== undefined || standIn !== undefined) maskedAt = latest(maskedAt, mark.at);
+      }
     } else {
       for (const object of mark.objects) erased.add(object);
       erasedAt = latest(erasedAt, mark.at);
@@ -265,7 +269,13 @@ export function changedSince(
   }
   return {
     ...(maskedAt !== undefined
-      ? { maskedSince: { fields: [...masked].sort(), at: maskedAt } }
+      ? {
+          maskedSince: {
+            fields: [...masked].sort(),
+            ...(madeAgain.size > 0 ? { madeAgain: [...madeAgain].sort() } : {}),
+            at: maskedAt,
+          },
+        }
       : {}),
     ...(erasedAt !== undefined
       ? { erasedSince: { objects: [...erased].sort(), at: erasedAt } }
@@ -290,7 +300,11 @@ export function withMaskedAside<T extends Pick<OrgCheckpoint, 'ignoredFields'>>(
   if (maskedSince === undefined || acceptUnmask) return checkpoint;
   return {
     ...checkpoint,
-    ignoredFields: unique([...checkpoint.ignoredFields, ...withThoseSpokenFor(maskedSince.fields)]),
+    ignoredFields: unique([
+      ...checkpoint.ignoredFields,
+      ...withThoseSpokenFor(maskedSince.fields),
+      ...(maskedSince.madeAgain ?? []),
+    ]),
   };
 }
 
@@ -318,9 +332,10 @@ export function maskedAsideOf(
   acceptUnmask: boolean,
 ): MaskedAside | undefined {
   if (maskedSince === undefined || acceptUnmask) return undefined;
+  const fields = [...maskedSince.fields, ...(maskedSince.madeAgain ?? [])];
   return {
-    objects: unique(maskedSince.fields.map((field) => field.slice(0, field.indexOf('.')))),
-    fields: [...maskedSince.fields],
+    objects: unique(fields.map((field) => field.slice(0, field.indexOf('.')))),
+    fields,
     endedAt: maskedSince.at,
   };
 }

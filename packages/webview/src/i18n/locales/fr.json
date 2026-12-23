@@ -9363,6 +9363,8 @@
         "title": "Masqués depuis ce point de contrôle",
         "left": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le point de contrôle contient les valeurs d'avant : le retour arrière laisse ces champs masqués, sans les comparer ni les réécrire.",
         "givenBack": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le retour arrière rend les valeurs d'avant : l'org est démasquée, et elles repassent dans l'historique des champs.",
+        "madeAgainLeft": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le retour arrière ne l'écrit que sur un produit qu'il recrée. Il laisse de côté le prix d'avant le masquage, et Salesforce refuse un produit sans prix.",
+        "madeAgainGivenBack": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Un produit que le retour arrière recrée reçoit son prix d'avant le masquage, un produit qu'il restaure de la corbeille garde le prix qu'il avait à sa suppression, et un produit encore dans l'org garde son prix actuel.",
         "accept": "Rendre les valeurs d'avant le masquage, et démasquer l'org"
       },
       "erasedSince": {

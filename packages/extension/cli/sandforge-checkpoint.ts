@@ -2205,13 +2205,14 @@ function automationLines(
 /**
  * What a preview says of what DataOps masked and erased in the org since the
  * checkpoint was taken (`dataChangeMarks.ts`): the fields masked since left
- * masked — or given back, the org unmasked —, and the objects an erasure
- * wrote to, whose person the rewind brings back.
+ * masked — or given back, the org unmasked —, those it writes on a record
+ * made again alone, and the objects an erasure wrote to, whose person the
+ * rewind brings back.
  */
 export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erasedSince'>): string[] {
   const lines: string[] = [];
   const masked = diff.maskedSince;
-  if (masked) {
+  if (masked && masked.fields.length > 0) {
     lines.push(
       masked.givenBack
         ? `  masked by DataOps since it was taken (${whenExactly(masked.at)}), given back as ` +
@@ -2228,6 +2229,18 @@ export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erased
           'run it again',
       );
     }
+  }
+  if (masked?.madeAgain) {
+    const prices = masked.madeAgain.join(', ');
+    lines.push(
+      `  masked by DataOps since it was taken (${whenExactly(masked.at)}): ` +
+        (masked.givenBack
+          ? `${prices}; as --accept-unmask asks, a product made again gets its price from before ` +
+            'the masking, one brought back from the recycle bin the price it was deleted with, ' +
+            'and one still in the org keeps the price it has'
+          : `${prices}, written only on a product made again: Salesforce refuses it without a ` +
+            'price, and rewind --accept-unmask makes it with its price from before'),
+    );
   }
   const erased = diff.erasedSince;
   if (erased) {
@@ -4799,7 +4812,12 @@ async function rewind(
   // Not compared, the fields masked since read as nothing that differs: said
   // after the verify, as what the rewind left as it found it.
   const masked = preview.diff.maskedSince;
-  if (masked && masked.givenBack !== true && result.status !== 'cancelled') {
+  if (
+    masked &&
+    masked.fields.length > 0 &&
+    masked.givenBack !== true &&
+    result.status !== 'cancelled'
+  ) {
     say(
       `  left masked, as DataOps masked them since '${checkpoint.name}': ${masked.fields.join(', ')}`,
     );

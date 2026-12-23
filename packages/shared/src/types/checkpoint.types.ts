@@ -1690,8 +1690,15 @@ export interface RewindDiff {
  * masking wrote over one of them since.
  */
 export interface RewindMaskedSince {
-  /** `Object.Field`, as the checkpoint names them. */
+  /** `Object.Field`, as the checkpoint names them; none when only {@link madeAgain} were masked. */
   fields: string[];
+  /**
+   * Fields masked since that a rewind compares with nothing and writes on a
+   * record it makes again alone, `Object.Field`: the total price of a product
+   * whose unit price its owner stopped comparing. Left out of that record
+   * unless `givenBack`; a record still in the org keeps its own either way.
+   */
+  madeAgain?: string[];
   /** When the last of those maskings ended, this machine's clock. */
   at: ISODateString;
   /** The rewind compares them and gives their values back, as it was asked. */

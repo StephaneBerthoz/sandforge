@@ -1050,6 +1050,33 @@ describe('previewLines', () => {
     ).toMatchObject({ maskedSince, erasedSince });
   });
 
+  it('says of a masked price its owner stopped comparing what a rewind makes of it: the price of a product made again, never the org unmasked', () => {
+    const maskedSince = {
+      fields: [],
+      madeAgain: ['OpportunityLineItem.TotalPrice'],
+      at: '2026-11-21T08:00:00.000Z',
+    };
+
+    const left = changedSinceLines({ maskedSince });
+    expect(left).toHaveLength(1);
+    expect(left[0]).toContain(
+      'OpportunityLineItem.TotalPrice, written only on a product made again',
+    );
+    expect(left[0]).toContain('Salesforce refuses it without a price');
+    expect(left[0]).toContain('rewind --accept-unmask makes it with its price from before');
+
+    const given = changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } });
+    expect(given).toHaveLength(1);
+    expect(given[0]).toContain('a product made again gets its price from before the masking');
+    expect(given[0]).toContain('one still in the org keeps the price it has');
+    expect(given[0]).not.toContain('unmasked');
+
+    // Beside a field the rewind compares, each on its own line.
+    expect(
+      changedSinceLines({ maskedSince: { ...maskedSince, fields: ['Contact.Email'] } }),
+    ).toEqual([expect.stringMatching(/: Contact\.Email$/), left[0]]);
+  });
+
   it('says a field was left out by choice only when it was, not when the org lost it', () => {
     const lines = previewLines('DEV-SB', checkpoint, {
       diff: diffOf([

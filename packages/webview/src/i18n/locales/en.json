@@ -9363,6 +9363,8 @@
         "title": "Masked since this checkpoint",
         "left": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). The checkpoint holds the values from before: the rewind leaves these fields masked, neither compared nor written back.",
         "givenBack": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). The rewind gives back the values from before: the org is unmasked, and they go into field history again.",
+        "madeAgainLeft": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). The rewind writes it only on a product it makes again. It leaves out the price from before the masking, and Salesforce refuses a product without a price.",
+        "madeAgainGivenBack": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). A product the rewind makes again gets its price from before the masking, one it brings back from the recycle bin the price it was deleted with, and one still in the org keeps the price it has.",
         "accept": "Give back the values from before the masking, unmasking the org"
       },
       "erasedSince": {

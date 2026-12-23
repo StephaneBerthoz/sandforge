@@ -101,6 +101,29 @@ describe('a rewind preview after DataOps masked or erased since the checkpoint',
     );
   });
 
+  it('says of a masked price its owner stopped comparing that only a product made again takes it, never that the org is unmasked', () => {
+    renderPreview();
+    const maskedSince = {
+      fields: [],
+      madeAgain: ['OpportunityLineItem.TotalPrice'],
+      at: MASKED.at,
+    };
+    answerPreview({ diff: previewDiff({ maskedSince }) });
+
+    const section = screen.getByTestId('checkpoint-preview-masked-since');
+    expect(section.querySelectorAll('p')).toHaveLength(1);
+    expect(section.textContent).toContain('masked OpportunityLineItem.TotalPrice after');
+    expect(section.textContent).toContain('Salesforce refuses a product without a price');
+
+    fireEvent.click(screen.getByTestId('checkpoint-preview-accept-unmask'));
+    answerPreview({
+      diff: previewDiff({ previewId: 'pv-2', maskedSince: { ...maskedSince, givenBack: true } }),
+    });
+    const given = screen.getByTestId('checkpoint-preview-masked-since');
+    expect(given.textContent).toContain('one still in the org keeps the price it has');
+    expect(given.textContent).not.toContain('the org is unmasked');
+  });
+
   it('holds Rewind after an erasure since until its box is ticked, then rewinds accepting it', () => {
     const { onRewind } = renderPreview();
     answerPreview({

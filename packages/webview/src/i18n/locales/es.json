@@ -9363,6 +9363,8 @@
         "title": "Enmascarados desde este punto de control",
         "left": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). El punto de control guarda los valores de antes: el retroceso deja estos campos enmascarados, sin compararlos ni reescribirlos.",
         "givenBack": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). El retroceso devuelve los valores de antes: la org queda sin enmascarar, y vuelven al historial de campos.",
+        "madeAgainLeft": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). El retroceso solo lo escribe en un producto que vuelve a crear. Omite el precio de antes del enmascaramiento, y Salesforce rechaza un producto sin precio.",
+        "madeAgainGivenBack": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). Un producto que el retroceso vuelve a crear recibe su precio de antes del enmascaramiento, uno que recupera de la papelera de reciclaje conserva el precio con el que se eliminó, y uno que sigue en la org conserva su precio actual.",
         "accept": "Devolver los valores de antes del enmascaramiento, quitando el enmascaramiento de la org"
       },
       "erasedSince": {
