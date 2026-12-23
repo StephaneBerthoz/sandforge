@@ -245,8 +245,9 @@ budget or their read failed, and a line says how many: the gate does not pass
 on what it did not read. The unreadable ones, managed or hidden code, which
 no run reads, do not count. The settings
 `--op drift` reads count only when it is named: then `--fail-on-drift` exits
-`3` on a setting the two orgs hold differently or one lacks; sent by default
-beside a diff, they are read and said. Beside `--op permissions` or
+`3` on a setting the two orgs hold differently or one lacks, the name of the
+org aside, which each org has of its own; sent by default beside a diff, they
+are read and said. Beside `--op permissions` or
 `--op snapshots` alone, which it gates nothing of, the flag is refused, exit
 `2`, and beside `--validate` alone: a validation exits `3` on its own failure,
 and `--op execute --op validate-deployment --type <Type>` diffs beside it. [Command line & CI](../../ci-examples/README.md) lists

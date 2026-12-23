@@ -148,7 +148,8 @@ Options:
                          setting the source holds records of and the target
                          none, a feature, a currency or a record type the
                          source's records need, or, with --op drift named, a
-                         setting the two orgs hold differently or one lacks.
+                         setting the two orgs hold differently or one lacks,
+                         the org's name aside.
                          Refused beside a validation, permissions or
                          snapshots alone
                                                                      (default: off)
@@ -918,10 +919,19 @@ export function describeAnswer(
     ...lines,
     ...(drift.items ?? []).map(
       (item) =>
-        `  ${item.status.padEnd(14)} ${item.setting}: ${item.sourceValue} | ${item.targetValue}`,
+        `  ${item.status.padEnd(14)} ${item.setting}: ${item.sourceValue} | ${item.targetValue}` +
+        (item.setting === ORG_NAME_SETTING && item.status !== 'match'
+          ? " (each org's own: --fail-on-drift does not count it)"
+          : ''),
     ),
   ];
 }
+
+/**
+ * The setting that names the org itself: two orgs that are not sandboxes of
+ * one production never hold it alike, and a gate that counted it never passed.
+ */
+const ORG_NAME_SETTING = 'Organization.Name';
 
 /**
  * The exit code of a run, from its answers: 1 when a request was not answered
@@ -931,7 +941,7 @@ export function describeAnswer(
  * in one org only, or modified, or left one of both over the read budget or
  * unread (`uncomparedOf`), or a comparison of the data found what the
  * target lacks of the source's, or, `--op drift` named (`driftGated`), a
- * setting differs; 0 otherwise. A diff is read, and said,
+ * setting other than the org's name differs; 0 otherwise. A diff is read, and said,
  * whatever it found.
  *
  * The run exited 0 whatever it received: a check-only deployment that failed
@@ -959,7 +969,11 @@ export function compareExitCode(
     }
     if (op === 'drift') {
       const drift = payloadOf(answer).drift as CompareDriftResponse['payload']['drift'] | undefined;
-      return driftGated && drift !== undefined && drift.driftCount + drift.missingCount > 0;
+      if (!driftGated || drift === undefined) return false;
+      const named = drift.items.some(
+        (item) => item.setting === ORG_NAME_SETTING && item.status !== 'match',
+      );
+      return drift.driftCount + drift.missingCount > (named ? 1 : 0);
     }
     if (op !== 'execute') return false;
     const summary = (payloadOf(answer) as unknown as Partial<CompareResult>).summary;

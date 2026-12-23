@@ -851,6 +851,40 @@ describe('the exit code of a comparison', () => {
     expect(compareExitCode(drift(7))).toBe(0);
   });
 
+  it('counts no drift for the name of the org, which each org has of its own, and says so on its line', () => {
+    const settings = (timeZone: string) => {
+      const items = [
+        {
+          setting: 'Organization.Name',
+          sourceValue: 'Dev',
+          targetValue: 'UAT',
+          status: 'drift' as const,
+        },
+        {
+          setting: 'Organization.TimeZoneSidKey',
+          sourceValue: 'Europe/Paris',
+          targetValue: timeZone,
+          status: timeZone === 'Europe/Paris' ? ('match' as const) : ('drift' as const),
+        },
+      ];
+      const driftCount = items.filter((item) => item.status === 'drift').length;
+      return answered('compare:drift:response', {
+        drift: { items, totalChecked: 2, driftCount, matchCount: 2 - driftCount, missingCount: 0 },
+      });
+    };
+    const gate = (timeZone: string): number =>
+      compareExitCode([{ op: 'drift', answer: settings(timeZone) }], true, true);
+
+    expect(gate('Europe/Paris')).toBe(0);
+    expect(gate('America/New_York')).toBe(3);
+    expect(describeAnswer('drift', settings('Europe/Paris'))).toEqual(
+      expect.arrayContaining([
+        "  drift          Organization.Name: Dev | UAT (each org's own: --fail-on-drift does not count it)",
+        '  match          Organization.TimeZoneSidKey: Europe/Paris | Europe/Paris',
+      ]),
+    );
+  });
+
   it('refuses --validate=Type:Name, which it dropped, and a misspelt flag', () => {
     const line = ['--source', 'SRC', '--target', 'TGT', '--op', 'drift'];
     expect(refuse(...line, '--validate=ApexClass:A').code).toBe(2);
