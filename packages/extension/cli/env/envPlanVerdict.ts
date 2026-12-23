@@ -97,8 +97,16 @@ function nothingToDoLines(plan: EnvPlan, target: string): string[] {
 /**
  * The verdict of a plan: what refuses an apply, or that it would change
  * nothing, or its line, the plan `--out` kept named as it was typed.
+ *
+ * @param firstApply - No earlier apply is known on this machine, and the
+ *   plan's reader is on a terminal, where the apply asks the alias: told it
+ *   would be refused, a newcomer stopped at their first plan.
  */
-export function envPlanVerdict(plan: EnvPlan, words: readonly string[]): DryRunVerdict {
+export function envPlanVerdict(
+  plan: EnvPlan,
+  words: readonly string[],
+  firstApply = false,
+): DryRunVerdict {
   const at = words.indexOf('--out');
   const out = at >= 0 ? words[at + 1] : undefined;
   const target = plan.org.alias ?? plan.org.organizationId;
@@ -112,6 +120,14 @@ export function envPlanVerdict(plan: EnvPlan, words: readonly string[]): DryRunV
     // A refusal the plan names under no code, which its lines say in its words.
     ...(plan.refusal !== undefined && refusals.length === 0 ? { alsoRefused: [plan.refusal] } : {}),
     ...(planChanges(plan) ? {} : { nothingToDo: nothingToDoLines(plan, target) }),
+    ...(firstApply
+      ? {
+          asksFirst:
+            `No earlier apply of ${plan.env} to ${target} is known on this machine: the first ` +
+            `one asks you to type ${target} before it writes.`,
+          notes: ['In CI, the first time only, add --yes --accept-no-state.'],
+        }
+      : {}),
     // A quick plan ran no dry run and read nothing of what the org holds:
     // neither that an apply would go nor that it would change nothing.
     ...(plan.quick === true

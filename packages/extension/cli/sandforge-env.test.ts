@@ -1062,21 +1062,61 @@ describe('the guards, as the command line meets them', () => {
       expect(applied.code).toBe(0);
       expect(asked).toEqual([FIRST]);
       expect(world.records('Account')).toHaveLength(2);
-      expect(stdout.join('')).toContain('warning: this machine keeps no state of case-flow on DEV');
+      // The question carries it: no longer said on a line of its own above.
+      expect(stdout.join('')).not.toContain('keeps no state of case-flow');
       // The state it kept is the next apply's: nothing to write, nothing asked.
       expect((await run(['apply', '--org', 'DEV'], { ask })).code).toBe(0);
       expect(asked).toEqual([FIRST]);
       expect(world.records('Account')).toHaveLength(2);
     });
 
-    it('is said by its plan to ask the alias, where a plan kept with --out is refused', async () => {
+    it('is what its plan on a terminal ends on: that it asks the alias, then the line to type, which goes', async () => {
       worldOf();
-      await run(['plan', '--org', 'DEV']);
-      expect(stdout.join('')).toContain(
-        'an apply now asks you to type DEV first; with --yes, it would be refused (NO_STATE): ',
+      const { ask } = terminal('DEV');
+
+      expect((await run(['plan', '--org', 'DEV'], { ask })).code).toBe(0);
+
+      const said = stdout.join('');
+      expect(said).not.toMatch(/refused|keeps no state/);
+      const end = said.slice(said.indexOf('Plan: nothing was written'));
+      expect(end).toBe(
+        'Plan: nothing was written to DEV.\n' +
+          'No earlier apply of case-flow to DEV is known on this machine: the first one asks ' +
+          'you to type DEV before it writes.\n' +
+          `To run it:\n  ${commandOf('env')} apply --org DEV\n` +
+          'In CI, the first time only, add --yes --accept-no-state.\n',
       );
-      await run(['plan', '--org', 'DEV', '--out', join(dir, 'kept.json')]);
-      expect(stdout.join('')).toContain('an apply now would be refused (NO_STATE): ');
+      // What it gives to type goes, and what it adds for CI does, on another machine.
+      expect((await run(['apply', '--org', 'DEV'], { ask })).code).toBe(0);
+      rmSync(journalDir, { recursive: true });
+      worldOf();
+      expect((await run(['apply', '--org', 'DEV', '--yes', '--accept-no-state'])).code).toBe(0);
+    });
+
+    it('is refused by its plan where the apply would ask nothing: no terminal, --json, or a plan kept with --out', async () => {
+      worldOf();
+      const { ask } = terminal('DEV');
+      const REFUSED = 'an apply now would be refused (NO_STATE): This machine keeps no state';
+
+      // No `ask`, and no terminal under the tests: a job's log.
+      await run(['plan', '--org', 'DEV']);
+      expect(stdout.join('')).toContain(REFUSED);
+      await run(['plan', '--org', 'DEV', '--out', join(dir, 'kept.json')], { ask });
+      expect(stdout.join('')).toContain(REFUSED);
+      const { answer, said } = await run(['plan', '--org', 'DEV', '--json'], { ask });
+      expect(envPlanSchema.parse(answer).refusalCodes).toEqual(['NO_STATE']);
+      expect(said).toContain(REFUSED);
+    });
+
+    it('has its plan name what else refuses it, which the missing state hid', async () => {
+      worldOf({ limits: { DataStorageMB: { Max: 5, Remaining: 0 } } });
+      const { ask } = terminal('DEV');
+
+      await run(['plan', '--org', 'DEV'], { ask });
+
+      expect(stdout.join('')).toContain('an apply now would be refused (ENV_STORAGE_EXCEEDED): ');
+      expect(stdout.join('')).toMatch(/said above: SEED_STORAGE_EXCEEDED, ENV_STORAGE_EXCEEDED\.\n$/);
+      expect(stdout.join('')).not.toContain('To run it');
     });
 
     it('writes nothing when the alias typed is not the org’s, exit 1', async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EnvAction, EnvActionKind, EnvPlan } from '@sandforge/shared';
 import { dryRunVerdictLines } from '../dryRunVerdict.js';
+import { commandOf } from '../invocation.js';
 import { applyWords, envPlanVerdict } from './envPlanVerdict.js';
 
 describe('the apply a plan’s line leads to', () => {
@@ -129,6 +130,39 @@ describe('what a plan that would change nothing ends on', () => {
     ).toEqual([
       'An apply would change nothing, but whether uat still holds the environment as applied ' +
         'is not known: the whole org could not be compared with the checkpoint after the last apply.',
+    ]);
+  });
+});
+
+describe('what the plan of a first apply asked on a terminal ends on', () => {
+  const FIRST =
+    'No earlier apply of case-flow to uat is known on this machine: the first one asks you to ' +
+    'type uat before it writes.';
+  const endOfFirst = (over: Partial<EnvPlan> = {}): string[] =>
+    dryRunVerdictLines(
+      envPlanVerdict(
+        plan({ state: { found: false }, actions: [action('accounts', 'create')], ...over }),
+        ['plan', '--org', 'uat'],
+        true,
+      ),
+    ).slice(2);
+
+  it('says so in one sentence, then the line to type, then what CI adds to it', () => {
+    expect(endOfFirst()).toEqual([
+      FIRST,
+      'To run it:',
+      `  ${commandOf('env')} apply --org uat`,
+      'In CI, the first time only, add --yes --accept-no-state.',
+    ]);
+  });
+
+  it('gives no line where something else refuses the apply, nor from a quick plan', () => {
+    expect(
+      endOfFirst({ refusal: 'A resource is blocked.', refusalCodes: ['RESOURCE_BLOCKED'] }),
+    ).toEqual(['A real run would be refused, 1 reason, said above: RESOURCE_BLOCKED.']);
+    expect(endOfFirst({ quick: true })).toEqual([
+      FIRST,
+      expect.stringMatching(/^A quick plan ran no dry run .*: plan without --quick to know/),
     ]);
   });
 });

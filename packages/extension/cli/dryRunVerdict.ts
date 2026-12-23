@@ -56,6 +56,8 @@ export interface DryRunVerdict {
   unfinished?: string;
   /** The words of the real run's line after the command: {@link realRunWords}. */
   realRun: { tool: Tool; words: readonly string[] };
+  /** What the real run asks before it writes, said above its line in place of `A real run would go`. */
+  asksFirst?: string;
   /** What the line leaves out of the dry run's, and why, said under it. */
   notes?: readonly string[];
   /** Said in place of the line when a real run would change nothing, and what it would leave as it is. */
@@ -185,10 +187,11 @@ export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
       );
       return lines;
     }
+    if (verdict.asksFirst !== undefined) lines.push(verdict.asksFirst);
     if (verdict.notKnown !== undefined) return [...lines, verdict.notKnown];
     if (verdict.nothingToDo !== undefined) return [...lines, ...verdict.nothingToDo];
     lines.push(
-      'A real run would go. To run it:',
+      verdict.asksFirst !== undefined ? 'To run it:' : 'A real run would go. To run it:',
       `  ${realRunLine(verdict.realRun)}`,
       ...(verdict.notes ?? []),
     );

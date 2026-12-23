@@ -1116,10 +1116,11 @@ interface Prepared {
   warnings: string[];
   /** What a real apply would meet: no state without --accept-no-state. */
   noState?: EnvRefusal;
-  /** No state and no run kept, which the apply's question on a terminal says: the alias typed accepts it. */
+  /**
+   * No state and no run kept, on a terminal: the apply's question says it, and
+   * the alias typed accepts it. Of a plan, the apply it leads to asks it.
+   */
   noStateAsked?: true;
-  /** The same, of a plan: the apply it plans asks the alias on a terminal, and refuses with --yes. */
-  noStateAsks?: true;
   /** The state this machine kept of the sandbox before its refresh, set aside: the plan says it. */
   refreshed?: EnvPlanRefreshed;
   /** The file lets the sandbox through by its My Domain. */
@@ -1234,15 +1235,15 @@ async function prepare(
   const warnings: string[] = [];
   let noState: EnvRefusal | undefined;
   let noStateAsked = false;
-  let noStateAsks = false;
   let refreshed: EnvPlanRefreshed | undefined;
   if (state === undefined && plans) {
     const runsKept = await envRunsKept({ store, journalDir }, { resolved, target });
     // A state of this sandbox kept under its former Id, on the same host:
     // the refresh took what it held, and it is set aside, never deleted.
     const before = await store.refreshedOf(target, resolved.checked.file.name);
-    // A first apply on a terminal asks the alias, which accepts it: a job
-    // with --yes, --json or no terminal, its cache lost, stays refused.
+    // A first apply on a terminal asks the alias, which accepts it, and its
+    // plan says so: a job with --yes, --json or no terminal, its cache lost,
+    // stays refused.
     const first = !args.acceptNoState && runsKept === 'none' && target.kind !== 'scratch';
     const asked = first && asksOnTerminal(args, deps);
     const guarded = noStateGuard(
@@ -1252,15 +1253,11 @@ async function prepare(
       runsKept,
       before,
     );
-    if ('refusal' in guarded) {
-      noState = guarded.refusal;
-      // A plan kept is applied by --plan, which asks no question.
-      noStateAsks = first && args.out === undefined;
-    } else if (guarded.refreshed !== undefined) refreshed = guarded.refreshed;
-    else {
-      warnings.push(guarded.warning);
-      noStateAsked = asked;
-    }
+    if ('refusal' in guarded) noState = guarded.refusal;
+    else if (guarded.refreshed !== undefined) refreshed = guarded.refreshed;
+    // The question, or the plan's last lines, carry it.
+    else if (asked) noStateAsked = true;
+    else warnings.push(guarded.warning);
   }
   // Let through by its My Domain, which a refresh keeps: said, and that its
   // Id changed since the last apply, as a sandbox deleted and made again
@@ -1319,7 +1316,6 @@ async function prepare(
     warnings,
     ...(noState !== undefined ? { noState } : {}),
     ...(noStateAsked ? { noStateAsked: true as const } : {}),
-    ...(noStateAsks ? { noStateAsks: true as const } : {}),
     ...(refreshed !== undefined ? { refreshed } : {}),
     listedByMyDomain,
     runner:
@@ -2565,16 +2561,17 @@ async function afterApply(
 }
 
 /**
- * Whether an apply asks for the alias on a terminal before it writes: not
- * with `--yes`, `--json` or a plan kept, and not with no terminal, where it
- * stops at the question. A test's `ask` stands for the terminal.
+ * Whether this apply, or the one this plan leads to, asks for the alias on a
+ * terminal before it writes: not with `--yes`, `--json` or a plan kept, and
+ * not with no terminal, where it stops at the question. A test's `ask` stands
+ * for the terminal.
  */
 function asksOnTerminal(args: CliArgs, deps: EnvCliDeps): boolean {
   return (
-    args.command === 'apply' &&
     !args.yes &&
     !args.json &&
     args.plan === undefined &&
+    args.out === undefined &&
     (deps.ask !== undefined || process.stdin.isTTY === true)
   );
 }
@@ -2768,11 +2765,9 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           planOf(prepared, args, say, signal),
         );
         const audits = auditsPlanLineOf(prepared.resolved);
-        const extra = {
-          ...(audits !== undefined ? { audits } : {}),
-          asksFirst: prepared.noStateAsks === true,
-        };
-        for (const line of planLines(plan, 'apply', extra)) say(line);
+        for (const line of planLines(plan, 'apply', audits !== undefined ? { audits } : {})) {
+          say(line);
+        }
         if (args.out !== undefined) {
           const saved = savedPlanOf({
             plan,
@@ -2803,7 +2798,8 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
         }
         // What it ends on, last on stderr under --json: whether an apply
         // would go, and its line, or what would refuse it.
-        sayDryRunVerdict(envPlanVerdict(plan, argv.slice(2)), say);
+        const firstApply = prepared.noStateAsked === true;
+        sayDryRunVerdict(envPlanVerdict(plan, argv.slice(2), firstApply), say);
         answerJson(planAnswer(plan));
         const changed = args.failOnChange && planChanges(plan);
         const drifted = args.failOnDrift && planDrifts(plan);
