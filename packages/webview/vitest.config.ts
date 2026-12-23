@@ -35,16 +35,18 @@ export default defineConfig({
     /* A page's test spends four fifths of its time loading what it imports and
        starting jsdom. `vmThreads` keeps both loaded in the worker and still
        gives each file a context of its own: a quarter of the suite took 28 s on
-       a CI runner where the default pool took 196 (2026-12-22). A worker
-       keeps what each file leaves behind and is replaced past the limit:
-       without one, the whole suite on one runner ran out of memory. */
+       a CI runner where the default pool took 196 (2026-12-22). */
+    /* A worker keeps what each file leaves behind and is replaced past this
+       limit. It is read here and nowhere else: given to the project `pages`,
+       Vitest 5 took no notice of it, and the whole suite in one run filled the
+       4 GB of its workers and ended on "Worker exited unexpectedly". */
+    vmMemoryLimit: '1GB',
     projects: [
       {
         extends: true,
         test: {
           name: 'pages',
           pool: 'vmThreads',
-          vmMemoryLimit: '1GB',
           include: ['src/**/*.test.{ts,tsx}'],
           exclude: [...configDefaults.exclude, ...OUT_OF_A_VM_CONTEXT],
         },
