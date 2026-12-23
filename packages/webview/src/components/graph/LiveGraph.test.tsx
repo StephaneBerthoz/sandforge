@@ -96,7 +96,10 @@ vi.mock('@xyflow/react', () => ({
     return React.createElement('div', { 'data-testid': 'background' });
   },
   useReactFlow: () => ({ fitView: received.fitView, setCenter: received.setCenter }),
-  useStoreApi: () => ({ getState: () => received.store }),
+  useReactFlowStoreApi: () => ({
+    nodesStore: { getState: () => received.store },
+    viewportStore: { getState: () => received.store },
+  }),
   Handle: () => React.createElement('div'),
   Position: { Top: 'top', Bottom: 'bottom', Left: 'left', Right: 'right' },
   getBezierPath: () => ['M 0 0', 0, 0] as const,
@@ -192,6 +195,15 @@ describe('LiveGraph', () => {
     render(<LiveGraph graph={makeSampleGraph()} />);
     // A white at 5% was drawn on a white pane in a light theme.
     expect(received.background).toMatchObject({ color: 'var(--sf-border)', gap: 20 });
+  });
+
+  it('gives its other sides a share of the pane, and keeps the system’s colours out', () => {
+    // A bare number is pixels to React Flow 13: 0.1 left no margin at all, and
+    // said nothing. Its colours follow the system's unless told, not VS Code's.
+    render(<LiveGraph graph={makeSampleGraph()} />);
+    const { padding } = received.flow.fitViewOptions as { padding: { x: string; y: string } };
+    expect([padding.x, padding.y]).toEqual(['4.55%', '4.55%']);
+    expect(received.flow.forceColorMode).toBe('light');
   });
 
   it('fits the graph left of the strip the minimap stands in, on first draw and from the fit button', () => {

@@ -197,10 +197,21 @@ describe('main.tsx entry point', () => {
     expect(preloadPage).not.toHaveBeenCalled();
   });
 
+  it('names the cascade layers before any stylesheet, the graph library’s last', () => {
+    // A layer ranks where it is first named. React Flow 13 holds its rules in
+    // one, imported first: under Tailwind's base, preflight took the colours
+    // of the graph's controls and the margin around them and the minimap.
+    const source = readFileSync(join(__dirname, 'main.tsx'), 'utf8');
+    const stylesheets = [...source.matchAll(/^import '([^']+\.css)';$/gm)].map((m) => m[1]);
+    expect(stylesheets[0]).toBe('./styles/layers.css');
+    const layers = readFileSync(join(__dirname, 'styles', 'layers.css'), 'utf8');
+    expect(layers).toMatch(/^@layer theme, base, components, utilities, xyflow;$/m);
+  });
+
   it('imports the graph stylesheet ahead of the panel stylesheet', () => {
     // style.css holds every stylesheet in the order its module is first
     // imported. The graph pages load on demand, so their import of the graph
-    // library's stylesheet came last, and its unlayered rules won the ties the
+    // library's stylesheet came last, and its rules won the ties the
     // panel's own rules had won since the first build.
     const source = readFileSync(join(__dirname, 'main.tsx'), 'utf8');
     const graph = source.indexOf("import '@xyflow/react/dist/style.css';");

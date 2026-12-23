@@ -1,7 +1,14 @@
 import React, { useEffect, useMemo, useCallback, useRef } from 'react';
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ReactFlow, MiniMap, Controls, Background, useReactFlow, useStoreApi } from '@xyflow/react';
+import {
+  ReactFlow,
+  MiniMap,
+  Controls,
+  Background,
+  useReactFlow,
+  useReactFlowStoreApi,
+} from '@xyflow/react';
 import type { Dimensions, Node, Edge, FitViewOptions } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import dagre from '@dagrejs/dagre';
@@ -59,7 +66,8 @@ const PANEL_MARGIN = 15;
  * fit at the smallest zoom can still reach it, and is panned to as before.
  */
 const FIT_CLEAR_OF_MINIMAP: FitViewOptions = {
-  padding: { x: 0.1, y: 0.1, right: `${MINIMAP_WIDTH + 2 * PANEL_MARGIN}px` },
+  // A share of the pane: React Flow reads a bare number as pixels since 13.
+  padding: { x: '4.55%', y: '4.55%', right: `${MINIMAP_WIDTH + 2 * PANEL_MARGIN}px` },
 };
 
 /**
@@ -218,7 +226,7 @@ export function centreToShow(
 const PanToFocusedNode: React.FC<{ container: RefObject<HTMLDivElement | null> }> = ({
   container,
 }) => {
-  const store = useStoreApi();
+  const { nodesStore, viewportStore } = useReactFlowStoreApi();
   const { setCenter } = useReactFlow();
   useEffect(() => {
     const element = container.current;
@@ -228,7 +236,8 @@ const PanToFocusedNode: React.FC<{ container: RefObject<HTMLDivElement | null> }
       // A click focuses the checkbox too: the view moves for the keyboard only.
       if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return;
       const id = target.closest<HTMLElement>('.react-flow__node')?.dataset.id;
-      const { nodeLookup, transform, width, height } = store.getState();
+      const { nodeLookup } = nodesStore.getState();
+      const { transform, width, height } = viewportStore.getState();
       const node = id === undefined ? undefined : nodeLookup.get(id);
       if (!node) return;
       const centre = centreToShow(
@@ -245,7 +254,7 @@ const PanToFocusedNode: React.FC<{ container: RefObject<HTMLDivElement | null> }
     };
     element.addEventListener('focusin', onFocusIn);
     return () => element.removeEventListener('focusin', onFocusIn);
-  }, [container, store, setCenter]);
+  }, [container, nodesStore, viewportStore, setCenter]);
   return null;
 };
 
@@ -320,6 +329,9 @@ export const LiveGraph: React.FC<LiveGraphProps> = ({
         edgesFocusable={false}
         fitView
         fitViewOptions={FIT_CLEAR_OF_MINIMAP}
+        // Left out, React Flow follows the system's colours, not VS Code's: the
+        // theme's are set on its variables in styles/globals.css.
+        forceColorMode="light"
         proOptions={{ hideAttribution: true }}
       >
         {/* Its colours and those of the controls are the theme's, set on React

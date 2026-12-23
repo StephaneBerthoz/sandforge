@@ -6,10 +6,11 @@ import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { MotionProvider } from './motion/MotionProvider';
 import { i18nReady } from './i18n';
 import { withEnglish } from './i18n/englishNamespaces';
+import './styles/layers.css';
 /* The graph library's stylesheet, ahead of ours. Every stylesheet lands in
    style.css in the order its module is first imported, and this one is
    imported by the graph pages, now loaded on demand: left to them, it moved
-   after ours, and its unlayered rules won the ties ours used to win. */
+   after ours, and won the ties ours used to win. */
 import '@xyflow/react/dist/style.css';
 import './index.css';
 import './styles/glass.css';

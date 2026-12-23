@@ -1,0 +1,9 @@
+/*
+ * The order of the cascade layers, imported before any other stylesheet: a
+ * layer ranks where it is first named, and React Flow's stylesheet comes
+ * before ours. Its rules sit in a layer of their own since 13, which would so
+ * rank under Tailwind's base: preflight took the colours of the graph's
+ * controls and the margin around them and the minimap. Last, they win over
+ * Tailwind's as they did in no layer.
+ */
+@layer theme, base, components, utilities, xyflow;
