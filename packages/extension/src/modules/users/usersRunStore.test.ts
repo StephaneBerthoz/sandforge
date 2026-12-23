@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -110,6 +110,34 @@ describe('the runs of an org', () => {
 
     expect([a.run, b.run, c.run].sort()).toEqual([1, 2, 3]);
     expect(other.run).toBe(1);
+  });
+
+  it('says a run at work until it ends, and one whose process is gone not', async () => {
+    const store = storeIn();
+    const begun = await store.begin(ACME.organizationId, running());
+    expect(store.isAtWork(ACME.organizationId, begun.run)).toBe(true);
+
+    await store.write({ ...begun, emailsToPeople: 0 });
+    expect(store.isAtWork(ACME.organizationId, begun.run)).toBe(true);
+
+    await store.write({ ...begun, status: 'success', endedAt: '2026-11-20T08:15:00.000Z' });
+    expect(store.isAtWork(ACME.organizationId, begun.run)).toBe(false);
+    // Its lock went with it: the folder holds the run alone.
+    expect(readdirSync(join(store.fileOf(ACME.organizationId, 1), '..'))).toEqual(['run-1.json']);
+
+    const next = await store.begin(ACME.organizationId, running());
+    const other = { pid: 4242, startedAt: '2026-11-20T08:00:00.000Z' };
+    const at = (alive: boolean) => ({
+      self: other,
+      checks: {
+        isAlive: () => alive,
+        bootedAt: () => 0,
+        now: () => Date.now(),
+      },
+    });
+    // Read by another process: the one that runs it lives, or was killed.
+    expect(store.isAtWork(ACME.organizationId, next.run, at(true))).toBe(true);
+    expect(store.isAtWork(ACME.organizationId, next.run, at(false))).toBe(false);
   });
 
   it('reads a run back as written, and lists them newest first', async () => {

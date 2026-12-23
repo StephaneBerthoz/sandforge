@@ -9,11 +9,18 @@
  *     run-<n>.json     what run n held of each user: what it was before the
  *                      environment first changed it, what the run left, the
  *                      accesses it created, by id and name, and its removals
+ *     run-<n>.lock     while run n is at work: the process that runs it
  * ```
  *
  * A run file is written before the run's first write and again after each
  * of its steps, so that a run cut short still says what a removal takes
  * back. It is taken whole: written beside itself, then renamed over.
+ *
+ * A run under way and one killed leave the same file, with no end. The lock
+ * beside it tells them apart (`linkedLock.ts`): held from the run's first
+ * line to its last, and let go with the process that holds it. It is a file
+ * of its own, as a version of before reads no run file with a key it does not
+ * know.
  *
  * By Organization Id, never by alias: a sandbox refreshed since answers
  * another Id, and the users the copy brought are none a run here set up. Its
@@ -29,7 +36,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { open, readFile, readdir, rename, rm } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as z from 'zod';
 import {
@@ -47,7 +54,9 @@ import {
   makePrivateDir,
   organizationKey,
 } from '../checkpoint/OrgCheckpointStore.js';
+import { linkedLockKind, lockHolderShape, type LinkedLock } from '../checkpoint/linkedLock.js';
 import { SasPathGuard } from '../frozendataset/SasPathGuard.js';
+import type { RunWriterChecks, RunWriterHost } from '../sync/runWriter.js';
 
 /** The folder the runs are kept in, inside the commands' own. */
 const USERS_FOLDER = 'users';
@@ -182,10 +191,16 @@ export interface UsersRunStoreOptions {
 
 const RUN_FILE = /^run-([1-9]\d{0,5})\.json$/;
 
+const runLockSchema = z.object(lockHolderShape);
+
+const RUN_LOCKS = linkedLockKind((content) => runLockSchema.safeParse(content).data);
+
 /** See the module's comment. */
 export class UsersRunStore {
   readonly root: string;
   private readonly guard: SasPathGuard;
+  /** The locks of the runs this store began and that have not ended, by file. */
+  private readonly atWork = new Map<string, LinkedLock>();
 
   constructor(options: UsersRunStoreOptions) {
     this.guard = options.guard ?? new SasPathGuard();
@@ -200,6 +215,45 @@ export class UsersRunStore {
   /** The file of run `run` of an org, whether it was written or not. */
   fileOf(organizationId: string, run: number): string {
     return join(this.folderOf(organizationId), `run-${runSchema.parse(run)}.json`);
+  }
+
+  /** The lock of run `run` of an org, held while it is at work. */
+  private lockOf(organizationId: string, run: number): string {
+    return this.fileOf(organizationId, run).replace(/\.json$/, '.lock');
+  }
+
+  /**
+   * Whether run `run` of an org is at work now, in this process or another of
+   * this machine. A run of a version of before took no lock: it is not said so.
+   *
+   * @param read - Tests: the process that asks, and how another is told alive.
+   */
+  isAtWork(
+    organizationId: string,
+    run: number,
+    read: { self?: RunWriterHost; checks?: RunWriterChecks } = {},
+  ): boolean {
+    const { self, checks } = read;
+    return (
+      RUN_LOCKS.holder(this.lockOf(organizationId, run), {
+        ...(self !== undefined ? { self: { host: hostname(), ...self } } : {}),
+        ...(checks !== undefined ? { checks } : {}),
+      }) !== undefined
+    );
+  }
+
+  /**
+   * Hold the lock of a run just begun. It only says the run is at work: a
+   * folder none can be made in, one of a disk with no hard links, stops no run.
+   */
+  private hold(organizationId: string, run: number): void {
+    const file = this.lockOf(organizationId, run);
+    try {
+      const taken = RUN_LOCKS.acquire(file, (head) => head);
+      if ('lock' in taken) this.atWork.set(file, taken.lock);
+    } catch {
+      // Listed as stopped until it ends, as a run of before.
+    }
   }
 
   /**
@@ -229,6 +283,8 @@ export class UsersRunStore {
         if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
         throw err;
       }
+      // Before its first line: read with no lock, a run just begun is one stopped.
+      this.hold(organizationId, run);
       try {
         await handle.writeFile(`${JSON.stringify(record, null, 2)}\n`, 'utf8');
         await handle.sync();
@@ -246,6 +302,10 @@ export class UsersRunStore {
       this.fileOf(checked.organizationId, checked.run),
       `${JSON.stringify(checked, null, 2)}\n`,
     );
+    if (checked.status === 'running') return;
+    const lock = this.lockOf(checked.organizationId, checked.run);
+    this.atWork.get(lock)?.release();
+    this.atWork.delete(lock);
   }
 
   /** A run of an org; undefined when it was never kept, or does not read. */

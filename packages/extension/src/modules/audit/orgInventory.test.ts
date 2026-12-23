@@ -8,7 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditLogEntry, ForgeExecutionResult } from '@sandforge/shared';
@@ -1105,6 +1105,42 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
     killedLoadJournal(sas, ORG, '2026-12-04T10:00:00.000Z', []);
 
     expect((await read()).rows).toEqual([]);
+  });
+
+  it('says a run of users at work runs now, never offered for take-back, and one killed unfinished', async () => {
+    // Its record names no process: read alone, a run under way was said to
+    // have stopped as it wrote, with the line that takes it back.
+    const held = [{ id: fakeId('0Pa', 1), what: 'permissionSet' as const }];
+    for (const [run, pid] of [
+      [1, 4242],
+      [2, 5151],
+    ] as const) {
+      usersRun(journal, ORG, run, held, { status: 'running', endedAt: undefined });
+      writeFileSync(
+        join(journal, 'users', organizationKey(ORG), `run-${run}.lock`),
+        JSON.stringify({
+          version: 1,
+          host: hostname(),
+          pid,
+          hostStartedAt: '2026-12-04T11:00:00.000Z',
+          acquiredAt: '2026-12-04T11:00:00.000Z',
+          token: `t-${run}`,
+        }),
+      );
+    }
+
+    const { rows } = await read({
+      checks: { isAlive: (pid) => pid === 4242, bootedAt: () => 0, now: () => NOW },
+    });
+
+    expect(rows.find((row) => row.runId === 'run-1')).toMatchObject({
+      state: 'running',
+      takeBack: { none: 'running' },
+    });
+    expect(rows.find((row) => row.runId === 'run-2')).toMatchObject({
+      state: 'unfinished',
+      takeBack: { command: { tool: 'users' } },
+    });
   });
 
   it('lists the accesses a run of users holds, until a removal ends a success, and never a run another replaced', async () => {

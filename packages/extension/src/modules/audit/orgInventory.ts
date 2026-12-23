@@ -1173,6 +1173,7 @@ function usersRow(
   record: UsersRunRecord,
   matched: 'now' | 'before',
   alias: string,
+  atWork: boolean,
 ): HeldRow | undefined {
   const last = record.removals?.at(-1);
   if (last?.status === 'success') return undefined;
@@ -1183,7 +1184,13 @@ function usersRow(
   }
   if (ids.size === 0) return undefined;
   const state =
-    matched === 'before' ? 'beforeRefresh' : record.status === 'running' ? 'unfinished' : 'ended';
+    matched === 'before'
+      ? 'beforeRefresh'
+      : record.status !== 'running'
+        ? 'ended'
+        : atWork
+          ? 'running'
+          : 'unfinished';
   return {
     kind: 'users',
     module: 'users',
@@ -1195,8 +1202,8 @@ function usersRow(
     objects: [...ids].map(([objectApiName, list]) => ({ objectApiName, left: list.length })),
     ...(last ? { lastRemoval: { status: last.status, kept: last.kept } } : {}),
     takeBack:
-      state === 'beforeRefresh'
-        ? { none: 'beforeRefresh' }
+      state === 'beforeRefresh' || state === 'running'
+        ? { none: state }
         : {
             command: {
               tool: 'users',
@@ -1224,6 +1231,7 @@ async function usersRows(
   org: InventoryOrg,
   guard: SasPathGuard,
   unread: InventoryUnread[],
+  who: { self: RunWriterHost; checks: RunWriterChecks },
 ): Promise<Map<string, HeldRow>> {
   const folder = join(journalRoot, 'users');
   const rows = new Map<string, HeldRow>();
@@ -1235,7 +1243,8 @@ async function usersRows(
       for (const record of records) {
         // A run another took over: what it held is the other's now.
         if (replaced.has(record.run)) continue;
-        const row = usersRow(record, matched, org.lineAlias);
+        const atWork = record.status === 'running' && store.isAtWork(id, record.run, who);
+        const row = usersRow(record, matched, org.lineAlias, atWork);
         if (row) rows.set(`${matched}:${record.run}`, row);
       }
     }
@@ -1596,7 +1605,7 @@ export async function readOrgInventory(
   const found: Found = {
     seeds: cliRuns.filter((row) => row.module === 'seed'),
     clones: await cliForgeRows(places.journalRoot, org, context, unread),
-    users: await usersRows(places.journalRoot, org, guard, unread),
+    users: await usersRows(places.journalRoot, org, guard, unread, context),
   };
   const environments = await environmentRows(
     places.journalRoot,
