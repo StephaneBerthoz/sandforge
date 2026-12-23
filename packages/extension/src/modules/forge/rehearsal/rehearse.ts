@@ -45,6 +45,7 @@ import {
 import {
   RESTRICTED_PICKLIST_REFUSAL,
   VALIDATION_RULE_REFUSAL,
+  linkOfRefused,
   rehearsalGaps,
   type RefusedRow,
   type TargetPicklist,
@@ -689,6 +690,7 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
   const refused: RefusedRow[] = [];
   let passed = 0;
   let linkedRows = 0;
+  let linkedIfMatched = 0;
   for (const row of toJudge) {
     const verdict = verdicts.get(row.seq);
     if (!verdict) continue;
@@ -696,13 +698,14 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
       passed++;
       continue;
     }
-    const isLinked = verdict.linkedTo !== undefined;
-    if (isLinked) linkedRows++;
+    const link = linkOfRefused(verdict, deps.writesItsOwn === true);
+    if (link === 'linked') linkedRows++;
+    if (link === 'if_matched_as_read') linkedIfMatched++;
     refused.push({
       row,
       errors: verdict.errors,
       standsFor: standsFor(row.seq),
-      ...(isLinked ? { linked: true as const } : {}),
+      ...(link !== undefined ? { link } : {}),
     });
   }
   let updatesPassed = 0;
@@ -740,7 +743,6 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
         deps.recordTypeNames,
         await picklistsRefused(refused, deps),
         await rulesRefusing(refused, deps),
-        deps.writesItsOwn === true,
       ),
       deps,
     ),
@@ -749,6 +751,7 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
     judged: verdicts.size,
     passed,
     linked: linkedRows,
+    linkedIfMatchedAsRead: linkedIfMatched,
     notJudged: notJudged.size,
     notJudgedWhy: [...why].map(([key, count]) => {
       const [objectApiName, reason] = key.split('|') as [string, ForgeRehearsalNotJudgedReason];

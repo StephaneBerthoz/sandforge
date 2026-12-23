@@ -594,7 +594,8 @@ describe("a rehearsal's lines", () => {
         sampled: 2,
         judged: 2,
         passed: 1,
-        linked: 1,
+        linked: 0,
+        linkedIfMatchedAsRead: 1,
         notJudged: 0,
         notJudgedWhy: [],
         updates: 0,
@@ -605,6 +606,10 @@ describe("a rehearsal's lines", () => {
         plannedCalls: 1,
       },
       'TGT',
+    );
+    expect(lines[0]).toContain(
+      '2 judged, 1 would save, 1 linked only if a duplicate rule matched them on values ' +
+        'written as read, 0 refused, 0 not judged',
     );
     expect(lines[1]).toBe(
       '  refused  Contact: DUPLICATES_DETECTED, 1 row(s) (a real run links it to the record the ' +

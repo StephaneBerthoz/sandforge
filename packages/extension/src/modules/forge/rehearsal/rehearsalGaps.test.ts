@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { adminChangesOf, forgeGapId, mergeGaps } from '@sandforge/shared';
 import { placeholderId, type RehearsedRow } from './RehearsalWriter.js';
-import { rehearsalGaps, writesValuesOfItsOwn, type RefusedRow } from './rehearsalGaps.js';
+import {
+  linkOfRefused,
+  rehearsalGaps,
+  writesValuesOfItsOwn,
+  type RefusedRow,
+} from './rehearsalGaps.js';
 import { collisionGapOf } from '../uniquePersonalFields.js';
 
 function refused(
@@ -290,7 +295,7 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
         fields: [],
       },
     ]);
-    const [gap] = rehearsalGaps([{ ...entry, linked: true }]);
+    const [gap] = rehearsalGaps([{ ...entry, link: 'linked' }]);
     expect(gap).toMatchObject({
       id: forgeGapId('unique_value_collision', 'Account', 'Ext_Id__c'),
       kind: 'unique_value_collision',
@@ -315,38 +320,31 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     const entry = refused('Contact', { LastName: 'Lane' }, [
       { statusCode: 'DUPLICATES_DETECTED', message: 'Use one of these records?', fields: [] },
     ]);
+    const named = { errors: entry.errors, linkedTo: '003000000000777' };
+    const alone = { errors: entry.errors, sentAgainAlone: true as const };
 
-    const [conditional] = rehearsalGaps(
-      [{ ...entry, linked: true }],
-      new Map(),
-      new Map(),
-      [],
-      true,
-    );
-    const [asRead] = rehearsalGaps([{ ...entry, linked: true }]);
-    const [unique] = rehearsalGaps(
-      [
-        {
-          ...refused('Account', { Ext_Id__c: 'X-1' }, [
-            {
-              statusCode: 'DUPLICATE_VALUE',
-              message: 'duplicate value found',
-              fields: ['Ext_Id__c'],
-            },
-          ]),
-          linked: true,
-        },
-      ],
-      new Map(),
-      new Map(),
-      [],
-      true,
-    );
+    const [conditional] = rehearsalGaps([{ ...entry, link: linkOfRefused(named, true) }]);
+    const [unnamed] = rehearsalGaps([{ ...entry, link: linkOfRefused(alone, false) }]);
+    const [asRead] = rehearsalGaps([{ ...entry, link: linkOfRefused(named, false) }]);
+    const [unique] = rehearsalGaps([
+      {
+        ...refused('Account', { Ext_Id__c: 'X-1' }, [
+          {
+            statusCode: 'DUPLICATE_VALUE',
+            message: 'duplicate value found',
+            fields: ['Ext_Id__c'],
+          },
+        ]),
+        link: 'linked',
+      },
+    ]);
 
     expect(conditional).toMatchObject({
       severity: 'warning',
       detail: { linkedIfMatchedAsRead: true },
     });
+    // Named by no call of several records: the run asks for it, the row on its own.
+    expect(unnamed).toEqual(conditional);
     expect(conditional.detail?.['linkedToTheRecordItNames']).toBeUndefined();
     expect(conditional.defaultDecision).toBeUndefined();
     expect(asRead).toMatchObject({
@@ -374,7 +372,7 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
           ],
           2,
         ),
-        linked: true,
+        link: 'linked',
       },
     ]);
     const simulated = collisionGapOf(

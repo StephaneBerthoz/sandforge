@@ -8,6 +8,7 @@ import {
   type SaveOutcome,
 } from '../../../core/common/existingRecordMatch.js';
 import { ACCOUNT, PERSON_CONTACT_FIELD } from '../../../core/common/platformRecords.js';
+import { refusedWithoutARecord } from '../ruledRows.js';
 import type { RehearsedRow } from './RehearsalWriter.js';
 import { ancestorsOf, type LinkedTo, type RowFamily } from './rehearsalSample.js';
 
@@ -698,10 +699,13 @@ function stopOf(answer: readonly CollectionAnswer[]): number {
  * A row's verdict, from one call. `linkedTo` is set on a row refused only
  * because the target holds it, naming which record: the run's writer links
  * to that record (`existingRecordOf`) and writes what hangs from it under it,
- * so the row is not a refusal that holds back its children.
+ * so the row is not a refusal that holds back its children. `sentAgainAlone`
+ * is set on one a duplicate rule refused without naming the record: the
+ * run's writer sends it again on its own, and may link it.
  */
 export type RowVerdict =
-  { passed: true } | { passed: false; errors: SaveErrorDetail[]; linkedTo?: string };
+  | { passed: true }
+  | { passed: false; errors: SaveErrorDetail[]; linkedTo?: string; sentAgainAlone?: true };
 
 /**
  * Each row's verdict from a call's answer: every row of the requests before
@@ -741,6 +745,7 @@ export function verdictsOf(
         passed: false,
         errors: outcome.errorDetails ?? [],
         ...(existing.kind === 'linked' ? { linkedTo: existing.id } : {}),
+        ...(refusedWithoutARecord(outcome) ? { sentAgainAlone: true as const } : {}),
       });
     });
   });

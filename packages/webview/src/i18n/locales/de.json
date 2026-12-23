@@ -5070,6 +5070,7 @@
       "done": "Testlauf beendet, jeder Schreibvorgang zurückgesetzt. Beurteilt: {{judged}}; würden gespeichert: {{passed}}; abgelehnt: {{refused}}; nicht beurteilt: {{notJudged}}; Composite-Aufrufe: {{calls}}.",
       "updates": "Aktualisierungen, die der Durchlauf nach seinen Einfügungen vornimmt: {{judged}} beurteilt, {{passed}} würden gespeichert, {{refused}} abgelehnt; {{notRehearsed}} von {{updates}} nicht im Testlauf.",
       "linked": "Mit einem Datensatz verknüpft, den die Ziel-Org bereits enthält, wie der Lauf sie verknüpft: {{linked}}.",
+      "linkedIfMatched": "Von einer Duplikatregel abgelehnt und vom Lauf nur verknüpft, wenn die Regel sie anhand unverändert geschriebener Werte gefunden hat: {{ifMatched}}.",
       "nothing": "Testlauf beendet: Der Lauf legt keine Zeile an, und nichts wurde gesendet.",
       "declined": "Testlauf bei seiner Bestätigung abgebrochen. An das Ziel wurde nichts gesendet.",
       "error": "Der Testlauf im Ziel konnte nicht laufen: {{error}}",

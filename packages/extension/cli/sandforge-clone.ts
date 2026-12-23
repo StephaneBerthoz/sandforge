@@ -507,6 +507,7 @@ import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { objectNamesRead } from './clone/objectNames.js';
+import { rehearsalLinks } from './clone/rehearsalLinks.js';
 import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
@@ -4670,11 +4671,10 @@ export function rehearsalLines(
       : '';
   // A row the target refused for a record it holds is linked by the run, as
   // its writer links it: neither saved nor refused.
-  const linked = rehearsal.linked ?? 0;
-  const linkedWords = linked > 0 ? `${linked} linked to a record the target holds, ` : '';
+  const links = rehearsalLinks(rehearsal);
   const lines = [
     `rehearsed in ${target}: ${rehearsal.judged} judged, ${rehearsal.passed} would save, ` +
-      `${linkedWords}${rehearsal.judged - rehearsal.passed - linked} refused, ` +
+      `${links.words}${links.refused} refused, ` +
       `${rehearsal.notJudged} not judged${updates} ` +
       `(${rehearsal.calls} call(s), every write rolled back)`,
   ];

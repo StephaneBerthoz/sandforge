@@ -545,6 +545,14 @@ export interface ForgeRehearsal {
    * refused; absent from a rehearsal that counted none apart.
    */
   linked?: number;
+  /**
+   * Rows judged that a duplicate rule of the target refused, and that the run
+   * links only if the rule matched them on values written as read: those of a
+   * run that writes values of its own, and those whose refusal names no
+   * record, which the run sends again on their own to learn it. Apart from
+   * `linked`, and never saved; absent from a rehearsal that counted none apart.
+   */
+  linkedIfMatchedAsRead?: number;
   /** Rows sent that got no verdict. */
   notJudged: number;
   /** Per object, the rows that got no verdict and why. */

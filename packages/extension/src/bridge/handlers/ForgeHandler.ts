@@ -2058,12 +2058,14 @@ class RehearsalStoppedError extends Error {
 
 /** What a rehearsal's entry in the audit trail says of what it judged: counts only. */
 function rehearsalAuditDetails(rehearsal: ForgeRehearsal): Record<string, number> {
+  const { judged, passed, linked = 0, linkedIfMatchedAsRead = 0 } = rehearsal;
   return {
     sampled: rehearsal.sampled,
-    judged: rehearsal.judged,
-    passed: rehearsal.passed,
-    linked: rehearsal.linked ?? 0,
-    refused: rehearsal.judged - rehearsal.passed - (rehearsal.linked ?? 0),
+    judged,
+    passed,
+    linked,
+    linkedIfMatchedAsRead,
+    refused: judged - passed - linked - linkedIfMatchedAsRead,
     notJudged: rehearsal.notJudged,
     updatesJudged: rehearsal.updatesJudged,
     updatesRefused: rehearsal.updatesJudged - rehearsal.updatesPassed,

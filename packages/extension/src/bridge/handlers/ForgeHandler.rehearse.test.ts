@@ -336,6 +336,7 @@ describe('forge:rehearse', () => {
             judged: 2,
             passed: 2,
             linked: 0,
+            linkedIfMatchedAsRead: 0,
             refused: 0,
             notJudged: 0,
             updatesJudged: 0,

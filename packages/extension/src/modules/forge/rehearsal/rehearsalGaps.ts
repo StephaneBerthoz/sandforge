@@ -233,12 +233,37 @@ export interface RefusedRow {
   standsFor: number;
   /** Set when what was refused is an update the run makes after its inserts. */
   onUpdate?: true;
-  /**
-   * Set when the target refused the row for a record it holds, and named it:
-   * the run's writer links the row to that record, and writes what hangs
-   * from it under it.
-   */
-  linked?: true;
+  /** Set when the run's writer links the row, or may: see {@link linkOfRefused}. */
+  link?: LinkOfRefused;
+}
+
+/**
+ * How the run's writer takes a row the target refused for a record it holds:
+ * `linked` to the record named, with what hangs from it under it; or linked
+ * only if the duplicate rule matched it on values written as read.
+ */
+export type LinkOfRefused = 'linked' | 'if_matched_as_read';
+
+/**
+ * How the run's writer takes a refused row, from its verdict; undefined when
+ * it links it in no case. A duplicate rule's refusal is linked on a
+ * condition in a run that writes values of its own, which the rows a
+ * rehearsal sends do not tell apart, and when it names no record — what a
+ * call of several records gets, a rehearsal's always —: the run then sends
+ * the row again on its own (`refusedWithoutARecord`), and links it to the
+ * one record the rule names there. Said refused, a blocking gap, it was a
+ * row the real run linked.
+ *
+ * @param writesItsOwn - Whether the run writes values of its own: see `writesValuesOfItsOwn`.
+ */
+export function linkOfRefused(
+  verdict: { errors: readonly SaveErrorDetail[]; linkedTo?: string; sentAgainAlone?: true },
+  writesItsOwn: boolean,
+): LinkOfRefused | undefined {
+  if (verdict.sentAgainAlone) return 'if_matched_as_read';
+  if (verdict.linkedTo === undefined) return undefined;
+  const ruled = verdict.errors.some((error) => error.statusCode === DUPLICATE_RULE_ERROR);
+  return writesItsOwn && ruled ? 'if_matched_as_read' : 'linked';
 }
 
 /**
@@ -283,15 +308,12 @@ function recordTypeOf(
  * not say which values are the run's, so the gap says the condition, with no
  * default. It said each row was linked, over a default of going on, of rows
  * the run then refused.
- *
- * @param writesItsOwn - Whether the run writes values of its own: see `writesValuesOfItsOwn`.
  */
 function linkedGapOf(
   refused: RefusedRow,
   error: SaveErrorDetail,
   code: string,
   detail: (field?: string) => NonNullable<ForgeGap['detail']>,
-  writesItsOwn: boolean,
 ): ForgeGap {
   const { row } = refused;
   // A unique index's that lists no field is of the one its message quotes:
@@ -304,7 +326,7 @@ function linkedGapOf(
       : undefined);
   const kind: ForgeGapKind =
     code === ALREADY_EXISTS_ERROR ? 'unique_value_collision' : 'rehearsal_refusal';
-  const ifAsRead = writesItsOwn && code === DUPLICATE_RULE_ERROR;
+  const ifAsRead = refused.link === 'if_matched_as_read' && code === DUPLICATE_RULE_ERROR;
   return {
     id: forgeGapId(
       kind,
@@ -339,7 +361,6 @@ function gapsOfError(
   recordTypeNames: ReadonlyMap<string, string>,
   picklists: TargetPicklists,
   rules: readonly TargetValidationRule[],
-  writesItsOwn: boolean,
 ): ForgeGap[] {
   const { row } = refused;
   const code = error.statusCode || NO_STATUS_CODE;
@@ -386,7 +407,7 @@ function gapsOfError(
       },
     ];
   }
-  if (refused.linked) return [linkedGapOf(refused, error, code, detail, writesItsOwn)];
+  if (refused.link) return [linkedGapOf(refused, error, code, detail)];
   const known = KIND_OF_CODE.get(code);
   if (known && error.fields.length > 0) {
     // A required field's refusal names every field the row lacks: each is a
@@ -456,16 +477,12 @@ function gapsOfError(
  *   its describe says them: why a value was refused, where it tells.
  * @param rules - The target's active validation rules of the objects refused
  *   so: a refusal of one is a gap that names it (`detail.rule`).
- * @param writesItsOwn - Whether the run writes values of its own
- *   (`writesValuesOfItsOwn`): a duplicate rule's refusal then links a row
- *   only if the rule matched it on values written as read.
  */
 export function rehearsalGaps(
   refused: readonly RefusedRow[],
   recordTypeNames: ReadonlyMap<string, string> = new Map(),
   picklists: TargetPicklists = new Map(),
   rules: readonly TargetValidationRule[] = [],
-  writesItsOwn = false,
 ): ForgeGap[] {
   const byId = new Map<string, ForgeGap>();
   for (const entry of refused) {
@@ -475,9 +492,7 @@ export function rehearsalGaps(
         : [{ statusCode: NO_STATUS_CODE, message: '', fields: [] }];
     // Once per row: a row refused twice on the same gap counts once.
     const ofRow = mergeGaps(
-      ...errors.map((error) =>
-        gapsOfError(entry, error, recordTypeNames, picklists, rules, writesItsOwn),
-      ),
+      ...errors.map((error) => gapsOfError(entry, error, recordTypeNames, picklists, rules)),
     );
     for (const gap of ofRow) {
       const seen = byId.get(gap.id);

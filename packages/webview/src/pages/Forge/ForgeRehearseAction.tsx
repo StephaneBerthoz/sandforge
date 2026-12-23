@@ -27,14 +27,19 @@ function statusLine(
     // A row the target refused for a record it holds, which the run links
     // to: counted apart, never among the refused.
     const linked = result.linked ?? 0;
+    const ifMatched = result.linkedIfMatchedAsRead ?? 0;
     const judged = t('forgeRun.rehearsal.done', {
       judged: result.judged,
       passed: result.passed,
-      refused: result.judged - result.passed - linked,
+      refused: result.judged - result.passed - linked - ifMatched,
       notJudged: result.notJudged,
       calls: result.calls,
     });
-    const done = linked > 0 ? `${judged} ${t('forgeRun.rehearsal.linked', { linked })}` : judged;
+    const done = [
+      judged,
+      ...(linked > 0 ? [t('forgeRun.rehearsal.linked', { linked })] : []),
+      ...(ifMatched > 0 ? [t('forgeRun.rehearsal.linkedIfMatched', { ifMatched })] : []),
+    ].join(' ');
     // The updates the run makes after its inserts, apart: only the command
     // line said those it could not rehearse, and the panel's line read as
     // the verdict on every write of the run.

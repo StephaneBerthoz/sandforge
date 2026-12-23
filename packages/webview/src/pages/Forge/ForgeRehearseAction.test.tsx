@@ -136,6 +136,28 @@ describe('ForgeRehearseAction', () => {
     );
   });
 
+  it('counts the rows the run links on a condition apart, from the linked and from the refused', () => {
+    render(<ForgeRehearseAction />);
+    fireEvent.click(screen.getByTestId('rehearse-button'));
+    fromExtension('forge:rehearse:response', {
+      rehearsal: {
+        ...VERDICTS,
+        judged: 4,
+        passed: 2,
+        linked: 0,
+        linkedIfMatchedAsRead: 2,
+        notJudged: 0,
+      },
+    });
+    const line = screen.getByTestId('forge-rehearse-status')?.textContent;
+    expect(line).toContain(
+      'Judged: 4; would save: 2; refused: 0; not judged: 0; composite calls: 2. ' +
+        'Refused by a duplicate rule, and linked by the run only if the rule matched them on ' +
+        'values written as read: 2.',
+    );
+    expect(line).not.toContain('Linked to a record');
+  });
+
   it('says the updates the run makes after its inserts apart: judged, refused, and those not rehearsed', () => {
     render(<ForgeRehearseAction />);
     fireEvent.click(screen.getByTestId('rehearse-button'));

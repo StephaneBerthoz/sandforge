@@ -5070,6 +5070,7 @@
       "done": "Répétition terminée, chaque écriture annulée. Jugées : {{judged}} ; enregistrables : {{passed}} ; refusées : {{refused}} ; non jugées : {{notJudged}} ; appels composites : {{calls}}.",
       "updates": "Mises à jour que l'exécution fait après ses insertions : {{judged}} jugées, {{passed}} enregistrables, {{refused}} refusées ; {{notRehearsed}} sur {{updates}} hors de la répétition.",
       "linked": "Liées à un enregistrement que l'org cible contient déjà, comme l'exécution les lie : {{linked}}.",
+      "linkedIfMatched": "Refusées par une règle de doublons, et liées par l'exécution seulement si la règle les a trouvées sur des valeurs écrites telles que lues : {{ifMatched}}.",
       "nothing": "Répétition terminée : l'exécution ne crée aucune ligne, et rien n'a été envoyé.",
       "declined": "Répétition annulée à sa confirmation. Rien n'a été envoyé à la cible.",
       "error": "La répétition dans la cible n'a pas pu se faire : {{error}}",

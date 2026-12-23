@@ -743,14 +743,51 @@ describe('a rehearsal', () => {
           }),
         );
 
-      const [conditional] = (await rehearsed(true)).gaps;
-      const [linked] = (await rehearsed(false)).gaps;
+      const itsOwn = await rehearsed(true);
+      const asRead = await rehearsed(false);
+      const [conditional] = itsOwn.gaps;
+      const [linked] = asRead.gaps;
 
       expect(conditional.detail).toMatchObject({ linkedIfMatchedAsRead: true });
       expect(conditional.detail?.['linkedToTheRecordItNames']).toBeUndefined();
       expect(conditional.defaultDecision).toBeUndefined();
       expect(linked.detail).toMatchObject({ linkedToTheRecordItNames: true });
       expect(linked.defaultDecision).toBe('ignore');
+      // Counted as its gap says it: never among the rows the run links.
+      expect(itsOwn).toMatchObject({ judged: 3, passed: 2, linked: 0, linkedIfMatchedAsRead: 1 });
+      expect(asRead).toMatchObject({ judged: 3, passed: 2, linked: 1, linkedIfMatchedAsRead: 0 });
+    });
+
+    it('says a row a duplicate rule refused without naming the record may be linked, as the run sends it again on its own', async () => {
+      // A call of several records says a rule refused one, never what it
+      // matched. The rehearsal blocked on rows the real run then linked.
+      const unnamed: Rule = (type, record) =>
+        type === 'Account' && record['Ext_Id__c'] === 'X-1'
+          ? { statusCode: 'DUPLICATES_DETECTED', message: 'Use one of these records?' }
+          : undefined;
+
+      const result = await rehearse(
+        deps({ prepare: accountAndContacts, composite: fakeTarget(unnamed).composite }),
+      );
+
+      expect(result).toMatchObject({
+        judged: 1,
+        passed: 0,
+        linked: 0,
+        linkedIfMatchedAsRead: 1,
+        notJudged: 2,
+      });
+      expect(result.gaps).toEqual([
+        expect.objectContaining({
+          kind: 'rehearsal_refusal',
+          severity: 'warning',
+          detail: expect.objectContaining({
+            statusCode: 'DUPLICATES_DETECTED',
+            linkedIfMatchedAsRead: true,
+          }),
+        }),
+      ]);
+      expect(result.gaps[0].defaultDecision).toBeUndefined();
     });
 
     it('reads the record a French org names, as the run does', async () => {
