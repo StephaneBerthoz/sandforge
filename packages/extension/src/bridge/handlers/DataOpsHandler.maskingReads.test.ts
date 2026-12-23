@@ -363,6 +363,20 @@ describe('DataOpsHandler — what a masking reads', () => {
       expect(org.row(idOf('003', 1))?.SSN__c).toBe('000000000');
     });
 
+    it('says before the run that it would be refused, and nothing of an object that holds no record', async () => {
+      orgOf(contacts(), { encryptedUnseen: ['SSN__c'] });
+      const templateId = await template(SSN);
+      await send('dataops:anonymize:coverage', { templateId, objects: ['Contact'] }, 'c1');
+      expect(last('dataops:anonymize:coverage:response')?.encryptedNotKept).toMatchObject({
+        fields: ['Contact.SSN__c'],
+        message: expect.stringContaining('View Encrypted Data'),
+      });
+
+      orgOf([], { encryptedUnseen: ['SSN__c'] });
+      await send('dataops:anonymize:coverage', { templateId, objects: ['Contact'] }, 'c2');
+      expect(last('dataops:anonymize:coverage:response')).not.toHaveProperty('encryptedNotKept');
+    });
+
     it('refuses a run in slices before its first slice', async () => {
       settings['backup.maxRecordsPerObject'] = 100;
       const org = orgOf(contacts(250), { encryptedUnseen: ['SSN__c'] });

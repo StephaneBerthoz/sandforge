@@ -444,6 +444,12 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
      * the user may delete them. Absent when no object keeps any.
      */
     history?: MaskingHistoryObject[];
+    /**
+     * The encrypted fields a run that keeps the values first is refused over,
+     * the user SandForge connects as reading them masked, and that refusal's
+     * words. `unread` says why the org would not say whether it does.
+     */
+    encryptedNotKept?: { fields: string[]; message: string; unread?: string };
     /** Of the automatic template, the rules the run would mask with, drawn from the org. */
     automatic?: AutomaticMaskingPlan;
   };

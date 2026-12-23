@@ -1893,7 +1893,16 @@ With `--json`, the masking's and the restore's answer carry it as
 `dataops:automation:response`, the cleanup's under `automation`; a masking
 refused for it, or for a production org, says its code under `refused`, and
 its dry run under `wouldBeRefusedCodes`, beside their words under
-`wouldBeRefused`. A masking
+`wouldBeRefused`. With them, in a masking's dry run, go the refusals of the
+masking itself, each under the code its run is refused with: an object of more
+records than a snapshot holds, an encrypted field the user reads masked or an
+object the org would not read (`SNAPSHOT_NOT_TAKEN`), one it would not count
+(`COUNT_FAILED`), a set left open (`SLICE_RUN_OPEN`), too many slices
+(`SLICES_EXCEEDED`) or a disk too short for them (`SLICE_DISK_SHORT`), a field
+history that cannot be deleted (`HISTORY_NOT_DELETABLE`), a field the org does
+not show the user (`MASKING_FIELDS_UNSEEN`) or it may not edit
+(`CRUD_FLS_DENIED`), and an object no rule masks (`MASKING_MASKS_NOTHING`).
+A masking
 of a production org is refused by the command line before anything is read
 of it (`refused (PRODUCTION_TARGET)`, exit `1`), and its dry run, which only
 reads, says that refusal with the others. So is a `--restore` into one,

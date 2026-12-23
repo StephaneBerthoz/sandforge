@@ -54,8 +54,12 @@ import { fileConfigStore } from './fileConfigStore.js';
 import {
   BACKUP_CAP_MAX,
   BACKUP_CAP_MIN,
+  COUNT_FAILED,
   DataOpsHandler,
+  SNAPSHOT_NOT_TAKEN,
 } from '../src/bridge/handlers/DataOpsHandler.js';
+import { PIPELINE_MASKING_REFUSAL } from '../src/bridge/handlers/anonymizePipeline.js';
+import { CRUD_FLS_DENIED } from '../src/core/metadata/CrudFlsGuard.js';
 import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHandler.js';
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
 import { archivedWords } from '../src/modules/dataops/archivedActivities.js';
@@ -98,6 +102,7 @@ import {
   historyHoldsValues,
   MAX_SLICES_PER_SET,
   orgTypeOf,
+  SLICE_REFUSAL,
 } from '@sandforge/shared';
 import { holdOutputWhole } from './wholeOutput.js';
 import {
@@ -986,34 +991,71 @@ export function notWritableLine(objectApiName: string, fieldApiName?: string): s
 }
 
 /**
- * Whether the run a dry run stands for would be refused: a field the org does
- * not show the user on an object that holds records, or such an object with no
- * field left; what the user may not edit there; or an object the org would
- * not count or read, at which the run stops before it writes, as the
- * environments' plan reads it. A step that rehearses before it runs stops
- * here, not at the run. A run in slices plans an object the org would not
- * count on its own figure of it, and goes. Exported so it can be tested.
+ * What the run a dry run stands for would be refused for, each under the code
+ * the run is refused with, or none: a field the org does not show the user on
+ * an object that holds records, or such an object with no field left; what
+ * the user may not edit there; or an object the org would not count or read,
+ * at which the run stops before it writes, as the environments' plan reads
+ * it. A step that rehearses before it runs stops here, not at the run. A run
+ * in slices plans an object the org would not count on its own figure of it,
+ * and goes. Exported so it can be tested.
  *
  * @param coverage - The coverage's answer: the records it counted per object.
  * @param slices - Whether the run is asked in slices.
  */
-export function runWouldBeRefused(
+export function previewRefusals(
   preview: Record<string, unknown>,
   coverage: Record<string, unknown> = {},
   slices = false,
-): boolean {
-  const missing = (preview.fieldsNotFound as unknown[] | undefined) ?? [];
+): RunRefusal[] {
+  const missing =
+    (preview.fieldsNotFound as
+      Array<{ objectApiName: string; fieldApiName: string }> | undefined) ?? [];
   const objects =
     (preview.objects as
-      Array<{ notCovered?: true; error?: string; writeDenied?: unknown }> | undefined) ?? [];
+      | Array<{
+          objectApiName: string;
+          notCovered?: true;
+          error?: string;
+          writeDenied?: { deniedFields: string[] };
+        }>
+      | undefined) ?? [];
   const counted = (coverage.objects as CoveredObject[] | undefined) ?? [];
-  return (
-    missing.length > 0 ||
-    objects.some(
-      (o) => o.notCovered === true || o.error !== undefined || o.writeDenied !== undefined,
-    ) ||
-    counted.some((o) => o.count === null && !(slices && o.slicePlan !== undefined))
-  );
+  return [
+    ...counted
+      .filter((o) => o.count === null && !(slices && o.slicePlan !== undefined))
+      .map((o) => ({
+        code: COUNT_FAILED,
+        message: `${o.objectApiName}: the org did not count the records a run would mask`,
+      })),
+    ...missing.map((m) => ({
+      code: PIPELINE_MASKING_REFUSAL.fieldsUnseen,
+      message: missingFieldLine(m.objectApiName, m.fieldApiName),
+    })),
+    ...objects.flatMap((o) => {
+      if (o.error !== undefined) {
+        // Counted and not read: no snapshot of it can be taken.
+        return [{ code: SNAPSHOT_NOT_TAKEN, message: `${o.objectApiName}: not read: ${o.error}` }];
+      }
+      const denied = o.writeDenied?.deniedFields;
+      return [
+        ...(o.notCovered === true
+          ? [
+              {
+                code: PIPELINE_MASKING_REFUSAL.masksNothing,
+                message: `${o.objectApiName}: no field of it can be masked: a run is refused and masks nothing`,
+              },
+            ]
+          : []),
+        ...(denied === undefined
+          ? []
+          : (denied.length === 0 ? [undefined] : denied).map((field) => ({
+              code: CRUD_FLS_DENIED,
+              message: notWritableLine(o.objectApiName, field),
+            }))),
+      ];
+    }),
+  ];
 }
 
 /** What a masking's dry run says of what its preview found that a run would refuse. */
@@ -1055,7 +1097,7 @@ interface CoveredObject {
 
 /**
  * What a dry run says a run would be refused for that only a run in slices
- * avoids, or that a run in slices meets, one line each, or none: an object of
+ * avoids, or that a run in slices meets, each under its code, or none: an object of
  * more records than a snapshot holds of one (`--max-records`), without
  * `--slices`; more slices than a set holds; a disk short of what the slices'
  * snapshots take; a set of the template left open. The run is refused for
@@ -1066,44 +1108,52 @@ interface CoveredObject {
  *   slices, the set left open.
  * @param slices - Whether the line asks for slices.
  */
-export function sliceRefusedLines(coverage: Record<string, unknown>, slices: boolean): string[] {
-  const lines: string[] = [];
+export function sliceRefusals(coverage: Record<string, unknown>, slices: boolean): RunRefusal[] {
+  const refusals: RunRefusal[] = [];
   const counted = (coverage.objects as CoveredObject[] | undefined) ?? [];
   for (const { objectApiName, count, slicePlan } of counted) {
     if (slicePlan === undefined) continue;
     if (!slices && count !== null && count > slicePlan.size) {
-      lines.push(
-        `${objectApiName} holds ${count} record(s), more than the ${slicePlan.size} a snapshot ` +
+      refusals.push({
+        code: SNAPSHOT_NOT_TAKEN,
+        message:
+          `${objectApiName} holds ${count} record(s), more than the ${slicePlan.size} a snapshot ` +
           `holds of one object: --slices masks it in ${slicePlan.slices} slices, each backed up ` +
           'just before it is masked (the same line with --slices shows their plan), or narrow ' +
           'the run with --where',
-      );
+      });
     }
     if (slices && slicePlan.slices > MAX_SLICES_PER_SET) {
-      lines.push(
-        `${objectApiName} would take ${slicePlan.slices} slices of ${slicePlan.size} records, ` +
+      refusals.push({
+        code: SLICE_REFUSAL.tooMany,
+        message:
+          `${objectApiName} would take ${slicePlan.slices} slices of ${slicePlan.size} records, ` +
           `more than the ${MAX_SLICES_PER_SET} a set holds: give --max-records up to ` +
           `${BACKUP_CAP_MAX}, or narrow the run with --where`,
-      );
+      });
     }
   }
   const plan = coverage.plan as SlicePlan | undefined;
   if (slices && plan?.diskFree !== undefined && diskNeeded(plan.diskBytes) > plan.diskFree) {
-    lines.push(
-      `the slices' snapshots take about ${bytesWords(diskNeeded(plan.diskBytes))}, and the store ` +
+    refusals.push({
+      code: SLICE_REFUSAL.diskShort,
+      message:
+        `the slices' snapshots take about ${bytesWords(diskNeeded(plan.diskBytes))}, and the store ` +
         `has ${bytesWords(plan.diskFree)} free: give --store a folder on another disk, delete the ` +
         'backups no longer needed, or keep backups fewer days (--max-age-days)',
-    );
+    });
   }
   const open = coverage.sliceSet as SliceSetOpen | undefined;
   if (open?.state === 'open') {
-    lines.push(
-      `set ${open.setId} of this template is still open on the org (${open.done} of ` +
+    refusals.push({
+      code: SLICE_REFUSAL.runOpen,
+      message:
+        `set ${open.setId} of this template is still open on the org (${open.done} of ` +
         `${open.total} slice(s) masked, last moved ${open.savedAt}), and a new run would mask its ` +
         'rows again: the same line with --resume masks the rest, and --abandon gives it up',
-    );
+    });
   }
-  return lines;
+  return refusals;
 }
 
 /** How a plan's requests sit against what the org has left today, in words. */
@@ -2080,6 +2130,18 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   /** What field history keeps of the fields a run masks, and whether --purge-history may delete it. */
   const history = coverage.payload?.history as MaskingHistoryObject[] | undefined;
   const historyRefused = historyRefusedLine(history, args.purgeHistory);
+  /** The encrypted fields a run is refused over, no snapshot able to keep their values. */
+  const encrypted = coverage.payload?.encryptedNotKept as { message: string } | undefined;
+  /** What stops a run before it writes, whatever the org runs: each under its code. */
+  const coverageRefused: RunRefusal[] = [
+    // A resume of whole objects keeps no value first: the run it resumes did.
+    ...(encrypted !== undefined && (!args.resume || openSet !== undefined)
+      ? [{ code: SNAPSHOT_NOT_TAKEN, message: encrypted.message }]
+      : []),
+    ...(historyRefused !== undefined
+      ? [{ code: HISTORY_NOT_DELETABLE, message: historyRefused }]
+      : []),
+  ];
   /**
    * The records of each object a run would mask, as the read of what the org
    * runs takes them: of an object planned on the org's figure, as many as its
@@ -2125,11 +2187,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       log(line);
     }
     const automation = await automationOf('masking', resumeWrites(checkpoint, masked));
-    emit('dry-run', wouldBe(automation?.refusals));
+    emit('dry-run', wouldBe([...(automation?.refusals ?? []), ...coverageRefused]));
     if (!automation) return;
     for (const line of wouldBeRefusedLines(automation)) log(line);
-    if (historyRefused !== undefined) log(`  a run would be refused: ${historyRefused}`);
-    if (production || historyRefused !== undefined || automation.refusals.length > 0) {
+    for (const each of coverageRefused) log(`  a run would be refused: ${each.message}`);
+    if (production || coverageRefused.length > 0 || automation.refusals.length > 0) {
       process.exitCode = FAILED_EXIT;
     }
     return;
@@ -2187,23 +2249,21 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // asked for, and what a real run would be refused for: a dry run said
     // nothing of it, and the run then fired the org's update flows unasked.
     const automation = await automationOf('masking', masked);
-    emit('dry-run', wouldBe(automation?.refusals));
-    if (!automation) return;
-    for (const line of wouldBeRefusedLines(automation)) log(line);
-    const sliceRefused = sliceRefusedLines(coverage.payload ?? {}, args.slices);
-    for (const line of sliceRefused) log(`  a run would be refused: ${line}`);
-    if (historyRefused !== undefined) log(`  a run would be refused: ${historyRefused}`);
-    const previewRefused = runWouldBeRefused(
+    const alsoRefused = [...sliceRefusals(coverage.payload ?? {}, args.slices), ...coverageRefused];
+    const previewRefused = previewRefusals(
       preview.payload ?? {},
       coverage.payload ?? {},
       args.slices,
     );
+    emit('dry-run', wouldBe([...(automation?.refusals ?? []), ...alsoRefused, ...previewRefused]));
+    if (!automation) return;
+    for (const line of wouldBeRefusedLines(automation)) log(line);
+    for (const each of alsoRefused) log(`  a run would be refused: ${each.message}`);
     if (
       production ||
-      historyRefused !== undefined ||
-      sliceRefused.length > 0 ||
+      alsoRefused.length > 0 ||
       automation.refusals.length > 0 ||
-      previewRefused
+      previewRefused.length > 0
     ) {
       process.exitCode = FAILED_EXIT;
     }
@@ -2213,9 +2273,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       maskingDryRunVerdict(argv, args.org, masked, {
         refusals: [...(production ? [production] : []), ...automation.refusals],
         alsoRefused: [
-          ...sliceRefused,
-          ...(historyRefused !== undefined ? [historyRefused] : []),
-          ...(previewRefused ? [PREVIEW_REFUSED] : []),
+          ...alsoRefused.map(({ message }) => message),
+          ...(previewRefused.length > 0 ? [PREVIEW_REFUSED] : []),
         ],
       }),
       log,

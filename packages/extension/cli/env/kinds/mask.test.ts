@@ -390,6 +390,23 @@ describe('what the script answers', () => {
     );
   });
 
+  it('refuses a masking whose values no snapshot can keep, as the run is refused, under its code', () => {
+    const answer = dryAnswer({});
+    const [coverage] = answer.posted;
+    coverage.payload = {
+      ...(coverage.payload as Record<string, unknown>),
+      encryptedNotKept: {
+        fields: ['Contact.SSN__c'],
+        message: 'Nothing was masked: the user SandForge connects as reads Contact.SSN__c masked.',
+      },
+    };
+
+    expect(maskDryRunCount(answer)).toMatchObject({
+      refusal: expect.stringContaining('reads Contact.SSN__c masked'),
+      refusalCodes: ['SNAPSHOT_NOT_TAKEN'],
+    });
+  });
+
   it('counts the emails the org sends as the records are written over, and refuses what a real run would be refused for', () => {
     const answer = dryAnswer({});
     answer.posted.push({

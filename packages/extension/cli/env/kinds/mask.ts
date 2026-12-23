@@ -65,6 +65,7 @@ import {
   type MaskingVerification,
 } from '@sandforge/shared';
 import { anonymizationTemplateSavePayloadSchema } from '../../../src/bridge/validatePayload.js';
+import { SNAPSHOT_NOT_TAKEN } from '../../../src/bridge/handlers/DataOpsHandler.js';
 import { ANONYMIZATION_TEMPLATES } from '../../../src/bridge/templates/anonymizationTemplates.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../../src/core/common/soqlValidator.js';
 import { idLists } from '../../../src/modules/dataops/RecordRemoval.js';
@@ -469,6 +470,8 @@ const coverageSchema = z.object({
     })
     .loose()
     .optional(),
+  // The encrypted fields its run is refused over: no snapshot can keep their values.
+  encryptedNotKept: z.object({ message: z.string() }).loose().optional(),
   // What field history keeps of the fields a run writes.
   history: z
     .array(
@@ -610,6 +613,11 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
     refusals.push(missingFieldLine(missing.objectApiName, missing.fieldApiName));
   }
   const coded = new Map<string, string>();
+  const encrypted = coverage.data.encryptedNotKept?.message;
+  if (encrypted !== undefined) {
+    refusals.push(encrypted);
+    coded.set(encrypted, SNAPSHOT_NOT_TAKEN);
+  }
   // A run asked to delete the field history of what it masks, where the user
   // may not: refused before it writes, under the masking's own code.
   const historyRefused = historyRefusedLine(coverage.data.history, answer.purgeHistory === true);

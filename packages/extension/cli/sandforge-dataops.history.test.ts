@@ -264,6 +264,14 @@ describe('sandforge-dataops --purge-history', () => {
     expect(stdout).toContain('HISTORY_NOT_DELETABLE');
     expect(update).not.toHaveBeenCalled();
     expect(destroy).not.toHaveBeenCalled();
+
+    // Its code where a pipeline reads it, beside the sentence.
+    stdout = '';
+    expect(await run(...line, '--dry-run', '--purge-history', '--json')).toBe(1);
+    expect(JSON.parse(stdout)).toMatchObject({
+      wouldBeRefusedCodes: ['HISTORY_NOT_DELETABLE'],
+      wouldBeRefused: [expect.stringContaining('Enable Delete from Field History')],
+    });
   });
 
   it('refuses a run with --purge-history the user may not make before it asks or writes: exit 1', async () => {

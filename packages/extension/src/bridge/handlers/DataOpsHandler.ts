@@ -1015,13 +1015,13 @@ function templateNotFound(templateId: string): Error {
 }
 
 /** The code a masking run is recorded with when the org would not count an object's rows. */
-const COUNT_FAILED = 'COUNT_FAILED';
+export const COUNT_FAILED = 'COUNT_FAILED';
 
 /**
  * The code a masking run is stopped with, before its first write, when the
  * snapshot it asked for was not taken, or holds only part of its rows.
  */
-const SNAPSHOT_NOT_TAKEN = 'SNAPSHOT_NOT_TAKEN';
+export const SNAPSHOT_NOT_TAKEN = 'SNAPSHOT_NOT_TAKEN';
 
 /**
  * The codes an org answers a read too heavy for it with: a count or a query
@@ -5175,21 +5175,19 @@ export class DataOpsHandler implements DomainHandler {
   private async encryptedNotKept(
     conn: Connection,
     described: ReturnType<typeof describedOnce>,
-    work: readonly MaskingWork[],
-    voice?: DataOpsVoice,
+    written: readonly HistoryWork[],
+    onPage: boolean,
   ): ReturnType<typeof encryptedNotKept> {
     return encryptedNotKept(
       async (soql) => (await conn.query<Record<string, unknown>>(soql)).records,
       (objectApiName) => described.describe(objectApiName),
-      work
-        .filter((w) => w.tally.total > 0)
-        .map((w) => ({
-          objectApiName: w.tally.objectApiName,
-          fields: this.maskingRules(w.objectName, [...w.objectRules, ...w.personRules]).map(
-            (rule) => rule.fieldApiName,
-          ),
-        })),
-      voice === 'page',
+      written.map((w) => ({
+        objectApiName: sanitizeSoqlObjectName(w.objectName),
+        fields: this.maskingRules(w.objectName, [...w.objectRules, ...w.personRules]).map(
+          (rule) => rule.fieldApiName,
+        ),
+      })),
+      onPage,
     );
   }
 
@@ -5499,7 +5497,7 @@ export class DataOpsHandler implements DomainHandler {
       })),
     );
     if (denials.length > 0) throw refused(CRUD_FLS_DENIED, crudFlsDenials(denials));
-    const unkept = await this.encryptedNotKept(conn, described, work, 'step');
+    const unkept = await this.encryptedNotKept(conn, described, counted, false);
     if (unkept !== undefined) throw refused(SNAPSHOT_NOT_TAKEN, unkept.message);
     // What field history keeps of what it would write, counted as the page's
     // coverage counts it; asked to delete it, refused where the run would be.
@@ -6820,7 +6818,12 @@ export class DataOpsHandler implements DomainHandler {
       // The snapshot of a field the user reads masked would keep the mask as
       // its value, which a restore writes over the field.
       if (payload.snapshot === true || sliceSize !== undefined) {
-        const unkept = await this.encryptedNotKept(conn, described, work, replies.voice);
+        const unkept = await this.encryptedNotKept(
+          conn,
+          described,
+          work.filter((w) => w.tally.total > 0),
+          replies.voice === 'page',
+        );
         if (unkept !== undefined) {
           refuseBeforeWrite(SNAPSHOT_NOT_TAKEN, unkept.message, [], {
             fieldsReadMasked: unkept.fields,
@@ -8391,11 +8394,16 @@ export class DataOpsHandler implements DomainHandler {
           () => null,
         );
       // What field history keeps of the fields the run writes, said before it writes them.
-      const history = await this.maskingHistoryOf(
+      const described = describedOnce(conn);
+      const written = this.historyWork(parsed, template, planned);
+      const history = await this.maskingHistoryOf(conn, described, written, { count: true });
+      // What the run is refused over before it writes, said by what asks before it.
+      const empty = new Set(objects.filter((o) => o.count === 0).map((o) => o.objectApiName));
+      const encrypted = await this.encryptedNotKept(
         conn,
-        describedOnce(conn),
-        this.historyWork(parsed, template, planned),
-        { count: true },
+        described,
+        written.filter((w) => !empty.has(sanitizeSoqlObjectName(w.objectName))),
+        !this.onCommandLine,
       );
       const response = buildResponse(this.deps, msg, 'dataops:anonymize:coverage:response', {
         templateId: parsed.templateId,
@@ -8418,6 +8426,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(plan ? { plan } : {}),
         ...(openSet ? { sliceSet: sliceSetOpenOf(openSet) } : {}),
         ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),
+        ...(encrypted !== undefined ? { encryptedNotKept: encrypted } : {}),
         ...(automatic ? { automatic } : {}),
       });
       this.deps.broker.postToWebview(response);

@@ -53,7 +53,7 @@ import { commandOf, typedWord } from './invocation.js';
 import {
   automaticPlanLines,
   dryRunLines,
-  runWouldBeRefused,
+  previewRefusals,
   main,
   maskingInterruptedLine,
   missingFieldLine,
@@ -62,7 +62,7 @@ import {
   restoreInterruptedLine,
   resultLines,
   resumeDryRunLines,
-  sliceRefusedLines,
+  sliceRefusals,
 } from './sandforge-dataops';
 
 /** Thrown in place of `process.exit` so a test can read the code it was given. */
@@ -2141,15 +2141,17 @@ describe('sandforge-dataops', () => {
     });
 
     it('tells a dry run whose run would be refused from one that would go', () => {
-      expect(runWouldBeRefused({ objects: [{}], fieldsNotFound: [] })).toBe(false);
-      expect(runWouldBeRefused({})).toBe(false);
+      expect(previewRefusals({ objects: [{}], fieldsNotFound: [] })).toEqual([]);
+      expect(previewRefusals({})).toEqual([]);
       expect(
-        runWouldBeRefused({
+        previewRefusals({
           objects: [{}],
           fieldsNotFound: [{ objectApiName: 'Contact', fieldApiName: 'Nickname__c' }],
         }),
-      ).toBe(true);
-      expect(runWouldBeRefused({ objects: [{ notCovered: true }], fieldsNotFound: [] })).toBe(true);
+      ).toHaveLength(1);
+      expect(previewRefusals({ objects: [{ notCovered: true }], fieldsNotFound: [] })).toHaveLength(
+        1,
+      );
     });
 
     it('says past a million records that --slices masks the object, where it sent the user to cut it by hand', () => {
@@ -2164,25 +2166,54 @@ describe('sandforge-dataops', () => {
           { objectApiName: 'Case', count: null },
         ],
       };
-      expect(sliceRefusedLines(coverage, false)).toEqual([
-        'Contact holds 1250000 record(s), more than the 1000000 a snapshot holds of one object: ' +
-          '--slices masks it in 2 slices, each backed up just before it is masked (the same line ' +
-          'with --slices shows their plan), or narrow the run with --where',
+      expect(sliceRefusals(coverage, false)).toEqual([
+        {
+          code: 'SNAPSHOT_NOT_TAKEN',
+          message:
+            'Contact holds 1250000 record(s), more than the 1000000 a snapshot holds of one ' +
+            'object: --slices masks it in 2 slices, each backed up just before it is masked (the ' +
+            'same line with --slices shows their plan), or narrow the run with --where',
+        },
       ]);
       // Asked in slices, the object is planned, not refused.
-      expect(sliceRefusedLines(coverage, true)).toEqual([]);
+      expect(sliceRefusals(coverage, true)).toEqual([]);
       expect(
-        sliceRefusedLines({ objects: [{ objectApiName: 'Contact', count: 50_000 }] }, false),
+        sliceRefusals({ objects: [{ objectApiName: 'Contact', count: 50_000 }] }, false),
       ).toEqual([]);
+    });
+
+    it('gives each thing a dry run’s preview found under the code its run is refused with', () => {
+      const refusals = previewRefusals(
+        {
+          objects: [
+            { objectApiName: 'Contact', writeDenied: { deniedFields: ['Birthdate'] } },
+            { objectApiName: 'Case', writeDenied: { deniedFields: [] } },
+            { objectApiName: 'Lead', notCovered: true },
+            { objectApiName: 'Asset', error: 'INVALID_TYPE' },
+          ],
+          fieldsNotFound: [{ objectApiName: 'Contact', fieldApiName: 'Fax__c' }],
+        },
+        { objects: [{ objectApiName: 'Account', count: null }] },
+      );
+
+      expect(refusals.map(({ code, message }) => [code, message.split(':')[0]])).toEqual([
+        ['COUNT_FAILED', 'Account'],
+        ['MASKING_FIELDS_UNSEEN', 'Contact.Fax__c'],
+        ['CRUD_FLS_DENIED', 'Contact.Birthdate'],
+        ['CRUD_FLS_DENIED', 'Case'],
+        ['MASKING_MASKS_NOTHING', 'Lead'],
+        ['SNAPSHOT_NOT_TAKEN', 'Asset'],
+      ]);
+      expect(previewRefusals({ objects: [{ objectApiName: 'Contact' }] })).toEqual([]);
     });
 
     it('tells a dry run whose run is refused what the user may not edit', () => {
       expect(
-        runWouldBeRefused({
+        previewRefusals({
           objects: [{ writeDenied: { deniedFields: ['Birthdate'] } }],
           fieldsNotFound: [],
         }),
-      ).toBe(true);
+      ).toHaveLength(1);
       expect(notWritableLine('Contact', 'Birthdate')).toBe(
         'Contact.Birthdate: this user may read it and not edit it — a run is refused ' +
           '(CRUD_FLS_DENIED) and masks nothing (give the user edit access to it, or take it out ' +
@@ -2212,14 +2243,14 @@ describe('sandforge-dataops', () => {
 
     it('tells a dry run whose run stops at an object the org would not read or count', () => {
       const counted = { objects: [{ objectApiName: 'Lead', count: 2 }] };
-      expect(runWouldBeRefused({ objects: [{ error: 'INVALID_TYPE' }] }, counted)).toBe(true);
+      expect(previewRefusals({ objects: [{ error: 'INVALID_TYPE' }] }, counted)).toHaveLength(1);
       expect(
-        runWouldBeRefused(
+        previewRefusals(
           { objects: [{}], fieldsNotFound: [] },
           { objects: [{ objectApiName: 'Lead', count: null }] },
         ),
-      ).toBe(true);
-      expect(runWouldBeRefused({ objects: [{}], fieldsNotFound: [] }, counted)).toBe(false);
+      ).toHaveLength(1);
+      expect(previewRefusals({ objects: [{}], fieldsNotFound: [] }, counted)).toEqual([]);
     });
 
     it("says in a dry run how a person account's fields the template does not name are masked", () => {

@@ -48,7 +48,7 @@ import {
   maskingInterruptedLine,
   maskingQuestion,
   parseArgs,
-  sliceRefusedLines,
+  sliceRefusals,
   sliceSetLines,
   slicePlanLines,
 } from './sandforge-dataops';
@@ -386,6 +386,34 @@ describe('sandforge-dataops in slices', () => {
       expect(stdout).toContain(
         `  a run would be refused: set ${sets()[0]?.setId} of this template is still open on the org`,
       );
+      // Under its code too, which said nothing of it where a pipeline reads why.
+      stdout = '';
+      expect(await run(org, ...line('--slices', '--dry-run', '--json'))).toBe(1);
+      const said = JSON.parse(stdout) as {
+        wouldBeRefused?: string[];
+        wouldBeRefusedCodes?: string[];
+      };
+      expect(said.wouldBeRefusedCodes).toEqual(['SLICE_RUN_OPEN']);
+      expect(said.wouldBeRefused?.[0]).toContain('is still open on the org');
+    });
+
+    it('says in a dry run that a run would be refused over an encrypted field its user reads masked, as the run is: exit 1', async () => {
+      const org = new SlicedOrg(contactsOf(5), { encryptedUnseen: ['Phone'] });
+
+      expect(await run(org, ...line('--dry-run'))).toBe(1);
+      expect(stdout).toContain('a run would be refused: Nothing was masked: the user');
+      expect(stdout).toContain('reads Contact.Phone masked');
+      expect(stdout).toContain('Give that user View Encrypted Data');
+      stdout = '';
+      expect(await run(org, ...line('--dry-run', '--json'))).toBe(1);
+      expect(JSON.parse(stdout)).toMatchObject({ wouldBeRefusedCodes: ['SNAPSHOT_NOT_TAKEN'] });
+
+      // The run the dry run stands for, refused as it said.
+      stdout = '';
+      stderr = '';
+      expect(await run(org, ...line('--yes'))).toBe(1);
+      expect(stdout + stderr).toContain('reads Contact.Phone masked');
+      expect(org.journal.some((call) => call.kind === 'update')).toBe(false);
     });
 
     it('gives up a set left open: nothing more masked, its key gone, its slices kept to restore, and a new run goes: exit 0', async () => {
@@ -682,7 +710,7 @@ describe('sandforge-dataops in slices', () => {
 
     it('says a run in slices would be refused for more slices than a set holds, and for a disk too short', () => {
       expect(
-        sliceRefusedLines(
+        sliceRefusals(
           {
             objects: [
               {
@@ -704,11 +732,19 @@ describe('sandforge-dataops in slices', () => {
           true,
         ),
       ).toEqual([
-        'Task would take 3000 slices of 100 records, more than the 2000 a set holds: give ' +
-          '--max-records up to 1000000, or narrow the run with --where',
-        "the slices' snapshots take about 1.1 KB, and the store has 1000 bytes free: give " +
-          '--store a folder on another disk, delete the backups no longer needed, or keep ' +
-          'backups fewer days (--max-age-days)',
+        {
+          code: 'SLICES_EXCEEDED',
+          message:
+            'Task would take 3000 slices of 100 records, more than the 2000 a set holds: give ' +
+            '--max-records up to 1000000, or narrow the run with --where',
+        },
+        {
+          code: 'SLICE_DISK_SHORT',
+          message:
+            "the slices' snapshots take about 1.1 KB, and the store has 1000 bytes free: give " +
+            '--store a folder on another disk, delete the backups no longer needed, or keep ' +
+            'backups fewer days (--max-age-days)',
+        },
       ]);
     });
 
