@@ -1199,6 +1199,7 @@
         "cancelled_one": "A clonagem foi cancelada antes de terminar. Até então, havia criado {{count}} registro na org de destino, que permanece lá.",
         "cancelled_other": "A clonagem foi cancelada antes de terminar. Até então, havia criado {{count}} registros na org de destino, que permanecem lá.",
         "cancelledNothing": "A clonagem foi cancelada antes de criar qualquer registro na org de destino.",
+        "stoppedByFile": "A clonagem parou antes de terminar: não foi possível gravar no próprio arquivo dela, e nada foi enviado depois disso. Libere espaço em disco ou dê a si mesmo acesso de gravação à pasta do SandForge. Remova o que esta execução criou, se ela criou algo, e execute a clonagem de novo.",
         "fieldsNotInTarget": "Deixados de fora de todos os registros: a org de destino não tem estes campos.",
         "lookupsNotCarried": "Gravados sem um usuário ou uma fila que a org de destino não tem: a própria plataforma preencheu o campo, o proprietário com o usuário com o qual a clonagem grava.",
         "lookupNotCarried_one": "{{field}} em {{count}} registro",

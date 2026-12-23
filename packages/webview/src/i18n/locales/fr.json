@@ -1199,6 +1199,7 @@
         "cancelled_one": "Le clonage a été annulé avant la fin. Il avait alors créé {{count}} enregistrement dans l'org cible, qui y reste.",
         "cancelled_other": "Le clonage a été annulé avant la fin. Il avait alors créé {{count}} enregistrements dans l'org cible, qui y restent.",
         "cancelledNothing": "Le clonage a été annulé avant d'avoir créé le moindre enregistrement dans l'org cible.",
+        "stoppedByFile": "Le clonage s'est arrêté avant la fin : son propre fichier n'a pas pu être écrit, et rien n'a été envoyé ensuite. Libérez de l'espace disque, ou donnez-vous l'accès en écriture au dossier de SandForge. Retirez ce que cette exécution a créé, si elle a créé quelque chose, puis relancez le clonage.",
         "fieldsNotInTarget": "Laissés de côté dans chaque enregistrement : l'org cible n'a pas ces champs.",
         "lookupsNotCarried": "Écrits sans un utilisateur ou une file d'attente que l'org cible n'a pas : la plateforme a rempli le champ elle-même, le propriétaire avec l'utilisateur sous lequel le clonage écrit.",
         "lookupNotCarried_one": "{{field}} sur {{count}} enregistrement",

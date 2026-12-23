@@ -522,6 +522,19 @@ describe('CloneResultsPanel', () => {
       );
     });
 
+    it('reads as partially complete, never as cancelled, when its own file stopped it, and says what to do', () => {
+      const why = "The run's file could not take the line of a call of Contact (ENOSPC).";
+      render(<CloneResultsPanel result={{ ...cancelled, stoppedByFile: why }} onDone={vi.fn()} />);
+
+      const summary = screen.getByTestId('clone-results-summary');
+      expect(summary.textContent).toContain('Partially complete');
+      expect(summary.textContent).not.toContain('Cancelled');
+      const said = screen.getByTestId('clone-results-cancelled').textContent;
+      expect(said).toContain('its own file could not be written');
+      expect(said).toContain(why);
+      expect(said).not.toContain('cancelled');
+    });
+
     it('says the lookups it owed stay empty when the cancel came before its second pass', () => {
       render(<CloneResultsPanel result={beforeItsSecondPass} onDone={vi.fn()} />);
 

@@ -184,6 +184,7 @@ import { seedLocaleOf } from '../../modules/seed/seedLocale.js';
 import { ownObjectsOrgOf, readOrgOwnObjects } from '../../modules/seed/orgOwnObjects.js';
 import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
+import { RUN_FILE_UNWRITTEN } from '../../core/engine/callLines.js';
 import { isUncopyableObject } from '@sandforge/shared';
 import type { ToolingQueries } from '../../modules/seed/scenario/scenarioOrg.js';
 import type { KnowledgeOrg } from '../../modules/seed/seedKnowledge.js';
@@ -3013,15 +3014,28 @@ export class SeedOpsHandler implements DomainHandler {
       const touched = result.objectResults.some(
         (object) => object.recordsCreated + object.recordsFailed > 0,
       );
+      // Stopped with no cancel, the run's own file refused the line of a call:
+      // as it ended, under the code that names why, as a CSV import is.
+      const stoppedByFile = result.cancelled === true && !abortController.signal.aborted;
       const outcome: AuditOutcome =
-        result.cancelled === true ? (touched ? 'cancelled' : 'stopped') : result.status;
+        result.cancelled !== true
+          ? result.status
+          : !touched
+            ? 'stopped'
+            : stoppedByFile
+              ? result.status
+              : 'cancelled';
       recordWriteRun(this.deps, {
         action: 'seed_execute',
         module: 'seed',
         operationId,
         orgId: payload.orgId,
         outcome,
-        ...(outcome === 'stopped' ? { code: RUN_CANCELLED } : {}),
+        ...(stoppedByFile
+          ? { code: RUN_FILE_UNWRITTEN }
+          : outcome === 'stopped'
+            ? { code: RUN_CANCELLED }
+            : {}),
         guard: guardDecision,
         objects: result.objectResults.map((object) => ({
           ...emptyCounts(object.objectApiName),

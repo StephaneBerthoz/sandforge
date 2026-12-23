@@ -147,6 +147,58 @@ describe('SeedCloneHandler — a clone its writer stopped with no cancel', () =>
     expect(response.objectResults[0]?.errors).toEqual([{ sourceId: '', message: WHY }]);
   });
 
+  it('is recorded partial under RUN_FILE_UNWRITTEN once it wrote, never as a clone the person cancelled, and its result says why', async () => {
+    writer.insert.mockImplementation(async (name: string) => {
+      if (name === 'Contact') throw new WriteCancelledError('Contact', [], [WHY]);
+      return [{ id: '001TGT', success: true, errors: [] }];
+    });
+
+    await handler.handle(buildMsg('seed:clone:execute', payload()));
+
+    expect(
+      new AuditTrailStore(store)
+        .list()
+        .entries.map((entry) => [entry.outcome, entry.details?.code]),
+    ).toEqual([['partial', 'RUN_FILE_UNWRITTEN']]);
+    expect(posted(deps, 'seed:clone:execute:response')[0]?.payload).toMatchObject({
+      status: 'partial',
+      stoppedByFile: WHY,
+    });
+  });
+
+  it('says why when it stopped before any object had a result', async () => {
+    writer.insert.mockRejectedValue(new WriteCancelledError('Account', [], [WHY]));
+
+    await handler.handle(buildMsg('seed:clone:execute', payload(['Account'])));
+
+    expect(posted(deps, 'seed:clone:execute:response')[0]?.payload).toMatchObject({
+      objectResults: [],
+      stoppedByFile: WHY,
+    });
+  });
+
+  it('names no file in the result of a clone the person cancelled', async () => {
+    writer.insert.mockImplementation(async () => {
+      registry.abort(OPERATION_ID);
+      throw new WriteCancelledError(
+        'Account',
+        [{ id: '001TGT', success: true, errors: [] }],
+        [WHY],
+      );
+    });
+
+    await handler.handle(buildMsg('seed:clone:execute', payload(['Account'])));
+
+    expect(posted(deps, 'seed:clone:execute:response')[0]?.payload).not.toHaveProperty(
+      'stoppedByFile',
+    );
+    expect(
+      new AuditTrailStore(store)
+        .list()
+        .entries.map((entry) => [entry.outcome, entry.details?.code]),
+    ).toEqual([['cancelled', undefined]]);
+  });
+
   it('is recorded under RUN_FILE_UNWRITTEN when it wrote nothing, never as a cancel', async () => {
     writer.insert.mockRejectedValue(new WriteCancelledError('Account', [], [WHY]));
 

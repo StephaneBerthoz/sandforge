@@ -1199,6 +1199,7 @@
         "cancelled_one": "La clonación se canceló antes de terminar. Para entonces había creado {{count}} registro en la org de destino, que permanece allí.",
         "cancelled_other": "La clonación se canceló antes de terminar. Para entonces había creado {{count}} registros en la org de destino, que permanecen allí.",
         "cancelledNothing": "La clonación se canceló antes de crear ningún registro en la org de destino.",
+        "stoppedByFile": "La clonación se detuvo antes de terminar: no se pudo escribir en su propio archivo y no se envió nada después. Libere espacio en disco o dese acceso de escritura a la carpeta de SandForge. Quite lo que creó esta ejecución, si creó algo, y vuelva a ejecutar la clonación.",
         "fieldsNotInTarget": "Excluidos de todos los registros: la org de destino no tiene estos campos.",
         "lookupsNotCarried": "Escritos sin un usuario o una cola que la org de destino no tiene: la plataforma rellenó el campo ella misma, el propietario con el usuario con el que escribe la clonación.",
         "lookupNotCarried_one": "{{field}} en {{count}} registro",

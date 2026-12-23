@@ -175,6 +175,12 @@ export interface CloneExecutionResult {
    */
   cancelled?: boolean;
   /**
+   * Set beside `cancelled` when nobody asked for the stop: the clone's own
+   * file could not take the line of a call, so neither that call nor any after
+   * it was sent. Why, in the run's words, with what the disk said.
+   */
+  stoppedByFile?: string;
+  /**
    * What the clone did with the email addresses and phone numbers of the
    * records it wrote: neutralized them, field by field, or kept them as the
    * source holds them, as it was asked. Absent for older results.

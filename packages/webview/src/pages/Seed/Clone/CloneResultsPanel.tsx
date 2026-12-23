@@ -234,8 +234,9 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
           {t('seed.clone.results.title')}
         </span>
         {/* A clone the Cancel stopped reads as cancelled, as a seed does, not
-            as one that ran to its end with failures. */}
-        {result.cancelled ? (
+            as one that ran to its end with failures; one its own file
+            stopped is no cancel of anyone's. */}
+        {result.cancelled && result.stoppedByFile === undefined ? (
           <Badge variant="default">{t('home.opStatus.cancelled')}</Badge>
         ) : (
           <Badge variant={STATUS_VARIANT[result.status] ?? 'default'}>
@@ -288,10 +289,14 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
           data-testid="clone-results-cancelled"
         >
           <p>
-            {result.totalInserted > 0
-              ? t('seed.clone.results.cancelled', { count: result.totalInserted })
-              : t('seed.clone.results.cancelledNothing')}
+            {result.stoppedByFile !== undefined
+              ? t('seed.clone.results.stoppedByFile')
+              : result.totalInserted > 0
+                ? t('seed.clone.results.cancelled', { count: result.totalInserted })
+                : t('seed.clone.results.cancelledNothing')}
           </p>
+          {/* What the disk said, as the run was told it. */}
+          {result.stoppedByFile !== undefined && <p className="mt-1">{result.stoppedByFile}</p>}
         </div>
       )}
 

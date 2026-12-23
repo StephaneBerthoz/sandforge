@@ -2565,6 +2565,26 @@ describe('SeedOpsHandler', () => {
       ]);
     });
 
+    it('records a seed its own file stopped, no cancel asked for, as partial under that code', async () => {
+      deps.services = {
+        isAIEnabled: () => false,
+        getSandforgeSetting: vi.fn(() => 200),
+        seedOrchestrator: vi.fn(() => ({ execute: vi.fn(async () => stoppedAfterAccount) })),
+      } as unknown as HandlerDeps['services'];
+      mockGetConn.mockResolvedValue({} as never);
+
+      await startSeed('seed-file-refused');
+      await vi.waitFor(() => expect(runEnds()).toHaveLength(1));
+
+      expect(new AuditTrailStore(deps.configStore).list().entries).toEqual([
+        expect.objectContaining({
+          operationId: 'seed-file-refused',
+          outcome: 'partial',
+          details: expect.objectContaining({ code: 'RUN_FILE_UNWRITTEN' }),
+        }),
+      ]);
+    });
+
     it('still ends as failed when the run fails while the cancel is pending', async () => {
       const registry = new BackgroundOperationRegistry();
       handler.setRegistry(registry);

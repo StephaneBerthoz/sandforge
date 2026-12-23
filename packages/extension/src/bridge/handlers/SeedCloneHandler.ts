@@ -2391,6 +2391,8 @@ export class SeedCloneHandler implements DomainHandler {
       );
       taken = undefined;
       stops.tell(objectResults);
+      /** Why its own file stopped the clone, no cancel asked for; undefined otherwise. */
+      const stoppedByFile = cancelled ? stops.said()[0] : undefined;
       const result: CloneExecutionResult = {
         status,
         objectResults,
@@ -2402,6 +2404,7 @@ export class SeedCloneHandler implements DomainHandler {
         ...(secondPass ? { secondPass } : {}),
         durationMs: Date.now() - startedAt,
         ...(cancelled ? { cancelled: true } : {}),
+        ...(stoppedByFile !== undefined ? { stoppedByFile } : {}),
         contactPoints: said,
         ...(keptAll && created > 0 ? { runId: operationId } : {}),
       };
@@ -2409,15 +2412,21 @@ export class SeedCloneHandler implements DomainHandler {
       // Stopped by the user: cancelled once it wrote a row or had one refused,
       // stopped under the code of a run cancelled before it wrote otherwise,
       // as a Sync run is recorded. It was recorded partial, as a clone the org
-      // refused part of is.
-      const audited: AuditOutcome = cancelled
-        ? totalInserted + totalFailed > 0
-          ? 'cancelled'
-          : 'stopped'
-        : result.status;
+      // refused part of is. Stopped by its file, nobody asked for it: as it
+      // ended, under the code that names why, as a CSV import is.
+      const touched = totalInserted + totalFailed > 0;
+      const audited: AuditOutcome = !cancelled
+        ? result.status
+        : !touched
+          ? 'stopped'
+          : stoppedByFile === undefined
+            ? 'cancelled'
+            : result.status;
       recordWriteRun(this.deps, {
         ...cloneRun(run, audited, objectResults, upserts, said),
-        ...(audited === 'stopped' ? { code: stops.code(RUN_CANCELLED) } : {}),
+        ...(audited === 'stopped' || stoppedByFile !== undefined
+          ? { code: stops.code(RUN_CANCELLED) }
+          : {}),
         ...(checkpointInfo?.state === 'taken' ? { checkpointId: checkpointInfo.checkpointId } : {}),
       });
       /** Why the clone ended failed — it wrote nothing — or nothing when it did not. */
