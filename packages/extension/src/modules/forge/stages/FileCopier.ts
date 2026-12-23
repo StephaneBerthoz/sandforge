@@ -41,6 +41,7 @@ import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js
 import { sanitizeSoqlValue } from '../../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import type { InsertCallJournal } from './BatchWriter.js';
+import { shareAsTheSource } from './fileSharing.js';
 import type { WrittenBefore } from './ForgeStageConfig.js';
 
 /** The objects a file's content is read from and written to, and the field holding it. */
@@ -109,8 +110,8 @@ export interface FileCopyDeps {
     records: Record<string, unknown>[],
   ) => Promise<InsertResult[]>;
   /**
-   * Update records: who sees a file on the record it is published on, which
-   * the target sets by itself. Absent, that stays as the target set it.
+   * Update records: how a file is shared on the record it is published on,
+   * which the target sets by itself. Absent, that stays as the target set it.
    */
   updateRecords?: (
     orgId: string,
@@ -841,50 +842,32 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
     return linked;
   };
 
+  /** Why the target keeps what a link to a kind of record lets do: asked once a run. */
+  const refusedAccess = new Map<string, string>();
   /**
-   * Show the file `documentId` on the record it was published on to whom the
-   * source shows it there. The target makes that link by itself with the
-   * version, and says who sees the file on its own: a file the source kept
-   * from the users of a site could be shown to them, and one it showed them
-   * be missing. What stays otherwise is reported, the file being copied.
+   * Share the file `documentId` as the source does on the record it was
+   * published on, whose link the target makes by itself with the version.
+   * What stays otherwise is a note, apart from the links it refused: the file
+   * is copied, and linked.
    */
-  const showAsTheSource = async (
+  const shareIt = async (
     file: FileToCopy,
     documentId: string,
     publishedOn: string,
-    visibility: string | undefined,
+    source: FileHost | undefined,
   ): Promise<void> => {
-    if (!deps.updateRecords || visibility === undefined) return;
-    const say = (message: string): void =>
-      noteError('ContentDocumentLink', 'insert', file.name, message, true);
-    try {
-      const [made] = await deps.queryRecords(
-        targetOrgId,
-        'SELECT Id, Visibility FROM ContentDocumentLink ' +
-          `WHERE ContentDocumentId = '${sanitizeSoqlValue(documentId)}' ` +
-          `AND LinkedEntityId = '${sanitizeSoqlValue(publishedOn)}'`,
-      );
-      const shownTo = made ? text(made, 'Visibility') : undefined;
-      if (!made || shownTo === undefined || shownTo === visibility) return;
-      const why = await deps
-        .updateRecords(targetOrgId, 'ContentDocumentLink', [
-          { Id: made['Id'], Visibility: visibility },
-        ])
-        .then(
-          ([result]) =>
-            result?.success ? undefined : result?.errors.join('; ') || 'The target gave no reason.',
-          extractErrorMessage,
-        );
-      if (why === undefined) return;
-      say(
-        `Shown to ${shownTo} on the record it was published on, where the source shows it to ` +
-          `${visibility}: ${why}`,
-      );
-    } catch (err) {
-      say(
-        'Who sees it on the record it was published on could not be read back, where the source ' +
-          `shows it to ${visibility}: ${extractErrorMessage(err)}`,
-      );
+    const { updateRecords } = deps;
+    if (!updateRecords || !source) return;
+    const said = await shareAsTheSource({
+      documentId,
+      publishedOn,
+      source,
+      query: (soql) => deps.queryRecords(targetOrgId, soql),
+      update: (records) => updateRecords(targetOrgId, 'ContentDocumentLink', records),
+      refusedAccess,
+    });
+    for (const message of said) {
+      noteError('ContentDocumentLink', 'scope', file.name, message, true);
     }
   };
 
@@ -1044,7 +1027,7 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
     remapper.persist?.();
 
     if (publishedOn) {
-      await showAsTheSource(file, documentId, publishedOn, hosts[0].visibility);
+      await shareIt(file, documentId, publishedOn, hosts[0]);
     }
     const linked = await link(file, documentId, hosts.slice(1));
     onCopied?.(file, {

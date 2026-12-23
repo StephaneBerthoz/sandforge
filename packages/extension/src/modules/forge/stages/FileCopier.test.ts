@@ -449,84 +449,61 @@ describe('copyFiles', () => {
     expect(report.links).toBe(1);
   });
 
-  describe('who sees a file on the record it is published on', () => {
+  describe('how a file is shared on the record it is published on', () => {
     /** The link the target made on its own, showing the file to `visibility`. */
-    const publishedAs = (visibility: string) =>
+    const publishedAs = (visibility: string, shareType: string) =>
       vi.fn(async (_orgId: string, soql: string) =>
         soql.includes('FROM ContentDocumentLink')
-          ? [{ Id: '06ATGT1', Visibility: visibility }]
+          ? [{ Id: '06ATGT1', ShareType: shareType, Visibility: visibility }]
           : [{ ContentDocumentId: '069NEW001' }],
       );
-    const taken = () => vi.fn(async () => [{ id: '06ATGT1', success: true, errors: [] }]);
 
     it('is set to what the source says, where the target chose otherwise', async () => {
-      const updateRecords = taken();
-      const deps = targetDeps({ queryRecords: publishedAs('AllUsers'), updateRecords });
+      const updateRecords = vi.fn(async () => [{ id: '06ATGT1', success: true, errors: [] }]);
+      const deps = targetDeps({ queryRecords: publishedAs('AllUsers', 'V'), updateRecords });
 
       const { failures, errors } = await run([file()], deps);
 
       expect(deps.queryRecords).toHaveBeenLastCalledWith(
         'tgt',
-        "SELECT Id, Visibility FROM ContentDocumentLink WHERE ContentDocumentId = '069NEW001' " +
-          "AND LinkedEntityId = '500NEW1'",
+        'SELECT Id, ShareType, Visibility FROM ContentDocumentLink ' +
+          "WHERE ContentDocumentId = '069NEW001' AND LinkedEntityId = '500NEW1'",
       );
       expect(updateRecords.mock.calls).toEqual([
         ['tgt', 'ContentDocumentLink', [{ Id: '06ATGT1', Visibility: 'InternalUsers' }]],
+        ['tgt', 'ContentDocumentLink', [{ Id: '06ATGT1', ShareType: 'I' }]],
       ]);
       expect(failures).toBe(0);
       expect(errors).toEqual([]);
     });
 
-    it('is left as the target set it when that is what the source says', async () => {
-      const updateRecords = taken();
+    it('is a note apart from the links refused when the target keeps its own', async () => {
+      const updateRecords = vi.fn(async () => [
+        { id: '', success: false, errors: ['INVALID_FIELD: not for this file'] },
+      ]);
+      // The link to the second record is refused as well: a record not written.
+      const insertRecords = vi.fn(async () => [
+        { id: '', success: false, errors: ['INSUFFICIENT_ACCESS'] },
+      ]);
 
-      await run(
+      const { report, errors, failures } = await run(
         [file()],
-        targetDeps({ queryRecords: publishedAs('InternalUsers'), updateRecords }),
-      );
-
-      expect(updateRecords).not.toHaveBeenCalled();
-    });
-
-    it('is reported when the target refuses it, the file copied all the same', async () => {
-      const refusal = 'INVALID_FIELD: this file cannot be shown to the users of a site';
-      const updateRecords = vi.fn(async () => [{ id: '', success: false, errors: [refusal] }]);
-
-      const { report, errors } = await run(
-        [file()],
-        targetDeps({ queryRecords: publishedAs('AllUsers'), updateRecords }),
+        targetDeps({ queryRecords: publishedAs('AllUsers', 'I'), updateRecords, insertRecords }),
       );
 
       expect(report.objects[0]).toMatchObject({ copied: 1, failed: 0 });
+      expect(failures).toBe(1);
       expect(errors).toMatchObject([
         {
           objectApiName: 'ContentDocumentLink',
-          samples: [
-            {
-              recordSummary: 'Report',
-              messages: [
-                'Shown to AllUsers on the record it was published on, where the source shows it ' +
-                  `to InternalUsers: ${refusal}`,
-              ],
-            },
-          ],
+          stage: 'scope',
+          failedCount: 0,
+          attemptedCount: 0,
+          samples: [{ recordSummary: 'Report' }],
         },
+        { objectApiName: 'ContentDocumentLink', stage: 'insert', failedCount: 1 },
       ]);
-    });
-
-    it('is reported as not checked when the link cannot be read back', async () => {
-      const updateRecords = taken();
-      const queryRecords = vi.fn(async (_orgId: string, soql: string) => {
-        if (soql.includes('FROM ContentDocumentLink')) throw new Error('QUERY_TIMEOUT');
-        return [{ ContentDocumentId: '069NEW001' }];
-      });
-
-      const { report, errors } = await run([file()], targetDeps({ queryRecords, updateRecords }));
-
-      expect(updateRecords).not.toHaveBeenCalled();
-      expect(report.links).toBe(1);
-      expect(errors[0]?.samples[0]?.messages[0]).toContain('QUERY_TIMEOUT');
-      expect(errors[0]?.samples[0]?.messages[0]).toContain('InternalUsers');
+      expect(errors[0]?.samples[0]?.messages[0]).toContain('INVALID_FIELD: not for this file');
     });
   });
 
