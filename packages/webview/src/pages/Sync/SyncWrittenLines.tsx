@@ -6,12 +6,15 @@ import type {
   SyncLookupsFromEarlierRunsKept,
   SyncObjectResult,
 } from '@sandforge/shared';
+import { mayKeepEarlierAnonymization } from '@sandforge/shared';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
 
 /** What an object's result says its write did beside its refusals. */
 type WrittenResult = Pick<
   SyncObjectResult,
+  | 'conflictsSettled'
+  | 'delta'
   | 'linkedToExisting'
   | 'writtenByThePlatform'
   | 'lookupsLeftOut'
@@ -60,6 +63,7 @@ const OWED_WHY_KEYS: Readonly<Record<SyncLookupsFromEarlierRunsKept['reason'], s
 /** Whether an object's write did anything {@link SyncWrittenLines} says. */
 export function hasWrittenLines(result: WrittenResult): boolean {
   return (
+    result.conflictsSettled !== undefined ||
     result.linkedToExisting !== undefined ||
     result.writtenByThePlatform !== undefined ||
     (result.lookupsLeftOut?.length ?? 0) > 0 ||
@@ -87,7 +91,9 @@ export function linkedOf(
 /**
  * What an object's write did that no refusal says, beside its other lines on
  * the results step, the Quick Sync results and the history detail: the
- * records linked to one the target already holds rather than written, those
+ * records that held other values in the target, and what the strategy decided
+ * — with, where the object was read whole for a changed anonymization, that a
+ * value kept may be what an earlier run wrote in clear —, the records linked to one the target already holds rather than written, those
  * written without lookups they held, with why, those given lookups at an
  * object written after them, those written again without the fields the
  * target refused them on, the encrypted fields every record went without,
@@ -104,6 +110,7 @@ export function linkedOf(
 export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, testId, stillRan }) => {
   const { t } = useTranslation();
   if (!hasWrittenLines(result)) return null;
+  const conflicts = result.conflictsSettled;
   const linked = result.linkedToExisting;
   const byThePlatform = result.writtenByThePlatform;
   const setAfter = result.lookupsSetAfter;
@@ -125,6 +132,25 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
           {t('runResults.encryptedLeftOut', { fields: encrypted.join(', ') })}
         </li>
       )}
+      {conflicts && (
+        <li data-testid={`${testId}-conflicts`}>
+          {t('sync.written.conflicts', {
+            count: conflicts.records,
+            kept: conflicts.kept,
+            strategy: t(`sync.conflicts.${conflicts.strategy}`),
+            fields: conflicts.fields.join(', '),
+          })}
+        </li>
+      )}
+      {conflicts &&
+        conflicts.kept > 0 &&
+        mayKeepEarlierAnonymization(result.delta, conflicts.strategy) && (
+          <li className="text-status-warning" data-testid={`${testId}-conflictsAnonymized`}>
+            {t('sync.written.conflictsAfterAnonymization', {
+              strategy: t('sync.conflicts.source_wins'),
+            })}
+          </li>
+        )}
       {linked && (
         <li data-testid={`${testId}-linked`}>
           {t('sync.written.linked', { count: linked.records })}

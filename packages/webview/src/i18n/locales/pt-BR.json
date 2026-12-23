@@ -2075,6 +2075,9 @@
     "written": {
       "byThePlatform_one": "{{count}} papel de contato vinculado ao que a plataforma gravou com sua oportunidade, para o contato com que ela entrou, não gravado; com os campos da origem que lhe faltavam: {{given}}.",
       "byThePlatform_other": "{{count}} papéis de contato vinculados aos que a plataforma gravou com sua oportunidade, para o contato com que cada uma entrou, não gravados; com os campos da origem que lhes faltavam: {{given}}.",
+      "conflicts_one": "{{count}} registro gravado tinha outros valores no destino: “{{strategy}}” decidiu qual fica. Com um valor do destino mantido: {{kept}}. Campos que diferem: {{fields}}.",
+      "conflicts_other": "{{count}} registros gravados tinham outros valores no destino: “{{strategy}}” decidiu qual fica. Com um valor do destino mantido: {{kept}}. Campos que diferem: {{fields}}.",
+      "conflictsAfterAnonymization": "O objeto é lido por completo porque sua anonimização mudou: alguns destes registros podem diferir só por isso, e um valor mantido no destino fica então como uma execução anterior o gravou, talvez com dados pessoais. Para substituí-lo, execute a configuração completa com “{{strategy}}”.",
       "linked_one": "{{count}} registro vinculado a um registro que a org de destino já tem, não gravado: o destino o recusou como duplicata desse registro, e o que a execução grava sob ele aponta para lá.",
       "linked_other": "{{count}} registros vinculados a registros que a org de destino já tem, não gravados: o destino os recusou como duplicatas desses registros, e o que a execução grava sob eles aponta para lá.",
       "refusal": "As palavras do destino:",

@@ -2075,6 +2075,9 @@
     "written": {
       "byThePlatform_one": "{{count}} rôle de contact rattaché à celui que la plateforme a écrit avec son opportunité, pour le contact avec lequel elle est entrée, non écrit ; ayant reçu les champs de la source qui lui manquaient : {{given}}.",
       "byThePlatform_other": "{{count}} rôles de contact rattachés à ceux que la plateforme a écrits avec leur opportunité, pour le contact avec lequel chacune est entrée, non écrits ; ayant reçu les champs de la source qui leur manquaient : {{given}}.",
+      "conflicts_one": "{{count}} enregistrement écrit avait d'autres valeurs dans la cible : « {{strategy}} » a décidé laquelle reste. Avec une valeur de la cible gardée : {{kept}}. Champs qui diffèrent : {{fields}}.",
+      "conflicts_other": "{{count}} enregistrements écrits avaient d'autres valeurs dans la cible : « {{strategy}} » a décidé laquelle reste. Avec une valeur de la cible gardée : {{kept}}. Champs qui diffèrent : {{fields}}.",
+      "conflictsAfterAnonymization": "L'objet est relu en entier parce que son anonymisation a changé : certains de ces enregistrements peuvent ne différer que pour cela, et une valeur gardée dans la cible reste alors telle qu'une exécution précédente l'a écrite, données personnelles peut-être comprises. Pour la remplacer, exécutez la configuration en entier avec « {{strategy}} ».",
       "linked_one": "{{count}} enregistrement lié à un enregistrement que l'org cible détient déjà, non écrit : la cible l'a refusé comme doublon de cet enregistrement, et ce que l'exécution écrit sous lui pointe vers celui-ci.",
       "linked_other": "{{count}} enregistrements liés à des enregistrements que l'org cible détient déjà, non écrits : la cible les a refusés comme doublons de ces enregistrements, et ce que l'exécution écrit sous eux pointe vers ceux-ci.",
       "refusal": "Les mots de la cible :",

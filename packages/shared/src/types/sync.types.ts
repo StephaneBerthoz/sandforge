@@ -876,7 +876,7 @@ export interface SyncObjectResult {
   success: number;
   failed: number;
   skipped: number;
-  /** Number of conflicts detected during this object's sync */
+  /** Of the records written, those the target held with other values: see `conflictsSettled`. */
   conflictCount: number;
   errors: string[];
   /**
@@ -895,6 +895,11 @@ export interface SyncObjectResult {
   upsertSplit?: { created: number; updated: number };
   /** Of an object matched on fields: what the read of its key found in the target. */
   matchKey?: SyncMatchKeyOutcome;
+  /**
+   * On a run that settles conflicts: the records written that the target held
+   * with other values, and what the strategy decided. Absent when none did.
+   */
+  conflictsSettled?: SyncConflictsSettled;
   /** On a delta configuration: how the object was read, and the deletions it carried. */
   delta?: SyncDeltaOutcome;
   /** On a configuration that copies files: what became of the files of the records it wrote. */
@@ -999,6 +1004,18 @@ export interface SyncObjectResult {
    * Absent when none was sent again.
    */
   sentAgainForALock?: SentAgainForALock;
+}
+
+/** See {@link SyncObjectResult.conflictsSettled}. */
+export interface SyncConflictsSettled {
+  /** The records written that held another value in the target, on a field the write sends. */
+  records: number;
+  /** Of them, those left with a value of the target's. */
+  kept: number;
+  /** The fields they differ on, the most frequent first, ten at most. */
+  fields: string[];
+  /** What decided which value stays. */
+  strategy: SyncConflictStrategy;
 }
 
 /** See {@link SyncObjectResult.writtenWithoutFields}. */

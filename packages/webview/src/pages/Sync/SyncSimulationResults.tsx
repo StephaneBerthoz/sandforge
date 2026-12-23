@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SyncObjectSimulation, SyncSimulationResult } from '@sandforge/shared';
-import { bannerHintOf } from '@sandforge/shared';
+import { bannerHintOf, mayKeepEarlierAnonymization } from '@sandforge/shared';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -310,6 +310,18 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
                   ` ${t('sync.simulation.conflictFields', { fields: o.conflictFields.join(', ') })}`}
               </p>
             )}
+            {bidirectional &&
+              o.conflicts > 0 &&
+              mayKeepEarlierAnonymization(o.delta, simulation.conflictStrategy) && (
+                <p
+                  className="text-xs text-status-warning mt-2"
+                  data-testid={`sync-simulation-conflicts-anonymized-${o.objectApiName}`}
+                >
+                  {t('sync.written.conflictsAfterAnonymization', {
+                    strategy: t('sync.conflicts.source_wins'),
+                  })}
+                </p>
+              )}
             {o.notes.length > 0 && (
               <ul className="mt-2 flex flex-col gap-1">
                 {o.notes.map((note, i) => (

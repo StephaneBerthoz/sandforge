@@ -37,9 +37,7 @@ import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlV
 import { queryAllPages, type PagedQuerySource } from '../forge/queryAllPages.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import { SimulationGaps, rowGapsOf } from '../forge/stages/SimulationGaps.js';
-
-/** Most fields named as differing on an object's conflicts. */
-const MAX_CONFLICT_FIELDS = 10;
+import { conflictsOnWritten } from './syncConflicts.js';
 
 /**
  * The field a write of `objectConfig` finds its record by in the target, or
@@ -213,32 +211,6 @@ export interface ObjectSimulationInput {
    * when it could not say — the write then sends every field it was given.
    */
   readonly writable: ReadonlySet<string> | null;
-}
-
-/** Fields no write carries, whatever a comparison finds on them. */
-const NEVER_WRITTEN: ReadonlySet<string> = new Set(['attributes', 'Id']);
-
-/**
- * The fields a conflict differs on that the run would write: the source
- * record carries them and the target takes them. A comparison of every field
- * read finds the audit fields and the target's own record id different on
- * every record; none of them is written, so none of them is a conflict
- * anybody has to settle.
- */
-function writtenConflictFields(
-  conflict: ConflictRecord,
-  sent: Record<string, unknown> | undefined,
-  matchField: string,
-  writable: ReadonlySet<string> | null,
-): string[] {
-  if (!sent) return [];
-  return conflict.conflictFields.filter(
-    (field) =>
-      field !== matchField &&
-      !NEVER_WRITTEN.has(field) &&
-      field in sent &&
-      (writable === null || writable.has(field)),
-  );
 }
 
 /**
@@ -455,28 +427,12 @@ export function simulateObjectOutcome(input: ObjectSimulationInput): SyncObjectS
     );
   }
 
-  const sentByKey = new Map<string, Record<string, unknown>>();
-  input.unsettled.forEach((record, index) => {
-    const key = String(record[input.matchField] ?? '');
-    if (key && written.has(index)) sentByKey.set(key, record);
+  const conflicts = conflictsOnWritten({
+    conflicts: input.conflicts,
+    unsettled: input.unsettled.filter((_, index) => written.has(index)),
+    matchField: input.matchField,
+    writable: input.writable,
   });
-  const frequency = new Map<string, number>();
-  let conflicts = 0;
-  for (const conflict of input.conflicts) {
-    const fields = writtenConflictFields(
-      conflict,
-      sentByKey.get(conflict.recordId),
-      input.matchField,
-      input.writable,
-    );
-    if (fields.length === 0) continue;
-    conflicts++;
-    for (const field of fields) frequency.set(field, (frequency.get(field) ?? 0) + 1);
-  }
-  const conflictFields = [...frequency]
-    .sort(([a, na], [b, nb]) => nb - na || a.localeCompare(b))
-    .slice(0, MAX_CONFLICT_FIELDS)
-    .map(([field]) => field);
 
   const leftOut = input.leftOut.reduce((sum, { count }) => sum + count, 0);
   return {
@@ -488,8 +444,8 @@ export function simulateObjectOutcome(input: ObjectSimulationInput): SyncObjectS
     delete: counts.delete,
     skipped: leftOut + counts.notSent,
     refused: counts.noKey + counts.notInTarget + counts.ambiguous,
-    conflicts,
-    conflictFields,
+    conflicts: conflicts.byKey.size,
+    conflictFields: conflicts.fields,
     notes,
   };
 }

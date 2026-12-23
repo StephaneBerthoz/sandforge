@@ -2075,6 +2075,9 @@
     "written": {
       "byThePlatform_one": "{{count}} Kontaktrolle mit der verknüpft, die die Plattform mit ihrer Opportunity für deren Kontakt geschrieben hat, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
       "byThePlatform_other": "{{count}} Kontaktrollen mit denen verknüpft, die die Plattform mit ihrer Opportunity für deren Kontakt geschrieben hat, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
+      "conflicts_one": "{{count}} geschriebener Datensatz hatte im Ziel andere Werte: „{{strategy}}“ hat entschieden, welcher bleibt. Mit einem behaltenen Wert des Ziels: {{kept}}. Abweichende Felder: {{fields}}.",
+      "conflicts_other": "{{count}} geschriebene Datensätze hatten im Ziel andere Werte: „{{strategy}}“ hat entschieden, welcher bleibt. Mit einem behaltenen Wert des Ziels: {{kept}}. Abweichende Felder: {{fields}}.",
+      "conflictsAfterAnonymization": "Das Objekt wird vollständig gelesen, weil sich seine Anonymisierung geändert hat: Einige dieser Datensätze weichen vielleicht nur deshalb ab, und ein im Ziel behaltener Wert bleibt dann so, wie ihn ein früherer Lauf geschrieben hat, möglicherweise mit personenbezogenen Daten. Um ihn zu ersetzen, führen Sie die Konfiguration vollständig mit „{{strategy}}“ aus.",
       "linked_one": "{{count}} Datensatz mit einem Datensatz verknüpft, den die Ziel-Org bereits enthält, nicht geschrieben: Das Ziel hat ihn als Duplikat dieses Datensatzes abgelehnt, und was der Lauf darunter schreibt, verweist dorthin.",
       "linked_other": "{{count}} Datensätze mit Datensätzen verknüpft, die die Ziel-Org bereits enthält, nicht geschrieben: Das Ziel hat sie als Duplikate dieser Datensätze abgelehnt, und was der Lauf darunter schreibt, verweist dorthin.",
       "refusal": "Die Worte des Ziels:",

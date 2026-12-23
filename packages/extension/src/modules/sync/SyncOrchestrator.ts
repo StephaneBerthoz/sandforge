@@ -2,6 +2,7 @@ import type {
   ConflictRecord,
   RecordTypeGiven,
   SyncConfig,
+  SyncConflictsSettled,
   SyncDeltaOutcome,
   SyncExecutionResult,
   SyncObjectConfig,
@@ -76,6 +77,7 @@ import {
   type MatchKeyResolution,
 } from './syncMatchKeys.js';
 import { overwriteKeyOf, type OverwriteKeyShape } from './syncOverwrites.js';
+import { conflictsSettledBy, withConflictsSettled } from './syncConflicts.js';
 import type { TargetByKeyFn } from './targetByKey.js';
 import { SyncRunFailure, SyncRunRefused } from './SyncRunFailure.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
@@ -569,6 +571,12 @@ interface RunContext {
   ) => void;
   /** Told the source records of each write, on a run that settles by date (`ownWrites`). */
   ownWrites?: Pick<OwnWritesOfRun, 'read'>;
+  /**
+   * What the run settled of the records it wrote that the target held with
+   * other values, by object, a write a cancel stopped included. Absent for a
+   * simulation, which counts what it would settle.
+   */
+  conflictsSettled?: Map<string, SyncConflictsSettled>;
 }
 
 /**
@@ -792,6 +800,8 @@ interface PreparedObject {
   unsettled: Record<string, unknown>[];
   /** The field the conflicts were matched on. */
   matchField: string;
+  /** With conflicts: the fields the target lets a write carry, `null` when it could not say. */
+  writable?: ReadonlySet<string> | null;
   /**
    * Rows read that an earlier run of the configuration copied or linked to a
    * record the target held, left out as they are.
@@ -1821,8 +1831,11 @@ export class SyncOrchestrator {
       }
       return said.length === 0 ? result : { ...result, errors: [...result.errors, ...said] };
     };
+    const conflictsSettled = new Map<string, SyncConflictsSettled>();
     const push = async (result: SyncObjectResult): Promise<void> => {
-      objectResults.push(await kept(result));
+      const settled = conflictsSettled.get(result.objectApiName);
+      conflictsSettled.delete(result.objectApiName);
+      objectResults.push(withConflictsSettled(await kept(result), settled));
     };
 
     // The lookups the records of an object left out at an object written
@@ -2328,6 +2341,7 @@ export class SyncOrchestrator {
             later,
             ...(recordTypesUnderTheLease ? { recordTypesUnderTheLease } : {}),
             createdWithoutRecordType,
+            conflictsSettled,
             ...(gateReads ? { gateReads } : {}),
             ...(matchKeys ? { matchKeys } : {}),
             ...(recorder || idMap ? { noteLinksOfCall: noteLinks } : {}),
@@ -4550,10 +4564,12 @@ export class SyncOrchestrator {
     // formula found nothing there and wrote its field empty. A delta read
     // needs what the write's second pass left unset, which keeps its
     // watermark (`ObjectRead.lookupsUnset`).
-    if (written || onWritten || onLookupsToSet || read) {
+    const settles = run.conflictsSettled !== undefined && prepared.conflicts.length > 0;
+    if (written || onWritten || onLookupsToSet || read || settles) {
       // A run that copies files needs each record the write took, and its id
       // in the target: the files of a record go to its copy there. A run that
-      // keeps what it creates needs each record the write created.
+      // keeps what it creates needs each record the write created. One that
+      // settles conflicts counts those of the records the target took.
       const note = (outcomes: readonly OperationOutcome[], held?: ReadonlySet<string>): void => {
         outcomes.forEach((outcome, at) => {
           const sourceId = sourceIds[at];
@@ -4561,6 +4577,16 @@ export class SyncOrchestrator {
             written.set(sourceId, outcome.id);
           }
         });
+        const conflicts = settles
+          ? conflictsSettledBy(config.conflictStrategy, {
+              conflicts: prepared.conflicts,
+              unsettled: prepared.unsettled,
+              matchField: prepared.matchField,
+              writable: prepared.writable ?? null,
+              written: records.filter((_, at) => outcomes[at]?.success === true),
+            })
+          : undefined;
+        if (conflicts) run.conflictsSettled?.set(objectConfig.objectApiName, conflicts);
         const left = byCall.left(outcomes, sourceIds);
         const waits = (outcome: OperationOutcome | undefined): boolean =>
           held !== undefined && outcome?.id !== undefined && held.has(outcome.id);
@@ -4921,6 +4947,7 @@ export class SyncOrchestrator {
 
     let finalRecords = recordsWithAddOns;
     let conflicts: ConflictRecord[] = [];
+    let writable: ReadonlySet<string> | null = null;
 
     // The strategy settles what a write puts over a record the target holds,
     // which an upsert finds by its key and an update by its id. An insert
@@ -4950,6 +4977,7 @@ export class SyncOrchestrator {
         addressedField,
         described?.fields?.find((field) => field.name === addressedField)?.caseSensitive === true,
       );
+      writable = described?.creatable ?? null;
 
       if (conflicts.length > 0) {
         const resolved = this.deps.conflictResolver.resolve(
@@ -4981,6 +5009,7 @@ export class SyncOrchestrator {
       conflicts,
       unsettled: recordsWithAddOns,
       matchField: addressedField,
+      ...(conflicts.length > 0 ? { writable } : {}),
       alreadyCopied,
       alreadyLinked,
       ...leftOutNamed,

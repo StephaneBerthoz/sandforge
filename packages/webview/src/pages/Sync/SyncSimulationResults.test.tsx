@@ -417,7 +417,55 @@ describe('SyncSimulationResults', () => {
       "2 records differ from the target on a field the run writes: “Keep the target's values” decides which value is written.",
     );
     expect(account.textContent).toContain('Fields that differ: Phone, Name.');
+    expect(screen.queryByTestId('sync-simulation-conflicts-anonymized-Account')).toBeNull();
   });
+
+  it.each([
+    ['target_wins', true],
+    ['merge', false],
+  ] as const)(
+    'says when conflicts may come from a changed anonymization, and %s may keep what was in clear: %s',
+    (conflictStrategy, said) => {
+      render(
+        <SyncSimulationResults
+          targetOrg="TGT-DEV"
+          simulation={simulation({
+            direction: 'bidirectional',
+            conflictStrategy,
+            objects: [
+              {
+                objectApiName: 'Contact',
+                operation: 'upsert',
+                read: 5,
+                insert: 0,
+                update: 5,
+                delete: 0,
+                skipped: 0,
+                refused: 0,
+                conflicts: 2,
+                conflictFields: ['Codes__c'],
+                notes: [],
+                delta: {
+                  read: 'full',
+                  reason: 'anonymization_rule_changed',
+                  changed: 5,
+                  deletionsChecked: false,
+                },
+              },
+            ],
+          })}
+          onRun={vi.fn()}
+        />,
+      );
+
+      const line = screen.queryByTestId('sync-simulation-conflicts-anonymized-Contact');
+      expect(line !== null).toBe(said);
+      if (said) {
+        expect(line?.textContent).toContain('personal data perhaps included');
+        expect(line?.textContent).toContain("“Overwrite it with the source's values”");
+      }
+    },
+  );
 
   it('says where a simulation stopped, and that a run would stop there too', () => {
     render(

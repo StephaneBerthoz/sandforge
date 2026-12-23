@@ -2075,6 +2075,9 @@
     "written": {
       "byThePlatform_one": "{{count}} rol de contacto vinculado al que la plataforma escribió con su oportunidad, para el contacto con el que entró, no escrito; con los campos del origen que le faltaban: {{given}}.",
       "byThePlatform_other": "{{count}} roles de contacto vinculados a los que la plataforma escribió con su oportunidad, para el contacto con el que entró cada una, no escritos; con los campos del origen que les faltaban: {{given}}.",
+      "conflicts_one": "{{count}} registro escrito tenía otros valores en el destino: «{{strategy}}» decidió cuál queda. Con un valor del destino conservado: {{kept}}. Campos que difieren: {{fields}}.",
+      "conflicts_other": "{{count}} registros escritos tenían otros valores en el destino: «{{strategy}}» decidió cuál queda. Con un valor del destino conservado: {{kept}}. Campos que difieren: {{fields}}.",
+      "conflictsAfterAnonymization": "El objeto se lee completo porque cambió su anonimización: algunos de estos registros pueden diferir solo por eso, y un valor que el destino conserva queda entonces como lo escribió una ejecución anterior, quizá con datos personales. Para reemplazarlo, ejecute la configuración completa con «{{strategy}}».",
       "linked_one": "{{count}} registro vinculado a un registro que la org de destino ya tiene, no escrito: el destino lo rechazó como duplicado de ese registro, y lo que la ejecución escribe debajo apunta allí.",
       "linked_other": "{{count}} registros vinculados a registros que la org de destino ya tiene, no escritos: el destino los rechazó como duplicados de esos registros, y lo que la ejecución escribe debajo apunta allí.",
       "refusal": "Las palabras del destino:",

@@ -2075,6 +2075,9 @@
     "written": {
       "byThePlatform_one": "{{count}} contact role linked to the one the platform wrote with its opportunity, for the contact it went in with, not written; given the source's fields it lacked: {{given}}.",
       "byThePlatform_other": "{{count}} contact roles linked to the ones the platform wrote with their opportunity, for the contact each went in with, not written; given the source's fields they lacked: {{given}}.",
+      "conflicts_one": "{{count}} record written held other values in the target: “{{strategy}}” decided which stays. Left with a value of the target: {{kept}}. Fields that differ: {{fields}}.",
+      "conflicts_other": "{{count}} records written held other values in the target: “{{strategy}}” decided which stays. Left with a value of the target: {{kept}}. Fields that differ: {{fields}}.",
+      "conflictsAfterAnonymization": "The object is read whole because the way it is anonymized changed: some of these records may differ for that alone, and a value the target keeps then stays as an earlier run wrote it, personal data perhaps included. To replace it, run the configuration in full with “{{strategy}}”.",
       "linked_one": "{{count}} record linked to a record the target org already holds, not written: the target refused it as a duplicate of that record, and what the run writes under it points there.",
       "linked_other": "{{count}} records linked to records the target org already holds, not written: the target refused them as duplicates of those records, and what the run writes under them points there.",
       "refusal": "The target's words:",

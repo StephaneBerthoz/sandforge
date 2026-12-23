@@ -503,6 +503,7 @@ export {
   syncMatchKeyOf,
   syncMatchKeyRefusal,
 } from './utils/sync-match-key.js';
+export { mayKeepEarlierAnonymization } from './utils/sync-conflicts.js';
 export { groupImportNotes, type GroupedImportNote } from './utils/import-notes.js';
 export {
   freeSyncConfigName,

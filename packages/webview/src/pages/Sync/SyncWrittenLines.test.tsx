@@ -46,6 +46,42 @@ describe('SyncWrittenLines', () => {
     expect(list.className).not.toContain('status-error');
   });
 
+  it('says the records that held other values in the target, and what was decided of them', () => {
+    const conflictsSettled = {
+      records: 2,
+      kept: 1,
+      fields: ['Name', 'Phone'],
+      strategy: 'target_wins' as const,
+    };
+    const { rerender } = render(<SyncWrittenLines result={{ conflictsSettled }} testId="lines" />);
+
+    expect(hasWrittenLines({ conflictsSettled })).toBe(true);
+    expect(screen.getByTestId('lines-conflicts').textContent).toBe(
+      "2 records written held other values in the target: “Keep the target's values” decided " +
+        'which stays. Left with a value of the target: 1. Fields that differ: Name, Phone.',
+    );
+    expect(screen.queryByTestId('lines-conflictsAnonymized')).toBeNull();
+
+    // Read whole for a changed anonymization: what the target keeps may be in clear.
+    const delta = {
+      read: 'full' as const,
+      reason: 'anonymization_changed' as const,
+      changed: 2,
+      deletionsChecked: false,
+    };
+    rerender(<SyncWrittenLines result={{ conflictsSettled, delta }} testId="lines" />);
+    expect(screen.getByTestId('lines-conflictsAnonymized').textContent).toContain(
+      "To replace it, run the configuration in full with “Overwrite it with the source's values”.",
+    );
+    rerender(
+      <SyncWrittenLines
+        result={{ conflictsSettled: { ...conflictsSettled, kept: 0 }, delta }}
+        testId="lines"
+      />,
+    );
+    expect(screen.queryByTestId('lines-conflictsAnonymized')).toBeNull();
+  });
+
   it('says the contact roles linked to the ones the platform wrote with their opportunity, and how many an update gave their fields', async () => {
     const result = {
       writtenByThePlatform: {

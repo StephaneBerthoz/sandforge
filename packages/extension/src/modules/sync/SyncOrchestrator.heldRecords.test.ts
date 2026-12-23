@@ -286,6 +286,39 @@ describe('the target record a row finds, on a bidirectional run', () => {
     expect(simulated.objects[0]).toMatchObject({ conflicts: 1 });
   });
 
+  it.each([
+    ['target_wins', 1],
+    ['merge', 0],
+  ] as const)(
+    'is counted once written over or kept: %s says so on the object’s result',
+    async (conflictStrategy, kept) => {
+      const { orchestrator } = wired(
+        [source(), source({ Id: fakeId('001', 2), Ext_Id__c: 'K2' })],
+        [held()],
+      );
+
+      const [account] = (await orchestrator.execute(config({ conflictStrategy }))).objectResults;
+
+      // The count was 0 whatever the run found.
+      expect(account.conflictCount).toBe(1);
+      expect(account.conflictsSettled).toEqual({
+        records: 1,
+        kept,
+        fields: ['Name', 'Status__c'],
+        strategy: conflictStrategy,
+      });
+    },
+  );
+
+  it('is counted for no conflict on a record both orgs hold alike', async () => {
+    const { orchestrator } = wired([source()], [{ ...source(), Id: fakeId('001', 901) }]);
+
+    const [account] = (await orchestrator.execute(config())).objectResults;
+
+    expect(account.conflictCount).toBe(0);
+    expect(account.conflictsSettled).toBeUndefined();
+  });
+
   it('fails the run, nothing sent of the object, when the target cannot be read', async () => {
     const { orchestrator, sent } = wired([source()], [held()], 'REQUEST_LIMIT_EXCEEDED');
 

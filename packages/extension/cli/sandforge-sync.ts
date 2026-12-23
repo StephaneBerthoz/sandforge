@@ -271,6 +271,7 @@ import {
   readCutRemedy,
 } from '../src/modules/sync/syncReadCap.js';
 import { commandOf, typedWord } from './invocation.js';
+import { conflictsSettledLines, simulatedConflictLines } from './syncConflictLines.js';
 import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
 import {
   SFDMU_FLAG,
@@ -2004,7 +2005,9 @@ export function simulationLines(
     if ((o.encryptedLeftOut ?? []).length > 0) {
       lines.push(`      ${encryptedLeftOutLine(o.encryptedLeftOut ?? [])}`);
     }
-    if (o.conflictFields.length > 0) lines.push(`      differ on: ${o.conflictFields.join(', ')}`);
+    for (const line of simulatedConflictLines(o, simulation.conflictStrategy)) {
+      lines.push(`      ${line}`);
+    }
     if (o.files) {
       lines.push(
         `      files: would copy ${o.files.copied}, add ${o.files.versions} version(s), ` +
@@ -2138,9 +2141,11 @@ export function objectWrittenLines(
     | 'writtenWithoutFields'
     | 'encryptedLeftOut'
     | 'matchKey'
+    | 'conflictsSettled'
+    | 'delta'
   >,
 ): string[] {
-  const lines: string[] = [];
+  const lines: string[] = conflictsSettledLines(result);
   if (result.matchKey) lines.push(matchKeyLine(result.matchKey));
   if ((result.encryptedLeftOut ?? []).length > 0) {
     lines.push(encryptedLeftOutLine(result.encryptedLeftOut ?? []));
