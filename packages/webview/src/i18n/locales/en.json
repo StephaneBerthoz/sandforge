@@ -2012,6 +2012,13 @@
         "anonymization_changed": "Full read (anonymization turned on or off, or another salt)",
         "anonymization_rule_changed": "Full read (anonymization rules updated by SandForge)"
       },
+      "also": {
+        "scope_changed": "also: filter, fields, key, mapping or files changed",
+        "removed": "also: a removal took back copies it had written",
+        "target_refreshed": "also: the target sandbox was refreshed",
+        "anonymization_changed": "also: anonymization turned on or off, or another salt",
+        "anonymization_rule_changed": "also: anonymization rules updated by SandForge"
+      },
       "toggleDetails": "Each object reads the records its source changed since its last successful run, starting five minutes earlier to catch saves that landed during a read. The first run, a run after its filter, fields, key or mapping changed, its files or its anonymization were turned on or off, or its salt changed, and a run after \"Run full next time\" read everything. What a delta run reads twice it writes twice, so every object must be written by upsert on an External ID, or by update. A watermark is kept for a saved configuration only: save it, then run it from here, from the saved configurations or on a schedule.",
       "deletesDetails": "Off unless ticked. A delta run reads the source's recycle bin for the records deleted since its last good run, within the object's filter, and deletes the one target record each is tied to by the key the write matches on. A target record it cannot tie to exactly one deleted record, or whose key a source record still holds, is kept. An object read whole because its filter, its fields or its anonymization changed looks for them too; a first run, and one after \"Run full next time\", cannot say since when and look for none. They go once every record is written. Records emptied from the recycle bin are not seen. Production Guard judges the run as a delete. Removing the run brings them back from the target's recycle bin while they are there.",
       "toggleHint": "Reads only the records changed since this saved configuration's last good run.",
@@ -2098,7 +2105,7 @@
       "byThePlatform_other": "{{count}} contact roles linked to the ones the platform wrote with their opportunity, for the contact each went in with, not written; given the source's fields they lacked: {{given}}.",
       "conflicts_one": "{{count}} record written held other values in the target: “{{strategy}}” decided which stays. Left with a value of the target: {{kept}}. Fields that differ: {{fields}}.",
       "conflicts_other": "{{count}} records written held other values in the target: “{{strategy}}” decided which stays. Left with a value of the target: {{kept}}. Fields that differ: {{fields}}.",
-      "conflictsAfterAnonymization": "The object is read whole because the way it is anonymized changed: some of these records may differ for that alone, and a value the target keeps then stays as an earlier run wrote it, personal data perhaps included. To replace it, run the configuration in full with “{{strategy}}”.",
+      "conflictsAfterAnonymization": "The object is read whole because the way it is anonymized changed: some of these records may differ for that alone, and a value the target keeps then stays as it was, personal data perhaps included. To replace it, run the configuration in full with “{{strategy}}”.",
       "linked_one": "{{count}} record linked to a record the target org already holds, not written: the target refused it as a duplicate of that record, and what the run writes under it points there.",
       "linked_other": "{{count}} records linked to records the target org already holds, not written: the target refused them as duplicates of those records, and what the run writes under them points there.",
       "refusal": "The target's words:",

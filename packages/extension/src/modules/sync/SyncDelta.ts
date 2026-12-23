@@ -221,6 +221,8 @@ export type ObjectReadPlan =
   | {
       read: 'full';
       reason: SyncFullReadReason;
+      /** The other reasons that hold, where the object had a watermark (`SyncDeltaOutcome.otherReasons`). */
+      otherReasons?: SyncFullReadReason[];
       fingerprint: string;
       /**
        * The watermark the object had, where it is read whole for another
@@ -276,7 +278,10 @@ function saltOf(anonymizedWith: string): string {
  * turned on or off, or another salt", and neither had happened. A whole read
  * of an object that has a watermark keeps it at hand (`had`): the new one is
  * recorded past what the source deleted since the last, which no later run
- * looked for.
+ * looked for. It says every reason that holds, the first apart
+ * (`otherReasons`): a refresh of the target alone was said when the
+ * anonymization had changed too, and with it went the warning on the personal
+ * values the target keeps.
  *
  * @param load - What the store holds, or `null` when the configuration is not saved.
  * @param anonymizedWith - What the run anonymizes with ({@link anonymizedWithOf}).
@@ -303,30 +308,32 @@ export function planObjectRead(
   if (!entry) {
     return { read: 'full', reason: load.state.resetAt ? 'reset' : 'first_run', fingerprint };
   }
-  const whole = (reason: SyncFullReadReason): ObjectReadPlan => ({
-    read: 'full',
-    reason,
-    fingerprint,
-    had: {
-      watermark: entry.watermark,
-      ...(entry.readAt !== undefined ? { readAt: entry.readAt } : {}),
-    },
-  });
-  // Before what an earlier run wrote under another scope, or was taken back:
-  // none of it is in the org that answers now.
-  if (entry.refreshedAt !== undefined) return whole('target_refreshed');
-  if (entry.fingerprint !== fingerprint) return whole('scope_changed');
+  // A refresh first: none of what an earlier run wrote under another scope,
+  // or was taken back, is in the org that answers now.
+  const reasons: SyncFullReadReason[] = [];
+  if (entry.refreshedAt !== undefined) reasons.push('target_refreshed');
+  if (entry.fingerprint !== fingerprint) reasons.push('scope_changed');
   if (entry.anonymizedWith !== anonymizedWith) {
-    if (
+    const sameSalt =
       entry.anonymizedWith !== undefined &&
       anonymizedWith !== undefined &&
-      saltOf(entry.anonymizedWith) === saltOf(anonymizedWith)
-    ) {
-      return whole('anonymization_rule_changed');
-    }
-    return whole('anonymization_changed');
+      saltOf(entry.anonymizedWith) === saltOf(anonymizedWith);
+    reasons.push(sameSalt ? 'anonymization_rule_changed' : 'anonymization_changed');
   }
-  if (entry.removedAt !== undefined) return whole('removed');
+  if (entry.removedAt !== undefined) reasons.push('removed');
+  const [reason, ...otherReasons] = reasons;
+  if (reason !== undefined) {
+    return {
+      read: 'full',
+      reason,
+      ...(otherReasons.length > 0 ? { otherReasons } : {}),
+      fingerprint,
+      had: {
+        watermark: entry.watermark,
+        ...(entry.readAt !== undefined ? { readAt: entry.readAt } : {}),
+      },
+    };
+  }
   return {
     read: 'delta',
     since: entry.watermark,
@@ -795,7 +802,10 @@ export function deltaOutcomeOf(
             ? { filterNotFollowed: plan.notFollowed }
             : {}),
         }
-      : { reason: plan.reason }),
+      : {
+          reason: plan.reason,
+          ...(plan.otherReasons ? { otherReasons: plan.otherReasons } : {}),
+        }),
     changed,
     deletionsChecked: deletions !== undefined,
     ...(propagates && deletions === undefined

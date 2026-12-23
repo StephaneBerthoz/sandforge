@@ -12,6 +12,20 @@ describe('mayKeepEarlierAnonymization', () => {
     },
   );
 
+  it('is true whatever reason of the whole read comes first, once the anonymization changed too', () => {
+    for (const reason of ['target_refreshed', 'scope_changed', 'no_modstamp'] as const) {
+      const delta = { reason, otherReasons: ['anonymization_rule_changed' as const] };
+      expect(mayKeepEarlierAnonymization(delta, 'target_wins')).toBe(true);
+      expect(mayKeepEarlierAnonymization(delta, 'source_wins')).toBe(false);
+    }
+    expect(
+      mayKeepEarlierAnonymization(
+        { reason: 'target_refreshed', otherReasons: ['scope_changed'] },
+        'target_wins',
+      ),
+    ).toBe(false);
+  });
+
   it('is false of any other read', () => {
     expect(mayKeepEarlierAnonymization({ reason: 'scope_changed' }, 'target_wins')).toBe(false);
     expect(mayKeepEarlierAnonymization({}, 'target_wins')).toBe(false);

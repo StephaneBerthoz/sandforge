@@ -696,6 +696,22 @@ describe('a saved configuration on the command line', () => {
     ).toBe(
       'delta: read whole (anonymization_changed), 22 record(s); a dry run records no watermark',
     );
+    // Every reason that holds, the first alone being what it was read whole for.
+    expect(
+      deltaLine({
+        read: 'full',
+        reason: 'target_refreshed',
+        otherReasons: ['scope_changed', 'anonymization_rule_changed'],
+        changed: 22,
+        deletionsChecked: false,
+        deleted: 0,
+        deleteFailed: 0,
+        recorded: '2026-12-04T00:01:00.000Z',
+      }),
+    ).toBe(
+      'delta: read whole (target_refreshed, scope_changed, anonymization_rule_changed), ' +
+        '22 record(s); watermark recorded',
+    );
   });
 
   it('says why the watermark of an object stayed when the run left lookups it was to set', () => {

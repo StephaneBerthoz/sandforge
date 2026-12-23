@@ -32,6 +32,7 @@ export const SyncDeltaLine: React.FC<SyncDeltaLineProps> = ({ delta, simulated, 
     parts.push(t('sync.delta.since', { time: time(delta.readFrom ?? delta.since ?? '') }));
   } else {
     parts.push(t(`sync.delta.full.${delta.reason ?? 'first_run'}`));
+    for (const also of delta.otherReasons ?? []) parts.push(t(`sync.delta.also.${also}`));
   }
   parts.push(t('sync.delta.changed', { count: delta.changed }));
   if (delta.deletionsChecked) {

@@ -2289,7 +2289,8 @@ export function deltaLine(delta: SyncDeltaOutcome, simulated = false): string {
         (earlier
           ? `, before the watermark ${delta.since} to catch saves that landed during the last read`
           : '')
-      : `delta: read whole (${delta.reason ?? 'no watermark'}), ${delta.changed} record(s)`;
+      : `delta: read whole (${[delta.reason ?? 'no watermark', ...(delta.otherReasons ?? [])].join(', ')}), ` +
+        `${delta.changed} record(s)`;
   const deletions = delta.deletionsChecked
     ? `, ${delta.deleted} ${simulated ? 'would be deleted' : 'deleted'} as the source deleted them` +
       (delta.deleteFailed > 0 ? `, ${delta.deleteFailed} refused` : '')

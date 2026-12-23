@@ -239,6 +239,39 @@ describe('planObjectRead', () => {
     }
   });
 
+  it('says every reason that holds for the whole read beside the first, and none where one alone does', () => {
+    const entry = watermark({ anonymizedWith: 'run+texts' });
+    const planOf = (over: Partial<SyncWatermark>, where?: string) =>
+      planObjectRead(
+        CONFIG,
+        account(where !== undefined ? { where } : {}),
+        { kind: 'stored', state: { version: 1, entries: [{ ...entry, ...over }] } },
+        'run+shorttexts',
+      );
+    const refreshedAt = '2026-10-14T09:00:00.000Z';
+
+    expect(planOf({ refreshedAt })).toMatchObject({
+      reason: 'target_refreshed',
+      otherReasons: ['anonymization_rule_changed'],
+    });
+    expect(planOf({ refreshedAt }, "Type = 'B'")).toMatchObject({
+      reason: 'target_refreshed',
+      otherReasons: ['scope_changed', 'anonymization_rule_changed'],
+    });
+    expect(planOf({ removedAt: refreshedAt }, "Type = 'B'")).toMatchObject({
+      reason: 'scope_changed',
+      otherReasons: ['anonymization_rule_changed', 'removed'],
+    });
+    expect(planOf({})).toMatchObject({ reason: 'anonymization_rule_changed' });
+    expect(planOf({})).not.toHaveProperty('otherReasons');
+    // Said of the read as the run answers it.
+    expect(deltaOutcomeOf(planOf({ refreshedAt }), 3)).toMatchObject({
+      reason: 'target_refreshed',
+      otherReasons: ['anonymization_rule_changed'],
+    });
+    expect(deltaOutcomeOf(planOf({}), 3)).not.toHaveProperty('otherReasons');
+  });
+
   it('keeps at hand the watermark of an object read whole for another reason, to look for deletions from', () => {
     const known = {
       kind: 'stored' as const,

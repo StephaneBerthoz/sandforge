@@ -820,6 +820,27 @@ describe('SyncOrchestrator — delta runs', () => {
       expect(simulation.anonymization).toMatchObject({ fields: {}, noRows: ['Account'] });
     });
 
+    it('says so beside a refresh of the target, or a source without a stamp, which is why the object is read whole first', async () => {
+      await orchestrator().execute(deltaConfig());
+      store.forgetTarget('tgt-org');
+      const simulating = orchestrator({ ...anonymizing, findInTarget: async () => new Map() });
+
+      const refreshed = await simulating.simulate(deltaConfig());
+      orgs.noModstamp = true;
+      const unstamped = await simulating.simulate(deltaConfig());
+
+      expect(refreshed.objects[0].delta).toMatchObject({
+        read: 'full',
+        reason: 'target_refreshed',
+        otherReasons: ['anonymization_changed'],
+      });
+      expect(unstamped.objects[0].delta).toMatchObject({
+        read: 'full',
+        reason: 'no_modstamp',
+        otherReasons: ['target_refreshed', 'anonymization_changed'],
+      });
+    });
+
     it('is said by the simulation as the run will read it', async () => {
       await orchestrator().execute(deltaConfig());
 

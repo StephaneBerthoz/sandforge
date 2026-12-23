@@ -284,8 +284,14 @@ export interface SyncDeltaOutcome {
    * full read, and in a result kept before 1.88.0.
    */
   readFrom?: string;
-  /** On a full read: why. */
+  /** On a full read: why, the first reason that holds. */
   reason?: SyncFullReadReason;
+  /**
+   * On a full read: the other reasons that hold besides `reason`, where the
+   * object had a watermark. A refresh of the target alone was said when the
+   * anonymization had changed too. Absent when `reason` is the only one.
+   */
+  otherReasons?: SyncFullReadReason[];
   /**
    * On a delta read: what the object's filter reads that can change while the
    * record does not — a parent's field, a relative date, a formula over them

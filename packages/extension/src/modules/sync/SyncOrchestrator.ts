@@ -3045,8 +3045,16 @@ export class SyncOrchestrator {
     try {
       return { plan, mark: await reads.latestModstamp(objectConfig.objectApiName) };
     } catch {
+      // What the object's watermark said still holds beside it.
+      const besides =
+        plan.read === 'full' && plan.had ? [plan.reason, ...(plan.otherReasons ?? [])] : [];
       return {
-        plan: { read: 'full', reason: 'no_modstamp', fingerprint: plan.fingerprint },
+        plan: {
+          read: 'full',
+          reason: 'no_modstamp',
+          ...(besides.length > 0 ? { otherReasons: besides } : {}),
+          fingerprint: plan.fingerprint,
+        },
         mark: null,
       };
     }

@@ -75,6 +75,23 @@ describe('SyncWrittenLines', () => {
     expect(screen.getByTestId('lines-conflictsAnonymized').textContent).toContain(
       "To replace it, run the configuration in full with “Overwrite it with the source's values”.",
     );
+    // A refresh of the target said first silenced it, though the values it brought stayed.
+    rerender(
+      <SyncWrittenLines
+        result={{
+          conflictsSettled,
+          delta: {
+            ...delta,
+            reason: 'target_refreshed',
+            otherReasons: ['anonymization_rule_changed'],
+          },
+        }}
+        testId="lines"
+      />,
+    );
+    expect(screen.getByTestId('lines-conflictsAnonymized').textContent).toContain(
+      'a value the target keeps then stays as it was, personal data perhaps included',
+    );
     rerender(
       <SyncWrittenLines
         result={{ conflictsSettled: { ...conflictsSettled, kept: 0 }, delta }}

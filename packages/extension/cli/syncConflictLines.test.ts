@@ -33,8 +33,19 @@ describe('conflictsSettledLines', () => {
     });
 
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toContain('as an earlier run wrote it, personal data perhaps included');
+    expect(lines[1]).toContain('stays as it was, personal data perhaps included');
     expect(lines[1]).toContain('Run full next time');
+    // Nor does a refresh of the target, which is why it was read whole first, silence it.
+    expect(
+      conflictsSettledLines({
+        conflictsSettled: settled,
+        delta: {
+          ...delta,
+          reason: 'target_refreshed',
+          otherReasons: ['anonymization_rule_changed'],
+        },
+      })[1],
+    ).toBe(lines[1]);
     // Nothing kept, nothing left in clear.
     expect(
       conflictsSettledLines({ conflictsSettled: { ...settled, kept: 0 }, delta }),

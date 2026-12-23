@@ -84,6 +84,20 @@ describe('SyncDeltaLine', () => {
     );
   });
 
+  it('says every other reason that holds beside the first', () => {
+    expect(
+      lineText(
+        outcome({
+          read: 'full',
+          reason: 'target_refreshed',
+          otherReasons: ['scope_changed', 'anonymization_rule_changed'],
+        }),
+      ),
+    ).toMatch(
+      /^Full read \(the target sandbox was refreshed\) · also: filter, fields, key, mapping or files changed · also: anonymization rules updated by SandForge · 3 changed/,
+    );
+  });
+
   it('says a full read once the anonymization was turned on or off, or keyed by another salt', () => {
     expect(lineText(outcome({ read: 'full', reason: 'anonymization_changed' }))).toMatch(
       /^Full read \(anonymization turned on or off, or another salt\)/,

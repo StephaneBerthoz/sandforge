@@ -223,7 +223,10 @@ describe('docs/modules/sync.md', () => {
     expect(DOC).toContain(
       'a run after the anonymization was turned on or off or keyed by another salt',
     );
-    expect(SYNC_DELTA).toContain("return whole('anonymization_changed');");
+    expect(SYNC_DELTA).toContain(
+      "reasons.push(sameSalt ? 'anonymization_rule_changed' : 'anonymization_changed');",
+    );
+    expect(DOC).toContain('`delta.otherReasons` in `--json`');
     expect(DOC).toContain('keeps its previous watermark');
     expect(DOC).toContain('Production Guard judges such a run as a delete');
     expect(DOC).toContain('no metadata is deployed');
@@ -377,7 +380,7 @@ describe('docs/modules/sync.md', () => {
     expect(SYNC_REMOVAL_HANDLER).toContain("operation: 'delete',");
     expect(SYNC_REMOVAL_HANDLER).toContain('return guardTierOf(org);');
     expect(SYNC_REMOVAL_HANDLER).toContain("action: 'cleanup_delete',");
-    expect(SYNC_DELTA).toContain("if (entry.removedAt !== undefined) return whole('removed');");
+    expect(SYNC_DELTA).toContain("if (entry.removedAt !== undefined) reasons.push('removed');");
     expect(SYNC_CLI).toContain(
       'if (org.sandbox || isDeveloperEdition(org.edition)) return undefined;',
     );

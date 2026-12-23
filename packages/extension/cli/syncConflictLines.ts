@@ -20,13 +20,14 @@ const DECIDED: Readonly<Record<SyncConflictStrategy, string>> = {
 };
 
 /**
- * The warning on an object read whole because its anonymization changed: a
- * value the target keeps may be what an earlier run wrote in clear.
+ * The warning on an object read whole because its anonymization changed, among
+ * other reasons maybe: a value the target keeps may be in clear, written so by
+ * an earlier run or brought by a refresh of the target since.
  */
 const AFTER_ANONYMIZATION =
   'read whole because the way it is anonymized changed: some of these records may differ for ' +
-  'that alone, and a value the target keeps then stays as an earlier run wrote it, personal ' +
-  'data perhaps included. To replace it, run the configuration once in full (Run full next ' +
+  'that alone, and a value the target keeps then stays as it was, personal data perhaps ' +
+  'included. To replace it, run the configuration once in full (Run full next ' +
   "time, Saved tab) with its conflicts settled on the source's values";
 
 /** The lines of an object a run wrote; none when no record held other values. */
