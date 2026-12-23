@@ -1208,6 +1208,12 @@ describe('a forge resource of records, the records a query chooses', () => {
 
     seedTheSource(1);
 
-    expect((await plan()).plan.actions.map((action) => action.action)).toEqual(['replace']);
+    // The file is as it was: the source holds one more record under its query.
+    const why =
+      'what it clones changed since it was applied: in the file, or in what its query chooses ' +
+      'in the uat org';
+    expect((await plan()).plan.actions).toMatchObject([
+      { action: 'replace', why: `replaced: ${why}` },
+    ]);
   });
 });

@@ -106,7 +106,7 @@ import {
   applyPlan,
   removalSubjectOf,
   replacesInOneRunOf,
-  replayedCheckpointOf,
+  replayOfRun,
   runResultLines,
   usersReplacesOf,
   usersRunOf,
@@ -172,7 +172,11 @@ import {
   maskStoreOf,
   type MaskCreatedAfter,
 } from './env/kinds/mask.js';
-import { readReplayCheckpoint, type EnvReplayCheckpointRead } from './env/kinds/replay.js';
+import {
+  readReplayCheckpoint,
+  type EnvReplayCheckpointRead,
+  type ReplayOfRun,
+} from './env/kinds/replay.js';
 import {
   envTargetOf,
   myDomainListingWords,
@@ -1485,7 +1489,7 @@ async function previewRuns(
     // removal passes it over: read again, it cost a script and the org's
     // reads on every plan, one more at each replace.
     const replayedOf = (run: EnvRun): string | undefined =>
-      replayedCheckpointOf(run, name, where, prepared);
+      replayOfRun(run, name, where, prepared)?.checkpointId;
     const users =
       resource.kind === 'users' &&
       (options.whole === true || resolved.checked.file.resources[name]?.kind !== 'users')
@@ -1873,6 +1877,7 @@ async function planOf(
     ...(prepared.target.host !== undefined ? { host: prepared.target.host } : {}),
   };
   const usersUnknown = usersUnknownOf(prepared);
+  const replayed = lastReplaysOf(prepared);
   const common = {
     resolved: prepared.resolved,
     org,
@@ -1883,6 +1888,7 @@ async function planOf(
     maskStores: maskStoresOf(prepared),
     acceptUserEmails: args.acceptUserEmails,
     ...(Object.keys(usersUnknown).length > 0 ? { usersUnknown } : {}),
+    ...(Object.keys(replayed).length > 0 ? { replayed } : {}),
     ...(prepared.refreshed !== undefined ? { refreshed: prepared.refreshed } : {}),
     ...(prepared.noState !== undefined
       ? { refusal: prepared.noState.message, refusalCodes: [prepared.noState.code] }
@@ -1988,6 +1994,20 @@ function usersUnknownOf(prepared: Prepared): Record<string, string> {
     if (resource.kind !== 'users') continue;
     const unknown = usersReplacesOf(resource, where, prepared).unknown;
     if (unknown !== undefined) out[name] = unknown;
+  }
+  return out;
+}
+
+/** Of each replay resource the state holds, the checkpoint its last live run replayed, where that run says it. */
+function lastReplaysOf(prepared: Prepared): Record<string, ReplayOfRun> {
+  const { state, target, resolved } = prepared;
+  const where = { organizationId: target.organizationId, env: resolved.checked.file.name };
+  const out: Record<string, ReplayOfRun> = {};
+  for (const [name, resource] of liveResources(state)) {
+    const last = resource.runs.at(-1);
+    if (resource.kind !== 'replay' || last === undefined) continue;
+    const replayed = replayOfRun(last, name, where, prepared);
+    if (replayed !== undefined) out[name] = replayed;
   }
   return out;
 }

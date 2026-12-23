@@ -939,11 +939,11 @@ describe('a replay resource', () => {
     };
   }
 
-  /** A checkpoint of another org, kept on this machine as a take leaves one. */
-  async function kept(checkpointId = CHECKPOINT): Promise<void> {
+  /** A checkpoint of another org, kept on this machine as a take leaves one, `takenAt` when given. */
+  async function kept(checkpointId = CHECKPOINT, takenAt?: string): Promise<void> {
     const opened = openCheckpointStore({ root: join(journalDir, 'checkpoints'), locksDir });
     if ('refusal' in opened) throw new Error(opened.refusal.reason);
-    await fabricateCheckpoint(opened.store, {
+    const { checkpoint } = await fabricateCheckpoint(opened.store, {
       checkpointId,
       name: 'uat-before-refresh',
       org: { organizationId: FORMER_ID },
@@ -954,6 +954,7 @@ describe('a replay resource', () => {
         },
       ],
     });
+    if (takenAt !== undefined) await opened.store.write({ ...checkpoint, takenAt });
   }
 
   it('is blocked, in the refusal’s words, when this machine keeps no checkpoint it names, before any dry run', async () => {
@@ -1063,6 +1064,48 @@ describe('a replay resource', () => {
     expect(steps(replays.slice(before)).filter((line) => !line.includes('--preview'))).toEqual([
       [NEWER, '--remove'],
     ]);
+  });
+
+  it('says a newer checkpoint of the name it gives is why it runs again, never a change in the file nobody touched', async () => {
+    const NEWER = 'ck-20261117-091400-b2c3';
+    const named = (over: Record<string, unknown> = {}) => ({
+      version: 1,
+      name: ENV,
+      orgs: { former: { alias: 'DEV1' } },
+      resources: {
+        'test-data': {
+          kind: 'replay',
+          checkpoint: { name: 'uat-before-refresh' },
+          from: 'former',
+          ...over,
+        },
+      },
+    });
+    const whyOf = async (...args: string[]) => {
+      const planned = await plan(...args);
+      expect(planned.plan.actions[0]).toMatchObject({ resource: 'test-data', action: 'replace' });
+      return planned.plan.actions[0]?.why;
+    };
+    await kept(CHECKPOINT, '2026-11-14T17:47:50.000Z');
+    writeFile(named());
+    const applied = await apply();
+    expect(applied.code, applied.said).toBe(0);
+    await kept(NEWER, '2026-11-17T09:14:00.000Z');
+
+    const newer =
+      `the checkpoint it names is no longer the one it was applied from: ${NEWER}, taken ` +
+      `2026-11-17T09:14:00.000Z, in place of ${CHECKPOINT}`;
+    expect(await whyOf()).toBe(`replaced: ${newer}`);
+    expect(await whyOf('--quick')).toBe(`replaced: ${newer}`);
+
+    // The file changed as well: both are said.
+    writeFile(named({ mask: true }));
+    expect(await whyOf()).toBe(
+      `replaced: what it writes changed in the file since it was applied; ${newer}`,
+    );
+    // The id the file gives is the file's own change.
+    writeFile(replayFile({ id: NEWER }));
+    expect(await whyOf()).toBe('replaced: what it writes changed in the file since it was applied');
   });
 
   it('is blocked when the MCP server relays a file that keeps the contact points of its checkpoint, before any replay runs', async () => {

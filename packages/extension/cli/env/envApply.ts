@@ -187,6 +187,7 @@ import {
   replayOfSummaryFile,
   replayPurgedWhole,
   replayRunCount,
+  type ReplayOfRun,
 } from './kinds/replay.js';
 import {
   SEED_SCRIPT,
@@ -540,17 +541,17 @@ export function usersReplacesOf(
   return unknown !== undefined ? { unknown } : {};
 }
 
-/** The checkpoint a replay's run replayed, by its id, from its summary or its payload; undefined when neither says. */
-export function replayedCheckpointOf(
+/** The checkpoint a replay's run replayed, from its summary or its payload; undefined when neither says. */
+export function replayOfRun(
   run: EnvRun,
   resource: string,
   where: Where,
   deps: Pick<EnvStepDeps, 'store' | 'journalDir'>,
-): string | undefined {
+): ReplayOfRun | undefined {
   const subject = removalSubjectOf(run, where, deps, resource);
   if (subject === undefined) return undefined;
   try {
-    return replayOfSummaryFile(subject).checkpointId;
+    return replayOfSummaryFile(subject);
   } catch {
     return undefined;
   }
@@ -579,7 +580,7 @@ export function replacesInOneRunOf(
   if (read === undefined || 'refusal' in read) return true;
   return kept.runs.every((run) => {
     if (run.takenBack === true) return true;
-    const replayed = replayedCheckpointOf(run, resource.name, where, deps);
+    const replayed = replayOfRun(run, resource.name, where, deps)?.checkpointId;
     return replayed === undefined || replayed === read.checkpointId;
   });
 }

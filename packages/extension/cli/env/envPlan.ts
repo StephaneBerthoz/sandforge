@@ -14,7 +14,8 @@
  *   changed since by someone, or could not be read — or, for a frozen
  *   resource, its verification FAILED an object, named: left alone unless
  *   `--replace` or `--replace-drifted` asks;
- * - `replace`: what it writes changed in the file; a resource it depends on
+ * - `replace`: what it writes changed, in the file or in what it names (a newer
+ *   checkpoint, the records a query chooses); a resource it depends on
  *   runs again (new records, new Ids); its last run was stopped part way,
  *   partial or failed; its state was rebuilt by `state recover`, from run
  *   files that do not say what it was applied from; or the line asks. Its
@@ -90,7 +91,8 @@ import {
   planCheckpointsOf,
   type CheckpointEstimateRead,
 } from './envCheckpoints.js';
-import { fingerprintOf, type EnvFileResolved, type EnvFileResource } from './envFile.js';
+import { changedWhys } from './envChangedWhy.js';
+import type { EnvFileResolved, EnvFileResource } from './envFile.js';
 import {
   drawnCountsOf,
   dryRunCountOf,
@@ -112,6 +114,7 @@ import {
   type MaskCreatedAfter,
   type MaskPlace,
 } from './kinds/mask.js';
+import type { ReplayOfRun } from './kinds/replay.js';
 import {
   USERS_SCRIPT,
   changeWords,
@@ -199,6 +202,12 @@ export interface EnvPlanInput {
    * no removal takes back, and the plan says so.
    */
   usersUnknown?: Readonly<Record<string, string>>;
+  /**
+   * Of each replay resource applied, the checkpoint its last run replayed,
+   * where its run says it: one its name resolves to since is another reason to
+   * run again than a change in the file.
+   */
+  replayed?: Readonly<Record<string, ReplayOfRun>>;
   /** The state of the org before its refresh, kept under its former Id: said where the state is. */
   refreshed?: EnvPlan['state']['refreshed'];
   /**
@@ -534,7 +543,7 @@ export function classifyResources(
     | 'dryRuns'
     | 'maskStores'
   > &
-    Partial<Pick<EnvPlanInput, 'org' | 'usersUnknown'>>,
+    Partial<Pick<EnvPlanInput, 'org' | 'usersUnknown' | 'replayed'>>,
 ): EnvActionDraft[] {
   const { resolved, state, previews } = input;
   const quick = previews === undefined;
@@ -564,21 +573,23 @@ export function classifyResources(
     }
     const held = heldOf(previews?.[resource.name] ?? []);
     const reasons: string[] = [];
-    // A fingerprint is chained through what the resource depends on: one it
-    // depends on changed moves it too. Said as its own change, a resource
-    // the file left as it was read "what it writes changed in the file".
-    const asIfDepsKept = fingerprintOf(
-      resource,
-      Object.fromEntries(
-        resource.dependsOn.map((dep) => [dep, state?.resources[dep]?.fingerprint]),
-      ),
-    );
     // A state rebuilt from its run files names no fingerprint: what the file
     // writes now cannot be said to be what was applied, nor to differ from it.
     if (kept.recovered === true) {
       reasons.push(RECOVERED_WHY);
-    } else if (kept.fingerprint !== resource.fingerprint && kept.fingerprint !== asIfDepsKept) {
-      reasons.push('what it writes changed in the file since it was applied');
+    } else {
+      // A fingerprint is chained through what the resource depends on: one it
+      // depends on changed moves it too, which is said as that one's change.
+      reasons.push(
+        ...changedWhys(
+          resource,
+          kept.fingerprint,
+          Object.fromEntries(
+            resource.dependsOn.map((dep) => [dep, state?.resources[dep]?.fingerprint]),
+          ),
+          input.replayed?.[resource.name],
+        ),
+      );
     }
     const statusWhy = (
       kind === 'mask' ? MASK_STATUS_WHY : kind === 'users' ? USERS_STATUS_WHY : STATUS_WHY
