@@ -44,6 +44,25 @@ export function runOutcomeOf({
   return status === 'success' && !stopped && shortfalls === 0 ? 'done' : 'short';
 }
 
+/** What {@link runDrawnAsFailed} reads of a run. */
+export interface RunFailedFacts {
+  status: 'success' | 'partial' | 'failure';
+  /** The user's cancel stopped it. */
+  cancelled: boolean;
+  /** The records it failed. */
+  failedRecords: number;
+}
+
+/**
+ * Whether a run that wrote nothing is drawn as an error: it failed a record,
+ * or its status is no success. A Forge run that linked its account to the one
+ * the target held and had its contacts refused is partial, and read as a run
+ * that had nothing to do. A cancel before any record failed is the user's.
+ */
+export function runDrawnAsFailed({ status, cancelled, failedRecords }: RunFailedFacts): boolean {
+  return failedRecords > 0 || (status !== 'success' && !cancelled);
+}
+
 /** The colour and the mark of each outcome; only "done" is drawn in the success colour. */
 const TONES = {
   done: { icon: CheckCircle2, mark: 'text-status-success', edge: 'border-status-success' },
@@ -63,7 +82,7 @@ function toneOf(kind: RunOutcomeKind, failed: boolean): keyof typeof TONES {
 /** Props of {@link RunOutcome}. */
 export interface RunOutcomeProps {
   kind: RunOutcomeKind;
-  /** The run failed or was refused: a run that wrote nothing is then drawn as an error. */
+  /** The run failed ({@link runDrawnAsFailed}): a run that wrote nothing is then drawn as an error. */
   failed?: boolean;
   /** The run, in one sentence: what it wrote, where, and what it did not. */
   sentence: string;

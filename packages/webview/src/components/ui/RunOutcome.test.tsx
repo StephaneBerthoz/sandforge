@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import '../../i18n';
-import { RunOutcome, runOutcomeOf, type RunOutcomeFacts, type RunOutcomeKind } from './RunOutcome';
+import {
+  RunOutcome,
+  runDrawnAsFailed,
+  runOutcomeOf,
+  type RunOutcomeFacts,
+  type RunOutcomeKind,
+} from './RunOutcome';
 
 /** A run that wrote what it set out to, with nothing left out. */
 const DONE: RunOutcomeFacts = {
@@ -35,6 +41,22 @@ describe('runOutcomeOf', () => {
 
   it('calls a simulation a simulation, whatever it counted', () => {
     expect(runOutcomeOf({ ...DONE, simulation: true })).toBe('simulation');
+  });
+});
+
+describe('runDrawnAsFailed', () => {
+  it('draws as failed a run whose status is no success, or that failed a record', () => {
+    expect(runDrawnAsFailed({ status: 'failure', cancelled: false, failedRecords: 0 })).toBe(true);
+    // Partial for a record it linked to one already in the target.
+    expect(runDrawnAsFailed({ status: 'partial', cancelled: false, failedRecords: 3 })).toBe(true);
+    expect(runDrawnAsFailed({ status: 'partial', cancelled: false, failedRecords: 0 })).toBe(true);
+    expect(runDrawnAsFailed({ status: 'success', cancelled: false, failedRecords: 1 })).toBe(true);
+  });
+
+  it('draws quietly a success that failed nothing, and a run a cancel stopped before it failed a record', () => {
+    expect(runDrawnAsFailed({ status: 'success', cancelled: false, failedRecords: 0 })).toBe(false);
+    expect(runDrawnAsFailed({ status: 'partial', cancelled: true, failedRecords: 0 })).toBe(false);
+    expect(runDrawnAsFailed({ status: 'partial', cancelled: true, failedRecords: 2 })).toBe(true);
   });
 });
 

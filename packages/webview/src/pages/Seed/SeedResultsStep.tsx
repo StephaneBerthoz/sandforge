@@ -9,7 +9,7 @@ import type {
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useFileSave } from '../../hooks/useFileSave';
 import { Button } from '../../components/ui/Button';
-import { RunOutcome, runOutcomeOf } from '../../components/ui/RunOutcome';
+import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { SeedRunRemoval } from './SeedRunRemoval';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { recordToOpen, SeedOpenRecord } from './SeedOpenRecord';
@@ -186,7 +186,11 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
             written: executionResult.totalRecordsCreated,
             shortfalls: 0,
           })}
-          failed={executionResult.status === 'failure'}
+          failed={runDrawnAsFailed({
+            status: executionResult.status,
+            cancelled: executionResult.cancelled === true,
+            failedRecords: executionResult.totalRecordsFailed,
+          })}
           sentence={seedOutcomeSentence(t, {
             stopped: executionResult.cancelled === true,
             created: executionResult.totalRecordsCreated,

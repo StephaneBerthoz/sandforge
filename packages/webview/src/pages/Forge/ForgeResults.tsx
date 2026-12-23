@@ -105,7 +105,7 @@ import { ForgeWholeOrgDryRunResult } from './ForgeWholeOrgDryRun';
 import { ForgeSampleResult } from './ForgeSampleResult';
 import { ForgeRootsResult } from './ForgeRootsResult';
 import { ReviewOnceLine } from '../../components/ui/runReportParts';
-import { RunOutcome, runOutcomeOf } from '../../components/ui/RunOutcome';
+import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import {
   currencyRowsOf,
   forgeOutcomeSentence,
@@ -1091,7 +1091,11 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       <ForgeRunGateNotice />
       <RunOutcome
         kind={outcome}
-        failed={result?.status === 'failure'}
+        failed={runDrawnAsFailed({
+          status: result?.status ?? 'failure',
+          cancelled: stoppedByCancel || result?.cancelled === true,
+          failedRecords: failed,
+        })}
         sentence={sentence}
         testId="forge-results-outcome"
         lines={

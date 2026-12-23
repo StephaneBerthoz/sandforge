@@ -5,7 +5,7 @@ import { Select } from '../../components/ui/Select';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
-import { RunOutcome, runOutcomeOf } from '../../components/ui/RunOutcome';
+import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { CheckpointFirstOption } from '../../components/ui/CheckpointFirstOption';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -316,7 +316,11 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs })
                 written: result.totalRecordsCreated,
                 shortfalls: 0,
               })}
-              failed={result.status === 'failure'}
+              failed={runDrawnAsFailed({
+                status: result.status,
+                cancelled: result.cancelled === true,
+                failedRecords: result.totalRecordsFailed,
+              })}
               sentence={seedOutcomeSentence(t, {
                 stopped: result.cancelled === true,
                 created: result.totalRecordsCreated,

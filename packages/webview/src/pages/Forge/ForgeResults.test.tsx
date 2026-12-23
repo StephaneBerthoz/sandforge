@@ -4210,6 +4210,42 @@ describe('ForgeResults', () => {
       );
     });
 
+    it('draws as an error a partial run that wrote nothing, its account linked and its contacts refused', () => {
+      // Partial for the record it linked: drawn quietly, it read as a run that
+      // had nothing to do.
+      mockResult = Object.assign(PARTIAL(), {
+        createdCount: 0,
+        linkedExistingCount: 1,
+      }) as typeof mockResult;
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-outcome-sentence').textContent).toBe(
+        'Nothing was written to QA-SANDBOX. 2 records failed.',
+      );
+      expect(screen.getByTestId('forge-results-outcome-header').getAttribute('data-tone')).toBe(
+        'failed',
+      );
+    });
+
+    it('draws quietly a run that wrote nothing as it had nothing to write, and one a cancel stopped before its first write', () => {
+      mockResult = Object.assign(COPIED(), { createdCount: 0 }) as typeof mockResult;
+      const { unmount } = render(<ForgeResults />);
+      expect(screen.getByTestId('forge-results-outcome-header').getAttribute('data-tone')).toBe(
+        'quiet',
+      );
+      unmount();
+
+      mockResult = Object.assign(COPIED(), {
+        status: 'partial' as const,
+        cancelled: true,
+        createdCount: 0,
+      }) as typeof mockResult;
+      render(<ForgeResults />);
+      expect(screen.getByTestId('forge-results-outcome-header').getAttribute('data-tone')).toBe(
+        'quiet',
+      );
+    });
+
     it('says a simulation wrote nothing and what a real run would copy, with the way back to Review under it', () => {
       mockResult = Object.assign(COPIED(), {
         dryRun: true,
