@@ -2001,7 +2001,12 @@ const README_WORDS = 2650;
 
 test('the GitHub page links the listing and the install command in its first 150 words', () => {
   const text = read('README.md');
-  for (const said of [`](${LISTING})`, '`code --install-extension StephaneBerthoz.sandforge`']) {
+  // The link by its words: the version badge above it links the listing too,
+  // and nobody clicks a badge to install.
+  for (const said of [
+    `**[Install from the VS Code Marketplace](${LISTING})**`,
+    '`code --install-extension StephaneBerthoz.sandforge`',
+  ]) {
     const at = text.indexOf(said);
     assert.notEqual(at, -1, `the README does not hold ${said}`);
     const words = wordsOf(text.slice(0, at)).length;
