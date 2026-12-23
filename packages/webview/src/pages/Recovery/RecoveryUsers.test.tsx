@@ -208,6 +208,59 @@ describe('RecoveryUsers', () => {
     expect(screen.getByTestId('recovery-users-apply')).toBeDisabled();
   });
 
+  it('says the users written were not read again, and to simulate again, never that the org refused something nor its raw words', () => {
+    open();
+    simulateAna();
+    fireEvent.click(screen.getByTestId('recovery-users-acceptUserEmails').querySelector('input')!);
+    fireEvent.click(screen.getByTestId('recovery-users-apply'));
+    act(() =>
+      host.current?.answer('recovery:users:apply', 'recovery:users:apply:response', {
+        orgId: 'org-uat',
+        applied: appliedAna({ status: 'partial', notReadBack: 'socket hang up' }),
+      }),
+    );
+
+    const result = screen.getByTestId('recovery-users-result');
+    expect(result).toHaveTextContent(
+      'Run 1 wrote what was asked, but the users of UAT could not be read again after it: each ' +
+        'change is shown as the org answered it. Simulate again to read where the users stand.',
+    );
+    expect(result).not.toHaveTextContent('what UAT refused is named');
+    expect(result).not.toHaveTextContent('socket hang up');
+    // The way out it names is open.
+    expect(screen.getByTestId('recovery-users-simulate')).toBeEnabled();
+  });
+
+  it('says both of a run the org refused part of and whose users were not read again', () => {
+    open();
+    simulateAna();
+    fireEvent.click(screen.getByTestId('recovery-users-acceptUserEmails').querySelector('input')!);
+    fireEvent.click(screen.getByTestId('recovery-users-apply'));
+    const ana = appliedAna().users[0]!;
+    act(() =>
+      host.current?.answer('recovery:users:apply', 'recovery:users:apply:response', {
+        orgId: 'org-uat',
+        applied: appliedAna({
+          status: 'partial',
+          notReadBack: 'socket hang up',
+          users: [
+            {
+              ...ana,
+              refused: [
+                { change: { what: 'frozen', from: true, to: false }, code: 'NO', message: 'no' },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+
+    const result = screen.getByTestId('recovery-users-result');
+    expect(result).toHaveTextContent('what UAT refused is named under each user.');
+    expect(result).toHaveTextContent('The users could not be read again after the run');
+    expect(result).not.toHaveTextContent('wrote what was asked');
+  });
+
   it('says what the run came to take back and found gone already, never that nothing changed', () => {
     open();
     simulateAna();

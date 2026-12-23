@@ -4,6 +4,7 @@ import type {
   RecoveryStatus,
   RecoveryStepId,
   RecoveryUser,
+  UsersApplyAnswer,
   UsersAutomation,
   UsersConfig,
   UsersConfigUser,
@@ -417,6 +418,7 @@ export const USERS_REFUSAL_KEYS: Record<string, string> = {
   USERS_PROFILE_UNKNOWN: 'recovery.users.refusal.USERS_PROFILE_UNKNOWN',
   USERS_PERMISSION_SET_UNKNOWN: 'recovery.users.refusal.USERS_PERMISSION_SET_UNKNOWN',
   USERS_GROUP_UNKNOWN: 'recovery.users.refusal.USERS_GROUP_UNKNOWN',
+  USERS_TWO_GROUPS: 'recovery.users.refusal.USERS_TWO_GROUPS',
   USERS_NO_LOGIN: 'recovery.users.refusal.USERS_NO_LOGIN',
   USERS_RUN_NOT_FOUND: 'recovery.users.refusal.USERS_RUN_NOT_FOUND',
   USERS_RUN_REPLACED: 'recovery.users.refusal.USERS_RUN_REPLACED',
@@ -425,4 +427,26 @@ export const USERS_REFUSAL_KEYS: Record<string, string> = {
 /** The key a refusal of the users is worded by. */
 export function usersRefusalKeyOf(code: string): string {
   return USERS_REFUSAL_KEYS[code] ?? 'recovery.users.refusal.other';
+}
+
+/** The sentence each status a run ended in is said by. */
+const USERS_END_KEYS: Record<UsersApplyAnswer['status'], string> = {
+  success: 'recovery.users.result.success',
+  partial: 'recovery.users.result.partial',
+  failure: 'recovery.users.result.failure',
+  cancelled: 'recovery.users.result.cancelled',
+};
+
+/**
+ * What a run ended by, in the page's words: its status, then that its users
+ * could not be read again, when they could not. A run partial for that alone
+ * had nothing refused, and is never said to name a refusal.
+ */
+export function usersEndKeysOf(applied: UsersApplyAnswer): string[] {
+  const status = USERS_END_KEYS[applied.status];
+  if (applied.notReadBack === undefined) return [status];
+  const refused = applied.users.some((user) => (user.refused ?? []).length > 0);
+  return applied.status === 'partial' && !refused
+    ? ['recovery.users.result.writtenNotRead']
+    : [status, 'recovery.users.result.notReadBack'];
 }

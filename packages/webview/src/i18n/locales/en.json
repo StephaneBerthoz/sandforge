@@ -10048,6 +10048,7 @@
         "USERS_PROFILE_UNKNOWN": "A profile the list names is not in {{alias}}.",
         "USERS_PERMISSION_SET_UNKNOWN": "A permission set the list names is not in {{alias}}.",
         "USERS_GROUP_UNKNOWN": "A group or queue the list names is not in {{alias}}.",
+        "USERS_TWO_GROUPS": "A public group and a queue of {{alias}} have one same API name the list names: rename one in Setup, or take the name out of the list.",
         "USERS_NO_LOGIN": "{{username}}: {{alias}} keeps no login of this user, which a freeze needs.",
         "USERS_RUN_NOT_FOUND": "This machine keeps no run of that number for {{alias}}: simulate again.",
         "USERS_RUN_REPLACED": "The run to replace was replaced since: simulate again.",
@@ -10065,6 +10066,8 @@
       "result": {
         "success": "Run {{run}}: the users are set up as asked.",
         "partial": "Run {{run}} ended partial: what {{alias}} refused is named under each user.",
+        "writtenNotRead": "Run {{run}} wrote what was asked, but the users of {{alias}} could not be read again after it: each change is shown as the org answered it. Simulate again to read where the users stand.",
+        "notReadBack": "The users could not be read again after the run: each change is shown as the org answered it. Simulate again to read where they stand.",
         "failure": "Run {{run}} was refused before it wrote anything.",
         "cancelled": "Run {{run}} was stopped: what it did before the stop is listed.",
         "emails_one": "Salesforce emailed {{formatted}} person the link that confirms the address.",

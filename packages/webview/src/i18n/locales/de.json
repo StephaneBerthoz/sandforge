@@ -10048,6 +10048,7 @@
         "USERS_PROFILE_UNKNOWN": "Ein Profil, das die Liste nennt, gibt es in {{alias}} nicht.",
         "USERS_PERMISSION_SET_UNKNOWN": "Einen Berechtigungssatz, den die Liste nennt, gibt es in {{alias}} nicht.",
         "USERS_GROUP_UNKNOWN": "Eine Gruppe oder Warteschlange, die die Liste nennt, gibt es in {{alias}} nicht.",
+        "USERS_TWO_GROUPS": "Eine öffentliche Gruppe und eine Warteschlange von {{alias}} haben denselben API-Namen, den die Liste nennt: Benennen Sie eine davon im Setup um oder nehmen Sie den Namen aus der Liste.",
         "USERS_NO_LOGIN": "{{username}}: {{alias}} hat keine Anmeldung dieses Benutzers, die ein Einfrieren braucht.",
         "USERS_RUN_NOT_FOUND": "Dieser Rechner hat keinen Lauf mit dieser Nummer für {{alias}}: Simulieren Sie erneut.",
         "USERS_RUN_REPLACED": "Der zu ersetzende Lauf wurde inzwischen ersetzt: Simulieren Sie erneut.",
@@ -10065,6 +10066,8 @@
       "result": {
         "success": "Lauf {{run}}: Die Benutzer sind wie verlangt eingerichtet.",
         "partial": "Lauf {{run}} endete teilweise: Was {{alias}} abgelehnt hat, steht unter jedem Benutzer.",
+        "writtenNotRead": "Lauf {{run}} hat das Verlangte geschrieben, aber die Benutzer von {{alias}} konnten danach nicht erneut gelesen werden: Jede Änderung steht so da, wie die Org sie beantwortet hat. Simulieren Sie erneut, um den Stand der Benutzer zu lesen.",
+        "notReadBack": "Die Benutzer konnten nach dem Lauf nicht erneut gelesen werden: Jede Änderung steht so da, wie die Org sie beantwortet hat. Simulieren Sie erneut, um ihren Stand zu lesen.",
         "failure": "Lauf {{run}} wurde abgelehnt, bevor er etwas geschrieben hat.",
         "cancelled": "Lauf {{run}} wurde gestoppt: Was er vor dem Stopp getan hat, ist aufgeführt.",
         "emails_one": "Salesforce hat {{formatted}} Person den Link gesendet, der die Adresse bestätigt.",

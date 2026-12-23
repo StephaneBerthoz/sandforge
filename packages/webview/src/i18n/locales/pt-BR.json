@@ -10048,6 +10048,7 @@
         "USERS_PROFILE_UNKNOWN": "Um perfil que a lista nomeia não existe em {{alias}}.",
         "USERS_PERMISSION_SET_UNKNOWN": "Um conjunto de permissões que a lista nomeia não existe em {{alias}}.",
         "USERS_GROUP_UNKNOWN": "Um grupo ou uma fila que a lista nomeia não existe em {{alias}}.",
+        "USERS_TWO_GROUPS": "Um grupo público e uma fila de {{alias}} têm o mesmo nome de API, que a lista nomeia: renomeie um deles no Setup ou tire esse nome da lista.",
         "USERS_NO_LOGIN": "{{username}}: {{alias}} não guarda nenhum login deste usuário, que um congelamento exige.",
         "USERS_RUN_NOT_FOUND": "Esta máquina não guarda nenhuma execução com esse número para {{alias}}: simule novamente.",
         "USERS_RUN_REPLACED": "A execução a substituir já foi substituída: simule novamente.",
@@ -10065,6 +10066,8 @@
       "result": {
         "success": "Execução {{run}}: os usuários estão configurados como pedido.",
         "partial": "A execução {{run}} terminou parcial: o que {{alias}} recusou aparece sob cada usuário.",
+        "writtenNotRead": "A execução {{run}} gravou o que foi pedido, mas os usuários de {{alias}} não puderam ser lidos de novo depois dela: cada mudança aparece como a org respondeu. Simule novamente para ler o estado dos usuários.",
+        "notReadBack": "Os usuários não puderam ser lidos de novo depois da execução: cada mudança aparece como a org respondeu. Simule novamente para ler o estado deles.",
         "failure": "A execução {{run}} foi recusada antes de gravar qualquer coisa.",
         "cancelled": "A execução {{run}} foi parada: o que ela fez antes da parada está listado.",
         "emails_one": "A Salesforce enviou a {{formatted}} pessoa o link que confirma o endereço.",

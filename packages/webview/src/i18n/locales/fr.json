@@ -10048,6 +10048,7 @@
         "USERS_PROFILE_UNKNOWN": "Un profil que nomme la liste n'existe pas dans {{alias}}.",
         "USERS_PERMISSION_SET_UNKNOWN": "Un ensemble d'autorisations que nomme la liste n'existe pas dans {{alias}}.",
         "USERS_GROUP_UNKNOWN": "Un groupe ou une file d'attente que nomme la liste n'existe pas dans {{alias}}.",
+        "USERS_TWO_GROUPS": "Un groupe public et une file d'attente de {{alias}} portent le même nom d'API, que nomme la liste : renommez l'un des deux dans le Setup, ou retirez ce nom de la liste.",
         "USERS_NO_LOGIN": "{{username}} : {{alias}} ne garde aucune connexion de cet utilisateur, ce qu'un gel demande.",
         "USERS_RUN_NOT_FOUND": "Cette machine ne garde aucune exécution de ce numéro pour {{alias}} : simulez de nouveau.",
         "USERS_RUN_REPLACED": "L'exécution à remplacer a été remplacée depuis : simulez de nouveau.",
@@ -10065,6 +10066,8 @@
       "result": {
         "success": "Exécution {{run}} : les utilisateurs sont remis comme demandé.",
         "partial": "L'exécution {{run}} s'est terminée partielle : ce que {{alias}} a refusé est nommé sous chaque utilisateur.",
+        "writtenNotRead": "L'exécution {{run}} a écrit ce qui était demandé, mais les utilisateurs de {{alias}} n'ont pas pu être relus ensuite : chaque changement est affiché tel que l'org y a répondu. Simulez de nouveau pour lire où en sont les utilisateurs.",
+        "notReadBack": "Les utilisateurs n'ont pas pu être relus après l'exécution : chaque changement est affiché tel que l'org y a répondu. Simulez de nouveau pour lire où ils en sont.",
         "failure": "L'exécution {{run}} a été refusée avant d'écrire quoi que ce soit.",
         "cancelled": "L'exécution {{run}} a été arrêtée : ce qu'elle a fait avant l'arrêt est listé.",
         "emails_one": "Salesforce a envoyé à {{formatted}} personne le lien qui confirme l'adresse.",

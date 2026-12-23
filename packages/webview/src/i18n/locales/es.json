@@ -10048,6 +10048,7 @@
         "USERS_PROFILE_UNKNOWN": "Un perfil que nombra la lista no existe en {{alias}}.",
         "USERS_PERMISSION_SET_UNKNOWN": "Un conjunto de permisos que nombra la lista no existe en {{alias}}.",
         "USERS_GROUP_UNKNOWN": "Un grupo o una cola que nombra la lista no existe en {{alias}}.",
+        "USERS_TWO_GROUPS": "Un grupo público y una cola de {{alias}} tienen el mismo nombre de API, que la lista nombra: cambie el nombre de uno en Setup o quite ese nombre de la lista.",
         "USERS_NO_LOGIN": "{{username}}: {{alias}} no conserva ningún inicio de sesión de este usuario, que una congelación necesita.",
         "USERS_RUN_NOT_FOUND": "Esta máquina no conserva ninguna ejecución con ese número para {{alias}}: vuelva a simular.",
         "USERS_RUN_REPLACED": "La ejecución que hay que reemplazar ya fue reemplazada: vuelva a simular.",
@@ -10065,6 +10066,8 @@
       "result": {
         "success": "Ejecución {{run}}: los usuarios están configurados como se pidió.",
         "partial": "La ejecución {{run}} terminó parcial: lo que {{alias}} rechazó aparece bajo cada usuario.",
+        "writtenNotRead": "La ejecución {{run}} escribió lo que se pidió, pero los usuarios de {{alias}} no se pudieron volver a leer después: cada cambio aparece como lo respondió la org. Vuelva a simular para leer el estado de los usuarios.",
+        "notReadBack": "Los usuarios no se pudieron volver a leer después de la ejecución: cada cambio aparece como lo respondió la org. Vuelva a simular para leer su estado.",
         "failure": "La ejecución {{run}} se rechazó antes de escribir nada.",
         "cancelled": "La ejecución {{run}} se detuvo: lo que hizo antes de la detención aparece en la lista.",
         "emails_one": "Salesforce envió a {{formatted}} persona el enlace que confirma la dirección.",

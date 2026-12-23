@@ -22,6 +22,7 @@ import {
   userRowsOf,
   usernameKey,
   usersConfigOf,
+  usersEndKeysOf,
   usersRefusalKeyOf,
   type UsersAcceptances,
   type UserRow,
@@ -259,9 +260,11 @@ const ResultView: React.FC<{ applied: UsersApplyAnswer; alias: string }> = ({ ap
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-2" role="status" data-testid="recovery-users-result">
-      <p className="text-xs font-semibold text-text-primary">
-        {t(`recovery.users.result.${applied.status}`, { run: applied.run, alias })}
-      </p>
+      {usersEndKeysOf(applied).map((endKey) => (
+        <p key={endKey} className="text-xs font-semibold text-text-primary">
+          {t(endKey, { run: applied.run, alias })}
+        </p>
+      ))}
       {applied.emailsToPeople > 0 && (
         <p className="text-xs text-text-primary">
           {t('recovery.users.result.emails', {

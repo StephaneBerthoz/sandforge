@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   BUILTIN_PIPELINE_TEMPLATES,
@@ -282,5 +284,23 @@ describe('the users', () => {
     expect(usersRefusalKeyOf('USERS_SELF')).toBe('recovery.users.refusal.USERS_SELF');
     expect(usersRefusalKeyOf('USERS_SOMETHING_NEW')).toBe('recovery.users.refusal.other');
     expect(typeof english(usersRefusalKeyOf('USERS_SOMETHING_NEW'))).toBe('string');
+  });
+
+  it('has words of its own, or an acceptance to ask, for each code a plan of the users is refused with', () => {
+    const planned = readFileSync(
+      join(__dirname, '../../../../extension/src/modules/users/usersPlan.ts'),
+      'utf8',
+    );
+    const codes = [...new Set([...planned.matchAll(/code: '(USERS_\w+)'/g)].map((m) => m[1]!))];
+    expect(codes).toContain('USERS_SELF');
+
+    const wordless = codes.filter((code) => {
+      const plan = planOfAna({ refusals: [{ code, message: 'why' }] });
+      if (planVerdictOf(plan).asked.length > 0) return false;
+      const key = usersRefusalKeyOf(code);
+      return key === 'recovery.users.refusal.other' || typeof english(key) !== 'string';
+    });
+
+    expect(wordless).toEqual([]);
   });
 });
