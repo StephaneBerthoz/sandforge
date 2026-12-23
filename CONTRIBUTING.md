@@ -294,6 +294,10 @@ deploy key that pushes the release commit and its tag, which CI then runs on.
 6. The tag starts `npm-publish.yml`, which waits for the maintainer's approval.
    `npm-behind.yml` fails on Mondays and Thursdays while npm is behind a
    release more than a day old.
+7. For a release that changes the listing's title, description or keywords,
+   `node scripts/listing-rank.mjs --json > before.json` before it, then
+   `node scripts/listing-rank.mjs --against before.json` a day after it, say
+   what each search gained or lost on the Marketplace.
 
 Maintainers handle versioning (SemVer). Only they can create, move or delete a
 version tag (`v*`), and a published release is immutable: GitHub refuses any

@@ -38,6 +38,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { QUERIES } from '../scripts/listing-rank.mjs';
 import { parallelAssertions, resolveNls } from './claims-surfaces.mjs';
 
 const docsDir = dirname(fileURLToPath(import.meta.url));
@@ -430,12 +431,12 @@ test('the title names Salesforce sandboxes, test data and seeding, and the READM
 });
 
 /**
- * The Marketplace sorts by category and matches the first keywords hardest,
- * and the Command Palette shows every command that is not hidden. All three
- * were left as they were written: the listing sat under "Visualization", which
- * it is not, and the palette offered "SandForge: Cheers!" — an easter egg that
- * shows a mojito — beside "SandForge: Open Grappe", a word a Salesforce
- * consultant has no reason to know.
+ * The Marketplace files a listing under its categories, and the Command
+ * Palette shows every command that is not hidden. Both were left as they were
+ * written: the listing sat under "Visualization", which it is not, and the
+ * palette offered "SandForge: Cheers!" — an easter egg that shows a mojito —
+ * beside "SandForge: Open Grappe", a word a Salesforce consultant has no
+ * reason to know.
  */
 test('the listing is filed under what it does', () => {
   const categories = manifest().categories ?? [];
@@ -448,12 +449,56 @@ test('the listing is filed under what it does', () => {
   assert.deepEqual(categories, ['Other', 'Testing'], 'the filed categories changed');
 });
 
-test('the keywords a searcher matches first are the ones this is about', () => {
+/** How many keywords the Marketplace keeps of an extension's manifest. */
+const MARKETPLACE_TAGS = 30;
+
+/**
+ * The words the listing is searched by, past the ones the release measures
+ * (`scripts/listing-rank.mjs`). The search puts the extensions that hold every
+ * word typed ahead of all others, wherever they hold it: a word missing from
+ * the title, the description and the keywords costs some two hundred places,
+ * while the order of the keywords costs none: the gallery sorts them by name.
+ * A keyword of two words answers for each, so a word goes in beside another
+ * rather than in place of one.
+ */
+const SEARCHED_BY = [
+  ['the org filled', 'scratch org developer edition empty agentforce sfdx sfdc'],
+  ['the data written', 'test data generator seeding sample demo synthetic mock fake faker'],
+  ['the data moved', 'migration import export loader sync clone cloning copy records csv bulk api'],
+  ['the data protected', 'masking anonymize anonymization gdpr pii'],
+  ['the org given back', 'backup restore checkpoint snapshot rewind refresh compare'],
+  ['the other ways in', 'mcp server claude sfdmu'],
+];
+
+/** The words of a text, as the search takes them apart. */
+const searchWords = (text) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+test('the listing holds every word it is searched by, in its title, its description or its 30 keywords', () => {
+  const keywords = manifest().keywords ?? [];
+  assert.ok(
+    keywords.length <= MARKETPLACE_TAGS,
+    `${keywords.length} keywords, the Marketplace keeps ${MARKETPLACE_TAGS}`,
+  );
+  assert.equal(new Set(keywords).size, keywords.length, 'a keyword is given twice');
+  const held = new Set(
+    searchWords(
+      [
+        resolveNls(manifest().displayName).en,
+        resolveNls(manifest().description).en,
+        ...keywords,
+      ].join(' '),
+    ),
+  );
+  const searched = [...SEARCHED_BY, ...QUERIES.map((query) => ['the searches measured', query])];
+  const missing = searched.flatMap(([about, words]) =>
+    searchWords(words)
+      .filter((word) => !held.has(word))
+      .map((word) => `${word} (${about})`),
+  );
   assert.deepEqual(
-    (manifest().keywords ?? []).slice(0, 5),
-    ['salesforce', 'sandbox', 'test data', 'seed data', 'data masking'],
-    'the first keywords weigh most in Marketplace search; moving one is a positioning decision, ' +
-      'not a tidy-up',
+    [...new Set(missing)],
+    [],
+    'a search with one of these words puts SandForge behind every extension that holds it',
   );
 });
 

@@ -869,30 +869,11 @@ test('both READMEs offer to verify a masking as the panel does, and the DataOps 
   }
 });
 
-// ── the words people search for ───────────────────────────────────────────
+// ── the orgs a description names ──────────────────────────────────────────
 
-/** The Marketplace keeps 30 tags; vsce sends every keyword as one. */
-const MARKETPLACE_TAGS = 30;
-
-test('the listing carries the words an empty dev org is searched by', () => {
-  const keywords = readJson(...EXT, 'package.json').keywords ?? [];
-  assert.ok(
-    keywords.length <= MARKETPLACE_TAGS,
-    `${keywords.length} keywords, the Marketplace keeps ${MARKETPLACE_TAGS}`,
-  );
-  for (const word of [
-    'scratch org',
-    'developer edition',
-    'test data generator',
-    'mock data',
-    'fake data',
-    'faker',
-    // Seed's test data for an Agentforce agent, searched by name by whoever
-    // tries Agentforce in a Developer Edition.
-    'agentforce',
-  ]) {
-    assert.ok(keywords.includes(word), `the keywords miss "${word}"`);
-  }
+// The words the listing is searched by, its keywords among them, are held in
+// `marketplace-claims.test.mjs`.
+test('the listing names a scratch org and a Developer Edition in its description, in six languages', () => {
   const SCRATCH = {
     en: /scratch org/,
     fr: /scratch org/,
