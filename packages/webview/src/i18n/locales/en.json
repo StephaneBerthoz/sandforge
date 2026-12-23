@@ -8368,6 +8368,7 @@
     "openHistory": "See this run in History",
     "againInserts": "Run again, a Quick Sync inserts these records a second time: remove what this run created first, or upsert them on an External ID in the full wizard.",
     "leftRunning": "A Quick Sync was under way when this page closed, and may still be writing. Look at Live Operations on Monitor, or at the History tab, before you start it again: a second run inserts the same records twice.",
+    "wroteBeforeCut": "The connection was cut after this run began to write, and it does not start again by itself. Some of its records may be in the target, and Quick Sync would insert them a second time: see this run in History, and remove what it created first.",
     "openLiveOps": "Open Live Operations",
     "syncInto": "Sync into {{target}}",
     "insertsNeutralized": "Inserts every record; emails and phone numbers are neutralized.",

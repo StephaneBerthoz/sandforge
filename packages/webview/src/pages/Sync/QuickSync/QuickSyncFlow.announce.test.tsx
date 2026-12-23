@@ -61,6 +61,7 @@ const INITIAL: QuickSyncFlowState = {
   muteAutomation: false,
   checkpointFirst: false,
   stoppedCheckpoint: undefined,
+  cutRunId: null,
 };
 
 const RESULT: SyncExecutionResult = {

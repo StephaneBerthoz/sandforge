@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { QuickSyncPreview, RunCheckpointInfo, SyncExecutionResult } from '@sandforge/shared';
+import type {
+  QuickSyncPreview,
+  RunCheckpointInfo,
+  SyncErrorResponse,
+  SyncExecutionResult,
+} from '@sandforge/shared';
 import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
 import { WRITE_RUN_TIMEOUT_MS } from '../../../hooks/writeRunTimeout';
 import { useWebviewPersistedState } from '../../../hooks/useWebviewPersistedState';
 import { useLatestRef } from '../../../hooks/useLatestRef';
+import { useMessageListener } from '../../../hooks/useMessageBus';
 import { useStoppedRunCheckpoint } from '../../../hooks/useStoppedRunCheckpoint';
 
 /** Step in the Quick Sync 3-screen flow. */
@@ -61,6 +67,12 @@ export interface QuickSyncFlowState {
   checkpointFirst: boolean;
   /** What became of the checkpoint the last run took first, when its error says. */
   stoppedCheckpoint: RunCheckpointInfo | undefined;
+  /**
+   * The operation id of the last run when the network cut it once it had
+   * written into the target picked: Go would insert its first records again.
+   * Null for any other end.
+   */
+  cutRunId: string | null;
 }
 
 /** Draft state persisted across webview reloads. */
@@ -192,6 +204,14 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
   const stoppedCheckpoint = useStoppedRunCheckpoint('sync:error', syncMutation.requestId);
   /** The target the last run was sent for: another one picked since has no checkpoint of it. */
   const [ranInto, setRanInto] = useState<string | null>(null);
+  const stillInto = ranInto === null || ranInto === draft.targetOrgId;
+  /** The run its error says was cut after it wrote. */
+  const [cutRun, setCutRun] = useState<string | null>(null);
+  useMessageListener<SyncErrorResponse>('sync:error', (message) => {
+    const runId = syncMutation.requestId;
+    if (runId === null || message.correlationId !== runId) return;
+    if (message.payload?.wroteBeforeCut === true) setCutRun(runId);
+  });
 
   // Sync preview mutation response into state (handler wraps it in { preview })
   useEffect(() => {
@@ -408,8 +428,8 @@ export function useQuickSyncFlow(): QuickSyncFlowActions {
     errorCode,
     muteAutomation,
     checkpointFirst,
-    stoppedCheckpoint:
-      ranInto === null || ranInto === draft.targetOrgId ? stoppedCheckpoint : undefined,
+    stoppedCheckpoint: stillInto ? stoppedCheckpoint : undefined,
+    cutRunId: !isExecuting && stillInto && cutRun === syncMutation.requestId ? cutRun : null,
   };
 
   return {

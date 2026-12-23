@@ -8368,6 +8368,7 @@
     "openHistory": "Voir cette exécution dans l'historique",
     "againInserts": "Relancé, un Sync rapide insère ces enregistrements une seconde fois : retirez d'abord ce que cette exécution a créé, ou faites un upsert sur un ID externe dans l'assistant complet.",
     "leftRunning": "Un Sync rapide était en cours quand cette page s'est fermée, et il écrit peut-être encore. Regardez les Opérations en cours du Moniteur, ou l'onglet Historique, avant de le relancer : une seconde exécution insère les mêmes enregistrements deux fois.",
+    "wroteBeforeCut": "La connexion a été coupée après que cette exécution a commencé à écrire, et elle ne repart pas d'elle-même. Certains de ses enregistrements sont peut-être dans la cible, et Sync rapide les insérerait une seconde fois : voyez cette exécution dans l'historique et retirez d'abord ce qu'elle a créé.",
     "openLiveOps": "Ouvrir les Opérations en cours",
     "syncInto": "Synchroniser vers {{target}}",
     "insertsNeutralized": "Insère chaque enregistrement ; les e-mails et les numéros de téléphone sont neutralisés.",

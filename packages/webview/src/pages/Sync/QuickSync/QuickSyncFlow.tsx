@@ -249,6 +249,26 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
           onOpenInWizard={onOpenInWizard ?? (() => onBack())}
         />
       )}
+      {/* Cut once it had written: Go inserts every record again, those that
+          reached the target with them. */}
+      {state.cutRunId !== null && (
+        <div
+          className="flex flex-col items-start gap-2 text-xs text-status-warning"
+          data-testid="quick-sync-wrote-before-cut"
+        >
+          <p>{t('quickSync.wroteBeforeCut')}</p>
+          {onOpenHistory && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => state.cutRunId !== null && onOpenHistory(state.cutRunId)}
+              data-testid="quick-sync-cut-open-history"
+            >
+              {t('quickSync.openHistory')}
+            </Button>
+          )}
+        </div>
+      )}
       {/* What became of the checkpoint a stopped run took first. */}
       <RewindBeforeRun
         checkpoint={state.stoppedCheckpoint}

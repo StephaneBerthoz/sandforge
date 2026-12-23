@@ -5,6 +5,7 @@ import '../../i18n';
 import { sandboxOrg, settle } from '../../hooks/testing/hostDouble';
 import { useAppStore } from '../../stores/useAppStore';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useSyncHistoryStore } from '../../stores/useSyncHistoryStore';
 import { SyncPage } from './SyncPage';
 
 /*
@@ -145,6 +146,47 @@ describe('SyncPage with a Quick Sync run under way', () => {
     );
     // Back on the estimate, with Go for another try.
     expect(screen.getByTestId('quick-sync-go-btn')).toBeEnabled();
+  });
+
+  it('says a run cut once it had written would insert its records again, and leads to it in History', async () => {
+    await openOnPreview();
+    startRun();
+    host.answerLast('sync:execute', 'sync:error', {
+      message: 'read ECONNRESET',
+      code: 'UNKNOWN',
+      wroteBeforeCut: true,
+    });
+    await settle();
+
+    // Go is back beside it: pressed, it inserts every record once more.
+    expect(screen.getByTestId('quick-sync-go-btn')).toBeEnabled();
+    const cut = screen.getByTestId('quick-sync-wrote-before-cut');
+    expect(cut.textContent).toContain('Quick Sync would insert them a second time');
+
+    const runId = host.sent('sync:execute').at(-1)?.id;
+    fireEvent.click(within(cut).getByRole('button', { name: 'See this run in History' }));
+    await settle();
+    expect(screen.getByTestId('tab-history')).toHaveAttribute('aria-selected', 'true');
+    expect(useSyncHistoryStore.getState().pendingRun).toBe(runId);
+  });
+
+  it('says nothing of a cut for a run the target refused, nor once the run is sent again', async () => {
+    await openOnPreview();
+    startRun();
+    host.answerLast('sync:execute', 'sync:error', { message: 'Refused' });
+    await settle();
+    expect(screen.queryByTestId('quick-sync-wrote-before-cut')).toBeNull();
+
+    startRun();
+    host.answerLast('sync:execute', 'sync:error', {
+      message: 'read ECONNRESET',
+      wroteBeforeCut: true,
+    });
+    expect(screen.getByTestId('quick-sync-wrote-before-cut')).toBeVisible();
+
+    // Sent again, the run says its own end.
+    startRun();
+    expect(screen.queryByTestId('quick-sync-wrote-before-cut')).toBeNull();
   });
 
   it('offers no way back to the wizard over a run, and one again once it ended', async () => {

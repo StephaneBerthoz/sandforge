@@ -64,6 +64,7 @@ const OBJECTS: QuickSyncFlowState = {
   muteAutomation: false,
   checkpointFirst: false,
   stoppedCheckpoint: undefined,
+  cutRunId: null,
 };
 
 describe('QuickSyncFlow between its screens', () => {
