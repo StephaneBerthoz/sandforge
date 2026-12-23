@@ -5,8 +5,51 @@
  * (`undeletableObjects`).
  */
 
+import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import type { RemovalPreviewObject } from '../forge/ForgeRunRemoval.js';
-import type { TargetObjectDescribe } from './loadTypes.js';
+import type { TargetObjectDescribe, TargetOrgAccess } from './loadTypes.js';
+
+/** What a removal preview says of one object, as {@link leftByRemovalOf} reads it. */
+type PreviewedObject = Pick<
+  RemovalPreviewObject,
+  | 'objectApiName'
+  | 'keptChanged'
+  | 'undeletable'
+  | 'notVisible'
+  | 'unread'
+  | 'keptDependents'
+  | 'heldBy'
+  | 'heldByAutomation'
+>;
+
+/** What the configuration deactivates, and what of it holds records of the loads. */
+export interface DeactivatedHolders {
+  /** Per object, the field the purge deactivates its records by (`undeletableObjects`). */
+  declared: Readonly<Record<string, string>>;
+  /**
+   * Per object read by {@link heldUnderDeactivated}, how many of the loads'
+   * records hold a record of a declared object that is none of the loads'.
+   * An object it did not read is counted as the preview counts it.
+   */
+  heldByOthers: Readonly<Record<string, number>>;
+}
+
+/** Whether the configuration deactivates the records of `objectApiName`. */
+function isDeclared(declared: Readonly<Record<string, string>>, objectApiName: string): boolean {
+  return Object.prototype.hasOwnProperty.call(declared, objectApiName);
+}
+
+/** Whether nothing but records of declared objects holds the records of a preview object. */
+function heldByDeclared(
+  object: Pick<RemovalPreviewObject, 'heldBy'>,
+  declared: Readonly<Record<string, string>>,
+): boolean {
+  return (
+    object.heldBy !== undefined &&
+    object.heldBy.length > 0 &&
+    object.heldBy.every((holder) => isDeclared(declared, holder))
+  );
+}
 
 /**
  * What a removal of the loads a reload replaces would leave in the org, per
@@ -19,42 +62,34 @@ import type { TargetObjectDescribe } from './loadTypes.js';
  * the load is left too, unless the reload is asked to sweep, which takes
  * those first, as it takes them before a removal's deletes.
  *
- * Neither leaves the reload anything to stand beside of an object the
- * configuration deactivates (`declared`): its purge deactivates those records
- * the user may not delete, and leaves in place what holds nothing but them.
- * Counted, a reload over a load holding one was refused for good.
+ * Of an object the configuration deactivates (`deactivation.declared`), the
+ * records the user may not delete leave nothing: the purge deactivates them.
+ * A record held by nothing but records of such objects leaves nothing either,
+ * as the purge keeps it in place, unless one of those is none of the loads'
+ * (`deactivation.heldByOthers`): made by hand under it since, it holds it as
+ * it holds it from a removal. The preview names holders by their object
+ * alone, so a contact made by hand read as one the purge deactivates, and
+ * the purge deleted the account, which took that contact along.
  */
 export function leftByRemovalOf(
-  previews: ReadonlyArray<{
-    objects: ReadonlyArray<
-      Pick<
-        RemovalPreviewObject,
-        | 'objectApiName'
-        | 'keptChanged'
-        | 'undeletable'
-        | 'notVisible'
-        | 'unread'
-        | 'keptDependents'
-        | 'heldBy'
-        | 'heldByAutomation'
-      >
-    >;
-  }>,
+  previews: ReadonlyArray<{ objects: readonly PreviewedObject[] }>,
   swept = false,
-  declared: Readonly<Record<string, string>> = {},
+  deactivation: DeactivatedHolders = { declared: {}, heldByOthers: {} },
 ): Array<{ objectApiName: string; left: number; why: string[] }> {
-  const deactivated = (objectApiName: string): boolean =>
-    Object.prototype.hasOwnProperty.call(declared, objectApiName);
+  const { declared } = deactivation;
+  /** What is left to count of each object's records held by others: see `heldByOthers`. */
+  const othersLeft = new Map(Object.entries(deactivation.heldByOthers));
   const byObject = new Map<string, { left: number; why: Set<string> }>();
   for (const { objects } of previews) {
     for (const object of objects) {
       const byAutomation = object.heldByAutomation ?? 0;
-      const heldByDeactivated =
-        object.heldBy !== undefined && object.heldBy.length > 0 && object.heldBy.every(deactivated);
-      const held = heldByDeactivated
-        ? 0
-        : (object.keptDependents ?? 0) - (swept ? byAutomation : 0);
-      const undeletable = deactivated(object.objectApiName) ? 0 : object.undeletable;
+      let held = (object.keptDependents ?? 0) - (swept ? byAutomation : 0);
+      const others = othersLeft.get(object.objectApiName);
+      if (others !== undefined && heldByDeclared(object, declared)) {
+        held = Math.min(Math.max(0, held), others);
+        othersLeft.set(object.objectApiName, others - held);
+      }
+      const undeletable = isDeclared(declared, object.objectApiName) ? 0 : object.undeletable;
       const holders = object.heldBy && object.heldBy.length > 0 ? object.heldBy.join(', ') : '';
       const parts = [
         object.keptChanged > 0 ? `${object.keptChanged} changed since the load` : '',
@@ -88,23 +123,101 @@ export function leftByRemovalOf(
   }));
 }
 
-/** What {@link keptUnderDeactivated} reads of the target. */
+/** What {@link keptUnderDeactivated} and {@link heldUnderDeactivated} read of the target. */
 export interface DeactivatedHoldReads {
   describe(objectApiName: string): Promise<TargetObjectDescribe>;
-  /** The rows of `ids`, their Id and `fields`. */
-  readRecords(
-    objectApiName: string,
-    fields: readonly string[],
-    ids: readonly string[],
-  ): Promise<Array<Record<string, unknown>>>;
+  /** Every row a statement selects. */
+  query(soql: string): Promise<Array<Record<string, unknown>>>;
+}
+
+/** The reads of {@link DeactivatedHoldReads} on the org `orgId` names. */
+export function deactivatedHoldReads(
+  access: Pick<TargetOrgAccess, 'describe' | 'query'>,
+  orgId: string,
+): DeactivatedHoldReads {
+  return {
+    describe: (objectApiName) => access.describe(orgId, objectApiName),
+    query: (soql) => access.query(orgId, soql),
+  };
+}
+
+/** Records one statement names by the record they hang from: a list short enough for a URL. */
+const PARENTS_PER_STATEMENT = 200;
+
+/** A record by its first fifteen characters: the same record, whichever length its id is written in. */
+function recordKey(id: string): string {
+  return id.slice(0, 15);
+}
+
+/** A record of a declared object, as read under the record it hangs from. */
+interface DeclaredRecord {
+  key: string;
+  /** False when its field says the purge, or someone, deactivated it. */
+  active: boolean;
 }
 
 /**
- * Take out of a purge's `residuals` each record that a record it deactivates
- * hangs from, through a relationship the target deletes along
- * (`cascadeChildren`): deleted, it would take with it the record the
- * configuration says to deactivate, not delete (`declared`). A parent whose
- * children could not be read is left in place too.
+ * The records of declared objects hanging from each of `ids`, records of
+ * `parent`, through a relationship the target deletes along
+ * (`cascadeChildren`), by the key of the record each hangs from. Read by the
+ * parents, never by the records a purge deactivates: a contact made by hand
+ * under an account, or one an earlier reload deactivated, is none of those,
+ * and the account deleted takes it along.
+ *
+ * @returns `undescribed` when the parent's describe failed, `unread` when a
+ *   read of what hangs from it did.
+ */
+async function declaredUnder(
+  reads: DeactivatedHoldReads,
+  parent: string,
+  ids: readonly string[],
+  declared: Readonly<Record<string, string>>,
+): Promise<Map<string, DeclaredRecord[]> | 'undescribed' | 'unread'> {
+  let children: ReadonlyArray<{ childSObject: string; field: string }>;
+  try {
+    children = ((await reads.describe(parent)).cascadeChildren ?? []).filter(({ childSObject }) =>
+      isDeclared(declared, childSObject),
+    );
+  } catch {
+    return 'undescribed';
+  }
+  const under = new Map<string, DeclaredRecord[]>();
+  try {
+    for (const { childSObject, field } of children) {
+      const flag = declared[childSObject];
+      const columns = [...new Set(['Id', field, flag])].map(assertSoqlIdentifier).join(', ');
+      for (let at = 0; at < ids.length; at += PARENTS_PER_STATEMENT) {
+        const named = ids
+          .slice(at, at + PARENTS_PER_STATEMENT)
+          .map((id) => `'${sanitizeSoqlValue(id)}'`)
+          .join(', ');
+        for (const row of await reads.query(
+          `SELECT ${columns} FROM ${assertSoqlIdentifier(childSObject)} ` +
+            `WHERE ${assertSoqlIdentifier(field)} IN (${named})`,
+        )) {
+          const points = row[field];
+          if (typeof points !== 'string' || typeof row.Id !== 'string') continue;
+          const held = under.get(recordKey(points)) ?? [];
+          held.push({ key: recordKey(row.Id), active: row[flag] !== false });
+          under.set(recordKey(points), held);
+        }
+      }
+    }
+  } catch {
+    return 'unread';
+  }
+  return under;
+}
+
+/**
+ * Take out of a purge's `residuals` each record that a record of a declared
+ * object hangs from, through a relationship the target deletes along
+ * (`cascadeChildren`): deleted, it would take with it a record the
+ * configuration says to deactivate, not delete (`declared`) — one the purge
+ * deactivates, one an earlier reload deactivated and kept under it, or one
+ * made by hand since. A parent whose children could not be read is left in
+ * place too. Kept so at every reload: each one leaves the parent beside the
+ * one it inserts.
  *
  * @returns Per object, how many it left in place; empty when none.
  */
@@ -114,37 +227,63 @@ export async function keptUnderDeactivated(
   declared: Readonly<Record<string, string>>,
 ): Promise<Record<string, number>> {
   const kept: Record<string, number> = {};
-  const isDeclared = (objectApiName: string): boolean =>
-    Object.prototype.hasOwnProperty.call(declared, objectApiName);
   for (const [parent, ids] of [...residuals]) {
-    if (isDeclared(parent) || ids.length === 0) continue;
-    let children: ReadonlyArray<{ childSObject: string; field: string }>;
-    try {
-      children = (await reads.describe(parent)).cascadeChildren ?? [];
-    } catch {
-      continue;
-    }
-    const parents = new Set(ids.map((id) => id.slice(0, 15)));
-    const holding = new Set<string>();
-    for (const { childSObject, field } of children) {
-      const deactivated = isDeclared(childSObject) ? (residuals.get(childSObject) ?? []) : [];
-      if (deactivated.length === 0) continue;
-      try {
-        for (const row of await reads.readRecords(childSObject, [field], deactivated)) {
-          const points = row[field];
-          if (typeof points === 'string' && parents.has(points.slice(0, 15))) {
-            holding.add(points.slice(0, 15));
-          }
-        }
-      } catch {
-        for (const id of parents) holding.add(id);
-      }
-    }
-    if (holding.size === 0) continue;
-    const left = ids.filter((id) => !holding.has(id.slice(0, 15)));
+    if (isDeclared(declared, parent) || ids.length === 0) continue;
+    const under = await declaredUnder(reads, parent, ids, declared);
+    if (under === 'undescribed') continue;
+    const holding = under === 'unread' ? new Set(ids.map(recordKey)) : new Set(under.keys());
+    const left = ids.filter((id) => !holding.has(recordKey(id)));
+    if (left.length === ids.length) continue;
     kept[parent] = ids.length - left.length;
     if (left.length > 0) residuals.set(parent, left);
     else residuals.delete(parent);
   }
   return kept;
+}
+
+/**
+ * Per object whose records of the loads a removal preview holds for records
+ * of declared objects alone, how many of them hold one that is not the
+ * loads' (`loads`) and still active by its field: made by hand under it
+ * since, or brought back. The purge keeps such a record in place, and the
+ * reload would stand beside it, as it would beside one a removal keeps. One
+ * of the loads', or one an earlier reload deactivated and kept under it —
+ * its field false —, holds nothing.
+ *
+ * An object whose records could not be described or read is left out, and
+ * counted as the preview counts it (see {@link leftByRemovalOf}).
+ *
+ * @param records - The records of the loads the reload replaces, per object.
+ * @param loads - The keys of those records, and of those taken back first.
+ */
+export async function heldUnderDeactivated(
+  reads: DeactivatedHoldReads,
+  previews: ReadonlyArray<{ objects: readonly PreviewedObject[] }>,
+  records: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>,
+  declared: Readonly<Record<string, string>>,
+  loads: ReadonlySet<string>,
+): Promise<Record<string, number>> {
+  const asked = new Set(
+    previews.flatMap(({ objects }) =>
+      objects
+        .filter((object) => (object.keptDependents ?? 0) > 0 && heldByDeclared(object, declared))
+        .map((object) => object.objectApiName),
+    ),
+  );
+  const held: Record<string, number> = {};
+  for (const parent of asked) {
+    // Each record once, by its id as the load kept it.
+    const byKey = new Map(
+      records
+        .filter((r) => r.objectApiName === parent)
+        .flatMap((r) => r.ids.map((id) => [recordKey(id), id] as const)),
+    );
+    const ids = [...byKey.values()];
+    const under = await declaredUnder(reads, parent, ids, declared);
+    if (typeof under === 'string') continue;
+    held[parent] = [...under.values()].filter((children) =>
+      children.some((child) => child.active && !loads.has(child.key)),
+    ).length;
+  }
+  return held;
 }

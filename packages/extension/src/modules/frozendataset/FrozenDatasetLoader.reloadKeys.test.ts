@@ -439,6 +439,60 @@ describe('a Frozen reload keyed on a lookup or a date', () => {
 });
 
 describe('a Frozen reload over a load holding records the configuration deactivates', () => {
+  const declared = { undeletableObjects: { Contact: 'IsActive__c' } };
+
+  it('keeps at every reload the account a contact an earlier reload deactivated hangs from', async () => {
+    // Read by the contacts it deactivates alone, the second reload deleted
+    // the account the first one kept, and the org took along the contact
+    // that one had deactivated.
+    const dataset = ds({
+      Account: { 'Account-000001': { Name: 'Atlas' } },
+      Contact: { 'Contact-000001': { LastName: 'Perrin', AccountId: 'Account-000001' } },
+    });
+    const { org, deps, options } = await loadedOnce(declared, dataset);
+    const [account] = org.rows('Account');
+    const [contact] = org.rows('Contact');
+
+    const first = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+    const second = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+
+    expect([first.status, second.status]).toEqual(['completed', 'completed']);
+    expect(second.purge).toMatchObject({ deleted: {}, deactivated: { Contact: 1 }, failures: [] });
+    expect(vi.mocked(org.writer.delete)).not.toHaveBeenCalled();
+    expect(org.rows('Contact').find((row) => row.Id === contact.Id)).toMatchObject({
+      IsActive__c: false,
+      AccountId: account.Id,
+    });
+    expect(org.rows('Account').map((row) => row.Name)).toEqual(['Atlas', 'Atlas', 'Atlas']);
+  });
+
+  it('keeps an account a contact made by hand since hangs from, though the load wrote no contact under it', async () => {
+    // Read by the contacts it deactivates alone, the purge deleted the
+    // account, and the org took along the contact someone made under it.
+    const dataset = ds({
+      Account: {
+        'Account-000001': { Name: 'Atlas' },
+        'Account-000002': { Name: 'Delta' },
+      },
+      Contact: { 'Contact-000001': { LastName: 'Perrin', AccountId: 'Account-000001' } },
+    });
+    const { org, deps, options } = await loadedOnce(declared, dataset);
+    const delta = org.rows('Account').find((row) => row.Name === 'Delta');
+    const [byHand] = await org.writer.insert('00D-target', 'Contact', [
+      { LastName: 'Morel', AccountId: delta?.Id },
+    ]);
+
+    const report = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+
+    expect(report.status).toBe('completed');
+    expect(report.purge).toMatchObject({ deleted: {}, deactivated: { Contact: 1 }, failures: [] });
+    expect(org.rows('Contact').find((row) => row.Id === byHand.id)).toMatchObject({
+      LastName: 'Morel',
+      AccountId: delta?.Id,
+    });
+    expect(org.rows('Account').filter((row) => row.Id === delta?.Id)).toHaveLength(1);
+  });
+
   it('deactivates them and keeps the record they hang from, saying so, in its dry run as in its run', async () => {
     // Deleted, the account would take along the contact the configuration
     // says to deactivate, not delete.
@@ -472,7 +526,7 @@ describe('a Frozen reload over a load holding records the configuration deactiva
       AccountId: account.Id,
     });
     expect(said.join('\n')).toContain(
-      'kept, as records it deactivates hang from them: Account (1)',
+      'kept, as records of an object it deactivates hang from them: Account (1)',
     );
   });
 });

@@ -170,7 +170,7 @@ import {
 import type { FrozenManifest } from './manifest.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
-import { keptUnderDeactivated } from './undeletableHold.js';
+import { deactivatedHoldReads, keptUnderDeactivated } from './undeletableHold.js';
 import {
   findByKeys as findRecordsByKeys,
   uncomparableKey,
@@ -2516,7 +2516,7 @@ export class FrozenDatasetLoader {
         const underDeactivated = Object.entries(plan.keptUnderDeactivated ?? {});
         if (underDeactivated.length > 0) {
           leftInPlace +=
-            ' — kept, as records it deactivates hang from them: ' +
+            ' — kept, as records of an object it deactivates hang from them: ' +
             underDeactivated
               .map(([objectApiName, count]) => `${objectApiName} (${count})`)
               .join(', ');
@@ -4151,14 +4151,10 @@ export class FrozenDatasetLoader {
         else purgeOne('Pricebook2', id);
       }
     }
-    // What a record it deactivates hangs from stays: deleted, it takes that record along.
+    // What a record of an object it deactivates hangs from stays: deleted, it takes that record along.
     const undeletable = this.config.undeletableObjects ?? {};
     if (Object.keys(undeletable).length > 0) {
-      const reads = {
-        describe: (objectApiName: string) => this.deps.orgAccess.describe(orgId, objectApiName),
-        readRecords: (objectApiName: string, fields: readonly string[], ids: readonly string[]) =>
-          this.readRecords(orgId, objectApiName, fields, ids),
-      };
+      const reads = deactivatedHoldReads(this.deps.orgAccess, orgId);
       plan.keptUnderDeactivated = await keptUnderDeactivated(reads, plan.residuals, undeletable);
     }
     return plan;

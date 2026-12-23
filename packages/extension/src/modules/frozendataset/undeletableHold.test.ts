@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  deactivatedHoldReads,
+  heldUnderDeactivated,
   keptUnderDeactivated,
   leftByRemovalOf,
   type DeactivatedHoldReads,
@@ -7,7 +9,12 @@ import {
 
 const ACCOUNT_1 = '001000000000001AAA';
 const ACCOUNT_2 = '001000000000002AAA';
+const ACCOUNT_3 = '001000000000003AAA';
 const CONTACT = '003000000000001AAA';
+const BY_HAND = '003000000000002AAA';
+const DEACTIVATED = '003000000000003AAA';
+
+const DECLARED = { Contact: 'IsActive__c' };
 
 /** A preview object of a removal: nothing left but what is given. */
 const previewed = (objectApiName: string, more: Record<string, unknown> = {}) => ({
@@ -18,6 +25,29 @@ const previewed = (objectApiName: string, more: Record<string, unknown> = {}) =>
   unread: 0,
   ...more,
 });
+
+/**
+ * A target whose accounts' contacts go with them: it answers a read of the
+ * contacts under some accounts from `contacts`, and notes each statement.
+ */
+function target(contacts: Array<Record<string, unknown>>, unreadable = false) {
+  const asked: string[] = [];
+  const reads: DeactivatedHoldReads = {
+    describe: async (objectApiName) => ({
+      name: objectApiName,
+      fields: [],
+      cascadeChildren:
+        objectApiName === 'Account' ? [{ childSObject: 'Contact', field: 'AccountId' }] : [],
+    }),
+    query: async (soql) => {
+      asked.push(soql);
+      if (unreadable) throw new Error('REQUEST_LIMIT_EXCEEDED');
+      const named = /IN \((.*)\)$/.exec(soql)?.[1] ?? '';
+      return contacts.filter((row) => named.includes(String(row.AccountId)));
+    },
+  };
+  return { reads, asked };
+}
 
 describe('leftByRemovalOf', () => {
   const previews = [
@@ -40,8 +70,34 @@ describe('leftByRemovalOf', () => {
     ]);
   });
 
-  it('counts neither for an object the configuration deactivates', () => {
-    expect(leftByRemovalOf(previews, false, { Contact: 'IsActive__c' })).toEqual([]);
+  it('counts neither for an object the configuration deactivates, which holds nothing but the loads’ records', () => {
+    expect(
+      leftByRemovalOf(previews, false, { declared: DECLARED, heldByOthers: { Account: 0 } }),
+    ).toEqual([]);
+  });
+
+  it('counts a record that a record of that object made by hand holds', () => {
+    // Named by its object alone, a contact made by hand read as one the purge
+    // deactivates, and the account it hangs from was let go.
+    expect(
+      leftByRemovalOf(previews, false, { declared: DECLARED, heldByOthers: { Account: 1 } }),
+    ).toEqual([
+      {
+        objectApiName: 'Account',
+        left: 1,
+        why: ['1 kept for records that stay under them (Contact)'],
+      },
+    ]);
+  });
+
+  it('counts what the preview holds of an object it could not tell', () => {
+    expect(leftByRemovalOf(previews, false, { declared: DECLARED, heldByOthers: {} })).toEqual([
+      {
+        objectApiName: 'Account',
+        left: 1,
+        why: ['1 kept for records that stay under them (Contact)'],
+      },
+    ]);
   });
 
   it('counts a record held by a deactivated object and another one', () => {
@@ -49,7 +105,9 @@ describe('leftByRemovalOf', () => {
       { objects: [previewed('Account', { keptDependents: 2, heldBy: ['Contact', 'Case'] })] },
     ];
 
-    expect(leftByRemovalOf(both, false, { Contact: 'IsActive__c' })).toEqual([
+    expect(
+      leftByRemovalOf(both, false, { declared: DECLARED, heldByOthers: { Account: 0 } }),
+    ).toEqual([
       {
         objectApiName: 'Account',
         left: 2,
@@ -60,50 +118,116 @@ describe('leftByRemovalOf', () => {
 });
 
 describe('keptUnderDeactivated', () => {
-  const reads = (unreadable = false): DeactivatedHoldReads => ({
-    describe: async (objectApiName) => ({
-      name: objectApiName,
-      fields: [],
-      cascadeChildren:
-        objectApiName === 'Account' ? [{ childSObject: 'Contact', field: 'AccountId' }] : [],
-    }),
-    readRecords: async () => {
-      if (unreadable) throw new Error('REQUEST_LIMIT_EXCEEDED');
-      return [{ Id: CONTACT, AccountId: ACCOUNT_1 }];
-    },
-  });
-
-  it('takes out of the purge what a record it deactivates hangs from, and only that', async () => {
+  it('takes out of the purge every record a record of that object hangs from, read by the record it hangs from', async () => {
+    // The contact made by hand and the one an earlier reload deactivated are
+    // none of the purge's: read by those alone, their accounts were deleted,
+    // and took them along.
+    const { reads, asked } = target([
+      { Id: CONTACT, AccountId: ACCOUNT_1 },
+      { Id: BY_HAND, AccountId: ACCOUNT_2 },
+    ]);
     const residuals = new Map([
       ['Contact', [CONTACT]],
-      ['Account', [ACCOUNT_1, ACCOUNT_2]],
+      ['Account', [ACCOUNT_1, ACCOUNT_2, ACCOUNT_3]],
     ]);
 
-    const kept = await keptUnderDeactivated(reads(), residuals, { Contact: 'IsActive__c' });
+    const kept = await keptUnderDeactivated(reads, residuals, DECLARED);
 
-    expect(kept).toEqual({ Account: 1 });
+    expect(kept).toEqual({ Account: 2 });
     expect([...residuals]).toEqual([
       ['Contact', [CONTACT]],
-      ['Account', [ACCOUNT_2]],
+      ['Account', [ACCOUNT_3]],
+    ]);
+    expect(asked).toEqual([
+      `SELECT Id, AccountId, IsActive__c FROM Contact WHERE AccountId IN ('${ACCOUNT_1}', '${ACCOUNT_2}', '${ACCOUNT_3}')`,
     ]);
   });
 
-  it('keeps every parent whose deactivated children could not be read', async () => {
+  it('keeps every parent whose children could not be read', async () => {
     const residuals = new Map([
       ['Contact', [CONTACT]],
       ['Account', [ACCOUNT_1, ACCOUNT_2]],
     ]);
 
-    expect(await keptUnderDeactivated(reads(true), residuals, { Contact: 'IsActive__c' })).toEqual({
+    expect(await keptUnderDeactivated(target([], true).reads, residuals, DECLARED)).toEqual({
       Account: 2,
     });
     expect(residuals.has('Account')).toBe(false);
   });
 
-  it('keeps nothing when no deactivated record is purged', async () => {
+  it('keeps nothing when no record of that object hangs from what it purges', async () => {
     const residuals = new Map([['Account', [ACCOUNT_1]]]);
 
-    expect(await keptUnderDeactivated(reads(), residuals, { Contact: 'IsActive__c' })).toEqual({});
+    expect(await keptUnderDeactivated(target([]).reads, residuals, DECLARED)).toEqual({});
     expect([...residuals]).toEqual([['Account', [ACCOUNT_1]]]);
+  });
+
+  it('asks for two hundred parents at most in a statement', async () => {
+    const accounts = Array.from({ length: 201 }, (_, n) => `001${String(n).padStart(12, '0')}AAA`);
+    const { reads, asked } = target([]);
+
+    await keptUnderDeactivated(reads, new Map([['Account', accounts]]), DECLARED);
+
+    expect(asked.map((soql) => soql.split("', '").length)).toEqual([200, 1]);
+  });
+});
+
+describe('heldUnderDeactivated', () => {
+  const previews = [
+    { objects: [previewed('Account', { keptDependents: 3, heldBy: ['Contact'] })] },
+  ];
+  const records = [{ objectApiName: 'Account', ids: [ACCOUNT_1, ACCOUNT_2, ACCOUNT_3] }];
+  const loads = new Set([CONTACT, ACCOUNT_1, ACCOUNT_2, ACCOUNT_3].map((id) => id.slice(0, 15)));
+
+  it('counts the records holding a record of that object that is not the loads’ and still active', async () => {
+    const { reads } = target([
+      { Id: CONTACT, AccountId: ACCOUNT_1, IsActive__c: true },
+      { Id: DEACTIVATED, AccountId: ACCOUNT_2, IsActive__c: false },
+      { Id: BY_HAND, AccountId: ACCOUNT_3, IsActive__c: true },
+    ]);
+
+    expect(await heldUnderDeactivated(reads, previews, records, DECLARED, loads)).toEqual({
+      Account: 1,
+    });
+  });
+
+  it('reads nothing of an object the preview holds for anything else', async () => {
+    const { reads, asked } = target([]);
+    const others = [
+      { objects: [previewed('Account', { keptDependents: 1, heldBy: ['Contact', 'Case'] })] },
+    ];
+
+    expect(await heldUnderDeactivated(reads, others, records, DECLARED, loads)).toEqual({});
+    expect(asked).toEqual([]);
+  });
+
+  it('leaves out an object whose records could not be read', async () => {
+    expect(
+      await heldUnderDeactivated(target([], true).reads, previews, records, DECLARED, loads),
+    ).toEqual({});
+  });
+});
+
+describe('deactivatedHoldReads', () => {
+  it('reads the org it names', async () => {
+    const asked: string[] = [];
+    const reads = deactivatedHoldReads(
+      {
+        describe: async (orgId, objectApiName) => {
+          asked.push(`${orgId} ${objectApiName}`);
+          return { name: objectApiName, fields: [] };
+        },
+        query: async (orgId, soql) => {
+          asked.push(`${orgId} ${soql}`);
+          return [];
+        },
+      },
+      'org-dev',
+    );
+
+    await reads.describe('Account');
+    await reads.query('SELECT Id FROM Contact');
+
+    expect(asked).toEqual(['org-dev Account', 'org-dev SELECT Id FROM Contact']);
   });
 });

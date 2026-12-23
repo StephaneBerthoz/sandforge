@@ -86,7 +86,11 @@ import {
   type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../../modules/forge/ForgeRunRemoval.js';
-import { leftByRemovalOf } from '../../modules/frozendataset/undeletableHold.js';
+import {
+  deactivatedHoldReads,
+  heldUnderDeactivated,
+  leftByRemovalOf,
+} from '../../modules/frozendataset/undeletableHold.js';
 import {
   listSweep,
   sweepAuditDetails,
@@ -6533,11 +6537,15 @@ export class FrozenDatasetHandler implements DomainHandler {
             };
           }
         }
-        const left = leftByRemovalOf(
+        const declared = source.config.undeletableObjects ?? {};
+        const heldByOthers = await heldUnderDeactivated(
+          deactivatedHoldReads(this.buildTargetOrgAccess(), request.targetOrgId),
           previews,
-          request.sweep === true,
-          source.config.undeletableObjects,
+          replaced.flatMap((load) => loadRecordsLeft(load)),
+          declared,
+          goingKeys,
         );
+        const left = leftByRemovalOf(previews, request.sweep === true, { declared, heldByOthers });
         if (left.length > 0) {
           const total = left.reduce((sum, object) => sum + object.left, 0);
           refusal =

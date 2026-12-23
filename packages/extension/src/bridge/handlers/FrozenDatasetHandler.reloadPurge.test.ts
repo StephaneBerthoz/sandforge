@@ -23,7 +23,11 @@ import {
 } from '../../modules/frozendataset/index.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
-import { tiedTargetOrg, type TiedTargetOrg } from '../../test/tiedTargetOrg.js';
+import {
+  TIED_DEFAULT_FIELDS,
+  tiedTargetOrg,
+  type TiedTargetOrg,
+} from '../../test/tiedTargetOrg.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -404,7 +408,13 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
   });
 
   describe('of a load holding records of an object the configuration deactivates', () => {
+    /** Whether the org describes contacts as records the user may delete. */
+    let contactsDeletable = false;
+
     beforeEach(() => {
+      contactsDeletable = false;
+      // The field the purge deactivates a contact by.
+      tied.shape('Contact', { fields: [...TIED_DEFAULT_FIELDS, 'IsActive__c'] });
       store.set(
         'frozen:config',
         {
@@ -420,7 +430,7 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
       const describeOf = tied.conn.describe;
       tied.conn.describe = async (object: string) => ({
         ...(await describeOf(object)),
-        deletable: object !== 'Contact',
+        deletable: object !== 'Contact' || contactsDeletable,
       });
     });
 
@@ -428,6 +438,56 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
       // Counted as records the user may not delete, and their account as one
       // kept for them, the reload was refused before its loader ran, again
       // after a removal, though the configuration says to deactivate them.
+      await reload();
+
+      expect(errors()).toEqual([]);
+      expect(loaderLoad).toHaveBeenCalledTimes(1);
+    });
+
+    describe('one of whose accounts holds a contact made by hand since', () => {
+      beforeEach(() => {
+        // The load's own contact hangs from no account: only the contact made
+        // by hand holds the load's account.
+        tied.row('Contact', CONTACT)!.AccountId = null;
+        tied.add(
+          'Contact',
+          made(BY_HAND, 'Made by hand', SINCE, { AccountId: ACCOUNT, IsActive__c: true }),
+        );
+      });
+
+      it.each([
+        ['the user may delete', true],
+        ['the user may not delete', false],
+      ])(
+        'is refused as it is without the configuration, for a contact %s',
+        async (_, deletable) => {
+          // Named by its object alone, the contact made by hand read as one the
+          // purge deactivates: the reload went on, and its purge deleted the
+          // account, which took that contact along.
+          contactsDeletable = deletable;
+
+          await reload();
+
+          expect(loaderLoad).not.toHaveBeenCalled();
+          const [refusal] = errors();
+          expect(refusal?.code).toBe('REPLACE_LEAVES_RECORDS');
+          expect(refusal?.message).toContain(
+            'Account (1: 1 kept for records that stay under them (Contact))',
+          );
+          expect(tied.ids('Contact')).toEqual([CONTACT, BY_HAND]);
+        },
+      );
+    });
+
+    it('goes on when what hangs from its account is a contact an earlier reload deactivated', async () => {
+      // The purge keeps the account a contact it deactivates hangs from, and
+      // that contact is no longer the load's: read as one made by hand, it
+      // would refuse every reload after the first.
+      tied.add(
+        'Contact',
+        made(BY_HAND, 'Deactivated', SINCE, { AccountId: ACCOUNT, IsActive__c: false }),
+      );
+
       await reload();
 
       expect(errors()).toEqual([]);
