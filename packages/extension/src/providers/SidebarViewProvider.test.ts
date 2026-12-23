@@ -14,6 +14,7 @@ import {
   type SidebarLastRun,
 } from './SidebarViewProvider';
 import type { CliOrgOnFile } from '../core/connection/sfCliOrgs';
+import { packCatalogue } from '../core/i18n/packedCatalogue';
 import { SIDEBAR_ROUTE_COMMANDS } from '../composition/moduleCommands';
 import { MessageBroker } from '../bridge/MessageBroker';
 
@@ -1116,9 +1117,14 @@ describe('SidebarViewProvider', () => {
           forge: { title: 'Forge', huge: 'x'.repeat(10_000) },
           onboarding: { welcome: 'Bienvenue' },
         };
+        // English holds the keys of every language: the same ones here.
+        await writeFile(
+          join(root, 'webview-dist', 'locales', 'en.json'),
+          JSON.stringify(catalogue),
+        );
         await writeFile(
           join(root, 'webview-dist', 'locales', 'fr.json'),
-          JSON.stringify(catalogue),
+          JSON.stringify(packCatalogue(catalogue, catalogue)),
         );
         const located = new SidebarViewProvider(
           { fsPath: root, toString: () => root } as unknown as vscode.Uri,

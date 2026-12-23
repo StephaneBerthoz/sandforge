@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { unpackCatalogue } from './packedCatalogue.js';
 
 /**
  * Packaged webview locale bundles, served to webviews over the bridge
@@ -9,7 +10,8 @@ import { join } from 'node:path';
  * ~443 KB minified) and its CSP (`default-src 'none'`) forbids fetch, which
  * is how a JSON module would be loaded — so the other locales are packaged
  * loose under `webview-dist/locales/` (copied from the webview build output)
- * and read here on demand.
+ * and read here on demand. English carries the keys, the others their values
+ * in its order (`packedCatalogue.ts`).
  */
 
 /** Locale codes a webview may request. Doubles as the path-traversal guard:
@@ -32,8 +34,10 @@ export function isSupportedLocaleCode(lng: unknown): lng is SupportedLocaleCode 
 const parsedBundles = new Map<string, Promise<Record<string, unknown>>>();
 
 /**
- * Read and parse the packaged locale JSON for `lng` (`<localesDir>/<lng>.json`).
- * Rejects on IO or parse failure — callers turn that into an `error` payload.
+ * Read and parse the packaged locale JSON for `lng` (`<localesDir>/<lng>.json`),
+ * its keys given back from the English one. Rejects on IO or parse failure, or
+ * when the two files do not go together — callers turn that into an `error`
+ * payload.
  *
  * Read once per file. Every panel opened in a language other than English
  * asks for its catalogue, about 320 kB, and so does the sidebar each time VS
@@ -48,8 +52,19 @@ export function readLocaleBundle(
   const file = join(localesDir, `${lng}.json`);
   const known = parsedBundles.get(file);
   if (known) return known;
-  const reading = readFile(file, 'utf-8').then((raw) => JSON.parse(raw) as Record<string, unknown>);
+  const reading = readCatalogue(localesDir, lng);
   parsedBundles.set(file, reading);
   reading.catch(() => parsedBundles.delete(file));
   return reading;
+}
+
+async function readCatalogue(
+  localesDir: string,
+  lng: SupportedLocaleCode,
+): Promise<Record<string, unknown>> {
+  const read = (code: SupportedLocaleCode): Promise<string> =>
+    readFile(join(localesDir, `${code}.json`), 'utf-8');
+  if (lng === 'en') return JSON.parse(await read('en')) as Record<string, unknown>;
+  const [english, packed] = await Promise.all([read('en'), read(lng)]);
+  return unpackCatalogue(english, packed);
 }

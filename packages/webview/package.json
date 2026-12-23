@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build && vite build --mode sidepanel && node ../../scripts/copy-locales.mjs",
+    "build": "tsc && vite build && vite build --mode sidepanel && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../../scripts/copy-locales.mjs",
     "typecheck": "tsrs --noEmit -p tsconfig.test.json && tsrs --noEmit -p tsconfig.e2e.json",
     "typecheck:tsc": "tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.e2e.json",
     "lint": "oxlint src/ e2e/ playwright.config.ts vite.config.e2e.ts vite.config.ts vitest.config.ts tailwind.sidepanel.config.ts",

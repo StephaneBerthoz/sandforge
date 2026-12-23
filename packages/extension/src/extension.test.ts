@@ -188,6 +188,7 @@ import { OrgManager } from './core/connection/OrgManager';
 import { OrgRegistry } from './core/connection/OrgRegistry';
 import { WebviewStateSync } from './bridge/WebviewStateSync';
 import { BackgroundOperationRegistry } from './core/engine/BackgroundOperationRegistry';
+import { packCatalogue } from './core/i18n/packedCatalogue';
 import { MODULE_COMMANDS } from './composition/moduleCommands';
 import type { SidebarViewProvider } from './providers/SidebarViewProvider';
 import { ExtensionHandlers } from './bridge/ExtensionHandlers';
@@ -1091,14 +1092,10 @@ function speaking(language: string): void {
 function writeLocales(root: string): string {
   const dir = join(root, 'webview-dist', 'locales');
   mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, 'en.json'),
-    JSON.stringify({ errors: { rowLocked: { action: 'Run again in a moment.' } } }),
-  );
-  writeFileSync(
-    join(dir, 'fr.json'),
-    JSON.stringify({ errors: { rowLocked: { action: 'Relancez dans un instant.' } } }),
-  );
+  const english = { errors: { rowLocked: { action: 'Run again in a moment.' } } };
+  const french = { errors: { rowLocked: { action: 'Relancez dans un instant.' } } };
+  writeFileSync(join(dir, 'en.json'), JSON.stringify(english));
+  writeFileSync(join(dir, 'fr.json'), JSON.stringify(packCatalogue(english, french)));
   return dir;
 }
 

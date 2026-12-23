@@ -1,20 +1,31 @@
-import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, it, expect } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SUPPORTED_LOCALE_CODES } from '../core/i18n/localeBundles.js';
+import { writePackagedLocales } from '../test/packagedLocales.js';
 import { MODULE_COMMANDS } from './moduleCommands';
 import { panelTitle, panelTitleOf } from './panelTitles';
 
-/**
- * The webview's own catalogues, which the packaged `webview-dist/locales`
- * copies: the panel's title is read from them as the navigation is.
- */
-const LOCALES_DIR = join(__dirname, '..', '..', '..', 'webview', 'src', 'i18n', 'locales');
+/** The webview's own catalogues, which the navigation is read from. */
+const SOURCES = join(__dirname, '..', '..', '..', 'webview', 'src', 'i18n', 'locales');
+
+/** The same as the package carries them, which the panel's title is read from. */
+let localesDir: string;
+
+beforeAll(() => {
+  localesDir = mkdtempSync(join(tmpdir(), 'panel-titles-'));
+  writePackagedLocales(localesDir);
+});
+
+afterAll(() => {
+  rmSync(localesDir, { recursive: true, force: true });
+});
 
 /** A locale's navigation labels, by module id. */
 function navOf(locale: string): Record<string, string> {
   return (
-    JSON.parse(readFileSync(join(LOCALES_DIR, `${locale}.json`), 'utf8')) as {
+    JSON.parse(readFileSync(join(SOURCES, `${locale}.json`), 'utf8')) as {
       nav: Record<string, string>;
     }
   ).nav;
@@ -28,7 +39,7 @@ describe('panelTitleOf', () => {
   ] as const)('titles a panel in %s with its navigation label', async (locale, module, title) => {
     // "SandForge: Compare" in every language, beside a sidebar entry that
     // said Comparaison, Vergleich or 組織比較.
-    expect(await panelTitleOf(LOCALES_DIR, locale, module)).toBe(title);
+    expect(await panelTitleOf(localesDir, locale, module)).toBe(title);
   });
 
   it.each(SUPPORTED_LOCALE_CODES)(
@@ -36,7 +47,7 @@ describe('panelTitleOf', () => {
     async (locale) => {
       const nav = navOf(locale);
       for (const { moduleId } of MODULE_COMMANDS) {
-        expect({ moduleId, title: await panelTitleOf(LOCALES_DIR, locale, moduleId) }).toEqual({
+        expect({ moduleId, title: await panelTitleOf(localesDir, locale, moduleId) }).toEqual({
           moduleId,
           title: panelTitle(nav[moduleId]),
         });
@@ -54,7 +65,7 @@ describe('panelTitleOf', () => {
   });
 
   it('gives no title for a module the catalogue does not name, nor where it cannot be read', async () => {
-    expect(await panelTitleOf(LOCALES_DIR, 'fr', 'nowhere')).toBeUndefined();
-    expect(await panelTitleOf(join(LOCALES_DIR, 'missing'), 'fr', 'compare')).toBeUndefined();
+    expect(await panelTitleOf(localesDir, 'fr', 'nowhere')).toBeUndefined();
+    expect(await panelTitleOf(join(localesDir, 'missing'), 'fr', 'compare')).toBeUndefined();
   });
 });

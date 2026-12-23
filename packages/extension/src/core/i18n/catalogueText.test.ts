@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { catalogueTextOf, uiLocaleOf } from './catalogueText';
+import { packCatalogue } from './packedCatalogue';
 
 let dir: string;
 
@@ -33,11 +34,12 @@ describe('uiLocaleOf', () => {
 });
 
 describe('catalogueTextOf', () => {
+  const english = { errors: { rowLocked: { action: 'Run again in a moment.' } } };
+
   it('reads a key of the catalogue in the locale’s own bundle', async () => {
-    await writeFile(
-      join(dir, 'fr.json'),
-      JSON.stringify({ errors: { rowLocked: { action: 'Relancez dans un instant.' } } }),
-    );
+    const french = { errors: { rowLocked: { action: 'Relancez dans un instant.' } } };
+    await writeFile(join(dir, 'en.json'), JSON.stringify(english));
+    await writeFile(join(dir, 'fr.json'), JSON.stringify(packCatalogue(english, french)));
 
     await expect(catalogueTextOf(dir, 'fr', 'errors.rowLocked.action')).resolves.toBe(
       'Relancez dans un instant.',
@@ -45,11 +47,8 @@ describe('catalogueTextOf', () => {
   });
 
   it('says it in English when the locale’s bundle lacks the key, or cannot be read', async () => {
-    await writeFile(
-      join(dir, 'en.json'),
-      JSON.stringify({ errors: { rowLocked: { action: 'Run again in a moment.' } } }),
-    );
-    await writeFile(join(dir, 'de.json'), JSON.stringify({ errors: {} }));
+    await writeFile(join(dir, 'en.json'), JSON.stringify(english));
+    await writeFile(join(dir, 'de.json'), JSON.stringify(packCatalogue(english, {})));
 
     await expect(catalogueTextOf(dir, 'de', 'errors.rowLocked.action')).resolves.toBe(
       'Run again in a moment.',

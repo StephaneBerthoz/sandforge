@@ -8,6 +8,7 @@ import type { BaseMessage } from '@sandforge/shared';
 import { MessageBroker } from '../MessageBroker.js';
 import { I18nHandler } from './I18nHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
+import { packCatalogue } from '../../core/i18n/packedCatalogue.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 
 /** A webview registered on the broker: what it was sent, and how it sends. */
@@ -44,7 +45,10 @@ function webview(): FakeWebview {
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'i18n-handler-'));
-  await writeFile(join(dir, 'fr.json'), JSON.stringify({ nav: { seed: 'Seed' } }));
+  const english = { nav: { seed: 'Seed' } };
+  const french = { nav: { seed: 'Semer' } };
+  await writeFile(join(dir, 'en.json'), JSON.stringify(english));
+  await writeFile(join(dir, 'fr.json'), JSON.stringify(packCatalogue(english, french)));
   broker = new MessageBroker();
   let ids = 0;
   const deps = {
@@ -87,7 +91,7 @@ describe('I18nHandler', () => {
     expect(asking.posted[0]).toMatchObject({
       type: 'i18n:locale:response',
       correlationId: 'wv-locale-1',
-      payload: { lng: 'fr', bundle: { nav: { seed: 'Seed' } } },
+      payload: { lng: 'fr', bundle: { nav: { seed: 'Semer' } } },
     });
     expect(other.posted).toEqual([]);
     expect(sidebar).toEqual([]);
