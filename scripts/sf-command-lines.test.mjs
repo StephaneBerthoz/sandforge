@@ -261,6 +261,7 @@ test('reads the messages, the locales, the pages and the pipelines that name an 
     'docs/getting-started.md',
     'ci-examples/README.md',
     'ci-examples/github-actions.yml',
+    'ci-examples/scratch-org.yml',
     'ci-examples/Jenkinsfile',
     '.github/workflows/canary.yml',
   ]) {

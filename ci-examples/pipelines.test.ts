@@ -210,9 +210,88 @@ describe('the pipelines a Salesforce project copies', () => {
     });
   });
 
+  describe('scratch-org.yml', () => {
+    const source = read('scratch-org.yml');
+    const calls = packageCalls(source);
+    const lines = commandLines(source).join('\n').replace(/\\\n/g, ' ').split('\n');
+
+    it('is short enough to copy: at most fifty lines, one call of the package at the version it ships with, on Node 22', () => {
+      expect(source.trimEnd().split('\n').length).toBeLessThanOrEqual(50);
+      expect(source.match(/sandforge@[\w.-]+/g)).toEqual([`sandforge@${VERSION}`]);
+      expect(calls).toEqual([['env', 'apply', '--org', 'ci', '--yes']]);
+      expect(source).toMatch(/node-version: '22'/);
+      // Read by the command as it stands: a scratch org asks for no state accepted.
+      expect(envArgs(lineOf(calls[0] ?? []))).toMatchObject({ yes: true, acceptNoState: false });
+      expect(exits).toEqual([]);
+    });
+
+    it('fills the org it created after the metadata and before the tests, and deletes it whatever they came to', () => {
+      const order = [
+        'sf org login jwt --client-id',
+        'sf org create scratch --definition-file config/project-scratch-def.json',
+        'sf project deploy start --target-org ci',
+        'npx -y "$SANDFORGE" env apply',
+        'sf apex run test --target-org ci',
+        'sf org delete scratch --target-org ci --no-prompt',
+      ].map((words) => lines.findIndex((line) => line.includes(words)));
+      expect(order).not.toContain(-1);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(source).toMatch(
+        /- if: always\(\) && steps\.scratch\.outcome == 'success'\n\s+run: sf org delete scratch/,
+      );
+    });
+
+    it('writes the key to a private folder it removes, and keeps no state from one run to the next', () => {
+      expect(source).toContain('umask 077');
+      expect(source).toContain(`trap 'rm -rf "$key_dir"' EXIT`);
+      expect(source).not.toMatch(/> ?\/tmp\/|actions\/cache|SANDFORGE_JOURNAL_DIR/);
+    });
+  });
+
+  it('the guide opens on three recipes and the exit codes, within eighty lines, each line one the command reads', () => {
+    const guide = read('README.md');
+    const lines = guide.split('\n');
+    const end = lines.indexOf("## What exists (and what doesn't)");
+    expect(end).toBeGreaterThan(0);
+    expect(end).toBeLessThanOrEqual(80);
+    const screen = lines.slice(0, end).join('\n');
+
+    const recipes = [...screen.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+    expect(recipes).toEqual([
+      'A scratch org for each pull request',
+      'One org kept for the tests',
+      'A plan on a pull request',
+      'What a step exits with',
+    ]);
+    for (const block of screen.matchAll(/```bash\n([\s\S]*?)```/g)) {
+      expect((block[1] ?? '').trimEnd().split('\n').length).toBeLessThanOrEqual(10);
+    }
+    const calls = [...screen.matchAll(/^npx -y sandforge@<version> (.+)$/gm)].map((m) =>
+      (m[1] as string).split(' '),
+    );
+    expect(calls.map((words) => words.slice(0, 2).join(' '))).toEqual([
+      'env apply',
+      'env apply',
+      'env destroy',
+      'env plan',
+    ]);
+    for (const words of calls) expect(() => envArgs(lineOf(words)), words.join(' ')).not.toThrow();
+    expect(exits).toEqual([]);
+    // The first apply to an org that stays is refused without it: said before the line.
+    expect(screen).toContain('The first time only, add `--accept-no-state` to the apply.');
+    for (const file of ['scratch-org.yml', ...PIPELINES]) expect(screen).toContain(`](${file})`);
+    // Its exit codes are the whole table's, the stop signals aside. Bare here:
+    // the gates of the whole table find its rows by their codes in backticks.
+    const codes = (text: string): string[] =>
+      [...text.matchAll(/^\| `?(\d)`? /gm)].map((m) => m[1] as string);
+    const whole = guide.slice(guide.indexOf('\n## Exit codes\n'));
+    expect(codes(screen)).toEqual(['0', '1', '2', '3', '4']);
+    expect(codes(whole.slice(0, whole.indexOf('\n## ', 4)))).toEqual(codes(screen));
+  });
+
   it('the guide gives the jobs the pipelines run, and the version as a placeholder', () => {
     const guide = read('README.md');
-    for (const file of PIPELINES) expect(guide).toContain(`| \`${file}\``);
+    for (const file of ['scratch-org.yml', ...PIPELINES]) expect(guide).toContain(`| \`${file}\``);
     expect(guide).toContain('`npx -y sandforge@<version> …`');
     expect(guide.match(/sandforge@\d+\.\d+\.\d+/g) ?? []).toEqual([]);
     expect(guide).not.toMatch(/Every pipeline implements the same four stages|pnpm validate/);

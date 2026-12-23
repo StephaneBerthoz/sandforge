@@ -2,6 +2,52 @@
 
 Ready-to-use pipelines for the repository of a Salesforce project that uses SandForge, run from its npm package: what SandForge **actually ships**, no fictional CLI commands and no checkout of this repository.
 
+Three recipes to copy, and what a step exits with. Your project commits a `sandforge.yaml` that says the data its tests need; `npx sandforge env init --org <alias>` writes a first one. The rest of this page is the reference.
+
+## Three recipes
+
+### A scratch org for each pull request
+
+Nothing to keep from one run to the next: the data goes with the org. The whole file, for GitHub Actions: [`scratch-org.yml`](scratch-org.yml).
+
+```bash
+sf org create scratch --definition-file config/project-scratch-def.json \
+  --target-dev-hub hub --alias ci --duration-days 1 --wait 20
+npx -y sandforge@<version> env apply --org ci --yes
+# your tests
+sf org delete scratch --target-org ci --no-prompt
+```
+
+### One org kept for the tests
+
+A Developer Edition or a sandbox, filled before the tests and emptied after them. Keep the folder `SANDFORGE_JOURNAL_DIR` names, outside your repository, from one job to the next: it says what is already there. The first time only, add `--accept-no-state` to the apply. Whole files: [GitHub Actions](github-actions.yml), [GitLab](gitlab-ci.yml), [Jenkins](Jenkinsfile), [Azure DevOps](azure-pipelines.yml).
+
+```bash
+npx -y sandforge@<version> env apply --org ci-env --yes
+# your tests
+npx -y sandforge@<version> env destroy --org ci-env --yes
+```
+
+### A plan on a pull request
+
+It writes nothing to the org, and says in Markdown what an apply would do. The four files above run it too.
+
+```bash
+npx -y sandforge@<version> env plan --org ci-env --fail-on-drift --summary plan.md
+```
+
+### What a step exits with
+
+| Code | Meaning                                                                       |
+| ---- | ----------------------------------------------------------------------------- |
+| 0    | Done, or nothing to do                                                        |
+| 1    | Refused, or failed with nothing written: `refused (CODE): …` says why         |
+| 2    | A line or a file it cannot read, or a question with no terminal: give `--yes` |
+| 3    | Partly done; or, for `plan --fail-on-drift`, records of the org changed since |
+| 4    | Written, but the org's records were still changing when they were read back   |
+
+[Exit codes](#exit-codes) has the whole table, for every command.
+
 ## What exists (and what doesn't)
 
 SandForge is a **VSCode extension**. What runs headless is sixteen TypeScript scripts in `packages/extension/cli/`, published, bundled, as the [`sandforge` npm package](../packages/cli/README.md) -- `npx sandforge <name> ...`, with Node.js 20.19 or later and no checkout -- and run with `tsx` from the **repository root** of a checkout of this repo; the other files there (`sfSession.ts`, `panelHost.ts`, `fileConfigStore.ts`, `commandLineGuard.ts`, `backupStore.ts`, `targetKind.ts`, `commandLine.ts`, `prompt.ts`, `stopSignals.ts`, `exitCodes.ts`, `undeletableAnswer.ts`, `scriptRunner.ts`, `beforeRunCheckpoint.ts`, and the `env/` folder of `sandforge-env.ts`) are what the scripts share, `forgeHost.ts` hosts Forge's panel path headless for live checks, and `sandforge-mcp.ts`, no command line but an MCP server an AI agent's client starts, runs the seed, the clone, the removals, the checkpoint script, the emptying and `sandforge env`'s plan, apply, destroy and audit as its tools, the last four as `env_plan`, `env_apply`, `env_destroy` and `env_audit` ([guide](../docs/mcp.md)). The pipelines here run `sandforge env`; the cleanup deletes what a user created in a window of time; `sandforge env` applies a `sandforge.yaml` to an org by running, for each resource, the script of its kind -- the seed, the clone, Frozen's load, DataOps' masking for a mask resource, which masks records the org already holds, `sandforge users` for a users resource, applied before every other, or `sandforge checkpoint replay` for a replay resource --, and takes each back with that script's own removal, but a masking, which it never undoes: its destroy deletes the masking's snapshots; `sandforge users` sets up the users of a sandbox, a scratch org or a Developer Edition org, and takes a run of it back; each of the other ten drives a module the way its page in the extension does:
@@ -64,12 +110,13 @@ A failure a script printed no JSON for is answered on stdout all the same with `
 
 | File                  | Platform       | Jobs                                                                                                                                                                   |
 | --------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scratch-org.yml`     | GitHub Actions | a pull request: a scratch org created, your metadata deployed, `env apply`, your tests, the org deleted                                                                |
 | `github-actions.yml`  | GitHub Actions | a pull request: `env plan --fail-on-drift --summary`, the plan on the run's page; the default branch: `env apply`, your tests, `env destroy`; a refresh, on a dispatch |
 | `gitlab-ci.yml`       | GitLab CI      | the same jobs, the plan linked from the merge request; the refresh jobs on a pipeline run with `SANDFORGE_EVENT`                                                       |
 | `Jenkinsfile`         | Jenkins        | the same stages, the plan archived with the build; the refresh stages on a build with `SANDFORGE_EVENT`                                                                |
 | `azure-pipelines.yml` | Azure DevOps   | the same jobs, the plan on the run's page; the refresh jobs on a run with `sandforgeEvent`                                                                             |
 
-Each is one short file for the repository of your project, which commits a `sandforge.yaml` at its root ([the environments guide](../docs/environments.md)). Every job does the same four things:
+Each is one short file for the repository of your project, which commits a `sandforge.yaml` at its root ([the environments guide](../docs/environments.md)). Every job does the same four things; that of `scratch-org.yml`, whose data goes with its org, the first two:
 
 1. **Node 22 and `sf`.** It installs the Salesforce CLI on Node 22 and logs in with a JWT, as [Configure credentials](#1-configure-credentials) says.
 2. **The npm package, at one version.** It runs `npx -y sandforge@<version> …`, the version `SANDFORGE` names once at the top of the file: nothing of this repository is checked out or built, and a line a command prints to take a run back names that version too. The files here name the version of the package they ship with: a gate of this repository holds them to it, and the release moves them with it.
@@ -106,6 +153,7 @@ The instance URL is `https://test.salesforce.com` for a sandbox, and `https://lo
 | `SF_ENV_JWT_KEY`                                        | the private key of the certificate the app holds (secret)                                        |
 | `SF_UAT_USERNAME`, `SF_UAT_CLIENT_ID`, `SF_UAT_JWT_KEY` | the same, for the sandbox the refresh jobs hand back to its testers, under the alias `uat`       |
 | `SF_SANDBOX_MY_DOMAIN`                                  | that sandbox's My Domain, `acme--uat`, which a refresh keeps: its login and the key of its cache |
+| `SF_HUB_USERNAME`, `SF_HUB_CLIENT_ID`, `SF_HUB_JWT_KEY` | the same, for the Dev Hub `scratch-org.yml` creates its scratch orgs from, under the alias `hub` |
 
 A job of the org kept for the tests is skipped while `SF_ENV_USERNAME` is not set.
 
@@ -116,6 +164,8 @@ Print an org's auth URL with `sf org auth show-sfdx-auth-url --target-org <alias
 ### 2. Platform-specific instructions
 
 #### GitHub Actions
+
+For `scratch-org.yml`: the secrets `SF_HUB_JWT_KEY` and `SF_HUB_CLIENT_ID`, and the variable `SF_HUB_USERNAME`, for the CI user of your Dev Hub; then copy it to `.github/workflows/`. For `github-actions.yml`:
 
 1. Repository **Settings > Secrets and variables > Actions**: the secrets `SF_ENV_JWT_KEY` and `SF_ENV_CLIENT_ID`; on the **Variables** tab, `SF_ENV_USERNAME` (and the `SF_UAT_*` and `SF_SANDBOX_MY_DOMAIN` ones for a refresh)
 2. Copy `github-actions.yml` to `.github/workflows/sandforge.yml`
@@ -232,11 +282,11 @@ The triggers name `main`: read it as your repository's default branch and rename
 - **Around the tests, `apply --yes`, then `destroy --yes`.** `apply` writes nothing when the org holds the environment as the file describes it, and replaces what changed in the file; `destroy` takes it back, the last resource first, into the recycle bin, and exits `3` when it left records -- changed since, which `--include-changed` takes too -- keeping the state for the next one. Without `--yes`, both stop at their question in a CI step, exit `2`, having written nothing. Where the org delivers the emails of what still runs, `apply` needs `--accept-emails`, which it hands to the seed and clone resources; `destroy --sweep` takes what each run's sweep ties to it, and has no flag for what a sweep lists and keeps.
 - **A scratch org the job creates** needs no cache: its state goes with it, and with no state it is warned of, not refused. **A Developer Edition org or a sandbox** with no state refuses `apply` without `--accept-no-state`, exit `1`: records an earlier apply left there cannot be told from the org's own. A destroy that took everything back keeps the state, every resource destroyed, so the next `apply` creates them again without the flag: keep the journal directory in the cache after a destroy too. Or keep the environment between runs -- `apply` keeps what the org still holds as applied, and `plan --fail-on-drift` says when it no longer does -- and destroy it when it is retired. A sandbox is written to only when the file lists its Organization Id under `targets.sandboxes`.
 
-Every file here runs the two jobs of an org kept for the tests: a plan with `--fail-on-drift --summary` on each pull request, and on the default branch an apply, your tests, and the destroy, whatever the tests came to. To keep the environment between runs instead, take the destroy out: `plan --fail-on-drift` then says when the org no longer holds it.
+Every file here but `scratch-org.yml` runs the two jobs of an org kept for the tests: a plan with `--fail-on-drift --summary` on each pull request, and on the default branch an apply, your tests, and the destroy, whatever the tests came to. To keep the environment between runs instead, take the destroy out: `plan --fail-on-drift` then says when the org no longer holds it.
 
 ## After a sandbox refresh
 
-After a refresh, one apply hands the sandbox back to its testers: a users resource sets up the users the copy brought, a mask resource masks what it copied, a replay resource replays what the testers had before the refresh, then a checkpoint they start from, the audits and a handoff note ([the file, and a session of each step](../docs/environments.md#after-a-sandbox-refresh)). Every file here ends with its two jobs, for a sandbox the file lists by its My Domain, `{ myDomain: acme--uat }`, which a refresh keeps. Both run the `sandforge` npm package, with no checkout of this repository.
+After a refresh, one apply hands the sandbox back to its testers: a users resource sets up the users the copy brought, a mask resource masks what it copied, a replay resource replays what the testers had before the refresh, then a checkpoint they start from, the audits and a handoff note ([the file, and a session of each step](../docs/environments.md#after-a-sandbox-refresh)). Every file here but `scratch-org.yml` ends with its two jobs, for a sandbox the file lists by its My Domain, `{ myDomain: acme--uat }`, which a refresh keeps. Both run the `sandforge` npm package, with no checkout of this repository.
 
 - **`before-refresh`, the day before.** It takes a checkpoint of the sandbox under the name the replay resource names, kept until deleted -- `npx -y sandforge@<version> checkpoint take --org uat --name uat-before-refresh --keep-days 0` --, and keeps the inventory of its scheduled jobs, `env audit --save`, which the audit after the refresh compares with. It writes nothing to the sandbox.
 - **`after-refresh`, once the refresh is done**, on a dispatch sent by hand or by what started the refresh (`gh api repos/<owner>/<repo>/dispatches -f event_type=sandbox-refreshed`), or on GitLab, Jenkins and Azure DevOps a run with the refresh's event. It logs in with `sf` -- a login of before that no longer holds is `sf`'s to put right --, restores the cache, plans, then applies with `--yes --accept-user-emails`: Salesforce mails each tester whose address is asked back a link to confirm it, which whoever sends the dispatch accepts. An address stays awaiting its owner's confirmation until then: the apply, the note and the plan never say more. No `--accept-no-state`: the state kept under the sandbox's Organization Id of before, on the same host, proves the refresh. A cache lost proves nothing, and the apply refuses, exit `1`, as on any sandbox with no state. `before-refresh` writes no state, so the first refresh has none of before: send its dispatch with `-F 'client_payload[accept_no_state]=true'` -- on GitLab, Jenkins and Azure DevOps, start that run with the accept-no-state input of the first apply --, once, the refresh having taken everything an apply left there. Its plan and its apply take the flag; the state it leaves proves the next refresh.

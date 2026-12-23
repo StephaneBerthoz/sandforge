@@ -67,7 +67,7 @@ node -e "
 
 # The CI examples run the npm package at the release they ship with
 # (ci-examples/pipelines.test.ts holds them to it)
-for FILE in ci-examples/github-actions.yml ci-examples/gitlab-ci.yml ci-examples/Jenkinsfile ci-examples/azure-pipelines.yml; do
+for FILE in ci-examples/scratch-org.yml ci-examples/github-actions.yml ci-examples/gitlab-ci.yml ci-examples/Jenkinsfile ci-examples/azure-pipelines.yml; do
   node -e "
     const fs = require('fs');
     const text = fs.readFileSync('$FILE', 'utf8');
