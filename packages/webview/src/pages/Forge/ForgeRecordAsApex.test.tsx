@@ -1,0 +1,193 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { BaseMessage, SalesforceOrg } from '@sandforge/shared';
+import i18n from '../../i18n';
+import de from '../../i18n/locales/de.json';
+import es from '../../i18n/locales/es.json';
+import fr from '../../i18n/locales/fr.json';
+import ja from '../../i18n/locales/ja.json';
+import ptBR from '../../i18n/locales/pt-BR.json';
+
+const mockPostMessage = vi.fn();
+const stableApi = {
+  postMessage: (...args: unknown[]) => mockPostMessage(...args),
+  getState: () => undefined,
+  setState: () => undefined,
+};
+vi.mock('../../hooks/useVSCodeApi', () => ({
+  useVSCodeApi: () => stableApi,
+  getVscodeApi: () => stableApi,
+}));
+
+import { ForgeRecordAsApex, type ForgeRecordAsApexProps } from './ForgeRecordAsApex';
+
+const REQUEST = 'forge:record-as-apex:request';
+const RECORD = '500000000000001AAA';
+const CHECK =
+  'sf project deploy start --dry-run --metadata ApexClass:CaseTestSetup ' +
+  '--test-level RunSpecifiedTests --tests CaseTestSetup --target-org DEV';
+const SAVED = {
+  status: 'saved',
+  className: 'CaseTestSetup',
+  path: '/project/force-app/main/default/classes/CaseTestSetup.cls',
+  records: 3,
+  objects: 2,
+  leftOut: 6,
+  notCreated: ['Task'],
+  textsAsRead: ['Case.Subject'],
+  check: CHECK,
+};
+
+const org = (more: Partial<SalesforceOrg> = {}): SalesforceOrg =>
+  ({ id: 'org-dev', alias: 'DEV', username: 'dev@example.invalid', ...more }) as SalesforceOrg;
+
+const sent = (type = REQUEST): Array<BaseMessage & { payload: Record<string, unknown> }> =>
+  mockPostMessage.mock.calls
+    .map(
+      (call) =>
+        (call[0] as { payload: BaseMessage & { payload: Record<string, unknown> } }).payload,
+    )
+    .filter((message) => message.type === type);
+
+function answer(type: string, payload: unknown): void {
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          id: 'answer',
+          type,
+          timestamp: 0,
+          correlationId: sent().at(-1)?.id,
+          payload,
+        },
+        origin: '',
+      }),
+    );
+  });
+}
+
+const draw = (more: Partial<ForgeRecordAsApexProps> = {}): React.ReactElement => (
+  <ForgeRecordAsApex sourceOrg={org()} recordId={RECORD} depth="direct" {...more} />
+);
+const button = (): HTMLButtonElement => screen.getByTestId('forge-as-apex-btn');
+
+describe('ForgeRecordAsApex', () => {
+  beforeEach(() => mockPostMessage.mockReset());
+
+  it('asks for the class of the record from the source org, and names no target', () => {
+    render(draw({ depth: 'custom', customDepth: 2, maxRecordsPerObject: 10 }));
+    expect(button().textContent).toBe('Save as an Apex test class');
+    expect(screen.getByTestId('forge-as-apex-hint').textContent).toContain(
+      'no target org is needed, and no org is written to. Every personal field is anonymized.',
+    );
+    fireEvent.click(button());
+    expect(sent().map((m) => m.payload)).toEqual([
+      {
+        sourceOrgId: 'org-dev',
+        recordId: RECORD,
+        depth: 'custom',
+        customDepth: 2,
+        maxRecordsPerObject: 10,
+      },
+    ]);
+  });
+
+  it('sends a custom depth with that depth alone', () => {
+    render(draw({ customDepth: 3 }));
+    fireEvent.click(button());
+    expect(sent()[0].payload).toEqual({
+      sourceOrgId: 'org-dev',
+      recordId: RECORD,
+      depth: 'direct',
+    });
+  });
+
+  it('says where the class is, what it leaves, and the line that checks it', () => {
+    render(draw());
+    fireEvent.click(button());
+    expect(button().disabled).toBe(true);
+    expect(screen.getByTestId('forge-as-apex-status').textContent).toContain('a dialog asks where');
+    answer('forge:record-as-apex:response', SAVED);
+
+    const saved = screen.getByTestId('forge-as-apex-saved').textContent;
+    expect(saved).toContain(`Saved to ${SAVED.path}. The class creates 3 records (2 objects).`);
+    expect(saved).toContain('6 fields are left out: the top of the class names them');
+    expect(saved).toContain('Not created, or not all of them: Task.');
+    expect(screen.getByTestId('forge-as-apex-as-read').textContent).toContain('Case.Subject');
+    expect(screen.getByTestId('forge-as-apex-check').textContent).toBe(CHECK);
+    expect(button().disabled).toBe(false);
+    expect(screen.queryByTestId('forge-as-apex-cancel')).toBeNull();
+  });
+
+  it('says a refusal in the words it came with, and takes another request', () => {
+    render(draw());
+    fireEvent.click(button());
+    const message = 'The clone did not anonymize Contact.Email, … No class was written.';
+    answer('forge:record-as-apex:error', { message, code: 'APEX_NOT_ANONYMIZED' });
+    expect(screen.getByRole('alert').textContent).toBe(message);
+    fireEvent.click(button());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('says nothing of another record once the field holds a new one', () => {
+    const { rerender } = render(draw());
+    fireEvent.click(button());
+    answer('forge:record-as-apex:response', SAVED);
+    rerender(draw({ recordId: '500000000000002AAA' }));
+    expect(screen.queryByTestId('forge-as-apex-saved')).toBeNull();
+  });
+
+  it('cancels under the id of its request, and says no class was written', () => {
+    render(draw());
+    fireEvent.click(button());
+    fireEvent.click(screen.getByTestId('forge-as-apex-cancel'));
+    expect(sent('execution:abort').map((m) => m.payload)).toEqual([{ operationId: sent()[0].id }]);
+    answer('forge:record-as-apex:response', { status: 'cancelled' });
+    expect(screen.getByTestId('forge-as-apex-status').textContent).toBe(
+      'Cancelled: no class was written.',
+    );
+  });
+
+  it.each([
+    ['no source org', { sourceOrg: undefined }, 'Pick a source org and paste a record ID first.'],
+    ['no record', { recordId: null }, 'Pick a source org and paste a record ID first.'],
+    ['a record no clone starts from', { blocked: 'Paste another.' }, 'Paste another.'],
+  ])('is off with %s, and says what to do', (_what, props, said) => {
+    render(draw(props));
+    expect(button().disabled).toBe(true);
+    expect(screen.getByTestId('forge-as-apex-hint').textContent).toContain(said);
+  });
+
+  it('tells how to name an org with no alias of its own, which the line cannot', () => {
+    render(draw({ sourceOrg: org({ alias: 'dev@example.invalid', organizationName: 'Dev' }) }));
+    fireEvent.click(button());
+    answer('forge:record-as-apex:response', { ...SAVED, check: CHECK.replace('DEV', '<alias>') });
+    expect(screen.getByTestId('forge-as-apex-saved').textContent).toContain(
+      'Dev has no alias of its own',
+    );
+  });
+
+  it.each([
+    ['fr', fr],
+    ['de', de],
+    ['es', es],
+    ['pt-BR', ptBR],
+    ['ja', ja],
+  ])('says it all in %s', async (language, words) => {
+    i18n.addResourceBundle(language, 'translation', words, true, true);
+    await i18n.changeLanguage(language);
+    try {
+      render(draw());
+      expect(button().textContent).toBe(words.forgeAsApex.action);
+      fireEvent.click(button());
+      answer('forge:record-as-apex:response', SAVED);
+      const saved = screen.getByTestId('forge-as-apex-saved').textContent ?? '';
+      expect(saved).toContain(SAVED.path);
+      expect(saved).not.toMatch(/forgeAsApex\.|\{\{|The class|fields/);
+    } finally {
+      cleanup();
+      await i18n.changeLanguage('en');
+    }
+  });
+});

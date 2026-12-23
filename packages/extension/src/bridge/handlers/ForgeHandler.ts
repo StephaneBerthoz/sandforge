@@ -2410,6 +2410,11 @@ export class ForgeHandler implements DomainHandler {
     return this.writingTo === orgId && (except === undefined || except !== this.executeOperationId);
   }
 
+  /** Whether a run or a rehearsal is under way in this window: each counts what the reads send. */
+  isRunning(): boolean {
+    return this.executeOperationId !== null || this.rehearseOperationId !== null;
+  }
+
   /**
    * Handle an incoming bridge message.
    *

@@ -4,9 +4,9 @@ import { lazyPart } from '../../utils/loadOnce';
 /*
  * The parts of Forge's input step a run does not start from, each a chunk of
  * its own fetched once the step has painted, or once its tab opens: the past
- * runs, with the removal of a run's records, and the Template and AI tabs. The
- * step opens on its Record ID tab, and Forge was the one page past 900 kB of
- * script to parse before it painted.
+ * runs, with the removal of a run's records, the Template and AI tabs, and the
+ * Apex test class of a record. The step opens on its Record ID tab, and Forge
+ * was the one page past 900 kB of script to parse before it painted.
  *
  * Each brings with its chunk the English it renders beyond the page's. The
  * words of the past runs' removal and of the AI draft came with the page,
@@ -50,4 +50,13 @@ export const ForgeAIPanel = lazyPart(() =>
   withEnglish(() => import('./ForgeAIPanel'), ['ai'])().then((module) => ({
     default: module.ForgeAIPanel,
   })),
+);
+
+/** Save as an Apex test class, fetched the first time the other ways to start are shown. */
+export const ForgeRecordAsApex = lazyPart(() =>
+  withEnglish(() => import('./ForgeRecordAsApex'), ['adminCopy', 'asCode', 'forgeAsApex'])().then(
+    (module) => ({
+      default: module.ForgeRecordAsApex,
+    }),
+  ),
 );

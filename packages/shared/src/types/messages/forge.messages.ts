@@ -18,6 +18,7 @@ import type {
   ForgeTargetAutomation,
   ForgeTargetGaps,
   ForgeTemplate,
+  ForgeTraversalDepth,
   ForgeUndoResult,
   ForgeWholeOrgDryRun,
   WholeOrgSampleBudget,
@@ -290,6 +291,24 @@ export interface ForgeExportIdsRequest extends BaseMessage {
   payload: {
     /** `forgeId` of the history entry. */
     forgeId: string;
+  };
+}
+
+/**
+ * `forge:record-as-apex:request`. WebView -> Extension. Write the Apex test
+ * class of a clone of one record, from the org that holds it and to none:
+ * every personal field anonymized, the file saved where the user picks. No
+ * target: nothing is written to an org.
+ */
+export interface ForgeRecordAsApexRequest extends BaseMessage {
+  type: 'forge:record-as-apex:request';
+  payload: {
+    /** The org that holds the record: the only one read. */
+    sourceOrgId: string;
+    recordId: string;
+    depth: ForgeTraversalDepth;
+    customDepth?: number;
+    maxRecordsPerObject?: number;
   };
 }
 
@@ -787,6 +806,39 @@ export interface ForgeExportIdsResponse extends BaseMessage {
 /** `forge:export-ids:error`. Extension -> WebView (emitted via sendHandlerError). */
 export interface ForgeExportIdsErrorMessage extends BaseMessage {
   type: 'forge:export-ids:error';
+  payload: { message: string; code: string; retryable: boolean };
+}
+
+/**
+ * `forge:record-as-apex:response`. Extension -> WebView. Where the class was
+ * saved and what it holds, or that the user dismissed the dialog or cancelled.
+ * Names and counts only: no value of a record crosses the bridge.
+ */
+export interface ForgeRecordAsApexResponse extends BaseMessage {
+  type: 'forge:record-as-apex:response';
+  payload:
+    | {
+        status: 'saved';
+        className: string;
+        path: string;
+        /** The records its set-up creates, and of how many objects. */
+        records: number;
+        objects: number;
+        /** The fields left out, each named with why at the top of the class. */
+        leftOut: number;
+        /** The objects of the clone the class creates none or not all of. */
+        notCreated: string[];
+        /** The fields whose one-line text is as the org holds it, to read before a commit. */
+        textsAsRead: string[];
+        /** The line that checks the class in the org, nothing saved. */
+        check: string;
+      }
+    | { status: 'cancelled' };
+}
+
+/** `forge:record-as-apex:error`. Extension -> WebView (emitted via sendHandlerError). */
+export interface ForgeRecordAsApexErrorMessage extends BaseMessage {
+  type: 'forge:record-as-apex:error';
   payload: { message: string; code: string; retryable: boolean };
 }
 

@@ -18,6 +18,7 @@ function stand(name: string) {
 vi.mock('./ForgeHistoryPanel', () => stand('ForgeHistoryPanel'));
 vi.mock('./ForgeTemplatePanel', () => stand('ForgeTemplatePanel'));
 vi.mock('./ForgeAIPanel', () => stand('ForgeAIPanel'));
+vi.mock('./ForgeRecordAsApex', () => stand('ForgeRecordAsApex'));
 vi.mock('../../components/ui/DangerConfirm', () => stand('DangerConfirm'));
 
 import * as panels from './forgeInputPanels';
@@ -52,7 +53,7 @@ describe('forgeInputPanels', () => {
   });
 
   it('loads each panel under its own name', async () => {
-    for (const name of ['ForgeHistoryPanel', 'ForgeTemplatePanel']) {
+    for (const name of ['ForgeHistoryPanel', 'ForgeTemplatePanel', 'ForgeRecordAsApex']) {
       const Panel = (panels as unknown as Record<string, React.FC>)[name];
       const { unmount } = render(
         <Suspense fallback={null}>

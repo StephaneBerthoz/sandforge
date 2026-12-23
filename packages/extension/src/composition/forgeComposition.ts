@@ -981,6 +981,14 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
           removalPlans,
           runJournal,
           rehearser,
+          // The Apex test class of one record: read as a run reads, by the
+          // same deps, whose writes it never calls.
+          recordAsApex: {
+            reads: executorDeps,
+            discovery: discoveryService,
+            apiVersion: async (orgId) =>
+              (await getJsforceConnection(orgId, orgRegistry, orgManager)).version,
+          },
           // The executor's own count, read as a run goes: its progress says
           // the calls made so far, which its result counts once it ends.
           requestsSent: () => executorRequests,

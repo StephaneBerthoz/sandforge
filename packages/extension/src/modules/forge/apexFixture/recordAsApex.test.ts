@@ -2,175 +2,26 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ForgeConfig, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { GraphDiscoveryService } from '../GraphDiscoveryService.js';
-import { personalFieldsOfMode } from '../../dataops/everyPersonalField.js';
-import { PIIDetector, personalFieldsByApiName } from '../../../core/precheck/PIIDetector.js';
+import {
+  ACCOUNT,
+  BUSINESS_HOURS,
+  CASE,
+  CASE_GRAPH,
+  CONTACT,
+  OWNER,
+  PERSONAL,
+  caseOrg,
+  detect,
+  field,
+  id,
+  lookup,
+} from '../../../test/caseOrg.js';
 import { APEX_TEXT_LITERAL, type ApexTestClassWritten } from './apexTestClass.js';
 import { planRecordAsApex, recordAsApexClass } from './recordAsApex.js';
 
 vi.mock('../../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-
-const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
-const ACCOUNT = id('001', 1);
-const CONTACT = id('003', 1);
-const CASE = id('500', 1);
-const OWNER = id('005', 1);
-const BUSINESS_HOURS = id('01m', 1);
-
-const field = (name: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
-  name,
-  queryable: true,
-  createable: name !== 'Id',
-  isReference: false,
-  type: 'string',
-  nillable: true,
-  ...more,
-});
-const lookup = (name: string, to: string, more: Partial<FieldInfo> = {}): FieldInfo =>
-  field(name, { type: 'reference', isReference: true, referenceTo: [to], ...more });
-
-const FIELDS: Record<string, FieldInfo[]> = {
-  Account: [
-    field('Id', { type: 'id' }),
-    field('Name', { nillable: false }),
-    field('Phone', { type: 'phone', length: 40 }),
-    field('Website', { type: 'url', length: 255 }),
-    field('Site', { length: 80 }),
-    field('Ledger_Key__c', { length: 40, unique: true, externalId: true }),
-    field('BillingStreet', { type: 'textarea', length: 255 }),
-    field('BillingCity'),
-    field('BillingCountry'),
-    field('CreatedDate', { type: 'datetime' }),
-    lookup('OwnerId', 'User', { nillable: false, defaultedOnCreate: true }),
-  ],
-  Contact: [
-    field('Id', { type: 'id' }),
-    field('FirstName'),
-    field('LastName', { nillable: false }),
-    field('Email', { type: 'email', length: 80 }),
-    field('MobilePhone', { type: 'phone', length: 40 }),
-    field('MailingStreet', { type: 'textarea', length: 255 }),
-    field('Birthdate', { type: 'date' }),
-    lookup('AccountId', 'Account'),
-  ],
-  Case: [
-    field('Id', { type: 'id' }),
-    field('Subject', { length: 255 }),
-    field('Reason_Given__c', { length: 255 }),
-    field('Contact_Since_Birth__c', { type: 'date' }),
-    field('Origin_Record__c'),
-    field('Status', { type: 'picklist', picklistValues: ['New', 'Closed'] }),
-    field('Description', { type: 'textarea', length: 32000 }),
-    lookup('AccountId', 'Account'),
-    lookup('ContactId', 'Contact'),
-    lookup('BusinessHoursId', 'BusinessHours'),
-  ],
-};
-
-/** The personal values the org holds: none may reach the class. */
-const PERSONAL = [
-  'Garnier Plomberie',
-  'Amélie',
-  'Garnier',
-  'amelie.garnier@example.com',
-  '+33 6 12 34 56 78',
-  '+33 1 23 45 67 89',
-  '12 rue des Lilas',
-  'Lyon',
-  '1984-02-09',
-  '1984, 2, 9',
-  // Said otherwise than the field that holds them does.
-  'AMELIE',
-  'garnier-plomberie',
-  'GARNIER',
-  '06.12.34.56.78',
-];
-
-const ROWS: Record<string, Record<string, unknown>> = {
-  Account: {
-    Id: ACCOUNT,
-    Name: 'Garnier Plomberie',
-    Phone: '+33 1 23 45 67 89',
-    Website: 'https://www.garnier-plomberie.example',
-    Site: 'Workshop 3',
-    Ledger_Key__c: 'GARNIER-0042',
-    CreatedDate: '2024-05-06T07:08:09.000+0000',
-    BillingCountry: 'France',
-    BillingStreet: '12 rue des Lilas',
-    BillingCity: 'Lyon',
-    OwnerId: OWNER,
-  },
-  Contact: {
-    Id: CONTACT,
-    FirstName: 'Amélie',
-    LastName: 'Garnier',
-    Email: 'amelie.garnier@example.com',
-    MobilePhone: '+33 6 12 34 56 78',
-    MailingStreet: '12 rue des Lilas',
-    Birthdate: '1984-02-09',
-    AccountId: ACCOUNT,
-  },
-  Case: {
-    Id: CASE,
-    Subject: 'Water heater leaking',
-    Reason_Given__c: 'AMELIE called back, 06.12.34.56.78',
-    Contact_Since_Birth__c: '1984-02-09',
-    Origin_Record__c: CONTACT,
-    Status: 'New',
-    Description: 'Amélie Garnier called from 12 rue des Lilas, +33 6 12 34 56 78.',
-    AccountId: ACCOUNT,
-    ContactId: CONTACT,
-    BusinessHoursId: BUSINESS_HOURS,
-  },
-};
-
-/** The fields the extension's detector names personal, as discovery asks it. */
-const detect = (fields: readonly FieldInfo[]): string[] =>
-  personalFieldsByApiName(
-    new PIIDetector(),
-    fields.map((f) => ({ ...f, type: f.type ?? 'string' })),
-  );
-
-/** A node as discovery makes it of a clone that anonymizes every personal field. */
-function node(objectApiName: string, level: number): ForgeGraphNode {
-  const personal = personalFieldsOfMode(detect, objectApiName, FIELDS[objectApiName], 'everything');
-  return {
-    objectApiName,
-    recordCount: 1,
-    fieldCount: FIELDS[objectApiName].length,
-    status: 'idle',
-    progress: 0,
-    included: true,
-    piiFields: personal,
-    anonymizeFields: personal,
-    level,
-    successCount: 0,
-    failureCount: 0,
-    errors: [],
-    createableFieldCount: FIELDS[objectApiName].length - 1,
-    estimatedSizeMB: 0,
-    estimatedApiCalls: 1,
-    batchStrategy: 'rest',
-  };
-}
-
-const GRAPH: ForgeGraph = {
-  nodes: [node('Case', 0), node('Account', 1), node('Contact', 1)],
-  edges: [
-    { sourceObject: 'Account', targetObject: 'Case', relationshipName: 'Cases', type: 'lookup' },
-    { sourceObject: 'Contact', targetObject: 'Case', relationshipName: 'Cases', type: 'lookup' },
-    {
-      sourceObject: 'Account',
-      targetObject: 'Contact',
-      relationshipName: 'Contacts',
-      type: 'lookup',
-    },
-  ],
-  totalRecords: 3,
-  estimatedSizeMB: 0,
-  estimatedDurationSeconds: 0,
-};
 
 /** One org, both the source and the target of the clone, as the class is made. */
 const CONFIG: ForgeConfig = {
@@ -185,28 +36,6 @@ const CONFIG: ForgeConfig = {
   batchSize: 'auto',
 };
 
-/** The org: it answers each read by the object after FROM, and refuses every write. */
-function org(): ForgeExecutorDeps {
-  return {
-    describeFields: vi.fn(async (_org: string, object: string) => FIELDS[object] ?? []),
-    queryRecords: vi.fn(async (_org: string, soql: string) => {
-      const object = /\bFROM\s+(\w+)/i.exec(soql)?.[1] ?? '';
-      const row = ROWS[object];
-      return row && soql.includes(String(row['Id']).slice(0, 15)) ? [{ ...row }] : [];
-    }),
-    insertRecords: vi.fn(async () => {
-      throw new Error('the org was written to');
-    }),
-    updateRecords: vi.fn(async () => {
-      throw new Error('the org was written to');
-    }),
-    describeObject: vi.fn(async (_org: string, object: string) => ({
-      keyPrefix: { Account: '001', Contact: '003', Case: '500' }[object] ?? null,
-      recordTypes: [],
-    })),
-  };
-}
-
 const DISCOVERY = { personalFields: vi.fn(detect) } as unknown as GraphDiscoveryService;
 
 /** The class of the case of the org, its graph and its reads as given. */
@@ -218,7 +47,7 @@ async function classOf(
     { reads, discovery: DISCOVERY, apiVersion: '62.0' },
     {
       config: { ...CONFIG, ...more.config },
-      graph: more.graph ?? GRAPH,
+      graph: more.graph ?? CASE_GRAPH,
       defaultClassName: 'CaseTestSetup',
     },
     'CaseTestSetup',
@@ -232,7 +61,7 @@ function written(result: Awaited<ReturnType<typeof classOf>>): ApexTestClassWrit
 
 describe('the Apex test class of a record of an org', () => {
   it('holds no personal value of the records read, in the field that held it or in another', async () => {
-    const reads = org();
+    const reads = caseOrg();
     const result = written(await classOf(reads));
     for (const value of PERSONAL) expect(result.cls).not.toContain(value);
     expect(result.cls).toContain(`Description = '${APEX_TEXT_LITERAL}'`);
@@ -255,7 +84,7 @@ describe('the Apex test class of a record of an org', () => {
   });
 
   it('creates the case, its account and its contact, and writes nothing to the org', async () => {
-    const reads = org();
+    const reads = caseOrg();
     const result = written(await classOf(reads));
     expect(result.cls).toContain('AccountId = account1.Id');
     expect(result.cls).toContain('ContactId = contact1.Id');
@@ -270,7 +99,7 @@ describe('the Apex test class of a record of an org', () => {
   });
 
   it('names every field the record holds and the class leaves out, no Id of the org printed', async () => {
-    const result = written(await classOf(org()));
+    const result = written(await classOf(caseOrg()));
     expect(result.leftOut).toEqual([
       { objectApiName: 'Account', field: 'BillingCountry', records: 1, why: 'personal' },
       { objectApiName: 'Account', field: 'OwnerId', records: 1, why: 'user' },
@@ -290,17 +119,17 @@ describe('the Apex test class of a record of an org', () => {
   });
 
   it('refuses a clone that anonymized nothing', async () => {
-    const result = await classOf(org(), { config: { anonymizePII: false } });
+    const result = await classOf(caseOrg(), { config: { anonymizePII: false } });
     expect(result).toMatchObject({ ok: false, code: 'APEX_NOT_ANONYMIZED' });
   });
 
   it('refuses a class one personal field of which the clone left as read, and names it', async () => {
-    const nodes = GRAPH.nodes.map((n) =>
+    const nodes = CASE_GRAPH.nodes.map((n) =>
       n.objectApiName === 'Contact'
         ? { ...n, anonymizeFields: n.anonymizeFields.filter((name) => name !== 'Email') }
         : n,
     );
-    const result = await classOf(org(), { graph: { ...GRAPH, nodes } });
+    const result = await classOf(caseOrg(), { graph: { ...CASE_GRAPH, nodes } });
     expect(result).toMatchObject({ ok: false, code: 'APEX_NOT_ANONYMIZED' });
     expect(!result.ok && result.message).toContain('did not anonymize Contact.Email,');
     expect(!result.ok && result.message).toMatch(/No class was written\.$/);
@@ -308,7 +137,7 @@ describe('the Apex test class of a record of an org', () => {
 
   it('stops when the anonymizer fails, no class made', async () => {
     const reads: ForgeExecutorDeps = {
-      ...org(),
+      ...caseOrg(),
       anonymize: () => {
         throw new Error('the anonymizer failed');
       },
@@ -319,7 +148,7 @@ describe('the Apex test class of a record of an org', () => {
   });
 
   it('refuses a clone that holds back the record itself, and says why', async () => {
-    const reads = org();
+    const reads = caseOrg();
     reads.isObjectCreatable = async (_org, object) => object !== 'Case';
     const result = await classOf(reads);
     expect(result).toMatchObject({
@@ -330,7 +159,7 @@ describe('the Apex test class of a record of an org', () => {
   });
 
   it('says a record that is not there makes no class', async () => {
-    const reads = org();
+    const reads = caseOrg();
     reads.queryRecords = async () => [];
     expect(await classOf(reads)).toMatchObject({
       ok: false,
@@ -340,7 +169,7 @@ describe('the Apex test class of a record of an org', () => {
   });
 
   it('names an object the org takes no new record of, and the lookup to it', async () => {
-    const reads = org();
+    const reads = caseOrg();
     reads.isObjectCreatable = async (_org, object) => object !== 'Contact';
     const result = written(await classOf(reads));
     expect(result.cls).not.toContain('new Contact(');
@@ -450,7 +279,7 @@ describe('the Apex test class of an opportunity of an org', () => {
 
   it('creates the products and prices its line items name, on the price book of a test', async () => {
     const reads: ForgeExecutorDeps = {
-      ...org(),
+      ...caseOrg(),
       describeFields: async (_org, object) => fields[object] ?? [],
       queryRecords: async (_org, soql) => rowsOf(soql).map((row) => ({ ...row })),
       describeObject: async (_org, object) => ({
@@ -459,7 +288,7 @@ describe('the Apex test class of an opportunity of an org', () => {
       }),
     };
     const nodeOf = (objectApiName: string, level: number): ForgeGraphNode => ({
-      ...GRAPH.nodes[0],
+      ...CASE_GRAPH.nodes[0],
       objectApiName,
       level,
       piiFields: [],
@@ -467,7 +296,7 @@ describe('the Apex test class of an opportunity of an org', () => {
       fieldCount: fields[objectApiName].length,
     });
     const graph: ForgeGraph = {
-      ...GRAPH,
+      ...CASE_GRAPH,
       nodes: [nodeOf('Opportunity', 0), nodeOf('OpportunityLineItem', 1), nodeOf('Pricebook2', 1)],
       edges: [
         {
@@ -510,7 +339,7 @@ describe('the Apex test class of an opportunity of an org', () => {
 
 describe('the clone a class is made of', () => {
   it('anonymizes every personal field, from and for the one org, and takes the fields the org classifies', async () => {
-    const discover = vi.fn(async () => GRAPH);
+    const discover = vi.fn(async () => CASE_GRAPH);
     const readClassification = vi.fn(async () => ({
       objects: [
         {

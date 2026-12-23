@@ -24,6 +24,7 @@ import { ForgeSoqlNotices } from './ForgeSoqlNotices';
 import {
   ForgeAIPanel,
   ForgeHistoryPanel,
+  ForgeRecordAsApex,
   ForgeTemplatePanel,
   TemplateDeleteQuestion,
 } from './forgeInputPanels';
@@ -97,6 +98,9 @@ export const ForgeInput: React.FC = () => {
   });
   /** Whether the ways to start other than Discover Graph are shown. */
   const [otherWaysOpen, setOtherWaysOpen] = useState(false);
+  /** Whether they were shown yet: the Apex test class is fetched then, and keeps its answer folded. */
+  const [otherWaysSeen, setOtherWaysSeen] = useState(false);
+  if (otherWaysOpen && !otherWaysSeen) setOtherWaysSeen(true);
   /** Whether a template's delete was asked yet: its question is fetched then. */
   const [deleteAsked, setDeleteAsked] = useState(false);
   if (templates.deleteConfirmId !== null && !deleteAsked) setDeleteAsked(true);
@@ -829,6 +833,29 @@ export const ForgeInput: React.FC = () => {
                     name: starterName(t, form.builtinTplCandidate),
                   })}
                 </button>
+              )}
+
+              {/* The record as an Apex test class: the one way with no target
+                  org to pick, since it writes to none. */}
+              {otherWaysSeen && form.inputMode === 'record' && !form.wholeOrg && (
+                <PartBoundary data-testid="forge-as-apex-failed">
+                  <PartSuspense fallback={null}>
+                    <ForgeRecordAsApex
+                      sourceOrg={form.sourceOrg}
+                      recordId={extractRecordId(form.recordId)}
+                      depth={form.depth === 'all' ? 'direct' : form.depth}
+                      customDepth={form.customDepth}
+                      maxRecordsPerObject={form.recordLimitValue}
+                      blocked={
+                        form.recordNotInSource
+                          ? t('forge.hintRecordNotInSource')
+                          : form.rootNeverCloned
+                            ? t('forge.hintRootNeverCloned')
+                            : undefined
+                      }
+                    />
+                  </PartSuspense>
+                </PartBoundary>
               )}
             </div>
           </div>

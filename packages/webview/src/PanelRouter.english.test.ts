@@ -507,6 +507,7 @@ describe('the English a panel loads', () => {
       'pages/Forge/ForgeDiscovery.tsx',
       'pages/Forge/ForgeExecution.tsx',
       'pages/Forge/ForgeHistoryPanel.tsx',
+      'pages/Forge/ForgeRecordAsApex.tsx',
       'pages/Forge/ForgeResults.tsx',
       'pages/Forge/ForgeReview.tsx',
     ]);
@@ -526,6 +527,7 @@ describe('the English a panel loads', () => {
     const panels: Record<string, string[]> = {
       'pages/Forge/ForgeHistoryPanel.tsx': ['automationMute', 'orgAutomation', 'runRemoval'],
       'pages/Forge/ForgeAIPanel.tsx': ['ai'],
+      'pages/Forge/ForgeRecordAsApex.tsx': ['adminCopy', 'asCode', 'forgeAsApex'],
     };
     // Positive control: each panel renders the namespaces it is held to here.
     for (const [file, namespaces] of Object.entries(panels)) {

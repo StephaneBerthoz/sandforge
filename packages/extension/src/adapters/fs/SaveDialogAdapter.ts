@@ -16,6 +16,12 @@ export type StreamedSaveOutcome<T> =
   | { status: 'cancelled' }
   | { status: 'error'; message: string };
 
+/** Where the user would save a file whose content is not known yet. */
+export type PickOutcome =
+  | { status: 'picked'; path: string }
+  | { status: 'cancelled' }
+  | { status: 'error'; message: string };
+
 /** A file being written a piece at a time, at the place the user picked. */
 export interface SaveFileWriter {
   /** Add text to the end of the file. */
@@ -149,6 +155,30 @@ export class SaveDialogAdapter {
       defaultUri: host.fileUri(suggestedName),
       ...(filters ? { filters } : {}),
     });
+  }
+
+  /**
+   * Ask where to save, and write nothing: for a file whose content depends on
+   * the name it is given, an Apex class, or that goes with a second one beside
+   * it. A place no path reaches — a virtual file system the dialog offered —
+   * is an error: the caller writes on the disk.
+   *
+   * @param suggestedName - The name pre-filled, or a whole path to open the
+   *   dialog in its folder.
+   * @param extensions - As for {@link save}.
+   */
+  async pick(suggestedName: string, extensions?: string[]): Promise<PickOutcome> {
+    const host = this.host ?? (await this.defaultHost());
+    try {
+      const uri = await SaveDialogAdapter.ask(host, suggestedName, extensions);
+      if (!uri) return { status: 'cancelled' };
+      if (uri.scheme !== 'file') {
+        return { status: 'error', message: 'Pick a folder on the disk: nothing was written.' };
+      }
+      return { status: 'picked', path: uri.fsPath };
+    } catch (err) {
+      return { status: 'error', message: err instanceof Error ? err.message : String(err) };
+    }
   }
 
   /**

@@ -6580,6 +6580,20 @@
       "leftDrafts_other": "{{formatted}} enregistrements sont restés en brouillon."
     }
   },
+  "forgeAsApex": {
+    "action": "Enregistrer comme classe de test Apex",
+    "hint": "Écrit la classe Apex qui crée cet enregistrement et ce que prend son clone dans un test. Seule l'org source est lue : aucune org cible n'est nécessaire et rien n'est écrit dans une org. Chaque champ personnel est anonymisé.",
+    "needRecord": "Choisissez d'abord une org source et collez l'ID d'un enregistrement.",
+    "running": "Lecture de ce que prend le clone de cet enregistrement ; une boîte de dialogue demande où enregistrer la classe.",
+    "cancelled": "Annulé : aucune classe n'a été écrite.",
+    "cancelRefused": "Il n'y a plus rien à annuler : la classe est écrite, ou la demande est terminée.",
+    "saved": "Enregistré dans {{path}}. La classe crée {{records}} ({{objects}}).",
+    "leftOut_one": "{{count}} champ est laissé de côté : le haut de la classe le nomme et dit pourquoi.",
+    "leftOut_other": "{{count}} champs sont laissés de côté : le haut de la classe les nomme et dit pourquoi.",
+    "notCreated": "Non créés, ou pas tous : {{objects}}.",
+    "asRead": "Ces champs portent le texte de l'org tel quel. Relisez-les avant le commit de la classe : {{fields}}.",
+    "check": "Pour vérifier la classe dans l'org sans rien y enregistrer, lancez cette ligne depuis le projet Salesforce DX qui la contient :"
+  },
   "autopilot": {
     "title": "Autopilot",
     "newRun": "Nouvelle exécution",

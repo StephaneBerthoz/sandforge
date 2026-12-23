@@ -6580,6 +6580,20 @@
       "leftDrafts_other": "{{formatted}} registros permaneceram como rascunhos."
     }
   },
+  "forgeAsApex": {
+    "action": "Salvar como classe de teste Apex",
+    "hint": "Escreve a classe Apex que cria em um teste este registro e o que o clone dele leva. Só a org de origem é lida: nenhuma org de destino é necessária e nada é gravado em uma org. Cada campo pessoal é anonimizado.",
+    "needRecord": "Escolha primeiro uma org de origem e cole o ID de um registro.",
+    "running": "Lendo o que o clone deste registro leva; uma caixa de diálogo pergunta onde salvar a classe.",
+    "cancelled": "Cancelado: nenhuma classe foi escrita.",
+    "cancelRefused": "Não há mais nada a cancelar: a classe está escrita ou a solicitação terminou.",
+    "saved": "Salva em {{path}}. A classe cria {{records}} ({{objects}}).",
+    "leftOut_one": "{{count}} campo ficou de fora: o início da classe diz qual e por quê.",
+    "leftOut_other": "{{count}} campos ficaram de fora: o início da classe diz quais e por quê.",
+    "notCreated": "Não criados, ou não todos: {{objects}}.",
+    "asRead": "Estes campos trazem o texto da org como está. Leia-os antes de fazer commit da classe: {{fields}}.",
+    "check": "Para verificar a classe na org sem salvar nada nela, execute esta linha a partir do projeto Salesforce DX que a contém:"
+  },
   "autopilot": {
     "title": "Autopilot",
     "newRun": "Nova execução",

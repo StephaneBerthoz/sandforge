@@ -58,6 +58,35 @@ describe('SaveDialogAdapter', () => {
     expect(writeFile).not.toHaveBeenCalled();
   });
 
+  it('picks a place and writes nothing there', async () => {
+    const picked = path.join(path.sep, 'project', 'classes', 'CaseTestSetup.cls');
+    const { host, writeFile } = makeHost({
+      showSaveDialog: vi.fn().mockResolvedValue({ scheme: 'file', fsPath: picked }),
+    });
+
+    expect(await new SaveDialogAdapter(host).pick(picked)).toEqual({
+      status: 'picked',
+      path: picked,
+    });
+
+    expect(host.showSaveDialog).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultUri: { fsPath: picked }, filters: { CLS: ['cls'] } }),
+    );
+    expect(writeFile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a dismissed dialog', undefined, { status: 'cancelled' }],
+    [
+      'a place no path reaches',
+      { scheme: 'vscode-vfs', fsPath: '/repo/CaseTestSetup.cls' },
+      { status: 'error', message: 'Pick a folder on the disk: nothing was written.' },
+    ],
+  ])('says %s apart when only picking', async (_what, uri, outcome) => {
+    const { host } = makeHost({ showSaveDialog: vi.fn().mockResolvedValue(uri) });
+    expect(await new SaveDialogAdapter(host).pick('CaseTestSetup.cls')).toEqual(outcome);
+  });
+
   it('reports a write failure instead of claiming a save', async () => {
     const { host } = makeHost({
       writeFile: vi.fn().mockRejectedValue(new Error('EACCES: permission denied')),

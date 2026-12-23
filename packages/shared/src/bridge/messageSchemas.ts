@@ -466,6 +466,8 @@ const AutomationMessages = [
   msg('forge:verify-masking:request'),
   // Saves the Id map of a past run whose ids are in its journal.
   msg('forge:export-ids:request'),
+  // Writes the Apex test class of one record, from its org and to none.
+  msg('forge:record-as-apex:request'),
   msg('forge:plan:request'),
   // How the source org classifies the fields of a run that anonymizes.
   msg('forge:classification:request'),
@@ -515,6 +517,8 @@ const AutomationMessages = [
   msg('forge:verify-masking:error'),
   msg('forge:export-ids:response'),
   msg('forge:export-ids:error'),
+  msg('forge:record-as-apex:response'),
+  msg('forge:record-as-apex:error'),
   msg('forge:plan:response'),
   msg('forge:plan:error'),
   msg('forge:classification:response'),

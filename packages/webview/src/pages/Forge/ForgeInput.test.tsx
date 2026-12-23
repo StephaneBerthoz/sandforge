@@ -41,6 +41,7 @@ vi.mock('./forgeInputPanels', async () => {
     },
     ForgeTemplatePanel: (await import('./ForgeTemplatePanel')).ForgeTemplatePanel,
     ForgeAIPanel: (await import('./ForgeAIPanel')).ForgeAIPanel,
+    ForgeRecordAsApex: (await import('./ForgeRecordAsApex')).ForgeRecordAsApex,
     // The part fetched the first time it is drawn (forgeInputPanels.test.tsx),
     // noted as it is.
     TemplateDeleteQuestion: (
@@ -1015,6 +1016,45 @@ describe('ForgeInput', () => {
     expect(navigate).toHaveBeenCalledWith('seed', {
       seedMode: 'quick-seed',
       targetOrgId: 'org-src',
+    });
+  });
+
+  /* ---- Save as an Apex test class ---- */
+  describe('Save as an Apex test class', () => {
+    const RECORD = '500000000000001AAA';
+    const openTheOthers = (): void =>
+      void fireEvent.click(screen.getByTestId('forge-other-ways-toggle'));
+
+    it('needs a record and the org that holds it, and no target org', () => {
+      render(<ForgeInput />);
+      expect(screen.queryByTestId('forge-as-apex')).toBeNull();
+      openTheOthers();
+      const button = screen.getByTestId('forge-as-apex-btn') as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      fireEvent.change(screen.getByTestId('forge-input-record'), { target: { value: RECORD } });
+
+      expect((screen.getByTestId('forge-discover-btn') as HTMLButtonElement).disabled).toBe(true);
+      expect(button.disabled).toBe(false);
+      fireEvent.click(button);
+      expect(sent<Record<string, unknown>>('forge:record-as-apex:request')).toEqual([
+        { sourceOrgId: 'org-src', recordId: RECORD, depth: 'direct' },
+      ]);
+      // Folded, the others keep what this one is doing.
+      openTheOthers();
+      expect(screen.getByTestId('forge-as-apex-btn').getAttribute('aria-busy')).toBe('true');
+    });
+
+    it('is offered for one record: not for a query, a template or the whole org', () => {
+      render(<ForgeInput />);
+      openTheOthers();
+      for (const tab of ['forge-tab-soql', 'forge-tab-template']) {
+        fireEvent.mouseDown(screen.getByTestId(tab));
+        expect(screen.queryByTestId('forge-as-apex')).toBeNull();
+      }
+      fireEvent.mouseDown(screen.getByTestId('forge-tab-record'));
+      expect(screen.getByTestId('forge-as-apex')).toBeDefined();
+      fireEvent.click(screen.getByTestId('forge-depth-all'));
+      expect(screen.queryByTestId('forge-as-apex')).toBeNull();
     });
   });
 

@@ -1,0 +1,307 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BaseMessage, ForgeGraph } from '@sandforge/shared';
+import { SaveDialogAdapter, type SaveDialogHost } from '../../adapters/fs/SaveDialogAdapter.js';
+import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
+import type { ForgeExecutorDeps } from '../../modules/forge/ForgeExecutor.js';
+import type { GraphDiscoveryService } from '../../modules/forge/GraphDiscoveryService.js';
+import { CASE, CASE_GRAPH, PERSONAL, caseOrg, detect } from '../../test/caseOrg.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+import { ForgeAsApexHandler } from './ForgeAsApexHandler.js';
+import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+const REQUEST = 'forge:record-as-apex:request';
+const RESPONSE = 'forge:record-as-apex:response';
+const ERROR = 'forge:record-as-apex:error';
+const ASKED = { sourceOrgId: 'org-dev', recordId: CASE, depth: 'direct' };
+
+describe('ForgeAsApexHandler', () => {
+  let root: string;
+  let folders: string[];
+  let deps: HandlerDeps;
+  let reads: ForgeExecutorDeps;
+  let graph: ForgeGraph;
+  let registry: BackgroundOperationRegistry;
+  let running: boolean;
+  let handler: ForgeAsApexHandler;
+  /** What the save dialog answers, given the path it opened on. */
+  let pick: (opened: string) => Promise<string | undefined>;
+  const opened: string[] = [];
+  const openInEditor = vi.fn(async (_path: string) => undefined);
+  const discover = vi.fn(async () => graph);
+
+  const posted = (type: string): Array<Record<string, unknown>> =>
+    vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([m]) => m as BaseMessage & { payload: Record<string, unknown> })
+      .filter((m) => m.type === type)
+      .map((m) => m.payload);
+
+  const ask = (payload: unknown = ASKED, id = 'req-1'): Promise<boolean> =>
+    handler.handle(
+      inboundRequest({ id, type: REQUEST, timestamp: 0, payload } as BaseMessage) as InboundRequest,
+    );
+
+  const project = (): string => {
+    writeFileSync(join(root, 'sfdx-project.json'), '{}');
+    const classes = join(root, 'force-app', 'main', 'default', 'classes');
+    mkdirSync(classes, { recursive: true });
+    return classes;
+  };
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'as-apex-'));
+    folders = [root];
+    reads = caseOrg();
+    graph = CASE_GRAPH;
+    registry = new BackgroundOperationRegistry();
+    running = false;
+    pick = async (path) => path;
+    opened.length = 0;
+    openInEditor.mockClear();
+    openInEditor.mockImplementation(async () => undefined);
+    discover.mockClear();
+    let n = 0;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() },
+      nextId: () => `id-${++n}`,
+      orgManager: {
+        getOrg: () => ({ id: 'org-dev', alias: 'DEV', username: 'dev@example.invalid' }),
+      },
+      services: { getWorkspaceFolders: () => folders },
+      infraServices: { backgroundRegistry: registry },
+    } as unknown as HandlerDeps;
+    const host = {
+      fileUri: (fsPath: string) => ({ fsPath }),
+      showSaveDialog: async (options: { defaultUri: { fsPath: string } }) => {
+        opened.push(options.defaultUri.fsPath);
+        const fsPath = await pick(options.defaultUri.fsPath);
+        return fsPath === undefined ? undefined : { scheme: 'file', fsPath };
+      },
+    } as unknown as SaveDialogHost;
+    handler = new ForgeAsApexHandler(deps, {
+      forgeIsRunning: () => running,
+      saveDialog: new SaveDialogAdapter(host),
+      openInEditor,
+    });
+    handler.setReads({
+      reads,
+      discovery: {
+        discover,
+        readClassification: async () => undefined,
+        personalFields: detect,
+      } as unknown as GraphDiscoveryService,
+      apiVersion: async () => '62.0',
+    });
+  });
+
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('saves the class where the project keeps its classes, no personal value in it nor in an answer', async () => {
+    const classes = project();
+    expect(await ask()).toBe(true);
+
+    const path = join(classes, 'CaseTestSetup.cls');
+    expect(opened).toEqual([path]);
+    const cls = readFileSync(path, 'utf8');
+    expect(cls).toContain('global class CaseTestSetup');
+    expect(readFileSync(`${path}-meta.xml`, 'utf8')).toContain('<apiVersion>62.0</apiVersion>');
+    expect(posted(RESPONSE)).toEqual([
+      {
+        status: 'saved',
+        className: 'CaseTestSetup',
+        path,
+        records: 3,
+        objects: 3,
+        leftOut: 6,
+        notCreated: [],
+        textsAsRead: ['Account.Site', 'Case.Subject'],
+        check:
+          'sf project deploy start --dry-run --metadata ApexClass:CaseTestSetup ' +
+          '--test-level RunSpecifiedTests --tests CaseTestSetup --target-org DEV',
+      },
+    ]);
+    expect(posted(ERROR)).toEqual([]);
+    expect(openInEditor).toHaveBeenCalledWith(path);
+    const said = JSON.stringify([
+      vi.mocked(deps.broker.postToWebview).mock.calls,
+      vi.mocked(deps.log).mock.calls,
+    ]);
+    for (const value of PERSONAL) {
+      expect(cls).not.toContain(value);
+      expect(said).not.toContain(value);
+    }
+    expect(reads.insertRecords).not.toHaveBeenCalled();
+    expect(reads.updateRecords).not.toHaveBeenCalled();
+  });
+
+  it('clones as the page asks, from the one org, every personal field to anonymize', async () => {
+    await ask({ ...ASKED, depth: 'custom', customDepth: 2, maxRecordsPerObject: 10 });
+    expect(discover).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inputMode: 'record',
+        recordId: CASE,
+        depth: 'custom',
+        customDepth: 2,
+        maxRecordsPerObject: 10,
+        sourceOrgId: 'org-dev',
+        targetOrgId: 'org-dev',
+        anonymizePII: true,
+        anonymizationMode: 'everything',
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('opens the dialog on the folder of a window with no project, and on the name alone with none', async () => {
+    pick = async () => undefined;
+    await ask();
+    folders = [];
+    await ask(ASKED, 'req-2');
+    expect(opened).toEqual([join(root, 'CaseTestSetup.cls'), 'CaseTestSetup.cls']);
+  });
+
+  it('writes nothing when a personal field could not be anonymized, and keeps the class it would replace', async () => {
+    graph = {
+      ...CASE_GRAPH,
+      nodes: CASE_GRAPH.nodes.map((n) =>
+        n.objectApiName === 'Contact' ? { ...n, anonymizeFields: [] } : n,
+      ),
+    };
+    const path = join(root, 'CaseTestSetup.cls');
+    writeFileSync(path, 'the project’s own');
+    await ask();
+    expect(posted(RESPONSE)).toEqual([]);
+    expect(posted(ERROR)).toEqual([
+      expect.objectContaining({
+        code: 'APEX_NOT_ANONYMIZED',
+        message: expect.stringMatching(/did not anonymize Contact\..*No class was written\.$/),
+      }),
+    ]);
+    expect(readFileSync(path, 'utf8')).toBe('the project’s own');
+    expect(existsSync(`${path}-meta.xml`)).toBe(false);
+    expect(openInEditor).not.toHaveBeenCalled();
+  });
+
+  it('reads no record when the dialog is dismissed, and says cancelled', async () => {
+    pick = async () => undefined;
+    await ask();
+    expect(posted(RESPONSE)).toEqual([{ status: 'cancelled' }]);
+    expect(reads.queryRecords).not.toHaveBeenCalled();
+    expect(registry.getActiveOperations()).toEqual([
+      expect.objectContaining({ operationId: 'req-1', status: 'aborted' }),
+    ]);
+  });
+
+  it('writes nothing once cancelled under the id of its request', async () => {
+    pick = async (path) => {
+      registry.abort('req-1');
+      return path;
+    };
+    await ask();
+    expect(posted(RESPONSE)).toEqual([{ status: 'cancelled' }]);
+    expect(existsSync(join(root, 'CaseTestSetup.cls'))).toBe(false);
+  });
+
+  it('names the class by the file, and writes over the one the dialog was told to replace', async () => {
+    const path = join(root, 'Leaking_Heater.cls');
+    writeFileSync(path, 'last week’s');
+    writeFileSync(`${path}-meta.xml`, 'last week’s');
+    pick = async () => path;
+    await ask();
+    expect(readFileSync(path, 'utf8')).toContain('global class Leaking_Heater');
+    expect(readFileSync(`${path}-meta.xml`, 'utf8')).toContain('<ApexClass');
+    expect(posted(RESPONSE)).toEqual([expect.objectContaining({ className: 'Leaking_Heater' })]);
+  });
+
+  it.each([
+    ['a name no class bears', 'my case.cls', 'APEX_CLASS_NAME'],
+    ['a name typed without .cls, of a file the dialog did not see', 'Kept', 'APEX_FILE_THERE'],
+  ])('refuses %s before it reads a record', async (_what, name, code) => {
+    writeFileSync(join(root, 'Kept.cls'), 'the project’s own');
+    pick = async () => join(root, name);
+    await ask();
+    expect(posted(ERROR)).toEqual([
+      expect.objectContaining({
+        code,
+        retryable: true,
+        message: expect.stringContaining('No class was written.'),
+      }),
+    ]);
+    expect(reads.queryRecords).not.toHaveBeenCalled();
+    expect(readFileSync(join(root, 'Kept.cls'), 'utf8')).toBe('the project’s own');
+    // The way out it names: another name.
+    pick = async () => join(root, 'Another.cls');
+    await ask(ASKED, 'req-2');
+    expect(existsSync(join(root, 'Another.cls'))).toBe(true);
+  });
+
+  it('refuses during a run of Forge, before it is composed, and while another is being written', async () => {
+    running = true;
+    await ask();
+    running = false;
+    const early = new ForgeAsApexHandler(deps, { forgeIsRunning: () => false });
+    const message = inboundRequest({
+      id: 'req-early',
+      type: REQUEST,
+      timestamp: 0,
+      payload: ASKED,
+    } as BaseMessage) as InboundRequest;
+    await early.handle(message);
+    let answer = (_path: string | undefined): void => {};
+    pick = () => new Promise((resolve) => (answer = resolve));
+    const first = ask(ASKED, 'req-2');
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    await ask(ASKED, 'req-3');
+    answer(undefined);
+    await first;
+    expect(posted(ERROR).map((e) => e['code'])).toEqual([
+      'FORGE_RUNNING',
+      'NOT_INITIALIZED',
+      'AS_APEX_RUNNING',
+    ]);
+    // Once it has ended, another is taken.
+    pick = async (path) => path;
+    await ask(ASKED, 'req-4');
+    expect(posted(RESPONSE).at(-1)).toMatchObject({ status: 'saved' });
+  });
+
+  it('says a class written and not opened as written', async () => {
+    openInEditor.mockRejectedValue(new Error('no window'));
+    await ask();
+    expect(posted(RESPONSE)).toEqual([expect.objectContaining({ status: 'saved' })]);
+  });
+
+  it('says what the org answered when a read fails', async () => {
+    discover.mockRejectedValueOnce(new Error('INVALID_SESSION_ID'));
+    await ask();
+    expect(posted(ERROR)).toEqual([
+      { code: 'AS_APEX_ERROR', message: 'INVALID_SESSION_ID', retryable: true },
+    ]);
+    expect(posted('operation:completed')).toEqual([
+      { operationId: 'req-1', result: { status: 'failure' } },
+    ]);
+  });
+
+  it.each([
+    ['an id that is none', { ...ASKED, recordId: 'my case' }],
+    ['the whole org', { ...ASKED, depth: 'all' }],
+    ['a target', { ...ASKED, targetOrgId: 'org-uat' }],
+  ])('refuses a request that names %s', async (_what, payload) => {
+    await ask(payload);
+    expect(posted(ERROR)).toEqual([expect.objectContaining({ code: 'INVALID_PAYLOAD' })]);
+    expect(discover).not.toHaveBeenCalled();
+  });
+
+  it('leaves the other messages of Forge to their handler', async () => {
+    const other = inboundRequest({ id: 'x', type: 'forge:discover', timestamp: 0 } as BaseMessage);
+    expect(await handler.handle(other as InboundRequest)).toBe(false);
+  });
+});

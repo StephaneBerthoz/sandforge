@@ -75,6 +75,7 @@ import type { AIModules, RuleModules } from './handlers/AIHandler.js';
 import { AutopilotHandler } from './handlers/AutopilotHandler.js';
 import { ForgeHandler } from './handlers/ForgeHandler.js';
 import type { ForgeServices } from './handlers/ForgeHandler.js';
+import { ForgeAsApexHandler, type RecordAsApexReads } from './handlers/ForgeAsApexHandler.js';
 import { FrozenDatasetHandler } from './handlers/FrozenDatasetHandler.js';
 import {
   CheckpointHandler,
@@ -231,6 +232,8 @@ export class ExtensionHandlers {
   private readonly aiHandler: AIHandler;
   private readonly autopilotHandler: AutopilotHandler;
   private readonly forgeHandler: ForgeHandler;
+  /** The Apex test class of one record, from the org that holds it and to none. */
+  private readonly forgeAsApexHandler: ForgeAsApexHandler;
   private readonly frozenHandler: FrozenDatasetHandler;
   private readonly checkpointHandler: CheckpointHandler;
   private readonly migrationHandler: MigrationHandler;
@@ -362,6 +365,9 @@ export class ExtensionHandlers {
     this.aiHandler = new AIHandler(this.handlerDeps);
     this.autopilotHandler = new AutopilotHandler(this.handlerDeps);
     this.forgeHandler = new ForgeHandler(this.handlerDeps);
+    this.forgeAsApexHandler = new ForgeAsApexHandler(this.handlerDeps, {
+      forgeIsRunning: () => this.forgeHandler.isRunning(),
+    });
     // A clone's values, once verified, are held where a masking's are: its
     // attestation is saved and its copies opened by the same requests.
     this.forgeHandler.setMaskingsHeld(this.verifyHandler);
@@ -1122,8 +1128,12 @@ export class ExtensionHandlers {
    * @param orchestrator - The ForgeOrchestrator instance.
    * @param services - Optional additional Forge v2 services.
    */
-  setForgeOrchestrator(orchestrator: ForgeOrchestrator, services?: ForgeServices): void {
+  setForgeOrchestrator(
+    orchestrator: ForgeOrchestrator,
+    services?: ForgeServices & { recordAsApex?: RecordAsApexReads },
+  ): void {
     this.forgeHandler.setForgeOrchestrator(orchestrator, services);
+    if (services?.recordAsApex) this.forgeAsApexHandler.setReads(services.recordAsApex);
     // The sweep of a Frozen load's removal, an Autopilot run's gate and a Seed
     // run's sweep read the target's automation through readers of their own,
     // there from the start: handed Forge's once its composition loaded, a
@@ -1489,6 +1499,7 @@ export class ExtensionHandlers {
       ],
       this.forgeHandler,
     );
+    route(['forge:record-as-apex:request'], this.forgeAsApexHandler);
 
     // Frozen Reference Dataset
     route(
