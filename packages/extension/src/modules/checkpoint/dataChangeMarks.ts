@@ -59,7 +59,7 @@ import {
   standInFields,
   withThoseSpokenFor,
 } from './checkpointFields.js';
-import { changesStanding } from './maskingsLeft.js';
+import { changesStanding, endedByNow } from './maskingsLeft.js';
 import {
   CHECKPOINT_FILE_MODE,
   defaultCheckpointStoreRoot,
@@ -245,7 +245,9 @@ export function changedSince(
   checkpoint: Pick<OrgCheckpoint, 'readFrom' | 'objects' | 'ignoredFields'>,
 ): ChangedSince {
   const from = Date.parse(checkpoint.readFrom);
-  const since = marks.filter((mark) => !(Date.parse(mark.at) <= from));
+  const since = marks
+    .filter((mark) => !(Date.parse(mark.at) <= from))
+    .map((mark) => endedByNow(mark));
   const compared = new Map<string, string>();
   const standIns = new Map<string, string>();
   const setAside = new Map<string, string>();

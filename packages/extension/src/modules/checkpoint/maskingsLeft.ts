@@ -20,6 +20,15 @@ interface OfRun {
 }
 
 /**
+ * `mark` as a rewind reads it: a masking killed on its way ended, for all it
+ * knows, no sooner than `now`. A record deleted since it began may be one it
+ * never reached, in the recycle bin with the values it had.
+ */
+export function endedByNow(mark: DataChangeMark, now: Date = new Date()): DataChangeMark {
+  return mark.kind === 'masked' && mark.unfinished ? { ...mark, at: now.toISOString() } : mark;
+}
+
+/**
  * The changes `lines` say an org still holds, in their order: a masking begun
  * and not ended dated from when it began, and said to have no end, and none a
  * later line says nothing is left of.

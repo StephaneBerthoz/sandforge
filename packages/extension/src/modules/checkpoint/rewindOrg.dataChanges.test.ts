@@ -358,6 +358,29 @@ describe('a rewind after a masking, of records deleted since the checkpoint', ()
     );
   });
 
+  it('leaves in the recycle bin a contact deleted since a masking killed on its way began, which it may never have reached', async () => {
+    const t = await taken();
+    // The line kept before its first write of contacts, and none after it.
+    await markDataChange(
+      ORG_ID,
+      { kind: 'masking', fields: ['Contact.LastName'], run: 'run-1' },
+      { root: t.store.root, now: new Date(SINCE) },
+    );
+    clock.now = SINCE + 60 * 60_000;
+    t.org.trash('Contact', contact(3), COLLEAGUE);
+
+    const outcome = await preview(t);
+
+    if (!outcome.previewed) throw new Error(outcome.refusal.message);
+    expect(cannotOf(outcome.diff)).toEqual({
+      Contact: [{ reason: 'deletedBeforeMasking', count: 1 }],
+    });
+
+    resultOf(await rewound(t, outcome.diff.previewId));
+
+    expect(binned(t, 'Contact')).toEqual([contact(3)]);
+  });
+
   it('leaves an account in the bin with the contacts its delete took along before the masking, which its undelete would bring back', async () => {
     const t = await taken();
     clock.now = SINCE;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import type { DataChangeLine } from './dataChangeMarks.js';
-import { changesStanding } from './maskingsLeft.js';
+import type { DataChangeLine, DataChangeMark } from './dataChangeMarks.js';
+import { changesStanding, endedByNow } from './maskingsLeft.js';
 
 /*
  * What an org still holds of its maskings and erasures, from the lines
@@ -24,6 +24,22 @@ const unmasked = (minute: number, run: string): DataChangeLine => ({
   kind: 'unmasked',
   at: at(minute),
   run,
+});
+
+describe('endedByNow', () => {
+  it('takes a masking killed on its way for one that ended as it is read, and leaves the others their date', () => {
+    const now = new Date(at(30));
+    const ended: DataChangeMark = { kind: 'masked', at: at(1), fields: ['Contact.Email'] };
+    const erased: DataChangeMark = { kind: 'erased', at: at(2), objects: ['Contact'] };
+
+    expect(endedByNow({ ...ended, unfinished: true }, now)).toEqual({
+      ...ended,
+      at: at(30),
+      unfinished: true,
+    });
+    expect(endedByNow(ended, now)).toBe(ended);
+    expect(endedByNow(erased, now)).toBe(erased);
+  });
 });
 
 describe('changesStanding', () => {
