@@ -4505,7 +4505,7 @@
       "step2": "Klicken Sie auf Prüfpunkt erstellen, lesen Sie Vor dem Start und klicken Sie auf Den Prüfpunkt erstellen, dann auf Fertig.",
       "step3": "Um die Org auf diesen Stand zurückzusetzen, klicken Sie in der Zeile des Prüfpunkts auf Zurücksetzen… Die Vorschau schreibt nichts.",
       "step4": "Setzen Sie die verlangten Häkchen, klicken Sie auf Zurücksetzen mit dem Org-Namen, geben Sie ihn ein und klicken Sie auf Bestätigen.",
-      "step5": "Org aktualisiert oder abgelaufen? In … wiedergeben… in ihrer Zeile: Simulieren, dann Wiedergeben.",
+      "step5": "Org aktualisiert oder abgelaufen? In … wiedergeben… in ihrer Zeile: Simulieren, die verlangten Häkchen setzen, dann Wiedergeben.",
       "tip": "Zurücksetzen macht alle Änderungen seit dem Prüfpunkt rückgängig, nicht nur Ihre. Mit Dieses Zurücksetzen rückgängig machen nehmen Sie es bis zu 15 Tage lang zurück."
     },
     "recovery": {

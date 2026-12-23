@@ -69,9 +69,9 @@ function label(key: string): string {
   return value;
 }
 
-/** A label as the page writes it: the org it names becomes `\<org\>`, as Markdown escapes it. */
+/** A label as the page writes it: the org it names, or replays into, becomes `\<org\>`, as Markdown escapes it. */
 function asWritten(text: string): string {
-  return text.replace('{{org}}', '\\<org\\>');
+  return text.replace(/\{\{(?:org|target)\}\}/, '\\<org\\>');
 }
 
 /** The number an `export const NAME = …;` holds, `500_000` and `24 * 60 * 60_000` read too. */
@@ -183,12 +183,16 @@ describe('docs/modules/checkpoint.md', () => {
 
   it('says an undo asks for the alias too, exactly as --org gives it, once it said what it takes back', () => {
     // Positive control: the undo says its line, reaches the org, then asks
-    // for what --org was given; the help said so of the rewind alone.
-    expect(CLI).toContain(
-      'say(undoLine(args.org, checkpoint, rewindId, until, counts));\n' +
-        '  const org = await context.connect(args.org);',
-    );
-    expect(CLI).toContain('const answer = await typed(`Type ${args.org} to undo its rewind:`);');
+    // for what --org was given; the help said so of the rewind alone. What
+    // DataOps masked or erased since is said, or refused, before either.
+    const inOrder = [
+      'say(undoLine(args.org, checkpoint, rewindId, until, counts));\n',
+      'for (const line of undoChangedSinceLines(since, args)) say(line);\n',
+      'if (predates) throw new Stop(predates);\n  const org = await context.connect(args.org);',
+      'const answer = await typed(`Type ${args.org} to undo its rewind:`);',
+    ].map((text) => CLI.indexOf(text));
+    expect(inOrder).not.toContain(-1);
+    expect(inOrder).toEqual([...inOrder].sort((a, b) => a - b));
 
     const row = DOC.split('\n').find((line) => line.startsWith('| `undo`'));
     expect(row).toContain("once you type the org's alias exactly as `--org` gives it");
@@ -598,6 +602,8 @@ describe('docs/modules/checkpoint.md', () => {
       'checkpoint.result.stopComparing',
       'checkpoint.undo.open',
       'checkpoint.undo.acceptAutomation',
+      'checkpoint.replay.since.acceptUnmask',
+      'checkpoint.replay.since.acceptErased',
       'home.checkpoint.rewind',
       'runResults.checkpointNow.take',
     ];
@@ -990,6 +996,37 @@ describe('docs/modules/checkpoint.md', () => {
     expect(section(DOC, '## Undo')).toContain(
       'said as deleted again, with what went with it, never as brought back',
     );
+  });
+
+  it('says an undo and a replay are refused once DataOps masked or erased since, under the rewind’s code and acceptances, and the ways out each has', () => {
+    const undoPredates = source(`${MODULE_DIR}/undoPredates.ts`);
+    const replayPredates = source(`${MODULE_DIR}/replay/replayPredates.ts`);
+    for (const code of [undoPredates, replayPredates]) {
+      expect(code).toContain("code: 'REWIND_PREDATES_ERASURE',");
+      expect(code).toContain("['--accept-unmask']");
+      expect(code).toContain("['--accept-erased']");
+    }
+
+    const undo = section(DOC, '## Undo');
+    expect(undo).toContain('the undo is refused (`REWIND_PREDATES_ERASURE`) until it is accepted');
+    for (const key of ['maskedSince', 'erasedSince']) {
+      expect(undo).toContain(`**${asWritten(label(`checkpoint.preview.${key}.accept`))}**`);
+    }
+    // It leaves no field out, and its refusal offers nothing of the kind.
+    expect(undo).toContain('An undo leaves no field out');
+    expect(undoPredates).not.toContain('--exclude-object');
+
+    const replay = section(DOC, '## Replay in another org');
+    expect(replay).toContain('(`REWIND_PREDATES_ERASURE`, the code a rewind to such a checkpoint');
+    expect(replay).toContain(
+      'which names `--accept-unmask` or `--accept-erased`, and `--mask` or `--exclude-object` ' +
+        'where they are enough',
+    );
+    expect(replayPredates).toContain("'; or replay it masked (--mask)'");
+    expect(replayPredates).toContain('`--exclude-object ${object}`');
+    // The refreshed sandbox's own erasures count, its maskings do not.
+    expect(replay).toContain("that sandbox's own erasures count as well, its maskings do not");
+    expect(replayPredates).toContain("refreshed.filter((mark) => mark.kind === 'erased')");
   });
 
   it('says Undo sends what came back with a record back to the bin with it, never on its own', () => {

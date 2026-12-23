@@ -519,7 +519,8 @@ blocked for what its script gave no code of (RESOURCE_BLOCKED), emails the org d
 say it withholds without --accept-emails (a clone's, a seed's or a load's EMAILS_NOT_ACCEPTED, a
 rewind's EMAILS_DELIVERED), emails to people without --accept-user-emails
 (USERS_EMAILS_NOT_ACCEPTED), a refusal of sandforge users (USERS_*), a checkpoint a replay
-names that this machine does not keep (REPLAY_CHECKPOINT_NOT_FOUND), a
+names that this machine does not keep (REPLAY_CHECKPOINT_NOT_FOUND) or whose org DataOps masked
+or erased since, not accepted in the file (REWIND_PREDATES_ERASURE), a
 checkpoint the file asks that its script refuses, a
 production source without anonymize or accept: { realData: true }, no checkpoint to reset or
 rewind to, a rewind refused for want of --accept-automation, --accept-no-undo or

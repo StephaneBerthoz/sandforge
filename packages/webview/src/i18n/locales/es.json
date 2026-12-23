@@ -4505,7 +4505,7 @@
       "step2": "Haga clic en Crear un punto de control, lea Antes de empezar, haga clic en Crear el punto de control y luego en Hecho.",
       "step3": "Para devolver la org a ese punto, haga clic en Retroceder… en la fila del punto de control: la vista previa no escribe nada.",
       "step4": "Marque las casillas que pida la vista previa, haga clic en Retroceder con el nombre de la org, escríbalo y haga clic en Confirmar.",
-      "step5": "¿Org actualizada o caducada? Reproducir en… en su fila: Simular y luego Reproducir.",
+      "step5": "¿Org actualizada o caducada? Reproducir en… en su fila: Simular, marcar las casillas que pida y luego Reproducir.",
       "tip": "Retroceder deshace los cambios de todos desde el punto de control, no solo los suyos. Deshacer este retroceso sigue disponible durante 15 días como máximo."
     },
     "recovery": {

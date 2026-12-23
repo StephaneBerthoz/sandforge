@@ -624,10 +624,14 @@ JSON (--json), one value on stdout:
                       replay?: {records, owners, recordTypes, notReplayed, filesLeft,
                       lookupsEmptied, refused, fieldsNotInTarget, customSettings?, currencies,
                       standardPricebook?, masked, contactPoints, archivedActivities?,
-                      degraded, auditDates, storage?, requests}, result?, removal?, objects?,
+                      degraded, auditDates, storage?, changedSince?, requests}, result?,
+                      removal?, objects?,
                       status?, verdict?, mapping?, refusals?, refusalCodes?, refused?,
                       mutedAutomation?, mutePlan?, checkpointFirst?, removeWith, ended?, exit}:
                      plan, result and removal as a Frozen load and its removal answer them;
+                     changedSince, of a checkpoint read before a DataOps masking or erasure of
+                     its org: {maskedSince?: {fields, at, givenBack?}, erasedSince?: {objects,
+                     at}, refusal?: {code, message}}, refusal until it is accepted;
                      objects, status, verdict and refusals as a Frozen step gives them
   replays            [{checkpointId, checkpointName?, sourceOrganizationId, takenAt?, target:
                       {organizationId, name?}, choices?, replayedAt?, inPlace, inPlaceByObject,
@@ -648,7 +652,8 @@ JSON (--json), one value on stdout:
 replay ends as a Frozen load ends: 0 its dry run said, or the replay done and verified; 1 refused
 before it wrote (REPLAY_SAME_ORG, REPLAY_REAL_DATA, REPLAY_COPY_UNKNOWN, REPLAY_TOO_MANY,
 REPLAY_NOTHING, a target refused, what it runs or sends unanswered, what DataOps masked or erased
-since not accepted, REWIND_PREDATES_ERASURE) or failed; 2 a bad line or a question with no terminal; 3 done with records refused or left, or its verification PARTIAL.
+since not accepted: REWIND_PREDATES_ERASURE) or failed; 2 a bad line or a question with no
+terminal; 3 done with records refused or left, or its verification PARTIAL.
 Exit codes: 0 done (take: every record of its objects is kept; rewind and undo: read again, the
 org matches among the objects and fields compared — with --object, among the objects named,
 whatever still differs in the others; preview, rewind --dry-run and list answered;

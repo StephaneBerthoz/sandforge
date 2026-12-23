@@ -217,8 +217,9 @@ What a restore does, in order:
   refuse it, exit 1, unless `--accept-erased` is given. The erasure counts
   when it ended after the backup was kept, both on this machine's clock --
   an erasure that ended while a backup still read may fall on either side --,
-  and one made from another machine is not known here. A checkpoint's rewind
-  keeps the same rule (see the Checkpoint module)
+  and one made from another machine is not known here. A checkpoint's rewind,
+  the undo of a rewind and the replay of a checkpoint into another org keep
+  the same rule (see the Checkpoint module)
 - Passes through Production Guard like every other write path: a blocked
   operation stops, and a write to a production org asks first
 - Asks before writing when the org now answers with another org id than the
@@ -1353,8 +1354,13 @@ npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gd
 
 A backup, a checkpoint, the backup **Keep the values first** takes, the
 journal of a rewind: each holds records' values unencrypted on this machine,
-and restoring or rewinding to one brings back what an erasure or a masking
-wrote over. They are kept in five places, which the page reads as one:
+and restoring one, rewinding to one, undoing that rewind or replaying one
+into another org brings back what an erasure or a masking wrote over. A
+rewind leaves the fields masked since as they are, and is refused for a
+person erased since; an undo and a replay are refused for either, until you
+accept it (see [Undo](checkpoint.md#undo) and
+[Replay in another org](checkpoint.md#replay-in-another-org)).
+They are kept in five places, which the page reads as one:
 
 - the backups of the **Backups** tab, in the editor's storage;
 - the snapshots of `sandforge dataops` and `sandforge backup`, in `backups/`
@@ -1556,10 +1562,11 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   the backups and the checkpoints (see
   [What this machine keeps of an org](#what-this-machine-keeps-of-an-org)).
   A checkpoint kept is not rewound to unless the people erased since are
-  accepted back (see [Checkpoint](checkpoint.md#the-preview)): every erasure,
-  and every masking run, keeps as it ends its date and the objects or the
-  `Object.Field` it wrote, never a value nor an Id, beside the org's
-  checkpoints
+  accepted back (see [Checkpoint](checkpoint.md#the-preview)), nor is it
+  replayed into another org, nor a rewind made before the erasure undone,
+  without that acceptance: every erasure, and every masking run, keeps as it
+  ends its date and the objects or the `Object.Field` it wrote, never a value
+  nor an Id, beside the org's checkpoints
 
 **Request log.** Each request is logged on this machine: when it was opened,
 what its searches found, when it was exported and how it was erased. Counts

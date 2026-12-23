@@ -1293,6 +1293,7 @@ describe('docs/environments.md', () => {
         'a checkpoint',
         replay({ checkpoint: { name: 'before', misspelt: 1 } }),
       ],
+      ['`resources.<name>.accept`, `kind: replay`', 'accept', replay({ accept: { misspelt: 1 } })],
       ['`audits`', 'audits', replay({}, { audits: { misspelt: 1 } })],
       ['`audits.endpoints`', 'endpoints', replay({}, { audits: { endpoints: { misspelt: 1 } } })],
     );

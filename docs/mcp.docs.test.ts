@@ -347,6 +347,25 @@ describe('docs/mcp.md', () => {
     expect(SERVER).toContain("...(args.store !== undefined ? ['--store', args.store] : []),");
   });
 
+  it('names what stands for the acceptances of a rewind, an undo and a replay DataOps masked or erased the org since', () => {
+    expect(section('The confirm rule')).toContain(
+      '`acceptUnmask` and `acceptErased` are `--accept-unmask` and `--accept-erased` ' +
+        '(`checkpoint_rewind`, `checkpoint_undo`, `checkpoint_replay`)',
+    );
+    for (const [flag, parameter] of [
+      ['--accept-unmask', 'acceptUnmask'],
+      ['--accept-erased', 'acceptErased'],
+    ]) {
+      expect(SERVER).toContain(`'${flag}': '${parameter}',`);
+      // The three tools, each passing its own on.
+      expect(
+        SERVER.split(`...(args.${parameter} === true ? ['${flag}'] : []),`),
+        parameter,
+      ).toHaveLength(4);
+    }
+    expect(DOC).toContain('given once the person has agreed, never by the agent alone');
+  });
+
   it('names muteAutomation on the seed and the clone, as they pass it, and says a flag no tool takes is the script’s own', () => {
     // seed_run and clone_record relayed "--mute-automation" and took no such
     // parameter.
