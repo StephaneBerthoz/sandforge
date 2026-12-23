@@ -215,6 +215,15 @@ describe('the refusal of a clone from records for the storage its records take',
     expect(stop?.message).not.toContain('records per object');
   });
 
+  it('names no fewer roots to a run taken up, which would then be another run', () => {
+    expect(
+      rootsStorageStop({ ...exceeds, takenUp: true }, 'TGT', {
+        objectApiName: 'Account',
+        count: 41,
+      }),
+    ).toBeUndefined();
+  });
+
   it('names no LIMIT when one of its roots alone takes more, and nothing when the records fit', () => {
     const one = rootsStorageStop({ ...exceeds, estimateMB: 9 }, 'TGT', {
       objectApiName: 'Account',

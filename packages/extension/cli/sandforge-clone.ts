@@ -7780,7 +7780,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           : maxTotalRefusal(plan.totalRows, args.maxTotal, args.dryRun)
         : undefined;
     const fewerForStorage =
-      check.verdict === 'exceeds'
+      check.verdict === 'exceeds' && !check.takenUp
         ? fewerRootsOf(boundary, rootsQuery, {
             taken: check.estimateMB,
             room: storageRoomMB(check),

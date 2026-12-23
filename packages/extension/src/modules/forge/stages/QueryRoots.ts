@@ -260,7 +260,8 @@ export function rootsQueryWithLimit(
  * the LIMIT that takes them — never fewer records per object, which kept
  * every root and some of its records, taken by an order nobody chose —, or,
  * when one of them alone takes more, the objects it writes. Nothing when the
- * records fit, or the storage could not be read.
+ * records fit, or the storage could not be read; nor of a run taken up, which
+ * fewer roots would make another run (`storageRefusal` says what it can do).
  *
  * @param roots - The roots as the gate was told them: their object and how many.
  */
@@ -269,7 +270,7 @@ export function rootsStorageStop(
   target: string,
   roots: { objectApiName: string; count: number },
 ): ForgeGateStop | undefined {
-  if (check.verdict !== 'exceeds') return undefined;
+  if (check.verdict !== 'exceeds' || check.takenUp) return undefined;
   const fits = rootsThatFit(roots.count, check.estimateMB, storageRoomMB(check));
   const counted = storageCountedOf(check);
   const chosen = `the ${roots.count} ${roots.objectApiName} records the query chooses`;
