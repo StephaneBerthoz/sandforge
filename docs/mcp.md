@@ -81,7 +81,7 @@ In Claude Code, this repository is a plugin marketplace too. The plugin starts t
 /plugin install sandforge@sandforge
 ```
 
-The plugin starts the server with no list of the orgs it writes to: set `SANDFORGE_MCP_WRITE_ORGS`, or `SANDFORGE_MCP_READ_ONLY=1`, in the environment Claude Code starts from.
+As it is enabled, the plugin asks for the orgs the agent may write to: the aliases of your sandboxes, separated by commas, or `none`. `/config` changes the answer.
 
 The skill alone goes into any agent the [skills CLI](https://github.com/vercel-labs/skills) installs to. It adds the skill, not the server: add the server as above.
 
