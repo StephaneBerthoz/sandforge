@@ -6995,6 +6995,7 @@
         "deactivated": "Désactivés",
         "leftUnrecorded": "Laissés en place — un chargement enregistré avant que les chargements gardent ce qu'ils créent a pu s'y lier : {{objects}}",
         "keptByThePlatform": "Conservés — la plateforme ne supprime pas ces enregistrements, que des chargements antérieurs ont créés et que celui-ci ne retrouve pas : {{objects}}",
+        "keptUnderDeactivated": "Conservés à côté de ce que le rechargement insère — des enregistrements d'un objet qu'il désactive en dépendent, et leur suppression les emporterait : {{objects}}",
         "cameAlong": "Emportés avec ce qu'elle a supprimé — non écrits par les chargements, créés avec leurs enregistrements pendant qu'ils écrivaient : {{objects}}",
         "failedReasons": "Pourquoi des enregistrements n'ont pas pu être purgés"
       },

@@ -457,7 +457,12 @@ describe('a Frozen reload over a load holding records the configuration deactiva
     const second = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
 
     expect([first.status, second.status]).toEqual(['completed', 'completed']);
-    expect(second.purge).toMatchObject({ deleted: {}, deactivated: { Contact: 1 }, failures: [] });
+    expect(second.purge).toMatchObject({
+      deleted: {},
+      deactivated: { Contact: 1 },
+      failures: [],
+      keptUnderDeactivated: { Account: 2 },
+    });
     expect(vi.mocked(org.writer.delete)).not.toHaveBeenCalled();
     expect(org.rows('Contact').find((row) => row.Id === contact.Id)).toMatchObject({
       IsActive__c: false,
@@ -519,7 +524,12 @@ describe('a Frozen reload over a load holding records the configuration deactiva
       plan.perObject.find((o) => o.objectApiName === objectApiName);
     expect(planned('Account')).toMatchObject({ toPurge: 0 });
     expect(planned('Contact')).toMatchObject({ toDeactivate: 1 });
+    // Said in the plan and the report, as what the platform keeps is: said
+    // on the purge's line alone, each reload left one more copy of the
+    // account, which the report and --json never named.
+    expect(plan.keptUnderDeactivated).toEqual({ Account: 1 });
     expect(report.purge).toMatchObject({ deleted: {}, deactivated: { Contact: 1 }, failures: [] });
+    expect(report.purge.keptUnderDeactivated).toEqual({ Account: 1 });
     expect(vi.mocked(org.writer.delete)).not.toHaveBeenCalled();
     expect(org.rows('Contact').find((row) => row.Id === contact.Id)).toMatchObject({
       IsActive__c: false,

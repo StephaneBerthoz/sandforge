@@ -1994,6 +1994,7 @@ export function messageLines(
           failures: Array<{ objectApiName: string; errors: string[] }>;
           leftUnrecorded?: Record<string, number>;
           keptByThePlatform?: Record<string, number>;
+          keptUnderDeactivated?: Record<string, number>;
           cameAlong?: Record<string, { count: number; objects: string[] }>;
         };
         leftToThePlatform?: Array<{ objectApiName: string; note: string }>;
@@ -2162,6 +2163,14 @@ export function messageLines(
         lines.push('kept by the purge, the platform does not delete them:');
         for (const [objectApiName, count] of kept) lines.push(`  ${objectApiName}: ${count}`);
       }
+      // Each reload leaves one more copy of these: said on the purge's line alone, never here.
+      const beside = Object.entries(r.purge.keptUnderDeactivated ?? {});
+      if (beside.length > 0) {
+        lines.push(
+          'kept by the purge beside what the reload inserted, records of an object it deactivates hanging from them:',
+        );
+        for (const [objectApiName, count] of beside) lines.push(`  ${objectApiName}: ${count}`);
+      }
       // The updates — pass 2, the statuses, the purge's — the purge's
       // deletes and the placeholders the writer sent again for a lock, per
       // object, as those of the inserts are said under their object's line:
@@ -2244,6 +2253,7 @@ export function messageLines(
         earlierLoads: number;
         leftUnrecorded?: Record<string, number>;
         keptByThePlatform?: Record<string, number>;
+        keptUnderDeactivated?: Record<string, number>;
         heldForExcludedParents?: Array<{ objectApiName: string; note: string }>;
         quotesLeftUnsynced?: Array<{ objectApiName: string; note: string }>;
         keysLeftEmpty?: Array<{ objectApiName: string; note: string }>;
@@ -2318,6 +2328,13 @@ export function messageLines(
       if (kept.length > 0) {
         lines.push('left in place by the purge, the platform does not delete them:');
         for (const [objectApiName, count] of kept) lines.push(`  ${objectApiName}: ${count}`);
+      }
+      const beside = Object.entries(plan.keptUnderDeactivated ?? {});
+      if (beside.length > 0) {
+        lines.push(
+          'left in place by the purge beside what the reload inserts, records of an object it deactivates hanging from them:',
+        );
+        for (const [objectApiName, count] of beside) lines.push(`  ${objectApiName}: ${count}`);
       }
       // What a preview cannot evaluate, beside what it counts: run on a client
       // sandbox, three loads in a row were each refused by the next rule.

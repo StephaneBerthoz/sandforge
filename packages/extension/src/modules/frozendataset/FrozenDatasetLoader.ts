@@ -2515,6 +2515,7 @@ export class FrozenDatasetLoader {
         }
         const underDeactivated = Object.entries(plan.keptUnderDeactivated ?? {});
         if (underDeactivated.length > 0) {
+          purge.keptUnderDeactivated = plan.keptUnderDeactivated;
           leftInPlace +=
             ' — kept, as records of an object it deactivates hang from them: ' +
             underDeactivated
@@ -6617,6 +6618,7 @@ function loadPlanOf(
   };
   const leftUnrecorded = purge?.leftUnrecorded ?? {};
   const keptByThePlatform = purge?.keptByThePlatform ?? {};
+  const keptUnderDeactivated = purge?.keptUnderDeactivated ?? {};
   const heldForExcluded = prepared.heldForExclusions.counts();
   const recordTypesGiven = recordsGivenAType(
     prepared,
@@ -6653,6 +6655,7 @@ function loadPlanOf(
     earlierLoads: prepared.previousLoads.length,
     ...(Object.keys(leftUnrecorded).length > 0 ? { leftUnrecorded } : {}),
     ...(Object.keys(keptByThePlatform).length > 0 ? { keptByThePlatform } : {}),
+    ...(Object.keys(keptUnderDeactivated).length > 0 ? { keptUnderDeactivated } : {}),
     ...(heldForExcluded.length > 0
       ? { heldForExcludedParents: heldForExcludedParentsOf(heldForExcluded) }
       : {}),

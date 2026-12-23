@@ -495,6 +495,13 @@ export interface PurgeReport {
    * ({@link KEPT_BY_THE_PLATFORM}). Absent when none was.
    */
   keptByThePlatform?: Record<string, number>;
+  /**
+   * Per object, records earlier loads created that the reload left in place
+   * beside the ones it inserted: records of an object it deactivates
+   * (`undeletableObjects`) hang from them, which their delete would take
+   * along. Absent when none was.
+   */
+  keptUnderDeactivated?: Record<string, number>;
 }
 
 /** Final load report — every exclusion/adjustment is listed here. */

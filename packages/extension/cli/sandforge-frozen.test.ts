@@ -1158,6 +1158,7 @@ describe('messageLines', () => {
           personContacts: 0,
           earlierLoads: 1,
           keptByThePlatform: { BusinessHours: 1 },
+          keptUnderDeactivated: { Account: 2 },
         },
       },
     });
@@ -1166,6 +1167,8 @@ describe('messageLines', () => {
       'default for ServiceTerritory.Name: 2 record(s), each record its own, its rank appended: the field is the record name (first: "Frozen territory 1")',
       'left in place by the purge, the platform does not delete them:',
       '  BusinessHours: 1',
+      'left in place by the purge beside what the reload inserts, records of an object it deactivates hanging from them:',
+      '  Account: 2',
       'Contact: 2 active validation rule(s) of the target, which a preview cannot evaluate — a record one of them refuses is counted to insert:',
       '  Trap_Email_Required (Email) — An email is required.',
       '  Trap_Phone_Format',
@@ -1284,15 +1287,22 @@ describe('messageLines', () => {
           requiredDefaults: [],
           perObject: [],
           pass2: { resolved: 0, unresolved: [] },
-          purge: { deleted: { Case: 1 }, failures: [], keptByThePlatform: { BusinessHours: 1 } },
+          purge: {
+            deleted: { Case: 1 },
+            failures: [],
+            keptByThePlatform: { BusinessHours: 1 },
+            keptUnderDeactivated: { Account: 1 },
+          },
           mappingPath: '',
           contractPath: '',
         },
       },
     });
-    expect(load.slice(-2)).toEqual([
+    expect(load.slice(-4)).toEqual([
       'kept by the purge, the platform does not delete them:',
       '  BusinessHours: 1',
+      'kept by the purge beside what the reload inserted, records of an object it deactivates hanging from them:',
+      '  Account: 1',
     ]);
   });
 

@@ -1332,6 +1332,7 @@ describe('FrozenLoadTab', () => {
               { objectApiName: 'Account', field: 'Rating__c', affectedRecords: 1 },
             ],
             keptByThePlatform: { BusinessHours: 1 },
+            keptUnderDeactivated: { Account: 2 },
           },
         },
       };
@@ -1346,6 +1347,9 @@ describe('FrozenLoadTab', () => {
       );
       expect(screen.getByTestId('frozen-preview-kept-by-platform').textContent).toContain(
         'BusinessHours (1)',
+      );
+      expect(screen.getByTestId('frozen-preview-kept-under-deactivated').textContent).toBe(
+        'Kept beside what the reload inserts — records of an object it deactivates hang from them, which their delete would take along: Account (2)',
       );
     });
 

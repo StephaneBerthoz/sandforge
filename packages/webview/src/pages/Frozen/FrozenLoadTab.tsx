@@ -776,6 +776,8 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   // Never sent to be deleted, the platform deleting none of them: refused,
   // they ended every reload with errors.
   const keptByThePlatform = Object.entries(loadReport?.purge.keptByThePlatform ?? {});
+  // Kept beside what the reload inserts: each reload leaves one more copy of them.
+  const keptUnderDeactivated = Object.entries(loadReport?.purge.keptUnderDeactivated ?? {});
   // What the purge's deletes took along that the loads did not write: a
   // contact a trigger made with an account of a load went with it unsaid.
   const purgeCameAlong = Object.entries(loadReport?.purge.cameAlong ?? {});
@@ -1536,6 +1538,18 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   })}
                 </p>
               )}
+              {Object.keys(plan.keptUnderDeactivated ?? {}).length > 0 && (
+                <p
+                  className="text-[11px] text-text-secondary"
+                  data-testid="frozen-preview-kept-under-deactivated"
+                >
+                  {t('frozen.report.purge.keptUnderDeactivated', {
+                    objects: Object.entries(plan.keptUnderDeactivated ?? {})
+                      .map(([objectApiName, records]) => `${objectApiName} (${records})`)
+                      .join(', '),
+                  })}
+                </p>
+              )}
               {/* What a preview cannot evaluate, beside what it counts: run on
                   a client sandbox, three loads in a row were each refused by
                   the next validation rule of the accounts. */}
@@ -1883,7 +1897,8 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
               {purgeRows.length +
                 purgeFailureRows.length +
                 leftUnrecorded.length +
-                keptByThePlatform.length >
+                keptByThePlatform.length +
+                keptUnderDeactivated.length >
                 0 && (
                 <div className="flex flex-col gap-2" data-testid="frozen-report-purge">
                   <span className="text-xs font-medium text-text-primary">
@@ -1942,6 +1957,18 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     >
                       {t('frozen.report.purge.keptByThePlatform', {
                         objects: keptByThePlatform
+                          .map(([objectApiName, records]) => `${objectApiName} (${records})`)
+                          .join(', '),
+                      })}
+                    </p>
+                  )}
+                  {keptUnderDeactivated.length > 0 && (
+                    <p
+                      className="text-[11px] text-text-secondary"
+                      data-testid="frozen-report-purge-kept-under-deactivated"
+                    >
+                      {t('frozen.report.purge.keptUnderDeactivated', {
+                        objects: keptUnderDeactivated
                           .map(([objectApiName, records]) => `${objectApiName} (${records})`)
                           .join(', '),
                       })}

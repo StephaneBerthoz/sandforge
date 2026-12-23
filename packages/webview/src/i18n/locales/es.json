@@ -6995,6 +6995,7 @@
         "deactivated": "Desactivados",
         "leftUnrecorded": "Dejados en su sitio — una carga registrada antes de que las cargas guardaran lo que crean pudo haberlos vinculado: {{objects}}",
         "keptByThePlatform": "Conservados — la plataforma no elimina estos registros, que cargas anteriores crearon y que esta no vuelve a encontrar: {{objects}}",
+        "keptUnderDeactivated": "Conservados junto a lo que inserta la recarga — de ellos dependen registros de un objeto que desactiva, que su eliminación se llevaría: {{objects}}",
         "cameAlong": "Llevados junto con lo que borró — no escritos por las cargas, creados con sus registros mientras escribían: {{objects}}",
         "failedReasons": "Por qué no se pudieron purgar registros"
       },

@@ -840,6 +840,13 @@ export interface FrozenLoadReportInfo {
      */
     keptByThePlatform?: Record<string, number>;
     /**
+     * Per object, records earlier loads created that the reload left in
+     * place beside the ones it inserted: records of an object it deactivates
+     * (`undeletableObjects`) hang from them, which their delete would take
+     * along. Absent when none was.
+     */
+    keptUnderDeactivated?: Record<string, number>;
+    /**
      * Per object purged, what the target takes along with the records the
      * purge deletes that the loads did not write, come with them as they
      * wrote — a contact a trigger made with an account of a load —, as read
@@ -1071,6 +1078,13 @@ export interface FrozenLoadPlanInfo {
    * hours the reload does not find again. Absent when none would be.
    */
   keptByThePlatform?: Record<string, number>;
+  /**
+   * On a reload, per object, records earlier loads created that the purge
+   * would leave in place beside the ones the reload inserts: records of an
+   * object it deactivates (`undeletableObjects`) hang from them, which their
+   * delete would take along. Absent when none would be.
+   */
+  keptUnderDeactivated?: Record<string, number>;
   /**
    * Why the target's active validation rules could not be listed, when it
    * refused to say: any of them may still refuse a record counted to insert.
