@@ -26,6 +26,9 @@ describe('the personal values of the records a clone read', () => {
     ['a phone in another layout', 'tel 06.12.34.56.78'],
     ['a birthdate written day first', 'born 09/02/1984'],
     ['one line of a street', 'At 12 Rue des Lilas, 2nd floor'],
+    ['a street with a comma the org does not hold', 'Leak at 12, rue des Lilas'],
+    ['a name parted by a dash', 'garnier-plomberie: renewal'],
+    ['a name parted from its initial by a dot', 'Login A_Ng42'],
   ])('finds %s', (_what, text) => {
     expect(known().foundIn(text)).toBe(true);
   });
@@ -37,6 +40,20 @@ describe('the personal values of the records a clone read', () => {
     ['another number', 'Order 0612345'],
   ])('leaves %s', (_what, text) => {
     expect(known().foundIn(text)).toBe(false);
+  });
+
+  it.each([
+    ['without its extension', '04 78 22 11 90 ext. 12', 'Call back on 04 78 22 11 90'],
+    ['without its country code', '+33 4 78 22 11 90 poste 12', 'Call back on 04.78.22.11.90'],
+    ['of seven digits, a dash added', '5550143', 'Call back on 555-0143'],
+    ['of seven digits, its dash left out', '555-0143', 'Call back on 5550143'],
+    ['written as a date is', '0478-22-11-90', 'Call back on +33 4 78 22 11 90'],
+    ['of two held in one field', '04 78 22 11 90 / 06 12 34 56 78', 'Call 04 78 22 11 90'],
+  ])('finds a phone number %s', (_what, held, text) => {
+    const values = new PersonalValues();
+    values.add('Account', { name: 'Phone', type: 'phone' }, held);
+    expect(values.foundIn(text)).toBe(true);
+    expect(values.foundIn('Order 2026-0041, 3 visits')).toBe(false);
   });
 
   it('finds a name in a script that parts no words', () => {

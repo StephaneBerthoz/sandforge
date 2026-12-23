@@ -916,9 +916,11 @@ Write an Apex test class of a record, in place of --target:
                          checks they are there. --source is read, no org is
                          written to. Every personal field holds a made-up value
                          or none, every text area and web address a fixed one,
-                         and a one-line text that holds a personal value of the
-                         records read a fixed one too; nothing anonymized, no
-                         class is written (APEX_NOT_ANONYMIZED), exit 1. A
+                         and a one-line text a personal value of the records
+                         read is found in a fixed one too. The other one-line
+                         texts are as the org holds them: read them before you
+                         commit the class. Nothing anonymized, no class is
+                         written (APEX_NOT_ANONYMIZED), exit 1. A
                          lookup to a record the class does not create is left
                          out and named at the top of the class; a field that
                          must name one, no class is written

@@ -66,7 +66,7 @@ export interface ApexTestClassInput {
    * placeholder of the contact the platform writes with a person account.
    */
   personContactOf?: (value: unknown) => RehearsedRow | undefined;
-  /** The personal values of the records read: no text of the class holds one. */
+  /** The personal values of the records read, looked for in every text of the class. */
   personal: PersonalValues;
   /**
    * Per object, the fields the clone wrote a made-up value in: the other
@@ -734,8 +734,9 @@ function headerOf(
   if (texts.asRead.length > 0) {
     lines.push(
       `// As the org holds them: ${texts.asRead.join(', ')}.`,
-      '// No name, address, email or phone of the records read is in them. Any other name would',
-      '// be: read them before you commit the class.',
+      '// The names, addresses, emails and phones of the records read were looked for in them, and a',
+      '// text one was found in was replaced. One written another way, or of anyone else, stays: read',
+      '// these fields before you commit the class.',
     );
   }
   lines.push(

@@ -81,6 +81,10 @@ describe('the Apex test class of a record of an org', () => {
     expect(result.cls).toContain("Subject = 'Water heater leaking'");
     expect(result.textsAsRead).toEqual(['Account.Site', 'Case.Subject']);
     expect(result.cls).toContain('// As the org holds them: Account.Site, Case.Subject.');
+    // Said as what was done, not as what no longer stands there.
+    expect(result.cls).toMatch(
+      /were looked for in them.*\n.*stays: read\n\/\/ these fields before/,
+    );
   });
 
   it('creates the case, its account and its contact, and writes nothing to the org', async () => {
