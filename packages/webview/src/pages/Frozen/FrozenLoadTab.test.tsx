@@ -1417,7 +1417,7 @@ describe('FrozenLoadTab', () => {
         'BusinessHours (1)',
       );
       expect(screen.getByTestId('frozen-preview-kept-under-deactivated').textContent).toBe(
-        'Kept beside what the reload inserts — records of an object it deactivates hang from them, which their delete would take along: Account (2)',
+        'Kept beside what the reload inserts — records of an object it deactivates hang from them, and their delete would take those along, or be refused: Account (2)',
       );
     });
 

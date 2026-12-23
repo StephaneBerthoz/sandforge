@@ -898,7 +898,7 @@ export interface FrozenLoadReportInfo {
      * Per object, records earlier loads created that the reload left in
      * place beside the ones it inserted: records of an object it deactivates
      * (`undeletableObjects`) hang from them, which their delete would take
-     * along. Absent when none was.
+     * along, or be refused over. Absent when none was.
      */
     keptUnderDeactivated?: Record<string, number>;
     /**
@@ -1161,7 +1161,7 @@ export interface FrozenLoadPlanInfo {
    * On a reload, per object, records earlier loads created that the purge
    * would leave in place beside the ones the reload inserts: records of an
    * object it deactivates (`undeletableObjects`) hang from them, which their
-   * delete would take along. Absent when none would be.
+   * delete would take along, or be refused over. Absent when none would be.
    */
   keptUnderDeactivated?: Record<string, number>;
   /**

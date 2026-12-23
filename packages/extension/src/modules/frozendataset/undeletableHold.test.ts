@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   deactivateWhatHoldsThem,
   deactivatedHoldReads,
+  deleteTies,
   heldUnderDeactivated,
   keptUnderDeactivated,
   leftByRemovalOf,
   type DeactivatedHoldReads,
 } from './undeletableHold.js';
+import type { TargetObjectDescribe } from './loadTypes.js';
 
 const ACCOUNT_1 = '001000000000001AAA';
 const ACCOUNT_2 = '001000000000002AAA';
@@ -48,6 +50,20 @@ function target(contacts: Array<Record<string, unknown>>, unreadable = false) {
     },
   };
   return { reads, asked };
+}
+
+/** A target of `rows` per object, each object tied to its children as `ties` says. */
+function tiedTarget(
+  ties: Record<string, Pick<TargetObjectDescribe, 'cascadeChildren' | 'restrictingChildren'>>,
+  rows: Record<string, Array<Record<string, unknown>>>,
+): DeactivatedHoldReads {
+  return {
+    describe: async (name) => ({ name, fields: [], ...ties[name] }),
+    query: async (soql) => {
+      const [, object, by, named] = /FROM (\w+) WHERE (\w+) IN \((.*)\)$/.exec(soql) ?? [];
+      return (rows[object] ?? []).filter((row) => named.includes(String(row[by])));
+    },
+  };
 }
 
 describe('leftByRemovalOf', () => {
@@ -171,29 +187,24 @@ describe('keptUnderDeactivated', () => {
   it('takes out what a record it keeps hangs from too, however far up', async () => {
     // The region deleted, the org took the account kept under it along, and
     // with it the contact the account was kept for.
-    const cascades: Record<string, Array<{ childSObject: string; field: string }>> = {
-      Zone__c: [{ childSObject: 'Region__c', field: 'Zone__c' }],
-      Region__c: [{ childSObject: 'Account', field: 'Region__c' }],
-      Account: [{ childSObject: 'Contact', field: 'AccountId' }],
-    };
-    const rows: Record<string, Array<Record<string, unknown>>> = {
-      Contact: [{ Id: CONTACT, AccountId: ACCOUNT_1 }],
-      Account: [
-        { Id: ACCOUNT_1, Region__c: 'a02000000000001AAA' },
-        { Id: ACCOUNT_2, Region__c: 'a02000000000002AAA' },
-      ],
-      Region__c: [
-        { Id: 'a02000000000001AAA', Zone__c: 'a03000000000001AAA' },
-        { Id: 'a02000000000002AAA', Zone__c: 'a03000000000002AAA' },
-      ],
-    };
-    const reads: DeactivatedHoldReads = {
-      describe: async (name) => ({ name, fields: [], cascadeChildren: cascades[name] ?? [] }),
-      query: async (soql) => {
-        const [, object, by, named] = /FROM (\w+) WHERE (\w+) IN \((.*)\)$/.exec(soql) ?? [];
-        return (rows[object] ?? []).filter((row) => named.includes(String(row[by])));
+    const reads = tiedTarget(
+      {
+        Zone__c: { cascadeChildren: [{ childSObject: 'Region__c', field: 'Zone__c' }] },
+        Region__c: { cascadeChildren: [{ childSObject: 'Account', field: 'Region__c' }] },
+        Account: { cascadeChildren: [{ childSObject: 'Contact', field: 'AccountId' }] },
       },
-    };
+      {
+        Contact: [{ Id: CONTACT, AccountId: ACCOUNT_1 }],
+        Account: [
+          { Id: ACCOUNT_1, Region__c: 'a02000000000001AAA' },
+          { Id: ACCOUNT_2, Region__c: 'a02000000000002AAA' },
+        ],
+        Region__c: [
+          { Id: 'a02000000000001AAA', Zone__c: 'a03000000000001AAA' },
+          { Id: 'a02000000000002AAA', Zone__c: 'a03000000000002AAA' },
+        ],
+      },
+    );
     const residuals = new Map([
       ['Zone__c', ['a03000000000001AAA', 'a03000000000002AAA']],
       ['Region__c', ['a02000000000001AAA', 'a02000000000002AAA']],
@@ -210,6 +221,39 @@ describe('keptUnderDeactivated', () => {
       ['Zone__c', ['a03000000000002AAA']],
       ['Region__c', ['a02000000000002AAA']],
       ['Account', [ACCOUNT_2]],
+      ['Contact', [CONTACT]],
+    ]);
+  });
+
+  it('takes out what the target would refuse to delete over a record it keeps, at any height', async () => {
+    // Sent, the delete of the branch a deactivated contact names, and of the
+    // region its account names, was refused at every reload, which ended
+    // each one with errors.
+    const reads = tiedTarget(
+      {
+        Region__c: { restrictingChildren: [{ childSObject: 'Account', field: 'Region__c' }] },
+        Branch__c: { restrictingChildren: [{ childSObject: 'Contact', field: 'Branch__c' }] },
+        Account: { cascadeChildren: [{ childSObject: 'Contact', field: 'AccountId' }] },
+      },
+      {
+        Contact: [{ Id: CONTACT, AccountId: ACCOUNT_1, Branch__c: 'a04000000000001AAA' }],
+        Account: [{ Id: ACCOUNT_1, Region__c: 'a02000000000001AAA' }],
+      },
+    );
+    const residuals = new Map([
+      ['Region__c', ['a02000000000001AAA', 'a02000000000002AAA']],
+      ['Branch__c', ['a04000000000001AAA']],
+      ['Account', [ACCOUNT_1]],
+      ['Contact', [CONTACT]],
+    ]);
+
+    expect(await keptUnderDeactivated(reads, residuals, DECLARED)).toEqual({
+      Account: 1,
+      Branch__c: 1,
+      Region__c: 1,
+    });
+    expect([...residuals]).toEqual([
+      ['Region__c', ['a02000000000002AAA']],
       ['Contact', [CONTACT]],
     ]);
   });
@@ -304,6 +348,23 @@ describe('heldUnderDeactivated', () => {
     expect(
       await heldUnderDeactivated(target([], true).reads, previews, records, DECLARED, loads),
     ).toEqual({});
+  });
+});
+
+describe('deleteTies', () => {
+  it('tells what goes along with a record from what refuses its delete, and leaves the rest', () => {
+    expect(
+      deleteTies([
+        { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+        { childSObject: 'Case', field: 'AssetId', cascadeDelete: false, restrictedDelete: true },
+        { childSObject: 'Task', field: 'WhatId', cascadeDelete: false, restrictedDelete: false },
+        { childSObject: 'Nameless', field: null, cascadeDelete: true },
+      ]),
+    ).toEqual({
+      cascadeChildren: [{ childSObject: 'Contact', field: 'AccountId' }],
+      restrictingChildren: [{ childSObject: 'Case', field: 'AssetId' }],
+    });
+    expect(deleteTies()).toEqual({ cascadeChildren: [], restrictingChildren: [] });
   });
 });
 

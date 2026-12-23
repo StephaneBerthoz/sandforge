@@ -91,6 +91,7 @@ import {
   deactivatedHoldReads,
   heldUnderDeactivated,
   deactivateWhatHoldsThem,
+  deleteTies,
   leftByRemovalOf,
 } from '../../modules/frozendataset/undeletableHold.js';
 import {
@@ -2605,14 +2606,8 @@ export class FrozenDatasetHandler implements DomainHandler {
           // What the load reads to leave out an object the target takes no
           // insert of, instead of sending its records to be refused.
           createable: meta.createable,
-          // What a reload's purge of one of its records takes along.
-          cascadeChildren: (meta.childRelationships ?? []).flatMap((relationship) =>
-            relationship.cascadeDelete === true &&
-            typeof relationship.field === 'string' &&
-            relationship.field !== ''
-              ? [{ childSObject: relationship.childSObject, field: relationship.field }]
-              : [],
-          ),
+          // What a reload's purge of one of its records takes along, or is refused over.
+          ...deleteTies(meta.childRelationships),
           fields: meta.fields.map((f) => ({
             name: f.name,
             type: f.type,

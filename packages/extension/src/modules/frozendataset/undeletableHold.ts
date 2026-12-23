@@ -198,6 +198,38 @@ function recordKey(id: string): string {
   return id.slice(0, 15);
 }
 
+/**
+ * The relationships by which a record keeps the one it names from being
+ * deleted alone: the target deletes it along with that one, or refuses the
+ * delete over it.
+ */
+function tiesOf(
+  described: Pick<TargetObjectDescribe, 'cascadeChildren' | 'restrictingChildren'>,
+): Array<{ childSObject: string; field: string }> {
+  return [...(described.cascadeChildren ?? []), ...(described.restrictingChildren ?? [])];
+}
+
+/** The child relationships of an object's describe that {@link tiesOf} reads. */
+export function deleteTies(
+  childRelationships: ReadonlyArray<{
+    childSObject: string;
+    field?: unknown;
+    cascadeDelete?: unknown;
+    restrictedDelete?: unknown;
+  }> = [],
+): Required<Pick<TargetObjectDescribe, 'cascadeChildren' | 'restrictingChildren'>> {
+  const ties = {
+    cascadeChildren: [] as Array<{ childSObject: string; field: string }>,
+    restrictingChildren: [] as Array<{ childSObject: string; field: string }>,
+  };
+  for (const { childSObject, field, cascadeDelete, restrictedDelete } of childRelationships) {
+    if (typeof field !== 'string' || field === '') continue;
+    if (cascadeDelete === true) ties.cascadeChildren.push({ childSObject, field });
+    else if (restrictedDelete === true) ties.restrictingChildren.push({ childSObject, field });
+  }
+  return ties;
+}
+
 /** A record of a declared object, as read under the record it hangs from. */
 interface DeclaredRecord {
   key: string;
@@ -207,11 +239,11 @@ interface DeclaredRecord {
 
 /**
  * The records of declared objects hanging from each of `ids`, records of
- * `parent`, through a relationship the target deletes along
- * (`cascadeChildren`), by the key of the record each hangs from. Read by the
- * parents, never by the records a purge deactivates: a contact made by hand
- * under an account, or one an earlier reload deactivated, is none of those,
- * and the account deleted takes it along.
+ * `parent`, through a relationship the target deletes along, or refuses the
+ * parent's delete over ({@link tiesOf}), by the key of the record each hangs
+ * from. Read by the parents, never by the records a purge deactivates: a
+ * contact made by hand under an account, or one an earlier reload
+ * deactivated, is none of those, and the account deleted takes it along.
  *
  * @returns `undescribed` when the parent's describe failed, `unread` when a
  *   read of what hangs from it did.
@@ -224,7 +256,7 @@ async function declaredUnder(
 ): Promise<Map<string, DeclaredRecord[]> | 'undescribed' | 'unread'> {
   let children: ReadonlyArray<{ childSObject: string; field: string }>;
   try {
-    children = ((await reads.describe(parent)).cascadeChildren ?? []).filter(({ childSObject }) =>
+    children = tiesOf(await reads.describe(parent)).filter(({ childSObject }) =>
       isDeclared(declared, childSObject),
     );
   } catch {
@@ -250,12 +282,12 @@ async function declaredUnder(
 
 /**
  * Take out of a purge's `residuals` each record that a record of a declared
- * object hangs from, through a relationship the target deletes along
- * (`cascadeChildren`): deleted, it would take with it a record the
- * configuration says to deactivate, not delete (`declared`) — one the purge
- * deactivates, one an earlier reload deactivated and kept under it, or one
- * made by hand since. What a record so kept hangs from in turn is kept with
- * it, up to the top: deleted, it takes the one kept along. A parent whose
+ * object hangs from ({@link tiesOf}): deleted, it would take with it a record
+ * the configuration says to deactivate, not delete (`declared`) — one the
+ * purge deactivates, one an earlier reload deactivated and kept under it, or
+ * one made by hand since —, or the target would refuse its delete over that
+ * record, at every reload. What a record so kept hangs from in turn is kept
+ * with it, up to the top, for the same two reasons. A parent whose
  * children could not be read is left in place too. Kept so at every reload:
  * each one leaves the parent beside the one it inserts.
  *
@@ -303,7 +335,7 @@ export async function keptUnderDeactivated(
 
 /**
  * The keys of the records of `parent` that a record of `children`, per
- * object, hangs from, through a relationship the target deletes along.
+ * object, hangs from ({@link tiesOf}).
  * `unread` when a read of those records failed; none when the target does not
  * describe the parent.
  */
@@ -315,7 +347,7 @@ async function parentsOf(
   const parents = new Set<string>();
   const described = await reads.describe(parent).catch(() => undefined);
   try {
-    for (const { childSObject, field } of described?.cascadeChildren ?? []) {
+    for (const { childSObject, field } of described ? tiesOf(described) : []) {
       const rows = await rowsBy(reads, childSObject, 'Id', children.get(childSObject) ?? [], [
         field,
       ]);

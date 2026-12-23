@@ -7216,7 +7216,7 @@
         "deactivated": "Deactivated",
         "leftUnrecorded": "Left in place — a load recorded before loads kept what they created may have linked them: {{objects}}",
         "keptByThePlatform": "Kept — the platform does not delete these records, which earlier loads created and this one does not find again: {{objects}}",
-        "keptUnderDeactivated": "Kept beside what the reload inserts — records of an object it deactivates hang from them, which their delete would take along: {{objects}}",
+        "keptUnderDeactivated": "Kept beside what the reload inserts — records of an object it deactivates hang from them, and their delete would take those along, or be refused: {{objects}}",
         "cameAlong": "Taken along with what it deleted — not written by the loads, made with their records as they wrote: {{objects}}",
         "failedReasons": "Why records could not be purged"
       },

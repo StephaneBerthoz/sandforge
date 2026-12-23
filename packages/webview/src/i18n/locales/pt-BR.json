@@ -7216,7 +7216,7 @@
         "deactivated": "Desativados",
         "leftUnrecorded": "Mantidos no lugar — uma carga registrada antes de as cargas guardarem o que criam pode tê-los vinculado: {{objects}}",
         "keptByThePlatform": "Mantidos — a plataforma não exclui estes registros, que cargas anteriores criaram e que esta não encontra de novo: {{objects}}",
-        "keptUnderDeactivated": "Mantidos ao lado do que a recarga insere — deles dependem registros de um objeto que ela desativa, que a exclusão levaria junto: {{objects}}",
+        "keptUnderDeactivated": "Mantidos ao lado do que a recarga insere — deles dependem registros de um objeto que ela desativa, que a exclusão levaria junto ou que a impediriam: {{objects}}",
         "cameAlong": "Levados junto com o que ela excluiu — não gravados pelas cargas, criados com seus registros enquanto gravavam: {{objects}}",
         "failedReasons": "Por que registros não puderam ser expurgados"
       },

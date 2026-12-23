@@ -7216,7 +7216,7 @@
         "deactivated": "Deaktiviert",
         "leftUnrecorded": "Belassen — ein Ladevorgang von vor der Zeit, als Ladevorgänge festhielten, was sie erstellen, kann mit ihnen verknüpft haben: {{objects}}",
         "keptByThePlatform": "Behalten — die Plattform löscht diese Datensätze nicht, die frühere Ladevorgänge erstellt haben und die dieser nicht wiederfindet: {{objects}}",
-        "keptUnderDeactivated": "Neben dem behalten, was das Neuladen einfügt — an ihnen hängen Datensätze eines Objekts, das es deaktiviert, die ihr Löschen mitnehmen würde: {{objects}}",
+        "keptUnderDeactivated": "Neben dem behalten, was das Neuladen einfügt — an ihnen hängen Datensätze eines Objekts, das es deaktiviert, die ihr Löschen mitnehmen würde oder an denen es scheitern würde: {{objects}}",
         "cameAlong": "Mit dem Gelöschten mitgenommen — nicht von den Ladevorgängen geschrieben, beim Schreiben mit ihren Datensätzen entstanden: {{objects}}",
         "failedReasons": "Warum Datensätze nicht bereinigt werden konnten"
       },

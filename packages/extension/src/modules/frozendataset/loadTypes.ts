@@ -79,6 +79,12 @@ export interface TargetObjectDescribe {
    */
   cascadeChildren?: Array<{ childSObject: string; field: string }>;
   /**
+   * The relationships over which the target refuses the delete of a record of
+   * the object (`restrictedDelete`): an asset a case names. Absent as
+   * {@link cascadeChildren} is.
+   */
+  restrictingChildren?: Array<{ childSObject: string; field: string }>;
+  /**
    * Record types as the running user sees them. `available` is false for one
    * that exists and is active but is not assigned to that user — it resolves
    * by DeveloperName and is then refused at insert. The rest of what the
@@ -513,7 +519,7 @@ export interface PurgeReport {
    * Per object, records earlier loads created that the reload left in place
    * beside the ones it inserted: records of an object it deactivates
    * (`undeletableObjects`) hang from them, which their delete would take
-   * along. Absent when none was.
+   * along, or be refused over. Absent when none was.
    */
   keptUnderDeactivated?: Record<string, number>;
 }
