@@ -2957,6 +2957,10 @@ export class SeedOpsHandler implements DomainHandler {
         this.runningRuns.delete(runId);
         throw err;
       }
+      // Stopped with no cancel, the run's own file refused the line of a call:
+      // recorded as it ended, under the code that names why, as a CSV import
+      // is. Read here: the registry aborts this very signal as it ends the run.
+      const stoppedByFile = result.cancelled === true && !abortController.signal.aborted;
       // Kept whole before the lists are cut for the page, a stopped run's too:
       // what it wrote before the cancel can be taken back from its results,
       // or after a reload from the list of earlier seeds. A store that cannot
@@ -3016,9 +3020,6 @@ export class SeedOpsHandler implements DomainHandler {
       const touched = result.objectResults.some(
         (object) => object.recordsCreated + object.recordsFailed > 0,
       );
-      // Stopped with no cancel, the run's own file refused the line of a call:
-      // as it ended, under the code that names why, as a CSV import is.
-      const stoppedByFile = result.cancelled === true && !abortController.signal.aborted;
       const outcome: AuditOutcome =
         result.cancelled !== true
           ? result.status

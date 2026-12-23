@@ -2603,7 +2603,10 @@ describe('SeedOpsHandler', () => {
       ]);
     });
 
-    it('records a seed its own file stopped, no cancel asked for, as partial under that code', async () => {
+    it('records a seed its own file stopped, no cancel asked for, as partial under that code, once the registry lists it aborted', async () => {
+      // As in the extension: the registry ends the run by aborting its signal.
+      const registry = new BackgroundOperationRegistry();
+      handler.setRegistry(registry);
       deps.services = {
         isAIEnabled: () => false,
         getSandforgeSetting: vi.fn(() => 200),
@@ -2614,6 +2617,7 @@ describe('SeedOpsHandler', () => {
       await startSeed('seed-file-refused');
       await vi.waitFor(() => expect(runEnds()).toHaveLength(1));
 
+      expect(registry.get('seed-file-refused')?.status).toBe('aborted');
       expect(new AuditTrailStore(deps.configStore).list().entries).toEqual([
         expect.objectContaining({
           operationId: 'seed-file-refused',
