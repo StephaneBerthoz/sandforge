@@ -215,6 +215,7 @@ The mode `everything` of `sandforge.anonymization.mode` changes nothing here: an
 ## Limits
 
 - Selection measures volumetry by running a **real extraction pass** on each candidate and on the retained roots (bounded by the budget), one statement per object of the graph each. It is an interactive operation, not a batch job: past ten minutes it stops and keeps what it decided.
+- Tasks and events the source has archived, which a plain query leaves out, are neither counted by the selection nor extracted: the dataset holds the activities the source still lists.
 - Without `mockDetection` configured, the "mocked callouts" guard is disabled (shown as a warning). Deploy it before loading into an org that makes callouts.
 - Reload without refresh needs identity keys that are usable on the target (ExternalId recommended).
 - A removal takes what the mapping of its target org names, one load at a time, the last first. Each target org has a mapping and a counting contract of its own in the sas (`referenceid-mapping.<org id>.json`, `counting-contract.<org id>.json`): a load into another org leaves them as they were, and the last load into each can still be verified, removed or purged by a reload. A load into the same sandbox after a refresh replaces that org's mapping: the loads before it, whose records went with the refresh, are no longer named. A sas written before mappings were kept per org holds one `referenceid-mapping.json`, read for the org it names and rewritten as that org's at its next load.
