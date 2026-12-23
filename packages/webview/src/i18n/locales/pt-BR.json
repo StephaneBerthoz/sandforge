@@ -2404,8 +2404,8 @@
       "defaultKey": "A exportação não informa nenhum externalId: o SFDMU então se guia pelo nome do registro, e o Sync corresponde por {{detail}}. Para um objeto sem Name, como Case, informe outro campo na linha dele.",
       "upsertKey": "O Sync corresponde por {{detail}}, a chave da exportação. Um registro com um desses campos vazio é recusado, não criado, assim como dois registros que têm ali os mesmos valores, em vez de escolher um: Simular os conta antes da execução.",
       "personNameKey": "A exportação corresponde por Name, que o Salesforce compõe com o nome e o sobrenome e que ninguém pode gravar. O Sync corresponde por LastName e FirstName no lugar, e recusa um registro sem primeiro nome.",
-      "unusableKey": "Sua chave {{detail}} não é levada: o Sync corresponde por um a três campos do objeto, e nunca por Id. Na linha dele, defina Encontrar por como Corresponder por campos e informe-os. Sem eles, um upsert não é salvo, e uma atualização vai pelo Id do registro de origem.",
-      "parentKey": "Sua chave {{detail}} não é levada: ela passa por um pai que esta exportação não corresponde pelo mesmo campo. Na linha dele, defina Encontrar por como Corresponder por campos e informe campos do objeto, inclusive um campo de pesquisa. Sem eles, um upsert não é salvo, e uma atualização vai pelo Id do registro de origem.",
+      "unusableKey": "Sua chave {{detail}} não é levada: o Sync corresponde por um a três campos do objeto, e nunca por Id. Na linha dele, defina Encontrar por como Corresponder por campos e informe-os. Sem eles, o objeto não é salvo como atualização nem como upsert.",
+      "parentKey": "Sua chave {{detail}} não é levada: ela passa por um pai que esta exportação não corresponde pelo mesmo campo. Na linha dele, defina Encontrar por como Corresponder por campos e informe campos do objeto, inclusive um campo de pesquisa. Sem eles, o objeto não é salvo como atualização nem como upsert.",
       "contactPointKey": "Sua chave contém {{detail}}, que o Sync grava como a origem o contém, então a automação da org de destino pode alcançar esses endereços ou números. Para gravá-los inalcançáveis, dê a ele, na linha dele, uma chave com outros campos.",
       "fieldMappingOff": "useFieldMapping está desligado: o SFDMU ignora seus mapeamentos de campos ({{detail}}), e esta importação também.",
       "valueRows": "Estas linhas de ValueMapping.csv não são aplicadas, pois uma regra de mapeamento de valores associa um valor exato a outro, sem expressão regular, sem eval e sem valor vazio (#N/A, null, NULL, undefined), que o SFDMU grava como um campo vazio: {{detail}}.",
@@ -2449,6 +2449,7 @@
     "edit": {
       "noObjects": "Mantenha pelo menos um objeto: uma execução sem objetos não moveria nada.",
       "upsertNeedsKey": "Um upsert de {{object}} precisa de uma chave: um ID externo que as duas orgs compartilhem, ou campos de correspondência. Informe-a na linha dele, ou mude a operação para insert.",
+      "updateNeedsKey": "O Sync não consegue usar a chave que o arquivo dá a {{object}}, e uma atualização procuraria os Ids dos registros da org de origem, que outra org não tem. Na linha dele, defina Encontrar por como Corresponder por campos e informe os campos, ou retire o objeto.",
       "invalid": "Esta configuração não pode ser executada como foi editada — {{reason}}"
     },
     "saveSync": {

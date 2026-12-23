@@ -2404,8 +2404,8 @@
       "defaultKey": "Der Export nennt keine externalId: SFDMU richtet sich dann nach dem Namen des Datensatzes, und Sync gleicht über {{detail}} ab. Für ein Objekt ohne Name, etwa Kundenvorgang, nennen Sie in seiner Zeile ein anderes Feld.",
       "upsertKey": "Sync gleicht über {{detail}} ab, den Schlüssel des Exports. Ein Datensatz, in dem eines dieser Felder leer ist, wird abgelehnt und nicht angelegt, ebenso zwei Datensätze mit denselben Werten dort, statt einen auszuwählen: Simulieren zählt sie vor dem Lauf.",
       "personNameKey": "Der Export gleicht über Name ab, den Salesforce aus Vor- und Nachname bildet und den niemand schreiben kann. Sync gleicht stattdessen über LastName und FirstName ab und lehnt einen Datensatz ohne Vornamen ab.",
-      "unusableKey": "Sein Schlüssel {{detail}} wird nicht übernommen: Sync gleicht über ein bis drei Felder des Objekts ab, nie über Id. Stellen Sie in seiner Zeile Finden über auf Über Felder abgleichen und nennen Sie sie. Ohne sie wird ein Upsert nicht gespeichert, und ein Update geht über die Id des Quelldatensatzes.",
-      "parentKey": "Sein Schlüssel {{detail}} wird nicht übernommen: Er geht über ein übergeordnetes Objekt, das dieser Export nicht über dasselbe Feld abgleicht. Stellen Sie in seiner Zeile Finden über auf Über Felder abgleichen und nennen Sie Felder des Objekts, auch ein Lookup-Feld. Ohne sie wird ein Upsert nicht gespeichert, und ein Update geht über die Id des Quelldatensatzes.",
+      "unusableKey": "Sein Schlüssel {{detail}} wird nicht übernommen: Sync gleicht über ein bis drei Felder des Objekts ab, nie über Id. Stellen Sie in seiner Zeile Finden über auf Über Felder abgleichen und nennen Sie sie. Ohne sie wird das Objekt weder als Update noch als Upsert gespeichert.",
+      "parentKey": "Sein Schlüssel {{detail}} wird nicht übernommen: Er geht über ein übergeordnetes Objekt, das dieser Export nicht über dasselbe Feld abgleicht. Stellen Sie in seiner Zeile Finden über auf Über Felder abgleichen und nennen Sie Felder des Objekts, auch ein Lookup-Feld. Ohne sie wird das Objekt weder als Update noch als Upsert gespeichert.",
       "contactPointKey": "Sein Schlüssel enthält {{detail}}, das Sync so schreibt, wie die Quelle es enthält: Die Automatisierung der Ziel-Org kann diese Adressen oder Nummern also erreichen. Um sie unerreichbar zu schreiben, geben Sie ihm in seiner Zeile einen Schlüssel aus anderen Feldern.",
       "fieldMappingOff": "useFieldMapping ist aus: SFDMU ignoriert seine Feldzuordnungen ({{detail}}), und dieser Import auch.",
       "valueRows": "Diese Zeilen von ValueMapping.csv werden nicht angewendet, denn eine Wertezuordnungsregel ordnet einen exakten Wert einem anderen zu, ohne regulären Ausdruck, ohne eval und ohne leeren Wert (#N/A, null, NULL, undefined), den SFDMU als leeres Feld schreibt: {{detail}}.",
@@ -2449,6 +2449,7 @@
     "edit": {
       "noObjects": "Behalten Sie mindestens ein Objekt: Ein Lauf ohne Objekt würde nichts übertragen.",
       "upsertNeedsKey": "Ein Upsert von {{object}} braucht einen Schlüssel: eine Externe ID, die beide Orgs teilen, oder Abgleichsfelder. Benennen Sie ihn in seiner Zeile oder stellen Sie die Operation auf Insert.",
+      "updateNeedsKey": "Sync kann den Schlüssel, den die Datei {{object}} gibt, nicht verwenden, und ein Update würde nach den Datensatz-Ids der Quell-Org suchen, die eine andere Org nicht hat. Stellen Sie in seiner Zeile Finden über auf Über Felder abgleichen und nennen Sie die Felder, oder lassen Sie das Objekt weg.",
       "invalid": "Diese Konfiguration kann so bearbeitet nicht laufen — {{reason}}"
     },
     "saveSync": {

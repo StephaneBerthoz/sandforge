@@ -2404,8 +2404,8 @@
       "defaultKey": "La exportación no nombra ningún externalId: SFDMU se guía entonces por el nombre del registro, y Sync empareja por {{detail}}. Para un objeto sin Name, como Case, indique otro campo en su fila.",
       "upsertKey": "Sync empareja por {{detail}}, la clave de la exportación. Un registro con uno de esos campos vacío se rechaza, no se crea, igual que dos registros que tienen ahí los mismos valores, en lugar de elegir uno: Simular los cuenta antes de ejecutar.",
       "personNameKey": "La exportación empareja por Name, que Salesforce compone con el nombre y el apellido y que nadie puede escribir. Sync empareja en su lugar por LastName y FirstName, y rechaza un registro sin nombre de pila.",
-      "unusableKey": "Su clave {{detail}} no se traslada: Sync empareja por uno a tres campos del objeto, y nunca por Id. En su fila, ponga Encontrar por en Emparejar por campos e indíquelos. Sin ellos, un upsert no se guarda, y una actualización va por el Id del registro de origen.",
-      "parentKey": "Su clave {{detail}} no se traslada: pasa por un padre que esta exportación no empareja por el mismo campo. En su fila, ponga Encontrar por en Emparejar por campos e indique campos del objeto, incluido un campo de búsqueda. Sin ellos, un upsert no se guarda, y una actualización va por el Id del registro de origen.",
+      "unusableKey": "Su clave {{detail}} no se traslada: Sync empareja por uno a tres campos del objeto, y nunca por Id. En su fila, ponga Encontrar por en Emparejar por campos e indíquelos. Sin ellos, el objeto no se guarda como actualización ni como upsert.",
+      "parentKey": "Su clave {{detail}} no se traslada: pasa por un padre que esta exportación no empareja por el mismo campo. En su fila, ponga Encontrar por en Emparejar por campos e indique campos del objeto, incluido un campo de búsqueda. Sin ellos, el objeto no se guarda como actualización ni como upsert.",
       "contactPointKey": "Su clave contiene {{detail}}, que Sync escribe tal como lo tiene el origen, así que la automatización de la org de destino puede alcanzar esas direcciones o números. Para escribirlos inalcanzables, dele en su fila una clave de otros campos.",
       "fieldMappingOff": "useFieldMapping está desactivado: SFDMU ignora sus asignaciones de campos ({{detail}}), y esta importación también.",
       "valueRows": "Estas filas de ValueMapping.csv no se aplican, porque una regla de asignación de valores asocia un valor exacto a otro, sin expresión regular, sin eval y sin valor vacío (#N/A, null, NULL, undefined), que SFDMU escribe como un campo vacío: {{detail}}.",
@@ -2449,6 +2449,7 @@
     "edit": {
       "noObjects": "Conserve al menos un objeto: una ejecución sin objetos no movería nada.",
       "upsertNeedsKey": "Un upsert de {{object}} necesita una clave: un ID externo que compartan ambas orgs, o campos de emparejamiento. Indíquela en su fila, o cambie la operación a insert.",
+      "updateNeedsKey": "Sync no puede usar la clave que el archivo da a {{object}}, y una actualización buscaría los Id de los registros de la org de origen, que otra org no tiene. En su fila, ponga Encontrar por en Emparejar por campos e indique los campos, o quite el objeto.",
       "invalid": "Esta configuración no puede ejecutarse tal como está editada — {{reason}}"
     },
     "saveSync": {

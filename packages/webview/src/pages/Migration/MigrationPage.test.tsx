@@ -690,6 +690,52 @@ describe('MigrationPage — saving the import and opening it in Sync', () => {
     expect(sent).not.toHaveProperty('keyMode');
   });
 
+  // Saved, it looked for the source's record Ids in the other org, and found
+  // none of its records there; the command line refused the same file.
+  it.each(['unusableKey', 'parentKey'])(
+    'does not save an update whose key Sync cannot hold (%s) until fields are named for it',
+    (code) => {
+      const byId = { ...contact, operation: 'update', transformRules: [] };
+      importState = mutationState({
+        success: true,
+        config: { ...sfdmuConfig, objects: [account, byId] },
+        notes: [{ code, object: 'Contact', detail: 'FirstName;LastName;Email;Phone' }],
+      });
+      render(<MigrationPage />);
+      pickOrgs();
+      fireEvent.change(screen.getByTestId('migration-save-sync-name'), { target: { value: 'N' } });
+
+      expect(screen.getByTestId('migration-edit-problem').textContent).toMatch(
+        /^Sync cannot hold the key the file gives Contact, and an update of it would look for/,
+      );
+      const save = screen.getByTestId('migration-save-sync-btn') as HTMLButtonElement;
+      expect(save.disabled).toBe(true);
+
+      // The way out it names: fields to match on, on the object's row.
+      fireEvent.change(screen.getByTestId('match-mode-Contact'), { target: { value: 'fields' } });
+      expect(save.disabled).toBe(true);
+      fireEvent.change(screen.getByTestId('match-key-Contact'), { target: { value: 'Email' } });
+      expect(screen.queryByTestId('migration-edit-problem')).toBeNull();
+      expect(saveAndRead().config.objects[1]).toMatchObject({
+        operation: 'update',
+        matchKey: ['Email'],
+      });
+    },
+  );
+
+  it('saves an update the export matches on Id as it is, as SFDMU does', () => {
+    const byId = { ...contact, operation: 'update', transformRules: [] };
+    importState = mutationState({
+      success: true,
+      config: { ...sfdmuConfig, objects: [byId] },
+      notes: [],
+    });
+    render(<MigrationPage />);
+
+    expect(screen.queryByTestId('migration-edit-problem')).toBeNull();
+    expect(saveAndRead().config.objects).toEqual([byId]);
+  });
+
   it('gives a row its External ID back when it goes back to it', () => {
     render(<MigrationPage />);
     const mode = (value: string): void => {

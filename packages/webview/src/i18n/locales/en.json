@@ -2404,8 +2404,8 @@
       "defaultKey": "The export names no externalId, so SFDMU goes by the record's name, and Sync matches on {{detail}}. For an object with no Name, such as Case, name another field on its row.",
       "upsertKey": "Sync matches on {{detail}}, the export's key. A record with an empty field there is refused, not created, and so are two records that hold the same values there, rather than one picked: Simulate counts them before you run.",
       "personNameKey": "The export matches on Name, which Salesforce makes from the first and last names and lets nobody write. Sync matches on LastName and FirstName instead, and refuses a record with no first name.",
-      "unusableKey": "Its key {{detail}} is not carried: Sync matches on one to three fields of the object, and never on Id. On its row, set Match by to Match on fields and name them. Without them, an upsert is not saved, and an update goes by the source record's Id.",
-      "parentKey": "Its key {{detail}} is not carried: it goes through a parent, and this export does not match that parent on the same field. On its row, set Match by to Match on fields and name fields of the object, a lookup included. Without them, an upsert is not saved, and an update goes by the source record's Id.",
+      "unusableKey": "Its key {{detail}} is not carried: Sync matches on one to three fields of the object, and never on Id. On its row, set Match by to Match on fields and name them. Without them, the object is not saved as an update or an upsert.",
+      "parentKey": "Its key {{detail}} is not carried: it goes through a parent, and this export does not match that parent on the same field. On its row, set Match by to Match on fields and name fields of the object, a lookup included. Without them, the object is not saved as an update or an upsert.",
       "contactPointKey": "Its key holds {{detail}}, which Sync writes as the source holds it, so the target org's automation can reach these addresses or numbers. To write them unreachable, key it on other fields on its row.",
       "fieldMappingOff": "useFieldMapping is off: SFDMU ignores its field mappings ({{detail}}), and so did this import.",
       "valueRows": "These rows of ValueMapping.csv are not applied, as a value mapping rule maps one exact value to another, with no regular expression, no eval and no empty value (#N/A, null, NULL, undefined), which SFDMU writes as an empty field: {{detail}}.",
@@ -2449,6 +2449,7 @@
     "edit": {
       "noObjects": "Keep at least one object: a run with none would move nothing.",
       "upsertNeedsKey": "An upsert of {{object}} needs a key: an External ID both orgs share, or fields to match on. Name one on its row, or set the operation to insert.",
+      "updateNeedsKey": "Sync cannot hold the key the file gives {{object}}, and an update of it would look for the source org's record Ids, which another org does not have. On its row, set Match by to Match on fields and name the fields, or leave the object out.",
       "invalid": "This configuration cannot run as edited — {{reason}}"
     },
     "saveSync": {

@@ -2404,8 +2404,8 @@
       "defaultKey": "L'export ne nomme aucun externalId : SFDMU se fie alors au nom de l'enregistrement, et Sync apparie sur {{detail}}. Pour un objet sans Name, comme Case, nommez un autre champ sur sa ligne.",
       "upsertKey": "Sync apparie sur {{detail}}, la clé de l'export. Un enregistrement dont un de ces champs est vide est refusé, et non créé, de même que deux enregistrements qui y ont les mêmes valeurs, au lieu d'en choisir un : Simuler les compte avant l'exécution.",
       "personNameKey": "L'export apparie sur Name, que Salesforce compose du prénom et du nom et que personne ne peut écrire. Sync apparie sur LastName et FirstName à la place, et refuse un enregistrement sans prénom.",
-      "unusableKey": "Sa clé {{detail}} n'est pas reprise : Sync apparie sur un à trois champs de l'objet, et jamais sur Id. Sur sa ligne, réglez Retrouver par sur Apparier sur des champs et nommez-les. Sans eux, un upsert n'est pas enregistré, et une mise à jour passe par l'Id de l'enregistrement source.",
-      "parentKey": "Sa clé {{detail}} n'est pas reprise : elle passe par un parent que cet export n'apparie pas sur le même champ. Sur sa ligne, réglez Retrouver par sur Apparier sur des champs et nommez des champs de l'objet, un champ de référence compris. Sans eux, un upsert n'est pas enregistré, et une mise à jour passe par l'Id de l'enregistrement source.",
+      "unusableKey": "Sa clé {{detail}} n'est pas reprise : Sync apparie sur un à trois champs de l'objet, et jamais sur Id. Sur sa ligne, réglez Retrouver par sur Apparier sur des champs et nommez-les. Sans eux, l'objet n'est pas enregistré en mise à jour ni en upsert.",
+      "parentKey": "Sa clé {{detail}} n'est pas reprise : elle passe par un parent que cet export n'apparie pas sur le même champ. Sur sa ligne, réglez Retrouver par sur Apparier sur des champs et nommez des champs de l'objet, un champ de référence compris. Sans eux, l'objet n'est pas enregistré en mise à jour ni en upsert.",
       "contactPointKey": "Sa clé contient {{detail}}, que Sync écrit tel que la source le contient : l'automatisation de l'org cible peut donc joindre ces adresses ou ces numéros. Pour les rendre injoignables, donnez-lui sur sa ligne une clé faite d'autres champs.",
       "fieldMappingOff": "useFieldMapping est désactivé : SFDMU ignore ses mappings de champs ({{detail}}), et cet import aussi.",
       "valueRows": "Ces lignes de ValueMapping.csv ne sont pas appliquées, car une règle de mapping de valeurs associe une valeur exacte à une autre, sans expression régulière, sans eval et sans valeur vide (#N/A, null, NULL, undefined), que SFDMU écrit comme un champ vide : {{detail}}.",
@@ -2449,6 +2449,7 @@
     "edit": {
       "noObjects": "Gardez au moins un objet : une exécution sans objet ne déplacerait rien.",
       "upsertNeedsKey": "Un upsert de {{object}} a besoin d'une clé : un ID externe que les deux orgs partagent, ou des champs d'appariement. Nommez-la sur sa ligne, ou passez l'opération en insert.",
+      "updateNeedsKey": "Sync ne peut pas tenir la clé que le fichier donne à {{object}}, et une mise à jour chercherait les Id des enregistrements de l'org source, qu'une autre org n'a pas. Sur sa ligne, réglez Retrouver par sur Apparier sur des champs et nommez les champs, ou retirez l'objet.",
       "invalid": "Cette configuration ne peut pas s'exécuter telle que modifiée — {{reason}}"
     },
     "saveSync": {

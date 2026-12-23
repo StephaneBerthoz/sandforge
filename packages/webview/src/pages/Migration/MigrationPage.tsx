@@ -199,16 +199,24 @@ function saveRefusalMessage(
 type EditProblem =
   | { kind: 'noObjects' }
   | { kind: 'upsertNeedsKey'; objectApiName: string }
+  | { kind: 'updateNeedsKey'; objectApiName: string }
   | { kind: 'invalid'; reason: string };
 
 /**
  * What keeps the edited config from being saved for Sync: no object left, an
  * upsert with no key, neither fields to match on nor an External ID (the
  * extension refuses one keyed on `Id`, which the target has never issued),
- * fields no run can match on, four of them for one, or anything else Sync's own
- * schema refuses, by its first issue.
+ * an update whose key the import could not carry, with no field to match on
+ * (it would look for the source's record Ids in another org, and find none, as
+ * the command line refuses it), fields no run can match on, four of them for
+ * one, or anything else Sync's own schema refuses, by its first issue.
+ *
+ * @param keyLost - The objects whose key the import says it did not carry.
  */
-function editProblem(config: Record<string, unknown>): EditProblem | null {
+function editProblem(
+  config: Record<string, unknown>,
+  keyLost: ReadonlySet<string>,
+): EditProblem | null {
   const objects = configObjects(config);
   if (objects.length === 0) return { kind: 'noObjects' };
   const unkeyed = objects.find(
@@ -220,6 +228,13 @@ function editProblem(config: Record<string, unknown>): EditProblem | null {
         obj.externalIdField === 'Id'),
   );
   if (unkeyed) return { kind: 'upsertNeedsKey', objectApiName: String(unkeyed.objectApiName) };
+  const byId = objects.find(
+    (obj) =>
+      obj.operation === 'update' &&
+      obj.matchKey === undefined &&
+      keyLost.has(String(obj.objectApiName)),
+  );
+  if (byId) return { kind: 'updateNeedsKey', objectApiName: String(byId.objectApiName) };
   const checked = editedConfigSchema.safeParse(config);
   if (checked.success) {
     const refused = objects
@@ -331,8 +346,13 @@ export const MigrationPage: React.FC = () => {
   const configName =
     workingConfig && typeof workingConfig.name === 'string' ? workingConfig.name : undefined;
   const workingObjects = workingConfig ? configObjects(workingConfig) : [];
-  const problem = workingConfig ? editProblem(workingConfig) : null;
   const importNotes = successResult?.notes ?? [];
+  const keyLost = new Set(
+    importNotes.flatMap(({ code, object }) =>
+      code === 'unusableKey' || code === 'parentKey' ? (object ?? []) : [],
+    ),
+  );
+  const problem = workingConfig ? editProblem(workingConfig, keyLost) : null;
   /** The objects whose old records SFDMU deletes first (`deleteOldData`), which Sync does not. */
   const emptiedFirst = importNotes.flatMap((note) =>
     note.code === 'deleteOldData' && note.object !== undefined ? [note.object] : [],
@@ -451,7 +471,9 @@ export const MigrationPage: React.FC = () => {
         ? t('migration.edit.noObjects')
         : problem.kind === 'upsertNeedsKey'
           ? t('migration.edit.upsertNeedsKey', { object: problem.objectApiName })
-          : t('migration.edit.invalid', { reason: problem.reason });
+          : problem.kind === 'updateNeedsKey'
+            ? t('migration.edit.updateNeedsKey', { object: problem.objectApiName })
+            : t('migration.edit.invalid', { reason: problem.reason });
 
   /** A name, the orgs picked, and a config Sync accepts as edited. */
   const canSaveAsSync =
