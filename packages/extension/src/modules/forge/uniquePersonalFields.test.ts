@@ -6,6 +6,7 @@ import {
   anonymizedRepeat,
   collisionGapOf,
   contactPointsDrawn,
+  fieldQuotedIn,
   graphWithoutUpsertKeys,
   heldUnique,
   keyedFieldOf,
@@ -747,5 +748,20 @@ describe('anonymizedRepeat', () => {
       told.push(event),
     );
     expect(told).toEqual([]);
+  });
+});
+
+describe('fieldQuotedIn', () => {
+  it("names the one field of the row a refusal's message quotes, whatever its language", () => {
+    const fields = ['LastName', 'Badge__c', 'Email'];
+
+    expect(
+      fieldQuotedIn('duplicate value found: Badge__c duplicates value on record with id: 003', fields),
+    ).toBe('Badge__c');
+    expect(
+      fieldQuotedIn("valeur en double trouvée : badge__c duplique la valeur de l'enregistrement", fields),
+    ).toBe('Badge__c');
+    expect(fieldQuotedIn('duplicate value found: <unknown>', fields)).toBe(undefined);
+    expect(fieldQuotedIn('Badge__c and Email duplicate values', fields)).toBe(undefined);
   });
 });

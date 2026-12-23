@@ -865,6 +865,16 @@ function names(refusals: readonly string[], field: string): boolean {
 }
 
 /**
+ * The one field of `fields` a refusal's message quotes by its API name, as
+ * the writer reads a unique index's that lists none; undefined when it
+ * quotes none of them, or more than one.
+ */
+export function fieldQuotedIn(message: string, fields: Iterable<string>): string | undefined {
+  const quoted = [...fields].filter((field) => names([message], field));
+  return quoted.length === 1 ? quoted[0] : undefined;
+}
+
+/**
  * The fields of a row whose value the run wrote itself — anonymized, cut or
  * drawn (`written`), or not the value read —, or left empty where it read
  * one — emptied, or no longer sent —, when the target refused it as

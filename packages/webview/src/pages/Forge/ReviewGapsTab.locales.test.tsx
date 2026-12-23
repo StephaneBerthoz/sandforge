@@ -223,12 +223,26 @@ const COLLIDES: ForgeGap = {
   detail: { colliding: 1, notLinked: true },
   decisions: ['leave_empty', 'exclude_object', 'ignore'],
 };
+/**
+ * The rehearsal's gap of the same rows, as `rehearsalGaps` gives it of a
+ * unique index's refusal that names no field, as a real one names none: of
+ * the field its message quotes. Its test there holds the same object.
+ */
 const LINKED: ForgeGap = {
-  ...COLLIDES,
+  id: COLLISION_ID,
+  kind: 'unique_value_collision',
   severity: 'warning',
   source: 'rehearsal',
+  objectApiName: 'Contact',
+  field: 'Badge__c',
   rows: 1,
-  detail: { statusCode: 'DUPLICATE_VALUE', rowsOfTheRun: 2, linkedToTheRecordItNames: true },
+  detail: {
+    statusCode: 'DUPLICATE_VALUE',
+    fields: [],
+    rowsOfTheRun: 2,
+    linkedToTheRecordItNames: true,
+  },
+  decisions: ['leave_empty', 'exclude_object', 'ignore'],
   defaultDecision: 'ignore',
 };
 /** A lookup filter a user may save past, on a lookup the target requires. */
@@ -296,6 +310,10 @@ describe('ReviewGapsTab — the detail of a gap, in six locales', () => {
       ).toEqual([gaps.detailSentence.notLinked.true]);
       expect(within(collision).getByTestId('gap-detail').textContent).toContain(
         gaps.detail.colliding,
+      );
+      // The rehearsal's refusal named no field: no empty list of them.
+      expect(within(collision).getByTestId('gap-detail').textContent).not.toContain(
+        gaps.detail.fields,
       );
       expect(within(collision).queryByTestId('gap-default')).toBeNull();
       expect(within(collision).getByTestId('gap-leave-empty')).toBeTruthy();

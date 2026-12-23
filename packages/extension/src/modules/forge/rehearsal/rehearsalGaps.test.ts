@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { adminChangesOf, forgeGapId } from '@sandforge/shared';
+import { adminChangesOf, forgeGapId, mergeGaps } from '@sandforge/shared';
 import { placeholderId, type RehearsedRow } from './RehearsalWriter.js';
 import { rehearsalGaps, writesValuesOfItsOwn, type RefusedRow } from './rehearsalGaps.js';
+import { collisionGapOf } from '../uniquePersonalFields.js';
 
 function refused(
   objectApiName: string,
@@ -278,10 +279,10 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     expect(gap.severity).toBe('warning');
   });
 
-  it('take a row the run links to the record its refusal names as a warning, even when no field is named', () => {
+  it('take a row the run links to the record its refusal names as a warning, of the field its message quotes when it names none', () => {
     // The target's unique index on an external id names no field: read as a
     // refusal, it was a blocking gap of a row the real run linked.
-    const entry = refused('Account', { Ext_Id__c: 'X-1' }, [
+    const entry = refused('Account', { Name: 'Acme', Ext_Id__c: 'X-1' }, [
       {
         statusCode: 'DUPLICATE_VALUE',
         message:
@@ -291,10 +292,11 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     ]);
     const [gap] = rehearsalGaps([{ ...entry, linked: true }]);
     expect(gap).toMatchObject({
-      id: forgeGapId('unique_value_collision', 'Account'),
+      id: forgeGapId('unique_value_collision', 'Account', 'Ext_Id__c'),
       kind: 'unique_value_collision',
       severity: 'warning',
-      decisions: ['exclude_object', 'ignore'],
+      field: 'Ext_Id__c',
+      decisions: ['leave_empty', 'exclude_object', 'ignore'],
       defaultDecision: 'ignore',
     });
     expect(gap.detail).toMatchObject({
@@ -337,6 +339,57 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     expect(asRead).toMatchObject({ detail: { linkedToTheRecordItNames: true }, defaultDecision: 'ignore' });
     // A unique index's: the simulation's gap of a value the run writes wins on merge.
     expect(unique.detail).toMatchObject({ linkedToTheRecordItNames: true });
+  });
+
+  it("make one line with the simulation's gap of a value the run writes, a refusal naming no field and all, which links no row", () => {
+    // Apart, Review said of the same rows that none was linked and that each was.
+    const rehearsed = rehearsalGaps([
+      {
+        ...refused('Contact', { LastName: 'Lane', Badge__c: 'B-7' }, [
+          {
+            statusCode: 'DUPLICATE_VALUE',
+            message:
+              'duplicate value found: Badge__c duplicates value on record with id: 003000000000777',
+            fields: [],
+          },
+        ], 2),
+        linked: true,
+      },
+    ]);
+    const simulated = collisionGapOf(
+      'Contact',
+      { name: 'Badge__c', nillable: true },
+      { rows: 2, colliding: 1 },
+      new Set(['Badge__c']),
+    );
+    const id = forgeGapId('unique_value_collision', 'Contact', 'Badge__c');
+
+    const merged = mergeGaps([{ ...simulated, id, source: 'simulation' }], rehearsed);
+
+    // The Review's test of the same rows holds this gap as it is (`LINKED`).
+    expect(rehearsed).toEqual([
+      {
+        id,
+        kind: 'unique_value_collision',
+        severity: 'warning',
+        source: 'rehearsal',
+        objectApiName: 'Contact',
+        field: 'Badge__c',
+        rows: 1,
+        detail: {
+          statusCode: 'DUPLICATE_VALUE',
+          fields: [],
+          rowsOfTheRun: 2,
+          linkedToTheRecordItNames: true,
+        },
+        decisions: ['leave_empty', 'exclude_object', 'ignore'],
+        defaultDecision: 'ignore',
+      },
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({ id, severity: 'blocking', detail: { notLinked: true } });
+    expect(merged[0].detail?.['linkedToTheRecordItNames']).toBeUndefined();
+    expect(merged[0].defaultDecision).toBeUndefined();
   });
 
   it('count a row refused twice on the same gap once', () => {

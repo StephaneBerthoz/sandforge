@@ -13,6 +13,7 @@ import {
 } from '@sandforge/shared';
 import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
 import type { RehearsedRow } from './RehearsalWriter.js';
+import { fieldQuotedIn } from '../uniquePersonalFields.js';
 
 /** The code a save error carries when Salesforce gave none. */
 const NO_STATUS_CODE = 'UNKNOWN_ERROR';
@@ -293,7 +294,12 @@ function linkedGapOf(
   writesItsOwn: boolean,
 ): ForgeGap {
   const { row } = refused;
-  const field = error.fields[0];
+  // A unique index's that lists no field is of the one its message quotes:
+  // its gap and the simulation's of that field were two lines, one linking
+  // each row, the other none.
+  const field =
+    error.fields[0] ??
+    (code === ALREADY_EXISTS_ERROR ? fieldQuotedIn(error.message, Object.keys(row.fields)) : undefined);
   const kind: ForgeGapKind =
     code === ALREADY_EXISTS_ERROR ? 'unique_value_collision' : 'rehearsal_refusal';
   const ifAsRead = writesItsOwn && code === DUPLICATE_RULE_ERROR;

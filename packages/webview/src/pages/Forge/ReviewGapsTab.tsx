@@ -408,8 +408,12 @@ const GapItem: React.FC<GapItemProps> = ({
   const entries = Object.entries(gap.detail ?? {});
   const said = (key: string, value: unknown): boolean =>
     forgeGapDetailShown(key) === 'sentence' && typeof value === 'boolean';
+  // A list a refusal left empty — the fields of one that named none — says nothing.
   const details = entries.filter(
-    ([key, value]) => forgeGapDetailShown(key) !== 'apart' && !said(key, value),
+    ([key, value]) =>
+      forgeGapDetailShown(key) !== 'apart' &&
+      !said(key, value) &&
+      !(Array.isArray(value) && value.length === 0),
   );
   const sentences = entries.filter(([key, value]) => said(key, value));
   const assignments = gapAssignments(gap);

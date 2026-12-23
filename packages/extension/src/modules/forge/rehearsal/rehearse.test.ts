@@ -709,7 +709,7 @@ describe('a rehearsal', () => {
       // never a blocking refusal that would have the user hold the run back.
       expect(result.gaps).toEqual([
         expect.objectContaining({
-          id: forgeGapId('unique_value_collision', 'Account'),
+          id: forgeGapId('unique_value_collision', 'Account', 'Ext_Id__c'),
           kind: 'unique_value_collision',
           severity: 'warning',
           defaultDecision: 'ignore',
