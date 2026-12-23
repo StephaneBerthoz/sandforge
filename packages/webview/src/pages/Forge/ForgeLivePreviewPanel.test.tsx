@@ -103,7 +103,7 @@ describe('ForgeLivePreviewPanel', () => {
       });
 
       expect(screen.getByTestId('forge-all-real-data').textContent).toBe(
-        'prod holds real people’s data — a production org, or a sandbox marked Staging: a clone of the whole of it anonymizes their personal fields unless you untick Anonymize PII.',
+        'prod holds real people’s data — a production org, or a sandbox marked Staging: a clone of the whole of it anonymizes the personal fields it finds unless you untick Anonymize PII.',
       );
       // The card says it: no second sentence under it.
       expect(screen.queryByTestId('forge-real-data')).toBeNull();
@@ -116,7 +116,7 @@ describe('ForgeLivePreviewPanel', () => {
         renderPanel({ preview, sourceAlias: 'prod', anonymize: true, sourceHoldsRealData: true });
 
         expect(screen.getByTestId('forge-real-data').textContent).toBe(
-          'prod holds real people’s data — a production org, or a sandbox marked Staging: a clone of a record or a query from it anonymizes their personal fields unless you untick Anonymize PII.',
+          'prod holds real people’s data — a production org, or a sandbox marked Staging: a clone of a record or a query from it anonymizes the personal fields it finds unless you untick Anonymize PII.',
         );
         cleanup();
       }

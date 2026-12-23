@@ -10,7 +10,7 @@ Forge needs two orgs: one that holds the records, and one to fill. With a single
 
 1. Pick the Target Org; the Source Org is already the org selected in the side panel.
 2. Paste a Record ID, a query on the SOQL tab, or pick ALL to copy the whole org; click Discover Graph.
-3. Click Continue to Review; with Anonymize everything, Personal data counts names and addresses too.
+3. Click Continue to Review; with Anonymize everything, Personal data counts companies and texts too.
 4. Click Execute Forge; the first line of the results then says what it copied and what failed.
 
 **Tip:** Simulate writes nothing; Rehearse writes a sample and rolls it back; Remove the records this run created, in History, deletes them.
@@ -202,7 +202,7 @@ pnpm exec tsx packages/extension/cli/sandforge-cleanup.ts \
 
 The clone's summary, its dry run's too, names each field the target took none of the values of, and why: not in the target, hidden from the user the run writes as by field-level security, or read only (`result.fieldsNotWritten` with `--json`). The cleanup does not know what the clone wrote: it selects every record your user created on the target in the `--since` window, including records you made by hand. Read the counts from the preview, and name only the cloned objects in `--objects` before you drop `--dry-run`. A run made in the wizard can instead have exactly its own records removed from **History** ([above](#remove-what-a-run-created)), and a run of the clone whose `--json` summary you kept can have them removed with `--remove` ([reference](forge-reference.md#the-command-line)).
 
-`--query "SELECT Id FROM Account WHERE Industry = 'Energy' LIMIT 50"`, in place of `--record`, clones each record a query chooses with what it reaches, a record they share written once, and `--roots-plan <file>` keeps those its dry run chose for the run to write. `--object <ApiName>`, repeated, clones whole tables in place of a record, each `--where <condition>` filtering the `--object` before it. A lookup at a table it does not write keeps the ids the target holds, and goes empty, said, for those it does not ([how](forge-reference.md#the-command-line)): From a production source, a clone anonymizes the personal fields unless `--no-anonymize` is given, at every depth, and says why before it reads a row ([reference](forge-reference.md#the-command-line)).
+`--query "SELECT Id FROM Account WHERE Industry = 'Energy' LIMIT 50"`, in place of `--record`, clones each record a query chooses with what it reaches, a record they share written once, and `--roots-plan <file>` keeps those its dry run chose for the run to write. `--object <ApiName>`, repeated, clones whole tables in place of a record, each `--where <condition>` filtering the `--object` before it. A lookup at a table it does not write keeps the ids the target holds, and goes empty, said, for those it does not ([how](forge-reference.md#the-command-line)): From a production source, a clone anonymizes the names, emails, phone numbers and birthdates of people unless `--no-anonymize` is given, at every depth, and says before it reads a row why, and how many fields it copies as they are, company names, most of each address and the texts among them, unless `--anonymize-everything` is given ([reference](forge-reference.md#the-command-line)).
 
 ```bash
 pnpm exec tsx packages/extension/cli/sandforge-clone.ts \

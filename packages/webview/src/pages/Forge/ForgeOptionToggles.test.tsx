@@ -79,8 +79,12 @@ describe('ForgeOptionToggles', () => {
     renderToggles();
 
     const anonymizeHint = screen.getByTestId('forge-anonymize-hint');
+    // It promised the addresses, of which a clone masks a street or two, and
+    // was silent on the company names and the texts it copies.
     expect(anonymizeHint.textContent).toBe(
-      'Anonymize PII masks names, addresses and other personal fields.',
+      'Anonymize PII masks people’s names, emails, phones and birthdates. Company names, most of ' +
+        'each address and texts stay as they are, unless the setting sandforge.anonymization.mode ' +
+        'is everything.',
     );
     expect(screen.getByTestId('forge-anonymize-toggle').getAttribute('aria-describedby')).toBe(
       anonymizeHint.id,

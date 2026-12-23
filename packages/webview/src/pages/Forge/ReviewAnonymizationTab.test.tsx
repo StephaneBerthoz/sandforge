@@ -210,7 +210,7 @@ describe('ReviewAnonymizationTab', () => {
     try {
       render(<ReviewAnonymizationTab />);
       expect(screen.getByTestId('anonymization-everything').textContent).toContain(
-        'the names of people and companies, every part of an address, birthdates and long texts',
+        'company names, an assistant’s name, every part of an address, any other birthdate and long texts',
       );
     } finally {
       mockAnonymize.everything = false;

@@ -868,7 +868,7 @@ describe('ForgeInput', () => {
     // The banner told the user to anonymize "to protect sensitive data", as if
     // the phone number went out raw: it says what goes as it is instead.
     expect(screen.getByTestId('forge-pii-warning').textContent).toContain(
-      'Names, addresses and other personal fields go as they are; Anonymize PII masks them.',
+      'Names, birthdates and other personal fields go as they are; Anonymize PII masks those it finds.',
     );
   });
 

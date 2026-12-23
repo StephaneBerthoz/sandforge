@@ -2610,7 +2610,7 @@ for (const theme of SCANNED_THEMES) {
       );
       await expect(page.getByText('180.00 MB')).toHaveCount(0);
       await expect(page.getByTestId('forge-pii-warning')).toContainText(
-        'Names, addresses and other personal fields go as they are; Anonymize PII masks them.',
+        'Names, birthdates and other personal fields go as they are; Anonymize PII masks those it finds.',
       );
       await expect(page.getByTestId('forge-anonymize-box')).toHaveAttribute(
         'data-checked',
