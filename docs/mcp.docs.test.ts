@@ -20,8 +20,13 @@ function source(path: string): string {
   return readFileSync(resolve(REPO_ROOT, path), 'utf8').replace(/\r\n/g, '\n');
 }
 
+/** A source on one line, whatever prettier wrapped of it. */
+const joined = (text: string): string => text.replace(/\s+/g, ' ');
+
 const DOC = source('docs/mcp.md');
 const SERVER = source('packages/extension/cli/sandforge-mcp.ts');
+/** What it says and refuses of personal data. */
+const REAL_DATA = source('packages/extension/cli/mcpRealData.ts');
 /** What starts and stops the scripts the server runs. */
 const RUNNER = source('packages/extension/cli/scriptRunner.ts');
 /** The orgs the server may write to, as the person who starts it sets them. */
@@ -680,15 +685,17 @@ describe('docs/mcp.md', () => {
     expect(clone).toContain('`clone_org_plan` runs the dry run of a clone of the whole org');
     expect(clone).toContain('`clone_org` takes that id and `confirm`');
     expect(clone).toContain(
-      'Every personal field of a clone of the whole org is anonymized, always',
+      'A clone of the whole org is anonymized, always, and `anonymize: false` is refused.',
     );
+    // Anonymized is not "nothing personal left": the page said every field was.
+    expect(clone).toContain('Anonymized does not mean that nothing personal is left');
     expect(clone).toContain('`sandforge clone --depth all … --no-anonymize`');
     expect(clone).toContain('`accept: { realData: true }`');
     // What the server runs: --anonymize on every plan's line, and no tool
     // that hands a script --no-anonymize.
     expect(SERVER).toMatch(/\n {4}'--anonymize',\n/);
     expect(SERVER).not.toContain("? ['--no-anonymize']");
-    expect(SERVER).toContain(
+    expect(REAL_DATA).toContain(
       "accept: { realData: ' +\n  `true }, applied there with ${commandOf('env')} apply: env_apply refuses it",
     );
     expect(clone).toContain('`env_plan` and `env_apply` block such a resource');
@@ -701,19 +708,41 @@ describe('docs/mcp.md', () => {
       .filter((line) => /^\| `clone_records?` /.test(line));
 
     expect(clone).toContain(
-      'So are those of a production source cloned by `clone_record` or `clone_records`',
+      'So is a clone of a production source by `clone_record` or `clone_records`',
     );
     expect(clone).toContain('neither hands the clone `--no-anonymize`, which no parameter gives');
     expect(rows).toHaveLength(2);
     for (const row of rows) expect(row).toContain('a production source anonymized, always');
     // What the server says and runs: the words in each description, a
     // refusal of anonymize: false, and no line that hands the clone the flag.
-    const words = source('packages/extension/cli/mcpRealData.ts');
-    expect(words).toContain('has its personal ' + "' +\n  'fields anonymized, always");
+    expect(joined(REAL_DATA)).toContain(
+      "'A source that is a production org, or will not say whether it is one, is anonymized, always. '",
+    );
     expect(SERVER.match(/\n {6}ANONYMIZED_SOURCE_WORDS,\n/g)).toHaveLength(2);
-    expect(SERVER).toContain("refuseFirst: (raw) => realDataRefusalOf('clone_record'");
-    expect(SERVER).toContain("refuseFirst: (raw) => realDataRefusalOf('clone_records'");
+    expect(joined(SERVER)).toContain("refuseFirst: (raw) => realDataRefusalOf('clone_record'");
+    expect(joined(SERVER)).toContain("refuseFirst: (raw) => realDataRefusalOf('clone_records'");
     expect(SERVER).not.toContain("'--no-anonymize',\n");
+  });
+
+  it('says who asks for everything, what names the fields left, and what a server set to it refuses, as the server does', () => {
+    const left = section('What a clone replaces, and what it leaves');
+
+    // The parameter, on the three tools that start a clone and on no other.
+    expect(left).toContain(
+      'What `clone_record`, `clone_records` and `clone_org_plan` say of a clone that anonymizes',
+    );
+    expect(SERVER.match(/\n\s+anonymizeEverything: z\./g)).toHaveLength(3);
+    expect(left).toContain('No other tool takes the parameter');
+    expect(left).toContain('`anonymizeEverything: false` is refused');
+    // What stays is named, never a value of it, and the person is asked.
+    expect(left).toContain('names them under `personalFieldsCopied`, by object -- their names');
+    expect(source('packages/extension/cli/sandforge-clone.ts')).toContain('personalFieldsCopied');
+    expect(left).toContain('tell the agent to ask the person, before `confirm`');
+    expect(REAL_DATA).toContain('Ask the person using you before you confirm');
+    // The server's own environment, which no call lowers.
+    expect(left).toContain('Started with `SANDFORGE_ANONYMIZATION=everything` in its environment');
+    expect(left).toContain('a plan kept from before is refused (`PLAN_GONE`)');
+    expect(REAL_DATA).toContain("code: 'PLAN_GONE',");
   });
 
   it('says how long a call holds its script before it hands its run back, as the runs module holds it', () => {

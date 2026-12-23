@@ -747,13 +747,13 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   no rule of its own: a run draws them from the org it masks, at Preview and
   in Apply's confirmation, from the [personal data
   inventory](#personal-data-gdprccpa) of its objects. It masks every field the
-  detector names (by name, type or the values of the last records), every
-  field the org classifies, and, besides, the names of people (first, middle
-  and last names, a suffix, the name a web form supplied, the name an email
-  was sent from, an assistant's name) and of companies (an account's name, a
-  lead's company), every part of
+  detector names (by name, type or the values of the last records), people's
+  first, middle and last names among them, every field the org classifies,
+  and, besides, the names of companies (an account's name, a lead's
+  company), an assistant's name, a suffix, the name an email was sent from,
+  every part of
   an address (street, city, state, postal code, country, its coordinates),
-  the birthdates and the long texts. Each field gets the method the product
+  a birthdate under another name and the long texts. Each field gets the method the product
   gives a personal field, the one a template drawn from the org gives it: a
   name, an email or an address made up, a postal code kept to its first two
   characters, a state, a country, a date or a number emptied, an identifier

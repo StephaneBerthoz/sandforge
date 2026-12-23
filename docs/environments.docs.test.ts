@@ -2180,13 +2180,15 @@ describe('docs/environments.md: checkpoints, reset, destroy --rewind and real da
     expect(FORGE_KIND).toContain(
       'return run.template?.config.anonymizePII === true && objectsOfItsFields(run).length === 0;',
     );
-    expect(FORGE_KIND).toContain(
-      "'anonymized, every personal field by its category’s default method'",
-    );
-    expect(joined(FORGE_KIND)).toContain('Leave out fields, which anonymizes every personal field');
+    expect(joined(FORGE_KIND)).toContain('Leave out fields, which anonymizes each personal field');
     expect(real).toContain(
-      'One that sets no method, `{ rules: {} }`, anonymizes every personal field by its ' +
-        "category's default method",
+      'One that sets no method, `{ rules: {} }`, anonymizes each personal field the clone finds ' +
+        "by its category's default method",
+    );
+    // What that replaces and what it leaves, in the plan's own line.
+    expect(FORGE_KIND).toContain('`personal data: ${');
+    expect(real).toContain(
+      'a `personal data:` line of the plan says what that replaces and what it copies as it is',
     );
     expect(real).toContain('One whose `fields` names an object does not count');
     // Of a template's fields: the template named, and the resource's own anonymize the way out.
