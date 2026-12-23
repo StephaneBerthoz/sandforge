@@ -998,8 +998,8 @@ describe('SyncPage', () => {
 
       // Run again, it inserted its first objects a second time.
       expect(screen.getByTestId('sync-error-wrote-before-cut').textContent).toBe(
-        'The run does not start again by itself once the org answers: some of its records are ' +
-          'already in the target. Look at what it wrote before you run it again.',
+        'The run does not start again by itself once the org answers: some of its records may ' +
+          'already be in the target. Look at what it wrote before you run it again.',
       );
     });
 

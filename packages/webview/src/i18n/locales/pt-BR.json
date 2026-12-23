@@ -1612,7 +1612,7 @@
     "configSaved": "Configuração salva: a aba Salvas a lista, e um agendamento pode executá-la.",
     "execute": "Simular e executar",
     "executeDesc": "Executar a operação de sincronização",
-    "wroteBeforeCut": "A execução não recomeça sozinha quando a org responder: alguns dos seus registros já estão no destino. Veja o que ela gravou antes de executá-la de novo.",
+    "wroteBeforeCut": "A execução não recomeça sozinha quando a org responder: alguns dos seus registros talvez já estejam no destino. Veja o que ela gravou antes de executá-la de novo.",
     "results": "Resultados",
     "newSync": "Nova sincronização",
     "seeInHistory": "Ver no histórico",

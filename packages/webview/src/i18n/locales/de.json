@@ -1612,7 +1612,7 @@
     "configSaved": "Konfiguration gespeichert: Der Tab Gespeichert listet sie, und ein Zeitplan kann sie ausführen.",
     "execute": "Simulieren und starten",
     "executeDesc": "Synchronisierungsoperation starten",
-    "wroteBeforeCut": "Der Lauf startet nicht von selbst erneut, sobald die Org antwortet: Einige seiner Datensätze sind bereits im Ziel. Prüfen Sie, was er geschrieben hat, bevor Sie ihn erneut starten.",
+    "wroteBeforeCut": "Der Lauf startet nicht von selbst erneut, sobald die Org antwortet: Einige seiner Datensätze sind möglicherweise bereits im Ziel. Prüfen Sie, was er geschrieben hat, bevor Sie ihn erneut starten.",
     "results": "Ergebnisse",
     "newSync": "Neue Synchronisierung",
     "seeInHistory": "Im Verlauf ansehen",

@@ -215,11 +215,12 @@ const NOTHING_DONE = 'Nothing was read or written.';
 const NOTHING_READ = 'Nothing was read.';
 
 /**
- * Said of a run the network cut once it had written: not queued, its replay
- * would write again what it wrote, an insert's records twice.
+ * Said of a run the network cut once it had sent records: not queued, its
+ * replay would write again what it wrote, an insert's records twice. Of the
+ * call cut, nobody knows whether the org wrote it: none may be there.
  */
 const NOT_REPLAYED_WROTE_WORDS =
-  'It is not run again by itself once the org answers: some of its records are already in ' +
+  'It is not run again by itself once the org answers: some of its records may already be in ' +
   'the target. Look at what it wrote before you run it again.';
 
 /**

@@ -222,7 +222,7 @@ describe('a Sync run the network cut once it had written', () => {
       .mock.calls.map(([m]) => m as BaseMessage & { payload: { error?: string } })
       .find((m) => m.type === 'operation:failed');
     expect(failed?.payload.error).toContain(
-      'It is not run again by itself once the org answers: some of its records are already in ' +
+      'It is not run again by itself once the org answers: some of its records may already be in ' +
         'the target.',
     );
     // The page settles its run on this one, and words it in its language.

@@ -1612,7 +1612,7 @@
     "configSaved": "Configuration enregistrée : l'onglet Enregistrées la liste, et une planification peut l'exécuter.",
     "execute": "Simuler et lancer",
     "executeDesc": "Lancer l'opération de synchronisation",
-    "wroteBeforeCut": "L'exécution ne repart pas d'elle-même quand l'org répondra : certains de ses enregistrements sont déjà dans la cible. Regardez ce qu'elle a écrit avant de la relancer.",
+    "wroteBeforeCut": "L'exécution ne repart pas d'elle-même quand l'org répondra : certains de ses enregistrements sont peut-être déjà dans la cible. Regardez ce qu'elle a écrit avant de la relancer.",
     "results": "Résultats",
     "newSync": "Nouvelle synchronisation",
     "seeInHistory": "Voir dans l'historique",
