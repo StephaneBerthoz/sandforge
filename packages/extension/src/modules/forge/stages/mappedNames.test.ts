@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { keysByValueSent, mappedUnder, writtenUnder, type FieldChoices } from './mappedNames.js';
+import {
+  keysByValueSent,
+  mappedUnder,
+  ownValueReplaced,
+  writtenUnder,
+  type FieldChoices,
+} from './mappedNames.js';
 
 const FIELDS = new Set(['A__c', 'B__c', 'C__c', 'Name']);
 
@@ -78,5 +84,48 @@ describe('the names an upsert may match by, each with the field whose value goes
     expect(keys([], { Key__c: 'Other__c' })).toEqual([]);
     expect(keys([], { Hidden__c: 'Key__c' })).toEqual([]);
     expect(keys([], { Text__c: 'Key__c', Computed__c: 'Key__c' })).toEqual([]);
+  });
+});
+
+describe('whether another field takes the place of a field’s own value, on a row', () => {
+  const FIELDS_READ = [
+    { name: 'Name' },
+    { name: 'Legal__c' },
+    { name: 'Trade__c' },
+    { name: 'Key__c', externalId: true },
+    { name: 'Hidden__c', queryable: false },
+  ];
+  const replaced = (
+    renamed: Record<string, string>,
+    { excluded = [], upserts = false }: { excluded?: string[]; upserts?: boolean } = {},
+  ) => ownValueReplaced(FIELDS_READ, { excluded: new Set(excluded), renamed, upserts });
+
+  it('says so where a field mapped under its name holds a value, 0 and false among them', () => {
+    const name = replaced({ Legal__c: 'Name', Trade__c: 'Name' });
+    expect(name('Name', { Name: 'Acme', Legal__c: 'Acme SA' })).toBe(true);
+    expect(name('Name', { Name: 'Acme', Legal__c: null, Trade__c: 0 })).toBe(true);
+    expect(name('Name', { Name: 'Acme', Legal__c: false })).toBe(true);
+  });
+
+  it('keeps the own value where every one of them is empty, left out of the run or not read', () => {
+    const row = { Name: 'Acme', Legal__c: null };
+    expect(replaced({ Legal__c: 'Name' })('Name', row)).toBe(false);
+    expect(replaced({ Legal__c: 'Name' })('Name', { Name: 'Acme' })).toBe(false);
+    const held = { Name: 'Acme', Legal__c: 'Acme SA' };
+    expect(replaced({ Legal__c: 'Name' }, { excluded: ['Legal__c'] })('Name', held)).toBe(false);
+    expect(replaced({ Hidden__c: 'Name' })('Name', held)).toBe(false);
+  });
+
+  it('never says so of a field the run writes under another name itself', () => {
+    const swapped = replaced({ Legal__c: 'Name', Name: 'Legal__c' });
+    expect(swapped('Name', { Name: 'Acme', Legal__c: 'Acme SA' })).toBe(false);
+  });
+
+  it('says so on every row of a name an upsert may match by, and of no other field of it', () => {
+    const upserts = replaced({ Legal__c: 'Key__c', Trade__c: 'Name' }, { upserts: true });
+    const row = { Name: 'Acme', Key__c: 'K-1', Legal__c: null, Trade__c: null };
+    expect(upserts('Key__c', row)).toBe(true);
+    expect(upserts('Name', row)).toBe(false);
+    expect(replaced({ Legal__c: 'Key__c' })('Key__c', row)).toBe(false);
   });
 });

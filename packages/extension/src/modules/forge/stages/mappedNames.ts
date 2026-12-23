@@ -52,6 +52,39 @@ export function writtenUnder(
   return excluded.has(name) || renamed[name] ? [] : [name];
 }
 
+/**
+ * Whether a field's own value goes nowhere on a row, another being written
+ * under its name: one a rename puts there that holds a value on it. Every one
+ * of them empty, the name keeps the value it had: sent without it, an account
+ * whose legal name was empty went without its name and was refused, with the
+ * cases under it. Not a name `--upsert` may match by: the target's records
+ * would be matched by a value the map replaces.
+ *
+ * @param fields - The object's fields, as the source describes them.
+ * @param choices.upserts - Whether the run upserts.
+ */
+export function ownValueReplaced(
+  fields: ReadonlyArray<{
+    readonly name: string;
+    readonly queryable?: boolean;
+    readonly externalId?: boolean;
+  }>,
+  choices: FieldChoices & { readonly upserts: boolean },
+): (name: string, row: Readonly<Record<string, unknown>>) => boolean {
+  const mapped = mappedUnder(
+    new Set(fields.filter((field) => field.queryable !== false).map((field) => field.name)),
+    choices,
+  );
+  const keys = new Set(
+    choices.upserts ? fields.filter((field) => field.externalId).map((field) => field.name) : [],
+  );
+  return (name, row) => {
+    const from = mapped.get(name);
+    if (from === undefined || choices.renamed[name]) return false;
+    return keys.has(name) || from.some((field) => row[field] !== null && row[field] !== undefined);
+  };
+}
+
 /** A field as the source describes it, as much as a key is picked by. */
 interface DescribedField {
   readonly name: string;

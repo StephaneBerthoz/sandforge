@@ -844,7 +844,11 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          Handles schema drift between source and target
                          (managed-package re-key, namespace change). The
                          source field is dropped and the value written to
-                         the target field name on insert.
+                         the target field name on insert. Onto a name the
+                         object already has, the mapped value is the one
+                         written; a record it is empty on keeps the name's
+                         own value, but for a key --upsert may match by,
+                         which it goes without.
   --config <file.json>   the run's choices from a JSON file: the decisions
                          taken in Review's Gaps row (picklistValueMappings,
                          recordTypeMappings, defaultValues, truncateFields,

@@ -19594,6 +19594,7 @@ export class ForgeExecutor {
       // Single-hop orphan parent expansion. Runs before the
       // clean stage so expanded parents land in the remapper and children
       // pick up the new target ID instead of orphan-nullifying.
+      const upserts = config.upsertMode === 'auto' && this.deps.upsertRecords !== undefined;
       await state.orphanExpander.expandForNode({
         node,
         fieldInfos,
@@ -19821,6 +19822,7 @@ export class ForgeExecutor {
             : {}),
         excludedFields,
         fieldRename,
+        upserts,
         targetLookups,
         creatableFields: effectiveCreatableSet,
         updatableFields: targetUpdatableSet,
@@ -19911,7 +19913,7 @@ export class ForgeExecutor {
       // method Review holds for its category. After the rename, under the
       // name the field is written by. The key of an upsert is chosen first.
       const upsert = state.keysAsRead.page(node.objectApiName, {
-        upserts: config.upsertMode === 'auto' && this.deps.upsertRecords !== undefined,
+        upserts,
         creatable: effectiveCreatableSet,
         cut: config.decisions.truncatedFieldsOf(node.objectApiName),
         ...(page?.tableKeys ? { table: page.tableKeys } : {}),

@@ -825,7 +825,7 @@ describe('cleanNodeRecords', () => {
       // The last of the two in the row's columns stayed: an upsert then
       // matched the target's records by a value the map had replaced.
       const values: Record<string, string> = { Legacy__c: 'L-1', Other__c: 'O-1' };
-      const clean = (row: Record<string, unknown>, excluded: string[] = []) =>
+      const clean = (row: Record<string, unknown>, excluded: string[] = [], upserts = false) =>
         cleanNodeRecords(
           makeInput({
             records: [{ Id: '003A', ...row }],
@@ -834,8 +834,10 @@ describe('cleanNodeRecords', () => {
               queryable: true,
               createable: true,
               isReference: false,
+              externalId: name === 'Other__c',
             })),
             excludedFields: new Set(excluded),
+            upserts,
             creatableFields: new Set(columns),
             fieldRename: { Legacy__c: 'Other__c' },
           }),
@@ -843,8 +845,11 @@ describe('cleanNodeRecords', () => {
       const row = Object.fromEntries(columns.map((name) => [name, values[name]]));
 
       expect(clean(row)).toEqual({ Other__c: 'L-1' });
-      // Read empty, the field mapped there leaves the name empty.
-      expect(clean({ ...row, Legacy__c: null })).toEqual({});
+      // Read empty, the field mapped there leaves the name its own value.
+      expect(clean({ ...row, Legacy__c: null })).toEqual({ Other__c: 'O-1' });
+      // But for a name an upsert may match by: it holds no value the map replaces.
+      expect(clean(row, [], true)).toEqual({ Other__c: 'L-1' });
+      expect(clean({ ...row, Legacy__c: null }, [], true)).toEqual({});
       // Left out of the run, it takes nothing's place.
       expect(clean(row, ['Legacy__c'])).toEqual({ Other__c: 'O-1' });
     },
@@ -858,9 +863,13 @@ describe('cleanNodeRecords', () => {
       isReference: true,
       referenceTo: ['Account'],
     });
-    const [out] = cleanNodeRecords(
+    const out = cleanNodeRecords(
       makeInput({
-        records: [{ Id: '003A', AccountId: '001OWN', Buyer__c: '001BUYER' }],
+        records: [
+          { Id: '003A', AccountId: '001OWN', Buyer__c: '001BUYER' },
+          // With no buyer, the name keeps the account it held.
+          { Id: '003B', AccountId: '001OWN', Buyer__c: null },
+        ],
         fieldInfos: [lookupAt('AccountId'), lookupAt('Buyer__c')],
         fieldRename: { Buyer__c: 'AccountId' },
         creatableFields: new Set(['AccountId']),
@@ -868,8 +877,9 @@ describe('cleanNodeRecords', () => {
       }),
     );
 
-    expect(out.nullifiedFks).toEqual([
-      { field: 'AccountId', sourceRefId: '001BUYER', targetObjects: ['Account'] },
+    expect(out.map((row) => row.nullifiedFks)).toEqual([
+      [{ field: 'AccountId', sourceRefId: '001BUYER', targetObjects: ['Account'] }],
+      [{ field: 'AccountId', sourceRefId: '001OWN', targetObjects: ['Account'] }],
     ]);
   });
 
@@ -1281,6 +1291,27 @@ describe('cleanNodeRecords', () => {
 
       expect(out.cleaned).toEqual({ Status__c: 'Gone', RecordTypeId: SOURCE_RETAIL });
       expect(out.picklistChanges).toEqual([]);
+    });
+
+    it('checks the own value a name keeps where the field mapped there is empty', () => {
+      const [out] = cleanNodeRecords(
+        makeInput({
+          records: [{ Id: 'a01A', Status__c: 'Gone', Legacy__c: null }],
+          fieldInfos: [
+            ...fields,
+            { name: 'Legacy__c', queryable: true, createable: true, isReference: false },
+          ],
+          creatableFields: new Set(['Status__c', 'RecordTypeId']),
+          fieldRename: { Legacy__c: 'Status__c' },
+          picklistValuesByField: new Map([['Status__c', new Set(['New'])]]),
+          picklistFields: restricted,
+        }),
+      );
+
+      expect(out.cleaned).toEqual({});
+      expect(out.picklistChanges).toEqual([
+        { field: 'Status__c', reason: 'not-in-target', values: ['Gone'] },
+      ]);
     });
   });
 });
