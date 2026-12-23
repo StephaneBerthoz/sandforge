@@ -700,6 +700,33 @@ describe('SeedResultsStep', () => {
     expect(screen.getByTestId('result-summary').textContent).toContain('10');
   });
 
+  it('says of how many it created a seed short of an object it skipped, though no record failed', () => {
+    const template = seedTemplate();
+    template.objects.unshift({ ...template.objects[0], objectApiName: 'Account', recordCount: 5 });
+    render(
+      <SeedResultsStep
+        orgName="dev1"
+        executionResult={{
+          ...executionResult([
+            objectResult({ objectApiName: 'Account', recordsCreated: 5 }),
+            objectResult({
+              recordsCreated: 0,
+              errors: ['Skipped: the org does not take Contact records.'],
+            }),
+          ]),
+          status: 'partial',
+          totalRecordsCreated: 5,
+        }}
+        onSeedAgain={vi.fn()}
+        template={template}
+      />,
+    );
+
+    expect(screen.getByTestId('seed-result-sentence').textContent).toBe(
+      'Created 5 of 15 records in dev1.',
+    );
+  });
+
   it('opens on one sentence of what the run created and how many failed, then the refusals, the record to open and the next steps, the table under them', () => {
     render(
       <SeedResultsStep

@@ -967,6 +967,74 @@ describe('QuickSeedFlow', () => {
       );
     });
 
+    it('says of how many it created a seed short of an object it skipped, the same numbers on the page and to a screen reader', () => {
+      // Partial with no record failed: the page read "Created 50 records in
+      // dev1." while the announcer said "Written: 50 of 150".
+      render(
+        <QuickSeedFlow
+          quickSeed={{
+            ...results,
+            executionResult: {
+              ...mockExecutionResult,
+              status: 'partial',
+              objectResults: [
+                {
+                  objectApiName: 'Contact',
+                  recordsCreated: 0,
+                  recordsFailed: 0,
+                  createdIds: [],
+                  errors: ['Skipped: the org does not take Contact records.'],
+                },
+                mockExecutionResult.objectResults[1],
+              ],
+              totalRecordsCreated: 50,
+            },
+          }}
+          orgs={mockOrgs}
+        />,
+      );
+
+      expect(screen.getByTestId('quick-seed-result-sentence').textContent).toBe(
+        'Created 50 of 150 records in dev1.',
+      );
+      expect(screen.getByTestId('quick-seed-result-status').textContent).toBe(
+        'Partially complete. Written: 50 of 150.',
+      );
+    });
+
+    it('says whole a seed whose optional object the org did not take, on the page and to a screen reader', () => {
+      render(
+        <QuickSeedFlow
+          quickSeed={{
+            ...results,
+            executionResult: {
+              ...mockExecutionResult,
+              objectResults: [
+                {
+                  objectApiName: 'Contact',
+                  recordsCreated: 0,
+                  recordsFailed: 0,
+                  createdIds: [],
+                  errors: ['Skipped: the org does not take Contact records.'],
+                  optional: true,
+                },
+                mockExecutionResult.objectResults[1],
+              ],
+              totalRecordsCreated: 50,
+            },
+          }}
+          orgs={mockOrgs}
+        />,
+      );
+
+      expect(screen.getByTestId('quick-seed-result-sentence').textContent).toBe(
+        'Created 50 records in dev1.',
+      );
+      expect(screen.getByTestId('quick-seed-result-status').textContent).toBe(
+        'Seed complete. Written: 50 of 50.',
+      );
+    });
+
     it('says a quick seed a cancel stopped stopped, not partially complete', () => {
       render(
         <QuickSeedFlow

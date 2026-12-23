@@ -17,7 +17,7 @@ import { orgOptionLabel } from '../../utils/orgFormatters';
 import { Step7Execute } from './Step7_Execute';
 import { SeedRunRemoval } from './SeedRunRemoval';
 import { recordToOpen, SeedOpenRecord } from './SeedOpenRecord';
-import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence } from './SeedOutcome';
+import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence, seedPlannedOf } from './SeedOutcome';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import { SeedAutomationNotice } from './SeedAutomationNotice';
 import { SeedLocalePicker } from './SeedLocalePicker';
@@ -92,6 +92,16 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs })
   useFocusOnChange(phaseTarget, quickSeed.phase, { scope: flowRef, onMount: true });
 
   const result = quickSeed.executionResult;
+  /** The records the run set out to create, which the page and the announcer both say. */
+  const planned = result
+    ? seedPlannedOf(
+        written.map((obj) => ({
+          objectApiName: obj.objectApiName,
+          recordCount: countOf(obj.objectApiName, obj.recordCount),
+        })),
+        result,
+      )
+    : 0;
   /*
    * The run's end, said from the results: the execution screen's announcer
    * unmounts in the pass that draws them, and its last word was a percentage.
@@ -106,7 +116,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs })
               ? t('seed.partial')
               : t('seed.failed'),
         written: result.totalRecordsCreated,
-        total: Math.max(totalRecords, result.totalRecordsCreated + result.totalRecordsFailed),
+        total: planned,
       })
     : '';
 
@@ -325,6 +335,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs })
                 stopped: result.cancelled === true,
                 created: result.totalRecordsCreated,
                 failed: result.totalRecordsFailed,
+                planned,
                 org: runOrgName,
               })}
               headingRef={showsPhase}

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import type { SeedObjectResult } from '@sandforge/shared';
 import i18n from '../../i18n';
-import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence } from './SeedOutcome';
+import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence, seedPlannedOf } from './SeedOutcome';
 
 const t = i18n.t.bind(i18n);
 
@@ -27,39 +27,109 @@ const TEST_IDS = {
 
 describe('seedOutcomeSentence', () => {
   it('says what a seed that created all it sent created, and where', () => {
-    expect(seedOutcomeSentence(t, { stopped: false, created: 150, failed: 0, org: 'dev1' })).toBe(
-      'Created 150 records in dev1.',
-    );
-    expect(seedOutcomeSentence(t, { stopped: false, created: 1, failed: 0, org: 'dev1' })).toBe(
-      'Created 1 record in dev1.',
-    );
+    expect(
+      seedOutcomeSentence(t, {
+        stopped: false,
+        created: 150,
+        failed: 0,
+        planned: 150,
+        org: 'dev1',
+      }),
+    ).toBe('Created 150 records in dev1.');
+    expect(
+      seedOutcomeSentence(t, { stopped: false, created: 1, failed: 0, planned: 1, org: 'dev1' }),
+    ).toBe('Created 1 record in dev1.');
   });
 
   it('says of how many, and how many failed, for a seed the org refused records of', () => {
-    expect(seedOutcomeSentence(t, { stopped: false, created: 147, failed: 3, org: 'dev1' })).toBe(
-      'Created 147 of 150 records in dev1. 3 records failed.',
-    );
+    expect(
+      seedOutcomeSentence(t, {
+        stopped: false,
+        created: 147,
+        failed: 3,
+        planned: 150,
+        org: 'dev1',
+      }),
+    ).toBe('Created 147 of 150 records in dev1. 3 records failed.');
+  });
+
+  it('says of how many for a seed short of an object it skipped, though no record failed', () => {
+    // Partial, it read "Created 50 records in dev1." as a seed that did all it set out to.
+    expect(
+      seedOutcomeSentence(t, { stopped: false, created: 50, failed: 0, planned: 150, org: 'dev1' }),
+    ).toBe('Created 50 of 150 records in dev1.');
   });
 
   it('says nothing was created by a seed that created nothing', () => {
-    expect(seedOutcomeSentence(t, { stopped: false, created: 0, failed: 25, org: 'dev1' })).toBe(
-      'Nothing was created in dev1. 25 records failed.',
-    );
+    expect(
+      seedOutcomeSentence(t, { stopped: false, created: 0, failed: 25, planned: 25, org: 'dev1' }),
+    ).toBe('Nothing was created in dev1. 25 records failed.');
   });
 
   it('says a seed a cancel stopped stopped, after how many', () => {
-    expect(seedOutcomeSentence(t, { stopped: true, created: 20, failed: 0, org: 'dev1' })).toBe(
-      'Stopped after creating 20 records in dev1.',
-    );
-    expect(seedOutcomeSentence(t, { stopped: true, created: 0, failed: 0, org: 'dev1' })).toBe(
-      'Stopped: nothing was created in dev1.',
-    );
+    expect(
+      seedOutcomeSentence(t, { stopped: true, created: 20, failed: 0, planned: 150, org: 'dev1' }),
+    ).toBe('Stopped after creating 20 records in dev1.');
+    expect(
+      seedOutcomeSentence(t, { stopped: true, created: 0, failed: 0, planned: 150, org: 'dev1' }),
+    ).toBe('Stopped: nothing was created in dev1.');
   });
 
   it('names the org in words when the page does not know its name', () => {
-    expect(seedOutcomeSentence(t, { stopped: false, created: 2, failed: 0, org: '' })).toBe(
-      'Created 2 records in the org.',
-    );
+    expect(
+      seedOutcomeSentence(t, { stopped: false, created: 2, failed: 0, planned: 2, org: '' }),
+    ).toBe('Created 2 records in the org.');
+  });
+});
+
+describe('seedPlannedOf', () => {
+  const COUNTS = [
+    { objectApiName: 'Account', recordCount: 50 },
+    { objectApiName: 'Contact', recordCount: 100 },
+    { objectApiName: 'Knowledge__kav', recordCount: 20 },
+  ];
+
+  it('counts every object the seed was sent with, one it skipped among them', () => {
+    expect(
+      seedPlannedOf(COUNTS, {
+        objectResults: [
+          object({ recordsCreated: 50 }),
+          object({ objectApiName: 'Contact', recordsCreated: 0, errors: ['Skipped.'] }),
+          object({ objectApiName: 'Knowledge__kav', recordsCreated: 20 }),
+        ],
+        totalRecordsCreated: 70,
+        totalRecordsFailed: 0,
+      }),
+    ).toBe(170);
+  });
+
+  it('leaves out an optional object the org did not take, which leaves the seed a success', () => {
+    expect(
+      seedPlannedOf(COUNTS, {
+        objectResults: [
+          object({ recordsCreated: 50 }),
+          object({ objectApiName: 'Contact', recordsCreated: 100 }),
+          object({
+            objectApiName: 'Knowledge__kav',
+            recordsCreated: 0,
+            errors: ['Skipped: the org has no Knowledge.'],
+            optional: true,
+          }),
+        ],
+        totalRecordsCreated: 150,
+        totalRecordsFailed: 0,
+      }),
+    ).toBe(150);
+  });
+
+  it('is never fewer than the records the seed created and failed', () => {
+    expect(
+      seedPlannedOf([], {
+        objectResults: [object()],
+        totalRecordsCreated: 25,
+        totalRecordsFailed: 3,
+      }),
+    ).toBe(28);
   });
 });
 

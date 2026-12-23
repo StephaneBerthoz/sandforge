@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import type { SeedObjectResult } from '@sandforge/shared';
+import type { SeedExecutionResult, SeedObjectResult } from '@sandforge/shared';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { formatNumber } from '../../utils/formatters';
 import { SeedObjectBadge, SeedWrittenByThePlatformLine } from './SeedObjectBadge';
@@ -15,18 +15,21 @@ export interface SeedOutcomeSentenceInput {
   created: number;
   /** The records the org refused. */
   failed: number;
+  /** The records it set out to create ({@link seedPlannedOf}). */
+  planned: number;
   /** The org it wrote to, as the user knows it; empty when the page does not know it. */
   org: string;
 }
 
 /**
  * The seed's results, in one sentence: what it created and where, and how
- * many records failed. "Of" only when some failed, so a seed that created
- * all it sent does not read short.
+ * many records failed. "Of" only when it created fewer than it set out to,
+ * so a seed that created all it sent does not read short, and one that
+ * skipped an object does, though no record failed.
  */
 export function seedOutcomeSentence(
   t: TFunction,
-  { stopped, created, failed, org }: SeedOutcomeSentenceInput,
+  { stopped, created, failed, planned, org }: SeedOutcomeSentenceInput,
 ): string {
   const where = org || t('seed.results.outcome.theOrg');
   const count = { count: created, formatted: formatNumber(created), org: where };
@@ -36,16 +39,35 @@ export function seedOutcomeSentence(
       : t('seed.results.outcome.stoppedNothing', { org: where })
     : created === 0
       ? t('seed.results.outcome.nothing', { org: where })
-      : failed > 0
+      : created < planned
         ? t('seed.results.outcome.createdOf', {
             created: formatNumber(created),
-            total: formatNumber(created + failed),
+            total: formatNumber(planned),
             org: where,
           })
         : t('seed.results.outcome.created', count);
   return failed > 0
     ? `${said} ${t('seed.results.outcome.failed', { count: failed, formatted: formatNumber(failed) })}`
     : said;
+}
+
+/**
+ * The records a seed set out to create: the count of each object it was sent
+ * with, less those of an optional object the org did not take, which leaves
+ * its status a success. Never fewer than it created and failed. The sentence
+ * and what a screen reader hears of the run both say it.
+ */
+export function seedPlannedOf(
+  objects: ReadonlyArray<{ objectApiName: string; recordCount: number }>,
+  result: Pick<SeedExecutionResult, 'objectResults' | 'totalRecordsCreated' | 'totalRecordsFailed'>,
+): number {
+  const notTaken = new Set(
+    result.objectResults.filter((object) => object.optional === true).map((o) => o.objectApiName),
+  );
+  const planned = objects
+    .filter((object) => !notTaken.has(object.objectApiName))
+    .reduce((sum, object) => sum + object.recordCount, 0);
+  return Math.max(planned, result.totalRecordsCreated + result.totalRecordsFailed);
 }
 
 /**

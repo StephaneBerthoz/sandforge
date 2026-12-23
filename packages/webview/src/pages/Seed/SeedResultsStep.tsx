@@ -13,7 +13,7 @@ import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/
 import { SeedRunRemoval } from './SeedRunRemoval';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { recordToOpen, SeedOpenRecord } from './SeedOpenRecord';
-import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence } from './SeedOutcome';
+import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence, seedPlannedOf } from './SeedOutcome';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import type { ObjectLabels } from '../../utils/objectLabels';
@@ -195,6 +195,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
             stopped: executionResult.cancelled === true,
             created: executionResult.totalRecordsCreated,
             failed: executionResult.totalRecordsFailed,
+            planned: seedPlannedOf(template?.objects ?? [], executionResult),
             org: orgName,
           })}
           testId="seed-result"
