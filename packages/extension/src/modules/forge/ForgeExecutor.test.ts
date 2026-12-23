@@ -3110,6 +3110,7 @@ describe('ForgeExecutor', () => {
                 ],
               },
             ],
+            leftDraftAsAsked: true,
           };
 
           it('reads none of them, and says which orders it leaves drafts instead of asking the target to activate them', async () => {
@@ -9304,6 +9305,7 @@ describe('ForgeExecutor', () => {
                 ],
               },
             ],
+            leftDraftAsAsked: true,
           });
 
           it('writes the order a draft and says so, instead of asking the target to activate it with nothing on it', async () => {
