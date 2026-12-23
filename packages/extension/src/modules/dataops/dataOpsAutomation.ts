@@ -78,6 +78,7 @@ import {
   type MuteOrg,
   type RunMute,
 } from '../forge/AutomationMuteLease.js';
+import { namesOf } from '../forge/removalStepsQuiet.js';
 import {
   checkpointEmails,
   checkpointEmailsUncounted,
@@ -387,10 +388,14 @@ export function dataOpsAutomationLines(
   }
   const unread = automationUnreadOf(automation);
   if (lines.length === 1 && unread.length === 0) {
-    const objects = new Set(Object.values(steps).flat()).size;
+    // Named, as a removal's are: a count told nobody which objects were read.
+    const objects = [...new Set(Object.values(steps).flat())];
     lines.push(
-      `  nothing fires on the ${objects} object(s) it ${words.writes} records of` +
-        changeEventsBeside(automation.changeEvents),
+      objects.length > 0
+        ? `  nothing fires on ${namesOf(objects)}, the ` +
+            `${objects.length === 1 ? 'object' : 'objects'} it ${words.writes} records of` +
+            changeEventsBeside(automation.changeEvents)
+        : `  nothing fires: it ${words.writes} no record`,
     );
   }
   lines.push(...changeEventsLines(automation.changeEvents, target));

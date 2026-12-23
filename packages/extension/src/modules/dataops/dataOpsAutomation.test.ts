@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ForgeTargetAutomation, ForgeTargetFlow } from '@sandforge/shared';
+import type { DataOpsAct, ForgeTargetAutomation, ForgeTargetFlow } from '@sandforge/shared';
 
 import {
   AUTOMATION_NOT_ACCEPTED,
@@ -149,8 +149,26 @@ describe('what the command line says of what fires', () => {
       ),
     ).toEqual([
       'cleanup automation: what TGT runs as the cleanup deletes the records',
-      '  nothing fires on the 1 object(s) it deletes records of',
+      '  nothing fires on Case, the object it deletes records of',
     ]);
+  });
+
+  it('names the objects nothing fires on, five at most, where it counted them', () => {
+    const quiet = (act: DataOpsAct, objects: string[]): string | undefined =>
+      dataOpsAutomationLines(automationOf({}), 'TGT', act, dataOpsStepsOf(act, objects))[1];
+
+    expect(quiet('masking', ['Contact', 'Lead'])).toBe(
+      '  nothing fires on Contact and Lead, the objects it writes over records of',
+    );
+    // Brought back then given its values: one object, named once.
+    expect(quiet('restore', ['Contact'])).toBe(
+      '  nothing fires on Contact, the object it puts back records of',
+    );
+    expect(quiet('empty', ['A__c', 'B__c', 'C__c', 'D__c', 'E__c', 'F__c'])).toBe(
+      '  nothing fires on A__c, B__c, C__c, D__c, E__c and 1 more, the objects it deletes ' +
+        'records of',
+    );
+    expect(quiet('cleanup', [])).toBe('  nothing fires: it deletes no record');
   });
 
   it('says what Change Data Capture publishes as an emptying deletes, and what subscribes to it, never that nothing fires, and refuses nothing for it', () => {
@@ -170,12 +188,12 @@ describe('what the command line says of what fires', () => {
     };
     const steps = dataOpsStepsOf('empty', ['Account']);
 
-    // On a scratch org, "nothing fires on the 1 object(s)" stood just above
+    // On a scratch org, that nothing fires on the object stood just above
     // the Apex trigger the change events would run.
     expect(dataOpsAutomationLines(publishing, 'TGT', 'empty', steps)).toEqual([
       'emptying automation: what TGT runs as the emptying deletes the records',
-      '  nothing fires on the 1 object(s) it deletes records of, but their change events start ' +
-        'what is named below',
+      '  nothing fires on Account, the object it deletes records of, but their change events ' +
+        'start what is named below',
       '  change data capture: TGT publishes a change event as a record of Account is created, ' +
         'updated, deleted or undeleted, whoever writes it: what subscribes to them outside TGT ' +
         'may receive this run’s, and no permission set keeps them in',
@@ -194,7 +212,7 @@ describe('what the command line says of what fires', () => {
         'empty',
         steps,
       )[1],
-    ).toBe('  nothing fires on the 1 object(s) it deletes records of');
+    ).toBe('  nothing fires on Account, the object it deletes records of');
   });
 
   it('says an order set back to Draft, or given its status back, as such, never as masked', () => {
@@ -260,7 +278,7 @@ describe('what the command line says of what fires', () => {
       dataOpsAutomationLines(automation, 'TGT', 'masking', dataOpsStepsOf('masking', ['Contact'])),
     ).toEqual([
       'masking automation: what TGT runs as the masking writes over the records',
-      '  nothing fires on the 1 object(s) it writes over records of',
+      '  nothing fires on Contact, the object it writes over records of',
       '  Contact: duplicate rules "Standard Contact Duplicate Rule": the masking saves a record a ' +
         'rule only alerts on, a rule that blocks still refuses it, and what a rule that reports ' +
         'writes (a duplicate record set and its items) stays',
@@ -269,7 +287,7 @@ describe('what the command line says of what fires', () => {
       dataOpsAutomationLines(automation, 'TGT', 'cleanup', dataOpsStepsOf('cleanup', ['Contact'])),
     ).toEqual([
       'cleanup automation: what TGT runs as the cleanup deletes the records',
-      '  nothing fires on the 1 object(s) it deletes records of',
+      '  nothing fires on Contact, the object it deletes records of',
     ]);
   });
 

@@ -31,7 +31,7 @@ const OTHER_STEPS: ReadonlyArray<Exclude<ForgeRemovalStep, 'delete'>> = [
 const NAMED_AT_MOST = 5;
 
 /** `A`, `A and B`, `A, B and C`; past {@link NAMED_AT_MOST}, the first ones and how many more. */
-function namesOf(objects: readonly string[]): string {
+export function namesOf(objects: readonly string[]): string {
   if (objects.length > NAMED_AT_MOST) {
     return (
       `${objects.slice(0, NAMED_AT_MOST).join(', ')} and ` +
