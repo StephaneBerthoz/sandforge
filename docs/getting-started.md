@@ -10,7 +10,7 @@ Install SandForge, connect an org, fill it with demo data and take it back, in t
 
 ## Installation
 
-In VS Code, open Extensions (`Ctrl+Shift+X`), search for **SandForge**, then click **Install**; or, in a terminal, `code --install-extension StephaneBerthoz.sandforge`. Without the Marketplace, download [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/releases/latest/download/sandforge.vsix) and run **Extensions: Install from VSIX...**.
+In VS Code, open Extensions (`Ctrl+Shift+X`), search for **SandForge**, then click **Install**; or run `code --install-extension StephaneBerthoz.sandforge`. Without the Marketplace, download [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/releases/latest/download/sandforge.vsix) and run **Extensions: Install from VSIX...**.
 
 ## Connect Your Org
 
@@ -27,8 +27,8 @@ No second org, no AI key, no field rule.
 1. Click **Fill \<alias\> with demo data** at the top of the launcher. Seed opens on the confirmation of **CRM Starter**, marked _Start here_, or on **Generate data** when custom objects of the org's own hold no record.
 2. CRM Starter writes 295 records, about 0.6 MB of a Developer Edition's 5 MB. **Other templates** opens the gallery.
 3. Check the counts and the org: the confirmation says what the org's automation runs and the emails it would send. Click **Start seeding**; nothing is written before.
-4. The results count the records per object and group what the org refused by what refused it.
-5. Once the seed has succeeded, the launcher and Home offer **Take a checkpoint of \<alias\> before you test**. Once it is taken, they read **Checkpoint of \<alias\> taken \<age\>**, with **Rewind…** and **Fill again**.
+4. The results count the records per object and group what the org refused by cause.
+5. Once the seed has succeeded, the launcher and Home offer **Take a checkpoint of \<alias\> before you test**; once taken, **Checkpoint of \<alias\> taken \<age\>**, with **Rewind…** and **Fill again**.
 
 ![Seed — the template gallery that fills an empty dev org, CRM Starter first](../assets/screenshots/seed.png)
 
@@ -47,7 +47,7 @@ With a second org connected, the launcher leads with **Forge**:
 1. On the **Record** tab, paste a record ID, pick the **Source Org** and the **Target Org**, then click **Discover Graph**.
 2. Click **Continue to Review**: its **Automation** row lists what the target runs on the records, its **Gaps** row what it would refuse.
 3. Click **Simulate**: every record goes through the write stage, and nothing is written.
-4. Click **Execute Forge**. Records land with their IDs remapped; a record type with no active record type of the same API name on the target keeps its source Id, and the SandForge log names it.
+4. Click **Execute Forge**. Records land with their IDs remapped; a record type with no active one of the same API name on the target keeps its source Id, and the SandForge log names it.
 
 ![Forge Review — the Gaps row with two gaps decided and one still refusing rows, above the Automation row](../assets/screenshots/forge-review.png)
 
