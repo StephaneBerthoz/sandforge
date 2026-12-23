@@ -6088,7 +6088,7 @@
       "defaultLabel": "Standardwert",
       "defaultSet": "Festlegen",
       "leaveEmptyValue": "Feld in diesen Zeilen leer lassen",
-      "leaveEmptyField": "Feld auslassen",
+      "leaveEmptyField": "Feld in allen Zeilen auslassen",
       "truncate": "Auf die Feldlänge kürzen",
       "excludeObject": "{{object}} aus dem Durchlauf auslassen",
       "ignore": "So lassen",
@@ -6098,7 +6098,7 @@
       "chosen": {
         "mapValue": "als „{{to}}“ geschrieben",
         "leaveEmptyValue": "Feld in diesen Zeilen leer gelassen",
-        "leaveEmptyField": "Feld aus den Zeilen ausgelassen",
+        "leaveEmptyField": "Feld in allen Zeilen des Objekts ausgelassen",
         "setDefault": "Standardwert „{{value}}“",
         "truncate": "auf die Feldlänge gekürzt",
         "mapRecordType": "als Datensatztyp {{to}} geschrieben",
@@ -6117,7 +6117,7 @@
         "recordTypeDefault": "{{object}}: Datensatztyp {{from}} als Standard des Objekts geschrieben",
         "default": "{{object}}.{{field}}: Standardwert „{{value}}“",
         "truncate": "{{object}}.{{field}}: auf die Feldlänge gekürzt",
-        "fieldExcluded": "{{object}}.{{field}}: aus den Zeilen ausgelassen",
+        "fieldExcluded": "{{object}}.{{field}}: aus allen Zeilen ausgelassen",
         "objectExcluded": "{{object}}: aus dem Durchlauf ausgelassen",
         "ignored": "{{gap}}: so gelassen",
         "skippedRows": "{{gap}}: Zeilen zurückgehalten"

@@ -6088,7 +6088,7 @@
       "defaultLabel": "Valeur par défaut",
       "defaultSet": "Appliquer",
       "leaveEmptyValue": "Laisser le champ vide dans ces lignes",
-      "leaveEmptyField": "Laisser le champ de côté",
+      "leaveEmptyField": "Laisser le champ de côté dans toutes les lignes",
       "truncate": "Couper à la longueur du champ",
       "excludeObject": "Laisser {{object}} hors de l'exécution",
       "ignore": "Laisser tel quel",
@@ -6098,7 +6098,7 @@
       "chosen": {
         "mapValue": "écrit comme « {{to}} »",
         "leaveEmptyValue": "champ laissé vide dans ces lignes",
-        "leaveEmptyField": "champ laissé hors des lignes",
+        "leaveEmptyField": "champ laissé hors de toutes les lignes de l'objet",
         "setDefault": "valeur par défaut « {{value}} »",
         "truncate": "coupé à la longueur du champ",
         "mapRecordType": "écrit comme type d'enregistrement {{to}}",
@@ -6117,7 +6117,7 @@
         "recordTypeDefault": "{{object}} : type d'enregistrement {{from}} écrit comme celui par défaut de l'objet",
         "default": "{{object}}.{{field}} : valeur par défaut « {{value}} »",
         "truncate": "{{object}}.{{field}} : coupé à la longueur du champ",
-        "fieldExcluded": "{{object}}.{{field}} : laissé hors des lignes",
+        "fieldExcluded": "{{object}}.{{field}} : laissé hors de toutes les lignes",
         "objectExcluded": "{{object}} : laissé hors de l'exécution",
         "ignored": "{{gap}} : laissé tel quel",
         "skippedRows": "{{gap}} : lignes non écrites"

@@ -5684,7 +5684,7 @@
       "defaultLabel": "デフォルト値",
       "defaultSet": "設定",
       "leaveEmptyValue": "これらの行では項目を空にする",
-      "leaveEmptyField": "項目を除外する",
+      "leaveEmptyField": "すべての行で項目を除外する",
       "truncate": "項目の長さで切り詰める",
       "excludeObject": "{{object}} を実行から除外する",
       "ignore": "そのままにする",
@@ -5694,7 +5694,7 @@
       "chosen": {
         "mapValue": "「{{to}}」として書き込み",
         "leaveEmptyValue": "これらの行では項目を空に",
-        "leaveEmptyField": "項目を行から除外",
+        "leaveEmptyField": "オブジェクトのすべての行で項目を除外",
         "setDefault": "デフォルト値「{{value}}」",
         "truncate": "項目の長さで切り詰め",
         "mapRecordType": "レコードタイプ {{to}} として書き込み",
@@ -5713,7 +5713,7 @@
         "recordTypeDefault": "{{object}}: レコードタイプ {{from}} をオブジェクトのデフォルトとして書き込み",
         "default": "{{object}}.{{field}}: デフォルト値「{{value}}」",
         "truncate": "{{object}}.{{field}}: 項目の長さで切り詰め",
-        "fieldExcluded": "{{object}}.{{field}}: 行から除外",
+        "fieldExcluded": "{{object}}.{{field}}: すべての行から除外",
         "objectExcluded": "{{object}}: 実行から除外",
         "ignored": "{{gap}}: そのまま",
         "skippedRows": "{{gap}}: 行を書き込まない"

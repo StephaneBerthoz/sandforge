@@ -6088,7 +6088,7 @@
       "defaultLabel": "Valor padrão",
       "defaultSet": "Aplicar",
       "leaveEmptyValue": "Deixar o campo vazio nestas linhas",
-      "leaveEmptyField": "Deixar o campo de fora",
+      "leaveEmptyField": "Deixar o campo de fora em todas as linhas",
       "truncate": "Cortar no tamanho do campo",
       "excludeObject": "Deixar {{object}} fora da execução",
       "ignore": "Deixar como está",
@@ -6098,7 +6098,7 @@
       "chosen": {
         "mapValue": "gravado como “{{to}}”",
         "leaveEmptyValue": "campo deixado vazio nestas linhas",
-        "leaveEmptyField": "campo deixado fora das linhas",
+        "leaveEmptyField": "campo deixado fora de todas as linhas do objeto",
         "setDefault": "valor padrão “{{value}}”",
         "truncate": "cortado no tamanho do campo",
         "mapRecordType": "gravado como tipo de registro {{to}}",
@@ -6117,7 +6117,7 @@
         "recordTypeDefault": "{{object}}: tipo de registro {{from}} gravado como o padrão do objeto",
         "default": "{{object}}.{{field}}: valor padrão “{{value}}”",
         "truncate": "{{object}}.{{field}}: cortado no tamanho do campo",
-        "fieldExcluded": "{{object}}.{{field}}: deixado fora das linhas",
+        "fieldExcluded": "{{object}}.{{field}}: deixado fora de todas as linhas",
         "objectExcluded": "{{object}}: deixado fora da execução",
         "ignored": "{{gap}}: deixado como está",
         "skippedRows": "{{gap}}: linhas não gravadas"

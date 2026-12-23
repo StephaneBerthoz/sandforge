@@ -6088,7 +6088,7 @@
       "defaultLabel": "Default value",
       "defaultSet": "Set",
       "leaveEmptyValue": "Leave the field empty in these rows",
-      "leaveEmptyField": "Leave the field out",
+      "leaveEmptyField": "Leave the field out of every row",
       "truncate": "Cut to the field's length",
       "excludeObject": "Leave {{object}} out of the run",
       "ignore": "Leave as it is",
@@ -6098,7 +6098,7 @@
       "chosen": {
         "mapValue": "written as “{{to}}”",
         "leaveEmptyValue": "the field left empty in these rows",
-        "leaveEmptyField": "the field left out of the rows",
+        "leaveEmptyField": "the field left out of every row of the object",
         "setDefault": "default value “{{value}}”",
         "truncate": "cut to the field's length",
         "mapRecordType": "written as record type {{to}}",
@@ -6117,7 +6117,7 @@
         "recordTypeDefault": "{{object}}: record type {{from}} written as the object's default",
         "default": "{{object}}.{{field}}: default value “{{value}}”",
         "truncate": "{{object}}.{{field}}: cut to the field's length",
-        "fieldExcluded": "{{object}}.{{field}}: left out of the rows",
+        "fieldExcluded": "{{object}}.{{field}}: left out of every row",
         "objectExcluded": "{{object}}: left out of the run",
         "ignored": "{{gap}}: left as it is",
         "skippedRows": "{{gap}}: rows held back"
