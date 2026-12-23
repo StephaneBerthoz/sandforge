@@ -915,6 +915,55 @@ describe('ForgeExecution', () => {
       expect(mockShowStoppedRun).toHaveBeenCalledTimes(1);
     });
 
+    it('counts no record of a run whose only call had no answer, and says what may be there and how to finish', () => {
+      // It said "it had created 0 records" of a target that may hold 200.
+      mockRunError = {
+        message: 'The target could no longer be written to.',
+        stoppedRun: {
+          ...WROTE_ONE,
+          idRemapCount: 0,
+          createdCount: 0,
+          mayHaveBeenWritten: [
+            { objectApiName: 'Account', sourceIds: ['001000000000001AAA', '001000000000002AAA'] },
+          ],
+          resumable: true,
+        },
+      };
+      render(<ForgeExecution />);
+
+      expect(screen.getByTestId('forge-execution-error-written').textContent).toBe(
+        'A call to the target org never had its answer: 2 records may be there. ' +
+          '“Resume where it stopped”, on its results, looks at what the target org holds and finishes the run.',
+      );
+      expect(screen.getByTestId('forge-execution-see-stopped')).toBeTruthy();
+    });
+
+    it('says the records a run that created none left in Draft', () => {
+      mockRunError = {
+        message: 'The target could no longer be written to.',
+        stoppedRun: {
+          ...WROTE_ONE,
+          idRemapCount: 0,
+          createdCount: 0,
+          errors: [
+            {
+              objectApiName: 'Order',
+              stage: 'insert',
+              failedCount: 1,
+              attemptedCount: 1,
+              samples: [],
+              leftDraft: true,
+            },
+          ],
+        },
+      };
+      render(<ForgeExecution />);
+
+      expect(screen.getByTestId('forge-execution-error-written').textContent).toBe(
+        'Before it stopped, it left 1 record in Draft in the target org.',
+      );
+    });
+
     it('says a run the user stopped was stopped, as Stop the run said, not the abort’s words as an error, and shows what it wrote', () => {
       mockRunError = {
         message: 'Forge execution was aborted by user request.',

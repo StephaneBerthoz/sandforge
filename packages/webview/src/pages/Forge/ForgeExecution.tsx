@@ -42,6 +42,7 @@ import { ForgeSamplingProgress } from './ForgeSamplingProgress';
 import { ForgeExecutionTable } from './ForgeExecutionTable';
 import { ForgeViewToggle } from './ForgeViewToggle';
 import { clonesWholeOrg } from './forgeRunConfig';
+import { stoppedRunWords } from './stoppedRunWords';
 
 /**
  * What the top bar says: that the run is forging, or held paused; that it is
@@ -265,6 +266,8 @@ export const ForgeExecution: React.FC = () => {
     else sendBridgeMessage<{ requestId: string }>('forge:abort', { requestId });
   }, [t, addLog, requestStop]);
 
+  const leftByTheRun = runError?.stoppedRun ? stoppedRunWords(t, runError.stoppedRun) : '';
+
   return (
     <div data-testid="forge-execution" className="flex flex-col gap-4 h-full">
       {/* The run's error used to go to the log alone, with Pause and Abort
@@ -300,11 +303,7 @@ export const ForgeExecution: React.FC = () => {
                 : t('forgeRun.runStoppedOn', { message: runError.message })}
             </p>
             {runErrorHint && <ErrorExplanation hint={runErrorHint} />}
-            {runError.stoppedRun && (
-              <p data-testid="forge-execution-error-written">
-                {t('forgeRun.runStoppedWrote', { count: runError.stoppedRun.createdCount ?? 0 })}
-              </p>
-            )}
+            {leftByTheRun && <p data-testid="forge-execution-error-written">{leftByTheRun}</p>}
             {/* Stopped once the checkpoint it took first was through, with no
                 entry to say what became of it: deleted, or kept for what the
                 run may have written. */}
