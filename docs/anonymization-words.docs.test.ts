@@ -1,10 +1,13 @@
 /**
- * What the pages and the command lines say a run that anonymizes replaces.
+ * What the pages, the command lines and the panel say a run that anonymizes
+ * replaces.
  *
  * "Every personal field is anonymized" was said of every clone an agent
  * starts, on the guide, both READMEs and in the tools themselves, when the
- * clone copied company names, most of each address and the texts: it is true
- * of the mode `everything` alone. And the pages that explained that mode
+ * clone copied account names, most of each address and the texts. It is true
+ * of no mode: a run replaces what SandForge recognizes, and even with
+ * everything asked for, the names on a quote, a `Spouse_Name__c` and a number
+ * typed in a subject stay. And the pages that explained the mode `everything`
  * listed the first and last names of people among what it adds, which a run
  * without it replaces too, so that their readers took the names to be copied.
  *
@@ -48,33 +51,191 @@ const PAGES = [
   ...pagesOf('docs/modules'),
 ];
 
-/** The pages that explain the mode `everything`, a paragraph of which names it once for all its sentences. */
-const EXPLAIN_THE_MODE = new Set([
-  'docs/faq.md',
-  'docs/forge-reference.md',
-  'docs/modules/autopilot.md',
-  'docs/modules/dataops.md',
+/**
+ * The names the product gives a template, a framework, a box or a line of
+ * its reports: they promise nothing of what a run replaces where a page
+ * names them. A quoted line, one in code, and what a bold or a link holds.
+ */
+const LABELS: readonly RegExp[] = [
+  /\*\*(?:Anonymize )?every personal field(?: \(automatic\))?\.?\*\*/gi,
+  /\[every personal field\]\([^)]*\)/gi,
+  /`anonymize: on, every personal field`/g,
+  /"(?:Anonymized, every personal field|Every personal field masked)"/g,
+  /\bEvery personal field \(automatic\)/g,
+  // Named without a mark: its capital, in a sentence or before the verb of a template.
+  /(?<=[^.;:|\s] )Every personal field\b/g,
+  /\bEvery personal field (?=anonymizes|masks|has no resource)/g,
+];
+
+/** All of the personal data there is, or all that a clone holds, in the words that say so. */
+const ALL_PERSONAL =
+  String.raw`(?:every|each|all(?: of)?(?: the| its| their)?|its|the|their) (?:other )?` +
+  String.raw`personal (?:fields?|data)\b`;
+const REPLACED = String.raw`(?:anonymi[sz]|mask|replac|redact|pseudonym)`;
+
+/** What promises that nothing personal is copied. */
+const PROMISES: readonly RegExp[] = [
+  new RegExp(String.raw`\b${REPLACED}\w* ${ALL_PERSONAL}`, 'gi'),
+  new RegExp(
+    String.raw`\b${ALL_PERSONAL}[^.;:,]{0,60}? (?:is|are|gets?|goes?|stays?) (?:\w+ ){0,2}${REPLACED}`,
+    'gi',
+  ),
+  /\bevery personal field\b/gi,
+  /\bpersonal (?:fields?|data) (?:never|(?:does|do) not) (?:leaves?|reach(?:es)?|gets?|goes?)\b/gi,
+  /\b(?:no|none of the|none of its) personal (?:fields?|data)\b[^.;:]{0,30}? (?:is|are|gets?) (?:\w+ )?(?:copied|left|sent|kept|written)\b/gi,
+];
+
+/** What holds the promise to what a run knows: the fields it finds, names or recognizes. */
+const HELD_TO_WHAT_IT_KNOWS =
+  /^[^.;:]{0,80}?\b(?:it|SandForge|the clone|the detector|discovery|the inventory|a run|which|that)?\s?(?:finds?|found|recognizes|names|covers|knows|leaves)\b/i;
+
+/** What denies it: "does not anonymize every personal field", "not every personal field is replaced". */
+const DENIED = /\b(?:not|never|nor|neither|cannot|without)(?: \w+){0,3} ?$/i;
+
+/** The sentences of a page, its headings, its code blocks and the product's own names aside. */
+function sentencesOf(text: string): string[] {
+  return LABELS.reduce(
+    (left, label) => left.replace(label, 'the label'),
+    // A heading and a list item are read apart from what is around them.
+    text
+      .replace(/^```[\s\S]*?^```/gm, '')
+      .split(/\n(?=\s*(?:[-*|#]|\d+\.|\n|$))/)
+      .map(joined)
+      .filter((paragraph) => !paragraph.trimStart().startsWith('#'))
+      .join('\n'),
+  )
+    .split(/\n|(?<=[.;:|])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence !== '');
+}
+
+/** The sentences of `text` that promise all of the personal data, whatever mode they name. */
+function promises(text: string): string[] {
+  return sentencesOf(text).filter((sentence) =>
+    PROMISES.some((promise) =>
+      [...sentence.matchAll(promise)].some((match) => {
+        const after = sentence.slice(match.index + match[0].length);
+        return !DENIED.test(sentence.slice(0, match.index)) && !HELD_TO_WHAT_IT_KNOWS.test(after);
+      }),
+    ),
+  );
+}
+
+/** How a language of the panel says what a promise is made of, and what makes it none. */
+interface PromiseWords {
+  /** All of the personal data there is. */
+  all: RegExp;
+  /** None of it. */
+  none: RegExp;
+  /** What a run does to it: the two make a promise together. */
+  done: RegExp;
+  /** What holds it to what a run knows. */
+  known: RegExp;
+  /** Copied as the source holds it: no promise of all of it, and one of none. */
+  asItIs: RegExp;
+}
+
+/** The languages of the panel, and of the editor's own questions and settings. */
+const LANGUAGES: Record<string, PromiseWords> = {
+  en: {
+    all: /\b(?:every|each|all(?: the| its)?) personal (?:fields?|data)\b/i,
+    none: /\bno(?:ne of (?:the|its))? personal (?:fields?|data)\b|\bpersonal data never\b/i,
+    done: /anonymi[sz]|mask|replac|redact|copied|never leaves/i,
+    known: /recogni[sz]es|finds?\b|found/i,
+    asItIs: /\bas (?:it is|they are|read)\b/i,
+  },
+  fr: {
+    all: /(?:tous|toutes|chaque|tout) (?:les |ses )?(?:champs?|données?) personnel/i,
+    none: /aucune? (?:champ|donnée) personnel/i,
+    done: /anonymis|masqu|remplac|caviard|copié/i,
+    known: /reconn|trouv/i,
+    asItIs: /tel(?:le)?s? quel/i,
+  },
+  de: {
+    all: /\b(?:jedes|jede|alle) (?:\w+ )?personenbezogene/i,
+    none: /\bkeine?\w* (?:\w+ )?personenbezogene/i,
+    done: /anonymisier|maskier|ersetz|geschwärzt|kopiert/i,
+    known: /erkenn|gefunden/i,
+    asItIs: /unverändert/i,
+  },
+  es: {
+    all: /(?:todos?|todas|cada) (?:los |las )?(?:campos?|datos?) personal/i,
+    none: /ning[uú]n\w* (?:campo|dato) personal/i,
+    done: /anonimiz|enmascar|reemplaz|redact|copia/i,
+    known: /reconoce|encontr|encuentr/i,
+    asItIs: /tal cual/i,
+  },
+  'pt-BR': {
+    all: /(?:todos?|todas|cada) (?:os |as )?(?:campos?|dados?) pessoa/i,
+    none: /nenhum\w* (?:campo|dado) pessoa/i,
+    done: /anonimiz|mascar|substitu|copiad/i,
+    known: /reconhe|encontr/i,
+    asItIs: /como est/i,
+  },
+  ja: {
+    all: /(?:すべて|全て|全部|各)の?個人|個人[^。「」]{0,8}すべて/,
+    none: /個人(?:データ|情報|項目)[^。「」]{0,20}(?:コピーされません|残りません)/,
+    done: /匿名化|マスク|置き換え|コピー|残り/,
+    known: /認識|見つか/,
+    asItIs: /そのまま/,
+  },
+};
+
+/** Whether a sentence of a language promises that all the personal data is replaced. */
+function promisesAll(language: string, sentence: string): boolean {
+  const words = LANGUAGES[language];
+  if (!words) throw new Error(`no words of ${language}`);
+  if (!words.done.test(sentence) || words.known.test(sentence)) return false;
+  return words.none.test(sentence) || (words.all.test(sentence) && !words.asItIs.test(sentence));
+}
+
+/** Each text of a JSON file, under its key. */
+function textsOf(file: string): Array<[key: string, text: string]> {
+  const flat = (value: unknown, path: string): Array<[string, string]> =>
+    typeof value === 'string'
+      ? [[path, value]]
+      : Object.entries(value as Record<string, unknown>).flatMap(([key, inner]) =>
+          flat(inner, path === '' ? key : `${path}.${key}`),
+        );
+  return flat(JSON.parse(read(file)), '');
+}
+
+/** The files a language is read in: the panel's, then the editor's questions and settings. */
+function filesOf(language: string): string[] {
+  const suffix = language === 'en' ? '' : `.${language.toLowerCase()}`;
+  return [
+    `packages/webview/src/i18n/locales/${language}.json`,
+    `packages/extension/l10n/bundle.l10n${suffix}.json`,
+    `packages/extension/package.nls${suffix}.json`,
+  ];
+}
+
+/**
+ * The texts that name a box, a template, a framework or a report's line by
+ * the name the panel gives it: they say where to go, not what a run replaces.
+ */
+const NAME_A_LABEL = new Set([
+  'sync.anonymize.toggle',
+  'reports.context.anonymizedEverything',
+  'reports.detailField.anonymizeEverything',
+  'howTo.autopilot.step3',
+  'anonymizationMode.copiedAsHeld.sync',
+  'anonymizationMode.copiedAsHeld.seedClone',
+  'anonymizationMode.copiedAsHeld.seedCsv',
+  'anonymizationMode.copiedAsHeld.realtime',
 ]);
 
-/** Sync anonymizes in one way, every personal field, or not at all. */
-const ONE_WAY = new Set(['docs/modules/sync.md']);
-
-/** What names the mode, its flag, or the template and the framework that stand for it, by their label. */
-const NAMES_THE_MODE =
-  /everything|tpl-auto-personal|every_personal_field|\*\*Every personal field|Every personal field (?:\(automatic\)|anonymizes)|\[Every personal field\]/;
-
-/** The sentences of `text` that promise every personal field outside the mode everything. */
-function promises(text: string, by: 'sentence' | 'paragraph'): string[] {
-  return text
-    .split(/\n(?=\s*(?:[-*|#]|\d+\.|\n|$))/)
-    .map(joined)
-    .filter((paragraph) => !paragraph.trimStart().startsWith('#'))
-    .flatMap((paragraph) =>
-      paragraph
-        .split(/(?<=[.;:])\s+/)
-        .filter((sentence) => /every personal field/i.test(sentence))
-        .filter((sentence) => !NAMES_THE_MODE.test(by === 'paragraph' ? paragraph : sentence)),
-    );
+/** Those of `texts`, in one language, that promise all of the personal data. */
+function promisesOfThePanel(
+  language: string,
+  texts: ReadonlyArray<readonly [key: string, text: string]>,
+): string[] {
+  return texts
+    .filter(([key]) => !NAME_A_LABEL.has(key))
+    .filter(([, text]) =>
+      text.split(/(?<=[.;:。])\s*/).some((sentence) => promisesAll(language, sentence)),
+    )
+    .map(([key, text]) => `${key}: ${text}`);
 }
 
 /** What puts the names of people among the fields the mode everything adds. */
@@ -89,26 +250,44 @@ const HELP: Record<string, string> = {
 };
 
 describe('what the pages say a run that anonymizes replaces', () => {
-  it.each(PAGES.filter((page) => !ONE_WAY.has(page)))(
-    'promises every personal field of the mode everything alone, in %s',
-    (page) => {
-      expect(promises(read(page), EXPLAIN_THE_MODE.has(page) ? 'paragraph' : 'sentence')).toEqual(
-        [],
-      );
-    },
-  );
+  it.each(PAGES)('promises in no mode that all the personal data is replaced, in %s', (page) => {
+    expect(promises(read(page))).toEqual([]);
+  });
 
-  it('catches the promises the pages made, and lets the mode have its own', () => {
+  it('catches the promises the pages made and those near them, a mode named beside them or not', () => {
     for (const said of [
       'Every personal field of a clone of the whole org is anonymized, always: no tool copies them.',
       'From a production org, every personal field is anonymized as well.',
       '| `clone_org_plan` | a dry run; every personal field is anonymized |',
+      'All personal fields are anonymized, always.',
+      'A clone from production anonymizes its personal fields, always.',
+      'Its personal data is always anonymized.',
+      'Each personal field of a clone is anonymized.',
+      'Every personal field is anonymized, and everything else is copied.',
+      'Personal data never leaves production.',
+      'No personal field is copied as it is.',
+      'Every  personal\nfield is anonymized.',
+      'In the mode `everything`, every personal field is anonymized.',
+      '| `mode` | `standard` as before; `everything` every personal field |',
     ]) {
-      expect(promises(said, 'sentence'), said).toHaveLength(1);
+      expect(promises(said), said).toHaveLength(1);
     }
-    expect(
-      promises('In the mode `everything`, every personal field is anonymized.', 'sentence'),
-    ).toEqual([]);
+  });
+
+  it('lets a page say what is not replaced, what a run finds, and the name of a template', () => {
+    for (const said of [
+      'A standard clone does not anonymize every personal field.',
+      'A clone copies account names: not every personal field is replaced.',
+      'A clone from production anonymizes the personal fields it finds unless you untick it.',
+      'Every field SandForge recognizes as personal is anonymized by default.',
+      'An empty list does not say that nothing personal is copied.',
+      'An Autopilot plan takes **Every personal field**, a DataOps Preview shows **Every personal field (automatic)**.',
+      'A DataOps masking of the target afterwards with Every personal field.',
+      'Its entry reads "Anonymized, every personal field".',
+      'Neither copies the personal data of production as it is.',
+    ]) {
+      expect(promises(said), said).toEqual([]);
+    }
   });
 
   it("says on the MCP server's guide what each mode replaces and leaves, in the words of the tools", () => {
@@ -118,17 +297,77 @@ describe('what the pages say a run that anonymizes replaces', () => {
       '**With `anonymizeEverything: true`** (`everything`, `--anonymize-everything` on a ' +
         `terminal). ${anonymizationWords('everything')}`,
     );
+    expect(guide).toContain('No mode replaces all that is personal');
+    // An empty list of the fields copied is read as no promise.
+    expect(guide).toContain('does not say that nothing personal is copied');
   });
 
-  it('tells an agent that company names, addresses and texts stay unless everything is asked for', () => {
+  it('tells an agent that account names, addresses and texts stay unless everything is asked for', () => {
     expect(read('packages/cli/AGENTS.md')).toContain(
-      'company names, most of an address and texts stay as read unless ' +
+      'account names, most of an address and texts stay as read unless ' +
         '`clone --anonymize-everything`: ask the person',
     );
     expect(read('packages/cli/skills/sandforge/SKILL.md')).toContain(
-      'copies company names, most of each address and the texts as they are unless everything is ' +
+      'copies account names, most of each address and the texts as they are unless everything is ' +
         'asked for: ask the person which they want',
     );
+  });
+});
+
+describe('what the panel says a run that anonymizes replaces', () => {
+  it.each(Object.keys(LANGUAGES))(
+    'promises in no text that all the personal data is replaced, in %s',
+    (language) => {
+      for (const file of filesOf(language)) {
+        expect(promisesOfThePanel(language, textsOf(file)), file).toEqual([]);
+      }
+    },
+  );
+
+  it('reads every language the panel speaks', () => {
+    const spoken = readdirSync(resolve(REPO_ROOT, 'packages/webview/src/i18n/locales'))
+      .filter((file) => file.endsWith('.json'))
+      .map((file) => file.replace('.json', ''));
+    expect(Object.keys(LANGUAGES).sort()).toEqual(spoken.sort());
+  });
+
+  it('leaves aside the texts that name a box or a template, each of which the panel still has', () => {
+    const keys = new Set(textsOf('packages/webview/src/i18n/locales/en.json').map(([key]) => key));
+    expect([...NAME_A_LABEL].filter((key) => !keys.has(key))).toEqual([]);
+  });
+
+  it('catches in each language what the panel said of a sync, and of a clone that copied names', () => {
+    for (const [language, said] of [
+      ['en', 'Every personal field is anonymized before it is written.'],
+      ['en', 'No personal field is copied.'],
+      ['en', 'No personal field is copied as it is.'],
+      ['fr', 'Chaque champ personnel est anonymisé avant d’être écrit.'],
+      ['de', 'Jedes personenbezogene Feld wird vor dem Schreiben anonymisiert.'],
+      ['es', 'Cada campo personal se anonimiza antes de escribirse.'],
+      ['pt-BR', 'Cada campo pessoal é anonimizado antes de ser gravado.'],
+      ['ja', 'すべての個人項目を書き込む前に匿名化します。'],
+      ['fr', 'Aucun champ personnel n’est copié tel quel.'],
+      ['de', 'Es wird kein personenbezogenes Feld unverändert kopiert.'],
+      ['es', 'Ningún campo personal se copia tal cual.'],
+      ['pt-BR', 'Nenhum campo pessoal é copiado como está.'],
+      ['ja', '個人データはそのままコピーされません。'],
+    ] as const) {
+      expect(promisesOfThePanel(language, [['said', said]]), said).toHaveLength(1);
+    }
+  });
+
+  it('lets each language say what SandForge recognizes, and that a copy keeps the rest', () => {
+    for (const [language, said] of [
+      ['en', 'Every personal field is copied as it is.'],
+      ['en', 'Every personal field SandForge recognizes is anonymized.'],
+      ['fr', 'Chaque champ personnel que SandForge reconnaît est anonymisé.'],
+      ['de', 'Jedes personenbezogene Feld, das SandForge erkennt, wird anonymisiert.'],
+      ['es', 'Cada campo personal que SandForge reconoce se anonimiza.'],
+      ['pt-BR', 'Cada campo pessoal que o SandForge reconhece é anonimizado.'],
+      ['ja', 'SandForge が認識したすべての個人項目を匿名化します。'],
+    ] as const) {
+      expect(promisesOfThePanel(language, [['said', said]]), said).toEqual([]);
+    }
   });
 });
 
