@@ -38,7 +38,7 @@ Or from a link: [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amc
 
 The tools, the `confirm` rule a write needs, and what each answer carries: [SandForge for AI agents](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md).
 
-`confirm` is the model's to give. To hold the server to the orgs an agent may write to, name them where the client starts it, out of the model's reach:
+`confirm` is the model's to give. To hold the server to the orgs an agent may write to, name them where the client starts it. It holds this server alone, not an agent with a terminal or the right to edit the client's files, which the client's own permissions hold:
 
 ```sh
 claude mcp add sandforge -- npx -y sandforge mcp --write-orgs DEV,SCRATCH
@@ -46,7 +46,7 @@ claude mcp add sandforge -- npx -y sandforge mcp --write-orgs DEV,SCRATCH
 
 A call that writes to another org is then refused before any script runs, `confirm` or not (`ORG_NOT_ALLOWED`); `--read-only` refuses every write (`READ_ONLY`). Dry runs, previews, plans and reads of any org still run. The variables `SANDFORGE_MCP_WRITE_ORGS` and `SANDFORGE_MCP_READ_ONLY=1` do the same for a client whose configuration sets variables, a project's `.mcp.json` among them, and the strictest setting wins: read-only over any list, and of a list on the line and one in the environment, the orgs both name. More in [the orgs it writes to](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md#the-orgs-it-writes-to). The flags and the variables are read from 1.89.0 on: an older server refuses the flags and does not start, but ignores the variables and writes to any org a call confirms; the line `sandforge mcp: writes to …` it says on stderr as it starts confirms the setting.
 
-The tools whose every call writes, the emptying, the rewind and the clone of a whole org among them, ask the person on every call in Claude Code, whatever its permission mode. A run no one answers, `claude -p`, is denied them: start the server with `--unattended` for it, and `confirm` alone holds a write. More in [the person approves in their client](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md#the-person-approves-in-their-client).
+The tools whose every call writes, the emptying, the rewind and the clone of a whole org among them, ask the person on every call in Claude Code, whatever its permission mode. A run no one answers, `claude -p`, is denied them: start the server with `--unattended` for it, and `confirm` alone holds a write. The tools that also serve a dry run or a preview are not marked; rules of your own settings ask for each of their writes. Both in [the person approves in their client](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/mcp.md#the-person-approves-in-their-client).
 
 ## For an AI agent
 

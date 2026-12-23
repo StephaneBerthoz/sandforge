@@ -7,8 +7,10 @@
  * refuse a production, and nothing else: a shared UAT or Full sandbox could be
  * seeded, cloned into, rewound or emptied by any call its alias confirmed.
  *
- * The orgs set here are out of the model's reach: on the server's line, or in
- * its environment, both written where the client starts it. A call that writes
+ * The orgs set here are changed by no call: on the server's line, or in its
+ * environment, both written where the client starts it. They hold this server
+ * alone: an agent with a terminal, or the right to edit the client's files, is
+ * held by its client's own permissions. A call that writes
  * to another org is refused before any script runs, whatever `confirm` says;
  * a dry run, a preview, a plan and a read run as before. Set nowhere, the
  * server writes to any org a call confirms, as it always did.
@@ -37,7 +39,8 @@ export const WRITE_ORGS_VARIABLE = 'SANDFORGE_MCP_WRITE_ORGS';
 export const READ_ONLY_VARIABLE = 'SANDFORGE_MCP_READ_ONLY';
 
 /** What the server's --help says of the orgs it writes to. */
-export const WRITE_ORGS_HELP = `The orgs it writes to, set where the client starts it, out of the model's reach:
+export const WRITE_ORGS_HELP = `The orgs it writes to, set where the client starts it, changed by no call
+(an agent with a terminal is held by its client's own permissions):
   ${WRITE_ORGS_FLAG} <aliases>        the orgs a call may write to, by alias, separated by commas:
                                 a call that writes to another is refused (ORG_NOT_ALLOWED) before
                                 any script runs, confirm or not

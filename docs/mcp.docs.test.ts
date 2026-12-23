@@ -775,6 +775,34 @@ function installLinkLines(page: string): { vscode: string[]; cursor: string[] } 
   return { vscode, cursor };
 }
 
+describe('what holds a write beyond confirm', () => {
+  const approves = section('The person approves in their client');
+
+  it('gives the rules of the person’s own settings that ask for each write of the tools not marked, and no dry run', () => {
+    const listed = /also serve a dry run or a preview -- (.*?) -- are not marked/.exec(
+      approves,
+    )?.[1];
+    const unmarked = [...(listed ?? '').matchAll(/`([a-z_]+)`/g)].map((m) => m[1]);
+    const settings = /```json\n([\s\S]*?)```/.exec(approves)?.[1] ?? '{}';
+    const { permissions } = JSON.parse(settings) as { permissions?: Record<string, string[]> };
+
+    expect(unmarked).toHaveLength(6);
+    // Each write names the org in confirm, which a dry run leaves out; asked
+    // for, never allowed: the rules take a permission from the agent.
+    expect(permissions).toEqual({
+      ask: unmarked.map((tool) => `mcp__sandforge__${tool}(confirm:*)`),
+    });
+  });
+
+  it('says a list of orgs holds the server alone, not an agent with a terminal or the client’s files', () => {
+    for (const page of [section('The orgs it writes to'), source('packages/cli/README.md')]) {
+      expect(page).not.toContain("out of the model's reach");
+      expect(page).toContain('It holds this server alone');
+      expect(page).toContain('a terminal');
+    }
+  });
+});
+
 describe('how a person adds the server', () => {
   it('opens the guide on three requests and the ways to add the server, the reference after them', () => {
     const opening = DOC.slice(0, DOC.indexOf('\n## '));

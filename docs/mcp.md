@@ -155,9 +155,28 @@ The acceptances are the script's flags, and the person's to give too: `acceptAut
 claude mcp add sandforge -- npx -y sandforge mcp --unattended --write-orgs SCRATCH
 ```
 
+To be asked for each write of the tools not marked too, add these rules to your own Claude Code settings (`~/.claude/settings.json`), from its version 2.1.352 on, which reads [a rule on a parameter of an MCP tool](https://code.claude.com/docs/en/permissions#match-a-parameter-on-an-mcp-tool):
+
+```json
+{
+  "permissions": {
+    "ask": [
+      "mcp__sandforge__seed_run(confirm:*)",
+      "mcp__sandforge__clone_record(confirm:*)",
+      "mcp__sandforge__clone_records(confirm:*)",
+      "mcp__sandforge__run_remove(confirm:*)",
+      "mcp__sandforge__checkpoint_replay(confirm:*)",
+      "mcp__sandforge__checkpoint_replay_remove(confirm:*)"
+    ]
+  }
+}
+```
+
+A write takes `confirm`, and a dry run or a preview needs none: each write asks, whatever the permission mode, and no dry run does. With no one to answer, Claude Code denies the write. `sandforge` is the name the server was added under; the plugin's is `plugin_sandforge_sandforge`, as in `mcp__plugin_sandforge_sandforge__seed_run(confirm:*)`. Not yet proven on a live session: `/permissions` lists the rules Claude Code retained.
+
 ## The orgs it writes to
 
-`confirm` is the model's to give: it stops a slip, not a model turned by a text it read in an org -- a validation rule's message, a value a web form left. The scripts refuse a production and nothing else, so a shared UAT or Full sandbox could be seeded, cloned into, rewound or emptied by any call its alias confirmed. The person who starts the server holds it to some orgs, or to none, where the client starts it, out of the model's reach:
+`confirm` is the model's to give: it stops a slip, not a model turned by a text it read in an org -- a validation rule's message, a value a web form left. The scripts refuse a production and nothing else, so a shared UAT or Full sandbox could be seeded, cloned into, rewound or emptied by any call its alias confirmed. The person who starts the server holds it to some orgs, or to none, where the client starts it, which no call of this server changes. It holds this server alone: an agent that also has a terminal can run `npx sandforge` or `sf` itself, and one that may edit the client's files can change the line that starts the server, or open the files this machine keeps. Its client's own permissions, for commands and for files, hold those:
 
 - `--write-orgs DEV,SCRATCH` on its line, or `SANDFORGE_MCP_WRITE_ORGS=DEV,SCRATCH` in its environment: the orgs a call may write to, by alias, separated by commas, each exactly as a call names it. Every call the confirm rule names that writes to another org is refused before any script runs, `confirm` or not, with the code `ORG_NOT_ALLOWED`; its refusal names the orgs the server writes to and where the person adds one.
 - `--read-only` on its line, or `SANDFORGE_MCP_READ_ONLY=1` in its environment: every such call is refused, with the code `READ_ONLY`. A list that names `none` alone, `--write-orgs none` or `SANDFORGE_MCP_WRITE_ORGS=none`, does the same; `none` beside an alias stops the server before it starts.

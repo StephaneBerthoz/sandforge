@@ -23,9 +23,9 @@
  * for the person using the agent to answer. Nothing here answers one.
  *
  * The person who starts it may hold it to some orgs (`--write-orgs`) or to
- * none (`--read-only`), out of the model's reach: a call that writes to
- * another org is refused before any script runs, `confirm` or not
- * (`mcpWriteOrgs.ts`).
+ * none (`--read-only`), which no call changes: a call that writes to another
+ * org is refused before any script runs, `confirm` or not
+ * (`mcpWriteOrgs.ts`). An agent with a terminal is held by its client alone.
  *
  * The extension gives the model no tool, and this server is no part of it:
  * `.vscodeignore` leaves `cli/` out of the VSIX, which
