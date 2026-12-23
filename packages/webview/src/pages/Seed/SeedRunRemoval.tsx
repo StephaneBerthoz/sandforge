@@ -44,6 +44,7 @@ import {
   RunJobsLeft,
   RunRemovalAutomation,
   SweepListCall,
+  callNamedOf,
   type RemovalCallKeys,
   type RunRemovalAutomationAnswer,
   type SweepListCallShown,
@@ -470,6 +471,13 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
       />
       {kept.removed && removedOn !== undefined && (
         <ForgeRunRemovalMark mark={kept.removed} date={removedOn} />
+      )}
+      {/* Nothing of the seed left but its call: offered to remove what it
+          created with none of it left, the card gave no reason to. */}
+      {callNamed && kept.inFlight && !kept.refusal && plan.length === 0 && !result && (
+        <p className="text-[11px] text-status-warning" data-testid="seed-removal-call-alone">
+          {t('seed.removal.callAlone', { call: callNamedOf(t, kept.inFlight), org })}
+        </p>
       )}
       {action}
       {removal.loading && (

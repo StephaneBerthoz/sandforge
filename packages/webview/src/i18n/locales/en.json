@@ -1290,6 +1290,7 @@
     "removal": {
       "created_one": "{{formatted}} record created in {{org}}",
       "created_other": "{{formatted}} records created in {{org}}",
+      "callAlone": "{{call}} is still to settle: what it wrote may be in {{org}}, and no count here holds it. Remove this seed with “Sweep first” ticked: the sweep looks for it in the call's window, and settles the call once nothing of it is left there.",
       "removeDescription": "Deletes from {{org}} the records this seed inserted, the last object written first, children before their parents; they go to its recycle bin. A record that records staying in {{org}} depend on is kept, and so is a record changed since the seed, or one that records added since depend on, unless you include it below.",
       "notKept": "What this seed created is no longer kept — it was dropped to make room for newer seeds, or ran before seeds were kept on disk — and cannot be removed from here. To take its records back: rewind the org to a checkpoint taken before it, on Checkpoints; or empty its objects in DataOps → Emptying → Empty objects, which deletes all their records, not this seed's alone.",
       "dropped_one": "What this seed created is no longer kept: on {{date}}, the runs kept on this machine passed their bound and dropped it, its {{formatted}} record still in {{org}} ({{objects}}). Run in a terminal, the line below lists every record you created in {{org}} since the day the seed started, its record among them, and deletes nothing; the same line without --dry-run deletes what it counted.",

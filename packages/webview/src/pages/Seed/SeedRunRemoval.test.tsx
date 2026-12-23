@@ -581,6 +581,13 @@ describe('SeedRunRemoval', () => {
     // took had no way out of its call, and stayed partial.
     render(<SeedRunRemoval runId="op-1" />);
     answer('seed:removal:info', 'seed:removal:info:response', { info: CUT });
+    // Why it is offered, none of the seed's records left.
+    expect(screen.getByTestId('seed-removal-call-alone').textContent).toBe(
+      'The call of 20 Contact rows the run stopped during is still to settle: what it ' +
+        'wrote may be in DEV-SANDBOX, and no count here holds it. Remove this seed with “Sweep ' +
+        "first” ticked: the sweep looks for it in the call's window, and settles the call once " +
+        'nothing of it is left there.',
+    );
 
     fireEvent.click(screen.getByTestId('seed-removal-remove'));
     expect((screen.getByTestId('seed-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
@@ -614,6 +621,8 @@ describe('SeedRunRemoval', () => {
       },
       operationId: 'req',
     });
+    // Said once: the result names the call now.
+    expect(screen.queryByTestId('seed-removal-call-alone')).toBeNull();
     const call = screen.getByTestId('seed-removal-call').textContent;
     expect(call).toContain(
       'The call of 20 Contact rows the run stopped during stays named: what it wrote may still ' +
