@@ -128,6 +128,27 @@ describe('foundUnderThePurge', () => {
   it('finds nothing when the purge deletes nothing a found record names', async () => {
     expect(await foundUnderThePurge(reads(), new Map(), mapping, refIndex)).toEqual([]);
   });
+
+  it('reads what a reload finds of a hundred thousand records in linear time', async () => {
+    const found = new Map(
+      Array.from({ length: 100_000 }, (_, n) => [
+        `Contact-${n}`,
+        `003${String(n).padStart(12, '0')}AAA`,
+      ]),
+    );
+    const objects = new Map([...found.keys()].map((referenceId) => [referenceId, 'Contact']));
+    const target = reads();
+    target.readRecords = async (_object, _fields, ids) =>
+      ids.map((id) => ({ Id: id, AccountId: ACCOUNT }));
+
+    const started = performance.now();
+    const along = await foundUnderThePurge(target, residuals, found, objects);
+    const took = performance.now() - started;
+
+    expect(along).toEqual([{ objectApiName: 'Contact', count: 100_000, under: ['Account'] }]);
+    // Copied at each record, the list alone took a minute at this count.
+    expect(took).toBeLessThan(10_000);
+  }, 30_000);
 });
 
 describe('ReloadTakesAlongError', () => {

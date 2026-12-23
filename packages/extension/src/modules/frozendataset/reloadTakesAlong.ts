@@ -148,7 +148,9 @@ export async function foundUnderThePurge(
   for (const [referenceId, id] of mapping) {
     const objectApiName = refIndex.get(referenceId);
     if (objectApiName === undefined || purged.has(recordKey(id))) continue;
-    foundByObject.set(objectApiName, [...(foundByObject.get(objectApiName) ?? []), id]);
+    const found = foundByObject.get(objectApiName);
+    if (found) found.push(id);
+    else foundByObject.set(objectApiName, [id]);
   }
   if (purged.size === 0 || foundByObject.size === 0) return [];
   const along = new Map<

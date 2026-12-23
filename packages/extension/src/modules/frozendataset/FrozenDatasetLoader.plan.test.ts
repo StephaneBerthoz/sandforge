@@ -186,16 +186,16 @@ function scenario(): {
   };
 }
 
-/** What a load before this one created: a contact and a service resource. */
-async function earlierLoad(sasDir: string): Promise<void> {
+/** What a load before this one created: a service resource, and a contact unless told `contacts`. */
+async function earlierLoad(
+  sasDir: string,
+  contacts: ReadonlyMap<string, string> = new Map([['Contact-000009', '003XX0000000OLDAAA']]),
+): Promise<void> {
   await new SasReferenceIdMappingStore(sasDir, { guard: new SasPathGuard(repoRoot) }).persist(
-    new Map([
-      ['Contact-000009', '003XX0000000OLDAAA'],
-      ['ServiceResource-000009', '0HnXX0000000OLDAAA'],
-    ]),
+    new Map([...contacts, ['ServiceResource-000009', '0HnXX0000000OLDAAA']]),
     {
       created: [
-        { objectApiName: 'Contact', referenceIds: ['Contact-000009'] },
+        { objectApiName: 'Contact', referenceIds: [...contacts.keys()] },
         { objectApiName: 'ServiceResource', referenceIds: ['ServiceResource-000009'] },
       ],
       startedAt: new Date('2026-10-01T10:00:00.000Z'),
@@ -399,6 +399,30 @@ describe('FrozenDatasetLoader — preview of a load', () => {
     expect(plan.perObject.map((o) => o.toPurge + o.toDeactivate)).not.toContain(1);
     expect(plan.perObject.map((o) => o.objectApiName)).not.toContain('ServiceResource');
   });
+
+  it('plans the purge of a hundred thousand records of an object in linear time', async () => {
+    const s = scenario();
+    const sasDir = makeTmpDir();
+    await earlierLoad(
+      sasDir,
+      new Map(
+        Array.from({ length: 100_000 }, (_, n) => [
+          `Contact-old-${n}`,
+          `003XX${String(n).padStart(10, '0')}AAA`,
+        ]),
+      ),
+    );
+
+    const started = performance.now();
+    const plan = await new FrozenDatasetLoader(makeDeps(refusingWriter(), sasDir, s)).planLoad(
+      options(s.dataset, sasDir, { reload: true }),
+    );
+    const took = performance.now() - started;
+
+    expect(plan.perObject.find((o) => o.objectApiName === 'Contact')?.toPurge).toBe(100_000);
+    // Copied at each record it takes, the list alone took a minute at this count.
+    expect(took).toBeLessThan(10_000);
+  }, 60_000);
 
   it('is refused as the load would be by an entry guard, before reading anything else', async () => {
     const s = scenario();

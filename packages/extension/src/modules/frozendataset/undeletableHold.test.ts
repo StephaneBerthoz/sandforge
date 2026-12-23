@@ -233,6 +233,34 @@ describe('keptUnderDeactivated', () => {
     expect([...residuals]).toEqual([['Account', [ACCOUNT_1]]]);
   });
 
+  it('takes a hundred thousand held parents out of a purge in linear time', async () => {
+    // Looked up in a list, each parent kept was compared to every other one:
+    // the extension froze for a minute, and read no stop.
+    const accounts = Array.from(
+      { length: 100_000 },
+      (_, n) => `001${String(n).padStart(12, '0')}AAA`,
+    );
+    const reads: DeactivatedHoldReads = {
+      describe: target([]).reads.describe,
+      query: async (soql) =>
+        (soql.match(/001\d{12}AAA/g) ?? []).map((id) => ({
+          Id: id.replace('001', '003'),
+          AccountId: id,
+          IsActive__c: false,
+        })),
+    };
+    // One more holds nothing: what is left of the purge is read too.
+    const residuals = new Map([['Account', [...accounts, 'a01000000000001AAA']]]);
+
+    const started = performance.now();
+    const kept = await keptUnderDeactivated(reads, residuals, DECLARED);
+    const took = performance.now() - started;
+
+    expect(kept).toEqual({ Account: 100_000 });
+    expect([...residuals]).toEqual([['Account', ['a01000000000001AAA']]]);
+    expect(took).toBeLessThan(10_000);
+  }, 30_000);
+
   it('asks for two hundred parents at most in a statement', async () => {
     const accounts = Array.from({ length: 201 }, (_, n) => `001${String(n).padStart(12, '0')}AAA`);
     const { reads, asked } = target([]);

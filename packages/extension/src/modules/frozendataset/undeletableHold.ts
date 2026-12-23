@@ -269,10 +269,12 @@ export async function keptUnderDeactivated(
   const kept: Record<string, number> = {};
   /** Take out of the purge the records of `parent` that hold something; give back their ids. */
   const keep = (parent: string, holding: ReadonlySet<string> | 'unread'): string[] => {
-    const ids = residuals.get(parent) ?? [];
-    const held = holding === 'unread' ? ids : ids.filter((id) => holding.has(recordKey(id)));
-    if (held.length === 0) return [];
-    const left = ids.filter((id) => !held.includes(id));
+    const held: string[] = [];
+    const left: string[] = [];
+    for (const id of residuals.get(parent) ?? []) {
+      (holding === 'unread' || holding.has(recordKey(id)) ? held : left).push(id);
+    }
+    if (held.length === 0) return held;
     kept[parent] = (kept[parent] ?? 0) + held.length;
     if (left.length > 0) residuals.set(parent, left);
     else residuals.delete(parent);

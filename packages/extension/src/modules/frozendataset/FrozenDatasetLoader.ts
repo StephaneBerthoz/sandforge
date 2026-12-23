@@ -4104,7 +4104,9 @@ export class FrozenDatasetLoader {
     }
     const seen = new Set<string>();
     const purgeOne = (objectApiName: string, id: string): void => {
-      plan.residuals.set(objectApiName, [...(plan.residuals.get(objectApiName) ?? []), id]);
+      const ids = plan.residuals.get(objectApiName);
+      if (ids) ids.push(id);
+      else plan.residuals.set(objectApiName, [id]);
     };
     const carry = (objectApiName: string, key: string): void => {
       const last = plan.carried.at(-1);
