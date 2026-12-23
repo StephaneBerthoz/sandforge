@@ -7727,6 +7727,8 @@
       "title": "Was dieser Lauf erstellt hat",
       "created_one": "{{formatted}} Datensatz oder Datei in {{org}} erstellt",
       "created_other": "{{formatted}} Datensätze und Dateien in {{org}} erstellt",
+      "resultLeftOpen": "Jeder Datensatz, den die Datei dieses Laufs nennt, wurde aus {{org}} entfernt; was oben steht, kann noch dort sein.",
+      "resultNotGivenBack": "Jeder von diesem Lauf erstellte Datensatz wurde aus {{org}} entfernt; was nicht zurückgegeben oder zurückgeholt werden konnte, ist unten aufgeführt.",
       "remove": "Entfernen, was dieser Lauf erstellt hat",
       "removeLeft": "Den Rest dessen entfernen, was dieser Lauf erstellt hat",
       "removeTitle": "Aus {{org}} entfernen, was dieser Lauf erstellt hat",

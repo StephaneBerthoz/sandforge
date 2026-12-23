@@ -44,6 +44,7 @@ import {
   ForgeRunRemovalResult,
   removalConfirmLabel,
 } from '../Forge/ForgeRunRemovalView';
+import { syncRemovalTitleKey } from './syncRemovalTitle';
 import {
   ForgeSweepListingView,
   useRemovalSweep,
@@ -874,6 +875,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
     setConfirming(true);
   };
   const result = removal.data?.result;
+  const titleKey = result && syncRemovalTitleKey(result, (kept.jobs ?? []).length);
 
   return (
     <section
@@ -999,6 +1001,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
             <ForgeRunRemovalResult
               result={result}
               org={org}
+              {...(titleKey ? { titleKey } : {})}
               {...(offered && !kept.refusal ? { onTakeBackMade: askSweep } : {})}
             />
           )}

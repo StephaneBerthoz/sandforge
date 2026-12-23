@@ -366,6 +366,44 @@ describe('SyncRunRemoval', () => {
         "removal's line below says why, and what takes it.",
     );
     expect(call).toContain('stays named: 2 Account record(s)');
+    // "The others stay, as listed" was its title, with none listed.
+    expect(screen.getByTestId('forge-removal-result').textContent).toBe(
+      "Every record this run's file names was removed from DEV-SANDBOX; what is said above may " +
+        'still be there.',
+    );
+  });
+
+  it('says every record created went when only a value given back is what is left', () => {
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });
+    confirmRemoval();
+
+    answer('sync:remove', 'sync:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        restored: [
+          {
+            objectApiName: 'Contact',
+            planned: 1,
+            restored: 0,
+            keptChanged: 1,
+            alreadyGone: 0,
+            refused: 0,
+            notKept: 0,
+            reasons: [],
+          },
+        ],
+      },
+    });
+
+    expect(
+      within(screen.getByTestId('forge-removal-result')).getByRole('heading', { level: 4 })
+        .textContent,
+    ).toBe(
+      'Every record this run created was removed from DEV-SANDBOX; what it could not give back ' +
+        'or bring back is listed below.',
+    );
   });
 
   it('asserts no cause of its own for a call still named: the host’s line gives it', () => {
