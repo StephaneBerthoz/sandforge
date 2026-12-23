@@ -101,7 +101,11 @@ export interface ApexTestClassWritten {
 /** Why no class was written. Nothing is written for any of them. */
 export interface ApexTestClassRefused {
   ok: false;
-  code: 'APEX_NOTHING_TO_CREATE' | 'APEX_TOO_MANY_RECORDS' | 'APEX_REQUIRED_RECORD';
+  code:
+    | 'APEX_NOTHING_TO_CREATE'
+    | 'APEX_TOO_MANY_RECORDS'
+    | 'APEX_REQUIRED_RECORD'
+    | 'APEX_NOT_ANONYMIZED';
   message: string;
 }
 

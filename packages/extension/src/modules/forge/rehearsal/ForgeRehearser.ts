@@ -1,5 +1,6 @@
 import type {
   ForgeConfig,
+  ForgeExecutionResult,
   ForgeGraph,
   ForgeRehearsal,
   ForgeRehearsalProgress,
@@ -10,7 +11,7 @@ import { ForgeOrchestrator } from '../ForgeOrchestrator.js';
 import type { GraphDiscoveryService } from '../GraphDiscoveryService.js';
 import type { ForgeAnonymizationMethods } from '../ForgeAnonymizer.js';
 import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
-import { rehearsalExecutorDeps } from './RehearsalWriter.js';
+import { rehearsalExecutorDeps, type RehearsalWriter } from './RehearsalWriter.js';
 import { RehearsalCancelledError, rehearse, type RehearsalPlan } from './rehearse.js';
 import type { CompositeRequestBody } from './compositeCalls.js';
 import { writesValuesOfItsOwn, type TargetValidationRule } from './rehearsalGaps.js';
@@ -117,36 +118,7 @@ export class ForgeRehearser {
     const targetRecordTypes = targetRecordTypesOf(this.deps.reads, targetOrgId);
     return rehearse({
       prepare: async (writer) => {
-        const orchestrator = new ForgeOrchestrator({
-          discoveryService: this.deps.discoveryService,
-          executor: new ForgeExecutor(rehearsalExecutorDeps(this.deps.reads, writer)),
-        });
-        const stopListening = orchestrator.on('forge:progress', (event) =>
-          options.onProgress?.({ phase: 'reading', objectApiName: event.objectName }),
-        );
-        // Its own orchestrator: stopping it stops this rehearsal's reads alone.
-        const stopReading = (): void => orchestrator.abort();
-        options.signal?.addEventListener('abort', stopReading, { once: true });
-        try {
-          if (options.signal?.aborted) throw new RehearsalCancelledError(0);
-          // Through the write stage, as a real run: a simulation's executor
-          // never hands its writer a row.
-          await orchestrator.execute(
-            graph,
-            { ...config, dryRun: false },
-            {
-              recordTypeMappings: options.recordTypeMappings,
-              anonymizationRules: options.anonymizationRules,
-            },
-          );
-        } catch (err: unknown) {
-          // Stopped while it read, nothing was sent: said as a cancel.
-          if (options.signal?.aborted) throw new RehearsalCancelledError(0);
-          throw err;
-        } finally {
-          options.signal?.removeEventListener('abort', stopReading);
-          stopListening();
-        }
+        await this.prepare(writer, graph, config, options);
       },
       keyPrefixOf: async (objectApiName) =>
         (await this.deps.reads.describeObject?.(targetOrgId, objectApiName))?.keyPrefix ?? null,
@@ -172,5 +144,54 @@ export class ForgeRehearser {
       onProgress: options.onProgress,
       ...(options.signal ? { signal: options.signal } : {}),
     });
+  }
+
+  /**
+   * Read and prepare the rows of the run into `writer`, as the run would,
+   * nothing written: what a rehearsal judges, and what an Apex test class of
+   * a record is written from. Stopped by `options.signal` while it reads, it
+   * throws a cancel with no call sent.
+   *
+   * @returns The run's result, as its executor ended it on the writer.
+   */
+  async prepare(
+    writer: RehearsalWriter,
+    graph: ForgeGraph,
+    config: ForgeConfig,
+    options: Pick<
+      RehearseOptions,
+      'recordTypeMappings' | 'anonymizationRules' | 'onProgress' | 'signal'
+    >,
+  ): Promise<ForgeExecutionResult> {
+    const orchestrator = new ForgeOrchestrator({
+      discoveryService: this.deps.discoveryService,
+      executor: new ForgeExecutor(rehearsalExecutorDeps(this.deps.reads, writer)),
+    });
+    const stopListening = orchestrator.on('forge:progress', (event) =>
+      options.onProgress?.({ phase: 'reading', objectApiName: event.objectName }),
+    );
+    // Its own orchestrator: stopping it stops these reads alone.
+    const stopReading = (): void => orchestrator.abort();
+    options.signal?.addEventListener('abort', stopReading, { once: true });
+    try {
+      if (options.signal?.aborted) throw new RehearsalCancelledError(0);
+      // Through the write stage, as a real run: a simulation's executor
+      // never hands its writer a row.
+      return await orchestrator.execute(
+        graph,
+        { ...config, dryRun: false },
+        {
+          recordTypeMappings: options.recordTypeMappings,
+          anonymizationRules: options.anonymizationRules,
+        },
+      );
+    } catch (err: unknown) {
+      // Stopped while it read, nothing was sent: said as a cancel.
+      if (options.signal?.aborted) throw new RehearsalCancelledError(0);
+      throw err;
+    } finally {
+      options.signal?.removeEventListener('abort', stopReading);
+      stopListening();
+    }
   }
 }
