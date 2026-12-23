@@ -39,8 +39,9 @@ const FAKE_TOKEN_LENGTH = 13;
  * of years — which a picklist or a date refuses with the record, and a number
  * with the whole call: the detector names a birthdate, a gender or a count of
  * emails by the words of its name, and a framework that requires `fake` of a
- * person's data wrote `fake_…` into it. Such a field is emptied, a checkbox
- * unticked, and a plan says so.
+ * person's data wrote `fake_…` into it. Such a field is emptied, and a plan
+ * says so. A checkbox is unticked: Forge names one, and Autopilot none
+ * (`detectPersonalFields`), which it copies as the source holds it.
  *
  * @param fieldType - The field's Salesforce type, as the describe gives it.
  */

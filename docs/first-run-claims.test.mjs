@@ -522,6 +522,20 @@ test('both READMEs and the Autopilot guide sell Autopilot as the copy it is', ()
     /complianceFramework === 'none' && \([\s\S]{0,200}?'autopilot\.step4\.noFrameworkHint'/,
     'the review step no longer says what no framework leaves in clear',
   );
+  // What it leaves in clear under every framework: the detection reads the
+  // fields that hold a value, a checkbox none of them.
+  assert.match(guide, /A checkbox -- a disability declared -- is copied as the source holds it/);
+  assert.match(
+    read(...EXT_SRC, 'modules', 'autopilot', 'personalFields.ts'),
+    /describe\.fields\.filter\(\(f\) => f\.createable && holdsValue\(f\)\)/,
+  );
+  assert.doesNotMatch(
+    /const VALUE_TYPES = new Set\(\[([\s\S]*?)\]\)/.exec(
+      read(...EXT_SRC, 'modules', 'dataops', 'personalDataFields.ts'),
+    )?.[1] ?? "'boolean'",
+    /'boolean'/,
+    'Autopilot may anonymize a checkbox now: the guide says it copies one as it is',
+  );
   assert.match(guide, /A run cannot be removed/);
   assert.ok(
     guide.includes(`**${label('autopilot.step4.contactPoints')}**`),

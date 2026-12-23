@@ -192,6 +192,34 @@ describe('with the org classification', () => {
     expect(detected.map((d) => d.fieldApiName)).not.toContain('LastModifiedDate');
   });
 
+  it('names no checkbox, by its name, by the org’s classification nor in the mode everything: a run copies one as the source holds it', () => {
+    const contact: ObjectDescribeResult = {
+      ...CONTACT,
+      fields: [...CONTACT.fields, field('Disability__c', 'boolean')],
+    };
+    const classified = {
+      fields: new Map([
+        [
+          'disability__c',
+          {
+            name: 'Disability__c',
+            classification: { complianceGroups: ['GDPR'], classification: 'PII' as const },
+          },
+        ],
+      ]),
+    };
+
+    for (const everything of [false, true]) {
+      const detected = detectPersonalFields(
+        new PIIDetector(),
+        new Map([['Contact', contact]]),
+        new Map([['Contact', classified]]),
+        everything,
+      );
+      expect(detected.map((d) => d.fieldApiName)).not.toContain('Disability__c');
+    }
+  });
+
   it('marks the rule of such a field, and the plan counts it', () => {
     const engine = new ComplianceEngine();
     const detected = detectPersonalFields(
