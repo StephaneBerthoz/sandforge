@@ -199,12 +199,20 @@ describe('a masking run that stopped, once its records are put back', () => {
       return kept('tpl-1') ? 'kept' : 'forgotten';
     };
 
-    expect(await place({ objects: ['contact'], endedAt: at })).toBe('kept');
+    expect(await place({ objects: ['contact'], fields: ['contact.Email'], endedAt: at })).toBe(
+      'kept',
+    );
     // It went on after the last masking the rewind knows of, or masks an object that one did not.
-    expect(await place({ objects: ['Contact'], endedAt: '2025-12-31T23:59:59.000Z' })).toBe(
+    expect(
+      await place({
+        objects: ['Contact'],
+        fields: ['Contact.Email'],
+        endedAt: '2025-12-31T23:59:59.000Z',
+      }),
+    ).toBe('forgotten');
+    expect(await place({ objects: ['Lead'], fields: ['Lead.Email'], endedAt: at })).toBe(
       'forgotten',
     );
-    expect(await place({ objects: ['Lead'], endedAt: at })).toBe('forgotten');
   });
 
   it('forgets a run killed outright too, whose place its journal alone holds', async () => {
