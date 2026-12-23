@@ -266,9 +266,18 @@ What a restore does, in order:
   the replay go: after a run that masked records created once its snapshot
   was read, a run stopped then resumed, a set put back a few slices at a time
   -- `--restore <set> --rewrite-all` puts it back whole --, a field the
-  restore left out, a value an automation changed again. A backup, a snapshot
-  or a checkpoint read while a masking held has the masked values: put back
-  after that masking was lifted, it makes it count again
+  restore left out, a value an automation changed again, a record gone when it
+  was read again
+- Has a lifted masking count again, before it writes, when what goes back was
+  read while that masking held, and so has the masked values: a backup or the
+  snapshot of another run, for the fields it puts back; a slice of the
+  masking's own set put back alone, until the set is put back whole again. A
+  rewind to a checkpoint read then does it too, as do the undo of a rewind made
+  then and the removal of a Sync run made then, each for every masked field of
+  its objects. A field a person account shares with its contact counts under
+  both names. A checkpoint read while the masking held is still rewound to, and
+  replayed, without a question about it. What another machine or another tool
+  writes back is not known here
 - Reports progress per object, reading the backup 200 records at a time:
   backups taken before records went one to a line, and those kept in extension
   state before files, are read as they were written
