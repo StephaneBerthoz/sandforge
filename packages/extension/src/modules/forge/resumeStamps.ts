@@ -145,7 +145,7 @@ export class ResumeStamps {
     const before = await this.aboveOf(part, written, rows);
     if (before.size === 0) return send();
     const write = ++this.writes;
-    part.journal.keepStamps(foundBeforeLine(write, [...before.values()]));
+    part.journal.keepStamps(foundBeforeLine(write, [...before.values()], new Date()));
     const keepAfter = (left: readonly Stamp[], lostAt?: Date): void =>
       part.journal.keepStamps(leftAfterLine(write, left, lostAt));
     /** Keys of the records someone else changed as the write went. */

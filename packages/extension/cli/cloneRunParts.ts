@@ -24,7 +24,7 @@ import {
   type ForgeRunJournal,
   type ForgeRunJournalRead,
 } from '../src/modules/forge/ForgeRunJournal.js';
-import { foundAtResumeOf, StampsRead } from '../src/modules/forge/changedAtResume.js';
+import { foundAtResumeOf, StampsRead, WroteToRead } from '../src/modules/forge/changedAtResume.js';
 import type { RunLaterPart, RunPartAlongside } from '../src/modules/forge/ForgeRunRemoval.js';
 import { jobEndedTimesOf } from '../src/modules/forge/ForgeRunStore.js';
 
@@ -47,7 +47,8 @@ export interface RunPart {
   linked: string[];
   /**
    * The target ids of the records it wrote to beyond those it created: a
-   * lookup an earlier part's record owed, filled in, a status given back.
+   * lookup an earlier part's record owed, filled in, a status given back, or
+   * one whose call was never answered.
    */
   wrote: string[];
   /** What it found changed as it began, of the records earlier parts created: a part of 1.93.0. */
@@ -75,7 +76,7 @@ interface PartLines {
   startedAt?: string;
   endedAt?: string;
   jobEndedAt?: string;
-  wrote: string[];
+  wrote: WroteToRead;
   found?: ForgeFoundAtResume[];
   stamps: StampsRead;
   /** By object, the records a line names as found since. */
@@ -85,17 +86,16 @@ interface PartLines {
 /** A part whose line was read, nothing known of it yet. */
 const partBegun = (startedAt?: string): PartLines => ({
   ...(startedAt ? { startedAt } : {}),
-  wrote: [],
+  wrote: new WroteToRead(),
   stamps: new StampsRead(),
   foundSince: new Map(),
 });
 
 /**
  * Read, line by line, the parts of the journal at `path`: when each began and
- * ended — its end, its last call, or the end of a Bulk API job it had under
- * way, read back since (`jobEndedLine`) — and what its second pass wrote to
- * (`["p", id, field]`, a lookup filled in; `["g", object, id]`, a status
- * given), and how its writes found and left the records of the parts before it
+ * ended — its end, its last call, the last write it kept the dates of, or the end of a Bulk API job it had under
+ * way, read back since (`jobEndedLine`) —, what its second pass wrote to
+ * (`WroteToRead`), and how its writes found and left the records of the parts before it
  * (`StampsRead`). A line that does not read is passed over, as the journal's
  * own reader passes it.
  */
@@ -143,13 +143,17 @@ async function partLinesOf(path: string): Promise<PartLines[]> {
       }
       continue;
     }
-    if (current.stamps.take(line)) continue;
+    if (current.stamps.take(line)) {
+      later(current, current.stamps.lastSentAt);
+      continue;
+    }
+    if (current.wrote.take(line)) continue;
     const found = foundAtResumeOf(line);
     if (found) {
       (current.found ??= []).push(found);
       continue;
     }
-    if (!/^\["[xpg]"|^\["c".*"found(?:-owed)?"\]\s*$/.test(line)) continue;
+    if (!/^\["x"|^\["c".*"found(?:-owed)?"\]\s*$/.test(line)) continue;
     let value: unknown;
     try {
       value = JSON.parse(line);
@@ -157,14 +161,13 @@ async function partLinesOf(path: string): Promise<PartLines[]> {
       continue;
     }
     if (!Array.isArray(value)) continue;
-    const [tag, a, b, c] = value as unknown[];
+    const [tag, , b, c] = value as unknown[];
     if (tag === 'x') later(current, c);
     else if (tag === 'c' && typeof b === 'string' && ID.test(b) && typeof c === 'string') {
       const ids = current.foundSince.get(c);
       if (ids) ids.push(b);
       else current.foundSince.set(c, [b]);
-    } else if (tag === 'p' && typeof a === 'string' && ID.test(a)) current.wrote.push(a);
-    else if (tag === 'g' && typeof b === 'string' && ID.test(b)) current.wrote.push(b);
+    }
   }
   return parts;
 }
@@ -213,7 +216,7 @@ export async function runPartsOf(path: string, journals: ForgeRunJournal): Promi
         const target = read.remap.table[sourceId];
         return target !== undefined ? [target] : [];
       }),
-      wrote: said.wrote,
+      wrote: said.wrote.ids,
       ...(said.found ? { found: said.found } : {}),
       ...(said.stamps.stamps ? { stamped: said.stamps.stamps } : {}),
       ...(said.startedAt ? { startedAt: said.startedAt } : {}),

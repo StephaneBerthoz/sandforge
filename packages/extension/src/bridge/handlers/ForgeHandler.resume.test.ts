@@ -826,7 +826,7 @@ describe('a run taken up where it stopped', () => {
         store?.beginPart(new Date());
         store?.keepStamps(stampsKeptLine(USER));
         const { id, from, by, to } = STAMPED;
-        store?.keepStamps(foundBeforeLine(1, [{ id, at: from, by }]));
+        store?.keepStamps(foundBeforeLine(1, [{ id, at: from, by }], new Date()));
         store?.keepStamps(leftAfterLine(1, [{ id, at: to }]));
         store?.setMapping('created', ACCOUNT, NEW_ACCOUNT, 'Account');
         store?.patched(NEW_CONTACT, 'AccountId');

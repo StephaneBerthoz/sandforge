@@ -3314,11 +3314,12 @@ export interface ForgeExecutionResult {
   /**
    * Of a run that took up another where it stopped (`resumed`), the records
    * the parts before it created that it wrote to, by target id: a lookup one
-   * owed, filled in; a status given back. A removal of those parts reads what
-   * it wrote then as the run's doing, not as a change since: removed part by
-   * part, the cut part's removal kept its opportunity as changed since the
-   * run for the synced quote the resume had given it. Absent when it wrote to
-   * none, from a run whose ids are in its journal, and from runs recorded before.
+   * owed, filled in; a status given back, or whose call was never answered. A
+   * removal of those parts reads what it wrote then as the run's doing, not as
+   * a change since: removed part by part, the cut part's removal kept its
+   * opportunity as changed since the run for the synced quote the resume had
+   * given it. Absent when it wrote to none, from a run whose ids are in its
+   * journal, and from runs recorded before.
    */
   wroteToEarlierParts?: string[];
   /**

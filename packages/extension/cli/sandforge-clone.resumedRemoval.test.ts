@@ -677,6 +677,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         betweenTheParts?: () => void;
         beforeTheItems?: () => void;
         afterTheItems?: () => void;
+        /** Gives the order its status back in place of the resume, whose call has no answer. */
+        unanswered?: (order: Copied) => void;
       } = {},
       late?: string,
     ): Promise<void> {
@@ -729,7 +731,22 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         ),
       );
       meanwhile.afterTheItems?.();
+      const { unanswered } = meanwhile;
       for (const n of activated) {
+        if (unanswered) {
+          setClock(at('10:02:03'));
+          const hungUp = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+          const lost = async (): Promise<void> => {
+            throw hungUp;
+          };
+          const call = stamps.watching({ updateRecords: lost as typeof writes.updateRecords });
+          await expect(
+            call.updateRecords(TARGET_ORG, 'Order', [{ Id: ORDERS[n].target }]),
+          ).rejects.toBe(hungUp);
+          unanswered(ORDERS[n]);
+          lines.push(['k', 'Order', ORDERS[n].target, 'unknown']);
+          continue;
+        }
         await updated('Order', ORDERS[n], '10:02:03', { Status: 'Activated' });
         lines.push(['g', 'Order', ORDERS[n].target]);
       }
@@ -867,6 +884,59 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       await ordersRun([1]);
 
       await expectKept(0);
+    });
+
+    describe.each([
+      ['a journal of today', false],
+      ['a journal kept by 1.92.0', true],
+    ])('a status the resume gave back whose answer was lost, by %s', (_which, old) => {
+      const activatedBy = (by: string) => (order: Copied) =>
+        edited('Order', order, '10:02:04', { Status: 'Activated' }, by);
+
+      it('takes the order, whose status the call did give', async () => {
+        journalOf192 = old;
+        // Both, of a version that does not say how it left one it wrote under.
+        await ordersRun([0, 1], { unanswered: activatedBy(MEMORY_ORG_USER) });
+
+        const removed = await remove('10:05:00');
+
+        expect(removed.objects.reduce((sum, o) => sum + o.deleted, 0)).toBe(14);
+        expect(removed.status).toBe('success');
+        expect(left()).toEqual({});
+      });
+
+      it('keeps the order a colleague gave its status, the call having come to nothing', async () => {
+        journalOf192 = old;
+        await ordersRun([0, 1], {
+          unanswered: (order) =>
+            activatedBy(order === ORDERS[1] ? COLLEAGUE : MEMORY_ORG_USER)(order),
+        });
+
+        await expectKept(1);
+      });
+
+      it('keeps the order someone changed after the resume, as the run’s user even', async () => {
+        journalOf192 = old;
+        await ordersRun([0, 1], { unanswered: activatedBy(MEMORY_ORG_USER) });
+        edited('Order', ORDERS[1], '10:04:00', { Description: 'Call first' });
+
+        await expectKept(1);
+      });
+    });
+
+    it('keeps the order in Draft a resume of 1.92.0 looked at and wrote nothing to, someone having changed it since', async () => {
+      journalOf192 = true;
+      await ordersRun([], {
+        afterTheItems: () => {
+          lines.push(['k', 'Order', ORDERS[0].target, 'unknown']);
+          lines.push(['k', 'Order', ORDERS[0].target, 'past']);
+          edited('Order', ORDERS[0], '10:02:02', { Status: 'Activated' });
+        },
+      });
+
+      await remove('10:05:00');
+
+      expect(org.all('Order').map((order) => order.Id)).toContain(ORDERS[0].target);
     });
 
     describe('the cut part killed during a call the org ended long after', () => {

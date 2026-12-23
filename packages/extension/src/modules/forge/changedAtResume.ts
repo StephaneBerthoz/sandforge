@@ -52,6 +52,7 @@ const beforeSchema = z.tuple([
   z.literal(BEFORE_WRITE_TAG),
   z.string(),
   z.array(z.tuple([idSchema, z.string(), z.string()])),
+  z.string(),
 ]);
 const afterSchema = z.tuple(
   [z.literal(AFTER_WRITE_TAG), z.string(), z.array(z.tuple([idSchema, z.string()]))],
@@ -89,12 +90,17 @@ export function stampsKeptLine(user: string): string {
   return JSON.stringify([BEFORE_WRITE_TAG, user]);
 }
 
-/** The line that keeps how the org dates the records the write `write` is about to go to or under. */
-export function foundBeforeLine(write: number, found: readonly Stamp[]): string {
+/**
+ * The line that keeps how the org dates the records the write `write` is about
+ * to go to or under, and when it goes, `sentAt`, on this machine's clock: a
+ * part killed since ends no earlier, an update having no other line.
+ */
+export function foundBeforeLine(write: number, found: readonly Stamp[], sentAt: Date): string {
   return JSON.stringify([
     BEFORE_WRITE_TAG,
     String(write),
     found.map(({ id, at, by }) => [id, at, by]),
+    sentAt.toISOString(),
   ]);
 }
 
@@ -131,6 +137,8 @@ export class StampsRead {
   /** Key of the user the part wrote as; none of a part that kept nothing. */
   private user?: string;
   private readonly records = new Map<string, ForgeStampedAtResume>();
+  /** When the last of those writes went, on the clock of the machine that sent it. */
+  lastSentAt?: string;
   /** The records of each write no line says the end of yet. */
   private readonly open = new Map<string, string[]>();
 
@@ -141,7 +149,10 @@ export class StampsRead {
       const kept = keptSchema.safeParse(value);
       if (kept.success) this.user = keyOf(kept.data[1]);
       const read = beforeSchema.safeParse(value);
-      if (read.success) this.before(read.data[1], read.data[2]);
+      if (read.success) {
+        this.before(read.data[1], read.data[2]);
+        this.lastSentAt = read.data[3];
+      }
       return true;
     }
     if (line.startsWith(`["${AFTER_WRITE_TAG}"`)) {
@@ -186,6 +197,39 @@ export class StampsRead {
   /** What the part says of each such record; undefined for a part of a version that kept none. */
   get stamps(): ForgeStampedAtResume[] | undefined {
     return this.user === undefined ? undefined : [...this.records.values()];
+  }
+}
+
+/**
+ * Reads, line by line, the records one part of a run says it wrote to beyond
+ * those it created: a lookup filled in (`["p", id, field]`), a status given
+ * back (`["g", object, id]`), and one whose call was never answered
+ * (`["k", object, id, "unknown"]`), which may have given it. Unsaid, that one
+ * read as someone's change: its order stayed, with its products and account.
+ * Not one the part found past Draft (`"past"`): it wrote nothing to it.
+ */
+export class WroteToRead {
+  private readonly said = new Set<string>();
+  /** Those whose status the part asked for, by the last word it has of each. */
+  private readonly asked = new Set<string>();
+
+  /** Take `line`; false for one that says nothing of it. */
+  take(line: string): boolean {
+    const tag = /^\["([pgk])"/.exec(line)?.[1];
+    if (tag === undefined) return false;
+    const value = parsed(line);
+    if (!Array.isArray(value)) return true;
+    const id: unknown = tag === 'p' ? value[1] : value[2];
+    if (typeof id !== 'string' || !ID_RE.test(id)) return true;
+    if (tag !== 'k') this.said.add(id);
+    else if (value[3] === 'past') this.asked.delete(id);
+    else this.asked.add(id);
+    return true;
+  }
+
+  /** Those records, each once. */
+  get ids(): string[] {
+    return [...new Set([...this.said, ...this.asked])];
   }
 }
 

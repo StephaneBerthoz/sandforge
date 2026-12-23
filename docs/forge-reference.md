@@ -451,7 +451,8 @@ deleted — is kept on those parts, the history listing them or not (older runs
 are found from the plans kept of them and from the run's journal), and their
 removal takes it as the run's doing, not as a change since. So is what a
 resumed part wrote to the records of the parts before it — a lookup they
-owed, filled in, such as the quote an opportunity syncs — and a record it
+owed, filled in, such as the quote an opportunity syncs, or a status given
+back, the answer of its call lost or not — and a record it
 linked to that the platform wrote as the run went, such as the contact role
 written with an opportunity: the resumed part's entry keeps which records it
 wrote to once its journal is dropped. And so is a record the org dated anew as

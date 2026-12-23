@@ -288,14 +288,15 @@ describe("a run's journal", () => {
     const store = journal.open('run');
     store.beginPart(STARTED);
     store.keepStamps(stampsKeptLine(user));
-    store.keepStamps(foundBeforeLine(1, [{ id: NEW_ACCOUNT_A, at: from, by: user }]));
+    store.keepStamps(foundBeforeLine(1, [{ id: NEW_ACCOUNT_A, at: from, by: user }], new Date()));
     store.keepStamps(leftAfterLine(1, [{ id: NEW_ACCOUNT_A, at: to }]));
     store.patched(NEW_CONTACT_A, 'AccountId');
     store.gaveStatus('Order', '801000000000001AAA');
+    store.noteHeldAs('Order', '801000000000002AAA', 'unknown');
     store.close();
 
     expect(await journal.saidOfEarlierParts('run', 1)).toEqual({
-      wrote: [NEW_CONTACT_A, '801000000000001AAA'],
+      wrote: [NEW_CONTACT_A, '801000000000001AAA', '801000000000002AAA'],
       stamped: [{ id: NEW_ACCOUNT_A, from, by: user, to }],
     });
     expect(await journal.saidOfEarlierParts('run', 0)).toEqual({ wrote: [] });

@@ -7,12 +7,15 @@ import {
   ownLaterWrites,
   StampsRead,
   stampsKeptLine,
+  WroteToRead,
   type LaterPart,
 } from './changedAtResume';
 
 const RUN_USER = '005000000000001AAA';
 const COLLEAGUE = '005000000000002AAA';
 const ORDER = '801000000000001AAA';
+
+const SENT_AT = new Date('2026-12-22T10:02:00.000Z');
 
 const at = (time: string): string => `2026-12-22T${time}.000+0000`;
 const ms = (time: string): number => Date.parse(at(time));
@@ -25,7 +28,7 @@ function stampsOf(...lines: string[]): StampsRead {
 }
 /** The write `n` finds the order dated `time` by `by`. */
 const finds = (n: number, time: string, by = RUN_USER): string =>
-  foundBeforeLine(n, [{ id: ORDER, at: at(time), by }]);
+  foundBeforeLine(n, [{ id: ORDER, at: at(time), by }], SENT_AT);
 /** The write `n` leaves the order dated `time`, or as it was. */
 const leaves = (n: number, time?: string): string =>
   leftAfterLine(n, time === undefined ? [] : [{ id: ORDER, at: at(time) }]);
@@ -43,6 +46,7 @@ describe('what a journal says of how a part found and left the records of the on
     expect(read.stamps).toEqual([
       { id: ORDER, from: at('10:00:02'), by: RUN_USER, to: at('10:02:09') },
     ]);
+    expect(read.lastSentAt).toBe(SENT_AT.toISOString());
   });
 
   it('says of none what the last write left once someone changed it between two of them', () => {
@@ -95,6 +99,33 @@ describe('what a journal says of how a part found and left the records of the on
     expect(foundAtResumeOf(line.slice(0, -4))).toBeUndefined();
     expect(foundAtResumeOf(`["g","Order","${ORDER}"]`)).toBeUndefined();
     expect(foundAtResumeOf('["h","Order"]')).toBeUndefined();
+  });
+});
+
+describe('what a journal says a part wrote to beyond the records it created', () => {
+  const id = (n: number): string => `801${String(n).padStart(12, '0')}AAA`;
+
+  it('is a lookup filled in, a status given back, and one whose call was never answered', () => {
+    const read = new WroteToRead();
+    for (const line of [
+      ['p', id(1), 'ContractId'],
+      ['p', id(1), 'OpportunityId'],
+      ['g', 'Order', id(2)],
+      ['k', 'Order', id(3), 'unknown'],
+      ['k', 'Order', id(4), 'unknown'],
+      ['k', 'Order', id(4), 'draft'],
+      // Past Draft when it was looked at, or left so: nothing was written to it.
+      ['k', 'Order', id(5), 'past'],
+      ['k', 'Order', id(6), 'unknown'],
+      ['k', 'Order', id(6), 'past'],
+      ['k', 'Order', 'not an id', 'unknown'],
+    ]) {
+      expect(read.take(JSON.stringify(line))).toBe(true);
+    }
+    expect(read.take(`["g","Order","${id(7)}`)).toBe(true);
+    expect(read.take(`["c","${id(8)}","${id(9)}","Order"]`)).toBe(false);
+
+    expect(read.ids).toEqual([id(1), id(2), id(3), id(4)]);
   });
 });
 

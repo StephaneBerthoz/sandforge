@@ -30,7 +30,7 @@ import {
   type RunFile,
   type StoredRoots,
 } from './ForgeRunStore.js';
-import { StampsRead } from './changedAtResume.js';
+import { StampsRead, WroteToRead } from './changedAtResume.js';
 import type { RunRecords } from './ForgeRunRemoval.js';
 import {
   callsInFlight,
@@ -960,9 +960,7 @@ export class ForgeRunJournal {
   /**
    * What the part `part` of the journal `journalId` says of the records of
    * the parts before it. Those it wrote to beyond those it created, by target
-   * id, each once: those whose lookups its second pass filled in
-   * (`["p", id, field]`) and those it gave a status back (`["g", object,
-   * id]`). How its writes found and left those they went to or under
+   * id, each once (`WroteToRead`). How its writes found and left those they went to or under
    * (`StampsRead`). A part taking a run up fills in what the parts before it
    * owed: the history keeps it all on the part's entry
    * (`ForgeExecutionResult.wroteToEarlierParts`, `stampedAtResume`), for the
@@ -973,7 +971,7 @@ export class ForgeRunJournal {
     journalId: string,
     part: number,
   ): Promise<{ wrote: string[]; stamped?: ForgeStampedAtResume[] }> {
-    const wrote = new Set<string>();
+    const wrote = new WroteToRead();
     const stamps = new StampsRead();
     const nothing = { wrote: [] };
     let head = false;
@@ -996,19 +994,10 @@ export class ForgeRunJournal {
         if (current > part) break;
         continue;
       }
-      if (current === part && stamps.take(line)) continue;
-      if (current !== part || !(line.startsWith('["p"') || line.startsWith('["g"'))) continue;
-      try {
-        const value: unknown = JSON.parse(line);
-        if (!Array.isArray(value)) continue;
-        const id: unknown = value[0] === 'p' ? value[1] : value[2];
-        if (idSchema.safeParse(id).success) wrote.add(String(id));
-      } catch {
-        // The last line of a window that closed mid-write: the others stand.
-      }
+      if (current === part && !stamps.take(line)) wrote.take(line);
     }
     const stamped = stamps.stamps;
-    return { wrote: [...wrote], ...(stamped ? { stamped } : {}) };
+    return { wrote: wrote.ids, ...(stamped ? { stamped } : {}) };
   }
 
   /** Drop the journal of a run that ended: the run history holds what it created. */
