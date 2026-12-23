@@ -22,9 +22,11 @@
  * - **a state filed under another org**, or one that does not read: a destroy
  *   would take back records of an org it does not describe;
  * - **no state on a Developer Edition org or a sandbox** without
- *   `--accept-no-state`: an earlier apply's records cannot be told from the
- *   org's own, and would be created twice. A scratch org usually lives as long
- *   as the job that applies to it: it is warned of, not refused. A sandbox
+ *   `--accept-no-state`, or the alias typed at the question an apply asks on
+ *   a terminal when no run of the environment is kept: an earlier apply's
+ *   records cannot be told from the org's own, and would be created twice. A
+ *   scratch org usually lives as long as the job that applies to it:
+ *   it is warned of, not refused. A sandbox
  *   whose state this machine kept under its former Id, on the same host, was
  *   refreshed since: what the state named went with the refresh, and no flag
  *   is asked;
@@ -435,7 +437,8 @@ export function stateTargetRefusal(
  * org's own, and would be created twice; on a scratch org, a warning. When
  * the journal directory still keeps runs of the environment on the org — the
  * state alone lost, or set aside — it says `state recover` rebuilds the state
- * from them.
+ * from them; when it keeps none, that an apply on a terminal asks the alias
+ * instead, which the caller passes as `acceptNoState` once it will ask.
  *
  * A sandbox whose state this machine kept under its former Organization Id,
  * on the same host, was refreshed since (`refreshed`, from
@@ -470,16 +473,32 @@ export function noStateGuard(
         'rebuilds the state from them'
       : '');
   if (target.kind === 'scratch' || acceptNoState) return { warning: said };
+  // Runs kept say an apply ran here: the state is rebuilt, never accepted at a question.
+  const wayOn = runsKept
+    ? `On ${KIND_WORDS[target.kind]} that lives on, apply asks --accept-no-state to go ahead: ` +
+      'restore the journal directory of the apply before it, or give the flag.'
+    : 'If no apply ran there before, go ahead: on a terminal, apply asks you to type the ' +
+      'alias; with --yes, it takes --accept-no-state. If one did, restore the journal ' +
+      'directory it kept.';
   return {
     refusal: {
       code: 'NO_STATE',
-      message:
-        `${said.charAt(0).toUpperCase()}${said.slice(1)}. On ${KIND_WORDS[target.kind]} ` +
-        'that lives on, apply asks --accept-no-state to go ahead: restore the journal ' +
-        'directory of the apply before it, or give the flag. Nothing was written.',
+      message: `${said.charAt(0).toUpperCase()}${said.slice(1)}. ${wayOn} Nothing was written.`,
       exit: 1,
     },
   };
+}
+
+/**
+ * What the question of an apply on a terminal says first when this machine
+ * keeps no state of the org and no run of the environment: the alias typed
+ * then accepts it, as `--accept-no-state` does.
+ */
+export function noStateQuestion(env: string, alias: string): string {
+  return (
+    `No earlier apply of ${env} to ${alias} is known on this machine: if one ran elsewhere, ` +
+    'its records would be created twice.'
+  );
 }
 
 /**

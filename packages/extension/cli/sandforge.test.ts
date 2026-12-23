@@ -174,7 +174,8 @@ describe('sandforge, the scripts of this folder under one command', () => {
       ).not.toHaveProperty('refusal');
     }
     expect(said).toContain(
-      'a first env apply to a Developer Edition or a sandbox takes --accept-no-state too',
+      'a first env apply to a Developer Edition or a sandbox asks you to type its alias, or ' +
+        'takes --accept-no-state with --yes',
     );
   });
 

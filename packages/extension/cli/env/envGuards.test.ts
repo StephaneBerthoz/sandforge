@@ -411,7 +411,11 @@ describe('no state of the environment on this machine', () => {
           exit: 1,
         },
       });
-      expect('refusal' in refused && refused.refusal.message).toContain('--accept-no-state');
+      expect('refusal' in refused && refused.refusal.message).toContain(
+        'If no apply ran there before, go ahead: on a terminal, apply asks you to type the ' +
+          'alias; with --yes, it takes --accept-no-state. If one did, restore the journal ' +
+          'directory it kept. Nothing was written.',
+      );
       expect(noStateGuard(target(kind), 'case-flow', true)).toEqual({
         warning: expect.stringContaining('would be created twice'),
       });
@@ -430,6 +434,8 @@ describe('no state of the environment on this machine', () => {
     const kept = noStateGuard(target('developer'), 'case-flow', false, true);
     expect('refusal' in kept && kept.refusal.message).toContain(hint);
     expect('refusal' in kept && kept.refusal.message).toContain('--accept-no-state');
+    // An apply ran here: its state is rebuilt, never accepted at a question.
+    expect('refusal' in kept && kept.refusal.message).not.toContain('on a terminal');
     expect(noStateGuard(target('scratch'), 'case-flow', false, true)).toEqual({
       warning: expect.stringContaining(hint),
     });

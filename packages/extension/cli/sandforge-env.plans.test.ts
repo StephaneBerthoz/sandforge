@@ -399,7 +399,7 @@ describe('what a plan ends on', () => {
 describe('plan --accept-no-state and --accept-automation', () => {
   it('plans what apply would do with them: no state accepted on a Developer Edition is a warning, not a refusal', async () => {
     const refused = envPlanSchema.parse((await run(['plan', '--org', 'TGT', '--json'])).answer);
-    expect(refused.refusal).toContain('apply asks --accept-no-state to go ahead');
+    expect(refused.refusal).toContain('with --yes, it takes --accept-no-state');
 
     const accepted = envPlanSchema.parse(
       (await run(['plan', '--org', 'TGT', '--json', '--accept-no-state'])).answer,

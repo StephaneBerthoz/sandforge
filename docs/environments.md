@@ -448,7 +448,7 @@ state: none on this machine
 totals: 1 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
 API requests: about 0, 14000 left; not counted: the requests of the run of customers, which its script does not estimate
 data storage: about 0 MB, 5 MB left
-an apply now would be refused (NO_STATE): This machine keeps no state of uat-masked on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. On a sandbox that lives on, apply asks --accept-no-state to go ahead: restore the journal directory of the apply before it, or give the flag. Nothing was written.
+an apply now would be refused (NO_STATE): This machine keeps no state of uat-masked on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. If no apply ran there before, go ahead: on a terminal, apply asks you to type the alias; with --yes, it takes --accept-no-state. If one did, restore the journal directory it kept. Nothing was written.
 
 Plan: nothing was written to uat.
 A real run would be refused, 1 reason, said above: NO_STATE.
@@ -658,7 +658,7 @@ API requests: about 45, 14000 left
 data storage: about 0 MB, 5 MB left
 emails to people: 2, which the line accepts with --accept-user-emails
 warning: uat: listed by its My Domain
-an apply now would be refused (NO_STATE): This machine keeps no state of uat-testers on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. On a sandbox that lives on, apply asks --accept-no-state to go ahead: restore the journal directory of the apply before it, or give the flag. Nothing was written.
+an apply now would be refused (NO_STATE): This machine keeps no state of uat-testers on uat: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. If no apply ran there before, go ahead: on a terminal, apply asks you to type the alias; with --yes, it takes --accept-no-state. If one did, restore the journal directory it kept. Nothing was written.
 
 Plan: nothing was written to uat.
 A real run would be refused, 1 reason, said above: NO_STATE.
@@ -1902,7 +1902,9 @@ apply:
                              under System email only too; without it the plan refuses the
                              apply (USERS_EMAILS_NOT_ACCEPTED), and no file accepts it
   --accept-no-state          apply to a Developer Edition or a sandbox this machine has no state
-                             of: records an earlier apply left there would be created twice
+                             of: records an earlier apply left there would be created twice; on a
+                             terminal, without --yes, the alias typed at the question accepts it,
+                             unless the journal directory keeps runs of the environment
   --handoff <file.md>        write the handoff note there once the apply ended, outside the
                              repository that holds the file unless --out-in-repository; without
                              it, a file whose audits ask handoff: true keeps it in handoff/ of
@@ -2107,7 +2109,7 @@ $ sandforge env plan --file ../case-flow/sandforge.yaml --org uat
 uat is a sandbox, and its Organization Id 00Dxx0000001gPLEAY is not listed under targets.sandboxes, nor its My Domain acme--uat: nothing Salesforce says tells a sandbox that holds a client's records from a developer's, so each one the file writes to is listed, reviewed with the file. A refresh changes the Id: a sandbox listed by it before its refresh is listed again, or listed by its My Domain, which a refresh keeps: { myDomain: acme--uat }. Nothing was read or written.
 ```
 
-**No state, on a Developer Edition org or a sandbox, without `--accept-no-state`.** Records an earlier apply left there cannot be told from the org's own, and would be created twice; a plan says what an apply would meet, and the apply refuses. On a scratch org, which usually lives as long as the job that fills it, it is a warning, as in the plan above:
+**No state, on a Developer Edition org or a sandbox, without `--accept-no-state`.** Records an earlier apply left there cannot be told from the org's own, and would be created twice; a plan says what an apply would meet, and the apply refuses. On a terminal, without `--yes`, a first apply asks instead: its question says so first -- `No earlier apply of case-flow to my-de is known on this machine: if one ran elsewhere, its records would be created twice.` --, and the alias typed accepts it. With `--yes`, `--json` or no terminal, it refuses, so a CI job whose cache was lost stays stopped; and so it does, on a terminal too, while the journal directory keeps runs of the environment on the org, whose state `state recover` rebuilds. On a scratch org, which usually lives as long as the job that fills it, it is a warning, as in the plan above:
 
 <!-- replay: developer -->
 
@@ -2124,15 +2126,15 @@ state: none on this machine
 totals: 2 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
 API requests: about 81, 14000 left; not counted: what contacts draws from the records accounts writes first
 data storage: about 0.02 MB, 5 MB left
-an apply now would be refused (NO_STATE): This machine keeps no state of case-flow on my-de: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. On a Developer Edition org that lives on, apply asks --accept-no-state to go ahead: restore the journal directory of the apply before it, or give the flag. Nothing was written.
+an apply now would be refused (NO_STATE): This machine keeps no state of case-flow on my-de: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. If no apply ran there before, go ahead: on a terminal, apply asks you to type the alias; with --yes, it takes --accept-no-state. If one did, restore the journal directory it kept. Nothing was written.
 
-refused (NO_STATE): This machine keeps no state of case-flow on my-de: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. On a Developer Edition org that lives on, apply asks --accept-no-state to go ahead: restore the journal directory of the apply before it, or give the flag. Nothing was written.
+refused (NO_STATE): This machine keeps no state of case-flow on my-de: records an earlier apply left there, from another machine or a cache that was not restored, cannot be told from the org’s own, and would be created twice. If no apply ran there before, go ahead: on a terminal, apply asks you to type the alias; with --yes, it takes --accept-no-state. If one did, restore the journal directory it kept. Nothing was written.
 apply: failure; state serial 0
 $ echo $?
 1
 ```
 
-A `destroy` that took everything back keeps the state, every resource in it destroyed: the next `apply` creates them again, with no `--accept-no-state`. Only a state lost, or never kept on this machine, meets that refusal: give the flag once you know the org holds nothing of the environment.
+A `destroy` that took everything back keeps the state, every resource in it destroyed: the next `apply` creates them again, with no `--accept-no-state`. Only a state lost, or never kept on this machine, meets that refusal: give the flag, or type the alias at the question on a terminal, once you know the org holds nothing of the environment.
 
 **A frozen resource's dataset that is not the one its file pins**: the plan blocks it, both digests named -- [A frozen resource](#a-frozen-resource) shows it. A dataset inside the repository that holds the file is refused, exit `2`, as the journal directory is.
 

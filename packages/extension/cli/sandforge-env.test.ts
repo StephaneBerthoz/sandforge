@@ -839,6 +839,101 @@ describe('the guards, as the command line meets them', () => {
     expect(world.records('Account')).toHaveLength(2);
   });
 
+  describe('a first apply to a Developer Edition org on a terminal', () => {
+    const FIRST =
+      'No earlier apply of case-flow to DEV is known on this machine: if one ran elsewhere, its ' +
+      'records would be created twice. Type DEV to apply case-flow to it as planned:';
+
+    /** A terminal that answers `typed` to every question, and keeps them. */
+    const terminal = (typed: string) => {
+      const asked: string[] = [];
+      return {
+        asked,
+        ask: async (question: string) => {
+          asked.push(question);
+          return typed;
+        },
+      };
+    };
+
+    it('applies once the alias is typed at a question that says no earlier apply is known, and asks it no more', async () => {
+      worldOf();
+      const { asked, ask } = terminal('DEV');
+
+      const applied = await run(['apply', '--org', 'DEV'], { ask });
+
+      expect(applied.code).toBe(0);
+      expect(asked).toEqual([FIRST]);
+      expect(world.records('Account')).toHaveLength(2);
+      expect(stdout.join('')).toContain('warning: this machine keeps no state of case-flow on DEV');
+      // The state it kept is the next apply's: nothing to write, nothing asked.
+      expect((await run(['apply', '--org', 'DEV'], { ask })).code).toBe(0);
+      expect(asked).toEqual([FIRST]);
+      expect(world.records('Account')).toHaveLength(2);
+    });
+
+    it('writes nothing when the alias typed is not the org’s, exit 1', async () => {
+      worldOf();
+      const { asked, ask } = terminal('dev');
+
+      const applied = await run(['apply', '--org', 'DEV'], { ask });
+
+      expect(applied.code).toBe(1);
+      expect(asked).toEqual([FIRST]);
+      expect(stdout.join('')).toContain('Nothing was written: the alias typed is not the org’s.');
+      expect(world.records('Account')).toEqual([]);
+      expect(existsSync(join(journalDir, 'env', ORG_ID))).toBe(false);
+    });
+
+    it('still refuses it where no question is asked: --yes, --json, or no terminal', async () => {
+      worldOf();
+      const { asked, ask } = terminal('DEV');
+
+      const withYes = await run(['apply', '--org', 'DEV', '--yes', '--json'], { ask });
+      expect(withYes.code).toBe(1);
+      expect(envRunResultSchema.parse(withYes.answer).refusalCodes).toEqual(['NO_STATE']);
+
+      const withJson = await run(['apply', '--org', 'DEV', '--json'], { ask });
+      expect(withJson.code).toBe(1);
+      expect(envRunResultSchema.parse(withJson.answer).refusalCodes).toEqual(['NO_STATE']);
+      expect(asked).toEqual([]);
+
+      const stdin = process.stdin as NodeJS.ReadStream & { isTTY?: boolean };
+      const tty = stdin.isTTY;
+      stdin.isTTY = false as never;
+      try {
+        const piped = await run(['apply', '--org', 'DEV']);
+        expect(piped.code).toBe(1);
+        expect(stdout.join('')).toContain('refused (NO_STATE)');
+      } finally {
+        stdin.isTTY = tty as never;
+      }
+      expect(world.records('Account')).toEqual([]);
+
+      // The way out the refusal names, with --yes: the flag.
+      const refused = envRunResultSchema.parse(withYes.answer).refusal ?? '';
+      expect(refused).toContain('on a terminal, apply asks you to type the alias');
+      expect(refused).toContain('with --yes, it takes --accept-no-state');
+      expect((await run(['apply', '--org', 'DEV', '--yes', '--accept-no-state'])).code).toBe(0);
+      expect(world.records('Account')).toHaveLength(2);
+    });
+
+    it('still refuses it, the alias asked for nothing, where the journal directory keeps runs of the environment: state recover rebuilds its state', async () => {
+      worldOf();
+      expect((await run(['apply', '--org', 'DEV', '--yes', '--accept-no-state'])).code).toBe(0);
+      rmSync(join(journalDir, 'env', ORG_ID, 'case-flow', 'state.json'));
+      const { asked, ask } = terminal('DEV');
+
+      const again = await run(['apply', '--org', 'DEV'], { ask });
+
+      expect(again.code).toBe(1);
+      expect(asked).toEqual([]);
+      expect(stdout.join('')).toContain('state recover rebuilds the state from them');
+      expect(stdout.join('')).not.toContain('on a terminal, apply asks you');
+      expect(world.records('Account')).toHaveLength(2);
+    });
+  });
+
   it('applies again to a Developer Edition org a destroy took everything back from, without --accept-no-state', async () => {
     // Deleted with its last record, the state left the next apply refused as
     // if a cache had been lost: a pipeline that destroys after each run gave

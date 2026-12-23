@@ -176,6 +176,7 @@ import {
   envTargetOf,
   myDomainListingWords,
   noStateGuard,
+  noStateQuestion,
   sameOrganization,
   sandboxListing,
   stateRefusal,
@@ -341,7 +342,9 @@ apply:
                              under System email only too; without it the plan refuses the
                              apply (USERS_EMAILS_NOT_ACCEPTED), and no file accepts it
   --accept-no-state          apply to a Developer Edition or a sandbox this machine has no state
-                             of: records an earlier apply left there would be created twice
+                             of: records an earlier apply left there would be created twice; on a
+                             terminal, without --yes, the alias typed at the question accepts it,
+                             unless the journal directory keeps runs of the environment
   --handoff <file.md>        write the handoff note there once the apply ended, outside the
                              repository that holds the file unless --out-in-repository; without
                              it, a file whose audits ask handoff: true keeps it in handoff/ of
@@ -1079,6 +1082,8 @@ interface Prepared {
   warnings: string[];
   /** What a real apply would meet: no state without --accept-no-state. */
   noState?: EnvRefusal;
+  /** No state and no run kept, which the apply's question on a terminal says: the alias typed accepts it. */
+  noStateAsked?: true;
   /** The state this machine kept of the sandbox before its refresh, set aside: the plan says it. */
   refreshed?: EnvPlanRefreshed;
   /** The file lets the sandbox through by its My Domain. */
@@ -1173,6 +1178,7 @@ async function prepare(
   }
   const warnings: string[] = [];
   let noState: EnvRefusal | undefined;
+  let noStateAsked = false;
   let refreshed: EnvPlanRefreshed | undefined;
   const plans = args.command === 'plan' || args.command === 'apply';
   if (state === undefined && plans) {
@@ -1180,16 +1186,23 @@ async function prepare(
     // A state of this sandbox kept under its former Id, on the same host:
     // the refresh took what it held, and it is set aside, never deleted.
     const before = await store.refreshedOf(target, resolved.checked.file.name);
+    // A first apply on a terminal asks the alias, which accepts it: a job
+    // with --yes, --json or no terminal, its cache lost, stays refused.
+    const asked =
+      !args.acceptNoState && !runsKept && asksOnTerminal(args, deps) && target.kind !== 'scratch';
     const guarded = noStateGuard(
       target,
       resolved.checked.file.name,
-      args.acceptNoState,
+      args.acceptNoState || asked,
       runsKept,
       before,
     );
     if ('refusal' in guarded) noState = guarded.refusal;
     else if (guarded.refreshed !== undefined) refreshed = guarded.refreshed;
-    else warnings.push(guarded.warning);
+    else {
+      warnings.push(guarded.warning);
+      noStateAsked = asked;
+    }
   }
   // Let through by its My Domain, which a refresh keeps: said, and that its
   // Id changed since the last apply, as a sandbox deleted and made again
@@ -1247,6 +1260,7 @@ async function prepare(
     state,
     warnings,
     ...(noState !== undefined ? { noState } : {}),
+    ...(noStateAsked ? { noStateAsked: true as const } : {}),
     ...(refreshed !== undefined ? { refreshed } : {}),
     listedByMyDomain,
     runner:
@@ -2469,6 +2483,21 @@ async function afterApply(
   return { result: answered, before, after };
 }
 
+/**
+ * Whether an apply asks for the alias on a terminal before it writes: not
+ * with `--yes`, `--json` or a plan kept, and not with no terminal, where it
+ * stops at the question. A test's `ask` stands for the terminal.
+ */
+function asksOnTerminal(args: CliArgs, deps: EnvCliDeps): boolean {
+  return (
+    args.command === 'apply' &&
+    !args.yes &&
+    !args.json &&
+    args.plan === undefined &&
+    (deps.ask !== undefined || process.stdin.isTTY === true)
+  );
+}
+
 /** Ask for the org's alias to be typed, or go on when `--yes` said so. */
 async function confirmed(
   args: CliArgs,
@@ -2743,12 +2772,15 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           say(savedPlanHeldLine(args.plan, saved));
         }
         const writes = plan.refusal === undefined && planChanges(plan);
+        const question = `Type ${prepared.target.alias} to apply ${plan.env} to it as planned:`;
         if (
           writes &&
           !(await confirmed(
             args,
             deps,
-            `Type ${prepared.target.alias} to apply ${plan.env} to it as planned:`,
+            prepared.noStateAsked === true
+              ? `${noStateQuestion(plan.env, prepared.target.alias)} ${question}`
+              : question,
             say,
           ))
         ) {

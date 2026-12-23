@@ -175,7 +175,8 @@ the sf aliases of your orgs (sf alias list names them):
   Apply the sandforge.yaml of this folder:
     pnpm exec tsx packages/extension/cli/sandforge-env.ts plan --org DEV
 Without --dry-run, or with env apply in place of env plan, the same line does it; a first env
-apply to a Developer Edition or a sandbox takes --accept-no-state too, as the plan says.
+apply to a Developer Edition or a sandbox asks you to type its alias, or takes --accept-no-state
+with --yes, as the plan says.
 
 Conventions, in every command:
   An org is named by its sf alias: --org, --target, --source; ${ORG_WORDS.join(' or ')} after sandforge <command>, where there is one.
