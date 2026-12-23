@@ -1150,7 +1150,9 @@ export const SidePanel: React.FC = () => {
                 />
               </>
             )}
-            <FreeDeveloperEditionLink testId="sidepanel-first-org-free" />
+            {/* Asked once the CLI is known to hold none: under a button that
+                imports four orgs, "No org yet?" was wrong. */}
+            {cliOrgCount === 0 && <FreeDeveloperEditionLink testId="sidepanel-first-org-free" />}
           </section>
         </div>
       )}

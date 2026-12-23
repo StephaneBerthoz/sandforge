@@ -588,13 +588,24 @@ describe('SidePanel', () => {
       });
     });
 
-    it('says a free Developer Edition exists while no org is registered, and no longer once one is', () => {
+    it('says a free Developer Edition exists to someone whose CLI holds no org, and no longer once one is registered', () => {
       render(<SidePanel />);
       deliverOrgs([]);
+      fromExtension({ type: 'sidebar:cliOrgs', payload: { count: 0 } });
       const link = within(screen.getByTestId('sidepanel-first-org-free')).getByRole('link');
       expect(link).toHaveAttribute('href', 'https://developer.salesforce.com/signup');
 
       deliverOrgs([mockOrg], 'org-1');
+      expect(screen.queryByTestId('sidepanel-first-org-free')).toBeNull();
+    });
+
+    it('asks "No org yet?" of nobody whose CLI holds orgs, nor before the CLI has been read', () => {
+      render(<SidePanel />);
+      deliverOrgs([]);
+      expect(screen.queryByTestId('sidepanel-first-org-free')).toBeNull();
+
+      fromExtension({ type: 'sidebar:cliOrgs', payload: { count: 4 } });
+      expect(screen.getByTestId('sidepanel-first-org-import')).toBeInTheDocument();
       expect(screen.queryByTestId('sidepanel-first-org-free')).toBeNull();
     });
 
