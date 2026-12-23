@@ -1039,6 +1039,11 @@ describe('previewLines', () => {
     expect(changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } })[0]).toContain(
       'given back as --accept-unmask asks, the org unmasked',
     );
+    // A masking left part way takes them for masked, and its resume said it ended a success.
+    expect(changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } })[1]).toMatch(
+      /^ {2}a DataOps masking of these records stopped part way is not told of it, .+: give it up, .*dataops\S* anonymize --abandon, and run it again$/,
+    );
+    expect(changedSinceLines({ maskedSince })).toHaveLength(1);
     expect(changedSinceLines({})).toEqual([]);
     expect(
       previewJson('DEV-SB', { checkpointId: 'ck-1', ...checkpoint }, { diff, estimate }),
