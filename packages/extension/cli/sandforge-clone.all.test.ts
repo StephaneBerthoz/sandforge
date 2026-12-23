@@ -921,6 +921,35 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       );
     });
 
+    it('names the fields the target takes no value of once it ran: its dry run reads none of the rows that carry one', async () => {
+      const fieldsNotWritten = async (flag: string): Promise<unknown> => {
+        const conn = withFakeOrgs().TGT.conn as unknown as {
+          sobject: (name: string) => { describe: () => Promise<DescribeSObjectResult> };
+          describe$: (name: string) => Promise<DescribeSObjectResult>;
+        };
+        // The target's account has no Phone; the source's three have one.
+        const shown = (described: DescribeSObjectResult): DescribeSObjectResult => ({
+          ...described,
+          fields: described.fields.filter(({ name }) => name !== 'Phone'),
+        });
+        const { sobject, describe$ } = conn;
+        conn.sobject = (name) => {
+          const asked = sobject(name);
+          return { ...asked, describe: async () => shown(await asked.describe()) };
+        };
+        conn.describe$ = async (name) => shown(await describe$(name));
+        stdout.length = 0;
+        expect(await run(argv(flag, '--json', '--no-anonymize'))).toBeUndefined();
+        const summary = JSON.parse(stdout.join('')) as { result: { fieldsNotWritten?: unknown } };
+        return summary.result.fieldsNotWritten;
+      };
+
+      expect(await fieldsNotWritten('--dry-run')).toBeUndefined();
+      expect(await fieldsNotWritten('--yes')).toEqual([
+        { objectApiName: 'Account', field: 'Phone', reason: 'absent', rows: 3 },
+      ]);
+    });
+
     it('leaves out what --exclude-object names before discovery counts or describes it', async () => {
       const orgs = withFakeOrgs();
 

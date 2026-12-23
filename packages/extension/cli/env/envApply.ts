@@ -153,6 +153,7 @@ import {
 } from './envState.js';
 import { StepAnswerError, reasonLineOf, type EnvRunCount } from './kinds/common.js';
 import {
+  FORGE_SCRIPT,
   forgeRootsPlanFileOf,
   forgeRunCount,
   forgeVerifyLine,
@@ -160,6 +161,7 @@ import {
   readForgeVerify,
   verificationShortOf,
 } from './kinds/forge.js';
+import { forgeFieldLines } from './kinds/forgeFieldsLeftOut.js';
 import {
   frozenRunCount,
   frozenSasOf,
@@ -2465,6 +2467,10 @@ export function runResultLines(
     // apart from what the org refused, and said under it.
     if (step.script === 'sandforge-seed' && step.phase === 'run') {
       lines.push(...seedNoteLines(step.answer));
+    }
+    // The fields the org took no value of from a clone, which ends with 0.
+    if (step.script === FORGE_SCRIPT && step.phase === 'run') {
+      lines.push(...forgeFieldLines(step.answer));
     }
   }
   for (const skip of result.skipped ?? []) lines.push(`  ${skip.resource}: not run, ${skip.why}`);

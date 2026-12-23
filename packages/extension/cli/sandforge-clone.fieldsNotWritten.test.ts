@@ -1,6 +1,9 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Connection, DescribeSObjectResult } from 'jsforce';
-import type { ForgeFieldNotWritten } from '@sandforge/shared';
+import type { EnvRunResult, ForgeFieldNotWritten } from '@sandforge/shared';
 
 vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 vi.mock('./sfSession.js', async (importOriginal) => {
@@ -11,6 +14,13 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 import { loadOrg, makeConn } from './sfSession.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
 import { jsonResult, main, summaryLines } from './sandforge-clone';
+import { runResultLines } from './env/envApply.js';
+import {
+  forgeDryRunCount,
+  forgeRunCount,
+  readForgeDryRun,
+  readForgeRun,
+} from './env/kinds/forge.js';
 import type { ExecutionSummary } from '../src/modules/forge/ForgeExecutor.js';
 
 /*
@@ -280,5 +290,61 @@ describe('sandforge-clone, a target that shows fewer of the account’s fields t
       { objectApiName: 'Account', field: 'Legacy__c', reason: 'absent', rows: 1 },
       { objectApiName: 'Account', field: 'Region__c', reason: 'hidden', rows: 1 },
     ]);
+  });
+
+  // What an environment's `forge` resource is made of: the clone's own --json,
+  // read by the plan and by the apply, which said nothing of these fields.
+  it('has the plan of an environment name them, from what its dry run prints', async () => {
+    expect(await run('--dry-run', '--json')).toBeUndefined();
+
+    const counted = forgeDryRunCount(readForgeDryRun(stdout));
+    expect(counted.refusal).toBeUndefined();
+    expect(counted.notes).toEqual([
+      'Account: would be sent without Legacy__c on 1 row: not in the target; deploy it there to copy its values',
+      'Account: would be sent without Region__c on 1 row: hidden from the user the run writes as by field-level security; give that user Edit on it',
+    ]);
+  });
+
+  it('has the apply of an environment name them under its step, and keep them in its --json, from the summary its run writes and prints', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fields-not-written-'));
+    const summaryFile = join(dir, '1.summary.json');
+    let kept: string;
+    try {
+      expect(await run('--json', '--summary', summaryFile)).toBeUndefined();
+      kept = readFileSync(summaryFile, 'utf8');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    // The apply reads the file first, and what the run printed without one.
+    const answer = readForgeRun(kept);
+    expect(readForgeRun(stdout).result).toEqual(answer.result);
+    const { created, objects } = forgeRunCount(answer);
+    const step = {
+      resource: 'example',
+      phase: 'run',
+      run: 1,
+      script: 'sandforge-clone',
+      exitCode: 0,
+      status: 'applied',
+      objects,
+      answer,
+    };
+    const result = { steps: [step], status: 'success', state: { serial: 2 } };
+    expect(created).toBe(1);
+    expect(runResultLines(result as unknown as EnvRunResult, 'apply')).toEqual([
+      '',
+      '  example run 1: exit 0, applied  Account 1 created',
+      '      Account: sent without Legacy__c on 1 row: not in the target; deploy it there to copy its values',
+      '      Account: sent without Region__c on 1 row: hidden from the user the run writes as by field-level security; give that user Edit on it',
+      'apply: success; state serial 2',
+    ]);
+    // Of its --json, the clone's own words, under the key the clone gives them.
+    const printedByTheClone = JSON.parse(stdout) as { result: { fieldsNotWritten: unknown } };
+    expect(printedByTheClone.result.fieldsNotWritten).toHaveLength(2);
+    expect(answer.result).toHaveProperty(
+      'fieldsNotWritten',
+      printedByTheClone.result.fieldsNotWritten,
+    );
   });
 });
