@@ -196,6 +196,9 @@ const NEVER_GIVEN: Record<NeverGiven, { why: string; toWriteIt: string }> = {
  * that never got its account. One sentence per cause: told to let the run
  * write `AccountId`, a user whose rights in the target keep it from it had
  * nothing to change in the run.
+ *
+ * @param accounts - The accounts of those contacts, or a contact itself where
+ *   an earlier part wrote it and its account is not known.
  */
 export function neverGivenReason(
   accounts: ReadonlySet<string>,
@@ -585,7 +588,13 @@ export class PrivateContacts {
         if (sent !== undefined) ofItsAccount(index, sent);
       } else if (!found.withAccount) {
         if (withoutIt.has(index)) {
-          neverGiven.notWritten.set(index, String(rows[index]?.[ACCOUNT_OF_A_CONTACT]));
+          // A direct relation names its contact's account. Any other names
+          // another one, and nothing in hand says which is the contact's.
+          const direct = rows[index]?.['IsDirect'] === true;
+          neverGiven.notWritten.set(
+            index,
+            direct ? String(rows[index]?.[ACCOUNT_OF_A_CONTACT]) : contact,
+          );
         } else {
           withoutAccount.set(index, found.id);
         }

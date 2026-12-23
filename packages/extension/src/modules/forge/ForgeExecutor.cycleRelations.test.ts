@@ -827,7 +827,9 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
           samples: [
             {
               recordSummary: 'ContactId → Contact (2 records)',
-              messages: [`Not written: ${neverGivenReason(new Set([FIRST]))}`],
+              // The direct relation names its contact's account; the other names
+              // the contact, its own account being another one's.
+              messages: [`Not written: ${neverGivenReason(new Set([FIRST, OTHER]))}`],
             },
           ],
         }),
