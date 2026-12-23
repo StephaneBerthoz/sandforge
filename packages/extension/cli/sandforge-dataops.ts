@@ -2301,10 +2301,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // having read and written nothing.
     const uncounted = counted.filter((o) => o.count === null).map((o) => o.objectApiName);
     if (uncounted.length > 0) {
-      fail(
+      const message =
         `${uncounted.join(', ')}: the org did not count the records a run would mask, so ` +
-          'nothing was masked (its reason is in the warning above).',
-      );
+        'nothing was masked (its reason is in the warning above).';
+      emit('run', refusedJson([{ code: COUNT_FAILED, message }]));
+      fail(message);
       return;
     }
     log(

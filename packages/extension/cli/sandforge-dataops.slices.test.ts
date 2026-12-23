@@ -38,7 +38,7 @@ const validateConnection = vi.hoisted(() => vi.fn());
 
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
-import { SlicedOrg, type SlicedRow } from '../src/test/slicedOrg.js';
+import { SlicedOrg, type SlicedOrgOptions, type SlicedRow } from '../src/test/slicedOrg.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { typedWord } from './invocation.js';
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
@@ -415,6 +415,33 @@ describe('sandforge-dataops in slices', () => {
       expect(stdout + stderr).toContain('reads Contact.Phone masked');
       expect(org.journal.some((call) => call.kind === 'update')).toBe(false);
     });
+
+    it.each<[string, string, SlicedOrgOptions]>([
+      ['an object the org will not count', 'COUNT_FAILED', { countTimesOut: true }],
+      ['an object it counts and will not read', 'SNAPSHOT_NOT_TAKEN', { timeoutAbove: 2 }],
+      [
+        'a field it does not show the user',
+        'MASKING_FIELDS_UNSEEN',
+        { fields: Object.keys(contactsOf(1)[0]!).filter((field) => field !== 'Phone') },
+      ],
+    ])(
+      'refuses a run under the code its dry run gave, for %s: exit 1',
+      async (_, code, options) => {
+        const org = new SlicedOrg(contactsOf(5), options);
+
+        expect(await run(org, ...line('--dry-run', '--json'))).toBe(1);
+        expect(JSON.parse(stdout)).toMatchObject({ wouldBeRefusedCodes: [code] });
+
+        expect(await run(org, ...line('--yes', '--json'))).toBe(1);
+        const said = JSON.parse(stdout) as {
+          refused?: { code: string };
+          posted: Array<{ type: string; payload: { code?: string } }>;
+        };
+        const error = said.posted.find((message) => message.type === 'dataops:error');
+        expect(said.refused?.code ?? error?.payload.code).toBe(code);
+        expect(org.journal.some((call) => call.kind === 'update')).toBe(false);
+      },
+    );
 
     it('gives up a set left open: nothing more masked, its key gone, its slices kept to restore, and a new run goes: exit 0', async () => {
       const org = new SlicedOrg(contactsOf(250));

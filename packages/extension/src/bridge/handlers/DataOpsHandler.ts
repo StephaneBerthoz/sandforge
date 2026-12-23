@@ -58,6 +58,7 @@ import {
 } from './HandlerTypes.js';
 import type { Connection, QueryOptions, QueryResult } from 'jsforce';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
 import {
@@ -1014,8 +1015,14 @@ function templateNotFound(templateId: string): Error {
   return new Error(`Template "${templateId}" not found.`);
 }
 
-/** The code a masking run is recorded with when the org would not count an object's rows. */
+/** The code a masking run ends on, and is recorded with, when the org would not count an object's rows. */
 export const COUNT_FAILED = 'COUNT_FAILED';
+
+/** The code of a run that failed before it wrote: the guard's refusal, or a count the org would not give. */
+function stopCode(err: unknown): string | undefined {
+  const uncounted = (err as { code?: unknown } | null)?.code === COUNT_FAILED;
+  return uncounted ? COUNT_FAILED : guardRefusalCode(err);
+}
 
 /**
  * The code a masking run is stopped with, before its first write, when the
@@ -1856,13 +1863,17 @@ export class DataOpsHandler implements DomainHandler {
    * A count the org gave up on, said with what narrows it: a large table
    * counted on a field it does not index runs out of time, and runs out of
    * time again, so the run is masked in slices on an indexed field. Any other
-   * refusal is the org's own, as it was.
+   * refusal is in the org's own words. Both carry {@link COUNT_FAILED}, but for a
+   * connection that failed, whose own code the page offers a reconnect on.
    *
    * @param err - What the count was answered with.
    * @param objectApiName - The object counted.
    */
   private countGaveUp(err: unknown, objectApiName: string): unknown {
-    if (!HEAVY_READ_CODES.has(orgReasonCode(err))) return err;
+    if (err instanceof OrgConnectionError) return err;
+    const said = (message: string): Error =>
+      Object.assign(new Error(message), { code: COUNT_FAILED });
+    if (!HEAVY_READ_CODES.has(orgReasonCode(err))) return said(extractErrorMessage(err));
     const way = this.onCommandLine
       ? 'give --slices, which reads the object a slice at a time by Id and plans on the ' +
         "org's own figure when no count comes, or narrow --where to an indexed field, such as a " +
@@ -1871,7 +1882,7 @@ export class DataOpsHandler implements DomainHandler {
         "org's own figure when no count comes, or narrow the run from the command line with " +
         `sandforge dataops anonymize --object ${objectApiName} --where on an indexed field, such ` +
         'as a range of CreatedDate';
-    return new Error(
+    return said(
       `${extractErrorMessage(err)} The org gave up counting the ${objectApiName} records the ` +
         `run would mask: ${way}. Nothing was masked.`,
     );
@@ -6338,7 +6349,7 @@ export class DataOpsHandler implements DomainHandler {
         told !== reason || duplicatesSaid
           ? new Error(duplicatesSaid ? `${told} ${duplicatesSaid}` : told)
           : err,
-        { code: guardRefusalCode(err), extraPayload },
+        { code: stopCode(err), extraPayload },
       );
       sendOperationFailed(this.deps, operationId, reason, retryable, {
         context: failure,

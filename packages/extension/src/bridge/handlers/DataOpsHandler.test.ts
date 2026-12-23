@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DataOpsHandler } from './DataOpsHandler.js';
+import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import type { AuditLogEntry, BaseMessage } from '@sandforge/shared';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -651,6 +652,8 @@ describe('DataOpsHandler', () => {
       const errors = postedMessages().filter((m) => m.type === 'dataops:error');
       expect(errors).toHaveLength(1);
       expect(errors[0].payload.message).toContain("sObject type 'Contact' is not supported.");
+      // The code its dry run says it is refused with.
+      expect(errors[0].payload.code).toBe('COUNT_FAILED');
       const trail = vi
         .mocked(deps.configStore.set)
         .mock.calls.filter(([key]) => key === 'audit:trail');
@@ -666,6 +669,28 @@ describe('DataOpsHandler', () => {
         }),
       ]);
       expect(trail[0][1]).not.toHaveProperty([0, 'guard']);
+    });
+
+    it('answers a connection lost as it counts under its own code, which offers the reconnect', async () => {
+      const { query } = await countingOrg({});
+      query.mockRejectedValue(
+        new OrgConnectionError('ORG_AUTH_EXPIRED', 'org-1', 'the session of the org expired.'),
+      );
+      deps.infraServices = {
+        productionGuard: { check: vi.fn(), confirmIfNeeded: vi.fn() },
+      } as unknown as NonNullable<HandlerDeps['infraServices']>;
+
+      await handler.handle(
+        inboundRequest({
+          id: 'msg-a8b',
+          type: 'dataops:anonymize',
+          timestamp: Date.now(),
+          payload: { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects: ['Contact'] },
+        } as BaseMessage),
+      );
+
+      const [error] = postedMessages().filter((m) => m.type === 'dataops:error');
+      expect(error?.payload).toMatchObject({ code: 'ORG_AUTH_EXPIRED', orgId: 'org-1' });
     });
 
     it('says what narrows a count the org gave up on, on the page and on a command line', async () => {
