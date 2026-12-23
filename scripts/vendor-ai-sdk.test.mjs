@@ -178,6 +178,27 @@ test('vendorableDeps ships what is both declared and imported — nothing else',
   assert.deepEqual(vendor.vendorableDeps({}, new Set(['zod'])), []);
 });
 
+test('withoutComments keeps the statements, the names a script answers and the licence notices', async () => {
+  const written = vendor.withoutComments(
+    [
+      '/*! Licence kept */',
+      '/** Dropped. */',
+      'export const made = (() => {',
+      '  class Client {',
+      '    // Dropped too.',
+      '    static twin = () => Client.name;',
+      '  }',
+      '  return Client;',
+      '})();',
+    ].join('\n'),
+  );
+
+  assert.match(written, /\/\*! Licence kept \*\//);
+  assert.doesNotMatch(written, /Dropped/);
+  const { made } = await import(`data:text/javascript,${encodeURIComponent(written)}`);
+  assert.deepEqual([made.name, made.twin()], ['Client', 'Client']);
+});
+
 // ── End-to-end over a fixture tree ───────────────────────────────────────────
 // A fixture SDK carrying what the real one carries: CJS and ESM entry points,
 // zod helpers behind an optional peer (one of them re-exported by
@@ -457,6 +478,28 @@ test('the vendored tree carries the SDK entry points and no zod', { timeout: 120
     'zod ships, and nothing the extension loads needs it',
   );
   assert.equal(existsSync(join(sdkDest, 'helpers', 'zod.mjs')), false);
+  // Written without its comments, the copy still loads and makes a client.
+  const said = execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { pathToFileURL } from 'node:url';
+      const { default: Client } = await import(pathToFileURL(process.argv[1]).href);
+      const client = new Client({
+        apiKey: 'none',
+        fetch: async () =>
+          new Response('{"content":[{"type":"text","text":"read"}]}', {
+            headers: { 'content-type': 'application/json' },
+          }),
+      });
+      const answer = await client.messages.create({ model: 'm', max_tokens: 1, messages: [] });
+      console.log(Client.name, answer.content[0].text);`,
+      join(sdkDest, 'index.mjs'),
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.equal(said.trim(), 'Anthropic read');
   // json-schema-to-ts is a declared dependency of the SDK that no shipped
   // runtime file imports — it must stay out of the VSIX on that evidence.
   assert.equal(existsSync(join(outDir, 'json-schema-to-ts')), false);

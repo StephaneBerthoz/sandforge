@@ -34,13 +34,23 @@
  *
  * The copy is pruned (type defs, source maps, TS sources, docs, nested
  * node_modules, and the SDK files that need an optional peer) — only the
- * runtime payload the extension can load is kept.
+ * runtime payload the extension can load is kept. Its scripts are written
+ * without their comments and spaces, half of what they weigh in the VSIX; the
+ * names, the statements and the licence notices stay as published.
  *
  * Usage: `node scripts/vendor-ai-sdk.mjs [extensionDir]`. Invoked by the
  * extension's `build` script, right after esbuild; the optional argument lets
  * the tests drive the real script over a fixture tree.
  */
-import { cpSync, existsSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { createRequire, isBuiltin } from 'node:module';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
@@ -290,6 +300,22 @@ function packageDirOf(fromDir, name, dependent) {
   }
 }
 
+/**
+ * A script without its comments and spaces: every statement as published, the
+ * comments that carry a licence kept. A class esbuild renames, as it does one
+ * whose name its own body reads, still answers its published name.
+ */
+export function withoutComments(source) {
+  const { transformSync } = createRequire(join(defaultExtDir, 'package.json'))('esbuild');
+  return transformSync(source, {
+    loader: 'js',
+    target: 'esnext',
+    minifyWhitespace: true,
+    keepNames: true,
+    legalComments: 'inline',
+  }).code;
+}
+
 /** Copy `src` into the vendored tree, pruning what never runs. */
 function vendorPackage(name, src, outDir) {
   const dest = join(outDir, ...name.split('/'));
@@ -400,6 +426,12 @@ async function main(extensionDir) {
       unreached = [...sdkSources.keys()].filter((file) => !reached.has(file));
       const sdkDest = vendored.get(SDK_PKG);
       for (const file of unreached) rmSync(join(sdkDest, ...file.split('/')));
+    }
+  }
+
+  for (const dest of vendored.values()) {
+    for (const file of await filesMatching(dest, SCRIPT_FILE)) {
+      writeFileSync(file, withoutComments(readFileSync(file, 'utf8')));
     }
   }
 
