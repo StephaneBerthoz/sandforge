@@ -15,6 +15,7 @@ import {
   pipelineRewindStepConfigSchema,
 } from '@sandforge/shared';
 
+import { DELETED_BEFORE_MASKING_WORDS } from '../../modules/checkpoint/rewindOrg.js';
 import { StepCancelledError, StepExecutor } from '../../modules/automation/StepExecutor.js';
 import type { StepCheckContext, StepContext } from '../../modules/automation/StepExecutor.js';
 import { CheckpointStepRefused } from './CheckpointHandler.js';
@@ -1238,6 +1239,44 @@ describe('the Rewind step', () => {
     );
     expect(result.status).toBe('failed');
     expect(result.error).toContain('3 records still differ from the checkpoint');
+  });
+
+  it('says why a rewind that did not complete kept the records it left, each reason once, and none of the org’s words', async () => {
+    const kept = (objectApiName: string, count: number, message: string) => ({
+      objectApiName,
+      reason: 'kept',
+      count,
+      ids: [],
+      message,
+    });
+    const rewind = vi.fn(async () => ({
+      operationId: 'op',
+      checkpointId: CHECKPOINT_ID,
+      result: rewindResult({
+        status: 'partial',
+        residual: [
+          kept('Account', 2, DELETED_BEFORE_MASKING_WORDS),
+          kept('Lead', 1, 'Left converted.'),
+          kept('Contact', 1, DELETED_BEFORE_MASKING_WORDS),
+          { objectApiName: 'Case', reason: 'refused', count: 3, ids: [], message: 'Jane Roe' },
+        ],
+      } as Partial<RewindResult>),
+      notes: [],
+      estimate: {} as never,
+    }));
+
+    const result = await executorWith(runners({ rewind })).execute(
+      step('rewind', REWIND),
+      context(),
+    );
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('7 records still differ from the checkpoint');
+    expect(result.error).toContain(
+      `Account (2), Contact (1): ${DELETED_BEFORE_MASKING_WORDS} Lead (1): Left converted.`,
+    );
+    expect(result.error).toContain('rewind to a checkpoint taken after the masking');
+    expect(result.error).not.toContain('Jane Roe');
   });
 
   it('ends cancelled when a Stop ended the rewind once it had written', async () => {

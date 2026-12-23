@@ -475,7 +475,9 @@ export const OUT_OF_REACH_WORDS =
 export const DELETED_BEFORE_MASKING_WORDS =
   'Left in the recycle bin: deleted before DataOps masked fields of its object since the ' +
   'checkpoint, or with such a record, it would come back with the values the masking never ' +
-  'read. Not made again; a rewind that gives the masked fields back brings it back.';
+  'read. Not made again. A rewind that gives the masked fields back (--accept-unmask, or its box ' +
+  "on the Checkpoints page) brings it back, unmasking the org; a pipeline's Rewind step gives " +
+  'none back: have it rewind to a checkpoint taken after the masking.';
 
 /**
  * Why a rewind leaves as it is what the preview named it cannot take back,

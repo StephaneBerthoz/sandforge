@@ -1911,6 +1911,23 @@ function rewoundWords(result: RewindResult): string {
   );
 }
 
+/**
+ * Why a rewind kept the records it left as they are, in its own words, each
+ * reason once with the records it holds for: the count alone said they still
+ * differ, and not what to do. A refusal's words are the org's, which may
+ * quote a value, and are left to the rewind's own result.
+ */
+function keptWords(residual: RewindResult['residual']): string {
+  const byReason = new Map<string, string[]>();
+  for (const { objectApiName, reason, count, message } of residual) {
+    if (reason !== 'kept' || message === undefined) continue;
+    const said = byReason.get(message) ?? [];
+    said.push(`${objectApiName} (${count})`);
+    byReason.set(message, said);
+  }
+  return [...byReason].map(([message, objects]) => ` ${objects.join(', ')}: ${message}`).join('');
+}
+
 /** Until when Undo, on the Checkpoints page, takes a rewind back, as a clause. */
 function undoWords(result: RewindResult): string {
   return result.undo
@@ -2021,7 +2038,7 @@ function rewindHandler(runners: PipelineStepRunners): StepHandler {
           (result.unread && result.unread.length > 0
             ? `, and ${result.unread.map((unread) => unread.objectApiName).join(', ')} could not be read`
             : '') +
-          `; ${undoWords(result)}.${mutedSaid}`,
+          `; ${undoWords(result)}.${keptWords(result.residual)}${mutedSaid}`,
       );
     }
     return completed(
