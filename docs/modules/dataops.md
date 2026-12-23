@@ -646,7 +646,7 @@ mask:
   the case, the accents and the signs around it,
   `(unknown)` and `NON RENSEIGNE` among them --: typed in its department
   too, it stays there. The record's first name -- a value of one word, of a
-  field whose name says a first name, a given name, a prénom or a Vorname,
+  field whose name says a first name, a given name, a prénom, a Vorname or a voornaam,
   its plural's letter ending it, `Prenoms`, and, besides, only a role, an
   ordinal or a number, `Customer_First_Name__c`, never a letter alone,
   `Prenom_N__c`; any other value, a whole name or the value of a
@@ -1419,9 +1419,10 @@ one person's records, export them, and erase them.
   run, from their API names, labels and types (an `email` or `phone` type, a
   name like `Birthdate` or `MailingStreet`). It reads each word of an API
   name too, for a text field (and a date, for a birth date), in English,
-  French, German, Spanish and Portuguese: `Customer_SSN__c`,
-  `Bank_Account_Number__c`, `Birth_Date__c`, `Prenom__c`,
-  `Nom_de_famille__c`, `Vorname__c`, `Apellido__c` and `NIR__c` are named.
+  French, German, Spanish, Portuguese and Dutch: `Customer_SSN__c`,
+  `Bank_Account_Number__c`, `Birth_Date__c`, `Given_Name__c`, `Prenom__c`,
+  `Nom_de_famille__c`, `Vorname__c`, `Apellido__c`, `Achternaam__c` and
+  `NIR__c` are named.
   The words alone name no picklist (`Address_Type__c`). In a Sync, a field
   the target marks unique, which a write may match on, is not anonymized for
   its words, nor for a French social security number or a name in another

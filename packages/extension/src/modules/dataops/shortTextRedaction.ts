@@ -136,12 +136,13 @@ function wordsPattern(original: string): RegExp {
 /**
  * The words of a field's API name that say it holds a first name, as the
  * personal data detector reads a person's name: a first name, a given name, a
- * "prénom", a "Vorname" — `FirstName`, `First_Name__c`, `CustomerFirstName__c`.
+ * "prénom", a "Vorname", a "voornaam" — `FirstName`, `First_Name__c`, `CustomerFirstName__c`.
  * Their plural's letter is taken with them only where it ends the word
  * ({@link pluralOf}): "Vornamen" took the N of `VornameName__c`, and the
  * field was read as a first name; what follows is read for a name.
  */
-const FIRST_NAME_WORDS = /(first[\s_]?name|given[\s_]?name|pr[eé]nom|vorname)([sn]?)/giu;
+const FIRST_NAME_WORDS =
+  /(first[\s_]?name|given[\s_]?name|pr[eé]nom|vorname|voorna(?:am|men))([sn]?)/giu;
 
 /** The words of a field's API name that say it holds a middle name: `MiddleName`, `Middle_Name__c`. */
 const MIDDLE_NAME_WORDS = /(middle[\s_]?name)(s?)/giu;
@@ -181,6 +182,7 @@ const NO_NAME_WORDS: ReadonlySet<string> = new Set([
   'customer',
   'client',
   'kunde',
+  'klant',
   'conjoint',
   'contact',
   'applicant',

@@ -614,6 +614,8 @@ describe('redactShortText', () => {
       'S_FirstName__c',
       'FirstName_N__c',
       'prenomsnom__c',
+      'Voornaam_Achternaam__c',
+      'Achternaam__c',
     ]) {
       expect(isFirstNameField(field), field).toBe(false);
       for (const [text, value] of [
@@ -653,6 +655,9 @@ describe('redactShortText', () => {
       'Prenoms__c',
       'FirstNames__c',
       'PRENOMS__c',
+      'Voornaam__c',
+      'Klant_Voornaam__c',
+      'Voornamen__c',
     ]) {
       expect(isFirstNameField(field), field).toBe(true);
       const named: KnownValue[] = [

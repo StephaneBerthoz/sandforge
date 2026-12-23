@@ -1038,6 +1038,39 @@ describe('ForgeAnonymizer', () => {
       expect(row.Label__c).toBe(last);
     });
 
+    it('finds in a short text the name a Given_Name__c, an Achternaam__c or a Voornaam_Achternaam__c holds', () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Case',
+        records: [
+          {
+            Given_Name__c: 'Dean',
+            Achternaam__c: 'Martinez',
+            Voornaam_Achternaam__c: 'Anna Visser',
+            Label__c: 'Martinez, Dean',
+            Subject: 'Dossier Anna Visser - 2024',
+            Title__c: 'Dean of Students',
+          },
+        ],
+        sourceIds: ['500000000000001AAA'],
+        fields: ['Given_Name__c', 'Achternaam__c', 'Voornaam_Achternaam__c'].map((name) => ({
+          name,
+          type: 'string',
+        })),
+        methods: {},
+        everything: true,
+        texts: ['Label__c', 'Subject', 'Title__c'].map((name) => ({
+          name,
+          type: 'string',
+          length: 80,
+        })),
+      });
+
+      expect(row.Given_Name__c).not.toBe('Dean');
+      expect(row.Label__c).toBe(`${String(row.Achternaam__c)}, ${String(row.Given_Name__c)}`);
+      expect(row.Subject).toBe(`Dossier ${String(row.Voornaam_Achternaam__c)} - 2024`);
+      expect(row.Title__c).toBe('Dean of Students');
+    });
+
     it('takes the first name beside the last name across one sign, and in a field that holds it alone', () => {
       const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
         objectApiName: 'Contact',

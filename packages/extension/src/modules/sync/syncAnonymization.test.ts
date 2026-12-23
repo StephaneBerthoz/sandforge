@@ -130,6 +130,9 @@ describe('syncTreatmentOf', () => {
       'Informal_First_Name__c',
       'Prenom_Usuel__c',
       'Spouse_First_Name__c',
+      // Named by no word the detector knew, each took a code's characters redrawn.
+      'Given_Name__c',
+      'Voornaam__c',
     ]) {
       expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
         generator: 'firstName',
@@ -143,6 +146,8 @@ describe('syncTreatmentOf', () => {
       'FirstName_Alias__c',
       'Legal_Last_Name__c',
       'Spouse_Prenom_Nom__c',
+      'Achternaam__c',
+      'Voornaam_Achternaam__c',
     ]) {
       expect(syncTreatmentOf('Contact', { name, type: 'string' }), name).toEqual({
         generator: 'lastName',

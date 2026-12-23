@@ -279,13 +279,15 @@ const PERSON_NAME =
   /(?<![a-z])(?:(?:first|last|middle|maiden)[\s_]?name(?:local)?|surname|suppliedname)(?![a-z])/;
 
 /**
- * A person's name in French, German, Spanish and Portuguese: a "prénom", a
- * "nom de famille" or "de naissance", a "Vorname" or "Nachname", an
- * "apellido", a "sobrenome". Not "nom", "nome" or "nombre" alone, which are
- * the record's own name as often, and a count in French.
+ * A person's name in French, German, Spanish, Portuguese and Dutch: a
+ * "prénom", a "nom de famille" or "de naissance", a "Vorname" or "Nachname",
+ * an "apellido", a "sobrenome", a "voornaam" or "achternaam". Not "nom",
+ * "nome" or "nombre" alone, which are the record's own name as often, and a
+ * count in French. And a "given name", which names no key either: a key named
+ * so went as read before, and a write may match on it.
  */
 const PERSON_NAME_OTHER_LANGUAGES =
-  /(?<![a-z])(?:pr[eé]noms?|nom[\s_]?de[\s_]?(?:famille|naissance)|vornamen?|nachnamen?|apellidos?|sobrenomes?)(?![a-z])/;
+  /(?<![a-z])(?:pr[eé]noms?|nom[\s_]?de[\s_]?(?:famille|naissance)|vornamen?|nachnamen?|apellidos?|sobrenomes?|(?:voor|achter)na(?:am|men)|given[\s_]?names?)(?![a-z])/;
 
 /**
  * The types a value is written in as text, beside the email and phone types.
@@ -302,7 +304,7 @@ const BIRTH_DATE_TYPES: ReadonlySet<string> = new Set([...TEXT_TYPES, 'date', 'd
 /**
  * Whether a field's API name says it holds a person's name, as the detector
  * reads it: run together, or by its words (`CustomerFirstName__c`,
- * `ContactPrenom__c`), in English, French, German, Spanish or Portuguese.
+ * `ContactPrenom__c`), in English, French, German, Spanish, Portuguese or Dutch.
  * Exported for the anonymizers, which pick a method by what a field holds and
  * must not take a name for something else.
  *

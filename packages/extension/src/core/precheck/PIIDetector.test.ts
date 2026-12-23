@@ -392,6 +392,10 @@ describe('PIIDetector', () => {
       ['Apellido__c', 'string'],
       ['Segundo_Apellido__c', 'string'],
       ['Sobrenome__c', 'string'],
+      ['Given_Name__c', 'string'],
+      ['Voornaam__c', 'string'],
+      ['Achternaam__c', 'string'],
+      ['Voornaam_Achternaam__c', 'string'],
       ['NIR__c', 'string'],
       ['Numero_Securite_Sociale__c', 'string'],
     ])('names %s, of type %s, by a word of its API name', (name, type) => {
@@ -522,7 +526,7 @@ describe('PIIDetector', () => {
       expect(isPersonNameField('AccountName__c')).toBe(false);
     });
 
-    it('reads its words, and names in French, German, Spanish and Portuguese, never "nom", "nome" or "nombre" alone', () => {
+    it('reads its words, and names in French, German, Spanish, Portuguese and Dutch, never "nom", "nome" or "nombre" alone', () => {
       expect(isPersonNameField('CustomerFirstName__c')).toBe(true);
       expect(isPersonNameField('Prenom__c')).toBe(true);
       expect(isPersonNameField('ContactPrenom__c')).toBe(true);
@@ -532,6 +536,12 @@ describe('PIIDetector', () => {
       expect(isPersonNameField('Kunde_Nachname__c')).toBe(true);
       expect(isPersonNameField('Apellidos__c')).toBe(true);
       expect(isPersonNameField('Sobrenome__c')).toBe(true);
+      expect(isPersonNameField('Given_Name__c')).toBe(true);
+      expect(isPersonNameField('GivenNames__c')).toBe(true);
+      expect(isPersonNameField('Voornaam__c')).toBe(true);
+      expect(isPersonNameField('Klant_Achternaam__c')).toBe(true);
+      expect(isPersonNameField('Forgiven_Name__c')).toBe(false);
+      expect(isPersonNameField('Naam__c')).toBe(false);
       expect(isPersonNameField('Nom__c')).toBe(false);
       expect(isPersonNameField('Nome__c')).toBe(false);
       expect(isPersonNameField('Nombre__c')).toBe(false);
