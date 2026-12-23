@@ -4375,7 +4375,7 @@
       "step1": "Escolha a Org de destino; a Org de origem já é a org selecionada no painel lateral.",
       "step2": "Cole um ID do registro ou uma consulta na aba SOQL, ou escolha ALL para copiar a org inteira, e clique em Descobrir grafo.",
       "step3": "Clique em Continuar para a revisão; com Anonimizar tudo, Dados pessoais conta também os nomes e os endereços.",
-      "step4": "Clique em Executar Forge; ao fim da execução, a primeira linha dos resultados diz o que foi copiado e o que falhou.",
+      "step4": "Clique em Executar Forge; a primeira linha dos resultados diz depois o que foi copiado e o que falhou.",
       "tip": "Simular não grava nada; Ensaiar grava uma amostra e a reverte; Remover os registros que esta execução criou, em Histórico, os apaga."
     },
     "seed": {

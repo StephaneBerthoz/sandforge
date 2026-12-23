@@ -4375,7 +4375,7 @@
       "step1": "Choisissez l'Org cible ; l'Org source est déjà l'org sélectionnée dans le panneau latéral.",
       "step2": "Collez un ID d'enregistrement ou une requête dans l'onglet SOQL, ou choisissez ALL pour copier toute l'org, puis cliquez sur Découvrir le graphe.",
       "step3": "Cliquez sur Passer à la revue ; avec Tout anonymiser, Données personnelles compte aussi les noms et les adresses.",
-      "step4": "Cliquez sur Exécuter le Forge ; une fois l'exécution terminée, la première ligne des résultats dit ce qui a été copié et ce qui a échoué.",
+      "step4": "Cliquez sur Exécuter le Forge ; la première ligne des résultats dit ensuite ce qui a été copié et ce qui a échoué.",
       "tip": "Simuler n'écrit rien ; Répéter dans la cible écrit un échantillon puis l'annule ; Supprimer les enregistrements créés par cette exécution, dans l'Historique, les efface."
     },
     "seed": {

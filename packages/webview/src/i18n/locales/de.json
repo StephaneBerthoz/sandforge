@@ -4375,7 +4375,7 @@
       "step1": "Wählen Sie die Ziel-Org; die Quell-Org ist bereits die im Seitenpanel ausgewählte Org.",
       "step2": "Fügen Sie eine Datensatz-ID oder auf dem Tab SOQL eine Abfrage ein, oder wählen Sie ALL für die gesamte Org, und klicken Sie auf Graph ermitteln.",
       "step3": "Klicken Sie auf Weiter zur Überprüfung; mit Alles anonymisieren zählt Personendaten auch Namen und Adressen.",
-      "step4": "Klicken Sie auf Forge ausführen; nach dem Lauf sagt die erste Zeile der Ergebnisse, was kopiert wurde und was fehlgeschlagen ist.",
+      "step4": "Klicken Sie auf Forge ausführen; die erste Zeile der Ergebnisse sagt dann, was kopiert wurde und was fehlschlug.",
       "tip": "Simulieren schreibt nichts; Testlauf im Ziel schreibt eine Stichprobe und setzt sie zurück; Die von diesem Durchlauf erstellten Datensätze entfernen, unter Verlauf, löscht sie."
     },
     "seed": {

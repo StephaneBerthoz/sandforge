@@ -11,7 +11,7 @@ Forge needs two orgs: one that holds the records, and one to fill. With a single
 1. Pick the Target Org; the Source Org is already the org selected in the side panel.
 2. Paste a Record ID, a query on the SOQL tab, or pick ALL to copy the whole org; click Discover Graph.
 3. Click Continue to Review; with Anonymize everything, Personal data counts names and addresses too.
-4. Click Execute Forge; once the run ends, the first line of the results says what it copied and what failed.
+4. Click Execute Forge; the first line of the results then says what it copied and what failed.
 
 **Tip:** Simulate writes nothing; Rehearse writes a sample and rolls it back; Remove the records this run created, in History, deletes them.
 
