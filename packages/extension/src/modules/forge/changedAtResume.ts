@@ -22,6 +22,11 @@
  * and keeps one a part found changed, whatever the run wrote to it after. A
  * journal that says nothing of it — kept by a version before, or a read the
  * org refused — leaves the record changed since the run, as it read before.
+ *
+ * It is read once, as the part begins. A change made while the part runs,
+ * before it writes under that record, is covered by the run's stamp with
+ * nothing left to show it: the record goes with the run, as one changed
+ * before the end of a run never cut does.
  */
 import type { ForgeFoundAtResume } from '@sandforge/shared';
 import * as z from 'zod';

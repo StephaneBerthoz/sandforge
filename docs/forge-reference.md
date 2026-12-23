@@ -445,6 +445,9 @@ in the target since the part before it stopped, one query for each object that
 part created records of, and what it found is kept with the run. A record
 someone changed in that time stays, whatever the resume wrote to it after, and
 so does one the resume of an earlier version wrote under, as it read nothing.
+What someone changes while the resume runs is not always told apart: a record
+the resume writes to, or writes others under after the change, goes with the
+run, as one changed before the end of a run never cut does.
 The removals of every part read when
 each of the others ran: the tracked change one part's removal had the org
 write on another part's opportunity holds nothing back. A record someone
@@ -461,7 +464,10 @@ The clone command does the same with `--resume`. Its removal of the journal
 that hang from another part's go before them, whichever part wrote them, an
 order either part activated is set back to Draft before any of its lines goes,
 and each record is read against the span of the part that wrote it, so what
-someone changed, or made, between two parts stays there too.
+someone changed, or made, between two parts stays there too. A record someone
+changed while the resume ran goes all the same when the resume wrote to it, or
+under it after the change: the preview counts it among the records to delete,
+not among those changed since.
 
 ## Retry what a run left out
 

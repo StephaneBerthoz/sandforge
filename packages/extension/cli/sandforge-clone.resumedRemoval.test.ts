@@ -27,6 +27,7 @@ import {
   type MemoryChild,
   type MemoryRow,
 } from '../src/test/memoryRemovalOrg.js';
+import type { CloneRemovalPreview } from './clone/remove';
 import { main } from './sandforge-clone';
 
 /*
@@ -589,10 +590,15 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
      * The cut part wrote the price book, its products and prices, the account
      * and two orders in Draft, those `activated` owed their status. The resume
      * wrote the items of both, then gave those orders their status back.
+     * `meanwhile` is what someone does in the target at each moment.
      */
     async function ordersRun(
       activated: readonly number[],
-      betweenTheParts: () => void = () => {},
+      meanwhile: {
+        betweenTheParts?: () => void;
+        beforeTheItems?: () => void;
+        afterTheItems?: () => void;
+      } = {},
     ): Promise<void> {
       await begin('10:00:00');
       wrote('Pricebook2', '10:00:01', [[PRICEBOOK, { Name: 'Book' }]]);
@@ -626,8 +632,9 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         ),
       );
       end('cancelled', '10:00:05');
-      betweenTheParts();
+      meanwhile.betweenTheParts?.();
       await begin('10:02:00');
+      meanwhile.beforeTheItems?.();
       wrote(
         'OrderItem',
         '10:02:01',
@@ -643,6 +650,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
             ] as const,
         ),
       );
+      meanwhile.afterTheItems?.();
       for (const n of activated) {
         edited('Order', ORDERS[n], '10:02:03', { Status: 'Activated' });
         lines.push(['g', 'Order', ORDERS[n].target]);
@@ -718,20 +726,54 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     ])(
       'keeps the order in Draft %s changed before the resume wrote its items, until told to take it',
       async (_who, by) => {
-        await ordersRun([1], () =>
-          edited('Order', ORDERS[0], '10:01:00', { Description: 'Call first' }, by),
-        );
+        await ordersRun([1], {
+          betweenTheParts: () =>
+            edited('Order', ORDERS[0], '10:01:00', { Description: 'Call first' }, by),
+        });
 
         await expectKept(0);
       },
     );
 
     it('keeps the order a colleague changed before the resume gave it its status back', async () => {
-      await ordersRun([1], () =>
-        edited('Order', ORDERS[1], '10:01:00', { Description: 'Call first' }, COLLEAGUE),
-      );
+      await ordersRun([1], {
+        betweenTheParts: () =>
+          edited('Order', ORDERS[1], '10:01:00', { Description: 'Call first' }, COLLEAGUE),
+      });
 
       await expectKept(1);
+    });
+
+    it('takes the order in Draft a colleague changed as the resume ran, before it wrote its items, and counts it to delete', async () => {
+      await ordersRun([1], {
+        beforeTheItems: () =>
+          edited('Order', ORDERS[0], '10:02:00', { Description: 'Call first' }, COLLEAGUE),
+      });
+
+      // The org keeps the last date alone, the run's: nothing shows the change.
+      setClock(at('10:04:00'));
+      await run(['--remove', journal, '--target', 'TGT', '--preview', '--json']);
+      const { preview } = JSON.parse(stdout.join('')) as { preview: CloneRemovalPreview };
+      expect(preview.objects.find((o) => o.objectApiName === 'Order')).toMatchObject({
+        planned: 2,
+        toDelete: 2,
+        changedSince: 0,
+      });
+
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toContainEqual(['Order', 2, 2, 0, 0]);
+      expect(removed.status).toBe('success');
+      expect(left()).toEqual({});
+    });
+
+    it('keeps the order in Draft a colleague changed as the resume ran, once it had written its items', async () => {
+      await ordersRun([1], {
+        afterTheItems: () =>
+          edited('Order', ORDERS[0], '10:02:02', { Description: 'Call first' }, COLLEAGUE),
+      });
+
+      await expectKept(0);
     });
 
     it('keeps the order in Draft the run’s user changed seconds after the resume ended', async () => {
