@@ -8,8 +8,9 @@
  * constants, the formulas and the transforms of its configuration. A rule that
  * matched a row on one of those names whoever holds the same value by chance:
  * linked, the row's children would hang from another person's record, on this
- * run and on every one after it. Such a row stays refused, and says why. The
- * rules are a clone's (`ruleMatchedFields.ts`).
+ * run and on every one after it. Such a row stays refused, and says why, as
+ * one the rule matched to several records does. The rules are a clone's
+ * (`ruleMatchedFields.ts`).
  */
 
 import type { FieldMapping } from '@sandforge/shared';
@@ -49,15 +50,21 @@ function sameValue(a: unknown, b: unknown): boolean {
   return a === b || ((a ?? '') === '' && (b ?? '') === '');
 }
 
+/** The fields a rule matched a row on that the run did not write as read. */
+interface NotAsRead {
+  fields: string[];
+  /** Whether the answer said the rule compared them. */
+  checked: boolean;
+  /** Whether each is an email or a phone the run drew, and nothing else. */
+  drawn: boolean;
+}
+
 /**
  * The fields a duplicate rule matched the row on that the run did not write
  * as read, and whether the answer said which those are; undefined when the
  * row may be linked.
  */
-function notAsRead(
-  row: RuledSyncRow,
-  answer: OperationOutcome,
-): { fields: string[]; checked: boolean; drawn: boolean } | undefined {
+function notAsRead(row: RuledSyncRow, answer: OperationOutcome): NotAsRead | undefined {
   const { sent, made, source, mappings, contactPoint, described } = row;
   const contacts = (of: SyncRow): SyncRow =>
     Object.fromEntries(Object.entries(of).filter(([field]) => contactPoint(field)));
@@ -95,27 +102,57 @@ function notAsRead(
   };
 }
 
+/** What writes the row whatever the rule matches: nothing is left to match it. */
+const RULE_OFF = "turn the target's duplicate rule off while the run writes.";
+
+/**
+ * What each way out does of a row the rule matched on numbers the run drew:
+ * as read, it is the source's own values the rule compares.
+ */
+const NUMBERS_AS_READ =
+  'With the emails and phone numbers written as read (untick Neutralize emails and phone ' +
+  'numbers in the panel, or --keep-contact-points), it is linked to the record the rule then ' +
+  'matches, or written as a new record when it matches none. To have it written as a new ' +
+  `record either way, ${RULE_OFF}`;
+
 /**
  * The answer of a row sent on its own, as the insert takes it: linked to the
  * record the rule named (`existingId`), or refused, saying the fields that
  * keep it from being, when the rule matched it on a value the run wrote of its
- * own — or may have, the answer not saying which fields it compared.
+ * own — or may have, the answer not saying which fields it compared. Matched
+ * to several records, it is linked to none, and says how many. Each says what
+ * the ways out it names do of the row.
  */
 export function ruledRowLink(row: RuledSyncRow, answer: OperationOutcome): OperationOutcome {
-  if (answer.success || !answer.duplicateMatch || !answer.existingId) return answer;
+  const several = answer.matchedSeveral;
+  if (answer.success || !answer.duplicateMatch || (!answer.existingId && !several)) return answer;
   const own = notAsRead(row, answer);
-  if (!own) return answer;
+  if (!own && !several) return answer;
   const [first = '', ...rest] = answer.errors;
+  const note = own ? notItsOwnNote(own, several) : severalNote(several ?? 0);
+  return { ...answer, existingId: undefined, errors: [`${first} ${note}`, ...rest] };
+}
+
+/** Why a row the rule matched on `own`'s fields is not linked, and what to do. */
+function notItsOwnNote(own: NotAsRead, several: number | undefined): string {
   const names = namedFields(own.fields);
-  const note =
-    'Not linked to the record the rule names, which may be another one: ' +
+  return (
+    (several
+      ? `Not linked to one of the ${several} records the rule names, which may be others: `
+      : 'Not linked to the record the rule names, which may be another one: ') +
     (own.checked
       ? `the rule matched this one on ${names}, not written as the source holds it. `
       : `the target did not say which fields the rule matched, and ${names} was not written as ` +
         'the source holds it. ') +
-    (own.drawn
-      ? 'Keep the emails and phone numbers as read (--keep-contact-points), or turn'
-      : 'Turn') +
-    " the target's duplicate rule off while the run writes, and it is written as a new record.";
-  return { ...answer, existingId: undefined, errors: [`${first} ${note}`, ...rest] };
+    (own.drawn ? NUMBERS_AS_READ : `To have it written as a new record, ${RULE_OFF}`)
+  );
+}
+
+/** Why a row the rule matched to `records` records, on what the source holds, is linked to none. */
+function severalNote(records: number): string {
+  return (
+    `Not linked: the rule matched ${records} records of the target, and nothing says which of ` +
+    'them it is. To have it linked, leave one of them in the target, the others merged into it ' +
+    `or deleted. To have it written as a new record, ${RULE_OFF}`
+  );
 }

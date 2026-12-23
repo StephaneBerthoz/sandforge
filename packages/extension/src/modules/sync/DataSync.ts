@@ -144,6 +144,11 @@ export interface OperationOutcome {
    */
   duplicateMatch?: DuplicateMatch;
   /**
+   * How many records of the object that rule matched, when they are several:
+   * which one the record is, nothing says, and `existingId` is absent.
+   */
+  matchedSeveral?: number;
+  /**
    * For an upsert the org wrote: whether it created the record (true) or
    * updated the one it found (false). Absent when the write does not say.
    */

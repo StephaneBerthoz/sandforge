@@ -1757,6 +1757,10 @@ export class BulkDataWriter {
         : {}),
     };
     const existing = existingRecordOf(read, this.deps.keyPrefixOf?.(objectName));
-    return existing.kind === 'linked' ? { ...outcome, existingId: existing.id } : outcome;
+    if (existing.kind === 'linked') return { ...outcome, existingId: existing.id };
+    const matched = new Set(read.duplicateMatchIds).size;
+    return existing.kind === 'unidentified' && matched > 1
+      ? { ...outcome, matchedSeveral: matched }
+      : outcome;
   }
 }

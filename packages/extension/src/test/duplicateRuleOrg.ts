@@ -92,8 +92,8 @@ export const MATCHING_RULE = 'Twin_Name_Match';
  * The org.
  *
  * @param options.blocks - Whether the rule blocks, refusing a twin over REST whatever the header.
- * @param options.twinOf - The id of the record the org holds that the rule matches each twin to:
- *   named to a record created on its own alone.
+ * @param options.twinOf - The id of the record the org holds that the rule matches each twin to,
+ *   or those of several: named to a record created on its own alone.
  * @param options.matchesItsOwn - In place of `twinOf`: the org starts empty, and the rule matches
  *   a twin to the record of the same name a call before took, the first of them going in.
  * @param options.compares - The fields its matching rule compares; its name field by default.
@@ -103,7 +103,7 @@ export const MATCHING_RULE = 'Twin_Name_Match';
 export function duplicateRuleOrg(
   options: {
     blocks?: boolean;
-    twinOf?: string;
+    twinOf?: string | readonly string[];
     matchesItsOwn?: boolean;
     compares?: readonly string[];
     differs?: readonly string[];
@@ -116,12 +116,16 @@ export function duplicateRuleOrg(
   /** The twins it took, by name, with `matchesItsOwn`. */
   const held = new Map<unknown, string>();
   const nameOf = (row: SentRow): unknown => row['Name'] ?? row['LastName'];
-  /** The record the rule matches `row` to, when the org names one. */
-  const twinOf = (row: SentRow): string | undefined =>
-    options.matchesItsOwn === true ? held.get(nameOf(row)) : options.twinOf;
+  /** The records the rule matches `row` to, when the org names any. */
+  const twinsOf = (row: SentRow): readonly string[] => {
+    const own = held.get(nameOf(row));
+    if (options.matchesItsOwn === true) return own === undefined ? [] : [own];
+    const { twinOf = [] } = options;
+    return typeof twinOf === 'string' ? [twinOf] : twinOf;
+  };
   const refused = (row: SentRow, headers: Record<string, string> | undefined): boolean =>
     isTwin(row) &&
-    (options.matchesItsOwn !== true || twinOf(row) !== undefined) &&
+    (options.matchesItsOwn !== true || twinsOf(row).length > 0) &&
     (options.blocks === true || !headerPairs(headers).includes('allowSave=true'));
   /** What the rule matched, as the answer to a record created on its own says it. */
   const matched = (object: string, row: SentRow, details: boolean) => ({
@@ -132,21 +136,19 @@ export function duplicateRuleOrg(
       {
         entityType: object,
         rule: MATCHING_RULE,
-        matchRecords: [
-          {
-            fieldDiffs: details
-              ? (options.compares ?? ['Name' in row ? 'Name' : 'LastName']).map((name) => ({
-                  name,
-                  difference: options.differs?.includes(name) ? 'Different' : 'Same',
-                }))
-              : [],
-            record: {
-              attributes: { type: object },
-              Id: twinOf(row),
-              ...(details ? { Name: 'Twin of another person' } : {}),
-            },
+        matchRecords: twinsOf(row).map((Id) => ({
+          fieldDiffs: details
+            ? (options.compares ?? ['Name' in row ? 'Name' : 'LastName']).map((name) => ({
+                name,
+                difference: options.differs?.includes(name) ? 'Different' : 'Same',
+              }))
+            : [],
+          record: {
+            attributes: { type: object },
+            Id,
+            ...(details ? { Name: 'Twin of another person' } : {}),
           },
-        ],
+        })),
       },
     ],
   });
@@ -186,7 +188,7 @@ export function duplicateRuleOrg(
     const details = headerPairs(headers).includes('includeRecordDetails=true');
     const data = {
       // Spelled so in the answer to a record created on its own.
-      ...(twinOf(row) !== undefined ? { duplicateResut: matched(object, row, details) } : {}),
+      ...(twinsOf(row).length > 0 ? { duplicateResut: matched(object, row, details) } : {}),
       errorCode: 'DUPLICATES_DETECTED',
       message: DUPLICATE_RULE_MESSAGE,
     };

@@ -37,15 +37,16 @@ describe('ruledRowLink', () => {
   it('leaves alone an answer that is not a refusal of a rule that named one record', () => {
     const anonymized = row({ made: { LastName: 'Drawn' }, sent: { LastName: 'Drawn' } });
     const saved: OperationOutcome = { success: true, id: HELD, errors: [] };
-    // Two records matched: nothing to link, and nothing to say of a link.
-    const several = { ...refusedOn('LastName'), existingId: undefined };
     const byValue: OperationOutcome = {
       success: false,
       errors: ['DUPLICATE_VALUE: duplicate value found'],
       existingId: HELD,
     };
 
-    for (const answer of [saved, several, byValue]) {
+    // What a rule matched, and no record of the object it is sure of.
+    const unnamed = { ...refusedOn('LastName'), existingId: undefined };
+
+    for (const answer of [saved, byValue, unnamed]) {
       expect(ruledRowLink(anonymized, answer)).toBe(answer);
     }
   });
@@ -59,21 +60,50 @@ describe('ruledRowLink', () => {
     expect(answer.errors).toEqual([
       'DUPLICATES_DETECTED: Use one of these records? Not linked to the record the rule names, ' +
         'which may be another one: the rule matched this one on LastName, not written as the ' +
-        "source holds it. Turn the target's duplicate rule off while the run writes, and it is " +
-        'written as a new record.',
+        "source holds it. To have it written as a new record, turn the target's duplicate rule " +
+        'off while the run writes.',
     ]);
     expect(JSON.stringify(answer)).not.toContain('Drawn');
   });
 
-  it('names the option that keeps the numbers as read when a drawn one alone kept it from a link', () => {
+  it('says what each way out does of the row when a drawn number alone kept it from a link, with the setting of the panel', () => {
     const answer = ruledRowLink(row({ sent: DRAWN }), refusedOn('Phone'));
 
     expect(answer.existingId).toBeUndefined();
     expect(answer.errors[0]).toContain(
-      'Keep the emails and phone numbers as read (--keep-contact-points), or turn the target',
+      'With the emails and phone numbers written as read (untick Neutralize emails and phone ' +
+        'numbers in the panel, or --keep-contact-points), it is linked to the record the rule ' +
+        'then matches, or written as a new record when it matches none. To have it written as a ' +
+        "new record either way, turn the target's duplicate rule off while the run writes.",
     );
     // Drawn, and not what the rule compared: linked.
     expect(ruledRowLink(row({ sent: DRAWN }), refusedOn('LastName')).existingId).toBe(HELD);
+  });
+
+  it('links none of several records the rule matched, and says how many, and what leads to a link or to a new record', () => {
+    const several = (fields: string[]): OperationOutcome => ({
+      ...refusedOn(...fields),
+      existingId: undefined,
+      matchedSeveral: 3,
+    });
+
+    const asRead = ruledRowLink(row(), several(['LastName']));
+    const drawn = ruledRowLink(row({ sent: DRAWN }), several(['Phone']));
+
+    expect(asRead.existingId).toBeUndefined();
+    expect(asRead.errors).toEqual([
+      'DUPLICATES_DETECTED: Use one of these records? Not linked: the rule matched 3 records of ' +
+        'the target, and nothing says which of them it is. To have it linked, leave one of them in ' +
+        'the target, the others merged into it or deleted. To have it written as a new record, ' +
+        "turn the target's duplicate rule off while the run writes.",
+    ]);
+    // Matched on a value of the run's own, merging them would link nothing.
+    expect(drawn.errors[0]).toContain(
+      'Not linked to one of the 3 records the rule names, which may be others: the rule matched ' +
+        'this one on Phone',
+    );
+    expect(drawn.errors[0]).toContain('--keep-contact-points');
+    expect(drawn.errors[0]).not.toContain('merge');
   });
 
   it('does not take the target’s id of a parent for a value of the run’s own', () => {

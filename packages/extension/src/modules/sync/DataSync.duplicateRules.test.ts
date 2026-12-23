@@ -196,7 +196,9 @@ describe('a row of an insert a blocking duplicate rule refuses', () => {
     expect(sync.told.every(({ outcome }) => outcome.existingId === undefined)).toBe(true);
     expect(outcomes[0].errors).toHaveLength(1);
     expect(outcomes[0].errors[0]).toMatch(/^DUPLICATES_DETECTED: .* matched this one on LastName/);
-    expect(outcomes[0].errors[0]).toContain("Turn the target's duplicate rule off");
+    expect(outcomes[0].errors[0]).toContain(
+      "To have it written as a new record, turn the target's duplicate rule off",
+    );
     // No value of either record is said.
     expect(outcomes[0].errors[0]).not.toContain('drawn by the run');
     expect(outcomes[0].errors[0]).not.toContain('Twin of another person');
@@ -225,12 +227,32 @@ describe('a row of an insert a blocking duplicate rule refuses', () => {
     expect(byName.outcomes[0].existingId).toBe(HELD);
     expect(byPhone.outcomes[0].existingId).toBeUndefined();
     expect(byPhone.outcomes[0].errors[0]).toContain('Phone');
-    // The way out it names first: the numbers kept as read, the row is linked.
+    // The way out it names first: the numbers kept as read, the row is linked
+    // to the record the rule then matches, or written when it matches none.
     expect(byPhone.outcomes[0].errors[0]).toContain('--keep-contact-points');
     const kept = await syncInto(
       duplicateRuleOrg({ blocks: true, twinOf: HELD, compares: ['Phone'] }),
     ).write(contacts(2, [0], phones));
     expect(kept.outcomes[0].existingId).toBe(HELD);
+    const unmatched = await syncInto(duplicateRuleOrg({ blocks: true, matchesItsOwn: true })).write(
+      contacts(2, [0], phones),
+    );
+    expect(unmatched.outcomes[0].success).toBe(true);
+  });
+
+  it('is linked to none of several records the rule matched, and says so, then to the one a merge leaves', async () => {
+    const org = duplicateRuleOrg({ blocks: true, twinOf: [HELD, HELD.replace('7AAA', '8AAA')] });
+    const links = new SyncRunLinks();
+
+    const { outcomes } = await syncInto(org).write(contacts(1, [0]), { run: { links } });
+
+    expect(outcomes[0].existingId).toBeUndefined();
+    expect(outcomes[0].errors[0]).toContain('the rule matched 2 records of the target');
+    expect(outcomes[0].errors[0]).toContain('leave one of them in the target');
+    const merged = await syncInto(duplicateRuleOrg({ blocks: true, twinOf: HELD })).write(
+      contacts(1, [0]),
+    );
+    expect(merged.outcomes[0].existingId).toBe(HELD);
   });
 
   it('is linked by a field a mapping renames, and not by one a constant writes', async () => {
