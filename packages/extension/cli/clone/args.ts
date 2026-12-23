@@ -919,15 +919,17 @@ Write an Apex test class of a record, in place of --target:
                          and a one-line text a personal value of the records
                          read is found in a fixed one too. The other one-line
                          texts are as the org holds them: read them before you
-                         commit the class. Nothing anonymized, no class is
-                         written (APEX_NOT_ANONYMIZED), exit 1. A
+                         commit the class. A personal field not anonymized, no
+                         class is written (APEX_NOT_ANONYMIZED), exit 1. A
                          lookup to a record the class does not create is left
-                         out and named at the top of the class; a field that
-                         must name one, no class is written
-                         (APEX_REQUIRED_RECORD), exit 1, nor past 200 records
-                         (APEX_TOO_MANY_RECORDS), exit 2. --depth is direct by
-                         default. No file is written over. Prints the sf line
-                         that checks the class in the org, nothing saved
+                         out and named at the top of the class, as are the
+                         records left out or not read; a field that must name
+                         one, no class is written (APEX_REQUIRED_RECORD), exit
+                         1, nor past 200 records (APEX_TOO_MANY_RECORDS), exit
+                         2. --depth is direct by default, and custom with
+                         --custom-depth <n>, 10 at most. No file is written
+                         over. Prints the sf line that checks the class in the
+                         org, nothing saved
 
 Remove what a run created:
   --remove <file>        the summary a run printed with --json, saved to a file,

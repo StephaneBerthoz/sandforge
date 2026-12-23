@@ -20,6 +20,7 @@ import { typedWord } from '../invocation.js';
 import { loadOrg, makeConn } from '../sfSession.js';
 import { ROWS, rootsSource, sourceConn, sourceId } from '../testing/cloneRootsWorld.js';
 import { endingAs, ranToItsExit, recordWrites } from '../testing/refusalContract.js';
+import { HELP } from './args.js';
 import { asApexArgsOf } from './asApex.js';
 
 let root: string;
@@ -172,6 +173,17 @@ describe('the line of --as-apex', () => {
     ).toEqual(expect.objectContaining({ depth: 'custom', customDepth: 2, maxRecordsPerObject: 5 }));
   });
 
+  it('takes --custom-depth as asking for the custom depth, five levels when none is given', () => {
+    expect(asApexArgsOf([...line, '--custom-depth', '2'])).toEqual(
+      expect.objectContaining({ depth: 'custom', customDepth: 2 }),
+    );
+    expect(asApexArgsOf([...line, '--depth', 'custom'])).toEqual(
+      expect.objectContaining({ depth: 'custom', customDepth: 5 }),
+    );
+    // The default its help states.
+    expect(HELP).toMatch(/--custom-depth <n> .*\(default: 5\)/);
+  });
+
   it('takes the class name from a file named in place of a folder', () => {
     expect(
       asApexArgsOf(['--as-apex', join('classes', 'RetailCase.cls'), ...line.slice(2)]),
@@ -192,6 +204,12 @@ describe('the line of --as-apex', () => {
       /direct \(the default\), full or custom/,
     ],
     ['a number that is none', [...line, '--max', 'many'], /whole number of 1 or more/],
+    ['more levels than are walked', [...line, '--custom-depth', '40'], /whole number from 1 to 10/],
+    [
+      'a number of levels beside another depth',
+      [...line, '--depth', 'full', '--custom-depth', '2'],
+      /--depth custom --custom-depth 2, or --depth full alone/,
+    ],
     [
       'a file whose name Apex refuses',
       ['--as-apex', 'My__Class.cls', ...line.slice(2)],

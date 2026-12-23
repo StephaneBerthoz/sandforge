@@ -70,6 +70,9 @@ export interface AsApexArgs {
   json: boolean;
 }
 
+/** The most levels discovery walks from a record, whatever it is asked for. */
+const MOST_LEVELS = 10;
+
 const RECORD_ID_RE = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 
 /**
@@ -107,7 +110,8 @@ export function asApexArgsOf(args: readonly string[]): AsApexArgs | { refused: s
   if (!SF_ALIAS_RE.test(source)) {
     return { refused: `--source ${source} is no org alias or username. Nothing was run.` };
   }
-  const depth = value('--depth') ?? 'direct';
+  const levels = value('--custom-depth');
+  const depth = value('--depth') ?? (levels === undefined ? 'direct' : 'custom');
   if (depth !== 'direct' && depth !== 'full' && depth !== 'custom') {
     return {
       refused:
@@ -115,18 +119,27 @@ export function asApexArgsOf(args: readonly string[]): AsApexArgs | { refused: s
         'custom. Nothing was run.',
     };
   }
-  const count = (flag: string, min: number): number | undefined | { refused: string } => {
+  if (levels !== undefined && depth !== 'custom') {
+    return {
+      refused:
+        `--custom-depth goes with --depth custom: give --depth custom --custom-depth ${levels}, ` +
+        `or --depth ${depth} alone. Nothing was run.`,
+    };
+  }
+  const count = (flag: string, most?: number): number | undefined | { refused: string } => {
     const given = value(flag);
     if (given === undefined) return undefined;
     const n = Number(given);
-    return Number.isInteger(n) && n >= min
+    return Number.isInteger(n) && n >= 1 && n <= (most ?? n)
       ? n
       : {
-          refused: `${flag} ${given} is not read: give a whole number of ${min} or more. Nothing was run.`,
+          refused:
+            `${flag} ${given} is not read: give a whole number ` +
+            `${most === undefined ? 'of 1 or more' : `from 1 to ${most}`}. Nothing was run.`,
         };
   };
-  const customDepth = count('--custom-depth', 1);
-  const max = count('--max', 1);
+  const customDepth = count('--custom-depth', MOST_LEVELS);
+  const max = count('--max');
   for (const n of [customDepth, max]) if (typeof n === 'object') return n;
   // A file named in place of a folder names the class.
   const named = /\.cls$/i.test(given) ? basename(given).slice(0, -'.cls'.length) : undefined;
@@ -142,7 +155,7 @@ export function asApexArgsOf(args: readonly string[]): AsApexArgs | { refused: s
     record,
     source,
     depth,
-    ...(depth === 'custom' ? { customDepth: (customDepth as number | undefined) ?? 1 } : {}),
+    ...(depth === 'custom' ? { customDepth: (customDepth as number | undefined) ?? 5 } : {}),
     ...(typeof max === 'number' ? { maxRecordsPerObject: max } : {}),
     ...(named !== undefined ? { className: named } : {}),
     json: args.includes('--json'),
