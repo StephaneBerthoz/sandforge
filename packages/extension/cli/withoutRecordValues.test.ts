@@ -160,6 +160,78 @@ describe('withoutRecordValues: the values a message of the org quotes', () => {
     }
   });
 
+  it('leaves out whole a value that holds JSON, as a field that keeps a payload does', () => {
+    const payload = '{"event":"order","lines":[1, 2],"customer":"Quokka Smith","iban":"Quokka-42"}';
+    const reasons = [
+      `STRING_TOO_LONG: Notes: data value too large: ${payload} (max length=60) [Notes__c]`,
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION: Payload {"customer":"Quokka Smith"} is refused [Payload__c]',
+      `INVALID_TYPE_ON_FIELD_IN_RECORD: Total: value not of required type: ${payload} [Total__c]`,
+      `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: OrderTrigger: execution of BeforeInsert caused by: ${payload}`,
+    ];
+    const out = [
+      `STRING_TOO_LONG: Notes: data value too large: ${VALUE_LEFT_OUT} (max length=60) [Notes__c]`,
+      `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${MESSAGE_LEFT_OUT} [Payload__c]`,
+      `INVALID_TYPE_ON_FIELD_IN_RECORD: Total: value not of required type: ${VALUE_LEFT_OUT} [Total__c]`,
+      `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: OrderTrigger: execution of BeforeInsert ${MESSAGE_LEFT_OUT}`,
+    ];
+
+    // In a text, as a string of its own, and in JSON: whole, or on a line between others.
+    expect(without(reasons.join('\n'))).toBe(out.join('\n'));
+    expect(reasons.map((reason) => without(reason))).toEqual(out);
+    expect(JSON.parse(without(JSON.stringify({ reasons }, null, 2)))).toEqual({ reasons: out });
+    const [before, json, after] = without(
+      `Order: 4 refused\n${JSON.stringify({ reasons, refused: 4 })}\n  ${reasons[1]}`,
+    ).split('\n');
+    expect(before).toBe('Order: 4 refused');
+    expect(JSON.parse(json ?? '')).toEqual({ reasons: out, refused: 4 });
+    expect(after).toBe(`  ${out[1]}`);
+  });
+
+  it('leaves out every line of a value too long, a line of JSON among them, and nothing after it', () => {
+    const value = 'Quokka 1\n{"customer":"Quokka Smith"}\r\n\nQuokka 2';
+    const text = [
+      `  STRING_TOO_LONG: Notes: data value too large: ${value} (max length=60) [Notes__c]`,
+      'Contact: 3 created',
+      `  STRING_TOO_LONG: Name: data value too large: ${value} (max length=80) [Name]`,
+      'journal em-20261222-232700-abcd',
+    ].join('\n');
+
+    expect(withoutRecordValues(text, NONE)).toEqual({
+      text: [
+        `  STRING_TOO_LONG: Notes: data value too large: ${VALUE_LEFT_OUT} (max length=60) [Notes__c]`,
+        'Contact: 3 created',
+        `  STRING_TOO_LONG: Name: data value too large: ${VALUE_LEFT_OUT} (max length=80) [Name]`,
+        'journal em-20261222-232700-abcd',
+      ].join('\n'),
+      left: 2,
+    });
+    const json = JSON.stringify({ text });
+    expect(without(json)).toBe(JSON.stringify({ text: without(text) }));
+  });
+
+  it('leaves out a value too long whose end was cut, up to the cut or to the end of the text', () => {
+    const cut = 'STRING_TOO_LONG: Notes: data value too large: Quokka 1\n"Quokka 2": "Quokka';
+    const out = `STRING_TOO_LONG: Notes: data value too large: ${VALUE_LEFT_OUT}`;
+
+    expect(withoutRecordValues(cut, NONE)).toEqual({ text: out, left: 1 });
+    // As an answer cut to fit marks a line too long, and lines left out.
+    for (const mark of [
+      ' […48210 characters left out]\nContact: 3 created',
+      '\n[… 12 lines left out: answer_read with path "lines", offset 40 and limit 12 gives them]\nend',
+    ]) {
+      expect(without(`${cut}${mark}`)).toBe(`${out}${mark}`);
+    }
+    // The next reason is read as its own.
+    expect(without(`${cut}; INVALID_FIELD: invalid date: Quokka_Z [CloseDate]`)).toBe(
+      `${out}; INVALID_FIELD: invalid date: ${VALUE_LEFT_OUT} [CloseDate]`,
+    );
+    const next = 'STRING_TOO_LONG: Name: data value too large: Quokka 3 (max length=80) [Name]';
+    expect(without(`${cut}; ${next}`)).toBe(
+      `${out}; STRING_TOO_LONG: Name: data value too large: ${VALUE_LEFT_OUT} (max length=80) [Name]`,
+    );
+    expect(without(without(`${cut}; ${next}`))).toBe(without(`${cut}; ${next}`));
+  });
+
   it('reads a value of backslashes or of escaped quotes at once, its end on another line', () => {
     // Read by the server's one thread, a value that takes minutes answers no other call: a
     // reading past two seconds is stopped, and fails here.
@@ -175,7 +247,9 @@ describe('withoutRecordValues: the values a message of the org quotes', () => {
       expect(read(`${reason} (max length=80) [Name]`)).toBe(
         `STRING_TOO_LONG: Name: data value too large: ${VALUE_LEFT_OUT} (max length=80) [Name]`,
       );
-      expect(read(`${reason}\nplease call me back`)).toMatch(/^STRING_TOO_LONG: Name: /);
+      expect(read(`${reason}\nplease call me back`)).toBe(
+        `STRING_TOO_LONG: Name: data value too large: ${VALUE_LEFT_OUT}`,
+      );
       expect(read(`INVALID_FIELD: invalid date: ${value}\n(max length=80)`)).toBe(
         `INVALID_FIELD: invalid date: ${VALUE_LEFT_OUT}\n(max length=80)`,
       );

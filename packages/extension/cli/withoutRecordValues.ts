@@ -44,38 +44,45 @@ export const MESSAGE_LEFT_OUT = '<message written in the org>';
 export const EMAIL_LEFT_OUT = '<email>';
 export const PHONE_LEFT_OUT = '<phone>';
 
-/**
- * A quote that ends a JSON string: before a line's or the text's end, or what
- * JSON writes after a string. Any other is a character of the value: taken for
- * the end, what followed it went out.
- */
-const JSON_STRING_END = String.raw`"(?=[\r\n:\]}]|,(?! )|$)`;
+/** The end of a line, or of the text. */
+const LINE_END = String.raw`(?:[\r\n]|$)`;
 
-/** A line's end or a JSON string's. */
-const TEXT_END = String.raw`(?:\r|\n|${JSON_STRING_END}|$)`;
+/** A value or a message a reason quotes on its line, up to its end: a quote in it ends nothing. */
+const QUOTED = String.raw`[^\n]*?`;
 
 /**
- * A value or a message a reason quotes, up to its end: its own quotes in it,
- * escaped or not. An escaped character is read one way alone: read as one or
- * as two, a value of sixty backslashes whose end is on another line took hours.
+ * What follows a reason's message: the fields it names (` [Email]`, an Apex
+ * DmlException's `: [Email]`; never a list of numbers, which JSON in a value
+ * holds), a Bulk API job's `:Email --` or `:--`, the next reason (`; CODE: `).
  */
-const QUOTED = String.raw`(?:\\[\\"]|(?!\\[\\"]|${JSON_STRING_END})[^\n])*?`;
+const REASON_END = String.raw`:? \[[A-Za-z][\w ,.]*\]|:(?:\w+(?: \w+)*)? ?--${LINE_END}|; [A-Z][A-Z0-9_]+: `;
 
-/**
- * Where a quoted value ends: before the fields the reason names (` [Email]`,
- * an Apex DmlException's `: [Email]`), a Bulk API job's `:Email --` or `:--`,
- * the next reason (`; CODE: `), a line's end or a JSON string's.
- */
-const VALUE_END = String.raw`(?=:? \[[\w ,.]+\]|:(?:\w+(?: \w+)*)? ?--${TEXT_END}|; [A-Z][A-Z0-9_]+: |${TEXT_END})`;
+/** Where a quoted value ends: before what follows its reason, or at a line's end. */
+const VALUE_END = `(?=${REASON_END}|${LINE_END})`;
+
+/** The words before a value too long. */
+const TOO_LONG = 'data value too large: ';
+
+/** The length a value may have, which the platform writes after one too long. */
+const MAX_LENGTH = String.raw` \(max length=\d+\)`;
+
+/** What an answer cut to fit an agent's context writes in place of the rest of a line, or of lines. */
+const CUT_MARK = String.raw`[ \n]\[… ?\d+ (?:characters|lines) left out`;
 
 /**
  * The words before a value the platform quotes in its own messages: a value
- * too long (`STRING_TOO_LONG`, its value before the length it may have), an
- * invalid email address, a bad value of a restricted picklist, a value not of
- * the field's type (a number, a date, a boolean), a malformed or mistyped Id.
+ * too long (`STRING_TOO_LONG`, its value before the length it may have, a
+ * text of several lines often: left out up to that length, or, where the
+ * answer was cut before it, up to the cut), an invalid email address, a bad
+ * value of a restricted picklist, a value not of the field's type (a number, a
+ * date, a boolean), a malformed or mistyped Id.
  */
 const QUOTED_VALUES: readonly RegExp[] = [
-  new RegExp(String.raw`(data value too large: )${QUOTED}( \(max length=\d+\))`, 'gi'),
+  new RegExp(`(${TOO_LONG})(?:(?!${TOO_LONG})[^])*?(${MAX_LENGTH})`, 'gi'),
+  new RegExp(
+    `(${TOO_LONG})(?!${VALUE_LEFT_OUT}${MAX_LENGTH})[^]*?(?=${REASON_END}|${CUT_MARK}|$)`,
+    'gi',
+  ),
   new RegExp(String.raw`(invalid email address: )${QUOTED}${VALUE_END}`, 'gi'),
   new RegExp(String.raw`(bad value for restricted picklist field: )${QUOTED}${VALUE_END}`, 'gi'),
   new RegExp(String.raw`(value not of required type: )${QUOTED}${VALUE_END}`, 'gi'),
@@ -95,7 +102,7 @@ const QUOTED_VALUES: readonly RegExp[] = [
  * which holds no message.
  */
 const messageOf = (code: string, then = '') =>
-  String.raw`((?:[Ff]irst error: ${code}, |${code}\)?(?:: ?| ))${then}(?!\([\w ,.]+\)${TEXT_END}))`;
+  String.raw`((?:[Ff]irst error: ${code}, |${code}\)?(?:: ?| ))${then}(?!\([\w ,.]+\)${LINE_END}))`;
 
 /**
  * The codes whose message an org's admins or its code wrote: a trigger that
@@ -160,8 +167,51 @@ const digitsOf = (number: string): string => number.replace(/\D/g, '');
 const isPhone = (number: string): boolean =>
   isWrittenPhone(number) && !NO_PHONE.some((other) => other.test(number));
 
+/** A string as JSON writes it, its quotes with it. */
+const JSON_STRING = /"[^"\\]*(?:\\.[^"\\]*)*"/g;
+
+/** Whether a text is a JSON object or list. */
+function isJson(text: string): boolean {
+  if (!/^\s*[[{]/.test(text)) return false;
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const STARTS_TOO_LONG = new RegExp(TOO_LONG, 'i');
+const ENDS_TOO_LONG = new RegExp(MAX_LENGTH, 'i');
+
+/** Whether a value too long that starts on a line, or did before it, goes on after it. */
+function valueGoesOn(line: string, open: boolean): boolean {
+  const parts = line.split(STARTS_TOO_LONG);
+  return (open || parts.length > 1) && !ENDS_TOO_LONG.test(parts.at(-1) ?? '');
+}
+
+/**
+ * A text in the parts it is read by: each line that is JSON, and the lines
+ * between two of them. A line of JSON a value too long holds is the value's.
+ */
+function partsOf(text: string): Array<{ text: string; json: boolean }> {
+  if (isJson(text)) return [{ text, json: true }];
+  const parts: Array<{ text: string; json: boolean }> = [];
+  let open = false;
+  for (const line of text.split('\n')) {
+    const json = !open && isJson(line);
+    const last = parts.at(-1);
+    if (json || last === undefined || last.json) parts.push({ text: line, json });
+    else last.text += `\n${line}`;
+    if (!json) open = valueGoesOn(line, open);
+  }
+  return parts;
+}
+
 /**
  * A text with the values of records it quotes left out, and how many were.
+ * Where it is JSON, each of its strings is read as a text of its own, which
+ * its JSON ends: a quote anywhere else is a character of the value it is in.
  *
  * @param kept - The addresses that stay, in small letters, and the phone
  *   numbers, by their digits: those the call gave.
@@ -170,6 +220,25 @@ export function withoutRecordValues(
   text: string,
   kept: ReadonlySet<string>,
 ): { text: string; left: number } {
+  let left = 0;
+  const counted = (read: { text: string; left: number }): string => {
+    left += read.left;
+    return read.text;
+  };
+  const parts = partsOf(text).map((part) =>
+    part.json
+      ? part.text.replace(JSON_STRING, (string) => {
+          const value = JSON.parse(string) as string;
+          const read = counted(withoutRecordValues(value, kept));
+          return read === value ? string : JSON.stringify(read);
+        })
+      : counted(plainWithout(part.text, kept)),
+  );
+  return { text: parts.join('\n'), left };
+}
+
+/** A text that is not JSON with the values of records it quotes left out, and how many were. */
+function plainWithout(text: string, kept: ReadonlySet<string>): { text: string; left: number } {
   let left = 0;
   const leaveOut =
     (by: string) =>
