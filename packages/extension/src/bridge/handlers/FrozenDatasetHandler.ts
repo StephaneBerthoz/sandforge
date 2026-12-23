@@ -939,6 +939,11 @@ const EXTRACTED_SINCE =
   'contract alone, its presence keys and person accounts are not checked, and the new ' +
   "dataset's manifest is left as it is. Load the new dataset to verify it.";
 
+/** What the verdict of such a verification says in its presence check. */
+const EXTRACTED_SINCE_UNCHECKED =
+  'Not checked: the dataset was extracted again since this load, so its presence keys and ' +
+  'person accounts cannot be checked. Load the new dataset to verify it.';
+
 /**
  * ConfigStore key of the last load run pointers of each target org, by its
  * registered id (verify). Kept for the last load alone, a load into another
@@ -5973,6 +5978,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         orgId: parsed.targetOrgId,
         contractPath,
         ...(lastRun && !extractedSince ? { manifestPath: lastRun.manifestPath } : {}),
+        ...(extractedSince ? { datasetNotChecked: EXTRACTED_SINCE_UNCHECKED } : {}),
         dataset,
         mappingStore,
         config,
@@ -6005,6 +6011,8 @@ export class FrozenDatasetHandler implements DomainHandler {
     manifestPath?: string;
     /** What the presence keys and person accounts are checked by: none for a dataset extracted since. */
     dataset: FrozenDataset | undefined;
+    /** Why they are not, said in the verdict as its presence check. */
+    datasetNotChecked?: string;
     mappingStore: SasReferenceIdMappingStore;
     config: FrozenProjectConfig;
     onProgress: (event: FrozenLoadProgressEvent) => void;
@@ -6022,6 +6030,9 @@ export class FrozenDatasetHandler implements DomainHandler {
         mapping,
         mandatoryLookups: args.config.mandatoryLookups,
         presenceKeys: args.config.presenceKeys,
+        ...(args.datasetNotChecked !== undefined
+          ? { datasetNotChecked: args.datasetNotChecked }
+          : {}),
         ...(args.manifestPath !== undefined ? { manifestPath: args.manifestPath } : {}),
         author: 'sandforge',
         onProgress: args.onProgress,

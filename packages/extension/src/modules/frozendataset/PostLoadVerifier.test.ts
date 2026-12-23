@@ -515,6 +515,33 @@ describe('PostLoadVerifier — presence by key', () => {
   });
 });
 
+describe('PostLoadVerifier — without the dataset it loaded', () => {
+  it('says in the verdict, as its presence check, what it could not check and why', async () => {
+    // Said on a progress line alone, which the command line drops, a
+    // verification of a dataset extracted again since read "passed" with its
+    // presence keys silently unchecked.
+    const sasDir = makeTmpDir();
+    const contractPath = writeContract(sasDir, ACCOUNT_CONTRACT);
+    const query = makeQuery([{ match: 'COUNT()', responses: [[{ cnt: 2 }]] }]);
+    const { deps, options } = makeOptions(contractPath, query, {
+      presenceKeys: { Account: 'ExternalId__c' },
+      datasetNotChecked: 'Not checked: the dataset was extracted again since this load.',
+    });
+
+    const verdict = await new PostLoadVerifier(deps).verify(options);
+
+    expect(verdict.status).toBe('passed');
+    expect(verdict.checks.find((c) => c.name === 'presence')).toEqual({
+      name: 'presence',
+      passed: true,
+      detail: 'Not checked: the dataset was extracted again since this load.',
+    });
+    expect(vi.mocked(query).mock.calls.some(([, soql]) => soql.includes('ExternalId__c'))).toBe(
+      false,
+    );
+  });
+});
+
 describe('PostLoadVerifier — presence by key of part of the dataset', () => {
   it('asks a pilot for the keys of the records it loaded, not for those of the whole dataset', async () => {
     const contractPath = writeContract(makeTmpDir(), {

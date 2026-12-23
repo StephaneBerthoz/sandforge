@@ -1252,6 +1252,13 @@ describe('FrozenDatasetHandler', () => {
         expect(asLoaded.manifestPath).toBe(path.join(sasDir, 'dataset', 'manifest.json'));
         expect(extractedSince.dataset).toBeUndefined();
         expect(extractedSince.manifestPath).toBeUndefined();
+        // Said in the verdict too, which the command line prints and --json
+        // carries: on a progress line alone, it reached neither.
+        expect(asLoaded.datasetNotChecked).toBeUndefined();
+        expect(extractedSince.datasetNotChecked).toBe(
+          'Not checked: the dataset was extracted again since this load, so its presence keys ' +
+            'and person accounts cannot be checked. Load the new dataset to verify it.',
+        );
         expect(extractedSince.contractPath).toBe(path.join(sasDir, 'counting-contract.org-a.json'));
         expect(
           posted(deps, 'frozen:load:progress').map(

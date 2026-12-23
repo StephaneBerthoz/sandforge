@@ -87,6 +87,12 @@ export interface PostLoadVerifyOptions {
   mandatoryLookups?: Record<string, string[]>;
   /** Presence-by-key check: `ObjectApiName → key field` (e.g. ExternalId). */
   presenceKeys?: Record<string, string>;
+  /**
+   * Why the dataset the load wrote cannot be read, so that its presence keys
+   * and person accounts go unchecked: said as the verdict's presence check,
+   * passed, which the panel, the command line and `--json` all read.
+   */
+  datasetNotChecked?: string;
   /** Pause between measurements (ms). Default {@link DEFAULT_MEASUREMENT_INTERVAL_MS}. */
   measurementIntervalMs?: number;
   /** Max measurements. Default {@link DEFAULT_MAX_ATTEMPTS}. */
@@ -475,7 +481,9 @@ export class PostLoadVerifier {
       });
     }
 
-    if (options.dataset && Object.keys(options.presenceKeys ?? {}).length > 0) {
+    if (options.datasetNotChecked !== undefined) {
+      checks.push({ name: 'presence', passed: true, detail: options.datasetNotChecked });
+    } else if (options.dataset && Object.keys(options.presenceKeys ?? {}).length > 0) {
       const missingEntries = Object.entries(snapshot.presence).filter(
         ([, keys]) => keys.length > 0,
       );
