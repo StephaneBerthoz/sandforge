@@ -138,3 +138,125 @@ describe('ForgeExecutor, orders the target will not take back past Draft', () =>
     });
   }
 });
+
+/*
+ * A call of a page can throw while the target still answers: the run goes to
+ * its end, and its journal takes it up. What it leaves must be what the run
+ * that takes it up can still write.
+ */
+
+const ordersAndLines = graphOf(
+  [graphNode('Account', 0), graphNode('Order', 1), graphNode('OrderItem', 2)],
+  [graphEdge('Account', 'Order', true), graphEdge('Order', 'OrderItem', true)],
+);
+
+/** Activated orders of two products each, in a target that activates none without one, nor takes one on an activated order. */
+function ordersOfTwoProducts(count: number) {
+  const orderId = (i: number): string => `801${String(i + 1).padStart(12, '0')}AAA`;
+  const org = keptTargetOrg(
+    {
+      Account: [idField, textField('Name')],
+      Order: [
+        idField,
+        textField('Name'),
+        lookupField('AccountId', 'Account', { nillable: false }),
+        textField('Status', { nillable: false }),
+      ],
+      OrderItem: [
+        idField,
+        textField('Description'),
+        lookupField('OrderId', 'Order', { nillable: false }),
+      ],
+    },
+    {
+      Account: [{ Id: ACCOUNT, Name: 'Acme' }],
+      Order: Array.from({ length: count }, (_, i) => ({
+        Id: orderId(i),
+        Name: `Order ${String(i + 1)}`,
+        AccountId: ACCOUNT,
+        Status: 'Activated',
+      })),
+      // The second product of each order comes after the first of every one.
+      OrderItem: Array.from({ length: count * 2 }, (_, i) => ({
+        Id: `802${String(i + 1).padStart(12, '0')}AAA`,
+        Description: `Line ${String(i + 1)}`,
+        OrderId: orderId(i % count),
+      })),
+    },
+    {
+      insert: (object, row) =>
+        object === 'OrderItem' &&
+        org.rowsOf('Order').find((order) => order['Id'] === row['OrderId'])?.['Status'] !== 'Draft'
+          ? 'FIELD_INTEGRITY_EXCEPTION: no product on an activated order'
+          : undefined,
+      update: (object, row) =>
+        object === 'Order' &&
+        row['Status'] === 'Activated' &&
+        !org.rowsOf('OrderItem').some((line) => line['OrderId'] === row['Id'])
+          ? 'FAILED_ACTIVATION: an order needs a product'
+          : undefined,
+    },
+  );
+  return org;
+}
+
+describe('ForgeExecutor, a call that threw under orders past Draft', () => {
+  /** A clone whose second call for `object` throws, then the one that takes it up. */
+  async function cutThenTakenUp(object: string) {
+    const org = ordersOfTwoProducts(150);
+    let calls = 0;
+    const run = async (journal: string | undefined) => {
+      const file = memoryRunFile(journal);
+      const store = ForgeRunStore.open(file);
+      const summary = await new ForgeExecutor({
+        ...org.deps,
+        insertRecords: async (target, objectApiName, rows) => {
+          if (objectApiName === object && ++calls === 2) {
+            throw Object.assign(new Error('too many requests at once'), {
+              errorCode: 'REQUEST_RUNNING_TOO_LONG',
+            });
+          }
+          return org.deps.insertRecords(target, objectApiName, rows);
+        },
+      }).execute(ordersAndLines, 'src', 'tgt', () => {}, {
+        rootRecordId: ACCOUNT,
+        rootObjectApiName: 'Account',
+        stream: { store },
+      });
+      store.close();
+      return { summary, journal: file.text() };
+    };
+    const first = await run(undefined);
+    const between = org.rowsOf('Order').map((row) => row['Status']);
+    const second = await run(first.journal);
+    return { org, first: first.summary, between, second: second.summary };
+  }
+
+  it('leaves the orders drafts when the call was of their products, and the run that takes it up activates them', async () => {
+    const { org, first, between, second } = await cutThenTakenUp('OrderItem');
+
+    expect(first.cutShort).toEqual(['OrderItem']);
+    // Activated by the first part, none of them would have taken its second product.
+    expect(new Set(between)).toEqual(new Set(['Draft']));
+    expect(first.errors).toContainEqual(
+      expect.objectContaining({
+        objectApiName: 'Order',
+        failedCount: 150,
+        attemptedCount: 150,
+        leftDraft: true,
+      }),
+    );
+    expect(first.errors.find((error) => error.leftDraft)?.samples[0]?.messages).toEqual([
+      'Left a draft: OrderItem records were never sent, and it takes none once it has this status. ' +
+        'The run that takes this one up, or a retry, writes them and gives it back.',
+    ]);
+    expect(finishedRunStatus(first)).toBe('partial');
+
+    expect(second.errors).toEqual([]);
+    expect(finishedRunStatus(second)).toBe('success');
+    expect(org.rowsOf('OrderItem')).toHaveLength(300);
+    expect(new Set(org.rowsOf('Order').map((row) => row['Status']))).toEqual(
+      new Set(['Activated']),
+    );
+  });
+});

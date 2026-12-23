@@ -1480,6 +1480,13 @@ export interface ForgeExecutionError {
    * other report.
    */
   leftDraft?: boolean;
+  /**
+   * Set on the report of records left drafts because the run excludes what
+   * their status needs: they are in the target, as those of `leftDraft` are,
+   * and the run, which did as it was asked, ends no less a success for them.
+   * Absent from every other report.
+   */
+  leftDraftAsAsked?: boolean;
 }
 
 /**

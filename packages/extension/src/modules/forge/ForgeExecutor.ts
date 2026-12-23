@@ -214,6 +214,7 @@ import {
 import {
   draftsAgainFor,
   draftsLeftByAStop,
+  DraftsWaitingForRows,
   oweStatusesWrittenBefore,
   StatusesLookedAt,
   type StatusOrg,
@@ -1653,6 +1654,8 @@ export interface ExecutionObjectError {
    * other report.
    */
   leftDraft?: boolean;
+  /** Those left drafts because the run excludes what their status needs: see `ForgeExecutionError.leftDraftAsAsked`. */
+  leftDraftAsAsked?: boolean;
 }
 
 /**
@@ -3538,6 +3541,13 @@ function requiredParentsOf(
   }
   parents.delete(objectApiName);
   return [...parents];
+}
+
+/** Rows of `object` were never sent: a run that takes this one up reads it from before them. */
+function noteCutShort(state: ExecutionState, object: string): void {
+  state.cutShort.add(object);
+  const cursor = state.cursors.get(object);
+  if (cursor) cursor.cutShort = true;
 }
 
 /** A row held back for want of its parent: the lookup, and the object its parent belongs to. */
@@ -11290,9 +11300,11 @@ export class ForgeExecutor {
     // Taken off: a run that stops from here on owes none of them.
     state.statusesGiven = true;
     const batches = new Map<string, OwedStatus[]>();
+    const waiting = new DraftsWaitingForRows(state.cutShort);
     for (const { objectApiName, id, status } of store.statusLines()) {
       // Given back already, by a part this one takes up.
       if (state.leftDrafts.has(id) || store.statusGiven(id)) continue;
+      if (waiting.keep({ objectApiName, id, status })) continue;
       const batch = batches.get(objectApiName) ?? [];
       batch.push({ id, status });
       batches.set(objectApiName, batch);
@@ -11301,6 +11313,7 @@ export class ForgeExecutor {
       await restorer.give(objectApiName, batch);
     }
     for (const [objectApiName, batch] of batches) await restorer.give(objectApiName, batch);
+    state.errors.push(...waiting.reports());
   }
 
   /**
@@ -11361,6 +11374,7 @@ export class ForgeExecutor {
         failedCount: left.length,
         attemptedCount: left.length,
         samples: left.slice(0, 3),
+        leftDraftAsAsked: true,
       });
     }
     if (leftDrafts.size === 0) return;
@@ -11462,6 +11476,7 @@ export class ForgeExecutor {
     }
     state.skippedCount++;
     state.failedObjects.add(node.objectApiName);
+    if (failed.some((parent) => state.cutShort.has(parent))) state.cutShort.add(node.objectApiName);
     // A row the run this one retries wrote is in the target: nothing lost.
     // Skipped before its read, an object a run read page by page counted for
     // its gate lost what that count said.
@@ -12784,7 +12799,8 @@ export class ForgeExecutor {
         read += page.length;
         const last = page[page.length - 1]?.['Id'];
         if (typeof last === 'string') lastId = last;
-        if (lastId !== undefined && !state.cutShort.has(counted)) {
+        // Nor past the files of a record never sent, which none of this run's holds.
+        if (lastId !== undefined && state.cutShort.size === 0) {
           state.store?.checkpoint(
             counted,
             { lastId, read, ...(ended ? { done: true as const } : {}) },
@@ -18170,11 +18186,7 @@ export class ForgeExecutor {
         ...written.mayHaveBeenWritten,
       ]);
     }
-    if (written.cutShort) {
-      state.cutShort.add(objectApiName);
-      const cursor = state.cursors.get(objectApiName);
-      if (cursor) cursor.cutShort = true;
-    }
+    if (written.cutShort) noteCutShort(state, objectApiName);
     state.linkedCount += written.linkedExistingCount;
     state.linkedToCreatedCount += written.linkedToCreatedCount ?? 0;
     state.failedCount += written.failureCount;
@@ -19605,6 +19617,11 @@ export class ForgeExecutor {
         if (!withoutParent.has(index)) withoutParent.set(index, why);
       }
       if (withoutParent.size > 0) {
+        // Those waiting for a row never sent go in with it, by the run that
+        // takes this one up: read past, it left them out and ended a success.
+        if ([...withoutParent.values()].some((why) => state.cutShort.has(why.parentObject))) {
+          noteCutShort(state, node.objectApiName);
+        }
         // What hangs from a row held back is held back with it.
         if (config.stream?.everything === true) {
           toWrite.forEach((row, index) => {

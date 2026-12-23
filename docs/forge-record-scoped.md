@@ -261,6 +261,13 @@ the source, and gives the target's reason. Those left drafts because the run
 excludes what their status needs are named the same way, unmarked: the run
 does not end partial for what you chose.
 
+A call that throws can leave rows of an object unsent while the run goes on to
+its end. The rows that cannot go without one of them are held back with it,
+and an order whose products were left unsent stays a draft, marked `leftDraft`:
+activated, it would take none of them. The run that takes this one up
+(`--resume`), or a retry, writes them all, copies the files they carry, and
+gives the order its status back.
+
 A run asked to copy files reads every object before it writes one, whatever
 its input mode: the files are measured against the target before anything is
 written, which needs every record read. A file is published on the first

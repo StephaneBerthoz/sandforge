@@ -1545,6 +1545,71 @@ describe('a run of whole tables read page by page', () => {
       expect(names(orgs.written())).toEqual(names(whole.written()));
     });
 
+    /** What the target holds, each record and each it names by its name: runs that write in another order agree. */
+    const byName = (written: Record<string, Record<string, Row>>) => {
+      const names = new Map(
+        Object.values(written).flatMap((table) =>
+          Object.entries(table).map(([id, row]) => [id, row['Name'] ?? row['LastName']]),
+        ),
+      );
+      return Object.fromEntries(
+        Object.entries(written).map(([object, table]) => [
+          object,
+          Object.values(table)
+            .map((row) =>
+              JSON.stringify(
+                Object.entries(row)
+                  .map(([field, value]) => [field, names.get(String(value)) ?? value])
+                  .sort(),
+              ),
+            )
+            .sort(),
+        ]),
+      );
+    };
+
+    it.each([
+      ['a page of parents its children cannot go without', selfLookups, 'Account', 2],
+      ['the first page of them', selfLookups, 'Account', 1],
+      ['a page of children', selfLookups, 'Contact', 3],
+      ['a page of a cycle', cycle, 'Account', 2],
+      ['a page of records two lookups name', twoLookups, 'Contact', 2],
+    ] as const)(
+      'a clone of the whole org taken up after a call lost %s holds all a run never cut holds',
+      async (_what, build, object, call) => {
+        const { schema, graph } = build();
+        const everything = { pageSize: 4, everything: true } as const;
+        const whole = await runOver(schema, graph, { stream: everything });
+        let calls = 0;
+        const orgs = fakeOrgs(schema, {
+          writesThrow: (of, op) =>
+            of === object && op === 'insert' && ++calls === call
+              ? Object.assign(new Error('too many requests at once'), {
+                  errorCode: 'REQUEST_RUNNING_TOO_LONG',
+                })
+              : undefined,
+        });
+        const file = memoryRunFile();
+        const first = ForgeRunStore.open(file);
+        const summary = await orgs.executor.execute(graph, 'src', 'tgt', () => {}, {
+          stream: { ...everything, store: first },
+        });
+        first.close();
+        expect(summary.cutShort).toContain(object);
+        expect(byName(orgs.written())).not.toEqual(byName(whole.written()));
+
+        const store = ForgeRunStore.open(memoryRunFile(file.text()));
+        const second = await orgs.executor.execute(graph, 'src', 'tgt', () => {}, {
+          stream: { ...everything, store },
+        });
+        store.close();
+        expect(byName(orgs.written())).toEqual(byName(whole.written()));
+        expect(second.cutShort).toBeUndefined();
+        expect(second.errors).toEqual([]);
+        expect(finishedRunStatus(second)).toBe('success');
+      },
+    );
+
     it('writes no row twice when the window closed after a page went in and before its checkpoint', async () => {
       const { schema, graph } = selfLookups();
       const whole = await runOver(schema, graph);
@@ -4974,6 +5039,65 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
         [],
       );
       expect(done.files.map(({ object }) => object)).toEqual(['Attachment']);
+    });
+
+    it('leaves to the run that takes it up the files of a record a call that threw never sent', async () => {
+      const { schema, graph } = withFiles();
+      const orgs = withFileDeps(schema);
+      const insert = orgs.deps.insertRecords;
+      let calls = 0;
+      const first = memoryRunFile();
+      const run = async (file: ReturnType<typeof memoryRunFile>) => {
+        const store = ForgeRunStore.open(file);
+        const summary = await new ForgeExecutor(orgs.deps).execute(graph, 'src', 'tgt', () => {}, {
+          files: { maxFileBytes: MAX, acceptedAsIs: true },
+          stream: { everything: true, store, pageSize: 1 },
+        });
+        store.close();
+        return summary;
+      };
+      Object.assign(orgs.deps, {
+        insertRecords: async (org: string, object: string, rows: Row[]) => {
+          if (object === 'Account' && ++calls === 2) {
+            throw Object.assign(new Error('too many requests at once'), {
+              errorCode: 'REQUEST_RUNNING_TOO_LONG',
+            });
+          }
+          return insert(org, object, rows);
+        },
+      });
+      expect((await run(first)).cutShort).toEqual(['Account']);
+      // The second account never went in, nor what hangs on it.
+      expect(orgs.files.map(({ object }) => object)).toEqual(['ContentVersion']);
+      // The platform links a document to the record it was published on.
+      const published = [...(orgs.target.get('ContentVersion')?.values() ?? [])][0];
+      orgs.target.set(
+        'ContentDocumentLink',
+        new Map([
+          [
+            sourceId('ContentDocumentLink', 9),
+            {
+              ContentDocumentId: published?.['ContentDocumentId'],
+              LinkedEntityId: orgs.files[0]?.record['FirstPublishLocationId'],
+            },
+          ],
+        ]),
+      );
+
+      const second = await run(memoryRunFile(first.text()));
+
+      expect(second.errors).toEqual([]);
+      const globex = second.remapTable[sourceId('Account', 2)];
+      expect(orgs.files).toEqual([
+        expect.objectContaining({ object: 'ContentVersion' }),
+        { object: 'Attachment', record: expect.objectContaining({ ParentId: globex }) },
+      ]);
+      expect(orgs.inserts.filter(({ object }) => object === 'ContentDocumentLink')).toEqual([
+        {
+          object: 'ContentDocumentLink',
+          rows: [expect.objectContaining({ LinkedEntityId: globex })],
+        },
+      ]);
     });
 
     it('copies, when retried, the files it could not, under the records the run retried created', async () => {

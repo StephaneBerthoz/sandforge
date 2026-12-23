@@ -79,6 +79,47 @@ export function draftsLeftByAStop(
 }
 
 /**
+ * The records a run leaves drafts for the run that takes it up: rows their
+ * status needs under them were never sent, a call having thrown (`cutShort`).
+ *
+ * Given its status back, an order takes no product more: the run that took
+ * this one up was refused every product left, and ended with nothing left to
+ * take up. Left owed in the journal, the status goes back once they are in.
+ */
+export class DraftsWaitingForRows {
+  private readonly kept = new Map<string, { count: number; samples: ExecutionErrorSample[] }>();
+
+  /** @param cutShort - The objects rows of which were never sent. */
+  constructor(private readonly cutShort: ReadonlySet<string>) {}
+
+  /** Whether `owed` waits for its rows: it is then left a draft, and counted. */
+  keep(owed: StatusOwed): boolean {
+    const child = STATUS_NEEDS_CHILDREN[owed.objectApiName];
+    if (!child || !this.cutShort.has(child.object)) return false;
+    const of = this.kept.get(owed.objectApiName) ?? { count: 0, samples: [] };
+    this.kept.set(owed.objectApiName, of);
+    of.count++;
+    if (of.samples.length < 3) {
+      of.samples.push({
+        recordSummary: named(owed),
+        messages: [
+          `Left a draft: ${child.object} records were never sent, and it takes none once it has ` +
+            'this status. The run that takes this one up, or a retry, writes them and gives it back.',
+        ],
+      });
+    }
+    return true;
+  }
+
+  /** The report of each object's records left so. */
+  reports(): ExecutionObjectError[] {
+    return [...this.kept].map(([objectApiName, { count, samples }]) =>
+      leftDraft(objectApiName, count, count, samples),
+    );
+  }
+}
+
+/**
  * Of records the run a retry retries wrote as drafts, those the target still
  * holds as drafts: the ones owed their status. One past Draft has it back
  * already, or someone moved it on, and is left as it is. Those the target
