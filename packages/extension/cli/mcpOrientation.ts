@@ -35,6 +35,7 @@ import {
   isDeveloperEdition,
   type InventoryRunState,
 } from '@sandforge/shared';
+import { sfDocumentOf } from '../src/core/connection/sfDocument.js';
 import { readOutputFiles, type OutputFilePaths } from '../src/core/connection/sfOutputFiles.js';
 import { sfChildEnv, withoutPersonalDetails } from '../src/core/connection/sfEnvironment.js';
 import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
@@ -281,18 +282,10 @@ const listSchema = z
   })
   .loose();
 
-/** The JSON document of what `sf` printed, colour codes and any line before it left out. */
+/** The list `sf` printed, read as every other answer of its is ({@link sfDocumentOf}). */
 export function documentOf(stdout: string): z.infer<typeof listSchema> | undefined {
-  // eslint-disable-next-line no-control-regex -- the colour codes a CLI may print
-  const plain = stdout.replace(/\u001b\[[0-9;]*m/g, '');
-  const start = plain.indexOf('{');
-  if (start === -1) return undefined;
-  try {
-    const parsed = listSchema.safeParse(JSON.parse(plain.slice(start)));
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
+  const parsed = listSchema.safeParse(sfDocumentOf(stdout));
+  return parsed.success ? parsed.data : undefined;
 }
 
 /** What an entry is, by the fields the CLI keeps of it as it signs in (`isSandbox`, `orgEdition`). */

@@ -304,6 +304,27 @@ describe('orgs: what the CLI holds, by alias', () => {
     expect(textOf(result)).toContain(doctorSentence());
   });
 
+  it('reads the list under a warning that holds a brace of its own, and colours', async () => {
+    const document = {
+      status: 0,
+      result: { nonScratchOrgs: [{ alias: 'DEV', isSandbox: true, username: 'dev@example.com' }] },
+    };
+    const result = await orgsAnswer(
+      () =>
+        Promise.resolve({
+          stdout:
+            '\u001b[33mWarning: plugin {"name": "some-plugin"} is linked\u001b[39m\n' +
+            `${JSON.stringify(document, null, 2)}\n`,
+          stderr: '',
+          ended: { exitCode: 0 },
+        }),
+      ANY_ORG,
+    );
+
+    expect(result.isError, textOf(result)).toBe(false);
+    expect(result.structuredContent).toMatchObject({ orgs: [{ alias: 'DEV', kind: 'sandbox' }] });
+  });
+
   it('refuses ORGS_UNREAD with what sf said of its failure, its usernames and home folder left out', async () => {
     const failed = await orgsAnswer(
       ran(
