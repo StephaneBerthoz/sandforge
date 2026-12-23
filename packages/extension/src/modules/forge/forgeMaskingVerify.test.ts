@@ -305,6 +305,73 @@ describe('verifyCloneMasking', () => {
     expect(verified.verdict).toBe('incomplete');
   });
 
+  /** The target, which shows no first name, no address and no title of a contact. */
+  const without = CONTACT_FIELDS.filter((f) => !['FirstName', 'Email', 'Title'].includes(f.name));
+
+  it('concludes when the target does not show fields the run could write to no copy, and names them apart', async () => {
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(targetRows(), { fields: without }) },
+      cloneOf({ notInTarget: { Contact: ['FirstName', 'Email', 'Title'] } }),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]).toMatchObject({
+      verified: 2,
+      fieldsNotWritten: ['FirstName', 'Email', 'Title'],
+    });
+    expect(verified.objects[0]).not.toHaveProperty('fieldsUnseen');
+    expect(verified.objects[0]!.fields.map((f) => f.fieldApiName)).toEqual(['LastName', 'Phone']);
+    // Nor are they among the fields the attestation says were anonymized.
+    expect(verified.rules.map((r) => r.fieldApiName)).toEqual(['LastName', 'Phone']);
+    expect(verified.verdict).toBe('clean');
+  });
+
+  it('leaves uncompared a field the run wrote that the target shows no longer', async () => {
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(targetRows(), { fields: without }) },
+      cloneOf({ notInTarget: { Contact: ['FirstName', 'Title'] } }),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]).toMatchObject({
+      fieldsUnseen: ['Email'],
+      fieldsNotWritten: ['FirstName', 'Title'],
+    });
+    expect(verified.verdict).toBe('incomplete');
+  });
+
+  it('finds in the texts of a copy the address and the name of its source the target has no field for', async () => {
+    const rows = targetRows();
+    rows[TARGET_1]!.Description = 'Write to jeanne.martinez@corp-sample.test.org.';
+    rows[TARGET_2]!.Description = 'Paul Okafor called.';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(rows, { fields: without }) },
+      cloneOf({ notInTarget: { Contact: ['FirstName', 'Email', 'Title'] } }),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Description', as: 'email', records: 1, ids: [TARGET_1] },
+      { fieldApiName: 'Description', as: 'name', records: 1, ids: [TARGET_2] },
+    ]);
+    expect(verified.verdict).toBe('left');
+  });
+
+  it('compares a field the target did not show as the run wrote, and shows now', async () => {
+    const rows = targetRows();
+    rows[TARGET_1]!.Title = 'Buyer';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(sourceRows()), target: orgOf(rows) },
+      cloneOf({ notInTarget: { Contact: ['Title'] } }),
+      OPTIONS,
+    );
+
+    expect(verified.objects[0]!.fields.find((f) => f.fieldApiName === 'Title')?.left).toBe(1);
+    expect(verified.objects[0]).not.toHaveProperty('fieldsNotWritten');
+  });
+
   it('counts the copies of an object whose source refused its read as not read, under its code', async () => {
     const refused = Object.assign(new Error('INVALID_TYPE: sObject type is not supported'), {
       errorCode: 'INVALID_TYPE',

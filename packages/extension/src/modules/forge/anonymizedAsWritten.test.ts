@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
+import type { FieldInfo } from './ForgeExecutor.js';
 import { AnonymizedAsWritten, shortTextsSummaryLines } from './anonymizedAsWritten.js';
+
+/** A describe of the target that shows `names`, texts each. */
+function described(...names: string[]): FieldInfo[] {
+  return names.map((name) => ({
+    name,
+    type: 'string',
+    queryable: true,
+    createable: true,
+    updateable: true,
+    isReference: false,
+  }));
+}
 
 describe('AnonymizedAsWritten', () => {
   it('keeps per object the fields anonymized and, apart, the short texts read, each under its source name', () => {
@@ -35,6 +48,51 @@ describe('AnonymizedAsWritten', () => {
     expect(kept.report()).toEqual({
       anonymizedAsWritten: [{ objectApiName: 'Contact', fields: ['Email'] }],
     });
+  });
+
+  it('names apart the fields no row carried because the target does not show them, and no short text of them', () => {
+    const kept = new AnonymizedAsWritten();
+    kept.note(
+      'Account',
+      ['Name', 'PersonBirthdate', 'PersonEmail'],
+      [{ name: 'Site' }, { name: 'PersonDepartment' }],
+      { PersonEmail: 'Email__c' },
+      [{ Name: 'x' }],
+      { targetFields: described('Name', 'Site', 'Email__c') },
+    );
+
+    expect(kept.report()).toEqual({
+      // `PersonEmail` goes under the name `--map` gives it, which the target shows.
+      anonymizedAsWritten: [
+        {
+          objectApiName: 'Account',
+          fields: ['Name', 'PersonEmail'],
+          notInTarget: ['PersonBirthdate'],
+        },
+      ],
+      shortTexts: [{ objectApiName: 'Account', fields: ['Site'] }],
+    });
+    expect([...kept.fieldsOf('Account')].sort()).toEqual(['Name', 'PersonEmail']);
+  });
+
+  it('names as anonymized every field asked when the target was not described, or a row carries it', () => {
+    const kept = new AnonymizedAsWritten();
+    kept.note('Account', ['Name', 'PersonBirthdate'], [], {}, [{ Name: 'x' }]);
+    kept.note('Contact', ['Birthdate'], [], {}, [{ Birthdate: 'x' }], { shown: [] });
+
+    expect(kept.report().anonymizedAsWritten).toEqual([
+      { objectApiName: 'Account', fields: ['Name', 'PersonBirthdate'] },
+      { objectApiName: 'Contact', fields: ['Birthdate'] },
+    ]);
+  });
+
+  it('names an object of which the target shows no anonymized field, with none anonymized', () => {
+    const kept = new AnonymizedAsWritten();
+    kept.note('Invoice__c', ['Payer_SSN__c'], [], {}, [{}], { shown: described('Name') });
+
+    expect(kept.report().anonymizedAsWritten).toEqual([
+      { objectApiName: 'Invoice__c', fields: [], notInTarget: ['Payer_SSN__c'] },
+    ]);
   });
 });
 

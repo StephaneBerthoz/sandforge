@@ -560,6 +560,19 @@ describe('forgeRunResult', () => {
 });
 
 describe('valuesToVerify', () => {
+  it('names apart the fields the target did not show as the run wrote, which no copy holds', () => {
+    const asWritten = [
+      { objectApiName: 'Contact', fields: ['Email'], notInTarget: ['Birthdate'] },
+      { objectApiName: 'Account', fields: ['Name'] },
+    ];
+    expect(
+      valuesToVerify({ Contact: ['Email', 'Birthdate'], Account: ['Name'] }, undefined, asWritten),
+    ).toEqual({
+      anonymized: { Contact: ['Email', 'Birthdate'], Account: ['Name'] },
+      notInTarget: { Contact: ['Birthdate'] },
+    });
+  });
+
   it('gives the fields a run anonymized and the short texts it read per object, an object with none left out', () => {
     expect(
       valuesToVerify({ Contact: ['FirstName'] }, [

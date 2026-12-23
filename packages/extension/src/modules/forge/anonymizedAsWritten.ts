@@ -10,9 +10,17 @@
  * and anonymized no field of came out as an entry of no field, and the
  * verification never read its copies, the names of the run in them among
  * what it missed.
+ *
+ * The fields asked are the source's. One the target does not show the user
+ * the run writes as is in no row, and is named apart (`notInTarget`): noted
+ * as anonymized, the verification of a clone into an org without person
+ * accounts looked for 27 of them there and could never conclude.
  */
 
 import type { ForgeFieldsAnonymized } from '@sandforge/shared';
+
+import type { FieldInfo } from './ForgeExecutor.js';
+import type { UpsertOfThePage } from './uniquePersonalFields.js';
 
 /** Add names to an object's set, none when there are none: no entry is empty. */
 function addTo(
@@ -31,10 +39,27 @@ function listed(kept: ReadonlyMap<string, ReadonlySet<string>>): ForgeFieldsAnon
   return [...kept].map(([objectApiName, names]) => ({ objectApiName, fields: [...names].sort() }));
 }
 
+/** What a page of rows is anonymized for: its upsert, and the fields its target takes. */
+export interface AnonymizedWrite {
+  /** Upserted, the personal key the page goes by goes as read. */
+  upsert?: UpsertOfThePage;
+  /** The target's describe of the object: a field it holds unique takes a pseudonym per value. */
+  targetFields?: readonly FieldInfo[];
+  /**
+   * The same describe for a parent from outside the scope, read for what the
+   * target shows alone (`notInTarget`).
+   */
+  shown?: readonly FieldInfo[];
+}
+
+/** A row about to be written. */
+type Row = Readonly<Record<string, unknown>>;
+
 /** What a run anonymized as it wrote, kept as its rows are written. */
 export class AnonymizedAsWritten {
   private readonly fields = new Map<string, Set<string>>();
   private readonly texts = new Map<string, Set<string>>();
+  private readonly missing = new Map<string, Set<string>>();
 
   /**
    * Note what one page of an object's rows had anonymized.
@@ -43,20 +68,42 @@ export class AnonymizedAsWritten {
    * @param texts - The short texts read, by the names the rows hold them
    *   under: a field `--map` renamed is said under its source name.
    * @param rename - Source to target field names.
+   * @param rows - The rows, about to be written: none, and nothing is noted.
+   * @param write - What the target shows of the object, which tells a field
+   *   no row carries because the target does not have it. Not described,
+   *   every field asked is noted as anonymized.
    */
   note(
     objectApiName: string,
     selected: readonly string[],
     texts: ReadonlyArray<{ name: string }>,
     rename: Readonly<Record<string, string>>,
+    rows?: readonly Row[],
+    write: Pick<AnonymizedWrite, 'targetFields' | 'shown'> = {},
   ): void {
-    addTo(this.fields, objectApiName, selected);
+    if (rows?.length === 0) return;
+    const describe = write.targetFields ?? write.shown;
+    const shown = describe && new Set(describe.map((field) => field.name.toLowerCase()));
+    /** Whether no row carries `name`, as written, for want of it in the target. */
+    const absent = (name: string): boolean =>
+      shown !== undefined &&
+      !shown.has(name.toLowerCase()) &&
+      rows?.some((row) => name in row) !== true;
+    const left = new Set(selected.filter((name) => absent(rename[name] ?? name)));
+    addTo(
+      this.fields,
+      objectApiName,
+      selected.filter((name) => !left.has(name)),
+    );
+    addTo(this.missing, objectApiName, [...left]);
     if (texts.length === 0) return;
     const sourceOf = new Map(Object.entries(rename).map(([source, target]) => [target, source]));
     addTo(
       this.texts,
       objectApiName,
-      texts.map((field) => sourceOf.get(field.name) ?? field.name),
+      texts
+        .filter((field) => !absent(field.name))
+        .map((field) => sourceOf.get(field.name) ?? field.name),
     );
   }
 
@@ -70,13 +117,23 @@ export class AnonymizedAsWritten {
   }
 
   /**
-   * What the run's result says of it: `anonymizedAsWritten` always, and
+   * What the run's result says of it: `anonymizedAsWritten` always, each
+   * object with the fields the target does not show (`notInTarget`), and
    * `shortTexts` when it read some.
    */
   report(): { anonymizedAsWritten: ForgeFieldsAnonymized[]; shortTexts?: ForgeFieldsAnonymized[] } {
     const shortTexts = listed(this.texts);
+    const objects = new Set([...this.fields.keys(), ...this.missing.keys()]);
     return {
-      anonymizedAsWritten: listed(this.fields),
+      anonymizedAsWritten: [...objects].map((objectApiName) => {
+        const fields = this.fieldsOf(objectApiName);
+        const missing = [...(this.missing.get(objectApiName) ?? [])].filter((f) => !fields.has(f));
+        return {
+          objectApiName,
+          fields: [...fields].sort(),
+          ...(missing.length > 0 ? { notInTarget: missing.sort() } : {}),
+        };
+      }),
       ...(shortTexts.length > 0 ? { shortTexts } : {}),
     };
   }

@@ -342,7 +342,6 @@ import {
   keyedFieldOf,
   upsertKeyValue,
   writtenByTheRun,
-  type UpsertOfThePage,
 } from './uniquePersonalFields.js';
 import { keepPartialSummary } from './interruptedRun.js';
 import {
@@ -351,7 +350,7 @@ import {
   everyRecordOfThePagesHeldBack,
   heldByTheirWhy,
 } from './privateContacts.js';
-import { AnonymizedAsWritten } from './anonymizedAsWritten.js';
+import { AnonymizedAsWritten, type AnonymizedWrite } from './anonymizedAsWritten.js';
 import { TargetWatch } from './targetWatch.js';
 import {
   updatedNote,
@@ -5776,7 +5775,7 @@ export class ForgeExecutor {
     sourceIds: string[],
     fieldInfos: FieldInfo[],
     rename: Record<string, string>,
-    write: { upsert?: UpsertOfThePage; targetFields?: readonly FieldInfo[] } = {},
+    write: AnonymizedWrite = {},
   ): Record<string, unknown>[] {
     const anonymization = state.config.anonymization;
     if (!state.anonymize || !anonymization) return rows;
@@ -5789,7 +5788,7 @@ export class ForgeExecutor {
     const texts =
       anonymization.shortTextsOf?.(objectApiName, fieldInfos, rename, write.targetFields) ?? [];
     if (selected.length === 0 && texts.length === 0) return rows;
-    if (rows.length > 0) state.anonymizedAsWritten.note(objectApiName, selected, texts, rename);
+    state.anonymizedAsWritten.note(objectApiName, selected, texts, rename, rows, write);
     const described = new Map(fieldInfos.map((f) => [f.name, f]));
     const classes = anonymization.classes?.[objectApiName];
     return state.anonymize({
@@ -19687,8 +19686,8 @@ export class ForgeExecutor {
         enabled: config.expandOrphanParents,
         maxExpansions: config.maxOrphanParentExpansions,
         anonymize: state.anonymize
-          ? (objectApiName, payload, sourceId, parentFields, map) =>
-              this.anonymizeRows(state, objectApiName, [payload], [sourceId], parentFields, map)[0]
+          ? (name, payload, sourceId, fields, map, shown) =>
+              this.anonymizeRows(state, name, [payload], [sourceId], fields, map, { shown })[0]
           : undefined,
         writtenByTheRun: (objectApiName) => state.anonymizedAsWritten.fieldsOf(objectApiName),
         contactPoints: state.contactPoints ?? undefined,

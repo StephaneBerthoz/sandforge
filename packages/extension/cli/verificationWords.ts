@@ -92,6 +92,12 @@ export function verificationLines(verification: MaskingVerification): string[] {
         `    not compared, the org no longer shows them: ${object.fieldsUnseen.join(', ')}`,
       );
     }
+    if (object.fieldsNotWritten && object.fieldsNotWritten.length > 0) {
+      lines.push(
+        '    not shown by the target, so the run wrote none of them: ' +
+          object.fieldsNotWritten.join(', '),
+      );
+    }
     if (clone && object.notReadCode === FIELDS_NOT_RECORDED) {
       lines.push(
         '    not compared: the summary does not name the fields the run anonymized of it as it ' +

@@ -41,6 +41,7 @@ const fieldsOfObjectsSchema = z.array(
   z.object({
     objectApiName: z.string().regex(API_NAME),
     fields: z.array(z.string().regex(API_NAME)),
+    notInTarget: z.array(z.string().regex(API_NAME)).optional(),
   }),
 );
 
@@ -119,6 +120,7 @@ export function valuesOfSummary(
   const compared = valuesToVerify(
     anonymizedOfRun(summary.anonymizedFields, asWritten),
     summary.result?.shortTexts,
+    asWritten,
   );
   if (!compared) {
     return {

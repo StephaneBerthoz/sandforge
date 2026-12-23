@@ -137,7 +137,9 @@ export interface OrphanExpansionInput {
    * anonymizes: a parent copied from outside the scope carries the same
    * personal data as the rows the run anonymizes. With the object's field
    * map: a field `--map` renames is in the payload under the target's name,
-   * where a method looking for the source's found nothing to anonymize.
+   * where a method looking for the source's found nothing to anonymize. And
+   * with the fields the target shows of the object, when it described it:
+   * the run names apart those it could write to none (`notInTarget`).
    */
   anonymize?: (
     objectApiName: string,
@@ -145,6 +147,7 @@ export interface OrphanExpansionInput {
     sourceId: string,
     fields: FieldInfo[],
     rename: Readonly<Record<string, string>>,
+    shown?: readonly FieldInfo[],
   ) => Record<string, unknown>;
   /**
    * The fields of an object whose value the run writes itself on a parent,
@@ -732,7 +735,7 @@ export class OrphanExpander {
     if (typeof typed === 'string' && typed !== '') asRead['RecordTypeId'] = typed;
     else if (namesMasterRecordType(asRead['RecordTypeId'])) delete asRead['RecordTypeId'];
     const payload = anonymize
-      ? anonymize(objectName, mapped, sourceRecordId, fields, rename)
+      ? anonymize(objectName, mapped, sourceRecordId, fields, rename, targetSets?.fields)
       : mapped;
     // Copied as read, an activated order or contract was refused — "choose
     // Draft" — and the child that needed it with it. It goes in as a draft,

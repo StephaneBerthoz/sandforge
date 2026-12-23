@@ -2954,6 +2954,7 @@
         },
         "allLeft": "Cada valor comparado sigue ahí: la ejecución no anonimizó ninguno de estos campos.",
         "unseen": "{{object}}: no comparado, el origen o el destino no muestra {{fields}} al usuario con el que se conecta SandForge.",
+        "notWritten": "{{object}}: el destino no muestra {{fields}}, así que la ejecución no escribió ninguno: ninguna copia contiene uno que comparar.",
         "notRecorded": "{{object}}: no comparado. La ejecución eligió qué campos anonimizar al escribirlo, y se registró antes de que SandForge guardara esa elección."
       }
     },

@@ -220,6 +220,26 @@ describe('ForgeResultsMasking', () => {
     expect(screen.queryByText(/Invoice__c: records not read, the org refused the read/)).toBeNull();
   });
 
+  it('names the fields the target does not show, which the run wrote to no copy, as nothing missed', () => {
+    render(
+      <ForgeResultsMasking
+        run={{
+          ...RUN,
+          maskingVerification: {
+            ...FOUND,
+            objects: [{ ...FOUND.objects[0]!, fieldsNotWritten: ['Birthdate', 'Fax'] }],
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('masking-verify-not-written-Contact').textContent).toBe(
+      'Contact: the target does not show Birthdate, Fax, so the run wrote none of them: no copy ' +
+        'holds one to compare.',
+    );
+    expect(screen.queryByText(/Contact: not compared/)).toBeNull();
+  });
+
   it('says why it was refused, with the code', () => {
     render(<ForgeResultsMasking run={RUN} />);
 

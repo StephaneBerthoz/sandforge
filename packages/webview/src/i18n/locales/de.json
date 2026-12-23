@@ -2954,6 +2954,7 @@
         },
         "allLeft": "Jeder verglichene Wert ist noch da: Der Durchlauf hat keines dieser Felder anonymisiert.",
         "unseen": "{{object}}: nicht verglichen, die Quelle oder das Ziel zeigt {{fields}} dem Benutzer nicht, als der SandForge sich verbindet.",
+        "notWritten": "{{object}}: Das Ziel zeigt {{fields}} nicht, der Durchlauf hat also keines davon geschrieben: Keine Kopie enthält eines zum Vergleichen.",
         "notRecorded": "{{object}}: nicht verglichen. Der Durchlauf hat beim Schreiben gewählt, welche seiner Felder er anonymisiert, und wurde aufgezeichnet, bevor SandForge diese Wahl festhielt."
       }
     },

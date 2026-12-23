@@ -126,6 +126,13 @@ export interface MaskingVerifiedObject {
   /** Masked fields the org no longer shows the user: not compared. */
   fieldsUnseen?: string[];
   /**
+   * Of a clone, fields it was to anonymize that the target does not have, or
+   * does not show the user: no copy was written with one, and there is
+   * nothing of them to compare. Their values are looked for in the other
+   * texts of the copies as the others are.
+   */
+  fieldsNotWritten?: string[];
+  /**
    * Of a clone, its records whose source was modified after the run began:
    * compared all the same, a value the source no longer holds is not found.
    */

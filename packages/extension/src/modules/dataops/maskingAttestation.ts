@@ -41,6 +41,8 @@ export interface AttestedObject {
   notRead: number;
   notReadCode?: string;
   fieldsUnseen?: string[];
+  /** Of a clone: fields to anonymize the target did not have, which no copy was written with. */
+  fieldsNotWritten?: string[];
   textFields: number;
   fields: Array<{
     fieldApiName: string;
@@ -117,6 +119,7 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
       notRead: o.notRead,
       ...(o.notReadCode !== undefined ? { notReadCode: o.notReadCode } : {}),
       ...(o.fieldsUnseen !== undefined ? { fieldsUnseen: [...o.fieldsUnseen] } : {}),
+      ...(o.fieldsNotWritten !== undefined ? { fieldsNotWritten: [...o.fieldsNotWritten] } : {}),
       textFields: o.textFields,
       fields: o.fields.map((f) => ({
         fieldApiName: f.fieldApiName,
@@ -354,6 +357,13 @@ export function attestationMarkdown(verification: MaskingVerification): string {
     if (object.fieldsUnseen && object.fieldsUnseen.length > 0) {
       lines.push(
         `Masked fields the org no longer shows, not compared: ${object.fieldsUnseen.join(', ')}.`,
+        '',
+      );
+    }
+    if (object.fieldsNotWritten && object.fieldsNotWritten.length > 0) {
+      lines.push(
+        'Fields to anonymize that the target does not show, so the run wrote none of them: ' +
+          `${object.fieldsNotWritten.join(', ')}.`,
         '',
       );
     }

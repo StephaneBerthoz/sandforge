@@ -166,6 +166,21 @@ describe('valuesOfSummary', () => {
     expect((read as { values: object }).values).not.toHaveProperty('asWrittenUnsaid');
   });
 
+  it('reads the fields the target did not show as the run wrote, compared with the others', () => {
+    const summary = runSummary({ anonymizedFields: { Contact: ['Birthdate', 'LastName'] } });
+    (summary.result as Record<string, unknown>).anonymizedAsWritten = [
+      { objectApiName: 'Contact', fields: ['LastName'], notInTarget: ['Birthdate'] },
+      { objectApiName: 'Invoice__c', fields: [], notInTarget: ['Payer_SSN__c'] },
+    ];
+
+    expect(valuesOfSummary(summary, 'clone-summary.json')).toMatchObject({
+      values: {
+        anonymized: { Contact: ['Birthdate', 'LastName'], Invoice__c: ['Payer_SSN__c'] },
+        notInTarget: { Contact: ['Birthdate'], Invoice__c: ['Payer_SSN__c'] },
+      },
+    });
+  });
+
   it('reads the short texts the run read, an object it anonymized no field of among them', () => {
     const summary = runSummary({
       anonymizedFields: { Contact: [] },
@@ -289,6 +304,65 @@ describe('verifyValuesAndSay', () => {
     for (const never of ['p.okafor@corp-sample.example', 'Okafor', 'Hale', COPY_ID.slice(0, 15)]) {
       expect(attestation).not.toContain(never);
     }
+  });
+});
+
+describe('the values of a clone into an org without a field it was to anonymize', () => {
+  it('verify to no value left, exit 0, the field named as written to no copy', async () => {
+    // An org without person accounts has no birthdate of an account: the
+    // verification looked for it there, and never concluded.
+    const fields = [
+      { name: 'Id', type: 'id' },
+      { name: 'Name', type: 'string' },
+    ];
+    const orgOf = (row: Record<string, unknown>, more: typeof fields = []): CloneOrg => ({
+      describe: async () => ({ fields: [...fields, ...more] }),
+      query: async (soql) => ({
+        totalSize: 1,
+        records: [
+          Object.fromEntries(
+            /^SELECT (.+) FROM/
+              .exec(soql)![1]!
+              .split(', ')
+              .map((c) => [c, row[c] ?? null]),
+          ),
+        ],
+      }),
+    });
+    const [source, copy] = ['001000000000001SRC', '001000000000001AAA'];
+    const summary = runSummary({ anonymizedFields: { Account: ['Name', 'PersonBirthdate'] } });
+    (summary.result as Record<string, unknown>).anonymizedAsWritten = [
+      { objectApiName: 'Account', fields: ['Name'], notInTarget: ['PersonBirthdate'] },
+    ];
+    const read = valuesOfSummary(summary, 'clone-summary.json') as {
+      values: Parameters<typeof verifyValuesAndSay>[1];
+    };
+    const lines: string[] = [];
+
+    const found = await verifyValuesAndSay(
+      {
+        source: {
+          org: orgOf({ Id: source, Name: 'Jeanne Martinez', PersonBirthdate: '1980-05-12' }, [
+            { name: 'PersonBirthdate', type: 'date' },
+          ]),
+          name: 'SRC',
+        },
+        target: { org: orgOf({ Id: copy, Name: 'Avery Lane' }), name: 'TGT' },
+      },
+      {
+        ...read.values,
+        records: [{ objectApiName: 'Account', ids: [copy] }],
+        remapTable: { [source]: copy },
+      },
+      { verificationId: 'v-1', maxRequests: 1000, say: (line) => lines.push(line) },
+    );
+
+    expect(found.verification.verdict).toBe('clean');
+    expect(found.code).toBe(0);
+    expect(lines).toContain(
+      '    not shown by the target, so the run wrote none of them: PersonBirthdate',
+    );
+    expect(lines.join('\n')).not.toContain('not compared');
   });
 });
 

@@ -10,6 +10,7 @@
 import type { ForgeExecutionResult, ForgeFieldsAnonymized, ForgeGraph } from '@sandforge/shared';
 
 import type { ExecutionSummary } from './ForgeExecutor.js';
+import type { CloneToVerify } from './forgeMaskingVerify.js';
 
 /** The entry the second pass reports the lookups it left empty under. */
 const SECOND_PASS = '__pass2__';
@@ -88,17 +89,25 @@ export function writtenByThePlatformOf(
  * a summary's `result.shortTexts`), an object it read none of left out —
  * none of a run recorded before it kept them. Undefined when it names
  * neither: there is nothing of the run to compare.
+ *
+ * @param asWritten - What the run named as it wrote its rows
+ *   (`anonymizedAsWritten`): the fields the target did not show among it.
  */
 export function valuesToVerify(
   anonymized: Record<string, string[]>,
   shortTexts: readonly ForgeFieldsAnonymized[] | undefined,
-): { anonymized: Record<string, string[]>; shortTexts?: Record<string, string[]> } | undefined {
+  asWritten?: readonly ForgeFieldsAnonymized[],
+): Pick<CloneToVerify, 'anonymized' | 'notInTarget' | 'shortTexts'> | undefined {
   const texts = (shortTexts ?? []).filter(({ fields }) => fields.length > 0);
   if (texts.length === 0 && Object.values(anonymized).every((fields) => fields.length === 0)) {
     return undefined;
   }
+  const absent = (asWritten ?? []).flatMap(({ objectApiName, notInTarget }) =>
+    notInTarget && notInTarget.length > 0 ? [[objectApiName, [...notInTarget]] as const] : [],
+  );
   return {
     anonymized,
+    ...(absent.length > 0 ? { notInTarget: Object.fromEntries(absent) } : {}),
     ...(texts.length > 0
       ? {
           shortTexts: Object.fromEntries(

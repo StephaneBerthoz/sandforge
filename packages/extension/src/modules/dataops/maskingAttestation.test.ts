@@ -242,6 +242,22 @@ describe('the attestation of a clone', () => {
     });
   });
 
+  it('names the fields the target does not show, which the run wrote to no copy, in JSON and in Markdown', async () => {
+    const clone = await ofAClone();
+    const said = {
+      ...clone,
+      objects: clone.objects.map((o) => ({ ...o, fieldsNotWritten: ['Birthdate', 'Fax'] })),
+    };
+
+    expect(attestationOf(said).objects[0]).toMatchObject({
+      fieldsNotWritten: ['Birthdate', 'Fax'],
+    });
+    expect(attestationMarkdown(said)).toContain(
+      'Fields to anonymize that the target does not show, so the run wrote none of them: ' +
+        'Birthdate, Fax.',
+    );
+  });
+
   it('says in Markdown what the copies were set against, and counts what a clone counts', async () => {
     const markdown = attestationMarkdown(await ofAClone());
 

@@ -2954,6 +2954,7 @@
         },
         "allLeft": "Chaque valeur comparée est encore là : l'exécution n'a anonymisé aucun de ces champs.",
         "unseen": "{{object}} : non comparé, la source ou la cible ne montre pas {{fields}} à l'utilisateur avec lequel SandForge se connecte.",
+        "notWritten": "{{object}} : la cible ne montre pas {{fields}}, l'exécution n'en a donc écrit aucun : aucune copie n'en contient à comparer.",
         "notRecorded": "{{object}} : non comparé. L'exécution a choisi les champs à anonymiser en l'écrivant, et elle a été enregistrée avant que SandForge garde ce choix."
       }
     },

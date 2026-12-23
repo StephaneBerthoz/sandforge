@@ -276,6 +276,23 @@ describe('forge:verify-masking:request', () => {
     expect(clone).not.toHaveProperty('fieldsNotRecorded');
   });
 
+  it('says which of the fields it was to anonymize the target did not show, so none is missed in the copies', async () => {
+    data.set('forge:history', [
+      pastRun({
+        anonymizedAsWritten: [
+          { objectApiName: 'Contact', fields: ['LastName'], notInTarget: ['Email'] },
+        ],
+      }),
+    ]);
+
+    await handler.handle(request({ forgeId: 'forge-run' }));
+
+    expect(mockVerifyCloneMasking.mock.calls[0]![1]).toMatchObject({
+      anonymized: { Contact: ['Email', 'LastName'] },
+      notInTarget: { Contact: ['Email'] },
+    });
+  });
+
   it('counts apart, never compared, the copies of an object no node knows the fields of, for a run recorded before it named them', async () => {
     data.set('forge:history', [
       pastRun({

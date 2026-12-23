@@ -2954,6 +2954,7 @@
         },
         "allLeft": "Every value compared is still there: the run anonymized none of these fields.",
         "unseen": "{{object}}: not compared, the source or the target does not show {{fields}} to the user SandForge connects as.",
+        "notWritten": "{{object}}: the target does not show {{fields}}, so the run wrote none of them: no copy holds one to compare.",
         "notRecorded": "{{object}}: not compared. The run chose which of its fields to anonymize as it wrote them, and was recorded before SandForge kept that choice."
       }
     },

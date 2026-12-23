@@ -87,10 +87,11 @@ const GRAPH: ForgeGraph = {
 async function runOf(
   graph: ForgeGraph,
   mode: 'standard' | 'everything',
+  inTarget: FieldInfo[] = FIELDS,
 ): Promise<{ sent: Row[]; summary: ExecutionSummary }> {
   const sent: Row[] = [];
   const deps: ForgeExecutorDeps = {
-    describeFields: vi.fn(async () => FIELDS),
+    describeFields: vi.fn(async (org: string) => (org === 'tgt' ? inTarget : FIELDS)),
     queryRecords: vi.fn(async (org: string) =>
       org === 'src' ? SOURCE.map((row) => ({ ...row })) : [],
     ),
@@ -158,6 +159,22 @@ describe('a clone in the mode everything', () => {
     expect(summary.shortTexts).toEqual([
       { objectApiName: 'Contact', fields: ['Order_Number__c', 'Reference__c'] },
     ]);
+  });
+
+  it('names apart what the target has no field for, which no row carried: neither anonymized nor read', async () => {
+    const graph: ForgeGraph = {
+      ...GRAPH,
+      nodes: [{ ...NODE, anonymizeFields: ['LastName', 'Badge__c'] }],
+    };
+    const inTarget = FIELDS.filter(({ name }) => name !== 'Badge__c' && name !== 'Reference__c');
+
+    const { sent, summary } = await runOf(graph, 'everything', inTarget);
+
+    expect(Object.keys(sent[0]!).sort()).toEqual(['LastName', 'Legacy_Key__c', 'Order_Number__c']);
+    expect(summary.anonymizedAsWritten).toEqual([
+      { objectApiName: 'Contact', fields: ['LastName'], notInTarget: ['Badge__c'] },
+    ]);
+    expect(summary.shortTexts).toEqual([{ objectApiName: 'Contact', fields: ['Order_Number__c'] }]);
   });
 
   it('leaves a short text as read in the mode standard', async () => {

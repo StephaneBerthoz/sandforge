@@ -256,6 +256,17 @@ export const VerificationResult: React.FC<{
               })}
             </p>
           )}
+          {object.fieldsNotWritten && object.fieldsNotWritten.length > 0 && (
+            <p
+              className="text-text-secondary"
+              data-testid={`masking-verify-not-written-${object.objectApiName}`}
+            >
+              {t('dataops.verify.clone.notWritten', {
+                object: object.objectApiName,
+                fields: object.fieldsNotWritten.join(', '),
+              })}
+            </p>
+          )}
           {clone && object.notReadCode === FIELDS_NOT_RECORDED ? (
             <p
               className="text-status-warning"

@@ -99,6 +99,13 @@ export interface CloneToVerify {
   /** Per object, the source fields the run anonymized. */
   anonymized: Readonly<Record<string, readonly string[]>>;
   /**
+   * Per object, those of `anonymized` the target did not show as the run
+   * wrote (`ForgeFieldsAnonymized.notInTarget`): no copy holds one. Looked
+   * for in the other texts of the copies as the rest is, and, the target
+   * still not showing it, named apart and not as left uncompared.
+   */
+  notInTarget?: Readonly<Record<string, readonly string[]>>;
+  /**
    * Per object, the short texts the mode `everything` read for the personal
    * data they hold (`ExecutionSummary.shortTexts`), by source name: compared
    * as the run wrote them, as a long text it redacted is, and read for a name
@@ -158,8 +165,8 @@ export function anonymizedFieldsOfGraph(
  * What a run anonymized, per object: what its graph selected, and what it
  * named as it wrote its rows (`ForgeExecutionResult.anonymizedAsWritten`) —
  * the fields its detector chose on an object no node knew the fields of, a
- * parent read from outside the graph, which the graph never names. Each
- * field once.
+ * parent read from outside the graph, which the graph never names —, those
+ * the target did not show among them. Each field once.
  */
 export function anonymizedOfRun(
   selected: Readonly<Record<string, readonly string[]>>,
@@ -167,7 +174,8 @@ export function anonymizedOfRun(
 ): Record<string, string[]> {
   const fields: Record<string, string[]> = {};
   for (const [object, names] of Object.entries(selected)) fields[object] = [...names];
-  for (const { objectApiName, fields: names } of asWritten ?? []) {
+  for (const { objectApiName, fields: written, notInTarget = [] } of asWritten ?? []) {
+    const names = [...written, ...notInTarget];
     if (names.length === 0) continue;
     const object =
       Object.keys(fields).find((k) => k.toLowerCase() === objectApiName.toLowerCase()) ??
@@ -363,6 +371,9 @@ export async function verifyCloneMasking(
       }
       continue;
     }
+    const notInTarget = new Set(
+      (ofObject(clone.notInTarget, objectApiName) ?? []).map((name) => name.toLowerCase()),
+    );
     const renamed = ofObject(clone.fieldMappings, objectApiName) ?? {};
     const targetName = (field: string): string => renamed[field] ?? field;
     const plan: ObjectPlan = {
@@ -418,7 +429,12 @@ export async function verifyCloneMasking(
       else if (category === 'email' && type.toLowerCase() !== 'email') {
         plan.writtenAs.set(target.toLowerCase(), 'addresses');
       }
-      rules.push({ objectApiName, fieldApiName: target, ...(method ? { method } : {}) });
+      rules.push({
+        objectApiName,
+        fieldApiName: target,
+        ...(method ? { method } : {}),
+        ...(notInTarget.has(name.toLowerCase()) ? { notWritten: { type } } : {}),
+      });
     }
     for (const name of texts) {
       const field = byName.get(name.toLowerCase());

@@ -121,6 +121,12 @@ export interface MaskingRuleKept {
   method?: string;
   /** Its settings, the salt left out; absent when they are no longer known. */
   config?: AnonymizationTemplateRuleConfig;
+  /**
+   * Of a clone, a field no copy was written with, as the target did not show
+   * it: still not shown, there is nothing of it to compare. Its type in the
+   * source, by which its value is looked for in the other texts.
+   */
+  notWritten?: { type: string };
 }
 
 /**
@@ -506,7 +512,13 @@ export async function verifyMasking(
     }
     const masked: Array<{ name: string; type: string; rule: MaskingRuleKept }> = [];
     const unseen: string[] = [];
+    /** Never written, and not shown: nothing to compare, their values looked for all the same. */
+    const notWritten: Array<{ name: string; type: string; rule: MaskingRuleKept }> = [];
     for (const rule of named) {
+      if (rule.notWritten && !byName.has(rule.fieldApiName.toLowerCase())) {
+        notWritten.push({ name: rule.fieldApiName, type: rule.notWritten.type, rule });
+        continue;
+      }
       rulesSaid.push({
         objectApiName,
         fieldApiName: rule.fieldApiName,
@@ -527,6 +539,7 @@ export async function verifyMasking(
       });
     }
     if (unseen.length > 0) tally.out.fieldsUnseen = unseen;
+    if (notWritten.length > 0) tally.out.fieldsNotWritten = notWritten.map((f) => f.name);
     const text = described.filter((f) => TEXT_TYPES.has(f.type.toLowerCase()));
     tally.out.textFields = text.length;
     const columns = [...new Set([...masked.map((f) => f.name), ...text.map((f) => f.name)])];
@@ -604,10 +617,10 @@ export async function verifyMasking(
             leftHere.add(field.name);
             if ((said.leftIds ??= []).length < idsShown) said.leftIds.push(id);
           }
-          const needles = needlesOf(
-            row,
-            masked.filter((field) => !asWritten.has(field.name)),
-          );
+          const needles = needlesOf(row, [
+            ...masked.filter((field) => !asWritten.has(field.name)),
+            ...notWritten.filter((field) => !writesItSo(field.rule, valueOf(row, field.name))),
+          ]);
           const others = runNames !== undefined && runNames.size > 0;
           if (needles.emails.size === 0 && needles.phones.size === 0 && !needles.name && !others) {
             continue;

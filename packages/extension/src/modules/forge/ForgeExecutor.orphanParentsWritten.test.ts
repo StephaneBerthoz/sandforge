@@ -249,6 +249,24 @@ describe('ForgeExecutor, a parent copied from outside the graph whose personal f
     expect(summary.anonymizedAsWritten).toEqual([{ objectApiName: 'Account', fields: [SSN] }]);
   });
 
+  it('names apart the personal field the target does not show, which the parent goes without', async () => {
+    const { deps, inserted } = orgs();
+    const describeFields = vi.fn(async (org: string, object: string) =>
+      (FIELDS[object] ?? []).filter(({ name }) => org === 'src' || name !== SSN),
+    );
+
+    const summary = await new ForgeExecutor({
+      ...deps,
+      describeFields,
+      anonymize: pseudonym,
+    }).execute(GRAPH, 'src', 'tgt', () => undefined, options());
+
+    expect(inserted.find(({ object }) => object === 'Account')?.rows).toEqual([{ Name: 'Acme' }]);
+    expect(summary.anonymizedAsWritten).toEqual([
+      { objectApiName: 'Account', fields: [], notInTarget: [SSN] },
+    ]);
+  });
+
   it('is refused, never linked, when its pseudonym fell on the value another person holds', async () => {
     const { deps, inserted } = orgs(CLIENT_SSN);
 

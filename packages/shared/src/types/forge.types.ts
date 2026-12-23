@@ -2348,6 +2348,14 @@ export interface ForgeFieldsAnonymized {
   /** API name of the object. */
   objectApiName: string;
   fields: string[];
+  /**
+   * Of `anonymizedAsWritten`, the fields the run was to anonymize that the
+   * target does not have, or does not show the user it wrote as: no row
+   * carried them, and no copy holds a value of them. Absent when there is
+   * none, and from runs recorded before it was kept, which name them among
+   * `fields`.
+   */
+  notInTarget?: string[];
 }
 
 /**

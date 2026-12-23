@@ -7661,6 +7661,7 @@ export class ForgeHandler implements DomainHandler {
     const values = valuesToVerify(
       anonymizedOfRun(anonymizedFieldsOfGraph(entry.graph), entry.anonymizedAsWritten),
       entry.shortTexts,
+      entry.anonymizedAsWritten,
     );
     if (entry.dryRun !== true && (entry.config?.anonymizePII !== true || !values)) {
       refuse(
