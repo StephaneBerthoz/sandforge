@@ -102,6 +102,24 @@ describe('the block a dry run ends on', () => {
     expect(lines.join('\n')).not.toContain('To run it');
   });
 
+  it('names the JSON, not lines above, when the dry run said why under --json alone', () => {
+    const inJson = { tool: 'sync' as const, words: ['--target', 'DEV', '--json'] };
+    const objects = [{ objectApiName: 'Account', count: 1 }];
+
+    expect(
+      dryRunVerdictLines(
+        verdict({ writes: { verb: 'write', objects, failed: 2 }, realRun: inJson }),
+      ).join('\n'),
+    ).toContain(
+      'Would write 1 record in 1 object (Account 1). 2 records would fail, as the JSON says.',
+    );
+    expect(
+      dryRunVerdictLines(
+        verdict({ writes: { verb: 'write', objects: [], failed: 2 }, realRun: inJson }),
+      ).at(-1),
+    ).toBe('A real run would fail too: fix what the JSON names, then run the dry run again.');
+  });
+
   it('says it with the line it was given, unless another command relays the lines', () => {
     const said: string[] = [];
     sayDryRunVerdict(verdict(), (line) => said.push(line));

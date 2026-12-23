@@ -99,14 +99,17 @@ function countsOf(objects: readonly DryRunObjectCount[]): string | undefined {
  * 1 object (Contact 30).` What it would delete is said apart: a deletion
  * counted among the writes went unread on the line read last. Exported so it
  * can be tested.
+ *
+ * @param inJson - Whether the dry run said why in the JSON it printed alone.
  */
-export function wouldWriteLine({
-  verb,
-  objects,
-  deletes = [],
-  failed = 0,
-}: NonNullable<DryRunVerdict['writes']>): string {
-  const failing = failed > 0 ? ` ${plural(failed, 'record')} would fail, as said above.` : '';
+export function wouldWriteLine(
+  { verb, objects, deletes = [], failed = 0 }: NonNullable<DryRunVerdict['writes']>,
+  inJson = false,
+): string {
+  const failing =
+    failed > 0
+      ? ` ${plural(failed, 'record')} would fail, as ${inJson ? 'the JSON says' : 'said above'}.`
+      : '';
   const written = countsOf(objects);
   const deleted = countsOf(deletes);
   if (written === undefined && deleted === undefined) return `Would ${verb} no record.${failing}`;
@@ -170,7 +173,10 @@ export function realRunLine({ tool, words }: DryRunVerdict['realRun']): string {
  */
 export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
   const lines = ['', `${verdict.label ?? 'Dry run'}: nothing was written to ${verdict.target}.`];
-  if (verdict.writes) lines.push(wouldWriteLine(verdict.writes));
+  // Under --json what fails is in the document on stdout, and no line above
+  // these, on stderr, says it.
+  const inJson = verdict.realRun.words.includes('--json');
+  if (verdict.writes) lines.push(wouldWriteLine(verdict.writes, inJson));
   const { refusals } = verdict;
   const also = verdict.alsoRefused ?? [];
   if (verdict.unfinished !== undefined) {
@@ -183,7 +189,8 @@ export function dryRunVerdictLines(verdict: DryRunVerdict): string[] {
     if (verdict.unfinished !== undefined) return lines;
     if (verdict.fails === true || failsWhole(verdict.writes)) {
       lines.push(
-        'A real run would fail too: fix what the lines above name, then run the dry run again.',
+        `A real run would fail too: fix what ${inJson ? 'the JSON names' : 'the lines above name'}, ` +
+          'then run the dry run again.',
       );
       return lines;
     }
