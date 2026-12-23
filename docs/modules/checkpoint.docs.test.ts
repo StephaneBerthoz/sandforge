@@ -1008,7 +1008,7 @@ describe('docs/modules/checkpoint.md', () => {
     // What came back with it is read below: one a record added since hangs
     // from stays, and its parent with it.
     expect(source('packages/extension/src/modules/forge/ForgeRunRemoval.ts')).toContain(
-      '(this.context.goesWithParentReadBelow === true || goesWithParent?.(row, runEnd) !== true)',
+      '(this.context.goesWithParentReadBelow === true || goesWithParent?.(row, span.end) !== true)',
     );
 
     expect(section(DOC, '## Undo')).toContain(

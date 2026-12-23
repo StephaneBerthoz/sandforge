@@ -567,7 +567,7 @@ describe('ForgeSweepListingView', () => {
     expect(tick.getAttribute('aria-describedby')).toBe(reason.id);
     // Neither what the sweep takes nor its warning speaks of what stays.
     expect(screen.getByTestId('forge-sweep-own-work').textContent).toMatch(
-      /under the run's records within a minute of them, read as/,
+      /under the run's records within a minute of them read as/,
     );
     expect((screen.getByTestId('forge-sweep-untied-tick') as HTMLInputElement).disabled).toBe(
       false,
