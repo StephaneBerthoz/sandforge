@@ -116,33 +116,23 @@ export function callNamedOf(
 export type RemovalModule = 'sync' | 'seed';
 
 /**
- * What a card says of a call, by the module of its run: a Sync run's names
- * the next run of its configuration, which stays refused for the call; a
- * seed has none.
+ * What a card says of a call its run left open, each by the key of its text.
+ * A page gives its own: a Sync run's names the next run of its configuration,
+ * which stays refused for the call, and a seed has none; and neither page
+ * loads the other's English for it.
  */
-const CALL_KEYS: Record<
-  RemovalModule,
-  Record<
-    'settled' | 'settledByList' | 'stillNamed' | 'unswept' | 'unchecked' | 'uncheckedUser',
-    string
-  >
-> = {
-  sync: {
-    settled: 'runRemoval.sync.callSettled',
-    settledByList: 'runRemoval.sync.callSettledByList',
-    stillNamed: 'runRemoval.sync.callStillNamed',
-    unswept: 'runRemoval.sync.callUnswept',
-    unchecked: 'runRemoval.sync.callUnchecked',
-    uncheckedUser: 'runRemoval.sync.callUncheckedUser',
-  },
-  seed: {
-    settled: 'seed.removal.callSettled',
-    settledByList: 'seed.removal.callSettledByList',
-    stillNamed: 'seed.removal.callStillNamed',
-    unswept: 'seed.removal.callUnswept',
-    unchecked: 'seed.removal.callUnchecked',
-    uncheckedUser: 'seed.removal.callUncheckedUser',
-  },
+export type RemovalCallKeys = Record<
+  'settled' | 'settledByList' | 'stillNamed' | 'unswept' | 'unchecked' | 'uncheckedUser',
+  string
+>;
+
+const SYNC_CALL_KEYS: RemovalCallKeys = {
+  settled: 'runRemoval.sync.callSettled',
+  settledByList: 'runRemoval.sync.callSettledByList',
+  stillNamed: 'runRemoval.sync.callStillNamed',
+  unswept: 'runRemoval.sync.callUnswept',
+  unchecked: 'runRemoval.sync.callUnchecked',
+  uncheckedUser: 'runRemoval.sync.callUncheckedUser',
 };
 
 /**
@@ -157,9 +147,9 @@ const UncheckedCall: React.FC<{
   targetWord: string;
   org: string;
   module?: RemovalModule;
-}> = ({ object, unchecked, targetWord, org, module = 'sync' }) => {
+  keys?: RemovalCallKeys;
+}> = ({ object, unchecked, targetWord, org, module = 'sync', keys = SYNC_CALL_KEYS }) => {
   const { t } = useTranslation();
-  const keys = CALL_KEYS[module];
   return (
     <div className="flex flex-col gap-0.5" data-testid={`${module}-removal-call-unchecked`}>
       <p className="text-[11px] text-status-warning">
@@ -186,9 +176,9 @@ export const RemovalCallSaid: React.FC<{
   targetWord: string;
   org: string;
   module: RemovalModule;
-}> = ({ call, targetWord, org, module }) => {
+  keys: RemovalCallKeys;
+}> = ({ call, targetWord, org, module, keys }) => {
   const { t } = useTranslation();
-  const keys = CALL_KEYS[module];
   if (call.unchecked) {
     return (
       <div className="flex flex-col gap-0.5" data-testid={`${module}-removal-call`}>
@@ -199,6 +189,7 @@ export const RemovalCallSaid: React.FC<{
           targetWord={targetWord}
           org={org}
           module={module}
+          keys={keys}
         />
       </div>
     );
@@ -239,7 +230,8 @@ export const SweepListCall: React.FC<{
   targetWord: string;
   org: string;
   module: RemovalModule;
-}> = ({ call, targetWord, org, module }) => {
+  keys: RemovalCallKeys;
+}> = ({ call, targetWord, org, module, keys }) => {
   const { t } = useTranslation();
   return (
     <>
@@ -250,11 +242,12 @@ export const SweepListCall: React.FC<{
           targetWord={targetWord}
           org={org}
           module={module}
+          keys={keys}
         />
       )}
       {call.settled && (
         <p data-testid={`${module}-sweep-call-settled`} className="text-text-secondary">
-          {t(CALL_KEYS[module].settledByList, { call: callNamedOf(t, call) })}
+          {t(keys.settledByList, { call: callNamedOf(t, call) })}
         </p>
       )}
     </>
@@ -536,7 +529,15 @@ const SyncRemovalSweep: React.FC<{
     const call = read.data?.call;
     body = (
       <>
-        {call && <SweepListCall call={call} targetWord={targetWord} org={org} module="sync" />}
+        {call && (
+          <SweepListCall
+            call={call}
+            targetWord={targetWord}
+            org={org}
+            module="sync"
+            keys={SYNC_CALL_KEYS}
+          />
+        )}
         <ForgeSweepListingView listing={listing} ticks={ticks} onTicksChange={onTicksChange} />
       </>
     );
@@ -987,6 +988,7 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           targetWord={targetWord}
           org={org}
           module="sync"
+          keys={SYNC_CALL_KEYS}
         />
       )}
       {result && (

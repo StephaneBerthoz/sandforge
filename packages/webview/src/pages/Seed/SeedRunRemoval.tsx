@@ -43,6 +43,7 @@ import {
   RunJobsLeft,
   RunRemovalAutomation,
   SweepListCall,
+  type RemovalCallKeys,
   type RunRemovalAutomationAnswer,
   type SweepListCallShown,
 } from '../Sync/SyncRunRemoval';
@@ -68,6 +69,16 @@ const REFUSAL_KEYS: Record<SeedRemovalRefusalCode, string> = {
   NO_GUARD: 'runRemoval.sync.refusedNoGuard',
   ORG_GONE: 'runRemoval.sync.refusedOrgGone',
   RUNNING: 'runRemoval.sync.refusedRunning',
+};
+
+/** What the card says of a call the seed left open: no next run waits on it, as one of Sync's does. */
+const SEED_CALL_KEYS: RemovalCallKeys = {
+  settled: 'seed.removal.callSettled',
+  settledByList: 'seed.removal.callSettledByList',
+  stillNamed: 'seed.removal.callStillNamed',
+  unswept: 'seed.removal.callUnswept',
+  unchecked: 'seed.removal.callUnchecked',
+  uncheckedUser: 'seed.removal.callUncheckedUser',
 };
 
 /** What `seed:remove` answers. */
@@ -137,7 +148,15 @@ const SeedRemovalSweep: React.FC<{
     const call = read.data?.call;
     body = (
       <>
-        {call && <SweepListCall call={call} targetWord={targetWord} org={org} module="seed" />}
+        {call && (
+          <SweepListCall
+            call={call}
+            targetWord={targetWord}
+            org={org}
+            module="seed"
+            keys={SEED_CALL_KEYS}
+          />
+        )}
         <ForgeSweepListingView listing={listing} ticks={ticks} onTicksChange={onTicksChange} />
       </>
     );
@@ -442,6 +461,7 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
           targetWord={targetWord}
           org={org}
           module="seed"
+          keys={SEED_CALL_KEYS}
         />
       )}
       {result && (
