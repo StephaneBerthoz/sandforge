@@ -149,23 +149,24 @@ const NUMBER_ONLY = /^[\d\s.()/+-]+$/;
  * every other character left where it is. The digits are those of a form of
  * the fiction as long as `value`'s — national (`0` and nine digits), with the
  * country code (`33`), with `(0)` after it (`330`), or after `00` — of the
- * forms a number starting with `+` can be when it does. Null when no form is
- * that long, or when `value` holds more than a number.
+ * forms a number starting with `+` can be when it does. The country code goes
+ * without a `+` or a `00` only over a number that has it so: "0171/3920012"
+ * became "3363/9981234", which reads as no number kept for fiction. Null when
+ * no form is that long, or when `value` holds more than a number.
  */
 function inLayoutOf(value: string, drawn: string): string | null {
   if (!NUMBER_ONLY.test(value)) return null;
   const subscriber = drawn.slice(3);
+  const digits = value.replace(/\D/g, '');
   const forms = /^[\s(]*\+/.test(value)
     ? [`33${subscriber}`, `330${subscriber}`]
     : [
         `0${subscriber}`,
-        `33${subscriber}`,
-        `330${subscriber}`,
+        ...(digits.startsWith('33') ? [`33${subscriber}`, `330${subscriber}`] : []),
         `0033${subscriber}`,
         `00330${subscriber}`,
       ];
-  const digits = value.replace(/\D/g, '').length;
-  const form = forms.find((candidate) => candidate.length === digits);
+  const form = forms.find((candidate) => candidate.length === digits.length);
   if (form === undefined) return null;
   let next = 0;
   return value.replace(/\d/g, () => form[next++]);

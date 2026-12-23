@@ -375,6 +375,30 @@ describe('ContactPointNeutralizer', () => {
     for (const row of rows) expect(String(row['Phone'])).toMatch(FICTIONAL);
   });
 
+  it('writes the country code without its plus sign only where the number it replaces had it so', () => {
+    // As many digits as "33 6 39 98 12 34": written over them, "0171/3920012"
+    // became "3363/9981234", which reads as nobody's reserved number.
+    const sources = ['0171/3920012', '0049 171 392001', '1 415 555 0100', '49 171 3920012'];
+    const rows = neutralized(
+      new ContactPointNeutralizer('salt'),
+      [field('Phone', 'phone', 40), field('Tel__c', 'string', 255)],
+      sources.map((Phone) => ({ Phone, Tel__c: `Tel ${Phone}` })),
+    );
+
+    rows.forEach((row, at) => {
+      const written = String(row['Phone']);
+      expect(drawnContactPointOf(written), sources[at]).toEqual({ kind: 'phone' });
+      expect(row['Tel__c']).toBe(`Tel ${written}`);
+    });
+    expect(String(rows[0]['Phone'])).toMatch(FICTIONAL);
+    const [{ Phone: own }] = neutralized(
+      new ContactPointNeutralizer('salt'),
+      [field('Phone', 'phone', 40)],
+      [{ Phone: '33 1 23 45 67 89' }],
+    );
+    expect(own).toMatch(/^33 6 39 98 \d{2} \d{2}$/);
+  });
+
   it('keeps a layout it wrote: a number neutralized once is left as it is by the next run', () => {
     const fields = [field('Phone', 'phone', 40)];
     const [{ Phone: once }] = neutralized(new ContactPointNeutralizer('first'), fields, [

@@ -204,10 +204,10 @@ for.
   spaces, dots, dashes and parentheses, as many digits — so that a target's
   format rule the source number met is met: `+33 1 23 45 67 89` becomes
   `+33 6 39 98 XX XX`, `01.23.45.67.89` becomes `06.39.98.XX.XX`. A number no
-  form of the fiction is as long as becomes `+3363998XXXX`, or the national
-  form, `063998XXXX`, in a field too short for the country code. Past the
-  10 000 numbers of the range, a number is left out, its field empty, and
-  counted (`numbersExhausted`). A validation rule that names the field and
+  form of the fiction is as long as, `0171/3920012`, becomes `+3363998XXXX`, or
+  the national form, `063998XXXX`, in a field too short for the country code.
+  Past the 10 000 numbers of the range, a number is left out, its field empty,
+  and counted (`numbersExhausted`). A validation rule that names the field and
   refuses the row has it go again with the same number in up to three other
   layouts — `+33 (0)6 39 98 XX XX`, `+33(0)63998XXXX`, `+3363998XXXX` — then
   without the field; the summary counts, field by field, the rows written
