@@ -34,6 +34,7 @@ Fill your first org in two clicks, read what a run did in one sentence, and run 
 - **Autopilot, Automation**: an object the source will not describe or count stops the run, exit 1; `--batch-size` now applies, 1 to 200; a Sync step with retries is refused: set them to 0.
 - **Reports**: `audit --left` exits 3, not 0, while a run is at work or something could not be read, and 1 for a replay left. A Sync run's line ends on `--preview`: drop it to remove.
 - **Environments**: an apply or a users run that wrote, then failed, exits 3, not 1. Over MCP, production data kept as read is refused, `REAL_DATA_NOT_ALLOWED`.
+- **Marketplace**: the extension is listed as SandForge: Salesforce Sandbox Test Data & Seeding; its identifier is the same.
 - **GitHub release**: the package is named `sandforge.vsix`, no longer `release-<version>.vsix`.
 
 ### Fixed

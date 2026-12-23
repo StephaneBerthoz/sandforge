@@ -13,7 +13,7 @@ name: Tests in a scratch org
 on: pull_request
 
 env:
-  SANDFORGE: sandforge@1.91.0
+  SANDFORGE: sandforge@1.92.0
 
 jobs:
   scratch-org:

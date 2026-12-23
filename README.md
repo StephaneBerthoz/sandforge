@@ -13,7 +13,7 @@
 
 <!-- badges:start -->
 
-[![Version](https://img.shields.io/badge/version-1.91.0-blue)](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge)
+[![Version](https://img.shields.io/badge/version-1.92.0-blue)](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge)
 [![CI](https://github.com/StephaneBerthoz/sandforge/actions/workflows/ci.yml/badge.svg)](https://github.com/StephaneBerthoz/sandforge/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/sandforge)](https://www.npmjs.com/package/sandforge)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -284,6 +284,7 @@ The scripts run from the `sandforge` npm package or as an sf plugin ([Requiremen
 | [MCP server](docs/mcp.md)                                 | The tools an AI agent reaches                                                                                         |
 | [Configuration](docs/configuration.md)                    | Every setting, the keyboard shortcuts and the languages                                                               |
 | [FAQ & Troubleshooting](docs/faq.md)                      | Common questions and solutions to frequent issues                                                                     |
+| [Upgrading](docs/upgrading.md)                            | What a script or a CI job has to change                                                                               |
 
 ---
 
