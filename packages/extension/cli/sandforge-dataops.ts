@@ -1927,10 +1927,17 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // the template the line names, whatever the rules of its file are now.
     // Read from the store alone: its slices stay to be restored.
     const sets = new BackupSetStore(configStore);
-    const fileName = args.rules?.name.trim().toLowerCase();
-    const ofLine = templates.find((t) =>
-      fileName !== undefined ? t.name.trim().toLowerCase() === fileName : t.id === args.templateId,
-    );
+    const ofFile = args.rules;
+    const fileName = ofFile?.name.trim().toLowerCase();
+    // Of a file, the template its run takes: the rules it saved under their
+    // name before one that ships under it, unless the file still is that one's.
+    const named = templates.filter((t) => t.name.trim().toLowerCase() === fileName);
+    const ofLine =
+      ofFile !== undefined
+        ? (named.find((t) => t.saved !== true && sameRules(t.rules, ofFile.rules)) ??
+          named.find((t) => t.saved === true) ??
+          named[0])
+        : templates.find((t) => t.id === args.templateId);
     const templateId = ofLine?.id ?? args.templateId;
     let open: BackupSet | undefined;
     if (args.abandonId !== undefined) {

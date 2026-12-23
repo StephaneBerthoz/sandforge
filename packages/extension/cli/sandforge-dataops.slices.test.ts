@@ -504,6 +504,28 @@ describe('sandforge-dataops in slices', () => {
         expect(saved()).toEqual(['Ours']);
       });
 
+      it('gives up the set of the rules saved, not one of a template that ships since under their name', async () => {
+        const org = await leftOpen();
+        // The name the store gave the rules before a template took it.
+        const templates = new AnonymizationTemplateStore(
+          fileConfigStore(join(store, 'snapshots.json')),
+        );
+        const [ours] = templates.list();
+        templates.save({ ...ours!, name: 'GDPR Standard' });
+        writeFileSync(
+          file,
+          JSON.stringify({
+            name: 'GDPR Standard',
+            rules: [{ fieldPattern: 'Contact.Phone', ruleType: 'hash' }],
+          }),
+        );
+
+        expect(await run(org, ...ofFile('--abandon', '--yes'))).toBeUndefined();
+
+        expect(sets()[0]?.state).toBe('abandoned');
+        expect(stdout).toContain(`Set ${sets()[0]?.setId} given up`);
+      });
+
       it('says that no such set is open, or that a set ended already: exit 1', async () => {
         const org = new SlicedOrg(contactsOf(5));
         expect(await run(org, 'anonymize', '--org', 'ORG', '--abandon', 'nope', '--yes')).toBe(1);
