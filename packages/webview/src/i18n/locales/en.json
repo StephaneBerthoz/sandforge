@@ -7729,7 +7729,7 @@
       "created_one": "{{formatted}} record or file created in {{org}}",
       "created_other": "{{formatted}} records and files created in {{org}}",
       "resultLeftOpen": "Every record this run's file names was removed from {{org}}; what is said above may still be there.",
-      "resultNotGivenBack": "Every record this run created was removed from {{org}}; what it could not give back or bring back is listed below.",
+      "resultNotGivenBack": "No record this run created is left in {{org}}; what it could not give back or bring back is listed below.",
       "remove": "Remove what this run created",
       "removeLeft": "Remove what is left of what this run created",
       "removeTitle": "Remove what this run created from {{org}}",

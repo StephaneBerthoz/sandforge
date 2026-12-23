@@ -373,7 +373,7 @@ describe('SyncRunRemoval', () => {
     );
   });
 
-  it('says every record created went when only a value given back is what is left', () => {
+  it('says no record created is left when only a value it could not give back is', () => {
     render(<SyncRunRemoval runId="run-1" />);
     answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });
     confirmRemoval();
@@ -401,7 +401,7 @@ describe('SyncRunRemoval', () => {
       within(screen.getByTestId('forge-removal-result')).getByRole('heading', { level: 4 })
         .textContent,
     ).toBe(
-      'Every record this run created was removed from DEV-SANDBOX; what it could not give back ' +
+      'No record this run created is left in DEV-SANDBOX; what it could not give back ' +
         'or bring back is listed below.',
     );
   });

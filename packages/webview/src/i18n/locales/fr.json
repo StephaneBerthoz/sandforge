@@ -7729,7 +7729,7 @@
       "created_one": "{{formatted}} enregistrement ou fichier créé dans {{org}}",
       "created_other": "{{formatted}} enregistrements et fichiers créés dans {{org}}",
       "resultLeftOpen": "Chaque enregistrement que nomme le fichier de cette exécution a été retiré de {{org}} ; ce qui est dit plus haut peut encore s'y trouver.",
-      "resultNotGivenBack": "Chaque enregistrement créé par cette exécution a été retiré de {{org}} ; ce qui n'a pas pu être rendu ou ramené est listé ci-dessous.",
+      "resultNotGivenBack": "Aucun enregistrement créé par cette exécution ne reste dans {{org}} ; ce qui n'a pas pu être rendu ou ramené est listé ci-dessous.",
       "remove": "Retirer ce que cette exécution a créé",
       "removeLeft": "Retirer ce qui reste de ce que cette exécution a créé",
       "removeTitle": "Retirer de {{org}} ce que cette exécution a créé",

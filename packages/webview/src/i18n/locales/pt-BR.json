@@ -7729,7 +7729,7 @@
       "created_one": "{{formatted}} registro ou arquivo criado em {{org}}",
       "created_other": "{{formatted}} registros e arquivos criados em {{org}}",
       "resultLeftOpen": "Cada registro que o arquivo desta execução cita foi removido de {{org}}; o que está dito acima pode ainda estar lá.",
-      "resultNotGivenBack": "Cada registro criado por esta execução foi removido de {{org}}; o que não pôde ser devolvido ou trazido de volta está listado abaixo.",
+      "resultNotGivenBack": "Nenhum registro criado por esta execução ficou em {{org}}; o que não pôde ser devolvido ou trazido de volta está listado abaixo.",
       "remove": "Remover o que esta execução criou",
       "removeLeft": "Remover o que resta do que esta execução criou",
       "removeTitle": "Remover de {{org}} o que esta execução criou",
