@@ -5,6 +5,7 @@ import {
   erasedObjectsOfRun,
   keepDataChange,
   maskedFieldsOfRun,
+  tellingWhatItSends,
 } from './dataChangesKept.js';
 import { RowsDigest } from './rowsDigest.js';
 
@@ -261,7 +262,35 @@ describe('erasedObjectsOfRun', () => {
     expect(erasedObjectsOfRun(outcome, ['Contact', 'Lead'], false)).toEqual(['Contact']);
   });
 
-  it('names every object it was to write once it stopped part way, its last call unanswered', () => {
+  it('names every object it sent records of once it stopped part way, its last call unanswered', () => {
     expect(erasedObjectsOfRun(outcome, ['Contact', 'Lead'], true)).toEqual(['Contact', 'Lead']);
+  });
+
+  it('names none of one stopped before its first call', () => {
+    expect(erasedObjectsOfRun({ objects: [] }, new Set(), true)).toEqual([]);
+  });
+});
+
+describe('tellingWhatItSends', () => {
+  it('adds each object as it is sent records of, before the org answers, and passes the call on', async () => {
+    const sent = new Set<string>();
+    const seen: string[][] = [];
+    const session = {
+      query: vi.fn(),
+      update: vi.fn(async () => void seen.push([...sent])),
+      destroy: vi.fn(async () => Promise.reject(new Error('socket hang up'))),
+    };
+    const telling = tellingWhatItSends(session as never, sent) as unknown as typeof session & {
+      update(objectApiName: string, records: object[]): Promise<unknown>;
+      destroy(objectApiName: string, ids: string[]): Promise<unknown>;
+    };
+    expect(telling.query).toBe(session.query);
+
+    await telling.update('Contact', [{ Id: '003000000000001AAA' }]);
+    await expect(telling.destroy('Lead', ['00Q000000000001AAA'])).rejects.toThrow('hang up');
+
+    expect(seen).toEqual([['Contact']]);
+    expect(session.update).toHaveBeenCalledWith('Contact', [{ Id: '003000000000001AAA' }]);
+    expect([...sent]).toEqual(['Contact', 'Lead']);
   });
 });

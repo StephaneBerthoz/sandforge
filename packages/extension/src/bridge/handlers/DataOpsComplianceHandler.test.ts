@@ -588,6 +588,40 @@ describe('DataOpsComplianceHandler', () => {
     await expect(dataChangesOfOrg('00D000000000001AAA')).resolves.toEqual([]);
   });
 
+  it('leaves no object erased from once cancelled before its first call, nothing of the person having gone', async () => {
+    rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
+    vi.mocked(deps.orgManager.getOrg).mockReturnValue({
+      orgType: 'Sandbox',
+      alias: 'dev',
+      orgId: '00D000000000001AAA',
+    } as never);
+    const { requestId } = await searchJane();
+    (deps.infraServices as { backgroundRegistry?: unknown }).backgroundRegistry = {
+      register: (...[, , , , stop]: [string, string, string, unknown, AbortController]) =>
+        stop.abort(),
+      abort: vi.fn(),
+    };
+
+    await handler.handle(
+      request('dataops:dsr:erase', {
+        orgId: 'org-1',
+        requestId,
+        mode: 'anonymize',
+        records: [{ objectApiName: 'Contact', ids: ['003000000000001AAA'] }],
+        dryRun: false,
+      }),
+    );
+
+    expect(org.update).not.toHaveBeenCalled();
+    expect(posted().at(-1)).toMatchObject({
+      type: 'dataops:error',
+      payload: { code: 'RUN_CANCELLED' },
+    });
+    const file = dataChangesFileOf(defaultCheckpointStoreRoot(), '00D000000000001AAA');
+    expect(readFileSync(file, 'utf8')).toMatch(/"erasing"[^\n]*\n.*"unmasked"/);
+    await expect(dataChangesOfOrg('00D000000000001AAA')).resolves.toEqual([]);
+  });
+
   it('says what the duplicate rules wrote for the records it overwrote, as a masking says it, and removes none of it', async () => {
     // The org's standard rule on Contact reports the record the erasure
     // writes over with the one it now looks like: a set and two items,

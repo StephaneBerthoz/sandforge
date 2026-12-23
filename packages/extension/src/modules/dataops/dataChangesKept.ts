@@ -18,6 +18,7 @@
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { markDataChange, type DataChange } from '../checkpoint/dataChangeMarks.js';
+import type { OrgSession } from './RecordRemoval.js';
 import { RowsDigest } from './rowsDigest.js';
 
 /** An Organization Id, 15 or 18 characters. */
@@ -244,14 +245,33 @@ export class MaskingKept {
 
 /**
  * Of an erasure that ran, the objects it wrote to: those it overwrote or
- * deleted records of, and, of one stopped part way, every object it was to
- * write, whose last call may have written without an answer.
+ * deleted records of, and, of one stopped part way, every object it sent
+ * records of, whose last call may have written without an answer. None of one
+ * stopped before its first call.
  */
 export function erasedObjectsOfRun(
   outcome: { objects: ReadonlyArray<{ objectApiName: string; done: number }> },
-  acting: readonly string[],
+  sent: Iterable<string>,
   stoppedPartWay: boolean,
 ): string[] {
   const written = outcome.objects.filter((o) => o.done > 0).map((o) => o.objectApiName);
-  return [...new Set(stoppedPartWay ? [...written, ...acting] : written)];
+  return [...new Set(stoppedPartWay ? [...written, ...sent] : written)];
+}
+
+/** `session` with the objects it is sent records of, to overwrite or delete, added to `sent`. */
+export function tellingWhatItSends<T extends Pick<OrgSession, 'update' | 'destroy'>>(
+  session: T,
+  sent: Set<string>,
+): T {
+  return {
+    ...session,
+    update: (objectApiName, records) => {
+      sent.add(objectApiName);
+      return session.update(objectApiName, records);
+    },
+    destroy: (objectApiName, ids) => {
+      sent.add(objectApiName);
+      return session.destroy(objectApiName, ids);
+    },
+  };
 }

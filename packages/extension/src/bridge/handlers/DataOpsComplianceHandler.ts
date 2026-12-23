@@ -67,6 +67,7 @@ import {
   dataChangeOrgOfRegistry,
   erasedObjectsOfRun,
   keepDataChange,
+  tellingWhatItSends,
 } from '../../modules/dataops/dataChangesKept.js';
 import type { DataChange } from '../../modules/checkpoint/dataChangeMarks.js';
 import { searchSubject } from '../../modules/dataops/SubjectSearch.js';
@@ -745,6 +746,8 @@ export class DataOpsComplianceHandler implements DomainHandler {
           `dataops:dsr:erase of request ${requestId}`,
         );
       const actingObjects = acting.map((p) => p.objectApiName);
+      /** The objects it sent records of: none of one cancelled before its first call. */
+      const sent = new Set<string>();
       const result = await runGuardedRemoval(
         this.deps,
         {
@@ -758,7 +761,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
           run: async (onObject, signal) => {
             await keptOfErasure({ kind: 'erasing', objects: actingObjects, run: erasure });
             const done = await runErasure(
-              purge ? historyWrittenSession(writing, purge) : writing,
+              tellingWhatItSends(purge ? historyWrittenSession(writing, purge) : writing, sent),
               engine,
               prepared,
               onObject,
@@ -792,11 +795,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
         );
         return;
       }
-      const erasedFrom = erasedObjectsOfRun(
-        result.outcome,
-        actingObjects,
-        result.error !== undefined,
-      );
+      const erasedFrom = erasedObjectsOfRun(result.outcome, sent, result.error !== undefined);
       await keptOfErasure(
         erasedFrom.length > 0
           ? { kind: 'erased', objects: erasedFrom, run: erasure }
