@@ -66,6 +66,8 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
     [result.durationMs],
   );
 
+  /** Whether its own file stopped the clone: no cancel of anyone's, wherever what it left is said. */
+  const fileStoppedIt = result.stoppedByFile !== undefined;
   /** The second pass, when the clone owed one. */
   const secondPass = result.secondPass;
   /** Per object, the fields the target does not have, which the clone left out. */
@@ -236,7 +238,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
         {/* A clone the Cancel stopped reads as cancelled, as a seed does, not
             as one that ran to its end with failures; one its own file
             stopped is no cancel of anyone's. */}
-        {result.cancelled && result.stoppedByFile === undefined ? (
+        {result.cancelled && !fileStoppedIt ? (
           <Badge variant="default">{t('home.opStatus.cancelled')}</Badge>
         ) : (
           <Badge variant={STATUS_VARIANT[result.status] ?? 'default'}>
@@ -289,14 +291,14 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
           data-testid="clone-results-cancelled"
         >
           <p>
-            {result.stoppedByFile !== undefined
+            {fileStoppedIt
               ? t('seed.clone.results.stoppedByFile')
               : result.totalInserted > 0
                 ? t('seed.clone.results.cancelled', { count: result.totalInserted })
                 : t('seed.clone.results.cancelledNothing')}
           </p>
           {/* What the disk said, as the run was told it. */}
-          {result.stoppedByFile !== undefined && <p className="mt-1">{result.stoppedByFile}</p>}
+          {fileStoppedIt && <p className="mt-1">{result.stoppedByFile}</p>}
         </div>
       )}
 
@@ -339,7 +341,12 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
               in English, and this says it in the reader's language. */}
           {secondPass.cancelledBefore ? (
             <p className="mt-1">
-              {t('seed.clone.results.secondPassCancelled', { count: secondPass.owed })}
+              {t(
+                fileStoppedIt
+                  ? 'seed.clone.results.secondPassStopped'
+                  : 'seed.clone.results.secondPassCancelled',
+                { count: secondPass.owed },
+              )}
             </p>
           ) : (
             secondPass.samples.length > 0 && (
@@ -372,7 +379,15 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
                   object: objectApiName,
                   count: records,
                 }),
-                ...(cancelled ? [t('seed.clone.results.statusesLeftDraftCancelled')] : []),
+                ...(cancelled
+                  ? [
+                      t(
+                        fileStoppedIt
+                          ? 'seed.clone.results.statusesLeftDraftStopped'
+                          : 'seed.clone.results.statusesLeftDraftCancelled',
+                      ),
+                    ]
+                  : []),
                 ...reasons,
               ].join(' ')}
             </li>

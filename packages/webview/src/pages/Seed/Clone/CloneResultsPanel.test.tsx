@@ -540,6 +540,33 @@ describe('CloneResultsPanel', () => {
       );
     });
 
+    it('says what it had left to do stays undone because it stopped, never because it was cancelled, when its own file stopped it', () => {
+      render(
+        <CloneResultsPanel
+          result={{
+            ...beforeItsSecondPass,
+            stoppedByFile: "The run's file could not take the line of a call of Contact (ENOSPC).",
+            objectResults: [
+              {
+                ...mockSuccessResult.objectResults[0],
+                objectApiName: 'Order',
+                statusesLeftDraft: { records: 2, reasons: [], cancelled: true },
+              },
+            ],
+          }}
+          onDone={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByTestId('clone-results-second-pass').textContent).toContain(
+        'The clone stopped before this pass: the 3 lookups it owed stay empty.',
+      );
+      expect(screen.getByTestId('clone-results-left-drafts').textContent).toContain(
+        'The clone stopped before this update.',
+      );
+      expect(screen.getByTestId('clone-results-panel').textContent).not.toContain('cancelled');
+    });
+
     it('says the lookups it owed stay empty when the cancel came before its second pass', () => {
       render(<CloneResultsPanel result={beforeItsSecondPass} onDone={vi.fn()} />);
 
