@@ -196,10 +196,13 @@ function recordTypeCount(soql: string): { records: Array<Record<string, unknown>
  * The source above, and a target that refuses what the org refuses: a record
  * on a record type its admin may not use, and a lookup at a record it does
  * not hold, in the org's words. Every write the target took is in `held`.
+ * `accountRequired`: both orgs require the account of an opportunity.
  */
-function orgs() {
+function orgs(options: { accountRequired?: boolean } = {}) {
   const org = largeOrg({ customObjects: 0, cases: 0, leads: 0 });
   org.objects.get('Opportunity')?.fields.push(RECORD_TYPE_FIELD);
+  const accountId = org.objects.get('Opportunity')?.fields.find((f) => f.name === 'AccountId');
+  if (accountId && options.accountRequired) accountId.nillable = false;
   org.rows.Account = ACCOUNTS;
   org.rows.Opportunity = OPPORTUNITIES as never;
   const source = countingConnection(org);
@@ -239,6 +242,11 @@ function orgs() {
       );
     }
     const account = record['AccountId'];
+    if (options.accountRequired && 'StageName' in record && typeof account !== 'string') {
+      return refusal('REQUIRED_FIELD_MISSING', 'Required fields are missing: [AccountId]', [
+        'AccountId',
+      ]);
+    }
     if (typeof account === 'string' && !held.has(account)) {
       return refusal(
         'INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY',
@@ -471,6 +479,40 @@ describe('sandforge-autopilot — the matrix of five accounts and five opportuni
       });
       // Five copied, two held back for their record type: three written without it.
       expect(met?.count).toBe(5 - (run.result.objectOutcomes['Opportunity']?.failed ?? 0));
+    });
+
+    it('announces the opportunities the target refuses, their account required and past the cut', async () => {
+      // The plan said nothing of them: "the run says that refusal", once the
+      // others were written.
+      orgs({ accountRequired: true });
+      await main(argv('--dry-run', '--json'));
+      const plan = JSON.parse(out.join('')) as Record<string, unknown>;
+      out.length = 0;
+      const message =
+        'the Account record its AccountId names is not among the first 5 Account records by Id ' +
+        'the run copies, and the target refuses this record without its AccountId; copy more of ' +
+        'them per object to take it in.';
+
+      expect(plan).not.toHaveProperty('lookupsOutsideRun');
+      expect(plan['requiredLookupsOutsideRun']).toEqual({
+        Opportunity: [
+          { statusCode: 'PARENT_OUTSIDE_RUN', fields: ['AccountId'], count: 5, message },
+        ],
+      });
+      expect(err.join('')).toContain(
+        'records the target would refuse, a lookup they cannot be written without at a record ' +
+          'past the first records by Id the run copies of a table cut short (1 object(s)):\n' +
+          `  Opportunity  PARENT_OUTSIDE_RUN [AccountId] up to 5: ${message}\n`,
+      );
+      expect(err.join('')).not.toContain('lookups the run leaves empty');
+
+      // And the run writes none of the five.
+      orgs({ accountRequired: true });
+      await main(argv('--json'));
+      const run = JSON.parse(out.join('')) as {
+        result: { objectOutcomes: Record<string, { written: number; failed: number }> };
+      };
+      expect(run.result.objectOutcomes['Opportunity']).toMatchObject({ written: 0, failed: 5 });
     });
 
     it('says what the run then meets: the same two held back, under the same words', async () => {

@@ -1650,6 +1650,7 @@ describe('the lookups a table cut to its first records by Id leaves empty, said 
     expect(reads).toEqual([
       'SELECT Id, ParentId FROM Account ORDER BY Id',
       'SELECT Id, AccountId FROM Opportunity ORDER BY Id',
+      'SELECT Id, Opportunity__c FROM Line__c ORDER BY Id',
     ]);
     expect(found.requests).toBe(reads.length);
   });
@@ -1676,7 +1677,7 @@ describe('the lookups a table cut to its first records by Id leaves empty, said 
     });
   });
 
-  it('leaves out a lookup its record cannot be written without: the target refuses that record', async () => {
+  it('counts apart a lookup its record cannot be written without: the target refuses that record', async () => {
     const source = cutSource();
     const scan = await scanCut(source);
 
@@ -1684,6 +1685,9 @@ describe('the lookups a table cut to its first records by Id leaves empty, said 
 
     // Line 2 is under opportunity 9, past the five copied: refused, not left empty.
     expect(found.lookups.some((lookup) => lookup.objectApiName === 'Line__c')).toBe(false);
+    expect(found.required).toEqual([
+      { objectApiName: 'Line__c', field: 'Opportunity__c', target: 'Opportunity', records: 1 },
+    ]);
   });
 
   it('tells nothing of the lookups at an object whose read failed, and says so', async () => {
@@ -1796,8 +1800,8 @@ describe('the lookups a table cut to its first records by Id leaves empty, said 
       scope: { ...cut.scope, fitted: {} as never },
     });
 
-    expect(none).toEqual({ lookups: [], unread: [], requests: 0 });
-    expect(fitted).toEqual({ lookups: [], unread: [], requests: 0 });
+    expect(none).toEqual({ lookups: [], required: [], unread: [], requests: 0 });
+    expect(fitted).toEqual({ lookups: [], required: [], unread: [], requests: 0 });
     expect(source.queries.length).toBe(before);
   });
 

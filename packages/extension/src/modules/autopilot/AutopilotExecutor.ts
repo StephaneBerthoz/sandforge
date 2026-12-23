@@ -749,9 +749,26 @@ const UNSETTABLE_SAID: Readonly<Record<Unsettable, (field: string) => string>> =
  */
 export function outsideTheCutForeseen(parent: string, field: string, copied: number): string {
   return (
+    `${pastTheCutSaid(parent, field, copied)}: written, this record keeps its ${field} empty; ` +
+    'copy more of them per object to take it in.'
+  );
+}
+
+/**
+ * The same of a lookup the record cannot be written without: nothing is left
+ * empty, the target refuses the record.
+ */
+export function refusedPastTheCutForeseen(parent: string, field: string, copied: number): string {
+  return (
+    `${pastTheCutSaid(parent, field, copied)}, and the target refuses this record without its ` +
+    `${field}; copy more of them per object to take it in.`
+  );
+}
+
+function pastTheCutSaid(parent: string, field: string, copied: number): string {
+  return (
     `the ${parent} record its ${field} names is not among the first ${copied} ${parent} ` +
-    `records by Id the run copies: written, this record keeps its ${field} empty; copy more ` +
-    'of them per object to take it in.'
+    'records by Id the run copies'
   );
 }
 

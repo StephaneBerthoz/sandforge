@@ -199,6 +199,11 @@ export interface LookupPastTheCut {
 export interface LookupsPastTheCut {
   lookups: LookupPastTheCut[];
   /**
+   * The same of the lookups a record cannot be written without: the target
+   * refuses each such record.
+   */
+  required: LookupPastTheCut[];
+  /**
    * The objects whose read failed, or stopped short of the records the run
    * copies: of the lookups that depend on it, nothing is told — which is not
    * that none is left empty. `untold` says which: the object's own lookups
@@ -643,8 +648,9 @@ export class SchemaScanner {
    * requests each, the cut object's Ids read with its lookups when it holds
    * some. The records read by id are those the scan met
    * ({@link SchemaScanResult.namingCutShort}). A lookup a record cannot be
-   * written without is not among them: the target refuses that record, and
-   * the run says that refusal. A plan fitted to the storage cuts no table to
+   * written without is counted apart (`required`): the target refuses that
+   * record, which a plan said nothing of until the run had written the
+   * others. A plan fitted to the storage cuts no table to
    * its first records: the fit names what it empties itself
    * (`fitted.emptied`), and nothing is read.
    *
@@ -657,7 +663,7 @@ export class SchemaScanner {
     scan: Pick<SchemaScanResult, 'objectDescribes' | 'scope' | 'recordCounts' | 'namingCutShort'>,
   ): Promise<LookupsPastTheCut> {
     const cut = new Map((scan.scope.cutShort ?? []).map((c) => [c.objectApiName, c.copied]));
-    const found: LookupsPastTheCut = { lookups: [], unread: [], requests: 0 };
+    const found: LookupsPastTheCut = { lookups: [], required: [], unread: [], requests: 0 };
     if (cut.size === 0 || scan.scope.fitted) return found;
     const source = requestsCounted(sourceConn);
     const keyPrefixes = new Map<string, ApiName>();
@@ -669,14 +675,12 @@ export class SchemaScanner {
     for (const name of scan.scope.selected) {
       const describe = scan.objectDescribes.get(name);
       if (!describe || (scan.recordCounts.get(name) ?? 0) === 0) continue;
-      const lookups = lookupsOf(name, describe).filter(
-        (lookup) => !lookup.required && lookup.targets.some((target) => cut.has(target)),
+      const lookups = lookupsOf(name, describe).filter((lookup) =>
+        lookup.targets.some((target) => cut.has(target)),
       );
       if (lookups.length > 0) holding.set(name, lookups);
     }
-    const namings = (scan.namingCutShort ?? []).filter(
-      (naming) => !naming.required && cut.has(naming.target),
-    );
+    const namings = (scan.namingCutShort ?? []).filter((naming) => cut.has(naming.target));
     const needed = new Set<ApiName>(namings.map((naming) => naming.target));
     for (const lookups of holding.values()) {
       for (const lookup of lookups) for (const t of lookup.targets) if (cut.has(t)) needed.add(t);
@@ -741,8 +745,15 @@ export class SchemaScanner {
       if (rows) keep(name, rows);
     }
 
-    const counts = new Map<string, LookupPastTheCut>();
-    const count = (objectApiName: ApiName, field: string, target: ApiName): void => {
+    const leftEmpty = new Map<string, LookupPastTheCut>();
+    const refused = new Map<string, LookupPastTheCut>();
+    const count = (
+      objectApiName: ApiName,
+      field: string,
+      target: ApiName,
+      required: boolean,
+    ): void => {
+      const counts = required ? refused : leftEmpty;
       const key = `${objectApiName}.${field}>${target}`;
       const known = counts.get(key);
       if (known) known.records++;
@@ -760,17 +771,18 @@ export class SchemaScanner {
           if (typeof value !== 'string' || value === '') continue;
           const target = ownerOf(value, lookup.targets, keyPrefixes);
           if (target && cut.has(target) && pastTheCut(target, value)) {
-            count(name, lookup.field, target);
+            count(name, lookup.field, target, lookup.required);
           }
         }
       }
     }
     for (const naming of namings) {
       if (pastTheCut(naming.target, naming.id)) {
-        count(naming.objectApiName, naming.field, naming.target);
+        count(naming.objectApiName, naming.field, naming.target, naming.required);
       }
     }
-    found.lookups = [...counts.values()];
+    found.lookups = [...leftEmpty.values()];
+    found.required = [...refused.values()];
     found.unread = [...unread].map(([objectApiName, { why, untold }]) => ({
       objectApiName,
       why,

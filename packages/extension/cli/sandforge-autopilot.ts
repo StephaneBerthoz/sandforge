@@ -82,6 +82,7 @@ import {
   CUT_WITH_PARENT,
   PARENT_OUTSIDE_RUN,
   outsideTheCutForeseen,
+  refusedPastTheCutForeseen,
   pageSoql,
   type AutopilotExecutorDeps,
   type ExecutionResult,
@@ -1314,6 +1315,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     for (const line of recordTypesHeldBackLines(heldBack)) log(line);
     const outsideRun = lookupsOutsideRunOf(pastTheCut, scan.scope);
     for (const line of lookupsOutsideRunLines(outsideRun, pastTheCut?.unread ?? [])) log(line);
+    const refusedOutsideRun = requiredLookupsOutsideRunOf(pastTheCut, scan.scope);
+    for (const line of requiredLookupsOutsideRunLines(refusedOutsideRun)) log(line);
     for (const refused of refusedFor) log(`  ${wouldBeRefusedLine(refused)}`);
     const elapsedMs = elapsedSince(t0);
     if (args.json) {
@@ -1354,6 +1357,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             // counts those it writes: absent when none. And the reads that
             // did not finish, of which nothing is told: absent when none.
             ...(outsideRun.size > 0 ? { lookupsOutsideRun: Object.fromEntries(outsideRun) } : {}),
+            // The records the target refuses for such a lookup, which they
+            // cannot be written without, in the same shape: absent when none.
+            ...(refusedOutsideRun.size > 0
+              ? { requiredLookupsOutsideRun: Object.fromEntries(refusedOutsideRun) }
+              : {}),
             ...((pastTheCut?.unread.length ?? 0) > 0
               ? { lookupsOutsideRunUnread: pastTheCut?.unread }
               : {}),
@@ -1672,8 +1680,29 @@ export function lookupsOutsideRunOf(
   found: Pick<LookupsPastTheCut, 'lookups'> | undefined,
   scope: Pick<AutopilotPlanScope, 'cutShort'>,
 ): Map<string, AutopilotRefusal[]> {
+  return pastTheCutByObject(found?.lookups, scope, outsideTheCutForeseen);
+}
+
+/**
+ * The records a plan says the target refuses, a lookup they cannot be written
+ * without at a record past the first records by Id the run copies of a table
+ * cut short: per object, one entry per lookup, in the same shape. The run
+ * says each under the target's own code, once it has written the others.
+ */
+export function requiredLookupsOutsideRunOf(
+  found: Pick<LookupsPastTheCut, 'required'> | undefined,
+  scope: Pick<AutopilotPlanScope, 'cutShort'>,
+): Map<string, AutopilotRefusal[]> {
+  return pastTheCutByObject(found?.required, scope, refusedPastTheCutForeseen);
+}
+
+function pastTheCutByObject(
+  lookups: LookupsPastTheCut['lookups'] | undefined,
+  scope: Pick<AutopilotPlanScope, 'cutShort'>,
+  foreseen: typeof outsideTheCutForeseen,
+): Map<string, AutopilotRefusal[]> {
   const byObject = new Map<string, AutopilotRefusal[]>();
-  for (const lookup of found?.lookups ?? []) {
+  for (const lookup of lookups ?? []) {
     const copied = scope.cutShort?.find((c) => c.objectApiName === lookup.target)?.copied;
     if (copied === undefined) continue;
     const entries = byObject.get(lookup.objectApiName) ?? [];
@@ -1681,7 +1710,7 @@ export function lookupsOutsideRunOf(
       statusCode: PARENT_OUTSIDE_RUN,
       fields: [lookup.field],
       count: lookup.records,
-      message: outsideTheCutForeseen(lookup.target, lookup.field, copied),
+      message: foreseen(lookup.target, lookup.field, copied),
     });
     byObject.set(lookup.objectApiName, entries);
   }
@@ -1724,6 +1753,26 @@ export function lookupsOutsideRunLines(
       `  not told: ${untoldWords[untold](objectApiName)}, whose read did not finish (${why}); ` +
         'the run says those it leaves empty',
     );
+  }
+  return lines;
+}
+
+/** What a plan says of {@link requiredLookupsOutsideRunOf}: a line per object and lookup. */
+export function requiredLookupsOutsideRunLines(
+  refused: ReadonlyMap<string, readonly AutopilotRefusal[]>,
+): string[] {
+  if (refused.size === 0) return [];
+  const lines = [
+    'records the target would refuse, a lookup they cannot be written without at a record past ' +
+      `the first records by Id the run copies of a table cut short (${refused.size} object(s)):`,
+  ];
+  for (const [objectApiName, refusals] of refused) {
+    for (const refusal of refusals) {
+      lines.push(
+        `  ${objectApiName}  ${refusal.statusCode} [${refusal.fields.join(', ')}] ` +
+          `up to ${refusal.count}: ${refusal.message}`,
+      );
+    }
   }
   return lines;
 }
