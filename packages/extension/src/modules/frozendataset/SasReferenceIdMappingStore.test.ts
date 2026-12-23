@@ -1681,6 +1681,28 @@ describe('SasReferenceIdMappingStore', () => {
       ]);
     });
 
+    it('keeps the call of a load taken back whole when a later load that keeps those before it is written', async () => {
+      // None of its records is named any more: read as a load with nothing to
+      // look for, it was left out of the file, and its call with it.
+      const dir = makeTmpDir();
+      writeJournal(dir, [
+        ACCOUNT_CREATED,
+        { at: '2026-09-24T11:00:09.000Z', object: 'Contact', sending: 150 },
+      ]);
+      const call = { objectApiName: 'Contact', rows: 150, at: '2026-09-24T11:00:09.000Z' };
+      await storeOf(dir).recordRemoval(call.at, { gone: [ACCOUNT], stamps: {} });
+
+      await storeOf(dir).persist(new Map([['Account-000009', '001XX00000PqRsTAAA']]), {
+        created: [{ objectApiName: 'Account', referenceIds: ['Account-000009'] }],
+        startedAt: new Date('2026-09-24T12:00:00.000Z'),
+        earlier: { settled: [] },
+      });
+
+      await expect(storeOf(dir).stoppedCalls()).resolves.toMatchObject([
+        { call, loadedAt: call.at },
+      ]);
+    });
+
     it('reads a load killed during its first call as no load to remove or purge, and says the call', async () => {
       // Begun with its first answer, the journal of a load killed during its
       // first call was never written: up to two hundred records of it in the

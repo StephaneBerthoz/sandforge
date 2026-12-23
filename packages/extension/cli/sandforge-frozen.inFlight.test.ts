@@ -587,47 +587,59 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       );
     });
 
-    it('settles nothing when the mapping that names the load’s records cannot be read, and says so', async () => {
-      // Read as none, a mapping that failed once let the mark go without the
-      // check of the org's clock: the call's three contacts were in the org.
-      killedJournal(dir, QUICK_LINES);
-      withoutTheCallsContacts();
-      const { SasReferenceIdMappingStore } =
-        await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
-      const stopped = SasReferenceIdMappingStore.prototype.stoppedCalls;
-      const recorded = SasReferenceIdMappingStore.prototype.recordedLoads;
-      let armed = false;
-      const spyCalls = vi.spyOn(SasReferenceIdMappingStore.prototype, 'stoppedCalls');
-      spyCalls.mockImplementation(async function (
-        this: InstanceType<typeof SasReferenceIdMappingStore>,
-      ) {
-        const calls = await stopped.call(this);
-        armed = true;
-        return calls;
-      });
-      const spyLoads = vi.spyOn(SasReferenceIdMappingStore.prototype, 'recordedLoads');
-      spyLoads.mockImplementation(async function (
-        this: InstanceType<typeof SasReferenceIdMappingStore>,
-      ) {
-        if (armed) {
-          armed = false;
+    it.each<[string, () => never[], string]>([
+      [
+        'cannot be read',
+        () => {
           throw new Error('EBUSY: resource busy or locked');
-        }
-        return recorded.call(this);
-      });
+        },
+        'EBUSY: resource busy or locked',
+      ],
+      ['holds the load no more', () => [], `the load of ${QUICK_AT} is no longer recorded in it`],
+    ])(
+      'settles nothing when the mapping that names the load’s records %s, and says so',
+      async (_, answer, why) => {
+        // Read as none, a mapping that failed once let the mark go without the
+        // check of the org's clock: the call's three contacts were in the org.
+        killedJournal(dir, QUICK_LINES);
+        withoutTheCallsContacts();
+        const { SasReferenceIdMappingStore } =
+          await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
+        const stopped = SasReferenceIdMappingStore.prototype.stoppedCalls;
+        const recorded = SasReferenceIdMappingStore.prototype.recordedLoads;
+        let armed = false;
+        const spyCalls = vi.spyOn(SasReferenceIdMappingStore.prototype, 'stoppedCalls');
+        spyCalls.mockImplementation(async function (
+          this: InstanceType<typeof SasReferenceIdMappingStore>,
+        ) {
+          const calls = await stopped.call(this);
+          armed = true;
+          return calls;
+        });
+        const spyLoads = vi.spyOn(SasReferenceIdMappingStore.prototype, 'recordedLoads');
+        spyLoads.mockImplementation(async function (
+          this: InstanceType<typeof SasReferenceIdMappingStore>,
+        ) {
+          if (armed) {
+            armed = false;
+            return answer();
+          }
+          return recorded.call(this);
+        });
 
-      expect(await remove('--sweep-list', '--json')).toBe(0);
-      spyCalls.mockRestore();
-      spyLoads.mockRestore();
+        expect(await remove('--sweep-list', '--json')).toBe(0);
+        spyCalls.mockRestore();
+        spyLoads.mockRestore();
 
-      expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
-      expect(stderr).toContain(
-        '  the call of 3 Contact row(s) the run stopped during stays named: the records the load ' +
-          'created could not be read from the sas (EBUSY: resource busy or locked), and the ' +
-          "org's clock is checked against them\n",
-      );
-      await expect(openCalls()).resolves.toHaveLength(1);
-    });
+        expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
+        expect(stderr).toContain(
+          '  the call of 3 Contact row(s) the run stopped during stays named: the records the load ' +
+            `created could not be read from the sas (${why}), and the ` +
+            "org's clock is checked against them\n",
+        );
+        await expect(openCalls()).resolves.toHaveLength(1);
+      },
+    );
 
     /**
      * The org's clock stood two minutes ahead as the load was taken back,
@@ -782,6 +794,21 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
           });
           spy.mockRestore();
         }
+        await expect(openCalls()).resolves.toHaveLength(1);
+      });
+
+      it('refuses the word, nothing written, when the sas records the call’s load no more', async () => {
+        // Read as a load that created nothing, it let the call be settled
+        // while its records, still in the org, dated the call's window.
+        killedJournal(dir, QUICK_LINES);
+        const { SasReferenceIdMappingStore } =
+          await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
+        vi.spyOn(SasReferenceIdMappingStore.prototype, 'recordedLoads').mockResolvedValueOnce([]);
+
+        expect(await remove('--accept-unread-call', `Contact@${QUICK_AT}`, '--json')).toBe(1);
+
+        expect(JSON.parse(stdout).refused.code).toBe('UNREAD_CALL_READABLE');
+        expect(org.deletes).toEqual([]);
         await expect(openCalls()).resolves.toHaveLength(1);
       });
 
