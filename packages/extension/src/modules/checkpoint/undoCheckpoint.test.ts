@@ -900,6 +900,18 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
     expect(stateOf(r.org)).toEqual(r.beforeRewind);
   });
 
+  it('is held by a masking of accounts since for their fields alone, contacts masked before the rewind left out', async () => {
+    const r = await rewound();
+    await kept(r, { kind: 'masked', fields: ['Contact.LastName'] }, PREVIEWED);
+    await kept(r, { kind: 'masked', fields: ['Account.Name'] });
+
+    const outcome = await undone(r);
+
+    if (outcome.undone) throw new Error('undone');
+    expect(outcome.refusal.message).toContain('DataOps masked Account.Name in DEV-ED');
+    expect(outcome.refusal.message).not.toContain('Contact');
+  });
+
   it('goes through as before once the masking’s own restore put every record back', async () => {
     const r = await rewound();
     await kept(r, { kind: 'masked', fields: ['Contact.LastName'], run: 'run-1' });

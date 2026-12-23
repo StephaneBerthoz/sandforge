@@ -21,8 +21,8 @@ interface OfRun {
 
 /**
  * The changes `lines` say an org still holds, in their order: a masking begun
- * and not ended as one that ended when it began, and none a later line says
- * nothing is left of.
+ * and not ended dated from when it began, and said to have no end, and none a
+ * later line says nothing is left of.
  */
 export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMark[] {
   let standing: Array<{ mark: DataChangeMark; begun: boolean; of: OfRun }> = [];
@@ -43,7 +43,12 @@ export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMar
       standing = standing.filter((one) => !one.begun || one.of.run !== of.run);
     }
     standing.push({
-      mark: { kind: 'masked', at: line.at, fields: line.fields },
+      mark: {
+        kind: 'masked',
+        at: line.at,
+        fields: line.fields,
+        ...(line.kind === 'masking' ? { unfinished: true as const } : {}),
+      },
       begun: line.kind === 'masking',
       of,
     });

@@ -185,6 +185,22 @@ describe('replayChangedSince', () => {
     });
   });
 
+  it('judges each masking by its own date and its own objects: one of accounts since says nothing of contacts masked before', async () => {
+    const root = storeRoot();
+    await mark(root, masked('Contact.Email'), 9);
+    await mark(root, masked('Account.Name'), 14);
+
+    // A replay of contacts alone, which the checkpoint holds masked already.
+    const contacts = { Contact: [{ Email: 'masked@example.com.invalid' }] };
+    await expect(
+      replayChangedSince(replayOf(root, { objects: contacts })),
+    ).resolves.toBeUndefined();
+
+    const both = await replayChangedSince(replayOf(root));
+    expect(both?.maskedSince).toEqual({ fields: ['Account.Name'], at: at(14).toISOString() });
+    expect(both?.refusal?.message).not.toContain('Contact');
+  });
+
   it('counts nothing that ended before the checkpoint began to be read, nor a masking undone since', async () => {
     const root = storeRoot();
     await mark(root, masked('Contact.Email'), 9);

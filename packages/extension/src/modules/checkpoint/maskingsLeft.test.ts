@@ -27,9 +27,9 @@ const unmasked = (minute: number, run: string): DataChangeLine => ({
 });
 
 describe('changesStanding', () => {
-  it('reads a masking begun and never ended, its process killed, as one that ended when it began', () => {
+  it('dates a masking begun and never ended, its process killed, from when it began, and says it has no end', () => {
     expect(changesStanding([masking(1, ['Contact.Email'], { run: 'run-1' })])).toEqual([
-      { kind: 'masked', at: at(1), fields: ['Contact.Email'] },
+      { kind: 'masked', at: at(1), fields: ['Contact.Email'], unfinished: true },
     ]);
   });
 
@@ -43,7 +43,7 @@ describe('changesStanding', () => {
         masked(4, ['Contact.Email'], { run: 'run-1' }),
       ]),
     ).toEqual([
-      { kind: 'masked', at: at(3), fields: ['Case.SuppliedEmail'] },
+      { kind: 'masked', at: at(3), fields: ['Case.SuppliedEmail'], unfinished: true },
       { kind: 'masked', at: at(4), fields: ['Contact.Email'] },
     ]);
   });

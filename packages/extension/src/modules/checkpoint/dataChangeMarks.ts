@@ -109,9 +109,13 @@ const lineSchema = z.discriminatedUnion('kind', [
 /** One line of the file. */
 export type DataChangeLine = z.infer<typeof lineSchema>;
 
-/** What an org still holds of one run: when it ended and what it changed, names alone. */
+/**
+ * What an org still holds of one run: when it ended and what it changed, names
+ * alone. A masking killed on its way is `unfinished`, and its date is when it
+ * began the object: a record deleted after it may never have been masked.
+ */
 export type DataChangeMark =
-  | { kind: 'masked'; at: string; fields: string[] }
+  | { kind: 'masked'; at: string; fields: string[]; unfinished?: true }
   | { kind: 'erased'; at: string; objects: string[] };
 
 /** What a run changed, as its handler hands it in: the date is the store's to add. */

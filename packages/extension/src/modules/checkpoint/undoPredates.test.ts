@@ -128,6 +128,23 @@ describe('changedSinceRewind', () => {
     ).resolves.toEqual({});
   });
 
+  it('judges each masking by its own date and its own objects: one of accounts since says nothing of contacts masked before', async () => {
+    const marks = [masked(9, 'Contact.Email'), masked(12, 'Account.Phone')];
+
+    // The rewind wrote contacts alone, masked before it: nothing real comes back.
+    await expect(
+      changedSinceRewind(folderOf(), REWIND, plansOf({ bringBack: { Contact: 1 } }), marks),
+    ).resolves.toEqual({});
+    await expect(
+      changedSinceRewind(
+        folderOf(),
+        REWIND,
+        plansOf({ bringBack: { Account: 1, Contact: 1 } }),
+        marks,
+      ),
+    ).resolves.toEqual({ maskedSince: { fields: ['Account.Phone'], at: at(12) } });
+  });
+
   it('counts nothing that ended before the rewind began', async () => {
     await expect(
       changedSinceRewind(folderOf(), REWIND, plansOf({ bringBack: { Contact: 1 } }), [
