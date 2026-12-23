@@ -554,6 +554,23 @@ describe('listing and expiry', () => {
     expect(listed[2]?.expiresAt).toBeUndefined();
   });
 
+  it('reads the states of the other environments of an org, and names those that do not read', async () => {
+    const store = storeOf();
+    expect(store.othersOf(ORG, 'case-flow')).toEqual({ states: [], unread: [] });
+    await store.update(stateOf(), seeding);
+    const bots = await store.update({ ...stateOf(), env: 'uat-bots' }, seeding);
+    await store.update(stateOf('developer', OTHER_ORG), seeding);
+    const damagedFolder = store.folderOf(ORG, 'broken');
+    mkdirSync(damagedFolder);
+    writeFileSync(join(damagedFolder, 'state.json'), 'null');
+    mkdirSync(store.folderOf(ORG, 'empty'));
+
+    expect(store.othersOf(ORG, 'case-flow')).toEqual({
+      states: [{ env: 'uat-bots', state: bots }],
+      unread: ['broken'],
+    });
+  });
+
   it(`expires a scratch org’s state ${SCRATCH_STATE_KEEP_DAYS} days after its last write, and no other`, () => {
     const at = '2026-10-25T12:00:00.000Z';
 

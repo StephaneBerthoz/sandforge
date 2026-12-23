@@ -474,6 +474,30 @@ describe('a users run that failed before it began', () => {
       erpFrozen: user(ACME.users.erp).frozen,
     }).toEqual({ paul: true, sets: 1, erpFrozen: true });
   });
+
+  it('never takes up the run of another environment begun within a minute of its failure', async () => {
+    const a = write('uat-testers', { testers: users(JANE) });
+    const b = write('uat-bots', { bots: users(PAUL, ERP) });
+    failNextApply = true;
+    expect((await env('apply', '--file', a, '--yes')).code).toBe(1);
+    let began: number | undefined;
+    onScript = (script, args) => {
+      if (script === 'sandforge-users' && args[0] === 'apply' && !args.includes('--dry-run')) {
+        began ??= Date.now();
+      }
+    };
+    const failedAt = Date.now();
+    expect((await env('apply', '--file', b, '--yes')).code).toBe(0);
+    expect((began ?? Infinity) - failedAt).toBeLessThanOrEqual(30_000);
+
+    expect((await env('apply', '--file', a, '--yes')).code).toBe(0);
+
+    expect({
+      paul: user(ACME.users.paul).isActive,
+      sets: sets(ACME.users.paul),
+      erpFrozen: user(ACME.users.erp).frozen,
+    }).toEqual({ paul: true, sets: 1, erpFrozen: true });
+  });
 });
 
 describe('an apply that put users back, then failed', () => {

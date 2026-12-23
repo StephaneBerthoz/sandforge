@@ -42,7 +42,7 @@
  */
 
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { open, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
@@ -496,6 +496,48 @@ export class EnvStore {
       throw err;
     }
     return stateIn(raw, file, folder);
+  }
+
+  /**
+   * The states of the other environments this machine applied to an org,
+   * read at once, and the names of those that do not read: what a run of
+   * one of them names is that environment's, never another's to take up.
+   */
+  othersOf(
+    organizationId: string,
+    env: string,
+  ): { states: Array<{ env: string; state: EnvState }>; unread: string[] } {
+    const here = this.folderOf(organizationId, env);
+    const states: Array<{ env: string; state: EnvState }> = [];
+    const unread: string[] = [];
+    let names: string[];
+    try {
+      names = readdirSync(dirname(here), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort();
+    } catch (err: unknown) {
+      if (codeOf(err) === 'ENOENT' || codeOf(err) === 'ENOTDIR') return { states, unread };
+      throw err;
+    }
+    for (const name of names) {
+      if (name === basename(here) || !envNameSchema.safeParse(name).success) continue;
+      const folder = join(dirname(here), name);
+      const file = join(folder, STATE_FILE);
+      let raw: string;
+      try {
+        raw = readFileSync(file, 'utf8');
+      } catch (err: unknown) {
+        if (codeOf(err) !== 'ENOENT') unread.push(name);
+        continue;
+      }
+      try {
+        states.push({ env: name, state: stateIn(raw, file, folder) });
+      } catch {
+        unread.push(name);
+      }
+    }
+    return { states, unread };
   }
 
   /** Where the state of an environment applied to an org is kept, whether it is there or not. */

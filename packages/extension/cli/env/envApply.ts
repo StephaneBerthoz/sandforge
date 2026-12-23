@@ -429,9 +429,12 @@ export function usersRunOf(
   where: Where,
   deps: Pick<EnvStepDeps, 'store' | 'journalDir'>,
 ): EnvUsersRunOf {
-  const named = (summary: string | undefined): { run: number; file: string } | undefined => {
+  const named = (
+    summary: string | undefined,
+    of: Where = where,
+  ): { run: number; file: string } | undefined => {
     if (summary === undefined) return undefined;
-    const file = deps.store.fileOf(where.organizationId, where.env, summary);
+    const file = deps.store.fileOf(of.organizationId, of.env, summary);
     let text: string;
     try {
       text = readFileSync(file, 'utf8');
@@ -446,6 +449,18 @@ export function usersRunOf(
   const claimed = new Set(
     runs.flatMap((other) => (other.n === run.n ? [] : [named(other.summary)?.run ?? 0])),
   );
+  // A run file names no environment: the runs the other environments of
+  // the org name are theirs, begun as close to this one's failure as they were.
+  const others = deps.store.othersOf(where.organizationId, where.env);
+  for (const { env, state } of others.states) {
+    for (const resource of Object.values(state.resources)) {
+      if (resource.kind !== 'users') continue;
+      for (const each of resource.runs) {
+        if (each.summary === undefined) continue;
+        claimed.add(named(each.summary, { organizationId: where.organizationId, env })?.run ?? 0);
+      }
+    }
+  }
   const folder = join(deps.journalDir, 'users', organizationKey(where.organizationId));
   let names: string[];
   try {
@@ -478,6 +493,16 @@ export function usersRunOf(
     }
   });
   const [one] = began;
+  // A state that does not read may name it: which environment's it is, nobody can say.
+  if (one !== undefined && began.length === 1 && others.unread.length > 0) {
+    return {
+      unknown:
+        `its run ${run.n} stopped before it answered, and run ${one.run} of ${commandOf('users')} ` +
+        `began on this machine after it was launched, which the state of ` +
+        `${others.unread.join(', ')} on this org may name, but that state does not read: whose ` +
+        `it is, nobody can say. ${commandOf('users')} remove --run <n> takes one back`,
+    };
+  }
   if (one !== undefined && began.length === 1) return { ...one, adopted: true };
   // Refused before its first write, the script begins no run file.
   if (began.length === 0 && (run.exitCode === FAILED_EXIT || run.exitCode === 2)) {

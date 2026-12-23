@@ -1437,6 +1437,42 @@ describe('the run of sandforge users a users run is', () => {
     });
   });
 
+  it('never adopts a run file the state of another environment of the org names, and none while such a state does not read', async () => {
+    const bots = newEnvState({
+      env: 'uat-bots',
+      org: { organizationId: ORG_ID, kind: 'developer', username: 'test-user@example.com' },
+      fileDigest: 'a'.repeat(64),
+      sandforgeVersion: '1.68.0',
+    });
+    await store.update(
+      runStarted(bots, {
+        resource: 'bots',
+        kind: 'users',
+        fingerprint: 'b'.repeat(64),
+        dependsOn: [],
+        run: {
+          script: 'sandforge-users',
+          summary: 'runs/bots/1.summary.json',
+          startedAt: '2026-10-25T09:00:29.000Z',
+        },
+      }),
+      (state) => state,
+    );
+    await store.writeFile(ORG_ID, 'uat-bots', 'runs/bots/1.summary.json', '{"run":3}');
+    begin(3, '2026-10-25T09:00:30.000Z');
+
+    expect(usersRunOf({ ...launched, exitCode: 1 }, [], where, { store, journalDir })).toEqual({
+      none: true,
+    });
+    const broken = store.folderOf(ORG_ID, 'uat-qa');
+    mkdirSync(broken, { recursive: true });
+    writeFileSync(join(broken, 'state.json'), 'null');
+    begin(4, '2026-10-25T09:00:31.000Z');
+    expect(usersRunOf(launched, [], where, { store, journalDir })).toMatchObject({
+      unknown: expect.stringContaining('the state of uat-qa on this org may name'),
+    });
+  });
+
   it('is none for a run its script refused before its first write, which begins no file; and names why nobody can say, never guessing', () => {
     expect(usersRunOf({ ...launched, exitCode: 1 }, [], where, { store, journalDir })).toEqual({
       none: true,
