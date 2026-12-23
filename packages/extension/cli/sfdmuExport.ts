@@ -228,9 +228,10 @@ const NOTE_WORDS: Readonly<
     `each record to update is found by ${detail}, the export's key. A record with an empty ` +
     'field there, one the target does not hold, or one it holds twice, is refused: --dry-run ' +
     'counts them.',
-  defaultKey: (detail) =>
+  defaultKey: (detail, { objects }) =>
     `the export names no externalId: SFDMU goes by the record's name, and Sync matches on ` +
-    `${detail}. For an object with no Name, such as Case, give ${MATCH_FLAG} Case=<Field>.`,
+    `${detail}. An object with no Name field needs other fields to match on: ` +
+    matchToGive(objects),
   upsertKey: (detail) =>
     `matched on ${detail}, the export's key. A record with an empty field there is refused, ` +
     'not created, and so are two records that hold the same values there, rather than one ' +

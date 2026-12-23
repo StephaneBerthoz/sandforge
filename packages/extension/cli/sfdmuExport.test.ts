@@ -276,6 +276,27 @@ describe('sfdmuNoteLines — what Sync does otherwise than SFDMU, in a terminal'
     );
   });
 
+  // Said of a survey, the hint gave a flag for Case, an object the export did
+  // not hold: pasted as it was, the line was refused.
+  it('gives each object matched on its name the --match that takes other fields', async () => {
+    const entries = ['Survey__c', 'Case'].map((object) => ({
+      query: `SELECT Id FROM ${object}`,
+      operation: 'Update',
+    }));
+    const lines = sfdmuNoteLines(await runOf(entries));
+
+    expect(lines).toContain(
+      "  Survey__c, Case: the export names no externalId: SFDMU goes by the record's name, and " +
+        'Sync matches on Name. An object with no Name field needs other fields to match on: ' +
+        '--match Survey__c=<Field>[,<Field>...] --match Case=<Field>[,<Field>...]',
+    );
+    // The flags it names are ones the line takes.
+    const matched = sfdmuNoteLines(
+      await runOf(entries, ['Survey__c=Code__c', 'Case=Subject,Origin']),
+    );
+    expect(matched.filter((line) => line.includes('names no externalId'))).toEqual([]);
+  });
+
   // The run leaves the fields an object is matched on as read, and the
   // terminal said every address and number was written unreachable.
   it('says the fields of a key go as read, and how to key an object on other fields than an email', async () => {
