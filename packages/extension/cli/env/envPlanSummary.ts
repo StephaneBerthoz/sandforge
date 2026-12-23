@@ -106,7 +106,12 @@ export function planSummaryMarkdown(plan: EnvPlan): string {
   const drift = driftLine(plan);
   if (drift !== undefined) lines.push(drift);
   if (plan.refusal !== undefined || plan.actions.some((action) => action.refusal !== undefined)) {
-    lines.push("An apply now would be refused: the job's log says why.");
+    // The codes alone: the words of a refusal may quote what a record holds.
+    const codes = [...new Set(plan.refusalCodes ?? [])];
+    lines.push(
+      `An apply now would be refused${codes.length > 0 ? ` (${codes.join(', ')})` : ''}: ` +
+        "the job's log says why.",
+    );
   } else if (plan.quick === true) {
     // It ran no dry run and read nothing the org holds: what is kept by the
     // file and the state may be gone from the org.

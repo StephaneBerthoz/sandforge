@@ -87,6 +87,7 @@ describe('the summary of an env plan, in Markdown', () => {
         ],
         totals: { create: 0, keep: 0, replace: 1, delete: 0, drifted: 0, blocked: 1 },
         refusal: 'the org holds Jane Doe',
+        refusalCodes: ['AUTOMATION_NOT_ACCEPTED', 'ENV_EMAILS_EXCEEDED'],
         warnings: ['an apply under way since 10:00 by jane'],
       }),
     );
@@ -96,7 +97,11 @@ describe('the summary of an env plan, in Markdown', () => {
     expect(text).toContain(
       '| testers | users | replace — refused (AUTOMATION_NOT_ACCEPTED) | User 2 to set up |',
     );
-    expect(text).toContain("An apply now would be refused: the job's log says why.");
+    // Its codes, which a reader looks up, never its words.
+    expect(text).toContain(
+      'An apply now would be refused (AUTOMATION_NOT_ACCEPTED, ENV_EMAILS_EXCEEDED): ' +
+        "the job's log says why.",
+    );
     expect(text).toContain("1 warning: the job's log says it.");
   });
 
