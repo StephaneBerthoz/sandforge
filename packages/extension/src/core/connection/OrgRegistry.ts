@@ -171,10 +171,10 @@ export class OrgRegistry {
    * mark, which Production Guard reads, the kind read of a sandbox, which
    * the import does not read (`sandboxTypes.ts`), and its Dev Hub mark;
    * everything Salesforce owns (status, instance URL, type, safety tier,
-   * metadata) is taken from the incoming org. The production red an org stored as a production org was
-   * given goes with that type, as it does at load: retyped since, imported
-   * again or reconnected, a Developer Edition org kept it beside its new
-   * badge.
+   * metadata) is taken from the incoming org. The production red an org stored
+   * as a production org was given goes with that type, as it does at load:
+   * retyped since, imported again or reconnected, a Developer Edition org kept
+   * it beside its new badge.
    */
   async saveOrg(org: SalesforceOrg, credentials?: ConnectionConfig): Promise<void> {
     const key = `${ORG_KEY_PREFIX}${org.id}`;

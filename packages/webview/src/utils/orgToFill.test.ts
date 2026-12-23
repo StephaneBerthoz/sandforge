@@ -31,6 +31,12 @@ describe('orgToFill', () => {
     expect(orgToFill([], null)).toBeUndefined();
   });
 
+  it('falls back on a Dev Hub, which holds your own work, only when no other org is one to fill', () => {
+    const hub = { ...org('hub', 'Developer'), devHub: true as const };
+    expect(orgToFill([hub, org('scratch', 'Scratch')], null)?.id).toBe('scratch');
+    expect(orgToFill([hub], null)?.id).toBe('hub');
+  });
+
   it('never fills an org that is not connected', () => {
     expect(canFill(org('sbx', 'Sandbox', 'error'))).toBe(false);
     expect(canFill(org('sbx', 'Sandbox'))).toBe(true);

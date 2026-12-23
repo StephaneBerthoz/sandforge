@@ -385,6 +385,70 @@ describe('after the first org is connected', () => {
     expect(useAppStore.getState().currentRoute).toBe('recovery');
   });
 
+  describe('by an import of several orgs', () => {
+    const hub: SalesforceOrg = { ...devEdition, id: 'org-hub', alias: 'my-hub', devHub: true };
+    const uat: SalesforceOrg = {
+      ...devEdition,
+      id: 'org-uat',
+      alias: 'uat',
+      orgType: 'Sandbox',
+      metadata: { apiVersion: '62.0', edition: 'Enterprise Edition' },
+    };
+    const prod: SalesforceOrg = { ...uat, id: 'org-prod', alias: 'prod', orgType: 'Production' };
+    const scratch: SalesforceOrg = {
+      ...devEdition,
+      id: 'org-scratch',
+      alias: 'feature-x',
+      orgType: 'Scratch',
+    };
+
+    /** Import `orgs` in the order the CLI lists them, `selected` being the org the import selects. */
+    function importOrgs(orgs: SalesforceOrg[], selected: string | null): void {
+      const { rerender } = render(<OrgManagerPage />);
+      fireEvent.click(screen.getByTestId('org-auth-oauth_web'));
+      fireEvent.click(screen.getByTestId('org-web-developer'));
+      connectState = { ...connectState, loading: true };
+      rerender(<OrgManagerPage />);
+      act(() => useOrgStore.setState({ orgs, selectedOrgId: selected }));
+      connectState = {
+        ...connectState,
+        loading: false,
+        data: { orgId: orgs[0].id, status: 'connected' },
+      };
+      rerender(<OrgManagerPage />);
+    }
+
+    it('offers to fill the org the import selected, as the launcher does', () => {
+      importOrgs([uat, hub, scratch], 'org-scratch');
+
+      expect(screen.getByTestId('org-connected-next').textContent).toContain(
+        '3 orgs are connected',
+      );
+      const fill = screen.getByTestId('org-connected-next-fill');
+      expect(fill.textContent).toBe('Fill feature-x with demo data');
+      fireEvent.click(fill);
+      expect(useAppStore.getState().navigationIntent).toMatchObject({
+        seedMode: 'fill',
+        targetOrgId: 'org-scratch',
+      });
+    });
+
+    it('never offers to fill a Dev Hub, which holds your own work', () => {
+      importOrgs([hub, prod], null);
+
+      expect(screen.queryByTestId('org-connected-next-fill')).toBeNull();
+      fireEvent.click(screen.getByTestId('org-connected-next-clone'));
+      expect(useAppStore.getState().currentRoute).toBe('forge');
+    });
+
+    it('never offers to fill a copy of production another org came in before', () => {
+      importOrgs([prod, { ...uat, sandboxType: 'Full', sandboxTypeFrom: 'license' }], null);
+
+      expect(screen.queryByTestId('org-connected-next-fill')).toBeNull();
+      expect(screen.getByTestId('org-connected-next-clone')).toBeDefined();
+    });
+  });
+
   it('shows nothing of the kind when an org was connected already', () => {
     useOrgStore.setState({ orgs: [devEdition] });
     const { rerender } = render(<OrgManagerPage />);

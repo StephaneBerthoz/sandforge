@@ -361,6 +361,16 @@ describe('docs/launcher-and-home.md', () => {
     expect(hero).toMatch(/While that is read, no hero shows/);
   });
 
+  it('says the fill is of no Dev Hub once several orgs are connected, as heroFor reads it', () => {
+    // Positive control: the rule of several orgs leaves out an org marked a Dev Hub.
+    expect(HERO_FOR).toContain('if (selected.devHub === true) return undefined;');
+    const fill = section(LAUNCHER, 'The hero')
+      .split('\n')
+      .find((line) => line.includes(`**${asWritten('Fill {{alias}} with demo data')}**`));
+    expect(fill).toMatch(/with several, when the org selected is [^.]*no Dev Hub/);
+    expect(fill).toMatch(/An import of several orgs selects [^.]*never a Dev Hub/);
+  });
+
   it('says the hero’s why where Home shows it, and no recommendation card', () => {
     // Positive control: Home draws the why under the fill and under Forge.
     expect(HOME_PAGE.match(/\{why && <SmartActionWhy recommendation=\{why\} \/>\}/g)).toHaveLength(

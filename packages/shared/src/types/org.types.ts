@@ -92,8 +92,9 @@ export interface SalesforceOrg {
   organizationName?: string;
   /**
    * Set when a file of the Salesforce CLI said, as the org was imported or
-   * signed in, that it is a Dev Hub (`isDevHub`): a Developer Edition that
-   * holds the developer's own work, never offered a fill with demo data.
+   * signed in, that it is a Dev Hub (`isDevHub`): an org that holds the
+   * developer's own work, offered no fill with demo data while another org is
+   * connected.
    */
   devHub?: true;
 }

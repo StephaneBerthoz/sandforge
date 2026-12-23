@@ -50,7 +50,7 @@ import { BrowserLoginChoice, LOGIN_PRODUCTION, LOGIN_SANDBOX } from './BrowserLo
 import { CliStatusNotice } from './CliStatusNotice';
 import { useCliStatus } from './useCliStatus';
 import { DisconnectBackups, DisconnectCheckpoints, useKeptListing } from './DisconnectBackups';
-import { canFill, orgToFill } from '../../utils/orgToFill';
+import { orgToFill } from '../../utils/orgToFill';
 import { scratchExpiredOn } from '../../utils/orgFormatters';
 import { fillIntentOf } from '../../navigation/heroFor';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
@@ -256,6 +256,9 @@ interface ConnectedNextStepProps {
 /**
  * What to do with the org just connected: fill it with demo data, or clone a
  * record into it from another org. Shown after the page's first connection.
+ * After an import of several orgs, the fill is of the one the import selected,
+ * which the launcher leads with too, and never of a Dev Hub, which holds the
+ * developer's own work.
  * A copy of production — a Partial Copy, a Full sandbox, one marked Staging —
  * is brought back into service instead, which masks it: its kind is read
  * after the connection, and the card changes its offer when it comes in.
@@ -267,13 +270,18 @@ const ConnectedNextStep: React.FC<ConnectedNextStepProps> = ({
 }) => {
   const { t } = useTranslation();
   const orgs = useOrgStore((s) => s.orgs);
+  const selectedOrgId = useOrgStore((s) => s.selectedOrgId);
   const navigate = useAppStore((s) => s.navigate);
   const connected = orgs.filter((org) => org.status === 'connected');
   const just = connected.find((org) => org.id === justConnectedId) ?? connected[0];
   if (!just) return null;
   const copy = holdsProductionCopy(just);
-  // The org just connected when it is one to fill; an import's other orgs otherwise.
-  const fill = copy ? undefined : canFill(just) ? just : orgToFill(connected, null);
+  // The org selected when it is one to fill, else the one just connected, else
+  // another of the import's.
+  const fillable = [just, ...connected].filter(
+    (org) => connected.length === 1 || (org.devHub !== true && !holdsProductionCopy(org)),
+  );
+  const fill = copy ? undefined : orgToFill(fillable, selectedOrgId);
   const name = (org: SalesforceOrg): string => orgDisplayName(org);
 
   return (
