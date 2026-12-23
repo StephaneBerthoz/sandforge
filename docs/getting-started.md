@@ -10,7 +10,7 @@ Install SandForge, connect an org, fill it with demo data and take it back, in t
 
 ## Installation
 
-In VS Code, open Extensions (`Ctrl+Shift+X`), search for **SandForge**, then click **Install**; or run `code --install-extension StephaneBerthoz.sandforge`. Without the Marketplace, download [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/releases/latest/download/sandforge.vsix) and run **Extensions: Install from VSIX...**.
+Open Extensions (`Ctrl+Shift+X`), search for **SandForge**, then click **Install**; or run `code --install-extension StephaneBerthoz.sandforge`. Without the Marketplace, download [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/releases/latest/download/sandforge.vsix) and run **Extensions: Install from VSIX...**.
 
 ## Connect Your Org
 
@@ -18,7 +18,7 @@ Click the SandForge flame in the Activity Bar to open the launcher. Its **Connec
 
 With a scratch org or a Developer Edition in `sf`, **Import and fill \<name\>** comes first: that org alone, then Seed on it.
 
-Other ways in: [Connecting orgs](connecting-orgs.md). The launcher, part by part: [The launcher and Home](launcher-and-home.md).
+Other ways in: [Connecting orgs](connecting-orgs.md). Part by part: [The launcher and Home](launcher-and-home.md).
 
 ## One empty org: fill it with Seed
 
@@ -33,6 +33,10 @@ No second org, no AI key, no field rule.
 ![Seed — the template gallery that fills an empty dev org, CRM Starter first](../assets/screenshots/seed.png)
 
 Your own rules, a CSV file, a copy from another org: [Seed guide](modules/seed.md).
+
+## Open a page from a link
+
+[This link](https://vscode.dev/redirect?url=vscode%3A%2F%2FStephaneBerthoz.sandforge%2Fseed%3Ftemplate%3Dprebuilt-crm-starter) opens Seed on CRM Starter, and starts nothing. Write yours: [Links that open SandForge](links.md).
 
 ## Take it back
 
@@ -57,11 +61,11 @@ Forge refuses a Production org, or any org it cannot tell is a sandbox, scratch 
 
 ## Without the editor
 
-The `sandforge` npm package runs sixteen command-line scripts with Node.js 20.19 or later: `npx sandforge --help`. From a checkout, `pnpm exec tsx` runs them once `pnpm install` and `pnpm build:shared` have run: [Command line & CI](../ci-examples/README.md).
+The `sandforge` npm package runs sixteen command-line scripts with Node.js 20.19 or later: `npx sandforge --help`. From a checkout, after `pnpm install` and `pnpm build:shared`, use `pnpm exec tsx`: [Command line & CI](../ci-examples/README.md).
 
 `npx sandforge doctor` says what this machine lacks, and the first line to run.
 
-A new scratch org, filled from your project's `sandforge.yaml`:
+A scratch org, filled from your `sandforge.yaml`:
 
 ```bash
 sf org create scratch --definition-file config/project-scratch-def.json --alias <alias> && npx sandforge env apply --org <alias>
@@ -80,4 +84,4 @@ For an AI agent, the [MCP server](mcp.md): `--write-orgs` names the orgs it may 
 - **Protect and restore** -- [Back into service](modules/recovery.md), [Checkpoints](modules/checkpoint.md), [DataOps](modules/dataops.md)
 - **Watch and compare** -- [Monitor](modules/monitor.md), [Compare Org](modules/compare.md), [Reports](modules/reports.md)
 - **Automate** -- [Automation](modules/automation.md), [AI Assistant](modules/ai-assistant.md), [SandForge for AI agents](mcp.md)
-- **Questions** -- [FAQ](faq.md), which tool copies what, and how to undo a run
+- **Questions** -- [FAQ](faq.md)

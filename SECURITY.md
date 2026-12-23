@@ -96,6 +96,22 @@ process, with the guards they have under `npx sandforge`.
 - `localResourceRoots` is the packaged `webview-dist` folder only, so a
   webview cannot load any other file shipped with the extension.
 
+## Links into the editor
+
+`vscode://StephaneBerthoz.sandforge/<page>` opens a page of SandForge, and
+`/seed?template=<id>` Seed's confirmation of a built-in template
+([the format](docs/links.md)). Anyone can write such a link, so it is read as
+untrusted:
+
+- The page is one of a closed list, the template one of those the extension
+  ships. Anything else in the link is not read: no org, record, option or
+  command.
+- It runs the command that opens the page, and nothing more: no sign-in, no
+  run, no write. A confirmation already open is never replaced by a link's.
+- What the link holds is repeated in no log, message or page.
+- VS Code asks before it hands a link to an extension, until the user ticks
+  "Do not ask me again". SandForge does not count on that question.
+
 ## Hardening references
 
 - `changelog.md` `### Security` entries — historical security fixes
