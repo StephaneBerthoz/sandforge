@@ -16,7 +16,11 @@ import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import type { MaskingOfSnapshot } from '../../modules/dataops/maskingVerification.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
-import { dataChangesFileOf, markDataChange } from '../../modules/checkpoint/dataChangeMarks.js';
+import {
+  dataChangesFileOf,
+  dataChangesOfOrg,
+  markDataChange,
+} from '../../modules/checkpoint/dataChangeMarks.js';
 import { defaultCheckpointStoreRoot } from '../../modules/checkpoint/OrgCheckpointStore.js';
 
 // Nothing fires as a masking writes: an org without flows or triggers.
@@ -330,9 +334,10 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line) as { kind: string; fields: string[] });
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ kind: 'masked' });
-    expect(lines[0]?.fields).toEqual([
+    // One before its first write, for a run killed on its way, and one as it ends.
+    expect(lines.map((line) => line.kind)).toEqual(['masking', 'masked']);
+    expect(lines[0]?.fields).toEqual(lines[1]?.fields);
+    expect(lines[1]?.fields).toEqual([
       'Contact.FirstName',
       'Contact.LastName',
       'Contact.Email',
@@ -387,6 +392,107 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       ['dataops:anonymize:response', true],
       ['dataops:error', true],
     ]);
+  });
+
+  describe('beside the org’s checkpoints, what it still holds', () => {
+    const ORG_ID = '00D000000000001AAA';
+    const maskedFields = async (): Promise<string[]> =>
+      (await dataChangesOfOrg(ORG_ID)).flatMap((mark) =>
+        mark.kind === 'masked' ? mark.fields : [],
+      );
+    let restores = 0;
+    /** Restore a backup, or slices of a set, under a request of its own. */
+    const restore = (operationId: string, more: object = {}): Promise<boolean> =>
+      handler.handle(
+        inboundRequest({
+          id: `req-restore-${++restores}`,
+          type: 'dataops:rollback',
+          timestamp: Date.now(),
+          payload: { orgId: 'org-1', operationId, ...more },
+        } as BaseMessage) as never,
+      );
+
+    beforeEach(() => {
+      (deps.orgManager.getOrg as ReturnType<typeof vi.fn>).mockReturnValue({
+        alias: 'ORG',
+        orgType: 'Sandbox',
+        orgId: ORG_ID,
+      });
+    });
+
+    it('is known before the first record is written: a run killed there leaves its fields', async () => {
+      const { update } = orgOf(contactsOf(3));
+      let atFirstWrite: string[] = [];
+      update.mockImplementationOnce(async (batch) => {
+        atFirstWrite = await maskedFields();
+        return batch.map((sent) => ({ success: true, id: sent.Id }));
+      });
+
+      await maskKept();
+
+      expect(atFirstWrite).toContain('Contact.Email');
+      expect(await maskedFields()).toEqual(atFirstWrite);
+    });
+
+    it('is nothing once the restore of its own snapshot put every record back', async () => {
+      orgOf(contactsOf(3));
+      const snapshotId = await maskKept();
+      expect(await maskedFields()).toContain('Contact.Email');
+
+      await restore(snapshotId);
+
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({
+        status: 'success',
+        totalRestored: 3,
+      });
+      expect(await maskedFields()).toEqual([]);
+    });
+
+    it('is what it masked still, after a restore the org refused a record of', async () => {
+      const { update } = orgOf(contactsOf(3));
+      const snapshotId = await maskKept();
+      update.mockImplementationOnce(async (batch) =>
+        batch.map((sent, at) => ({
+          success: at > 0,
+          id: sent.Id,
+          errors: at > 0 ? [] : [{ message: 'Validation rule', statusCode: 'X' }],
+        })),
+      );
+
+      await restore(snapshotId);
+
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'partial' });
+      expect(await maskedFields()).toContain('Contact.Email');
+    });
+
+    it('is a masking in slices until its last slice is put back', async () => {
+      orgOf(contactsOf(250));
+      // A hundred contacts a slice, the least a snapshot is held to: three slices.
+      deps.services = {
+        getSandforgeSetting: (key: string, fallback: unknown) =>
+          key === 'backup.maxRecordsPerObject' ? 100 : fallback,
+      } as unknown as HandlerDeps['services'];
+      await send(handler, 'dataops:anonymize', {
+        orgId: 'org-1',
+        templateId: 'tpl-gdpr-standard',
+        objects: ['Contact'],
+        snapshot: true,
+        slices: true,
+      });
+      const set = last('dataops:anonymize:response')?.payload.slices as {
+        setId: string;
+        objects: Array<{ slices: Array<{ index: number }> }>;
+      };
+      const slices = set.objects.flatMap((o) => o.slices.map((slice) => slice.index));
+      expect(slices).toEqual([1, 2, 3]);
+
+      for (const index of slices) {
+        expect(await maskedFields()).toContain('Contact.Email');
+        await restore(set.setId, { slices: [index] });
+      }
+
+      expect(await maskedFields()).toEqual([]);
+    });
   });
 
   it('verifies a complete masking to no value left, on the values the engine wrote, its descriptions redacted', async () => {

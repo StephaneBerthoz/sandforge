@@ -226,9 +226,14 @@ export interface NotHeldAnswer {
  */
 export class NotHeldTally {
   private readonly of = new Map<string, { count: number; fields: Set<string> }>();
+  private unread = false;
 
   /** Count what a read after one write found of `objectApiName`. */
-  add(objectApiName: string, held: Pick<HeldAfterWrite, 'notHeld' | 'fields'>): void {
+  add(
+    objectApiName: string,
+    held: Pick<HeldAfterWrite, 'notHeld' | 'fields'> & Partial<Pick<HeldAfterWrite, 'unread'>>,
+  ): void {
+    if (held.unread !== undefined) this.unread = true;
     if (held.notHeld === 0) return;
     const object = this.of.get(objectApiName) ?? { count: 0, fields: new Set<string>() };
     object.count += held.notHeld;
@@ -240,6 +245,11 @@ export class NotHeldTally {
     let total = 0;
     for (const { count } of this.of.values()) total += count;
     return total;
+  }
+
+  /** Whether every write was read again, and the org held every row as written. */
+  allHeld(): boolean {
+    return !this.unread && this.of.size === 0;
   }
 
   /** What the answer carries; undefined when the org held every row as written. */

@@ -839,6 +839,13 @@ export interface VerifyRefused {
 /** What the id of a masking run's snapshot ends with, after the run's id. */
 const SNAPSHOT_SUFFIX = '-snapshot';
 
+/** The masking run a backup is the snapshot of, by its id; undefined when it is another backup. */
+export function runOfSnapshot(backupId: string): string | undefined {
+  return backupId.endsWith(SNAPSHOT_SUFFIX) && backupId.length > SNAPSHOT_SUFFIX.length
+    ? backupId.slice(0, -SNAPSHOT_SUFFIX.length)
+    : undefined;
+}
+
 /** Whether a backup is the snapshot a masking run took, by its metadata or, taken before that was kept, by its id. */
 function isMaskingSnapshot(backupId: string, meta: KeptMeta): boolean {
   return (

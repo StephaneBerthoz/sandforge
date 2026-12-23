@@ -17,8 +17,12 @@
  * each run that wrote ends by appending one line here, in the folder of the
  * org in the checkpoint store the panel and the command line share. A line
  * holds a date and names — `Object.Field` of a masking, the objects of an
- * erasure — never a value nor an Id: the request log of an erasure keeps no
- * Id either, and what a rewind needs is when and which field.
+ * erasure — never a value nor a record's Id: the request log of an erasure
+ * keeps none either, and what a rewind needs is when and which field. A
+ * masking names its run beside them, and its set when it goes in slices: it
+ * keeps a line before it writes an object too, for one killed on its way, and
+ * its own restore, once whole, one that says nothing of it is left
+ * (`maskingsLeft.ts`).
  *
  * ```
  * <store>/<organizationId>/data-changes.ndjson
@@ -55,6 +59,7 @@ import {
   standInFields,
   withThoseSpokenFor,
 } from './checkpointFields.js';
+import { changesStanding } from './maskingsLeft.js';
 import {
   CHECKPOINT_FILE_MODE,
   defaultCheckpointStoreRoot,
@@ -75,12 +80,25 @@ const objectNameSchema = z
 
 const atSchema = z.iso.datetime({ offset: true });
 
-const markSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('masked'),
-    at: atSchema,
-    fields: z.array(checkpointFieldKeySchema).min(1).max(10_000),
-  }),
+/** The id SandForge gave a run, or a set of slices: never the org's. */
+const runIdSchema = z.string().min(1).max(240);
+
+const maskedLine = {
+  at: atSchema,
+  fields: z.array(checkpointFieldKeySchema).min(1).max(10_000),
+  /** The masking run; absent from a line an earlier version wrote. */
+  run: runIdSchema.optional(),
+  /** The set its slices are of, for a run in slices. */
+  set: runIdSchema.optional(),
+};
+
+const lineSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('masked'), ...maskedLine }),
+  // Before a masking's first write of an object. An earlier version leaves
+  // the line out, as any it does not know.
+  z.object({ kind: z.literal('masking'), ...maskedLine }),
+  // Nothing of the run or the set `run` is left in the org.
+  z.object({ kind: z.literal('unmasked'), at: atSchema, run: runIdSchema }),
   z.object({
     kind: z.literal('erased'),
     at: atSchema,
@@ -88,12 +106,19 @@ const markSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-/** One run's line: when it ended and what it changed, names alone. */
-export type DataChangeMark = z.infer<typeof markSchema>;
+/** One line of the file. */
+export type DataChangeLine = z.infer<typeof lineSchema>;
+
+/** What an org still holds of one run: when it ended and what it changed, names alone. */
+export type DataChangeMark =
+  | { kind: 'masked'; at: string; fields: string[] }
+  | { kind: 'erased'; at: string; objects: string[] };
 
 /** What a run changed, as its handler hands it in: the date is the store's to add. */
 export type DataChange =
-  { kind: 'masked'; fields: readonly string[] } | { kind: 'erased'; objects: readonly string[] };
+  | { kind: 'masked' | 'masking'; fields: readonly string[]; run?: string; set?: string }
+  | { kind: 'unmasked'; run: string }
+  | { kind: 'erased'; objects: readonly string[] };
 
 /** Where an org's changes are kept in the store at `root`. */
 export function dataChangesFileOf(root: string, organizationId: string): string {
@@ -115,21 +140,7 @@ export async function markDataChange(
   options: { root?: string; now?: Date } = {},
 ): Promise<void> {
   const at = (options.now ?? new Date()).toISOString();
-  const named =
-    change.kind === 'masked'
-      ? {
-          kind: change.kind,
-          at,
-          fields: unique(
-            change.fields.filter((f) => checkpointFieldKeySchema.safeParse(f).success),
-          ),
-        }
-      : {
-          kind: change.kind,
-          at,
-          objects: unique(change.objects.filter((o) => objectNameSchema.safeParse(o).success)),
-        };
-  const line = markSchema.safeParse(named);
+  const line = lineSchema.safeParse({ ...namesOf(change), at });
   if (!line.success) return;
   const file = dataChangesFileOf(options.root ?? defaultCheckpointStoreRoot(), organizationId);
   await makePrivateDir(dirname(file));
@@ -137,6 +148,21 @@ export async function markDataChange(
     encoding: 'utf8',
     mode: CHECKPOINT_FILE_MODE,
   });
+}
+
+/** `change` with the names a line can hold alone, each once. */
+function namesOf(change: DataChange): DataChange {
+  if (change.kind === 'unmasked') return change;
+  if (change.kind === 'erased') {
+    return {
+      ...change,
+      objects: unique(change.objects.filter((o) => objectNameSchema.safeParse(o).success)),
+    };
+  }
+  return {
+    ...change,
+    fields: unique(change.fields.filter((f) => checkpointFieldKeySchema.safeParse(f).success)),
+  };
 }
 
 /** Each name once, as first given. */
@@ -182,19 +208,19 @@ async function marksIn(file: string): Promise<DataChangeMark[]> {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw err;
   }
-  const marks: DataChangeMark[] = [];
-  for (const line of text.split('\n')) {
-    if (line.trim() === '') continue;
+  const lines: DataChangeLine[] = [];
+  for (const row of text.split('\n')) {
+    if (row.trim() === '') continue;
     let parsed: unknown;
     try {
-      parsed = JSON.parse(line);
+      parsed = JSON.parse(row);
     } catch {
       continue;
     }
-    const mark = markSchema.safeParse(parsed);
-    if (mark.success) marks.push(mark.data);
+    const line = lineSchema.safeParse(parsed);
+    if (line.success) lines.push(line.data);
   }
-  return marks;
+  return changesStanding(lines);
 }
 
 /** What DataOps changed since a checkpoint, as its preview and its rewind say it. */

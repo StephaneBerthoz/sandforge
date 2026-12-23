@@ -611,9 +611,10 @@ type CheckpointModules = Awaited<ReturnType<typeof loadCheckpointModules>>;
 
 /**
  * What a rewind writes the org through: the maskings left stopped there are
- * told of each record before it is put back. Asked to unmask or not: a masking
- * whose process was killed kept no word of the fields it wrote over, and they
- * are given back unasked.
+ * told of each record before it is put back. Asked to unmask or not: a record
+ * a masking had not reached as it was deleted comes back from the recycle bin
+ * with its values, and a masking an earlier version killed on its way kept no
+ * word of the fields it wrote over, which are given back unasked.
  */
 async function tellingMaskings(
   m: CheckpointModules,

@@ -193,8 +193,8 @@ import {
 import * as resumes from '../../modules/dataops/maskingResume.js';
 import {
   dataChangeOrgOfRegistry,
-  keepDataChange,
-  maskedFieldsOfRun,
+  keepMaskingUndone,
+  MaskingKept,
 } from '../../modules/dataops/dataChangesKept.js';
 import { maskingRunDetails } from '../../modules/recovery/recoveryRuns.js';
 import {
@@ -4990,6 +4990,13 @@ export class DataOpsHandler implements DomainHandler {
         (await leftMaskedByOrder(restoreSet, parts, (id, object) =>
           this.firstBackupRecord(id, object, backupMeta),
         ));
+      if (status === 'success' && notHeld.allHeld() && shortfall === '' && !leaves) {
+        await keepMaskingUndone(
+          dataChangeOrgOfRegistry(this.deps, payload.orgId),
+          { operationId: payload.operationId, ...(restoreSet ? { set: restoreSet } : {}) },
+          this.deps.log,
+        );
+      }
       const duplicatesSaid = [
         leaves,
         maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
@@ -6179,8 +6186,12 @@ export class DataOpsHandler implements DomainHandler {
     };
     /** Per object, the rows it held and what the run did with them so far. */
     const tallies: MaskingTally[] = [];
-    /** Per object, the fields it reads and writes back masked: what the org's checkpoints learn. */
-    const maskedSelect = new Map<string, string>();
+    /** What the org's checkpoints learn of the run: the fields it writes back masked. */
+    const forCheckpoints = new MaskingKept(
+      operationId,
+      () => dataChangeOrgOfRegistry(this.deps, payload.orgId),
+      this.deps.log,
+    );
     /** Per object, its rules, its counts, and how far the run got through it. */
     const work: MaskingWork[] = [];
     /** The filter the run holds the rows of its one object to, if it was given one. */
@@ -7600,7 +7611,7 @@ export class DataOpsHandler implements DomainHandler {
           this.maskingRules(objectName, objectRules, runKey),
           this.maskingRules(objectName, personRules, runKey),
         );
-        maskedSelect.set(safeObj, fields);
+        forCheckpoints.reads(safeObj, fields);
         const inSet = sliceSet?.objects.find((o) => o.objectApiName === safeObj);
         if (inSet) keepMaskedOfSet(inSet, fields, maskedRules);
         failure.batchSize = MASKING_BATCH_SIZE;
@@ -7663,6 +7674,7 @@ export class DataOpsHandler implements DomainHandler {
             errors?: Array<{ message: string; statusCode?: string; errorCode?: string }>;
           };
           for (let bi = 0; bi < payloads.length; bi += MASKING_BATCH_SIZE) {
+            await forCheckpoints.beforeWrite(safeObj, sliceSet?.setId ?? carriesOn);
             // A cancel stops the run before each batch, with what the batches
             // before it masked counted. The first batch included, as in the
             // writer Sync writes through: the run looks at the cancel once the
@@ -8123,12 +8135,7 @@ export class DataOpsHandler implements DomainHandler {
       }
       // However it ended, what it wrote over is kept for the org's
       // checkpoints: a rewind to one taken before sets it aside unless asked.
-      await keepDataChange(
-        dataChangeOrgOfRegistry(this.deps, payload.orgId),
-        { kind: 'masked', fields: maskedFieldsOfRun(tallies, maskedSelect) },
-        this.deps.log,
-        `dataops:anonymize ${operationId}`,
-      );
+      await forCheckpoints.ended(tallies, sliceSet?.setId ?? carriesOn);
       settleRun(runError);
       pending?.release();
       signal?.removeEventListener('abort', onStepAbort);

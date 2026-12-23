@@ -9,6 +9,7 @@ import {
   changedSince,
   dataChangesFileOf,
   dataChangesOf,
+  dataChangesOfOrg,
   erasedSinceRefusal,
   markDataChange,
   maskedAsideOf,
@@ -119,6 +120,26 @@ describe('dataChangesOf', () => {
 
     const same = await dataChangesOf({ dir: join(named, KEY, 'ck-1'), organizationId: KEY }, named);
     expect(same).toHaveLength(1);
+  });
+
+  it('reads a masking killed on its way, and none its own restore undid since', async () => {
+    const root = tempDir();
+    const folder = { dir: join(root, KEY, 'ck-1'), organizationId: KEY };
+    const now = new Date('2026-11-21T08:00:00.000Z');
+    await markDataChange(
+      ORG,
+      { kind: 'masking', fields: ['Contact.Email', 'not a field'], run: 'run-1' },
+      { root, now },
+    );
+
+    await expect(dataChangesOf(folder, root)).resolves.toEqual([
+      masked('2026-11-21T08:00:00.000Z', ['Contact.Email']),
+    ]);
+
+    await markDataChange(ORG, { kind: 'unmasked', run: 'run-1' }, { root });
+
+    await expect(dataChangesOf(folder, root)).resolves.toEqual([]);
+    await expect(dataChangesOfOrg(ORG, root)).resolves.toEqual([]);
   });
 
   it('reads no change of an org nothing was kept for', async () => {

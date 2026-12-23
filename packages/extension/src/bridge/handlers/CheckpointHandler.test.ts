@@ -2251,7 +2251,7 @@ describe('CheckpointHandler — the rewind and its undo', () => {
 
   it.each([
     ['asked to unmask', true],
-    // Its process ended before it kept what it wrote over: the rewind has nothing to ask about.
+    // Killed under a version that kept its word only as a masking ended: nothing to ask about.
     ['of a masking whose window closed, which kept no word of what it masked', false],
   ])(
     'has the resume of a masking in slices left open mask again what a rewind puts back: %s',
