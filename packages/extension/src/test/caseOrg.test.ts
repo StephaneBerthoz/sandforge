@@ -16,7 +16,12 @@ describe('the org of one case', () => {
     expect(read).toEqual([ROWS['Case']]);
     expect(await org.queryRecords('dev', "SELECT Id FROM Case WHERE Id = '500'")).toEqual([]);
     await expect(org.insertRecords('dev', 'Case', [{}])).rejects.toThrow('was written to');
-    await expect(org.updateRecords('dev', 'Case', [{}])).rejects.toThrow('was written to');
+    await expect(org.updateRecords?.('dev', 'Case', [{}])).rejects.toThrow('was written to');
+  });
+
+  it('refuses a column the real object lacks, as the org does', async () => {
+    const read = caseOrg().queryRecords('dev', 'SELECT Id, LastName FROM Case LIMIT 1');
+    await expect(read).rejects.toMatchObject({ errorCode: 'INVALID_FIELD' });
   });
 
   it('gives each object of the clone its personal fields to anonymize', () => {

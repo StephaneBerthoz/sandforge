@@ -103,13 +103,13 @@ describe('the Apex test class of a record of an org', () => {
     expect(result.leftOut).toEqual([
       { objectApiName: 'Account', field: 'BillingCountry', records: 1, why: 'personal' },
       { objectApiName: 'Account', field: 'OwnerId', records: 1, why: 'user' },
-      { objectApiName: 'Case', field: 'BusinessHoursId', records: 1, why: 'orgRecord' },
       { objectApiName: 'Case', field: 'Contact_Since_Birth__c', records: 1, why: 'personal' },
       { objectApiName: 'Case', field: 'Origin_Record__c', records: 1, why: 'orgRecord' },
+      { objectApiName: 'Case', field: 'Support_Hours__c', records: 1, why: 'orgRecord' },
       { objectApiName: 'Contact', field: 'Birthdate', records: 1, why: 'personal' },
     ]);
     expect(result.cls).toContain(
-      '//   Case.BusinessHoursId (1 record(s)): names a record of the org the class does not create.',
+      '//   Case.Support_Hours__c (1 record(s)): names a record of the org the class does not create.',
     );
     for (const recordId of [ACCOUNT, CONTACT, CASE, OWNER, BUSINESS_HOURS]) {
       expect(result.cls).not.toContain(recordId.slice(0, 15));

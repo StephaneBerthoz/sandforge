@@ -144,7 +144,12 @@ class RecordsRead {
   /** Each object read, with its records. */
   *each(): Iterable<[string, Record<string, unknown>[]]> {
     for (const [objectApiName, ids] of this.objects) {
-      yield [objectApiName, [...ids].flatMap((id) => this.byId.get(id) ?? [])];
+      const records: Record<string, unknown>[] = [];
+      for (const id of ids) {
+        const record = this.byId.get(id);
+        if (record) records.push(record);
+      }
+      yield [objectApiName, records];
     }
   }
 }
@@ -265,7 +270,9 @@ export async function recordAsApexClass(
   try {
     run = await prepareRows({ reads, discoveryService: deps.discovery }, writer, graph, config, {
       onProgress: (event) => {
-        if (event.phase === 'reading') deps.onReading?.(event.objectApiName);
+        if (event.phase === 'reading' && event.objectApiName !== undefined) {
+          deps.onReading?.(event.objectApiName);
+        }
       },
       ...(deps.signal ? { signal: deps.signal } : {}),
     });

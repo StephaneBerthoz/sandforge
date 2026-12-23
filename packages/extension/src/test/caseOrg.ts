@@ -1,13 +1,15 @@
 /**
  * An org of one case, its account and its contact, for the tests of the Apex
  * test class of a record: what a clone of the case reads, and every personal
- * value it holds, none of which may reach the class.
+ * value it holds, none of which may reach the class. A read of a column the
+ * real object lacks is refused as the org refuses it (`realDescribes.ts`).
  */
 import { vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import type { FieldInfo, ForgeExecutorDeps } from '../modules/forge/ForgeExecutor.js';
 import { personalFieldsOfMode } from '../modules/dataops/everyPersonalField.js';
 import { PIIDetector, personalFieldsByApiName } from '../core/precheck/PIIDetector.js';
+import { asTheOrg, readRefusal } from './realDescribes.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 export const id = (prefix: string, n: number): string =>
@@ -64,7 +66,7 @@ const FIELDS: Record<string, FieldInfo[]> = {
     field('Description', { type: 'textarea', length: 32000 }),
     lookup('AccountId', 'Account'),
     lookup('ContactId', 'Contact'),
-    lookup('BusinessHoursId', 'BusinessHours'),
+    lookup('Support_Hours__c', 'BusinessHours'),
   ],
 };
 
@@ -121,12 +123,12 @@ export const ROWS: Record<string, Record<string, unknown>> = {
     Description: 'Amélie Garnier called from 12 rue des Lilas, +33 6 12 34 56 78.',
     AccountId: ACCOUNT,
     ContactId: CONTACT,
-    BusinessHoursId: BUSINESS_HOURS,
+    Support_Hours__c: BUSINESS_HOURS,
   },
 };
 
 /** The fields the extension's detector names personal, as discovery asks it. */
-export const detect = (fields: readonly FieldInfo[]): string[] =>
+export const detect = (fields: ReadonlyArray<{ name: string; type?: string }>): string[] =>
   personalFieldsByApiName(
     new PIIDetector(),
     fields.map((f) => ({ ...f, type: f.type ?? 'string' })),
@@ -134,7 +136,12 @@ export const detect = (fields: readonly FieldInfo[]): string[] =>
 
 /** A node as discovery makes it of a clone that anonymizes every personal field. */
 function node(objectApiName: string, level: number): ForgeGraphNode {
-  const personal = personalFieldsOfMode(detect, objectApiName, FIELDS[objectApiName], 'everything');
+  const personal = personalFieldsOfMode(
+    detect,
+    objectApiName,
+    FIELDS[objectApiName].map((f) => ({ ...f, type: f.type ?? 'string' })),
+    'everything',
+  );
   return {
     objectApiName,
     recordCount: 1,
@@ -178,7 +185,14 @@ export function caseOrg(): ForgeExecutorDeps {
   return {
     describeFields: vi.fn(async (_org: string, object: string) => FIELDS[object] ?? []),
     queryRecords: vi.fn(async (_org: string, soql: string) => {
-      const object = /\bFROM\s+(\w+)/i.exec(soql)?.[1] ?? '';
+      const [, columns = '', object = ''] = /SELECT\s+(.+?)\s+FROM\s+(\w+)/is.exec(soql) ?? [];
+      const select = columns.split(',').map((column) => column.trim());
+      const refused = asTheOrg(
+        readRefusal({ object, select }),
+        { mode: 'refuse' },
+        { fake: 'case' },
+      );
+      if (refused) throw refused;
       const row = ROWS[object];
       return row && soql.includes(String(row['Id']).slice(0, 15)) ? [{ ...row }] : [];
     }),

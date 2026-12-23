@@ -19,9 +19,8 @@ import {
   type InboundRequest,
 } from './HandlerTypes.js';
 
-const REQUEST = 'forge:record-as-apex:request';
-const RESPONSE = 'forge:record-as-apex:response';
-const ERROR = 'forge:record-as-apex:error';
+/** Message types handled by ForgeAsApexHandler. */
+const AS_APEX_TYPES = new Set(['forge:record-as-apex:request']);
 
 const DESCRIPTION = 'Writing the Apex test class of a record';
 
@@ -120,9 +119,9 @@ export class ForgeAsApexHandler implements DomainHandler {
   }
 
   async handle(msg: InboundRequest): Promise<boolean> {
-    if (msg.type !== REQUEST) return false;
+    if (!AS_APEX_TYPES.has(msg.type)) return false;
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const asked = validatePayload(payloadSchema, msg, ERROR, this.deps);
+    const asked = validatePayload(payloadSchema, msg, 'forge:record-as-apex:error', this.deps);
     if (!asked) return true;
     const refusal = this.notNow();
     if (refusal) {
@@ -169,8 +168,8 @@ export class ForgeAsApexHandler implements DomainHandler {
   private refuse(msg: InboundRequest, error: unknown): void {
     sendHandlerError(
       this.deps,
-      REQUEST,
-      ERROR,
+      'forge:record-as-apex',
+      'forge:record-as-apex:error',
       msg,
       error,
       error instanceof Refused
@@ -204,7 +203,7 @@ export class ForgeAsApexHandler implements DomainHandler {
       const answer = saved ?? { status: 'cancelled' as const };
       // A dialog dismissed ends as a cancel does: nothing was written.
       if (!saved) registry?.abort(operationId);
-      const response = buildResponse(this.deps, msg, RESPONSE, answer);
+      const response = buildResponse(this.deps, msg, 'forge:record-as-apex:response', answer);
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} status=${answer.status}`);
       sendOperationCompleted(

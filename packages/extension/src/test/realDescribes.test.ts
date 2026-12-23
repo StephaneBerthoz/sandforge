@@ -984,6 +984,7 @@ describe('the fake orgs that do not consult the catalogue yet', () => {
 
     expect(fakes.filter((name) => !consults(name)).sort()).toEqual(READS_NOT_YET_CONSULTING);
     expect([...consulting].sort()).toEqual([
+      'caseOrg.ts',
       'keptTargetOrg.ts',
       'limitTriggerOrg.ts',
       'memoryEmptyOrg.ts',
