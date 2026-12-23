@@ -8,6 +8,7 @@ import {
   asItsRuleWrites,
   auditOutcomeOf,
   maskingListedOf,
+  keepMaskedOfSet,
   maskingOfSnapshot,
   maskingToVerifyOf,
   verifyMasking,
@@ -745,6 +746,31 @@ describe('maskingToVerifyOf', () => {
       ['Contact', 'Phone', 'mask'],
       ['Account', 'PersonEmail', 'fake'],
     ]);
+  });
+
+  it('names the methods a set kept over those of its template as it is now, and never a salt', () => {
+    const set = maskingSet();
+    keepMaskedOfSet(set.objects[0]!, 'Id, Email, Phone', [
+      {
+        objectApiName: 'Contact',
+        fieldApiName: 'Email',
+        method: 'hash',
+        config: { hashSalt: 'aaaa' },
+      },
+      { objectApiName: 'Contact', fieldApiName: 'Phone', method: 'nullify', config: {} },
+    ]);
+    const asked = maskingToVerifyOf(storesOf({}, { 'set-1': set }), {
+      orgId: 'UAT',
+      backupId: 'set-1',
+    });
+
+    if (!('toVerify' in asked)) throw new Error('refused');
+    expect(asked.toVerify.rules.map((r) => [r.objectApiName, r.fieldApiName, r.method])).toEqual([
+      ['Contact', 'Email', 'hash'],
+      ['Contact', 'Phone', 'nullify'],
+      ['Account', 'PersonEmail', 'fake'],
+    ]);
+    expect(JSON.stringify(set)).not.toContain('aaaa');
   });
 
   it('refuses a backup taken in slices, which masked nothing', () => {

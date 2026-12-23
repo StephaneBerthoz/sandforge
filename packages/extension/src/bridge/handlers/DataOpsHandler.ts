@@ -146,6 +146,7 @@ import { leftMaskedByOrder, slicesToRestore } from '../../modules/dataops/slices
 import { templateInUseMessage } from '../../modules/dataops/slices/templateInUse.js';
 import {
   maskingListedOf,
+  keepMaskedOfSet,
   maskingOfSnapshot,
   type MaskingOfSnapshot,
 } from '../../modules/dataops/maskingVerification.js';
@@ -7552,6 +7553,7 @@ export class DataOpsHandler implements DomainHandler {
 
         const {
           select: fields,
+          rules: maskedRules,
           rulesOf,
           lengths,
         } = await this.maskedFields(
@@ -7561,6 +7563,8 @@ export class DataOpsHandler implements DomainHandler {
           this.maskingRules(objectName, personRules, runKey),
         );
         maskedSelect.set(safeObj, fields);
+        const inSet = sliceSet?.objects.find((o) => o.objectApiName === safeObj);
+        if (inSet) keepMaskedOfSet(inSet, fields, maskedRules);
         failure.batchSize = MASKING_BATCH_SIZE;
 
         /**

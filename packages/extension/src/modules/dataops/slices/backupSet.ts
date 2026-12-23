@@ -96,6 +96,20 @@ const objectSchema = z.object({
   where: z.string().max(2000).optional(),
   /** The fields the snapshots read, all of them when absent. */
   select: z.string().max(100_000).optional(),
+  /**
+   * Of a masking, each field it writes with its method and its settings, the
+   * salt of a hash left out: its verification names them, whatever became of
+   * the template since. Absent from a set kept before it was.
+   */
+  rules: z
+    .array(
+      z.object({
+        fieldApiName: z.string().min(1).max(255),
+        method: z.string().max(40).optional(),
+        config: z.record(z.string(), z.unknown()).optional(),
+      }),
+    )
+    .optional(),
   /** Whether every row of it, up to the last by Id, is in a slice. */
   done: z.boolean(),
   /** Rows past the last slice's end created while the run went on, said at its end. */

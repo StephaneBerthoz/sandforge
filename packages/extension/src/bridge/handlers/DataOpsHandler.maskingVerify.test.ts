@@ -126,6 +126,8 @@ function contactsOf(count: number): Array<Record<string, unknown>> {
  */
 function orgOf(rows: Array<Record<string, unknown>>, recycleBin: string[] = []) {
   const kept = (soql: string): Array<Record<string, unknown>> => {
+    // Every contact was created long before any run.
+    if (soql.includes('CreatedDate >= ')) return [];
     const after = /\bId > '(\w+)'/.exec(soql)?.[1];
     const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
     const ids = inList?.split(',').map((id) => id.trim().replace(/'/g, ''));
@@ -172,7 +174,10 @@ function orgOf(rows: Array<Record<string, unknown>>, recycleBin: string[] = []) 
     queryMore: vi.fn(),
     describe: vi.fn().mockResolvedValue(contactDescribe),
     sobject: vi.fn(() => ({ update, upsert: update })),
-    soap: { undelete },
+    soap: {
+      undelete,
+      getServerTimestamp: async () => ({ timestamp: '2026-01-01T00:00:00.000Z' }),
+    },
     limitInfo: {},
   };
   vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
@@ -438,6 +443,41 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
     expect(contact.elsewhere).toEqual([
       { fieldApiName: 'Department', as: 'email', records: 1, ids: [before[1]!.Id] },
     ]);
+  });
+
+  it('names the method of each field a masking in slices wrote, once its template is changed or gone', async () => {
+    orgOf(contactsOf(5));
+    await send(handler, 'dataops:anonymization-template:save', {
+      name: 'mine',
+      rules: [
+        { fieldPattern: 'Contact.Email', ruleType: 'fake' },
+        { fieldPattern: 'Contact.Phone', ruleType: 'mask', config: { maskKeepLast: 2 } },
+      ],
+    });
+    const { id: templateId } = last('dataops:anonymization-template:save:response')?.payload
+      .template as { id: string };
+    await send(handler, 'dataops:anonymize', {
+      orgId: 'org-1',
+      templateId,
+      objects: ['Contact'],
+      snapshot: true,
+      slices: true,
+    });
+    await send(handler, 'dataops:anonymization-template:delete', { templateId });
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+
+    await send(verifier, 'dataops:anonymize:verify', {
+      orgId: 'org-1',
+      backupId: 'req-dataops-anonymize',
+    });
+
+    const found = last('dataops:anonymize:verify:response')
+      ?.payload as unknown as MaskingVerification;
+    expect(found.objects[0]!.fields.map((f) => [f.fieldApiName, f.method])).toEqual([
+      ['Email', 'fake'],
+      ['Phone', 'mask'],
+    ]);
+    expect(found.totals).toMatchObject({ kept: 5, verified: 5, valuesLeft: 0 });
   });
 
   describe('restored after a subject erasure', () => {

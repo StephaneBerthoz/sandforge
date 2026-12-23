@@ -60,7 +60,7 @@ import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.
 import { isFilledValue } from './personalDataFields.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
 import { fieldsSomeoneWrites, fullNameOf, keptFullNames } from './runFullNames.js';
-import { lateRowsOf, type BackupSet } from './slices/backupSet.js';
+import { lateRowsOf, type BackupSet, type BackupSetObject } from './slices/backupSet.js';
 import { countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 
 /**
@@ -176,6 +176,28 @@ export function maskingOfSnapshot(
     });
   }
   return { runId, templateId: template.id, templateName: template.name, rules: kept };
+}
+
+/**
+ * Keep with an object of a set of slices what its masking writes: the fields
+ * its snapshots read, and each field masked with its method, as the snapshot
+ * of a run of whole objects keeps them. Read from the template at each
+ * verification, a set was verified without its methods once the template was
+ * edited or deleted.
+ */
+export function keepMaskedOfSet(
+  object: BackupSetObject,
+  select: string,
+  rules: Parameters<typeof maskingOfSnapshot>[2],
+): void {
+  object.select = select;
+  object.rules = maskingOfSnapshot('', { id: '', name: '' }, rules).rules.map(
+    ({ fieldApiName, method, config }) => ({
+      fieldApiName,
+      ...(method !== undefined ? { method } : {}),
+      ...(config !== undefined ? { config: { ...config } } : {}),
+    }),
+  );
 }
 
 /** One part of the values kept: an object of a snapshot, or a slice. */
@@ -931,10 +953,16 @@ export function maskingToVerifyOf(
       .map((field) => field.trim())
       .filter((field) => field !== '' && !NOT_MASKED_COLUMNS.has(field.toLowerCase()));
     for (const field of fields) {
+      const kept = object.rules?.find((r) => r.fieldApiName.toLowerCase() === field.toLowerCase());
       rules.push(
-        template
-          ? templateRuleOf(template, object.objectApiName, field)
-          : { objectApiName: object.objectApiName, fieldApiName: field },
+        kept
+          ? {
+              objectApiName: object.objectApiName,
+              ...(kept as Omit<MaskingRuleKept, 'objectApiName'>),
+            }
+          : template
+            ? templateRuleOf(template, object.objectApiName, field)
+            : { objectApiName: object.objectApiName, fieldApiName: field },
       );
     }
     for (const slice of object.slices) {
