@@ -54,6 +54,7 @@ import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationRea
 import { FrozenDatasetHandler } from '../src/bridge/handlers/FrozenDatasetHandler.js';
 import { AuditTrailStore } from '../src/modules/audit/auditTrail.js';
 import { archiveKeyText } from '../src/modules/checkpoint/checkpointArchive.js';
+import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { main, parseArgs } from './sandforge-checkpoint.js';
 import {
@@ -319,6 +320,8 @@ describe('sandforge checkpoint replay, its line', () => {
         '--mute-automation',
         '--accept-automation',
         '--accept-emails',
+        '--accept-unmask',
+        '--accept-erased',
         '--max-records',
         '12',
         '--yes',
@@ -346,6 +349,8 @@ describe('sandforge checkpoint replay, its line', () => {
         muteAutomation: true,
         acceptAutomation: true,
         acceptEmails: true,
+        acceptUnmask: true,
+        acceptErased: true,
         maxRecords: 12,
         yes: true,
       },
@@ -861,6 +866,24 @@ describe('sandforge checkpoint replay', () => {
   });
 });
 
+/** An account and its contact, whose email DataOps can mask. */
+const REACHABLE = {
+  objects: [
+    { objectApiName: 'Account', rows: [{ Id: idOf('001', 1), Name: 'SFENV reachable' }] },
+    {
+      objectApiName: 'Contact',
+      rows: [
+        {
+          Id: idOf('003', 1),
+          LastName: 'SFENV reachable',
+          Email: 'reachable@example.com',
+          AccountId: idOf('001', 1),
+        },
+      ],
+    },
+  ],
+};
+
 describe('sandforge checkpoint replay --dry-run, every refusal and the line it hands on', () => {
   it('refuses a dry run whose records take more data storage than the other org has left, naming --objects, with no line that would replay it whole: exit 1', async () => {
     // Run for real: 13 MB of a checkpoint into an org with 5 MB left. Its dry
@@ -949,6 +972,66 @@ describe('sandforge checkpoint replay --dry-run, every refusal and the line it h
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
   });
 
+  it('refuses the values DataOps masked since and a person it erased, each until its own flag, in the dry run and the replay: exit 1', async () => {
+    const world = await made({ spec: REACHABLE });
+    const now = new Date(Date.now() + 60_000);
+    await markDataChange(SOURCE_ORG_ID, { kind: 'masked', fields: ['Contact.Email'] }, { now });
+    await markDataChange(SOURCE_ORG_ID, { kind: 'erased', objects: ['Contact'] }, { now });
+    interface Answer {
+      refusalCodes?: string[];
+      refused?: { code: string; message: string };
+      replay?: { changedSince?: { maskedSince?: { fields: string[] } } };
+    }
+
+    expect(await run(world, ...of(world, '--dry-run', '--json'))).toBe(1);
+    const dry = JSON.parse(stdout) as Answer;
+    expect(dry.refusalCodes).toEqual(['REWIND_PREDATES_ERASURE']);
+    expect(dry.replay?.changedSince?.maskedSince?.fields).toEqual(['Contact.Email']);
+    expect(stderr).toContain(
+      'a replay would be refused (REWIND_PREDATES_ERASURE): DataOps masked Contact.Email in ',
+    );
+    expect(stderr).toContain('give --accept-unmask and --accept-erased to sandforge checkpoint');
+    expect(stderr).not.toContain('To replay it:');
+
+    // One accepted says nothing of the other.
+    expect(await run(world, ...of(world, '--yes', '--accept-unmask', '--json'))).toBe(1);
+    const half = JSON.parse(stdout) as Answer;
+    expect(half.refused?.code).toBe('REWIND_PREDATES_ERASURE');
+    expect(half.refused?.message).not.toContain('--accept-unmask');
+    expect(stderr).toContain('Nothing written.');
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+
+    const accepted = ['--accept-unmask', '--accept-erased'];
+    expect(await run(world, ...of(world, '--dry-run', ...accepted))).toBe(0);
+    expect(stdout).toMatch(
+      /as accepted, with the values from before DataOps masked .*: Contact\.Email/,
+    );
+    expect(stdout).toMatch(/as accepted, with what the checkpoint holds of a person .*: Contact/);
+    expect(stdout).toContain('--target DEV2 --accept-unmask --accept-erased');
+    expect(await run(world, ...of(world, '--yes', ...accepted))).toBe(0);
+    expect(held(world).contacts).toBeGreaterThan(0);
+
+    // What it wrote is verified and taken back without a word of them.
+    expect(await run(world, ...of(world, '--verify'))).toBe(0);
+    expect(await run(world, ...of(world, '--remove', '--yes'))).toBe(0);
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+  });
+
+  it('replays without what DataOps masked since by the ways its refusal names: masked, or its object left out', async () => {
+    const world = await made({ spec: REACHABLE });
+    await markDataChange(
+      SOURCE_ORG_ID,
+      { kind: 'masked', fields: ['Contact.Email'] },
+      { now: new Date(Date.now() + 60_000) },
+    );
+
+    expect(await run(world, ...of(world, '--dry-run'))).toBe(1);
+    expect(stdout).toContain('or replay it masked (--mask)');
+    expect(stdout).toContain('or leave Contact out (--exclude-object Contact)');
+    expect(await run(world, ...of(world, '--dry-run', '--mask'))).toBe(0);
+    expect(await run(world, ...of(world, '--dry-run', '--exclude-object', 'Contact'))).toBe(0);
+  });
+
   it('gives the line that replays it with every flag that changes what it does, which typed again asks what the dry run asked', async () => {
     // Run for real: the line left --replay-config out, and typed as it was
     // given it failed on the required field the configuration covered.
@@ -971,6 +1054,8 @@ describe('sandforge checkpoint replay --dry-run, every refusal and the line it h
       '--mute-automation',
       '--accept-automation',
       '--accept-emails',
+      '--accept-unmask',
+      '--accept-erased',
       '--again',
       '--max-records',
       '9',

@@ -3683,6 +3683,12 @@ export async function runFrozen(
       // Its code and words: what each names beside them is the panel's.
       for (const { code, message } of beside) wouldRefuse({ code, message });
     }
+    const previewed = posted.find((m) => m.type === 'frozen:load:preview:response')?.payload
+      ?.replay as FrozenReplayInfo | undefined;
+    // What DataOps masked or erased of a replay's checkpoint since, the first
+    // its load refuses.
+    const predates = previewed?.changedSince?.refusal;
+    if (predates) wouldRefuse({ code: predates.code, message: predates.message });
     const tooMany = plan ? loadRecordsRefusal(loadPlanRecords(plan), args.maxTotal) : undefined;
     // MAX_RECORDS, as the load refuses it.
     if (tooMany) wouldRefuse({ code: 'MAX_RECORDS', message: tooMany });

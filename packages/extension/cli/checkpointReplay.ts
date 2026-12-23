@@ -114,6 +114,8 @@ const CHOICE_VALUES = [
 const REPLAY_ALONE = [
   '--again',
   '--accept-emails',
+  '--accept-unmask',
+  '--accept-erased',
   '--max-records',
   ...CHECKPOINT_FIRST_FLAGS.switches,
   ...CHECKPOINT_FIRST_FLAGS.values,
@@ -163,6 +165,10 @@ export interface ReplayAsked {
   muteAutomation: boolean;
   acceptAutomation: boolean;
   acceptEmails: boolean;
+  /** `--accept-unmask`: replay the values DataOps masked in the checkpoint's org since. */
+  acceptUnmask?: true;
+  /** `--accept-erased`: replay a checkpoint that may hold a person DataOps erased since. */
+  acceptErased?: true;
   checkpointFirst?: RunCheckpointRequest;
   /** The most records it may create: its dry run's count unless given. */
   maxRecords?: number;
@@ -410,6 +416,8 @@ export function parseReplay(
     muteAutomation: has('--mute-automation'),
     acceptAutomation: has('--accept-automation'),
     acceptEmails: has('--accept-emails'),
+    ...(has('--accept-unmask') ? { acceptUnmask: true } : {}),
+    ...(has('--accept-erased') ? { acceptErased: true } : {}),
     ...(checkpointFirst !== undefined ? { checkpointFirst } : {}),
     ...(maxRecords !== undefined ? { maxRecords } : {}),
     preview: has('--preview'),
@@ -818,6 +826,7 @@ export function replayDetailLines(info: FrozenReplayInfo): string[] {
           'price book') + `: the records they name get what ${target} gives them, each said above`,
     );
   }
+  lines.push(...changedSinceLines(info));
   lines.push("created and modified dates and users are the replay's own: the platform sets them");
   if (info.storage) {
     const { storage } = info;
@@ -829,11 +838,34 @@ export function replayDetailLines(info: FrozenReplayInfo): string[] {
   return lines;
 }
 
+/**
+ * What DataOps masked or erased since that the replay sets up again, as it was
+ * accepted: what was not is said by the refusal beside the plan.
+ */
+function changedSinceLines({ changedSince }: FrozenReplayInfo): string[] {
+  const { maskedSince, erasedSince, refusal } = changedSince ?? {};
+  return [
+    ...(maskedSince?.givenBack
+      ? [
+          `as accepted, with the values from before DataOps masked them on ` +
+            `${when(maskedSince.at)}: ${someOf(maskedSince.fields)}`,
+        ]
+      : []),
+    ...(erasedSince && refusal === undefined
+      ? [
+          `as accepted, with what the checkpoint holds of a person DataOps erased on ` +
+            `${when(erasedSince.at)}: ${someOf(erasedSince.objects)}`,
+        ]
+      : []),
+  ];
+}
+
 // ─── A replay's refusals, in its words ───────────────────────────────────────
 
 /**
  * The codes a replay is refused under before it reads or writes — its
- * checkpoint, the other org, the data it holds, its owners — and those a
+ * checkpoint, the other org, the data it holds, what DataOps masked or
+ * erased of it since, its owners — and those a
  * verification of it cannot run for: each said on its `refused (CODE)` line,
  * and answered as the step's refusal.
  */
@@ -845,6 +877,7 @@ const REPLAY_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'REPLAY_NOTHING',
   'REPLAY_CHECKPOINT_UNUSABLE',
   'REPLAY_NO_PILOT',
+  'REWIND_PREDATES_ERASURE',
   'CHECKPOINT_NOT_FOUND',
   'OWNER_MAP_INACTIVE',
   'OWNER_MAP_UNKNOWN',
@@ -1042,6 +1075,8 @@ export async function runReplay(asked: ReplayAsked, context: ReplayContext): Pro
       checkpointId: chosen.checkpointId,
       choices: asked.choices,
       ...(asked.config !== undefined ? { config: asked.config } : {}),
+      ...(asked.acceptUnmask ? { acceptUnmask: true } : {}),
+      ...(asked.acceptErased ? { acceptErased: true } : {}),
     },
     stores,
     folder,
@@ -1430,6 +1465,8 @@ export function replayFlagsOf(asked: ReplayAsked): string {
     asked.muteAutomation ? ' --mute-automation' : '',
     asked.acceptAutomation ? ' --accept-automation' : '',
     asked.acceptEmails ? ' --accept-emails' : '',
+    asked.acceptUnmask ? ' --accept-unmask' : '',
+    asked.acceptErased ? ' --accept-erased' : '',
     first !== undefined ? ' --checkpoint-first' : '',
     first?.keepDays !== undefined ? ` --checkpoint-keep-days ${first.keepDays}` : '',
     ...(first?.excluded ?? []).map((name) => ` --checkpoint-exclude-object ${name}`),
@@ -1517,6 +1554,7 @@ function replayAnswer(
             ...info.summary,
             filesLeft: info.filesLeft,
             ...(info.storage ? { storage: info.storage } : {}),
+            ...(info.changedSince ? { changedSince: info.changedSince } : {}),
             requests: info.requests,
           },
         }

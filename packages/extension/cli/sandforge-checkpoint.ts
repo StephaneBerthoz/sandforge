@@ -396,6 +396,16 @@ replay:
   --accept-emails                write although the other org delivers the emails what still runs
                                  sends, or would not say: without it such a replay writes nothing,
                                  exit 1
+  --accept-unmask                replay even though a DataOps masking of the checkpoint's org ended
+                                 on this machine since it was read, and wrote over fields the
+                                 replay would set up as they were before: the dry run names them.
+                                 Without it such a replay writes nothing, exit 1
+                                 (REWIND_PREDATES_ERASURE). A field --mask masks, or of an object
+                                 left out, asks nothing
+  --accept-erased                replay even though a DataOps subject erasure of the checkpoint's
+                                 org ended on this machine since it was read: the checkpoint may
+                                 still hold the person. Without it such a replay writes nothing,
+                                 exit 1 (REWIND_PREDATES_ERASURE)
   --checkpoint-first             take a checkpoint of what the replay writes in the other org
                                  before its first write: a rewind to it takes the replay back, and
                                  the work of anyone else on those objects since
@@ -637,8 +647,8 @@ JSON (--json), one value on stdout:
 
 replay ends as a Frozen load ends: 0 its dry run said, or the replay done and verified; 1 refused
 before it wrote (REPLAY_SAME_ORG, REPLAY_REAL_DATA, REPLAY_COPY_UNKNOWN, REPLAY_TOO_MANY,
-REPLAY_NOTHING, a target refused, what it runs or sends unanswered) or failed; 2 a bad line or a
-question with no terminal; 3 done with records refused or left, or its verification PARTIAL.
+REPLAY_NOTHING, a target refused, what it runs or sends unanswered, what DataOps masked or erased
+since not accepted, REWIND_PREDATES_ERASURE) or failed; 2 a bad line or a question with no terminal; 3 done with records refused or left, or its verification PARTIAL.
 Exit codes: 0 done (take: every record of its objects is kept; rewind and undo: read again, the
 org matches among the objects and fields compared — with --object, among the objects named,
 whatever still differs in the others; preview, rewind --dry-run and list answered;
@@ -787,6 +797,8 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--mute-automation',
       '--accept-automation',
       '--accept-emails',
+      '--accept-unmask',
+      '--accept-erased',
       '--yes',
       ...CHECKPOINT_FIRST_FLAGS.switches,
     ],
