@@ -244,6 +244,13 @@ describe('verifyValuesAndSay', () => {
 
   /** An org holding one contact, by Id. */
   function orgOf(row: Record<string, unknown>): CloneOrg {
+    const query = async (soql: string): Promise<{ totalSize: number; records: unknown[] }> => {
+      const columns = /^SELECT (.+) FROM/.exec(soql)![1]!.split(', ');
+      return {
+        totalSize: 1,
+        records: [Object.fromEntries(columns.map((c) => [c, row[c] ?? null]))],
+      };
+    };
     return {
       describe: async () => ({
         fields: [
@@ -253,13 +260,8 @@ describe('verifyValuesAndSay', () => {
           { name: 'Description', type: 'textarea' },
         ],
       }),
-      query: async (soql) => {
-        const columns = /^SELECT (.+) FROM/.exec(soql)![1]!.split(', ');
-        return {
-          totalSize: 1,
-          records: [Object.fromEntries(columns.map((c) => [c, row[c] ?? null]))],
-        };
-      },
+      query,
+      queryAll: query,
     };
   }
 

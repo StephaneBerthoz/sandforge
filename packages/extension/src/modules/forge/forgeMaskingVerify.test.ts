@@ -84,6 +84,9 @@ function targetRows(): Record<string, Record<string, unknown>> {
   };
 }
 
+/** What keeps a read through the recycle bin to the live rows. */
+const LIVE = ' AND IsDeleted = false';
+
 /** An org holding `rows`, read by Id, every query noted. */
 function orgOf(
   rows: Record<string, Record<string, unknown>>,
@@ -96,26 +99,38 @@ function orgOf(
       org.describes += 1;
       return { name: object, fields: options.fields ?? CONTACT_FIELDS };
     },
-    query: async (statement: string) => {
-      org.soql.push(statement);
-      if (options.refuse) throw options.refuse;
-      const read = /^SELECT (.+) FROM (\w+) WHERE Id IN \((.+)\)$/.exec(statement);
-      if (!read) throw new Error(`Not a read by Id: ${statement}`);
-      const columns = read[1]!.split(', ');
-      const ids = [...read[3]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
-      const records = ids.flatMap((id) => {
-        const row = rows[id];
-        if (!row) return [];
-        return [
-          {
-            attributes: { type: read[2] },
-            ...Object.fromEntries(columns.map((c) => [c, row[c] ?? null])),
-          },
-        ];
-      });
-      return { totalSize: records.length, records };
-    },
+    // A plain query leaves out the activities the org archived, and the
+    // recycle bin, which `queryAll` answers both of.
+    query: (statement: string) =>
+      answer(statement, (row) => row.IsArchived !== true && row.IsDeleted !== true),
+    queryAll: (statement: string) =>
+      answer(statement, (row) => !statement.endsWith(LIVE) || row.IsDeleted !== true),
   };
+  /** The rows of `seen` a read by Id names. */
+  async function answer(
+    statement: string,
+    seen: (row: Record<string, unknown>) => boolean,
+  ): Promise<{ totalSize: number; records: unknown[] }> {
+    org.soql.push(statement);
+    if (options.refuse) throw options.refuse;
+    const read = /^SELECT (.+) FROM (\w+) WHERE Id IN \((.+?)\)(?: AND IsDeleted = false)?$/.exec(
+      statement,
+    );
+    if (!read) throw new Error(`Not a read by Id: ${statement}`);
+    const columns = read[1]!.split(', ');
+    const ids = [...read[3]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+    const records = ids.flatMap((id) => {
+      const row = rows[id];
+      if (!row || !seen(row)) return [];
+      return [
+        {
+          attributes: { type: read[2] },
+          ...Object.fromEntries(columns.map((c) => [c, row[c] ?? null])),
+        },
+      ];
+    });
+    return { totalSize: records.length, records };
+  }
   return org;
 }
 
@@ -221,6 +236,54 @@ describe('verifyCloneMasking', () => {
     expect(verified.objects[0]).toMatchObject({ verified: 2, changedInSource: 1 });
     expect(verified.totals.changedInSource).toBe(1);
     expect(verified.verdict).toBe('incomplete');
+  });
+
+  it('reads the tasks either org archived since the run, which it counted gone, and leaves out a deleted one', async () => {
+    const fields = [
+      { name: 'Id', type: 'id' },
+      { name: 'Description', type: 'textarea' },
+      { name: 'LastModifiedDate', type: 'datetime' },
+    ];
+    const taskOf = (id: string, text: string, state: Record<string, boolean> = {}) => ({
+      [id]: { Id: id, Description: text, LastModifiedDate: BEFORE_RUN, ...state },
+    });
+    const ids = [1, 2, 3].map((n) => ({
+      source: `00TS0000000000${n}AAA`,
+      target: `00TT0000000000${n}AAA`,
+    }));
+    const source = orgOf(
+      {
+        ...taskOf(ids[0]!.source, 'Call Jeanne back', { IsArchived: true }),
+        ...taskOf(ids[1]!.source, 'Call Paul back', { IsArchived: true }),
+        ...taskOf(ids[2]!.source, 'Send the quote'),
+      },
+      { fields },
+    );
+    const target = orgOf(
+      {
+        ...taskOf(ids[0]!.target, 'Made up', { IsArchived: true }),
+        ...taskOf(ids[1]!.target, 'Call Paul back', { IsArchived: true }),
+        ...taskOf(ids[2]!.target, 'Made up', { IsDeleted: true }),
+      },
+      { fields },
+    );
+
+    const verified = await verifyCloneMasking(
+      { source, target },
+      cloneOf({
+        records: [{ objectApiName: 'Task', ids: ids.map((pair) => pair.target) }],
+        remapTable: Object.fromEntries(ids.map((pair) => [pair.source, pair.target])),
+        anonymized: { Task: ['Description'] },
+      }),
+      OPTIONS,
+    );
+
+    expect(verified.totals).toMatchObject({ kept: 3, verified: 2, gone: 1, valuesLeft: 1 });
+    // Counted gone, a value left in an archived copy was said nowhere.
+    expect(verified.verdict).toBe('left');
+    expect(verified.objects[0]!.fields).toEqual([
+      expect.objectContaining({ fieldApiName: 'Description', compared: 2, left: 1 }),
+    ]);
   });
 
   it('counts a copy the source no longer gives back apart from the records not read', async () => {

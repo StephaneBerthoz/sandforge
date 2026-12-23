@@ -462,7 +462,7 @@ import {
   verificationTotals,
   verifiedOrg,
   writtenWithoutByObject,
-  type SourceOrg,
+  type VerifiedOrg,
 } from '../src/modules/forge/RunVerifier.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -5069,7 +5069,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
       ? (await nodeRunJournal(journalDirOf()).readAt(summary.journal, 'all'))?.roots
       : undefined;
   const sourceAlias = args.source ?? summary.source;
-  let source: SourceOrg | { unavailable: string };
+  let source: VerifiedOrg | { unavailable: string };
   try {
     source = verifiedOrg(makeConn(await loadOrg(sourceAlias)), 'sandforge clone --verify source');
   } catch (err: unknown) {

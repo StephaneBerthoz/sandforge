@@ -461,6 +461,8 @@ describe('forge:verify-masking:request, read through the verification of the val
         });
         return { totalSize: records.length, records };
       },
+      // Asked of a task or an event alone, which these runs copied none of.
+      queryAll: (statement: string) => org.query(statement),
     };
     return org;
   }

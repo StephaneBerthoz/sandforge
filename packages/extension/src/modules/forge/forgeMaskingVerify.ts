@@ -59,6 +59,7 @@ import {
   type RunAnonymizationMode,
 } from '@sandforge/shared';
 
+import { byIdReads } from '../dataops/archivedActivities.js';
 import { everythingKindOf } from '../dataops/everyPersonalField.js';
 import {
   VERIFY_IDS_SHOWN,
@@ -78,12 +79,16 @@ import {
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
-import type { SourceOrg } from './RunVerifier.js';
+import type { VerifiedOrg } from './RunVerifier.js';
 import { keepsItsNumber } from './stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf } from './stages/contactPointForms.js';
 
-/** What a verification of a clone's values reads of either org: its describes, its records by Id. */
-export type CloneOrg = SourceOrg;
+/**
+ * What a verification of a clone's values reads of either org: its describes,
+ * its records by Id, and through `queryAll` the tasks and events it archived
+ * since the run, which a plain query leaves out: such a copy was counted gone.
+ */
+export type CloneOrg = Pick<VerifiedOrg, 'describe' | 'query' | 'queryAll'>;
 
 /** A clone whose values are verified, as its history entry or its summary keeps it. */
 export interface CloneToVerify {
@@ -202,6 +207,15 @@ export function objectsNoNodeKnows(
       records.map((r) => r.objectApiName).filter((object) => !known.has(object.toLowerCase())),
     ),
   ];
+}
+
+/** A statement as `byIdReads` asks it of an org: through the recycle bin for a task or an event. */
+function readOf(
+  org: CloneOrg,
+  soql: string,
+  ask?: { scanAll?: boolean },
+): ReturnType<CloneOrg['query']> {
+  return ask?.scanAll === true ? org.queryAll(soql) : org.query(soql);
 }
 
 /** A record by its first fifteen characters, whichever length its id is written in. */
@@ -468,6 +482,13 @@ export async function verifyCloneMasking(
     plans.set(objectApiName, plan);
   }
 
+  /** The source's reads by Id of an object, each counted. */
+  const sourceReads = (objectApiName: string): Pick<CloneOrg, 'query'> =>
+    byIdReads((soql, ask) => {
+      sourceRequests += 1;
+      return readOf(orgs.source, soql, ask);
+    }, objectApiName);
+
   /** The source's rows of one batch of copies, read by the source ids, or why they were not. */
   const readSource = async (
     plan: ObjectPlan,
@@ -478,12 +499,7 @@ export async function verifyCloneMasking(
       ...plan.columns.map((c) => c.source),
       ...(plan.modifiedField ? [plan.modifiedField] : []),
     ];
-    const counted = {
-      query: (soql: string) => {
-        sourceRequests += 1;
-        return orgs.source.query(soql);
-      },
-    };
+    const counted = sourceReads(plan.objectApiName);
     for (const group of readGroups([...new Set(fields)])) {
       for (const row of await readRecordsById(counted, plan.objectApiName, group, sourceIds)) {
         if (typeof row.Id !== 'string') continue;
@@ -552,13 +568,8 @@ export async function verifyCloneMasking(
         break;
       }
       try {
-        const counted = {
-          query: (soql: string) => {
-            sourceRequests += 1;
-            return orgs.source.query(soql);
-          },
-        };
         const chunk = ids.slice(at, at + RECORDS_PER_CALL);
+        const counted = sourceReads(plan.objectApiName);
         takeNames(
           plan,
           await readRecordsById(counted, plan.objectApiName, [...pair, ...whole], chunk),
@@ -633,13 +644,13 @@ export async function verifyCloneMasking(
         }
         return described;
       },
-      query: async (soql) => {
+      query: async (soql, ask) => {
         targetRequests += 1;
         const object = /\bFROM\s+(\w+)/i.exec(soql)?.[1];
         const plan = object !== undefined ? plans.get(object) : undefined;
         let answer: Awaited<ReturnType<CloneOrg['query']>>;
         try {
-          answer = await orgs.target.query(soql);
+          answer = await readOf(orgs.target, soql, ask);
         } catch (err: unknown) {
           if (plan) plan.targetRefused = true;
           throw err;
