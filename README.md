@@ -90,7 +90,7 @@ Download [`sandforge.vsix`](https://github.com/StephaneBerthoz/sandforge/release
 
 ### From Source
 
-Building from source needs Node.js 24 and pnpm 11:
+Building from source needs Node.js 24 and pnpm 12:
 
 ```bash
 git clone https://github.com/StephaneBerthoz/sandforge.git
