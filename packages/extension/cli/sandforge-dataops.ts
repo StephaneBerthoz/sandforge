@@ -47,7 +47,7 @@ import { restoreErasureRefusal } from '../src/modules/dataops/restoreErasure.js'
 import { basename, join } from 'node:path';
 import { loadOrg } from './sfSession.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
-import { lineRunMode } from './anonymizationSetting.js';
+import { anonymizationSettingRefusal, lineRunMode } from './anonymizationSetting.js';
 import { confirm } from './prompt.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, FAILED_EXIT, PARTIAL_EXIT, restoreExitCode } from './exitCodes.js';
@@ -713,7 +713,10 @@ export function parseArgs(
   }
   // The flag, or the variable, when the line names no rules of its own:
   // nothing changes silently, a line that names a template masks with it.
-  const mode = lineRunMode(everythingAsked, env);
+  // Giving a set up masks nothing: a value the variable does not take only
+  // finds it no template, and stops nothing.
+  const unread = abandon && anonymizationSettingRefusal(env) !== undefined;
+  const mode = lineRunMode(everythingAsked, unread ? {} : env);
   const templateId =
     named ??
     (rulesFile === undefined && mode === 'everything' ? AUTO_PERSONAL_TEMPLATE_ID : undefined);

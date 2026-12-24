@@ -149,6 +149,30 @@ describe('SANDFORGE_ANONYMIZATION, in every command that reads it', () => {
     },
   );
 
+  it('does not stop sandforge dataops anonymize --abandon, with a set named or not, which masks nothing', async () => {
+    const { main } = await import('./sandforge-dataops.js');
+    const abandon = ['anonymize', '--org', 'TGT', '--abandon'];
+    for (const line of [
+      [...abandon, 'set-20261224-101500-k3m9'],
+      [...abandon, '--template', 'tpl-gdpr-standard'],
+    ]) {
+      for (const value of ['all', 'true', 'everything', '']) {
+        vi.stubEnv(ANONYMIZATION_ENV, value);
+        said = '';
+        reached.mockClear();
+        await endOf(() => main(['node', 'sandforge-dataops.ts', ...line]));
+        expect(said, `${line.join(' ')} under "${value}"`).not.toContain(ANONYMIZATION_ENV);
+        expect(reached, `${line.join(' ')} under "${value}"`).toHaveBeenCalled();
+      }
+    }
+    // With no template named, the refusal is of the line, not of the variable.
+    vi.stubEnv(ANONYMIZATION_ENV, 'all');
+    said = '';
+    expect(await endOf(() => main(['node', 'sandforge-dataops.ts', ...abandon]))).toBe(2);
+    expect(said).toContain('Give one of --template or --rules');
+    expect(said).not.toContain(ANONYMIZATION_ENV);
+  });
+
   it('is read by its value nowhere else: a second reader could take what this one refuses', () => {
     const readers = readdirSync(__dirname, { recursive: true, encoding: 'utf8' })
       .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
