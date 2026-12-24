@@ -208,6 +208,17 @@ describe('everythingKindOf', () => {
     }
   });
 
+  it('names what tells the way to an address, and no other directions', () => {
+    for (const object of ['Location', 'Address']) {
+      expect(everythingKindOf(object, field('DrivingDirections', 'string')), object).toBe(
+        'address',
+      );
+    }
+    for (const name of ['Directions__c', 'DrivingLicenseType', 'Driving_Time__c']) {
+      expect(everythingKindOf('Location', field(name, 'string')), name).toBeUndefined();
+    }
+  });
+
   it('names a part of an address by its compound where its name says nothing, and a coordinate whatever its compound', () => {
     expect(
       everythingKindOf('X', field('DropTown', 'string', { compoundFieldName: 'DropAddress' })),

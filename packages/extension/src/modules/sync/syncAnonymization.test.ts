@@ -209,6 +209,7 @@ describe('syncTreatmentOf', () => {
       ['Home__City__s', 'string'],
       ['Home__CountryCode__s', 'picklist'],
       ['QuoteToCity', 'string'],
+      ['DrivingDirections', 'string'],
     ] as const) {
       expect(syncTreatmentOf('Quote', { name, type }), name).toBe('empty');
     }

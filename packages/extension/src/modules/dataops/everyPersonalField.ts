@@ -22,7 +22,8 @@
  *   beside it: a website, a profile on a network, a ticker symbol, a D-U-N-S
  *   number (`companyTraces`);
  * - every part of an address, a compound field's (street, city, state, postal
- *   code, country, and its coordinates) or a field named as one;
+ *   code, country, and its coordinates), the way to it, or a field named as
+ *   one;
  * - a date whose name says someone's birth, in the languages the detector reads
  *   a name in and in Italian, or a death; a text that is a birthdate by its name;
  * - a long text (text area, long text, rich text).
@@ -182,6 +183,9 @@ const CUSTOM_ADDRESS_PART = new RegExp(`__${PARTS}__s$`, 'i');
  */
 export const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)(?:__s)?$/;
 
+/** What tells the way to an address, on a location and an address: the street in other words. */
+const WAY_TO_ADDRESS = 'DrivingDirections';
+
 /** Whether a field is a part of an address or of a location an admin added. */
 export function isCustomAddressPart(fieldName: string): boolean {
   return CUSTOM_ADDRESS_PART.test(fieldName);
@@ -267,7 +271,7 @@ function isAddressPart(field: EverythingCandidate): boolean {
  * (`FrozenDatasetAnonymizer`), which has the records' fields and no describe.
  */
 export function isAddressPartNamed(name: string): boolean {
-  if (ADDRESS_PART.test(name) || isCustomAddressPart(name)) return true;
+  if (ADDRESS_PART.test(name) || isCustomAddressPart(name) || name === WAY_TO_ADDRESS) return true;
   return /__c$/i.test(name) && ADDRESS_WORDS.test(name.replace(/__c$/i, ''));
 }
 
