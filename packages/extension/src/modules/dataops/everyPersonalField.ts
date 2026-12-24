@@ -21,7 +21,8 @@
  *   a web form supplied;
  * - every part of an address, a compound field's (street, city, state, postal
  *   code, country, and its coordinates) or a field named as one;
- * - a date whose name says birth;
+ * - a date whose name says someone's birth, in the languages the detector reads
+ *   a name in and in Italian, or a death; a text that is a birthdate by its name;
  * - a long text (text area, long text, rich text).
  *
  * A copy (Forge, Sync) reads besides the short texts no rule names for the
@@ -35,7 +36,7 @@
  * Pure: it reads the describe of one object, and neither the org nor the page.
  */
 
-import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
+import { apiNameWords, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import type { DescribedField } from './DataQualityScanner.js';
 import { namesAWholePerson } from './personNameWords.js';
 import type { PersonalDataField } from './personalDataFields.js';
@@ -181,8 +182,54 @@ export function isCustomAddressPart(fieldName: string): boolean {
 const ADDRESS_WORDS =
   /(?:^|_)(?:address|street|city|zip|postal_?code|postcode|adresse|ville)(?:_|$)/i;
 
-/** A date whose name says it is someone's birth. */
-const BIRTH = /birth|(?:^|_)dob(?:_|$)|naissance/i;
+/** Someone's birth, in a name, in English or in French; read on its words, `patient_dob`, too. */
+const BIRTH = /birth|(?:^|_)(?:dob|born|nee?_le)(?:_|$)|naissance|date_naiss(?:_|$)/i;
+
+/**
+ * The same in German, Spanish, Portuguese, Italian and Dutch, and the words
+ * a birthday has there. A rebirth is none: "renacimiento", "rinascita".
+ */
+const BIRTH_OTHER_LANGUAGES = new RegExp(
+  [
+    'geburts?_?(?:datum|tag)',
+    '(?:^|_)(?:geburt|geboren|geb_datum)(?:_|$)',
+    'geboorte_?(?:datum|dag)',
+    '(?<!re)(?:nacimiento|nascimento)',
+    '(?<!ri)nascita',
+    '(?:^|_)(?:nacid[oa]|nascid[oa]|fec(?:ha)?_nac|data_nasc)(?:_|$)',
+    'cumpleanos|compleanno',
+  ].join('|'),
+);
+
+/** What records a birth, whose date is the day it was issued: a certificate, an entry of a register. */
+const BIRTH_RECORD = /certific|certid|partida|(?:^|_)(?:acta|geburtsakte)(?:_|$)|urkunde|registro/;
+
+/** Someone's death. */
+const DEATH = /death_?date|date_of_death/;
+
+/**
+ * A birthdate and nothing else, for a text, which may hold a place of birth
+ * or what a birthdate was read on.
+ */
+const BIRTHDATE_WHOLE = new RegExp(
+  '(?:^|_)(?:dob|birth_?(?:date|day)|date_of_birth|date_(?:de_)?naissance|geburts?_?(?:datum|tag)|' +
+    'fecha_(?:de_)?nacimiento|data_(?:d[ei]_)?(?:nascimento|nascita)|geboorte_?datum)' +
+    '(?:_(?:text|txt|\\d+))?$',
+);
+
+/** Whether a field holds someone's birthdate, or the date of a death, by its name and its type. */
+function isBirthdate(name: string, type: string): boolean {
+  const words = apiNameWords(name).join('_');
+  if (type === 'date' || type === 'datetime') {
+    return (
+      BIRTH.test(name) ||
+      BIRTH.test(words) ||
+      DEATH.test(words) ||
+      (BIRTH_OTHER_LANGUAGES.test(words) && !BIRTH_RECORD.test(words))
+    );
+  }
+  return TEXT_TYPES.has(type) && BIRTHDATE_WHOLE.test(words);
+}
 
 /**
  * Whether a person or an integration writes the field: a run can write it
@@ -240,7 +287,7 @@ export function everythingKindOf(
     }
   }
   if (ADDRESS_PART_TYPES.has(type) && isAddressPart(field)) return 'address';
-  if ((type === 'date' || type === 'datetime') && BIRTH.test(field.name)) return 'birthdate';
+  if (isBirthdate(field.name, type)) return 'birthdate';
   if (type === 'textarea') return 'free_text';
   return undefined;
 }

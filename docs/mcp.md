@@ -219,7 +219,7 @@ No mode replaces all that is personal: SandForge replaces what it recognizes, by
 
 - **In any text**, the name of someone the record does not hold -- a contact's in a case --, a postal address and a date.
 - **In a one-line text**, a subject or a reference, also a phone number written without its country code, `06 12 34 56 78`, unless it is the record's own: read as a phone, an order or an invoice number would be replaced too.
-- **In a field whose name does not say what it holds**, a `Met_With__c` where people type a name, or a birthdate named in a language SandForge does not read, a `Geburtsdatum__c`; and in a website. An admin who gives a field of the org's own a Compliance Categorization has it replaced in either mode.
+- **In a field whose name does not say what it holds**, a `Met_With__c` where people type a name, or a birthdate in an `Anniversaire__c`, which a contract has too; and in a website. An admin who gives a field of the org's own a Compliance Categorization has it replaced in either mode.
 
 A dry run names, under `personalFieldsCopied`, the fields SandForge recognizes and would copy, by object -- their names, never a value --, the plan of `clone_org_plan` counts them, and both tell the agent to ask the person, before `confirm`, whether to replace them too. That list is never all that is personal: a one-line text copied by default is not in it, nor is any field above, and an empty one, `{}`, does not say that nothing personal is copied. The answer's `anonymizationMode` says the mode. A clone after a dry run in `everything` is given `anonymizeEverything: true` again: without it, it goes in `standard`, and a call refused for want of its `confirm` says the mode it would go in.
 

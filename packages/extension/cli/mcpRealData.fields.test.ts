@@ -82,12 +82,16 @@ const NO_ONES_NAMES = {
   Name_Changed__c: 'string',
 };
 
-/** Birthdates in the admin's own fields: two everything reads by their names, one no mode does. */
+/** Birthdates in the admin's own fields, which everything reads by their names. */
 const BIRTHDATES = {
   Date_de_naissance__c: 'date',
   DOB__c: 'date',
+  Fecha_Nacimiento__c: 'date',
   Geburtsdatum__c: 'date',
 };
+
+/** One that no mode reads, its name saying nothing of a birth; and a date that is no one's. */
+const OTHER_DATES = { Anniversaire__c: 'date', Startdatum__c: 'date' };
 
 /** The compound a field is a part of, as the platform names it: an address's, a name's, an admin's own. */
 function compoundOf(field: string): string | null {
@@ -116,6 +120,7 @@ function describedAsReal(name: string, keyPrefix: string): DescribeSObjectResult
             ...UNKNOWN_NAME,
             ...NO_ONES_NAMES,
             ...BIRTHDATES,
+            ...OTHER_DATES,
           }).map(([part, type]) => [part, [type, 'create', 'update']]),
         )
       : {}),
@@ -182,7 +187,9 @@ const VALUES: Record<string, unknown> = {
   Met_With__c: 'Odile Marchand',
   Date_de_naissance__c: '1984-02-09',
   DOB__c: '1984-02-09',
+  Fecha_Nacimiento__c: '1984-02-09',
   Geburtsdatum__c: '1984-02-09',
+  Anniversaire__c: '1984-02-09',
   // On a quote and an email: who it is for, who wrote and who was written to.
   QuoteToName: 'Quentin Lemaire',
   BillingName: 'Quentin Lemaire',
@@ -441,8 +448,7 @@ const WITH_EVERYTHING = {
   Case: ['Comments', 'Description', 'SuppliedCompany'],
   Contact: [
     'AssistantName',
-    'DOB__c',
-    'Date_de_naissance__c',
+    ...Object.keys(BIRTHDATES),
     'Description',
     ...Object.keys(CUSTOM_ADDRESS),
     ...Object.keys(NAMES_OF_THE_ADMIN),
@@ -482,7 +488,7 @@ const ONE_LINE_TEXTS = {
 const STILL_NAMES_SOMEONE = {
   Account: ['Website'],
   Case: [],
-  Contact: ['Geburtsdatum__c', 'Met_With__c'],
+  Contact: ['Anniversaire__c', 'Met_With__c'],
   EmailMessage: [],
   Event: [],
   Lead: ['Website'],
@@ -506,14 +512,15 @@ const LEFT: Record<'standard' | 'everything', Record<string, RegExp>> = {
     'a name in a field such as Spouse_Name__c': /^Contact\.(?:Full|Spouse)_Name__c$/,
     'the rest of the addresses':
       /(?:Street|City|State|StateCode|PostalCode|Country|CountryCode|Latitude|Longitude)(?:__s)?$/,
-    'a birthdate in a field such as DOB__c': /^Contact\.(?:DOB|Date_de_naissance)__c$/,
+    'a birthdate in a field such as DOB__c':
+      /^Contact\.(?:DOB|Date_de_naissance|Fecha_Nacimiento|Geburtsdatum)__c$/,
     'every text whatever it holds':
       /\.(?:Description|Comments|Headers|HtmlBody|TextBody|Recurrence2PatternText|Subject)$/,
     'any field SandForge does not recognize': /^(?:Contact\.\w+__c|\w+\.Website)$/,
   },
   everything: {
     websites: /\.Website$/,
-    'any field SandForge does not recognize': /^Contact\.(?:Met_With|Geburtsdatum)__c$/,
+    'any field SandForge does not recognize': /^Contact\.(?:Met_With|Anniversaire)__c$/,
   },
 };
 
@@ -566,7 +573,7 @@ describe('what a clone an agent starts from a production org sends the target, f
   it('names nowhere a field it does not recognize, nor a one-line text, copied as they are', async () => {
     await clone(CASE);
     const named = JSON.stringify(answered()['personalFieldsCopied']);
-    for (const field of ['Met_With__c', 'Geburtsdatum__c', 'Subject']) {
+    for (const field of ['Met_With__c', 'Anniversaire__c', 'Subject']) {
       expect(named).not.toContain(`"${field}"`);
     }
     expect(sentText('Case', 'Subject')).toBe(SUBJECT);
@@ -632,8 +639,8 @@ describe('what a clone an agent starts from a production org sends the target, f
       personalFieldsCopied: { Account, Case, Contact: [...Contact].sort() },
     });
     expect(stderr.join('')).toContain(
-      'copies as SRC holds them 46 field(s) of 3 object(s) it recognizes as personal: ' +
-        'Contact 28, Account 15, Case 3 (--json names each); --anonymize-everything replaces them too',
+      'copies as SRC holds them 48 field(s) of 3 object(s) it recognizes as personal: ' +
+        'Contact 30, Account 15, Case 3 (--json names each); --anonymize-everything replaces them too',
     );
 
     await clone(CASE, { anonymizeEverything: true });

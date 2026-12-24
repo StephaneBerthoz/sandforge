@@ -1445,6 +1445,34 @@ describe('ForgeAnonymizer', () => {
       expect(row.Title).toBe(`c/o ${String(row.Spouse_Name__c)}`);
     });
 
+    it('empties a birthdate in another language, a date or a text, and leaves the date beside it', () => {
+      const held = {
+        Geburtsdatum__c: '1984-02-09',
+        Fecha_Nacimiento__c: '1984-02-09',
+        Data_Nascimento__c: '09/02/1984',
+      };
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [{ ...held, Startdatum__c: '2025-05-06' }],
+        sourceIds: ['003000000000001AAA'],
+        fields: [
+          { name: 'Geburtsdatum__c', type: 'date' },
+          { name: 'Fecha_Nacimiento__c', type: 'date' },
+          { name: 'Data_Nascimento__c', type: 'string', length: 20 },
+        ],
+        // Whatever the method of its category.
+        methods: { other: 'fake' },
+        everything: true,
+      });
+
+      expect(row).toEqual({
+        Geburtsdatum__c: null,
+        Fecha_Nacimiento__c: null,
+        Data_Nascimento__c: null,
+        Startdatum__c: '2025-05-06',
+      });
+    });
+
     it('empties a suffix, which is no name to make up', () => {
       const anonymizer = new ForgeAnonymizer(undefined, 'run-key');
       const [row] = anonymizer.anonymize({

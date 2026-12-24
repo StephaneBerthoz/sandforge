@@ -205,6 +205,77 @@ describe('everythingKindOf', () => {
     expect(everythingKindOf('Case', field('Description', 'textarea'))).toBe('free_text');
   });
 
+  it('names a birthdate in German, Spanish, Portuguese, Italian and Dutch, and a date of death', () => {
+    for (const name of [
+      'Geburtsdatum__c',
+      'Geburtstag__c',
+      'Geb_Datum__c',
+      'Geboren_am__c',
+      'Fecha_Nacimiento__c',
+      'FechaDeNacimiento__c',
+      'Fecha_Nac__c',
+      'Data_Nascimento__c',
+      'Data_de_Nascimento__c',
+      'Data_di_Nascita__c',
+      'Geboortedatum__c',
+      'Geboorte_Datum__c',
+      // Those the rule read by a word on its own, in capitals run together.
+      'PatientDOB__c',
+      'Date_Naiss__c',
+      'Ne_le__c',
+      'Born_On__c',
+      'DeathDate',
+      'Date_of_Death__c',
+    ]) {
+      expect(everythingKindOf('Contact', field(name, 'date')), name).toBe('birthdate');
+      expect(everythingKindOf('Contact', field(name, 'datetime')), name).toBe('birthdate');
+      expect(everythingKindOf('Contact', field(name, 'boolean')), name).toBeUndefined();
+    }
+  });
+
+  it('leaves a date that says no birth: a start, a rebirth, the day a certificate was issued', () => {
+    for (const name of [
+      'Datum__c',
+      'Startdatum__c',
+      'Fecha_Inicio__c',
+      'Data_Inizio__c',
+      'Data_Nascosta__c',
+      'Data_Rinascita_Progetto__c',
+      'Inicio_Renacimiento__c',
+      'Geburtsurkunde_Ausgestellt__c',
+      'Fecha_Acta_Nacimiento__c',
+      'Data_Certidao_Nascimento__c',
+      'Geburtshilfe_Termin__c',
+      'Stillborn_Report_Date__c',
+      'Deadline__c',
+    ]) {
+      expect(everythingKindOf('Contact', field(name, 'date')), name).toBeUndefined();
+    }
+  });
+
+  it('names a birthdate typed as a text, where the name says a date of birth and nothing else', () => {
+    for (const name of [
+      'DOB__c',
+      'Date_de_naissance__c',
+      'Geburtsdatum__c',
+      'Fecha_de_Nacimiento__c',
+      'Data_Nascimento__c',
+      'Spouse_Birth_Date__c',
+      'Birth_Date_Text__c',
+    ]) {
+      expect(everythingKindOf('Contact', field(name, 'string')), name).toBe('birthdate');
+    }
+    for (const name of [
+      'Lieu_de_naissance__c',
+      'Geburtsort__c',
+      'Birth_Date_Source__c',
+      'Birth_Certificate_Number__c',
+      'Birth_Plan__c',
+    ]) {
+      expect(everythingKindOf('Contact', field(name, 'string')), name).toBeUndefined();
+    }
+  });
+
   it('leaves the Id, the lookups, the checkboxes, the amounts, the stamps and what the org computes', () => {
     for (const f of CONTACT.filter((c) =>
       [
