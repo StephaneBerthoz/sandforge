@@ -4,10 +4,13 @@
  * Ten digits in a row are an order number as often as a phone, and stay. A
  * number is read as a phone's where it is written as one:
  * - in the groups of a national layout — "06 12 34 56 78", "(212) 555-0123",
- *   "212-555-0123", "020 7946 0958" —, one sign between them all. But for a
- *   French one, a code is written in such groups too: they are not read after
- *   a word that names one, "Order 212-555-0123", nor inside a longer code,
- *   "Part-212-555-0123". The groups of an Australian mobile, "0412 345 678",
+ *   "212-555-0123", "020 7946 0958" —, one sign between them all. A code is
+ *   written in such groups too: they are not read after a word that names one,
+ *   "Order 212-555-0123", "Kundennummer 0123 456 7890", in a field whose own
+ *   name does, `Serial_Number__c`, nor inside a longer code,
+ *   "Part-212-555-0123". The five pairs of a French number are read there,
+ *   "Commande 06 12 34 56 78", but for a version, a serial number or a draw,
+ *   and a day and its time after a word that says one. The groups of an Australian mobile, "0412 345 678",
  *   are those of a company's number in Belgium, "BE 0412.345.678";
  * - in any layout after a word that says phone — "Tel", "Mobile", "Portable".
  *   A mobile and a "portable" are things sold as well: after those, only the
@@ -17,6 +20,7 @@
  * they are read after such a word alone.
  */
 
+import { apiNameWords } from '../../core/precheck/PIIDetector.js';
 import { EXTENSION_TAKEN, besideItsCurrency } from './textRedaction.js';
 
 /** A phone number of a text, its extension with it. */
@@ -91,15 +95,53 @@ const FOUR_PARTS = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 /** What says that a number is a number's: "n°", "no.", "Nr.", "number". */
 const NUMBER_WORD = String.raw`(?:n[°ºo]|nr|num|number|nummer|num[eé]ro|n[uú]mero)`;
 
+/**
+ * "Kundennummer", "Auftragsnr.", "Factuurnummer": a code's, but for the
+ * number someone is called at — a Rufnummer, a mobile's, a private one.
+ */
+const NUMBER_COMPOUND =
+  String.raw`(?!tel|mob|\p{L}*(?:telefo|ruf|mobil|mobiel|handy|fax|gsm|whatsapp|festnetz|vast|privat|priv[eé]|b[uü]ro|` +
+  String.raw`buero|notfall|nood|[ck]onta[ck]t|thuis|werk|praxis|zentral|durchwahl|doorkies|arbeit|dienst))` +
+  String.raw`\p{L}+-?(?:nummer|nr)`;
+
+/** What may stand between the word that names a code and it: "Référence interne", "Policy number is". */
+const TO_THE_CODE =
+  String.raw`(?!\p{L})[\s.:#-]*(?:(?:interne?|externe?|internal|external|reading|registration)(?!\p{L})[\s.:#-]*)?` +
+  String.raw`(?:${NUMBER_WORD}(?!\p{L}))?[\s.:=#-]*(?:(?:is|est|ist)(?!\p{L}))?[\s.:=#-]*$`;
+
 /** A word that names a code, just before it: "Order 212-555-0123", "Part no. 212-555-0123". */
 const CODE_BEFORE = new RegExp(
   String.raw`(?<!\p{L})(?:order|commande|cmd|bestellung|auftrag|pedido|ordine|bestelling|r[eé]f|r[eé]f[eé]rence|` +
     String.raw`referenz|referencia|lot|batch|sku|part|p\/?n|s\/?n|po|serial|s[eé]rie|model|mod[eè]le|item|article|` +
     String.raw`product|produit|invoice|facture|rechnung|factura|fattura|quote|devis|contract|contrat|vertrag|` +
-    String.raw`policy|police|case|ticket|incident|dossier|tracking|colis|code|id|ean|upc|gtin|isbn|sire[nt])` +
-    String.raw`(?!\p{L})[\s.:#-]*(?:${NUMBER_WORD}(?!\p{L}))?[\s.:#-]*$`,
+    String.raw`policy|police|case|ticket|incident|dossier|tracking|colis|\p{L}*code|c[oó]digo|codice|id|ean|upc|gtin|` +
+    String.raw`isbn|sire[nt]|account|acct|claim|booking|reservation|shipment|parcel|rma|wo|meter|compteur|asset|` +
+    String.raw`artikel|factuur|expediente|albar[aá]n|p[oó]lizas?|vorgang|zaak|drawing|dwg|plan|material|mat[eé]riel|` +
+    String.raw`mat\.|inventory|inventaire|bin|shelf|zone|cep|processo|lott?o|range|specs?|voltage|total|montant|amount|` +
+    // Whose number it is says a code; whose it is alone, a phone as well.
+    String.raw`(?:customer|client|kunden?|klant|cliente|registration)(?=[\s.:#-]*${NUMBER_WORD}(?!\p{L}))|` +
+    String.raw`${NUMBER_COMPOUND})${TO_THE_CODE}`,
   'iu',
 );
+
+/** Words no phone follows, though pairs of digits do: a version, a list of sizes, a draw, a serial number. */
+const PAIRS_OF_A_THING = new RegExp(
+  String.raw`(?<!\p{L})(?:version|build|release|section|chapitre|chapter|classement|tirage|loto|lotto|mesures?|tailles?|` +
+    String.raw`pointures?|horaires?|semaines?|cfc|pdl|cip|compteur|lot|batch|sku|ean|gtin|upc|s\/?n|serial|s[eé]rie|` +
+    String.raw`p\/?n|part)${TO_THE_CODE}`,
+  'iu',
+);
+
+/** A word that says a day, just before one: "Réunion du 06 12 24 14 30". */
+const DAY_BEFORE =
+  /(?<!\p{L})(?:le|du|date|rdv|rendez-vous|r[eé]union|intervention|visite|s[eé]ance|livraison|livr[eé]e?|pr[eé]vue?|depuis|on|am|vom|since|meeting|termin|cita|scheduled|due)(?!\p{L})[\s.:,-]*$/iu;
+
+/** A word that says someone is called: "Appeler le 06 12 24 14 30" is no day. */
+const CALLED =
+  /appel|joindre|joignable|contact|compos|num[eé]ro|(?<!\p{L})(?:t[eé]l|call|phone|dial|ring|ruf|llam|sms|whatsapp|fax|mobile|portable)/iu;
+
+/** The widest step of a list of pairs, "05 10 15 20 25": "01 23 45 67 89" is a phone. */
+const LIST_STEP = 5;
 
 /** The words of a tax or of a register, just before a company's number: "TVA", "KBO nr". */
 const REGISTER_BEFORE = new RegExp(
@@ -178,8 +220,37 @@ function isDateAndTime([month, day, hour, minute, second]: readonly number[]): b
   return month <= 12 && day <= 31 && hour < 24 && minute < 60 && second < 60;
 }
 
+/** Whether five pairs are a day, a month, a year of now, an hour and minutes: "06 12 24 14 30". */
+function isDayAndTime([day, month, year, hour, minute]: readonly number[]): boolean {
+  return (
+    day >= 1 &&
+    day <= 31 &&
+    month >= 1 &&
+    month <= 12 &&
+    year >= 15 &&
+    year < 40 &&
+    hour < 24 &&
+    minute < 60
+  );
+}
+
+/** Whether pairs go up by the same step, a small one: "01 02 03 04 05", "05 10 15 20 25". */
+function isList(pairs: readonly number[]): boolean {
+  const step = (pairs[1] ?? 0) - (pairs[0] ?? 0);
+  return (
+    step >= 1 &&
+    step <= LIST_STEP &&
+    pairs.every((pair, at) => at === 0 || pair === (pairs[at - 1] ?? 0) + step)
+  );
+}
+
 /** The French numbers of a run of pairs: five of them, or numbers side by side. */
-function frenchPhones(text: string, run: RegExpMatchArray, lastEnd: number): NationalPhone[] {
+function frenchPhones(
+  text: string,
+  run: RegExpMatchArray,
+  lastEnd: number,
+  saidBefore: (at: number) => string,
+): NationalPhone[] {
   let start = run.index ?? 0;
   let written = run[0];
   const before = text.slice(Math.max(0, start - 8), start);
@@ -193,8 +264,13 @@ function frenchPhones(text: string, run: RegExpMatchArray, lastEnd: number): Nat
   const pairs = written.split(run[1]).map(Number);
   if (pairs.length === 0 || pairs.length % FRENCH_PAIRS !== 0) return [];
   // A list, "Steps 01 02 03 04 05", or a date and its time.
-  if (pairs.every((pair, at) => at === 0 || pair === pairs[at - 1] + 1)) return [];
+  if (isList(pairs)) return [];
   if (YEAR_BEFORE.test(before) && isDateAndTime(pairs)) return [];
+  const said = saidBefore(start);
+  if (PAIRS_OF_A_THING.test(said)) return [];
+  if (pairs.length === FRENCH_PAIRS && isDayAndTime(pairs)) {
+    if (DAY_BEFORE.test(said) && !CALLED.test(said)) return [];
+  }
   const numbers: NationalPhone[] = [];
   for (let at = 0; at < written.length; at += FRENCH_LENGTH + 1) {
     const number = written.slice(at, at + FRENCH_LENGTH);
@@ -251,20 +327,29 @@ function phonesAfterWords(text: string): NationalPhone[] {
  * comment), in the order they stand, none over another.
  *
  * @param text - Its spaces and hyphens written as such (`withPlainSeparators`).
+ * @param field - The API name of its field, read as the word before a number
+ *   no other word stands before: `Serial_Number__c`.
  */
-export function nationalPhonesIn(text: string): NationalPhone[] {
+export function nationalPhonesIn(text: string, field?: string): NationalPhone[] {
+  const saidBefore = (at: number): string =>
+    field !== undefined && !/\p{L}/u.test(text.slice(0, at))
+      ? apiNameWords(field).join(' ')
+      : text.slice(Math.max(0, at - CODE_REACH), at);
   const numbers: NationalPhone[] = phonesAfterWords(text);
   let lastEnd = -1;
   for (const run of text.matchAll(PAIRS)) {
-    const french = frenchPhones(text, run, lastEnd);
+    const french = frenchPhones(text, run, lastEnd, saidBefore);
     lastEnd = french.at(-1)?.end ?? lastEnd;
     numbers.push(...french);
   }
   for (const pattern of LAYOUT_PATTERNS) {
     for (const { 0: written, index } of text.matchAll(pattern)) {
       if (FOUR_PARTS.test(written)) continue;
-      const before = text.slice(Math.max(0, index - CODE_REACH), index);
-      if (CODE_BEFORE.test(before) || isCompanyNumber(written, before)) continue;
+      const said = saidBefore(index);
+      if (CODE_BEFORE.test(said) || isCompanyNumber(written, said)) continue;
+      const end = index + written.length;
+      const isAmount = besideItsCurrency(text.slice(0, index), text.slice(end, end + 16));
+      if (isAmount && written.includes(' ')) continue;
       numbers.push({
         start: index,
         end: index + written.length,

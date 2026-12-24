@@ -361,11 +361,13 @@ function lookedFor(values: readonly KnownValue[]): KnownValue[] {
  * winning, the longest of those.
  *
  * @param names - The record's names a first name is looked for beside ({@link namesBeside}).
+ * @param field - The API name of the text's field, where the caller gives it.
  */
 function provenSpans(
   text: string,
   known: readonly KnownValue[],
   names: readonly NameBeside[],
+  field?: string,
 ): Span[] {
   const spans: Span[] = [];
   const links = [...text.matchAll(LINK)].map((match) => [
@@ -393,7 +395,7 @@ function provenSpans(
   }
   const held = heldPhonesIn(text, phones);
   const cards = cardNumbersIn(text, [...ibans, ...nirs, ...held.map(ownDigitsOf)]);
-  for (const { start, end, digits } of nationalPhonesIn(text)) {
+  for (const { start, end, digits } of nationalPhonesIn(text, field)) {
     if (!inLink(start)) spans.push({ start, end, digits });
   }
   for (const { start, end } of numbersApartFrom(text, { held, ibans, cards })) {
@@ -448,6 +450,12 @@ function provenSpans(
   return kept;
 }
 
+/** What a short text is redacted with: a long one's options, and the API name of its field. */
+export interface ShortTextOptions extends RedactionOptions {
+  /** Says a code where the text says nothing: `Serial_Number__c` (`nationalPhonesIn`). */
+  field?: string;
+}
+
 /**
  * A short text with the personal data it proves to hold replaced, and the
  * rest as it was read (see the module's comment). Given its field's length,
@@ -455,12 +463,13 @@ function provenSpans(
  *
  * @returns The text itself when nothing in it is replaced.
  */
-export function redactShortText(text: string, options: RedactionOptions): string {
+export function redactShortText(text: string, options: ShortTextOptions): string {
   if (text.trim() === '') return text;
   const known = lookedFor(options.known ?? []);
   // Read with its spaces and hyphens written as such, one character for one:
   // a card or an IBAN pasted with no-break spaces stayed in clear.
-  const spans = provenSpans(withPlainSeparators(text), known, namesBeside(options.known ?? []));
+  const beside = namesBeside(options.known ?? []);
+  const spans = provenSpans(withPlainSeparators(text), known, beside, options.field);
   if (spans.length === 0) return text;
   let redacted = '';
   let at = 0;

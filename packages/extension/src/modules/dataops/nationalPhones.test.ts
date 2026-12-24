@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { nationalPhonesIn } from './nationalPhones.js';
 
 /** The numbers found in a text, as the text writes them. */
-const found = (text: string): string[] =>
-  nationalPhonesIn(text).map(({ start, end }) => text.slice(start, end));
+const found = (text: string, field?: string): string[] =>
+  nationalPhonesIn(text, field).map(({ start, end }) => text.slice(start, end));
 
 describe('a phone number written without its country code', () => {
   it.each([
@@ -79,6 +79,58 @@ describe('a phone number written without its country code', () => {
     expect(found('75001 06 12 34 56 78')).toEqual(['06 12 34 56 78']);
   });
 
+  it.each([
+    ['Telefonnummer 0171 123 4567', '0171 123 4567'],
+    ['Handy-Nr. 0123 456 7890', '0123 456 7890'],
+    ['Privatnummer 0123 456 7890', '0123 456 7890'],
+    ['Festnetznummer 0123 456 7890', '0123 456 7890'],
+    ['Kontaktnummer 0123 456 7890', '0123 456 7890'],
+    ['Mobielnummer 06-12345678', '06-12345678'],
+    // Whoever the word names has a phone; a restaurant takes reservations by one.
+    ['Customer 415-555-1234', '415-555-1234'],
+    ['Reservations 415-555-1234', '415-555-1234'],
+    ['Commande 06 12 34 56 78', '06 12 34 56 78'],
+    ['Dossier 06 12 34 56 78', '06 12 34 56 78'],
+    // A mobile in five hundred reads as a day and a time: a word has to say it is one.
+    ['06 12 24 14 30', '06 12 24 14 30'],
+    ['Appeler le 06 12 24 14 30', '06 12 24 14 30'],
+    ['Joignable au 06 12 24 14 30', '06 12 24 14 30'],
+    ['Appel du 06 12 24 14 30', '06 12 24 14 30'],
+    ['Le 06 12 34 56 78', '06 12 34 56 78'],
+  ])('reads a number that a word like those does not make a code: %s', (text, number) => {
+    expect(found(text)).toEqual([number]);
+  });
+
+  it("reads the name of a field as the word before its value: a serial number, an order's", () => {
+    for (const field of [
+      'Serial_Number__c',
+      'SerialNumber',
+      'Part__c',
+      'Part_No__c',
+      'Order_Number__c',
+      'Product_Code__c',
+      'External_Reference__c',
+      'Rechnungsnummer__c',
+      'Numero_de_serie__c',
+      'Customer_Number__c',
+      'VAT_Number__c',
+      'ns__Tracking_Id__c',
+    ]) {
+      expect(found('0123 456 7890', field), field).toEqual([]);
+      expect(found('415-555-1234 / 415-555-1235', field), field).toEqual([]);
+      // A word of the value says otherwise.
+      expect(found('Call Jane on 415-555-1234', field), field).toEqual(['415-555-1234']);
+      expect(found('Tel 0612345678', field), field).toEqual(['0612345678']);
+    }
+    expect(found('0412 345 678', 'KBO__c')).toEqual([]);
+    expect(found('02.10.33.45.67', 'Version__c')).toEqual([]);
+    for (const field of ['Subject', 'Item_Description__c', 'Contact_Number__c', 'Order_Notes__c']) {
+      expect(found('0123 456 7890', field), field).toEqual(['0123 456 7890']);
+    }
+    // No order number is written in the five pairs of a French phone.
+    expect(found('06 12 34 56 78', 'Order_Number__c')).toEqual(['06 12 34 56 78']);
+  });
+
   it('reads a mobile in those groups, Belgian pairs after BE among them', () => {
     expect(found('Jane 0412 345 678')).toEqual(['0412 345 678']);
     expect(found('Jane 0412.345.678')).toEqual(['0412.345.678']);
@@ -147,7 +199,58 @@ describe('a phone number written without its country code', () => {
     '212-555-0123-44',
     'AB212-555-0123',
     '#212-555-0123',
+    // A word that names a code and "number" in one, German and Dutch.
+    'Rechnungsnummer 0123 456 7890',
+    'Auftragsnr. 0123 456 7890',
+    'Bestellnummer: 0123 456 7890',
+    'Seriennummer 0123 456 7890',
+    'Kunden-Nr. 0123 456 7890',
+    'Kontonummer 0123 456 7890',
+    'Artikelnummer 0123 456 7890',
+    'Factuurnummer 06-12345678',
+    'Zaaknummer 06-12345678',
+    // Other words that name one.
+    'Factuur 06-12345678',
+    'Expediente 912 34 56 78',
+    'Albarán 612 34 56 78',
+    'Artikel 0123 456 7890',
+    'Vorgang 0123 456 7890',
+    'Barcode 0123 456 7890',
+    'Account 415-555-1234',
+    'Acct. 415-555-1234',
+    'Claim 415-555-1234',
+    'Claim number 415-555-1234',
+    'Customer no 415-555-1234',
+    'Customer number: 415-555-1234',
+    'Booking 415-555-1234',
+    'Reservation 415-555-1234',
+    'Shipment 415 555 1234',
+    'Parcel 415 555 1234',
+    'RMA 415-555-1234',
+    'WO 415-555-1234',
+    'Meter 415 555 1234',
+    'Meter reading 234 567 8901',
+    'Drawing 0123-456-7890',
+    'Policy number is 415 555 1234',
+    'Référence interne 0123 456 7890',
+    'Range 200-300-4000',
+    'Total 234 567 8901',
+    '$234 567 8901',
+    '234 567 8901 EUR',
+    // Pairs after a word that names no one's: a version, a draw, a serial number.
+    'Version 02.10.33.45.67',
+    'Section 01.02.04.06.08',
+    'Tirage 05 12 23 34 45',
+    'S/N 01-23-45-67-89',
+    'Lot 01 22 33 44 55',
+    'Horaires 08 12 14 18 20',
+    '05 10 15 20 25',
+    'Tailles 02 04 06 08 10',
     // Dates, times, lists and sizes.
+    'Réunion du 06 12 24 14 30',
+    'RDV 06 12 24 14 30',
+    'Le 06.12.24.14.30',
+    'Intervention 05.06.24.09.15',
     '2024 05 06 12 34 56',
     '2024-05-06-12-34-56',
     '05 06 12 34',

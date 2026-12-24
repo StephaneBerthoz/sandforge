@@ -599,7 +599,12 @@ export function anonymizeSyncRow(
     const field = short.get(key.toLowerCase());
     const held = row[key];
     if (!field || typeof held !== 'string' || held === '') continue;
-    const now = redactShortText(held, { known: knownToShort, digest, length: field.length });
+    const now = redactShortText(held, {
+      known: knownToShort,
+      digest,
+      length: field.length,
+      field: field.name,
+    });
     row[key] = now;
     if (now !== held) changed++;
   }

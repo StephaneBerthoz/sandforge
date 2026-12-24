@@ -571,6 +571,21 @@ describe('anonymizeSyncRow', () => {
     expect(before.Reference__c).toBe('FR76 3000 6000 0112 3456 7890 189 Jane Doe');
   });
 
+  it('leaves a serial number whose groups are a phone’s, by the name of its field, and reads them elsewhere', () => {
+    const texts = ['Serial_Number__c', 'Subject'].map((name) => ({
+      name,
+      treatment: 'redact' as const,
+      length: 80,
+    }));
+    const row: Record<string, unknown> = {
+      Serial_Number__c: '0123 456 7890',
+      Subject: '0123 456 7890',
+    };
+    expect(anonymizeSyncRow(row, fields, pseudonyms, digest, texts)).toBe(1);
+    expect(row.Serial_Number__c).toBe('0123 456 7890');
+    expect(row.Subject).not.toContain('0123');
+  });
+
   it('replaces a card whose groups mix signs or that a date follows in a short text, and leaves the date', () => {
     const texts = [
       { name: 'Department', treatment: 'redact' as const, length: 80 },

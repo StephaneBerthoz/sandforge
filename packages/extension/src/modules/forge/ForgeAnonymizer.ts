@@ -682,6 +682,7 @@ export class ForgeAnonymizer {
         known: knownToShort,
         digest,
         length: field.length,
+        field: field.name,
       });
     }
   }

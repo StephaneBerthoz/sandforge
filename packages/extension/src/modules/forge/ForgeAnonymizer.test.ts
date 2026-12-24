@@ -924,6 +924,25 @@ describe('ForgeAnonymizer', () => {
       expect(row).not.toHaveProperty('Nickname__c');
     });
 
+    it('leaves a serial number or a VAT number whose groups are a phone’s, by the name of its field', () => {
+      const codes = {
+        Serial_Number__c: '0123 456 7890',
+        Part__c: '415-555-1234',
+        VAT_Number__c: 'BE 0412.345.678',
+      };
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Asset',
+        records: [{ ...codes, Subject__c: '415-555-1234' }],
+        sourceIds: ['02i000000000001AAA'],
+        fields: [],
+        methods: {},
+        everything: true,
+        texts: [...Object.keys(codes), 'Subject__c'].map((name) => ({ name, type: 'string' })),
+      });
+      expect(row).toMatchObject(codes);
+      expect(row.Subject__c).toMatch(/^\+3363998\d{4}$/);
+    });
+
     it('replaces a card whose groups mix signs or that a date follows, in a short text and in a long one', () => {
       const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
         objectApiName: 'Contact',
