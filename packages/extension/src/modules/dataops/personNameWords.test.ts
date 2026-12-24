@@ -27,7 +27,8 @@ describe('namesAWholePerson', () => {
     const names = `
       Nom_Complet__c Nomcomplet__c Nom_du_client__c Nom_Client__c Nomclient__c Client_Nom__c
       Nom_Conjoint__c Nom_Contact_Urgence__c Contact_Urgence_Nom__c Nom_du_contact_commercial__c
-      Nom_du_Responsable_Legal__c Nom_de_jeune_fille__c Nom_d_usage__c Nom_complet_du_client__c
+      Nom_du_Responsable_Legal__c Nom_du_representant_legal__c Representante_legale_Nom__c
+      Nom_de_jeune_fille__c Nom_d_usage__c Nom_complet_du_client__c
       Vollname__c Vollstaendiger_Name__c Kundenname__c Kunde_Name__c Name_des_Kunden__c
       Mitarbeitername__c Ehepartner_Name__c Name_Ansprechpartner__c Notfallkontakt_Name__c
       Nombre_Completo__c Nombrecompleto__c Nombre_Contacto__c Contacto_Nombre__c Nombre_Conyuge__c

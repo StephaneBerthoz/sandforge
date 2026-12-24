@@ -69,7 +69,7 @@ const LANGUAGES: readonly NameLanguage[] = [
       personne conjoint conjointe epoux epouse mari femme mere pere enfant enfants fils fille frere
       soeur tuteur tutrice garant garante beneficiaire patient patiente resident residente medecin
       employe employee salarie salariee collaborateur collaboratrice gestionnaire technicien
-      technicienne responsable gerant gerante dirigeant dirigeante directeur directrice president
+      technicienne responsable representant representante gerant gerante dirigeant dirigeante directeur directrice president
       presidente conseiller conseillere contact contacts interlocuteur interlocutrice client cliente
       clients candidat candidate demandeur demandeuse participant participante etudiant etudiante
       eleve formateur formatrice emprunteur emprunteuse locataire proprietaire assure assuree
