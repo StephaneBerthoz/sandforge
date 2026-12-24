@@ -7,6 +7,7 @@ import {
 import type { SyncScheduleStore } from './SyncScheduleStore.js';
 import { memoryTriggerClaims, type TriggerClaims } from '../automation/TriggerClaims.js';
 import { runReadCutSaid } from './syncReadCap.js';
+import { namesNotReadSaid } from '../dataops/namesInTexts.js';
 import { SYNC_ALREADY_RUNNING } from './syncRunLock.js';
 
 /** Dependencies required by SyncScheduleExecutor. */
@@ -330,16 +331,20 @@ export class SyncScheduleExecutor {
             );
           }
         } else if (result.status === 'partial' && schedule.notifyOnComplete) {
-          // Some records were refused, or the bound cut a read: announcing
-          // that as a success hid them. A cut alone failed no record.
+          // Some records were refused, the bound cut a read, or names its texts
+          // are read for were not read: announcing that as a success hid them.
+          // Of the three, the first alone failed a record.
           const firstError = result.objectResults.flatMap((o) => o.errors)[0];
           const cut = runReadCutSaid(result);
-          const said = [firstError, cut].filter((part): part is string => part !== undefined);
+          const names = namesNotReadSaid(result);
+          const said = [firstError, cut, names].filter((part) => part !== undefined);
           this.deps.notificationCenter.notify(
             'warning',
-            firstError === undefined && cut !== undefined
-              ? 'Sync schedule copied part of the source'
-              : 'Sync schedule completed with errors',
+            firstError !== undefined || said.length === 0
+              ? 'Sync schedule completed with errors'
+              : cut !== undefined
+                ? 'Sync schedule copied part of the source'
+                : 'Sync schedule did not read every name',
             `${schedule.name}: ${said.length > 0 ? said.join('; ') : 'some records failed; its entry in the sync history has the details.'}`,
           );
         } else if (schedule.notifyOnComplete) {

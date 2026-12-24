@@ -748,6 +748,55 @@ describe('SyncScheduleExecutor', () => {
       expect(lastSaved(deps)?.lastResult).toBe('partial');
     });
 
+    it('announces a run partial for names it could not read as such, not as one whose records failed', async () => {
+      const entry = createScheduleEntry({
+        notifyOnComplete: true,
+        notifyOnFailure: false,
+        nextRunAt: '2026-03-27T09:00:00.000Z',
+      });
+      const run: SyncExecutionResult = {
+        ...createSuccessResult(),
+        status: 'partial',
+        anonymization: {
+          fields: {},
+          saltFingerprint: 'a1b2c3d4e5f6',
+          saltSource: 'secretStorage',
+          namesInTexts: {
+            people: 0,
+            companies: 0,
+            unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD', next: 'changed' }],
+          },
+        },
+      };
+      deps = createMockDeps({
+        // Partial mock: SyncScheduleStore's private configStore ctor member can't be structurally mocked
+        scheduleStore: {
+          loadAll: vi.fn(() => [entry]),
+          save: vi.fn(),
+          load: vi.fn(),
+          delete: vi.fn(() => true),
+          list: vi.fn(() => [entry]),
+        } as unknown as SyncScheduleStore,
+        onExecute: vi.fn(async () => run),
+      });
+      executor = new SyncScheduleExecutor(deps);
+      executor.start();
+
+      await executor.tick();
+
+      expect(vi.mocked(deps.notificationCenter.notify).mock.calls.slice(1)).toEqual([
+        [
+          'warning',
+          'Sync schedule did not read every name',
+          'Daily Account Sync: the names of Contact (INVALID_FIELD) could not be read, and a text ' +
+            'may still say one of them; Contact: the next run reads only what changed since this ' +
+            'one. Give the user read access to the object and to its records, then have the texts ' +
+            'written again by a full run: "Run full next time" beside the configuration, or its ' +
+            'mode set to full',
+        ],
+      ]);
+    });
+
     it('announces a run whose read of an object the bound cut as one that copied part, not as one whose records failed', async () => {
       // Partial for the cut alone, it was announced "completed with errors:
       // some records failed", of a run the target refused nothing.

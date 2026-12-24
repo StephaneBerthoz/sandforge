@@ -47,6 +47,54 @@ function pastWords({ people, companies }: NonNullable<Report['past']>): string {
   return [...(people ? ['people'] : []), ...(companies ? ['companies'] : [])].join(' and ');
 }
 
+/** The objects whose names were not read, each with why. */
+const unreadWords = (unread: NonNullable<Report['unread']>): string =>
+  unread.map(({ objectApiName, code }) => `${objectApiName} (${code})`).join(', ');
+
+/** What a delta run's next one does of the texts written without a name, and what is left to do. */
+function nextRunWords(unread: NonNullable<Report['unread']>): string[] {
+  const named = (next: 'again' | 'changed'): string =>
+    unread
+      .filter((each) => each.next === next)
+      .map(({ objectApiName }) => objectApiName)
+      .join(', ');
+  const [again, changed] = [named('again'), named('changed')];
+  return [
+    ...(again
+      ? [
+          `${again}: the failure may pass, so the next run reads the same records again, once, ` +
+            'for their texts to be written with these names',
+        ]
+      : []),
+    ...(changed
+      ? [
+          `${changed}: the next run reads only what changed since this one. Give the user read ` +
+            'access to the object and to its records, then have the texts written again by a ' +
+            'full run: "Run full next time" beside the configuration, or its mode set to full',
+        ]
+      : []),
+  ];
+}
+
+/**
+ * What a Sync run says of the names it could not read where no page shows its
+ * results: a schedule's notification, a pipeline's step. Partial for them
+ * alone, a schedule announced "some records failed" of a run the target
+ * refused nothing. Nothing when it read them all.
+ *
+ * @param result - The run's result, with what it anonymized.
+ */
+export function namesNotReadSaid(result: {
+  anonymization?: { namesInTexts?: Report };
+}): string | undefined {
+  const unread = result.anonymization?.namesInTexts?.unread ?? [];
+  if (unread.length === 0) return undefined;
+  return [
+    `the names of ${unreadWords(unread)} could not be read, and a text may still say one of them`,
+    ...nextRunWords(unread),
+  ].join('; ');
+}
+
 /**
  * The lines of a run's results on the names of its other records.
  *
@@ -79,27 +127,10 @@ export function namesInTextsLines(
   if (report.unread && report.unread.length > 0) {
     lines.push(
       '  names not read: ' +
-        `${report.unread.map(({ objectApiName, code }) => `${objectApiName} (${code})`).join(', ')}: ` +
+        `${unreadWords(report.unread)}: ` +
         `a text may still name one of them, so the run is partial${finds}`,
     );
-    const named = (next: 'again' | 'changed'): string =>
-      (report.unread ?? [])
-        .filter((each) => each.next === next)
-        .map(({ objectApiName }) => objectApiName)
-        .join(', ');
-    if (named('again')) {
-      lines.push(
-        `  ${named('again')}: the failure may pass, so the next run reads the same records again, ` +
-          'once, for their texts to be written with these names',
-      );
-    }
-    if (named('changed')) {
-      lines.push(
-        `  ${named('changed')}: the next run reads only what changed since this one. Give the user ` +
-          'read access to the object and to its records, then have the texts written again by a ' +
-          'full run: "Run full next time" beside the configuration, or its mode set to full',
-      );
-    }
+    lines.push(...nextRunWords(report.unread).map((said) => `  ${said}`));
   }
   if (report.textsLeft) {
     lines.push(

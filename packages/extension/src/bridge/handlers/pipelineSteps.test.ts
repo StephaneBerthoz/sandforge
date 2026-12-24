@@ -886,6 +886,43 @@ describe('registerPipelineSteps', () => {
       );
     });
 
+    it('says of a run partial for the names it could not read which, and what the next run does', async () => {
+      const namesInTexts = {
+        people: 1,
+        companies: 0,
+        unread: [
+          { objectApiName: 'Contact', code: 'REQUEST_LIMIT_EXCEEDED', next: 'again' as const },
+        ],
+      };
+      const own = withSync(
+        syncFlows(
+          { decision: 'allowed' },
+          {
+            runSync: vi.fn(async () =>
+              syncResult({
+                status: 'partial',
+                anonymization: {
+                  fields: {},
+                  saltFingerprint: 'a1b2c3d4e5f6',
+                  saltSource: 'secretStorage',
+                  namesInTexts,
+                },
+              }),
+            ),
+          },
+        ),
+      );
+
+      const result = await own.execute(sync, context());
+
+      expect(result.status).toBe('failed');
+      expect(result.error).toContain(
+        '; the names of Contact (REQUEST_LIMIT_EXCEEDED) could not be read, and a text may still ' +
+          'say one of them; Contact: the failure may pass, so the next run reads the same records ' +
+          'again, once',
+      );
+    });
+
     it('ends cancelled when its run is cancelled from Live Operations', async () => {
       const runSync = vi.fn(async () =>
         syncResult({ status: 'partial', cancelled: true, error: 'Cancelled by the user.' }),

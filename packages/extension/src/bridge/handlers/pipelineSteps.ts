@@ -46,6 +46,7 @@ import type { GivenAnswer } from '../../core/precheck/ProductionGuard.js';
 import { grantRefusalWords, type GrantRefusal } from '../../modules/automation/RewindGrants.js';
 import { mutedOfError, muteLines } from '../../modules/forge/AutomationMuteLease.js';
 import { runReadCutSaid } from '../../modules/sync/syncReadCap.js';
+import { namesNotReadSaid } from '../../modules/dataops/namesInTexts.js';
 import {
   RetryableStepFailure,
   StepCancelledError,
@@ -1188,9 +1189,10 @@ function syncHandler(runners: PipelineStepRunners): StepHandler {
       syncModeWords(config, mode, result.anonymization);
     // A run that wrote some records and failed others is no success: the
     // steps after it would go on as if every record were there. Nor is one
-    // whose read of an object the bound cut, which says so.
+    // whose read of an object the bound cut, or whose texts were written
+    // without names the source did not give, which says so.
     if (result.status !== 'success') {
-      const why = [result.error, runReadCutSaid(result)].filter(
+      const why = [result.error, runReadCutSaid(result), namesNotReadSaid(result)].filter(
         (part): part is string => part !== undefined && part !== '',
       );
       return failed(
