@@ -1,0 +1,33 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import '../../i18n';
+import { LeftWithoutCopy, readLeftWithoutCopy } from './LeftWithoutCopy';
+
+afterEach(cleanup);
+
+describe('LeftWithoutCopy', () => {
+  it('counts by object the records a masking left for want of a copy, and says to apply again', () => {
+    const objects = readLeftWithoutCopy({
+      objects: [
+        { objectApiName: 'Contact', notMasked: 1200, notInSnapshot: 1200, notInSnapshotIds: [] },
+        { objectApiName: 'Account', notMasked: 3 },
+        { objectApiName: 'Lead', notMasked: 1, notInSnapshot: 1, notInSnapshotIds: [] },
+      ],
+    });
+
+    render(<LeftWithoutCopy objects={objects} />);
+
+    const line = screen.getByTestId('anonymize-left-without-copy').textContent;
+    expect(line).toContain('1,201 records keep their values (Contact 1,200, Lead 1)');
+    expect(line).toContain('the backup holds no copy of them');
+    expect(line).toContain('Apply again to mask them.');
+  });
+
+  it('says nothing of a masking that left none so, nor of an answer that is not one', () => {
+    for (const answer of [null, {}, { objects: 'none' }, { objects: [null, { notMasked: 2 }] }]) {
+      expect(readLeftWithoutCopy(answer)).toEqual([]);
+    }
+    const { container } = render(<LeftWithoutCopy objects={[]} />);
+    expect(container.textContent).toBe('');
+  });
+});

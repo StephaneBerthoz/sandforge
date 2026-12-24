@@ -141,6 +141,8 @@ export interface MaskedObject {
   unanswered: number;
   /** Whether it read the object to its last row. */
   done: boolean;
+  /** Rows it left because its snapshot holds no copy of them: it did not mask every record. */
+  notInSnapshot?: number;
 }
 
 /**
@@ -216,8 +218,8 @@ export class MaskingKept {
       const read = this.read.get(objectApiName);
       return set === undefined && done && read ? [[objectApiName, read.toString()]] : [];
     });
-    const whole = objects.flatMap(({ objectApiName, done }) =>
-      done && this.selects.has(objectApiName) && !this.filtered.has(objectApiName)
+    const whole = objects.flatMap(({ objectApiName, done, notInSnapshot }) =>
+      done && !notInSnapshot && this.selects.has(objectApiName) && !this.filtered.has(objectApiName)
         ? [objectApiName]
         : [],
     );

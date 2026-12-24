@@ -31,6 +31,7 @@ import { RunStopControl } from './RunStopControl';
 import { DeleteQuestion } from './DeleteQuestion';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
+import { LeftWithoutCopy, type LeftWithoutCopyObject } from './LeftWithoutCopy';
 import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
 import { DraftNotes, TemplateFromOrg, type TemplateDraft } from './TemplateFromOrg';
 import { TemplateGaps } from './TemplateGaps';
@@ -143,6 +144,8 @@ export interface AnonymizePanelProps {
   stopRequested?: boolean;
   /** The snapshot the last run took before it masked, which Restore puts back. */
   snapshotTaken?: { operationId: string; totalRecords: number } | null;
+  /** The records the last run left as they are because that snapshot holds no copy of them. */
+  leftWithoutCopy?: readonly LeftWithoutCopyObject[];
   /** Open Backups on that snapshot. */
   onOpenRestore?: (operationId: string) => void;
   /** Whether the last run was refused because its snapshot could not be taken. */
@@ -646,6 +649,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   onStop,
   stopRequested = false,
   snapshotTaken,
+  leftWithoutCopy = [],
   onOpenRestore,
   snapshotRefused = false,
   snapshotRefusedFields = [],
@@ -1110,6 +1114,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     )}
                   </div>
                 )}
+                {!isApplying && <LeftWithoutCopy objects={leftWithoutCopy} />}
                 {/* Whether the run left anything, read against what it kept. */}
                 {verifyFrom !== undefined &&
                   !isApplying &&

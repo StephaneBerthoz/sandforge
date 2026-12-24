@@ -2928,6 +2928,8 @@
       "keepHint": "Antes da primeira gravação, é feito um backup dos campos que a execução mascara. Se ele não puder conter todas as linhas que a execução mascararia, nada é mascarado.",
       "taken_one": "Os valores de antes do mascaramento estão guardados em um backup de {{formatted}} registro: Restaurar os devolve.",
       "taken_other": "Os valores de antes do mascaramento estão guardados em um backup de {{formatted}} registros: Restaurar os devolve.",
+      "notHeld_one": "{{formatted}} registro mantém seus valores ({{objects}}): o backup não contém nenhuma cópia dele, quase sempre porque foi criado depois, e Restaurar não teria como devolvê-lo. Clique em Aplicar de novo para mascará-lo.",
+      "notHeld_other": "{{formatted}} registros mantêm seus valores ({{objects}}): o backup não contém nenhuma cópia deles, quase sempre porque foram criados depois, e Restaurar não teria como devolvê-los. Clique em Aplicar de novo para mascará-los.",
       "openRestore": "Abrir em Backups",
       "refused": "Nenhum backup pôde ser guardado, então nada foi mascarado. Um objeto com mais linhas do que um backup guarda é mascarado em partes: marque “Mascarar em partes” na confirmação. Para mascarar sem volta, desmarque “Guardar os valores antes”.",
       "refusedEncrypted": "Nenhum backup pôde ser guardado, então nada foi mascarado. {{fields}}: campos criptografados que o usuário com que o SandForge se conecta vê mascarados, por não ter a permissão View Encrypted Data; um backup guardaria as máscaras, não os valores. Dê a esse usuário View Encrypted Data e clique em Aplicar de novo. Para mascarar sem volta, desmarque “Guardar os valores antes”.",

@@ -688,6 +688,8 @@ const resultSchema = z
             processed: countSchema,
             failed: countSchema,
             notMasked: countSchema,
+            // Among them, those its snapshot holds no copy of.
+            notInSnapshot: countSchema.optional(),
           })
           .loose(),
       )
@@ -711,7 +713,14 @@ const resultSchema = z
 
 /** What a masking run did, per object, and the snapshot it took first. */
 export interface MaskRunCount {
-  objects: Array<{ object: string; masked: number; refused: number; notMasked: number }>;
+  objects: Array<{
+    object: string;
+    masked: number;
+    refused: number;
+    notMasked: number;
+    /** Among `notMasked`, those left because the snapshot holds no copy of them. */
+    notInSnapshot?: number;
+  }>;
   /**
    * The snapshot of their values before, taken before the first write; of a
    * run in slices, its set, whose slices were each taken before their own.
@@ -755,15 +764,36 @@ export function maskVerificationOf(verification: MaskingVerification): MaskVerif
 
 /**
  * A run's answer as an apply shows it: its verification as its attestation,
- * which names no record. The page and the command line list the Ids of the
- * records a value is left on, to open or mask them again; an apply's answer
- * reaches a pipeline's logs and an agent.
+ * which names no record, and the records it left for want of a copy counted.
+ * The page and the command line list the Ids of the records a value is left
+ * on, to open or mask them again; an apply's answer reaches a pipeline's logs
+ * and an agent.
  */
 export function shownMaskAnswer(answer: MaskRunAnswer): MaskRunAnswer {
-  if (answer.verification === undefined) return answer;
   return {
     ...answer,
-    verification: attestationOf(answer.verification) as unknown as MaskingVerification,
+    posted: answer.posted.map((message) => ({
+      ...message,
+      ...(message.payload !== undefined ? { payload: withoutLeftIds(message.payload) } : {}),
+    })),
+    ...(answer.verification !== undefined
+      ? { verification: attestationOf(answer.verification) as unknown as MaskingVerification }
+      : {}),
+  };
+}
+
+/** A message's payload, its objects without the Ids of the records left for want of a copy. */
+function withoutLeftIds(payload: Record<string, unknown>): Record<string, unknown> {
+  const objects = payload['objects'];
+  if (!Array.isArray(objects)) return payload;
+  const counts = ({ notInSnapshotIds: _ids, ...rest }: Record<string, unknown>) => rest;
+  return {
+    ...payload,
+    objects: objects.map((object: unknown) =>
+      typeof object === 'object' && object !== null
+        ? counts(object as Record<string, unknown>)
+        : object,
+    ),
   };
 }
 
@@ -782,6 +812,7 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
     masked: object.processed,
     refused: object.failed,
     notMasked: object.notMasked,
+    ...(object.notInSnapshot ? { notInSnapshot: object.notInSnapshot } : {}),
   }));
   const error = postedError(answer.posted);
   const missing = (data.fieldsNotFound ?? []).map((m) =>

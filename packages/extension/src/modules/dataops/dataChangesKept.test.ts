@@ -235,6 +235,20 @@ describe('MaskingKept', () => {
     });
   });
 
+  it('says whole no object of which it left records its snapshot holds no copy of', async () => {
+    const { mark, run } = keeping();
+    await run.beforeWrite('Contact');
+    await run.ended([
+      { objectApiName: 'Contact', masked: 1, unanswered: 0, done: true, notInSnapshot: 1 },
+    ]);
+
+    expect(mark.mock.calls.at(-1)?.[1]).toEqual({
+      kind: 'masked',
+      fields: ['Contact.Email', 'Contact.Phone'],
+      run: 'run-1',
+    });
+  });
+
   it('says nothing of it is left once the org refused every record it sent, and keeps nothing of a run that sent none', async () => {
     const refused = keeping();
     await refused.run.beforeWrite('Contact');

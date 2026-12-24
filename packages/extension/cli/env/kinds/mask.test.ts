@@ -656,6 +656,40 @@ describe('what the script answers', () => {
     expect(maskRunCount({ ...answer, verification: undefined }).verification).toBeUndefined();
   });
 
+  it('counts apart the records the snapshot holds no copy of, and shows their count without their Ids', () => {
+    const answer: MaskRunAnswer = {
+      tool: 'sandforge-dataops',
+      command: 'run',
+      org: 'TGT',
+      posted: [
+        {
+          type: 'dataops:anonymize:response',
+          payload: {
+            status: 'partial',
+            objects: [
+              {
+                objectApiName: 'Contact',
+                total: 2,
+                processed: 2,
+                failed: 0,
+                notMasked: 1,
+                notInSnapshot: 1,
+                notInSnapshotIds: [LEFT_ID],
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    expect(maskRunCount(answer).objects).toEqual([
+      { object: 'Contact', masked: 2, refused: 0, notMasked: 1, notInSnapshot: 1 },
+    ]);
+    const shown = shownMaskAnswer(answer);
+    expect(shown.posted[0]?.payload?.['objects']).toMatchObject([{ notInSnapshot: 1 }]);
+    expect(JSON.stringify(shown)).not.toContain(LEFT_ID);
+  });
+
   it('refuses to read what is not an answer of the script, naming it', () => {
     expect(() => readMaskDryRun('{"tool":"sandforge-seed"}')).toThrow(
       'sandforge dataops did not answer the answer of a dry run',

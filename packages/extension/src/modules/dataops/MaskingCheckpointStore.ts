@@ -137,6 +137,13 @@ export const checkpointSchema = z.object({
   /** Of a run in slices, its set: a resume carries on its slices with the key they were masked with. */
   setId: z.string().min(1).max(200).optional(),
   /**
+   * Of a run that kept the values first, in the snapshot named after `id`: a
+   * resume masks only what it holds, and none carries the run on once it is
+   * gone. Absent from a checkpoint kept before it was, as from that of a run
+   * that kept no value.
+   */
+  snapshot: z.literal(true).optional(),
+  /**
    * Of a run of the automatic template, the rules it drew from the org:
    * fields and methods, no value. A resume masks with them, where a plan
    * read again could find another field and match nothing.

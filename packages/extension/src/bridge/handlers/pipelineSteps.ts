@@ -1482,9 +1482,13 @@ const MASKING_REASONS_SAID = 3;
  * it refused none, what the run said of those it never reached — past the
  * org's API requests. On the trap org, a validation rule the mute does not
  * lift refused every contact, and the step said only that they held their
- * values, where the page's answer gave the rule's message.
+ * values, where the page's answer gave the rule's message. Beside a refusal,
+ * the rows left because the snapshot holds no copy of them are counted apart:
+ * the org refused nothing of those.
  */
-function maskingLeftWhy(result: Pick<MaskingResult, 'errors' | 'message'>): string {
+function maskingLeftWhy(
+  result: Pick<MaskingResult, 'errors' | 'message' | 'recordsNotInSnapshot'>,
+): string {
   const reasons = [
     ...new Set(result.errors.map((error) => `${error.objectApiName}: ${error.message}`)),
   ];
@@ -1492,7 +1496,11 @@ function maskingLeftWhy(result: Pick<MaskingResult, 'errors' | 'message'>): stri
   const more = reasons.length - MASKING_REASONS_SAID;
   return (
     `, refused by the org: ${reasons.slice(0, MASKING_REASONS_SAID).join('; ')}` +
-    (more > 0 ? `; and ${counted(more, 'other reason')}` : '')
+    (more > 0 ? `; and ${counted(more, 'other reason')}` : '') +
+    (result.recordsNotInSnapshot
+      ? `; ${result.recordsNotInSnapshot} of them because the snapshot holds no copy of them, ` +
+        'left as they are until the step runs again'
+      : '')
   );
 }
 
@@ -1585,7 +1593,9 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       recordsProcessed: result.recordsProcessed,
       recordsFailed: result.recordsFailed,
       recordsNotMasked: result.recordsNotMasked,
-      objects: result.objects,
+      ...(result.recordsNotInSnapshot ? { recordsNotInSnapshot: result.recordsNotInSnapshot } : {}),
+      // Counts and names: the Ids stay with the snapshot, not in a pipeline's history.
+      objects: result.objects.map(({ notInSnapshotIds: _ids, ...counts }) => counts),
       message: result.message,
       errors: result.errors,
       ...(result.snapshot ? { snapshot: result.snapshot } : {}),

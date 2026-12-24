@@ -57,6 +57,7 @@ import {
   main,
   maskingInterruptedLine,
   missingFieldLine,
+  notInSnapshotLines,
   notWritableLine,
   parseArgs,
   restoreInterruptedLine,
@@ -1412,6 +1413,48 @@ describe('sandforge-dataops', () => {
       expect(stdout).toContain('A resume masks only what this run left');
     });
 
+    it('exits 3 when a contact was created after its snapshot was read, names it, and says the line that masks it alone', async () => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(3, 3);
+      const late = rows.pop() ?? {};
+      const before = { ...late };
+      const { update } = orgOf(rows, (soql) => {
+        // The read of the rows to mask, once the snapshot is read.
+        if (soql.includes(' ORDER BY Id LIMIT ') && !rows.includes(late)) rows.push(late);
+        return undefined;
+      });
+      const line = ['--template', 'tpl-gdpr-standard', '--yes', '--json'];
+
+      const code = await run('anonymize', '--org', 'ORG', '--object', 'Contact', ...line);
+
+      expect(code).toBe(3);
+      expect(late).toEqual(before);
+      const answered = (
+        JSON.parse(stdout) as { posted: Array<{ type: string; payload: unknown }> }
+      ).posted.find((m) => m.type === 'dataops:anonymize:response')?.payload;
+      expect(answered).toMatchObject({
+        recordsNotInSnapshot: 1,
+        objects: [{ objectApiName: 'Contact', notInSnapshot: 1, notInSnapshotIds: [late.Id] }],
+      });
+      expect(stderr).toContain('not in the snapshot 1');
+      expect(stderr).not.toContain('A resume masks only');
+      const alone = ['--object', 'Contact', '--where', `Id IN ('${String(late.Id)}')`];
+      expect(stderr).toContain(
+        ['anonymize', '--org', 'ORG', ...line, '--store', store, ...alone]
+          .map((word) => typedWord(word))
+          .join(' '),
+      );
+
+      // That line, as typed: the contact alone is masked, the others not again.
+      update.mockClear();
+      process.exitCode = undefined;
+      expect((await run('anonymize', '--org', 'ORG', ...line, ...alone)) ?? 0).toBe(0);
+      expect(update.mock.calls.flatMap(([batch]) => batch.map((sent) => sent.Id))).toEqual([
+        late.Id,
+      ]);
+      expect(late.Email).not.toBe(before.Email);
+    });
+
     it('says in a dry run that a run would be refused when an object holds more records than a snapshot holds, naming --slices: exit 1', async () => {
       // The refusal came after the guard and the snapshot's read, and named
       // the editor's setting, which a command line has none of; then it sent
@@ -2082,6 +2125,20 @@ describe('sandforge-dataops', () => {
           'never came (the org did not read them for this dry run): those holding what the call ' +
           'sent are not written again, the others are masked',
       ]);
+    });
+
+    it('says to run the same line again when the records a snapshot does not hold are too many for one', () => {
+      const object = { objectApiName: 'Contact', total: 0, processed: 0, failed: 0, notMasked: 51 };
+      const ids = Array.from({ length: 51 }, (_, i) => `003${String(i).padStart(12, '0')}AAA`);
+
+      const lines = notInSnapshotLines(
+        ['anonymize', '--org', 'ORG', '--resume'],
+        [{ ...object, notInSnapshot: 51, notInSnapshotIds: ids }, object],
+      );
+
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('the 51 Contact record(s)');
+      expect(lines[0]).toContain('the same line again, without --resume');
     });
 
     it('says per object how many of the rows a resume read back already held what the call had sent', () => {

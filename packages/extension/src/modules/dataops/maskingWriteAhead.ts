@@ -139,6 +139,7 @@ const headSchema = z.object({
   runId: z.string().min(1).max(200),
   /** Of a resume of whole objects, the first run it carries on: the id its checkpoint keeps. */
   carriesOn: z.string().min(1).max(200).optional(),
+  snapshot: checkpointSchema.shape.snapshot,
   orgId: checkpointSchema.shape.orgId,
   templateId: checkpointSchema.shape.templateId,
   fingerprint: checkpointSchema.shape.fingerprint,
@@ -180,6 +181,8 @@ type CallLine = z.infer<typeof callLineSchema>;
 export interface MaskingJournalRun {
   runId: string;
   carriesOn?: string;
+  /** Whether the first of its runs kept the values first: what its checkpoint says. */
+  snapshot?: true;
   orgId: string;
   templateId: string;
   fingerprint: string;
@@ -374,6 +377,7 @@ export function checkpointOfJournal(
     sent,
     checkpoint: {
       id: head.carriesOn ?? head.runId,
+      ...(head.snapshot ? { snapshot: head.snapshot } : {}),
       orgId: head.orgId,
       templateId: head.templateId,
       fingerprint: head.fingerprint,
@@ -768,6 +772,7 @@ export class MaskingJournals {
         kind: 'head',
         runId: run.runId,
         ...(run.carriesOn !== undefined ? { carriesOn: run.carriesOn } : {}),
+        ...(run.snapshot ? { snapshot: run.snapshot } : {}),
         orgId: run.orgId,
         templateId: run.templateId,
         fingerprint: run.fingerprint,

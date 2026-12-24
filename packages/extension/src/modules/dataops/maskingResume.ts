@@ -181,6 +181,11 @@ export const resumeRefusals = {
     (mark.journal === 'none' ? 'keeping no journal' : 'and no journal of it says where') +
     `, and a resume of where a run before it stopped would mask again what it masked. ` +
     wholeAgain(run),
+  /** The snapshot that held the values of what the resume would write over was deleted since. */
+  snapshotGone: (run: MaskedRun, snapshotId: string): string =>
+    `${noResume(run)}: its snapshot ${snapshotId}, which held the values of the records left to ` +
+    'mask, is no longer kept, and nothing could give them back once written over. ' +
+    wholeAgain(run),
 };
 
 /** What a journal tells of itself to the note of its run: that it was given up. */

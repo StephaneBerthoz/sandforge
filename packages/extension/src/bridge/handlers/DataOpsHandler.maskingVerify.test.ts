@@ -562,7 +562,7 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       expect(await maskedFields()).toContain('Contact.Email');
     });
 
-    it('is what it masked still, when it masked a contact created after its snapshot, which no restore gives back', async () => {
+    it('is nothing once its restore put every record back, a contact created after its snapshot left unmasked', async () => {
       const contacts = contactsOf(3);
       const late = { ...contactsOf(4)[3] };
       orgOf(contacts);
@@ -573,14 +573,15 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       });
 
       const snapshotId = await maskKept();
-      expect(late.Email).not.toBe('person4@corp-sample.test');
+      expect(late.Email).toBe('person4@corp-sample.test');
+      expect(await maskedFields()).toContain('Contact.Email');
       await restore(snapshotId);
 
       expect(last('dataops:rollback:response')?.payload).toMatchObject({
         status: 'success',
         totalRestored: 3,
       });
-      expect(await maskedFields()).toContain('Contact.Email');
+      expect(await maskedFields()).toEqual([]);
     });
 
     it('is what a resume masked still, once the snapshot of the run it carried on is put back', async () => {

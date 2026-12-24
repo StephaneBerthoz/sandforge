@@ -190,6 +190,21 @@ describe('DataOpsPage once another org is picked', () => {
     ]);
   });
 
+  it('counts the records a masking left for want of a copy, on the org masked alone', async () => {
+    await maskUat();
+    expect(screen.queryByTestId('anonymize-left-without-copy')).not.toBeInTheDocument();
+    host.answerLast('dataops:anonymize', 'dataops:anonymize:response', {
+      status: 'partial',
+      snapshot: { operationId: 'snap-1', totalRecords: 3 },
+      objects: [{ objectApiName: 'Contact', notMasked: 2, notInSnapshot: 2, notInSnapshotIds: [] }],
+    });
+    await answerAll();
+    expect(screen.getByTestId('anonymize-left-without-copy')).toHaveTextContent('Contact 2');
+
+    await pick('org-2');
+    expect(screen.queryByTestId('anonymize-left-without-copy')).not.toBeInTheDocument();
+  });
+
   it('names the org a masking under way writes to, its stop kept, while another is shown', async () => {
     await maskUat();
     expect(screen.queryByTestId('anonymize-elsewhere')).not.toBeInTheDocument();

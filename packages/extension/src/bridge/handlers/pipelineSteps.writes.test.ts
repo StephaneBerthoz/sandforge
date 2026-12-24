@@ -473,6 +473,48 @@ describe('the Anonymize step', () => {
     expect(result.error).toContain(`2 of Contact still hold their values (${message})`);
   });
 
+  it('fails on records its snapshot holds no copy of, counted apart from those the org refused, and names none', async () => {
+    const flows = runners({
+      anonymize: vi.fn(async () => ({
+        operationId: 'op',
+        result: maskingResult({
+          status: 'partial',
+          recordsProcessed: 4,
+          recordsFailed: 1,
+          recordsNotMasked: 3,
+          recordsNotInSnapshot: 2,
+          objects: [
+            {
+              objectApiName: 'Contact',
+              total: 5,
+              processed: 4,
+              failed: 1,
+              notMasked: 3,
+              notInSnapshot: 2,
+              notInSnapshotIds: ['003000000000001AAA', '003000000000002AAA'],
+            },
+          ],
+          errors: [{ objectApiName: 'Contact', message: 'Phone is required.' }],
+        }),
+      })),
+    });
+
+    const result = await executorWith(flows).execute(step('anonymize', MASK), context());
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(
+      '3 of Contact still hold their values, refused by the org: Contact: Phone is required.; 2 ' +
+        'of them because the snapshot holds no copy of them, left as they are until the step ' +
+        'runs again; the snapshot snap-1 keeps',
+    );
+    expect(result.output).toMatchObject({
+      recordsNotInSnapshot: 2,
+      objects: [{ objectApiName: 'Contact', notInSnapshot: 2 }],
+    });
+    // The output goes into the pipeline's history: counts and names.
+    expect(JSON.stringify(result.output)).not.toContain('003000000000001AAA');
+  });
+
   it('fails with the refusal, naming the snapshot it took, when it is refused', async () => {
     const anonymize = vi.fn(async () => {
       throw Object.assign(new Error('Phone is not shown to the user. Nothing was masked.'), {

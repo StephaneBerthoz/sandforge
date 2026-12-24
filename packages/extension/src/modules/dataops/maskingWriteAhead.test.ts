@@ -220,6 +220,24 @@ describe('a journal no process writes any more, adopted', () => {
     );
   });
 
+  it('says of a run that kept the values first that it did, so its resume holds to its snapshot', () => {
+    const run = (runId: string, templateId: string) =>
+      ({ runId, orgId: 'org-1', templateId, fingerprint: FINGERPRINT }) as const;
+    const killed = (journaled: Parameters<MaskingJournals['begin']>[0]): void => {
+      const progress = contactProgress();
+      journalsOf()
+        .begin(journaled, () => ({ objects: [progress] }), { namesGiven: () => 'AAAA' })
+        ?.sent(progress, batchOf(1, 200));
+    };
+    killed({ ...run('run-1', 'tpl-1'), snapshot: true });
+    killed(run('run-2', 'tpl-2'));
+
+    const load = (templateId: string) =>
+      journalsOf().adopted('org-1', templateId).load('org-1', templateId, FINGERPRINT);
+    expect(load('tpl-1')).toMatchObject({ id: 'run-1', snapshot: true });
+    expect(load('tpl-2')).not.toHaveProperty('snapshot');
+  });
+
   it('keeps where a call tried again the rows the org refused, and holds them unconfirmed', () => {
     const progress = contactProgress({
       done: true,

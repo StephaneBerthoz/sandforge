@@ -474,6 +474,36 @@ describe('a mask resource', () => {
     expect((await stateOf()).state?.resources['customers']?.status).toBe('partial');
   });
 
+  it('leaves partial a masking that left a contact its snapshot holds no copy of, counts it, and masks it at the next apply', async () => {
+    // Copied in once the snapshot is read, as the first page to mask is asked.
+    let late: string | undefined;
+    const query = world.org.query.bind(world.org);
+    vi.spyOn(world.org, 'query').mockImplementation(async (soql) => {
+      if (late === undefined && soql.endsWith(' ORDER BY Id LIMIT 2000')) {
+        [late] = world.copyIn('Contact', [{ LastName: 'Copied', Email: 'late@example.com' }]);
+      }
+      return query(soql);
+    });
+
+    const applied = await apply();
+
+    expect(applied.code, applied.said).toBe(3);
+    const [step] = applied.result.steps;
+    expect(step).toMatchObject({ resource: 'customers', status: 'partial', exitCode: 3 });
+    expect(step?.reason).toBe(
+      '1 record(s) keep their original values, as its snapshot holds no copy of them: the next ' +
+        'apply masks them',
+    );
+    expect(late).toBeDefined();
+    expect(fieldOf(late, 'Email')).toBe('late@example.com');
+    expect(fieldOf(copied[0], 'Email')).not.toBe('ada@example.com');
+    // Counted, never named: this answer reaches a pipeline's logs.
+    expect(`${JSON.stringify(applied.answer)}${applied.said}`).not.toContain(late!.slice(0, 15));
+
+    expect((await apply()).code).toBe(0);
+    expect(fieldOf(late, 'Email')).not.toBe('late@example.com');
+  });
+
   it('leaves partial a masking whose verification said nothing, never taken for one verified', async () => {
     writeFile(file({ verify: true }));
 

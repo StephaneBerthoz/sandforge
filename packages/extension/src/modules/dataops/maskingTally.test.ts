@@ -8,6 +8,7 @@ import {
   maskingResultObjects,
   maskingStatus,
   maskingTotals,
+  rowsToResume,
   type MaskingTally,
 } from './maskingTally.js';
 
@@ -67,5 +68,40 @@ describe('the tally of a masking run', () => {
     expect(maskingAuditCounts(some)).toEqual([
       expect.objectContaining({ objectApiName: 'Contact', updated: 1, failed: 0, notSent: 1 }),
     ]);
+  });
+
+  it('counts as not masked, and not as rows a resume masks, those left for want of a copy', () => {
+    const ids = ['003000000000003AAA'];
+    const tally = tallyOf('Contact', {
+      total: 2,
+      masked: 2,
+      notInSnapshot: 1,
+      notInSnapshotIds: ids,
+    });
+
+    expect(maskingTotals([tally])).toMatchObject({ recordsNotMasked: 1, recordsNotInSnapshot: 1 });
+    expect(rowsToResume([tally])).toBe(0);
+    expect(maskingResultObjects([tally])[0]).toMatchObject({
+      notMasked: 1,
+      notInSnapshot: 1,
+      notInSnapshotIds: ids,
+    });
+    expect(maskingAuditCounts([tally])[0]).toMatchObject({ updated: 2, notSent: 1 });
+    // Nothing was refused: the run did what it holds to, and says what it left.
+    const alone = tallyOf('Contact', { total: 1, notInSnapshot: 1, countedSince: true });
+    expect(maskingStatus([alone], false)).toBe('partial');
+  });
+
+  it('counts them once in a resume, whose own count of the rows holds them', () => {
+    const stopped = tallyOf('Contact', {
+      total: 10,
+      masked: 3,
+      notInSnapshot: 2,
+      countedSince: true,
+      done: false,
+    });
+
+    expect(maskingTotals([stopped]).recordsNotMasked).toBe(7);
+    expect(rowsToResume([stopped])).toBe(5);
   });
 });

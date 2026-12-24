@@ -2928,6 +2928,8 @@
       "keepHint": "Antes de la primera escritura se toma un respaldo de los campos que enmascara la ejecución. Si no puede contener todas las filas que la ejecución enmascararía, no se enmascara nada.",
       "taken_one": "Los valores anteriores al enmascaramiento se conservan en un respaldo de {{formatted}} registro: Restaurar los devuelve.",
       "taken_other": "Los valores anteriores al enmascaramiento se conservan en un respaldo de {{formatted}} registros: Restaurar los devuelve.",
+      "notHeld_one": "{{formatted}} registro conserva sus valores ({{objects}}): el respaldo no contiene ninguna copia de él, casi siempre porque se creó después, y Restaurar no habría podido devolverlo. Pulse Aplicar de nuevo para enmascararlo.",
+      "notHeld_other": "{{formatted}} registros conservan sus valores ({{objects}}): el respaldo no contiene ninguna copia de ellos, casi siempre porque se crearon después, y Restaurar no habría podido devolverlos. Pulse Aplicar de nuevo para enmascararlos.",
       "openRestore": "Abrir en Respaldos",
       "refused": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. Un objeto con más filas de las que guarda un respaldo se enmascara por tramos: marque «Enmascarar por tramos» en la confirmación. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores».",
       "refusedEncrypted": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. {{fields}}: campos cifrados que el usuario con el que SandForge se conecta ve enmascarados, al no tener el permiso View Encrypted Data; un respaldo conservaría las máscaras, no los valores. Dé a ese usuario View Encrypted Data y pulse Aplicar de nuevo. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores».",

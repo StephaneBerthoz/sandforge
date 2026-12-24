@@ -49,6 +49,7 @@ import {
   type DataOpsTab,
 } from './dataOpsLanding';
 import type { AnonymizationTemplateDraft } from './AnonymizationTemplateEditor';
+import { readLeftWithoutCopy } from './LeftWithoutCopy';
 import type { TemplateDraft } from './TemplateFromOrg';
 import {
   accordPayloadOf,
@@ -1201,6 +1202,7 @@ export const DataOpsPage: React.FC = () => {
               onStop={anonymizeStop.cancel}
               stopRequested={anonymizeStop.requested}
               snapshotTaken={maskedHere ? anonymizeSnapshot : null}
+              leftWithoutCopy={maskedHere ? readLeftWithoutCopy(anonymizeAnswer) : []}
               onOpenRestore={openBackupsOn}
               {...(verifyFrom !== undefined ? { verifyFrom } : {})}
               snapshotRefused={maskedHere && anonymizeMutation.errorCode === 'SNAPSHOT_NOT_TAKEN'}

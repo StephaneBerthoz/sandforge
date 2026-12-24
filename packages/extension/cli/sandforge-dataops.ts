@@ -117,7 +117,12 @@ import {
   wouldBeRefusedLine,
   type RunRefusal,
 } from './runRefused.js';
-import { realRunWords, sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
+import {
+  realRunLine,
+  realRunWords,
+  sayDryRunVerdict,
+  type DryRunVerdict,
+} from './dryRunVerdict.js';
 import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import { productionTargetRefusal, type TypedTarget } from './targetKind.js';
 import { relayTakes } from './relayWords.js';
@@ -316,11 +321,14 @@ copies: 0 named, whatever it found; 3 a folder that could not be read, whose
 copies are not counted.
 
 A run takes a snapshot of the records it masks, their masked fields as they are,
-before its first write, and writes nothing unless the snapshot holds every one of
-them. A production org is refused before anything is read (PRODUCTION_TARGET);
-a dry run reads it, and says a run would be refused there. A --restore into a
-production org is refused too (PRODUCTION_TARGET), before any snapshot is read
-or written back.
+before its first write, writes nothing unless it was read whole, and masks only
+the records it holds. A record created after the snapshot was read keeps its
+values, as no restore could give them back: it is counted, named by its Id under
+--json (notInSnapshotIds), the run exits 3, and says the line that masks it. A
+production org is refused before anything is read (PRODUCTION_TARGET); a dry run
+reads it, and says a run would be refused there. A --restore into a production
+org is refused too (PRODUCTION_TARGET), before any snapshot is read or written
+back.
 
 With --slices, each slice is backed up just before it is masked, and masked from
 that backup, so a record created since is never masked without one: a run says
@@ -365,7 +373,8 @@ among the reasons —, or a
 --dry-run saw that a run would be refused; 2 a bad command line,
 or a question with no terminal to answer it (give --yes); 3 the run left
 records unmasked, their personal data still in the org (--resume masks what
-it left) — of a run in slices, slices it did not reach, stopped by
+it left, but the records its snapshot holds no copy of, created since it was
+read: a new run masks those) — of a run in slices, slices it did not reach, stopped by
 --max-requests or the org's day, or records created during it in a range a
 slice masked —, or the restore left values as they are (rows the org refused, a
 snapshot that holds part of the records, or records of a Sync run's snapshot
@@ -773,7 +782,13 @@ interface ResultObject {
   notMasked: number;
   /** Of a resume that read rows back by Id, those that already held what the call had sent. */
   alreadyMasked?: number;
+  /** Those left because the snapshot of the run holds no copy of them, and their Ids. */
+  notInSnapshot?: number;
+  notInSnapshotIds?: string[];
 }
+
+/** The most Ids a line to run again is given: past it, the same line is run whole. */
+const IDS_IN_A_LINE = 50;
 
 /** The rules of a template that mask `object`: those naming it, and a wildcard. */
 function rulesOf(template: Listed, object: string): Listed['rules'] {
@@ -832,7 +847,8 @@ export function resultLines(
     lines.push(
       `  ${o.objectApiName.padEnd(28)} counted ${o.total}  masked ${o.processed}  ` +
         `refused ${o.failed}  still original ${o.notMasked}` +
-        (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : ''),
+        (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +
+        (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : ''),
     );
   }
   const errors = (payload.errors as Array<{ objectApiName: string; message: string }>) ?? [];
@@ -856,6 +872,35 @@ export function resultLines(
     );
   }
   return lines;
+}
+
+/**
+ * The line that masks the records a run left because its snapshot holds no
+ * copy of them, object by object: them alone, named by their Ids, for a whole
+ * run would mask again what this one masked; the same line when they are too
+ * many for one. Exported so it can be tested.
+ *
+ * @param words - The words of the line the run was given, after the command.
+ */
+export function notInSnapshotLines(
+  words: readonly string[],
+  objects: readonly ResultObject[],
+): string[] {
+  return objects.flatMap(({ objectApiName, notInSnapshot = 0, notInSnapshotIds: ids = [] }) => {
+    if (notInSnapshot === 0) return [];
+    const head = `To mask the ${notInSnapshot} ${objectApiName} record(s) its snapshot does not hold`;
+    if (ids.length < notInSnapshot || ids.length > IDS_IN_A_LINE) {
+      return [`${head}: the same line again, without --resume, which masks every record again.`];
+    }
+    const only = `Id IN (${ids.map((id) => `'${id}'`).join(', ')})`;
+    const again = realRunWords(words, {
+      drop: ['--resume'],
+      // The attestation of this run stays where it was written.
+      dropValues: ['--object', '--where', '--out'],
+      add: ['--object', objectApiName, '--where', only],
+    });
+    return [`${head}, and them alone:`, `  ${realRunLine({ tool: 'dataops', words: again })}`];
+  });
 }
 
 /**
@@ -2439,13 +2484,17 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // A set left open holds slices not reached, or rows created in a range a
   // slice masked: personal data the run did not mask, whatever it counted.
   if (left > 0 || set?.state === 'open') {
-    // Of a set, the handler's own words say how the run goes on.
-    if (set === undefined) {
+    // Of a set, the handler's own words say how the run goes on. A resume
+    // masks nothing its snapshot does not hold: a run of their own does.
+    const uncopied = Number(answer.payload?.recordsNotInSnapshot ?? 0);
+    if (set === undefined && left > uncopied) {
       log(
         'A resume masks only what this run left: the same line with --resume, in place of the ' +
           'snapshot it does not take again.',
       );
     }
+    const objects = (answer.payload?.objects as ResultObject[] | undefined) ?? [];
+    for (const line of notInSnapshotLines(argv.slice(2), objects)) log(line);
     // Personal data stays in the org: a pipeline that masks after a refresh
     // went on as if it had masked everything.
     process.exitCode = PARTIAL_EXIT;

@@ -21,9 +21,9 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
 
 /*
  * What a masking reads before it writes: the tasks and events the org
- * archived, which a plain query leaves out, and the encrypted fields the user
- * reads masked, whose mask is no value to keep. The org answers as Salesforce
- * does (`SlicedOrg`).
+ * archived, which a plain query leaves out, the encrypted fields the user
+ * reads masked, whose mask is no value to keep, and the records its snapshot
+ * holds no copy of. The org answers as Salesforce does (`SlicedOrg`).
  */
 
 /** The `n`-th id of the object of `prefix`. */
@@ -405,6 +405,190 @@ describe('DataOpsHandler — what a masking reads', () => {
 
       await send('dataops:rollback', { operationId: 'm1-snapshot' }, 'r1');
       expect(org.row(idOf('003', 1))?.SSN__c).toBe('123451000');
+    });
+  });
+
+  describe('of a record its snapshot holds no copy of', () => {
+    const EMAIL = [
+      {
+        fieldPattern: 'Contact.Email',
+        ruleType: 'constant',
+        config: { constantValue: 'masked@example.invalid' },
+      },
+    ];
+    const MASKED = 'masked@example.invalid';
+    const person = (n: number, prefix = 'person'): SlicedRow => ({
+      Id: idOf('003', n),
+      Email: `${prefix}${n}@corp-sample.test`,
+      CreatedDate: '2020-01-01T00:00:00.000Z',
+      SystemModstamp: '2020-01-01T00:00:00.000Z',
+    });
+    /** The read of the rows to mask: a page by Id, or rows by Id a resume tries again. */
+    const readsRowsToMask = (soql: string): boolean =>
+      soql.startsWith('SELECT Id, Email FROM Contact') &&
+      (soql.includes(' ORDER BY Id LIMIT ') || soql.includes('Id IN ('));
+    /** An org of `count` contacts where `meanwhile` happens once, between the snapshot and that read. */
+    function meanwhileOrg(count: number, meanwhile: (org: SlicedOrg) => void): SlicedOrg {
+      let happened = false;
+      const org: SlicedOrg = orgOf(
+        Array.from({ length: count }, (_, i) => person(i + 1)),
+        {
+          beforeQuery: (soql) => {
+            if (happened || !readsRowsToMask(soql)) return;
+            happened = true;
+            meanwhile(org);
+          },
+        },
+      );
+      return org;
+    }
+    const emails = (org: SlicedOrg): unknown[] => org.rows.map((row) => row.Email);
+    const run = async (more: Record<string, unknown> = {}, id = 'm1'): Promise<void> => {
+      const templateId = (more.templateId as string | undefined) ?? (await template(EMAIL));
+      await send('dataops:anonymize', { objects: ['Contact'], ...more, templateId }, id);
+    };
+
+    it('leaves a contact created after its snapshot as it is, names it, and says to run again', async () => {
+      const org = meanwhileOrg(2, (o) => o.insert(person(3)));
+
+      await run({ snapshot: true });
+
+      expect(emails(org)).toEqual([MASKED, MASKED, 'person3@corp-sample.test']);
+      const answer = last('dataops:anonymize:response');
+      expect(answer).toMatchObject({
+        status: 'partial',
+        recordsProcessed: 2,
+        recordsFailed: 0,
+        recordsNotMasked: 1,
+        recordsNotInSnapshot: 1,
+        objects: [
+          {
+            objectApiName: 'Contact',
+            processed: 2,
+            notMasked: 1,
+            notInSnapshot: 1,
+            notInSnapshotIds: [idOf('003', 3)],
+          },
+        ],
+      });
+      expect(answer?.message).toContain('Contact 1');
+      expect(answer?.message).toContain('holds no copy');
+      expect(answer?.message).toContain('Run it again');
+
+      // The way it names masks it, a snapshot of its own taken first.
+      await run({ snapshot: true }, 'm2');
+      expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+      expect(emails(org)).toEqual([MASKED, MASKED, MASKED]);
+    });
+
+    it('has its restore give back every value it wrote over', async () => {
+      const org = meanwhileOrg(2, (o) => o.insert(person(3)));
+      await run({ snapshot: true });
+
+      await send('dataops:rollback', { operationId: 'm1-snapshot' }, 'r1');
+
+      expect(last('dataops:rollback:response')).toMatchObject({ status: 'success' });
+      expect(emails(org)).toEqual([1, 2, 3].map((n) => `person${n}@corp-sample.test`));
+    });
+
+    it('offers no resume over that contact alone, which a resume would find in no snapshot either', async () => {
+      meanwhileOrg(2, (o) => o.insert(person(3)));
+      const templateId = await template(EMAIL);
+      await run({ templateId, snapshot: true });
+      expect(last('dataops:anonymize:response')?.message).not.toContain('Resume');
+
+      await send('dataops:anonymize:coverage', { templateId, objects: ['Contact'] }, 'c1');
+
+      expect(last('dataops:anonymize:coverage:response')?.checkpoint).toBeUndefined();
+    });
+
+    /** A run of 250 contacts stopped by a cancel after its first 200, then a contact created. */
+    async function stoppedThenCreated(
+      templateId: string,
+      more: Record<string, unknown>,
+    ): Promise<SlicedOrg> {
+      const org = orgOf(
+        Array.from({ length: 250 }, (_, i) => person(i + 1)),
+        { afterUpdate: () => registry.abort('m1') },
+      );
+      await run({ templateId, ...more });
+      expect(last('dataops:anonymize:response')).toMatchObject({
+        cancelled: true,
+        recordsNotMasked: 50,
+      });
+      org.insert(person(251));
+      return org;
+    }
+
+    it('is held to by a resume, which masks only what the snapshot of the run it carries on holds', async () => {
+      const templateId = await template(EMAIL);
+      const org = await stoppedThenCreated(templateId, { snapshot: true });
+
+      await run({ templateId, resumeFrom: 'm1' }, 'm2');
+
+      expect(org.row(idOf('003', 250))?.Email).toBe(MASKED);
+      expect(org.row(idOf('003', 251))?.Email).toBe('person251@corp-sample.test');
+      expect(last('dataops:anonymize:response')).toMatchObject({
+        status: 'partial',
+        recordsProcessed: 50,
+        recordsNotMasked: 1,
+        recordsNotInSnapshot: 1,
+      });
+      await send('dataops:rollback', { operationId: 'm1-snapshot' }, 'r1');
+      expect(emails(org)).toEqual(org.rows.map((_, i) => `person${i + 1}@corp-sample.test`));
+    });
+
+    it('refuses the resume of a run whose snapshot was deleted since, and offers none', async () => {
+      const templateId = await template(EMAIL);
+      const org = await stoppedThenCreated(templateId, { snapshot: true });
+      await send('backup:delete', { operationIds: ['m1-snapshot'] }, 'd1');
+
+      await send('dataops:anonymize:coverage', { templateId, objects: ['Contact'] }, 'c1');
+      const coverage = last('dataops:anonymize:coverage:response');
+      expect(coverage?.checkpoint).toBeUndefined();
+      expect(coverage?.resumeRefused).toContain('m1-snapshot');
+
+      await run({ templateId, resumeFrom: 'm1' }, 'm2');
+      expect(last('dataops:error')).toMatchObject({ code: 'NOTHING_TO_RESUME' });
+      expect(org.row(idOf('003', 250))?.Email).toBe('person250@corp-sample.test');
+
+      // The way it names.
+      await run({ templateId, snapshot: true }, 'm3');
+      expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+      expect(new Set(emails(org))).toEqual(new Set([MASKED]));
+    });
+
+    it('resumes a run that kept no value over every record, as before', async () => {
+      const templateId = await template(EMAIL);
+      const org = await stoppedThenCreated(templateId, {});
+
+      await run({ templateId, resumeFrom: 'm1' }, 'm2');
+
+      expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+      expect(new Set(emails(org))).toEqual(new Set([MASKED]));
+    });
+
+    it('masks it in a run asked to keep no value', async () => {
+      const org = meanwhileOrg(2, (o) => o.insert(person(3)));
+
+      await run();
+
+      expect(emails(org)).toEqual([MASKED, MASKED, MASKED]);
+      expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+      expect(last('dataops:anonymize:response')).not.toHaveProperty('recordsNotInSnapshot');
+    });
+
+    it('leaves a contact that left the filter since as it is too, and says its snapshot holds it', async () => {
+      const org = meanwhileOrg(3, (o) => {
+        Object.assign(o.row(idOf('003', 2)) ?? {}, { Email: 'elsewhere2@corp-sample.test' });
+      });
+
+      await run({ snapshot: true, where: "(Email LIKE 'person%')" });
+
+      expect(emails(org)).toEqual([MASKED, 'elsewhere2@corp-sample.test', MASKED]);
+      const answer = last('dataops:anonymize:response');
+      expect(answer).toMatchObject({ status: 'success', recordsProcessed: 2, recordsNotMasked: 0 });
+      expect(answer?.message).toContain('1 record(s) of its snapshot');
     });
   });
 });

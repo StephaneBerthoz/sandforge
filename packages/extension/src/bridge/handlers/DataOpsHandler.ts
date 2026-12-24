@@ -191,8 +191,15 @@ import {
   maskingResultObjects,
   maskingStatus,
   maskingTotals,
+  notInSnapshotOf,
+  rowsToResume,
   type MaskingTally,
 } from '../../modules/dataops/maskingTally.js';
+import {
+  HeldBySnapshot,
+  keepNotInSnapshot,
+  snapshotSentence,
+} from '../../modules/dataops/heldBySnapshot.js';
 import {
   MaskingJournals,
   type MaskingStanding,
@@ -1405,7 +1412,7 @@ export class DataOpsHandler implements DomainHandler {
     backups: () => this.backupRecords?.directory,
     checkpoints: () => new MaskingCheckpointStore(this.deps.configStore),
     log: (line) => this.deps.log(line),
-    apply: () => (this.onCommandLine ? 'the same line without --resume' : 'Apply'),
+    apply: () => this.applyWord(),
   });
 
   /**
@@ -5082,6 +5089,36 @@ export class DataOpsHandler implements DomainHandler {
   }
 
   /**
+   * The records a masking run may write over when its values are kept first:
+   * those of its own snapshot, or, of a resume, of the one the run it carries
+   * on took. None of a run that kept no value: it masks every row it reads.
+   */
+  private copiesOf(own?: string, carriesOn?: string): HeldBySnapshot | undefined {
+    if (own === undefined && carriesOn === undefined) return undefined;
+    const snapshotId = own ?? `${carriesOn}-snapshot`;
+    const { configStore, log } = this.deps;
+    if (own === undefined && !configStore.get(`backup:${snapshotId}`)) return undefined;
+    return new HeldBySnapshot(snapshotId, {
+      resumed: own === undefined,
+      batches: (objectApiName) => this.backupBatches(snapshotId, objectApiName),
+      keep: (left) => keepNotInSnapshot(configStore, snapshotId, left, log),
+    });
+  }
+
+  /** Why no resume carries a run on: the snapshot that held the values it masks was deleted since. */
+  private snapshotGone(run: MaskingCheckpoint): string | undefined {
+    const snapshotId = `${run.id}-snapshot`;
+    if (run.snapshot !== true || this.deps.configStore.get(`backup:${snapshotId}`))
+      return undefined;
+    return resumes.resumeRefusals.snapshotGone({ ...run, apply: this.applyWord() }, snapshotId);
+  }
+
+  /** How a refused resume names the run that masks every record again, for whoever reads it. */
+  private applyWord(): string {
+    return this.onCommandLine ? 'the same line without --resume' : 'Apply';
+  }
+
+  /**
    * Why a masking run would leave values it was asked to mask, or undefined
    * when it masks every field its template names on the rows it reads: no rule
    * of the template names an object of the run; a field it names is not one
@@ -6088,6 +6125,8 @@ export class DataOpsHandler implements DomainHandler {
      * snapshot its verification reads; the run's entry names it too.
      */
     let carriesOn: string | undefined;
+    /** Of a run whose values are kept first, in no slice: the records its snapshot holds. */
+    let copies: HeldBySnapshot | undefined;
     /**
      * Of a run in slices, its set as its manifest keeps it, once opened or
      * resumed: each slice's snapshot, how far its masking got, what it left.
@@ -6244,7 +6283,8 @@ export class DataOpsHandler implements DomainHandler {
       // A run of every record read to its end says where the org stands, whatever died before it.
       const whole = carriesOn === undefined && !sliceSet && tallies.every((t) => t.done);
       const checkpoints = this.journals.settling(operationId, whole);
-      const { recordsNotMasked } = maskingTotals(tallies);
+      // What it left for want of a copy, a resume would find in no snapshot either.
+      const toResume = rowsToResume(tallies);
       // A call whose answer never came may have changed the org as well.
       const handled = tallies.reduce(
         (sum, t) => sum + t.masked + t.nothingToMask + t.refused + t.unanswered,
@@ -6255,7 +6295,7 @@ export class DataOpsHandler implements DomainHandler {
       try {
         // A set of slices done, or given up, is resumed no more.
         if (
-          (recordsNotMasked === 0 && sliceSet?.state !== 'open' && !historyLeft) ||
+          (toResume === 0 && sliceSet?.state !== 'open' && !historyLeft) ||
           (sliceSet !== undefined && sliceSet.state !== 'open')
         ) {
           checkpoints.clear(payload.orgId, payload.templateId);
@@ -6292,6 +6332,7 @@ export class DataOpsHandler implements DomainHandler {
           // The names the run made up, counted: a resume gives none of them
           // again. A resume of a run that kept none adds its own to nothing.
           ...(drawing ? { namesGiven: drawing.namesGiven() } : {}),
+          ...(copies ? { snapshot: true as const } : {}),
           ...(sliceSet ? { setId: sliceSet.setId } : {}),
           ...historyKept(),
           ...rulesKept(),
@@ -6455,6 +6496,11 @@ export class DataOpsHandler implements DomainHandler {
           return;
         }
         if (resumed.setId === undefined) carriesOn = resumed.id;
+        const uncopied = this.snapshotGone(resumed);
+        if (uncopied !== undefined) {
+          refuseResume(uncopied);
+          return;
+        }
       }
       // A new run of the template while its set of slices is open is refused
       // before anything is counted: the run is resumed, or the set given up.
@@ -7004,6 +7050,7 @@ export class DataOpsHandler implements DomainHandler {
             'names it made up, so this one may give again a name or an address that run gave.',
         );
       }
+      copies = this.copiesOf(snapshot?.operationId, carriesOn);
       // Its head written before the first call, in place of the journal the run's start adopted.
       const { orgId, templateId } = payload;
       const standing = (): MaskingStanding => ({
@@ -7013,7 +7060,15 @@ export class DataOpsHandler implements DomainHandler {
       journal = sliceSet
         ? undefined
         : this.journals.begin(
-            { runId: operationId, carriesOn, orgId, templateId, fingerprint, ...rulesKept() },
+            {
+              runId: operationId,
+              carriesOn,
+              ...(copies ? { snapshot: true as const } : {}),
+              orgId,
+              templateId,
+              fingerprint,
+              ...rulesKept(),
+            },
             standing,
             engine,
           );
@@ -7470,6 +7525,7 @@ export class DataOpsHandler implements DomainHandler {
         const inSet = sliceSet?.objects.find((o) => o.objectApiName === safeObj);
         if (inSet) keepMaskedOfSet(inSet, fields, maskedRules);
         failure.batchSize = MASKING_BATCH_SIZE;
+        await copies?.of(tally);
 
         /**
          * Mask rows read from the object and write them back, two hundred an
@@ -7482,13 +7538,15 @@ export class DataOpsHandler implements DomainHandler {
          * @returns Whether it stopped before every batch was written.
          */
         const writeBack = async (
-          records: Array<Record<string, unknown>>,
+          rowsRead: Array<Record<string, unknown>>,
           onAnswered: (batch: ReadonlyArray<Record<string, unknown>>, refused: string[]) => void,
           onUnanswered: (
             batch: ReadonlyArray<Record<string, unknown>>,
             sent: UnconfirmedRow[],
           ) => void,
         ): Promise<boolean> => {
+          // Of a run that keeps the values first, only the rows its snapshot holds.
+          const records = copies?.only(tally, rowsRead) ?? rowsRead;
           forCheckpoints.rows(safeObj, records);
           // Each row by the rules its kind of account can hold: see `maskedFields`.
           const rulesOfEach = records.map(rulesOf);
@@ -7773,6 +7831,7 @@ export class DataOpsHandler implements DomainHandler {
           progress.afterId = nextAfterId;
         }
         if (cancelled || usageAtStop()) break;
+        copies?.toItsEnd(tally);
       }
 
       // What field history is still to delete — the resume's, of the run it
@@ -7852,6 +7911,7 @@ export class DataOpsHandler implements DomainHandler {
               }
             : {}),
           ...historyCounts,
+          ...notInSnapshotOf(tallies),
         },
       });
       const historyWords = historyEnd ? historyRunSentence(historyEnd) : '';
@@ -7862,7 +7922,9 @@ export class DataOpsHandler implements DomainHandler {
           ? 'cancelled'
           : limitHit
             ? `stopped at ${limitHit.usagePercent}% of the org's API requests`
-            : 'refused by the org';
+            : recordsFailed > 0
+              ? 'refused by the org'
+              : 'left without a copy';
         this.deps.log(
           `[WARN] dataops:anonymize ${operationId} ${why}: ${recordsNotMasked} record(s) ` +
             `not masked — ${left}`,
@@ -7913,7 +7975,7 @@ export class DataOpsHandler implements DomainHandler {
       // Said once the run left something a resume can mask, and not for a run
       // that left nothing.
       const resumeHint =
-        resumable && recordsNotMasked > 0 ? ' Resume masks only what this run left.' : '';
+        resumable && rowsToResume(tallies) > 0 ? ' Resume masks only what this run left.' : '';
       const duplicatesSaid = maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId));
       const slicesSaid = sliceSet
         ? this.slicesSentence(sliceSet, sliceStop, replies.voice, recordsNotMasked > 0, lateUnread)
@@ -7922,6 +7984,7 @@ export class DataOpsHandler implements DomainHandler {
         ranMessage +
         resumes.alreadyMaskedSentence(tallies) +
         (slicesSaid ? ` ${slicesSaid}` : resumeHint) +
+        (copies ? snapshotSentence(tallies, copies.snapshotId) : '') +
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
         (historyWords ? ` ${historyWords}` : '');
       replies.ended({
@@ -7932,6 +7995,7 @@ export class DataOpsHandler implements DomainHandler {
         recordsProcessed,
         recordsFailed,
         recordsNotMasked,
+        ...notInSnapshotOf(tallies),
         ...resumes.alreadyMaskedOf(tallies),
         objects: maskingResultObjects(tallies),
         message,
@@ -8248,8 +8312,6 @@ export class DataOpsHandler implements DomainHandler {
       // run in slices is found by its set's size.
       const reading = this.journals.reading(parsed.orgId, parsed.templateId);
       const { checkpoints } = reading;
-      // Of whole objects, what the journal or a run's note says refuses the resume, named.
-      const resumeRefused = openSet ? undefined : reading.refusal;
       const checkpoint =
         (openSet
           ? checkpoints.load(
@@ -8263,6 +8325,11 @@ export class DataOpsHandler implements DomainHandler {
           parsed.templateId,
           maskingFingerprint(template.rules, planned, filterOf(parsed)),
         );
+      // Of whole objects, what the journal or a run's note says refuses the resume, named, or
+      // the snapshot it would hold to, deleted since.
+      const resumeRefused = openSet
+        ? undefined
+        : (reading.refusal ?? (checkpoint && this.snapshotGone(checkpoint)));
       const ofTemplate = template;
       /** Past where it stopped, the rows a resume reads, counted as the run counts them. */
       const countPast = (name: string, after?: string): Promise<number | null> =>

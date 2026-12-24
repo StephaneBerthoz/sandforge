@@ -138,6 +138,16 @@ export interface MaskingOfSnapshot {
   templateId: string;
   templateName: string;
   rules: MaskingRuleKept[];
+  /** Per object, the records the run left because the snapshot holds no copy of them. */
+  notInSnapshot?: NotInSnapshot[];
+}
+
+/** Of an object, the records a masking left because its snapshot holds no copy of them. */
+export interface NotInSnapshot {
+  objectApiName: string;
+  records: number;
+  /** Their Ids, the first of them (`heldBySnapshot.ts`). */
+  ids: string[];
 }
 
 /**

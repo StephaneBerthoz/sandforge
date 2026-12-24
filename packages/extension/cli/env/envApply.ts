@@ -1616,9 +1616,10 @@ async function runReplayStep(
 
 /**
  * How a masking ended: applied once it went through every record and left
- * no value as it was; partial when it left some, refused by the org; as every
- * run ends otherwise, a field the org does not show the user among them, which
- * the script refuses before it writes.
+ * no value as it was; partial when it left some, refused by the org, or left
+ * as they are because its snapshot holds no copy of them, which it says; as
+ * every run ends otherwise, a field the org does not show the user among them,
+ * which the script refuses before it writes.
  *
  * Asked to verify itself, it is partial too when its verification found a
  * value left or a record not read, or said nothing. The script then ends 1
@@ -1636,11 +1637,19 @@ function maskEnd(
   const ended = runEnd(ran, undefined, undefined);
   if (ran !== DONE_EXIT && ran !== PARTIAL_EXIT) return ended;
   const shorts: string[] = [];
-  const left = (masking?.objects ?? []).reduce((sum, object) => sum + object.notMasked, 0);
+  const objects = masking?.objects ?? [];
+  const noCopy = objects.reduce((sum, object) => sum + (object.notInSnapshot ?? 0), 0);
+  const left = objects.reduce((sum, object) => sum + object.notMasked, 0) - noCopy;
   if (ran === DONE_EXIT && (masking?.short !== undefined || left > 0)) {
     shorts.push(
       masking?.short ??
         `${left} record(s) still hold their original values: the next apply masks them again`,
+    );
+  }
+  if (noCopy > 0) {
+    shorts.push(
+      `${noCopy} record(s) keep their original values, as its snapshot holds no copy of them: ` +
+        'the next apply masks them',
     );
   }
   const unverified = verified ? maskVerifiedShort(verify.found) : undefined;

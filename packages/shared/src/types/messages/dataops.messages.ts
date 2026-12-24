@@ -886,9 +886,16 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
     recordsFailed: number;
     /**
      * Records still holding their original values: the ones the org refused,
-     * and the ones a cancel or the API limit kept the run from reaching.
+     * the ones a cancel or the API limit kept the run from reaching, and those
+     * left for want of a copy.
      */
     recordsNotMasked: number;
+    /**
+     * Of those, the records left as they are because the snapshot of the run
+     * holds no copy of them, most often created since it was read: no restore
+     * could give their values back. A new run masks them. Absent when none.
+     */
+    recordsNotInSnapshot?: number;
     /**
      * Of a resume that read back by Id the rows of the call the run it carries
      * on stopped during, those that already held what the call had sent:
@@ -899,7 +906,9 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      * Per object, the records it held when the run counted them, those done
      * with (masked, or holding nothing to mask), those refused, and those still
      * holding their original values; of a resume that read rows back, those
-     * that already held what the call had sent.
+     * that already held what the call had sent; of a run that keeps the values
+     * first, those left because its snapshot holds no copy of them, with the
+     * Ids of the first 2,000.
      */
     objects: Array<{
       objectApiName: string;
@@ -908,6 +917,8 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       failed: number;
       notMasked: number;
       alreadyMasked?: number;
+      notInSnapshot?: number;
+      notInSnapshotIds?: string[];
     }>;
     message: string;
     /** Why the org refused them, per object. */

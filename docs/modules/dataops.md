@@ -263,11 +263,10 @@ What a restore does, in order:
   back every row the run masked, or every slice of its set, with every field
   it masked, each read again as the backup holds it. Otherwise the masking
   counts on, and its box or `--accept-unmask` lets the rewind, the undo or
-  the replay go: after a run that masked records created once its snapshot
-  was read, a run stopped then resumed, a set put back a few slices at a time
-  -- `--restore <set> --rewrite-all` puts it back whole --, a field the
-  restore left out, a value an automation changed again, a record gone when it
-  was read again
+  the replay go: after a run stopped then resumed, a set put back a few slices
+  at a time -- `--restore <set> --rewrite-all` puts it back whole --, a field
+  the restore left out, a value an automation changed again, a record gone
+  when it was read again
 - Has a lifted masking count again, before it writes, when what goes back was
   read while that masking held, and so has the masked values: a backup or the
   snapshot of another run, for the fields it puts back; a slice of the
@@ -369,12 +368,21 @@ mask:
   field, and the tab says it without the slices, refused as well: give that
   user the permission, or untick the box. When the org would not say whether
   the user holds it, the refusal says that instead, with the org's reason:
-  apply again once it answers. Its result points to the backup,
-  and **Open in Backups** opens the Backups tab on it. Unticked, the confirmation names
-  instead the records a restore of the latest backup can never bring back,
-  and nothing is masked in slices. A resume takes no backup: the run it
-  resumes took one -- a run in slices resumed backs up each slice it has
-  left
+  apply again once it answers. A record that backup holds no copy of -- created,
+  or come under the filter, once it was read -- is left as it is, since no
+  restore could give its values back: the run ends partial, exit code 3 on the
+  command line, and says how many per object (`notInSnapshot`, their first
+  2,000 Ids in `notInSnapshotIds`, in its `--json`). Apply again to mask them:
+  a new run takes a backup of its own. The other way round, a record deleted, or
+  that left the filter, once the backup was read is not masked, and the
+  message counts it. A value changed in between on a record the backup does
+  hold is masked, and a restore gives back the one the backup read. Its result
+  points to the backup, and **Open in Backups** opens the Backups tab on it.
+  Unticked, the confirmation names instead the records a restore of the latest
+  backup can never bring back, and nothing is masked in slices. A resume takes
+  no backup: the run it resumes took one, whose records alone it masks, and it
+  is refused once that backup is deleted -- a run in slices resumed backs up
+  each slice it has left
 - **Every field of the template, or nothing.** Once the records are counted,
   and before Production Guard is asked, a run looks up every field its
   template names on the objects that hold records. A describe lists only what
