@@ -81,6 +81,78 @@ describe('everythingKindOf', () => {
     ).toBeUndefined();
   });
 
+  it("names every part of a quote's and of a return's addresses, by name where no describe says the compound", () => {
+    for (const prefix of ['QuoteTo', 'Additional', 'Billing', 'Shipping', 'ShipFrom']) {
+      for (const [part, type] of [
+        ['Street', 'textarea'],
+        ['City', 'string'],
+        ['State', 'string'],
+        ['StateCode', 'picklist'],
+        ['PostalCode', 'string'],
+        ['Country', 'string'],
+        ['CountryCode', 'picklist'],
+        ['Latitude', 'double'],
+        ['Longitude', 'double'],
+      ] as const) {
+        expect(everythingKindOf('Quote', field(prefix + part, type)), prefix + part).toBe(
+          'address',
+        );
+      }
+    }
+    // Its precision says nothing of where, and its other fields are no address.
+    for (const [name, type] of [
+      ['QuoteToGeocodeAccuracy', 'picklist'],
+      ['AdditionalInfo', 'string'],
+      ['AdditionalCityCount', 'double'],
+      ['BillingFrequency', 'string'],
+    ] as const) {
+      expect(everythingKindOf('Quote', field(name, type)), name).toBeUndefined();
+    }
+  });
+
+  it('names every part of an address or a location an admin added, whose compound does not say address', () => {
+    const parts = [
+      ['Home__Street__s', 'textarea'],
+      ['Home__City__s', 'string'],
+      ['Home__StateCode__s', 'picklist'],
+      ['Home__PostalCode__s', 'string'],
+      ['Home__CountryCode__s', 'picklist'],
+      ['Home__Latitude__s', 'double'],
+      ['ns__Site__Longitude__s', 'double'],
+    ] as const;
+    for (const [name, type] of parts) {
+      // Read by its name, with its compound as the org gives it or without.
+      expect(everythingKindOf('Contact', field(name, type)), name).toBe('address');
+      expect(
+        everythingKindOf('Contact', field(name, type, { compoundFieldName: 'Home__c' })),
+        name,
+      ).toBe('address');
+    }
+    for (const [name, type] of [
+      ['Home__GeocodeAccuracy__s', 'picklist'],
+      ['Home__c', 'address'],
+      ['Region_Code__c', 'string'],
+      ['Statement__c', 'string'],
+      ['Latitude_Tested__c', 'string'],
+    ] as const) {
+      expect(everythingKindOf('Contact', field(name, type)), name).toBeUndefined();
+    }
+  });
+
+  it('names a part of an address by its compound where its name says nothing, and a coordinate whatever its compound', () => {
+    expect(
+      everythingKindOf('X', field('DropTown', 'string', { compoundFieldName: 'DropAddress' })),
+    ).toBe('address');
+    expect(
+      everythingKindOf('X', field('DropTown', 'string', { compoundFieldName: 'Name' })),
+    ).toBeUndefined();
+    // A location's coordinates are parts of `Location`: read by their names on
+    // every path, and left by those that gave the compound.
+    expect(
+      everythingKindOf('Location', field('Latitude', 'double', { compoundFieldName: 'Location' })),
+    ).toBe('address');
+  });
+
   it('names a birthdate under any name, and a long text', () => {
     expect(everythingKindOf('Account', field('PersonBirthdate', 'date'))).toBe('birthdate');
     expect(everythingKindOf('X__c', field('Date_Naissance__c', 'date'))).toBe('birthdate');
@@ -215,6 +287,10 @@ describe('isAddressPartNamed', () => {
       'Street',
       'Home_Address__c',
       'Ville__c',
+      'QuoteToCity',
+      'AdditionalPostalCode',
+      'Home__Street__s',
+      'Home__CountryCode__s',
     ]) {
       expect(isAddressPartNamed(name)).toBe(true);
     }

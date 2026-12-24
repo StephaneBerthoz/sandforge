@@ -107,6 +107,8 @@ export interface FieldDescribeResult {
   externalId: boolean;
   referenceTo: string[];
   relationshipName: string | null;
+  /** The compound the field is a part of, which tells the part of an address. */
+  compoundFieldName?: string | null;
   length?: number;
   precision?: number;
   scale?: number;

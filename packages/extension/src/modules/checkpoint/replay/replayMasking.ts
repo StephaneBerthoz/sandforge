@@ -59,6 +59,8 @@ export interface ReplayMaskedField {
   length?: number;
   /** Whether the other org holds the field's values unique, as its describe says. */
   unique?: boolean;
+  /** The compound the field is a part of, which tells the part of an address. */
+  compoundFieldName?: string;
 }
 
 /** What a replay masks of one object. */
@@ -138,6 +140,7 @@ export function replayMaskingOf(
           ? { classification: org.classification }
           : {}),
         ...(field.unique === true ? { unique: true } : {}),
+        ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
       };
     }),
     classified: masked.filter((field) => byClassification.has(field.name)).map((f) => f.name),

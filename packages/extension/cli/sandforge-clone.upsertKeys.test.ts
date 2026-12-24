@@ -9,7 +9,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 
 import { loadOrg, makeConn } from './sfSession.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
-import { adaptDescribe, main } from './sandforge-clone';
+import { adaptDescribe, fieldInfosOf, main } from './sandforge-clone';
 
 /*
  * A clone that anonymizes and upserts wrote every personal External ID as
@@ -181,6 +181,19 @@ describe('sandforge-clone, a personal External ID under --anonymize --upsert', (
     });
     expect(fields.find((f) => f.name === 'LastName')).not.toHaveProperty('externalId');
     expect(fields.find((f) => f.name === 'LastName')).not.toHaveProperty('unique');
+  });
+
+  it('tells discovery and the run which compound a field is a part of, by which the mode everything reads an address', () => {
+    const described = contact([
+      { name: 'OtherCity', compoundFieldName: 'OtherAddress' },
+      { name: 'LastName' },
+    ]) as DescribeSObjectResult;
+    for (const fields of [adaptDescribe(described).fields, fieldInfosOf(described)]) {
+      expect(fields.find((f) => f.name === 'OtherCity')).toMatchObject({
+        compoundFieldName: 'OtherAddress',
+      });
+      expect(fields.find((f) => f.name === 'LastName')).not.toHaveProperty('compoundFieldName');
+    }
   });
 
   it('says before the run which it may write as read, upserts by it, and names it apart from what it anonymized', async () => {

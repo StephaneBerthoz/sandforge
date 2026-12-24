@@ -140,6 +140,7 @@ import {
   graphWithoutUpsertKeys,
   keysAsReadOf,
   keysAsReadSummaryLines,
+  personalFactsOf,
   personalUpsertKeysOf,
   upsertKeysAsReadLines,
 } from '../src/modules/forge/uniquePersonalFields.js';
@@ -1538,9 +1539,8 @@ export function adaptDescribe(raw: DescribeSObjectResult): ObjectDescribe {
       // order would wait on it again.
       createable: f.createable !== false,
       updateable: f.updateable !== false,
-      // What the detector is told of a key (`personalFieldsWithKeys`).
-      ...(f.externalId === true ? { externalId: true } : {}),
-      ...(f.unique === true ? { unique: true } : {}),
+      // What says it personal besides: a key, the part of an address.
+      ...personalFactsOf(f),
     })),
     childRelationships: raw.childRelationships.map((c) => ({
       childSObject: c.childSObject,

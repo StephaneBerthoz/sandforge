@@ -52,6 +52,8 @@ export interface KeyedField {
   type: string;
   externalId?: boolean;
   unique?: boolean;
+  /** The compound it is a part of, by which the mode `everything` tells the part of an address. */
+  compoundFieldName?: string;
 }
 
 /**
@@ -74,21 +76,27 @@ export function personalFieldsWithKeys(
 }
 
 /**
- * A field as the detector is told of it: its name, its type, and whether it
- * is an External ID or unique.
+ * What of a field's describe, besides its name and its type, says whether it
+ * is personal: whether it is a key, which the detector is told of
+ * ({@link personalFieldsWithKeys}), and the compound it is a part of.
  */
-export function keyedFieldOf(field: {
-  name: string;
-  type?: string;
-  externalId?: boolean;
-  unique?: boolean;
-}): KeyedField {
+export function personalFactsOf(field: {
+  externalId?: boolean | null;
+  unique?: boolean | null;
+  compoundFieldName?: string | null;
+}): Pick<KeyedField, 'externalId' | 'unique' | 'compoundFieldName'> {
   return {
-    name: field.name,
-    type: field.type ?? '',
     ...(field.externalId === true ? { externalId: true } : {}),
     ...(field.unique === true ? { unique: true } : {}),
+    ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
   };
+}
+
+/** A field as the detector and the mode are told of it: its name, its type, {@link personalFactsOf}. */
+export function keyedFieldOf(
+  field: { name: string; type?: string } & Parameters<typeof personalFactsOf>[0],
+): KeyedField {
+  return { name: field.name, type: field.type ?? '', ...personalFactsOf(field) };
 }
 
 /** A field of the source's describe, as much as an upsert key is chosen by. */
@@ -568,19 +576,23 @@ export class DistinctPseudonyms {
 }
 
 /**
- * `{ unique: true }` when the source or the target holds the field unique —
- * the target, under the name the field is written by, is the one that refuses
- * a value twice —, nothing otherwise: what the anonymizer is told of it.
+ * What the anonymizer is told of a field besides its name, its type and its
+ * length: that the source or the target holds it unique — the target, under
+ * the name the field is written by, is the one that refuses a value twice —,
+ * and the compound it is a part of.
  */
-export function heldUnique(
-  source: { unique?: boolean } | undefined,
+export function writtenFieldFacts(
+  source: { unique?: boolean; compoundFieldName?: string } | undefined,
   written: string,
   target?: ReadonlyArray<{ name: string; unique?: boolean }>,
-): { unique?: true } {
-  return source?.unique === true ||
-    target?.some((field) => field.name === written && field.unique === true) === true
-    ? { unique: true }
-    : {};
+): { unique?: true; compoundFieldName?: string } {
+  const unique =
+    source?.unique === true ||
+    target?.some((field) => field.name === written && field.unique === true) === true;
+  return {
+    ...(unique ? { unique: true } : {}),
+    ...(source?.compoundFieldName ? { compoundFieldName: source.compoundFieldName } : {}),
+  };
 }
 
 /** What a simulation does with a row whose unique value the run wrote and another row holds. */

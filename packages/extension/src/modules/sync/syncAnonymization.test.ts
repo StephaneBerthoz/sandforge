@@ -170,6 +170,44 @@ describe('syncTreatmentOf', () => {
     expect(syncTreatmentOf('Contact', { name: 'Birthdate', type: 'date' })).toBe('empty');
   });
 
+  it('writes the parts of an address an admin added, and those only their compound names, as those of a standard one', () => {
+    expect(syncTreatmentOf('Contact', { name: 'Home__PostalCode__s', type: 'string' })).toEqual({
+      generator: 'postalCodeGeneralize',
+    });
+    expect(syncTreatmentOf('Contact', { name: 'Home__Longitude__s', type: 'double' })).toEqual({
+      generator: 'geoRound1',
+    });
+    for (const [name, type] of [
+      ['Home__Street__s', 'textarea'],
+      ['Home__City__s', 'string'],
+      ['Home__CountryCode__s', 'picklist'],
+      ['QuoteToCity', 'string'],
+    ] as const) {
+      expect(syncTreatmentOf('Quote', { name, type }), name).toBe('empty');
+    }
+    expect(
+      syncTreatmentOf('X', { name: 'DropTown', type: 'string', compoundFieldName: 'DropAddress' }),
+    ).toBe('empty');
+    expect(
+      syncAnonymizedFieldsOf(
+        { objectApiName: 'X', fieldMappings: [] },
+        targetWriteFieldsOf({
+          fields: [
+            {
+              name: 'DropTown',
+              type: 'string',
+              createable: true,
+              compoundFieldName: 'DropAddress',
+            },
+            { name: 'Town', type: 'string', createable: true },
+          ],
+        }),
+        new Map(),
+        'Id',
+      ).fields.map((field) => field.name),
+    ).toEqual(['DropTown']);
+  });
+
   it('redacts a long text, and redraws the shape of any other text the detector or the org names', () => {
     expect(syncTreatmentOf('Contact', { name: 'Description', type: 'textarea' })).toBe('redact');
     expect(syncTreatmentOf('Contact', { name: 'SSN__c', type: 'string' })).toEqual({

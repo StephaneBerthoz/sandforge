@@ -24,6 +24,7 @@ import { knowsItsFields } from './GraphDiscoveryService.js';
 import { ContactPointNeutralizer, EMAIL_FIELD_LENGTH } from './stages/ContactPointNeutralizer.js';
 import {
   everythingKindOf,
+  LISTED_ADDRESS_PART,
   namesAPerson,
   personalFieldsOfMode,
   shortTextsOf,
@@ -31,7 +32,7 @@ import {
 import { redactShortText } from '../dataops/shortTextRedaction.js';
 import type { KnownValue } from '../dataops/textRedaction.js';
 import { redactText } from '../dataops/textRedaction.js';
-import { DistinctPseudonyms } from './uniquePersonalFields.js';
+import { DistinctPseudonyms, keyedFieldOf } from './uniquePersonalFields.js';
 
 /** PII field info for anonymization. */
 export interface PIIFieldInfo {
@@ -54,6 +55,8 @@ export interface PIIFieldInfo {
    */
   externalId?: boolean;
   unique?: boolean;
+  /** The compound the field is a part of: what the mode `everything` tells an address's part by. */
+  compoundFieldName?: string;
 }
 
 /** A method for some PII categories; a category left out takes its default. */
@@ -131,6 +134,7 @@ export interface ShortTextField {
   calculated?: boolean;
   externalId?: boolean;
   unique?: boolean;
+  compoundFieldName?: string;
 }
 
 /** One object's rows to anonymize before they are written. */
@@ -270,16 +274,7 @@ function shortTextsOfRun(
     const typed = described.map((field) => ({ ...field, type: field.type ?? '' }));
     let ruled = named.get(objectApiName);
     if (!ruled) {
-      ruled =
-        personalFieldsOf?.(
-          typed.map(({ name, type, externalId, unique }) => ({
-            name,
-            type,
-            ...(externalId === true ? { externalId } : {}),
-            ...(unique === true ? { unique } : {}),
-          })),
-          objectApiName,
-        ) ?? [];
+      ruled = personalFieldsOf?.(typed.map(keyedFieldOf), objectApiName) ?? [];
       named.set(objectApiName, ruled);
     }
     // A key of the target under the name the field is written by: the
@@ -298,9 +293,6 @@ function shortTextsOfRun(
       .filter((field) => !keys.has(field.name.toLowerCase()));
   };
 }
-
-/** The parts of an address the org may hold to a list of its own: a state, a country, their codes. */
-export const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)$/;
 
 /** The categories whose values a short text is read for: what the run writes a value over. */
 const SHORT_TEXT_KNOWN: ReadonlySet<ForgeAnonymizationCategory> = new Set([
@@ -592,7 +584,7 @@ export class ForgeAnonymizer {
   ): void {
     const texts: string[] = [...(request.redact ?? [])];
     for (const field of request.everything === true ? request.fields : []) {
-      const kind = everythingKindOf(request.objectApiName, { name: field.name, type: field.type });
+      const kind = everythingKindOf(request.objectApiName, field);
       if (kind === 'birthdate') written[field.name] = null;
       else if (kind === 'address' && LISTED_ADDRESS_PART.test(field.name)) {
         written[field.name] = null;

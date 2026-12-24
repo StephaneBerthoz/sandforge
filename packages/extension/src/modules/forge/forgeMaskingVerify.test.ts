@@ -470,6 +470,32 @@ describe('verifyCloneMasking', () => {
     expect(verified.verdict).toBe('clean');
   });
 
+  it('counts a state the mode everything emptied, of an address an admin added or its compound names, by that rule', async () => {
+    const parts = { Home__State__s: 'Bretagne', DropRegionState: 'Bretagne' };
+    const fields = [
+      ...CONTACT_FIELDS,
+      { name: 'Home__State__s', type: 'string', compoundFieldName: 'Home__c' },
+      { name: 'DropRegionState', type: 'string', compoundFieldName: 'DropAddress' },
+    ];
+    const source = sourceRows();
+    Object.assign(source[SOURCE_1]!, parts);
+    const target = targetRows();
+    Object.assign(target[TARGET_1]!, { Home__State__s: null, DropRegionState: null });
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(source, { fields }), target: orgOf(target, { fields }) },
+      cloneOf({ mode: 'everything', anonymized: { Contact: Object.keys(parts) } }),
+      OPTIONS,
+    );
+
+    for (const name of Object.keys(parts)) {
+      expect(verified.objects[0]!.fields.find((f) => f.fieldApiName === name)).toMatchObject({
+        method: 'nullify',
+        left: 0,
+      });
+    }
+  });
+
   it('counts a phone field holding no number as its rule writes it, a number left as left', async () => {
     const source = sourceRows();
     source[SOURCE_1]!.Phone = 'ask reception';

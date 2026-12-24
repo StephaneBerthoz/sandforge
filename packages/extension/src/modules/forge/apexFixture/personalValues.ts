@@ -8,8 +8,11 @@
  * into a repository, where nothing is verified after: its texts are looked at
  * against the personal values of every record read.
  */
-import { everythingKindOf, isAddressPartNamed } from '../../dataops/everyPersonalField.js';
-import { LISTED_ADDRESS_PART } from '../ForgeAnonymizer.js';
+import {
+  everythingKindOf,
+  isAddressPartNamed,
+  LISTED_ADDRESS_PART,
+} from '../../dataops/everyPersonalField.js';
 
 /** The fewest characters a value, or a word of a name, is looked for from. */
 const SHORTEST_VALUE = 2;
@@ -67,7 +70,11 @@ export class PersonalValues {
    * Keep what a personal field of a record held. A state or a country is not
    * kept: it names nobody, and an org's lists hold it for other uses.
    */
-  add(objectApiName: string, field: { name: string; type?: string }, value: unknown): void {
+  add(
+    objectApiName: string,
+    field: { name: string; type?: string; compoundFieldName?: string },
+    value: unknown,
+  ): void {
     // A phone kept as a number: told by its last digits, as one kept as a text is.
     if (typeof value === 'number') {
       for (const number of numbersOf(String(value))) this.numbers.add(number);
@@ -75,7 +82,8 @@ export class PersonalValues {
     }
     if (typeof value !== 'string' || LISTED_ADDRESS_PART.test(field.name)) return;
     const type = field.type ?? '';
-    const kind = everythingKindOf(objectApiName, { name: field.name, type });
+    const { name, compoundFieldName } = field;
+    const kind = everythingKindOf(objectApiName, { name, type, compoundFieldName });
     this.keep(value);
     const date = DATE_RE.exec(value);
     if (date) {

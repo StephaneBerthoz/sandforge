@@ -350,10 +350,10 @@ import {
   KeysAsRead,
   anonymizedRepeat,
   collisionGapOf,
-  heldUnique,
   keyedFieldOf,
   upsertKeyValue,
   writtenByTheRun,
+  writtenFieldFacts,
 } from './uniquePersonalFields.js';
 import type { InsertsAlone } from './ruledRows.js';
 import { keepPartialSummary } from './interruptedRun.js';
@@ -5774,7 +5774,7 @@ export class ForgeExecutor {
           type: field?.type ?? '',
           ...(field?.length !== undefined ? { length: field.length } : {}),
           ...(classification !== undefined ? { classification } : {}),
-          ...heldUnique(field, rename[name] ?? name, write.targetFields),
+          ...writtenFieldFacts(field, rename[name] ?? name, write.targetFields),
         };
       }),
       methods: anonymization.methods,

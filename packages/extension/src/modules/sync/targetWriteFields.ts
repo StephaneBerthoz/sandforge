@@ -97,6 +97,7 @@ interface DescribedField {
   referenceTo?: readonly string[] | null;
   externalId?: boolean;
   idLookup?: boolean;
+  compoundFieldName?: string | null;
 }
 
 /** A count the describe gives, when it gives a positive one. */
@@ -130,6 +131,8 @@ function fieldInfoOf(field: DescribedField): FieldInfo {
     // `ABC` and `abc` are two keys of a field that says so, one of any other.
     ...(field.caseSensitive === true ? { caseSensitive: true as const } : {}),
     ...(field.referenceTo ? { referenceTo: [...field.referenceTo] } : {}),
+    // What a run that anonymizes tells the part of an address by.
+    ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
   };
 }
 

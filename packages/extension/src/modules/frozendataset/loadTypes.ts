@@ -53,6 +53,8 @@ export interface TargetFieldDescribe {
   unique?: boolean;
   /** Whether the field is the object's name, as its describe says. */
   nameField?: boolean;
+  /** The compound the field is a part of, `BillingAddress` of `BillingCity`. */
+  compoundFieldName?: string;
   /**
    * The lookup filter of a reference field, as its describe gives it
    * (`filteredLookupInfo`), `optional` when the filter itself is: read as

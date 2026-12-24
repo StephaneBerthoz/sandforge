@@ -57,11 +57,17 @@ const LOOKUPS: Record<string, Record<string, [to: string, relationshipName: stri
 /** The fields a person account alone holds: the account here is a company. */
 const OF_A_PERSON = /^(?:Person|FirstName$|LastName$|Salutation$|IsPersonAccount$)/;
 
-/** The parts of an address field an admin added to Contact, as the platform describes them. */
+/** The parts of an address field and of a location an admin added to Contact, as the platform describes them. */
 const CUSTOM_ADDRESS: Record<string, string> = {
   Home__Street__s: 'textarea',
   Home__City__s: 'string',
   Home__PostalCode__s: 'string',
+  Home__StateCode__s: 'string',
+  Home__CountryCode__s: 'string',
+  Home__Latitude__s: 'double',
+  Home__Longitude__s: 'double',
+  Site__Latitude__s: 'double',
+  Site__Longitude__s: 'double',
 };
 
 /** A field of the admin's own that holds a name, under one no rule reads as a name's. */
@@ -73,6 +79,19 @@ const BIRTHDATES = {
   DOB__c: 'date',
   Geburtsdatum__c: 'date',
 };
+
+/** The compound a field is a part of, as the platform names it: an address's, a name's, an admin's own. */
+function compoundOf(field: string): string | null {
+  const custom = /^(.+)__\w+__s$/.exec(field);
+  if (custom) return `${custom[1]}__c`;
+  if (['FirstName', 'LastName', 'Salutation', 'MiddleName', 'Suffix'].includes(field))
+    return 'Name';
+  const part =
+    /^(.*?)(?:Street|City|State|StateCode|PostalCode|Country|CountryCode|Latitude|Longitude|GeocodeAccuracy)$/.exec(
+      field,
+    );
+  return part ? `${part[1]}Address` : null;
+}
 
 /** An object as a real org describes it, but for the references and choices this test does not follow. */
 function describedAsReal(name: string, keyPrefix: string): DescribeSObjectResult {
@@ -105,6 +124,7 @@ function describedAsReal(name: string, keyPrefix: string): DescribeSObjectResult
         length: type === 'textarea' ? 32_000 : 255,
         referenceTo: to ? [to[0]] : [],
         relationshipName: to ? to[1] : null,
+        compoundFieldName: compoundOf(field),
         cascadeDelete: false,
         groupable: flags.includes('group'),
         sortable: flags.includes('sort'),
@@ -173,7 +193,7 @@ const SUBJECT =
  */
 const TEXT =
   'Quentin Lemaire, born on 9/2/1984, asked to be called on 06 12 34 56 78 or +33 1 23 45 67 89, ' +
-  'written to at q.lemaire@home.example or 4 quai de la Loire, Odile Marchand agreed.';
+  'written to at q.lemaire@home.example or 9 rue du Port, Odile Marchand agreed.';
 
 /** What the source holds in a field a user may set: a value of its type. */
 function valueOf(name: string, type: string): unknown {
@@ -409,17 +429,20 @@ const WITH_EVERYTHING = {
     'DOB__c',
     'Date_de_naissance__c',
     'Description',
+    ...Object.keys(CUSTOM_ADDRESS),
     ...REST_OF('Mailing'),
     ...REST_OF('Other'),
     'OtherStreet',
-  ],
+  ].sort(),
   EmailMessage: ['FromName', 'Headers', 'HtmlBody', 'TextBody'],
   Event: ['Description', 'Recurrence2PatternText'],
   Lead: ['Company', 'Description', ...REST_OF('')].sort(),
   Quote: [
+    ...REST_OF('Additional'),
     'AdditionalStreet',
     ...REST_OF('Billing'),
     'Description',
+    ...REST_OF('QuoteTo'),
     'QuoteToStreet',
     ...REST_OF('Shipping'),
     'ShippingStreet',
@@ -439,7 +462,7 @@ const ONE_LINE_TEXTS = {
 const STILL_NAMES_SOMEONE = {
   Account: ['Website'],
   Case: [],
-  Contact: ['Geburtsdatum__c', 'Home__Street__s', 'Spouse_Name__c'],
+  Contact: ['Geburtsdatum__c', 'Spouse_Name__c'],
   EmailMessage: [],
   Event: [],
   Lead: ['Website'],
@@ -447,17 +470,12 @@ const STILL_NAMES_SOMEONE = {
   Task: [],
 };
 
-/** Per object, the parts of an address sent as the source holds them, everything asked for. */
-const ADDRESS_PARTS_LEFT = {
-  Contact: ['Home__City__s', 'Home__PostalCode__s'],
-  Quote: [...REST_OF('Additional'), ...REST_OF('QuoteTo')],
-};
-
 /** Who can be read in a value of the source: a name, a number, an address, a birthdate. */
 const SOMEONE = /Quentin|Lemaire|Marchand|06 12 34 56 78|quai de la Loire|1984-02-09|9\/2\/1984/i;
 
 /** A part of an address, by its field's name, the custom ones' suffix aside. */
-const ADDRESS_PART = /(?:City|State|PostalCode|Country|Latitude|Longitude)(?:__s)?$/;
+const ADDRESS_PART =
+  /(?:City|State|StateCode|PostalCode|Country|CountryCode|Latitude|Longitude)(?:__s)?$/;
 
 /** What the words say is copied as it is in each mode, and the fields each phrase stands for. */
 const LEFT: Record<'standard' | 'everything', Record<string, RegExp>> = {
@@ -465,17 +483,16 @@ const LEFT: Record<'standard' | 'everything', Record<string, RegExp>> = {
     'account and company names': /^(?:Account\.Name|Lead\.Company|Case\.SuppliedCompany)$/,
     "the name of an assistant, of an email's sender or on a quote":
       /^(?:Contact\.AssistantName|EmailMessage\.FromName|Quote\.\w+Name)$/,
-    'the rest of the addresses': /(?:Street|City|State|PostalCode|Country|Latitude|Longitude)$/,
+    'the rest of the addresses':
+      /(?:Street|City|State|StateCode|PostalCode|Country|CountryCode|Latitude|Longitude)(?:__s)?$/,
     'a birthdate in a field such as DOB__c': /^Contact\.(?:DOB|Date_de_naissance)__c$/,
     'every text whatever it holds':
       /\.(?:Description|Comments|Headers|HtmlBody|TextBody|Recurrence2PatternText|Subject)$/,
-    'any field SandForge does not recognize': /^(?:Contact\.\w+__[cs]|\w+\.Website)$/,
+    'any field SandForge does not recognize': /^(?:Contact\.\w+__c|\w+\.Website)$/,
   },
   everything: {
-    'the names on a quote and part of its addresses':
-      /^Quote\.(?:\w+Name|(?:Additional|QuoteTo)\w+)$/,
+    'the names on a quote': /^Quote\.\w+Name$/,
     websites: /\.Website$/,
-    'fields of the Address type': /^Contact\.Home__\w+__s$/,
     'any field SandForge does not recognize': /^Contact\.(?:Spouse_Name|Geburtsdatum)__c$/,
   },
 };
@@ -509,7 +526,7 @@ describe('what a clone an agent starts from a production org sends the target, f
     expect(await replacedOf()).toEqual(BY_DEFAULT);
   });
 
-  it('asked to anonymize everything, replaces besides the accounts, the addresses and the texts, and still sends names, parts of addresses and a birthdate it does not recognize', async () => {
+  it('asked to anonymize everything, replaces besides the accounts, the addresses and the texts, and still sends names and a birthdate it does not recognize', async () => {
     const all = await replacedOf({ anonymizeEverything: true });
 
     expect(without(all, BY_DEFAULT)).toEqual({
@@ -523,9 +540,7 @@ describe('what a clone an agent starts from a production org sends the target, f
     });
     expect(flat(without(BY_DEFAULT, all))).toEqual([]);
     expect(sentWhole(all, (_field, value) => SOMEONE.test(value))).toEqual(STILL_NAMES_SOMEONE);
-    expect(flat(sentWhole(all, (field) => ADDRESS_PART.test(field)))).toEqual(
-      flat(ADDRESS_PARTS_LEFT),
-    );
+    expect(flat(sentWhole(all, (field) => ADDRESS_PART.test(field)))).toEqual([]);
   });
 
   it('names nowhere a field it does not recognize, nor a one-line text, copied as they are', async () => {
@@ -552,7 +567,7 @@ describe('what a clone an agent starts from a production org sends the target, f
 
     for (const text of texts) {
       expect(text).not.toMatch(/23 45 67 89|12 34 56 78|q\.lemaire@/);
-      for (const left of ['Odile Marchand', '4 quai de la Loire', '9/2/1984']) {
+      for (const left of ['Odile Marchand', '9 rue du Port', '9/2/1984']) {
         expect(text).toContain(left);
       }
     }
@@ -594,13 +609,11 @@ describe('what a clone an agent starts from a production org sends the target, f
     const { Account, Case, Contact } = WITH_EVERYTHING;
     expect(answered()).toMatchObject({
       anonymizationMode: 'standard',
-      // The street of the custom address is a text like another: read once
-      // everything is asked for, and copied when it holds none of what is looked for.
-      personalFieldsCopied: { Account, Case, Contact: [...Contact, 'Home__Street__s'].sort() },
+      personalFieldsCopied: { Account, Case, Contact: [...Contact].sort() },
     });
     expect(stderr.join('')).toContain(
-      'copies as SRC holds them 36 field(s) of 3 object(s) it recognizes as personal: ' +
-        'Contact 18, Account 15, Case 3 (--json names each); --anonymize-everything replaces them too',
+      'copies as SRC holds them 44 field(s) of 3 object(s) it recognizes as personal: ' +
+        'Contact 26, Account 15, Case 3 (--json names each); --anonymize-everything replaces them too',
     );
 
     await clone(CASE, { anonymizeEverything: true });
@@ -612,13 +625,8 @@ describe('what a clone an agent starts from a production org sends the target, f
 
   it('is said in words that stand for each field it leaves in either mode, each phrase for one at least', () => {
     const left = {
-      standard: [
-        ...flat(WITH_EVERYTHING),
-        ...flat(ONE_LINE_TEXTS),
-        ...flat(STILL_NAMES_SOMEONE),
-        ...flat(ADDRESS_PARTS_LEFT),
-      ],
-      everything: [...flat(STILL_NAMES_SOMEONE), ...flat(ADDRESS_PARTS_LEFT)],
+      standard: [...flat(WITH_EVERYTHING), ...flat(ONE_LINE_TEXTS), ...flat(STILL_NAMES_SOMEONE)],
+      everything: flat(STILL_NAMES_SOMEONE),
     };
     for (const mode of ['standard', 'everything'] as const) {
       const said = Object.entries(LEFT[mode]);

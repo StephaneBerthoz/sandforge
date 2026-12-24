@@ -46,8 +46,7 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
       "record's own names",
     left:
       "anyone else's name or a postal address in a text, a number without its country code in a " +
-      'one-line text, the names on a quote and part of its addresses, websites, fields of the ' +
-      'Address type, and any field SandForge does not recognize',
+      'one-line text, the names on a quote, websites, and any field SandForge does not recognize',
   },
 };
 

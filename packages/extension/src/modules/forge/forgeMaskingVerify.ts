@@ -60,7 +60,7 @@ import {
 } from '@sandforge/shared';
 
 import { byIdReads } from '../dataops/archivedActivities.js';
-import { everythingKindOf } from '../dataops/everyPersonalField.js';
+import { everythingKindOf, LISTED_ADDRESS_PART } from '../dataops/everyPersonalField.js';
 import {
   VERIFY_IDS_SHOWN,
   VERIFY_MAX_REQUESTS,
@@ -231,18 +231,27 @@ function ofObject<T>(map: Readonly<Record<string, T>> | undefined, object: strin
   return key === undefined ? undefined : map[key];
 }
 
+/** A field of a describe, as far as it is read here. */
+interface VerifiedField {
+  name: string;
+  type: string;
+  /** The compound it is a part of, as the describe gives it. */
+  compoundFieldName?: unknown;
+}
+
 /** The fields of a describe, as far as they are read here. */
-function fieldsOf(described: unknown): Array<{ name: string; type: string }> {
+function fieldsOf(described: unknown): VerifiedField[] {
   const fields = (described as { fields?: unknown } | null)?.fields;
   if (!Array.isArray(fields)) return [];
   return fields.flatMap((field: unknown) => {
-    const { name, type } = (field ?? {}) as { name?: unknown; type?: unknown };
-    return typeof name === 'string' ? [{ name, type: typeof type === 'string' ? type : '' }] : [];
+    const { name, type, compoundFieldName } = (field ?? {}) as Partial<
+      Record<keyof VerifiedField, unknown>
+    >;
+    return typeof name === 'string'
+      ? [{ name, type: typeof type === 'string' ? type : '', compoundFieldName }]
+      : [];
   });
 }
-
-/** The parts of an address the mode `everything` empties, a list of the org's holding them. */
-const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)$/;
 
 /** An address within a text, as the run's contact point stage finds one. */
 const ADDRESS_IN_TEXT = /[^\s@]+@[^\s@]+\.[^\s@]+/;
@@ -405,7 +414,7 @@ export async function verifyCloneMasking(
       searched: new Map(),
       namesFound: new Map(),
     };
-    let described: Array<{ name: string; type: string }> | undefined;
+    let described: VerifiedField[] | undefined;
     if (sourceRequests + 1 > sourceBound) {
       stopped = true;
       plan.refused = 'MAX_REQUESTS';
@@ -430,7 +439,7 @@ export async function verifyCloneMasking(
       plan.columns.push({ source: sourceName, target });
       const kind =
         clone.mode === 'everything'
-          ? everythingKindOf(objectApiName, { name: sourceName, type })
+          ? everythingKindOf(objectApiName, { ...field, name: sourceName, type })
           : undefined;
       const method =
         kind === 'free_text'

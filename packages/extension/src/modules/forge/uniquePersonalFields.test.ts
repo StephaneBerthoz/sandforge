@@ -8,7 +8,6 @@ import {
   contactPointsDrawn,
   fieldQuotedIn,
   graphWithoutUpsertKeys,
-  heldUnique,
   keyedFieldOf,
   keysAsReadOf,
   keysAsReadSummaryLines,
@@ -20,6 +19,7 @@ import {
   upsertKeyOfRows,
   upsertKeyValue,
   writtenByTheRun,
+  writtenFieldFacts,
   upsertKeysAsReadLines,
   unnamedRefusalNote,
   writtenUnderAnUnnamedRefusal,
@@ -681,12 +681,43 @@ describe('keyedFieldOf', () => {
   });
 });
 
-describe('heldUnique', () => {
+describe('writtenFieldFacts', () => {
   it('says unique a field the source or the target, under its written name, holds so', () => {
-    expect(heldUnique({ unique: true }, 'A__c')).toEqual({ unique: true });
-    expect(heldUnique({}, 'B__c', [{ name: 'B__c', unique: true }])).toEqual({ unique: true });
-    expect(heldUnique({}, 'B__c', [{ name: 'A__c', unique: true }])).toEqual({});
-    expect(heldUnique(undefined, 'C__c')).toEqual({});
+    expect(writtenFieldFacts({ unique: true }, 'A__c')).toEqual({ unique: true });
+    expect(writtenFieldFacts({}, 'B__c', [{ name: 'B__c', unique: true }])).toEqual({
+      unique: true,
+    });
+    expect(writtenFieldFacts({}, 'B__c', [{ name: 'A__c', unique: true }])).toEqual({});
+    expect(writtenFieldFacts(undefined, 'C__c')).toEqual({});
+  });
+
+  it('says the compound the source gives the field, whatever name it is written by', () => {
+    expect(writtenFieldFacts({ compoundFieldName: 'BillingAddress' }, 'Town__c')).toEqual({
+      compoundFieldName: 'BillingAddress',
+    });
+  });
+});
+
+describe('keyedFieldOf', () => {
+  it('says of a field whether it is a key and the compound it is a part of, and nothing the describe leaves out', () => {
+    expect(
+      keyedFieldOf({
+        name: 'BillingCity',
+        type: 'string',
+        externalId: false,
+        unique: true,
+        compoundFieldName: 'BillingAddress',
+      }),
+    ).toEqual({
+      name: 'BillingCity',
+      type: 'string',
+      unique: true,
+      compoundFieldName: 'BillingAddress',
+    });
+    expect(keyedFieldOf({ name: 'Site', compoundFieldName: null })).toEqual({
+      name: 'Site',
+      type: '',
+    });
   });
 });
 

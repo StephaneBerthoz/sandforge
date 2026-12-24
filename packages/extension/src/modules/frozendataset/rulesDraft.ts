@@ -116,14 +116,13 @@ const VALUE_TYPES: ReadonlySet<string> = new Set([
 
 /**
  * Whether a field is a part of an address, or of a location: where someone
- * is. A part of a compound address, a custom geolocation's coordinate, or a
- * field the whole product gives to an address by its name — a `Street__c`, a
- * `Ville__c` no compound holds, which redacted went out as the source held it.
+ * is. A part of a compound address, or a field the whole product gives to one
+ * — a custom geolocation's coordinate, a `Street__c`, a `Ville__c` no compound
+ * holds, which redacted went out as the source held it.
  */
 function isAddressPart(field: RuleSchemaField, kind: EveryPersonalFieldKind | undefined): boolean {
   return (
     (field.compoundFieldName !== undefined && /address$/i.test(field.compoundFieldName)) ||
-    /__(?:latitude|longitude)__s$/i.test(field.name) ||
     kind === 'address'
   );
 }

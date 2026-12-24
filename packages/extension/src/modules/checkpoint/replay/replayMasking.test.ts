@@ -84,6 +84,25 @@ describe('what a replay masks of an object', () => {
     expect(names(plan.fields)).not.toContain('Score__c');
   });
 
+  it('masks in the mode everything a part of an address its compound alone names, and carries the compound', () => {
+    const plan = replayMaskingOf(
+      'Contact',
+      [
+        field('DropTown', 'string', { compoundFieldName: 'DropAddress' }),
+        field('Home__City__s', 'string', { compoundFieldName: 'Home__c' }),
+        field('Town', 'string'),
+      ],
+      new Map(),
+      'everything',
+      new PIIDetector(),
+    );
+
+    expect(plan.fields).toEqual([
+      { name: 'DropTown', type: 'string', compoundFieldName: 'DropAddress' },
+      { name: 'Home__City__s', type: 'string', compoundFieldName: 'Home__c' },
+    ]);
+  });
+
   it('masks a personal field the other org holds unique, told to the detector, and says it is unique', () => {
     const detector = new PIIDetector();
     const told: unknown[] = [];

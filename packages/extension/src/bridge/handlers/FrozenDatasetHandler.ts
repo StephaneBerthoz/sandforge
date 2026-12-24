@@ -2639,6 +2639,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             // What tells a default to give each record a value of its own.
             unique: f.unique === true,
             nameField: f.nameField === true,
+            ...(f.compoundFieldName ? { compoundFieldName: f.compoundFieldName } : {}),
             // What a preview names and cannot check: the lookup's filter, read
             // as Forge's pre-flight reads it (`TargetGapReader.lookupFilterOf`).
             ...(typeof f.filteredLookupInfo === 'object' && f.filteredLookupInfo !== null

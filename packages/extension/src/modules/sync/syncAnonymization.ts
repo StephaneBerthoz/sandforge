@@ -75,12 +75,13 @@ import {
 } from '../../core/precheck/readOrgClassification.js';
 import {
   everythingKindOf,
+  LISTED_ADDRESS_PART,
   personalFieldsOfMode,
   shortTextsOf,
 } from '../dataops/everyPersonalField.js';
 import { isFirstNameField, redactShortText } from '../dataops/shortTextRedaction.js';
 import { redactText, type KnownValue } from '../dataops/textRedaction.js';
-import { ForgeAnonymizer, LISTED_ADDRESS_PART } from '../forge/ForgeAnonymizer.js';
+import { ForgeAnonymizer } from '../forge/ForgeAnonymizer.js';
 import {
   DeterministicPseudonymizer,
   type PseudonymGenerator,
@@ -182,10 +183,10 @@ const DATE_TYPES: ReadonlySet<string> = new Set(['date', 'datetime']);
 const NUMBER_TYPES: ReadonlySet<string> = new Set(['double', 'int', 'long', 'currency', 'percent']);
 
 /** An address's postal code, standard or custom. */
-const POSTAL_CODE = /PostalCode$|(?:^|_)(?:zip|postal_?code|postcode)(?:_|$)/i;
+const POSTAL_CODE = /PostalCode(?:__s)?$|(?:^|_)(?:zip|postal_?code|postcode)(?:_|$)/i;
 
 /** An address's coordinates. */
-const COORDINATE = /(?:Latitude|Longitude)$/i;
+const COORDINATE = /(?:Latitude|Longitude)(?:__s)?$/i;
 
 /** What a part of an address becomes. */
 function addressTreatment(name: string, type: string): SyncFieldTreatment {
@@ -225,11 +226,12 @@ let categories: ForgeAnonymizer | undefined;
  */
 export function syncTreatmentOf(
   objectApiName: string,
-  field: { name: string; type?: string },
+  field: { name: string; type?: string; compoundFieldName?: string },
   classification?: PiiClassification,
 ): SyncFieldTreatment {
   const type = (field.type ?? 'string').toLowerCase();
-  const kind = everythingKindOf(objectApiName, { name: field.name, type });
+  const { name, compoundFieldName } = field;
+  const kind = everythingKindOf(objectApiName, { name, type, compoundFieldName });
   if (kind === 'birthdate') return 'empty';
   if (kind === 'free_text') return 'redact';
   const category =

@@ -21,6 +21,7 @@ export interface DescribedFieldBounds {
   caseSensitive?: boolean | null;
   calculated?: boolean | null;
   filteredLookupInfo?: unknown;
+  compoundFieldName?: string | null;
   controllerName?: string | null;
   picklistValues?: ReadonlyArray<{
     value?: unknown;
@@ -50,6 +51,11 @@ export interface FieldBounds {
   calculated?: true;
   /** A lookup filter checks the record it names. */
   filteredLookup?: true;
+  /**
+   * The compound the field is a part of, `BillingAddress` of `BillingCity`:
+   * what the mode `everything` tells the part of an address by.
+   */
+  compoundFieldName?: string;
   /**
    * For a dependent picklist, per active value, the describe's `validFor`:
    * base64 bits, bit n read left to right standing for the controlling
@@ -113,6 +119,7 @@ export function fieldBoundsOf(
       : {}),
     ...(field.calculated === true ? { calculated: true as const } : {}),
     ...(field.filteredLookupInfo ? { filteredLookup: true as const } : {}),
+    ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
     ...(Object.keys(validFor).length > 0 ? { validFor } : {}),
     ...(controllers.has(field.name) && entries.length > 0
       ? { controllingValues: entries.map((entry) => entry.value) }

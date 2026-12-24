@@ -58,9 +58,8 @@ describe('anonymizationWords', () => {
         'phone numbers, birthdates, addresses, what the source org classifies as personal, and, ' +
         "in texts, emails, phone numbers and the record's own names. Copied as they are: anyone " +
         "else's name or a postal address in a text, a number without its country code in a " +
-        'one-line text, the names on a quote and part of its addresses, websites, fields of the ' +
-        'Address type, and any field SandForge does not recognize. Read the texts before you ' +
-        'share the copy.',
+        'one-line text, the names on a quote, websites, and any field SandForge does not ' +
+        'recognize. Read the texts before you share the copy.',
     );
   });
 

@@ -92,14 +92,35 @@ const ADDRESS_PART_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The parts of a standard address, after its prefix (`Mailing`, `Other`,
- * `Billing`, `Shipping`, `PersonMailing`, or none for a lead's): read by name
- * where the describe does not say which compound the field is a part of.
- * `GeocodeAccuracy` says how precise the coordinates are, and nothing of
- * where someone lives.
+ * The parts of an address or of a location. `GeocodeAccuracy` is none of
+ * them: it says how precise the coordinates are, and nothing of where someone
+ * lives.
  */
-const ADDRESS_PART =
-  /^(?:Person)?(?:Mailing|Other|Billing|Shipping)?(?:Street|City|State|StateCode|PostalCode|Country|CountryCode|Latitude|Longitude)$/;
+const PARTS = '(?:Street|City|State|StateCode|PostalCode|Country|CountryCode|Latitude|Longitude)';
+
+/**
+ * A part of a standard address, after its prefix (`Mailing`, `Other`,
+ * `Billing`, `Shipping`, `PersonMailing`, a quote's `QuoteTo` and
+ * `Additional`, a return's `ShipFrom`…, or none for a lead's): read by name
+ * where the describe does not say which compound the field is a part of.
+ */
+const ADDRESS_PART = new RegExp(
+  '^(?:Person)?(?:Mailing|Other|Billing|Shipping|QuoteTo|Additional|ShipFrom|ShipTo|DeliverTo|' +
+    `FulfilledTo)?${PARTS}$`,
+);
+
+/**
+ * A part of an address or of a location an admin added, `Home__Street__s`,
+ * `Site__Latitude__s`: the suffix `__s` is given to those parts alone, and
+ * the compound they belong to is named as the admin named it, `Home__c`.
+ */
+const CUSTOM_ADDRESS_PART = new RegExp(`__${PARTS}__s$`, 'i');
+
+/**
+ * The parts of an address the org may hold to a list of its own, which
+ * refuses a made-up one: a state, a country, their codes.
+ */
+export const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)(?:__s)?$/;
 
 /** Words of a custom field's API name that give it to an address. */
 const ADDRESS_WORDS =
@@ -120,20 +141,22 @@ function writtenByPeople(field: EverythingCandidate): boolean {
 /** Whether a part of a compound address, by the describe, or by its name. */
 function isAddressPart(field: EverythingCandidate): boolean {
   const compound = field.compoundFieldName;
-  if (typeof compound === 'string' && compound !== '') {
-    return !/GeocodeAccuracy$/.test(field.name) && /address$/i.test(compound);
+  if (typeof compound === 'string' && /address$/i.test(compound)) {
+    return !/GeocodeAccuracy$/.test(field.name);
   }
+  // Of another compound, or of none a describe says: an admin's address is
+  // named as they named it, and a location's coordinates are its own.
   return isAddressPartNamed(field.name);
 }
 
 /**
  * Whether a field's name gives it to an address, where no describe says
- * which compound it is a part of: a part of a standard address, or a custom
- * field whose name says it. Read too by what a free text is redacted with
+ * which compound it is a part of: a part of a standard address or of one an
+ * admin added, or a custom field whose name says it. Read too by what a free text is redacted with
  * (`FrozenDatasetAnonymizer`), which has the records' fields and no describe.
  */
 export function isAddressPartNamed(name: string): boolean {
-  if (ADDRESS_PART.test(name)) return true;
+  if (ADDRESS_PART.test(name) || CUSTOM_ADDRESS_PART.test(name)) return true;
   return /__c$/i.test(name) && ADDRESS_WORDS.test(name.replace(/__c$/i, ''));
 }
 

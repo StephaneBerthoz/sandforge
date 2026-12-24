@@ -626,6 +626,49 @@ describe('ForgeAnonymizer', () => {
       expect(kept.MailingState).not.toBeNull();
     });
 
+    it("makes up a quote's street and city and the parts of an address an admin added, and empties their states, countries and coordinates", () => {
+      const fields: PIIFieldInfo[] = [
+        { name: 'QuoteToCity', type: 'string', compoundFieldName: 'QuoteToAddress' },
+        { name: 'AdditionalCountry', type: 'string' },
+        { name: 'Home__Street__s', type: 'textarea', compoundFieldName: 'Home__c' },
+        { name: 'Home__City__s', type: 'string' },
+        { name: 'Home__StateCode__s', type: 'picklist' },
+        { name: 'Home__Country__s', type: 'string' },
+        { name: 'Home__Latitude__s', type: 'double' },
+        { name: 'DropRegionState', type: 'string', compoundFieldName: 'DropAddress' },
+      ];
+      const original = {
+        QuoteToCity: 'Loctudy',
+        AdditionalCountry: 'France',
+        Home__Street__s: '4 quai de la Loire',
+        Home__City__s: 'Loctudy',
+        Home__StateCode__s: '29',
+        Home__Country__s: 'France',
+        Home__Latitude__s: 47.83,
+        DropRegionState: 'Bretagne',
+      };
+
+      const [row] = anonymizer.anonymize({
+        objectApiName: 'Quote',
+        records: [original],
+        sourceIds: ['0Q0000000000001AAA'],
+        fields,
+        methods: {},
+        everything: true,
+      });
+
+      expect(row).toEqual({
+        QuoteToCity: expect.stringMatching(/^(?!Loctudy).+/),
+        AdditionalCountry: null,
+        Home__Street__s: expect.stringMatching(/^(?!4 quai).+/),
+        Home__City__s: expect.stringMatching(/^(?!Loctudy).+/),
+        Home__StateCode__s: null,
+        Home__Country__s: null,
+        Home__Latitude__s: null,
+        DropRegionState: null,
+      });
+    });
+
     it('empties no field a row does not hold: a target without person accounts refused every account for the birthdate written back into it', () => {
       // The fields are those of the source; the row has lost the ones the
       // target lacks, and those the user excluded.

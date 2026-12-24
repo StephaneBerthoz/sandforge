@@ -41,6 +41,17 @@ describe('fieldBoundsOf', () => {
     ).toEqual({});
   });
 
+  it('keeps the compound a field is a part of, and says none of a field that is part of none', () => {
+    const fields = [
+      { name: 'BillingCity', compoundFieldName: 'BillingAddress' },
+      { name: 'Site', compoundFieldName: null },
+    ];
+    expect(fields.map((field) => fieldBoundsOf(field, new Set()))).toEqual([
+      { compoundFieldName: 'BillingAddress' },
+      {},
+    ]);
+  });
+
   it('reads whether a unique field tells values apart by case, and says nothing of it for another field', () => {
     expect(
       fieldBoundsOf({ name: 'Code__c', unique: true, caseSensitive: false }, new Set()),
