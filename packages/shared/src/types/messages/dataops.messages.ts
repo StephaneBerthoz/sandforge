@@ -897,6 +897,12 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      */
     recordsNotInSnapshot?: number;
     /**
+     * Set when the store took no more as the run ended: what it left as it was
+     * could not be kept with its snapshot, whose verification says incomplete.
+     * The run ends partial for it, even with every record masked.
+     */
+    leftNotKept?: true;
+    /**
      * Of a resume that read back by Id the rows of the call the run it carries
      * on stopped during, those that already held what the call had sent:
      * counted done, and not written again. Absent when it read none back.

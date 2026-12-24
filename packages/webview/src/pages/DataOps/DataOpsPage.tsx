@@ -1203,6 +1203,7 @@ export const DataOpsPage: React.FC = () => {
               stopRequested={anonymizeStop.requested}
               snapshotTaken={maskedHere ? anonymizeSnapshot : null}
               leftWithoutCopy={maskedHere ? readLeftWithoutCopy(anonymizeAnswer) : []}
+              leftNotKept={maskedHere && anonymizeAnswer?.leftNotKept === true}
               onOpenRestore={openBackupsOn}
               {...(verifyFrom !== undefined ? { verifyFrom } : {})}
               snapshotRefused={maskedHere && anonymizeMutation.errorCode === 'SNAPSHOT_NOT_TAKEN'}

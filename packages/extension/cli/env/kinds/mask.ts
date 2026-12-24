@@ -706,6 +706,8 @@ const resultSchema = z
       .object({ setId: z.string().min(1).max(200) })
       .loose()
       .optional(),
+    // What it left could not be kept with its snapshot: it ended partial for it.
+    leftNotKept: z.literal(true).optional(),
     message: z.string().optional(),
     errors: z.array(z.object({ objectApiName: z.string(), message: z.string() })).optional(),
   })
@@ -726,6 +728,8 @@ export interface MaskRunCount {
    * run in slices, its set, whose slices were each taken before their own.
    */
   snapshotId?: string;
+  /** What it left could not be kept with that snapshot, whose verification says incomplete. */
+  leftNotKept?: true;
   /** What refused or stopped it, in the handler's words. */
   refusal?: string;
   /**
@@ -824,6 +828,7 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
   return {
     objects,
     ...(snapshotId !== undefined ? { snapshotId } : {}),
+    ...(data.leftNotKept ? { leftNotKept: true as const } : {}),
     ...(error !== undefined ? { refusal: error } : {}),
     ...(missing.length > 0 ? { short: missing.join('; ') } : {}),
     ...(verification !== undefined ? { verification } : {}),
@@ -852,6 +857,7 @@ export function maskVerifiedShort(
   const totals = (verification.attestation['totals'] ?? {}) as AttestedTotals;
   const notRead = totals.notRead ?? 0;
   const notKept = totals.notKept ?? 0;
+  const unsaid = verification.attestation['leftUnsaid'] === true;
   const found = [
     `${totals.valuesLeft ?? 0} value(s) left in the fields it masked`,
     `${totals.foundElsewhere ?? 0} found elsewhere in its records`,
@@ -860,6 +866,7 @@ export function maskVerifiedShort(
       : []),
     ...(notRead > 0 ? [`${notRead} record(s) not read`] : []),
     ...(notKept > 0 ? [`${notKept} record(s) no copy was kept of`] : []),
+    ...(unsaid ? ['a run that did not say every record it left as it was'] : []),
   ];
   return (
     `its verification found ${found.join(', ')}: ` +
@@ -867,7 +874,9 @@ export function maskVerifiedShort(
       ? 'personal data is still in the org'
       : notKept > 0
         ? 'not every record was masked and read again'
-        : 'not every record it masked was read again')
+        : unsaid
+          ? 'not every record is known to be masked'
+          : 'not every record it masked was read again')
   );
 }
 

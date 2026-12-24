@@ -146,6 +146,8 @@ export interface AnonymizePanelProps {
   snapshotTaken?: { operationId: string; totalRecords: number } | null;
   /** The records the last run left as they are because that snapshot holds no copy of them. */
   leftWithoutCopy?: readonly LeftWithoutCopyObject[];
+  /** Whether what it left could not be kept with its backup. */
+  leftNotKept?: boolean;
   /** Open Backups on that snapshot. */
   onOpenRestore?: (operationId: string) => void;
   /** Whether the last run was refused because its snapshot could not be taken. */
@@ -650,6 +652,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   stopRequested = false,
   snapshotTaken,
   leftWithoutCopy = [],
+  leftNotKept = false,
   onOpenRestore,
   snapshotRefused = false,
   snapshotRefusedFields = [],
@@ -1114,7 +1117,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     )}
                   </div>
                 )}
-                {!isApplying && <LeftWithoutCopy objects={leftWithoutCopy} />}
+                {!isApplying && <LeftWithoutCopy objects={leftWithoutCopy} notKept={leftNotKept} />}
                 {/* Whether the run left anything, read against what it kept. */}
                 {verifyFrom !== undefined &&
                   !isApplying &&

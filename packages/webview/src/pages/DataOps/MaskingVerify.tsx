@@ -134,6 +134,11 @@ export const VerificationResult: React.FC<{
           {t('dataops.verify.stoppedAtBound', { max: formatNumber(reads.maxRequests) })}
         </p>
       )}
+      {found.leftUnsaid && (
+        <p className="text-status-warning" data-testid="masking-verify-left-unsaid">
+          {t('dataops.verify.leftUnsaid')}
+        </p>
+      )}
       {found.slices && (
         <p className="text-text-secondary">
           {t('dataops.verify.slices', {

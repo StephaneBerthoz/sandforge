@@ -240,6 +240,12 @@ export interface MaskingVerification {
   keptAt?: string;
   /** The masking run, when the snapshot names it. */
   runId?: string;
+  /**
+   * Of a snapshot whose run did not say, with it, every record it left as it
+   * was: stopped before its end, or its store took no more. Some may hold
+   * their values and be counted nowhere here: the verdict is never clean.
+   */
+  leftUnsaid?: true;
   objects: MaskingVerifiedObject[];
   totals: MaskingVerifiedTotals;
   reads: MaskingVerifiedReads;

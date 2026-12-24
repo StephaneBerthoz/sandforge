@@ -12,6 +12,12 @@
  * on from where they stopped, and does not meet it. A run in slices masks from
  * the files of its snapshots, and does not come here.
  *
+ * From before the first write to the end of the run, the snapshot says that
+ * what is left is not all said (`leftUnsaid`): kept once found alone, a list
+ * the store would not take was missing without a word, and a verification
+ * called the masking clean. The run takes it off with the whole list, once it
+ * read every object to its end; what it cannot keep, it says.
+ *
  * The other way round, a record the snapshot holds that has left the run's
  * filter since, or the org, is neither read nor masked: it is counted, and
  * said.
@@ -41,10 +47,29 @@ export interface SnapshotRead {
   resumed: boolean;
   /** The records it holds of an object, a batch at a time. */
   batches(objectApiName: string): Promise<AsyncIterable<ReadonlyArray<Record<string, unknown>>>>;
-  /** What it keeps of the records the runs before a resume left for want of a copy. */
+  /** Where what the run leaves is kept. */
+  said: LeftSaid;
+}
+
+/** What a snapshot keeps, in its metadata, of the records a masking left for want of a copy. */
+export interface LeftSaid {
+  /** What it keeps of those the runs before a resume left. */
   left(): readonly NotInSnapshot[];
-  /** Keep with it the records of an object left for want of a copy: all of them, each time. */
+  /**
+   * Before a resume writes: what is left is not all said until it ends.
+   *
+   * @throws When the store cannot keep it: the resume is to write nothing.
+   */
+  open(): void;
+  /** The records of an object left so far, all of them, each time: missed, they are said at the end. */
   keep(left: NotInSnapshot): void;
+  /**
+   * As the run ends, all it left.
+   *
+   * @param whole - Whether it read every object to its end: all is said then.
+   * @returns Why the store did not keep it, when it did not.
+   */
+  close(left: readonly NotInSnapshot[], whole: boolean): string | undefined;
 }
 
 /** See the module's comment. */
@@ -65,18 +90,19 @@ export class HeldBySnapshot {
    * Of a resume, count and name in each object what the runs before it left:
    * where they stopped says it, or the snapshot. One past where they stopped
    * is met again, and counted then.
+   *
+   * @throws When the store cannot keep that the snapshot's run goes on.
    */
   carryOn(work: readonly MaskedWork[]): void {
     if (!this.snapshot.resumed) return;
-    const kept = this.snapshot.left();
+    const kept = this.snapshot.said.left();
+    this.snapshot.said.open();
     for (const { tally, progress } of work) {
       const { objectApiName } = tally;
       const said = kept.find((left) => left.objectApiName === objectApiName);
       const known = together(progress.notInSnapshot, said);
       if (known === undefined) continue;
       progress.notInSnapshot = known;
-      // A run killed may have said it where it stopped alone.
-      if (known.records !== said?.records) this.snapshot.keep({ objectApiName, ...known });
       const ids = known.ids.filter(behindOf(progress));
       const records = ids.length + known.records - known.ids.length;
       if (records === 0) continue;
@@ -116,7 +142,7 @@ export class HeldBySnapshot {
     }
     const known = together(progress.notInSnapshot, undefined, ids);
     progress.notInSnapshot = known;
-    if (known) this.snapshot.keep({ objectApiName: tally.objectApiName, ...known });
+    if (known) this.snapshot.said.keep({ objectApiName: tally.objectApiName, ...known });
     return kept;
   }
 
@@ -131,11 +157,28 @@ export class HeldBySnapshot {
   }
 
   /**
-   * As a run that nothing stopped ends: of what the runs before it left, count
-   * no more what holds nothing to mask any more (`leftBefore.ts`), and keep
-   * with the snapshot what is left of each object read to its end.
+   * As the run ends, keep with the snapshot all it left, once a run that
+   * nothing stopped counts no more what the runs before it left and that holds
+   * nothing to mask any more.
+   *
+   * @returns Why the store did not keep it, when it did not.
    */
-  async settle<T extends MaskedWork>(
+  async end<T extends MaskedWork>(
+    work: readonly T[],
+    stopped: boolean,
+    readsOf: (of: T) => LeftBeforeReads,
+  ): Promise<string | undefined> {
+    if (!stopped) await this.readAgain(work, readsOf);
+    return this.snapshot.said.close(
+      work.flatMap(({ tally: { objectApiName }, progress: { notInSnapshot } }) =>
+        notInSnapshot ? [{ objectApiName, ...notInSnapshot }] : [],
+      ),
+      work.every(({ tally }) => tally.done),
+    );
+  }
+
+  /** Of what the runs before it left, count no more what holds nothing to mask (`leftBefore.ts`). */
+  private async readAgain<T extends MaskedWork>(
     work: readonly T[],
     readsOf: (of: T) => LeftBeforeReads,
   ): Promise<void> {
@@ -153,11 +196,10 @@ export class HeldBySnapshot {
         );
       }
       if (!tally.done || progress.notInSnapshot === undefined) continue;
+      // One past where the run before stopped, and not met, left the org since.
       const left = { records: tally.notInSnapshot ?? 0, ids: tally.notInSnapshotIds ?? [] };
-      if (left.records === progress.notInSnapshot.records) continue;
       if (left.records > 0) progress.notInSnapshot = left;
       else delete progress.notInSnapshot;
-      this.snapshot.keep({ objectApiName, ...left });
     }
   }
 }
@@ -206,28 +248,70 @@ export function withNotInSnapshot(
   return others.length > 0 ? { ...now, notInSnapshot: others } : now;
 }
 
-/**
- * Keep with snapshot `snapshotId`, in its metadata, the records a masking left
- * because it holds no copy of them. A store that cannot keep them costs the
- * verification that count, never the run.
- */
-export function keepNotInSnapshot(
+/** What snapshot `snapshotId` keeps in its metadata of the records a masking left ({@link LeftSaid}). */
+export function leftSaidWith(
   store: Pick<ConfigStore, 'get' | 'set'>,
   snapshotId: string,
-  left: NotInSnapshot,
   log: (line: string) => void,
-): void {
-  try {
-    const key = `backup:${snapshotId}`;
-    const meta = store.get<{ masking?: MaskingOfSnapshot }>(key);
-    if (!meta?.masking) return;
-    store.set(key, { ...meta, masking: withNotInSnapshot(meta.masking, left) }, 'backups');
-  } catch (err: unknown) {
-    log(
-      `[WARN] dataops:anonymize: the ${left.records} ${left.objectApiName} record(s) snapshot ` +
-        `${snapshotId} holds no copy of were not kept with it: ${extractErrorMessage(err)}`,
-    );
-  }
+): LeftSaid {
+  const key = `backup:${snapshotId}`;
+  const kept = (): MaskingOfSnapshot | undefined =>
+    store.get<{ masking?: MaskingOfSnapshot }>(key)?.masking;
+  const keep = (masking: MaskingOfSnapshot): void =>
+    store.set(key, { ...store.get<object>(key), masking }, 'backups');
+  return {
+    left: () => kept()?.notInSnapshot ?? [],
+    open: () => {
+      const masking = kept();
+      // A snapshot kept before its run was with it says nothing of what is left.
+      if (!masking || masking.leftUnsaid) return;
+      try {
+        keep({ ...masking, leftUnsaid: true });
+      } catch (err: unknown) {
+        throw new Error(
+          `The masking wrote nothing: that it goes on could not be kept with snapshot ` +
+            `${snapshotId} (${extractErrorMessage(err)}), whose verification would take what it ` +
+            'leaves for masked. Resume it once this machine can write its store again.',
+        );
+      }
+    },
+    keep: (left) => {
+      try {
+        const masking = kept();
+        if (masking) keep(withNotInSnapshot(masking, left));
+      } catch (err: unknown) {
+        log(
+          `[WARN] dataops:anonymize: the ${left.records} ${left.objectApiName} record(s) snapshot ` +
+            `${snapshotId} holds no copy of were not kept with it yet: ${extractErrorMessage(err)}`,
+        );
+      }
+    },
+    close: (left, whole) => {
+      try {
+        const masking = kept();
+        if (!masking) return left.length > 0 ? 'it keeps nothing of its run' : undefined;
+        const now: MaskingOfSnapshot = { ...masking };
+        delete now.notInSnapshot;
+        if (whole) delete now.leftUnsaid;
+        keep(left.length > 0 ? { ...now, notInSnapshot: [...left] } : now);
+        return undefined;
+      } catch (err: unknown) {
+        return extractErrorMessage(err);
+      }
+    },
+  };
+}
+
+/**
+ * What a masking's end says when what it left could not be kept with its
+ * snapshot. Empty when it was, and begun with a space.
+ */
+export function leftNotKeptSentence(snapshotId: string, why: string | undefined): string {
+  return why === undefined
+    ? ''
+    : ` Snapshot ${snapshotId} could not be told what the run left (${why}): a verification of it ` +
+        'says incomplete, even where the run left none. A new run, with a snapshot of its own, ' +
+        'can be verified once this machine can write its store again.';
 }
 
 /** Per object, a count of `tallies`: `Contact 1, Lead 2`. */

@@ -2930,6 +2930,7 @@
       "taken_other": "Les valeurs d'avant le masquage sont conservées dans une sauvegarde de {{formatted}} enregistrements : Restaurer les remet.",
       "notHeld_one": "{{formatted}} enregistrement garde ses valeurs ({{objects}}) : la sauvegarde n'en contient pas de copie, le plus souvent parce qu'il a été créé après elle, et Restaurer n'aurait pas pu le remettre. Cliquez à nouveau sur Appliquer pour le masquer.",
       "notHeld_other": "{{formatted}} enregistrements gardent leurs valeurs ({{objects}}) : la sauvegarde n'en contient pas de copie, le plus souvent parce qu'ils ont été créés après elle, et Restaurer n'aurait pas pu les remettre. Cliquez à nouveau sur Appliquer pour les masquer.",
+      "leftNotKept": "Ce que cette exécution a laissé tel quel n'a pas pu être gardé avec sa sauvegarde, car le stockage de cet ordinateur n'acceptait plus d'écriture : sa vérification dit « incomplet ». Une fois le stockage rétabli, une nouvelle exécution, avec sa propre sauvegarde, pourra être vérifiée.",
       "openRestore": "Ouvrir dans Sauvegardes",
       "refused": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. Un objet qui compte plus de lignes qu'une sauvegarde n'en contient se masque par tranches : cochez « Masquer par tranches » dans la confirmation. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs ».",
       "refusedEncrypted": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. {{fields}} : champs chiffrés que l'utilisateur avec lequel SandForge se connecte voit masqués, faute de l'autorisation View Encrypted Data ; une sauvegarde garderait les masques, pas les valeurs. Donnez-lui View Encrypted Data, puis cliquez à nouveau sur Appliquer. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs ».",
@@ -2970,7 +2971,7 @@
       "verdict": {
         "clean": "Aucune valeur restante : chaque enregistrement conservé a été relu, et aucun ne contient une valeur qu'il avait avant.",
         "left": "Valeurs restantes : des enregistrements contiennent encore une valeur qu'ils avaient avant le masquage, dans un champ ou dans leur historique des champs.",
-        "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements n'ont pas été relus, ou aucune copie n'en a été gardée."
+        "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements n'ont pas été relus, aucune copie n'en a été gardée, ou l'exécution n'a pas indiqué tout ce qu'elle a laissé."
       },
       "totals": "Conservés : {{kept}} · Vérifiés : {{verified}} · Disparus depuis : {{gone}} · Non relus : {{notRead}} · Requêtes : {{requests}} · {{seconds}} s",
       "stoppedAtBound": "Arrêtée à sa limite de {{max}} requêtes : en ligne de commande, verify avec un --max-requests plus élevé lit la suite.",
@@ -2990,6 +2991,7 @@
       "notRead": "{{object}} : enregistrements non relus, l'org a refusé la lecture ({{code}}).",
       "leftUnmasked_one": "{{object}} : cette exécution n'a pas masqué {{formatted}} enregistrement. Sa sauvegarde n'en contient pas de copie : il a été laissé tel quel. Une autre exécution le masque.",
       "leftUnmasked_other": "{{object}} : cette exécution n'a pas masqué {{formatted}} enregistrements. Sa sauvegarde n'en contient pas de copie : ils ont été laissés tels quels. Une autre exécution les masque.",
+      "leftUnsaid": "L'exécution n'a pas indiqué, avec sa sauvegarde, tous les enregistrements qu'elle a laissés tels quels : elle a été arrêtée avant la fin, ou la sauvegarde n'a pas pu être mise à jour. Certains peuvent garder leurs valeurs sans être comptés ici. Reprenez l'exécution jusqu'au bout, ou appliquez à nouveau, puis vérifiez.",
       "slices": "Tranches : {{read}} relues, {{restored}} restaurées depuis, {{notTaken}} jamais sauvegardées. Enregistrements qu'aucune tranche n'a conservés : {{notKept}}.",
       "allLeft": "Chaque valeur comparée est encore là : l'exécution n'a rien écrit, ou la sauvegarde a été restaurée depuis.",
       "exportMarkdown": "Exporter l'attestation (Markdown)",

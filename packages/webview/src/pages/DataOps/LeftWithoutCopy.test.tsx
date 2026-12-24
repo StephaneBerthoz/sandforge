@@ -30,4 +30,13 @@ describe('LeftWithoutCopy', () => {
     const { container } = render(<LeftWithoutCopy objects={[]} />);
     expect(container.textContent).toBe('');
   });
+
+  it('says that what the run left could not be kept with its backup, even when it left none', () => {
+    render(<LeftWithoutCopy objects={[]} notKept />);
+
+    expect(screen.getByTestId('anonymize-left-not-kept').textContent).toContain(
+      'verifying it says incomplete',
+    );
+    expect(screen.queryByTestId('anonymize-left-without-copy')).toBeNull();
+  });
 });

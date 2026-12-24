@@ -515,6 +515,21 @@ describe('the Anonymize step', () => {
     expect(JSON.stringify(result.output)).not.toContain('003000000000001AAA');
   });
 
+  it('fails, every record masked, when that none was left could not be kept with its snapshot', async () => {
+    const flows = runners({
+      anonymize: vi.fn(async () => ({
+        operationId: 'op',
+        result: maskingResult({ status: 'partial', leftNotKept: true }),
+      })),
+    });
+
+    const result = await executorWith(flows).execute(step('anonymize', MASK), context());
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('could not be kept with its snapshot, whose verification says');
+    expect(result.output).toMatchObject({ leftNotKept: true });
+  });
+
   it('fails with the refusal, naming the snapshot it took, when it is refused', async () => {
     const anonymize = vi.fn(async () => {
       throw Object.assign(new Error('Phone is not shown to the user. Nothing was masked.'), {

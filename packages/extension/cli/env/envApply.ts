@@ -1652,6 +1652,12 @@ function maskEnd(
         'the next apply masks them',
     );
   }
+  if (masking?.leftNotKept) {
+    shorts.push(
+      'what it left could not be kept with its snapshot, whose verification says incomplete, as ' +
+        'this machine took no more writes: the next apply masks again, with a snapshot of its own',
+    );
+  }
   const unverified = verified ? maskVerifiedShort(verify.found) : undefined;
   if (unverified !== undefined) shorts.push(unverified);
   if (shorts.length > 0) {

@@ -414,6 +414,20 @@ describe('verifyMasking', () => {
     expect(JSON.stringify(verified)).not.toContain(ID_3);
   });
 
+  it('is never clean for a snapshot whose run did not say every record it left, all it kept masked', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT });
+
+    const verified = await verifyMasking(org, { ...snapshotOf(KEPT), leftUnsaid: true }, OPTIONS);
+
+    expect(verified).toMatchObject({
+      verdict: 'incomplete',
+      leftUnsaid: true,
+      totals: { kept: 2, verified: 2, valuesLeft: 0, notRead: 0, notKept: 0 },
+    });
+    // The same one, once its run said it: clean.
+    expect(await verifyMasking(org, snapshotOf(KEPT), OPTIONS)).toMatchObject({ verdict: 'clean' });
+  });
+
   it('names a masked field the org no longer shows, and leaves it uncompared', async () => {
     const fields = CONTACT_FIELDS.filter((f) => f.name !== 'Phone');
     const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT }, { fields });
@@ -747,13 +761,14 @@ describe('maskingToVerifyOf', () => {
           masking: {
             ...maskingOfSnapshot('run-1', { id: 't', name: 'T' }, []),
             notInSnapshot,
+            leftUnsaid: true,
           },
         },
       }),
       { orgId: 'UAT', backupId: 'run-1-snapshot' },
     );
 
-    expect(asked).toMatchObject({ toVerify: { notInSnapshot } });
+    expect(asked).toMatchObject({ toVerify: { notInSnapshot, leftUnsaid: true } });
   });
 
   it('takes a snapshot taken before it kept its rules for a masking’s, by its id', () => {

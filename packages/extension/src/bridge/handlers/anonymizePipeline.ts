@@ -400,6 +400,9 @@ export function verificationWords(verification: MaskingVerification): string {
               'holding no copy of them',
         ]
       : []),
+    ...(verification.leftUnsaid
+      ? ['the run did not say, with its snapshot, every record it left as it was']
+      : []),
     ...(verification.history ?? [])
       .filter((h) => h.unread !== undefined)
       .map((h) => `the field history of ${h.objectApiName} not read (${h.unread})`),

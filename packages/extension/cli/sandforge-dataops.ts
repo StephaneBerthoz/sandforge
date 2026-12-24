@@ -303,8 +303,9 @@ apart. It reads only, at most --max-requests requests (default: 1000), and the
 attestation --out writes holds counts and names, never a value nor a record
 Id: the SHA-256 of its JSON is in its Markdown. Exit codes of verify, and of a
 --verify that ran: 0 no value left and every record read; 1 values left,
-records not read or not kept, or the verification refused (a backup no
-masking kept: only a run's own snapshot, or its slices, can be verified).
+records not read or not kept, a run that did not say all it left, or the
+verification refused (a backup no masking kept: only a run's own snapshot, or
+its slices, can be verified).
 
 copies names what this machine keeps in clear of the org's records, from its
 folders alone, no org reached: the snapshots of sandforge dataops and sandforge
@@ -377,7 +378,8 @@ records unmasked, their personal data still in the org (--resume masks what
 it left, but the records its snapshot holds no copy of, created since it was
 read: a new run masks those) — of a run in slices, slices it did not reach, stopped by
 --max-requests or the org's day, or records created during it in a range a
-slice masked —, or the restore left values as they are (rows the org refused, a
+slice masked —, or could not keep with its snapshot what it left, or the
+restore left values as they are (rows the org refused, a
 snapshot that holds part of the records, or records of a Sync run's snapshot
 changed since the run, held back without --include-changed); 130 Ctrl-C
 stopped the run, 143 a SIGTERM, 129 a SIGHUP.
@@ -2483,8 +2485,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }
   const left = Number(answer.payload?.recordsNotMasked ?? 0);
   // A set left open holds slices not reached, or rows created in a range a
-  // slice masked: personal data the run did not mask, whatever it counted.
-  if (left > 0 || set?.state === 'open') {
+  // slice masked: personal data the run did not mask, whatever it counted. A
+  // run whose store could not keep what it left says so, and is no success.
+  if (left > 0 || set?.state === 'open' || answer.payload?.leftNotKept === true) {
     // Of a set, the handler's own words say how the run goes on. A resume
     // masks nothing its snapshot does not hold: a run of their own does.
     const uncopied = Number(answer.payload?.recordsNotInSnapshot ?? 0);

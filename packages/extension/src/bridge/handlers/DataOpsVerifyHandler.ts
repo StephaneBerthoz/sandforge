@@ -232,6 +232,7 @@ export class DataOpsVerifyHandler implements DomainHandler {
         ...(verification.history ? { historyLeft: totals.historyLeft } : {}),
         recordsGone: totals.gone,
         recordsNotRead: totals.notRead + totals.notKept,
+        ...(verification.leftUnsaid ? { leftUnsaid: true } : {}),
         requests: verification.reads.requests,
       },
     });

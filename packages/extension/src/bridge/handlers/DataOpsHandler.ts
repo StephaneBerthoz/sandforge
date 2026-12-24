@@ -197,7 +197,8 @@ import {
 } from '../../modules/dataops/maskingTally.js';
 import {
   HeldBySnapshot,
-  keepNotInSnapshot,
+  leftNotKeptSentence,
+  leftSaidWith,
   snapshotSentence,
 } from '../../modules/dataops/heldBySnapshot.js';
 import {
@@ -2676,6 +2677,8 @@ export class DataOpsHandler implements DomainHandler {
       scanAll?: ReadonlySet<string>;
       /** What the snapshot is kept for, beside DataOps' own: see `BackupMeta.origin`. */
       origin?: 'checkpoint';
+      /** Of a masking run's, what the run masks: written with it, not after (`BackupMeta.masking`). */
+      masking?: MaskingOfSnapshot;
       /** Every row of every object, or no snapshot: see `backupForPipeline`. */
       failWhenTruncated?: boolean;
       /** Given the connection the snapshot reads through: see `backupForPipeline`. */
@@ -2921,6 +2924,7 @@ export class DataOpsHandler implements DomainHandler {
           organizationId,
           cap: slice?.size ?? cap,
           ...(payload.origin ? { origin: payload.origin } : {}),
+          ...(payload.masking ? { masking: payload.masking } : {}),
           ...(readAs ? { readAs } : {}),
           ...(slice
             ? {
@@ -3360,6 +3364,7 @@ export class DataOpsHandler implements DomainHandler {
       origin?: 'checkpoint' | 'slice';
       setId?: string;
       slice?: BackupMeta['slice'];
+      masking?: MaskingOfSnapshot;
       readAs?: ReadAs;
     },
     objects: readonly BackupObjectRead[],
@@ -3374,6 +3379,7 @@ export class DataOpsHandler implements DomainHandler {
       ...(backup.origin !== undefined ? { origin: backup.origin } : {}),
       ...(backup.setId !== undefined ? { setId: backup.setId } : {}),
       ...(backup.slice !== undefined ? { slice: backup.slice } : {}),
+      ...(backup.masking !== undefined ? { masking: backup.masking } : {}),
       objects: objects.map(heldOf),
       // True when any object stopped short, or was never reached, so the
       // listing can say so without reading every object of every snapshot.
@@ -5023,6 +5029,10 @@ export class DataOpsHandler implements DomainHandler {
         ...(wheres.size > 0 ? { wheres } : {}),
         fields,
         scanAll: archivedAmong(fields.keys()),
+        masking: {
+          ...maskingOfSnapshot(operationId, options.template, masked),
+          leftUnsaid: true,
+        },
       },
       options.origin,
       options.stop,
@@ -5043,7 +5053,6 @@ export class DataOpsHandler implements DomainHandler {
         retryable: false,
       };
     }
-    this.keepMaskingOf(snapshotId, maskingOfSnapshot(operationId, options.template, masked));
     return { taken: { operationId: snapshotId, totalRecords: outcome.totalRecords } };
   }
 
@@ -5072,23 +5081,6 @@ export class DataOpsHandler implements DomainHandler {
   }
 
   /**
-   * Keep with a masking run's snapshot what the run masks, in its metadata:
-   * a verification of the masking reads it. A store that cannot keep it
-   * costs the verification its methods, never the run.
-   */
-  private keepMaskingOf(snapshotId: string, masking: MaskingOfSnapshot): void {
-    try {
-      const meta = this.deps.configStore.get<BackupMeta>(`backup:${snapshotId}`);
-      if (meta) this.deps.configStore.set(`backup:${snapshotId}`, { ...meta, masking }, 'backups');
-    } catch (err: unknown) {
-      this.deps.log(
-        `[WARN] dataops:anonymize: what snapshot ${snapshotId} masks was not kept with it: ` +
-          extractErrorMessage(err),
-      );
-    }
-  }
-
-  /**
    * The records a masking run may write over when its values are kept first:
    * those of its own snapshot, or, of a resume, of the one the run it carries
    * on took. None of a run that kept no value: it masks every row it reads.
@@ -5101,8 +5093,7 @@ export class DataOpsHandler implements DomainHandler {
     return new HeldBySnapshot(snapshotId, {
       resumed: own === undefined,
       batches: (objectApiName) => this.backupBatches(snapshotId, objectApiName),
-      left: () => configStore.get<BackupMeta>(`backup:${snapshotId}`)?.masking?.notInSnapshot ?? [],
-      keep: (left) => keepNotInSnapshot(configStore, snapshotId, left, log),
+      said: leftSaidWith(configStore, snapshotId, log),
     });
   }
 
@@ -7837,24 +7828,23 @@ export class DataOpsHandler implements DomainHandler {
         copies?.toItsEnd(tally);
       }
 
-      if (!cancelled && !usageAtStop()) {
-        await copies?.settle(work, (w) => ({
-          fields: () =>
-            this.maskedFields(
-              described,
-              w.tally.objectApiName,
-              this.maskingRules(w.objectName, w.objectRules, runKey),
-              this.maskingRules(w.objectName, w.personRules, runKey),
-            ),
-          rows: async (soql) => {
-            const rows = await rowsById(conn, w.tally.objectApiName, soql);
-            noteApiUsage(`dataops:anonymize query ${w.tally.objectApiName}`);
-            return rows;
-          },
-          stopped: () => stop.signal.aborted || usageAtStop() !== undefined,
-          log: this.deps.log,
-        }));
-      }
+      const stoppedShort = cancelled || usageAtStop() !== undefined;
+      const leftNotKept = await copies?.end(work, stoppedShort, (w) => ({
+        fields: () =>
+          this.maskedFields(
+            described,
+            w.tally.objectApiName,
+            this.maskingRules(w.objectName, w.objectRules, runKey),
+            this.maskingRules(w.objectName, w.personRules, runKey),
+          ),
+        rows: async (soql) => {
+          const rows = await rowsById(conn, w.tally.objectApiName, soql);
+          noteApiUsage(`dataops:anonymize query ${w.tally.objectApiName}`);
+          return rows;
+        },
+        stopped: () => stop.signal.aborted || usageAtStop() !== undefined,
+        log: this.deps.log,
+      }));
 
       // What field history is still to delete — the resume's, of the run it
       // resumes — once every object was written, unless a stop came first.
@@ -7905,7 +7895,7 @@ export class DataOpsHandler implements DomainHandler {
       }
 
       const limitHit = usageAtStop();
-      const status = maskingStatus(tallies, cancelled);
+      const status = maskingStatus(tallies, cancelled, leftNotKept !== undefined);
       const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
       const left = leftByObject(tallies);
       unrecorded = false;
@@ -7934,6 +7924,7 @@ export class DataOpsHandler implements DomainHandler {
             : {}),
           ...historyCounts,
           ...notInSnapshotOf(tallies),
+          ...(leftNotKept !== undefined ? { leftNotKept: true } : {}),
         },
       });
       const historyWords = historyEnd ? historyRunSentence(historyEnd) : '';
@@ -8006,7 +7997,10 @@ export class DataOpsHandler implements DomainHandler {
         ranMessage +
         resumes.alreadyMaskedSentence(tallies) +
         (slicesSaid ? ` ${slicesSaid}` : resumeHint) +
-        (copies ? snapshotSentence(tallies, copies.snapshotId) : '') +
+        (copies
+          ? snapshotSentence(tallies, copies.snapshotId) +
+            leftNotKeptSentence(copies.snapshotId, leftNotKept)
+          : '') +
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
         (historyWords ? ` ${historyWords}` : '');
       replies.ended({
@@ -8018,6 +8012,7 @@ export class DataOpsHandler implements DomainHandler {
         recordsFailed,
         recordsNotMasked,
         ...notInSnapshotOf(tallies),
+        ...(leftNotKept !== undefined ? { leftNotKept: true } : {}),
         ...resumes.alreadyMaskedOf(tallies),
         objects: maskingResultObjects(tallies),
         message,

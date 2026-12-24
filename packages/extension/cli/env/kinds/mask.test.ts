@@ -659,9 +659,13 @@ describe('what the script answers', () => {
   });
 
   it('says in a short the records a masking left for want of a copy apart from those not read', () => {
-    const shortOf = (totals: Partial<MaskingVerification['totals']>): string | undefined => {
+    const shortOf = (
+      totals: Partial<MaskingVerification['totals']>,
+      leftUnsaid?: true,
+    ): string | undefined => {
       const verification: MaskingVerification = {
         ...VERIFICATION,
+        ...(leftUnsaid && { leftUnsaid }),
         verdict: 'incomplete',
         totals: { ...VERIFICATION.totals, valuesLeft: 0, foundElsewhere: 0, ...totals },
       };
@@ -675,6 +679,11 @@ describe('what the script answers', () => {
     expect(shortOf({ notRead: 2 })).toBe(
       'its verification found 0 value(s) left in the fields it masked, 0 found elsewhere in its ' +
         'records, 2 record(s) not read: not every record it masked was read again',
+    );
+    expect(shortOf({}, true)).toBe(
+      'its verification found 0 value(s) left in the fields it masked, 0 found elsewhere in its ' +
+        'records, a run that did not say every record it left as it was: not every record is ' +
+        'known to be masked',
     );
   });
 
@@ -710,6 +719,20 @@ describe('what the script answers', () => {
     const shown = shownMaskAnswer(answer);
     expect(shown.posted[0]?.payload?.['objects']).toMatchObject([{ notInSnapshot: 1 }]);
     expect(JSON.stringify(shown)).not.toContain(LEFT_ID);
+  });
+
+  it('reads that what a masking left could not be kept with its snapshot', () => {
+    const answer = (payload: object): MaskRunAnswer => ({
+      tool: 'sandforge-dataops',
+      command: 'run',
+      org: 'TGT',
+      posted: [{ type: 'dataops:anonymize:response', payload: { objects: [], ...payload } }],
+    });
+
+    expect(maskRunCount(answer({ status: 'partial', leftNotKept: true }))).toMatchObject({
+      leftNotKept: true,
+    });
+    expect(maskRunCount(answer({ status: 'success' }))).not.toHaveProperty('leftNotKept');
   });
 
   it('refuses to read what is not an answer of the script, naming it', () => {

@@ -140,6 +140,14 @@ export interface MaskingOfSnapshot {
   rules: MaskingRuleKept[];
   /** Per object, the records the run left because the snapshot holds no copy of them. */
   notInSnapshot?: NotInSnapshot[];
+  /**
+   * Set before the run's first write, and taken off as it says, once it read
+   * every object to its end, all it left so (`heldBySnapshot.ts`): while it is
+   * there, that list may fall short — the run was stopped, or the store took
+   * no more — and a verification calls nothing clean. Absent from a snapshot
+   * taken before it was kept.
+   */
+  leftUnsaid?: true;
 }
 
 /** Of an object, the records a masking left because its snapshot holds no copy of them. */
@@ -237,6 +245,8 @@ export interface MaskingToVerify {
   slices?: { restored: number; notTaken: number; notKept: number };
   /** Of a snapshot: the records its run left as they were, as it holds no copy of them. */
   notInSnapshot?: readonly NotInSnapshot[];
+  /** Of a snapshot: its run did not say every one of those (`MaskingOfSnapshot.leftUnsaid`). */
+  leftUnsaid?: true;
 }
 
 /** What a verification reads: the org's describes and records, and the kept values on this machine. */
@@ -748,6 +758,7 @@ export async function verifyMasking(
       ? 'left'
       : totals.gone + totals.notRead + totals.notKept > 0 ||
           unseen ||
+          toVerify.leftUnsaid === true ||
           history.some((h) => h.unread !== undefined) ||
           (toVerify.slices?.notTaken ?? 0) > 0
         ? 'incomplete'
@@ -761,6 +772,7 @@ export async function verifyMasking(
     rules: rulesSaid,
     ...(toVerify.keptAt !== undefined ? { keptAt: toVerify.keptAt } : {}),
     ...(toVerify.runId !== undefined ? { runId: toVerify.runId } : {}),
+    ...(toVerify.leftUnsaid ? { leftUnsaid: true as const } : {}),
     objects: said,
     totals,
     reads: { requests, maxRequests, stoppedAtBound, durationMs: Math.max(0, now() - started) },
@@ -969,6 +981,7 @@ export function maskingToVerifyOf(
         ...(meta.timestamp ? { keptAt: meta.timestamp } : {}),
         runId: masking?.runId ?? backupId.slice(0, -SNAPSHOT_SUFFIX.length),
         ...(masking?.notInSnapshot ? { notInSnapshot: masking.notInSnapshot } : {}),
+        ...(masking?.leftUnsaid ? { leftUnsaid: true as const } : {}),
         parts: (meta.objects ?? []).map((o) => ({
           objectApiName: o.objectApiName,
           snapshotId: backupId,

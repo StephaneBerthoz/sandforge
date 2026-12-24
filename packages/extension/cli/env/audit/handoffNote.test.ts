@@ -727,6 +727,18 @@ describe('the verification of a masking, in the note', () => {
       'masked, not verified whole: records it masked were not read again; 3 record(s) it kept ' +
         'no copy of were not masked; its',
     );
+    const unsaid = handoffNoteOf(
+      input({
+        run: verifiedApply({
+          ...partly,
+          leftUnsaid: true,
+          totals: { ...partly.totals, notKept: 0 },
+        }),
+      }),
+    );
+    expect(unsaid).toContain(
+      'masked, not verified whole: its run did not say every record it left as it was; its',
+    );
     const unread = handoffNoteOf(
       input({ run: verifiedApply({ unread: 'SAID-IN-A-REFUSAL: verify refused' }) }),
     );

@@ -115,6 +115,13 @@ export function verificationLines(verification: MaskingVerification): string[] {
               'still hold a value of a masked field'),
     );
   }
+  if (verification.leftUnsaid) {
+    lines.push(
+      '  the run did not say, with this snapshot, every record it left as it was: it was stopped ' +
+        'before its end, or the snapshot could not be updated. A --resume that goes to the end ' +
+        'says it, or a new run, verified with a snapshot of its own',
+    );
+  }
   if (verification.slices) {
     lines.push(
       `  slices: ${verification.slices.read} read, ${verification.slices.restored} restored ` +

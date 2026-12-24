@@ -172,8 +172,8 @@ describe('the attestation of a masking', () => {
       objects: [{ objectApiName: 'Contact', notKept: 3 }],
     });
     expect(markdown).toContain(
-      '- Verdict: Incomplete: no value was found left, but records were not read, or no copy of ' +
-        'them was kept.',
+      '- Verdict: Incomplete: no value was found left, but records were not read, no copy of ' +
+        'them was kept, or the run did not say all it left.',
     );
     expect(markdown).toContain(
       '3 record(s) of Contact are not in the snapshot: the run left them as they were, not masked.',
@@ -182,6 +182,22 @@ describe('the attestation of a masking', () => {
       expect(said).not.toContain('No value left');
       expect(said).not.toContain(LEFT_OUT.slice(0, 15));
     }
+  });
+
+  it('says that the run did not say every record it left, and never that no value is left', async () => {
+    const verification = await verifyMasking(
+      READS,
+      { ...TO_VERIFY, leftUnsaid: true },
+      { verificationId: 'v-4', org: { name: 'UAT', type: 'Sandbox' } },
+    );
+    const { text } = attestationJson(verification);
+    const markdown = attestationMarkdown(verification);
+
+    expect(JSON.parse(text)).toMatchObject({ leftUnsaid: true });
+    expect(markdown).toContain('The masking run did not say, with its snapshot, every record it');
+    for (const said of [text, markdown]) expect(said).not.toContain('No value left');
+    // One whose run said it carries no such mark.
+    expect(attestationOf(await verified())).not.toHaveProperty('leftUnsaid');
   });
 
   it('holds no value read from the org and no record Id, in JSON or in Markdown', async () => {

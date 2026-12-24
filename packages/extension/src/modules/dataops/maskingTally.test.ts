@@ -56,6 +56,14 @@ describe('the tally of a masking run', () => {
     expect(maskingStatus([tallyOf('Contact', { total: 2, refused: 2 })], false)).toBe('failure');
   });
 
+  it('ends partial with every row masked when what it left could not be kept with its snapshot', () => {
+    const all = tallyOf('Contact', { total: 2, masked: 2 });
+    expect(maskingStatus([all], false, true)).toBe('partial');
+    // It takes nothing from a run the org refused whole.
+    const refused = tallyOf('Contact', { total: 2, refused: 2 });
+    expect(maskingStatus([refused], false, true)).toBe('failure');
+  });
+
   it('is recorded as stopped when a cancel came before any row, and cancelled after', () => {
     const none = [tallyOf('Contact', { total: 2, done: false })];
     const some = [tallyOf('Contact', { total: 2, masked: 1, done: false })];

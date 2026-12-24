@@ -188,13 +188,30 @@ describe('MaskingVerify', () => {
     render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
 
     expect(screen.getByTestId('masking-verify-verdict').textContent).toContain(
-      'or no copy of them was kept',
+      'no copy of them was kept',
     );
+    expect(screen.queryByTestId('masking-verify-left-unsaid')).toBeNull();
     expect(screen.getByTestId('masking-verify-not-kept-Contact').textContent).toBe(
       'Contact: this run did not mask 2 records. Its backup holds no copy of them, so they were ' +
         'left as they were. Another run masks them.',
     );
     expect(screen.queryByTestId('masking-verify-not-kept-Lead')).toBeNull();
+  });
+
+  it('says that the run did not say all it left, by a line of its own', () => {
+    const base = found();
+    verify.data = found({
+      verdict: 'incomplete',
+      leftUnsaid: true,
+      objects: [{ ...base.objects[0]!, fields: [], elsewhere: [] }],
+      totals: { ...base.totals, valuesLeft: 0, foundElsewhere: 0 },
+    });
+
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(screen.getByTestId('masking-verify-left-unsaid').textContent).toContain(
+      'did not say, with its backup, every record it left as it was',
+    );
   });
 
   it('says a clean verification, and its counts', () => {

@@ -126,14 +126,18 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
  * masked or held nothing to mask, failure when none was, partial otherwise. A
  * cancel that came before anything was written is still partial, as it always
  * was: the run was stopped, not refused. So is a run that left rows for want
- * of a copy alone.
+ * of a copy alone, and one that left none but could not keep it with its
+ * snapshot.
+ *
+ * @param unkept - What the run left could not be kept with its snapshot.
  */
 export function maskingStatus(
   tallies: readonly MaskingTally[],
   cancelled: boolean,
+  unkept = false,
 ): 'success' | 'partial' | 'failure' {
   const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
-  if (recordsNotMasked === 0) return 'success';
+  if (recordsNotMasked === 0) return unkept ? 'partial' : 'success';
   if (recordsProcessed > 0 || rowsToResume(tallies) === 0) return 'partial';
   return cancelled && recordsFailed === 0 ? 'partial' : 'failure';
 }

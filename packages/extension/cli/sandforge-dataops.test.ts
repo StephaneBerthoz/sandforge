@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -1503,6 +1503,36 @@ describe('sandforge-dataops', () => {
         );
       }
     });
+
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+      'exits 3 when its store takes no more as it ends, every contact masked, and a verification of its snapshot says incomplete',
+      async () => {
+        orgIs('Developer Edition');
+        const { update } = orgOf(contactsOf(2, 2));
+        const answers = update.getMockImplementation()!;
+        update.mockImplementationOnce(async (batch) => {
+          chmodSync(store, 0o500);
+          return answers(batch);
+        });
+        const line = ['--org', 'ORG', '--object', 'Contact', '--template', 'tpl-gdpr-standard'];
+
+        let code: number | undefined;
+        try {
+          code = await run('anonymize', ...line, '--yes');
+        } finally {
+          chmodSync(store, 0o700);
+        }
+
+        expect(code).toBe(3);
+        expect(stdout).toContain('could not be told what the run left');
+        const backup = / (\S+-snapshot)\b/.exec(stdout)?.[1] ?? '';
+        stdout = '';
+        process.exitCode = undefined;
+        expect(await run('verify', '--org', 'ORG', '--backup', backup)).toBe(1);
+        expect(stdout).toContain('Incomplete');
+        expect(stdout).not.toContain('No value left');
+      },
+    );
 
     it('says in a dry run that a run would be refused when an object holds more records than a snapshot holds, naming --slices: exit 1', async () => {
       // The refusal came after the guard and the snapshot's read, and named

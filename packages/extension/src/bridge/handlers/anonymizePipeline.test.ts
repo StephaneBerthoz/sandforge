@@ -237,4 +237,19 @@ describe('verificationWords', () => {
     );
     expect(verificationWords(left)).toContain('— 2 no slice kept.');
   });
+
+  it('says of a snapshot that its run did not say every record it left', () => {
+    expect(
+      verificationWords({
+        ...clean,
+        verdict: 'incomplete',
+        leftUnsaid: true,
+        from: 'snapshot',
+        backupId: 'run-1-snapshot',
+      }),
+    ).toBe(
+      'Verified against the snapshot run-1-snapshot: no value found left, but 1 of 1 record were ' +
+        'read again — the run did not say, with its snapshot, every record it left as it was.',
+    );
+  });
 });

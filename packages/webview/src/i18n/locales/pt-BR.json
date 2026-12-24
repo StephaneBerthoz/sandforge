@@ -2930,6 +2930,7 @@
       "taken_other": "Os valores de antes do mascaramento estão guardados em um backup de {{formatted}} registros: Restaurar os devolve.",
       "notHeld_one": "{{formatted}} registro mantém seus valores ({{objects}}): o backup não contém nenhuma cópia dele, quase sempre porque foi criado depois, e Restaurar não teria como devolvê-lo. Clique em Aplicar de novo para mascará-lo.",
       "notHeld_other": "{{formatted}} registros mantêm seus valores ({{objects}}): o backup não contém nenhuma cópia deles, quase sempre porque foram criados depois, e Restaurar não teria como devolvê-los. Clique em Aplicar de novo para mascará-los.",
+      "leftNotKept": "O que esta execução deixou como estava não pôde ser guardado com o backup dela, pois o armazenamento deste computador não aceitava mais gravações: a verificação dela indica incompleto. Quando ele voltar a aceitar, uma nova execução, com o próprio backup, poderá ser verificada.",
       "openRestore": "Abrir em Backups",
       "refused": "Nenhum backup pôde ser guardado, então nada foi mascarado. Um objeto com mais linhas do que um backup guarda é mascarado em partes: marque “Mascarar em partes” na confirmação. Para mascarar sem volta, desmarque “Guardar os valores antes”.",
       "refusedEncrypted": "Nenhum backup pôde ser guardado, então nada foi mascarado. {{fields}}: campos criptografados que o usuário com que o SandForge se conecta vê mascarados, por não ter a permissão View Encrypted Data; um backup guardaria as máscaras, não os valores. Dê a esse usuário View Encrypted Data e clique em Aplicar de novo. Para mascarar sem volta, desmarque “Guardar os valores antes”.",
@@ -2970,7 +2971,7 @@
       "verdict": {
         "clean": "Nenhum valor restante: cada registro guardado foi lido, e nenhum contém um valor que tinha antes.",
         "left": "Valores restantes: há registros que ainda contêm um valor que tinham antes do mascaramento, em um campo ou no seu histórico de campos.",
-        "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há registros que não foram lidos ou dos quais nenhuma cópia foi guardada."
+        "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há registros que não foram lidos ou dos quais nenhuma cópia foi guardada, ou a execução não informou tudo o que deixou."
       },
       "totals": "Guardados: {{kept}} · Verificados: {{verified}} · Sumidos desde então: {{gone}} · Não lidos: {{notRead}} · Solicitações: {{requests}} · {{seconds}} s",
       "stoppedAtBound": "Parou no limite de {{max}} solicitações: na linha de comando, verify com um --max-requests maior lê o restante.",
@@ -2990,6 +2991,7 @@
       "notRead": "{{object}}: registros não lidos, a org recusou a leitura ({{code}}).",
       "leftUnmasked_one": "{{object}}: esta execução não mascarou {{formatted}} registro. O backup dela não contém nenhuma cópia dele, então ficou como estava. Outra execução o mascara.",
       "leftUnmasked_other": "{{object}}: esta execução não mascarou {{formatted}} registros. O backup dela não contém nenhuma cópia deles, então ficaram como estavam. Outra execução os mascara.",
+      "leftUnsaid": "A execução não informou, com o backup dela, todos os registros que deixou como estavam: foi interrompida antes do fim, ou o backup não pôde ser atualizado. Alguns podem manter seus valores sem serem contados aqui. Retome a execução até o fim, ou clique em Aplicar de novo, e depois verifique.",
       "slices": "Partes: {{read}} lidas, {{restored}} restauradas desde então, {{notTaken}} nunca copiadas. Registros que nenhuma parte guardou: {{notKept}}.",
       "allLeft": "Cada valor comparado ainda está lá: a execução não gravou nada, ou o backup foi restaurado depois.",
       "exportMarkdown": "Exportar o atestado (Markdown)",

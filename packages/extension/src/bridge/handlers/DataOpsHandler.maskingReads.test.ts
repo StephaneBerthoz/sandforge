@@ -615,6 +615,124 @@ describe('DataOpsHandler — what a masking reads', () => {
       expect(answer?.message).toContain('1 record(s) of its snapshot');
     });
 
+    describe('that its snapshot cannot be told of, as the store takes no more', () => {
+      const disk = 'ENOSPC: no space left on device, write';
+      const NO_VALUE_LEFT = 'No value left';
+      /** From now on, the store refuses what `refuses` says of the metadata of the run's snapshot. */
+      function storeRefuses(refuses: (kept: { masking?: object } | undefined) => boolean): void {
+        const store = deps.configStore;
+        const set = store.set.bind(store);
+        store.set = ((key: string, value: unknown, category?: string) => {
+          if (key === 'backup:m1-snapshot' && refuses(store.get(key))) throw new Error(disk);
+          set(key, value, category);
+        }) as typeof store.set;
+      }
+      const verified = async (): Promise<{ found: MaskingVerification; markdown: string }> => {
+        await send('dataops:anonymize:verify', { backupId: 'm1-snapshot' }, 'v1', verifier);
+        const found = last('dataops:anonymize:verify:response') as unknown as MaskingVerification;
+        return { found, markdown: attestationMarkdown(found) };
+      };
+
+      it('is said by the run, and its verification says incomplete, never that no value is left', async () => {
+        const org = meanwhileOrg(2, (o) => o.insert(person(3)));
+        storeRefuses((kept) => kept !== undefined);
+
+        await run({ snapshot: true });
+
+        expect(emails(org)).toEqual([MASKED, MASKED, 'person3@corp-sample.test']);
+        const answer = last('dataops:anonymize:response');
+        expect(answer).toMatchObject({
+          status: 'partial',
+          recordsNotInSnapshot: 1,
+          leftNotKept: true,
+        });
+        expect(answer?.message).toContain(`could not be told what the run left (${disk})`);
+        const { found, markdown } = await verified();
+        expect(found).toMatchObject({
+          verdict: 'incomplete',
+          leftUnsaid: true,
+          totals: { valuesLeft: 0, notRead: 0, notKept: 0 },
+        });
+        expect(markdown).not.toContain(NO_VALUE_LEFT);
+        expect(markdown).toContain('did not say, with its snapshot, every record it left');
+        expect(attestationJson(found).text).toContain('"leftUnsaid": true');
+      });
+
+      it('ends a run that left none partial all the same, and the way it names can be verified', async () => {
+        const org = meanwhileOrg(2, () => undefined);
+        storeRefuses((kept) => kept !== undefined);
+        const templateId = await template(EMAIL);
+
+        await run({ templateId, snapshot: true });
+
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          status: 'partial',
+          recordsNotMasked: 0,
+          leftNotKept: true,
+        });
+        expect((await verified()).found.verdict).toBe('incomplete');
+
+        // A new run, with a snapshot of its own.
+        await run({ templateId, snapshot: true }, 'm2');
+        expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+        expect(last('dataops:anonymize:response')).not.toHaveProperty('leftNotKept');
+        await send('dataops:anonymize:verify', { backupId: 'm2-snapshot' }, 'v2', verifier);
+        const found = last('dataops:anonymize:verify:response') as unknown as MaskingVerification;
+        // The addresses it kept are the ones a masking had written: the constant is written so.
+        expect(found.verdict).toBe('clean');
+        expect(found).not.toHaveProperty('leftUnsaid');
+        expect(attestationMarkdown(found)).toContain(NO_VALUE_LEFT);
+        expect(new Set(emails(org))).toEqual(new Set([MASKED]));
+      });
+
+      it('is not known of a run stopped before its end until its resume read every record', async () => {
+        const templateId = await template(EMAIL);
+        let stopped = false;
+        orgOf(
+          Array.from({ length: 250 }, (_, i) => person(i + 1)),
+          {
+            afterUpdate: () => {
+              if (!stopped) registry.abort('m1');
+              stopped = true;
+            },
+          },
+        );
+        await run({ templateId, snapshot: true });
+        expect(last('dataops:anonymize:response')).toMatchObject({ cancelled: true });
+        expect(last('dataops:anonymize:response')).not.toHaveProperty('leftNotKept');
+        expect((await verified()).found.leftUnsaid).toBe(true);
+
+        await run({ templateId, resumeFrom: 'm1' }, 'm2');
+
+        expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+        const { found, markdown } = await verified();
+        expect(found.verdict).toBe('clean');
+        expect(markdown).toContain(NO_VALUE_LEFT);
+      });
+
+      it('stops a resume before its first write when the snapshot cannot be told it goes on', async () => {
+        const templateId = await template(EMAIL);
+        const org = orgOf(
+          Array.from({ length: 250 }, (_, i) => person(i + 1)),
+          { afterUpdate: () => registry.abort('m1') },
+        );
+        org.refuse.set(idOf('003', 1), 'This contact is locked.');
+        await run({ templateId, snapshot: true });
+        const kept = deps.configStore.get<{ masking: object }>('backup:m1-snapshot')!;
+        // As a run read to its end leaves it: it said all it left.
+        const said: Record<string, unknown> = { ...kept.masking };
+        delete said.leftUnsaid;
+        deps.configStore.set('backup:m1-snapshot', { ...kept, masking: said }, 'backups');
+        const before = emails(org);
+        storeRefuses(() => true);
+
+        await run({ templateId, resumeFrom: 'm1' }, 'm2');
+
+        expect(last('dataops:error')?.message).toContain('wrote nothing');
+        expect(emails(org)).toEqual(before);
+      });
+    });
+
     describe('left by the run a resume carries on, in an object that run had finished', () => {
       const CONTACTS_THEN_LEADS = [...EMAIL, { ...EMAIL[0], fieldPattern: 'Lead.Email' }];
       const lead = (n: number): SlicedRow => ({ ...person(n, 'lead'), Id: idOf('00Q', n) });

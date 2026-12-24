@@ -79,6 +79,8 @@ export interface MaskingAttestation {
   anonymizationMode: RunAnonymizationMode | null;
   rules: MaskingVerifiedRule[];
   run: { id?: string };
+  /** Of a snapshot whose run did not say every record it left as it was: never clean. */
+  leftUnsaid?: true;
   backup: { id: string; from: MaskingVerifiedFrom; keptAt?: string };
   totals: MaskingVerifiedTotals;
   objects: AttestedObject[];
@@ -107,6 +109,7 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
         : null),
     rules: verification.rules.map((rule) => ({ ...rule })),
     run: verification.runId !== undefined ? { id: verification.runId } : {},
+    ...(verification.leftUnsaid ? { leftUnsaid: true as const } : {}),
     backup: {
       id: verification.backupId,
       from: verification.from,
@@ -174,7 +177,8 @@ export const MASKING_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
     'Values left: records still hold a value they held before the masking, in a field or in ' +
     'their field history.',
   incomplete:
-    'Incomplete: no value was found left, but records were not read, or no copy of them was kept.',
+    'Incomplete: no value was found left, but records were not read, no copy of them was kept, ' +
+    'or the run did not say all it left.',
 };
 
 /**
@@ -331,6 +335,14 @@ export function attestationMarkdown(verification: MaskingVerification): string {
         )),
     '',
   ];
+  if (attested.leftUnsaid) {
+    lines.push(
+      'The masking run did not say, with its snapshot, every record it left as it was: it was ' +
+        'stopped before its end, or the snapshot could not be updated. Records may hold their ' +
+        'values and not be counted here.',
+      '',
+    );
+  }
   if (attested.slices) {
     lines.push(
       `Slices read: ${attested.slices.read}; restored since, not read: ` +

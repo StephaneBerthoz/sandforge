@@ -2930,6 +2930,7 @@
       "taken_other": "Die Werte vor dem Maskieren sind in einer Sicherung von {{formatted}} Datensätzen aufbewahrt: „Wiederherstellen“ schreibt sie zurück.",
       "notHeld_one": "{{formatted}} Datensatz behält seine Werte ({{objects}}): Die Sicherung enthält keine Kopie davon, meist weil er erst nach ihr erstellt wurde, und „Wiederherstellen“ hätte ihn nicht zurückschreiben können. Klicken Sie erneut auf „Anwenden“, um ihn zu maskieren.",
       "notHeld_other": "{{formatted}} Datensätze behalten ihre Werte ({{objects}}): Die Sicherung enthält keine Kopie davon, meist weil sie erst nach ihr erstellt wurden, und „Wiederherstellen“ hätte sie nicht zurückschreiben können. Klicken Sie erneut auf „Anwenden“, um sie zu maskieren.",
+      "leftNotKept": "Was dieser Lauf unverändert ließ, konnte nicht mit seiner Sicherung aufbewahrt werden, da der Speicher dieses Computers nichts mehr annahm: Seine Prüfung meldet „Unvollständig“. Sobald der Speicher wieder schreibt, kann ein neuer Lauf mit eigener Sicherung geprüft werden.",
       "openRestore": "In „Sicherungen“ öffnen",
       "refused": "Es konnte keine Sicherung aufbewahrt werden, daher wurde nichts maskiert. Ein Objekt mit mehr Zeilen, als eine Sicherung enthält, wird in Abschnitten maskiert: Aktivieren Sie „In Abschnitten maskieren“ in der Bestätigung. Um ohne Weg zurück zu maskieren, deaktivieren Sie „Die Werte vorher aufbewahren“.",
       "refusedEncrypted": "Es konnte keine Sicherung aufbewahrt werden, daher wurde nichts maskiert. {{fields}}: verschlüsselte Felder, die der Benutzer, mit dem SandForge sich verbindet, ohne die Berechtigung View Encrypted Data maskiert sieht; eine Sicherung würde die Masken aufbewahren, nicht die Werte. Geben Sie diesem Benutzer View Encrypted Data und klicken Sie dann erneut auf „Anwenden“. Um ohne Weg zurück zu maskieren, deaktivieren Sie „Die Werte vorher aufbewahren“.",
@@ -2970,7 +2971,7 @@
       "verdict": {
         "clean": "Kein Wert übrig: Jeder aufbewahrte Datensatz wurde gelesen, und keiner enthält einen Wert, den er vorher hatte.",
         "left": "Werte übrig: Datensätze enthalten noch einen Wert, den sie vor der Maskierung hatten, in einem Feld oder in ihrem Feldverlauf.",
-        "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze wurden nicht gelesen, oder es wurde keine Kopie von ihnen aufbewahrt."
+        "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze wurden nicht gelesen, es wurde keine Kopie von ihnen aufbewahrt, oder der Lauf hat nicht alles angegeben, was er unverändert ließ."
       },
       "totals": "Aufbewahrt: {{kept}} · Geprüft: {{verified}} · Seitdem verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen: {{requests}} · {{seconds}} s",
       "stoppedAtBound": "Bei der Grenze von {{max}} Anfragen angehalten: In der Befehlszeile liest verify mit einem höheren --max-requests weiter.",
@@ -2990,6 +2991,7 @@
       "notRead": "{{object}}: Datensätze nicht gelesen, die Org hat das Lesen verweigert ({{code}}).",
       "leftUnmasked_one": "{{object}}: Dieser Lauf hat {{formatted}} Datensatz nicht maskiert. Seine Sicherung enthält keine Kopie davon, daher blieb er unverändert. Ein weiterer Lauf maskiert ihn.",
       "leftUnmasked_other": "{{object}}: Dieser Lauf hat {{formatted}} Datensätze nicht maskiert. Seine Sicherung enthält keine Kopie davon, daher blieben sie unverändert. Ein weiterer Lauf maskiert sie.",
+      "leftUnsaid": "Der Lauf hat in seiner Sicherung nicht alle Datensätze angegeben, die er unverändert ließ: Er wurde vor dem Ende angehalten, oder die Sicherung konnte nicht aktualisiert werden. Einige können ihre Werte behalten, ohne hier gezählt zu sein. Setzen Sie den Lauf bis zum Ende fort oder klicken Sie erneut auf „Anwenden“, und prüfen Sie dann.",
       "slices": "Abschnitte: {{read}} gelesen, {{restored}} seitdem wiederhergestellt, {{notTaken}} nie gesichert. Datensätze, die kein Abschnitt aufbewahrt hat: {{notKept}}.",
       "allLeft": "Jeder verglichene Wert ist noch da: Der Lauf hat nichts geschrieben, oder die Sicherung wurde seitdem wiederhergestellt.",
       "exportMarkdown": "Bescheinigung exportieren (Markdown)",

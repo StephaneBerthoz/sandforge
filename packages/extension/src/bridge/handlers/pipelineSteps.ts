@@ -1594,6 +1594,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       recordsFailed: result.recordsFailed,
       recordsNotMasked: result.recordsNotMasked,
       ...(result.recordsNotInSnapshot ? { recordsNotInSnapshot: result.recordsNotInSnapshot } : {}),
+      ...(result.leftNotKept ? { leftNotKept: true } : {}),
       // Counts and names: the Ids stay with the snapshot, not in a pipeline's history.
       objects: result.objects.map(({ notInSnapshotIds: _ids, ...counts }) => counts),
       message: result.message,
@@ -1655,16 +1656,21 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
         : `every row of ${result.objects.map((entry) => entry.objectApiName).join(', ')}`;
     const masked = `Masked ${counted(result.recordsProcessed, 'record')} in ${org}, ${scope}; ${kept}.`;
     // A value its history still holds, or one the verification found, is
-    // personal data the steps after it would take for masked.
+    // personal data the steps after it would take for masked; a run that
+    // could not keep with its snapshot what it left ended partial.
+    const unsaid = result.leftNotKept
+      ? ' Yet that it left none could not be kept with its snapshot, whose verification says ' +
+        'incomplete: this machine took no more writes.'
+      : '';
     const stillHeld = historyStillHeld(result.history);
-    if (stillHeld !== undefined || verified?.fails === true) {
+    if (stillHeld !== undefined || verified?.fails === true || unsaid !== '') {
       return failed(
         step,
         startTime,
         output,
         `${who}: ${masked}${historyWords}` +
           (stillHeld !== undefined ? ` Yet ${stillHeld}.` : '') +
-          `${verifiedWords}${mutedSaid}`,
+          `${unsaid}${verifiedWords}${mutedSaid}`,
       );
     }
     return completed(

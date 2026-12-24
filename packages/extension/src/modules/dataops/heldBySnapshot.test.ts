@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   HeldBySnapshot,
-  keepNotInSnapshot,
+  leftNotKeptSentence,
+  leftSaidWith,
   snapshotSentence,
   withNotInSnapshot,
   type MaskedWork,
@@ -39,13 +40,19 @@ function workOf(
   };
 }
 
+/** What the runs said of a snapshot as they went, in order. */
+type Said = Array<
+  { open: true } | { keep: NotInSnapshot } | { close: readonly NotInSnapshot[]; whole: boolean }
+>;
+
 /** A snapshot holding these contacts, two to a batch, their Ids of fifteen characters. */
 function snapshotOf(
   ns: number[],
   resumed = false,
   left: NotInSnapshot[] = [],
-): { held: HeldBySnapshot; kept: NotInSnapshot[] } {
-  const kept: NotInSnapshot[] = [];
+  unkept?: string,
+): { held: HeldBySnapshot; said: Said } {
+  const said: Said = [];
   const held = new HeldBySnapshot('run-snapshot', {
     resumed,
     batches: async (objectApiName) => ({
@@ -56,11 +63,26 @@ function snapshotOf(
         }
       },
     }),
-    left: () => left,
-    keep: (now) => void kept.push(now),
+    said: {
+      left: () => left,
+      open: () => void said.push({ open: true }),
+      keep: (now) => void said.push({ keep: now }),
+      close: (now, whole) => {
+        said.push({ close: now, whole });
+        return unkept;
+      },
+    },
   });
-  return { held, kept };
+  return { held, said };
 }
+
+/** What re-reads a record left before: `rows` alone are there still. */
+const readsOf = (rows: Array<Record<string, unknown>> = []): LeftBeforeReads => ({
+  fields: async () => ({ select: 'Id', rulesOf: () => [] }),
+  rows: async () => rows,
+  stopped: () => false,
+  log: () => undefined,
+});
 
 const MASKING: MaskingOfSnapshot = {
   runId: 'run',
@@ -71,7 +93,7 @@ const MASKING: MaskingOfSnapshot = {
 
 describe('HeldBySnapshot', () => {
   it('gives back the rows it holds, whatever the form of their Ids, and counts and names the others', async () => {
-    const { held, kept } = snapshotOf([3, 1, 2]);
+    const { held, said } = snapshotOf([3, 1, 2]);
     const work = workOf();
     await held.of(work.tally);
 
@@ -83,10 +105,38 @@ describe('HeldBySnapshot', () => {
     expect(work.tally).toMatchObject({ notInSnapshot: 3, notInSnapshotIds: ids });
     // Kept beside where the run got, and with the snapshot, all of them each time.
     expect(work.progress.notInSnapshot).toEqual({ records: 3, ids });
-    expect(kept).toEqual([
-      { objectApiName: 'Contact', records: 2, ids: ids.slice(0, 2) },
-      { objectApiName: 'Contact', records: 3, ids },
+    expect(said).toEqual([
+      { keep: { objectApiName: 'Contact', records: 2, ids: ids.slice(0, 2) } },
+      { keep: { objectApiName: 'Contact', records: 3, ids } },
     ]);
+  });
+
+  it('says all it left with the snapshot as the run ends, and all is said only of a run that read every object to its end', async () => {
+    const ends = async (done: boolean, stopped: boolean): Promise<unknown> => {
+      const { held, said } = snapshotOf([1]);
+      const contact = workOf();
+      const lead = workOf('Lead');
+      await held.of(contact.tally);
+      held.only(contact, rowsOf(1, 2));
+      contact.tally.done = true;
+      lead.tally.done = done;
+      expect(await held.end([contact, lead], stopped, () => readsOf())).toBeUndefined();
+      return said.at(-1);
+    };
+    const close = [{ objectApiName: 'Contact', records: 1, ids: [`${idOf(2)}AAA`] }];
+
+    expect(await ends(true, false)).toEqual({ close, whole: true });
+    expect(await ends(false, false)).toEqual({ close, whole: false });
+    // A stop that came once every object was read left nothing unsaid.
+    expect(await ends(true, true)).toEqual({ close, whole: true });
+  });
+
+  it('gives back why the store did not keep what the run left', async () => {
+    const { held } = snapshotOf([1], false, [], 'disk full');
+    const work = workOf();
+    work.tally.done = true;
+
+    expect(await held.end([work], false, () => readsOf())).toBe('disk full');
   });
 
   it('holds nothing of an object its files hold nothing of', async () => {
@@ -129,15 +179,8 @@ describe('HeldBySnapshot', () => {
   });
 
   describe('of a resume', () => {
-    const reads: LeftBeforeReads = {
-      fields: async () => ({ select: 'Id', rulesOf: () => [] }),
-      rows: async () => [],
-      stopped: () => false,
-      log: () => undefined,
-    };
-
     it('counts and names what the runs before it left, as they stopped or as the snapshot says, each once', async () => {
-      const { held, kept } = snapshotOf([1, 2], true, [
+      const { held, said } = snapshotOf([1, 2], true, [
         { objectApiName: 'Contact', records: 2, ids: [idOf(4), idOf(6)] },
         { objectApiName: 'Lead', records: 1, ids: [idOf(9)] },
       ]);
@@ -149,6 +192,7 @@ describe('HeldBySnapshot', () => {
       const other = workOf('Case');
 
       held.carryOn([contact, lead, other]);
+      expect(said).toEqual([{ open: true }]);
 
       // The sixth lies past where the run stopped: it is met again, and counted then.
       expect(contact.tally).toMatchObject({
@@ -163,18 +207,18 @@ describe('HeldBySnapshot', () => {
       held.only(contact, rowsOf(6));
       expect(contact.tally.notInSnapshot).toBe(3);
       expect(contact.progress.notInSnapshot?.records).toBe(3);
-      expect(kept.at(-1)).toMatchObject({ objectApiName: 'Contact', records: 3 });
+      expect(said.at(-1)).toMatchObject({ keep: { objectApiName: 'Contact', records: 3 } });
     });
 
     it('counts no more, and takes off the snapshot, those that hold nothing to mask any more', async () => {
-      const { held, kept } = snapshotOf([1], true, [
+      const { held, said } = snapshotOf([1], true, [
         { objectApiName: 'Contact', records: 1, ids: [idOf(4)] },
       ]);
       const work = workOf('Contact', { done: true });
       work.tally.done = true;
       held.carryOn([work]);
 
-      await held.settle([work], () => reads);
+      await held.end([work], false, () => readsOf());
 
       expect(work.tally).toMatchObject({
         notInSnapshot: 0,
@@ -182,14 +226,14 @@ describe('HeldBySnapshot', () => {
         settledSince: 1,
       });
       expect(work.progress.notInSnapshot).toBeUndefined();
-      expect(kept).toEqual([{ objectApiName: 'Contact', records: 0, ids: [] }]);
+      expect(said).toEqual([{ open: true }, { close: [], whole: true }]);
       expect(snapshotSentence([work.tally], 's')).toContain(
         '1 record(s) an earlier run left (Contact 1) are counted no more',
       );
     });
 
     it('takes off the snapshot one past where the run stopped that it did not meet: it has left the org since', async () => {
-      const { held, kept } = snapshotOf([1], true, [
+      const { held, said } = snapshotOf([1], true, [
         { objectApiName: 'Contact', records: 1, ids: [idOf(6)] },
       ]);
       const work = workOf('Contact', { afterId: idOf(5) });
@@ -197,18 +241,34 @@ describe('HeldBySnapshot', () => {
       expect(work.tally.notInSnapshot).toBeUndefined();
       work.tally.done = true;
 
-      await held.settle([work], () => reads);
+      await held.end([work], false, () => readsOf());
 
-      expect(kept).toEqual([{ objectApiName: 'Contact', records: 0, ids: [] }]);
+      expect(said).toEqual([{ open: true }, { close: [], whole: true }]);
+    });
+
+    it('counts them still, reading none again, when a stop came first', async () => {
+      const left = [{ objectApiName: 'Contact', records: 1, ids: [idOf(4)] }];
+      const { held, said } = snapshotOf([1], true, left);
+      const work = workOf('Contact', { done: true });
+      work.tally.done = true;
+      held.carryOn([work]);
+      const reads = vi.fn(() => readsOf());
+
+      await held.end([work], true, reads);
+
+      expect(reads).not.toHaveBeenCalled();
+      expect(work.tally.notInSnapshot).toBe(1);
+      expect(said.at(-1)).toEqual({ close: left, whole: true });
     });
 
     it('leaves them as they are of a first run, which carries nothing on', () => {
-      const { held } = snapshotOf([1], false, [
+      const { held, said } = snapshotOf([1], false, [
         { objectApiName: 'Contact', records: 1, ids: [idOf(4)] },
       ]);
       const work = workOf('Contact', { done: true });
       held.carryOn([work]);
       expect(work.tally.notInSnapshot).toBeUndefined();
+      expect(said).toEqual([]);
     });
   });
 });
@@ -228,33 +288,96 @@ describe('what a snapshot keeps of the records it holds no copy of', () => {
     expect(none).toEqual(MASKING);
   });
 
-  it('keeps them in its metadata, the rest as it was, and says in the log what it could not keep', () => {
+  describe('in its metadata', () => {
     const left = { objectApiName: 'Contact', records: 1, ids: [idOf(1)] };
-    const kept = new Map<string, unknown>([['backup:s', { orgId: 'org', masking: MASKING }]]);
-    const store = {
-      get: (key: string) => kept.get(key),
-      set: (key: string, value: unknown) => void kept.set(key, value),
-    } as never;
-    const log = vi.fn();
+    const key = 'backup:s';
 
-    keepNotInSnapshot(store, 's', left, log);
-    keepNotInSnapshot(store, 'gone', left, log);
+    /** A store keeping this of a snapshot's masking, which refuses to write when `full`. */
+    function storeOf(masking?: MaskingOfSnapshot): {
+      said: ReturnType<typeof leftSaidWith>;
+      masking: () => MaskingOfSnapshot | undefined;
+      log: ReturnType<typeof vi.fn>;
+      full: { now: boolean };
+      kept: Map<string, unknown>;
+    } {
+      const kept = new Map<string, unknown>([[key, { orgId: 'org', ...(masking && { masking }) }]]);
+      const full = { now: false };
+      const log = vi.fn();
+      const said = leftSaidWith(
+        {
+          get: (k: string) => kept.get(k),
+          set: (k: string, value: unknown) => {
+            if (full.now) throw new Error('disk full');
+            kept.set(k, value);
+          },
+        } as never,
+        's',
+        log,
+      );
+      const now = (): MaskingOfSnapshot | undefined =>
+        (kept.get(key) as { masking?: MaskingOfSnapshot }).masking;
+      return { said, masking: now, log, full, kept };
+    }
 
-    expect(kept.get('backup:s')).toEqual({
-      orgId: 'org',
-      masking: { ...MASKING, notInSnapshot: [left] },
+    it('keeps them, the rest as it was, and says all is said once a run closed whole alone', () => {
+      const { said, masking, kept } = storeOf(MASKING);
+
+      said.open();
+      expect(masking()).toEqual({ ...MASKING, leftUnsaid: true });
+      said.keep(left);
+      expect(said.left()).toEqual([left]);
+      expect(said.close([left], false)).toBeUndefined();
+      expect(masking()).toEqual({ ...MASKING, leftUnsaid: true, notInSnapshot: [left] });
+      expect(said.close([left], true)).toBeUndefined();
+      expect(masking()).toEqual({ ...MASKING, notInSnapshot: [left] });
+      said.open();
+      expect(said.close([], true)).toBeUndefined();
+      expect(kept.get(key)).toEqual({ orgId: 'org', masking: MASKING });
     });
-    expect(kept.has('backup:gone')).toBe(false);
-    expect(log).not.toHaveBeenCalled();
 
-    const refusing = {
-      get: (key: string) => kept.get(key),
-      set: () => {
-        throw new Error('disk full');
-      },
-    } as never;
-    keepNotInSnapshot(refusing, 's', left, log);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('1 Contact record(s) snapshot s'));
+    it('keeps that all is not said when the store takes no more, whatever comes after, and gives back why', () => {
+      const { said, masking, log, full } = storeOf({ ...MASKING, leftUnsaid: true });
+      full.now = true;
+
+      said.keep(left);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('1 Contact record(s) snapshot s'));
+      expect(said.close([left], true)).toBe('disk full');
+      expect(said.close([], true)).toBe('disk full');
+      expect(masking()).toEqual({ ...MASKING, leftUnsaid: true });
+    });
+
+    it('lets no resume write that its snapshot would take for whole, and says what to do', () => {
+      const { said, full } = storeOf(MASKING);
+      full.now = true;
+
+      expect(() => said.open()).toThrow(
+        /^The masking wrote nothing: .*snapshot s \(disk full\).*Resume it once this machine can write/,
+      );
+      // Said already by the run it carries on: there is nothing to keep.
+      const open = storeOf({ ...MASKING, leftUnsaid: true });
+      open.full.now = true;
+      expect(() => open.said.open()).not.toThrow();
+    });
+
+    it('says that a snapshot which keeps nothing of its run could not be told what was left', () => {
+      const { said, kept } = storeOf();
+
+      said.open();
+      said.keep(left);
+      expect(said.close([], true)).toBeUndefined();
+      expect(said.close([left], true)).toBe('it keeps nothing of its run');
+      expect(kept.get(key)).toEqual({ orgId: 'org' });
+    });
+  });
+});
+
+describe('leftNotKeptSentence', () => {
+  it('says why, what a verification says of it, and what can be verified; nothing of one kept', () => {
+    expect(leftNotKeptSentence('s', undefined)).toBe('');
+    const said = leftNotKeptSentence('s', 'disk full');
+    expect(said).toMatch(/^ Snapshot s could not be told what the run left \(disk full\)/);
+    expect(said).toContain('a verification of it says incomplete');
+    expect(said).toContain('A new run');
   });
 });
 

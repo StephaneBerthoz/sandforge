@@ -262,9 +262,11 @@ function verifiedWords(step: EnvStepResult, kept: HandoffAttestation | undefined
       : found.verdict === 'left'
         ? `masked, and its verification found values left: ${totals.valuesLeft ?? 0} in the ` +
           `fields it masked, ${totals.foundElsewhere ?? 0} elsewhere in its records${unmasked}`
-        : unmasked !== '' && allReadAgain
-          ? `masked in part, no value found left in the records it masked${unmasked}`
-          : `masked, not verified whole: records it masked were not read again${unmasked}`;
+        : found.attestation['leftUnsaid'] === true
+          ? `masked, not verified whole: its run did not say every record it left as it was${unmasked}`
+          : unmasked !== '' && allReadAgain
+            ? `masked in part, no value found left in the records it masked${unmasked}`
+            : `masked, not verified whole: records it masked were not read again${unmasked}`;
   return kept !== undefined
     ? `${words}; attestation ${code(basename(kept.markdown))} beside this note, SHA-256 of its ` +
         `JSON ${code(kept.sha256)}`

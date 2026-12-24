@@ -373,9 +373,12 @@ mask:
   restore could give its values back: the run ends partial, exit code 3 on the
   command line, and says how many per object (`notInSnapshot`, their first
   2,000 Ids in `notInSnapshotIds`, in its `--json`). Apply again to mask them:
-  a new run takes a backup of its own. The other way round, a record deleted, or
-  that left the filter, once the backup was read is not masked, and the
-  message counts it. A value changed in between on a record the backup does
+  a new run takes a backup of its own. What the run left is kept with that
+  backup, which its verification reads: when this machine's store takes no more
+  as the run ends, the run says so (`leftNotKept` in its `--json`) and ends
+  partial, exit code 3, even with every record masked. The other way round, a
+  record deleted, or that left the filter, once the backup was read is not
+  masked, and the message counts it. A value changed in between on a record the backup does
   hold is masked, and a restore gives back the one the backup read. Its result
   points to the backup, and **Open in Backups** opens the Backups tab on it.
   Unticked, the confirmation names instead the records a restore of the latest
@@ -1331,11 +1334,15 @@ those values. It writes nothing.
   slices restored since, whose values are back on purpose, the slices never
   backed up, and the records created during the run that no slice kept; of a
   snapshot, per object, the records its run left as they were because it holds
-  no copy of them (`notKept`): this run did not mask them, and another does
+  no copy of them (`notKept`): this run did not mask them, and another does;
+  and, of a snapshot too, that its run did not say every one of those
+  (`leftUnsaid`): it was stopped before its end, or the snapshot could not be
+  updated. Resumed to its end, the run says them; or a new run, verified with a
+  snapshot of its own
 - **The verdict**: no value left, every record kept read; values left, in a
   field, elsewhere in the record, or in the field history; or incomplete,
-  nothing found left but records or the history not read, or records no copy
-  was kept of. Every value compared still there says the run wrote nothing, or
+  nothing found left but records or the history not read, records no copy was
+  kept of, or a run that did not say all it left. Every value compared still there says the run wrote nothing, or
   the backup was restored since
 - **Bounded, and said.** A verification sends at most 1,000 requests: a
   describe of each object, then a read of each 200 records, a few columns at a

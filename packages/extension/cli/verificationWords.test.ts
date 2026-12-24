@@ -73,9 +73,21 @@ describe('the lines of a verification', () => {
         'another run of it masks them',
     );
     expect(lines.at(-1)).toBe(
-      'Incomplete: no value was found left, but records were not read, or no copy of them was kept.',
+      'Incomplete: no value was found left, but records were not read, no copy of them was kept, ' +
+        'or the run did not say all it left.',
     );
     expect(verificationLines(VERIFICATION).join('\n')).not.toContain('not masked by this run');
+  });
+
+  it('say that the run did not say every record it left, and what does', () => {
+    const lines = verificationLines({ ...VERIFICATION, verdict: 'incomplete', leftUnsaid: true });
+
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        /^ {2}the run did not say, with this snapshot, every record it left.*--resume .* or a new run/,
+      ),
+    );
+    expect(verificationLines(VERIFICATION).join('\n')).not.toContain('did not say');
   });
 });
 
