@@ -4347,7 +4347,7 @@
       "leftAsIs1940": "O que um clone da org deixa igual",
       "leftAsIs1940Desc": "No Forge, a Revisão e a simulação de um clone da org inteira dizem o que ele anonimiza e o que copia como está, como os nomes de contas e os textos.",
       "undoMasked1940": "Desfazer um retrocesso sem desmascarar",
-      "undoMasked1940Desc": "Em Checkpoint & Rewind, desfazer um retrocesso ou reproduzir um checkpoint pergunta antes se isso traria de volta o que o DataOps mascarou ou apagou.",
+      "undoMasked1940Desc": "Em Pontos de verificação, desfazer um retrocesso ou reproduzir um ponto de verificação pergunta antes se isso traria de volta o que o DataOps mascarou ou apagou.",
       "duplicateLinked1940": "O Sync vincula uma duplicata",
       "duplicateLinked1940Desc": "Quando uma regra de duplicidade recusa um registro, o Sync o envia de novo sozinho e o vincula ao que sua org já tem, e o que depende dele acompanha.",
       "apexTestClass1930": "Um registro como classe de teste Apex",

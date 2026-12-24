@@ -4347,7 +4347,7 @@
       "leftAsIs1940": "What a whole-org clone leaves as it is",
       "leftAsIs1940Desc": "In Forge, Review and Simulate of a whole-org clone say what it anonymizes and what it copies as it is, such as account names and texts.",
       "undoMasked1940": "Undo a rewind without unmasking",
-      "undoMasked1940Desc": "In Checkpoint & Rewind, undoing a rewind or replaying a checkpoint asks you first when it would bring back what DataOps masked or erased.",
+      "undoMasked1940Desc": "In Checkpoints, undoing a rewind or replaying a checkpoint asks you first when it would bring back what DataOps masked or erased.",
       "duplicateLinked1940": "Sync links a duplicate to its match",
       "duplicateLinked1940Desc": "When a duplicate rule refuses a record, Sync sends it again alone and links it to the one your org holds, and what hangs from it follows.",
       "apexTestClass1930": "A record saved as an Apex test class",
