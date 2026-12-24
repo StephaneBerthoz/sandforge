@@ -743,7 +743,11 @@ mask:
   or, with its capitals, without the legal form at its end: "Lumiere Fictive"
   for an account "Lumiere Fictive SAS", a legal form written after it going
   with it; by its whole name alone where the rest is short or any text says
-  it, "Orange SA", "Total SE" or "Air SAS". A first or a last name alone stays as written, and so
+  it, "Orange SA", "Total SE" or "Air SAS". A name made of two words a sentence
+  may put side by side is found with a capital to each alone: "Max power 3.5
+  kW" and "la luz roja" stay where a contact is named Max Power or Luz Roja,
+  "12 Hope Street" and "Max Power 3.5 kW" take the name written on the record
+  of a contact so named. A first or a last name alone stays as written, and so
   do a last name that reads as a verb, "Rose waters the garden", any other
   link of a one-line text and the name of someone the run does not copy: the verification of a
   clone's values looks for the full names of the run in the copies ([Verify the values of a run that

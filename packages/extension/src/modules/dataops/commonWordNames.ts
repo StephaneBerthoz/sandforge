@@ -1,0 +1,143 @@
+/**
+ * First and last names that are words of any sentence as well: "luz roja" is a
+ * red light where a contact is named Luz Roja, "Max power 3.5 kW" names no Max
+ * Power, "Summer sale starts in June" no Summer Sale.
+ *
+ * A name made of two words a sentence may put side by side is looked for with
+ * a capital to each of them: a text says those words in lower case, and the
+ * first of a sentence takes its capital from its place. Any other name — "rose
+ * dupont", "pierre blanc" — is found whatever its case, as it was.
+ *
+ * What stays read as a name: the two words with their capitals, "12 Hope
+ * Street", "Mark Down Q3". A real name left in a copy costs more than a
+ * sentence that lost two words.
+ *
+ * Pure: folded words in, a yes or a no out.
+ */
+
+const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
+
+/** Words that say one thing side by side, a first name's then a last name's. */
+interface Pairs {
+  first: ReadonlySet<string>;
+  last: ReadonlySet<string>;
+}
+
+/**
+ * By what a sentence may put side by side in one language: "pierre blanche" is
+ * a white stone and "pierre blanc" no French at all, but Pierre Blanc typed in
+ * haste. A word is here only with those it may stand before.
+ */
+const PAIRS: readonly Pairs[] = [
+  // Colours, stones, flowers, seasons, months, towns, and words that are a verb or an adjective.
+  {
+    first: setOf(`
+      rose olive amber ruby pearl crystal lily daisy iris violet hazel holly heather ginger jade opal
+      ivy summer autumn dawn eve may june april august art star sky ocean river forest rock stone cash
+      penny clay cliff glen heath dale brook chip peg rusty sunny sandy misty stormy rich max frank
+      miles skip carry pat wade pierce lance paris sydney london dallas austin houston jordan chelsea`),
+    last: setOf(`
+      price down hall case page pages work works street power bank park brook
+      field stone wood woods forest river rivers lake bridge church cross day days light
+      lights night nights winter summer spring snow rain storm frost best good sharp strong swift bright
+      small little long short full high low hard black white brown green gray grey gold silver blue red
+      rich law house homes mills marsh moss reed berry bean rice cherry lemon pepper bacon ham
+      sales sale bond cash penny pound post mail chance north south east west line lines order orders
+      ball office service bell glass garden gardens land shore water key keys flower flowers`),
+  },
+  // Virtues and words for someone: "justice day", "christian church", "guy light".
+  {
+    first: setOf(`
+      grace hope faith joy mercy charity patience prudence constance honor honour verity felicity
+      clarity trinity harmony melody justice destiny christian guy jack dean ray gene angel robin
+      norman prince duke king buddy`),
+    last: setOf(`
+      price page order orders post mail light lights day days night nights house homes street church
+      chance hall line lines bridge cross work works power office service sale sales`),
+  },
+  // French: a feminine word, then a masculine one, each with its adjectives.
+  {
+    first: setOf(`
+      pierre marine rose violette victoire france aurore fleur reine barbe marguerite capucine
+      clementine cerise prune olive perle ambre opale emeraude anemone eglantine melodie harmonie
+      garance colombe prudence constance aube oceane fortune`),
+    last: setOf(`
+      petite grande grosse belle bonne longue courte haute basse forte douce blanche brune noire grise
+      verte rouge bleue jaune rousse neuve vieille premiere derniere royale marchande claire nord sud
+      est ouest`),
+  },
+  {
+    first: setOf('jean marin noel ange avril mai juste parfait'),
+    last: setOf(`
+      petit grand gros beau bel bon long court haut bas fort doux blanc noir gris vert rouge bleu jaune
+      neuf vieux premier dernier royal clair`),
+  },
+  // German writes its nouns with a capital: its adjectives are left.
+  { first: setOf('ernst rein'), last: setOf('fall sache klein gross gut neu kurz') },
+  // Spanish and Italian.
+  {
+    first: setOf(`
+      rosa luz paz soledad esperanza concepcion victoria alma marina perla nieves cruz gracia gloria
+      estrella flor primavera azucena margarita violeta aurora gema luce stella viola speranza
+      vittoria mercedes`),
+    last: setOf(`
+      blanca roja verde negra azul amarilla real mayor menor buena feliz interior exterior nueva bella
+      pequena alta baja clara santa bonita viva fria larga solar central
+      bianca rossa nera nuova piccola`),
+  },
+  {
+    first: setOf('mercedes sol domingo rosario rocio consuelo amparo socorro mar coral'),
+    last: setOf(`
+      blanco rojo verde negro azul amarillo real mayor menor bueno feliz nuevo bello pequeno alto bajo
+      claro santo bonito vivo frio largo central`),
+  },
+  // Portuguese.
+  {
+    first: setOf(`
+      rosa luz paz vitoria gloria esperanca graca felicidade conceicao aurora linda bela clara branca
+      serena flor`),
+    last: setOf(`
+      branca preta vermelha roxa amarela nova clara bela linda boa real verde azul grande serra
+      matriz`),
+  },
+];
+
+/** Last names that are a first name as often: "Invite Martin, Rose and Paul" lists three people. */
+const LAST_AND_FIRST: ReadonlySet<string> = setOf(`
+  martin thomas robert richard bernard michel simon laurent david vincent nicolas henry henri francois
+  andre denis marie lucas arnaud gerard robin clement noel claude mathieu remy louis charles daniel
+  gilbert raymond rene roger antoine alexandre gabriel benoit joseph julien paul philippe pierre
+  jacques jean georges maurice victor lambert germain etienne pascal felix blaise bruno rose blanche
+  claire james john william george jordan paris london sydney dallas austin chelsea anthony allan allen
+  alan gordon howard lewis mitchell morgan taylor parker carter mason hunter cooper kelly jack grant
+  craig douglas dean glenn graham neil ross russell scott stanley stuart stewart terry todd tyler warren
+  wayne arthur benjamin francis patrick oliver owen peter philip samuel stephen frank ray clay dale
+  barry perry christian mark will bill
+  werner walter ernst otto friedrich ludwig heinrich lorenz gunther dietrich albrecht hermann wilhelm
+  franz fritz karl konrad hans stefan jakob klaus
+  pascual vicente santiago lorenzo alonso marin domingo tomas jaime salvador mercedes cruz leon jorge
+  clara
+`);
+
+/**
+ * Whether a first and a last name are words a sentence may put side by side.
+ *
+ * @param first - The first name, one word without its case nor its accents.
+ * @param last - The last name, so written.
+ */
+export function bothAreWords(first: string, last: string): boolean {
+  return PAIRS.some((pairs) => pairs.first.has(first) && pairs.last.has(last));
+}
+
+/** Whether a last name, one word without its case nor its accents, is a first name as often. */
+export function isFirstNameToo(last: string): boolean {
+  return LAST_AND_FIRST.has(last);
+}
+
+/** A word that joins the last of a list to the others, in the languages the texts are read in. */
+const AND: ReadonlySet<string> = setOf('and or et ou und oder y e o ed en');
+
+/** Whether a word, without its case, joins the last of a list to the others. */
+export function joinsAList(word: string): boolean {
+  return AND.has(word);
+}

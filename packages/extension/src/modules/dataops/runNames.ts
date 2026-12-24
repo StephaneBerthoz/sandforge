@@ -27,6 +27,7 @@
  * ({@link RunNames.past}), and never written, said nor logged.
  */
 
+import { bothAreWords, isFirstNameToo, joinsAList } from './commonWordNames.js';
 import { shortNameOf } from './companyShortNames.js';
 import {
   isPlaceholder,
@@ -464,6 +465,7 @@ export class RunNames {
         const kept = first === undefined ? undefined : this.person(`${first}|${last}`, about);
         if (!kept || !read.isNamed(from, length, at, from + length)) continue;
         let end = from + length;
+        if (join === 'comma' && isFirstNameToo(last) && read.goesOnAsAList(end)) continue;
         // Their middle name after it goes with it: "DUPONT Marie Anne".
         const middle = kept.middle?.split(' ') ?? [];
         if (
@@ -574,6 +576,19 @@ class WordsOfText {
     return /^\p{Lu}/u.test(this.text.slice(this.starts[at], this.ends[at]));
   }
 
+  /**
+   * Whether a list of first names goes on at a word: "Martin, Rose and Paul",
+   * three people, and never "Martin, Rose and Durand, Paul", nor
+   * "Martin, Rose and Paul Durand", whose names are whole.
+   */
+  goesOnAsAList(at: number): boolean {
+    if (this.joinAfter(at - 1) !== 'space' || at + 1 >= this.count) return false;
+    if (!joinsAList(this.words[at]) || this.joinAfter(at) !== 'space') return false;
+    if (!this.isCapital(at + 1)) return false;
+    const join = this.joinAfter(at + 1);
+    return join !== 'comma' && !(join !== undefined && this.isCapital(at + 2));
+  }
+
   /** Whether a word of one letter is an initial: "Marie J. Dupont", never "Marie a dit". */
   isInitial(at: number): boolean {
     return this.isCapital(at) || this.plain.charAt(this.ends[at]) === '.';
@@ -581,8 +596,9 @@ class WordsOfText {
 
   /**
    * Whether the words of a match name someone: a first name that is a verb as
-   * well, with a capital to each word; one that is an initial, as one; and a
-   * last name that is one, unless it reads as the verb.
+   * well, or two names that are words of any sentence, with a capital to each
+   * word; one that is an initial, as one; and a last name that is one, unless
+   * it reads as the verb.
    *
    * @param first - Where the first name starts, and of how many words it is.
    * @param from - Where the match starts, and the word past its end.
@@ -599,7 +615,10 @@ class WordsOfText {
     }
     if (length > 1) return true;
     if (/^[a-z]$/.test(this.words[first])) return this.isInitial(first);
-    if (!ALSO_A_VERB.has(this.words[first])) return true;
+    // Two words any sentence says, "luz roja", are a name with a capital to each.
+    const other = first === from ? end - 1 : from;
+    const words = end - from === 2 && bothAreWords(this.words[first], this.words[other]);
+    if (!words && !ALSO_A_VERB.has(this.words[first])) return true;
     for (let at = from; at < end; at++) if (!this.isCapital(at)) return false;
     return true;
   }
