@@ -20,6 +20,8 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -29,7 +31,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as vendor from './vendor-ai-sdk.mjs';
 
@@ -109,6 +111,37 @@ test('unresolvedImports names every relative import an entry point reaches and t
   ]);
   sources.set('internal/c.mjs', 'export {};\n');
   assert.deepEqual(vendor.unresolvedImports(sources, 'index.mjs'), []);
+});
+
+test('a file the package imports by its own name counts as reached, or as missing', () => {
+  // The SDK reaches its Node built-ins that way since 1.x, and a relative
+  // reading alone left the file out of the copy without a word.
+  const pkg = {
+    name: '@scope/pkg',
+    exports: {
+      '.': './index.mjs',
+      './builtins': { node: { import: './b/node.mjs', require: './b/node.js' }, default: null },
+    },
+  };
+  const sources = new Map([
+    ['index.mjs', "import './node.mjs';\n"],
+    ['node.mjs', "export { fs } from '@scope/pkg/builtins';\n"],
+  ]);
+  assert.deepEqual(vendor.unresolvedImports(sources, 'index.mjs', pkg), [
+    'node.mjs → @scope/pkg/builtins',
+  ]);
+  sources.set('b/node.mjs', "export * as fs from 'node:fs';\n");
+  assert.deepEqual(vendor.unresolvedImports(sources, 'index.mjs', pkg), []);
+  assert.deepEqual(
+    [...vendor.reachableFiles(sources, ['index.mjs'], pkg)],
+    ['index.mjs', 'node.mjs', 'b/node.mjs'],
+  );
+  sources.set('b/node.mjs', "import 'zod';\n");
+  assert.deepEqual(vendor.filesToDrop(sources, ['zod'], pkg), [
+    'b/node.mjs',
+    'index.mjs',
+    'node.mjs',
+  ]);
 });
 
 test('sdkSpecifiers reads what a bundle loads from the SDK, not what it merely names', () => {
@@ -199,6 +232,34 @@ test('withoutComments keeps the statements, the names a script answers and the l
   assert.deepEqual([made.name, made.twin()], ['Client', 'Client']);
 });
 
+test('joinedScript writes one script, the same from any folder, and keeps what has an effect', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandforge-vendor-')));
+  fixtureRoots.push(root);
+  writePkg(root, {
+    'package.json': JSON.stringify({ name: 'fixture', sideEffects: false }),
+    'index.mjs': "import './effect.mjs';\nexport const later = () => import('./lazy.mjs');\n",
+    'effect.mjs': "globalThis.fixtureEffect = 'kept';\n",
+    'lazy.mjs': "import 'left-outside';\nexport class Lazy {}\n",
+  });
+  const from = (cwd) =>
+    execFileSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { joinedScript } = await import(${JSON.stringify(pathToFileURL(vendorScript).href)});
+        process.stdout.write(joinedScript(${JSON.stringify(join(root, 'index.mjs'))}, ['left-outside']));`,
+      ],
+      { cwd, encoding: 'utf8' },
+    );
+  const script = from(repoRoot);
+  assert.equal(from(root), script);
+  assert.match(script, /fixtureEffect/);
+  assert.match(script, /"Lazy"/);
+  assert.match(script, /import\s*"left-outside"/);
+  assert.doesNotMatch(script, /\.\.\//);
+});
+
 // ── End-to-end over a fixture tree ───────────────────────────────────────────
 // A fixture SDK carrying what the real one carries: CJS and ESM entry points,
 // zod helpers behind an optional peer (one of them re-exported by
@@ -244,7 +305,7 @@ function makeFixture({
     'index.js': `require('./client.js');\n${imports}\nmodule.exports = {};\n`,
     'index.mjs': `import './client.mjs';\n${entryImportsZod ? "import 'zod/v4';\n" : ''}${esmImports}\nexport default {};\n`,
     'client.js': 'module.exports = {};\n',
-    'client.mjs': 'export {};\n',
+    'client.mjs': "globalThis.fixtureClient = 'made by the client';\nexport {};\n",
     // Type definitions are pruned, so what they import must not drive vendoring.
     'index.d.ts': "import type { FromSchema } from 'fixture-type-only';\nexport { FromSchema };\n",
     'helpers/zod.js': "module.exports = require('zod/v4');\n",
@@ -373,11 +434,34 @@ test('a bundle that loads the SDK by import() ships the ESM files it reaches, no
   assert.equal(run.status, 0, `vendoring failed:\n${run.stderr}${run.stdout}`);
 
   const sdk = join(fixture, 'dist', 'node_modules', '@anthropic-ai', 'sdk');
-  for (const kept of ['index.mjs', 'client.mjs', 'package.json'])
+  for (const kept of ['index.mjs', 'package.json'])
     assert.ok(existsSync(join(sdk, kept)), `${kept} is what the import() loads`);
   for (const left of ['index.js', 'client.js', 'helpers/json-schema.js', 'helpers/json-schema.mjs'])
     assert.equal(existsSync(join(sdk, left)), false, `${left} is reached by no load of the bundle`);
   assert.match(run.stdout, /less \d+ files? no load of the bundle reaches/);
+  // SDK 1.24 put the VSIX past its 5 MB again, with 320 files where one holds them.
+  assert.equal(
+    existsSync(join(sdk, 'client.mjs')),
+    false,
+    'what the entry reaches is written in it',
+  );
+  assert.match(readFileSync(join(sdk, 'index.mjs'), 'utf8'), /made by the client/);
+  assert.match(run.stdout, /2 files of the SDK written as one/);
+});
+
+test('a bundle that loads two entries of the SDK keeps their files apart', () => {
+  // Joined, each entry would hold its own copy of the classes they share.
+  const fixture = makeFixture({
+    bundle:
+      'const a=import("@anthropic-ai/sdk");const b=import("@anthropic-ai/sdk/helpers/json-schema");\n',
+  });
+  const run = runVendor(fixture);
+  assert.equal(run.status, 0, `vendoring failed:\n${run.stderr}${run.stdout}`);
+
+  const sdk = join(fixture, 'dist', 'node_modules', '@anthropic-ai', 'sdk');
+  for (const kept of ['index.mjs', 'client.mjs', 'helpers/json-schema.mjs'])
+    assert.ok(existsSync(join(sdk, kept)), `${kept} is what an import() loads`);
+  assert.doesNotMatch(run.stdout, /written as one/);
 });
 
 test('a bundle that loads the SDK by require() keeps the CommonJS files it reaches', () => {
@@ -395,7 +479,7 @@ test('a bundle that loads the SDK by require() keeps the CommonJS files it reach
   );
 });
 
-/** A dependency published in both formats, as `standardwebhooks` is since 1.4. */
+/** A dependency published in both formats, as `standardwebhooks` 1.4 and `@opentelemetry/api` are. */
 const DUAL_FORMAT = {
   'package.json': JSON.stringify({
     name: 'fixture-dual',
@@ -596,11 +680,19 @@ test('the vendored tree carries the SDK entry points and no zod', { timeout: 120
   assert.equal(existsSync(join(outDir, 'json-schema-to-ts')), false);
 });
 
-test('the SDK a bundle imports checks a webhook, on the one format of its dependency that ships', () => {
+test('the SDK a bundle imports is one file, and checks a webhook with the dependency beside it', () => {
   const outDir = vendorRepoSdk('const sdk=import("@anthropic-ai/sdk");\n');
-  const webhooks = join(outDir, 'standardwebhooks', 'dist');
-  assert.ok(existsSync(join(webhooks, 'index.mjs')));
-  assert.equal(existsSync(join(webhooks, 'index.js')), false, 'nothing requires it');
+  const files = readdirSync(join(outDir, '@anthropic-ai', 'sdk'), {
+    recursive: true,
+    withFileTypes: true,
+  }).filter((entry) => entry.isFile());
+  assert.deepEqual(files.map((entry) => entry.name).sort(), [
+    'LICENSE',
+    'LICENSE-MIT',
+    'index.mjs',
+    'package.json',
+  ]);
+  assert.ok(existsSync(join(outDir, 'standardwebhooks', 'dist', 'index.js')));
 
   const said = execFileSync(
     process.execPath,
