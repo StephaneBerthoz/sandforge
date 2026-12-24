@@ -1,4 +1,13 @@
 {
+  "compare": {
+    "answered": 4,
+    "onlyInSource": 1,
+    "onlyInTarget": 28,
+    "modified": 10,
+    "unchanged": 3,
+    "notCompared": 0,
+    "mostCompared": true
+  },
   "forge dry run": {
     "nodes": 71
   },
