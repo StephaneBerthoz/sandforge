@@ -15,7 +15,12 @@ import { DataSync } from './DataSync.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import { ConflictResolver } from './ConflictResolver.js';
-import { anonymizedWithOf, scopeFingerprint, type SyncDeltaStore } from './SyncDelta.js';
+import {
+  anonymizedWithOf,
+  scopeFingerprint,
+  type SyncDeltaStore,
+  type SyncWatermark,
+} from './SyncDelta.js';
 import { syncAnonymizationLines } from './syncAnonymization.js';
 import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
 import { DeterministicPseudonymizer } from '../frozendataset/DeterministicPseudonymizer.js';
@@ -108,6 +113,7 @@ const TARGET: Record<string, TargetWriteFields> = Object.fromEntries(
     ],
     Case: [text('Subject'), lookup('AccountId', 'Account')],
     CaseComment: [text('CommentBody', 'textarea', 4000), lookup('ParentId', 'Case')],
+    Opportunity: [text('Name', 'string', 120), lookup('AccountId', 'Account')],
   }).map(([name, fields]) => [
     name,
     targetWriteFieldsOf({
@@ -316,6 +322,85 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
       "SELECT Id, FirstName, LastName FROM Contact WHERE (LastName != 'Martin') ORDER BY Id LIMIT 200001",
     );
     expect(result.anonymization?.noRows).toEqual(['Contact']);
+  });
+
+  it('reads each object whole once after a run of 1.94.1, for its new rules and the names together, and what changed from then on', async () => {
+    const { deps, written } = orgs();
+    const run = config([objectConfig('Account'), objectConfig('Contact')], { mode: 'delta' });
+    // What 1.91.0 to 1.94.1 recorded: their fields and phones, and no name of another record.
+    let entries: SyncWatermark[] = run.objects.map((object) => ({
+      sourceOrgId: 'src-org',
+      targetOrgId: 'tgt-org',
+      objectApiName: object.objectApiName,
+      watermark: WATERMARK,
+      fingerprint: scopeFingerprint(run, object),
+      recordedAt: WATERMARK,
+      anonymizedWith: `${fingerprintOf(SALT)}+shorttexts`,
+    }));
+    const deltaStore: SyncDeltaStore = {
+      load: () => ({ kind: 'stored', state: { version: 1, entries } }),
+      record: (_config, watermark) => {
+        entries = [
+          ...entries.filter((entry) => entry.objectApiName !== watermark.objectApiName),
+          watermark,
+        ];
+      },
+    };
+    const reads = async (): Promise<Array<[string, string | undefined]>> => {
+      const result = await new SyncOrchestrator({
+        ...deps,
+        deltaStore,
+        deltaReads: {
+          latestModstamp: async () => NEW,
+          deletedRows: async () => ({ records: [], truncated: false }),
+          heldInSource: async () => new Set(),
+          targetIdsByKey: async () => new Map(),
+        },
+      }).execute(run);
+      return result.objectResults.map(({ delta }) => [String(delta?.read), delta?.reason]);
+    };
+
+    expect(await reads()).toEqual([
+      ['full', 'anonymization_rule_changed'],
+      ['full', 'anonymization_rule_changed'],
+    ]);
+    // The contact, unchanged since that run, among them.
+    expect(written.Contact[0]).toMatchObject({ FirstName: MARIE.first });
+    expect(await reads()).toEqual([
+      ['delta', undefined],
+      ['delta', undefined],
+    ]);
+  });
+
+  it('writes in the name of an opportunity the name it writes on its account, the rest kept', async () => {
+    const source = SOURCE();
+    source.Opportunity = [
+      {
+        Id: fakeId('006', 1),
+        Name: 'Orange Bleue - renouvellement',
+        AccountId: fakeId('001', 1),
+        Ext_Id__c: 'X-1',
+      },
+      {
+        Id: fakeId('006', 2),
+        Name: 'Orange Bleue - renouvellement',
+        AccountId: null,
+        Ext_Id__c: 'X-2',
+      },
+    ];
+    const objects = [objectConfig('Account'), objectConfig('Opportunity')];
+    const { deps, written } = orgs({ source });
+    await new SyncOrchestrator(deps).execute(config(objects));
+
+    expect(written.Opportunity.map(({ Name }) => Name)).toEqual([
+      `${ORANGE} - renouvellement`,
+      // Tied to no account.
+      'Orange Bleue - renouvellement',
+    ]);
+
+    const standard = orgs({ source, mode: 'standard' });
+    await new SyncOrchestrator(standard.deps).execute(config(objects));
+    expect(standard.written.Opportunity[0].Name).toBe('Orange Bleue - renouvellement');
   });
 
   it('writes the name the mapping writes, of the field it reads, and leaves out an object it deletes', async () => {

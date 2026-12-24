@@ -737,7 +737,8 @@ mask:
   names together of the people of the run's other records, and for the
   companies its record is tied to, each replaced by what the run writes on
   their own record; a first or a last name alone stays as written, and so
-  does the name of someone the run does not copy: the verification of a
+  do a last name that reads as a verb, "Rose waters the garden", a link of a
+  one-line text and the name of someone the run does not copy: the verification of a
   clone's values looks for the full names of the run in the copies ([Verify the values of a run that
   anonymized](../forge-reference.md#verify-the-values-of-a-run-that-anonymized)),
   and a clone's command line says so before the run. A clone's results count

@@ -57,6 +57,8 @@ const PREFIX: Record<string, string> = {
   Opportunity: '006',
   Case: '500',
   CaseComment: '00a',
+  Asset: '02i',
+  ServiceContract: '810',
 };
 
 const ACME = id('001', 1);
@@ -64,8 +66,10 @@ const ORANGE = id('001', 2);
 const MARIE = id('003', 1);
 const CASE = id('500', 1);
 
-/** The org: every field its user sees, and the records it holds. */
-const SOURCE: Record<string, { fields: FieldInfo[]; rows: Row[] }> = {
+/** An org: every field its user sees, and the records it holds. */
+type Org = Record<string, { fields: FieldInfo[]; rows: Row[] }>;
+
+const SOURCE: Org = {
   Account: {
     fields: [text('Id', 'id'), text('Name'), text('Description', 'textarea', 32000)],
     rows: [
@@ -135,11 +139,13 @@ const SOURCE: Record<string, { fields: FieldInfo[]; rows: Row[] }> = {
   },
 };
 
-const OBJECTS = Object.keys(SOURCE);
-
-function graphOf(mode: 'standard' | 'everything', objects = OBJECTS): ForgeGraph {
+function graphOf(
+  mode: 'standard' | 'everything',
+  source: Org,
+  objects = Object.keys(source),
+): ForgeGraph {
   const nodes = objects.map((objectApiName): ForgeGraphNode => {
-    const { fields, rows } = SOURCE[objectApiName];
+    const { fields, rows } = source[objectApiName];
     const personal = personalFieldsOfMode(
       (described) =>
         described
@@ -169,7 +175,7 @@ function graphOf(mode: 'standard' | 'everything', objects = OBJECTS): ForgeGraph
     };
   });
   const edges = objects.flatMap((child) =>
-    SOURCE[child].fields.flatMap((field) =>
+    source[child].fields.flatMap((field) =>
       (field.referenceTo ?? [])
         .filter((parent) => objects.includes(parent))
         .map((parent) => ({
@@ -196,7 +202,7 @@ interface Ran {
 async function clone(
   mode: 'standard' | 'everything',
   options: ExecuteOptions = {},
-  { refuse, objects = OBJECTS }: { refuse?: (soql: string) => boolean; objects?: string[] } = {},
+  { refuse, source = SOURCE }: { refuse?: (soql: string) => boolean; source?: Org } = {},
 ): Promise<Ran> {
   const target = new Map<string, Map<string, Row>>();
   const timeline: string[] = [];
@@ -208,14 +214,14 @@ async function clone(
       });
     }
     const statement = parseSoql(soql);
-    const rows = selectFrom(SOURCE[statement.object]?.rows ?? [], statement);
+    const rows = selectFrom(source[statement.object]?.rows ?? [], statement);
     return rows.map((row) =>
       Object.fromEntries((statement.columns ?? []).map((name) => [name, row[name] ?? null])),
     );
   };
   let created = 0;
   const deps: ForgeExecutorDeps = {
-    describeFields: async (_org, object) => SOURCE[object].fields,
+    describeFields: async (_org, object) => source[object].fields,
     queryRecords: async (org, soql) => (org === 'src' ? read(soql) : []),
     queryPages: (org, soql) =>
       (async function* pages(): AsyncGenerator<Row[]> {
@@ -224,7 +230,7 @@ async function clone(
       })(),
     countRecords: async (_org, soql) => {
       const object = /FROM (\w+)/.exec(soql)?.[1] ?? '';
-      return SOURCE[object]?.rows.length ?? 0;
+      return source[object]?.rows.length ?? 0;
     },
     insertRecords: async (_org, object, rows) => {
       timeline.push(`insert ${object}`);
@@ -238,7 +244,7 @@ async function clone(
       rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
     isObjectCreatable: async () => true,
   };
-  const graph = graphOf(mode, objects);
+  const graph = graphOf(mode, source);
   const summary = await new ForgeExecutor(deps).execute(graph, 'src', 'tgt', () => undefined, {
     anonymization: runAnonymization(true, graph, {}, () => [], mode),
     ...options,
@@ -407,4 +413,95 @@ describe('a clone in the mode everything, the names of its other records', () =>
     expect(summary).not.toHaveProperty('namesInTexts');
     expect(timeline.filter((soql) => soql.includes('LIMIT 200001'))).toEqual([]);
   });
+});
+
+/*
+ * One text of one line read at once by everything that reads it — the names
+ * of the run, a name held whole, a phone dialled at home, the company it is
+ * tied to —, each beside something that looks like it and is none.
+ */
+describe('a clone in the mode everything, a one-line text that holds all it is read for', () => {
+  const LUMIERE = 'Lumiere Fictive SAS';
+  const SITE = 'https://www.lumiere-fictive.example';
+  const names = (): FieldInfo[] => [
+    text('Id', 'id'),
+    text('Name', 'string', 120),
+    lookup('AccountId', 'Account'),
+  ];
+  const named = (prefix: string): Row[] => [
+    { Id: id(prefix, 1), Name: `${LUMIERE} - renouvellement`, AccountId: ACME },
+    // Tied to no account: the words are nobody's.
+    { Id: id(prefix, 2), Name: `${LUMIERE} - renouvellement`, AccountId: null },
+  ];
+  const org: Org = {
+    Account: {
+      fields: [text('Id', 'id'), text('Name'), text('Website', 'url')],
+      rows: [{ Id: ACME, Name: LUMIERE, Website: SITE }],
+    },
+    Contact: {
+      fields: [
+        text('Id', 'id'),
+        text('FirstName', 'string', 40),
+        text('LastName', 'string', 80),
+        text('Spouse_Name__c', 'string', 80),
+      ],
+      rows: [
+        { Id: MARIE, FirstName: 'Marie', LastName: 'Dupont', Spouse_Name__c: 'Rosalie Marchand' },
+        { Id: id('003', 2), FirstName: 'Rose', LastName: 'Waters', Spouse_Name__c: null },
+      ],
+    },
+    Opportunity: { fields: names(), rows: named('006') },
+    Asset: { fields: names(), rows: named('02i') },
+    ServiceContract: { fields: names(), rows: named('810') },
+    Case: {
+      fields: [text('Id', 'id'), text('Subject'), lookup('AccountId', 'Account')],
+      rows: [
+        {
+          Id: CASE,
+          Subject:
+            `DUPONT Marie (Tel 0612345678) and Rosalie Marchand, 06 12 34 56 79, for ${LUMIERE}: ` +
+            'order 0498070615, Rose waters the garden, Marie Laforet lamp, Rosalie Marchandise, ' +
+            `Lumiere Fictive SASU, ${SITE}`,
+          AccountId: ACME,
+        },
+      ],
+    },
+  };
+
+  it.each(WAYS)('replaces each and leaves what looks like it, read %s', async (_way, how) => {
+    const { copies } = await clone('everything', how, { source: org });
+    const of = (sourceId: string): Row => copies.get(sourceId)!;
+    const marie = of(MARIE);
+    const company = String(of(ACME)['Name']);
+    const spouse = String(marie['Spouse_Name__c']);
+    const subject = String(of(CASE)['Subject']);
+    const phones = subject.match(/\+\d+/g) ?? [];
+
+    expect(company).not.toContain('Lumiere');
+    expect(spouse).not.toContain('Marchand');
+    expect(phones).toHaveLength(2);
+    expect(subject).toBe(
+      `${String(marie['LastName'])} ${String(marie['FirstName'])} (Tel ${phones[0]}) and ` +
+        `${spouse}, ${phones[1]}, for ${company}: ` +
+        'order 0498070615, Rose waters the garden, Marie Laforet lamp, Rosalie Marchandise, ' +
+        // A link of a one-line text is left whole, the site of an account
+        // whose `Website` the run emptied among them.
+        `Lumiere Fictive SASU, ${SITE}`,
+    );
+    expect(of(ACME)['Website']).toBeNull();
+  });
+
+  it.each(['006', '02i', '810'])(
+    'replaces the name of its own account in the name of a record, the rest kept: %s',
+    async (prefix) => {
+      const everything = await clone('everything', {}, { source: org });
+      const company = String(everything.copies.get(ACME)?.['Name']);
+
+      expect(everything.copies.get(id(prefix, 1))?.['Name']).toBe(`${company} - renouvellement`);
+      expect(everything.copies.get(id(prefix, 2))?.['Name']).toBe(`${LUMIERE} - renouvellement`);
+
+      const standard = await clone('standard', {}, { source: org });
+      expect(standard.copies.get(id(prefix, 1))?.['Name']).toBe(`${LUMIERE} - renouvellement`);
+    },
+  );
 });
