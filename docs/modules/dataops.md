@@ -369,11 +369,16 @@ mask:
   user the permission, or untick the box. When the org would not say whether
   the user holds it, the refusal says that instead, with the org's reason:
   apply again once it answers. A record that backup holds no copy of -- created,
-  or come under the filter, once it was read -- is left as it is, since no
-  restore could give its values back: the run ends partial, exit code 3 on the
-  command line, and says how many per object (`notInSnapshot`, their first
-  2,000 Ids in `notInSnapshotIds`, in its `--json`). Apply again to mask them:
-  a new run takes a backup of its own. An object that held no record when the
+  or come under the filter, between the backup and the run's own read of the
+  object -- is left as it is, since no restore could give its values back: the
+  run ends partial, exit code 3 on the command line, and says how many per
+  object (`notInSnapshot`, their first 2,000 Ids in `notInSnapshotIds`, in its
+  `--json`). Apply again to mask them: a new run takes a backup of its own.
+  **A record created once the run has read the object keeps its values too, and
+  nothing says so**: the run does not count it, may end in success, and its
+  verification reads the records kept alone. Stop what writes to the org while
+  a masking runs, or apply it again; a run in slices counts them as it ends
+  ([What a run in slices does](#what-a-run-in-slices-does)). An object that held no record when the
   run counted it is read again as the run ends, by Id alone, one request when
   it is still empty: records that came into it meanwhile are left and said the
   same way, and a run that kept no value ends partial for them too, for its

@@ -502,6 +502,27 @@ describe('DataOpsHandler — what a masking reads', () => {
       expect(emails(org)).toEqual([MASKED, MASKED, MASKED]);
     });
 
+    it('does not count a contact created once the run had read the object, as the docs say; a new run masks it', async () => {
+      let created = false;
+      const org: SlicedOrg = orgOf([person(1), person(2)], {
+        afterUpdate: () => {
+          if (created) return;
+          created = true;
+          org.insert(person(3));
+        },
+      });
+
+      await run({ snapshot: true });
+
+      expect(emails(org)).toEqual([MASKED, MASKED, 'person3@corp-sample.test']);
+      const answer = last('dataops:anonymize:response');
+      expect(answer).toMatchObject({ status: 'success', recordsProcessed: 2 });
+      expect(answer).not.toHaveProperty('recordsNotInSnapshot');
+
+      await run({ snapshot: true }, 'm2');
+      expect(emails(org)).toEqual([MASKED, MASKED, MASKED]);
+    });
+
     it('has its restore give back every value it wrote over', async () => {
       const org = meanwhileOrg(2, (o) => o.insert(person(3)));
       await run({ snapshot: true });

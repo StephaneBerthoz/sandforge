@@ -325,11 +325,13 @@ copies are not counted.
 
 A run takes a snapshot of the records it masks, their masked fields as they are,
 before its first write, writes nothing unless it was read whole, and masks only
-the records it holds. A record created after the snapshot was read keeps its
-values, as no restore could give them back: it is counted, named by its Id under
---json (notInSnapshotIds), the run exits 3, and says the line that masks it. So
-does a --resume for those the runs before it left, but for one deleted since, or
-that holds only what a masking writes. An object that held no record when the
+the records it holds. A record created between the snapshot and the run's own
+read of the object keeps its values, as no restore could give them back: it is
+counted, named by its Id under --json (notInSnapshotIds), the run exits 3, and
+says the line that masks it. So does a --resume for those the runs before it
+left, but for one deleted since, or that holds only what a masking writes. One
+created after that read keeps its values too, and the run does not count it:
+stop what writes to the org meanwhile, or run it again. An object that held no record when the
 run counted it is read again as the run ends: what came meanwhile is left and
 said the same way, and when the org refuses that read the run exits 1
 (COUNT_FAILED), every record it had counted masked. A snapshot whose file was
