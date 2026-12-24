@@ -186,6 +186,11 @@ export const resumeRefusals = {
     `${noResume(run)}: its snapshot ${snapshotId}, which held the values of the records left to ` +
     'mask, is no longer kept, and nothing could give them back once written over. ' +
     wholeAgain(run),
+  /** An earlier version kept where the run stopped, and not whether it took a snapshot: none is kept. */
+  snapshotUnsaid: (run: MaskedRun, snapshotId: string): string =>
+    `${noResume(run)}: the version that ran it did not say whether it kept the values first, and ` +
+    `no snapshot ${snapshotId} is kept here. If one was taken and deleted since, nothing could ` +
+    `give back the values of the records left to mask once written over. ${wholeAgain(run)}`,
   /** That snapshot is kept, but does not give back all it kept of an object with records left. */
   snapshotDamaged: (run: MaskedRun, snapshotId: string, why: string): string =>
     `${noResume(run)}: its snapshot ${snapshotId} no longer gives back the values of the records ` +

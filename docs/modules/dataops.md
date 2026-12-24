@@ -392,8 +392,10 @@ mask:
   no backup: the run it resumes took one, whose records alone it masks, and it
   is refused once that backup is deleted, or no longer gives back what it kept
   of an object left to mask, its file lost or cut short -- a run in slices
-  resumed backs up each slice it has left. A run that finds its own backup so
-  stops before it writes that object, `SNAPSHOT_DAMAGED`, exit code 1. Both say
+  resumed backs up each slice it has left. A run stopped in 1.94.1 or before
+  did not say whether it kept the values first: with no backup of it kept here,
+  its resume is refused too. A run whose own backup is lost or cut short stops
+  before it writes that object, `SNAPSHOT_DAMAGED`, exit code 1. Both say
   why, and Apply, which takes a backup of its own, masks every record again.
   The records the runs before it left for want of a copy are counted and named
   with its own, and it ends partial for them too: it reads them again as it

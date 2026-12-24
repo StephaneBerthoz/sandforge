@@ -432,6 +432,7 @@ describe('DataOpsHandler: a masking run of the page covers its template, or writ
       templateId: 'tpl-saved-people',
       fingerprint,
       savedAt: '2026-11-01T00:00:00.000Z',
+      snapshot: false,
       objects: [{ objectApiName: 'Contact', done: false, refused: [] }],
     });
     const { update } = orgOf({

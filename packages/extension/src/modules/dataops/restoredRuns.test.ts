@@ -279,7 +279,7 @@ describe('a masking run that stopped, once its records are put back', () => {
     };
     const killed = new MaskingJournals(dead);
     const journal = killed.begin(
-      { ...run, fingerprint: FINGERPRINT },
+      { ...run, snapshot: false, fingerprint: FINGERPRINT },
       () => ({ objects: [progress] }),
       { namesGiven: () => 'AAAA' },
     );

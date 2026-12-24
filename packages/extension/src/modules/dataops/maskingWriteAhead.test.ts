@@ -74,9 +74,9 @@ function journalsOf(over: Partial<MaskingJournalsDeps> = {}): MaskingJournals {
   });
 }
 
-/** The journal file of the test's run. */
-function journalFile(): string {
-  return maskingJournalFile(path.join(folder, 'masking-journal'), 'org-1', 'tpl-1');
+/** The journal file of the test's run, or of the run of another template. */
+function journalFile(templateId = 'tpl-1'): string {
+  return maskingJournalFile(path.join(folder, 'masking-journal'), 'org-1', templateId);
 }
 
 /** Where Contact stands, as a run holds it: a live object, changed as the run goes. */
@@ -91,7 +91,13 @@ function begin(
   standing: Partial<MaskingStanding> = {},
 ) {
   return journals.begin(
-    { runId: 'run-1', orgId: 'org-1', templateId: 'tpl-1', fingerprint: FINGERPRINT },
+    {
+      runId: 'run-1',
+      snapshot: false,
+      orgId: 'org-1',
+      templateId: 'tpl-1',
+      fingerprint: FINGERPRINT,
+    },
     () => ({ objects: [progress], ...standing }),
     { namesGiven: () => 'AAAA' },
   );
@@ -220,7 +226,7 @@ describe('a journal no process writes any more, adopted', () => {
     );
   });
 
-  it('says of a run that kept the values first that it did, so its resume holds to its snapshot', () => {
+  it('says whether its run kept the values first, so its resume holds to its snapshot, and nothing of one that did not say', () => {
     const run = (runId: string, templateId: string) =>
       ({ runId, orgId: 'org-1', templateId, fingerprint: FINGERPRINT }) as const;
     const killed = (journaled: Parameters<MaskingJournals['begin']>[0]): void => {
@@ -230,12 +236,18 @@ describe('a journal no process writes any more, adopted', () => {
         ?.sent(progress, batchOf(1, 200));
     };
     killed({ ...run('run-1', 'tpl-1'), snapshot: true });
-    killed(run('run-2', 'tpl-2'));
+    killed({ ...run('run-2', 'tpl-2'), snapshot: false });
+    // The journal of a version that did not say it.
+    killed({ ...run('run-3', 'tpl-3'), snapshot: true });
+    const before = journalFile('tpl-3');
+    writeFileSync(before, readFileSync(before, 'utf8').replace('"snapshot":true,', ''));
 
     const load = (templateId: string) =>
       journalsOf().adopted('org-1', templateId).load('org-1', templateId, FINGERPRINT);
     expect(load('tpl-1')).toMatchObject({ id: 'run-1', snapshot: true });
-    expect(load('tpl-2')).not.toHaveProperty('snapshot');
+    expect(load('tpl-2')).toMatchObject({ id: 'run-2', snapshot: false });
+    expect(load('tpl-3')).toMatchObject({ id: 'run-3' });
+    expect(load('tpl-3')).not.toHaveProperty('snapshot');
   });
 
   it('says beside where its objects stand the rows the run left as its snapshot holds no copy of them', () => {

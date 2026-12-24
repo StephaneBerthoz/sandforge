@@ -602,6 +602,53 @@ describe('DataOpsHandler — what a masking reads', () => {
       expect(new Set(emails(org))).toEqual(new Set([MASKED]));
     });
 
+    describe('left by a run stopped in a version that did not say whether it kept the values first', () => {
+      /** Take off where the run stopped what this version says of its snapshot. */
+      function asKeptBefore(templateId: string): void {
+        const key = `anonymization:checkpoint:org-1:${templateId}`;
+        const { snapshot, ...before } = deps.configStore.get<Record<string, unknown>>(key) ?? {};
+        expect(snapshot).toBeDefined();
+        deps.configStore.set(key, before, 'anonymizationCheckpoints');
+      }
+
+      it('is written over by no resume once the snapshot of that run is gone: none is offered, and a new run masks it', async () => {
+        const templateId = await template(EMAIL);
+        const org = await stoppedThenCreated(templateId, { snapshot: true });
+        asKeptBefore(templateId);
+        await send('backup:delete', { operationIds: ['m1-snapshot'] }, 'd1');
+
+        await send('dataops:anonymize:coverage', { templateId, objects: ['Contact'] }, 'c1');
+        const coverage = last('dataops:anonymize:coverage:response');
+        expect(coverage?.checkpoint).toBeUndefined();
+        expect(coverage?.resumeRefused).toContain('m1-snapshot');
+        expect(coverage?.resumeRefused).toContain('did not say whether');
+
+        await run({ templateId, resumeFrom: 'm1' }, 'm2');
+        expect(last('dataops:error')).toMatchObject({ code: 'NOTHING_TO_RESUME' });
+        expect(org.row(idOf('003', 250))?.Email).toBe('person250@corp-sample.test');
+
+        // The way both name.
+        await run({ templateId, snapshot: true }, 'm3');
+        expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+        expect(new Set(emails(org))).toEqual(new Set([MASKED]));
+      });
+
+      it('is left by its resume, which holds to that snapshot while it is kept', async () => {
+        const templateId = await template(EMAIL);
+        const org = await stoppedThenCreated(templateId, { snapshot: true });
+        asKeptBefore(templateId);
+
+        await run({ templateId, resumeFrom: 'm1' }, 'm2');
+
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          status: 'partial',
+          recordsProcessed: 50,
+          recordsNotInSnapshot: 1,
+        });
+        expect(org.row(idOf('003', 251))?.Email).toBe('person251@corp-sample.test');
+      });
+    });
+
     it('resumes a run that kept no value over every record, as before', async () => {
       const templateId = await template(EMAIL);
       const org = await stoppedThenCreated(templateId, {});

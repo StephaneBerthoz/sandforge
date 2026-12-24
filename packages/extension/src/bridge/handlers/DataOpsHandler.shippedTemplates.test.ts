@@ -798,6 +798,7 @@ describe('DataOps masking with the templates that ship', () => {
         templateId: 'tpl-auto-personal',
         fingerprint: maskingFingerprint(rules, ['Contact']),
         savedAt: '2026-12-01T10:00:00.000Z',
+        snapshot: false,
         objects: [{ objectApiName: 'Contact', done: false, refused: [] }],
         rules,
       });

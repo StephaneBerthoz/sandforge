@@ -5021,6 +5021,7 @@ describe('DataOpsHandler — what a restore can bring back of what a template ma
       templateId: 'tpl-gdpr-standard',
       fingerprint: maskingFingerprint(gdpr?.rules ?? [], objects),
       savedAt: '2026-10-09T10:00:00.000Z',
+      snapshot: false,
       objects: [
         { objectApiName: 'Contact', done: false, afterId: `003${'0'.repeat(11)}1`, refused: [] },
       ],

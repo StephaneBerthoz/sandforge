@@ -182,7 +182,7 @@ export interface MaskingJournalRun {
   runId: string;
   carriesOn?: string;
   /** Whether the first of its runs kept the values first: what its checkpoint says. */
-  snapshot?: true;
+  snapshot: boolean;
   orgId: string;
   templateId: string;
   fingerprint: string;
@@ -378,7 +378,7 @@ export function checkpointOfJournal(
     sent,
     checkpoint: {
       id: head.carriesOn ?? head.runId,
-      ...(head.snapshot ? { snapshot: head.snapshot } : {}),
+      ...(head.snapshot !== undefined ? { snapshot: head.snapshot } : {}),
       orgId: head.orgId,
       templateId: head.templateId,
       fingerprint: head.fingerprint,
@@ -773,7 +773,7 @@ export class MaskingJournals {
         kind: 'head',
         runId: run.runId,
         ...(run.carriesOn !== undefined ? { carriesOn: run.carriesOn } : {}),
-        ...(run.snapshot ? { snapshot: run.snapshot } : {}),
+        snapshot: run.snapshot,
         orgId: run.orgId,
         templateId: run.templateId,
         fingerprint: run.fingerprint,

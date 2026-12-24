@@ -289,6 +289,7 @@ describe('DataOpsHandler — a masking run held to a filter, with a snapshot fir
         "LastName LIKE 'Scoped%' OR Department = 'Unmasked'",
       ),
       savedAt: '2026-10-01T10:00:00.000Z',
+      snapshot: false,
       objects: [
         { objectApiName: 'Contact', done: false, afterId: String(rows[1].Id), refused: [] },
       ],
@@ -560,6 +561,7 @@ describe('DataOpsHandler — a masking run held to a filter, with a snapshot fir
       templateId: 'tpl-gdpr-standard',
       fingerprint,
       savedAt: '2026-10-01T10:00:00.000Z',
+      snapshot: false,
       objects: [{ objectApiName: 'Contact', done: false, refused: [] }],
     });
 

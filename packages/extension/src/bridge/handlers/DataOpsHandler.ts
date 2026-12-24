@@ -5125,14 +5125,18 @@ export class DataOpsHandler implements DomainHandler {
 
   /**
    * Why no resume carries a run on: the snapshot that held the values it masks
-   * was deleted since, or no longer gives them back.
+   * was deleted since, or no longer gives them back; or none is kept, and the
+   * run did not say whether it took one.
    */
   private async snapshotLost(run: MaskingCheckpoint): Promise<string | undefined> {
-    const { snapshotGone, snapshotDamaged } = resumes.resumeRefusals;
+    // Of a run in slices, each slice has a backup of its own.
+    if (run.setId !== undefined) return undefined;
+    const { snapshotGone, snapshotDamaged, snapshotUnsaid } = resumes.resumeRefusals;
     const snapshotId = `${run.id}-snapshot`;
     const said = { ...run, apply: this.applyWord() };
     if (!this.deps.configStore.get(`backup:${snapshotId}`)) {
-      return run.snapshot === true ? snapshotGone(said, snapshotId) : undefined;
+      if (run.snapshot === false) return undefined;
+      return (run.snapshot ? snapshotGone : snapshotUnsaid)(said, snapshotId);
     }
     const why = await damageOfLeft(this.snapshotRows(snapshotId), run.objects);
     return why !== undefined ? snapshotDamaged(said, snapshotId, why) : undefined;
@@ -6357,8 +6361,7 @@ export class DataOpsHandler implements DomainHandler {
           // The names the run made up, counted: a resume gives none of them
           // again. A resume of a run that kept none adds its own to nothing.
           ...(drawing ? { namesGiven: drawing.namesGiven() } : {}),
-          ...(copies ? { snapshot: true as const } : {}),
-          ...(sliceSet ? { setId: sliceSet.setId } : {}),
+          ...(sliceSet ? { setId: sliceSet.setId } : { snapshot: copies !== undefined }),
           ...historyKept(),
           ...rulesKept(),
         });
@@ -7090,7 +7093,7 @@ export class DataOpsHandler implements DomainHandler {
             {
               runId: operationId,
               carriesOn,
-              ...(copies ? { snapshot: true as const } : {}),
+              snapshot: copies !== undefined,
               orgId,
               templateId,
               fingerprint,
