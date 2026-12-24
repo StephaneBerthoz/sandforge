@@ -126,7 +126,7 @@ Up to 200 rows, every one is rehearsed; past that, one row per object, record ty
 
 ## Remove what a run created
 
-The Forge page lists your recent runs under **History**. A run that created records offers **Remove the records this run created**: it deletes from the org the run wrote to the records that run created, and nothing else, children before their parents, into the recycle bin. A record the run linked to because the target already held it is never taken, and a record changed since the run is kept unless you tick **Also remove the records changed since the run, and what was added to them since**.
+The Forge page lists your recent runs under **History**. A run that created records offers **Remove the records this run created**: it deletes from the org the run wrote to the records that run created, and nothing else, children before their parents, into the recycle bin. A record the run linked to because the target already held it is never taken, and a record changed since the run, or by someone else while it was still writing, is kept unless you tick **Also remove the records changed since the run, and what was added to them since**.
 
 You type the org's name to go on, and Production Guard refuses a production org. A run past the last twenty whose records are still in the org is listed under **Older runs**, with the same removal. [The reference](forge-reference.md#remove-what-a-run-created) says what a removal takes, keeps and reports, and how **Sweep first** takes back what the target's automation created for the run. [The FAQ](faq.md#remove-this-run-take-back-what-the-automation-made-or-rewind-to-before-it) says when each is enough, and when only a rewind to a checkpoint is.
 
