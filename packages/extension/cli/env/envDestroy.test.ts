@@ -355,8 +355,8 @@ describe('destroy', () => {
 
     const contacts = outcome.result.steps.find((s) => s.resource === 'contacts');
     expect(contacts?.objects[0]?.reason).toBe(
-      "2 someone else was the last to change went all the same, read as the target's automation's: " +
-        'that user had changed nearly all the run wrote, or nearly all of one object as it wrote it',
+      "2 someone else was the last to change, read as the target's automation's, and not kept for " +
+        'it: that user had changed nearly all the run wrote, or nearly all of one object as it wrote it',
     );
     expect(outcome.exitCode).toBe(0);
   });

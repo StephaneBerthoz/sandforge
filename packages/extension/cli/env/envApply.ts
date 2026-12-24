@@ -287,8 +287,8 @@ function removalObjects(answer: EnvRemovalAnswer | undefined): EnvStepObject[] {
         ? `${redated} dated anew since the run, kept: whether someone changed them cannot be told`
         : '',
       object.redatedByAutomation
-        ? `${object.redatedByAutomation.count} someone else was the last to change went all the ` +
-          "same, read as the target's automation's: that user had changed nearly all the run " +
+        ? `${object.redatedByAutomation.count} someone else was the last to change, read as the ` +
+          "target's automation's, and not kept for it: that user had changed nearly all the run " +
           'wrote, or nearly all of one object as it wrote it'
         : '',
       object.takenUnderKept

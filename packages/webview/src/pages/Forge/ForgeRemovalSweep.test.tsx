@@ -2,6 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, renderHook, screen, act, within, fireEvent } from '@testing-library/react';
 import type { BaseMessage, ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
 import '../../i18n';
+import de from '../../i18n/locales/de.json';
+import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
+import fr from '../../i18n/locales/fr.json';
+import ja from '../../i18n/locales/ja.json';
+import ptBR from '../../i18n/locales/pt-BR.json';
 
 const mockPostMessage = vi.fn();
 const stableApi = {
@@ -434,6 +440,27 @@ describe('ForgeSweepListingView', () => {
       said(2, 'Data Integration'),
     );
   });
+
+  // Counted as the records are read: of 29, the org refused to delete 15, and
+  // German said they had not been kept.
+  it.each([
+    ['en', en, 'and not kept for it'],
+    ['fr', fr, "ce qui n'est pas une raison de le"],
+    ['de', de, 'was kein Grund zum Behalten ist'],
+    ['es', es, 'lo que no es motivo para conservarlo'],
+    ['pt-BR', ptBR, 'o que não é motivo para mantê-lo'],
+    ['ja', ja, '残す理由にはしていません'],
+  ])(
+    'says of them that it is no reason to keep them, never that they went: %s',
+    (_language, bundle, noReason) => {
+      const sentences = Object.entries(bundle.runRemoval).filter(([key]) =>
+        key.startsWith('resultRedatedByAutomation'),
+      );
+      expect(sentences.length).toBeGreaterThan(1);
+      for (const [key, sentence] of sentences)
+        expect([key, sentence]).toEqual([key, expect.stringContaining(noReason)]);
+    },
+  );
 
   it('counts out of what it takes with no more asked what changed since the run, which it keeps', () => {
     // Run for real on the trap org: a list counted among what the sweep took a
