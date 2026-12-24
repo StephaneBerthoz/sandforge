@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **AI, Navigation**: a module that sent you to Settings for the AI key, or to Organizations for an org, comes back when you open it again; its tab stayed there until closed.
+- **Settings**: a Settings page left open follows an AI key saved, switched off or removed in another tab.
 - **Automation, Sync**: a schedule on a day its month never has, such as 31 February, says no date matches it, not that the expression is wrong.
 
 ## [1.94.0] - 2026-12-24
