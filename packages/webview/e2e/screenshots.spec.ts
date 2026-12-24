@@ -222,7 +222,10 @@ async function openModule(
   await freezeClock(page);
   await paintLightHost(page);
   await page.addInitScript((id) => {
-    (window as unknown as Record<string, unknown>).__SANDFORGE_MODULE__ = id;
+    const shell = window as unknown as Record<string, unknown>;
+    shell.__SANDFORGE_MODULE__ = id;
+    // As VS Code announces it: without it, Seed's templates show no Copy link.
+    shell.__SANDFORGE_LINK_BASE__ = 'vscode://StephaneBerthoz.sandforge';
   }, moduleId);
   await page.goto('/');
   await bridge.seedOrgs(orgs);
