@@ -2290,11 +2290,22 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         keepSummary(lost);
         setClock(at('10:20:00'));
 
-        await previewed();
-
-        const { notes } = JSON.parse(stdout.join('')) as { notes: string[] };
-        const said = notes.filter((note) => note.includes('no removal reaches them'));
-        expect(said).toEqual(unreached ? [expect.stringContaining(unreached)] : []);
+        const noted = async (): Promise<string[]> => {
+          await previewed();
+          const { notes } = JSON.parse(stdout.join('')) as { notes: string[] };
+          return notes.filter((note) => note.includes('no removal reaches them'));
+        };
+        const reported = async (): Promise<string[]> => {
+          said = [];
+          await run(['--remove', given, '--target', 'TGT']);
+          return said.filter((line) => line.startsWith('not reachable: '));
+        };
+        const expected = unreached ? [expect.stringContaining(unreached)] : [];
+        expect(await noted()).toEqual(expected);
+        expect(await reported()).toEqual(expected);
+        // Asked again, what the first one found is in the journal, and gone.
+        expect((await noted()).filter((note) => !note.startsWith('1 record(s)'))).toEqual([]);
+        expect((await reported()).filter((line) => !line.includes(': 1 record(s)'))).toEqual([]);
       },
     );
   });

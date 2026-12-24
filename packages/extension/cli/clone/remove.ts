@@ -871,6 +871,22 @@ export function otherPartsOf(
 }
 
 /**
+ * Of the records of the run a call may have written before its answer was
+ * lost, those no removal reaches. The rows looked for and found, by it or by
+ * an earlier one, go with the run's, as do those of a job under way once it
+ * has ended.
+ */
+function outOfReachOf(summary: RunSummary, reconciled: InFlightReconciliation | undefined): number {
+  const underway = (reconciled?.underway ?? []).reduce((sum, { rows }) => sum + rows, 0);
+  const { mayHaveBeenWritten, remapTable } = summary.result;
+  const unnamed = mayHaveBeenWritten?.map(({ objectApiName, sourceIds }) => ({
+    objectApiName,
+    sourceIds: sourceIds.filter((id) => remapTable[id] === undefined),
+  }));
+  return unreachableAfter(unnamed, reconciled) - underway;
+}
+
+/**
  * The span a removal reads the run's records against, as the wizard passes a
  * history entry's: as the target dated it. A run the target did not date
  * ends when it was recorded, read on the org's clock as the removal starts.
@@ -1396,6 +1412,7 @@ async function removeUnderItsLock(
   // what it holds of them kept in the journal as the run's, removed with the
   // rest. A run killed during a call left that call's records behind.
   const journalOfRun = read.summary.journal;
+  let reconciled: InFlightReconciliation | undefined;
   if (
     journalOfRun !== undefined &&
     existsSync(journalOfRun) &&
@@ -1409,7 +1426,7 @@ async function removeUnderItsLock(
     const recordsOf = (summary: RunSummary) =>
       recordsByRemovalsFile(journals, journalOfRun, args.summaryPath, summary);
     const had = await recordsOf(read.summary);
-    const reconciled = await journals.reconcileAt(journalOfRun, inFlightTargetOf(conn));
+    reconciled = await journals.reconcileAt(journalOfRun, inFlightTargetOf(conn));
     for (const line of inFlightLines(reconciled, args.target, 'removal')) say(line);
     // What a job that ended wrote is in the journal, whichever row each
     // record is: removed with the run's. Live, the line said the journal
@@ -1448,11 +1465,7 @@ async function removeUnderItsLock(
     process.exit(2);
   }
 
-  /** Records of the run a call may have written before its answer was lost, which no removal reaches. */
-  const unreachable = (summary.result.mayHaveBeenWritten ?? []).reduce(
-    (sum, { sourceIds }) => sum + sourceIds.length,
-    0,
-  );
+  const unreachable = outOfReachOf(summary, reconciled);
   /** Records of the run an earlier removal of this summary took: not planned again. */
   let removedEarlier = 0;
   /** What the sweep found, said before its first delete: what it took, and what it listed and kept. */
@@ -2468,11 +2481,7 @@ async function previewRemoval(
       if (kept) held.set(file, JSON.stringify(kept));
     }
   }
-  // The rows of an answer lost that were looked for and found are counted
-  // below, and those of a job under way are taken once it has ended: neither
-  // is out of a removal's reach.
-  const underway = (reconciled?.underway ?? []).reduce((sum, { rows }) => sum + rows, 0);
-  const unreachable = unreachableAfter(summary.result.mayHaveBeenWritten, reconciled) - underway;
+  const unreachable = outOfReachOf(summary, reconciled);
   if (unreachable > 0) {
     notes.push(
       `${unreachable} record(s) a call of the run may have written before its answer was lost ` +
