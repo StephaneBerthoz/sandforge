@@ -24,6 +24,7 @@ import { knowsItsFields } from './GraphDiscoveryService.js';
 import { ContactPointNeutralizer, EMAIL_FIELD_LENGTH } from './stages/ContactPointNeutralizer.js';
 import {
   everythingKindOf,
+  isCustomAddressPart,
   LISTED_ADDRESS_PART,
   namesAPerson,
   personalFieldsOfMode,
@@ -409,6 +410,28 @@ export class ForgeAnonymizer {
     return category;
   }
 
+  /**
+   * The category a run writes a field by: in the mode `everything`, that of
+   * what the rule names the field for, where its name says something else too
+   * — a quote's names fell to `other`, which empties them, and
+   * `Phone_First_Name__c` to phones, whose method leaves a value of no digit
+   * as it is read.
+   */
+  categoryOf(
+    objectApiName: string,
+    field: PIIFieldInfo,
+    everything: boolean | undefined,
+  ): ForgeAnonymizationCategory {
+    if (everything === true) {
+      const kind = everythingKindOf(objectApiName, field);
+      // A suffix ("Jr.") is no name to make up: it is emptied, as it was.
+      if (kind === 'person_name' && field.name !== 'Suffix') return 'name';
+      if (kind === 'company_name') return 'name';
+      if (kind === 'address' && isCustomAddressPart(field.name)) return 'address';
+    }
+    return this.categorizeField(field.name, field.type, field.classification);
+  }
+
   /** The category a field's type and name give it. */
   private categoryByNameAndType(fieldName: string, fieldType: string): ForgeAnonymizationCategory {
     // Match by field type first
@@ -523,15 +546,20 @@ export class ForgeAnonymizer {
       ...record,
       Id: request.sourceIds[index] ?? '',
     }));
-    const anonymized = this.anonymizeRecords(keyed, request.fields, rules, request.objectApiName);
-    const emailFields = request.fields.filter(
-      (field) => this.categorizeField(field.name, field.type, field.classification) === 'email',
+    const { objectApiName, everything } = request;
+    const anonymized = this.anonymizeRecords(
+      keyed,
+      request.fields,
+      rules,
+      objectApiName,
+      everything,
     );
-    const numberFields = NUMBER_METHODS.has(rules.phone)
-      ? request.fields.filter(
-          (field) => this.categorizeField(field.name, field.type, field.classification) === 'phone',
-        )
-      : [];
+    const ofCategory = (category: ForgeAnonymizationCategory): PIIFieldInfo[] =>
+      request.fields.filter(
+        (field) => this.categoryOf(objectApiName, field, everything) === category,
+      );
+    const emailFields = ofCategory('email');
+    const numberFields = NUMBER_METHODS.has(rules.phone) ? ofCategory('phone') : [];
     const uniqueFields = request.fields.filter((field) => field.unique === true);
     return anonymized.map((row, index) => {
       const original = request.records[index];
@@ -618,7 +646,7 @@ export class ForgeAnonymizer {
     // "Nice to meet you" for the record's, and a code a word of any text.
     const knownToShort = knownOf(
       request.fields.filter((field) =>
-        SHORT_TEXT_KNOWN.has(this.categorizeField(field.name, field.type, field.classification)),
+        SHORT_TEXT_KNOWN.has(this.categoryOf(request.objectApiName, field, request.everything)),
       ),
     );
     const digest = (input: string): string =>
@@ -708,6 +736,7 @@ export class ForgeAnonymizer {
    * @param piiFields - PII field metadata (name + Salesforce type).
    * @param categoryRules - Anonymization method per category.
    * @param objectApiName - Salesforce object API name.
+   * @param everything - The run is in the mode `everything` ({@link categoryOf}).
    * @returns Anonymized records (cloned, originals not mutated).
    */
   anonymizeRecords(
@@ -715,10 +744,11 @@ export class ForgeAnonymizer {
     piiFields: PIIFieldInfo[],
     categoryRules: Record<ForgeAnonymizationCategory, AnonymizationMethod>,
     objectApiName: string,
+    everything?: boolean,
   ): Record<string, unknown>[] {
     // Convert category rules to per-field AnonymizationRule[]
     const rules: AutopilotAnonymizationRule[] = piiFields.map((field) => {
-      const category = this.categorizeField(field.name, field.type, field.classification);
+      const category = this.categoryOf(objectApiName, field, everything);
       return {
         objectApiName,
         fieldApiName: field.name,

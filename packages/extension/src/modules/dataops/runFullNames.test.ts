@@ -55,6 +55,7 @@ describe('RunFullNames.takeFrom', () => {
   it('takes a record’s full name when both its names are masked, and each name whole, and says its own', () => {
     const names = new RunFullNames();
     const own = names.takeFrom(
+      'Case',
       { firstname: 'Jeanne', LastName: 'Martinez', SuppliedName: 'Ama Mensah', Title: 'Ana Ruiz' },
       ['FirstName', 'LastName', 'SuppliedName'],
     );
@@ -67,9 +68,31 @@ describe('RunFullNames.takeFrom', () => {
     expect(names.holdsAnotherThan('Jeanne Martinez called', own)).toBe(false);
     expect(names.holdsAnotherThan('Jeanne Martinez and Ama Mensah', own)).toBe(true);
     // A first name alone masked gives none.
-    expect(new RunFullNames().takeFrom({ FirstName: 'Jeanne', LastName: 'M' }, ['FirstName'])).toBe(
-      undefined,
+    expect(
+      new RunFullNames().takeFrom('Contact', { FirstName: 'Jeanne', LastName: 'M' }, ['FirstName']),
+    ).toBe(undefined);
+  });
+
+  it("takes each whole name the product recognizes, an admin's among them, and no company's", () => {
+    const names = new RunFullNames();
+    names.takeFrom(
+      'Contact',
+      {
+        Spouse_Name__c: 'Ama Mensah',
+        Nom_du_garant__c: 'Paul Okafor',
+        Employer_Name__c: 'Vale Marine',
+      },
+      ['Spouse_Name__c', 'Nom_du_garant__c', 'Employer_Name__c'],
     );
+    names.takeFrom('MessagingEndUser', { Name: 'Robin Hale' }, ['Name']);
+    names.takeFrom('Quote', { BillingName: 'Quenneville Marine' }, ['BillingName']);
+
+    expect(names.size).toBe(3);
+    expect([...names.foundIn('Ama Mensah, Paul Okafor and Robin Hale of Vale Marine')]).toEqual([
+      'ama mensah',
+      'paul okafor',
+      'robin hale',
+    ]);
   });
 });
 

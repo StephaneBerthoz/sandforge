@@ -76,6 +76,7 @@ import {
 import {
   everythingKindOf,
   LISTED_ADDRESS_PART,
+  namesSomeoneWhole,
   personalFieldsOfMode,
   shortTextsOf,
 } from '../dataops/everyPersonalField.js';
@@ -299,7 +300,7 @@ export interface SyncObjectAnonymization {
    * The other personal fields the target holds unique, left as read: keys a
    * write may match on, which the detector does not name by the words of
    * their API name, a name in another language than English or a French
-   * social security number (`FieldDescribe.unique`).
+   * social security number (`FieldDescribe.unique`), and a whole name.
    */
   keysAsRead?: string[];
   /**
@@ -439,22 +440,31 @@ export function syncAnonymizedFieldsOf(
   const detect = (fields: ReadonlyArray<{ name: string; type: string }>): string[] =>
     personalFieldsByApiName((detector ??= new PIIDetector()), fields);
   const typed = candidates.map((field) => ({ ...field, type: field.type ?? 'string' }));
+  const isKey = (field: { unique?: boolean; externalId?: boolean }): boolean =>
+    field.unique === true || field.externalId === true;
+  // A whole name the target holds unique: the made-up ones are few, and two
+  // people would take one. Written as read, as a key is, and said; one the
+  // org classifies is redrawn letter by letter, as it was.
+  const wholeNameKeys = new Set(
+    typed
+      .filter((field) => isKey(field) && namesSomeoneWhole(objectApiName, field.name))
+      .map((field) => field.name.toLowerCase()),
+  );
   const named = new Set(
-    personalFieldsOfMode(detect, objectApiName, typed, 'everything').map((name) =>
-      name.toLowerCase(),
-    ),
+    personalFieldsOfMode(detect, objectApiName, typed, 'everything')
+      .map((name) => name.toLowerCase())
+      .filter((name) => !wholeNameKeys.has(name)),
   );
   for (const name of classified.keys()) named.add(name);
   // The keys of the target the detector would name were they none: written
   // as read, and said, rather than copied unsaid.
   const keys = new Set(
-    detect(
-      typed
-        .filter((field) => field.unique === true || field.externalId === true)
-        .map(({ name, type }) => ({ name, type })),
-    )
-      .map((name) => name.toLowerCase())
-      .filter((name) => !named.has(name)),
+    [
+      ...detect(typed.filter(isKey).map(({ name, type }) => ({ name, type }))).map((name) =>
+        name.toLowerCase(),
+      ),
+      ...wholeNameKeys,
+    ].filter((name) => !named.has(name)),
   );
   const kept = new Set(constantTargets(objectConfig.fieldMappings).map((n) => n.toLowerCase()));
   const result: SyncObjectAnonymization = { fields: [] };
@@ -488,7 +498,9 @@ export function syncAnonymizedFieldsOf(
     }
     result.fields.push({
       name: field.name,
-      treatment: syncTreatmentOf(objectApiName, field, classified.get(key)),
+      treatment: wholeNameKeys.has(key)
+        ? { generator: 'contractNumber' }
+        : syncTreatmentOf(objectApiName, field, classified.get(key)),
       ...(field.length !== undefined ? { length: field.length } : {}),
     });
   }

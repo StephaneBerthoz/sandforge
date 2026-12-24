@@ -70,8 +70,17 @@ const CUSTOM_ADDRESS: Record<string, string> = {
   Site__Longitude__s: 'double',
 };
 
-/** A field of the admin's own that holds a name, under one no rule reads as a name's. */
-const UNKNOWN_NAME = { Spouse_Name__c: 'string' };
+/** Fields of the admin's own that say whose name they hold, and one that holds a name without saying so. */
+const NAMES_OF_THE_ADMIN = { Full_Name__c: 'string', Spouse_Name__c: 'string' };
+const UNKNOWN_NAME = { Met_With__c: 'string' };
+
+/** What is named like them and holds the name of no one. */
+const NO_ONES_NAMES = {
+  Product_Name__c: 'string',
+  Parent_Account_Name__c: 'string',
+  Username__c: 'string',
+  Name_Changed__c: 'string',
+};
 
 /** Birthdates in the admin's own fields: two everything reads by their names, one no mode does. */
 const BIRTHDATES = {
@@ -101,9 +110,13 @@ function describedAsReal(name: string, keyPrefix: string): DescribeSObjectResult
     ...real.fields,
     ...(name === 'Contact'
       ? Object.fromEntries(
-          Object.entries({ ...CUSTOM_ADDRESS, ...UNKNOWN_NAME, ...BIRTHDATES }).map(
-            ([part, type]) => [part, [type, 'create', 'update']],
-          ),
+          Object.entries({
+            ...CUSTOM_ADDRESS,
+            ...NAMES_OF_THE_ADMIN,
+            ...UNKNOWN_NAME,
+            ...NO_ONES_NAMES,
+            ...BIRTHDATES,
+          }).map(([part, type]) => [part, [type, 'create', 'update']]),
         )
       : {}),
   };
@@ -164,7 +177,9 @@ const VALUES: Record<string, unknown> = {
   SuppliedName: 'Quentin Lemaire',
   SuppliedPhone: '+33 1 23 45 67 89',
   Home__Street__s: '4 quai de la Loire',
-  Spouse_Name__c: 'Odile Marchand',
+  Full_Name__c: 'Quentin Lemaire',
+  Spouse_Name__c: 'Rosalie Marchand',
+  Met_With__c: 'Odile Marchand',
   Date_de_naissance__c: '1984-02-09',
   DOB__c: '1984-02-09',
   Geburtsdatum__c: '1984-02-09',
@@ -430,6 +445,7 @@ const WITH_EVERYTHING = {
     'Date_de_naissance__c',
     'Description',
     ...Object.keys(CUSTOM_ADDRESS),
+    ...Object.keys(NAMES_OF_THE_ADMIN),
     ...REST_OF('Mailing'),
     ...REST_OF('Other'),
     'OtherStreet',
@@ -438,15 +454,19 @@ const WITH_EVERYTHING = {
   Event: ['Description', 'Recurrence2PatternText'],
   Lead: ['Company', 'Description', ...REST_OF('')].sort(),
   Quote: [
+    'AdditionalName',
     ...REST_OF('Additional'),
     'AdditionalStreet',
+    'BillingName',
     ...REST_OF('Billing'),
     'Description',
+    'QuoteToName',
     ...REST_OF('QuoteTo'),
     'QuoteToStreet',
+    'ShippingName',
     ...REST_OF('Shipping'),
     'ShippingStreet',
-  ],
+  ].sort(),
   Task: ['Description'],
 };
 
@@ -462,11 +482,11 @@ const ONE_LINE_TEXTS = {
 const STILL_NAMES_SOMEONE = {
   Account: ['Website'],
   Case: [],
-  Contact: ['Geburtsdatum__c', 'Spouse_Name__c'],
+  Contact: ['Geburtsdatum__c', 'Met_With__c'],
   EmailMessage: [],
   Event: [],
   Lead: ['Website'],
-  Quote: ['AdditionalName', 'BillingName', 'QuoteToName', 'ShippingName'],
+  Quote: [],
   Task: [],
 };
 
@@ -483,6 +503,7 @@ const LEFT: Record<'standard' | 'everything', Record<string, RegExp>> = {
     'account and company names': /^(?:Account\.Name|Lead\.Company|Case\.SuppliedCompany)$/,
     "the name of an assistant, of an email's sender or on a quote":
       /^(?:Contact\.AssistantName|EmailMessage\.FromName|Quote\.\w+Name)$/,
+    'a name in a field such as Spouse_Name__c': /^Contact\.(?:Full|Spouse)_Name__c$/,
     'the rest of the addresses':
       /(?:Street|City|State|StateCode|PostalCode|Country|CountryCode|Latitude|Longitude)(?:__s)?$/,
     'a birthdate in a field such as DOB__c': /^Contact\.(?:DOB|Date_de_naissance)__c$/,
@@ -491,9 +512,8 @@ const LEFT: Record<'standard' | 'everything', Record<string, RegExp>> = {
     'any field SandForge does not recognize': /^(?:Contact\.\w+__c|\w+\.Website)$/,
   },
   everything: {
-    'the names on a quote': /^Quote\.\w+Name$/,
     websites: /\.Website$/,
-    'any field SandForge does not recognize': /^Contact\.(?:Spouse_Name|Geburtsdatum)__c$/,
+    'any field SandForge does not recognize': /^Contact\.(?:Met_With|Geburtsdatum)__c$/,
   },
 };
 
@@ -526,7 +546,7 @@ describe('what a clone an agent starts from a production org sends the target, f
     expect(await replacedOf()).toEqual(BY_DEFAULT);
   });
 
-  it('asked to anonymize everything, replaces besides the accounts, the addresses and the texts, and still sends names and a birthdate it does not recognize', async () => {
+  it('asked to anonymize everything, replaces besides the accounts, the names on a quote and in a field of the admin that says whose, the addresses and the texts, and still sends a name and a birthdate it does not recognize', async () => {
     const all = await replacedOf({ anonymizeEverything: true });
 
     expect(without(all, BY_DEFAULT)).toEqual({
@@ -546,7 +566,7 @@ describe('what a clone an agent starts from a production org sends the target, f
   it('names nowhere a field it does not recognize, nor a one-line text, copied as they are', async () => {
     await clone(CASE);
     const named = JSON.stringify(answered()['personalFieldsCopied']);
-    for (const field of ['Spouse_Name__c', 'Geburtsdatum__c', 'Subject']) {
+    for (const field of ['Met_With__c', 'Geburtsdatum__c', 'Subject']) {
       expect(named).not.toContain(`"${field}"`);
     }
     expect(sentText('Case', 'Subject')).toBe(SUBJECT);
@@ -612,8 +632,8 @@ describe('what a clone an agent starts from a production org sends the target, f
       personalFieldsCopied: { Account, Case, Contact: [...Contact].sort() },
     });
     expect(stderr.join('')).toContain(
-      'copies as SRC holds them 44 field(s) of 3 object(s) it recognizes as personal: ' +
-        'Contact 26, Account 15, Case 3 (--json names each); --anonymize-everything replaces them too',
+      'copies as SRC holds them 46 field(s) of 3 object(s) it recognizes as personal: ' +
+        'Contact 28, Account 15, Case 3 (--json names each); --anonymize-everything replaces them too',
     );
 
     await clone(CASE, { anonymizeEverything: true });

@@ -35,9 +35,9 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
       "people's first and last names, emails, phone numbers, birthdates, the street of a lead or " +
       'of a mailing or billing address, and what the source org classifies as personal',
     left:
-      "account and company names, the name of an assistant, of an email's sender or on a quote, " +
-      'the rest of the addresses, a birthdate in a field such as DOB__c, every text whatever it ' +
-      'holds, and any field SandForge does not recognize',
+      "account and company names, the name of an assistant, of an email's sender or on a quote, a " +
+      'name in a field such as Spouse_Name__c, the rest of the addresses, a birthdate in a field ' +
+      'such as DOB__c, every text whatever it holds, and any field SandForge does not recognize',
   },
   everything: {
     replaced:
@@ -46,7 +46,7 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
       "record's own names",
     left:
       "anyone else's name or a postal address in a text, a number without its country code in a " +
-      'one-line text, the names on a quote, websites, and any field SandForge does not recognize',
+      'one-line text, websites, and any field SandForge does not recognize',
   },
 };
 

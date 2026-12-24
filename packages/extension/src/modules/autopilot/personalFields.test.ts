@@ -389,6 +389,8 @@ describe('every personal field, the mode everything', () => {
       field('Birth_Date__c', 'date'),
       field('Spouse_Birth_Date__c', 'datetime'),
       field('Description', 'textarea'),
+      field('Guardian_Name__c', 'string'),
+      field('Product_Name__c', 'string'),
       field('AnnualRevenue', 'currency'),
       field('ParentId', 'reference', { referenceTo: ['Account'] }),
     ],
@@ -403,14 +405,16 @@ describe('every personal field, the mode everything', () => {
     const everything = detectPersonalFields(new PIIDetector(), describes, undefined, true);
 
     const methods = Object.fromEntries(everything.map((d) => [d.fieldApiName, d.suggestedMethod]));
-    for (const added of ['Name', 'BillingCity', 'Description']) {
+    for (const added of ['Name', 'BillingCity', 'Description', 'Guardian_Name__c']) {
       expect(standard.map((d) => d.fieldApiName)).not.toContain(added);
     }
     expect(methods).toMatchObject({
       Name: 'fake',
       BillingCity: 'fake',
       Description: 'redact',
+      Guardian_Name__c: 'fake',
     });
+    expect(methods).not.toHaveProperty('Product_Name__c');
     // The anonymizer keeps no prefix of a value: a postal code is emptied.
     expect(methods.BillingPostalCode).toBe('nullify');
     expect(methods).not.toHaveProperty('AnnualRevenue');

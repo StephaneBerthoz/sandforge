@@ -743,64 +743,70 @@ describe('verifyCloneMasking', () => {
     expect(verified.totals.foundElsewhere).toBe(1);
   });
 
-  it('reads the names first when an object is read before the people its texts name, the whole name of a web form among them', async () => {
-    const CASE_SOURCE = '500S00000000001AAA';
-    const CASE_TARGET = '500T00000000001AAA';
-    const fields = [
-      ...CONTACT_FIELDS,
-      { name: 'Subject', type: 'string' },
-      { name: 'SuppliedName', type: 'string' },
-    ];
-    const sourceHeld: Record<string, Record<string, unknown>> = {
-      ...sourceRows(),
-      [CASE_SOURCE]: {
-        Id: CASE_SOURCE,
-        SuppliedName: 'Ama Mensah',
-        Subject: 'Refund',
-        LastModifiedDate: BEFORE_RUN,
-      },
-    };
-    const targetHeld: Record<string, Record<string, unknown>> = {
-      ...targetRows(),
-      [CASE_TARGET]: {
-        Id: CASE_TARGET,
-        SuppliedName: 'Robin Vale',
-        Subject: 'Refund for Paul Okafor',
-      },
-    };
-    targetHeld[TARGET_1]!.Description = 'Wrote on behalf of Ama Mensah.';
-    const source = orgOf(sourceHeld, { fields });
-
-    const verified = await verifyCloneMasking(
-      { source, target: orgOf(targetHeld, { fields }) },
-      cloneOf({
-        records: [
-          { objectApiName: 'Case', ids: [CASE_TARGET] },
-          { objectApiName: 'Contact', ids: [TARGET_1, TARGET_2] },
-        ],
-        remapTable: { [CASE_SOURCE]: CASE_TARGET, [SOURCE_1]: TARGET_1, [SOURCE_2]: TARGET_2 },
-        anonymized: {
-          Case: ['SuppliedName'],
-          Contact: ['FirstName', 'LastName', 'Email', 'Phone', 'Title'],
+  it.each([
+    ['a web form supplied', 'SuppliedName'],
+    ['an admin keeps in a field that says whose', 'Caller_Name__c'],
+  ])(
+    'reads the names first when an object is read before the people its texts name, the whole name %s among them',
+    async (_whose, wholeName) => {
+      const CASE_SOURCE = '500S00000000001AAA';
+      const CASE_TARGET = '500T00000000001AAA';
+      const fields = [
+        ...CONTACT_FIELDS,
+        { name: 'Subject', type: 'string' },
+        { name: wholeName, type: 'string' },
+      ];
+      const sourceHeld: Record<string, Record<string, unknown>> = {
+        ...sourceRows(),
+        [CASE_SOURCE]: {
+          Id: CASE_SOURCE,
+          [wholeName]: 'Ama Mensah',
+          Subject: 'Refund',
+          LastModifiedDate: BEFORE_RUN,
         },
-      }),
-      OPTIONS,
-    );
+      };
+      const targetHeld: Record<string, Record<string, unknown>> = {
+        ...targetRows(),
+        [CASE_TARGET]: {
+          Id: CASE_TARGET,
+          [wholeName]: 'Robin Vale',
+          Subject: 'Refund for Paul Okafor',
+        },
+      };
+      targetHeld[TARGET_1]!.Description = 'Wrote on behalf of Ama Mensah.';
+      const source = orgOf(sourceHeld, { fields });
 
-    const elsewhere = (object: string): unknown =>
-      verified.objects.find((o) => o.objectApiName === object)?.elsewhere;
-    expect(elsewhere('Case')).toEqual([
-      { fieldApiName: 'Subject', as: 'name', records: 1, ids: [CASE_TARGET] },
-    ]);
-    expect(elsewhere('Contact')).toEqual([
-      { fieldApiName: 'Description', as: 'name', records: 1, ids: [TARGET_1] },
-    ]);
-    expect(verified.verdict).toBe('left');
-    // The names of both objects first, then each object's comparison.
-    expect(source.soql).toHaveLength(4);
-    expect(source.soql[0]).toMatch(/^SELECT Id, SuppliedName FROM Case /);
-    expect(source.soql[1]).toMatch(/^SELECT Id, FirstName, LastName FROM Contact /);
-  });
+      const verified = await verifyCloneMasking(
+        { source, target: orgOf(targetHeld, { fields }) },
+        cloneOf({
+          records: [
+            { objectApiName: 'Case', ids: [CASE_TARGET] },
+            { objectApiName: 'Contact', ids: [TARGET_1, TARGET_2] },
+          ],
+          remapTable: { [CASE_SOURCE]: CASE_TARGET, [SOURCE_1]: TARGET_1, [SOURCE_2]: TARGET_2 },
+          anonymized: {
+            Case: [wholeName],
+            Contact: ['FirstName', 'LastName', 'Email', 'Phone', 'Title'],
+          },
+        }),
+        OPTIONS,
+      );
+
+      const elsewhere = (object: string): unknown =>
+        verified.objects.find((o) => o.objectApiName === object)?.elsewhere;
+      expect(elsewhere('Case')).toEqual([
+        { fieldApiName: 'Subject', as: 'name', records: 1, ids: [CASE_TARGET] },
+      ]);
+      expect(elsewhere('Contact')).toEqual([
+        { fieldApiName: 'Description', as: 'name', records: 1, ids: [TARGET_1] },
+      ]);
+      expect(verified.verdict).toBe('left');
+      // The names of both objects first, then each object's comparison.
+      expect(source.soql).toHaveLength(4);
+      expect(source.soql[0]).toMatch(new RegExp(`^SELECT Id, ${wholeName} FROM Case `));
+      expect(source.soql[1]).toMatch(/^SELECT Id, FirstName, LastName FROM Contact /);
+    },
+  );
 
   it('reads the copies of an object it anonymized no field of, whose short texts the run read, for the names of the run', async () => {
     const CASE_SOURCE = '500S00000000001AAA';

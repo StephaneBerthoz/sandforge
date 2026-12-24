@@ -6,6 +6,7 @@ import {
   everythingFieldNames,
   everythingKindOf,
   isAddressPartNamed,
+  namesSomeoneWhole,
   personalFieldsOfMode,
   shortTextsOf,
   type ShortTextCandidate,
@@ -60,6 +61,50 @@ describe('everythingKindOf', () => {
     expect(everythingKindOf('Account', field('Name', 'string'))).toBe('company_name');
     expect(everythingKindOf('Lead', field('Company', 'string'))).toBe('company_name');
     expect(everythingKindOf('Project__c', field('Name', 'string'))).toBeUndefined();
+  });
+
+  it("names the names a quote and a delivery are for, a person's or a company's, and leaves the quote's own", () => {
+    for (const name of ['QuoteToName', 'BillingName', 'ShippingName', 'AdditionalName']) {
+      expect(everythingKindOf('Quote', field(name, 'string')), name).toBe('person_name');
+    }
+    expect(everythingKindOf('OrderDeliveryGroup', field('DeliverToName', 'string'))).toBe(
+      'person_name',
+    );
+    expect(everythingKindOf('Quote', field('Name', 'string', { nillable: false }))).toBeUndefined();
+  });
+
+  it("names a person's name by the words of a custom field, on a text alone, and leaves a product's", () => {
+    for (const name of ['Full_Name__c', 'Spouse_Name__c', 'Nom_du_client__c', 'Kundenname__c']) {
+      expect(everythingKindOf('Contact', field(name, 'string')), name).toBe('person_name');
+      // A flag, a choice or a lookup named so holds no name.
+      for (const type of ['boolean', 'picklist', 'reference', 'double']) {
+        expect(everythingKindOf('Contact', field(name, type)), `${name} ${type}`).toBeUndefined();
+      }
+    }
+    for (const name of [
+      'Product_Name__c',
+      'File_Name__c',
+      'Parent_Account_Name__c',
+      'Username__c',
+      'Campaign_Name__c',
+      'Name_Changed__c',
+    ]) {
+      expect(everythingKindOf('Contact', field(name, 'string')), name).toBeUndefined();
+    }
+    expect(everythingKindOf('Product2', field('Full_Name__c', 'string'))).toBeUndefined();
+  });
+
+  it('names the name of whoever writes in and of a technician, whose record has no other', () => {
+    const required = { nillable: false };
+    expect(everythingKindOf('MessagingEndUser', field('Name', 'string', required))).toBe(
+      'person_name',
+    );
+    expect(everythingKindOf('ServiceResource', field('Name', 'string', required))).toBe(
+      'person_name',
+    );
+    for (const object of ['Product2', 'Asset', 'Opportunity', 'Campaign', 'Location']) {
+      expect(everythingKindOf(object, field('Name', 'string', required)), object).toBeUndefined();
+    }
   });
 
   it('names every part of an address, by its compound or by its name, and leaves the precision of its coordinates', () => {
@@ -296,6 +341,30 @@ describe('isAddressPartNamed', () => {
     }
     for (const name of ['Description', 'Department', 'StatusCode', 'Cityscape__c', 'Title']) {
       expect(isAddressPartNamed(name)).toBe(false);
+    }
+  });
+});
+
+describe('namesSomeoneWhole', () => {
+  it("reads the platform's whole names whatever their case, and an admin's by their words", () => {
+    for (const [object, name] of [
+      ['Case', 'SuppliedName'],
+      ['EmailMessage', 'fromname'],
+      ['Contact', 'AssistantName'],
+      ['Account', 'PersonAssistantName'],
+      ['MessagingEndUser', 'Name'],
+      ['Contact', 'Spouse_Name__c'],
+    ] as const) {
+      expect(namesSomeoneWhole(object, name), name).toBe(true);
+    }
+    // Half a name, a company's as often as a person's, a record's own.
+    for (const [object, name] of [
+      ['Contact', 'FirstName'],
+      ['Quote', 'BillingName'],
+      ['Account', 'Name'],
+      ['Contact', 'Product_Name__c'],
+    ] as const) {
+      expect(namesSomeoneWhole(object, name), name).toBe(false);
     }
   });
 });

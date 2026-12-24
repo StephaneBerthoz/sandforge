@@ -60,7 +60,11 @@ import {
 } from '@sandforge/shared';
 
 import { byIdReads } from '../dataops/archivedActivities.js';
-import { everythingKindOf, LISTED_ADDRESS_PART } from '../dataops/everyPersonalField.js';
+import {
+  everythingKindOf,
+  LISTED_ADDRESS_PART,
+  namesSomeoneWhole,
+} from '../dataops/everyPersonalField.js';
 import {
   VERIFY_IDS_SHOWN,
   VERIFY_MAX_REQUESTS,
@@ -70,12 +74,7 @@ import {
   type MaskingRuleKept,
 } from '../dataops/maskingVerification.js';
 import { RECORDS_PER_CALL, isRecordId, readRecordsById } from '../dataops/RecordRemoval.js';
-import {
-  RunFullNames,
-  WHOLE_NAME_FIELDS,
-  fieldsSomeoneWrites,
-  fullNameOf,
-} from '../dataops/runFullNames.js';
+import { RunFullNames, fieldsSomeoneWrites, fullNameOf } from '../dataops/runFullNames.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
@@ -236,7 +235,7 @@ interface VerifiedField {
   name: string;
   type: string;
   /** The compound it is a part of, as the describe gives it. */
-  compoundFieldName?: unknown;
+  compoundFieldName?: string;
 }
 
 /** The fields of a describe, as far as they are read here. */
@@ -248,7 +247,13 @@ function fieldsOf(described: unknown): VerifiedField[] {
       Record<keyof VerifiedField, unknown>
     >;
     return typeof name === 'string'
-      ? [{ name, type: typeof type === 'string' ? type : '', compoundFieldName }]
+      ? [
+          {
+            name,
+            type: typeof type === 'string' ? type : '',
+            ...(typeof compoundFieldName === 'string' ? { compoundFieldName } : {}),
+          },
+        ]
       : [];
   });
 }
@@ -447,7 +452,11 @@ export async function verifyCloneMasking(
           : kind === 'birthdate' || (kind === 'address' && LISTED_ADDRESS_PART.test(sourceName))
             ? 'nullify'
             : undefined;
-      const category = categories.categorizeField(sourceName, type);
+      const category = categories.categoryOf(
+        objectApiName,
+        { ...field, name: sourceName, type },
+        clone.mode === 'everything',
+      );
       if (kind === 'free_text') plan.writtenAs.set(target.toLowerCase(), 'redacted');
       else if (type.toLowerCase() === 'boolean') {
         plan.writtenAs.set(target.toLowerCase(), 'unticked');
@@ -535,7 +544,7 @@ export async function verifyCloneMasking(
     return {
       pair: first && last ? [first.source, last.source] : [],
       whole: plan.columns
-        .filter((c) => WHOLE_NAME_FIELDS.has(c.source.toLowerCase()))
+        .filter((c) => namesSomeoneWhole(plan.objectApiName, c.source))
         .map((c) => c.source),
     };
   };
@@ -553,7 +562,7 @@ export async function verifyCloneMasking(
     }
     for (const row of rows) {
       const target = typeof row.Id === 'string' ? copyOf.get(keyOf(row.Id)) : undefined;
-      const own = names.takeFrom(row, columns);
+      const own = names.takeFrom(plan.objectApiName, row, columns);
       if (own !== undefined && target !== undefined) ownName.set(keyOf(target), own);
     }
   };

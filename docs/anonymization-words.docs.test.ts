@@ -6,7 +6,7 @@
  * starts, on the guide, both READMEs and in the tools themselves, when the
  * clone copied account names, most of each address and the texts. It is true
  * of no mode: a run replaces what SandForge recognizes, and even with
- * everything asked for, the names on a quote, a `Spouse_Name__c` and a number
+ * everything asked for, a name in a field that does not say so and a number
  * typed in a subject stay. And the pages that explained the mode `everything`
  * listed the first and last names of people among what it adds, which a run
  * without it replaces too, so that their readers took the names to be copied.

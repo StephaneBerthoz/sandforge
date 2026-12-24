@@ -360,8 +360,10 @@ const PHONE_WORDS: ReadonlySet<string> = new Set([
  * letter meets a capital and between letters and digits, with its suffix and
  * a namespace left out. `Notification_Email__c` reads "notification email",
  * `SuppliedPhone` "supplied phone", `ns__SMSNumber__c` "sms number".
+ * Exported for the names of people the mode `everything` reads by their words
+ * (`personNameWords`).
  */
-function apiNameWords(apiName: string): string[] {
+export function apiNameWords(apiName: string): string[] {
   return apiName
     .replace(/__[a-z]+$/i, '')
     .replace(/^[a-z0-9]+__/i, '')

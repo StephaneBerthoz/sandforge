@@ -137,6 +137,7 @@ describe('draftRules', () => {
           fields: [
             field('AssistantName', 'string', { label: "Assistant's Name" }),
             field('Suffix', 'string'),
+            field('Spouse_Name__c', 'string', { label: 'Spouse' }),
             field('Street__c', 'string', { label: 'Street' }),
             field('Ville__c', 'string', { label: 'Ville' }),
             field('Adresse__c', 'textarea', { label: 'Adresse' }),
@@ -163,6 +164,7 @@ describe('draftRules', () => {
 
     expect(ruleOf('Contact.AssistantName')).toEqual({ generator: 'lastName', basis: 'detector' });
     expect(ruleOf('Contact.Suffix')).toEqual({ generator: 'lastName', basis: 'detector' });
+    expect(ruleOf('Contact.Spouse_Name__c')).toEqual({ generator: 'lastName', basis: 'detector' });
     expect(ruleOf('Account.PersonAssistantName')).toEqual({
       generator: 'lastName',
       basis: 'detector',
@@ -186,6 +188,7 @@ describe('draftRules', () => {
       'Contact.Adresse__c',
       'Contact.AssistantName',
       'Contact.Date_Naissance__c',
+      'Contact.Spouse_Name__c',
       'Contact.Street__c',
       'Contact.Suffix',
       'Contact.Ville__c',

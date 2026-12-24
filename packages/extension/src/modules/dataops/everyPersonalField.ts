@@ -14,7 +14,9 @@
  * covers, whether the detector named them or not:
  * - the names of people: first, middle and last names, a suffix, the name a
  *   web form supplied, the name an email was sent from, an assistant's name,
- *   a custom field the detector reads as a name;
+ *   those a quote or a delivery is for, a custom field the detector reads as
+ *   a name, or whose words say a full name or whose name it is
+ *   (`personNameWords`);
  * - the names of companies: an account's name, a lead's company, the company
  *   a web form supplied;
  * - every part of an address, a compound field's (street, city, state, postal
@@ -35,6 +37,7 @@
 
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import type { DescribedField } from './DataQualityScanner.js';
+import { namesAWholePerson } from './personNameWords.js';
 import type { PersonalDataField } from './personalDataFields.js';
 
 /** What the mode `everything` adds a field for. */
@@ -53,19 +56,51 @@ export interface EverythingCandidate {
   compoundFieldName?: unknown;
 }
 
-/** The parts of a person's name the platform keeps apart, and the names of the people a record names. */
-const PERSON_NAMES: ReadonlySet<string> = new Set([
-  'FirstName',
-  'MiddleName',
-  'LastName',
-  'Suffix',
+/** The names of the people a record names, each whole in one field of the platform's. */
+const WHOLE_NAMES: readonly string[] = [
   'SuppliedName',
   // An email message's sender, as the mail named them: `FromAddress`, an
   // email field, was anonymized, and the name beside it copied as read.
   'FromName',
   'AssistantName',
   'PersonAssistantName',
+];
+
+/** The same, read whatever their case, as a file of rules may write them. */
+const WHOLE_NAMES_IN_ANY_CASE: ReadonlySet<string> = new Set(
+  WHOLE_NAMES.map((name) => name.toLowerCase()),
+);
+
+/** The parts of a person's name the platform keeps apart, and the names of the people a record names. */
+const PERSON_NAMES: ReadonlySet<string> = new Set([
+  'FirstName',
+  'MiddleName',
+  'LastName',
+  'Suffix',
+  ...WHOLE_NAMES,
 ]);
+
+/**
+ * The names a quote, an order's delivery and a shipment are for: a person's,
+ * or a company's as often, which an account's name anonymized beside them
+ * would give back.
+ */
+const PARTY_NAMES: ReadonlySet<string> = new Set([
+  'QuoteToName',
+  'BillingName',
+  'ShippingName',
+  'AdditionalName',
+  'ShipToName',
+  'DeliverToName',
+  'FulfilledToName',
+]);
+
+/**
+ * The objects whose records are people, named in `Name` alone: whoever writes
+ * in by a messaging channel, a technician. A contact's `Name` is composed of
+ * its parts, and any other object's is its own.
+ */
+const PEOPLE: ReadonlySet<string> = new Set(['messagingenduser', 'serviceresource']);
 
 /**
  * Whether the platform's field of that name holds a person's name, or a part
@@ -75,6 +110,21 @@ const PERSON_NAMES: ReadonlySet<string> = new Set([
 export function namesAPerson(fieldName: string): boolean {
   // A suffix ("Jr.") is no name to make up: Forge empties it, as it did.
   return PERSON_NAMES.has(fieldName) && fieldName !== 'Suffix';
+}
+
+/**
+ * Whether a field holds a person's name whole: one of the platform's, the
+ * name of a record that is someone, or a field whose words say so
+ * (`namesAWholePerson`). What a verification looks for in the texts of the
+ * other records, as a full name of the run. Not a quote's names, a company's
+ * as often: an opportunity named after its account held none of a person.
+ */
+export function namesSomeoneWhole(objectApiName: string, fieldName: string): boolean {
+  return (
+    WHOLE_NAMES_IN_ANY_CASE.has(fieldName.toLowerCase()) ||
+    (fieldName === 'Name' && PEOPLE.has(objectApiName.toLowerCase())) ||
+    namesAWholePerson(objectApiName, fieldName)
+  );
 }
 
 /** Fields that hold a company's name, whatever the object. */
@@ -122,6 +172,11 @@ const CUSTOM_ADDRESS_PART = new RegExp(`__${PARTS}__s$`, 'i');
  */
 export const LISTED_ADDRESS_PART = /(?:State|StateCode|Country|CountryCode)(?:__s)?$/;
 
+/** Whether a field is a part of an address or of a location an admin added. */
+export function isCustomAddressPart(fieldName: string): boolean {
+  return CUSTOM_ADDRESS_PART.test(fieldName);
+}
+
 /** Words of a custom field's API name that give it to an address. */
 const ADDRESS_WORDS =
   /(?:^|_)(?:address|street|city|zip|postal_?code|postcode|adresse|ville)(?:_|$)/i;
@@ -156,7 +211,7 @@ function isAddressPart(field: EverythingCandidate): boolean {
  * (`FrozenDatasetAnonymizer`), which has the records' fields and no describe.
  */
 export function isAddressPartNamed(name: string): boolean {
-  if (ADDRESS_PART.test(name) || CUSTOM_ADDRESS_PART.test(name)) return true;
+  if (ADDRESS_PART.test(name) || isCustomAddressPart(name)) return true;
   return /__c$/i.test(name) && ADDRESS_WORDS.test(name.replace(/__c$/i, ''));
 }
 
@@ -180,6 +235,9 @@ export function everythingKindOf(
     if (PERSON_NAMES.has(field.name) || isPersonNameField(field.name)) return 'person_name';
     if (COMPANY_NAMES.has(field.name)) return 'company_name';
     if (objectApiName.toLowerCase() === 'account' && field.name === 'Name') return 'company_name';
+    if (PARTY_NAMES.has(field.name) || namesSomeoneWhole(objectApiName, field.name)) {
+      return 'person_name';
+    }
   }
   if (ADDRESS_PART_TYPES.has(type) && isAddressPart(field)) return 'address';
   if ((type === 'date' || type === 'datetime') && BIRTH.test(field.name)) return 'birthdate';

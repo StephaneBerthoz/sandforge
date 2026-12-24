@@ -88,6 +88,21 @@ describe('ForgeComplianceService', () => {
       expect(report.entries.map((e) => e.recordsAnonymized)).toEqual([500, 500]);
     });
 
+    it("says the method of a name for a quote's names in a run asked to anonymize everything", () => {
+      const names = ['QuoteToName', 'Spouse_Name__c'];
+      const graph = makeGraph([
+        makeNode({ objectApiName: 'Quote', piiFields: names, anonymizeFields: names }),
+      ]);
+      const methodsOf = (of: ForgeComplianceRun): unknown[] =>
+        service.generate('gdpr', graph, of)!.entries.map((e) => e.anonymizationMethod);
+
+      expect(methodsOf({ ...run(true), anonymizationMode: 'everything' })).toEqual([
+        'fake',
+        'fake',
+      ]);
+      expect(methodsOf(run(true))).toEqual(['nullify', 'nullify']);
+    });
+
     it('is never pass while a personal field deselected on its node is written as it is', () => {
       const report = service.generate(
         'gdpr',

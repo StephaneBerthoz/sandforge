@@ -114,6 +114,20 @@ describe('syncTreatmentOf', () => {
     });
   });
 
+  it("draws a last name for a quote's names, for a full name and for a name beside who it is", () => {
+    for (const [object, name] of [
+      ['Quote', 'QuoteToName'],
+      ['Quote', 'ShippingName'],
+      ['Contact', 'Full_Name__c'],
+      ['Contact', 'Spouse_Name__c'],
+      ['MessagingEndUser', 'Name'],
+    ] as const) {
+      expect(syncTreatmentOf(object, { name, type: 'string' }), name).toEqual({
+        generator: 'lastName',
+      });
+    }
+  });
+
   it("draws a first name for a first name's fields, whichever and whosever it is, and a last name for any other name", () => {
     // "first" alone drew a first name for a first applicant's last name, and a
     // last name for a prénom: one value took two pseudonyms by its field.
@@ -304,6 +318,35 @@ describe('syncAnonymizedFieldsOf', () => {
     expect(selected.fields.map((field) => field.name)).toEqual(['Passport_Number__c']);
     expect(selected.keysAsRead).toEqual(['Customer_SSN__c', 'NIR__c']);
     expect(selected.matchedAsRead).toEqual(['Ext_Email__c']);
+  });
+
+  it('writes as read, and says, a unique field that holds a whole name: the few made-up ones would give two people one key', () => {
+    const target = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        { name: 'Full_Name__c', type: 'string', createable: true, length: 80, unique: true },
+        { name: 'Spouse_Name__c', type: 'string', createable: true, length: 80 },
+        { name: 'Ext_Id__c', type: 'string', createable: true, length: 80, externalId: true },
+      ],
+    });
+
+    const selected = syncAnonymizedFieldsOf(contactConfig(), target, new Map(), 'Ext_Id__c');
+
+    expect(selected.keysAsRead).toEqual(['Full_Name__c']);
+    expect(selected.fields.map((field) => field.name)).toEqual(['Spouse_Name__c']);
+
+    // Classified by the org, it is written over all the same, letter by letter.
+    const classified = syncAnonymizedFieldsOf(
+      contactConfig(),
+      target,
+      new Map([['full_name__c', 'PII']]),
+      'Ext_Id__c',
+    );
+    expect(classified.keysAsRead).toBeUndefined();
+    expect(classified.fields).toEqual([
+      { name: 'Full_Name__c', treatment: { generator: 'contractNumber' }, length: 80 },
+      { name: 'Spouse_Name__c', treatment: { generator: 'lastName' }, length: 80 },
+    ]);
   });
 
   it('names among the match fields a unique key the write matches on, whatever named it', () => {

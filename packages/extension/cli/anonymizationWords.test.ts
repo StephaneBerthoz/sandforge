@@ -46,9 +46,9 @@ describe('anonymizationWords', () => {
       "Replaced in the fields SandForge recognizes: people's first and last names, emails, phone " +
         'numbers, birthdates, the street of a lead or of a mailing or billing address, and what ' +
         'the source org classifies as personal. Copied as they are: account and company names, the name of an ' +
-        "assistant, of an email's sender or on a quote, the rest of the addresses, a birthdate in " +
-        'a field such as DOB__c, every text whatever it holds, and any field SandForge does not ' +
-        'recognize. anonymizeEverything: true replaces most of those too.',
+        "assistant, of an email's sender or on a quote, a name in a field such as Spouse_Name__c, " +
+        'the rest of the addresses, a birthdate in a field such as DOB__c, every text whatever it ' +
+        'holds, and any field SandForge does not recognize. anonymizeEverything: true replaces most of those too.',
     );
   });
 
@@ -58,8 +58,8 @@ describe('anonymizationWords', () => {
         'phone numbers, birthdates, addresses, what the source org classifies as personal, and, ' +
         "in texts, emails, phone numbers and the record's own names. Copied as they are: anyone " +
         "else's name or a postal address in a text, a number without its country code in a " +
-        'one-line text, the names on a quote, websites, and any field SandForge does not ' +
-        'recognize. Read the texts before you share the copy.',
+        'one-line text, websites, and any field SandForge does not recognize. ' +
+        'Read the texts before you share the copy.',
     );
   });
 

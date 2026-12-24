@@ -18,6 +18,7 @@
  * out is which fields hold one, and how many records.
  */
 
+import { namesSomeoneWhole } from './everyPersonalField.js';
 import { isFilledValue } from './personalDataFields.js';
 
 /** A word of a name or of a text: letters and digits, joined by an apostrophe or a hyphen. */
@@ -59,18 +60,6 @@ export function fullNameOf(first: unknown, last: unknown): string | undefined {
   if (!isFilledValue(first) || !isFilledValue(last)) return undefined;
   return nameKeyOf(`${first} ${last}`);
 }
-
-/**
- * The fields of the platform that hold a person's name whole, read as a full
- * name of the run where it anonymized one: the name a web form supplied, the
- * name an email was sent from, an assistant's.
- */
-export const WHOLE_NAME_FIELDS: ReadonlySet<string> = new Set([
-  'suppliedname',
-  'fromname',
-  'assistantname',
-  'personassistantname',
-]);
 
 /** The full names of a run, by their keys ({@link nameKeyOf}), and the texts that hold one. */
 export class RunFullNames {
@@ -134,12 +123,18 @@ export class RunFullNames {
 
   /**
    * Take the names of one record's values: its full name, of a first and a
-   * last name both among `fields`, and each name whole among them.
+   * last name both among `fields`, and each name whole among them
+   * (`namesSomeoneWhole`).
    *
+   * @param objectApiName - The object the record is of.
    * @param fields - The fields the run anonymized on the record, by API name.
    * @returns The record's own full name, when it has one.
    */
-  takeFrom(row: Readonly<Record<string, unknown>>, fields: readonly string[]): string | undefined {
+  takeFrom(
+    objectApiName: string,
+    row: Readonly<Record<string, unknown>>,
+    fields: readonly string[],
+  ): string | undefined {
     const valueOf = (lower: string): unknown => {
       const key = Object.keys(row).find((k) => k.toLowerCase() === lower);
       return key === undefined ? undefined : row[key];
@@ -150,8 +145,11 @@ export class RunFullNames {
         ? fullNameOf(valueOf('firstname'), valueOf('lastname'))
         : undefined;
     this.add(own);
-    for (const field of masked)
-      if (WHOLE_NAME_FIELDS.has(field)) this.add(nameKeyOf(valueOf(field)));
+    for (const field of new Set(fields)) {
+      if (namesSomeoneWhole(objectApiName, field)) {
+        this.add(nameKeyOf(valueOf(field.toLowerCase())));
+      }
+    }
     return own;
   }
 }
@@ -210,7 +208,9 @@ export async function keptFullNames(
     const batches = await kept(part.snapshotId, part.objectApiName, KEPT_BATCH);
     if (!batches) continue;
     for await (const batch of batches) {
-      for (const row of batch) names.takeFrom(row, ruled.length > 0 ? ruled : Object.keys(row));
+      for (const row of batch) {
+        names.takeFrom(part.objectApiName, row, ruled.length > 0 ? ruled : Object.keys(row));
+      }
     }
   }
   return names;

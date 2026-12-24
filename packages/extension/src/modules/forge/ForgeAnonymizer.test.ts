@@ -1391,6 +1391,60 @@ describe('ForgeAnonymizer', () => {
       }
     });
 
+    it("writes a made-up name over a quote's names and an admin's, everything asked for, whatever else the field's name says", () => {
+      const anonymizer = new ForgeAnonymizer(undefined, 'run-key');
+      const held = {
+        QuoteToName: 'Ottoline Quenneville',
+        BillingName: 'Quenneville Marine',
+        Spouse_Name__c: 'Ottoline Quenneville',
+        Full_Name__c: 'Ottoline Quenneville',
+        // The number of a contact by its name, where no digit is one to replace.
+        Phone_First_Name__c: 'Ottoline',
+        // The holder's name, no number of a card.
+        Card_Holder_Name__c: 'Ottoline Quenneville',
+        Mobile_Home__Street__s: '4 quai de la Loire',
+      };
+      const request = {
+        objectApiName: 'Quote',
+        records: [held],
+        sourceIds: ['0Q0000000000001AAA'],
+        fields: Object.keys(held).map((name) => ({ name, type: 'string', length: 255 })),
+        methods: {},
+      };
+
+      const [everything] = anonymizer.anonymize({ ...request, everything: true });
+      for (const name of Object.keys(held)) {
+        expect(String(everything[name]), name).toMatch(/^fake_[0-9a-f]{8}$/);
+      }
+      // In the mode standard, a field its reader selected keeps the method it had.
+      const [standard] = anonymizer.anonymize(request);
+      expect(standard).toMatchObject({ QuoteToName: null, Spouse_Name__c: null });
+    });
+
+    it('looks for a name an admin keeps whole in the texts of its record', () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [
+          {
+            Spouse_Name__c: 'Ottoline Quenneville',
+            Description: 'Ottoline Quenneville answers for him.',
+            Title: 'c/o Ottoline Quenneville',
+          },
+        ],
+        sourceIds: ['003000000000001AAA'],
+        fields: [
+          { name: 'Spouse_Name__c', type: 'string', length: 80 },
+          { name: 'Description', type: 'textarea', length: 32000 },
+        ],
+        methods: {},
+        everything: true,
+        texts: [{ name: 'Title', type: 'string', length: 128 }],
+      });
+
+      expect(row.Description).toBe(`${String(row.Spouse_Name__c)} answers for him.`);
+      expect(row.Title).toBe(`c/o ${String(row.Spouse_Name__c)}`);
+    });
+
     it('empties a suffix, which is no name to make up', () => {
       const anonymizer = new ForgeAnonymizer(undefined, 'run-key');
       const [row] = anonymizer.anonymize({

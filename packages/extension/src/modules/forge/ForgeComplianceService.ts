@@ -15,7 +15,10 @@ import { ForgeAnonymizer, type ForgeAnonymizationMethods } from './ForgeAnonymiz
 import { knowsItsFields } from './GraphDiscoveryService.js';
 
 /** The settings of the run a report describes. */
-export type ForgeComplianceRun = Pick<ForgeConfig, 'sourceOrgId' | 'targetOrgId' | 'anonymizePII'>;
+export type ForgeComplianceRun = Pick<
+  ForgeConfig,
+  'sourceOrgId' | 'targetOrgId' | 'anonymizePII' | 'anonymizationMode'
+>;
 
 /**
  * Generates compliance reports for Forge operations.
@@ -82,7 +85,16 @@ export class ForgeComplianceService {
       if (!knowsItsFields(node)) unreadObjects++;
       const selected = new Set(run.anonymizePII ? node.anonymizeFields : []);
       for (const fieldName of node.piiFields) {
-        const category = this.anonymizer.categorizeField(fieldName, '');
+        // In the mode `everything`, what the rule names a text for: a quote's
+        // names were said emptied, which the run makes up.
+        const category =
+          run.anonymizationMode === 'everything'
+            ? this.anonymizer.categoryOf(
+                node.objectApiName,
+                { name: fieldName, type: 'string' },
+                true,
+              )
+            : this.anonymizer.categorizeField(fieldName, '');
         const defaultMethod = this.anonymizer.getDefaultMethod(category);
         const method = methods[category] ?? defaultMethod;
         piiDetections.push({
