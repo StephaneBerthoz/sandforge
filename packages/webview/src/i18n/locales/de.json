@@ -2970,7 +2970,7 @@
       "verdict": {
         "clean": "Kein Wert übrig: Jeder aufbewahrte Datensatz wurde gelesen, und keiner enthält einen Wert, den er vorher hatte.",
         "left": "Werte übrig: Datensätze enthalten noch einen Wert, den sie vor der Maskierung hatten, in einem Feld oder in ihrem Feldverlauf.",
-        "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze wurden nicht gelesen, oder kein Abschnitt hat sie aufbewahrt."
+        "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze wurden nicht gelesen, oder es wurde keine Kopie von ihnen aufbewahrt."
       },
       "totals": "Aufbewahrt: {{kept}} · Geprüft: {{verified}} · Seitdem verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen: {{requests}} · {{seconds}} s",
       "stoppedAtBound": "Bei der Grenze von {{max}} Anfragen angehalten: In der Befehlszeile liest verify mit einem höheren --max-requests weiter.",
@@ -2988,6 +2988,8 @@
       "openRecord": "{{object}} {{id}} in {{org}} öffnen",
       "unseen": "{{object}}: nicht verglichen, die Org zeigt {{fields}} dem Benutzer, mit dem sich SandForge verbindet, nicht mehr.",
       "notRead": "{{object}}: Datensätze nicht gelesen, die Org hat das Lesen verweigert ({{code}}).",
+      "leftUnmasked_one": "{{object}}: Dieser Lauf hat {{formatted}} Datensatz nicht maskiert. Seine Sicherung enthält keine Kopie davon, daher blieb er unverändert. Ein weiterer Lauf maskiert ihn.",
+      "leftUnmasked_other": "{{object}}: Dieser Lauf hat {{formatted}} Datensätze nicht maskiert. Seine Sicherung enthält keine Kopie davon, daher blieben sie unverändert. Ein weiterer Lauf maskiert sie.",
       "slices": "Abschnitte: {{read}} gelesen, {{restored}} seitdem wiederhergestellt, {{notTaken}} nie gesichert. Datensätze, die kein Abschnitt aufbewahrt hat: {{notKept}}.",
       "allLeft": "Jeder verglichene Wert ist noch da: Der Lauf hat nichts geschrieben, oder die Sicherung wurde seitdem wiederhergestellt.",
       "exportMarkdown": "Bescheinigung exportieren (Markdown)",

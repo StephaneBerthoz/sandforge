@@ -1323,13 +1323,14 @@ those values. It writes nothing.
   past the bound or because the org refused the read, which is named by its
   code; the masked fields the org no longer shows the user; of a set, the
   slices restored since, whose values are back on purpose, the slices never
-  backed up, and the records created during the run that no slice kept
+  backed up, and the records created during the run that no slice kept; of a
+  snapshot, per object, the records its run left as they were because it holds
+  no copy of them (`notKept`): this run did not mask them, and another does
 - **The verdict**: no value left, every record kept read; values left, in a
   field, elsewhere in the record, or in the field history; or incomplete,
-  nothing found left but records or the history not read, or records not
-  kept. Every
-  value compared still there says the run wrote nothing, or the backup was
-  restored since
+  nothing found left but records or the history not read, or records no copy
+  was kept of. Every value compared still there says the run wrote nothing, or
+  the backup was restored since
 - **Bounded, and said.** A verification sends at most 1,000 requests: a
   describe of each object, then a read of each 200 records, a few columns at a
   time on a wide object, as a restore reads them. It says the requests it sent
@@ -1345,9 +1346,13 @@ those values. It writes nothing.
 - **The attestation.** **Export attestation** saves it in Markdown or JSON:
   the org by its name and type, the template and each field with its method,
   what the masking anonymized by default (`anonymizationMode`: `everything`
-  for Every personal field, `standard` for a template's own rules), the
+  for the automatic template, `standard` for a template's own rules), the
   masking run, the backup and when it was kept, the counts per object and
-  per field, and the requests and time it took. It holds no value and no
+  per field, the records of each object the run left unmasked among them, and
+  the requests and time it took. In the mode `everything` it says what that
+  replaced: the fields it names under Rules, those SandForge recognizes as
+  personal; a field it does not recognize is not among them, and keeps its
+  value. It holds no value and no
   record Id. Its Markdown quotes the SHA-256 of its JSON, which `sha256sum` of
   the JSON file gives back. Its `history` lists, per object, the history
   object and the lines left, or that the object keeps none. The rules a set

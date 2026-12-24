@@ -850,7 +850,8 @@ export function maskVerifiedShort(
   if ('unread' in verification) return `not verified: ${verification.unread}`;
   if (verification.verdict === 'clean') return undefined;
   const totals = (verification.attestation['totals'] ?? {}) as AttestedTotals;
-  const notRead = (totals.notRead ?? 0) + (totals.notKept ?? 0);
+  const notRead = totals.notRead ?? 0;
+  const notKept = totals.notKept ?? 0;
   const found = [
     `${totals.valuesLeft ?? 0} value(s) left in the fields it masked`,
     `${totals.foundElsewhere ?? 0} found elsewhere in its records`,
@@ -858,12 +859,15 @@ export function maskVerifiedShort(
       ? [`${totals.historyLeft ?? 0} line(s) of field history still holding one`]
       : []),
     ...(notRead > 0 ? [`${notRead} record(s) not read`] : []),
+    ...(notKept > 0 ? [`${notKept} record(s) no copy was kept of`] : []),
   ];
   return (
     `its verification found ${found.join(', ')}: ` +
     (verification.verdict === 'left'
       ? 'personal data is still in the org'
-      : 'not every record it masked was read again')
+      : notKept > 0
+        ? 'not every record was masked and read again'
+        : 'not every record it masked was read again')
   );
 }
 

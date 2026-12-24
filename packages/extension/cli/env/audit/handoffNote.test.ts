@@ -706,6 +706,27 @@ describe('the verification of a masking, in the note', () => {
         "in the apply's answer.",
     );
     expect(left).not.toContain(LEFT_ID);
+    // The records left for want of a copy are said apart, never masked.
+    const partly: MaskingVerification = {
+      ...VERIFICATION,
+      verdict: 'incomplete',
+      totals: { ...VERIFICATION.totals, valuesLeft: 0, notKept: 3 },
+    };
+    const inPart = handoffNoteOf(input({ run: verifiedApply(partly) }));
+    expect(inPart).toContain(
+      'masked in part, no value found left in the records it masked; 3 record(s) it kept no ' +
+        "copy of were not masked; its attestation's SHA-256",
+    );
+    expect(inPart).not.toContain('masked and verified');
+    const notRead = handoffNoteOf(
+      input({
+        run: verifiedApply({ ...partly, totals: { ...partly.totals, notRead: 1 } }),
+      }),
+    );
+    expect(notRead).toContain(
+      'masked, not verified whole: records it masked were not read again; 3 record(s) it kept ' +
+        'no copy of were not masked; its',
+    );
     const unread = handoffNoteOf(
       input({ run: verifiedApply({ unread: 'SAID-IN-A-REFUSAL: verify refused' }) }),
     );

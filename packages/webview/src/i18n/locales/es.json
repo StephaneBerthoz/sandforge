@@ -2970,7 +2970,7 @@
       "verdict": {
         "clean": "Ningún valor restante: se leyó cada registro conservado y ninguno contiene un valor que tenía antes.",
         "left": "Valores restantes: hay registros que aún contienen un valor que tenían antes del enmascaramiento, en un campo o en su historial de campos.",
-        "incomplete": "Incompleto: no se encontró ningún valor restante, pero hay registros que no se leyeron o que ningún tramo conservó."
+        "incomplete": "Incompleto: no se encontró ningún valor restante, pero hay registros que no se leyeron o de los que no se conservó ninguna copia."
       },
       "totals": "Conservados: {{kept}} · Verificados: {{verified}} · Desaparecidos desde entonces: {{gone}} · No leídos: {{notRead}} · Solicitudes: {{requests}} · {{seconds}} s",
       "stoppedAtBound": "Detenida en su límite de {{max}} solicitudes: en la línea de comandos, verify con un --max-requests mayor lee el resto.",
@@ -2988,6 +2988,8 @@
       "openRecord": "Abrir {{object}} {{id}} en {{org}}",
       "unseen": "{{object}}: no comparados, la org ya no muestra {{fields}} al usuario con el que se conecta SandForge.",
       "notRead": "{{object}}: registros no leídos, la org rechazó la lectura ({{code}}).",
+      "leftUnmasked_one": "{{object}}: esta ejecución no enmascaró {{formatted}} registro. Su respaldo no contiene ninguna copia de él, así que quedó como estaba. Otra ejecución lo enmascara.",
+      "leftUnmasked_other": "{{object}}: esta ejecución no enmascaró {{formatted}} registros. Su respaldo no contiene ninguna copia de ellos, así que quedaron como estaban. Otra ejecución los enmascara.",
       "slices": "Tramos: {{read}} leídos, {{restored}} restaurados desde entonces, {{notTaken}} nunca respaldados. Registros que ningún tramo conservó: {{notKept}}.",
       "allLeft": "Cada valor comparado sigue ahí: la ejecución no escribió nada, o el respaldo se restauró después.",
       "exportMarkdown": "Exportar la certificación (Markdown)",

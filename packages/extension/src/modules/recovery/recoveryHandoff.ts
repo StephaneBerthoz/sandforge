@@ -40,6 +40,7 @@ import {
 } from '../audit/handoffSections.js';
 import type { AuditOrgInput } from '../audit/readAudits.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
+import { MASKING_VERDICT_WORDS } from '../dataops/maskingAttestation.js';
 
 /** What a folder of the notes is made with: its owner alone lists them. */
 export const RECOVERY_HANDOFF_DIR_MODE = 0o700;
@@ -181,18 +182,6 @@ const MASKED_BY_WORDS: Readonly<Record<NonNullable<RecoveryStatus['masking']>['b
   env: "by an environment's apply",
 };
 
-/** What a verification's verdict says, in the attestation's words. */
-const VERDICT_WORDS: Readonly<
-  Record<NonNullable<NonNullable<RecoveryStatus['masking']>['verification']>['verdict'], string>
-> = {
-  clean: 'No value left: every record kept was read, and none holds a value it held before.',
-  left:
-    'Values left: records still hold a value they held before the masking, in a field or in ' +
-    'their field history.',
-  incomplete:
-    'Incomplete: no value was found left, but records were not read, or no slice kept them.',
-};
-
 /** Why a step stands where it does, as its line says it: a masking that ran unverified says so. */
 function reasonWords(step: RecoveryStep): string {
   return step.id === 'masking' && step.reason === 'ranAfterRefresh'
@@ -250,13 +239,14 @@ function maskingLines(
     return lines;
   }
   lines.push(
-    `- Verified: ${secondOf(found.verifiedAt)}. ${VERDICT_WORDS[found.verdict]}`,
+    `- Verified: ${secondOf(found.verifiedAt)}. ${MASKING_VERDICT_WORDS[found.verdict]}`,
     `- Records read again: ${found.verified}; values left in the fields it masked: ` +
       `${found.valuesLeft}; found elsewhere in their text fields: ${found.foundElsewhere}; ` +
       (found.historyLeft !== undefined
         ? `lines of field history still holding one: ${found.historyLeft}`
         : 'field history not read') +
-      `; gone since: ${found.recordsGone}; not read: ${found.recordsNotRead}.`,
+      `; gone since: ${found.recordsGone}; not read, or no copy of them kept: ` +
+      `${found.recordsNotRead}.`,
     '- Its attestation, counts and names with no value nor record Id: beside the handoff note ' +
       'of `sandforge env apply`, by `sandforge dataops verify --out`, or by Export attestation ' +
       'on Verify the masking in DataOps.',

@@ -40,6 +40,8 @@ export interface AttestedObject {
   gone: number;
   notRead: number;
   notReadCode?: string;
+  /** Of a snapshot: records the run left as they were, as it holds no copy of them. */
+  notKept?: number;
   fieldsUnseen?: string[];
   /** Of a clone: fields to anonymize the target did not have, which no copy was written with. */
   fieldsNotWritten?: string[];
@@ -118,6 +120,7 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
       gone: o.gone,
       notRead: o.notRead,
       ...(o.notReadCode !== undefined ? { notReadCode: o.notReadCode } : {}),
+      ...(o.notKept !== undefined ? { notKept: o.notKept } : {}),
       ...(o.fieldsUnseen !== undefined ? { fieldsUnseen: [...o.fieldsUnseen] } : {}),
       ...(o.fieldsNotWritten !== undefined ? { fieldsNotWritten: [...o.fieldsNotWritten] } : {}),
       textFields: o.textFields,
@@ -161,14 +164,17 @@ export function attestationJson(verification: MaskingVerification): {
   return { text, sha256: createHash('sha256').update(text, 'utf8').digest('hex') };
 }
 
-/** What a verdict says, in the attestation's words. */
-const VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
+/**
+ * What a verdict says of a masking: in its attestation, on the command line,
+ * and in the note of an org put back into service.
+ */
+export const MASKING_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
   clean: 'No value left: every record kept was read, and none holds a value it held before.',
   left:
     'Values left: records still hold a value they held before the masking, in a field or in ' +
     'their field history.',
   incomplete:
-    'Incomplete: no value was found left, but records were not read, or no slice kept them.',
+    'Incomplete: no value was found left, but records were not read, or no copy of them was kept.',
 };
 
 /**
@@ -247,7 +253,8 @@ export function attestationMarkdown(verification: MaskingVerification): string {
       : [`- Template: ${attested.template?.name ?? 'not recorded'}`]),
     `- Anonymization: ${
       attested.anonymizationMode === 'everything'
-        ? 'everything: the fields of its objects SandForge recognizes as personal, and no other'
+        ? 'everything: the fields named under Rules, those SandForge recognizes as personal. A ' +
+          'field it does not recognize is not among them, and keeps its value'
         : attested.anonymizationMode === 'standard'
           ? clone
             ? 'standard, the personal fields its selection named'
@@ -267,7 +274,7 @@ export function attestationMarkdown(verification: MaskingVerification): string {
     `- Verified: ${attested.verifiedAt}, ${reads.requests} request(s) of at most ` +
       `${reads.maxRequests}, in ${Math.round(reads.durationMs / 1000)} s` +
       (reads.stoppedAtBound ? ', stopped at that bound' : ''),
-    `- Verdict: ${(clone ? CLONE_VERDICT_WORDS : VERDICT_WORDS)[attested.verdict]}`,
+    `- Verdict: ${(clone ? CLONE_VERDICT_WORDS : MASKING_VERDICT_WORDS)[attested.verdict]}`,
     '',
     '## Counts',
     '',
@@ -354,6 +361,13 @@ export function attestationMarkdown(verification: MaskingVerification): string {
             `${notRead}; ${object.textFields} text field(s) read for values found elsewhere.`,
       '',
     );
+    if (object.notKept !== undefined && object.notKept > 0) {
+      lines.push(
+        `${object.notKept} record(s) of ${object.objectApiName} are not in the snapshot: the ` +
+          'run left them as they were, not masked.',
+        '',
+      );
+    }
     if (object.fieldsUnseen && object.fieldsUnseen.length > 0) {
       lines.push(
         `Masked fields the org no longer shows, not compared: ${object.fieldsUnseen.join(', ')}.`,

@@ -9,11 +9,14 @@ import {
   attestationMarkdown,
   attestationOf,
   markdownCell,
+  type MaskingAttestation,
 } from './maskingAttestation.js';
 import { verifyMasking, type MaskingToVerify, type VerifyReads } from './maskingVerification.js';
 
 const ID_1 = '003000000000001AAA';
 const ID_2 = '003000000000002AAA';
+/** A record a run left as it was, its snapshot holding no copy of it. */
+const LEFT_OUT = '003000000000009AAA';
 
 /** What a masking kept of two contacts: the values the attestation must never hold. */
 const KEPT = [
@@ -141,8 +144,44 @@ describe('the attestation of a masking', () => {
     );
     expect(attestationOf(everything).anonymizationMode).toBe('everything');
     expect(attestationMarkdown(everything)).toContain(
-      '- Anonymization: everything: the fields of its objects SandForge recognizes as personal, and no other',
+      '- Anonymization: everything: the fields named under Rules, those SandForge recognizes as ' +
+        'personal. A field it does not recognize is not among them, and keeps its value\n',
     );
+  });
+
+  it('says which records the run left with no copy in its snapshot, and never that they are masked', async () => {
+    const verification = await verifyMasking(
+      {
+        ...READS,
+        query: async (statement) => ({
+          totalSize: 1,
+          records: [...statement.matchAll(/'([^']+)'/g)].map((m) => ({ Id: m[1]! })),
+        }),
+      },
+      { ...TO_VERIFY, notInSnapshot: [{ objectApiName: 'Contact', records: 3, ids: [LEFT_OUT] }] },
+      { verificationId: 'v-3', org: { name: 'UAT', type: 'Sandbox' } },
+    );
+
+    const { text } = attestationJson(verification);
+    const attested = JSON.parse(text) as MaskingAttestation;
+    const markdown = attestationMarkdown(verification);
+
+    expect(attested).toMatchObject({
+      verdict: 'incomplete',
+      totals: { kept: 2, verified: 2, notKept: 3 },
+      objects: [{ objectApiName: 'Contact', notKept: 3 }],
+    });
+    expect(markdown).toContain(
+      '- Verdict: Incomplete: no value was found left, but records were not read, or no copy of ' +
+        'them was kept.',
+    );
+    expect(markdown).toContain(
+      '3 record(s) of Contact are not in the snapshot: the run left them as they were, not masked.',
+    );
+    for (const said of [text, markdown]) {
+      expect(said).not.toContain('No value left');
+      expect(said).not.toContain(LEFT_OUT.slice(0, 15));
+    }
   });
 
   it('holds no value read from the org and no record Id, in JSON or in Markdown', async () => {
@@ -264,7 +303,8 @@ describe('the attestation of a clone', () => {
     expect(markdown).toContain('- Copied from: Production copy (Sandbox)');
     expect(markdown).toContain('- Clone run: forge-run-1');
     expect(markdown).toContain(
-      '- Anonymization: everything: the fields of its objects SandForge recognizes as personal, and no other',
+      '- Anonymization: everything: the fields named under Rules, those SandForge recognizes as ' +
+        'personal. A field it does not recognize is not among them, and keeps its value\n',
     );
     expect(markdown).toContain(
       '| Records copied | Verified | Values left | Found elsewhere | Gone from the copy | Not read | Gone from the source | Changed in the source | Reaching someone |',

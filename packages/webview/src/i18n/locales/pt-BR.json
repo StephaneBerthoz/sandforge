@@ -2970,7 +2970,7 @@
       "verdict": {
         "clean": "Nenhum valor restante: cada registro guardado foi lido, e nenhum contém um valor que tinha antes.",
         "left": "Valores restantes: há registros que ainda contêm um valor que tinham antes do mascaramento, em um campo ou no seu histórico de campos.",
-        "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há registros que não foram lidos ou que nenhuma parte guardou."
+        "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há registros que não foram lidos ou dos quais nenhuma cópia foi guardada."
       },
       "totals": "Guardados: {{kept}} · Verificados: {{verified}} · Sumidos desde então: {{gone}} · Não lidos: {{notRead}} · Solicitações: {{requests}} · {{seconds}} s",
       "stoppedAtBound": "Parou no limite de {{max}} solicitações: na linha de comando, verify com um --max-requests maior lê o restante.",
@@ -2988,6 +2988,8 @@
       "openRecord": "Abrir {{object}} {{id}} em {{org}}",
       "unseen": "{{object}}: não comparados, a org não mostra mais {{fields}} ao usuário com que o SandForge se conecta.",
       "notRead": "{{object}}: registros não lidos, a org recusou a leitura ({{code}}).",
+      "leftUnmasked_one": "{{object}}: esta execução não mascarou {{formatted}} registro. O backup dela não contém nenhuma cópia dele, então ficou como estava. Outra execução o mascara.",
+      "leftUnmasked_other": "{{object}}: esta execução não mascarou {{formatted}} registros. O backup dela não contém nenhuma cópia deles, então ficaram como estavam. Outra execução os mascara.",
       "slices": "Partes: {{read}} lidas, {{restored}} restauradas desde então, {{notTaken}} nunca copiadas. Registros que nenhuma parte guardou: {{notKept}}.",
       "allLeft": "Cada valor comparado ainda está lá: a execução não gravou nada, ou o backup foi restaurado depois.",
       "exportMarkdown": "Exportar o atestado (Markdown)",

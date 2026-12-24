@@ -248,6 +248,18 @@ export const VerificationResult: React.FC<{
               />
             </div>
           ))}
+          {object.notKept !== undefined && object.notKept > 0 && (
+            <p
+              className="text-status-warning"
+              data-testid={`masking-verify-not-kept-${object.objectApiName}`}
+            >
+              {t('dataops.verify.leftUnmasked', {
+                count: object.notKept,
+                formatted: formatNumber(object.notKept),
+                object: object.objectApiName,
+              })}
+            </p>
+          )}
           {object.fieldsUnseen && object.fieldsUnseen.length > 0 && (
             <p className="text-status-warning">
               {t(clone ? 'dataops.verify.clone.unseen' : 'dataops.verify.unseen', {

@@ -33,9 +33,10 @@ export const FIELDS_NOT_RECORDED = 'FIELDS_NOT_RECORDED';
  * holds a value it held before; `left`, some still hold one, in the masked
  * field, elsewhere in the record, or in the field history — of a clone, or a
  * contact point that still reaches someone; `incomplete`, none was found but
- * some records were not read — gone since, past the bound, refused —, the set
- * holds records no slice kept, the history was not read, or, of a clone, the
- * source no longer gives a record back or changed it since the run.
+ * some records were not read — gone since, past the bound, refused —, no copy
+ * of some was kept, so the run left them or nothing says what it wrote over,
+ * the history was not read, or, of a clone, the source no longer gives a
+ * record back or changed it since the run.
  */
 export type MaskingVerdict = 'clean' | 'left' | 'incomplete';
 
@@ -118,6 +119,11 @@ export interface MaskingVerifiedObject {
    * name the fields it anonymized of it.
    */
   notReadCode?: string;
+  /**
+   * Of a snapshot, the records its run left as they were, as the snapshot
+   * holds no copy of them: they were not masked. Absent when there are none.
+   */
+  notKept?: number;
   /** The masked fields, compared. */
   fields: MaskingVerifiedField[];
   /** Where values kept from the masked fields were found in other text fields. */
@@ -154,7 +160,11 @@ export interface MaskingVerifiedTotals {
   foundElsewhere: number;
   gone: number;
   notRead: number;
-  /** Of a set of slices: records no slice holds — created during the run, or in a slice never taken. */
+  /**
+   * Records no copy of was kept: of a set of slices, those no slice holds —
+   * created during the run, or in a slice never taken; of a snapshot, those
+   * its run left as they were for it.
+   */
   notKept: number;
   /** Lines of field history still holding a value of a masked field, for the records verified. */
   historyLeft: number;

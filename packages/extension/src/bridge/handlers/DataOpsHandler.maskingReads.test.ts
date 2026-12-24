@@ -2,7 +2,7 @@ import * as path from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { BaseMessage } from '@sandforge/shared';
+import type { BaseMessage, MaskingVerification } from '@sandforge/shared';
 import { DataOpsHandler } from './DataOpsHandler.js';
 import { DataOpsVerifyHandler } from './DataOpsVerifyHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
@@ -13,6 +13,7 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
+import { attestationJson, attestationMarkdown } from '../../modules/dataops/maskingAttestation.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -489,6 +490,29 @@ describe('DataOpsHandler — what a masking reads', () => {
 
       expect(last('dataops:rollback:response')).toMatchObject({ status: 'success' });
       expect(emails(org)).toEqual([1, 2, 3].map((n) => `person${n}@corp-sample.test`));
+    });
+
+    it('is counted by the verification of the run, whose attestation says it is not masked', async () => {
+      meanwhileOrg(2, (o) => o.insert(person(3)));
+      await run({ snapshot: true });
+
+      await send('dataops:anonymize:verify', { backupId: 'm1-snapshot' }, 'v1', verifier);
+
+      const verification = last(
+        'dataops:anonymize:verify:response',
+      ) as unknown as MaskingVerification;
+      expect(verification).toMatchObject({
+        verdict: 'incomplete',
+        totals: { kept: 2, verified: 2, valuesLeft: 0, notRead: 0, notKept: 1 },
+        objects: [{ objectApiName: 'Contact', kept: 2, verified: 2, notKept: 1 }],
+      });
+      const markdown = attestationMarkdown(verification);
+      expect(markdown).not.toContain('No value left');
+      expect(markdown).toContain(
+        '1 record(s) of Contact are not in the snapshot: the run left them as they were, not ' +
+          'masked.',
+      );
+      expect(`${attestationJson(verification).text}${markdown}`).not.toContain(idOf('003', 3));
     });
 
     it('offers no resume over that contact alone, which a resume would find in no snapshot either', async () => {

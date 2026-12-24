@@ -28,6 +28,8 @@ import {
   maskObjectsOf,
   maskReplaceWords,
   maskRunCount,
+  maskVerificationOf,
+  maskVerifiedShort,
   maskRunOfResource,
   maskWritten,
   readMaskDryRun,
@@ -654,6 +656,26 @@ describe('what the script answers', () => {
     expect(shownMaskAnswer(answer)).toMatchObject({ verification: { verdict: 'left' } });
     // A run that asked none carries none.
     expect(maskRunCount({ ...answer, verification: undefined }).verification).toBeUndefined();
+  });
+
+  it('says in a short the records a masking left for want of a copy apart from those not read', () => {
+    const shortOf = (totals: Partial<MaskingVerification['totals']>): string | undefined => {
+      const verification: MaskingVerification = {
+        ...VERIFICATION,
+        verdict: 'incomplete',
+        totals: { ...VERIFICATION.totals, valuesLeft: 0, foundElsewhere: 0, ...totals },
+      };
+      return maskVerifiedShort(maskVerificationOf(verification));
+    };
+
+    expect(shortOf({ notKept: 3 })).toBe(
+      'its verification found 0 value(s) left in the fields it masked, 0 found elsewhere in its ' +
+        'records, 3 record(s) no copy was kept of: not every record was masked and read again',
+    );
+    expect(shortOf({ notRead: 2 })).toBe(
+      'its verification found 0 value(s) left in the fields it masked, 0 found elsewhere in its ' +
+        'records, 2 record(s) not read: not every record it masked was read again',
+    );
   });
 
   it('counts apart the records the snapshot holds no copy of, and shows their count without their Ids', () => {

@@ -223,4 +223,18 @@ describe('verificationWords', () => {
         'Contact not read (BOUND).',
     );
   });
+
+  it('says of a snapshot the records its run left for want of a copy, and of slices those none kept', () => {
+    const left = {
+      ...clean,
+      verdict: 'incomplete' as const,
+      totals: { ...clean.totals, notKept: 2 },
+    };
+
+    expect(verificationWords({ ...left, from: 'snapshot', backupId: 'run-1-snapshot' })).toBe(
+      'Verified against the snapshot run-1-snapshot: no value found left, but 1 of 1 record were ' +
+        'read again — 2 more records left as they were, the snapshot holding no copy of them.',
+    );
+    expect(verificationWords(left)).toContain('— 2 no slice kept.');
+  });
 });

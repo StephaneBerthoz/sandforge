@@ -366,6 +366,54 @@ describe('verifyMasking', () => {
     expect(JSON.stringify(verified)).not.toContain('corp-sample');
   });
 
+  it('names the fields the masking replaced of an object nothing could be read of', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT });
+    const refused: VerifyReads = {
+      ...org,
+      describe: () => Promise.reject(new Error('INSUFFICIENT_ACCESS: no')),
+    };
+
+    for (const [reads, options] of [
+      [refused, OPTIONS],
+      [org, { ...OPTIONS, maxRequests: 0 }],
+    ] as const) {
+      const verified = await verifyMasking(reads, snapshotOf(KEPT), options);
+
+      expect(verified).toMatchObject({ verdict: 'incomplete', totals: { notRead: 2 } });
+      expect(verified.rules.map((r) => `${r.fieldApiName}:${r.method}`)).toEqual([
+        'FirstName:fake',
+        'LastName:fake',
+        'Email:fake',
+        'Phone:mask',
+      ]);
+    }
+  });
+
+  it('counts per object the records the run left with no copy in its snapshot, and is never clean for them', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT });
+
+    const verified = await verifyMasking(
+      org,
+      {
+        ...snapshotOf(KEPT),
+        notInSnapshot: [
+          { objectApiName: 'Contact', records: 1, ids: [ID_3] },
+          // An object the snapshot holds nothing of is named all the same.
+          { objectApiName: 'Lead', records: 4, ids: [] },
+        ],
+      },
+      OPTIONS,
+    );
+
+    expect(verified.verdict).toBe('incomplete');
+    expect(verified.totals).toMatchObject({ kept: 2, verified: 2, notRead: 0, notKept: 5 });
+    expect(verified.objects.map((o) => [o.objectApiName, o.kept, o.notKept])).toEqual([
+      ['Contact', 2, 1],
+      ['Lead', 0, 4],
+    ]);
+    expect(JSON.stringify(verified)).not.toContain(ID_3);
+  });
+
   it('names a masked field the org no longer shows, and leaves it uncompared', async () => {
     const fields = CONTACT_FIELDS.filter((f) => f.name !== 'Phone');
     const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT }, { fields });
@@ -687,6 +735,25 @@ describe('maskingToVerifyOf', () => {
         parts: [{ objectApiName: 'Contact', snapshotId: 'run-1-snapshot', records: 2 }],
       },
     });
+  });
+
+  it('takes from a masking run’s snapshot the records the run left for want of a copy', () => {
+    const notInSnapshot = [{ objectApiName: 'Contact', records: 1, ids: [ID_3] }];
+    const asked = maskingToVerifyOf(
+      storesOf({
+        'run-1-snapshot': {
+          orgId: 'UAT',
+          objects: [{ objectApiName: 'Contact', recordCount: 2 }],
+          masking: {
+            ...maskingOfSnapshot('run-1', { id: 't', name: 'T' }, []),
+            notInSnapshot,
+          },
+        },
+      }),
+      { orgId: 'UAT', backupId: 'run-1-snapshot' },
+    );
+
+    expect(asked).toMatchObject({ toVerify: { notInSnapshot } });
   });
 
   it('takes a snapshot taken before it kept its rules for a masking’s, by its id', () => {

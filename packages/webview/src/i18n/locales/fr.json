@@ -2970,7 +2970,7 @@
       "verdict": {
         "clean": "Aucune valeur restante : chaque enregistrement conservé a été relu, et aucun ne contient une valeur qu'il avait avant.",
         "left": "Valeurs restantes : des enregistrements contiennent encore une valeur qu'ils avaient avant le masquage, dans un champ ou dans leur historique des champs.",
-        "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements n'ont pas été relus, ou aucune tranche ne les a conservés."
+        "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements n'ont pas été relus, ou aucune copie n'en a été gardée."
       },
       "totals": "Conservés : {{kept}} · Vérifiés : {{verified}} · Disparus depuis : {{gone}} · Non relus : {{notRead}} · Requêtes : {{requests}} · {{seconds}} s",
       "stoppedAtBound": "Arrêtée à sa limite de {{max}} requêtes : en ligne de commande, verify avec un --max-requests plus élevé lit la suite.",
@@ -2988,6 +2988,8 @@
       "openRecord": "Ouvrir {{object}} {{id}} dans {{org}}",
       "unseen": "{{object}} : non comparés, l'org ne montre plus {{fields}} à l'utilisateur avec lequel SandForge se connecte.",
       "notRead": "{{object}} : enregistrements non relus, l'org a refusé la lecture ({{code}}).",
+      "leftUnmasked_one": "{{object}} : cette exécution n'a pas masqué {{formatted}} enregistrement. Sa sauvegarde n'en contient pas de copie : il a été laissé tel quel. Une autre exécution le masque.",
+      "leftUnmasked_other": "{{object}} : cette exécution n'a pas masqué {{formatted}} enregistrements. Sa sauvegarde n'en contient pas de copie : ils ont été laissés tels quels. Une autre exécution les masque.",
       "slices": "Tranches : {{read}} relues, {{restored}} restaurées depuis, {{notTaken}} jamais sauvegardées. Enregistrements qu'aucune tranche n'a conservés : {{notKept}}.",
       "allLeft": "Chaque valeur comparée est encore là : l'exécution n'a rien écrit, ou la sauvegarde a été restaurée depuis.",
       "exportMarkdown": "Exporter l'attestation (Markdown)",

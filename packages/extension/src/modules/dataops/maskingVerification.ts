@@ -235,6 +235,8 @@ export interface MaskingToVerify {
   parts: KeptPart[];
   /** Of a set of slices: its slices not read, and its records no slice holds. */
   slices?: { restored: number; notTaken: number; notKept: number };
+  /** Of a snapshot: the records its run left as they were, as it holds no copy of them. */
+  notInSnapshot?: readonly NotInSnapshot[];
 }
 
 /** What a verification reads: the org's describes and records, and the kept values on this machine. */
@@ -472,7 +474,9 @@ export async function verifyMasking(
   const rulesSaid: MaskingVerifiedRule[] = [];
   /** What the field history of each object still holds; read only when the reads can. */
   const history: MaskingHistoryLeft[] = [];
-  const objectNames = [...new Set(toVerify.parts.map((p) => p.objectApiName))];
+  const objectNames = [
+    ...new Set([...toVerify.parts, ...(toVerify.notInSnapshot ?? [])].map((p) => p.objectApiName)),
+  ];
   const runNames =
     toVerify.from === 'clone'
       ? undefined
@@ -484,6 +488,10 @@ export async function verifyMasking(
 
   for (const objectApiName of objectNames) {
     const parts = toVerify.parts.filter((p) => p.objectApiName === objectApiName);
+    const notKept = (toVerify.notInSnapshot ?? []).reduce(
+      (sum, left) => sum + (left.objectApiName === objectApiName ? left.records : 0),
+      0,
+    );
     const tally: ObjectTally = {
       out: {
         objectApiName,
@@ -491,6 +499,7 @@ export async function verifyMasking(
         verified: 0,
         gone: 0,
         notRead: 0,
+        ...(notKept > 0 ? { notKept } : {}),
         fields: [],
         elsewhere: [],
         textFields: 0,
@@ -504,9 +513,26 @@ export async function verifyMasking(
       if (code !== undefined) tally.out.notReadCode ??= code;
     };
 
+    const ruled = toVerify.rules.filter(
+      (r) => r.objectApiName.toLowerCase() === objectApiName.toLowerCase(),
+    );
+    const sayRule = (rule: MaskingRuleKept): void => {
+      rulesSaid.push({
+        objectApiName,
+        fieldApiName: rule.fieldApiName,
+        ...(rule.method !== undefined ? { method: rule.method } : {}),
+      });
+    };
+    // The attestation says the masking replaced the fields it names: those
+    // of an object nothing could be read of are named with the others.
+    const notDescribed = (code?: string): void => {
+      notRead(tally.out.kept, code);
+      for (const rule of ruled) if (!rule.notWritten) sayRule(rule);
+    };
+
     if (requests + 1 > maxRequests) {
       stoppedAtBound = true;
-      notRead(tally.out.kept);
+      notDescribed();
       continue;
     }
     let described: Array<{ name: string; type: string }>;
@@ -517,7 +543,7 @@ export async function verifyMasking(
       describe = await reads.describe(objectApiName);
       described = fieldsOf(describe);
     } catch (err: unknown) {
-      notRead(tally.out.kept, codeOf(err));
+      notDescribed(codeOf(err));
       continue;
     }
     const byName = new Map(described.map((f) => [f.name.toLowerCase(), f]));
@@ -525,9 +551,7 @@ export async function verifyMasking(
     const written = fieldsSomeoneWrites(describe);
 
     // The fields masked: the rules', or the columns the values were kept in.
-    let named = toVerify.rules.filter(
-      (r) => r.objectApiName.toLowerCase() === objectApiName.toLowerCase(),
-    );
+    let named = ruled;
     if (named.length === 0) {
       const columns = new Set<string>();
       for (const part of parts) {
@@ -551,11 +575,7 @@ export async function verifyMasking(
         notWritten.push({ name: rule.fieldApiName, type: rule.notWritten.type, rule });
         continue;
       }
-      rulesSaid.push({
-        objectApiName,
-        fieldApiName: rule.fieldApiName,
-        ...(rule.method !== undefined ? { method: rule.method } : {}),
-      });
+      sayRule(rule);
       const field = byName.get(rule.fieldApiName.toLowerCase());
       if (!field) {
         unseen.push(rule.fieldApiName);
@@ -718,7 +738,7 @@ export async function verifyMasking(
     ),
     gone: said.reduce((sum, o) => sum + o.gone, 0),
     notRead: said.reduce((sum, o) => sum + o.notRead, 0),
-    notKept: toVerify.slices?.notKept ?? 0,
+    notKept: toVerify.slices?.notKept ?? said.reduce((sum, o) => sum + (o.notKept ?? 0), 0),
     historyLeft: history.reduce((sum, h) => sum + (h.left ?? 0), 0),
   };
   const unseen = said.some((o) => (o.fieldsUnseen ?? []).length > 0);
@@ -948,6 +968,7 @@ export function maskingToVerifyOf(
         rules: masking?.rules ?? [],
         ...(meta.timestamp ? { keptAt: meta.timestamp } : {}),
         runId: masking?.runId ?? backupId.slice(0, -SNAPSHOT_SUFFIX.length),
+        ...(masking?.notInSnapshot ? { notInSnapshot: masking.notInSnapshot } : {}),
         parts: (meta.objects ?? []).map((o) => ({
           objectApiName: o.objectApiName,
           snapshotId: backupId,

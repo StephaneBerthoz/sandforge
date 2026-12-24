@@ -233,7 +233,9 @@ function maskedFieldsOf(input: HandoffInput, resource: string): string | undefin
 }
 
 /** The counts of an attestation a note says: values left in the fields masked, and elsewhere. */
-type AttestedTotals = Partial<Record<'valuesLeft' | 'foundElsewhere', number>>;
+type AttestedTotals = Partial<
+  Record<'valuesLeft' | 'foundElsewhere' | 'gone' | 'notRead' | 'notKept', number>
+>;
 
 /**
  * Whether a masking was verified, in words: masked and verified, masked with
@@ -248,13 +250,21 @@ function verifiedWords(step: EnvStepResult, kept: HandoffAttestation | undefined
   }
   if ('unread' in found) return 'masked, not verified: its verification said nothing';
   const totals = (found.attestation['totals'] ?? {}) as AttestedTotals;
+  // Left as they were, whatever the rest of them came to: never said masked.
+  const unmasked =
+    (totals.notKept ?? 0) > 0
+      ? `; ${totals.notKept ?? 0} record(s) it kept no copy of were not masked`
+      : '';
+  const allReadAgain = (totals.gone ?? 0) + (totals.notRead ?? 0) === 0;
   const words =
     found.verdict === 'clean'
       ? 'masked and verified: every record it masked read again, no value left'
       : found.verdict === 'left'
         ? `masked, and its verification found values left: ${totals.valuesLeft ?? 0} in the ` +
-          `fields it masked, ${totals.foundElsewhere ?? 0} elsewhere in its records`
-        : 'masked, not verified whole: records it masked were not read again';
+          `fields it masked, ${totals.foundElsewhere ?? 0} elsewhere in its records${unmasked}`
+        : unmasked !== '' && allReadAgain
+          ? `masked in part, no value found left in the records it masked${unmasked}`
+          : `masked, not verified whole: records it masked were not read again${unmasked}`;
   return kept !== undefined
     ? `${words}; attestation ${code(basename(kept.markdown))} beside this note, SHA-256 of its ` +
         `JSON ${code(kept.sha256)}`

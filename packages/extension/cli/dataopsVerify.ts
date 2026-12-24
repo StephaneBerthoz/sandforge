@@ -7,8 +7,8 @@
  *
  * It reads only. It exits 0 when every record kept was read and none holds a
  * value it held before; 1 when one does, in the masked field or in another
- * text field of its record, when records were not read or no slice kept
- * them, or when the verification was refused.
+ * text field of its record, when records were not read or no copy of them was
+ * kept, or when the verification was refused.
  */
 
 import { writeFileSync } from 'node:fs';

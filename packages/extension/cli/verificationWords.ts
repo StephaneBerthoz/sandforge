@@ -12,17 +12,10 @@
 import { z } from 'zod';
 import { FIELDS_NOT_RECORDED, type MaskingVerification } from '@sandforge/shared';
 
-import { CLONE_VERDICT_WORDS } from '../src/modules/dataops/maskingAttestation.js';
-
-/** What a verdict says on the command line. */
-const VERDICT_LINES: Readonly<Record<MaskingVerification['verdict'], string>> = {
-  clean: 'No value left: every record kept was read, and none holds a value it held before.',
-  left:
-    'Values left: records still hold a value they held before the masking, in a field or in ' +
-    'their field history.',
-  incomplete:
-    'Incomplete: no value was found left, but records were not read, or no slice kept them.',
-};
+import {
+  CLONE_VERDICT_WORDS,
+  MASKING_VERDICT_WORDS,
+} from '../src/modules/dataops/maskingAttestation.js';
 
 /** What a value found elsewhere was found as, in a line. */
 const FOUND_AS: Readonly<Record<string, string>> = {
@@ -69,6 +62,12 @@ export function verificationLines(verification: MaskingVerification): string[] {
         : `  ${object.objectApiName}: ${object.kept} kept, ${object.verified} verified, ` +
             `${object.gone} gone since, ${notRead}`,
     );
+    if (object.notKept !== undefined && object.notKept > 0) {
+      lines.push(
+        `    not masked by this run: ${object.notKept} record(s) the snapshot holds no copy of, ` +
+          'left as they were; another run of it masks them',
+      );
+    }
     for (const field of object.fields.filter((f) => f.left > 0)) {
       lines.push(
         `    ${field.fieldApiName}: ${field.left} value(s) left of ${field.compared} compared` +
@@ -141,7 +140,7 @@ export function verificationLines(verification: MaskingVerification): string[] {
             'restored since.',
     );
   }
-  lines.push((clone ? CLONE_VERDICT_WORDS : VERDICT_LINES)[verification.verdict]);
+  lines.push((clone ? CLONE_VERDICT_WORDS : MASKING_VERDICT_WORDS)[verification.verdict]);
   return lines;
 }
 

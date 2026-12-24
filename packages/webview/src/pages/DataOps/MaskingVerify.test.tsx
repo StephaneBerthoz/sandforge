@@ -174,6 +174,29 @@ describe('MaskingVerify', () => {
     );
   });
 
+  it('says per object the records the run left with no copy in its backup, and that another run masks them', () => {
+    const base = found();
+    verify.data = found({
+      verdict: 'incomplete',
+      objects: [
+        { ...base.objects[0]!, fields: [], elsewhere: [], notKept: 2 },
+        { ...base.objects[0]!, objectApiName: 'Lead', fields: [], elsewhere: [] },
+      ],
+      totals: { ...base.totals, valuesLeft: 0, foundElsewhere: 0, notKept: 2 },
+    });
+
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(screen.getByTestId('masking-verify-verdict').textContent).toContain(
+      'or no copy of them was kept',
+    );
+    expect(screen.getByTestId('masking-verify-not-kept-Contact').textContent).toBe(
+      'Contact: this run did not mask 2 records. Its backup holds no copy of them, so they were ' +
+        'left as they were. Another run masks them.',
+    );
+    expect(screen.queryByTestId('masking-verify-not-kept-Lead')).toBeNull();
+  });
+
   it('says a clean verification, and its counts', () => {
     verify.data = found({
       verdict: 'clean',

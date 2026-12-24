@@ -392,7 +392,14 @@ export function verificationWords(verification: MaskingVerification): string {
               : ''),
         ]
       : []),
-    ...(totals.notKept > 0 ? [`${totals.notKept} no slice kept`] : []),
+    ...(totals.notKept > 0
+      ? [
+          verification.from === 'slices'
+            ? `${totals.notKept} no slice kept`
+            : `${counted(totals.notKept, 'more record')} left as they were, the snapshot ` +
+              'holding no copy of them',
+        ]
+      : []),
     ...(verification.history ?? [])
       .filter((h) => h.unread !== undefined)
       .map((h) => `the field history of ${h.objectApiName} not read (${h.unread})`),

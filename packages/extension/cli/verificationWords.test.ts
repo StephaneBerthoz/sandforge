@@ -54,6 +54,31 @@ const VERIFICATION: MaskingVerification = {
   history: null,
 };
 
+describe('the lines of a verification', () => {
+  it('say per object the records the run left with no copy in its snapshot, what masks them, and no verdict of a whole masking', () => {
+    const lines = verificationLines({
+      ...VERIFICATION,
+      verdict: 'incomplete',
+      objects: VERIFICATION.objects.map((object) => ({
+        ...object,
+        fields: [],
+        elsewhere: [],
+        notKept: 3,
+      })),
+      totals: { ...VERIFICATION.totals, valuesLeft: 0, foundElsewhere: 0, notKept: 3 },
+    });
+
+    expect(lines).toContain(
+      '    not masked by this run: 3 record(s) the snapshot holds no copy of, left as they were; ' +
+        'another run of it masks them',
+    );
+    expect(lines.at(-1)).toBe(
+      'Incomplete: no value was found left, but records were not read, or no copy of them was kept.',
+    );
+    expect(verificationLines(VERIFICATION).join('\n')).not.toContain('not masked by this run');
+  });
+});
+
 describe('a verification read back', () => {
   it('is one a command answered, and nothing of another shape', () => {
     expect(isMaskingVerification(VERIFICATION)).toBe(true);

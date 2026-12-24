@@ -2970,7 +2970,7 @@
       "verdict": {
         "clean": "No value left: every record kept was read, and none holds a value it held before.",
         "left": "Values left: records still hold a value they held before the masking, in a field or in their field history.",
-        "incomplete": "Incomplete: no value was found left, but some records were not read, or no slice kept them."
+        "incomplete": "Incomplete: no value was found left, but some records were not read, or no copy of them was kept."
       },
       "totals": "Kept: {{kept}} · Verified: {{verified}} · Gone since: {{gone}} · Not read: {{notRead}} · Requests: {{requests}} · {{seconds}} s",
       "stoppedAtBound": "Stopped at its bound of {{max}} requests: on the command line, verify with a higher --max-requests reads further.",
@@ -2988,6 +2988,8 @@
       "openRecord": "Open {{object}} {{id}} in {{org}}",
       "unseen": "{{object}}: not compared, the org no longer shows {{fields}} to the user SandForge connects as.",
       "notRead": "{{object}}: records not read, the org refused the read ({{code}}).",
+      "leftUnmasked_one": "{{object}}: this run did not mask {{formatted}} record. Its backup holds no copy of it, so it was left as it was. Another run masks it.",
+      "leftUnmasked_other": "{{object}}: this run did not mask {{formatted}} records. Its backup holds no copy of them, so they were left as they were. Another run masks them.",
       "slices": "Slices: {{read}} read, {{restored}} restored since, {{notTaken}} never backed up. Records no slice kept: {{notKept}}.",
       "allLeft": "Every value compared is still there: the run wrote nothing, or the backup was restored since.",
       "exportMarkdown": "Export attestation (Markdown)",
