@@ -368,6 +368,43 @@ describe('syncAnonymizedFieldsOf', () => {
     });
   });
 
+  it('replaces in the texts of a row the web address it empties there, and no other link', () => {
+    const target = targetWriteFieldsOf({
+      name: 'Account',
+      fields: [
+        { name: 'Id', type: 'id', createable: false },
+        { name: 'Website', type: 'url', createable: true, length: 255, nillable: true },
+        { name: 'Reference__c', type: 'string', createable: true, length: 255 },
+        { name: 'Description', type: 'textarea', createable: true, length: 32_000 },
+      ],
+    });
+    const { fields, texts } = syncAnonymizedFieldsOf(
+      { ...contactConfig(), objectApiName: 'Account' },
+      target,
+      new Map(),
+      'Id',
+    );
+    const row: Record<string, unknown> = {
+      Website: 'https://www.quenneville.example',
+      Reference__c: 'quenneville.example/, https://shop.quenneville.example',
+      Description: 'On http://quenneville.example.',
+    };
+
+    anonymizeSyncRow(
+      row,
+      fields,
+      new DeterministicPseudonymizer('a'.repeat(64)),
+      () => '1f0c9a2b77',
+      texts,
+    );
+
+    expect(row).toEqual({
+      Website: null,
+      Reference__c: '[REDACTED], https://shop.quenneville.example',
+      Description: 'On [REDACTED].',
+    });
+  });
+
   it('writes as read, and says, a unique field that holds a whole name: the few made-up ones would give two people one key', () => {
     const target = targetWriteFieldsOf({
       name: 'Contact',

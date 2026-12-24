@@ -158,6 +158,35 @@ describe('redactShortText', () => {
     );
   });
 
+  it('replaces the web address the run empties on the record, however it is written, and no other link', () => {
+    const addresses: KnownValue[] = [
+      { original: 'https://www.acme.example/', masked: null, field: 'Website' },
+      { original: 'acme on the network', masked: null, field: 'Network__c' },
+    ];
+    const redact = (text: string, given = addresses): string =>
+      redactShortText(text, { known: KNOWN, addresses: given, digest, length: 120 });
+
+    expect(redact('See https://www.acme.example, or ACME.example/')).toBe(
+      'See [REDACTED], or [REDACTED]',
+    );
+    // Where the target requires the field, what the run writes in it.
+    expect(
+      redact('http://acme.example', [
+        { original: 'www.acme.example', masked: 'https://example.invalid/1f0c9a2b' },
+      ]),
+    ).toBe('https://example.invalid/1f0c9a2b');
+    for (const text of [
+      'https://www.acme.example/shop',
+      'https://shop.acme.example',
+      'https://files.example/42?tel=0612345678',
+      'acme on the network',
+    ]) {
+      expect(redact(text), text).toBe(text);
+    }
+    // Not said to be emptied, no link of a one-line text is touched.
+    expect(redact('https://www.acme.example', [])).toBe('https://www.acme.example');
+  });
+
   it('takes the record’s phone run into a word, or typed with a slash in its own field', () => {
     const redact = (text: string, known: readonly KnownValue[] = KNOWN): string =>
       redactShortText(text, { known, digest, length: 80 });

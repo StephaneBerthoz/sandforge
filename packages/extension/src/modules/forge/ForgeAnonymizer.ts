@@ -644,9 +644,12 @@ export class ForgeAnonymizer {
     const digest = (input: string): string =>
       createHmac('sha256', this.redactionKey).update(input).digest('hex');
     const texts: string[] = [...(request.redact ?? [])];
+    /** The fields the mode empties, a made-up value where the target requires one. */
+    const emptied = new Set<string>();
     for (const field of request.everything === true ? request.fields : []) {
       const kind = this.everythingKind(request.objectApiName, field);
       if (everythingEmpties(kind, field.name)) written[field.name] = null;
+      if (written[field.name] === null) emptied.add(field.name);
       // Emptied, by the mode or by its category's method, a field the org
       // requires had the whole record refused.
       const held = original[field.name];
@@ -679,6 +682,8 @@ export class ForgeAnonymizer {
             }));
         });
     const known = knownOf(request.fields);
+    // Its website emptied, a text that gives the address gave the record back.
+    const addresses = known.filter(({ field }) => field !== undefined && emptied.has(field));
     // A short text is read for the name, the email and the phone the run
     // wrote over, and for no part of the address: the city "Nice" took
     // "Nice to meet you" for the record's, and a code a word of any text.
@@ -697,13 +702,16 @@ export class ForgeAnonymizer {
       // not cut.
       const length = request.fields.find((field) => field.name === name)?.length;
       written[name] =
-        typeof held === 'string' ? redactText(held, { known, names, digest, length }) : held;
+        typeof held === 'string'
+          ? redactText(held, { known, addresses, names, digest, length })
+          : held;
     }
     // A short text the row holds, read for the personal data it holds; one it
     // does not hold stays out of the row, which writes no field it lacks.
     for (const field of short) {
       written[field.name] = redactShortText(original[field.name] as string, {
         known: knownToShort,
+        addresses,
         names,
         digest,
         length: field.length,

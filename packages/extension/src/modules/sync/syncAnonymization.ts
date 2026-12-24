@@ -603,6 +603,8 @@ export function anonymizeSyncRow(
   const known: KnownValue[] = [];
   /** What a short text is read for: the names, emails and phones the run wrote over. */
   const knownToShort: KnownValue[] = [];
+  /** What the row held in the fields the run empties: a text that gives its website gave it back. */
+  const addresses: KnownValue[] = [];
   const long: Array<[string, SyncAnonymizedField]> = [];
   let changed = 0;
   for (const key of Object.keys(row)) {
@@ -623,7 +625,8 @@ export function anonymizeSyncRow(
         field: key,
       };
       known.push(value);
-      if (field.treatment !== 'empty' && SHORT_TEXT_KNOWN.has(field.treatment.generator)) {
+      if (field.treatment === 'empty') addresses.push(value);
+      else if (SHORT_TEXT_KNOWN.has(field.treatment.generator)) {
         knownToShort.push(value);
       }
     }
@@ -632,7 +635,7 @@ export function anonymizeSyncRow(
   for (const [key, field] of long) {
     const held = row[key];
     if (typeof held !== 'string') continue;
-    const now = redactText(held, { known, digest, length: field.length, names });
+    const now = redactText(held, { known, addresses, digest, length: field.length, names });
     row[key] = now;
     if (now !== held) changed++;
   }
@@ -643,6 +646,7 @@ export function anonymizeSyncRow(
     if (!field || typeof held !== 'string' || held === '') continue;
     const now = redactShortText(held, {
       known: knownToShort,
+      addresses,
       digest,
       length: field.length,
       field: field.name,

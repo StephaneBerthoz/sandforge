@@ -222,6 +222,18 @@ describe('redactText', () => {
     expect(redactText(text, { digest })).toBe(text);
   });
 
+  it('replaces the web address the run empties on the record, however it is written', () => {
+    const site = { original: 'https://www.acme.example', masked: null };
+    const text =
+      '<p>See <a href="http://acme.example/">acme.example</a>, https://shop.acme.example.</p>';
+
+    expect(redactText(text, { known: [site], addresses: [site], digest })).toBe(
+      '<p>See <a href="[REDACTED]">[REDACTED]</a>, https://shop.acme.example.</p>',
+    );
+    // A masking that names no address the run empties looks for the value as written.
+    expect(redactText(text, { known: [site], digest })).toBe(text);
+  });
+
   it('matches the record’s values as whole words, whatever their case', () => {
     const redacted = redactText('JEAN called; Jeanne did not. dupont-free is not Dupont.', {
       known: CONTACT,

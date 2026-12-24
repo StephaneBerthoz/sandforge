@@ -21,7 +21,10 @@
  *   56 78", "(212) 555-0123", or after a word that says phone, "Tel
  *   0612345678" (`nationalPhonesIn`);
  * - a value the run writes over on the record — a name, an email, a phone —,
- *   a phone in any layout by its last eight digits.
+ *   a phone in any layout by its last eight digits;
+ * - the web address of a field the run empties, its website or a profile,
+ *   whatever its protocol, `www.` and its final slash (`addressesIn`). Any
+ *   other link stays whole, what it holds with it.
  * A no-break, a narrow or a thin space is read as a space, a no-break hyphen
  * as a hyphen: a card pasted from a page stayed in clear. An identifier takes
  * the token of what proved it — a card `[CARD NUMBER]`, never `[SSN]` for a
@@ -36,7 +39,7 @@
  * written as a card and its date are: where the other sixteen pass Luhn, they
  * are replaced as a card.
  *
- * A value the run empties is not looked for, nor one of fewer than three
+ * Any other value the run empties is not looked for, nor one of fewer than three
  * characters: found as a word, a state or a country code — "IT", "DE", "IN" —
  * took "Head of IT" and "Directeur de la communication" for the record's. Nor
  * is a placeholder a record holds for a name — "Unknown", "N/A", "TBD",
@@ -65,6 +68,7 @@ import {
   numbersApartFrom,
   ownDigitsOf,
   phonesOf,
+  replacementOf,
   startPast,
   redactText,
   withPlainSeparators,
@@ -73,6 +77,7 @@ import {
   type NamesAround,
   type RedactionOptions,
 } from './textRedaction.js';
+import { addressesIn } from './webAddresses.js';
 
 /**
  * A French social security number of fifteen characters, its key included,
@@ -393,6 +398,7 @@ function lookedFor(values: readonly KnownValue[]): KnownValue[] {
  * @param names - The record's names a first name is looked for beside ({@link namesBeside}).
  * @param field - The API name of the text's field, where the caller gives it.
  * @param run - The names of the run's other people, each written as found.
+ * @param addresses - What the record holds in the fields the run empties, its web addresses among it.
  */
 function provenSpans(
   text: string,
@@ -400,6 +406,7 @@ function provenSpans(
   names: readonly NameBeside[],
   field?: string,
   run: NamesAround | undefined,
+  addresses: readonly KnownValue[],
 ): Span[] {
   const spans: Span[] = [];
   const links = [...text.matchAll(LINK)].map((match): [number, number] => [
@@ -411,6 +418,11 @@ function provenSpans(
     if (!inLink(start)) spans.push({ start, end: start + length, ...(token ? { token } : {}) });
   };
   for (const match of text.matchAll(EMAIL_IN_TEXT)) add(match.index, match[0].length);
+  for (const value of addresses) {
+    for (const [start, end] of addressesIn(text, value.original)) {
+      spans.push({ start, end, token: replacementOf(value) });
+    }
+  }
   if (run) {
     const apart = [...spans.map(({ start, end }) => [start, end] as const), ...links];
     for (const { start, end, replacement } of run.foundIn(text, apart)) {
@@ -513,6 +525,7 @@ export function redactShortText(text: string, options: ShortTextOptions): string
     namesBeside(options.known ?? []),
     options.field,
     names,
+    options.addresses ?? [],
   );
   if (spans.length === 0) return text;
   const { digest } = options;

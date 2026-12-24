@@ -17,7 +17,8 @@
  *   passes Luhn, as the detector takes them (`paymentIdentifiers`);
  * - a value the same run masks in another field of the record — a name, an
  *   email, a phone, an address — becomes what the run writes there, so that
- *   the text still speaks of the record's made-up person;
+ *   the text still speaks of the record's made-up person; the web address it
+ *   empties, in the mode `everything`, however it is written (`addressesIn`);
  * - the full name of someone else the run copies, and the name of a company
  *   the record is tied to, become what the run writes on their own records,
  *   where the run holds them (`RunNames`).
@@ -43,6 +44,7 @@ import {
   passesLuhn,
 } from '../../core/precheck/paymentIdentifiers.js';
 import { NUMBER_IN_TEXT, US_SSN_AMONG, cardNumbersIn } from './cardNumbersInText.js';
+import { addressesIn } from './webAddresses.js';
 
 /** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
 const UNDELIVERABLE_DOMAIN = 'example.invalid';
@@ -134,6 +136,12 @@ export interface RedactionOptions {
   known?: readonly KnownValue[];
   /** The names the run writes on its other records, where it holds them. */
   names?: NamesAround | undefined;
+  /**
+   * What the record holds in the fields the run empties, where the run reads
+   * its texts for the web addresses among it: each found whatever its
+   * protocol, `www.` and its final slash (`addressesIn`). Any other link stays.
+   */
+  addresses?: readonly KnownValue[];
   /**
    * A keyed digest, in hex: the run's own, so that an address or a number not
    * held by the record gets the same replacement wherever it appears in the
@@ -398,10 +406,12 @@ interface Known {
   words: Array<{ pattern: RegExp; replacement: string }>;
   /** The names of the run's other records. */
   names?: NamesAround;
+  /** What the record holds in the fields the run empties, its web addresses among it. */
+  addresses: readonly KnownValue[];
 }
 
 /** What replaces a value of the record: what the run writes, or the token where it writes nothing. */
-function replacementOf(value: KnownValue): string {
+export function replacementOf(value: KnownValue): string {
   return typeof value.masked === 'string' && value.masked !== ''
     ? value.masked
     : REDACTED_VALUE_TOKEN;
@@ -584,11 +594,12 @@ export function isPlaceholder(original: string): boolean {
 }
 
 /** The record's values sorted by how each is found in a text. */
-function knownOf({ known: own = [], names }: RedactionOptions): Known {
+function knownOf({ known: own = [], names, addresses = [] }: RedactionOptions): Known {
   const known: Known = {
     emails: new Map(),
     phones: new Map(),
     words: [],
+    addresses,
     ...(names ? { names } : {}),
   };
   for (const value of names ? [...own, ...names.companies] : own) {
@@ -972,6 +983,11 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
   for (const { pattern, replacement } of known.words) {
     for (const { index, found: value } of matchesOf(pattern, text)) {
       add(index, value.length, 1, replacement);
+    }
+  }
+  for (const value of known.addresses) {
+    for (const [start, end] of addressesIn(text, value.original)) {
+      add(start, end - start, 1, replacementOf(value));
     }
   }
   if (known.names) {

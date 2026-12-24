@@ -1568,6 +1568,41 @@ describe('ForgeAnonymizer', () => {
       ).toBeNull();
     });
 
+    it('replaces in the texts of a record the web address it empties there, and no other link', () => {
+      const request = {
+        objectApiName: 'Account',
+        records: [
+          {
+            Name: 'Quenneville Marine',
+            Website: 'https://www.quenneville.example/',
+            LinkedIn__c: 'linkedin.com/company/quenneville',
+            Reference__c: 'quenneville.example, https://shop.quenneville.example',
+            Description: 'On www.linkedin.com/company/quenneville and http://quenneville.example.',
+          },
+        ],
+        sourceIds: ['001000000000001AAA'],
+        fields: [
+          { name: 'Name', type: 'string', length: 255 },
+          { name: 'Website', type: 'url', length: 255 },
+          { name: 'LinkedIn__c', type: 'url', length: 255 },
+          { name: 'Description', type: 'textarea', length: 32_000 },
+        ],
+        texts: [{ name: 'Reference__c', type: 'string', length: 255 }],
+        methods: {},
+      };
+
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        ...request,
+        everything: true,
+      });
+      expect(row).toMatchObject({
+        Website: null,
+        LinkedIn__c: null,
+        Reference__c: '[REDACTED], https://shop.quenneville.example',
+        Description: 'On [REDACTED] and [REDACTED].',
+      });
+    });
+
     it('empties a suffix, which is no name to make up', () => {
       const anonymizer = new ForgeAnonymizer(undefined, 'run-key');
       const [row] = anonymizer.anonymize({

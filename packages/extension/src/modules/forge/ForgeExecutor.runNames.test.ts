@@ -435,8 +435,22 @@ describe('a clone in the mode everything, a one-line text that holds all it is r
   ];
   const org: Org = {
     Account: {
-      fields: [text('Id', 'id'), text('Name'), text('Website', 'url')],
-      rows: [{ Id: ACME, Name: LUMIERE, Website: SITE }],
+      fields: [
+        text('Id', 'id'),
+        text('Name'),
+        text('Website', 'url'),
+        text('Reference__c'),
+        text('Contract_Url__c', 'url'),
+      ],
+      rows: [
+        {
+          Id: ACME,
+          Name: LUMIERE,
+          Website: SITE,
+          Reference__c: `lumiere-fictive.example/, ${SITE}/contact, ${SITE}`,
+          Contract_Url__c: 'https://files.example/42',
+        },
+      ],
     },
     Contact: {
       fields: [
@@ -484,11 +498,24 @@ describe('a clone in the mode everything, a one-line text that holds all it is r
       `${String(marie['LastName'])} ${String(marie['FirstName'])} (Tel ${phones[0]}) and ` +
         `${spouse}, ${phones[1]}, for ${company}: ` +
         'order 0498070615, Rose waters the garden, Marie Laforet lamp, Rosalie Marchandise, ' +
-        // A link of a one-line text is left whole, the site of an account
-        // whose `Website` the run emptied among them.
+        // A link is left whole, but for the address its own record holds.
         `Lumiere Fictive SASU, ${SITE}`,
     );
-    expect(of(ACME)['Website']).toBeNull();
+    // The site the run empties on the account goes from its own texts.
+    expect(of(ACME)).toMatchObject({
+      Website: null,
+      Reference__c: `[REDACTED], ${SITE}/contact, [REDACTED]`,
+      Contract_Url__c: 'https://files.example/42',
+    });
+  });
+
+  it('leaves in the mode standard the site it copies, in a text as in its field', async () => {
+    const { copies } = await clone('standard', {}, { source: org });
+
+    expect(copies.get(ACME)).toMatchObject({
+      Website: SITE,
+      Reference__c: `lumiere-fictive.example/, ${SITE}/contact, ${SITE}`,
+    });
   });
 
   it.each(['006', '02i', '810'])(

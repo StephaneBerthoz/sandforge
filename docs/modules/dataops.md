@@ -688,10 +688,13 @@ mask:
   written after its country code (`+`), one written as it is dialled at home
   since 1.95.0 -- in the groups of a country, `06 12 34 56 78`,
   `(212) 555-0123`, `212-555-0123`, `020 7946 0958`, or in any layout after a
-  word that says phone, `Tel 0612345678`, `Mobile: 06.12.34.56.78` --, and the
+  word that says phone, `Tel 0612345678`, `Mobile: 06.12.34.56.78` --, the
   name, the email or the phone the run wrote over on the record -- a phone in any
   layout, `04.98.76.54.32` and `04/98/76/54/32` among them, by its last
-  eight digits. An
+  eight digits --, and the web address the run empties on the record, its
+  website or a profile, whatever its protocol, `www.` and its final slash:
+  `acme.example` where the record holds `https://www.acme.example/`, as in a
+  long text, never a page under it nor any other link. An
   identifier takes the token of what proved it: a card `[CARD NUMBER]`, never
   `[SSN]`. An IMEI carries a Luhn check digit by construction: run together,
   it is replaced as a card. Any other
@@ -701,7 +704,7 @@ mask:
   `Part-212-555-0123`; three groups of three, `912 345 678`, a SIREN as often;
   after `Mobile` or `Portable`, a thing sold as well, digits no mobile number
   has, `PC portable 0123456789` --, and so does a part of
-  the record's address, a value the run empties and one of fewer than three
+  the record's address, any other value the run empties and one of fewer than three
   characters: a country code `IT` took "Head of IT" for the record's. A
   placeholder the record holds for a name is never looked for -- `Unknown`,
   `N/A`, `TBD`, `None`, `Inconnu`, `Inconnue`, `Non renseigné`,
@@ -737,8 +740,8 @@ mask:
   names together of the people of the run's other records, and for the
   companies its record is tied to, each replaced by what the run writes on
   their own record; a first or a last name alone stays as written, and so
-  do a last name that reads as a verb, "Rose waters the garden", a link of a
-  one-line text and the name of someone the run does not copy: the verification of a
+  do a last name that reads as a verb, "Rose waters the garden", any other
+  link of a one-line text and the name of someone the run does not copy: the verification of a
   clone's values looks for the full names of the run in the copies ([Verify the values of a run that
   anonymized](../forge-reference.md#verify-the-values-of-a-run-that-anonymized)),
   and a clone's command line says so before the run. A clone's results count
