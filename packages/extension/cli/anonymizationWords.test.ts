@@ -44,8 +44,8 @@ describe('anonymizationWords', () => {
   it('says what a standard run replaces and leaves, and what replaces more, as its reader gives it', () => {
     expect(anonymizationWords('standard', 'anonymizeEverything: true')).toBe(
       "Replaced in the fields SandForge recognizes: people's first and last names, emails, phone " +
-        'numbers, birthdates, the street of a mailing or billing address, and what the source org ' +
-        'classifies as personal. Copied as they are: account and company names, the name of an ' +
+        'numbers, birthdates, the street of a lead or of a mailing or billing address, and what ' +
+        'the source org classifies as personal. Copied as they are: account and company names, the name of an ' +
         "assistant, of an email's sender or on a quote, the rest of the addresses, a birthdate in " +
         'a field such as DOB__c, every text whatever it holds, and any field SandForge does not ' +
         'recognize. anonymizeEverything: true replaces most of those too.',

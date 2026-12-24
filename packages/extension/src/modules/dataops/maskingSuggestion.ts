@@ -82,7 +82,7 @@ const ATTRIBUTES = new Set([
 const HEALTH = new Set(['medical', 'diagnosis', 'health', 'patient']);
 
 /** The detector's patterns for a street or an address. */
-const ADDRESS = new Set(['address', 'mailing_street', 'billing_street']);
+const ADDRESS = new Set(['address', 'mailing_street', 'billing_street', 'street']);
 
 /** Words of an API name that give a field to email addresses. */
 const EMAIL_WORDS = new Set(['email', 'emails', 'mail', 'courriel']);

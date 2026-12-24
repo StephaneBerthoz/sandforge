@@ -58,6 +58,31 @@ describe('PIIDetector', () => {
       expect(result.piiFields.every((f) => f.classification === 'PII')).toBe(true);
     });
 
+    it('names the street of a lead, the field Street, as it names a mailing street, and no field that only holds the word', () => {
+      const detector = new PIIDetector();
+      const named = (fields: FieldDescribe[]): string[] =>
+        detector.detectPII('Lead', fields).piiFields.map((f) => f.fieldApiName);
+
+      // Copied as read while a contact's mailing street was replaced: a lead's
+      // address has no prefix, and no pattern named its street.
+      expect(named([field('Street', 'Street', 'textarea', 255)])).toEqual(['Street']);
+      expect(personalFieldsByApiName(detector, [{ name: 'Street', type: 'textarea' }])).toEqual([
+        'Street',
+      ]);
+      expect(
+        named([
+          field('City', 'City'),
+          field('Street__c', 'Street'),
+          field('Street_Count__c', 'Street', 'string'),
+          field('Street_Lights__c', 'Street lights', 'textarea'),
+          field('OtherStreet', 'Other Street', 'textarea'),
+          field('ShippingStreet', 'Shipping Street', 'textarea'),
+          field('ns__Street__c', 'Street', 'textarea'),
+          field('Street', 'Street', 'picklist'),
+        ]),
+      ).toEqual([]);
+    });
+
     it('should detect SSN and SocialSecurityNumber fields', () => {
       const detector = new PIIDetector();
       const result = detector.detectPII('Contact', [

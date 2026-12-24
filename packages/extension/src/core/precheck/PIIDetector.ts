@@ -62,6 +62,11 @@ interface NamePattern {
    * key held, cleared or redacted, no longer finds the record it matched.
    */
   notOnKeys?: true;
+  /**
+   * Read on the API name as the org gives it, suffix included, and on nothing
+   * else: a word too common to be looked for in a longer name or a label.
+   */
+  wholeApiName?: true;
 }
 
 /**
@@ -558,12 +563,14 @@ export class PIIDetector {
       if (pattern.notOnKeys && isKey) continue;
       const name = pattern.words ? wordsToCheck : nameToCheck;
       if (
-        pattern.regex.test(name) ||
-        pattern.regex.test(labelToCheck) ||
-        (!pattern.words &&
-          !isKey &&
-          (pattern.wordTypes ?? TEXT_TYPES).has(typeToCheck) &&
-          (runs ??= wordRuns(words)).some((run) => pattern.regex.test(run)))
+        pattern.wholeApiName
+          ? pattern.regex.test(field.apiName)
+          : pattern.regex.test(name) ||
+            pattern.regex.test(labelToCheck) ||
+            (!pattern.words &&
+              !isKey &&
+              (pattern.wordTypes ?? TEXT_TYPES).has(typeToCheck) &&
+              (runs ??= wordRuns(words)).some((run) => pattern.regex.test(run)))
       ) {
         this.addDetection(detected, field, {
           classification: pattern.classification,
@@ -674,6 +681,16 @@ function buildNamePatterns(): NamePattern[] {
       classification: 'PII',
       confidence: 0.85,
       label: 'billing_street',
+    },
+    {
+      // A lead's street, whose address has no prefix: a contact's mailing
+      // street was replaced, and the same person's was copied once a lead.
+      regex: /^street$/i,
+      classification: 'PII',
+      confidence: 0.85,
+      label: 'street',
+      types: TEXT_TYPES,
+      wholeApiName: true,
     },
     { regex: /\bssn\b/i, classification: 'PII', confidence: 0.99, label: 'ssn' },
     {

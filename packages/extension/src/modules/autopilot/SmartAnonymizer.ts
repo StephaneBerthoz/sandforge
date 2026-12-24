@@ -67,6 +67,8 @@ export const PERSONA_FIELD_MAP: Record<string, keyof AnonymizedPersona> = {
   OtherStreet: 'address',
   BillingStreet: 'address',
   ShippingStreet: 'address',
+  // A lead's, whose address has no prefix.
+  Street: 'address',
   MailingCity: 'city',
   OtherCity: 'city',
   BillingCity: 'city',

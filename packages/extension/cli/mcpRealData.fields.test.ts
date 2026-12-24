@@ -391,7 +391,7 @@ const BY_DEFAULT = {
   ],
   EmailMessage: ['BccAddress', 'CcAddress', 'FromAddress', 'ToAddress'],
   Event: [],
-  Lead: ['Email', 'Fax', 'FirstName', 'LastName', 'MobilePhone', 'Phone', 'Salutation'],
+  Lead: ['Email', 'Fax', 'FirstName', 'LastName', 'MobilePhone', 'Phone', 'Salutation', 'Street'],
   Quote: ['BillingStreet', 'Email', 'Fax', 'Phone'],
   Task: [],
 };
@@ -415,7 +415,7 @@ const WITH_EVERYTHING = {
   ],
   EmailMessage: ['FromName', 'Headers', 'HtmlBody', 'TextBody'],
   Event: ['Description', 'Recurrence2PatternText'],
-  Lead: ['Company', 'Description', ...REST_OF(''), 'Street'].sort(),
+  Lead: ['Company', 'Description', ...REST_OF('')].sort(),
   Quote: [
     'AdditionalStreet',
     ...REST_OF('Billing'),
@@ -505,7 +505,7 @@ function sentWhole(
 const answered = () => JSON.parse(stdout.join('')) as Record<string, unknown>;
 
 describe('what a clone an agent starts from a production org sends the target, field by field', () => {
-  it("replaces people's names, birthdates, emails, phones and the street of a mailing or billing address, and sends the rest as the source holds it", async () => {
+  it("replaces people's names, birthdates, emails, phones and the street of a lead or of a mailing or billing address, and sends the rest as the source holds it", async () => {
     expect(await replacedOf()).toEqual(BY_DEFAULT);
   });
 

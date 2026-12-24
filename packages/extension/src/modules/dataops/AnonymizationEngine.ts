@@ -12,12 +12,10 @@ import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue } from './textRedaction.js';
 
 /**
- * A lead's address, which a persona fills as it fills a contact's mailing
- * one. Unnamed by the persona's fields, GDPR Standard's "fake street address"
- * on a lead wrote an opaque token.
+ * The rest of a lead's address, which a persona fills as it fills a contact's
+ * mailing one: its street is among the persona's fields.
  */
 const LEAD_ADDRESS_FIELDS: Readonly<Record<string, keyof AnonymizedPersona>> = {
-  Street: 'address',
   City: 'city',
   PostalCode: 'postalCode',
 };

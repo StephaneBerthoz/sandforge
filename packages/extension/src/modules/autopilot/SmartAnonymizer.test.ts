@@ -239,6 +239,18 @@ describe('SmartAnonymizer', () => {
       expect(records[0].MailingPostalCode).toBe(persona.postalCode);
     });
 
+    it("gives a lead's street the persona's, as a contact's mailing street", () => {
+      const records = [{ Id: '00Qxx000001', Street: '123 Real St' }];
+
+      anonymizer.anonymize(
+        records,
+        [{ ...makeRule({ fieldApiName: 'Street', method: 'fake' }), objectApiName: 'Lead' }],
+        'Lead' as ApiName,
+      );
+
+      expect(records[0].Street).toBe(registry.getPersona('00Qxx000001').address);
+    });
+
     it('returns deterministic fallback for unmapped fields', () => {
       const records = [{ Id: '003xx000001', CustomField__c: 'secret data' }];
       const rules = [makeRule({ fieldApiName: 'CustomField__c', method: 'fake' })];

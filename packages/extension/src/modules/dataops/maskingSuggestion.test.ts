@@ -46,6 +46,9 @@ describe('suggestMaskingRule', () => {
     expect(suggestMaskingRule(found(field('MailingStreet', 'textarea'), 'mailing_street'))).toEqual(
       { ruleType: 'fake' },
     );
+    expect(suggestMaskingRule(found(field('Street', 'textarea'), 'street'))).toEqual({
+      ruleType: 'fake',
+    });
     expect(suggestMaskingRule(found(field('Maiden_Name__c', 'string'), 'person_name'))).toEqual({
       ruleType: 'fake',
     });
