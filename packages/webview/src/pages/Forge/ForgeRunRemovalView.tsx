@@ -28,7 +28,12 @@ import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { ForgeRemovalAutomation } from './ForgeRemovalAutomation';
-import { ForgeRemovalSweep, ForgeRunSweepResult, type SweepTicks } from './ForgeRemovalSweep';
+import {
+  ForgeRemovalSweep,
+  ForgeRunSweepResult,
+  RedatedByAutomationLine,
+  type SweepTicks,
+} from './ForgeRemovalSweep';
 
 /**
  * What a removal takes back — a Forge run, a Frozen load, a checkpoint's
@@ -809,21 +814,11 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
                 })}
               </p>
             )}
-            {/* The org names them by Id alone here: only the reader knows one
-                for a colleague rather than an integration's user. */}
-            {object.redatedByAutomation && object.redatedByAutomation.count > 0 && (
-              <p
-                data-testid={`forge-removal-redated-by-automation-${object.objectApiName}`}
-                className="ml-3 mt-0.5 wrap-break-word"
-              >
-                {counted(
-                  t,
-                  'runRemoval.resultRedatedByAutomation',
-                  object.redatedByAutomation.count,
-                  { users: object.redatedByAutomation.users.join(', ') },
-                )}
-              </p>
-            )}
+            <RedatedByAutomationLine
+              redated={object.redatedByAutomation}
+              userNames={undefined}
+              testId={`forge-removal-redated-by-automation-${object.objectApiName}`}
+            />
             {/* Taken along unsaid, a contact made by hand under an account of
                 a load went with the account, the result counting the load's
                 contacts alone. */}

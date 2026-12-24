@@ -2808,6 +2808,38 @@ describe('what a sweep takes', () => {
       expect((await swept(changedBy(INTEGRATION, 4), asked)).left).toBe(true);
     });
 
+    it('goes said so, with who changed it, in the list and in what the sweep did, the run still writing or ended', async () => {
+      const lastModified = [
+        {
+          objectApiName: 'Case',
+          records: 9,
+          by: [{ userId: INTEGRATION, records: 9, soon: 9 }],
+        },
+      ];
+      const said = { count: 1, users: [INTEGRATION] };
+      for (const last of [LAST_WRITE, at(2)]) {
+        const input = { ...asked, writtenBetween: { first: FIRST_WRITE, last, lastModified } };
+        const org = changedBy(INTEGRATION, 4);
+
+        const listing = await listSweep(org, tiedInput({}, input));
+        const { classes, tasks, left } = await swept(org, input);
+
+        expect(classes?.redatedByAutomation).toEqual({ made: said });
+        expect(classes?.changed).toBeUndefined();
+        expect(listing.userNames).toEqual({ [INTEGRATION]: 'Someone' });
+        expect(tasks).toMatchObject({ keptChanged: 0, redatedByAutomation: said });
+        expect(left).toBe(false);
+      }
+
+      // Asked for what changed, it takes them for that: nothing to say.
+      const { tasks } = await swept(
+        changedBy(INTEGRATION, 4),
+        { ...asked, writtenBetween: { first: FIRST_WRITE, last: at(2), lastModified } },
+        { ...NO_SPANS, includeChanged: true },
+      );
+      expect(tasks).not.toHaveProperty('redatedByAutomation');
+    });
+
     it('keeps what the sweep takes with a comment of the run’s flow a colleague rewrote meanwhile under it', async () => {
       const org = changedBy(RUN_USER, 1);
       Object.assign(org.row('FeedComment', id('0D7', 1)) ?? {}, {

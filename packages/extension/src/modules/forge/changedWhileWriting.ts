@@ -51,7 +51,7 @@
  * in what the org holds now; and once an earlier one has been through it, it
  * no longer reads "nearly all" of what is left as a sign of anything.
  */
-import type { ForgeLastModified } from '@sandforge/shared';
+import type { ForgeLastModified, ForgeRedatedByAutomation } from '@sandforge/shared';
 import * as z from 'zod';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
 import { SAME_SAVE_MS } from './sweepTies.js';
@@ -492,6 +492,36 @@ export class ChangesWhileWriting {
   }
 }
 
+/** `redated`, with one more record that `user` was the last to modify. */
+export function redatedAlso(
+  redated: ForgeRedatedByAutomation | undefined,
+  user: string,
+): ForgeRedatedByAutomation {
+  const { count, users } = redated ?? { count: 0, users: [] };
+  return { count: count + 1, users: users.includes(user) ? users : [...users, user] };
+}
+
+/**
+ * The names of the users `ids` names, by user Id, as the org gives them; a
+ * read that fails leaves them named by their Id.
+ */
+export async function userNamesOf(
+  org: Pick<OrgSession, 'query'>,
+  ids: Iterable<string>,
+): Promise<Record<string, string>> {
+  const names: Record<string, string> = {};
+  const asked = [...new Set(ids)].sort();
+  if (asked.length === 0) return names;
+  try {
+    for (const row of await readRecordsById(org, 'User', ['Name'], asked)) {
+      if (typeof row.Id === 'string' && typeof row.Name === 'string') names[row.Id] = row.Name;
+    }
+  } catch {
+    // Unread: the users stay named by their Id.
+  }
+  return names;
+}
+
 /** A record a sweep found that the target's automation made for the run, with who last changed it. */
 export interface FoundRecord {
   creator: string;
@@ -500,7 +530,7 @@ export interface FoundRecord {
   modified: number;
 }
 
-/** Whose the last change of a record a sweep found was, where that is not the run's own doing. */
+/** Whose the last change of a record a sweep found was, where that is not the run's own doing: only the first keeps it. */
 export type FoundChange = 'someone' | 'automation';
 
 /** Of the run's own records, how many objects', and how many of each, are read to tell who writes to them all. */
@@ -588,8 +618,9 @@ const changeOfFound = ({ creator, created, modifiedBy, modified }: FoundRecord):
 
 /**
  * Whose the last change of a record a sweep found was: someone's, made while
- * the run wrote; or, right after the record was created, though the run had
- * ended, the target's automation's. Nothing where the dates tell it alone.
+ * the run wrote; or the target's automation's, made then or, though the run
+ * had ended, right after the record was created. Nothing where the dates tell
+ * it alone.
  */
 export function foundChangeOf(
   changes: ChangesWhileWriting,
@@ -598,6 +629,9 @@ export function foundChangeOf(
   wrote: Wrote,
 ): FoundChange | undefined {
   const change = changeOfFound(row);
-  if (changes.whose(change, objectApiName, wrote) === 'someone') return 'someone';
-  return changes.reactedSoon(change, objectApiName) ? 'automation' : undefined;
+  const whose = changes.whose(change, objectApiName, wrote);
+  if (whose !== 'run') return whose;
+  return change.modified > wrote.end && changes.reactedSoon(change, objectApiName)
+    ? 'automation'
+    : undefined;
 }

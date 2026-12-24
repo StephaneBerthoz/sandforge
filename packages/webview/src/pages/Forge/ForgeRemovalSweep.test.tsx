@@ -352,6 +352,78 @@ describe('ForgeSweepListingView', () => {
     expect(screen.getByTestId('forge-sweep-mark').textContent).toContain(`1 deleted · ${words}`);
   });
 
+  it('names, before and after, the user the target’s automation works as, of the classes it takes', () => {
+    const INTEGRATION = '005000000000066AAA';
+    const by = (count: number) => ({ count, users: [INTEGRATION] });
+    const listing: ForgeSweepListing = {
+      ...TOLD,
+      late: [{ objectApiName: 'Task', count: 2 }],
+      found: [
+        {
+          objectApiName: 'Task',
+          count: 6,
+          names: [],
+          classes: {
+            made: 3,
+            madeOver: 1,
+            late: 2,
+            untied: 0,
+            redatedByAutomation: { made: by(2), madeOver: by(1), late: by(2) },
+          },
+        },
+        {
+          objectApiName: 'Asset',
+          count: 1,
+          names: [],
+          classes: { made: 1, madeOver: 0, late: 0, untied: 0 },
+        },
+      ],
+      userNames: { [INTEGRATION]: 'Data Integration' },
+    };
+    const said = (count: number, who: string): string =>
+      `${count} last changed as the run wrote by ${who}, who changed nearly all it wrote, or ` +
+      "nearly all of one object as it wrote it: read as the target's automation, and not kept for it";
+    const line = 'forge-sweep-redated-by-automation-Task';
+    const { rerender, unmount } = render(<ForgeSweepListingView listing={listing} />);
+    expect(screen.getByTestId(line).textContent).toBe(said(3, 'Data Integration'));
+    expect(screen.queryByTestId('forge-sweep-redated-by-automation-Asset')).toBeNull();
+    rerender(
+      <ForgeSweepListingView
+        listing={listing}
+        ticks={{ sweepLate: true }}
+        onTicksChange={() => {}}
+      />,
+    );
+    expect(screen.getByTestId(line).textContent).toBe(said(5, 'Data Integration'));
+    unmount();
+
+    render(
+      <ForgeRunSweepResult
+        org="DEV-SANDBOX"
+        result={{
+          status: 'success',
+          objects: [
+            {
+              objectApiName: 'Task',
+              found: 3,
+              deleted: 3,
+              alreadyGone: 0,
+              keptChanged: 0,
+              redatedByAutomation: by(2),
+              refused: 0,
+              reasons: [],
+            },
+          ],
+          unread: [],
+          handWork: [],
+        }}
+      />,
+    );
+    expect(screen.getByTestId('forge-sweep-result-redated-by-automation-Task').textContent).toBe(
+      said(2, INTEGRATION),
+    );
+  });
+
   it('counts out of what it takes with no more asked what changed since the run, which it keeps', () => {
     // Run for real on the trap org: a list counted among what the sweep took a
     // task changed since the run, which the sweep then kept.

@@ -2568,6 +2568,27 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect(left()).toEqual({});
       });
 
+      it('keeps that task when the integration changed it once the clone had ended, with the account', async () => {
+        await cloned(
+          integrated(3, (object) => {
+            if (object !== 'Task') return;
+            setClock(at(sec(40)));
+            const by = { CreatedById: MEMORY_ORG_USER, LastModifiedById: MEMORY_ORG_USER };
+            org.add('Task', { Id: FLOW_TASK.target, ...inAccount, WhatId: null, ...by });
+            edited('Task', FLOW_TASK, sec(45), { Synced: 1 }, INTEGRATION);
+          }),
+        );
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual([
+          ['Task', 5, 5, 0, 0],
+          ['Order', 3, 3, 0, 0],
+          ['Account', 1, 0, 0, 1, 'Task'],
+        ]);
+        expect(left()).toEqual({ Account: 1, Task: 1 });
+      });
+
       it('keeps the order a colleague changed before the clone was cut, though the resume had it dated anew', async () => {
         const items: Rows = ORDERS.map((order, n) => [
           copied('802', n + 1),

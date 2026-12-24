@@ -2,6 +2,7 @@ import type { Connection } from 'jsforce';
 import type {
   ForgeFoundAtResume,
   ForgeLastModified,
+  ForgeRedatedByAutomation,
   ForgeStampedAtResume,
   ForgeRemovalSpan,
   ForgeRunObjectRecords,
@@ -82,6 +83,8 @@ import {
   lastChangeOf,
   PlaceChanges,
   PLATFORM_USER_TYPES,
+  redatedAlso,
+  userNamesOf,
   type LastChange,
 } from './changedWhileWriting.js';
 import { changedOnceStopped, landingAfter, type Landing } from './lateLanding.js';
@@ -792,7 +795,7 @@ export interface RemovalPreviewObject {
   /** Of `keptChanged` too: see `ForgeUndoObjectResult.keptChangedDuring`. */
   keptChangedDuring?: number;
   /** As the removal counts them: see `ForgeUndoObjectResult.redatedByAutomation`. */
-  redatedByAutomation?: { count: number; users: string[] };
+  redatedByAutomation?: ForgeRedatedByAutomation;
   /** What it would take from under those: see `ForgeUndoObjectResult.takenUnderKept`. */
   takenUnderKept?: TakenUnderKept;
   /** Who last modified the records changed since, by user Id: how many each. */
@@ -1945,13 +1948,10 @@ export async function removeRunRecords(
   /** Of those, the ones someone else changed while the run was still writing. */
   const during = new Set<string>();
   /** By object, those taken for what the target's automation dated anew: see `ForgeUndoObjectResult.redatedByAutomation`. */
-  const byAutomation = new Map<string, { count: number; users: string[] }>();
+  const byAutomation = new Map<string, ForgeRedatedByAutomation>();
   const automations = (objectApiName: string, { modifier = '' }: LastChange): void => {
     if (options.includeChanged) return;
-    const of = byAutomation.get(objectApiName) ?? { count: 0, users: [] };
-    of.count++;
-    if (!of.users.includes(modifier)) of.users.push(modifier);
-    byAutomation.set(objectApiName, of);
+    byAutomation.set(objectApiName, redatedAlso(byAutomation.get(objectApiName), modifier));
   };
   /** By object, those it may keep: see {@link RunRemovalOptions.sayTakenUnderKept}. */
   const mayBeKept = new Map<string, string[]>();
@@ -2555,7 +2555,7 @@ interface PreviewReading {
   /** Of those, the ones someone else changed while the run was still writing. */
   during: ReadonlySet<string>;
   /** By object, those taken for what the target's automation dated anew. */
-  byAutomation: ReadonlyMap<string, { count: number; users: string[] }>;
+  byAutomation: ReadonlyMap<string, ForgeRedatedByAutomation>;
   /** The objects whose records the user may not delete. */
   undeletable: ReadonlySet<string>;
   includeChanged: boolean;
@@ -2824,27 +2824,7 @@ async function previewOf(
       if (takenUnderKept) object.takenUnderKept = takenUnderKept;
     }
   }
-  return { objects, userNames: await userNamesOf(org, [...modifiers]) };
-}
-
-/**
- * The names of the users `ids` names, by user Id, as the org gives them; a
- * read that fails leaves them named by their Id.
- */
-async function userNamesOf(
-  org: Pick<RemovalOrg, 'query'>,
-  ids: readonly string[],
-): Promise<Record<string, string>> {
-  const names: Record<string, string> = {};
-  if (ids.length === 0) return names;
-  try {
-    for (const row of await readRecordsById(org, 'User', ['Name'], [...ids].sort())) {
-      if (typeof row.Id === 'string' && typeof row.Name === 'string') names[row.Id] = row.Name;
-    }
-  } catch {
-    // Unread: the users stay named by their Id.
-  }
-  return names;
+  return { objects, userNames: await userNamesOf(org, modifiers) };
 }
 
 /**
@@ -5500,15 +5480,6 @@ class DependentsCheck {
       modified > created &&
       (modifier === undefined || (modifier !== runUser && modifier !== creator));
     if (modified <= runEnd && !madeBySomeoneElse && !theirsOnceStopped && !theirs) return false;
-    // Dated anew by an automation of the target right after it was made, as
-    // the run's own records are then, though the run had ended.
-    if (
-      created <= runEnd &&
-      !madeBySomeoneElse &&
-      this.context.changes?.reactedSoon(lastChangeOf(row), object) === true
-    ) {
-      return false;
-    }
     // Created while the run went and last modified by a removal of it, as
     // its user, while that removal went: the org's answer to what the
     // removal deleted, not a change since the run. Deleting a quote line of

@@ -71,6 +71,7 @@ import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.j
 import type { AuditAction, MutedAutomation } from '@sandforge/shared';
 import { refusalOfSummary, refusedSummaryWords } from '../runRefused.js';
 import { commandOf } from '../invocation.js';
+import { namedIn, redatedByAutomationLines, redatedInAll } from './redatedByAutomation.js';
 import { calledObjectsOf, callWritesOf, writtenOverOf } from './writtenOver.js';
 import { writtenSince } from '../../src/modules/seed/seedRunSweep.js';
 
@@ -702,6 +703,18 @@ function goingIn(classes: ForgeSweepClasses, name: SweepClassName, take: SweepCl
   return classes[name] - (take.includeChanged === true ? 0 : (classes.changedIn?.[name] ?? 0));
 }
 
+/** The classes a sweep takes, as it is asked: each beside what is made for the run only where it is not refused. */
+function classesTaken(listing: ForgeSweepListing, take: SweepClassArgs): SweepClassName[] {
+  return [
+    'made',
+    'madeOver',
+    ...(take.sweepLate === true && listing.lateRefusal === undefined ? ['late' as const] : []),
+    ...(take.sweepUntied === true && listing.untied?.refusal === undefined
+      ? ['untied' as const]
+      : []),
+  ];
+}
+
 /**
  * What a sweep takes of what it found, as it is asked: what is made for the
  * run, what came late with `--sweep-late`, what is tied to nothing with
@@ -710,19 +723,11 @@ function goingIn(classes: ForgeSweepClasses, name: SweepClassName, take: SweepCl
  * of 31 tasks, and the reload kept the one changed since.
  */
 function takenOf(listing: ForgeSweepListing, take: SweepClassArgs): number {
-  const untiedTaken = take.sweepUntied === true && listing.untied?.refusal === undefined;
-  const lateTaken = take.sweepLate === true && listing.lateRefusal === undefined;
-  return listing.found.reduce((sum, object) => {
-    const classes = object.classes;
+  const taken = classesTaken(listing, take);
+  return listing.found.reduce((sum, { classes }) => {
     // An object past the bound has no class, and none of its records goes.
     if (!classes) return sum;
-    return (
-      sum +
-      goingIn(classes, 'made', take) +
-      goingIn(classes, 'madeOver', take) +
-      (lateTaken ? goingIn(classes, 'late', take) : 0) +
-      (untiedTaken ? goingIn(classes, 'untied', take) : 0)
-    );
+    return taken.reduce((all, name) => all + goingIn(classes, name, take), sum);
   }, 0);
 }
 
@@ -901,6 +906,8 @@ export function sweepListingLines(
   before = take === undefined,
 ): string[] {
   const found = takenOf(listing, take ?? {});
+  // Asked to take what changed, a sweep takes them for that.
+  const taken = take?.includeChanged === true ? [] : classesTaken(listing, take ?? {});
   // The counts under it are of what it found: 4 tasks listed under "it would
   // delete 2 record(s)" read as 4 going, when 2 were late and stayed.
   const all = listing.found.reduce((sum, object) => sum + object.count, 0);
@@ -915,15 +922,18 @@ export function sweepListingLines(
           `it found ${all}${atLeast} record(s) and would delete ` +
             (found > 0 ? `${found} of them, children first` : 'none of them') +
             '; per object, all it found:',
-          ...listing.found.map(
-            (object) =>
-              `  ${object.objectApiName}: ${object.count}` +
+          ...listing.found.flatMap((object) => [
+            `  ${object.objectApiName}: ${object.count}` +
               (object.overBound ? ' or more (over the bound: none would be deleted)' : '') +
               (object.classes ? ` — ${classWords(object.classes, take ?? {})}` : '') +
               (object.names.length > 0
                 ? ` (${object.names.join(', ')}${object.count > object.names.length ? ', …' : ''})`
                 : ''),
-          ),
+            ...redatedByAutomationLines(
+              redatedInAll(taken.map((name) => object.classes?.redatedByAutomation?.[name])),
+              namedIn(listing.userNames),
+            ),
+          ]),
         ]
       : listing.window
         ? ['it finds nothing to delete']
@@ -1121,8 +1131,13 @@ function sweepLeftLines(left: readonly ForgeSweepLeftClass[]): string[] {
  * them; refused with the org's words — what it found and left, by class, what
  * it could not look at, and why it was refused when it was. Exported so it
  * can be tested.
+ *
+ * @param userNames - The names its list gave the users it names, by Id.
  */
-export function sweepLines(result: ForgeSweepResult): string[] {
+export function sweepLines(
+  result: ForgeSweepResult,
+  userNames?: Readonly<Record<string, string>>,
+): string[] {
   return [
     `sweep: ${result.status.toUpperCase()}`,
     ...result.objects.flatMap((object) => {
@@ -1166,6 +1181,7 @@ export function sweepLines(result: ForgeSweepResult): string[] {
         .join(', ');
       return [
         `  ${object.objectApiName}: ${counts || 'nothing'} of ${object.found}`,
+        ...redatedByAutomationLines(object.redatedByAutomation, namedIn(userNames)),
         ...object.reasons.map((reason) => `      ${reason}`),
       ];
     }),

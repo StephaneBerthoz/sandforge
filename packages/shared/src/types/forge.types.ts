@@ -1606,6 +1606,17 @@ export interface ForgeRemovalFilesLeft {
 }
 
 /**
+ * Records a user other than the run's was the last to modify that a removal
+ * or its sweep takes all the same, that user having modified nearly all the
+ * run wrote: read as the target's automation's doing. How many, and the users
+ * by Id: only a reader knows one of them for a colleague.
+ */
+export interface ForgeRedatedByAutomation {
+  count: number;
+  users: string[];
+}
+
+/**
  * What removing the records a Forge run created did to one object.
  *
  * Every record the run created of the object is in exactly one of the counts
@@ -1642,13 +1653,11 @@ export interface ForgeUndoObjectResult {
    */
   keptChangedDuring?: number;
   /**
-   * Records of the run a user other than its own was the last to modify, as
-   * it wrote or right after, that the removal reads as the target's
-   * automation's doing, that user having modified nearly all the run wrote:
-   * how many, and the users by Id. Kept for none of it. Absent when there
-   * were none, and for the users the platform itself works as.
+   * Records of the run someone else was the last to modify, as it wrote or
+   * right after, kept for none of it. Absent when there were none, and for
+   * the users the platform itself works as.
    */
-  redatedByAutomation?: { count: number; users: string[] };
+  redatedByAutomation?: ForgeRedatedByAutomation;
   /**
    * What the run wrote under the ones counted in `keptChanged` that the
    * removal took all the same: how many, and their objects by API name. The
@@ -1890,7 +1899,10 @@ export interface ForgeSweepFound {
  *   takes would delete;
  * - `changedDuring`: of `changed`, those someone else than the run's user
  *   changed while the run was still writing. Absent when there were none, and
- *   from the sweep of anything but a Forge run.
+ *   from the sweep of anything but a Forge run;
+ * - `redatedByAutomation`: by class, those someone else than the run's user
+ *   was the last to modify, counted in no change: read as the target's
+ *   automation's, and taken with their class. Absent as `changedDuring` is.
  */
 export interface ForgeSweepClasses {
   made: number;
@@ -1901,6 +1913,9 @@ export interface ForgeSweepClasses {
   changed?: number;
   changedIn?: Partial<Record<'made' | 'madeOver' | 'late' | 'untied', number>>;
   changedDuring?: number;
+  redatedByAutomation?: Partial<
+    Record<'made' | 'madeOver' | 'late' | 'untied', ForgeRedatedByAutomation>
+  >;
 }
 
 /** An object a sweep could not look at, and why, in the org's words or the sweep's. */
@@ -1951,6 +1966,11 @@ export interface ForgeSweepListing {
   looked: string[];
   /** Per object, what was found; objects with nothing found are left out. */
   found: ForgeSweepFound[];
+  /**
+   * The names of the users `ForgeSweepClasses.redatedByAutomation` names, by
+   * Id, where the org said them. Absent when it names none.
+   */
+  userNames?: Record<string, string>;
   /** The objects that could not be looked at. */
   unread: ForgeSweepUnread[];
   /** What of the target's automation could not be read; absent when all of it was. */
@@ -2103,6 +2123,8 @@ export interface ForgeSweepObjectResult {
   keptChanged: number;
   /** Of `keptChanged`, those counted in `ForgeSweepClasses.changedDuring`. Absent when there were none. */
   keptChangedDuring?: number;
+  /** Of those it set out to delete, the ones `ForgeSweepClasses.redatedByAutomation` counts. Absent when there were none. */
+  redatedByAutomation?: ForgeRedatedByAutomation;
   /** Refused by the org. */
   refused: number;
   /** Why records were refused, in the org's words: each reason once, a few at most. */

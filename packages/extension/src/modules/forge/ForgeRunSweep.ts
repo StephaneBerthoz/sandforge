@@ -102,6 +102,8 @@ import {
 import {
   changesOfFound,
   foundChangeOf,
+  redatedAlso,
+  userNamesOf,
   type ChangesWhileWriting,
   type FoundChange,
 } from './changedWhileWriting.js';
@@ -1015,7 +1017,7 @@ async function readTiedRows(
         created,
         creator,
         references,
-        ...(typeof modifiedBy === 'string' ? { modifiedBy: recordKey(modifiedBy) } : {}),
+        ...(typeof modifiedBy === 'string' ? { modifiedBy } : {}),
         ...(typeof named === 'string' && named.trim() !== ''
           ? { name: named.trim().slice(0, 80) }
           : {}),
@@ -1316,9 +1318,13 @@ function classify(
     // By class: a list counted a task changed since among what --sweep-untied
     // would delete, which the sweep then kept.
     const changedIn: NonNullable<ForgeSweepClasses['changedIn']> = {};
+    const redated: NonNullable<ForgeSweepClasses['redatedByAutomation']> = {};
     for (const row of kept) {
       classes[row.class]++;
       if (row.sameSave) sameSave++;
+      if (row.changedBy === 'automation') {
+        redated[row.class] = redatedAlso(redated[row.class], row.modifiedBy ?? '');
+      }
       if (changedSince(row, lastWrite, removalSpans)) {
         changed++;
         changedIn[row.class] = (changedIn[row.class] ?? 0) + 1;
@@ -1338,6 +1344,7 @@ function classify(
         ...(sameSave > 0 ? { sameSave } : {}),
         ...(changed > 0 ? { changed, changedIn } : {}),
         ...(changedDuring > 0 ? { changedDuring } : {}),
+        ...(Object.keys(redated).length > 0 ? { redatedByAutomation: redated } : {}),
       },
     });
     if (classes.untied > 0) untied.push({ objectApiName, count: classes.untied });
@@ -1656,6 +1663,10 @@ async function findTied(
     }
   }
   classify(found, tied, ties, findings, last, removalSpans);
+  const named = listing.found.flatMap(({ classes }) =>
+    Object.values(classes?.redatedByAutomation ?? {}).flatMap(({ users }) => users),
+  );
+  if (named.length > 0) listing.userNames = await userNamesOf(org, named);
   if (stopped()) return halt();
   await setsOfWhatItTakes(org, describes, findings, {
     user,
@@ -1756,7 +1767,7 @@ async function setsOfWhatItTakes(
       id: set.id,
       created: set.created,
       modified: restamped ? Math.min(set.modified, set.created) : set.modified,
-      ...(set.modifiedBy !== undefined ? { modifiedBy: recordKey(set.modifiedBy) } : {}),
+      ...(set.modifiedBy !== undefined ? { modifiedBy: set.modifiedBy } : {}),
       class: weakest,
       turn: 'before',
     };
@@ -1828,11 +1839,12 @@ function changedSince(
 
 /** Whether a removal of the run, as the user it ran as, last modified the record while it ran. */
 function byRemoval(row: SweepRow, removalSpans: readonly ForgeRemovalSpan[]): boolean {
+  const { modifiedBy } = row;
   return (
-    row.modifiedBy !== undefined &&
+    modifiedBy !== undefined &&
     removalSpans.some(
       (span) =>
-        row.modifiedBy === recordKey(span.userId) &&
+        recordKey(modifiedBy) === recordKey(span.userId) &&
         row.modified >= epochOf(span.first) &&
         row.modified <= epochOf(span.last),
     )
@@ -2406,6 +2418,12 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
             sweep.result.keptDependents = (sweep.result.keptDependents ?? 0) + 1;
             sweep.result.heldBy = [...new Set([...(sweep.result.heldBy ?? []), ...holders])];
             continue;
+          }
+          if (row.changedBy === 'automation' && !options.includeChanged) {
+            sweep.result.redatedByAutomation = redatedAlso(
+              sweep.result.redatedByAutomation,
+              row.modifiedBy ?? '',
+            );
           }
           automationMade.add(row.id);
           if (row.turn === 'before') before.push(row.id);

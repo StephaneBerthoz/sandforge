@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type {
+  ForgeRedatedByAutomation,
   ForgeRemovalLeftCount,
   ForgeSweepClasses,
   ForgeSweepLeftClass,
@@ -116,6 +117,54 @@ function classParts(t: TFunction, classes: ForgeSweepClasses): string[] {
     changed > 0 ? counted(t, 'runRemoval.sweep.classChanged', changed) : '',
     during > 0 ? counted(t, 'runRemoval.sweep.classChangedDuring', during) : '',
   ].filter(Boolean);
+}
+
+/** Props for {@link RedatedByAutomationLine}. */
+export interface RedatedByAutomationLineProps {
+  redated: ForgeRedatedByAutomation | undefined;
+  /** What the users are called, by Id: named by their Id where the org did not say. */
+  userNames: Readonly<Record<string, string>> | undefined;
+  testId: string;
+}
+
+/**
+ * Of one object's records, those someone else than the run's user was the
+ * last to modify that go all the same, with who: only the reader knows that
+ * user for a colleague rather than an integration's.
+ */
+export const RedatedByAutomationLine: React.FC<RedatedByAutomationLineProps> = ({
+  redated,
+  userNames,
+  testId,
+}) => {
+  const { t } = useTranslation();
+  if (!redated || redated.count === 0) return null;
+  return (
+    <p data-testid={testId} className="ml-3 mt-0.5 wrap-break-word">
+      {counted(t, 'runRemoval.resultRedatedByAutomation', redated.count, {
+        users: redated.users.map((user) => userNames?.[user] ?? user).join(', '),
+      })}
+    </p>
+  );
+};
+
+/** Of what a sweep ties to an object, in the classes it takes, what it takes for the target's automation. */
+function redatedIn(
+  classes: ForgeSweepClasses | undefined,
+  taken: { late: boolean; untied: boolean },
+): ForgeRedatedByAutomation | undefined {
+  const { made, madeOver, late, untied } = classes?.redatedByAutomation ?? {};
+  const said = [
+    made,
+    madeOver,
+    taken.late ? late : undefined,
+    taken.untied ? untied : undefined,
+  ].filter((each) => each !== undefined);
+  if (said.length === 0) return undefined;
+  return {
+    count: said.reduce((sum, { count }) => sum + count, 0),
+    users: [...new Set(said.flatMap(({ users }) => users))],
+  };
 }
 
 /**
@@ -403,10 +452,11 @@ export const ForgeSweepListingView: React.FC<ForgeSweepListingViewProps> = ({
   // nothing takes nothing while it is refused, ticked or not.
   const offered =
     ticks !== undefined && onTicksChange !== undefined && listing.refusal === undefined;
-  const ownWork = ownWorkKey(listing.found, {
+  const ticked = {
     late: offered && ticks.sweepLate === true && listing.lateRefusal === undefined,
     untied: offered && ticks.sweepUntied === true && listing.untied?.refusal === undefined,
-  });
+  };
+  const ownWork = ownWorkKey(listing.found, ticked);
   return (
     <>
       {listing.window && (
@@ -446,6 +496,11 @@ export const ForgeSweepListingView: React.FC<ForgeSweepListingViewProps> = ({
                   {classParts(t, found.classes).join(' · ')}
                 </p>
               )}
+              <RedatedByAutomationLine
+                redated={redatedIn(found.classes, ticked)}
+                userNames={listing.userNames}
+                testId={`forge-sweep-redated-by-automation-${found.objectApiName}`}
+              />
               {found.names.length > 0 && (
                 <details className="ml-3">
                   <summary className="cursor-pointer text-text-secondary">
@@ -684,6 +739,11 @@ export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({ result
             <span className="font-mono text-text-primary">{object.objectApiName}</span>
             {': '}
             {sweepParts(t, object).join(' · ') || t('runRemoval.sweep.nothing')}
+            <RedatedByAutomationLine
+              redated={object.redatedByAutomation}
+              userNames={undefined}
+              testId={`forge-sweep-result-redated-by-automation-${object.objectApiName}`}
+            />
             {object.reasons.length > 0 && (
               <ul className="ml-3 mt-0.5 list-disc list-inside wrap-break-word">
                 {object.reasons.map((reason) => (

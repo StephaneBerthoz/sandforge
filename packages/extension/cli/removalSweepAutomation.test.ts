@@ -483,6 +483,47 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
     },
   );
 
+  it.runIf(name === 'sandforge-clone')(
+    'takes that asset when an integration that wrote to all the run’s records changed it once the run had ended, and names that user before and after',
+    async () => {
+      const integration = fakeId('005', 3);
+      const read = summary() as { result: { writtenBetween: object } };
+      Object.assign(read.result.writtenBetween, {
+        lastModified: [
+          { objectApiName: 'Case', records: 9, by: [{ userId: integration, records: 9, soon: 9 }] },
+        ],
+      });
+      writeFileSync(file, JSON.stringify(read));
+      org.add('User', { ...rec(integration, 'Data Integration'), UserType: 'Standard' });
+      Object.assign(org.row('Asset', ASSET) ?? {}, {
+        LastModifiedById: integration,
+        LastModifiedDate: '2026-10-01T10:00:07.000+0000',
+      });
+      const said =
+        /^ {6}1 last changed as the run wrote by Data Integration, who changed nearly all/m;
+
+      await remove('--sweep', '--preview');
+      expect(stdout).toMatch(said);
+      expect(org.ids('Asset')).toEqual([ASSET]);
+      await remove('--sweep-list', '--json');
+      expect(JSON.parse(stdout)).toMatchObject({
+        listing: {
+          found: [
+            {
+              objectApiName: 'Asset',
+              classes: { redatedByAutomation: { made: { count: 1, users: [integration] } } },
+            },
+          ],
+          userNames: { [integration]: 'Data Integration' },
+        },
+      });
+
+      expect(await remove('--sweep', '--mute-automation')).toBeUndefined();
+      expect(stdout.slice(stdout.indexOf('sweep: SUCCESS'))).toMatch(said);
+      expect(org.ids('Asset')).toEqual([]);
+    },
+  );
+
   describe('that leaves a task tied to nothing of the run', () => {
     beforeEach(() => {
       org.add('Task', rec(fakeId('00T', 1), 'Loose task'));

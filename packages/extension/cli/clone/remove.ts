@@ -155,6 +155,7 @@ import {
   summarySweepTies,
   type RunInParts,
 } from '../removal/sweepCli.js';
+import { namedIn, redatedByAutomationLines } from '../removal/redatedByAutomation.js';
 import { callWritesOf } from '../removal/writtenOver.js';
 import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
 import { savedText, textNamedBy } from '../savedText.js';
@@ -527,23 +528,6 @@ function redatedLines({ keptRedated = 0 }: Pick<KeptAsChanged, 'keptRedated'>): 
 }
 
 /**
- * Of one object's records, those someone else than the run's user was the last
- * to modify that the removal takes all the same, with who: only the reader
- * knows that user for a colleague rather than an integration's.
- */
-function redatedByAutomationLines(
-  { redatedByAutomation: redated }: Pick<ForgeUndoObjectResult, 'redatedByAutomation'>,
-  named: (userId: string) => string = (userId) => userId,
-): string[] {
-  if (!redated) return [];
-  return [
-    `      ${redated.count} last changed as the run wrote by ${redated.users.map(named).join(', ')}, ` +
-      'who changed nearly all it wrote, or nearly all of one object as it wrote it: read as the ' +
-      "target's automation, and not kept for it",
-  ];
-}
-
-/**
  * What goes from under the records kept as changed since the run: said to
  * stay, an order in Draft lost unsaid the lines the run had written under it.
  */
@@ -608,7 +592,7 @@ export function removalLines(
     ...objects.flatMap((o) => [
       `  ${o.objectApiName}: ${removalCounts(o) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
       ...redatedLines(o),
-      ...redatedByAutomationLines(o),
+      ...redatedByAutomationLines(o.redatedByAutomation),
       ...underKeptLines(o, 'went'),
       ...tookAlongLines(o),
       ...o.reasons.map((reason) => `      ${reason}`),
@@ -1590,7 +1574,7 @@ async function removeUnderItsLock(
     if (objects.length > 0 || !sweep) {
       for (const line of removalLines(status, objects, unreachable)) console.log(line);
     }
-    if (sweep) for (const line of sweepLines(sweep)) console.log(line);
+    if (sweep) for (const line of sweepLines(sweep, sweepListing?.userNames)) console.log(line);
     for (const line of heldLines(objects)) console.log(line);
     for (const line of heldByOtherPartsLines(keptForParts)) console.log(line);
     if (removalsFile) {
@@ -2319,7 +2303,7 @@ export function clonePreviewLines(
   notes: readonly string[],
   includeChanged: boolean,
 ): string[] {
-  const named = (userId: string): string => preview.userNames[userId] ?? userId;
+  const named = namedIn(preview.userNames);
   const lines = ['preview: what a removal would do; nothing was written'];
   for (const o of preview.objects) {
     const counts = [
@@ -2343,7 +2327,7 @@ export function clonePreviewLines(
     }
     lines.push(
       ...redatedLines(o),
-      ...redatedByAutomationLines(o, named),
+      ...redatedByAutomationLines(o.redatedByAutomation, named),
       ...underKeptLines(o, 'goes'),
       ...tookAlongLines(o, 'run', 'would take'),
     );
