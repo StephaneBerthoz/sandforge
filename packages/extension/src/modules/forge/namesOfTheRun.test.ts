@@ -1,0 +1,300 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { FieldInfo } from './ForgeExecutor.js';
+import { ForgeAnonymizer, type ForgeAnonymizeRequest } from './ForgeAnonymizer.js';
+import {
+  NO_FIELDS,
+  NamesOfTheRun,
+  anonymizedAs,
+  nameFieldsOf,
+  namesAheadRequests,
+  namesOf,
+  namesStatement,
+  type AnonymizedAs,
+  type NamesRead,
+} from './namesOfTheRun.js';
+
+const field = (name: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
+  name,
+  queryable: true,
+  createable: true,
+  isReference: false,
+  type: 'string',
+  ...more,
+});
+
+/** `selected` of an object, all of its fields. */
+function of(
+  objectApiName: string,
+  selected: string[],
+  rename: Record<string, string> = {},
+): AnonymizedAs {
+  const described = selected.map((name) => field(name));
+  return anonymizedAs(NO_FIELDS, objectApiName, selected, described, rename);
+}
+
+/** Writes each field of a record as its name and the record's id. */
+const anonymize = (request: ForgeAnonymizeRequest): Record<string, unknown>[] =>
+  request.records.map((record, row) =>
+    Object.fromEntries(
+      Object.keys(record).map((name) => [name, `${name}-${request.sourceIds[row]}`]),
+    ),
+  );
+
+const MARIE = { Id: '003000000000001AAA', FirstName: 'Marie', LastName: 'Dupont' };
+
+/** What a text naming Marie Dupont, and Acme, reads for the names held. */
+function found(names: NamesOfTheRun, text: string, source: Record<string, unknown> = {}): string[] {
+  const around = names.of(of('Task', []), [source])(0);
+  return [
+    ...(around?.foundIn(text, []) ?? []).map(({ replacement }) => replacement),
+    ...(around?.companies ?? []).map(({ masked }) => String(masked)),
+  ];
+}
+
+describe('nameFieldsOf', () => {
+  it.each([
+    [
+      'Contact',
+      ['LastName', 'FirstName', 'MiddleName', 'Suffix', 'AssistantName', 'Email'],
+      {
+        person: { first: 'FirstName', last: 'LastName', middle: 'MiddleName' },
+        whole: ['AssistantName'],
+      },
+    ],
+    [
+      'Lead',
+      ['FirstName', 'LastName', 'Company'],
+      { person: { first: 'FirstName', last: 'LastName' }, company: 'Company', whole: [] },
+    ],
+    ['Account', ['Name', 'Phone'], { company: 'Name', whole: [] }],
+    [
+      'Case',
+      ['SuppliedName', 'SuppliedCompany'],
+      { company: 'SuppliedCompany', whole: ['SuppliedName'] },
+    ],
+    // The account's own name, not the one it trades under.
+    ['Account', ['Tradestyle', 'Name'], { company: 'Name', whole: [] }],
+    [
+      'Contact',
+      ['Spouse_Name__c', 'FirstName', 'LastName'],
+      { person: { first: 'FirstName', last: 'LastName' }, whole: ['Spouse_Name__c'] },
+    ],
+    ['MessagingEndUser', ['Name'], { whole: ['Name'] }],
+    // A quote's, a company's as often.
+    ['Quote', ['QuoteToName'], { whole: [] }],
+    // A custom pair, where one field says each.
+    [
+      'Member__c',
+      ['First_Name__c', 'Last_Name__c'],
+      { person: { first: 'First_Name__c', last: 'Last_Name__c' }, whole: [] },
+    ],
+    // Two people on one record: which last name goes with which first name is unsaid.
+    [
+      'Couple__c',
+      ['First_Name__c', 'Second_First_Name__c', 'Last_Name__c', 'Second_Last_Name__c'],
+      { whole: [] },
+    ],
+    // The run writes the first name as read: no full name is anonymized.
+    ['Contact', ['LastName'], { whole: [] }],
+  ])('names the fields of %s that hold a name', (object, selected, expected) => {
+    expect(nameFieldsOf(of(object, selected))).toEqual(expected);
+  });
+});
+
+describe('NamesOfTheRun', () => {
+  it('writes in a text what the run writes on the record, under the name a mapping gives the field', () => {
+    const names = new NamesOfTheRun(anonymize);
+    names.take(of('Contact', ['FirstName', 'LastName'], { FirstName: 'Given__c' }), [MARIE]);
+
+    expect(found(names, 'Marie Dupont')).toEqual([
+      'Given__c-003000000000001AAA LastName-003000000000001AAA',
+    ]);
+  });
+
+  it('asks the anonymizer once for each person, however often their rows come', () => {
+    const asked = vi.fn(anonymize);
+    const names = new NamesOfTheRun(asked);
+    for (let time = 0; time < 3; time++)
+      names.take(of('Contact', ['FirstName', 'LastName']), [MARIE]);
+
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes the persona the run draws for the record, asked before or after its rows', () => {
+    const anonymizer = new ForgeAnonymizer();
+    const run = (request: ForgeAnonymizeRequest) => anonymizer.anonymize(request);
+    const names = new NamesOfTheRun(run);
+    const contact = of('Contact', ['FirstName', 'LastName', 'Email']);
+    names.take(contact, [MARIE]);
+
+    const [written] = run({ ...contact, records: [MARIE], sourceIds: [MARIE.Id] });
+    expect(found(names, 'Marie Dupont')).toEqual([
+      `${String(written['FirstName'])} ${String(written['LastName'])}`,
+    ]);
+  });
+
+  it.each([
+    ['Contact', 'Spouse_Name__c'],
+    ['MessagingEndUser', 'Name'],
+    ['Case', 'SuppliedName'],
+  ])(
+    'writes a name held whole, of %s.%s, as the mode everything writes it there',
+    (object, name) => {
+      const anonymizer = new ForgeAnonymizer(undefined, 'a-salt-of-the-test');
+      const run = (request: ForgeAnonymizeRequest) => anonymizer.anonymize(request);
+      const names = new NamesOfTheRun(run);
+      const row = { Id: '003000000000003AAA', [name]: 'Rosalie Marchand' };
+      names.take(of(object, [name]), [row]);
+
+      const [written] = run({
+        ...of(object, [name]),
+        everything: true,
+        records: [{ [name]: 'Rosalie Marchand' }],
+        sourceIds: [row.Id],
+      });
+      expect(written[name]).toEqual(expect.not.stringContaining('Marchand'));
+      expect(found(names, 'Rosalie Marchand')).toEqual([written[name]]);
+    },
+  );
+
+  it('holds a person account as a person, and not the contact the platform makes of it', () => {
+    const names = new NamesOfTheRun(anonymize);
+    const person = { ...MARIE, Id: '001000000000001AAA', Name: 'Marie Dupont' };
+    names.take(of('Account', ['Name', 'FirstName', 'LastName']), [person]);
+    names.take(of('Contact', ['FirstName', 'LastName']), [{ ...MARIE, IsPersonAccount: true }]);
+
+    expect(names.report()).toEqual({ namesInTexts: { people: 1, companies: 0 } });
+    expect(found(names, 'Marie Dupont', { AccountId: person.Id })).toEqual([
+      'FirstName-001000000000001AAA LastName-001000000000001AAA',
+    ]);
+  });
+
+  it('says it met its bound', () => {
+    const names = new NamesOfTheRun(anonymize, 1);
+    names.take(of('Contact', ['FirstName', 'LastName']), [
+      MARIE,
+      { Id: '003000000000002AAA', FirstName: 'Paul', LastName: 'Durand' },
+    ]);
+
+    expect(names.report()).toEqual({
+      namesInTexts: { people: 1, companies: 0, past: { most: 1, people: true } },
+    });
+  });
+
+  it('says nothing when it held no name', () => {
+    expect(new NamesOfTheRun(anonymize).report()).toEqual({});
+  });
+});
+
+describe('the names read before the first write', () => {
+  const FIELDS: Record<string, string[]> = {
+    Account: ['Name'],
+    Contact: ['FirstName', 'LastName'],
+    Case: ['SuppliedName'],
+  };
+
+  function reading(more: Partial<NamesRead> = {}): NamesRead {
+    return {
+      copied: () => true,
+      describe: async (object) => [
+        field('Id'),
+        field('IsPersonAccount', { type: 'boolean', createable: false }),
+        ...FIELDS[object].map((name) => field(name)),
+      ],
+      as: (object) => of(object, FIELDS[object]),
+      pages: async function* pages(object) {
+        yield object === 'Contact' ? [MARIE] : [];
+      },
+      perRequest: () => 2_000,
+      stopped: () => false,
+      ...more,
+    };
+  }
+  const NODES = Object.keys(FIELDS).map((objectApiName) => ({ objectApiName }));
+
+  it('reads the people and the accounts, their name fields alone, one past its bound', async () => {
+    const pages = vi.fn(reading().pages);
+    const names = new NamesOfTheRun(anonymize, 10);
+    await names.readAhead(NODES, reading({ pages }));
+
+    expect(pages.mock.calls).toEqual([
+      ['Account', ['Id', 'Name'], 11],
+      ['Contact', ['Id', 'FirstName', 'LastName', 'IsPersonAccount'], 11],
+    ]);
+    expect(names.report()).toEqual({ namesInTexts: { people: 1, companies: 0 } });
+  });
+
+  it('asks for no field the source does not let its user read', async () => {
+    const pages = vi.fn(reading().pages);
+    await new NamesOfTheRun(anonymize).readAhead(
+      [{ objectApiName: 'Contact' }],
+      reading({
+        pages,
+        describe: async () => [
+          field('Id'),
+          field('FirstName', { queryable: false }),
+          field('LastName'),
+        ],
+      }),
+    );
+
+    expect(pages.mock.calls[0]?.[1]).toEqual(['Id', 'LastName']);
+  });
+
+  it('says the object whose names the source refused, by a code, and reads the next', async () => {
+    const names = new NamesOfTheRun(anonymize);
+    await names.readAhead(
+      NODES,
+      reading({
+        pages: async function* pages(object) {
+          if (object === 'Account') throw new Error('INVALID_FIELD: No such column "Marie"');
+          yield [MARIE];
+        },
+      }),
+    );
+
+    expect(names.report()).toEqual({
+      namesInTexts: {
+        people: 1,
+        companies: 0,
+        unread: [{ objectApiName: 'Account', code: 'INVALID_FIELD' }],
+      },
+    });
+  });
+
+  it('reads none of an object the run looks up in the target, nor once it is stopped', async () => {
+    const names = new NamesOfTheRun(anonymize);
+    await names.readAhead(NODES, reading({ copied: (object) => object !== 'Contact' }));
+    await names.readAhead(NODES, reading({ stopped: () => true }));
+
+    expect(names.report()).toEqual({});
+  });
+
+  it('counts its requests: a page of rows each, no more than the names kept', async () => {
+    const rows = new Map([
+      ['Account', 0],
+      ['Contact', 900_000],
+      ['Case', 50_000],
+    ]);
+
+    expect(await namesAheadRequests(rows, reading())).toBe(1 + 100);
+    expect(
+      await namesAheadRequests(rows, reading({ describe: () => Promise.reject(new Error('no')) })),
+    ).toBe(0);
+  });
+
+  it('reads them under the filter of the object', () => {
+    expect(namesStatement('Contact', ['Id'], "LastName = 'X' OR Id = null", 3)).toBe(
+      "SELECT Id FROM Contact WHERE (LastName = 'X' OR Id = null) ORDER BY Id LIMIT 3",
+    );
+  });
+});
+
+describe('namesOf', () => {
+  it('holds the names of a run in the mode everything alone', () => {
+    expect(namesOf({ everything: true }, anonymize).names).toBeInstanceOf(NamesOfTheRun);
+    expect(namesOf({}, anonymize)).toEqual({});
+    expect(namesOf({ everything: true }, null)).toEqual({});
+    expect(namesOf(undefined, anonymize)).toEqual({});
+  });
+});

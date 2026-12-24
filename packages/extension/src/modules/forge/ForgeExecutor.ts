@@ -8,6 +8,7 @@ import type {
   ForgeFieldExclusionUnmatched,
   ForgeFieldNotWritten,
   ForgeFieldsAnonymized,
+  NamesInTexts,
   ForgeFieldsLeftOut,
   ForgeFileObject,
   ForgeFileObjectReport,
@@ -353,7 +354,6 @@ import {
   keyedFieldOf,
   upsertKeyValue,
   writtenByTheRun,
-  writtenFieldFacts,
 } from './uniquePersonalFields.js';
 import type { InsertsAlone } from './ruledRows.js';
 import { keepPartialSummary } from './interruptedRun.js';
@@ -364,6 +364,15 @@ import {
   heldByTheirWhy,
 } from './privateContacts.js';
 import { AnonymizedAsWritten, type AnonymizedWrite } from './anonymizedAsWritten.js';
+import {
+  NO_FIELDS,
+  anonymizedAs,
+  namesAheadRequests,
+  namesOf,
+  namesStatement,
+  type NamesOfTheRun,
+  type NamesRead,
+} from './namesOfTheRun.js';
 import { TargetWatch } from './targetWatch.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
 import { ResumeStamps } from './resumeStamps.js';
@@ -1949,6 +1958,8 @@ export interface ExecutionSummary {
    * (`ForgeRunAnonymization.shortTextsOf`). Absent when it read none.
    */
   shortTexts?: ForgeFieldsAnonymized[];
+  /** The names of its other records the mode `everything` read its texts for. */
+  namesInTexts?: NamesInTexts;
   /**
    * Per object, the personal External IDs the run wrote as read, each the key
    * an upsert matched rows by (`KeysAsRead`). Absent when it wrote none so.
@@ -2865,6 +2876,8 @@ interface ExecutionState {
   readonly detectedPersonalFields: Map<string, string[]>;
   /** Per object, the fields anonymized and the short texts read in the rows the run sent. */
   readonly anonymizedAsWritten: AnonymizedAsWritten;
+  /** The names its texts are read for, in the mode `everything`. */
+  readonly names?: NamesOfTheRun;
   /** The contacts the run sent without their account: see `PrivateContacts`. */
   readonly privateContacts: PrivateContacts;
   /** The key each page of a run that upserts goes by, and the personal ones written as read. */
@@ -5751,10 +5764,10 @@ export class ForgeExecutor {
       anonymization.shortTextsOf?.(objectApiName, fieldInfos, rename, write.targetFields) ?? [];
     if (selected.length === 0 && texts.length === 0) return rows;
     state.anonymizedAsWritten.note(objectApiName, selected, texts, rename, rows, write);
-    const described = new Map(fieldInfos.map((f) => [f.name, f]));
-    const classes = anonymization.classes?.[objectApiName];
+    const as = anonymizedAs(anonymization, objectApiName, selected, fieldInfos, rename, write);
+    const names = state.names?.of(as, sources);
     return state.anonymize({
-      objectApiName,
+      ...as,
       records: rows,
       // A mapping may put one personal field onto another the source also
       // holds: both are what the row's texts may name.
@@ -5763,24 +5776,38 @@ export class ForgeExecutor {
           .filter((name) => (rename[name] ?? name) === field)
           .map((name) => sources[row]?.[name]),
       sourceIds: sources.map((source) => String(source['Id'] ?? '')),
-      // With its length: a fictional number in place of a phone has to fit
-      // the field it goes in. With the class the org's classification gives
-      // it, which its category falls back on.
-      fields: selected.map((name) => {
-        const field = described.get(name);
-        const classification = classes?.[name];
-        return {
-          name: rename[name] ?? name,
-          type: field?.type ?? '',
-          ...(field?.length !== undefined ? { length: field.length } : {}),
-          ...(classification !== undefined ? { classification } : {}),
-          ...writtenFieldFacts(field, rename[name] ?? name, write.targetFields),
-        };
-      }),
-      methods: anonymization.methods,
       ...(anonymization.everything ? { everything: true } : {}),
       ...(texts.length > 0 ? { texts } : {}),
+      ...(names ? { names } : {}),
     });
+  }
+
+  /** How the run's names are read in the source, before it writes: see `NamesOfTheRun`. */
+  private namesRead(state: ExecutionState): NamesRead {
+    const { config, sample, sourceOrgId } = state;
+    const { anonymization = NO_FIELDS, fieldMappings } = config;
+    const drawn = (name: string): boolean => sample?.drawn.has(name) === true;
+    return {
+      copied: (name) => !config.referenceDataObjects.has(name) && state.writtenObjects.has(name),
+      describe: (name) => this.deps.describeFields(sourceOrgId, name),
+      as: (name, fields) => {
+        const selected =
+          anonymization.fields[name] ??
+          this.detectedPersonalFields(state, anonymization, name, fields);
+        return anonymizedAs(anonymization, name, selected, fields, fieldMappings[name] ?? {});
+      },
+      pages: (name, select, most) =>
+        sample && drawn(name)
+          ? this.pagesOfThePlanByIds(state, sample, name, select)
+          : pagesOfStatement(
+              this.deps,
+              sourceOrgId,
+              namesStatement(name, select, this.filterOf(state, name), most),
+            ),
+      perRequest: (name, select) =>
+        drawn(name) ? idsPerStatement(name, firstColumns(select)) : ROWS_PER_PAGE,
+      stopped: () => this.isAborted,
+    };
   }
 
   /**
@@ -5994,6 +6021,7 @@ export class ForgeExecutor {
     // 2 000 smaller calls until a gate that read the target's requests allows fewer.
     const splitting = limitSplitting();
     const bulk = await this.bulkTransportOf(config, targetOrgId);
+    const anonymize = config.anonymization ? this.anonymizerForRun() : null;
     const state: ExecutionState = {
       ...(bulk ? { bulk } : {}),
       config,
@@ -6107,7 +6135,7 @@ export class ForgeExecutor {
       namedByRowsHeldBack: new Map<string, HeldForExclusion>(),
       readAtItsTurn: new Map(),
       statusChildrenRead: new Map(),
-      anonymize: config.anonymization ? this.anonymizerForRun() : null,
+      anonymize,
       // An upsert matches by external id: one written neutralized is drawn the
       // same from one run to the next, or the next run matches nothing.
       contactPoints: config.keepContactPoints
@@ -6115,6 +6143,7 @@ export class ForgeExecutor {
         : new ContactPointNeutralizer(undefined, { upsertKeys: config.upsertMode === 'auto' }),
       detectedPersonalFields: new Map<string, string[]>(),
       anonymizedAsWritten: new AnonymizedAsWritten(),
+      ...namesOf(config.anonymization, anonymize),
       privateContacts: new PrivateContacts(runGraph, this.deps, targetOrgId),
       keysAsRead: new KeysAsRead(),
       fileScope: new Map<string, string[]>(),
@@ -6764,6 +6793,8 @@ export class ForgeExecutor {
     // gate is shown what a count of each table says it will write, before
     // anything is read.
     if (streamed && config.beforeWrite) await this.countBeforeWrite(state, runOrder);
+    // Its texts name people it has not read yet: their names, before it writes.
+    if (!twoPhase) await state.names?.readAhead(runOrder, this.namesRead(state));
 
     for (const node of runOrder) {
       // Abort is checked per node, not only per batch: waitIfPaused() runs
@@ -7028,6 +7059,7 @@ export class ForgeExecutor {
     // writes nothing: stopped before it, a dry run said "would be inserted" of
     // rows the write stage holds back, cleans or changes.
     if (twoPhase) {
+      state.names?.takeRead(state.preread, this.namesRead(state));
       for (const node of this.writeOrderOf(state)) {
         if (this.isAborted) {
           throw new ForgeAbortedError(
@@ -9378,6 +9410,7 @@ export class ForgeExecutor {
           ? (await this.readOfThePlan(state, state.sample, node, rows)).requests
           : pages(rows);
     }
+    if (state.names) requests += await namesAheadRequests(readOnce, this.namesRead(state));
     const emails = written.find(({ node }) => node.objectApiName === EMAIL_MESSAGE);
     if (emails && emails.read > 0 && written.some(({ node }) => node.objectApiName === TASK)) {
       const naming = await this.countOf(state, EMAIL_MESSAGE, 'ActivityId != null');
@@ -12276,6 +12309,7 @@ export class ForgeExecutor {
       // graph alone names none of a parent read from outside it, and the
       // verification of the values left its copies unread and uncounted.
       ...(state.anonymize ? state.anonymizedAsWritten.report() : {}),
+      ...state.names?.report(),
       ...state.keysAsRead.report(),
       ...ownersOrNothing(ownersReportOf(state, state.ownersSent, state.sameOwners !== undefined)),
       ...(state.writtenBetween ? { writtenBetween: { ...state.writtenBetween } } : {}),

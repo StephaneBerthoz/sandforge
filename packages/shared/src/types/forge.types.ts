@@ -2484,6 +2484,28 @@ export interface ForgeFieldsAnonymized {
 }
 
 /**
+ * The names a run in the mode `everything` read its texts for, besides those
+ * of each record: the full names of the people it copies, and the companies
+ * a record is tied to. Counts and API names, never a name.
+ */
+export interface NamesInTexts {
+  /** The people whose full name every text was read for. */
+  people: number;
+  /** The companies whose name the texts of the records tied to them were read for. */
+  companies: number;
+  /**
+   * Set when the run copied more people, or more companies, than it keeps
+   * the names of (`most`): a text may still name one of the others.
+   */
+  past?: { most: number; people?: true; companies?: true };
+  /**
+   * The objects whose names it could not read before it wrote, with why, as a
+   * code: a text written before their records were read may still name one.
+   */
+  unread?: Array<{ objectApiName: string; code: string }>;
+}
+
+/**
  * A field the user left out (`ForgeConfig.fieldExclusions`) that names
  * nothing in the source: no object of that name (`missing: 'object'`), or no
  * field of that name on it (`'field'`). A name that differs from the source's
@@ -3627,6 +3649,12 @@ export interface ForgeExecutionResult {
    * before it was kept, whose short texts are not compared.
    */
   shortTexts?: ForgeFieldsAnonymized[];
+  /**
+   * The names of its other records the mode `everything` read its texts for.
+   * Absent when it held none, and from runs recorded before it was kept,
+   * whose texts were read for the names of their own record alone.
+   */
+  namesInTexts?: NamesInTexts;
   /**
    * Whose the records it wrote went in as, kept or given to the user it wrote
    * as, with why (`ForgeConfig.owners`). Absent from a run that wrote no

@@ -151,14 +151,14 @@ function wordsOfName(name: string): string[] {
 
 /**
  * The words of a value a first name is looked for by, its title and a trailing
- * initial left out. One initial alone is none: "M. Martin" is any Mr Martin.
+ * initial left out. "M." alone is none: "M. Martin" is any Mr Martin.
  */
 function firstNameWords(value: string): string[] | undefined {
   const words = wordsOfName(value);
   while (words.length > 1 && TITLE.test(words[0])) words.shift();
   // "John Q." is John: an initial is read between the two names of any person.
   while (words.length > 1 && words[words.length - 1].length === 1) words.pop();
-  if (words.length === 0 || words.length > FIRST_WORDS || /^[a-z]$/.test(words[0])) {
+  if (words.length === 0 || words.length > FIRST_WORDS || words[0] === 'm') {
     return undefined;
   }
   return words.every((word) => NO_FIRST_NAME.has(word)) ? undefined : words;
@@ -171,6 +171,11 @@ function lastNameWords(value: string): string[] | undefined {
     return undefined;
   }
   return words;
+}
+
+/** What a person is found by: their first name and their last name, as their folded words. */
+function keyOf(firsts: readonly string[], lasts: readonly string[]): string {
+  return `${firsts.join(' ')}|${lasts.join(' ')}`;
 }
 
 /** The first fifteen characters of a record id, by which either length of it is one. */
@@ -246,7 +251,8 @@ export class RunNames {
 
   /**
    * Take a person whose name one field holds whole — the name a web form
-   * supplied, an assistant's —, once. One word is no full name.
+   * supplied, an assistant's —, unless it holds someone of that name: every
+   * email of one sender holds it again. One word is no full name.
    */
   addWhole(id: string, name: unknown, written: () => string | null): void {
     if (typeof name !== 'string' || isPlaceholder(name)) return;
@@ -257,7 +263,7 @@ export class RunNames {
     const [last, first] = parts.join(' ').split(/\s*,\s*/);
     const firsts = firstNameWords(first ?? parts[0]);
     const lasts = lastNameWords(first === undefined ? parts.slice(1).join(' ') : last);
-    if (!firsts || !lasts) return;
+    if (!firsts || !lasts || this.people.has(keyOf(firsts, lasts))) return;
     this.keep(id, firsts, lasts, () => {
       const whole = written();
       return whole === name ? undefined : { id, first: null, last: null, whole };
@@ -270,7 +276,7 @@ export class RunNames {
     lasts: readonly string[],
     make: () => Kept | undefined,
   ): void {
-    const key = `${firsts.join(' ')}|${lasts.join(' ')}`;
+    const key = keyOf(firsts, lasts);
     let last = this.people.get(key);
     for (let same = 1; last !== undefined; same++) {
       if (last.id === id || same >= SAME_NAME_MOST) return;
@@ -314,6 +320,24 @@ export class RunNames {
   }
 
   /**
+   * Note the companies a record points at, for those that point at it: a
+   * comment names the account of its case.
+   */
+  tie(record: Readonly<Record<string, unknown>>): void {
+    const id = record['Id'];
+    if (this.companies.size === 0 || typeof id !== 'string') return;
+    let tied: KnownValue[] | undefined;
+    for (const [field, value] of Object.entries(record)) {
+      const company =
+        field !== 'Id' && mayBeAnId(value) ? this.companies.get(idKey(value)) : undefined;
+      if (company && !tied?.includes(company)) (tied ??= []).push(company);
+    }
+    if (!tied) return;
+    if (this.ties.size < this.most) this.ties.set(idKey(id), tied);
+    else this.past.companies = true;
+  }
+
+  /**
    * What the texts of one record are read for: the people of the run, those
    * it is about first where two have one name, and the companies it is tied
    * to.
@@ -322,7 +346,6 @@ export class RunNames {
    *   source's ids.
    */
   around(record: Readonly<Record<string, unknown>>): NamesAround {
-    const id = typeof record['Id'] === 'string' ? record['Id'] : undefined;
     const about = new Set<string>();
     const direct = new Set<KnownValue>();
     const through = new Set<KnownValue>();
@@ -335,10 +358,6 @@ export class RunNames {
       const company = this.companies.get(key);
       if (company) direct.add(company);
       for (const tied of this.ties.get(key) ?? []) through.add(tied);
-    }
-    if (id !== undefined && direct.size > 0) {
-      if (this.ties.size < this.most) this.ties.set(idKey(id), [...direct]);
-      else this.past.companies = true;
     }
     return {
       companies: [...new Set([...direct, ...through])],
@@ -402,8 +421,11 @@ export class RunNames {
       const from = at + length;
       for (let middle = 0; middle <= MIDDLE_WORDS; middle++) {
         const last = from + middle;
-        if (read.joinAfter(last - 1) !== 'space') {
-          if (read.joinAfter(last - 1) === 'hyphen') continue;
+        const join = read.joinAfter(last - 1);
+        // "Marie. Dupont" may end a sentence between two people; a
+        // verification reads it as hers, and so does the run.
+        if (join !== 'space' && !(join === 'dot' && middle === 0)) {
+          if (join === 'hyphen') continue;
           break;
         }
         const between = middle === 0 ? undefined : read.words.slice(from, last).join(' ');
@@ -501,7 +523,8 @@ class WordsOfText {
 
   /** What the text holds between a word and the next one, an initial's dot left out. */
   between(at: number): string {
-    return this.text.slice(this.ends[at], this.starts[at + 1]).replace(DOTTED, ' ');
+    const between = this.text.slice(this.ends[at], this.starts[at + 1]);
+    return this.words[at].length === 1 ? between.replace(DOTTED, ' ') : between;
   }
 
   /** How a word is joined to the next one: undefined before the first and after the last. */
@@ -509,8 +532,8 @@ class WordsOfText {
     if (at < 0 || at + 1 >= this.count) return undefined;
     const between = this.plain.slice(this.ends[at], this.starts[at + 1]);
     if (between === ' ' || SPACED.test(between)) return 'space';
-    // A sentence may end between two names, "I saw Marie. Dupont called.":
-    // only an initial's dot joins them. Within one name, "St. John", any does.
+    // An initial's dot joins two names as a space does; another ends a word
+    // shortened, "St. John", or a sentence.
     if (DOTTED.test(between)) return this.words[at].length === 1 ? 'space' : 'dot';
     if (HYPHEN.test(between)) return 'hyphen';
     if (APOSTROPHE.test(between)) return 'apostrophe';
@@ -541,13 +564,15 @@ class WordsOfText {
 
   /**
    * Whether the words of a match name someone: a first name that is a verb as
-   * well, with a capital to each word.
+   * well, with a capital to each word; one that is an initial, as one.
    *
    * @param first - Where the first name starts, and of how many words it is.
    * @param from - Where the match starts, and the word past its end.
    */
   isNamed(first: number, length: number, from: number, end: number): boolean {
-    if (length > 1 || !ALSO_A_VERB.has(this.words[first])) return true;
+    if (length > 1) return true;
+    if (/^[a-z]$/.test(this.words[first])) return this.isInitial(first);
+    if (!ALSO_A_VERB.has(this.words[first])) return true;
     for (let at = from; at < end; at++) if (!this.isCapital(at)) return false;
     return true;
   }

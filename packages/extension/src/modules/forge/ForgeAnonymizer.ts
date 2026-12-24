@@ -33,7 +33,7 @@ import {
 } from '../dataops/everyPersonalField.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { redactShortText } from '../dataops/shortTextRedaction.js';
-import type { KnownValue } from '../dataops/textRedaction.js';
+import type { KnownValue, NamesAround } from '../dataops/textRedaction.js';
 import { redactText } from '../dataops/textRedaction.js';
 import { DistinctPseudonyms, keyedFieldOf } from './uniquePersonalFields.js';
 
@@ -185,6 +185,8 @@ export interface ForgeAnonymizeRequest {
    * does not hold one is left without it.
    */
   texts?: readonly PIIFieldInfo[];
+  /** The names of the run's other records a row's texts are read for (`NamesOfTheRun`). */
+  names?: (row: number) => NamesAround | undefined;
 }
 
 /**
@@ -684,6 +686,7 @@ export class ForgeAnonymizer {
         SHORT_TEXT_KNOWN.has(this.categoryOf(request.objectApiName, field, request.everything)),
       ),
     );
+    const names = request.names?.(row);
     for (const name of texts) {
       const held = original[name];
       // Held to its field's length: the address redact writes is longer than
@@ -692,13 +695,15 @@ export class ForgeAnonymizer {
       // `String.length`: a text redact left as it was read fits it, and is
       // not cut.
       const length = request.fields.find((field) => field.name === name)?.length;
-      written[name] = typeof held === 'string' ? redactText(held, { known, digest, length }) : held;
+      written[name] =
+        typeof held === 'string' ? redactText(held, { known, names, digest, length }) : held;
     }
     // A short text the row holds, read for the personal data it holds; one it
     // does not hold stays out of the row, which writes no field it lacks.
     for (const field of short) {
       written[field.name] = redactShortText(original[field.name] as string, {
         known: knownToShort,
+        names,
         digest,
         length: field.length,
         field: field.name,

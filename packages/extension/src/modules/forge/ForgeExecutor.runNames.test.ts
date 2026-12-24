@@ -1,0 +1,410 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
+import { canonicalRecordId } from '../../core/common/existingRecordMatch.js';
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
+import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
+import { runAnonymization } from './ForgeAnonymizer.js';
+import { ForgeExecutor } from './ForgeExecutor.js';
+import type {
+  ExecuteOptions,
+  ExecutionSummary,
+  FieldInfo,
+  ForgeExecutorDeps,
+  ForgeWriteBoundary,
+} from './ForgeExecutor.js';
+import { anonymizedOfRun, verifyCloneMasking, type CloneOrg } from './forgeMaskingVerify.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * A clone in the mode everything reads each text for the people and the
+ * companies of the whole run. A text was compared with the values of its own
+ * record alone: a case naming a contact of the same run, an opportunity named
+ * after its account, reached the target with the real names.
+ */
+
+type Row = Record<string, unknown>;
+
+const id = (prefix: string, n: number, org = 'S'): string =>
+  canonicalRecordId(`${prefix}${org}${String(n).padStart(11, '0')}`)!;
+
+const text = (name: string, type = 'string', length = 255): FieldInfo => ({
+  name,
+  queryable: true,
+  createable: name !== 'Id',
+  updateable: name !== 'Id',
+  isReference: false,
+  type,
+  ...(name === 'Id' ? {} : { length }),
+});
+const lookup = (name: string, ...referenceTo: string[]): FieldInfo => ({
+  name,
+  queryable: true,
+  createable: true,
+  updateable: true,
+  isReference: true,
+  type: 'reference',
+  referenceTo,
+  nillable: true,
+});
+
+const PREFIX: Record<string, string> = {
+  Account: '001',
+  Contact: '003',
+  Lead: '00Q',
+  Opportunity: '006',
+  Case: '500',
+  CaseComment: '00a',
+};
+
+const ACME = id('001', 1);
+const ORANGE = id('001', 2);
+const MARIE = id('003', 1);
+const CASE = id('500', 1);
+
+/** The org: every field its user sees, and the records it holds. */
+const SOURCE: Record<string, { fields: FieldInfo[]; rows: Row[] }> = {
+  Account: {
+    fields: [text('Id', 'id'), text('Name'), text('Description', 'textarea', 32000)],
+    rows: [
+      // Written before the contacts are read.
+      { Id: ACME, Name: 'Acme', Description: 'Marie Dupont signs, Rose waters the garden.' },
+      { Id: ORANGE, Name: 'Orange', Description: 'Ask Paul Durand.' },
+    ],
+  },
+  Contact: {
+    fields: [
+      text('Id', 'id'),
+      text('FirstName', 'string', 40),
+      text('LastName', 'string', 80),
+      lookup('AccountId', 'Account'),
+      text('Description', 'textarea', 32000),
+    ],
+    rows: [
+      { Id: MARIE, FirstName: 'Marie', LastName: 'Dupont', AccountId: ACME, Description: null },
+      {
+        Id: id('003', 2),
+        FirstName: 'Paul',
+        LastName: 'Durand',
+        AccountId: ORANGE,
+        Description: 'Reports to Marie Dupont of Acme.',
+      },
+    ],
+  },
+  Lead: {
+    fields: [
+      text('Id', 'id'),
+      text('FirstName', 'string', 40),
+      text('LastName', 'string', 80),
+      text('Company'),
+    ],
+    rows: [{ Id: id('00Q', 1), FirstName: 'Rose', LastName: 'Martin', Company: 'Globex' }],
+  },
+  Opportunity: {
+    fields: [text('Id', 'id'), text('Name', 'string', 120), lookup('AccountId', 'Account')],
+    rows: [
+      { Id: id('006', 1), Name: 'Acme - Renewal', AccountId: ACME },
+      { Id: id('006', 2), Name: 'Orange juice for Acme', AccountId: null },
+    ],
+  },
+  Case: {
+    fields: [
+      text('Id', 'id'),
+      text('Subject'),
+      text('SuppliedName', 'string', 80),
+      lookup('AccountId', 'Account'),
+      lookup('ContactId', 'Contact'),
+      text('Description', 'textarea', 32000),
+    ],
+    rows: [
+      {
+        Id: CASE,
+        Subject: 'DUPONT Marie called, Paris office',
+        SuppliedName: 'Zoé Bell',
+        AccountId: ACME,
+        ContactId: MARIE,
+        Description: 'With Rose Martin and Paul Durand, for Acme. Rose and Martin agree.',
+      },
+    ],
+  },
+  CaseComment: {
+    fields: [text('Id', 'id'), lookup('ParentId', 'Case'), text('CommentBody', 'textarea', 4000)],
+    rows: [{ Id: id('00a', 1), ParentId: CASE, CommentBody: 'Zoe Bell of Acme, then Paul Durand' }],
+  },
+};
+
+const OBJECTS = Object.keys(SOURCE);
+
+function graphOf(mode: 'standard' | 'everything', objects = OBJECTS): ForgeGraph {
+  const nodes = objects.map((objectApiName): ForgeGraphNode => {
+    const { fields, rows } = SOURCE[objectApiName];
+    const personal = personalFieldsOfMode(
+      (described) =>
+        described
+          .map(({ name }) => name)
+          .filter((name) => /^(?:First|Last|Supplied)Name$/.test(name)),
+      objectApiName,
+      fields.map((field) => ({ ...field, type: field.type ?? '' })),
+      mode,
+    );
+    return {
+      objectApiName,
+      recordCount: rows.length,
+      fieldCount: fields.length,
+      status: 'idle',
+      progress: 0,
+      included: true,
+      piiFields: personal,
+      anonymizeFields: personal,
+      level: 0,
+      successCount: 0,
+      failureCount: 0,
+      errors: [],
+      createableFieldCount: fields.length - 1,
+      estimatedSizeMB: 0,
+      estimatedApiCalls: 1,
+      batchStrategy: 'rest',
+    };
+  });
+  const edges = objects.flatMap((child) =>
+    SOURCE[child].fields.flatMap((field) =>
+      (field.referenceTo ?? [])
+        .filter((parent) => objects.includes(parent))
+        .map((parent) => ({
+          sourceObject: parent,
+          targetObject: child,
+          relationshipName: field.name,
+          type: 'lookup' as const,
+        })),
+    ),
+  );
+  return { nodes, edges, totalRecords: 0, estimatedSizeMB: 0, estimatedDurationSeconds: 0 };
+}
+
+interface Ran {
+  summary: ExecutionSummary;
+  /** What the target holds of each source record, by its source id. */
+  copies: Map<string, Row>;
+  /** The statements the source answered, in turn, and the objects written among them. */
+  timeline: string[];
+  target: Map<string, Map<string, Row>>;
+}
+
+/** Clone the org in `mode`, as `options` say. */
+async function clone(
+  mode: 'standard' | 'everything',
+  options: ExecuteOptions = {},
+  { refuse, objects = OBJECTS }: { refuse?: (soql: string) => boolean; objects?: string[] } = {},
+): Promise<Ran> {
+  const target = new Map<string, Map<string, Row>>();
+  const timeline: string[] = [];
+  const read = (soql: string): Row[] => {
+    timeline.push(soql);
+    if (refuse?.(soql)) {
+      throw Object.assign(new Error('INVALID_FIELD: No such column on entity'), {
+        errorCode: 'INVALID_FIELD',
+      });
+    }
+    const statement = parseSoql(soql);
+    const rows = selectFrom(SOURCE[statement.object]?.rows ?? [], statement);
+    return rows.map((row) =>
+      Object.fromEntries((statement.columns ?? []).map((name) => [name, row[name] ?? null])),
+    );
+  };
+  let created = 0;
+  const deps: ForgeExecutorDeps = {
+    describeFields: async (_org, object) => SOURCE[object].fields,
+    queryRecords: async (org, soql) => (org === 'src' ? read(soql) : []),
+    queryPages: (org, soql) =>
+      (async function* pages(): AsyncGenerator<Row[]> {
+        const rows = org === 'src' ? read(soql) : [];
+        for (let at = 0; at < Math.max(1, rows.length); at++) yield rows.slice(at, at + 1);
+      })(),
+    countRecords: async (_org, soql) => {
+      const object = /FROM (\w+)/.exec(soql)?.[1] ?? '';
+      return SOURCE[object]?.rows.length ?? 0;
+    },
+    insertRecords: async (_org, object, rows) => {
+      timeline.push(`insert ${object}`);
+      return rows.map((row) => {
+        const newId = id(PREFIX[object], ++created, 'T');
+        target.set(object, (target.get(object) ?? new Map<string, Row>()).set(newId, { ...row }));
+        return { id: newId, success: true, errors: [] };
+      });
+    },
+    updateRecords: async (_org, _object, rows) =>
+      rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
+    isObjectCreatable: async () => true,
+  };
+  const graph = graphOf(mode, objects);
+  const summary = await new ForgeExecutor(deps).execute(graph, 'src', 'tgt', () => undefined, {
+    anonymization: runAnonymization(true, graph, {}, () => [], mode),
+    ...options,
+  });
+  const copies = new Map<string, Row>();
+  for (const [sourceId, targetId] of Object.entries(summary.remapTable)) {
+    for (const table of target.values()) {
+      const row = table.get(targetId);
+      if (row) copies.set(sourceId, row);
+    }
+  }
+  return { summary, copies, timeline, target };
+}
+
+/** The three ways a run goes: written as read, a page at a time, or read whole first. */
+const WAYS: Array<[string, ExecuteOptions]> = [
+  ['object by object', {}],
+  ['page by page', { stream: { pageSize: 1 } }],
+  ['after everything is read', { beforeWrite: async () => undefined }],
+];
+
+describe('a clone in the mode everything, the names of its other records', () => {
+  it.each(WAYS)('writes in a text the name it writes on the record, read %s', async (_way, how) => {
+    const { copies, summary } = await clone('everything', how);
+    const of = (sourceId: string): Row => copies.get(sourceId)!;
+    const nameOf = (sourceId: string): string =>
+      `${String(of(sourceId)['FirstName'])} ${String(of(sourceId)['LastName'])}`;
+    const marie = nameOf(MARIE);
+    const paul = nameOf(id('003', 2));
+    const rose = nameOf(id('00Q', 1));
+    const acme = String(of(ACME)['Name']);
+    const zoe = String(of(CASE)['SuppliedName']);
+
+    expect(acme).not.toBe('Acme');
+    expect(of(ACME)['Description']).toBe(`${marie} signs, Rose waters the garden.`);
+    expect(of(ORANGE)['Description']).toBe(`Ask ${paul}.`);
+    // Tied to another account than the one the text names: its name stays.
+    expect(of(id('003', 2))['Description']).toBe(`Reports to ${marie} of Acme.`);
+    expect(of(id('006', 1))['Name']).toBe(`${acme} - Renewal`);
+    // Tied to no account: a word like any other.
+    expect(of(id('006', 2))['Name']).toBe('Orange juice for Acme');
+    const [first, last] = [of(MARIE)['FirstName'], of(MARIE)['LastName']].map(String);
+    expect(of(CASE)['Subject']).toBe(`${last} ${first} called, Paris office`);
+    expect(of(CASE)['Description']).toBe(
+      `With ${rose} and ${paul}, for ${acme}. Rose and Martin agree.`,
+    );
+    // By its case: the account, and the name the case was opened under.
+    expect(of(id('00a', 1))['CommentBody']).toBe(`${zoe} of ${acme}, then ${paul}`);
+    expect(summary.namesInTexts).toEqual({ people: 4, companies: 3 });
+  });
+
+  it.each(WAYS)('finds no name of the run left in its copies, read %s', async (_way, how) => {
+    const { summary, target } = await clone('everything', how);
+    const org = (rowsOf: (object: string) => Row[]): CloneOrg => {
+      const query = async (soql: string): Promise<{ totalSize: number; records: unknown[] }> => {
+        const statement = parseSoql(soql);
+        const records = selectFrom(rowsOf(statement.object), statement);
+        return { totalSize: records.length, records };
+      };
+      return {
+        describe: async (object: string) => ({ name: object, fields: SOURCE[object].fields }),
+        query,
+        queryAll: query,
+      } as CloneOrg;
+    };
+
+    const verification = await verifyCloneMasking(
+      {
+        source: org((object) => SOURCE[object].rows),
+        target: org((object) =>
+          [...(target.get(object) ?? [])].map(([rowId, row]) => ({ ...row, Id: rowId })),
+        ),
+      },
+      {
+        runId: 'run',
+        records: summary.createdByObject.map(({ objectApiName, sourceIds }) => ({
+          objectApiName,
+          ids: sourceIds.map((sourceId) => summary.remapTable[sourceId]),
+        })),
+        remapTable: summary.remapTable,
+        anonymized: anonymizedOfRun({}, summary.anonymizedAsWritten),
+        shortTexts: Object.fromEntries(
+          (summary.shortTexts ?? []).map(({ objectApiName, fields }) => [objectApiName, fields]),
+        ),
+        mode: 'everything',
+        contactPointsNeutralized: true,
+      },
+      { verificationId: 'v', source: { name: 'src' }, target: { name: 'tgt' } },
+    );
+
+    expect(verification.objects.flatMap((object) => object.elsewhere)).toEqual([]);
+    expect(verification.verdict).toBe('clean');
+  });
+
+  it('reads the names before it writes the first record, their Id and name fields alone', async () => {
+    const { timeline } = await clone('everything', { stream: { pageSize: 1 } });
+    const before = timeline.slice(
+      0,
+      timeline.findIndex((entry) => entry.startsWith('insert')),
+    );
+
+    expect(before.filter((soql) => /LIMIT 200001$/.test(soql)).sort()).toEqual([
+      'SELECT Id, FirstName, LastName FROM Contact ORDER BY Id LIMIT 200001',
+      'SELECT Id, FirstName, LastName, Company FROM Lead ORDER BY Id LIMIT 200001',
+      'SELECT Id, Name FROM Account ORDER BY Id LIMIT 200001',
+    ]);
+  });
+
+  it('reads no more of a run that reads everything first, whose names it holds', async () => {
+    const { timeline } = await clone('everything', { beforeWrite: async () => undefined });
+
+    expect(timeline.filter((soql) => soql.includes('LIMIT 200001'))).toEqual([]);
+  });
+
+  it('reads them under the filter of the object', async () => {
+    const { timeline } = await clone('everything', {
+      objectSoqlFilters: { Contact: "LastName = 'Durand'" },
+    });
+
+    expect(timeline).toContain(
+      "SELECT Id, FirstName, LastName FROM Contact WHERE (LastName = 'Durand') ORDER BY Id LIMIT 200001",
+    );
+  });
+
+  it('goes on without the names an org refuses, and says which', async () => {
+    const { copies, summary } = await clone(
+      'everything',
+      {},
+      { refuse: (soql) => /FROM Contact .*LIMIT 200001$/.test(soql) },
+    );
+
+    // The account went in before its contact was read: its text kept the name.
+    expect(copies.get(ACME)?.['Description']).toBe('Marie Dupont signs, Rose waters the garden.');
+    expect(copies.get(CASE)?.['Subject']).not.toContain('DUPONT');
+    expect(summary.namesInTexts).toEqual({
+      people: 4,
+      companies: 3,
+      unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
+    });
+  });
+
+  it('counts the reads of the names in what the gate of a whole org weighs', async () => {
+    const boundaries: ForgeWriteBoundary[] = [];
+    const reads = async (mode: 'standard' | 'everything'): Promise<number> => {
+      await clone(mode, {
+        dryRun: true,
+        stream: { everything: true },
+        beforeWrite: async (boundary) => {
+          boundaries.push(boundary);
+        },
+      });
+      return boundaries.at(-1)?.wholeOrg?.sourceReads ?? NaN;
+    };
+
+    const standard = await reads('standard');
+    // A request each for the accounts, the contacts and the leads.
+    expect(await reads('everything')).toBe(standard + 3);
+  });
+
+  it('leaves every text as read in the mode standard, and reads no name ahead', async () => {
+    const { copies, summary, timeline } = await clone('standard');
+
+    expect(copies.get(id('006', 1))?.['Name']).toBe('Acme - Renewal');
+    expect(copies.get(CASE)?.['Subject']).toBe('DUPONT Marie called, Paris office');
+    expect(copies.get(ACME)?.['Description']).toBe('Marie Dupont signs, Rose waters the garden.');
+    expect(summary).not.toHaveProperty('namesInTexts');
+    expect(timeline.filter((soql) => soql.includes('LIMIT 200001'))).toEqual([]);
+  });
+});

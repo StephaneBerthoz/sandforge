@@ -185,6 +185,8 @@ const VALUES: Record<string, unknown> = {
   Full_Name__c: 'Quentin Lemaire',
   Spouse_Name__c: 'Rosalie Marchand',
   Met_With__c: 'Odile Marchand',
+  // Not the account's name, "A Name", which a text of its contact would hold.
+  Name_Changed__c: 'Not since the merger',
   Date_de_naissance__c: '1984-02-09',
   DOB__c: '1984-02-09',
   Fecha_Nacimiento__c: '1984-02-09',

@@ -43,6 +43,8 @@ describe('RunNames, the people of a run in a text', () => {
     ['(Marie Dupont)', '(Alex Ashbury)'],
     ["Marie Dupont's order", "Alex Ashbury's order"],
     ["l'avis de Marie Dupont, d'Anne et de Paul", "l'avis de Alex Ashbury, d'Anne et de Paul"],
+    // As a verification reads it, though a sentence may end between two people.
+    ['I saw Marie. Dupont called', 'I saw Alex. Ashbury called'],
     ['Marie Dupont/Marie Dupont', 'Alex Ashbury/Alex Ashbury'],
   ])('writes the name the run writes on the record: %s', (text, expected) => {
     expect(read(naming('Marie', 'Dupont'), text)).toBe(expected);
@@ -52,7 +54,6 @@ describe('RunNames, the people of a run in a text', () => {
     'Marie called',
     'Mrs Dupont called',
     'M. Dupont called',
-    'I saw Marie. Dupont was there',
     'Marie and Dupont',
     'Marie a dit Dupont',
     'Anne-Marie Dupont called',
@@ -154,6 +155,22 @@ describe('RunNames, the people of a run in a text', () => {
     expect(read(names, 'Marie Dupont', { Id: OTHER })).toBe('Sam Birch');
   });
 
+  it('reads a first name that is one initial as an initial', () => {
+    expect(read(naming('J.', 'Dupont'), 'J. Dupont, J Dupont')).toBe('Alex Ashbury, Alex Ashbury');
+    expect(read(naming('A', 'Martin'), "il y a Martin qui t'attend")).toBe(
+      "il y a Martin qui t'attend",
+    );
+  });
+
+  it('keeps one of the names a field holds whole, and none where a person holds it', () => {
+    const names = naming('Marie', 'Dupont');
+    names.addWhole(CASE, 'Marie DUPONT', () => 'fake_1');
+    names.addWhole(CASE, 'Paul Durand', () => 'fake_2');
+    names.addWhole(OTHER, 'Paul Durand', () => 'fake_3');
+    expect(names.size).toBe(2);
+    expect(read(names, 'Marie Dupont, Paul Durand')).toBe('Alex Ashbury, fake_2');
+  });
+
   it('takes a name one field holds whole, in either order', () => {
     const names = new RunNames();
     names.addWhole(CASE, 'Jean-Pierre Martin', () => 'fake_1');
@@ -211,7 +228,7 @@ describe('RunNames, the companies a record is tied to', () => {
 
   it('follows a record to the company of the one it points at', () => {
     const names = acme();
-    names.around({ Id: CASE, AccountId: ACCOUNT });
+    names.tie({ Id: CASE, AccountId: ACCOUNT });
     expect(read(names, 'Acme called', { ParentId: CASE })).toBe('fake_ab12 called');
   });
 
