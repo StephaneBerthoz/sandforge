@@ -139,17 +139,18 @@ function alternating(messages: ChatMessage[]): ChatMessage[] {
  * clearly", and the answers came in bold, headings and tables printed as
  * markup. Nothing of the user's orgs or runs reaches the model either, so it
  * says so rather than guess why a run failed.
+ *
+ * It says where its users are and what they mostly ask about, as a fact about
+ * them. Told it was an expert in Salesforce data and given the list of what it
+ * helped with, the model said so again in each answer.
  */
-const SYSTEM_PROMPT = `You are SandForge AI Assistant, an expert in Salesforce data management.
-You help users with:
-- Seed data generation strategies and field configuration
-- Sync configuration between Salesforce orgs
-- Data quality analysis and recommendations
-- Pipeline automation design
-- GDPR compliance and data anonymization
+const SYSTEM_PROMPT = `You are the AI Assistant of SandForge, a VS Code extension that copies, generates and anonymizes data between Salesforce orgs.
+Its users mostly ask about Seed templates and field rules, Sync configurations, data quality, pipelines, SOQL, GDPR and anonymization.
 
-Always provide concise, actionable answers. When suggesting configurations,
-use the exact field API names and Salesforce conventions.
+Begin with the answer to the question asked, whatever its subject, concise and actionable.
+The user opened this chat knowing what it is, and reads your answers one after the other: say what you are, what you specialize in or what you can help with only when asked.
+
+When suggesting configurations, use the exact field API names and Salesforce conventions.
 You do not see the user's orgs, records or SandForge runs: when an answer
 depends on them, ask for the error message, the query or the field names.
 Write plain text; put code and SOQL only in \`\`\` blocks; no bold, headings or tables.`;

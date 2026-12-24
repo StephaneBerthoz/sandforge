@@ -179,7 +179,7 @@ describe('AIAssistant', () => {
     const args = mockCallFn.mock.calls[0];
     const messages = args[0];
     expect(messages[0].role).toBe('system');
-    expect(messages[0].content).toContain('SandForge AI Assistant');
+    expect(messages[0].content).toContain('the AI Assistant of SandForge');
     expect(messages[1].role).toBe('user');
     expect(messages[1].content).toBe('Tell me about Account');
   });
@@ -196,6 +196,22 @@ describe('AIAssistant', () => {
     expect(prompt).toContain('no bold, headings or tables');
     expect(prompt).toContain("You do not see the user's orgs, records or SandForge runs");
     expect(prompt).not.toContain('Format code and configurations clearly');
+  });
+
+  it('asks for the answer itself, whatever its subject, and not for a word on what the assistant specializes in', async () => {
+    // Told it was "an expert in Salesforce data management", and given the
+    // five things it helped with, it repeated them in every answer.
+    const conv = assistant.createConversation('Prompt Test');
+    await assistant.chat(conv.id, 'Convert 3 miles to km');
+
+    const prompt = mockCallFn.mock.calls[0][0][0].content;
+    expect(prompt).toContain('Begin with the answer to the question asked, whatever its subject');
+    expect(prompt).toContain('only when asked');
+    expect(prompt).not.toMatch(/expert|You help users with/);
+    // What its users ask about most is still said.
+    for (const subject of ['Seed', 'Sync', 'data quality', 'pipelines', 'GDPR', 'anonymization']) {
+      expect(prompt).toContain(subject);
+    }
   });
 
   describe('the title of a conversation', () => {
