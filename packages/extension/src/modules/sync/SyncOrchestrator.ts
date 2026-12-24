@@ -1720,9 +1720,7 @@ export class SyncOrchestrator {
     // The emails and phone numbers of every row made unreachable before it is
     // written, unless the configuration keeps them: see `syncContactPoints`.
     const contactPoints = contactPointsOfRun(config);
-    // Once the run is let write and before it does: a text goes in before the
-    // record it names is read.
-    await this.readNames(anonymizer, sortedObjects);
+    this.namesOf(anonymizer, sortedObjects);
     // What reads the target for the keys of the objects matched on fields.
     const matchKeys = this.matchKeysOfRun();
 
@@ -3612,12 +3610,16 @@ export class SyncOrchestrator {
     );
   }
 
-  /** The names the texts of a run that anonymizes are read for, read ahead of its objects (`syncNames`). */
-  private async readNames(
+  /**
+   * What the names the texts of a run that anonymizes are read for come from
+   * (`syncNames`): read with its first rows to write, a text going in before
+   * the record it names is read.
+   */
+  private namesOf(
     anonymizer: SyncRunAnonymizer | undefined,
     objects: readonly SyncObjectConfig[],
-  ): Promise<void> {
-    await anonymizer?.readNames(
+  ): void {
+    anonymizer?.namesOf(
       objects,
       async (name) => (await this.deps.describeTargetFields?.(name)) ?? null,
       () => this.deps.signal?.aborted === true,
@@ -3805,7 +3807,7 @@ export class SyncOrchestrator {
         writeCheckUnread = err instanceof Error ? err.message : String(err);
       }
     }
-    await this.readNames(anonymizer, ordered);
+    this.namesOf(anonymizer, ordered);
     if (anonymizer) anonymized.by = anonymizer;
     const run: RunContext = {
       links: new SyncRunLinks(earlier.links),
@@ -4989,6 +4991,7 @@ export class SyncOrchestrator {
       const target = this.deps.describeTargetFields
         ? await this.deps.describeTargetFields(objectConfig.objectApiName).catch(() => null)
         : null;
+      await anonymizer.namesFor(objectConfig);
       anonymizer.anonymize(
         objectConfig,
         target,

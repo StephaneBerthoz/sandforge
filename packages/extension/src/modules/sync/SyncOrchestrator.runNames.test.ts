@@ -501,6 +501,34 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(written.Case[0].Subject).toBe(`${String(FirstName)} ${String(LastName)} called`);
   });
 
+  it('asks the source for no name when a delta run has nothing to write, and for them all with its first record to', async () => {
+    const source = SOURCE();
+    for (const rows of Object.values(source)) for (const row of rows) row.SystemModstamp = OLD;
+    const run = config(undefined, { mode: 'delta' });
+    const still = orgs({ source });
+    const { deltaStore, deltaReads } = deltaOf(run);
+
+    const nothing = await new SyncOrchestrator({ ...still.deps, deltaStore, deltaReads }).execute(
+      run,
+    );
+    expect(still.did).toEqual([]);
+    expect(nothing.status).toBe('success');
+    expect(nothing.anonymization?.namesInTexts).toBeUndefined();
+    const simulated = await new SyncOrchestrator({
+      ...still.deps,
+      deltaStore,
+      deltaReads,
+    }).simulate(run);
+    expect(still.did).toEqual([]);
+    expect(simulated.anonymization?.namesInTexts).toBeUndefined();
+
+    source.Case[0].SystemModstamp = NEW;
+    const one = orgs({ source });
+    const wrote = await new SyncOrchestrator({ ...one.deps, deltaStore, deltaReads }).execute(run);
+    expect(one.written.Case[0].Subject).toBe(`${MARIE.first} ${MARIE.last} called`);
+    expect(wrote.anonymization?.namesInTexts).toMatchObject({ people: 1, companies: 1 });
+  });
+
   it('asks again for the names a dropped connection kept from it, and ends a success', async () => {
     vi.useFakeTimers();
     const { deps, written } = orgs({ dropped: ['Contact', 'Contact'] });

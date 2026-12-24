@@ -3,8 +3,9 @@
  * each row: the people and the companies of its other records (`RunNames`),
  * each with the pseudonym the run gives the same value.
  *
- * They are read ahead of the first write, `Id` and the name fields alone: an
- * account's note goes in before the contact it names is read. Under the
+ * They are read once the run has a record to write, before the first of them,
+ * `Id` and the name fields alone: an account's note goes in before the contact
+ * it names is read. Under the
  * object's own filter and no watermark: a delta run writes a text that
  * changed, and reads nothing of the people who did not. A name held whole, the
  * one a case was opened under, is taken as its record is read.

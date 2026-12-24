@@ -719,35 +719,49 @@ export class SyncRunAnonymizer {
       : new SyncRunAnonymizer(newFrozenSalt(), 'run', classification, objects, deps?.names);
   }
 
+  /** Reads the names of the run's other records, given by {@link namesOf}. */
+  private readNames: (() => Promise<void>) | undefined;
+
+  /** That read, once under way. */
+  private namesRead: Promise<void> | undefined;
+
   /**
-   * Read the names of the objects' people and companies ahead of the first
-   * write, for the texts of every object (`SyncNames.readAhead`): never
-   * throws, and says what it could not read.
+   * Where the names of the objects' people and companies come from, for the
+   * texts of every object (`SyncNames.readAhead`): asked for by
+   * {@link namesFor}.
    *
    * @param objects - The objects of the run, in its order; one it deletes the
    *   records of writes no text and no name.
    * @param describe - The target's describe of an object, as {@link anonymize} takes it.
    * @param stopped - Whether the run was cancelled.
    */
-  async readNames(
+  namesOf(
     objects: readonly SyncObjectConfig[],
     describe: (
       objectApiName: string,
     ) => Promise<Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'> | null>,
     stopped: () => boolean,
-  ): Promise<void> {
-    if (!this.source) return;
-    await this.names.readAhead(
-      objects
-        .filter((config) => config.operation !== 'delete')
-        .map((config) => ({
-          config,
-          fields: async () =>
-            this.choose(config, await describe(config.objectApiName), syncMatchedOn(config)).fields,
-        })),
-      this.source,
-      stopped,
-    );
+  ): void {
+    const { source } = this;
+    if (!source) return;
+    const named = objects
+      .filter((config) => config.operation !== 'delete')
+      .map((config) => ({
+        config,
+        fields: async () =>
+          this.choose(config, await describe(config.objectApiName), syncMatchedOn(config)).fields,
+      }));
+    this.readNames = () => this.names.readAhead(named, source, stopped);
+  }
+
+  /**
+   * Read the names the texts of an object's rows are read for, before they
+   * are anonymized: once for the run, with its first rows to write. A delta
+   * run that finds nothing changed asks the source for none, nor does one
+   * for records to delete, which write no text.
+   */
+  async namesFor({ operation }: SyncObjectConfig): Promise<void> {
+    if (operation !== 'delete') await (this.namesRead ??= this.readNames?.());
   }
 
   /**
