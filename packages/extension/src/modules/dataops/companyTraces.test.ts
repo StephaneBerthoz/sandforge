@@ -44,6 +44,33 @@ describe('companyTraceOf', () => {
     ).toEqual([]);
   });
 
+  it('leaves a link of the work itself: code, a shared folder, a plan or a photo of a site, a video', () => {
+    const links = `
+      GitHub_PR_URL__c GitHub_Pull_Request__c GitHub_Repository_URL__c GitHub_Repo__c
+      Github_Branch_Link__c GitHub_Commit__c GitHub_Release_URL__c GitLab_Profile__c
+      SharePoint_Site_URL__c Sharepoint_Site__c OneDrive_Site__c Confluence_Site_URL__c
+      Intranet_Site__c Site_Plan_Link__c Site_Photo_URL__c Site_Photos__c Site_Inspection_Link__c
+      Test_Site_URL__c Site_Visit_Link__c Risk_Profile_URL__c Credit_Profile__c Load_Profile_Link__c
+      Vimeo_URL__c Vimeo_Embed_URL__c YouTube_Embed_URL__c YouTube_Playlist__c Datasheet_Web_Page__c`;
+    expect(pages(links, 'url')).toEqual([]);
+  });
+
+  it('reads the page of a person or a company whose name has one of those words beside', () => {
+    const names = `
+      GitHub__c GitHub_Profile_URL__c GitHub_Link__c Vimeo_Channel__c Vimeo_Profile__c YouTube_URL__c
+      Branch_Website__c Profile_Photo_URL__c Profile_Image_URL__c LinkedIn_Photo_URL__c
+      Site_URL__c Web_Page__c Company_Profile_URL__c`;
+    expect(pages(names, 'url')).toEqual(list(names));
+  });
+
+  it('reads no text that holds the page someone came from: "/pricing"', () => {
+    expect(pages('Web_Page__c Website_Page__c Webpage__c Vimeo__c Vimeo_Id__c', 'string')).toEqual(
+      [],
+    );
+    const names = 'Home_Page__c Homepage__c Facebook_Page__c Website__c Web_Site__c GitHub__c';
+    expect(pages(names, 'string')).toEqual(list(names));
+  });
+
   it('reads a page kept as a text where its name says that alone', () => {
     const names = `
       Website__c Company_Website__c LinkedIn__c LinkedIn_URL__c LinkedIn_Profile__c

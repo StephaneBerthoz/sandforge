@@ -5,8 +5,9 @@
  * `fake_1f0c…` beside `https://www.its-own-site.com` was renamed for nothing.
  *
  * A link is a website's or a profile's by the words of its API name. One to a
- * document, a ticket, a campaign or a product says nothing of who the record
- * is, and stays; so does a link whose name does not say what it opens.
+ * document, a ticket, a campaign, a product, a pull request, the plan of a
+ * site or a video says nothing of who the record is, and stays; so does a
+ * link whose name does not say what it opens.
  *
  * Pure: a name and a type in, what the field is out.
  */
@@ -34,6 +35,9 @@ const STANDARD: ReadonlyMap<string, CompanyTrace> = new Map([
 const WEBSITE =
   /\b(?:web ?sites?|web ?page|home ?page|site (?:web|internet)|sitio web|pagina web|sito web|web ?seite|internet ?seite)\b/;
 
+/** A page of a website, which a text keeps for the one someone came from: "/pricing". */
+const PAGE_OF_A_WEBSITE = /\b(?:web ?page|web ?site page)\b/;
+
 /** A site, for a link alone: a text named so is a place, an account's `Site`. */
 const SITE = /\bsite\b/;
 
@@ -50,7 +54,38 @@ const PROFILE = /\b(?:profile|profil|perfil|profilo)\b/;
 
 /** What a link opens that is not a company's nor a person's page. */
 const OF_SOMETHING_ELSE =
-  /\b(?:docs?|documents?|files?|folder|attachments?|contracts?|invoices?|quotes?|orders?|tickets?|cases?|issues?|jira|campaigns?|ads?|adverts?|posts?|articles?|products?|items?|surveys?|forms?|landing|tracking|webhook|callback|api|endpoint|redirect|login|logo|reports?|dashboard|meetings?|events?|jobs?|offers?|unsubscribe|checkout|payments?|maps?|videos?|templates?|security|permission|user)\b/;
+  /\b(?:docs?|documents?|files?|folder|attachments?|contracts?|invoices?|quotes?|orders?|tickets?|cases?|issues?|jira|campaigns?|ads?|adverts?|posts?|articles?|products?|items?|surveys?|forms?|landing|tracking|webhook|callback|api|endpoint|redirect|login|logo|reports?|dashboard|meetings?|events?|jobs?|offers?|unsubscribe|checkout|payments?|maps?|videos?|templates?|security|permission|user|embed|embedded|datasheet|brochure|wiki|intranet|share ?point|one ?drive|google drive|dropbox|confluence|notion|git ?lab|bitbucket)\b/;
+
+/**
+ * What a link opens where a word stands beside the page's: a pull request on
+ * GitHub, the plan of a site, a risk profile. The same word says nothing
+ * beside another: a branch has a website, a profile a photo.
+ */
+const WORK_BESIDE: ReadonlyArray<readonly [page: RegExp, beside: RegExp]> = [
+  [
+    /\bgit ?hub\b/,
+    /\b(?:prs?|pull|merge|repos?|repository|repositories|commits?|branch|branches|releases?|gists?|projects?|workflows?|actions?|code|tags?)\b/,
+  ],
+  [/\byou ?tube\b/, /\b(?:playlists?|clips?|watch|training|tutorials?)\b/],
+  [
+    SITE,
+    /\b(?:photos?|images?|pictures?|plans?|plannings?|inspections?|tests?|visits?|visites?|layouts?|drawings?|access|safety)\b/,
+  ],
+  [PROFILE, /\b(?:risk|credit|load|performance|usage|data)\b/],
+];
+
+/** A video, which a link to Vimeo opens but where it says whose channel. */
+const VIDEO = /\bvimeo\b/;
+const CHANNEL = /\b(?:channel|profile|profil|page|account|chaine|kanal|canal)\b/;
+
+/** Whether a link or a text opens something of the work, by the words of its name. */
+function opensWork(words: string): boolean {
+  return (
+    OF_SOMETHING_ELSE.test(words) ||
+    (VIDEO.test(words) && !CHANNEL.test(words)) ||
+    WORK_BESIDE.some(([page, beside]) => page.test(words) && beside.test(words))
+  );
+}
 
 /** What may stand beside a website or a network in the name of a text that holds its address. */
 const BESIDE_IT: ReadonlySet<string> = new Set(
@@ -79,9 +114,9 @@ export function companyTraceOf(apiName: string, type: string): CompanyTrace | un
   const words = apiNameWords(apiName).join(' ');
   if (type === 'url') {
     const opens = [WEBSITE, SITE, COMPANY_LINK, NETWORK, PROFILE].some((page) => page.test(words));
-    return opens && !OF_SOMETHING_ELSE.test(words) ? 'website' : undefined;
+    return opens && !opensWork(words) ? 'website' : undefined;
   }
   // A text holds the address of a page where its name says that and nothing else.
-  const page = WEBSITE.test(words) || NETWORK.test(words);
-  return page && namesItsPageAlone(words) ? 'website' : undefined;
+  const page = (WEBSITE.test(words) && !PAGE_OF_A_WEBSITE.test(words)) || NETWORK.test(words);
+  return page && namesItsPageAlone(words) && !opensWork(words) ? 'website' : undefined;
 }
