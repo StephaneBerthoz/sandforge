@@ -79,6 +79,7 @@ function plansOf(
 /** The checkpoint's objects. */
 const HELD = ['Account', 'Case', 'Contact', 'OpportunityLineItem'].map((objectApiName) => ({
   objectApiName,
+  fields: ['Id'],
 }));
 
 const masked = (hour: number, ...fields: string[]): DataChangeMark => ({

@@ -60,7 +60,6 @@ import {
 import { logger } from '../../logger.js';
 import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
 import {
-  PERSON_ACCOUNT_FLAG,
   comparedFields,
   spokenForFields,
   standInFields,
@@ -75,6 +74,7 @@ import {
   organizationKey,
   type CheckpointFolder,
 } from './OrgCheckpointStore.js';
+import { hasPersonAccounts, maskedOnTheAccount } from './personMaskings.js';
 import { setAsideNames } from './setAsideNames.js';
 
 /** The file of an org's folder in the store its changes are kept in. */
@@ -341,9 +341,7 @@ async function markWrittenBack(
  * some.
  */
 function writtenTogether(names: string[], held: OrgCheckpoint['objects']): string[] {
-  return held.some((object) => object.fields.includes(PERSON_ACCOUNT_FLAG))
-    ? withPersonPair(names)
-    : names;
+  return hasPersonAccounts(held) ? withPersonPair(names) : names;
 }
 
 /** `names`, with accounts beside contacts and contacts beside accounts: a person is one of each. */
@@ -464,7 +462,8 @@ export interface ChangedSince {
 
 /**
  * What of `marks` ended after `checkpoint` began to be read: the fields it
- * compares that a masking wrote over, as the checkpoint names them, apart
+ * compares that a masking wrote over, as the checkpoint names them — those of
+ * a person's contact by the account's names too (`personMaskings.ts`) —, apart
  * from them those it writes on a record made again alone and those its owner
  * stopped comparing, each field with when the last masking of it ended, and
  * the objects an erasure wrote to, with when the last such run ended.
@@ -475,7 +474,9 @@ export function changedSince(
     Partial<Pick<OrgCheckpoint, 'takenAt'>>,
 ): ChangedSince {
   const read = readOf(checkpoint);
-  const since = marks.filter((mark) => endedAfterRead(mark, read)).map((mark) => endedByNow(mark));
+  const since = maskedOnTheAccount(marks, checkpoint.objects)
+    .filter((mark) => endedAfterRead(mark, read))
+    .map((mark) => endedByNow(mark));
   const compared = new Map<string, string>();
   const standIns = new Map<string, string>();
   const setAside = new Map<string, string>();

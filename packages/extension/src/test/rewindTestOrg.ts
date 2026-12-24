@@ -268,6 +268,89 @@ export class RewindTestOrg extends MemoryRestoreOrg implements TakeOrg {
   }
 }
 
+/** The fields of a contact these tests write, by the name its person account holds each under. */
+const HELD_ON_THE_ACCOUNT: ReadonlyArray<readonly [contact: string, account: string]> = [
+  ['FirstName', 'FirstName'],
+  ['LastName', 'LastName'],
+  ['Phone', 'Phone'],
+  ['Email', 'PersonEmail'],
+  ['MailingStreet', 'PersonMailingStreet'],
+  ['Nickname__c', 'Nickname__pc'],
+];
+
+/** The fields of an org with person accounts: those of {@link FIELDS}, and a person's on both objects. */
+export const PERSON_FIELDS: Record<string, unknown[]> = {
+  ...FIELDS,
+  Account: [
+    ...FIELDS.Account,
+    ...HELD_ON_THE_ACCOUNT.map(([, name]) => writable(name)),
+    PERSON_FLAG,
+  ],
+  Contact: [
+    ...FIELDS.Contact,
+    ...HELD_ON_THE_ACCOUNT.flatMap(([name]) => (name === 'LastName' ? [] : [writable(name)])),
+    PERSON_FLAG,
+  ],
+};
+
+/**
+ * An org with person accounts, each of them one record two objects show: what
+ * is written to the person's contact, its account holds, and the other way
+ * round, both dated by the write.
+ */
+export class PersonAccountTestOrg extends RewindTestOrg {
+  constructor() {
+    super({ fields: PERSON_FIELDS });
+  }
+
+  override addPersonAccount(...given: Parameters<RewindTestOrg['addPersonAccount']>): void {
+    super.addPersonAccount(...given);
+    const [{ Id }, contactId] = given;
+    const held = this.liveRow('Contact', contactId);
+    if (held) Object.assign(held, this.other('Account', String(Id))?.values);
+  }
+
+  override edit(...given: Parameters<RewindTestOrg['edit']>): void {
+    super.edit(...given);
+    const [objectApiName, id, , by] = given;
+    this.inStep(objectApiName, id, by);
+  }
+
+  override async update(
+    objectApiName: string,
+    records: Array<Record<string, unknown>>,
+  ): Promise<unknown> {
+    const answer = await super.update(objectApiName, records);
+    for (const { Id } of records) this.inStep(objectApiName, String(Id));
+    return answer;
+  }
+
+  /** Write what a person's record now holds to the other object that shows it. */
+  private inStep(objectApiName: string, id: string, by = MEMORY_ORG_USER): void {
+    const other = this.other(objectApiName, id);
+    if (other) super.edit(other.objectApiName, other.id, other.values, by);
+  }
+
+  /** Of a person's account or contact, the other of the two, and the values it is to hold. */
+  private other(
+    objectApiName: string,
+    id: string,
+  ): { objectApiName: string; id: string; values: Record<string, unknown> } | undefined {
+    const row = this.liveRow(objectApiName, id);
+    if (row?.IsPersonAccount !== true) return undefined;
+    const ofAccount = objectApiName === 'Account';
+    const values = Object.fromEntries(
+      HELD_ON_THE_ACCOUNT.flatMap(([contactField, accountField]) => {
+        const [from, to] = ofAccount ? [accountField, contactField] : [contactField, accountField];
+        return from in row ? [[to, row[from]]] : [];
+      }),
+    );
+    return ofAccount
+      ? { objectApiName: 'Contact', id: String(row.PersonContactId), values }
+      : { objectApiName: 'Account', id: String(row.AccountId), values };
+  }
+}
+
 /** The permission set of a test's own, assigned to the user the org's session acts as. */
 export const OWN_SET = '0PS000000000001AAA';
 

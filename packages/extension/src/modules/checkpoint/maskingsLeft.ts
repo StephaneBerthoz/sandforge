@@ -28,8 +28,8 @@
  * ({@link endedAfterRead}).
  */
 
-import { personAccountFieldOf } from '../dataops/personAccountMasking.js';
 import type { DataChangeLine, DataChangeMark } from './dataChangeMarks.js';
+import { onTheAccount } from './personMaskings.js';
 
 /** What a line says a run is known by, and the set of slices, or the run, it goes on. */
 interface OfRun {
@@ -289,17 +289,6 @@ function broughtBack(
     since: line.at,
     before: held,
   };
-}
-
-/**
- * A field of a contact by the name its account holds it under, in an org with
- * person accounts: one value, whichever of the two it is written to. Any
- * other field as it is.
- */
-function onTheAccount(field: string): string {
-  if (objectOf(field).toLowerCase() !== 'contact') return field;
-  const held = personAccountFieldOf(field.slice(field.indexOf('.') + 1));
-  return held === undefined ? field : `Account.${held}`;
 }
 
 function lowered(names: readonly string[]): Set<string> {

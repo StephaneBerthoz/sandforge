@@ -4,6 +4,7 @@ import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { ANONYMIZATION_TEMPLATES } from '../../bridge/templates/anonymizationTemplates.js';
 import {
+  contactFieldHeldIn,
   personAccountFieldOf,
   personAccountMasking,
   personAccountRules,
@@ -101,6 +102,24 @@ describe('personAccountFieldOf', () => {
   it('finds nothing for a wildcard', () => {
     expect(personAccountFieldOf('*')).toBeUndefined();
   });
+});
+
+describe('contactFieldHeldIn', () => {
+  it.each([
+    ['PersonEmail', 'Email'],
+    ['LastName', 'LastName'],
+    ['Fax', 'Fax'],
+    ['Loyalty_Tier__pc', 'Loyalty_Tier__c'],
+  ])("finds an account's %s on a person's contact as %s", (accountField, contactField) => {
+    expect(contactFieldHeldIn(accountField)).toBe(contactField);
+  });
+
+  it.each(['Industry', 'Name', 'Loyalty_Tier__c'])(
+    'finds nothing for %s, a field of the account alone',
+    (accountField) => {
+      expect(contactFieldHeldIn(accountField)).toBeUndefined();
+    },
+  );
 });
 
 describe('personAccountRules', () => {

@@ -46,6 +46,7 @@ import {
 } from '../dataChangeMarks.js';
 import { endedAfterRead } from '../maskingsLeft.js';
 import { organizationKey, type CheckpointFolder } from '../OrgCheckpointStore.js';
+import { maskedOnBoth } from '../personMaskings.js';
 import { fieldsWrittenAs } from '../undoPredates.js';
 import type { ReplayConversion, ReplayTarget } from './checkpointToDataset.js';
 import { replayMaskingOf } from './replayMasking.js';
@@ -60,7 +61,7 @@ export interface ReplayAccepted {
 /** What {@link replayChangedSince} is given: a replay read whole, nothing of it written yet. */
 export interface ReplayPredatesInput {
   folder: Pick<CheckpointFolder, 'dir' | 'organizationId'>;
-  checkpoint: Pick<OrgCheckpoint, 'name' | 'readFrom' | 'org'> &
+  checkpoint: Pick<OrgCheckpoint, 'name' | 'readFrom' | 'org' | 'objects'> &
     Partial<Pick<OrgCheckpoint, 'takenAt'>>;
   choices: Pick<CheckpointReplayChoices, 'mask'>;
   /** The other org, as it answered once connected. */
@@ -88,7 +89,9 @@ export async function replayChangedSince(
 ): Promise<CheckpointReplayChangedSince | undefined> {
   const read = readOf(input.checkpoint);
   const { own, target } = await marksOf(input);
-  const since = own.filter((mark) => endedAfterRead(mark, read));
+  const since = maskedOnBoth(own, input.checkpoint.objects).filter((mark) =>
+    endedAfterRead(mark, read),
+  );
   if (since.length === 0 && target.length === 0) return undefined;
 
   const { dataset, summary } = input.converted.conversion;

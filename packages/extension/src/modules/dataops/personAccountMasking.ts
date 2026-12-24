@@ -69,6 +69,18 @@ export function personAccountFieldOf(field: string): string | undefined {
 }
 
 /**
+ * The other way round: the field of a contact that holds, for a person
+ * account, what `field` holds on its account. Undefined for a field of the
+ * account alone, as its industry.
+ *
+ * @param field - A field of Account.
+ */
+export function contactFieldHeldIn(field: string): string | undefined {
+  const held = contactFieldOf(field);
+  return personAccountFieldOf(held) === field ? held : undefined;
+}
+
+/**
  * The rules a template applies to the person accounts of Account: each of its
  * Contact rules, on the field of the account that holds what the contact's
  * does (`personAccountFieldOf`). A field the template names on Account itself

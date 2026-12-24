@@ -10,6 +10,7 @@ import {
   ORG_ID,
   PERSON_FLAG,
   PREVIEWED,
+  PersonAccountTestOrg,
   RewindTestOrg,
   SINCE,
   STAMP_FIELDS,
@@ -205,6 +206,123 @@ describe('rewindOrg after a masking since the checkpoint', () => {
     resultOf(await rewound(t, outcome.diff.previewId, { request: { acceptUnmask: true } }));
 
     expect(stateOf(t.org).live).toEqual(t.atCheckpoint.live);
+  });
+});
+
+describe('a rewind to a checkpoint taken before a masking of a person account, one record under two objects', () => {
+  const REAL = {
+    FirstName: 'Ada',
+    LastName: 'Real',
+    Phone: '+33 1 00 00 00 09',
+    PersonEmail: 'ada.real@corp-sample.test',
+    PersonMailingStreet: '9 Real street',
+    Nickname__pc: 'Ady',
+  };
+  /** An org that holds the records of the others, and a person account. */
+  const personAccounts = (): Promise<Taken> =>
+    taken((org) => {
+      baseRecords(org);
+      org.edit('Contact', contact(1), { Email: 'one@corp-sample.test' });
+      org.addPersonAccount(
+        { Id: account(9), Name: 'Ada Real', Industry: 'Energy', ...REAL },
+        contact(9),
+      );
+    }, new PersonAccountTestOrg());
+  const personOf = (t: Taken) => t.org.all('Account').find((row) => row.Id === account(9));
+
+  it.each([
+    ['Email', 'PersonEmail', 'masked@example.invalid'],
+    ['MailingStreet', 'PersonMailingStreet', 'Masked street'],
+    ['FirstName', 'FirstName', 'Masked'],
+    ['LastName', 'LastName', 'Masked'],
+    ['Phone', 'Phone', '+33 0 00 00 00 00'],
+    ['Nickname__c', 'Nickname__pc', 'Masked'],
+  ])(
+    'leaves what its contact’s %s was masked as, naming it on the account too',
+    async (field, held, value) => {
+      const t = await personAccounts();
+      clock.now = SINCE;
+      t.org.edit('Contact', contact(9), { [field]: value }, COLLEAGUE);
+      await masking(t, [`Contact.${field}`], SINCE + 1_000);
+
+      const outcome = await preview(t);
+
+      if (!outcome.previewed) throw new Error(outcome.refusal.message);
+      const result = resultOf(await rewound(t, outcome.diff.previewId));
+      expect(personOf(t)?.[held]).toBe(value);
+      expect(result.status).toBe('success');
+      expect(outcome.diff.maskedSince?.fields).toContain(`Account.${held}`);
+      expect(t.org.updates).toEqual([]);
+    },
+  );
+
+  it('gives it back when asked to unmask, and what else changed on that person whatever is asked', async () => {
+    const t = await personAccounts();
+    clock.now = SINCE;
+    t.org.edit('Contact', contact(9), { Email: 'masked@example.invalid' }, COLLEAGUE);
+    t.org.edit('Account', account(9), { Industry: 'Retail' }, COLLEAGUE);
+    await masking(t, ['Contact.Email'], SINCE + 1_000);
+
+    resultOf(await rewound(t, (await previewed(t)).previewId));
+
+    expect(personOf(t)).toMatchObject({
+      PersonEmail: 'masked@example.invalid',
+      Industry: 'Energy',
+    });
+
+    clock.now += 60_000;
+    const { previewId } = await previewed(t, { acceptUnmask: true });
+    resultOf(await rewound(t, previewId, { request: { acceptUnmask: true } }));
+    expect(personOf(t)).toMatchObject({ PersonEmail: REAL.PersonEmail });
+  });
+
+  it('is not undone unasked once it deleted one, masked as a contact while the recycle bin held it', async () => {
+    const t = await taken(baseRecords, new PersonAccountTestOrg());
+    clock.now = SINCE;
+    t.org.addPersonAccount({ Id: account(9), Name: 'Ada Real', ...REAL }, contact(9));
+    const { rewindId } = resultOf(await rewound(t, (await previewed(t)).previewId));
+    expect(personOf(t)).toBeUndefined();
+    await masking(t, ['Contact.Email'], clock.now + 1_000);
+    clock.now += 60_000;
+    const read = await t.store.read(t.checkpoint.checkpointId);
+    const undo = (acceptUnmask: boolean) =>
+      undoCheckpoint(
+        { org: t.org, undelete: (ids) => t.org.undelete(ids), store: t.store },
+        {
+          ...request(t),
+          checkpoint: read?.checkpoint ?? t.checkpoint,
+          rewindId,
+          acceptAutomation: false,
+          acceptUnmask,
+        },
+      );
+
+    const outcome = await undo(false);
+
+    if (outcome.undone) throw new Error('undone');
+    expect(outcome.refusal.code).toBe('REWIND_PREDATES_ERASURE');
+    expect(outcome.refusal.message).toContain('DataOps masked Account.PersonEmail');
+    expect(personOf(t)).toBeUndefined();
+    // The way it names brings the person back.
+    expect(await undo(true)).toMatchObject({ undone: true });
+    expect(personOf(t)).toMatchObject({ PersonEmail: REAL.PersonEmail });
+  });
+
+  it('writes nothing of the contact of one masked through its account, and still gives back the email of a contact of a business account', async () => {
+    const t = await personAccounts();
+    clock.now = SINCE;
+    t.org.edit('Account', account(9), { PersonEmail: 'masked@example.invalid' }, COLLEAGUE);
+    t.org.edit('Contact', contact(1), { Email: 'typed.by.hand@corp-sample.test' }, COLLEAGUE);
+    await masking(t, ['Account.PersonEmail'], SINCE + 1_000);
+
+    const diff = await previewed(t);
+
+    expect(diff.maskedSince?.fields).toEqual(['Account.PersonEmail']);
+    resultOf(await rewound(t, diff.previewId));
+    expect(personOf(t)).toMatchObject({ PersonEmail: 'masked@example.invalid' });
+    const emails = Object.fromEntries(t.org.all('Contact').map((row) => [row.Id, row.Email]));
+    expect(emails[contact(9)]).toBe('masked@example.invalid');
+    expect(emails[contact(1)]).toBe('one@corp-sample.test');
   });
 });
 

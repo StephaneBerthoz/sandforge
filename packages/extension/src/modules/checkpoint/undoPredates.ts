@@ -42,6 +42,7 @@ import {
 } from './dataChangeMarks.js';
 import { endedAfterRead } from './maskingsLeft.js';
 import type { CheckpointFolder } from './OrgCheckpointStore.js';
+import { maskedOnTheAccount } from './personMaskings.js';
 import {
   rewindBeganAt,
   rewindValuesOf,
@@ -73,11 +74,11 @@ export async function changedSinceRewind(
   folder: CheckpointFolder,
   rewindId: string,
   plans: UndoWrites,
-  held: ReadonlyArray<Pick<CheckpointObject, 'objectApiName'>>,
+  held: ReadonlyArray<Pick<CheckpointObject, 'objectApiName' | 'fields'>>,
   marks?: readonly DataChangeMark[],
 ): Promise<ChangedSince> {
   const wroteOver = { from: plans.beganAt, rewindId };
-  const since = (marks ?? (await dataChangesOf(folder))).filter((mark) =>
+  const since = maskedOnTheAccount(marks ?? (await dataChangesOf(folder)), held).filter((mark) =>
     endedAfterRead(mark, wroteOver),
   );
   if (since.length === 0) return {};
@@ -174,7 +175,7 @@ export function objectsGivenBack({
 export async function undoChangedSince(
   folder: CheckpointFolder,
   rewindId: string,
-  objects: Parameters<typeof undoPlansOf>[2],
+  objects: ReadonlyArray<Pick<CheckpointObject, 'objectApiName' | 'readOrder' | 'fields'>>,
 ): Promise<ChangedSince> {
   const marks = await dataChangesOf(folder);
   if (marks.length === 0) return {};

@@ -9,6 +9,7 @@ import {
   ORG_ID,
   PICKED,
   REWOUND,
+  PersonAccountTestOrg,
   RewindTestOrg,
   SINCE,
   T0,
@@ -85,6 +86,29 @@ describe('RewindTestOrg', () => {
     await org.update('Account', [{ Id: account(9), LastName: 'Byron' }]);
 
     expect(org.all('Account')[0]).toMatchObject({ Name: 'Ada Byron' });
+  });
+
+  it('shows a person account’s values on its account and on its contact, whichever of the two is written', async () => {
+    const org = new PersonAccountTestOrg();
+    org.add('Contact', { Id: contact(1), Email: 'one@corp-sample.test' });
+    org.addPersonAccount({ Id: account(9), PersonEmail: 'ada@corp-sample.test' }, contact(9));
+    const emails = (): unknown[] => [
+      org.all('Account').map((row) => row.PersonEmail),
+      org.all('Contact').map((row) => row.Email),
+    ];
+    expect(emails()).toEqual([
+      ['ada@corp-sample.test'],
+      ['one@corp-sample.test', 'ada@corp-sample.test'],
+    ]);
+
+    org.edit('Contact', contact(9), { Email: 'masked@example.invalid' });
+    expect(org.all('Account')[0]).toMatchObject({ PersonEmail: 'masked@example.invalid' });
+
+    await org.update('Account', [{ Id: account(9), PersonEmail: 'back@corp-sample.test' }]);
+    expect(emails()).toEqual([
+      ['back@corp-sample.test'],
+      ['one@corp-sample.test', 'back@corp-sample.test'],
+    ]);
   });
 });
 

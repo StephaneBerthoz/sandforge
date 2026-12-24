@@ -46,6 +46,7 @@ function replayOf(
     accepted?: ReplayPredatesInput['accepted'];
     mask?: boolean;
     target?: Partial<ReplayPredatesInput['target']>;
+    persons?: true;
   } = {},
 ): ReplayPredatesInput {
   const objects = over.objects ?? {
@@ -66,6 +67,10 @@ function replayOf(
         username: 'dev@example.com.dev1',
         tier: 'sandbox',
       },
+      objects: ['Account', 'Contact'].map((objectApiName) => ({
+        objectApiName,
+        fields: ['Id', ...(over.persons ? ['IsPersonAccount'] : [])],
+      })),
     } as unknown as ReplayPredatesInput['checkpoint'],
     choices: { mask: over.mask === true },
     target: { name: 'UAT', organizationId: TARGET, ...over.target },
@@ -113,6 +118,42 @@ describe('replayChangedSince', () => {
         'masked (--mask); or leave contact out (--exclude-object contact). Nothing was written.',
       params: { target: 'UAT', fields: 'contact.Email', masks: 1, leaveOut: 'contact' },
     });
+  });
+
+  it('counts what a person account and its contact share under the name a record holds it by, and names the object to leave out', async () => {
+    const root = storeRoot();
+    await mark(root, masked('Contact.Email'));
+    const persons = true;
+    const Account = [{ LastName: 'Doe', PersonEmail: 'jane@example.com' }];
+    const Lead = [{ LastName: 'Roe' }];
+
+    const throughTheContact = await replayChangedSince(
+      replayOf(root, { persons, objects: { Account, Lead } }),
+    );
+
+    expect(throughTheContact?.maskedSince?.fields).toEqual(['Account.PersonEmail']);
+    expect(throughTheContact?.refusal?.params?.['leaveOut']).toBe('Account');
+
+    // Left out, the account no longer holds what was masked: its contact does.
+    const other = storeRoot();
+    await mark(other, masked('Account.PersonEmail', 'Account.Nickname__pc'));
+    const Contact = [{ LastName: 'Doe', Email: 'jane@example.com', Nickname__c: 'Jan' }];
+    const throughTheAccount = await replayChangedSince(
+      replayOf(other, { persons, objects: { Contact, Lead } }),
+    );
+    expect(throughTheAccount?.maskedSince?.fields).toEqual([
+      'Contact.Email',
+      'Contact.Nickname__c',
+    ]);
+  });
+
+  it('keeps a contact’s phone and its account’s apart in an org without person accounts', async () => {
+    const root = storeRoot();
+    await mark(root, masked('Contact.Phone'));
+
+    await expect(
+      replayChangedSince(replayOf(root, { objects: { Account: [{ Phone: '+33 1' }] } })),
+    ).resolves.toBeUndefined();
   });
 
   it('names no masking the detector would not do, and leaves out no object it has alone', async () => {
