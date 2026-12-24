@@ -1957,9 +1957,13 @@ export async function removeRunRecords(
   const during = new Set<string>();
   /** By object, those taken for what the target's automation dated anew: see `ForgeUndoObjectResult.redatedByAutomation`. */
   const byAutomation = new Map<string, ForgeRedatedByAutomation>();
-  const automations = (objectApiName: string, { modifier = '' }: LastChange): void => {
+  const automations = (
+    objectApiName: string,
+    { modifier = '' }: LastChange,
+    ended: boolean,
+  ): void => {
     if (options.includeChanged) return;
-    byAutomation.set(objectApiName, redatedAlso(byAutomation.get(objectApiName), modifier));
+    byAutomation.set(objectApiName, redatedAlso(byAutomation.get(objectApiName), modifier, ended));
   };
   /** By object, those it may keep: see {@link RunRemovalOptions.sayTakenUnderKept}. */
   const mayBeKept = new Map<string, string[]>();
@@ -1993,7 +1997,7 @@ export async function removeRunRecords(
           (stoppedBefore || !(modified <= ownEnd)) &&
           changes?.reactedSoon(change, objectApiName)
         ) {
-          automations(objectApiName, change);
+          automations(objectApiName, change, !(modified <= ownEnd));
           continue;
         }
         // A date that cannot be read cannot show the record was left alone.
@@ -2004,7 +2008,7 @@ export async function removeRunRecords(
             continue;
           }
           const whose = change ? changes?.whose(change, objectApiName, wroteAs) : 'run';
-          if (change && whose === 'automation') automations(objectApiName, change);
+          if (change && whose === 'automation') automations(objectApiName, change, false);
           if (whose !== 'someone') continue;
           changed.add(key);
           during.add(key);

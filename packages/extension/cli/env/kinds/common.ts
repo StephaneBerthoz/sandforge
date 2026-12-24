@@ -128,6 +128,8 @@ export const removalObjectSchema = z.object({
   keptRedated: countSchema.optional(),
   /** Of those too, the ones someone else changed while the run was still writing. */
   keptChangedDuring: countSchema.optional(),
+  /** Those it took though someone else was the last to change them: absent as the counts above. */
+  redatedByAutomation: z.object({ count: countSchema, users: z.array(idSchema) }).optional(),
   /** What went from under the ones kept as changed: absent when none did, or when it was not told. */
   takenUnderKept: z.object({ count: countSchema, objects: z.array(z.string()) }).optional(),
   keptDependents: countSchema,

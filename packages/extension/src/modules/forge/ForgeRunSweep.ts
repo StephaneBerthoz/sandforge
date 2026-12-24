@@ -1323,7 +1323,11 @@ function classify(
       classes[row.class]++;
       if (row.sameSave) sameSave++;
       if (row.changedBy === 'automation') {
-        redated[row.class] = redatedAlso(redated[row.class], row.modifiedBy ?? '');
+        redated[row.class] = redatedAlso(
+          redated[row.class],
+          row.modifiedBy ?? '',
+          row.modified > lastWrite,
+        );
       }
       if (changedSince(row, lastWrite, removalSpans)) {
         changed++;
@@ -2425,6 +2429,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
             sweep.result.redatedByAutomation = redatedAlso(
               sweep.result.redatedByAutomation,
               row.modifiedBy ?? '',
+              row.modified > (findings.lastWrite ?? Number.NaN),
             );
           }
           automationMade.add(row.id);

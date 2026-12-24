@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { namedIn, redatedByAutomationLines, redatedInAll } from './redatedByAutomation.js';
+import {
+  KEPT_ONCE_CHANGED_AGAIN,
+  namedIn,
+  redatedByAutomationLines,
+} from './redatedByAutomation.js';
 
 const INTEGRATION = '005000000000003AAA';
 const JOB = '005000000000004AAA';
@@ -16,19 +20,21 @@ describe('what a removal says of the records it takes for the target’s automat
     expect(namedIn(undefined)(JOB)).toBe(JOB);
   });
 
+  it('says apart from what was changed as the run wrote what was seconds after it, the run ended', () => {
+    expect(redatedByAutomationLines({ count: 4, users: [INTEGRATION], afterRun: 1 })[0]).toMatch(
+      /^ {6}4 last changed as the run wrote, or within 10 s of being created once it had ended, by 005000000000003AAA, who changed nearly all it wrote/,
+    );
+  });
+
   it('says nothing of an object it takes none of so', () => {
     expect(redatedByAutomationLines(undefined)).toEqual([]);
     expect(redatedByAutomationLines({ count: 0, users: [] })).toEqual([]);
   });
 
-  it('adds up the classes of a sweep, a user of two of them named once', () => {
-    expect(
-      redatedInAll([
-        { count: 2, users: [INTEGRATION] },
-        undefined,
-        { count: 3, users: [INTEGRATION, JOB] },
-      ]),
-    ).toEqual({ count: 5, users: [INTEGRATION, JOB] });
-    expect(redatedInAll([undefined])).toBeUndefined();
+  it('says what keeps one of them', () => {
+    expect(KEPT_ONCE_CHANGED_AGAIN).toBe(
+      "to keep a record read as the target's automation's, change any field of it before the " +
+        'removal: a record changed since the run stays, whoever changed it',
+    );
   });
 });

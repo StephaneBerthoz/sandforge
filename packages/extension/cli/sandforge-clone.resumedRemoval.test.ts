@@ -2459,11 +2459,33 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         const removed = await remove('10:05:00');
 
         expect(counts(removed.objects)).toEqual(NOTHING_LEFT);
-        expect(removed.objects.map((o) => o.redatedByAutomation)).toEqual(
-          [5, 3, 1].map((count) => ({ count, users: [INTEGRATION] })),
-        );
+        // The last ones it wrote were changed once it had ended, and are said so.
+        expect(removed.objects.map((o) => o.redatedByAutomation)).toEqual([
+          { count: 5, users: [INTEGRATION], afterRun: 5 },
+          { count: 3, users: [INTEGRATION] },
+          { count: 1, users: [INTEGRATION] },
+        ]);
         expect(removed.exit).toBeUndefined();
         expect(left()).toEqual({});
+      });
+
+      it('keeps of that org the order whose reader changed it again, as the preview says to', async () => {
+        await cloned(integrated(3));
+        setClock(at('10:05:00'));
+        await run(['--remove', given, '--target', 'TGT', '--preview']);
+        expect(said).toContain('  Order: 3 to delete of 3');
+        expect(said).toContain(
+          "to keep a record read as the target's automation's, change any field of it before the " +
+            'removal: a record changed since the run stays, whoever changed it',
+        );
+
+        edited('Order', ORDERS[1], '10:05:10', typed);
+        const removed = await remove('10:05:20');
+
+        expect(counts(removed.objects)).toEqual(ITS_ORDER_LEFT);
+        expect(removed.objects[1]).toMatchObject({ redatedByAutomation: { count: 2 } });
+        expect(removed.exit).toBe(3);
+        expect(left()).toEqual({ Account: 1, Order: 1 });
       });
 
       it('keeps of that org the order a colleague changed after the integration', async () => {
@@ -2489,7 +2511,11 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         const removed = await remove('10:05:00');
 
         expect(counts(removed.objects)).toEqual(ITS_ORDER_LEFT);
-        expect(removed.objects[0]?.redatedByAutomation).toEqual({ count: 5, users: [INTEGRATION] });
+        expect(removed.objects[0]?.redatedByAutomation).toEqual({
+          count: 5,
+          users: [INTEGRATION],
+          afterRun: 1,
+        });
       });
 
       it.each([
@@ -2958,17 +2984,21 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       setClock(at('10:05:00'));
       await run(['--remove', given, '--target', 'TGT', '--preview']);
       const kept = '1 kept, changed by someone else while the run was still writing';
-      const automation = (who: string, n: number): string =>
-        `      ${n} last changed as the run wrote by ${who}, who changed nearly all it wrote, or ` +
+      const automation = (n: number, when: string): string =>
+        `      ${n} last changed ${when} by Integration, who changed nearly all it wrote, or ` +
         "nearly all of one object as it wrote it: read as the target's automation, and not kept for it";
+      const wrote = [
+        automation(2, 'as the run wrote'),
+        automation(5, 'as the run wrote, or within 10 s of being created once it had ended,'),
+      ];
       expect(said).toContain(`  Order: 2 to delete, ${kept} of 3`);
       expect(said).toContain('      last changed by: Colleague 1');
-      expect(said).toContain(automation('Integration', 5));
+      expect(said).toEqual(expect.arrayContaining(wrote));
 
       said = [];
       expect(await run(['--remove', given, '--target', 'TGT'])).toBe(3);
       expect(said).toContain(`  Order: 2 deleted, ${kept} of 3`);
-      expect(said).toContain(automation(INTEGRATION, 5));
+      expect(said).toEqual(expect.arrayContaining(wrote));
     });
   });
 });

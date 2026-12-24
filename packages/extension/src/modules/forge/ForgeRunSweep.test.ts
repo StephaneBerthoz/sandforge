@@ -2816,8 +2816,11 @@ describe('what a sweep takes', () => {
           by: [{ userId: INTEGRATION, records: 9, soon: 9 }],
         },
       ];
-      const said = { count: 1, users: [INTEGRATION] };
-      for (const last of [LAST_WRITE, at(2)]) {
+      for (const [last, after] of [
+        [LAST_WRITE, {}],
+        [at(2), { afterRun: 1 }],
+      ] as const) {
+        const said = { count: 1, users: [INTEGRATION], ...after };
         const input = { ...asked, writtenBetween: { first: FIRST_WRITE, last, lastModified } };
         const org = changedBy(INTEGRATION, 4);
 

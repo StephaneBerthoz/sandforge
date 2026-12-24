@@ -262,6 +262,7 @@ import {
   type RunRecords,
   type RunRemovalOutcome,
 } from '../../modules/forge/ForgeRunRemoval.js';
+import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import {
   listSweep,
   sweepAuditDetails,
@@ -8364,8 +8365,13 @@ export class ForgeHandler implements DomainHandler {
           });
       }
 
+      // The names are for who reads the answer: the entry and the plan were kept without them.
+      const named = await automationNames(removalOrg(conn, 'forge:undo'), [
+        ...result.objects,
+        ...(sweepResult?.objects ?? []),
+      ]);
       const response = buildResponse(this.deps, msg, 'forge:undo:response', {
-        result,
+        result: { ...result, ...named },
         operationId,
       });
       this.deps.broker.postToWebview(response);

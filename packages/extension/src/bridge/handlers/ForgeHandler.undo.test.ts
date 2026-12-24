@@ -672,7 +672,7 @@ describe('forge:undo', () => {
           LastModifiedDate: when,
         });
       }
-      org.rows.set('User', [{ Id: OTHER, UserType: 'Standard' }]);
+      org.rows.set('User', [{ Id: OTHER, UserType: 'Standard', Name: 'Data Integration' }]);
       store.set('forge:history', [runEntry({ runUserId: USER })], 'forge');
     }
 
@@ -716,7 +716,10 @@ describe('forge:undo', () => {
             redatedByAutomation: { count: 1, users: [OTHER] },
           },
         ],
+        userNames: { [OTHER]: 'Data Integration' },
       });
+      // The name is said, and kept nowhere.
+      expect(JSON.stringify(history())).not.toContain('Data Integration');
     });
   });
 

@@ -1,6 +1,15 @@
 import type { ForgeRedatedByAutomation } from '@sandforge/shared';
 
 /**
+ * What keeps in the org a record a removal reads as the target's automation's:
+ * its reader is the one who knows the user it names for a colleague, and a
+ * change made since the run is kept whoever made it.
+ */
+export const KEPT_ONCE_CHANGED_AGAIN =
+  "to keep a record read as the target's automation's, change any field of it before the removal: " +
+  'a record changed since the run stays, whoever changed it';
+
+/**
  * Of one object's records, those someone else than the run's user was the last
  * to modify that a removal or its sweep takes all the same, with who: only the
  * reader knows that user for a colleague rather than an integration's.
@@ -12,8 +21,12 @@ export function redatedByAutomationLines(
   named: (userId: string) => string = (userId) => userId,
 ): string[] {
   if (!redated || redated.count === 0) return [];
+  const when =
+    (redated.afterRun ?? 0) > 0
+      ? 'as the run wrote, or within 10 s of being created once it had ended,'
+      : 'as the run wrote';
   return [
-    `      ${redated.count} last changed as the run wrote by ${redated.users.map(named).join(', ')}, ` +
+    `      ${redated.count} last changed ${when} by ${redated.users.map(named).join(', ')}, ` +
       'who changed nearly all it wrote, or nearly all of one object as it wrote it: read as the ' +
       "target's automation, and not kept for it",
   ];
@@ -24,15 +37,3 @@ export const namedIn =
   (names: Readonly<Record<string, string>> | undefined) =>
   (userId: string): string =>
     names?.[userId] ?? userId;
-
-/** The records of several counts together, the users of each named once. */
-export function redatedInAll(
-  counts: ReadonlyArray<ForgeRedatedByAutomation | undefined>,
-): ForgeRedatedByAutomation | undefined {
-  const said = counts.filter((count) => count !== undefined);
-  if (said.length === 0) return undefined;
-  return {
-    count: said.reduce((sum, { count }) => sum + count, 0),
-    users: [...new Set(said.flatMap(({ users }) => users))],
-  };
-}

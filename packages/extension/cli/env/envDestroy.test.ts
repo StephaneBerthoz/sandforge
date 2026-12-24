@@ -336,6 +336,31 @@ describe('destroy', () => {
     );
   });
 
+  it('says how many someone else had changed last that a removal took as the automation of the target’s', async () => {
+    await applied();
+
+    const outcome = await destroy(undefined, undefined, {
+      runner: async (script, args, signal) => {
+        const ran = await world.runner(script, args, signal);
+        if (!args.includes('--remove')) return ran;
+        return {
+          ...ran,
+          stdout: ran.stdout.replace(
+            /("objectApiName": "Contact",)/,
+            `$1 "redatedByAutomation": {"count": 2, "users": ["${OTHER_USER}"]},`,
+          ),
+        };
+      },
+    });
+
+    const contacts = outcome.result.steps.find((s) => s.resource === 'contacts');
+    expect(contacts?.objects[0]?.reason).toBe(
+      "2 someone else was the last to change went all the same, read as the target's automation's: " +
+        'that user had changed nearly all the run wrote, or nearly all of one object as it wrote it',
+    );
+    expect(outcome.exitCode).toBe(0);
+  });
+
   it('keeps what others changed since, names it, keeps the state for the next destroy, exit 3', async () => {
     await applied();
     const [contact] = world.records('Contact');

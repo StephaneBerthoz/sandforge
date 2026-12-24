@@ -388,6 +388,7 @@ export {
   type ForgeRemovalSteps,
   type ForgeRunWrite,
 } from './utils/forge-target-automation.js';
+export { redatedInAll } from './utils/redated-by-automation.js';
 export { automationMayCallOut, productionEndpointsToSay } from './utils/production-endpoints.js';
 export {
   alsoLiftedWords,

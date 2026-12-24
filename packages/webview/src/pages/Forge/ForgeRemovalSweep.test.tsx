@@ -368,7 +368,11 @@ describe('ForgeSweepListingView', () => {
             madeOver: 1,
             late: 2,
             untied: 0,
-            redatedByAutomation: { made: by(2), madeOver: by(1), late: by(2) },
+            redatedByAutomation: {
+              made: by(2),
+              madeOver: by(1),
+              late: { ...by(2), afterRun: 2 },
+            },
           },
         },
         {
@@ -380,8 +384,8 @@ describe('ForgeSweepListingView', () => {
       ],
       userNames: { [INTEGRATION]: 'Data Integration' },
     };
-    const said = (count: number, who: string): string =>
-      `${count} last changed as the run wrote by ${who}, who changed nearly all it wrote, or ` +
+    const said = (count: number, who: string, when = 'as the run wrote'): string =>
+      `${count} last changed ${when} by ${who}, who changed nearly all it wrote, or ` +
       "nearly all of one object as it wrote it: read as the target's automation, and not kept for it";
     const line = 'forge-sweep-redated-by-automation-Task';
     const { rerender, unmount } = render(<ForgeSweepListingView listing={listing} />);
@@ -394,12 +398,19 @@ describe('ForgeSweepListingView', () => {
         onTicksChange={() => {}}
       />,
     );
-    expect(screen.getByTestId(line).textContent).toBe(said(5, 'Data Integration'));
+    expect(screen.getByTestId(line).textContent).toBe(
+      said(
+        5,
+        'Data Integration',
+        'as the run wrote, or within 10 s of being created once it had ended,',
+      ),
+    );
     unmount();
 
     render(
       <ForgeRunSweepResult
         org="DEV-SANDBOX"
+        userNames={listing.userNames}
         result={{
           status: 'success',
           objects: [
@@ -420,7 +431,7 @@ describe('ForgeSweepListingView', () => {
       />,
     );
     expect(screen.getByTestId('forge-sweep-result-redated-by-automation-Task').textContent).toBe(
-      said(2, INTEGRATION),
+      said(2, 'Data Integration'),
     );
   });
 

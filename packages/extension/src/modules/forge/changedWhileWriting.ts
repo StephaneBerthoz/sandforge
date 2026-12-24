@@ -504,13 +504,19 @@ export class ChangesWhileWriting {
   }
 }
 
-/** `redated`, with one more record that `user` was the last to modify. */
+/** `redated`, with one more record that `user` was the last to modify, once the run had ended or before. */
 export function redatedAlso(
   redated: ForgeRedatedByAutomation | undefined,
   user: string,
+  ended: boolean,
 ): ForgeRedatedByAutomation {
-  const { count, users } = redated ?? { count: 0, users: [] };
-  return { count: count + 1, users: users.includes(user) ? users : [...users, user] };
+  const { count, users, afterRun = 0 } = redated ?? { count: 0, users: [] };
+  const after = afterRun + (ended ? 1 : 0);
+  return {
+    count: count + 1,
+    users: users.includes(user) ? users : [...users, user],
+    ...(after > 0 ? { afterRun: after } : {}),
+  };
 }
 
 /**
@@ -532,6 +538,19 @@ export async function userNamesOf(
     // Unread: the users stay named by their Id.
   }
   return names;
+}
+
+/**
+ * The names of the users a removal, or its sweep, says it read as the
+ * target's automation, for who reads its result: only that reader knows one
+ * of them for a colleague. The org is asked nothing when it names none.
+ */
+export async function automationNames(
+  org: Pick<OrgSession, 'query'>,
+  objects: ReadonlyArray<{ redatedByAutomation?: ForgeRedatedByAutomation }>,
+): Promise<{ userNames?: Record<string, string> }> {
+  const users = objects.flatMap(({ redatedByAutomation }) => redatedByAutomation?.users ?? []);
+  return users.length > 0 ? { userNames: await userNamesOf(org, users) } : {};
 }
 
 /** A record a sweep found that the target's automation made for the run, with who last changed it. */

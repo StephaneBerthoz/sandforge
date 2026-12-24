@@ -29,7 +29,7 @@ import type {
   ForgeTargetAutomation,
   ForgeUndoObjectResult,
 } from '@sandforge/shared';
-import { forgeRunCreatedRecords } from '@sandforge/shared';
+import { forgeRunCreatedRecords, redatedInAll } from '@sandforge/shared';
 import { removalOrg, type RunRemovalOptions } from '../../src/modules/forge/ForgeRunRemoval.js';
 import { lastModifiedSchema } from '../../src/modules/forge/changedWhileWriting.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
@@ -71,7 +71,11 @@ import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.j
 import type { AuditAction, MutedAutomation } from '@sandforge/shared';
 import { refusalOfSummary, refusedSummaryWords } from '../runRefused.js';
 import { commandOf } from '../invocation.js';
-import { namedIn, redatedByAutomationLines, redatedInAll } from './redatedByAutomation.js';
+import {
+  KEPT_ONCE_CHANGED_AGAIN,
+  namedIn,
+  redatedByAutomationLines,
+} from './redatedByAutomation.js';
 import { calledObjectsOf, callWritesOf, writtenOverOf } from './writtenOver.js';
 import { writtenSince } from '../../src/modules/seed/seedRunSweep.js';
 
@@ -908,6 +912,8 @@ export function sweepListingLines(
   const found = takenOf(listing, take ?? {});
   // Asked to take what changed, a sweep takes them for that.
   const taken = take?.includeChanged === true ? [] : classesTaken(listing, take ?? {});
+  const automations = ({ classes }: ForgeSweepListing['found'][number]) =>
+    redatedInAll(taken.map((name) => classes?.redatedByAutomation?.[name]));
   // The counts under it are of what it found: 4 tasks listed under "it would
   // delete 2 record(s)" read as 4 going, when 2 were late and stayed.
   const all = listing.found.reduce((sum, object) => sum + object.count, 0);
@@ -929,11 +935,9 @@ export function sweepListingLines(
               (object.names.length > 0
                 ? ` (${object.names.join(', ')}${object.count > object.names.length ? ', …' : ''})`
                 : ''),
-            ...redatedByAutomationLines(
-              redatedInAll(taken.map((name) => object.classes?.redatedByAutomation?.[name])),
-              namedIn(listing.userNames),
-            ),
+            ...redatedByAutomationLines(automations(object), namedIn(listing.userNames)),
           ]),
+          ...(before && listing.found.some(automations) ? [KEPT_ONCE_CHANGED_AGAIN] : []),
         ]
       : listing.window
         ? ['it finds nothing to delete']
@@ -1132,7 +1136,7 @@ function sweepLeftLines(left: readonly ForgeSweepLeftClass[]): string[] {
  * it could not look at, and why it was refused when it was. Exported so it
  * can be tested.
  *
- * @param userNames - The names its list gave the users it names, by Id.
+ * @param userNames - The names of the users it says it read as the target's automation, by Id.
  */
 export function sweepLines(
   result: ForgeSweepResult,

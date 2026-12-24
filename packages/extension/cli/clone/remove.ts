@@ -61,6 +61,7 @@ import {
   type RunRemovalOutcome,
   type UndeletableObject,
 } from '../../src/modules/forge/ForgeRunRemoval.js';
+import { automationNames } from '../../src/modules/forge/changedWhileWriting.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
 import {
   removalAuditObjects,
@@ -156,7 +157,11 @@ import {
   summarySweepTies,
   type RunInParts,
 } from '../removal/sweepCli.js';
-import { namedIn, redatedByAutomationLines } from '../removal/redatedByAutomation.js';
+import {
+  KEPT_ONCE_CHANGED_AGAIN,
+  namedIn,
+  redatedByAutomationLines,
+} from '../removal/redatedByAutomation.js';
 import { callWritesOf } from '../removal/writtenOver.js';
 import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
 import { savedText, textNamedBy } from '../savedText.js';
@@ -438,6 +443,9 @@ export function removalPlanLines(
           'records changed since the run, or by someone else while it was still writing, stay, ' +
             'as do those records added since depend on ' +
             `(${ownOptionWords('--include-changed', 'removal')} takes them)`,
+          'what a user changed who changed nearly all the run wrote, or nearly all of one object ' +
+            "as the run wrote it, is read as the target's automation, and goes (--preview counts " +
+            'it and names that user)',
           'what the run wrote under a record that stays goes all the same, but for the lines of ' +
             'an order or a contract that is activated (--preview counts it)',
         ]),
@@ -581,11 +589,14 @@ function filesLeftLine(files: ForgeRemovalFilesLeft): string {
  * since the run, kept for the records that stay and which, refused — with the
  * org's words and the files left in the org, and the objects that go with
  * their parent unchecked. Exported so it can be tested.
+ *
+ * @param userNames - The names of the users it says it read as the target's automation, by Id.
  */
 export function removalLines(
   status: ForgeUndoStatus,
   objects: readonly ForgeUndoObjectResult[],
   mayHaveBeenWritten = 0,
+  userNames?: Readonly<Record<string, string>>,
 ): string[] {
   const unchecked = [...new Set(objects.flatMap((o) => o.unchecked))];
   return [
@@ -593,7 +604,7 @@ export function removalLines(
     ...objects.flatMap((o) => [
       `  ${o.objectApiName}: ${removalCounts(o) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
       ...redatedLines(o),
-      ...redatedByAutomationLines(o.redatedByAutomation),
+      ...redatedByAutomationLines(o.redatedByAutomation, namedIn(userNames)),
       ...underKeptLines(o, 'went'),
       ...tookAlongLines(o),
       ...o.reasons.map((reason) => `      ${reason}`),
@@ -1496,6 +1507,8 @@ async function removeUnderItsLock(
    * this removal ended: a sweep is then refused, and none is offered.
    */
   let windowUntold = false;
+  /** The names of the users the result says it read as the target's automation; `--json` gives their Ids. */
+  let userNames: Record<string, string> | undefined;
   /** Whether the run was cut and taken up: its journal says two parts or more. */
   let ranInParts = false;
   /**
@@ -1573,9 +1586,9 @@ async function removeUnderItsLock(
     }
     // A sweep alone took none of the run's records: only its own lines are said.
     if (objects.length > 0 || !sweep) {
-      for (const line of removalLines(status, objects, unreachable)) console.log(line);
+      for (const line of removalLines(status, objects, unreachable, userNames)) console.log(line);
     }
-    if (sweep) for (const line of sweepLines(sweep, sweepListing?.userNames)) console.log(line);
+    if (sweep) for (const line of sweepLines(sweep, userNames)) console.log(line);
     for (const line of heldLines(objects)) console.log(line);
     for (const line of heldByOtherPartsLines(keptForParts)) console.log(line);
     if (removalsFile) {
@@ -2214,6 +2227,12 @@ async function removeUnderItsLock(
   if (undated && !args.sweep && objects.some((object) => (object.heldByAutomation ?? 0) > 0)) {
     windowUntold = (await datedFromItsJournal(conn, undated)).result.writtenBetween === undefined;
   }
+  if (!args.json) {
+    ({ userNames } = await automationNames(removalOrg(conn, 'sandforge clone --remove'), [
+      ...objects,
+      ...(sweep?.objects ?? []),
+    ]));
+  }
   output(status, objects, org.id, removals && !failure ? removalsFile : undefined, sweep);
   if (status !== 'success') process.exit(RECORDS_LEFT_EXIT);
 }
@@ -2335,6 +2354,7 @@ export function clonePreviewLines(
     );
     for (const reason of o.reasons) lines.push(`      ${reason}`);
   }
+  if (preview.objects.some((o) => o.redatedByAutomation)) lines.push(KEPT_ONCE_CHANGED_AGAIN);
   for (const refusal of refusals) lines.push(wouldBeRefusedLine(refusal, 'a removal'));
   return [...lines, ...notes];
 }

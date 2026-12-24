@@ -11,6 +11,7 @@ import type {
   ForgeSweepObjectResult,
   ForgeSweepResult,
 } from '@sandforge/shared';
+import { redatedInAll } from '@sandforge/shared';
 import { cn } from '../../theme';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
@@ -139,9 +140,13 @@ export const RedatedByAutomationLine: React.FC<RedatedByAutomationLineProps> = (
 }) => {
   const { t } = useTranslation();
   if (!redated || redated.count === 0) return null;
+  const key =
+    (redated.afterRun ?? 0) > 0
+      ? 'runRemoval.resultRedatedByAutomationAfter'
+      : 'runRemoval.resultRedatedByAutomation';
   return (
     <p data-testid={testId} className="ml-3 mt-0.5 wrap-break-word">
-      {counted(t, 'runRemoval.resultRedatedByAutomation', redated.count, {
+      {counted(t, key, redated.count, {
         users: redated.users.map((user) => userNames?.[user] ?? user).join(', '),
       })}
     </p>
@@ -154,17 +159,12 @@ function redatedIn(
   taken: { late: boolean; untied: boolean },
 ): ForgeRedatedByAutomation | undefined {
   const { made, madeOver, late, untied } = classes?.redatedByAutomation ?? {};
-  const said = [
+  return redatedInAll([
     made,
     madeOver,
     taken.late ? late : undefined,
     taken.untied ? untied : undefined,
-  ].filter((each) => each !== undefined);
-  if (said.length === 0) return undefined;
-  return {
-    count: said.reduce((sum, { count }) => sum + count, 0),
-    users: [...new Set(said.flatMap(({ users }) => users))],
-  };
+  ]);
 }
 
 /**
@@ -698,6 +698,8 @@ export interface ForgeRunSweepResultProps {
   result: ForgeSweepResult;
   /** The org it swept, as the user knows it. */
   org: string;
+  /** What the users it names are called, by Id: named by their Id where the org did not say. */
+  userNames?: Readonly<Record<string, string>> | undefined;
 }
 
 /**
@@ -709,7 +711,11 @@ export interface ForgeRunSweepResultProps {
  * what came late or is tied to nothing is a success: its first line no longer
  * says that nothing it found is left.
  */
-export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({ result, org }) => {
+export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({
+  result,
+  org,
+  userNames,
+}) => {
   const { t } = useTranslation();
   const headingId = useId();
   const left = result.left ?? [];
@@ -741,7 +747,7 @@ export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({ result
             {sweepParts(t, object).join(' · ') || t('runRemoval.sweep.nothing')}
             <RedatedByAutomationLine
               redated={object.redatedByAutomation}
-              userNames={undefined}
+              userNames={userNames}
               testId={`forge-sweep-result-redated-by-automation-${object.objectApiName}`}
             />
             {object.reasons.length > 0 && (

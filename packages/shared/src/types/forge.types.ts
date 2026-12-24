@@ -1609,11 +1609,14 @@ export interface ForgeRemovalFilesLeft {
  * Records a user other than the run's was the last to modify that a removal
  * or its sweep takes all the same, that user having modified nearly all the
  * run wrote: read as the target's automation's doing. How many, and the users
- * by Id: only a reader knows one of them for a colleague.
+ * by Id: only a reader knows one of them for a colleague. `afterRun` counts,
+ * of them, those that user changed once the run had ended, within ten seconds
+ * of their creation. Absent when none.
  */
 export interface ForgeRedatedByAutomation {
   count: number;
   users: string[];
+  afterRun?: number;
 }
 
 /**
@@ -1654,8 +1657,9 @@ export interface ForgeUndoObjectResult {
   keptChangedDuring?: number;
   /**
    * Records of the run someone else was the last to modify, as it wrote or
-   * right after, kept for none of it. Absent when there were none, and for
-   * the users the platform itself works as.
+   * right after, kept for none of it. Absent when there were none. Those a
+   * user the platform itself works as changed while the run wrote are not
+   * counted.
    */
   redatedByAutomation?: ForgeRedatedByAutomation;
   /**
@@ -1775,6 +1779,12 @@ export interface ForgeUndoObjectResult {
 export interface ForgeUndoResult {
   /** The run whose records were removed. */
   forgeId: string;
+  /**
+   * The names of the users `redatedByAutomation` names, in `objects` and in
+   * `sweep`, by Id, where the org said them: read for whoever reads the
+   * result, and kept with nothing of the run. Absent when it names none.
+   */
+  userNames?: Record<string, string>;
   /**
    * What the run muted of the target's automation, when it was asked to
    * (`muteAutomation`): the permission sets assigned to the user it wrote as

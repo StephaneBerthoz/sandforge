@@ -483,44 +483,72 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
     },
   );
 
-  it.runIf(name === 'sandforge-clone')(
-    'takes that asset when an integration that wrote to all the run’s records changed it once the run had ended, and names that user before and after',
-    async () => {
+  describe.runIf(name === 'sandforge-clone')(
+    'that asset changed, once the run had ended, by an integration that wrote to all the run’s records',
+    () => {
       const integration = fakeId('005', 3);
-      const read = summary() as { result: { writtenBetween: object } };
-      Object.assign(read.result.writtenBetween, {
-        lastModified: [
-          { objectApiName: 'Case', records: 9, by: [{ userId: integration, records: 9, soon: 9 }] },
-        ],
-      });
-      writeFileSync(file, JSON.stringify(read));
-      org.add('User', { ...rec(integration, 'Data Integration'), UserType: 'Standard' });
-      Object.assign(org.row('Asset', ASSET) ?? {}, {
-        LastModifiedById: integration,
-        LastModifiedDate: '2026-10-01T10:00:07.000+0000',
-      });
       const said =
-        /^ {6}1 last changed as the run wrote by Data Integration, who changed nearly all/m;
+        /^ {6}1 last changed as the run wrote, or within 10 s of being created once it had ended, by Data Integration, who changed nearly all/m;
 
-      await remove('--sweep', '--preview');
-      expect(stdout).toMatch(said);
-      expect(org.ids('Asset')).toEqual([ASSET]);
-      await remove('--sweep-list', '--json');
-      expect(JSON.parse(stdout)).toMatchObject({
-        listing: {
-          found: [
+      beforeEach(() => {
+        const read = summary() as { result: { writtenBetween: object } };
+        Object.assign(read.result.writtenBetween, {
+          lastModified: [
             {
-              objectApiName: 'Asset',
-              classes: { redatedByAutomation: { made: { count: 1, users: [integration] } } },
+              objectApiName: 'Case',
+              records: 9,
+              by: [{ userId: integration, records: 9, soon: 9 }],
             },
           ],
-          userNames: { [integration]: 'Data Integration' },
-        },
+        });
+        writeFileSync(file, JSON.stringify(read));
+        org.add('User', { ...rec(integration, 'Data Integration'), UserType: 'Standard' });
+        Object.assign(org.row('Asset', ASSET) ?? {}, {
+          LastModifiedById: integration,
+          LastModifiedDate: '2026-10-01T10:00:07.000+0000',
+        });
       });
 
-      expect(await remove('--sweep', '--mute-automation')).toBeUndefined();
-      expect(stdout.slice(stdout.indexOf('sweep: SUCCESS'))).toMatch(said);
-      expect(org.ids('Asset')).toEqual([]);
+      it('takes it, and names that user before and after', async () => {
+        await remove('--sweep', '--preview');
+        expect(stdout).toMatch(said);
+        expect(org.ids('Asset')).toEqual([ASSET]);
+        await remove('--sweep-list', '--json');
+        expect(JSON.parse(stdout)).toMatchObject({
+          listing: {
+            found: [
+              {
+                objectApiName: 'Asset',
+                classes: {
+                  redatedByAutomation: { made: { count: 1, users: [integration], afterRun: 1 } },
+                },
+              },
+            ],
+            userNames: { [integration]: 'Data Integration' },
+          },
+        });
+
+        expect(await remove('--sweep', '--mute-automation')).toBeUndefined();
+        expect(stdout.slice(stdout.indexOf('sweep: SUCCESS'))).toMatch(said);
+        expect(org.ids('Asset')).toEqual([]);
+      });
+
+      it('keeps it once a field of it was changed again, as its list says to', async () => {
+        await remove('--sweep-list');
+        expect(stdout).toContain(
+          "to keep a record read as the target's automation's, change any field of it before the " +
+            'removal: a record changed since the run stays, whoever changed it\n',
+        );
+
+        Object.assign(org.row('Asset', ASSET) ?? {}, {
+          LastModifiedById: USER,
+          LastModifiedDate: '2026-10-01T10:05:00.000+0000',
+        });
+
+        expect(await remove('--sweep', '--mute-automation')).toBe(3);
+        expect(stdout).toContain('  Asset: 1 kept, changed since the run of 1');
+        expect(org.ids('Asset')).toEqual([ASSET]);
+      });
     },
   );
 

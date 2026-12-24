@@ -676,6 +676,7 @@ export interface ForgeRunRemovalResultProps {
     ForgeUndoResult,
     | 'status'
     | 'objects'
+    | 'userNames'
     | 'leftBy'
     | 'mayHaveBeenWritten'
     | 'notLookedFor'
@@ -760,7 +761,7 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
   // Of a rewind, what was created since the checkpoint is what it takes.
   const automationKeys = AUTOMATION_HELD_KEYS[subject];
   if (result.sweep && result.objects.length === 0) {
-    return <ForgeRunSweepResult result={result.sweep} org={org} />;
+    return <ForgeRunSweepResult result={result.sweep} org={org} userNames={result.userNames} />;
   }
   // A sweep that took all it was asked to made nothing partial: a Sync
   // removal is partial too for a value it could not give back, listed under it.
@@ -816,7 +817,7 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
             )}
             <RedatedByAutomationLine
               redated={object.redatedByAutomation}
-              userNames={undefined}
+              userNames={result.userNames}
               testId={`forge-removal-redated-by-automation-${object.objectApiName}`}
             />
             {/* Taken along unsaid, a contact made by hand under an account of
@@ -917,7 +918,9 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
           )}
         </p>
       )}
-      {result.sweep && <ForgeRunSweepResult result={result.sweep} org={org} />}
+      {result.sweep && (
+        <ForgeRunSweepResult result={result.sweep} org={org} userNames={result.userNames} />
+      )}
       {/* Of a clone of the whole org removed without its sweep, as it is
           unless asked: what the target's automation made in the run's hours
           was not looked for, and stays. */}

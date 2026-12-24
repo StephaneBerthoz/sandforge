@@ -850,6 +850,9 @@ describe('sandforge-clone --remove', () => {
           'records changed since the run, or by someone else while it was still writing, stay, ' +
             'as do those records added since depend on ' +
             '(--include-changed takes them)',
+          'what a user changed who changed nearly all the run wrote, or nearly all of one object ' +
+            "as the run wrote it, is read as the target's automation, and goes (--preview counts " +
+            'it and names that user)',
           'what the run wrote under a record that stays goes all the same, but for the lines of ' +
             'an order or a contract that is activated (--preview counts it)',
         ]),

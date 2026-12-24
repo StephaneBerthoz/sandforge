@@ -530,7 +530,8 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
     );
     expect(dialog.textContent).toContain(
       'A record changed since the run ended, or by someone else while it was still writing, or one that records added since depend on, is kept unless you include it below. ' +
-        "What was changed by a user who changed nearly all the run wrote, or nearly all of one object as the run wrote it, is read as the target's automation, and goes. " +
+        "What was changed as the run wrote, or within 10 s of being created once it had ended, by a user who changed nearly all it wrote, or nearly all of one object as it wrote it, is read as the target's automation, and goes, the result naming that user. " +
+        'To keep one of those records, change any field of it in DEV-SANDBOX before this removal: a record changed since the run stays, whoever changed it. ' +
         'What the run wrote under a record that is kept goes all the same, such as the lines of an order in Draft someone changed; ' +
         'the lines of an activated order stay with it.',
     );

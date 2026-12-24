@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { ForgeLastModified } from '@sandforge/shared';
 import {
   automationAmong,
+  automationNames,
   ChangesWhileWriting,
   LastModifiedCount,
   lastChangeOf,
   lastModifiedLine,
   lastModifiedOf,
   PlaceChanges,
+  redatedAlso,
   type LastChange,
 } from './changedWhileWriting.js';
 
@@ -343,5 +345,45 @@ describe('who changed each of the records of an object, by its place', () => {
     expect(places.at(0, ms(5))).toEqual({ created: Number.NaN, modified: ms(5) });
     expect(places.at(1, ms(5))).toEqual({ created: Number.NaN, modified: ms(5) });
     expect(places.at(far * 10, ms(5))).toEqual({ created: Number.NaN, modified: ms(5) });
+  });
+});
+
+describe('what a removal says of the records it takes for the target’s automation', () => {
+  it('counts them, and apart those changed once the run had ended, each user once', () => {
+    const one = redatedAlso(undefined, INTEGRATION, false);
+    expect(one).toEqual({ count: 1, users: [INTEGRATION] });
+    const two = redatedAlso(one, INTEGRATION, true);
+    expect(two).toEqual({ count: 2, users: [INTEGRATION], afterRun: 1 });
+    expect(redatedAlso(two, PLATFORM, false)).toEqual({
+      count: 3,
+      users: [INTEGRATION, PLATFORM],
+      afterRun: 1,
+    });
+  });
+
+  it('names those users, of the objects and of the sweep, and asks the org nothing where there is none', async () => {
+    const asked: string[] = [];
+    const org = {
+      query: async (soql: string) => {
+        asked.push(soql);
+        return {
+          records: [{ Id: INTEGRATION, Name: 'Data Integration' }],
+          totalSize: 1,
+          done: true,
+        };
+      },
+    };
+    const by = (id: string) => ({ redatedByAutomation: { count: 1, users: [id] } });
+
+    expect(await automationNames(org as never, [{}, { redatedByAutomation: undefined }])).toEqual(
+      {},
+    );
+    expect(asked).toEqual([]);
+    // A user the org did not name is left out: said by Id.
+    expect(await automationNames(org as never, [by(INTEGRATION), {}, by(PLATFORM)])).toEqual({
+      userNames: { [INTEGRATION]: 'Data Integration' },
+    });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain(PLATFORM);
   });
 });

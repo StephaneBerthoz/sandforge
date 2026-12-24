@@ -978,11 +978,14 @@ Remove what a run created:
   --include-changed      remove also the records changed since the run, or by
                          someone else while it was still writing, and what was
                          added to them since                    (default: kept)
-                         What a user changed who changed nearly all the run
-                         wrote, or nearly all of one object as the run wrote
-                         it, is read as the target's automation and removed,
-                         the user said. A change made as the user the run
-                         wrote as, before its last write, reads as the run's.
+                         Removed without it, read as the target's automation:
+                         what a user changed as the run wrote, or within 10 s
+                         of being created once it had ended, who changed nearly
+                         all it wrote, or nearly all of one object as it wrote
+                         it. --preview names that user; to keep one of those
+                         records, change any field of it before the removal.
+                         A change made as the user the run wrote as, before
+                         its last write, reads as the run's.
   --accept-automation    delete although the target runs flows, Apex triggers,
                          processes or workflow rules as the records go, those
                          --sweep deletes included — before or after a delete,
