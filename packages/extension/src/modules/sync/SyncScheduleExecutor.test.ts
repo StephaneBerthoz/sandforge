@@ -790,9 +790,9 @@ describe('SyncScheduleExecutor', () => {
           'Sync schedule did not read every name',
           'Daily Account Sync: the names of Contact (INVALID_FIELD) could not be read, and a text ' +
             'may still say one of them; Contact: the next run reads only what changed since this ' +
-            'one. Give the user read access to the object and to its records, then have the texts ' +
-            'written again by a full run: "Run full next time" beside the configuration, or its ' +
-            'mode set to full',
+            'one. Give the user read access to the object, to its fields and to its records, then ' +
+            'have the texts written again by a full run: "Run full next time" beside the ' +
+            'configuration, or its mode set to full',
         ],
       ]);
     });

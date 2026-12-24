@@ -30,6 +30,7 @@ import { isTypedByASender, recordsOfTheMessage } from '../dataops/everyPersonalF
 import { codeOf } from '../dataops/maskingVerification.js';
 import { namesInTextsOf } from '../dataops/namesInTexts.js';
 import {
+  LOOKUP_NOT_VISIBLE,
   ParentsOfTexts,
   type LookupOfTexts,
   type ParentObject,
@@ -98,6 +99,16 @@ const NAME_GENERATORS: ReadonlySet<string> = new Set(['firstName', 'lastName', '
 
 /** The platform's objects whose records are companies and people, whether an org describes them or not. */
 const HOLDS_NAMES: ReadonlySet<string> = new Set(['Account', 'Contact', 'Lead', 'User']);
+
+/** The lookups at whoever a text is about that every org has: not shown, they are hidden from the user. */
+const LINKS_OF_EVERY_ORG: ReadonlySet<string> = new Set([
+  'AccountId',
+  'ContactId',
+  'ParentId',
+  'RelatedToId',
+  'WhatId',
+  'WhoId',
+]);
 
 /** The source's field a target field is written from, among those the source shows. */
 function sourceFieldOf(
@@ -376,7 +387,11 @@ export class SyncNames {
     ].filter((name) => name !== undefined);
     if (wanted.length === 0) return undefined;
     const { fields, keyPrefix } = await this.shownOf(objectApiName, source);
-    const columns = wanted.map(sourceFieldOf(config, fields)).filter((name) => name !== undefined);
+    const from = sourceFieldOf(config, fields);
+    const columns = wanted.map(from).filter((name) => name !== undefined);
+    if (links.some(({ field }) => LINKS_OF_EVERY_ORG.has(field) && from(field) === undefined)) {
+      this.miss(objectApiName, LOOKUP_NOT_VISIBLE);
+    }
     if (columns.length === 0) return undefined;
     const select = [...new Set(['Id', ...columns])].join(', ');
     return {
@@ -402,7 +417,15 @@ export class SyncNames {
   async parentsOf({ objectApiName }: SyncObjectConfig, sources: readonly Row[]): Promise<void> {
     const opened = this.objects.get(objectApiName);
     if (!opened || !this.parents || sources.length === 0) return;
-    const { fieldMappings } = opened.config;
+    const { fieldMappings, excludedFields } = opened.config;
+    const hidden = opened.lookups.some(
+      ({ field, objects }) =>
+        LINKS_OF_EVERY_ORG.has(field) &&
+        !excludedFields.includes(field) &&
+        objects.some((name) => this.objects.has(name)) &&
+        !((fieldReadFor(fieldMappings, field) ?? field) in sources[0]),
+    );
+    if (hidden) this.miss(objectApiName, LOOKUP_NOT_VISIBLE);
     await this.missPointedAt(opened, sources);
     await this.parents.readFor(
       sources,

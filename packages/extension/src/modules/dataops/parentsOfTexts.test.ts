@@ -115,6 +115,30 @@ describe('ParentsOfTexts', () => {
     expect(bad.refused).toEqual(['Case']);
   });
 
+  it('says a record the source left out of its answer, once, and none another object of the lookup answered for', async () => {
+    const seen = vi.fn(async (ids: readonly string[]) =>
+      ids.filter((each) => each !== id('500', 2)).map((Id) => ({ Id })),
+    );
+    const one = parentsOf({ read: seen });
+    await one.parents.readFor([comment(1, 1)], PARENT);
+    expect(one.refused).toEqual([]);
+    await one.parents.readFor([comment(2, 2), comment(3, 3)], PARENT);
+    await one.parents.readFor([comment(4, 2)], PARENT);
+    expect(one.refused).toEqual(['Case']);
+    expect(one.tied).toEqual([id('500', 1), id('500', 3)]);
+
+    // No prefix says of which object it is: both are asked, and the case answers.
+    const read = vi.fn(async (ids: readonly string[]) => ids.map((Id) => ({ Id })));
+    read.mockResolvedValueOnce([]);
+    const either = parentsOf({ prefix: null, read });
+    await either.parents.readFor(
+      [{ Id: id('00T', 1), WhatId: id('500', 1) }],
+      [{ field: 'WhatId', objects: ['Contact', 'Case'] }],
+    );
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(either.refused).toEqual([]);
+  });
+
   it('reads nothing once the run is stopped', async () => {
     const { parents, asked } = parentsOf({}, { stopped: () => true });
     await parents.readFor([comment(1, 1)], PARENT);

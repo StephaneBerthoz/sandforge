@@ -69,8 +69,9 @@ function nextRunWords(unread: NonNullable<Report['unread']>): string[] {
     ...(changed
       ? [
           `${changed}: the next run reads only what changed since this one. Give the user read ` +
-            'access to the object and to its records, then have the texts written again by a ' +
-            'full run: "Run full next time" beside the configuration, or its mode set to full',
+            'access to the object, to its fields and to its records, then have the texts written ' +
+            'again by a full run: "Run full next time" beside the configuration, or its mode set ' +
+            'to full',
         ]
       : []),
   ];

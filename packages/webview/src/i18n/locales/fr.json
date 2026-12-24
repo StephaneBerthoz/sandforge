@@ -2052,7 +2052,7 @@
       "matchedAsRead": "{{object}}.{{field}} est personnel et écrit tel quel : l'écriture retrouve par lui les enregistrements de la cible.",
       "externalIds": "ID externes anonymisés avec les autres : {{fields}}. Une écriture ultérieure qui apparie sur l'un d'eux ne retrouve aucun enregistrement par la valeur de la source.",
       "namesAgain": "La prochaine exécution relit les mêmes enregistrements, une fois, pour écrire leurs textes avec les noms de {{objects}} : ce qui a empêché de les lire peut passer.",
-      "namesRefused": "La prochaine exécution ne lit que ce qui a changé depuis celle-ci. Donnez à l'utilisateur la lecture de {{objects}} et de leurs enregistrements, puis cliquez sur Tout relire la prochaine fois pour que les textes soient réécrits.",
+      "namesRefused": "La prochaine exécution ne lit que ce qui a changé depuis celle-ci. Donnez à l'utilisateur la lecture de {{objects}}, de leurs champs et de leurs enregistrements, puis cliquez sur Tout relire la prochaine fois pour que les textes soient réécrits.",
       "classificationUnread": "La classification de la source n'a pas été lue pour {{objects}} : leurs champs sont ceux que le détecteur nomme."
     },
     "files": {

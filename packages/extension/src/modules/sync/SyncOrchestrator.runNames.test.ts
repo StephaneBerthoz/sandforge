@@ -608,6 +608,26 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(JSON.stringify(record.mock.calls)).toContain('"objectApiName":"CaseComment"');
   });
 
+  it('ends partial, its watermarks recorded, when the source does not show the case of a comment, or the account of a case', async () => {
+    const unseen = commented();
+    for (const row of unseen.Case) row.Id = fakeId('500', 9);
+    const hidden = commented();
+    for (const row of hidden.Case) delete row.AccountId;
+    for (const [source, code] of [
+      [unseen, 'RECORD_NOT_VISIBLE'],
+      [hidden, 'LOOKUP_NOT_VISIBLE'],
+    ] as const) {
+      const next = runsOf(orgs({ source }));
+      const first = await next();
+      expect(first).toMatchObject({
+        wrote: 2,
+        status: 'partial',
+        unread: [{ objectApiName: 'Case', code, next: 'changed' }],
+      });
+      expect(await next()).toMatchObject({ wrote: 0, status: 'success' });
+    }
+  });
+
   it('asks again for the names a dropped connection kept from it, and ends a success', async () => {
     vi.useFakeTimers();
     const { deps, written } = orgs({ dropped: ['Contact', 'Contact'] });

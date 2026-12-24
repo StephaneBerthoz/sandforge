@@ -142,7 +142,7 @@ describe('SyncAnonymizedLine', () => {
     });
     const { rerender } = render(<SyncAnonymizedLine report={of('changed')} testId="line" />);
     expect(screen.getByTestId('line').textContent).toContain(
-      'Give the user read access to Contact and to their records, then use Run full next time',
+      'Give the user read access to Contact, to their fields and to their records, then use Run full next time',
     );
 
     rerender(<SyncAnonymizedLine report={of('again')} testId="line" />);

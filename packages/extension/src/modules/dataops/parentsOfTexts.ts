@@ -9,7 +9,9 @@
  *
  * They are read by their ids, each once, as many as a request takes, the
  * columns that name someone or point at a company alone. An object the source
- * refuses is not asked for again; what it kept is the caller's to say.
+ * refuses is not asked for again; what it kept is the caller's to say, and so
+ * is a record it leaves out of its answer: one shared with others than the
+ * user, whose name in the text stayed with nothing said.
  */
 
 import { askedAgain } from '../../core/common/passingFailure.js';
@@ -35,6 +37,22 @@ export interface ParentObject {
   take: (rows: readonly Row[]) => void;
 }
 
+/** Why a record's names are not known, as a refusal says it: `codeOf` reads the code. */
+const unseen = (errorCode: string, message: string): Error =>
+  Object.assign(new Error(message), { errorCode });
+
+/** Records asked for by their ids that the source left out of its answer. */
+export const RECORD_NOT_VISIBLE = unseen(
+  'RECORD_NOT_VISIBLE',
+  'The user the source is read as does not see a record a text is about.',
+);
+
+/** A lookup every org has that the source does not show: which record a text is about is not known. */
+export const LOOKUP_NOT_VISIBLE = unseen(
+  'LOOKUP_NOT_VISIBLE',
+  'The user the source is read as does not see a lookup of a record with a text.',
+);
+
 /** The parents of one run: see the module's comment. */
 export class ParentsOfTexts {
   /** The records whose names and links the run knows, or the source did not give. */
@@ -47,7 +65,7 @@ export class ParentsOfTexts {
    * @param names - The names of the run, what the records point at noted there.
    * @param open - How an object of the run is read, when its records name
    *   someone or point at a company.
-   * @param refused - Told the object the source refused, and why.
+   * @param refused - Told the object the source refused, or a record of which it did not give, and why.
    * @param stopped - Whether the run was cancelled.
    * @param asks - Which records it may read; all, when it is not given.
    */
@@ -93,8 +111,17 @@ export class ParentsOfTexts {
     for (const { Id } of rows) {
       if (typeof Id === 'string') for (const ids of wanted.values()) ids.delete(idKey(Id));
     }
+    const given = new Set<string>();
     for (const [objectApiName, ids] of wanted)
-      await this.readByIds(objectApiName, [...ids.values()]);
+      await this.readByIds(objectApiName, [...ids.values()], given);
+    if (this.stopped()) return;
+    // Of an id whose prefix says no object, asked of each a lookup may point
+    // at, one answers for all.
+    for (const [objectApiName, ids] of wanted) {
+      if (!this.objects.get(objectApiName)) continue;
+      if ([...ids.keys()].some((key) => !given.has(key)))
+        this.refused(objectApiName, RECORD_NOT_VISIBLE);
+    }
   }
 
   private async object(objectApiName: string): Promise<ParentObject | undefined> {
@@ -110,7 +137,12 @@ export class ParentsOfTexts {
     return this.objects.get(objectApiName);
   }
 
-  private async readByIds(objectApiName: string, ids: readonly string[]): Promise<void> {
+  /** @param given - Where the records the source gave are noted. */
+  private async readByIds(
+    objectApiName: string,
+    ids: readonly string[],
+    given: Set<string>,
+  ): Promise<void> {
     const parent = this.objects.get(objectApiName);
     if (!parent) return;
     try {
@@ -118,6 +150,7 @@ export class ParentsOfTexts {
         const asked = ids.slice(at, at + parent.atOnce);
         const read = await askedAgain(() => parent.read(asked), this.stopped);
         for (const id of asked) this.known.add(idKey(id));
+        for (const { Id } of read) if (typeof Id === 'string') given.add(idKey(Id));
         parent.take(read);
         this.note(read);
       }
