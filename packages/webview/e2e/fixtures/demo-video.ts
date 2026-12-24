@@ -355,6 +355,7 @@ export interface DemoSentences {
   toForge: string;
   account: string;
   personal: string;
+  kept: string;
   discover: string;
   around: string;
   review: string;
@@ -398,12 +399,13 @@ export const WORDS: Record<'en' | 'fr', DemoWords> = {
       filled: '295 records created, and one button to take them back.',
       toForge: 'Now copy one of these accounts into TestOrg.',
       account: "Paste the account's Id: SandForge shows which one it is.",
-      personal: 'Tick Anonymize PII: personal data is replaced on the way.',
+      personal: "Anonymize PII replaces the people's names, emails and phones it recognizes.",
+      kept: 'Account names, cities, postal codes and texts are copied as they are.',
       discover: 'It looks for what is linked to the account. The wait is cut.',
       around: 'Contacts, cases and opportunities hold records. The rest is empty.',
       review: 'Review the clone. Nothing is written until you press Execute Forge.',
       cloning: 'The account goes first, then what hangs from it. Wait cut again.',
-      cloned: 'Eight records copied, their personal data replaced.',
+      cloned: 'Eight records copied: contacts under made-up names, the account under its own.',
       remove: 'Changed your mind? Remove what this run created.',
       confirm: "Only those eight records go. Type the org's name to confirm.",
       removing: 'The account goes last. Here too, the wait is cut.',
@@ -433,12 +435,13 @@ export const WORDS: Record<'en' | 'fr', DemoWords> = {
       filled: '295 enregistrements créés, et un bouton pour les retirer.',
       toForge: "Copiez maintenant l'un de ces comptes dans TestOrg.",
       account: "Collez l'Id du compte\u00a0: SandForge montre duquel il s'agit.",
-      personal: 'Cochez Anonymiser les PII\u00a0: les données personnelles sont remplacées.',
+      personal: 'Anonymiser les PII remplace noms de personnes, e-mails et téléphones reconnus.',
+      kept: 'Noms de comptes, villes, codes postaux et textes sont copiés tels quels.',
       discover: "Il cherche ce qui est lié au compte. L'attente est coupée.",
       around: 'Contacts, requêtes et opportunités sont remplis. Le reste est vide.',
       review: "Relisez le clone. Rien n'est écrit avant Exécuter le Forge.",
       cloning: "Le compte d'abord, puis ce qui en dépend. Attente coupée aussi.",
-      cloned: 'Huit enregistrements copiés, leurs données personnelles remplacées.',
+      cloned: 'Huit enregistrements copiés\u00a0: contacts sous un faux nom, compte sous le sien.',
       remove: "Vous changez d'avis\u00a0? Retirez ce que cette exécution a créé.",
       confirm: "Seuls ces huit-là sont supprimés. Tapez le nom de l'org.",
       removing: "Le compte part en dernier. Là aussi, l'attente est coupée.",

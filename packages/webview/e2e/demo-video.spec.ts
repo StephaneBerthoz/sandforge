@@ -284,6 +284,12 @@ test.describe('Demo video', () => {
       await stage.scrollTo(forge.at('forge-discover-btn'), 0.93);
       await stage.click(forge.at('forge-anonymize-box'));
       await stage.read();
+      // The preview marks the city as personal, and the clone copies it: the pointer says which.
+      await stage.say(say.kept);
+      await stage.pointAt(
+        forge.at('forge-record-preview').getByText(ACCOUNT[lang].BillingCity, { exact: false }),
+      );
+      await stage.read();
       await stage.click(forge.at('forge-discover-btn'));
       const [discover] = await forge.asked('forge:discover');
       await stage.say(say.discover);
@@ -371,7 +377,9 @@ test.describe('Demo video', () => {
         operationId: 'forge-execute-1',
       });
       await forge.at('forge-results-remove').waitFor();
+      // The results, then the removal's dialog, are taller than a close-up.
       await stage.say(say.cloned);
+      await stage.closeUp(false);
       await stage.scrollTo(forge.at('org-ribbon'), { top: 14 });
       await stage.read(600);
 
@@ -394,6 +402,7 @@ test.describe('Demo video', () => {
       await stage.click(forge.at('danger-confirm-btn'));
       const [undo] = await forge.asked('forge:undo');
       await stage.say(say.removing);
+      await stage.closeUp(true);
       let gone = 0;
       for (const [name, count] of [...CLONE].reverse()) {
         await forge.post('operation:progress', {

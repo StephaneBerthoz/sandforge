@@ -87,14 +87,14 @@ export function playwrightFfmpeg(chromium: string): string {
 }
 
 /**
- * The encoder's arguments: VP9 where this ffmpeg has it, about half the size
- * of the VP8 every one of Playwright's has. A key frame every four seconds,
- * where a player lands when a viewer moves along the video.
+ * The encoder's arguments: VP9 where this ffmpeg has it, VP8 where it has
+ * nothing else, both under the 6 MB the site's page takes. A key frame every
+ * four seconds, where a player lands when a viewer moves along the video.
  */
 export function encoderArguments(encoders: string): string[] {
   const codec = encoders.includes('libvpx-vp9')
-    ? ['-c:v', 'libvpx-vp9', '-crf', '30', '-b:v', '0', '-row-mt', '1']
-    : ['-c:v', 'libvpx', '-crf', '12', '-b:v', '900k', '-auto-alt-ref', '1'];
+    ? ['-c:v', 'libvpx-vp9', '-crf', '33', '-b:v', '0', '-row-mt', '1']
+    : ['-c:v', 'libvpx', '-crf', '18', '-b:v', '700k', '-auto-alt-ref', '1'];
   return [
     ...codec,
     ...['-deadline', 'good', '-cpu-used', '2', '-threads', '4'],

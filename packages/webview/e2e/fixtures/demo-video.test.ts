@@ -23,6 +23,20 @@ test('clones what the graph of the account holds records of', () => {
   expect([...held].sort()).toEqual(CLONE.map(([name]) => name).sort());
 });
 
+test('says what a clone replaces, and what it copies as it is', () => {
+  const account = GRAPH.nodes.find(({ objectApiName }) => objectApiName === 'Account');
+  // What a clone replaces unless asked for more: the rest of the account goes as it is.
+  expect(account?.anonymizeFields).toEqual(['BillingStreet', 'Phone', 'Fax']);
+  expect(WORDS.en.say.kept).toMatch(/^Account names, cities, postal codes and texts are copied/);
+  expect(WORDS.fr.say.kept).toMatch(
+    /^Noms de comptes, villes, codes postaux et textes sont copiés/,
+  );
+  for (const { say } of Object.values(WORDS)) {
+    // Never the whole of it: a clone copies the fields it does not recognize.
+    expect(Object.values(say).join(' ')).not.toMatch(/personal data|données personnelles|every/i);
+  }
+});
+
 for (const [lang, eight] of [
   ['en', /\beight\b/i],
   ['fr', /\bhuit\b/i],

@@ -164,6 +164,8 @@ async function preparePanels(page: Page, lang: StageWords['lang']): Promise<void
       const panel = window as unknown as Record<string, unknown>;
       // The frame's name is the module it shows; the editor's language is the one a panel opens in.
       panel.__SANDFORGE_MODULE__ = window.name;
+      // As VS Code announces it: without it, Seed's templates show no Copy link.
+      panel.__SANDFORGE_LINK_BASE__ = 'vscode://StephaneBerthoz.sandforge';
       if (language !== 'en') panel.__SANDFORGE_EDITOR_LANGUAGE__ = language;
       const RealDate = Date;
       const now = (): number =>
