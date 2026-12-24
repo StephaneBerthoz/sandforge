@@ -720,7 +720,8 @@ interface NodeWrite {
   readonly onWritten: ((built: CleanedRecord, targetId: string) => void) | undefined;
   /** Told of each row created without a record type: see `WriteNodeInput.onCreatedWithoutRecordType`. */
   readonly onCreatedWithoutRecordType:
-    ((built: CleanedRecord | undefined, targetId: string) => void) | undefined;
+    | ((built: CleanedRecord | undefined, targetId: string) => void)
+    | undefined;
   /** Where each insert call is kept as it goes and as it is answered: see `WriteNodeInput.calls`. */
   readonly calls: InsertCallJournal | undefined;
   /** How the run sends its writes as Bulk API jobs; absent, every call goes by REST. */

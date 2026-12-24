@@ -843,7 +843,8 @@ describe('ForgeHandler', () => {
       const started = vi
         .mocked(logger.info)
         .mock.calls.find(([message]) => message === 'Forge execute started')?.[1] as
-        { source: string; target: string } | undefined;
+        | { source: string; target: string }
+        | undefined;
       expect(started).toEqual({ source: 'UAT', target: 'DEV' });
     });
 
@@ -5476,7 +5477,8 @@ describe('ForgeHandler', () => {
       try {
         sourceReadBounded();
         let definitions:
-          { readAll?: (statements: readonly DefinitionStatement[]) => Promise<number> } | undefined;
+          | { readAll?: (statements: readonly DefinitionStatement[]) => Promise<number> }
+          | undefined;
         const metadataDiff = {
           compare: vi.fn(
             (

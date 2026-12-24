@@ -349,7 +349,8 @@ export function createMonitorOps(deps: MonitorOpsFactoryDeps): MonitorOpsService
         getOrFetchLimits(orgId, conn),
       );
       const apiEntry = limitsRaw['DailyApiRequests'] as
-        { Max: number; Remaining: number } | undefined;
+        | { Max: number; Remaining: number }
+        | undefined;
       // A limit the org did not report is not a limit at 0%.
       if (!apiEntry || !apiEntry.Max) {
         return { name: 'apiLimits', status: 'unknown', score: 0, message: 'No API limit reported' };
@@ -378,7 +379,8 @@ export function createMonitorOps(deps: MonitorOpsFactoryDeps): MonitorOpsService
     try {
       const limitsRaw = await readTwice(orgId, 'storage', (conn) => getOrFetchLimits(orgId, conn));
       const storageEntry = limitsRaw['DataStorageMB'] as
-        { Max: number; Remaining: number } | undefined;
+        | { Max: number; Remaining: number }
+        | undefined;
       if (!storageEntry || !storageEntry.Max) {
         return {
           name: 'storage',

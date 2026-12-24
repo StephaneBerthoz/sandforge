@@ -148,7 +148,12 @@ export interface CleanedRecord {
 
 /** What became of a row's owner: see {@link CleanedRecord.owner}. */
 export type ForgeOwnerOutcome =
-  'kept' | 'byUsername' | 'toRunningUser' | 'notInTarget' | 'inactive' | 'queueMissing';
+  | 'kept'
+  | 'byUsername'
+  | 'toRunningUser'
+  | 'notInTarget'
+  | 'inactive'
+  | 'queueMissing';
 
 /**
  * Whose the records go in as, past the owner mappings

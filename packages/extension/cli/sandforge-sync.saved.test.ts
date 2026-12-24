@@ -18,7 +18,8 @@ vi.mock('./sfSession.js', () => ({
 const engine = vi.hoisted(() => ({
   deps: [] as SyncOrchestratorDeps[],
   run: undefined as
-    undefined | ((deps: SyncOrchestratorDeps, config: SyncConfig) => Promise<SyncExecutionResult>),
+    | undefined
+    | ((deps: SyncOrchestratorDeps, config: SyncConfig) => Promise<SyncExecutionResult>),
 }));
 vi.mock('../src/modules/sync/SyncOrchestrator.js', () => ({
   SyncOrchestrator: vi.fn(function (this: unknown, deps: SyncOrchestratorDeps) {

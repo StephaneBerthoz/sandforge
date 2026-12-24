@@ -115,7 +115,8 @@ export function createPipelineHost(options: PipelineHostOptions): PipelineHost {
 
   const registry = new BackgroundOperationRegistry();
   let wired:
-    { configStore: ReturnType<typeof fileConfigStore>; orgRegistry: OrgRegistry } | undefined;
+    | { configStore: ReturnType<typeof fileConfigStore>; orgRegistry: OrgRegistry }
+    | undefined;
   const host = createPanelHost({
     storeDir: options.storeDir,
     log: (line) => {

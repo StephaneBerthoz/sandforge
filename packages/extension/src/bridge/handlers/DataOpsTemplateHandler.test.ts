@@ -223,7 +223,8 @@ describe('DataOpsTemplateHandler', () => {
       );
     const imported = () =>
       posted().find((m) => m.type === 'dataops:anonymization-template:import:response')?.payload as
-        AnonymizationTemplateImportResponse['payload'] | undefined;
+        | AnonymizationTemplateImportResponse['payload']
+        | undefined;
 
     it("saves the file as a template of the user's, with the rules it exported", async () => {
       const gdpr = ANONYMIZATION_TEMPLATES[0];

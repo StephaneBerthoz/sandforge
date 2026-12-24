@@ -23,7 +23,8 @@ export type TemplateFileRefusal =
 
 /** A file read as a template, or why it is not one. */
 export type TemplateFileReading =
-  { ok: true; template: ForgeTemplate } | ({ ok: false } & TemplateFileRefusal);
+  | { ok: true; template: ForgeTemplate }
+  | ({ ok: false } & TemplateFileRefusal);
 
 /** The name a template's file is offered under: its own name, made safe for a path. */
 export function templateFileName(template: ForgeTemplate): string {

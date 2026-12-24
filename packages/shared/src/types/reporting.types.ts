@@ -90,7 +90,12 @@ export type AuditAction =
  * one. It had no entry, or one that said it failed.
  */
 export type AuditOutcome =
-  'success' | 'partial' | 'failure' | 'stopped' | 'cancelled' | 'unsettled';
+  | 'success'
+  | 'partial'
+  | 'failure'
+  | 'stopped'
+  | 'cancelled'
+  | 'unsettled';
 
 /**
  * What Production Guard decided about a run.
@@ -397,7 +402,11 @@ export interface AuditOrgReactionCount {
 
 /** A part of the target's automation a read before a run could not take. */
 export type AuditAutomationPart =
-  'flows' | 'triggers' | 'processes' | 'workflowRules' | 'automation';
+  | 'flows'
+  | 'triggers'
+  | 'processes'
+  | 'workflowRules'
+  | 'automation';
 
 /**
  * What fires in the target as a run inserts its records, by kind, as the run

@@ -565,7 +565,8 @@ export async function themeContrastShortfalls(
     const target = node.target[0];
     if (typeof target === 'string' && readInPage.has(target)) continue;
     const data = node.any[0]?.data as
-      { fgColor?: string; bgColor?: string; expectedContrastRatio?: string } | undefined;
+      | { fgColor?: string; bgColor?: string; expectedContrastRatio?: string }
+      | undefined;
     if (!data?.fgColor || !data.bgColor || !data.expectedContrastRatio) {
       shortfalls.push(`${node.html.slice(0, 120)}: ${node.any[0]?.message ?? 'unmeasured'}`);
       continue;

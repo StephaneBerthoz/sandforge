@@ -136,7 +136,9 @@ export interface OwedLookupsRead {
 
 /** What {@link readOwedValues} read: each record by its id's key, or why it could not read them all. */
 type OwedValues =
-  { rows: ReadonlyMap<string, Record<string, unknown>> } | { unread: string } | { stopped: true };
+  | { rows: ReadonlyMap<string, Record<string, unknown>> }
+  | { unread: string }
+  | { stopped: true };
 
 /**
  * The owed lookups of `owed`'s records, read in the target: `Id` and the

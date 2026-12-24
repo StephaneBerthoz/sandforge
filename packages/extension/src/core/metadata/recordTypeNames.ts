@@ -119,7 +119,9 @@ export function partsOfRecordTypeName(name: string): RecordTypeNameParts {
 
 /** What a name finds among the record types of one object in one org. */
 export type RecordTypeNameMatch<T> =
-  { readonly found: T } | { readonly ambiguous: readonly T[] } | { readonly none: true };
+  | { readonly found: T }
+  | { readonly ambiguous: readonly T[] }
+  | { readonly none: true };
 
 /**
  * The record type `name` names among `types`, those of one object in one org.

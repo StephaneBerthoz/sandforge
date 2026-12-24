@@ -1474,7 +1474,8 @@ const DISCOVERIES_KEPT = 8;
  * read reused, or its own — or why it could not be read.
  */
 type TargetAutomationRead =
-  { automation: ForgeTargetAutomation; reused: boolean } | { unread: string };
+  | { automation: ForgeTargetAutomation; reused: boolean }
+  | { unread: string };
 
 /** Timeout for reading the target's data storage before the first write, in milliseconds. */
 const LIMITS_TIMEOUT_MS = 30_000;
@@ -3339,7 +3340,8 @@ export class ForgeHandler implements DomainHandler {
      * run to be taken up where it stopped.
      */
     let journalAfter:
-      { keep: false } | { keep: true; status: ForgeRunPartEndStatus; forgeId: string } = {
+      | { keep: false }
+      | { keep: true; status: ForgeRunPartEndStatus; forgeId: string } = {
       keep: false,
     };
     /**

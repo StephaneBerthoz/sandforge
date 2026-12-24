@@ -653,7 +653,9 @@ export interface FrozenSkippedRecord {
  * record the load wrote: the record went, and the link with it.
  */
 export type FrozenUnresolvedLinkCause =
-  'record-not-loaded' | 'target-not-loaded' | 'update-refused';
+  | 'record-not-loaded'
+  | 'target-not-loaded'
+  | 'update-refused';
 
 /**
  * A field the target refused records of one object on at their insert — a
@@ -1601,7 +1603,13 @@ export interface FrozenRulesFileInfo {
  * (keeping it is proposed), or anything else (cleared).
  */
 export type FrozenRuleBasis =
-  'classification' | 'detector' | 'address' | 'company' | 'text' | 'value' | 'other';
+  | 'classification'
+  | 'detector'
+  | 'address'
+  | 'company'
+  | 'text'
+  | 'value'
+  | 'other';
 
 /** One rule of the rules file, as its review lists it. */
 export interface FrozenRuleReviewRow {

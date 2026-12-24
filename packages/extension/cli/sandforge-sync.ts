@@ -3587,7 +3587,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       log(`      ${line}`);
     }
     const files = entry.files as
-      { copied?: number; versions?: number; failed?: number } | undefined;
+      | { copied?: number; versions?: number; failed?: number }
+      | undefined;
     if (files) {
       log(
         `      files: ${files.copied ?? 0} copied, ${files.versions ?? 0} version(s) added, ` +

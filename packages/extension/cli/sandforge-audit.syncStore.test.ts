@@ -31,7 +31,8 @@ vi.mock('./sandforge-clone.js', async (original) => ({
 /** What the engine does with the run the command hands it. */
 const engine = vi.hoisted(() => ({
   run: undefined as
-    undefined | ((deps: SyncOrchestratorDeps, config: SyncConfig) => Promise<SyncExecutionResult>),
+    | undefined
+    | ((deps: SyncOrchestratorDeps, config: SyncConfig) => Promise<SyncExecutionResult>),
 }));
 vi.mock('../src/modules/sync/SyncOrchestrator.js', () => ({
   SyncOrchestrator: vi.fn(function (this: unknown, deps: SyncOrchestratorDeps) {

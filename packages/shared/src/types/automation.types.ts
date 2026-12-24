@@ -3,7 +3,13 @@ import type { CheckpointInvalidReason } from './checkpoint.types.js';
 
 /** Pipeline run status */
 export type PipelineRunStatus =
-  'idle' | 'queued' | 'running' | 'completed' | 'completed_with_warnings' | 'failed' | 'cancelled';
+  | 'idle'
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'completed_with_warnings'
+  | 'failed'
+  | 'cancelled';
 
 /**
  * Pipeline step type — the building blocks of a pipeline. A Checkpoint step
@@ -126,7 +132,10 @@ export interface PipelineMaskingTemplateInfo {
  * ({@link CheckpointInvalidReason}).
  */
 export type PipelineRewindStepInvalidReason =
-  'config' | 'missing' | 'otherOrg' | CheckpointInvalidReason;
+  | 'config'
+  | 'missing'
+  | 'otherOrg'
+  | CheckpointInvalidReason;
 
 /**
  * A Rewind step of a saved pipeline as the extension sees it on this machine:
@@ -153,7 +162,12 @@ export interface PipelineRewindStepInfo {
 
 /** Trigger type for automated pipeline execution */
 export type TriggerType =
-  'manual' | 'schedule' | 'event' | 'webhook' | 'sandbox_refresh' | 'deployment_complete';
+  | 'manual'
+  | 'schedule'
+  | 'event'
+  | 'webhook'
+  | 'sandbox_refresh'
+  | 'deployment_complete';
 
 /** Condition operator for conditional routing */
 export type ConditionOperator =

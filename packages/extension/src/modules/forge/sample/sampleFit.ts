@@ -139,7 +139,8 @@ export interface SampleBounds {
   requests?: (
     written: ReadonlyMap<string, number>,
   ) =>
-    Extract<WholeOrgSampleLimit, 'targetRequests' | 'bulkBatches' | 'sourceRequests'> | undefined;
+    | Extract<WholeOrgSampleLimit, 'targetRequests' | 'bulkBatches' | 'sourceRequests'>
+    | undefined;
 }
 
 /** The roots a draw kept, and how far it read. */

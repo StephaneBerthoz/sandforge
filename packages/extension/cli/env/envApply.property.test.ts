@@ -353,7 +353,15 @@ function expectedCount(
 /** What a resource of a generated file is made of, before its name and place are known. */
 interface Draft {
   shape:
-    'accounts' | 'assets' | 'family' | 'contacts' | 'under' | 'drawn' | 'forge' | 'frozen' | 'mask';
+    | 'accounts'
+    | 'assets'
+    | 'family'
+    | 'contacts'
+    | 'under'
+    | 'drawn'
+    | 'forge'
+    | 'frozen'
+    | 'mask';
   counts: [number, number];
   perParent: number;
   /** Which earlier resource writing accounts an `under` resource draws from. */

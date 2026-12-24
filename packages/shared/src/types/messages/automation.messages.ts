@@ -146,7 +146,11 @@ export interface PipelineRewindGrantRequest extends BaseMessage {
  *   when it has none, character for character.
  */
 export type PipelineRewindGrantRefusal =
-  'NOT_SAVED' | 'CONFIG_INVALID' | 'ORG_UNKNOWN' | 'CHECKPOINT_INVALID' | 'TYPED_MISMATCH';
+  | 'NOT_SAVED'
+  | 'CONFIG_INVALID'
+  | 'ORG_UNKNOWN'
+  | 'CHECKPOINT_INVALID'
+  | 'TYPED_MISMATCH';
 
 /** The step as it stands once confirmed, or why its confirmation was not kept: nothing kept then. */
 export interface PipelineRewindGrantResponse extends BaseMessage {
@@ -344,7 +348,11 @@ export interface MigrationImportSfdmuRequest extends BaseMessage {
  * - `INVALID_EXPORT`: a value is not of the kind SFDMU's format holds there.
  */
 export type MigrationImportRefusal =
-  'TARGET_OBJECT_MAPPED' | 'NOT_JSON' | 'NO_OBJECTS' | 'OBJECT_NOT_NAMED' | 'INVALID_EXPORT';
+  | 'TARGET_OBJECT_MAPPED'
+  | 'NOT_JSON'
+  | 'NO_OBJECTS'
+  | 'OBJECT_NOT_NAMED'
+  | 'INVALID_EXPORT';
 
 /**
  * What an imported export.json asked that the Sync configuration does not do
@@ -459,7 +467,10 @@ export interface MigrationSaveSyncConfigRequest extends BaseMessage {
  *   its first issue, as the schema words it.
  */
 export type MigrationSaveSyncConfigRefusal =
-  'NAME_REQUIRED' | 'DUPLICATE_NAME' | 'SYNC_CANNOT_COPY' | 'INVALID_CONFIG';
+  | 'NAME_REQUIRED'
+  | 'DUPLICATE_NAME'
+  | 'SYNC_CANNOT_COPY'
+  | 'INVALID_CONFIG';
 
 /** The Sync configuration saved, or why none was. */
 export interface MigrationSaveSyncConfigResponse extends BaseMessage {

@@ -2046,7 +2046,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   let template = fileTemplate ?? prebuilt;
   /** The scenario compiled for the target, once read of it. */
   let scenario:
-    Extract<Awaited<ReturnType<typeof scenarioForTarget>>, { compiled: unknown }> | undefined;
+    | Extract<Awaited<ReturnType<typeof scenarioForTarget>>, { compiled: unknown }>
+    | undefined;
   if (scenarioPack !== undefined) {
     const compiled = await scenarioForTarget(
       {

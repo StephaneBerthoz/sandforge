@@ -8,7 +8,10 @@ import type { PseudonymGenerator } from './DeterministicPseudonymizer.js';
 
 /** The generators that keep what is general of a value and drop the rest. */
 export type GeneralizingGenerator =
-  'postalCodeGeneralize' | 'dateMonthStart' | 'geoRound1' | 'kmRound10';
+  | 'postalCodeGeneralize'
+  | 'dateMonthStart'
+  | 'geoRound1'
+  | 'kmRound10';
 
 /** Per generator, whether `written` says no more of `original` than the rule lets it. */
 const HELD: Record<GeneralizingGenerator, (original: unknown, written: unknown) => boolean> = {

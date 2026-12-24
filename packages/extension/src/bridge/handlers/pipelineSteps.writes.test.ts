@@ -184,7 +184,8 @@ function runners(overrides: Partial<PipelineStepRunners> = {}): PipelineStepRunn
           }
         : {
             refusal: (config.success && config.data.maxRecords === 99 ? 'changed' : 'never') as
-              'changed' | 'never',
+              | 'changed'
+              | 'never',
           };
     }),
     checkpointKept: (id) => KEPT[id] ?? { kept: false },

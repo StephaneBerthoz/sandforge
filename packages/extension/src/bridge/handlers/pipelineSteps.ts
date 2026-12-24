@@ -189,7 +189,9 @@ export interface ApprovalAsk {
  * asks a person first, or refuses it whatever anyone answers.
  */
 export type SyncGuardVerdict =
-  { decision: 'allowed' } | { decision: 'asks' } | { decision: 'refused'; reason: string };
+  | { decision: 'allowed' }
+  | { decision: 'asks' }
+  | { decision: 'refused'; reason: string };
 
 /**
  * What the steps run on: the flows the modules' own panels run, on the same

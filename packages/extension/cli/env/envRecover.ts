@@ -161,7 +161,8 @@ export interface EnvRecoverInput {
 
 /** A recover's end: the state written and what it says of it, or why nothing was written. */
 export type EnvRecoverOutcome =
-  { result: EnvRecoverResult; state: EnvState } | { refusal: EnvRefusal };
+  | { result: EnvRecoverResult; state: EnvState }
+  | { refusal: EnvRefusal };
 
 /** The script of each kind, as a summary names it. */
 const KIND_OF_TOOL: Readonly<Record<string, EnvResourceKind>> = {

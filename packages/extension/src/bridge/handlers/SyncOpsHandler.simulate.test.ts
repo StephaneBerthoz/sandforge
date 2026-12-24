@@ -275,7 +275,8 @@ describe('sync:simulate', () => {
     await simulate(handler, 'sim-bound-default', upsertConfig());
 
     const whole = posted(deps, 'sync:simulate:response')[0]?.payload as unknown as
-      SyncSimulationResult | undefined;
+      | SyncSimulationResult
+      | undefined;
     expect(whole?.readCap).toBe(50_000);
     expect(whole?.cutAtReadCap).toBeUndefined();
 

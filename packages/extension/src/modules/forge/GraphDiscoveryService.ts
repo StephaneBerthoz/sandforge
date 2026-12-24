@@ -181,7 +181,12 @@ export interface GraphDiscoveryDeps {
  *   describes those that hold any (`WholeOrgDiscovery`).
  */
 export type DiscoveryPhase =
-  'resolving-root' | 'object' | 'cached' | 'listing' | 'counting' | 'describing';
+  | 'resolving-root'
+  | 'object'
+  | 'cached'
+  | 'listing'
+  | 'counting'
+  | 'describing';
 
 /** Progress event emitted during graph discovery. */
 export interface DiscoveryProgressEvent {

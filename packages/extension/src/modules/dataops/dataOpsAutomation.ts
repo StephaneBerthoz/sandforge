@@ -533,7 +533,9 @@ export function dataOpsEmailLines(
  * be asked for, or would assign nothing: no set holds a bypass of what sends.
  */
 export type DataOpsEmailsMute =
-  { kind: 'muting' } | { kind: 'enough'; sets: readonly string[] } | { kind: 'notEnough' };
+  | { kind: 'muting' }
+  | { kind: 'enough'; sets: readonly string[] }
+  | { kind: 'notEnough' };
 
 /**
  * The refusal of an act whose writes would make the org send more emails of

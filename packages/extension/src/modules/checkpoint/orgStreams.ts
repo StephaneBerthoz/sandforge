@@ -487,7 +487,8 @@ export interface CountedObject {
 
 /** How many live records an object holds, or why it could not be counted. */
 export type ObjectCount =
-  { objectApiName: string; count: number } | { objectApiName: string; unread: string };
+  | { objectApiName: string; count: number }
+  | { objectApiName: string; unread: string };
 
 /**
  * n for each of `objects`, five a call, three calls in flight.

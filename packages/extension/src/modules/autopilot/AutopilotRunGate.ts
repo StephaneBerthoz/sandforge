@@ -305,7 +305,10 @@ export async function autopilotSourceApiCheck(
 
 /** Why a run's gate stopped it: Forge's codes for the same stops. */
 export type AutopilotGateCode =
-  'STORAGE_EXCEEDED' | 'API_BUDGET_EXCEEDED' | 'WRITE_DECLINED' | 'CONFIRMATION_UNAVAILABLE';
+  | 'STORAGE_EXCEEDED'
+  | 'API_BUDGET_EXCEEDED'
+  | 'WRITE_DECLINED'
+  | 'CONFIRMATION_UNAVAILABLE';
 
 /**
  * Why the gate of a plan that takes a checkpoint first stopped it for that

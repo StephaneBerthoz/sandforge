@@ -32,7 +32,9 @@ export type UsersUpdated = 'User' | 'UserLogin';
 
 /** The objects whose rows a run creates and deletes: the accesses it gives. */
 export type UsersAccessObject =
-  'PermissionSetAssignment' | 'PermissionSetLicenseAssign' | 'GroupMember';
+  | 'PermissionSetAssignment'
+  | 'PermissionSetLicenseAssign'
+  | 'GroupMember';
 
 /** A row as the org answers a read: its columns, a relationship as a nested row. */
 export type UsersRow = Record<string, unknown>;

@@ -44,7 +44,8 @@ export interface UnreadWhy {
  * `limit` when that reason is SandForge's own ({@link UnreadCode}).
  */
 export type ReadAs =
-  { viewAllData: boolean } | { unread: string; code?: UnreadCode; limit?: number };
+  | { viewAllData: boolean }
+  | { unread: string; code?: UnreadCode; limit?: number };
 
 /** Salesforce 15 or 18 character ID */
 export type SalesforceId = string;
@@ -113,7 +114,13 @@ export interface DateRange {
  * as `DOB__c` and the long texts too.
  */
 export type ComplianceFrameworkType =
-  'gdpr' | 'ccpa' | 'hipaa' | 'pci_dss' | 'every_personal_field' | 'custom' | 'none';
+  | 'gdpr'
+  | 'ccpa'
+  | 'hipaa'
+  | 'pci_dss'
+  | 'every_personal_field'
+  | 'custom'
+  | 'none';
 
 /** Anonymization methods available across all modules */
 export type AnonymizationMethod =
@@ -173,7 +180,11 @@ export interface BaseGraphEdge {
  * which the platform refuses a line's price to differ from.
  */
 export type CurrencyChosenBy =
-  'record-type-default' | 'corporate' | 'decision' | 'parent' | 'lines';
+  | 'record-type-default'
+  | 'corporate'
+  | 'decision'
+  | 'parent'
+  | 'lines';
 
 /**
  * Rows of one object written in another currency than the one they were read

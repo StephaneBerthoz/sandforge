@@ -226,7 +226,8 @@ describe('backup:export', () => {
     expect(file.close).not.toHaveBeenCalled();
     expect(deps.posted.some((m) => m.type === 'backup:export:result')).toBe(false);
     const error = deps.posted.find((m) => m.type === 'dataops:error') as
-      { payload: { message: string } } | undefined;
+      | { payload: { message: string } }
+      | undefined;
     expect(error?.payload.message).toContain(
       'The backup of Contact is damaged at line 2 of its file',
     );

@@ -133,7 +133,8 @@ export type ScenarioDescribe = (
  * the best first, each with how much it holds — what the pack is compiled for.
  */
 export type ScenarioKnowledgeRead =
-  { available: false; reason: string } | { available: true; bodyFields: ArticleBodyField[] };
+  | { available: false; reason: string }
+  | { available: true; bodyFields: ArticleBodyField[] };
 
 /**
  * What the org offers a scenario's articles: nothing, without Knowledge —

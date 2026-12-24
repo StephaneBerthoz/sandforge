@@ -131,7 +131,8 @@ afterEach(() => {
 function answerOf(panel: FakeWebview, type: string): Record<string, unknown> | undefined {
   return (
     panel.posted.find((message) => message.type === type) as
-      (BaseMessage & { payload: Record<string, unknown> }) | undefined
+      | (BaseMessage & { payload: Record<string, unknown> })
+      | undefined
   )?.payload;
 }
 

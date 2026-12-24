@@ -127,7 +127,9 @@ export type SyncFileMap = z.infer<typeof syncFileMapSchema>;
 
 /** What the store holds for a configuration. */
 export type SyncFileMapLoad =
-  { kind: 'none' } | { kind: 'stored'; map: SyncFileMap } | { kind: 'unreadable'; issue: string };
+  | { kind: 'none' }
+  | { kind: 'stored'; map: SyncFileMap }
+  | { kind: 'unreadable'; issue: string };
 
 /** What a store holds, read as a file map or not at all. */
 export function readFileMap(raw: unknown): SyncFileMapLoad {
@@ -219,7 +221,9 @@ export interface TiedRecords {
  * not read (`SYNC_FILES_RECORD_UNREAD`).
  */
 export type SyncFilesRefusalCode =
-  FilesRefusalCode | 'SYNC_FILES_NOT_SAVED' | 'SYNC_FILES_RECORD_UNREAD';
+  | FilesRefusalCode
+  | 'SYNC_FILES_NOT_SAVED'
+  | 'SYNC_FILES_RECORD_UNREAD';
 
 /**
  * Raised before anything is written, when a run that copies files may not go

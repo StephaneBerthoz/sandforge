@@ -895,7 +895,11 @@ export interface CheckpointReplayChangedSince {
  * one of these can still be deleted.
  */
 export type CheckpointInvalidReason =
-  'damaged' | 'taking' | 'failed' | 'refreshed' | 'scratchExpired';
+  | 'damaged'
+  | 'taking'
+  | 'failed'
+  | 'refreshed'
+  | 'scratchExpired';
 
 /** A checkpoint as the list shows it, read from this machine without contacting the org. */
 export interface CheckpointListEntry {
@@ -1038,7 +1042,13 @@ export interface CheckpointScopeFiles {
  * T0, the snapshot, and T1 with what moved while it was taken.
  */
 export type CheckpointTakePhase =
-  'guard' | 'scope' | 'start' | 'counts' | 'bin' | 'snapshot' | 'stability';
+  | 'guard'
+  | 'scope'
+  | 'start'
+  | 'counts'
+  | 'bin'
+  | 'snapshot'
+  | 'stability';
 
 /** The API requests a take sent the org, in all and phase by phase, SOAP calls among them. */
 export interface CheckpointTakeRequests {

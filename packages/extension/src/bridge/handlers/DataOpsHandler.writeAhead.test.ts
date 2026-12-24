@@ -352,7 +352,8 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
   ): Promise<{ id: string } | undefined> {
     await by.send('dataops:anonymize:coverage', scope, id);
     return by.last('dataops:anonymize:coverage:response')?.payload.checkpoint as
-      { id: string } | undefined;
+      | { id: string }
+      | undefined;
   }
 
   beforeEach(() => {
@@ -385,7 +386,8 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     const next = processOver();
     await next.send('dataops:anonymize:coverage', MASK);
     const offered = next.last('dataops:anonymize:coverage:response')?.payload.checkpoint as
-      { id: string; savedAt: string; objects: Array<Record<string, unknown>> } | undefined;
+      | { id: string; savedAt: string; objects: Array<Record<string, unknown>> }
+      | undefined;
     expect(offered?.id).toBe('run-1');
     // Read back by Id as the dry run is asked: the 200 hold what the call sent.
     expect(offered?.objects).toEqual([
@@ -485,7 +487,8 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
 
     const next = processOver();
     const offered = (await offeredBy(next, MASK, 'coverage')) as
-      { id: string; objects: Array<Record<string, unknown>> } | undefined;
+      | { id: string; objects: Array<Record<string, unknown>> }
+      | undefined;
     expect(offered?.objects).toEqual([
       {
         objectApiName: 'Contact',
@@ -1016,7 +1019,8 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
 
       const next = processOver();
       const offered = (await offeredBy(next, POINTS, 'coverage')) as
-        { id: string; objects: Array<Record<string, unknown>> } | undefined;
+        | { id: string; objects: Array<Record<string, unknown>> }
+        | undefined;
       // Where the run said it got as it ended, not where its journal stopped.
       expect(offered?.objects).toEqual([
         { objectApiName: 'Contact', done: true, toReadBack: 0, toRetry: 100 },

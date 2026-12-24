@@ -8344,7 +8344,8 @@ for (const theme of SCANNED_THEMES) {
       await navigateToModule(bridge, page, 'autopilot', 'autopilot-page', { theme, orgs: true });
       await page.evaluate((graph) => {
         const store = (window as unknown as Record<string, unknown>).__AUTOPILOT_STORE__ as
-          { setState: (state: Record<string, unknown>) => void } | undefined;
+          | { setState: (state: Record<string, unknown>) => void }
+          | undefined;
         store?.setState({
           step: 'completed',
           executionStatus: 'completed',
@@ -14071,7 +14072,8 @@ for (const theme of STATE_THEMES) {
       ]);
       await page.evaluate(() => {
         const store = (window as unknown as Record<string, unknown>).__AUTOPILOT_STORE__ as
-          { getState: () => { selectNode: (name: string) => void } } | undefined;
+          | { getState: () => { selectNode: (name: string) => void } }
+          | undefined;
         store?.getState().selectNode('Contact');
       });
       await page.getByTestId('control-tab-node').click();

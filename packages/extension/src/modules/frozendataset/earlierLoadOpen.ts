@@ -42,7 +42,8 @@ export interface EarlierLoadCalls {
 
 /** The calls open and the loads under way elsewhere, or why they could not be read. */
 export type EarlierLoadsRead =
-  { open: StoppedCall[]; elsewhere?: LoadElsewhere[] } | { unread: string };
+  | { open: StoppedCall[]; elsewhere?: LoadElsewhere[] }
+  | { unread: string };
 
 /**
  * The calls the earlier loads of the store's sas into its org stopped

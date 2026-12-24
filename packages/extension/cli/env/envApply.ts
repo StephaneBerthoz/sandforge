@@ -422,7 +422,9 @@ export function removalSubjectOf(
  * say which it was — never guessed.
  */
 export type EnvUsersRunOf =
-  { run: number; file: string; adopted?: true } | { none: true } | { unknown: string };
+  | { run: number; file: string; adopted?: true }
+  | { none: true }
+  | { unknown: string };
 
 /** A run file of `sandforge users`, in its org's folder. */
 const USERS_RUN_FILE = /^run-([1-9]\d{0,5})\.json$/;

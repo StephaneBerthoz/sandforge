@@ -338,7 +338,11 @@ export function remakeUnasked(
 
 /** An acceptance a rewind needs for some of what it does. */
 export type RewindAcceptance =
-  'acceptAutomation' | 'acceptEmails' | 'acceptNoUndo' | 'acceptRecreate' | 'acceptUnseen';
+  | 'acceptAutomation'
+  | 'acceptEmails'
+  | 'acceptNoUndo'
+  | 'acceptRecreate'
+  | 'acceptUnseen';
 
 /** What a rewind is told it may do, by its flags or its step's configuration. */
 export interface RewindAccepted {

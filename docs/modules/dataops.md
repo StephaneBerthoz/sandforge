@@ -195,9 +195,9 @@ Restore data from a previously saved backup:
   write — or deleted since is left as it is, and counted per object with the
   result, unless **Also restore the records changed or deleted since the run**
   is ticked in the restore's question. `sandforge backup --restore` and `sandforge dataops anonymize
---restore` leave them as they are too, and end on exit code 3, unless
+  --restore` leave them as they are too, and end on exit code 3, unless
   `--include-changed` is given, as the run's own `sandforge sync --remove
---include-changed` gives them back. Its delete question says that removing
+  --include-changed` gives them back. Its delete question says that removing
   the run will no longer put these values back. A run
   no longer kept on this machine has no known last write: every record of its
   backup reads as changed since
@@ -760,7 +760,7 @@ mask:
   anonymized](../forge-reference.md#verify-the-values-of-a-run-that-anonymized)),
   and a clone's command line says so before the run. A clone's results count
   the short texts it read per object after the run (`short texts read: 3 of 2
-object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
+  object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   under `shortTexts`; Sync's command line says
   how many such fields it read, and `--json` names them per object under
   `shortTexts`, in its head beside `anonymizedFields` and in its
@@ -936,7 +936,7 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   each method, name the template and save it.
 - **Export and import.** **Export…**, on any template, a shipped one too,
   writes it to a JSON file through the Save dialog: `{ "name": …, "rules":
-[ … ] }`, each rule its `fieldPattern`, its `ruleType` and, for a Constant, a
+  [ … ] }`, each rule its `fieldPattern`, its `ruleType` and, for a Constant, a
   Mask or a Truncate, its `config`. No description, and never a salt. The
   file is what `sandforge dataops anonymize --rules <file>` reads as it is --
   the file of a template that ships, unchanged, runs that template; changed
@@ -961,7 +961,7 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
 - **The masking as code.** Under a run's result, the line that masks the org
   again from a terminal, a dry run first, is shown and copied with **Copy the
   command line**: `npx sandforge dataops anonymize --dry-run --org <alias>
---template <id>` for a template that ships, `--rules <name>.masking.json`
+  --template <id>` for a template that ships, `--rules <name>.masking.json`
   for one of yours, which **Export…** writes, `--anonymize-everything` for
   the automatic one. **Copy as a sandforge.yaml resource** copies the mask
   resource it is: a template that ships by its id, one of yours as a set of

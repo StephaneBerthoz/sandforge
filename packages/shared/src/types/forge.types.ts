@@ -46,7 +46,13 @@ export type ForgeDepth = ForgeTraversalDepth | 'all';
  * the cancel reached before its write began keeps the status it had.
  */
 export type ForgeNodeStatus =
-  'idle' | 'scanning' | 'running' | 'done' | 'error' | 'skipped' | 'stopped';
+  | 'idle'
+  | 'scanning'
+  | 'running'
+  | 'done'
+  | 'error'
+  | 'skipped'
+  | 'stopped';
 
 /**
  * How the discovery, Review and execution screens show a graph's objects, as
@@ -2635,7 +2641,10 @@ export interface ForgeOrphanParentsCapped {
  * mapping gives is never left out.
  */
 export type ForgeFieldRefusal =
-  'validation-rule' | 'restricted-picklist' | 'lookup-filter' | 'inactive-owner';
+  | 'validation-rule'
+  | 'restricted-picklist'
+  | 'lookup-filter'
+  | 'inactive-owner';
 
 /** A field the target refused rows on, left out as they were written again. */
 export interface ForgeRefusedField {
@@ -3834,7 +3843,13 @@ export interface ForgeTemplate {
 
 /** PII category for anonymization UI grouping. */
 export type ForgeAnonymizationCategory =
-  'email' | 'phone' | 'name' | 'address' | 'ssn_id' | 'financial' | 'other';
+  | 'email'
+  | 'phone'
+  | 'name'
+  | 'address'
+  | 'ssn_id'
+  | 'financial'
+  | 'other';
 
 /** Batch strategy for an object during execution. */
 export type ForgeBatchStrategy = 'rest' | 'bulk' | 'auto';
@@ -3845,7 +3860,10 @@ export type ForgeBatchStrategy = 'rest' | 'bulk' | 'auto';
  * through the cycle and those records are refused.
  */
 export type ForgeCycleStrategy =
-  'two_pass' | 'upsert_external_id' | 'nullable_lookup' | 'unbreakable';
+  | 'two_pass'
+  | 'upsert_external_id'
+  | 'nullable_lookup'
+  | 'unbreakable';
 
 /** A group of objects that can be processed in parallel. */
 export interface ForgeWave {

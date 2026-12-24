@@ -720,7 +720,10 @@ export interface RehearsalConfirmation {
 
 /** A question a run puts to the user through the guard's confirmation channel. */
 export type RunConfirmation =
-  AutomationConfirmation | ReadConfirmation | WriteConfirmation | RehearsalConfirmation;
+  | AutomationConfirmation
+  | ReadConfirmation
+  | WriteConfirmation
+  | RehearsalConfirmation;
 
 /** What came of a run's question: answered, or never put, for want of anyone to ask. */
 export type RunConfirmationAnswer = 'confirmed' | 'declined' | 'unavailable';

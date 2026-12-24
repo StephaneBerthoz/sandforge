@@ -7,7 +7,13 @@ import type { ModuleRoute } from '../stores/useAppStore';
  * trail keeps — stopped before it wrote, or sent and left running in the org.
  */
 export type RunStatus =
-  'success' | 'partial' | 'running' | 'failed' | 'cancelled' | 'stopped' | 'unsettled';
+  | 'success'
+  | 'partial'
+  | 'running'
+  | 'failed'
+  | 'cancelled'
+  | 'stopped'
+  | 'unsettled';
 
 /** The status a run the trail keeps is shown with, by how its entry says it ended. */
 const STATUS_OF_OUTCOME: Record<AuditOutcome, RunStatus> = {
