@@ -67,6 +67,10 @@ describe('a phone number written without its country code', () => {
     ['TEL 0612345678', '0612345678'],
     ['Tel.: 030 / 12345678', '030 / 12345678'],
     ['Tlf 40 12 34 56', '40 12 34 56'],
+    // The digits of a day and its time, in the pairs of a number.
+    ['Tel 06 12 24 14 30', '06 12 24 14 30'],
+    ['Phone 800 555 0000', '800 555 0000'],
+    ['Freephone tel 0800 000000', '0800 000000'],
   ])('reads the number after a word that says phone: %s', (text, number) => {
     expect(found(text)).toEqual([number]);
   });
@@ -257,9 +261,20 @@ describe('a phone number written without its country code', () => {
     'Steps 01 02 03 04 05',
     'Lot 05 06 12 34 56 78',
     'Tel 12/05/2024',
+    'Fax 12 05 24 0930',
+    'Phone 10 11 24 0930',
+    'Tel. 24 12 2024 10 30',
+    'Tel 8 10 2024 18 30',
     'Mobile 2024-000123',
     'Mobile 20241105',
     // Amounts, and what is sold under a word that says phone.
+    'Phone 25 000 000',
+    'Phone 12 500 000',
+    'Phone 25.000.000',
+    'Fax 25000000',
+    'Phones: 12345678 units',
+    'Telefon 12345678 Stk',
+    'Téléphones 12345678 pièces',
     'Mobile 1 234 567,00 €',
     'Portable 12 500 000 €',
     'Mobile 3017620422003',

@@ -209,6 +209,17 @@ const IN_GROUPS =
 const NO_PHONE =
   /^(?:\d{1,2}[ ./-]\d{1,2}[ ./-](?:19|20)\d{2}|(?:19|20)\d{2}[./-].*|(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|\d{3}-\d{2}-\d{4})$/;
 
+/** A day and its time there, "12 05 24 0930": in five pairs, "06 12 24 14 30", a word that says phone has it one. */
+const DAY_THEN_TIME = new RegExp(
+  String.raw`^(?:0?[1-9]|[12]\d|3[01])[ ./-](?:0?[1-9]|1[0-2])[ ./-]` +
+    String.raw`(?:(?:19|20)\d{2}[ -]{1,2}(?:[01]?\d|2[0-3])[ .]?|(?:1[5-9]|[23]\d)[ -]{1,2}(?:[01]\d|2[0-3]))[0-5]\d$`,
+);
+
+/** A quantity there: "25 000 000", "25000000", or a number before what it counts, "12345678 units". */
+const ROUND = /^(?:[1-9]\d?(?:[ .]\d{3})*[ .]000|[1-9]\d+0{5})$/;
+const COUNTED =
+  /^\s*(?:units?|unit[eé]s?|unidades|unit[aà]|st(?:ü|ue)ck|stk|pcs|pieces|pi[eè]ces|piezas|pe[cç]as|pezzi|stuks|ex)(?!\p{L})/iu;
+
 /** What parts two numbers one word says: "Tel 0612345678 / 0123456789". */
 const NEXT_NUMBER = /\s*(?:[/,;&-]|(?:ou|or|et|and|und|oder|y|o|e|en|of)(?!\p{L}))?\s*/iuy;
 
@@ -294,7 +305,9 @@ function numberAt(text: string, at: number, word: string): NationalPhone | undef
     const end = at + written.length;
     const most = digits.startsWith('00') ? 15 : 12;
     if (digits.length < 8 || digits.length > most || NO_PHONE.test(written)) return undefined;
-    if (besideItsCurrency('', text.slice(end, end + 16))) return undefined;
+    if (DAY_THEN_TIME.test(written) || ROUND.test(written)) return undefined;
+    const after = text.slice(end, end + 16);
+    if (COUNTED.test(after) || besideItsCurrency('', after)) return undefined;
     if (SOLD.test(word)) {
       const mobile =
         (digits.length > 8 && MOBILE_AFTER_ZERO.test(digits)) ||
