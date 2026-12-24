@@ -191,6 +191,43 @@ describe('what a run counts of its records as it ends', () => {
   });
 });
 
+describe('what a removal counts of the records it reads once the run had ended', () => {
+  /** What `changes` of ten contacts, each created at its second, prove of `userId`. */
+  const proven = (changes: LastChange[], userId: string) => {
+    const count = new LastModifiedCount();
+    count.records('Contact', changes.length);
+    for (const change of changes) count.since('Contact', change, WROTE);
+    return automationAmong(count.counted, true).get(key(userId));
+  };
+  const several = (n: number, change: LastChange) => Array.from({ length: n }, () => change);
+
+  it('is no proof against someone who had reacted to nothing as it wrote, however soon they changed them all', () => {
+    expect(proven(several(30, changed(COLLEAGUE, 58, 63)), COLLEAGUE)).toBeUndefined();
+    // A change they had made as it wrote, long after the creation, is no reaction either.
+    expect(
+      proven([changed(COLLEAGUE, 1, 40), ...several(30, changed(COLLEAGUE, 58, 63))], COLLEAGUE),
+    ).toBeUndefined();
+  });
+
+  it('adds to what someone had reacted to as it wrote the records they changed as soon after', () => {
+    const reacted = [
+      ...several(3, changed(INTEGRATION, 1, 4)),
+      ...several(17, changed(INTEGRATION, 58, 61)),
+    ];
+    expect(proven(reacted, INTEGRATION)).toBe('everywhere');
+  });
+
+  it('is neither for nor against who wrote to every record, the last ones once it had ended', () => {
+    const slow = [
+      ...several(20, changed(INTEGRATION, 1, 31)),
+      ...several(20, changed(INTEGRATION, 58, 88)),
+    ];
+    expect(proven(slow, INTEGRATION)).toBe('everywhere');
+    // Another left ten of the first alone: they do not write to them all.
+    expect(proven([...slow, ...several(10, changed(RUNNER, 1, 1))], INTEGRATION)).toBeUndefined();
+  });
+});
+
 describe('whose the last change of a record was, as the run wrote', () => {
   const whose = async (
     change: LastChange,

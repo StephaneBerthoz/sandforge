@@ -2475,16 +2475,46 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect(org.all('Order')[0]).toMatchObject({ Id: ORDERS[1].target, ...typed });
       });
 
-      it('keeps the order an integration that writes to few objects changed long after, as a colleague’s', async () => {
-        await cloned((object, second, records) => {
-          if (object === 'Task') integrated(3)(object, second, records);
-          orderChanged(20, INTEGRATION)(object, second, records);
-        });
+      it('keeps the order an integration that writes to tasks alone changed long after, as a colleague’s', async () => {
+        const tasks: Rows = TASKS.map((task) => [task, inAccount]);
+        await begin(sec(0));
+        await step('Account', 1, [[ACCOUNT, { Name: 'A' }]], () => {});
+        await step('Order', 5, orders, () => {});
+        await step('Task', 10, tasks.slice(1), integrated(3));
+        edited('Order', ORDERS[1], sec(30), typed, INTEGRATION);
+        await step('Task', 40, tasks.slice(0, 1), integrated(3));
+        ended('success', 60);
+        keepJournal();
 
         const removed = await remove('10:05:00');
 
         expect(counts(removed.objects)).toEqual(ITS_ORDER_LEFT);
+        expect(removed.objects[0]?.redatedByAutomation).toEqual({ count: 5, users: [INTEGRATION] });
       });
+
+      it.each([
+        ['had changed nothing', () => {}],
+        ['had changed an order', orderChanged(20)],
+      ])(
+        'keeps the tasks a colleague changed seconds after they were created, once it had ended, who %s as it wrote',
+        async (_what, meanwhile) => {
+          await cloned(meanwhile);
+          for (const task of TASKS) edited('Task', task, sec(45), typed, COLLEAGUE);
+
+          const removed = await remove('10:05:00');
+
+          expect(removed.objects[0]).toMatchObject({
+            objectApiName: 'Task',
+            deleted: 0,
+            keptChanged: 5,
+          });
+          expect(removed.objects.some((o) => o.redatedByAutomation)).toBe(false);
+          expect(removed.exit).toBe(3);
+          expect(org.all('Task').every((task) => task.Description === typed.Description)).toBe(
+            true,
+          );
+        },
+      );
 
       it('takes the order the platform’s own user changed, as a flow does on its own time', async () => {
         await cloned(orderChanged(30, PLATFORM));
@@ -2563,8 +2593,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       });
     });
 
-    /** An account and `n` cases under it, then a last one: `meanwhile`, what someone does after each write but that one. */
-    async function clonedCases(n: number, meanwhile: Meanwhile): Promise<void> {
+    /** An account and `n` cases under it, then `last` more: `meanwhile`, what someone does after each write but that one. */
+    async function clonedCases(n: number, meanwhile: Meanwhile, last = 1): Promise<void> {
       const cases = Array.from({ length: n }, (_, at_) => copied('500', at_ + 1));
       await begin(sec(0));
       await step('Account', 1, [[ACCOUNT, { Name: 'A' }]], meanwhile);
@@ -2574,7 +2604,13 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         cases.map((one) => [one, inAccount]),
         meanwhile,
       );
-      await step('Case', 120, [[copied('500', n + 1), inAccount]], () => {});
+      const after = Array.from({ length: last }, (_, at_) => copied('500', n + 1 + at_));
+      await step(
+        'Case',
+        120,
+        after.map((one) => [one, inAccount]),
+        () => {},
+      );
       ended('success', 121);
       keepJournal();
     }
@@ -2598,6 +2634,19 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect(left()).toEqual({});
       },
     );
+
+    it('takes them too when the last ones were written to once the clone had ended, which stay as changed since', async () => {
+      await clonedCases(29, integrated(30), 10);
+      for (let n = 30; n < 40; n++) {
+        edited('Case', copied('500', n), sec(150), { Synced: 1 }, INTEGRATION);
+      }
+
+      const removed = await remove('10:05:00');
+
+      expect(removed.objects[0]).toMatchObject({ planned: 39, deleted: 29, keptChanged: 10 });
+      expect(removed.objects[0]?.keptChangedDuring).toBeUndefined();
+      expect(removed.objects[0]?.redatedByAutomation).toEqual({ count: 29, users: [INTEGRATION] });
+    });
 
     it('keeps the records of such a clone a colleague changed, one in ten of them', async () => {
       await clonedCases(29, (object, second, records) => {

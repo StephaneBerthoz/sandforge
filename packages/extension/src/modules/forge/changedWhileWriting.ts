@@ -27,15 +27,21 @@
  *   whatever the time, to nearly all of its records: of {@link MANY_RECORDS}
  *   or more over however many objects, of fewer over several.
  *
+ * A change made once the run had ended proves nothing of a user who had
+ * reacted to none of its records as it wrote: a colleague who changed the
+ * last three tasks five seconds after their clone ended had them deleted for
+ * having been so quick. It is no proof against anyone either: the records an
+ * integration had not come to by then are left out of what it left alone.
+ *
  * Those the last rule takes are said, with the user, for a reader who knows
  * them for a colleague. It errs on keeping: a slower automation that wrote to
  * a part of the records only, or a run of a few, leaves records that stay
  * until the removal is told to take what changed. It errs the other way for a
- * colleague who changed nearly every record of the run before it ended, a new
- * owner given to an account and to all it holds, and for a change something
- * wrote over since: the org keeps the last alone. How many objects a run
- * wrote does not tell a person from a machine: asked for three, a clone of an
- * account and its cases, each dated anew eleven seconds after, kept them all.
+ * colleague who changed nearly every record of the run before it ended, and
+ * for a change something wrote over since: the org keeps the last alone. How
+ * many objects a run wrote does not tell a person from a machine: asked for
+ * three, a clone of an account and its cases, each dated anew eleven seconds
+ * after, kept them all.
  *
  * How many records each user was the last to modify is counted by the run
  * itself as it ends, in the dates it reads back anyway, and kept in its
@@ -154,12 +160,22 @@ export function lastChangeOf(row: Readonly<Record<string, unknown>>): LastChange
 const within = ({ created, modified }: LastChange, ms: number): boolean =>
   modified >= created && modified <= created + ms;
 
+/** {@link ForgeLastModified}, as a removal counts it: with the records left out for each user, changed once the run had ended. */
+type Counted = Omit<ForgeLastModified, 'by'> & {
+  by: Array<ForgeLastModified['by'][number] & { late?: number }>;
+};
+
+/** Of one object, what a user was the last to modify: as the run wrote, and once it had ended. */
+interface ChangedBy {
+  userId: string;
+  records: number;
+  soon: number;
+  after: { records: number; soon: number };
+}
+
 /** Counts, record by record, who was the last to modify those of a run. */
 export class LastModifiedCount {
-  private readonly objects = new Map<
-    string,
-    { records: number; by: Map<string, { userId: string; records: number; soon: number }> }
-  >();
+  private readonly objects = new Map<string, { records: number; by: Map<string, ChangedBy> }>();
 
   private byAnother = false;
 
@@ -168,20 +184,18 @@ export class LastModifiedCount {
     this.of(objectApiName).records += records;
   }
 
-  /**
-   * Count who last modified a record {@link records} counted; `soonAlone`,
-   * for one modified once the run had ended, only when it was right after it
-   * was created.
-   */
-  changed(objectApiName: string, change: LastChange, soonAlone = false): void {
+  private changed(objectApiName: string, change: LastChange, asItWrote: boolean): void {
     if (change.modifier === undefined) return;
-    if (soonAlone && !within(change, REACTS_WITHIN_MS)) return;
     const { by } = this.of(objectApiName);
     const key = keyOf(change.modifier);
-    const user = by.get(key) ?? { userId: change.modifier, records: 0, soon: 0 };
-    user.records++;
-    if (within(change, REACTS_WITHIN_MS)) user.soon++;
-    by.set(key, user);
+    let user = by.get(key);
+    if (!user) {
+      user = { userId: change.modifier, records: 0, soon: 0, after: { records: 0, soon: 0 } };
+      by.set(key, user);
+    }
+    const of = asItWrote ? user : user.after;
+    of.records++;
+    if (within(change, REACTS_WITHIN_MS)) of.soon++;
   }
 
   /**
@@ -193,21 +207,16 @@ export class LastModifiedCount {
     const change = lastChangeOf(row);
     this.records(objectApiName, 1);
     if (!(change.modified >= since)) return;
-    this.changed(objectApiName, change);
+    this.changed(objectApiName, change, true);
     const { modifier, creator } = change;
     if (modifier !== undefined && creator !== undefined && keyOf(modifier) !== keyOf(creator)) {
       this.byAnother = true;
     }
   }
 
-  /**
-   * Count who last modified a record {@link records} counted, read once the
-   * run had ended: at any time as it wrote, or, since, right after it was
-   * created alone.
-   */
+  /** Count who last modified a record {@link records} counted, read once the run had ended. */
   since(objectApiName: string, change: LastChange, { start, end }: Wrote): void {
-    const asItWrote = change.modified >= start && change.modified <= end;
-    if (asItWrote || change.created >= start) this.changed(objectApiName, change, !asItWrote);
+    if (change.modified >= start) this.changed(objectApiName, change, change.modified <= end);
   }
 
   /** What a run keeps of what it counted: nothing when the user who made each record was the last to modify it. */
@@ -224,12 +233,32 @@ export class LastModifiedCount {
     return object;
   }
 
-  /** What it counted, per object. */
-  get counted(): ForgeLastModified[] {
+  /**
+   * What it counted, per object. What a user changed once the run had ended
+   * counts with the rest when it came as soon after the creation as what they
+   * had reacted to as the run wrote, and is left out (`late`) otherwise.
+   */
+  get counted(): Counted[] {
+    const reacted = new Set<string>();
+    for (const { by } of this.objects.values()) {
+      for (const [user, { soon }] of by) if (soon > 0) reacted.add(user);
+    }
     return [...this.objects].map(([objectApiName, { records, by }]) => ({
       objectApiName,
       records,
-      by: [...by.values()].sort((a, b) => b.records - a.records).slice(0, USERS_COUNTED),
+      by: [...by]
+        .map(([user, { userId, records: changed, soon, after }]) => {
+          const more = reacted.has(user) ? after.soon : 0;
+          const late = after.records - more;
+          return {
+            userId,
+            records: changed + more,
+            soon: soon + more,
+            ...(late > 0 ? { late } : {}),
+          };
+        })
+        .sort((a, b) => b.records - a.records)
+        .slice(0, USERS_COUNTED),
     }));
   }
 }
@@ -246,59 +275,52 @@ type Automation = 'everywhere' | ReadonlySet<string>;
  *   earlier removal left of them tells only of what came right after a creation.
  */
 export function automationAmong(
-  counted: readonly ForgeLastModified[],
+  counted: readonly Counted[],
   whole: boolean,
 ): Map<string, Automation> {
-  const all = { records: 0, objects: new Set<string>() };
-  const users = new Map<string, { records: number; soon: number; reacts: boolean }>();
-  const objects = new Map<string, Map<string, { records: number; soon: number }>>();
-  const sizes = new Map<string, number>();
+  type Sum = { records: number; soon: number; late: number };
+  const none: Sum = { records: 0, soon: 0, late: 0 };
+  const plus = (sum: Sum, more: Sum): Sum => ({
+    records: sum.records + more.records,
+    soon: sum.soon + more.soon,
+    late: sum.late + more.late,
+  });
+  const objects = new Map<string, { size: number; by: Map<string, Sum> }>();
   // The parts of a run cut and taken up each count their own records.
   for (const { objectApiName, records, by } of counted) {
-    sizes.set(objectApiName, (sizes.get(objectApiName) ?? 0) + records);
-    const ofObject = objects.get(objectApiName) ?? new Map();
-    objects.set(objectApiName, ofObject);
-    for (const { userId, records: changed, soon } of by) {
-      const known = ofObject.get(keyOf(userId)) ?? { records: 0, soon: 0 };
-      ofObject.set(keyOf(userId), {
-        records: known.records + changed,
-        soon: known.soon + soon,
-      });
+    const object = objects.get(objectApiName) ?? { size: 0, by: new Map<string, Sum>() };
+    objects.set(objectApiName, object);
+    object.size += records;
+    for (const { userId, records: changed, soon, late = 0 } of by) {
+      const user = keyOf(userId);
+      object.by.set(user, plus(object.by.get(user) ?? none, { records: changed, soon, late }));
     }
   }
-  for (const [objectApiName, ofObject] of objects) {
-    const size = sizes.get(objectApiName) ?? 0;
-    all.records += size;
-    if (size > 0) all.objects.add(objectApiName);
-    for (const [user, { records, soon }] of ofObject) {
-      const known = users.get(user) ?? { records: 0, soon: 0, reacts: false };
-      users.set(user, {
-        records: known.records + records,
-        soon: known.soon + soon,
-        reacts: known.reacts || (soon >= REACTED_RECORDS && soon >= size * NEARLY_ALL),
-      });
-    }
-  }
+  const sizes = [...objects.values()].map(({ size }) => size).filter((size) => size > 0);
+  const all = sizes.reduce((sum, size) => sum + size, 0);
+  /** Whether a user reacted to nearly all of `size` records, those they changed too late to tell left out. */
+  const reactedTo = ({ soon, late }: Sum, size: number): boolean =>
+    soon >= REACTED_RECORDS && soon >= (size - late) * NEARLY_ALL;
   const automation = new Map<string, Automation>();
-  for (const [user, { records, soon, reacts }] of users) {
+  for (const user of new Set([...objects.values()].flatMap(({ by }) => [...by.keys()]))) {
+    const theirs = [...objects].map(([name, { size, by }]) => ({
+      name,
+      size,
+      sum: by.get(user) ?? none,
+    }));
+    const total = theirs.reduce((sum, object) => plus(sum, object.sum), none);
+    const told = all - total.late;
     const everywhere =
       whole &&
-      records >= all.records * EVERY_RECORD &&
-      (all.records >= MANY_RECORDS ||
-        (records >= FEW_RECORDS.records && all.objects.size >= FEW_RECORDS.objects));
+      total.records >= told * EVERY_RECORD &&
+      (told >= MANY_RECORDS ||
+        (total.records >= FEW_RECORDS.records && sizes.length >= FEW_RECORDS.objects));
     if (everywhere) automation.set(user, 'everywhere');
-    else if (reacts || (soon >= REACTED_RECORDS && soon >= all.records * NEARLY_ALL)) {
-      automation.set(
-        user,
-        new Set(
-          [...objects]
-            .filter(
-              ([objectApiName, ofObject]) =>
-                (ofObject.get(user)?.records ?? 0) >= (sizes.get(objectApiName) ?? 0) * NEARLY_ALL,
-            )
-            .map(([objectApiName]) => objectApiName),
-        ),
+    else if (reactedTo(total, all) || theirs.some(({ sum, size }) => reactedTo(sum, size))) {
+      const nearlyWhole = theirs.filter(
+        ({ sum, size }) => sum.records > 0 && sum.records >= (size - sum.late) * NEARLY_ALL,
       );
+      automation.set(user, new Set(nearlyWhole.map(({ name }) => name)));
     }
   }
   return automation;
