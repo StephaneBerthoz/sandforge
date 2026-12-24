@@ -51,7 +51,6 @@ function brandMark(): string {
     'utf8',
   );
   return icon
-    .replace(/<!--[\s\S]*?-->/, '')
     .replace(/<rect[^>]*>/, '')
     .replace(/viewBox="[^"]*" width="\d+" height="\d+"/, 'viewBox="60 25 136 206"');
 }
