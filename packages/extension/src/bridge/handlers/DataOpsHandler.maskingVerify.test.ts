@@ -350,7 +350,8 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       'Contact.MailingPostalCode',
     ]);
     expect(kept).not.toContain('corp-sample');
-    expect(kept).not.toContain('003');
+    // The whole ids: their prefix alone is also what a line written at .003 s reads.
+    for (const { Id } of contactsOf(3)) expect(kept).not.toContain(Id);
   });
 
   it('keeps the fields it masked before it answers, however it ended, so a host that closes on its answer leaves the line', async () => {
