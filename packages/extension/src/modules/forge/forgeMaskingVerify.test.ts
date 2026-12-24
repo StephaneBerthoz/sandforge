@@ -871,8 +871,13 @@ describe('verifyCloneMasking', () => {
         { name: 'Team__c', type: 'string' },
       ],
     };
-    /** What verifies the copies, their texts read in clear where the copy holds `text`. */
-    async function verify(text: string, change: Partial<CloneToVerify> = {}, team = text) {
+    /** What verifies the copies, whose texts are `text`, and the source's `inSource`. */
+    async function verify(
+      text: string,
+      change: Partial<CloneToVerify> = {},
+      team = text,
+      inSource = text,
+    ) {
       const org = (rows: Record<string, Record<string, unknown>>): ReturnType<typeof orgOf> => ({
         ...orgOf(rows),
         describe: async (object: string) => ({ name: object, fields: fields[object] }),
@@ -885,10 +890,11 @@ describe('verifyCloneMasking', () => {
         LastModifiedDate: BEFORE_RUN,
       });
       const Name = 'Lumiere Fictive SAS';
+      const read = { Subject: inSource };
       const source = org({
-        [ACCOUNT.source]: { Id: ACCOUNT.source, Name, Description: text },
-        [TIED.source]: row(TIED.source, ACCOUNT.source),
-        [UNTIED.source]: row(UNTIED.source, null),
+        [ACCOUNT.source]: { Id: ACCOUNT.source, Name, Description: inSource },
+        [TIED.source]: { ...row(TIED.source, ACCOUNT.source), ...read },
+        [UNTIED.source]: { ...row(UNTIED.source, null), ...read },
       });
       const target = org({
         [ACCOUNT.target]: { Id: ACCOUNT.target, Name: 'Summit Group', Description: text },
@@ -938,6 +944,18 @@ describe('verifyCloneMasking', () => {
         expect(source[1]).toMatch(/^SELECT Id, Subject, AccountId FROM Case /);
       },
     );
+
+    it('counts it where the source’s text did not hold it, and not the made-up one of its copy, read after the case', async () => {
+      const real = await verify('Lumiere Fictive - renewal', {}, '', 'Renewal');
+      expect(real.elsewhere.Case).toEqual([
+        { fieldApiName: 'Subject', as: 'company', records: 1, ids: [TIED.target] },
+      ]);
+      expect(real.verdict).toBe('left');
+
+      const madeUp = await verify('Summit Group - renewal', {}, '', 'Renewal');
+      expect(madeUp.elsewhere).toEqual({ Case: [], Account: [] });
+      expect(madeUp.verdict).toBe('clean');
+    });
 
     it.each([
       'https://files.example/Lumiere-Fictive/42',
@@ -1085,6 +1103,57 @@ describe('verifyCloneMasking', () => {
       // Changed since the run read it: what the source held then is not known.
       const since = await verify('Met Avery Lane', '2026-12-01T11:00:00.000Z');
       expect(since.objects[0]!.elsewhere).toEqual(left);
+    });
+
+    it('counts a name of the run a copy’s text holds, the source’s did not, and no copy holds: written there since', async () => {
+      const verify = (inTarget: string) => {
+        const held = source();
+        held[SOURCE_1] = { ...held[SOURCE_1], Description: 'Prefers to be called.' };
+        const rows = copies();
+        rows[TARGET_1]!.Description = inTarget;
+        return verifyCloneMasking(
+          { source: orgOf(held), target: orgOf(rows) },
+          cloneOf({
+            mode: 'everything',
+            anonymized: { Contact: ['FirstName', 'LastName', 'Description'] },
+          }),
+          OPTIONS,
+        );
+      };
+
+      // The second contact is Robin Hale, whose name the first copy drew.
+      const pseudonym = await verify('Seen with Kim Park, then Robin Hale');
+      expect(pseudonym.objects[0]!.elsewhere).toEqual([]);
+      expect(pseudonym.verdict).toBe('clean');
+
+      const own = await verify('Seen with Avery Lane');
+      expect(own.verdict).toBe('left');
+    });
+
+    it('counts a real name written in a text of a copy since the run, of someone the source’s text did not name', async () => {
+      const rows = copies();
+      rows[TARGET_1] = {
+        ...rows[TARGET_1],
+        FirstName: 'Sam',
+        LastName: 'Birch',
+        Name: 'Sam Birch',
+      };
+      rows[TARGET_1]!.Description = 'Seen with Robin Hale';
+      const held = source();
+      held[SOURCE_1] = { ...held[SOURCE_1], Description: 'Prefers to be called.' };
+      const verified = await verifyCloneMasking(
+        { source: orgOf(held), target: orgOf(rows) },
+        cloneOf({
+          mode: 'everything',
+          anonymized: { Contact: ['FirstName', 'LastName', 'Description'] },
+        }),
+        OPTIONS,
+      );
+
+      expect(verified.objects[0]!.elsewhere).toEqual([
+        { fieldApiName: 'Description', as: 'name', records: 1, ids: [TARGET_1] },
+      ]);
+      expect(verified.verdict).toBe('left');
     });
 
     it('counts a generic contact’s name in another copy’s text, the field and the copies named', async () => {

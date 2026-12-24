@@ -64,18 +64,22 @@ export class CompaniesOfTheRun {
   /**
    * Whether a text of a copy names a company its record is tied to.
    *
-   * @param held - What the source holds in that text, when known: a name it
-   *   did not hold there is one the run wrote.
+   * @param held - What the source holds in that text, when known. A name it
+   *   did not hold there may be the made-up one of a company whose copy is
+   *   not read yet: the answer is then a question to ask once every copy is.
    */
-  leftIn(target: string, text: string, held: string | undefined): boolean {
+  leftIn(target: string, text: string, held: string | undefined): boolean | (() => boolean) {
     const companies = this.tied.get(this.keyOf(target)) ?? [];
-    const rest = companies.reduce(
-      (left, { masked }) => (masked ? left.split(masked).join(' ') : left),
-      text,
-    );
-    return companies.some(
-      (company) =>
-        namesCompany(rest, company) && (held === undefined || namesCompany(held, company)),
-    );
+    const left = (): KnownValue[] => {
+      const rest = companies.reduce(
+        (kept, { masked }) => (masked ? kept.split(masked).join(' ') : kept),
+        text,
+      );
+      return companies.filter((company) => namesCompany(rest, company));
+    };
+    const named = left();
+    if (named.length === 0) return false;
+    if (held === undefined || named.some((company) => namesCompany(held, company))) return true;
+    return companies.every(({ masked }) => masked) || (() => left().length > 0);
   }
 }

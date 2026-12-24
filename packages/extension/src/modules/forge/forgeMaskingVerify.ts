@@ -681,41 +681,65 @@ export async function verifyCloneMasking(
   };
   /** Per copy, by its first fifteen characters, the full name it holds in the target. */
   const pseudonymOf = new Map<string, string>();
+  /** The full names the copies hold there, of two fields or whole. */
+  const carried = new Set<string>();
+  /**
+   * What a copy's text holds that the source's did not, asked again once every
+   * copy is read: a name one of them holds is the made-up one the run wrote
+   * there; any other is a real one, come after the run or from elsewhere.
+   */
+  const doubts: Array<() => void> = [];
+  /** Note the names a copy holds, before any text is read for them. */
+  const heldBy = (plan: ObjectPlan, id: string, row: Record<string, unknown>): void => {
+    const valueIn = (lower: string): unknown =>
+      row[Object.keys(row).find((key) => key.toLowerCase() === lower) ?? ''];
+    const pair = fullNameOf(valueIn('firstname'), valueIn('lastname'));
+    if (pair !== undefined) {
+      pseudonymOf.set(keyOf(id), pair);
+      carried.add(pair);
+    }
+    for (const column of plan.columns) {
+      if (!namesSomeoneWhole(plan.objectApiName, column.source)) continue;
+      const whole = valueIn(column.target.toLowerCase());
+      if (typeof whole === 'string') for (const name of names.foundIn(whole)) carried.add(name);
+    }
+  };
   /**
    * Count a copy's texts that hold a full name of the run. A text holding the
    * copy's own name is left to the masking verification, which looks for it
    * there and counts it: counted here too, the copy was counted twice. The
    * name the copy holds now is no other's: a source anonymized before holds
    * names drawn from the same names as the copies' (`holdsAnotherThan`). Nor
-   * is one the source did not hold in that text: the run wrote it there, the
-   * name it gave the copy of whoever the text named. A company its record is
-   * tied to is looked for in the texts the run redacted alone.
+   * is one the source did not hold in that text and a copy of the run holds:
+   * the run wrote it there, the name it gave the copy of whoever the text
+   * named. A company its record is tied to is looked for in the texts the run
+   * redacted alone.
    */
   const namesIn = (plan: ObjectPlan, id: string, row: Record<string, unknown>): void => {
     const own = ownName.get(keyOf(id));
-    const valueIn = (lower: string): unknown =>
-      row[Object.keys(row).find((key) => key.toLowerCase() === lower) ?? ''];
-    const held = fullNameOf(valueIn('firstname'), valueIn('lastname'));
-    if (held !== undefined) pseudonymOf.set(keyOf(id), held);
     const pseudonym = pseudonymOf.get(keyOf(id));
     for (const [key, value] of Object.entries(row)) {
       const field = plan.searched.get(key.toLowerCase());
       if (field === undefined || typeof value !== 'string' || value === '') continue;
       const read = textsRead.get(keyOf(id))?.get(field.toLowerCase());
-      if (
-        plan.writtenAs.get(field.toLowerCase()) === 'redacted' &&
-        companies.leftIn(id, value, read)
-      ) {
-        countName(plan, id, field, 'company');
+      if (plan.writtenAs.get(field.toLowerCase()) === 'redacted') {
+        const left = companies.leftIn(id, value, read);
+        if (typeof left === 'function') {
+          doubts.push(() => {
+            if (left()) countName(plan, id, field, 'company');
+          });
+        } else if (left) countName(plan, id, field, 'company');
       }
       const found = names.foundIn(value);
       if (pseudonym !== undefined) found.delete(pseudonym);
-      if (found.size > 0 && read !== undefined) {
-        const held = names.foundIn(read);
-        for (const name of found) if (!held.has(name)) found.delete(name);
-      }
       if (found.size === 0 || (own !== undefined && found.has(own))) continue;
-      countName(plan, id, field, 'name');
+      const held = read === undefined ? found : names.foundIn(read);
+      if ([...found].some((name) => held.has(name))) countName(plan, id, field, 'name');
+      else {
+        doubts.push(() => {
+          if ([...found].some((name) => !carried.has(name))) countName(plan, id, field, 'name');
+        });
+      }
     }
   };
 
@@ -773,11 +797,12 @@ export async function verifyCloneMasking(
             }
           }
         }
-        if (plan && plan.searched.size > 0) {
+        if (plan) {
           const rows = answer.records.flatMap((record) => {
             const row = (record ?? {}) as Record<string, unknown>;
             return isRecordId(row.Id) ? [{ id: row.Id, row }] : [];
           });
+          for (const { id, row } of rows) heldBy(plan, id, row);
           const company = plan.columns.find((c) => c.source === plan.company)?.target;
           // Before the first text is read: an account's names its parent's.
           if (company !== undefined) {
@@ -891,6 +916,8 @@ export async function verifyCloneMasking(
       },
     },
   );
+
+  for (const settle of doubts) settle();
 
   let sourceGone = 0;
   let changedInSource = 0;

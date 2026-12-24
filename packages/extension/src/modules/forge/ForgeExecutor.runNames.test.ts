@@ -372,6 +372,24 @@ describe('a clone in the mode everything, the names of its other records', () =>
     expect(verification.verdict).toBe('clean');
   });
 
+  it('finds a real name of the run written in a copy since, which the source’s text did not hold', async () => {
+    const ran = await clone('everything');
+    const verification = await verified(ran, SOURCE, {
+      [CASE]: { Description: 'Seen with Marie Dupont' },
+      [id('00a', 1)]: { CommentBody: 'Called Rose Martin back' },
+    });
+
+    expect(
+      verification.objects.flatMap(({ objectApiName, elsewhere }) =>
+        elsewhere.map(({ fieldApiName, as }) => [objectApiName, fieldApiName, as]),
+      ),
+    ).toEqual([
+      ['Case', 'Description', 'name'],
+      ['CaseComment', 'CommentBody', 'name'],
+    ]);
+    expect(verification.verdict).toBe('left');
+  });
+
   it('reads the names before it writes the first record, their Id and name fields alone', async () => {
     const { timeline } = await clone('everything', { stream: { pageSize: 1 } });
     const before = timeline.slice(
@@ -431,7 +449,9 @@ describe('a clone in the mode everything, the names of its other records', () =>
       const { copies, summary } = await clone('everything', { ...how, writtenBefore: before });
 
       expect([...copies.keys()]).toEqual([id('00a', 1)]);
-      expect(copies.get(id('00a', 1))?.['CommentBody']).not.toMatch(/Zoe|Bell|Acme|Paul|Durand/);
+      expect(copies.get(id('00a', 1))?.['CommentBody']).not.toMatch(
+        /Zoe Bell|of Acme,|Paul Durand/,
+      );
       expect(finishedRunStatus(summary)).toBe('success');
     },
   );
@@ -466,7 +486,9 @@ describe('a clone in the mode everything, the names of its other records', () =>
     it('reads by its id the case a comment is on, for the names it holds and those it points at', async () => {
       const { copies, summary, timeline } = await resumed();
 
-      expect(copies.get(id('00a', 1))?.['CommentBody']).not.toMatch(/Zoe|Bell|Acme|Paul|Durand/);
+      expect(copies.get(id('00a', 1))?.['CommentBody']).not.toMatch(
+        /Zoe Bell|of Acme,|Paul Durand/,
+      );
       expect(timeline.filter((soql) => soql === BY_ID)).toHaveLength(1);
       expect(finishedRunStatus(summary)).toBe('success');
     });

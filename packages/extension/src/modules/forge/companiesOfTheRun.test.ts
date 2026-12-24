@@ -62,15 +62,19 @@ describe('CompaniesOfTheRun', () => {
     expect(run.leftIn(untied, text, text)).toBe(false);
   });
 
-  it('counts no name the run wrote: one the source did not hold there, nor the one a copy holds', () => {
+  it('counts no name a copy of the run holds, asked once it is read when the source did not hold it there', () => {
     const run = companies('Sunrise Inc', 'Evergreen Inc');
     // Tied to both, as a record that points at each.
     run.tie([{ target: COPY, row: { Id: CASE, AccountId: ACCOUNT, Payer__c: PARENT } }]);
-    expect(run.leftIn(COPY, 'Evergreen Group order', 'Sunrise Inc order')).toBe(false);
+    const later = run.leftIn(COPY, 'Evergreen Group order', 'Sunrise Inc order') as () => boolean;
+    const real = run.leftIn(COPY, 'Evergreen Inc order', 'Sunrise Inc order') as () => boolean;
+    expect(later()).toBe(true);
     expect(run.leftIn(COPY, 'Evergreen Group order', 'Evergreen Inc order')).toBe(true);
 
     run.tie([{ target: '001T00000000002AAA', row: { Id: PARENT } }]);
     run.written('001T00000000002AAA', 'Evergreen Group');
+    expect(later()).toBe(false);
+    expect(real()).toBe(true);
     run.tie([{ target: COPY, row: { Id: CASE, AccountId: ACCOUNT, Payer__c: PARENT } }]);
     expect(run.leftIn(COPY, 'Evergreen Group order', 'Evergreen Inc order')).toBe(false);
     expect(run.leftIn(COPY, 'Evergreen Inc order', 'Evergreen Inc order')).toBe(true);
