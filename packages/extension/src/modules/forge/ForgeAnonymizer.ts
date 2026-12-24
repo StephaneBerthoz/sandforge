@@ -30,6 +30,7 @@ import {
   personalFieldsOfMode,
   shortTextsOf,
 } from '../dataops/everyPersonalField.js';
+import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { redactShortText } from '../dataops/shortTextRedaction.js';
 import type { KnownValue } from '../dataops/textRedaction.js';
 import { redactText } from '../dataops/textRedaction.js';
@@ -56,6 +57,8 @@ export interface PIIFieldInfo {
    */
   externalId?: boolean;
   unique?: boolean;
+  /** The target may not leave the field empty: the mode `everything` makes a value up there. */
+  required?: true;
   /** The compound the field is a part of: what the mode `everything` tells an address's part by. */
   compoundFieldName?: string;
 }
@@ -294,6 +297,9 @@ function shortTextsOfRun(
       .filter((field) => !keys.has(field.name.toLowerCase()));
   };
 }
+
+/** Whether a field held a value: an empty one stays empty. */
+const isHeld = (value: unknown): boolean => value !== null && value !== undefined && value !== '';
 
 /** The categories whose values a short text is read for: what the run writes a value over. */
 const SHORT_TEXT_KNOWN: ReadonlySet<ForgeAnonymizationCategory> = new Set([
@@ -593,13 +599,15 @@ export class ForgeAnonymizer {
    * What the mode `everything` writes whatever the category's method: an
    * empty birthdate — a date no method but emptying replaces —, an empty
    * state or country, which an org with state and country picklists holds to
-   * its list, an empty website or company number (`everythingEmpties`), and a long text redacted where it stands: the emails, numbers
-   * and identifiers it holds replaced, and the values the row's other fields
-   * held replaced by what the run wrote there, then held to the length
-   * `fields` gives it, cut at a word. The texts a request names to redact are
-   * redacted so in any mode, and nothing else is. The short texts it names
-   * (`texts`) have replaced what proves to be personal data alone
-   * (`redactShortText`), the name, email and phone of the row known.
+   * its list, an empty website or company number (`everythingEmpties`) — or,
+   * where the target requires the field, a made-up value of its type —, and a
+   * long text redacted where it stands: the emails, numbers and identifiers it
+   * holds replaced, and the values the row's other fields held replaced by what
+   * the run wrote there, then held to the length `fields` gives it, cut at a
+   * word. The texts a request names to redact are redacted so in any mode, and
+   * nothing else is. The short texts it names (`texts`) have replaced what
+   * proves to be personal data alone (`redactShortText`), the name, email and
+   * phone of the row known.
    *
    * @param row - The row's place among the records asked, to read what the
    *   source holds of it.
@@ -610,11 +618,20 @@ export class ForgeAnonymizer {
     written: Record<string, unknown>,
     row: number,
   ): void {
+    const digest = (input: string): string =>
+      createHmac('sha256', this.redactionKey).update(input).digest('hex');
     const texts: string[] = [...(request.redact ?? [])];
     for (const field of request.everything === true ? request.fields : []) {
       const kind = everythingKindOf(request.objectApiName, field);
       if (everythingEmpties(kind, field.name)) written[field.name] = null;
-      else if (kind === 'free_text' && !texts.includes(field.name)) texts.push(field.name);
+      // Emptied, by the mode or by its category's method, a field the org
+      // requires had the whole record refused.
+      const held = original[field.name];
+      if (field.required === true && written[field.name] === null && isHeld(held)) {
+        written[field.name] =
+          madeUpWhereRequired(field.type, digest(String(held)), field.length) ?? null;
+      }
+      if (kind === 'free_text' && !texts.includes(field.name)) texts.push(field.name);
     }
     const short = (request.texts ?? []).filter(
       (field) => !texts.includes(field.name) && typeof original[field.name] === 'string',
@@ -647,8 +664,6 @@ export class ForgeAnonymizer {
         SHORT_TEXT_KNOWN.has(this.categoryOf(request.objectApiName, field, request.everything)),
       ),
     );
-    const digest = (input: string): string =>
-      createHmac('sha256', this.redactionKey).update(input).digest('hex');
     for (const name of texts) {
       const held = original[name];
       // Held to its field's length: the address redact writes is longer than

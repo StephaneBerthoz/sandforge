@@ -1405,6 +1405,7 @@ export async function checkpointToDataset(
             ...(length !== undefined ? { length } : {}),
             // Held unique, a masked field takes a pseudonym per value (`replayMasking.ts`).
             ...(field.unique === true ? { unique: true } : {}),
+            nillable: field.nillable,
             ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
           };
         }),

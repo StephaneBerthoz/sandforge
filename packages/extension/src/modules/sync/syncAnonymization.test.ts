@@ -333,6 +333,40 @@ describe('syncAnonymizedFieldsOf', () => {
     expect(selected.matchedAsRead).toEqual(['Ext_Email__c']);
   });
 
+  it('makes up what the target requires where it would be written empty, and empties the rest', () => {
+    const target = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        { name: 'Id', type: 'id', createable: false },
+        { name: 'Birth_Date__c', type: 'date', createable: true, nillable: false },
+        { name: 'Company_Website__c', type: 'url', createable: true, length: 255, nillable: false },
+        { name: 'Birthdate', type: 'date', createable: true, nillable: true },
+        { name: 'MailingStateCode', type: 'picklist', createable: true, nillable: false },
+      ],
+    });
+    const { fields } = syncAnonymizedFieldsOf(contactConfig(), target, new Map(), 'Id');
+    const row: Record<string, unknown> = {
+      Birth_Date__c: '1984-02-09',
+      Company_Website__c: 'https://www.quenneville.example',
+      Birthdate: '1984-02-09',
+      MailingStateCode: 'OR',
+    };
+
+    anonymizeSyncRow(
+      row,
+      fields,
+      new DeterministicPseudonymizer('a'.repeat(64)),
+      () => '1f0c9a2b77',
+    );
+
+    expect(row).toEqual({
+      Birth_Date__c: '1970-01-01',
+      Company_Website__c: 'https://example.invalid/1f0c9a2b',
+      Birthdate: null,
+      MailingStateCode: null,
+    });
+  });
+
   it('writes as read, and says, a unique field that holds a whole name: the few made-up ones would give two people one key', () => {
     const target = targetWriteFieldsOf({
       name: 'Contact',

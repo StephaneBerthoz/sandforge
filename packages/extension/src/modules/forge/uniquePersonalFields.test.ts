@@ -691,6 +691,21 @@ describe('writtenFieldFacts', () => {
     expect(writtenFieldFacts(undefined, 'C__c')).toEqual({});
   });
 
+  it('says required a field the target may not leave empty, or the source where no target field is known', () => {
+    expect(
+      writtenFieldFacts({ nillable: true }, 'Born__c', [{ name: 'Born__c', nillable: false }]),
+    ).toEqual({ required: true });
+    // The target's word is the one that refuses the record.
+    expect(
+      writtenFieldFacts({ nillable: false }, 'Born__c', [{ name: 'Born__c', nillable: true }]),
+    ).toEqual({});
+    expect(writtenFieldFacts({ nillable: false }, 'Born__c')).toEqual({ required: true });
+    expect(writtenFieldFacts({ nillable: false }, 'Born__c', [{ name: 'Other__c' }])).toEqual({
+      required: true,
+    });
+    expect(writtenFieldFacts({}, 'Born__c', [{ name: 'Born__c' }])).toEqual({});
+  });
+
   it('says the compound the source gives the field, whatever name it is written by', () => {
     expect(writtenFieldFacts({ compoundFieldName: 'BillingAddress' }, 'Town__c')).toEqual({
       compoundFieldName: 'BillingAddress',

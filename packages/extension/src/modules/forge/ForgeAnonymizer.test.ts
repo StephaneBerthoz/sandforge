@@ -1506,6 +1506,49 @@ describe('ForgeAnonymizer', () => {
       expect(row.Name).not.toBe(held.Name);
     });
 
+    it('makes up a birthdate, a website or a country the org requires, where an empty one had the record refused', () => {
+      const held = {
+        Birth_Date__c: '1984-02-09',
+        Born_At__c: '1984-02-09T04:00:00.000Z',
+        Website: 'https://www.quenneville.example',
+        MailingCountry: 'France',
+        MailingStateCode: 'OR',
+      };
+      const request = {
+        objectApiName: 'Contact',
+        records: [held, { ...held, Website: 'https://other.example', Birth_Date__c: null }],
+        sourceIds: ['003000000000001AAA', '003000000000002AAA'],
+        fields: [
+          { name: 'Birth_Date__c', type: 'date', required: true as const },
+          { name: 'Born_At__c', type: 'datetime', required: true as const },
+          { name: 'Website', type: 'url', length: 255, required: true as const },
+          { name: 'MailingCountry', type: 'string', length: 80, required: true as const },
+          { name: 'MailingStateCode', type: 'picklist', length: 10, required: true as const },
+        ],
+        methods: {},
+      };
+
+      const rows = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        ...request,
+        everything: true,
+      });
+      expect(rows[0]).toMatchObject({
+        Birth_Date__c: '1970-01-01',
+        Born_At__c: '1970-01-01T00:00:00.000Z',
+        // Held to the org's own list: no made-up one is on it.
+        MailingStateCode: null,
+      });
+      expect(String(rows[0].Website)).toMatch(/^https:\/\/example\.invalid\/[0-9a-f]{8}$/);
+      expect(String(rows[0].MailingCountry)).toMatch(/^fake_[0-9a-f]{8}$/);
+      expect(rows[1].Website).not.toBe(rows[0].Website);
+      // What the source holds empty stays so.
+      expect(rows[1].Birth_Date__c).toBeNull();
+      // The mode standard empties what it did.
+      expect(
+        new ForgeAnonymizer(undefined, 'run-key').anonymize(request)[0].Birth_Date__c,
+      ).toBeNull();
+    });
+
     it('empties a suffix, which is no name to make up', () => {
       const anonymizer = new ForgeAnonymizer(undefined, 'run-key');
       const [row] = anonymizer.anonymize({

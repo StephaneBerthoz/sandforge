@@ -59,6 +59,8 @@ export interface ReplayMaskedField {
   length?: number;
   /** Whether the other org holds the field's values unique, as its describe says. */
   unique?: boolean;
+  /** Whether the other org takes the field empty, as its describe says. */
+  nillable?: boolean;
   /** The compound the field is a part of, which tells the part of an address. */
   compoundFieldName?: string;
 }
@@ -140,6 +142,7 @@ export function replayMaskingOf(
           ? { classification: org.classification }
           : {}),
         ...(field.unique === true ? { unique: true } : {}),
+        ...(field.nillable === false ? { required: true as const } : {}),
         ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
       };
     }),

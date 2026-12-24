@@ -79,12 +79,11 @@ describe('the Apex test class of a record of an org', () => {
     expect(result.cls).toContain(`Description = '${APEX_TEXT_LITERAL}'`);
     // The clone redacts a text for its own record's name: the contact's stayed in the case's.
     expect(result.cls).toContain(`Reason_Given__c = '${APEX_TEXT_LITERAL}'`);
-    expect(result.cls).toContain("Website = 'https://example.invalid'");
+    expect(result.cls).not.toContain('Website = ');
     expect(result.cls).toContain("Ledger_Key__c = 'account1'");
     expect(result.textsReplaced).toEqual([
       'Account.BillingStreet',
       'Account.Ledger_Key__c',
-      'Account.Website',
       'Case.Description',
       'Case.Reason_Given__c',
       'Contact.MailingStreet',
@@ -119,6 +118,7 @@ describe('the Apex test class of a record of an org', () => {
     expect(result.leftOut).toEqual([
       { objectApiName: 'Account', field: 'BillingCountry', records: 1, why: 'personal' },
       { objectApiName: 'Account', field: 'OwnerId', records: 1, why: 'user' },
+      { objectApiName: 'Account', field: 'Website', records: 1, why: 'personal' },
       { objectApiName: 'Case', field: 'Contact_Since_Birth__c', records: 1, why: 'personal' },
       { objectApiName: 'Case', field: 'Origin_Record__c', records: 1, why: 'orgRecord' },
       { objectApiName: 'Case', field: 'Support_Hours__c', records: 1, why: 'orgRecord' },
@@ -202,6 +202,33 @@ describe('the Apex test class of a record of an org', () => {
     );
     expect(result.cls).toContain("Adviser__c = 'Garnier (VIP)'");
     expect(result.valuesAsRead).toEqual(['Case.Adviser__c', 'Case.Status']);
+  });
+
+  it('writes a made-up website and birthdate the record cannot go without', async () => {
+    const required = { nillable: false };
+    const graph: ForgeGraph = {
+      ...CASE_GRAPH,
+      nodes: CASE_GRAPH.nodes.map((node) =>
+        node.objectApiName === 'Case'
+          ? {
+              ...node,
+              anonymizeFields: [...(node.anonymizeFields ?? []), 'Website__c', 'Birth_Date__c'],
+            }
+          : node,
+      ),
+    };
+    const result = written(
+      await classOf(
+        caseWithFields([
+          [field('Website__c', { type: 'url', ...required }), 'https://www.garnier.example'],
+          [field('Birth_Date__c', { type: 'date', ...required }), '1984-02-09'],
+        ]),
+        { graph },
+      ),
+    );
+    expect(result.cls).toContain("Website__c = 'https://example.invalid'");
+    expect(result.cls).toContain('Birth_Date__c = Date.newInstance(1970, 1, 1)');
+    expect(result.cls).not.toMatch(/garnier|1984/i);
   });
 
   it('names every list value, number, date and checkbox it writes as the org holds it', async () => {

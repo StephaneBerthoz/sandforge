@@ -103,6 +103,24 @@ describe('what a replay masks of an object', () => {
     ]);
   });
 
+  it('says which of the fields it masks the other org requires', () => {
+    const plan = replayMaskingOf(
+      'Contact',
+      [
+        field('Birth_Date__c', 'date', { nillable: false }),
+        field('Birthdate', 'date', { nillable: true }),
+      ],
+      new Map(),
+      'everything',
+      new PIIDetector(),
+    );
+
+    expect(plan.fields).toEqual([
+      { name: 'Birth_Date__c', type: 'date', required: true },
+      { name: 'Birthdate', type: 'date' },
+    ]);
+  });
+
   it('masks a personal field the other org holds unique, told to the detector, and says it is unique', () => {
     const detector = new PIIDetector();
     const told: unknown[] = [];

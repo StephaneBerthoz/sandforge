@@ -33,7 +33,8 @@
  * - a first name, a last name, a company: one of the generators' own;
  * - a postal code: its first two characters, the rest zeroed; coordinates:
  *   rounded to one decimal; the street, the city, the state and the country:
- *   emptied, as a birthdate, a website and a company's numbers are;
+ *   emptied, as a birthdate, a website and a company's numbers are — made up
+ *   where the target requires the field (`madeUpWhereRequired`);
  * - a long text: redacted where it stands (`redactText`), the emails, numbers
  *   and identifiers it holds replaced, and the values of the row's other
  *   fields replaced by what the run writes there; then held to the target
@@ -81,6 +82,7 @@ import {
   personalFieldsOfMode,
   shortTextsOf,
 } from '../dataops/everyPersonalField.js';
+import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { isFirstNameField, redactShortText } from '../dataops/shortTextRedaction.js';
 import { redactText, type KnownValue } from '../dataops/textRedaction.js';
 import { ForgeAnonymizer } from '../forge/ForgeAnonymizer.js';
@@ -165,6 +167,8 @@ export interface SyncAnonymizedField {
   treatment: SyncFieldTreatment;
   /** The most characters it takes, when the describe says. */
   length?: number;
+  /** Its type, where the target may not leave it empty: one made up is written there. */
+  requiredAs?: string;
 }
 
 /** Types a pseudonym of text is written in. */
@@ -503,6 +507,7 @@ export function syncAnonymizedFieldsOf(
         ? { generator: 'contractNumber' }
         : syncTreatmentOf(objectApiName, field, classified.get(key)),
       ...(field.length !== undefined ? { length: field.length } : {}),
+      ...(field.nillable === false ? { requiredAs: field.type ?? 'string' } : {}),
     });
   }
   return result;
@@ -562,7 +567,9 @@ export function anonymizeSyncRow(
     }
     const now =
       field.treatment === 'empty'
-        ? null
+        ? field.requiredAs === undefined
+          ? null
+          : (madeUpWhereRequired(field.requiredAs, digest(String(held)), field.length) ?? null)
         : fit(pseudonyms.pseudonymize(field.treatment.generator, held), field.length);
     row[key] = now;
     if (typeof held === 'string') {
