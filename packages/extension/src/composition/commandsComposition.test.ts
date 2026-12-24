@@ -52,6 +52,8 @@ function createDeps(options: {
   panelAlreadyOpen: boolean;
   /** The open panel's page was released while hidden (Help, Reports). */
   released?: boolean;
+  /** The open panel's page went to Settings or Organizations. */
+  awayToSetUp?: boolean;
   /** No version recorded yet: the extension has never run in this profile. */
   firstLaunch?: boolean;
   shouldShowWhatsNew?: boolean;
@@ -63,6 +65,7 @@ function createDeps(options: {
   const panelManager = {
     hasPanel: vi.fn(() => options.panelAlreadyOpen),
     isLive: vi.fn(() => options.panelAlreadyOpen && options.released !== true),
+    isAwayToSetUp: vi.fn(() => options.awayToSetUp ?? false),
     openPanel: vi.fn(() => panel),
     postToAllPanels: vi.fn(),
   };
@@ -348,6 +351,47 @@ describe("commandsComposition What's New delivery", () => {
       (call) => (call[0] as { payload: { orgAction: string } }).payload.orgAction,
     );
     expect(posted).toEqual(['login-web', 'import-cli']);
+  });
+
+  it('brings an open panel back from Settings or Organizations, with nothing to start', () => {
+    // The assistant's "Open AI settings" shows Settings in its own tab: once
+    // the key was saved there, neither the command nor the launcher led back.
+    const { deps, panel, panelManager } = createDeps({ panelAlreadyOpen: true, awayToSetUp: true });
+    registerModuleCommands(deps);
+
+    registeredCommands.get('sandforge.openAI')?.();
+
+    expect(panelManager.isAwayToSetUp).toHaveBeenCalledWith('ai');
+    expect(panel.webview.postMessage).toHaveBeenCalledTimes(1);
+    expect(panel.webview.postMessage.mock.calls[0][0]).toMatchObject({
+      type: 'navigation:intent',
+      payload: { route: 'ai' },
+    });
+    expect(
+      Object.keys((panel.webview.postMessage.mock.calls[0][0] as { payload: object }).payload),
+    ).toEqual(['route']);
+  });
+
+  it('a start named with the command takes the place of the way back', () => {
+    const { deps, panel } = createDeps({ panelAlreadyOpen: true, awayToSetUp: true });
+    registerModuleCommands(deps);
+
+    registeredCommands.get('sandforge.openSeed')?.({ seedSection: 'scenario' });
+
+    expect(panel.webview.postMessage).toHaveBeenCalledTimes(1);
+    expect(panel.webview.postMessage.mock.calls[0][0]).toMatchObject({
+      payload: { route: 'seed', seedSection: 'scenario' },
+    });
+  });
+
+  it('sends a panel being built nowhere: it opens on its own page', () => {
+    const { deps, panel } = createDeps({ panelAlreadyOpen: false, awayToSetUp: true });
+    registerModuleCommands(deps);
+
+    registeredCommands.get('sandforge.openAI')?.();
+    panel.fireIncomingMessage(PAGE_MOUNTED);
+
+    expect(panel.webview.postMessage).not.toHaveBeenCalled();
   });
 
   it('hands nothing for an argument the intent schema refuses', () => {

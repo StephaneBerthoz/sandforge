@@ -600,6 +600,36 @@ describe('WebviewPanelManager', () => {
       expect(help.webview.html).not.toContain('<script');
     });
 
+    it('says a panel left for Settings or Organizations, and is back once its page is', () => {
+      released.openPanel({ viewType: 'sandforge.ai', title: 'AI Assistant', moduleId: 'ai' });
+      expect(released.isAwayToSetUp('ai')).toBe(false);
+
+      for (const route of ['settings', 'orgs']) {
+        pageShows({ moduleId: 'ai', route, overlay: false });
+        expect(released.isAwayToSetUp('ai'), route).toBe(true);
+        expect(released.isAwayToSetUp('sync'), route).toBe(false);
+      }
+
+      pageShows({ moduleId: 'ai', route: 'ai', overlay: false });
+      expect(released.isAwayToSetUp('ai')).toBe(false);
+    });
+
+    it('does not take Settings and Organizations for away in their own panels', () => {
+      for (const moduleId of ['settings', 'orgs']) {
+        released.openPanel({ viewType: `sandforge.${moduleId}`, title: moduleId, moduleId });
+        pageShows({ moduleId, route: moduleId, overlay: false });
+        expect(released.isAwayToSetUp(moduleId), moduleId).toBe(false);
+      }
+    });
+
+    it('leaves a panel on any other page it went on to: it could hold the Stop of a run', () => {
+      released.openPanel({ viewType: 'sandforge.home', title: 'Home', moduleId: 'home' });
+      for (const route of ['sync', 'seed', 'forge', 'dataops', 'autopilot', 'automation']) {
+        pageShows({ moduleId: 'home', route, overlay: false });
+        expect(released.isAwayToSetUp('home'), route).toBe(false);
+      }
+    });
+
     it('rebuilds the page on its own module, whatever it showed before', () => {
       released.openPanel({ viewType: 'sandforge.help', title: 'Help', moduleId: 'help' });
       const help = lastCreatedPanel;

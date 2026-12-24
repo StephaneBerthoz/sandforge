@@ -5,7 +5,7 @@ import type { OrgManager } from '../core/connection/OrgManager';
 import type { WebviewStateSync } from '../bridge/WebviewStateSync';
 import type { OnboardingService } from '../core/onboarding/OnboardingService';
 import { MODULE_COMMANDS } from './moduleCommands';
-import { intentMessageFor, isPageMountedMessage } from './moduleIntent';
+import { backToPageMessage, intentMessageFor, isPageMountedMessage } from './moduleIntent';
 import { panelTitle } from './panelTitles';
 
 /** Inputs required to register the module-open commands. */
@@ -65,7 +65,15 @@ export function registerModuleCommands(deps: ModuleCommandsDeps): void {
         });
 
         // What the page was asked to start, by the launcher's first card.
-        const intent = intentMessageFor(moduleId, argument, `intent-${Date.now()}`);
+        // Asked to start nothing, a panel that went to Settings for the AI key,
+        // or to Organizations for an org, goes back to its own page: it stayed
+        // there, under the module's title, until its tab was closed.
+        const intentId = `intent-${Date.now()}`;
+        const intent =
+          intentMessageFor(moduleId, argument, intentId) ??
+          (isReveal && panelManager.isAwayToSetUp(moduleId)
+            ? backToPageMessage(moduleId, intentId)
+            : undefined);
 
         // What's new on the first panel open after an upgrade
         let whatsNew: Record<string, unknown> | undefined;

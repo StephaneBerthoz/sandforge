@@ -81,6 +81,10 @@ export type OrgPageAction = 'import-cli' | 'login-web';
  * Salesforce CLI or on the browser sign-in: it opened nothing, and the way to
  * connect was the last entry of the org list's dropdown. Its "Reconnect" hero
  * opens Organizations on the Reconnect of the org it names.
+ *
+ * With its `route` alone, it starts nothing: the module's command brings its
+ * panel back from Settings or Organizations, where the page had sent its user
+ * for the AI key or an org.
  */
 export interface NavigationIntentMessage extends BaseMessage {
   type: 'navigation:intent';
