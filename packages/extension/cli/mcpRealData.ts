@@ -15,10 +15,15 @@
 import {
   ANONYMIZATION_ENV,
   ANONYMIZE_EVERYTHING_FLAG,
-  commandLineRunMode,
   type RunAnonymizationMode,
 } from '@sandforge/shared';
 import { z } from 'zod';
+import {
+  anonymizationSettingRefusal,
+  lineRunMode,
+  type Environment,
+  type SettingWords,
+} from './anonymizationSetting.js';
 import { anonymizationWords, briefWords } from './anonymizationWords.js';
 import { commandOf } from './invocation.js';
 import type { ClonePlanReceipt } from './mcpClonePlans.js';
@@ -65,22 +70,20 @@ export const ANONYMIZE_EVERYTHING_WORDS =
   'the person using you whether they want it before a clone writes, and give it again in the ' +
   'clone. false is refused: leave it out instead.';
 
+/** What each value of `SANDFORGE_ANONYMIZATION` has the server do. */
+const SERVER_WORDS: SettingWords = {
+  everything: 'clone_record, clone_records and clone_org_plan go as with ' + EVERYTHING_PARAMETER,
+  standard: 'each go as its call says',
+  end: 'The server did not start.',
+};
+
 /**
  * Why the server does not start on the value of `SANDFORGE_ANONYMIZATION`
- * it was given, or undefined when it reads it: `everything`, `standard`, or
- * nothing. A value it did not know — `all`, `true`, `1` — was read as
- * nothing, and whoever set it believed every clone went further.
+ * it was given, or undefined when it reads it: the refusal of every command
+ * (`anonymizationSetting.ts`), in the words of its tools.
  */
-export function anonymizationSettingRefusal(
-  env: NodeJS.ProcessEnv = process.env,
-): string | undefined {
-  const value = env[ANONYMIZATION_ENV];
-  if (['', 'standard', 'everything'].includes(value?.trim().toLowerCase() ?? '')) return undefined;
-  return (
-    `${ANONYMIZATION_ENV} is "${value}": everything has clone_record, clone_records and ` +
-    `clone_org_plan go as with ${EVERYTHING_PARAMETER}, standard or leaving it out has each go as ` +
-    'its call says. The server did not start.'
-  );
+export function serverSettingRefusal(env: Environment = process.env): string | undefined {
+  return anonymizationSettingRefusal(env, SERVER_WORDS);
 }
 
 /**
@@ -91,9 +94,14 @@ export function anonymizationSettingRefusal(
  */
 function modeOfCall(
   args: { anonymizeEverything?: boolean | undefined },
-  env: NodeJS.ProcessEnv = process.env,
+  env: Environment = process.env,
 ): RunAnonymizationMode {
-  return commandLineRunMode(args.anonymizeEverything === true, env);
+  return lineRunMode(args.anonymizeEverything === true, env, neverServed, SERVER_WORDS);
+}
+
+/** The server does not start on a value it does not take: no call is answered by it. */
+function neverServed(line: string): never {
+  throw new Error(line);
 }
 
 /** The flag a clone's line takes for the mode of its call; none for `standard`. */

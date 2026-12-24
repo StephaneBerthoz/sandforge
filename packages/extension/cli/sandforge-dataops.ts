@@ -47,6 +47,7 @@ import { restoreErasureRefusal } from '../src/modules/dataops/restoreErasure.js'
 import { basename, join } from 'node:path';
 import { loadOrg } from './sfSession.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
+import { lineRunMode } from './anonymizationSetting.js';
 import { confirm } from './prompt.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, FAILED_EXIT, PARTIAL_EXIT, restoreExitCode } from './exitCodes.js';
@@ -97,7 +98,6 @@ import {
   ANONYMIZATION_ENV,
   ANONYMIZE_EVERYTHING_FLAG,
   AUTO_PERSONAL_TEMPLATE_ID,
-  commandLineRunMode,
   formatDurationSec,
   historyHoldsValues,
   MAX_SLICES_PER_SET,
@@ -178,7 +178,8 @@ Required:
   --anonymize-everything the same as --template tpl-auto-personal: what the
                          sandforge.anonymization.mode setting calls everything.
                          ${ANONYMIZATION_ENV}=everything does the same when
-                         neither --template nor --rules is given
+                         neither --template nor --rules is given; a value other
+                         than everything and standard is refused, exit 2
   --rules <file>         or a JSON file of rules, saved in the store as a template:
                          {"name": "...", "rules": [{"fieldPattern": "Contact.Email",
                          "ruleType": "hash"}]} — a rule as the panel's editor saves it,
@@ -712,11 +713,10 @@ export function parseArgs(
   }
   // The flag, or the variable, when the line names no rules of its own:
   // nothing changes silently, a line that names a template masks with it.
+  const mode = lineRunMode(everythingAsked, env);
   const templateId =
     named ??
-    (rulesFile === undefined && commandLineRunMode(everythingAsked, env) === 'everything'
-      ? AUTO_PERSONAL_TEMPLATE_ID
-      : undefined);
+    (rulesFile === undefined && mode === 'everything' ? AUTO_PERSONAL_TEMPLATE_ID : undefined);
   if ((templateId === undefined) === (rulesFile === undefined)) {
     refuseLine(
       'Give one of --template or --rules: the rules a run masks with ' +

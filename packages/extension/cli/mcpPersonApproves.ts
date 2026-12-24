@@ -17,7 +17,7 @@
  */
 
 import { unreadArgument, type CommandFlags } from './commandLine.js';
-import { anonymizationSettingRefusal } from './mcpRealData.js';
+import { serverSettingRefusal } from './mcpRealData.js';
 import {
   READ_ONLY_FLAG,
   WRITE_ORGS_FLAG,
@@ -134,7 +134,7 @@ export function startSettingsOf(
   if ('refusal' in read) return read;
   const variable = unattendedVariableOf(env[UNATTENDED_VARIABLE]);
   if (typeof variable !== 'boolean') return variable;
-  const anonymization = anonymizationSettingRefusal(env);
+  const anonymization = serverSettingRefusal(env);
   if (anonymization !== undefined) return { refusal: anonymization };
   const setBy = [
     ...(args.includes(UNATTENDED_FLAG) ? [`${UNATTENDED_FLAG} on its line`] : []),

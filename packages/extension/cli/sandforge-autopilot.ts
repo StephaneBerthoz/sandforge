@@ -41,7 +41,6 @@ import type {
 import {
   ANONYMIZATION_ENV,
   ANONYMIZE_EVERYTHING_FLAG,
-  commandLineRunMode,
   FORGE_MAX_RECORDS_PER_OBJECT_BOUND,
   recordWriteHeaders,
   stillRunningOf,
@@ -52,6 +51,7 @@ import { makeConn } from './sfSession.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { isProductionTarget, refuseProductionTarget, typeTarget } from './targetKind.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
+import { lineRunMode } from './anonymizationSetting.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, runExitCode } from './exitCodes.js';
 import { refusedLine, refusedSummary, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
@@ -238,7 +238,8 @@ Options:
                          such as DOB__c, and the long texts
   --anonymize-everything the same as --compliance every_personal_field;
                          ${ANONYMIZATION_ENV}=everything does the same when
-                         --compliance is not given
+                         --compliance is not given; a value other than
+                         everything and standard is refused, exit 2
   --keep-contact-points  write emails and phone numbers as read. Without it,
                          as in the panel, every address is written under
                          .invalid and every phone number as a fictional one,
@@ -513,10 +514,9 @@ export function parseArgs(
   }
   // The flag, or the variable, when the line names no framework: nothing
   // changes silently, a line that names one goes with it.
+  const mode = lineRunMode(everythingAsked, env);
   const compliance = (named ??
-    (commandLineRunMode(everythingAsked, env) === 'everything'
-      ? 'every_personal_field'
-      : 'none')) as ComplianceFrameworkType;
+    (mode === 'everything' ? 'every_personal_field' : 'none')) as ComplianceFrameworkType;
   if (!frameworks.includes(compliance)) {
     process.stderr.write(`--compliance takes ${frameworks.join(', ')} — not "${compliance}".\n`);
     process.exit(2);

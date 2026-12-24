@@ -12,6 +12,7 @@ import { basename, dirname, resolve as resolvePath, sep } from 'node:path';
 import { z } from 'zod';
 import { fileConfigStore } from '../fileConfigStore.js';
 import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from '../commandLine.js';
+import { lineRunMode } from '../anonymizationSetting.js';
 import { askedHelp, shortHelp } from '../shortHelp.js';
 import { maxRequestsOf, outOf } from '../dataopsVerify.js';
 import type {
@@ -49,7 +50,6 @@ import {
   soqlWhereFragmentSchema,
   ANONYMIZE_EVERYTHING_FLAG,
   ANONYMIZATION_ENV,
-  commandLineRunMode,
   type RunAnonymizationMode,
 } from '@sandforge/shared';
 import type { ForgeAnonymizationMethods } from '../../src/modules/forge/ForgeAnonymizer.js';
@@ -672,7 +672,8 @@ Options:
                          unless it is the record's own. A field SandForge does
                          not recognize is copied.
                          ${ANONYMIZATION_ENV}=everything does the same unless
-                         --no-anonymize is given
+                         --no-anonymize is given; a value other than everything
+                         and standard is refused, exit 2
   --keep-contact-points  write emails and phone numbers as read (default: off)
                          Off, every record is written with its email addresses
                          under .invalid and its phone numbers in a fictional
@@ -2611,11 +2612,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   // holds it, over the variable and over a template that anonymizes.
   const templateEverything =
     template?.config.anonymizePII === true && template.config.anonymizationMode === 'everything';
-  const anonymizationMode: RunAnonymizationMode =
-    !has('--no-anonymize') &&
-    (templateEverything || commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env) === 'everything')
-      ? 'everything'
-      : 'standard';
+  // Read whatever else the line says: a value the variable does not take is
+  // refused of every clone, not of those alone that would have gone by it.
+  const asked = lineRunMode(has(ANONYMIZE_EVERYTHING_FLAG) || templateEverything, env);
+  const anonymizationMode: RunAnonymizationMode = has('--no-anonymize') ? 'standard' : asked;
   const anonymize =
     !has('--no-anonymize') &&
     (has('--anonymize') ||

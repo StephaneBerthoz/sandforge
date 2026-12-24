@@ -81,7 +81,6 @@ import type {
 import {
   ANONYMIZATION_ENV,
   ANONYMIZE_EVERYTHING_FLAG,
-  commandLineRunMode,
   type RunAnonymizationMode,
   FILE_COPY_CEILING_MB,
   SYNC_FILES_MAX_RUN_MB,
@@ -214,6 +213,7 @@ import {
   type TypedTarget,
 } from './targetKind.js';
 import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
+import { lineRunMode } from './anonymizationSetting.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
@@ -479,8 +479,9 @@ Options:
                          pseudonym on every object and every run with the
                          same salt. ${ANONYMIZATION_ENV}=everything does the
                          same, and a configuration's anonymize (true or
-                         false) wins over both; --json says anonymizationMode,
-                         anonymized and anonymizedFields
+                         false) wins over both; a value of the variable other
+                         than everything and standard is refused, exit 2; --json
+                         says anonymizationMode, anonymized and anonymizedFields
   ${SALT_FILE_FLAG} <file>     the file holding the salt the pseudonyms are keyed
                          by, the one Frozen reads, when ${FROZEN_SALT_ENV_VAR}
                          is not set. Neither given, a run that anonymizes
@@ -1041,7 +1042,7 @@ export function parseArgs(
       files: false,
       maxRecordsPerObject,
       keepContactPoints: false,
-      anonymizationMode: commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env),
+      anonymizationMode: lineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env),
       ...salted,
       json: has('--json'),
       failOnPartial: has('--fail-on-partial'),
@@ -1163,7 +1164,7 @@ export function parseArgs(
     ...(has(FILES_AS_IS_FLAG) ? { filesAsIs: true as const } : {}),
     maxRecordsPerObject,
     keepContactPoints: has('--keep-contact-points'),
-    anonymizationMode: commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env),
+    anonymizationMode: lineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env),
     ...salted,
     json: has('--json'),
     failOnPartial: has('--fail-on-partial'),

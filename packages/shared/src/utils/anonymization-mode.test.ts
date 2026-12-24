@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  ANONYMIZATION_ENV,
   ANONYMIZATION_MODE_SETTINGS,
   anonymizationModeSettingOf,
-  commandLineRunMode,
   isAnonymizationModeSetting,
   runModeOf,
 } from './anonymization-mode.js';
@@ -27,14 +25,5 @@ describe('anonymization mode', () => {
     expect(runModeOf('everything')).toBe('everything');
     expect(runModeOf('standard')).toBe('standard');
     expect(runModeOf('ask')).toBe('standard');
-  });
-
-  it('runs a command line in everything with the flag or the variable, and standard otherwise', () => {
-    expect(commandLineRunMode(true, {})).toBe('everything');
-    expect(commandLineRunMode(false, { [ANONYMIZATION_ENV]: 'everything' })).toBe('everything');
-    expect(commandLineRunMode(false, { [ANONYMIZATION_ENV]: ' EVERYTHING ' })).toBe('everything');
-    expect(commandLineRunMode(false, { [ANONYMIZATION_ENV]: 'standard' })).toBe('standard');
-    expect(commandLineRunMode(false, { [ANONYMIZATION_ENV]: 'yes' })).toBe('standard');
-    expect(commandLineRunMode(false, {})).toBe('standard');
   });
 });

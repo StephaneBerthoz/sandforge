@@ -15,7 +15,8 @@
  *
  * A command line and a pipeline have no editor setting: they go `standard`
  * unless given `--anonymize-everything`, or the environment variable
- * {@link ANONYMIZATION_ENV} set to `everything`.
+ * {@link ANONYMIZATION_ENV} set to `everything`; any other value of it but
+ * `standard` is refused (`cli/anonymizationSetting.ts`).
  *
  * In a module that holds no schema, so a panel reads it without zod.
  */
@@ -64,21 +65,4 @@ export function anonymizationModeSettingOf(value: unknown): AnonymizationModeSet
  */
 export function runModeOf(setting: AnonymizationModeSetting): RunAnonymizationMode {
   return setting === 'everything' ? 'everything' : 'standard';
-}
-
-/**
- * The mode a command line runs in: `everything` when it was given the flag,
- * or when {@link ANONYMIZATION_ENV} says `everything` (whatever its case);
- * `standard` otherwise — a value the variable does not know included, since
- * nothing changes silently.
- *
- * @param flagGiven - Whether the command line was given {@link ANONYMIZE_EVERYTHING_FLAG}.
- * @param env - The environment, `process.env` in a command line.
- */
-export function commandLineRunMode(
-  flagGiven: boolean,
-  env: Readonly<Record<string, string | undefined>>,
-): RunAnonymizationMode {
-  if (flagGiven) return 'everything';
-  return env[ANONYMIZATION_ENV]?.trim().toLowerCase() === 'everything' ? 'everything' : 'standard';
 }

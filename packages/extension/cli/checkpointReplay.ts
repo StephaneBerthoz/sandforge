@@ -34,7 +34,6 @@ import {
   ANONYMIZE_EVERYTHING_FLAG,
   checkpointIdSchema,
   checkpointReplayChoicesSchema,
-  commandLineRunMode,
   type CheckpointArchiveHeader,
   type CheckpointListEntry,
   type CheckpointReplayChoices,
@@ -77,6 +76,7 @@ import {
 } from '../src/modules/checkpoint/replay/replayStore.js';
 import { formatMB } from '../src/modules/forge/ForgeRunGate.js';
 import { EVERYTHING_ADDS } from './anonymizationWords.js';
+import { lineRunMode } from './anonymizationSetting.js';
 import { CHECKPOINT_FIRST_FLAGS, checkpointFirstArgs } from './beforeRunCheckpoint.js';
 import { commandOf, typedWord } from './invocation.js';
 import { hidden } from './prompt.js';
@@ -371,7 +371,7 @@ export function parseReplay(
   // of the replay they read, and neither.
   const everything =
     (action === 'replay' || action === 'dryRun') &&
-    commandLineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env) === 'everything';
+    lineRunMode(has(ANONYMIZE_EVERYTHING_FLAG), env, refuse) === 'everything';
   const asked = {
     owners,
     ...(ownerMap !== undefined ? { ownerMap } : {}),

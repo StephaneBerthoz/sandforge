@@ -325,7 +325,6 @@ export {
   ANONYMIZE_EVERYTHING_FLAG,
   AUTO_PERSONAL_TEMPLATE_ID,
   anonymizationModeSettingOf,
-  commandLineRunMode,
   isAnonymizationModeSetting,
   runModeOf,
   type AnonymizationModeSetting,

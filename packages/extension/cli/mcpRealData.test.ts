@@ -11,7 +11,7 @@ import {
   REAL_DATA_WORDS,
   anonymizationLines,
   anonymizationOf,
-  anonymizationSettingRefusal,
+  serverSettingRefusal,
   everythingFlagOf,
   modeOfPlan,
   modeOfUnconfirmed,
@@ -191,14 +191,14 @@ describe('how far a clone of a tool goes', () => {
 
   it('refuses a value of the variable it does not know, which it took for nothing, naming the two it does', () => {
     for (const value of ['all', 'true', '1', 'every', 'ask', '--anonymize-everything']) {
-      expect(anonymizationSettingRefusal({ SANDFORGE_ANONYMIZATION: value })).toBe(
+      expect(serverSettingRefusal({ SANDFORGE_ANONYMIZATION: value })).toBe(
         `SANDFORGE_ANONYMIZATION is "${value}": everything has clone_record, clone_records and ` +
           'clone_org_plan go as with anonymizeEverything: true, standard or leaving it out has ' +
           'each go as its call says. The server did not start.',
       );
     }
     for (const value of [undefined, '', ' ', 'standard', 'everything', ' Everything ']) {
-      expect(anonymizationSettingRefusal({ SANDFORGE_ANONYMIZATION: value })).toBeUndefined();
+      expect(serverSettingRefusal({ SANDFORGE_ANONYMIZATION: value })).toBeUndefined();
     }
   });
 });
