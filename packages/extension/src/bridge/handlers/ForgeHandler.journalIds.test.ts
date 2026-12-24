@@ -8,6 +8,7 @@ import type {
   ForgeGraphNode,
   ForgeRemovalPlan,
   ForgeRunVerification,
+  ForgeSweepListing,
   ForgeTargetAutomation,
 } from '@sandforge/shared';
 import { forgeRunLinkedKeptCount } from '@sandforge/shared';
@@ -32,6 +33,7 @@ import type {
   RunRemovalOptions,
   RunRemovalOutcome,
 } from '../../modules/forge/ForgeRunRemoval.js';
+import type { SweepInput } from '../../modules/forge/ForgeRunSweep.js';
 import type { RunToVerify } from '../../modules/forge/RunVerifier.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import type { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
@@ -117,6 +119,19 @@ vi.mock('../../modules/forge/RunVerifier.js', async (importOriginal) => {
         });
       }
     },
+  };
+});
+
+/** What each list of what a sweep would take was told of its run. */
+const sweepsTold: SweepInput[] = [];
+vi.mock('../../modules/forge/ForgeRunSweep.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../modules/forge/ForgeRunSweep.js')>();
+  return {
+    ...actual,
+    listSweep: vi.fn(async (_org: unknown, told: SweepInput): Promise<ForgeSweepListing> => {
+      sweepsTold.push(told);
+      return { looked: [], found: [], unread: [], handWork: [] };
+    }),
   };
 });
 
@@ -356,12 +371,16 @@ describe('a run whose ids are in its journal', () => {
   let windowOpened: () => ForgeHandler;
   /** The journals' locks, each window a process of its own, gone once the next one opens. */
   let locks: WindowJournalLocks;
+  /** What reads the target's automation on the objects it is given. */
+  const readAutomation = vi.fn(async (_orgId: string, _objects: string[]) => QUIET);
 
   beforeEach(() => {
     locks = windowJournalLocks();
     removals.length = 0;
     removalOptions.length = 0;
     verified.length = 0;
+    sweepsTold.length = 0;
+    readAutomation.mockClear();
     removalAnswer = (plan) => ({
       objects: plan.map(({ objectApiName, ids }) => ({
         objectApiName,
@@ -439,7 +458,7 @@ describe('a run whose ids are in its journal', () => {
         {
           targetAutomation: {
             readForGraph: vi.fn(async () => QUIET),
-            read: vi.fn(async () => QUIET),
+            read: readAutomation,
           } as unknown as TargetAutomationReader,
           runJournal: disk.journal,
           removalPlans: plans,
@@ -1352,6 +1371,72 @@ describe('a run whose ids are in its journal', () => {
       expect(answerTo('wv-undo-again', 'forge:undo:response')?.result).not.toHaveProperty(
         'notLookedFor',
       );
+    });
+
+    describe.each([
+      ['whose ids the history holds', 3],
+      ['whose ids are in its journal', PAST_THE_BOUND - 1],
+    ])('listed before its removal, of a run %s', (_which, contacts) => {
+      /** The history and the files kept of the runs, as they are. */
+      const kept = () => [
+        stored(),
+        [...disk.files].map(([name, file]): [string, string] => [name, file.text()]),
+      ];
+      /** The contacts a list of what a sweep would take was told are the run's. */
+      const contactsTold = () =>
+        sweepsTold[0]?.created.find(({ objectApiName }) => objectApiName === 'Contact')?.ids;
+
+      it('tells the sweep the records of the call are the run’s, as its removal does, and keeps nothing', async () => {
+        const entry = await closedDuringTheCall(contacts);
+        held = [{ Id: FOUND, ...SENT }];
+        const before = kept();
+
+        await send('wv-sweep', 'forge:undo-sweep:request', { forgeId: entry.forgeId });
+
+        expect(answerTo('wv-sweep', 'forge:undo-sweep:response')).toBeDefined();
+        expect(contactsTold()).toHaveLength(contacts + 1);
+        expect(contactsTold()).toContain(FOUND);
+        expect(sweepsTold[0]?.remap.has(FOUND.slice(0, 15))).toBe(true);
+        expect(kept()).toEqual(before);
+      });
+
+      it('tells the sweep nothing of what the target may hold of the call', async () => {
+        const entry = await closedDuringTheCall(contacts);
+        held = [
+          { Id: FOUND, ...SENT },
+          { Id: targetOf('003', 900_002), ...SENT },
+        ];
+
+        await send('wv-sweep', 'forge:undo-sweep:request', { forgeId: entry.forgeId });
+
+        expect(contactsTold()).toHaveLength(contacts);
+      });
+    });
+
+    it('reads what the target runs on the object of the call, the first of it the run wrote', async () => {
+      const entry = await closedDuringTheCall(0);
+      held = [{ Id: FOUND, ...SENT }];
+      const before = stored();
+
+      await send('wv-automation', 'forge:undo-automation:request', { forgeId: entry.forgeId });
+
+      expect(answerTo('wv-automation', 'forge:undo-automation:response')).toBeDefined();
+      expect(readAutomation.mock.calls[0]?.[1]).toEqual(
+        expect.arrayContaining(['Account', 'Contact']),
+      );
+      expect(stored()).toEqual(before);
+    });
+
+    it('lists nothing before its removal when the target cannot be read for the call', async () => {
+      const entry = await closedDuringTheCall(3);
+      unreachable = 'ECONNREFUSED';
+
+      await send('wv-sweep', 'forge:undo-sweep:request', { forgeId: entry.forgeId });
+      await send('wv-automation', 'forge:undo-automation:request', { forgeId: entry.forgeId });
+
+      expect(sweepsTold).toEqual([]);
+      expect(answerTo('wv-sweep', 'forge:undo-sweep:error')).toBeDefined();
+      expect(answerTo('wv-automation', 'forge:undo-automation:error')).toBeDefined();
     });
 
     it('removes nothing when the target cannot be read for the call', async () => {

@@ -402,6 +402,7 @@ import {
   type InFlightReconciliation,
   type InFlightTarget,
 } from '../../modules/forge/ForgeInFlight.js';
+import { withCallsFound } from '../../modules/forge/withCallsFound.js';
 import { forgeRunFingerprint, sameRunSetup } from '../../modules/forge/runFingerprint.js';
 import { ForgeStops, MAX_DISCOVERIES } from '../../modules/forge/ForgeStops.js';
 import { neverClonedRootKind, neverClonedRootWords } from '../../modules/forge/neverClonedRoot.js';
@@ -9116,7 +9117,8 @@ export class ForgeHandler implements DomainHandler {
             this.deps.orgRegistry,
             this.deps.orgManager,
           );
-          const input = await this.sweepInputOf(entry, conn);
+          const run = await withCallsFound(entry, this.runJournal, async () => conn);
+          const input = await this.sweepInputOf(run, conn);
           if ('gone' in input) return input;
           // What the run's earlier removals changed while they ran is no
           // change since the run, as the sweep they ask reads it.
@@ -9823,12 +9825,19 @@ export class ForgeHandler implements DomainHandler {
       refuse(new Error(busy), RUN_WRITING);
       return;
     }
-    // Its objects, counted: a run past the bound counts them without its ids.
-    const objects = (
-      parsed.again === true ? forgeRunCountsCreated(entry) : forgeRunCountsLeft(entry)
-    ).map((object) => object.objectApiName);
     const targetOrgId = entry.targetOrgId;
     try {
+      const run = await new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout(
+        'forge:undo-automation calls',
+        () =>
+          withCallsFound(entry, this.runJournal, () =>
+            getJsforceConnection(targetOrgId, this.deps.orgRegistry, this.deps.orgManager),
+          ),
+      );
+      // Its objects, counted: a run past the bound counts them without its ids.
+      const objects = (
+        parsed.again === true ? forgeRunCountsCreated(run) : forgeRunCountsLeft(run)
+      ).map((object) => object.objectApiName);
       // What a sweep ticked in the confirmation deletes too, and sets nothing
       // back to Draft: the page names its objects, as the list it shows reads
       // them. So do the copies the platform made of the run's lines on an
