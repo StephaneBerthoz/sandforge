@@ -3097,6 +3097,7 @@
         "budget": "L'exécution s'est arrêtée entre deux tranches après {{requests}} requêtes : la tranche suivante aurait dépassé ce qui lui était accordé, ou la part de la journée de l'org qu'elle laisse aux intégrations.",
         "late_one": "{{formatted}} enregistrement a été créé pendant l'exécution dans une plage déjà masquée : aucune sauvegarde ne le contient, et il n'a pas été masqué. Reprendre le masque, avec une sauvegarde à lui.",
         "late_other": "{{formatted}} enregistrements ont été créés pendant l'exécution dans une plage déjà masquée : aucune sauvegarde ne les contient, et ils n'ont pas été masqués. Reprendre les masque, avec une sauvegarde à eux.",
+        "lateNotCounted": "Les enregistrements créés pendant l'exécution dans une plage déjà masquée, ou après la dernière tranche, n'ont pas pu être comptés pour {{objects}} : aucun d'eux n'a été masqué. Reprendre les compte de nouveau et masque ceux qu'il trouve.",
         "left": "Il reste des tranches. Reprendre masque le reste, chaque tranche sauvegardée d'abord.",
         "openRestore": "Ouvrir l'ensemble dans Sauvegardes"
       },
@@ -3168,7 +3169,8 @@
         "done": "Masquage par tranches terminé : {{done}} tranches masquées sur {{total}}, chacune avec sa sauvegarde.",
         "open": "Masquage par tranches arrêté avec des tranches restantes : {{done}} masquées sur {{total}}. Reprendre, dans l'onglet Masquage, continue.",
         "late_one": "Masquage par tranches terminé, mais {{formatted}} enregistrement créé pendant l'exécution n'a pas été masqué : Reprendre, dans l'onglet Masquage, le masque.",
-        "late_other": "Masquage par tranches terminé, mais {{formatted}} enregistrements créés pendant l'exécution n'ont pas été masqués : Reprendre, dans l'onglet Masquage, les masque."
+        "late_other": "Masquage par tranches terminé, mais {{formatted}} enregistrements créés pendant l'exécution n'ont pas été masqués : Reprendre, dans l'onglet Masquage, les masque.",
+        "lateNotCounted": "Masquage par tranches terminé, mais les enregistrements créés pendant l'exécution n'ont pas pu être comptés et n'ont pas été masqués : Reprendre, dans l'onglet Masquage, les compte et les masque."
       }
     },
     "backupDeleteConfirmSync": "Supprimer cette sauvegarde ? Elle contient ce que l'exécution Sync du {{date}} a écrasé : retirer cette exécution dans Sync ne remettra plus ces valeurs, et elles disparaissent définitivement de cette machine.",

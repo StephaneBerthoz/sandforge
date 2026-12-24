@@ -1038,7 +1038,9 @@ sends no Bulk API batch.
   were not masked. The result says how many, the run ends partial, and Resume
   masks them, each such range a slice of its own, marked late, backed up
   first. A count the org refuses is said with the object, as records that may
-  have been left
+  have been left: the run ends partial, exit code 3 on the command line, its
+  set open (`slices.lateNotCounted`), and Resume counts them again and masks
+  those it finds
 - **What it says at the end.** One row per slice -- the records its backup
   holds, masked, refused, deleted since, and its state -- then the records
   created during the run, and **Open the set in Backups**. A run that left
@@ -1206,7 +1208,8 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   and refuses a slice alone
 - **Exit codes**: `0` every record masked, `1` refused before anything was
   written, `3` partial -- slices not reached, `--max-requests` or the org's
-  day, records refused or created during the run --, `130`, `143` or `129`
+  day, records refused or created during the run, or the count of the latter
+  refused by the org --, `130`, `143` or `129`
   stopped by a signal, the set left open for `--resume`. A backup in slices
   stopped short ends on `3`, its set holding part of its objects
 

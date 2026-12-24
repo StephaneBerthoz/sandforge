@@ -6,6 +6,7 @@ import {
   BackupSetStore,
   backupSetSummaryOf,
   lateRowsOf,
+  maskedWhole,
   nextSliceIndex,
   sliceDone,
   sliceSetOpenOf,
@@ -144,6 +145,28 @@ describe('backupSet', () => {
     set.objects[0].slices[0].lateLeft = 3;
 
     expect(lateRowsOf(set)).toBe(5);
+  });
+
+  it('masked whole only a set read to its end, no row refused, and what came during its runs counted', () => {
+    const set = setOf();
+    const [entry] = set.objects;
+    entry!.slices.forEach((slice) => Object.assign(slice, { state: 'masked', refused: 0 }));
+    Object.assign(entry!, { done: true, lateCounted: true });
+    expect(maskedWhole(set)).toBe(true);
+
+    delete entry!.lateCounted;
+    expect(maskedWhole(set)).toBe(false);
+    expect(sliceSetResultOf(set, { requestsSpent: 1 })).toMatchObject({
+      lateNotCounted: ['Contact'],
+      slicesLeft: false,
+    });
+    for (const short of [{ done: false }, { tailLeft: 1 }]) {
+      const left = { ...set, objects: [{ ...entry!, lateCounted: true as const, ...short }] };
+      expect(maskedWhole(left)).toBe(false);
+    }
+    entry!.lateCounted = true;
+    entry!.slices[0]!.refused = 1;
+    expect(maskedWhole(set)).toBe(false);
   });
 
   it('says a set as a run ends, as the listing gives it, and as a coverage names it open', () => {

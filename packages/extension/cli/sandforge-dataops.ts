@@ -2496,7 +2496,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // A set left open holds slices not reached, or rows created in a range a
   // slice masked: personal data the run did not mask, whatever it counted. A
   // run whose store could not keep what it left says so, and is no success.
-  if (left > 0 || set?.state === 'open' || answer.payload?.leftNotKept === true) {
+  if (
+    left > 0 ||
+    set?.state === 'open' ||
+    set?.lateNotCounted !== undefined ||
+    answer.payload?.leftNotKept === true
+  ) {
     // Of a set, the handler's own words say how the run goes on. A resume
     // masks nothing its snapshot does not hold: a run of their own does.
     const uncopied = Number(answer.payload?.recordsNotInSnapshot ?? 0);

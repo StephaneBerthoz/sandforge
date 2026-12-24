@@ -757,4 +757,11 @@ export interface SliceSetResult {
   stoppedOnBudget?: true;
   /** Whether rows are left that no slice holds yet: the run stopped before its last slice. */
   slicesLeft: boolean;
+  /**
+   * The objects read to their end whose records created during the run, in a
+   * range a slice had masked or past the last, were not counted: the org
+   * refused the count, or a stop came first. The set stays open, and a resume
+   * counts them and masks those it finds.
+   */
+  lateNotCounted?: string[];
 }

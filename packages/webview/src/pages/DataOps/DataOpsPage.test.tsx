@@ -2248,6 +2248,26 @@ describe('DataOpsPage', () => {
             'Masking tab, carries on.',
         }),
       ]);
+
+      // Every slice masked, and what came meanwhile not counted: no slice is left.
+      useNotificationStore.setState({ notifications: [] });
+      const uncounted = result('open');
+      mockAnonymizeMutationState = {
+        ...mockAnonymizeMutationState,
+        data: {
+          ...uncounted,
+          slices: { ...uncounted.slices, lateNotCounted: ['Contact'], slicesLeft: false },
+        },
+      };
+      rerender(<DataOpsPage />);
+      expect(useNotificationStore.getState().notifications).toEqual([
+        expect.objectContaining({
+          level: 'warning',
+          message:
+            'Masking in slices finished, but the records created during the run could not be ' +
+            'counted, and were not masked: Resume, on the Masking tab, counts and masks them.',
+        }),
+      ]);
     });
 
     it('lists the org’s sets in Backups, and restores one slice of one by its set', () => {

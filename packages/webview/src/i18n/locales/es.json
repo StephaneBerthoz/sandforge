@@ -3097,6 +3097,7 @@
         "budget": "La ejecución se detuvo entre dos tramos tras {{requests}} solicitudes: el tramo siguiente habría superado lo que se le dio, o la parte del día de la org que deja a las integraciones.",
         "late_one": "{{formatted}} registro se creó durante la ejecución en un rango ya enmascarado: ningún respaldo lo guarda, y no se enmascaró. Reanudar lo enmascara, con un respaldo propio.",
         "late_other": "{{formatted}} registros se crearon durante la ejecución en un rango ya enmascarado: ningún respaldo los guarda, y no se enmascararon. Reanudar los enmascara, con un respaldo propio.",
+        "lateNotCounted": "Los registros creados durante la ejecución en un rango ya enmascarado, o después del último tramo, no se pudieron contar para {{objects}}: ninguno de ellos se enmascaró. Reanudar los vuelve a contar y enmascara los que encuentra.",
         "left": "Quedan tramos. Reanudar enmascara el resto, cada tramo respaldado antes.",
         "openRestore": "Abrir el conjunto en Respaldos"
       },
@@ -3168,7 +3169,8 @@
         "done": "Enmascaramiento por tramos terminado: {{done}} de {{total}} tramos enmascarados, cada uno con su respaldo.",
         "open": "Enmascaramiento por tramos detenido con tramos pendientes: {{done}} de {{total}} enmascarados. Reanudar, en la pestaña Enmascaramiento, continúa.",
         "late_one": "Enmascaramiento por tramos terminado, pero {{formatted}} registro creado durante la ejecución no se enmascaró: Reanudar, en la pestaña Enmascaramiento, lo enmascara.",
-        "late_other": "Enmascaramiento por tramos terminado, pero {{formatted}} registros creados durante la ejecución no se enmascararon: Reanudar, en la pestaña Enmascaramiento, los enmascara."
+        "late_other": "Enmascaramiento por tramos terminado, pero {{formatted}} registros creados durante la ejecución no se enmascararon: Reanudar, en la pestaña Enmascaramiento, los enmascara.",
+        "lateNotCounted": "Enmascaramiento por tramos terminado, pero los registros creados durante la ejecución no se pudieron contar ni se enmascararon: Reanudar, en la pestaña Enmascaramiento, los cuenta y los enmascara."
       }
     },
     "backupDeleteConfirmSync": "¿Eliminar este respaldo? Guarda lo que sobrescribió la ejecución de Sync del {{date}}: quitar esa ejecución en Sync ya no devolverá estos valores, y desaparecen para siempre de este equipo.",

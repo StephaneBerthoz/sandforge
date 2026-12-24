@@ -625,7 +625,10 @@ export const DataOpsPage: React.FC = () => {
           ? {
               level: 'warning',
               title: t('dataops.title'),
-              message: t('dataops.slices.notify.open', counts),
+              message:
+                run.result.lateNotCounted && !run.result.slicesLeft
+                  ? t('dataops.slices.notify.lateNotCounted')
+                  : t('dataops.slices.notify.open', counts),
             }
           : {
               level: 'success',

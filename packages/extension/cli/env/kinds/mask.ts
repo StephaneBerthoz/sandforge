@@ -708,7 +708,11 @@ const resultSchema = z
       .optional(),
     // Of a run in slices, its set, which --restore takes in place of a snapshot.
     slices: z
-      .object({ setId: z.string().min(1).max(200) })
+      .object({
+        setId: z.string().min(1).max(200),
+        // What came while the run went, not counted: it ended partial for it.
+        lateNotCounted: z.array(z.string().max(255)).optional(),
+      })
       .loose()
       .optional(),
     // What it left could not be kept with its snapshot: it ended partial for it.
@@ -735,6 +739,8 @@ export interface MaskRunCount {
   snapshotId?: string;
   /** What it left could not be kept with that snapshot, whose verification says incomplete. */
   leftNotKept?: true;
+  /** Of a run in slices, the objects whose records created while it went were not counted. */
+  lateNotCounted?: string[];
   /** What refused or stopped it, in the handler's words. */
   refusal?: string;
   /**
@@ -834,6 +840,7 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
     objects,
     ...(snapshotId !== undefined ? { snapshotId } : {}),
     ...(data.leftNotKept ? { leftNotKept: true as const } : {}),
+    ...(data.slices?.lateNotCounted?.length ? { lateNotCounted: data.slices.lateNotCounted } : {}),
     ...(error !== undefined ? { refusal: error } : {}),
     ...(missing.length > 0 ? { short: missing.join('; ') } : {}),
     ...(verification !== undefined ? { verification } : {}),

@@ -609,6 +609,99 @@ describe('DataOpsHandler — masking in slices', () => {
     });
   });
 
+  describe('a run whose count of what came meanwhile the org refuses', () => {
+    /**
+     * An org of 1,500 contacts one more of which comes in a range masked as the
+     * second slice is; from the last update on, `refusing.counts` refuses counts.
+     */
+    function orgRefusing(refusing: { counts: boolean }): SlicedOrg {
+      let updates = 0;
+      let clock = Date.parse('2026-11-14T10:00:00.000Z');
+      const org = orgOf(contactsOf(1500, 2), {
+        now: () => (clock += 1000),
+        afterUpdate: () => {
+          if (++updates !== 8) return;
+          org.insert({
+            ...contactsOf(1)[0]!,
+            Id: idOf(101),
+            Email: 'late@example.com',
+            CreatedDate: undefined,
+          } as unknown as SlicedRow);
+        },
+        beforeQuery: (soql) => {
+          if (refusing.counts && updates >= 8 && soql.startsWith('SELECT COUNT()')) {
+            throw new Error('QUERY_TIMEOUT: running for too long');
+          }
+        },
+      });
+      return org;
+    }
+
+    it('ends partial, its set open and its verification incomplete, and its resume counts what came, masks it, and ends', async () => {
+      const refusing = { counts: true };
+      const org = orgRefusing(refusing);
+      await send('dataops:anonymize', MASK);
+
+      const ended = last('dataops:anonymize:response')?.payload as {
+        status: string;
+        message: string;
+        slices: Record<string, unknown>;
+      };
+      expect(ended).toMatchObject({ status: 'partial', recordsNotMasked: 0 });
+      expect(ended.slices).toMatchObject({
+        state: 'open',
+        lateNotCounted: ['Contact'],
+        slicesLeft: false,
+      });
+      expect(ended.message).toContain(
+        'Whether records were created during the run in a range a slice had masked could not be ' +
+          'read for Contact (QUERY_TIMEOUT: running for too long): any such record was not masked.',
+      );
+      expect(ended.message).toContain(
+        'The same line with --resume counts them again, and masks those it finds.',
+      );
+      expect(await verification()).toMatchObject({
+        verdict: 'incomplete',
+        slices: { lateNotCounted: ['Contact'] },
+      });
+
+      // The way out it names, once the org answers: one resume, and no row masked twice.
+      refusing.counts = false;
+      timeline.length = 0;
+      const resumeFrom = await checkpointId();
+      await send('dataops:anonymize', { ...MASK, snapshot: undefined, resumeFrom }, 'run-2');
+
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+        status: 'success',
+        recordsProcessed: 1,
+        slices: { state: 'done' },
+      });
+      expect(updated()).toEqual([idOf(101)]);
+      expect(org.row(idOf(101))?.Email).not.toBe('late@example.com');
+      expect(await verification()).toMatchObject({
+        verdict: 'clean',
+        totals: { verified: 1501 },
+      });
+    });
+
+    it('stays partial and open for a resume whose count the org refuses again, masking nothing twice', async () => {
+      const refusing = { counts: true };
+      orgRefusing(refusing);
+      await send('dataops:anonymize', MASK);
+      timeline.length = 0;
+      const resumeFrom = await checkpointId();
+
+      await send('dataops:anonymize', { ...MASK, snapshot: undefined, resumeFrom }, 'run-2');
+
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+        status: 'partial',
+        slices: { state: 'open', lateNotCounted: ['Contact'] },
+      });
+      expect(updated()).toEqual([]);
+      expect((await verification()).verdict).toBe('incomplete');
+    });
+  });
+
   describe('a slice whose backup is lost, or cut short, before a resume', () => {
     /** Slice 1 masked and slice 2 backed up, its first update never sent: the process that ran it was killed. */
     async function killedAtSlice2(): Promise<SlicedOrg> {
@@ -943,13 +1036,19 @@ describe('DataOpsHandler — masking in slices', () => {
       status: string;
       message: string;
     };
-    expect(result.status).toBe('success');
+    expect(result.status).toBe('partial');
     expect(new Set(updated()).size).toBe(1500);
     expect(result.message).toContain(
       'Whether records were created during the run in a range a slice had masked could not be read for Contact',
     );
     expect(org.journal.some((c) => c.soql?.includes('/limits/recordCount'))).toBe(true);
-    // Without slices, a count the org gives up on refuses the run, as it did.
+    // Without slices, a count the org gives up on refuses the run, as it did,
+    // once the set left open is given up.
+    await send(
+      'dataops:anonymize',
+      { orgId: 'org-1', templateId: MASK.templateId, objects: ['Contact'], abandon: true },
+      'abandon',
+    );
     await send('dataops:anonymize', { ...MASK, slices: undefined }, 'run-2');
     expect(String(last('dataops:error')?.payload.message)).toContain('give --slices');
   });

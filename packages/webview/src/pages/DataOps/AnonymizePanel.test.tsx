@@ -1521,6 +1521,35 @@ describe('AnonymizePanel', () => {
       expect(onOpenSet).toHaveBeenCalledWith('set-1');
     });
 
+    it('says that what came during a run was not counted, and that Resume counts and masks it', () => {
+      render(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          sliceRun={{
+            result: {
+              setId: 'set-1',
+              size: 1_000,
+              state: 'open',
+              objects: [{ objectApiName: 'Contact', slices: [] }],
+              lateRecords: 0,
+              lateNotCounted: ['Contact', 'Lead'],
+              requestsSpent: 40,
+              slicesLeft: false,
+            },
+          }}
+        />,
+      );
+
+      expect(screen.getByTestId('anonymize-slices-late-not-counted').textContent).toBe(
+        'Records created during the run in a range a slice had masked, or past the last, could ' +
+          'not be counted for Contact, Lead: none of them was masked. Resume counts them again, ' +
+          'and masks those it finds.',
+      );
+      expect(screen.queryByTestId('anonymize-slices-left')).toBeNull();
+    });
+
     it('says what giving a run up left', () => {
       render(
         <AnonymizePanel

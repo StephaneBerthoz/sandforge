@@ -367,6 +367,35 @@ describe('sandforge-dataops in slices', () => {
       expect(keys()).toEqual([]);
     });
 
+    it('leaves open a run whose count of what came meanwhile the org refuses, its verification incomplete, and a resume ends it: exit 3, then 0', async () => {
+      let refuses = true;
+      let updates = 0;
+      const org = new SlicedOrg(contactsOf(250), {
+        afterUpdate: () => updates++,
+        beforeQuery: (soql) => {
+          if (refuses && updates >= 3 && soql.startsWith('SELECT COUNT()')) {
+            throw new Error('QUERY_TIMEOUT: running for too long');
+          }
+        },
+      });
+
+      expect(await run(org, ...line('--slices', '--yes', '--verify'))).toBe(3);
+
+      expect(stdout).toContain('could not be read for Contact (QUERY_TIMEOUT');
+      expect(stdout).toContain('The same line with --resume counts them again');
+      expect(stdout).toContain('not counted: the Contact records created during the run');
+      expect(stdout).toContain('Incomplete: no value was found left');
+      expect(stdout).not.toContain('No value left');
+      expect(sets()[0]?.state).toBe('open');
+
+      refuses = false;
+      const updatesBefore = updates;
+      expect(await run(org, ...line('--slices', '--resume', '--yes', '--verify'))).toBeUndefined();
+      expect(updates).toBe(updatesBefore);
+      expect(stdout).toContain('No value left');
+      expect(sets()[0]?.state).toBe('done');
+    });
+
     it('stops a resume before it writes a slice whose backup file is gone: exit 1, and --abandon, then the line without --resume, masks every record', async () => {
       const org = new SlicedOrg(contactsOf(250));
       org.refuse.set(idOf(7), 'Blocked by a validation rule');

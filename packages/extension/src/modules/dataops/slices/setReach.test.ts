@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import type { BackupSetObject, BackupSlice } from './backupSet.js';
-import { countedPast, lateNotCountedWords, notReachedWords, shortOfSet } from './setReach.js';
+import type { BackupSet, BackupSetObject, BackupSlice } from './backupSet.js';
+import {
+  countedPast,
+  heldOpen,
+  lateNotCountedWords,
+  lateToCount,
+  lateUnreadSentence,
+  notReachedWords,
+  shortOfSet,
+} from './setReach.js';
 
 /** A slice of 100 rows, masked. */
 function slice(index: number, over: Partial<BackupSlice> = {}): BackupSlice {
@@ -16,6 +24,21 @@ function slice(index: number, over: Partial<BackupSlice> = {}): BackupSlice {
     nothingToMask: 0,
     sizeUsed: 100,
     ...over,
+  };
+}
+
+/** A set of these objects. */
+function setOf(state: BackupSet['state'], ...objects: BackupSetObject[]): BackupSet {
+  return {
+    setId: 'set-1',
+    kind: 'masking',
+    orgId: 'UAT',
+    size: 100,
+    state,
+    startedAt: '2026-12-01T09:00:00.000Z',
+    lastActivityAt: '2026-12-01T10:00:00.000Z',
+    requestsSpent: 10,
+    objects,
   };
 }
 
@@ -73,6 +96,40 @@ describe('how far a set of slices reached', () => {
 
   it('says nothing of a set that ended, whatever version kept it', () => {
     expect(shortOfSet({ state: 'done', objects: [contacts({ done: true })] })).toEqual({});
+  });
+
+  it('gives a resume the objects to count first: those read to their end and not counted', () => {
+    const lead = contacts({ objectApiName: 'Lead', done: true });
+    const account = contacts({ objectApiName: 'Account', done: true, lateCounted: true });
+
+    expect(lateToCount(setOf('open', contacts(), lead, account)).objects).toEqual([lead]);
+  });
+
+  it('holds a run partial for a set left open, and for one with no slice left to resume whose rows were not counted', () => {
+    const empty = contacts({ done: true, slices: [] });
+
+    expect(heldOpen(undefined)).toBe(false);
+    expect(heldOpen(setOf('done', contacts({ done: true })))).toBe(false);
+    expect(heldOpen(setOf('open', contacts()))).toBe(true);
+    expect(heldOpen(setOf('abandoned', empty))).toBe(true);
+    expect(heldOpen(setOf('abandoned', { ...empty, lateCounted: true }))).toBe(false);
+  });
+
+  it('says why the rows created during a run were not counted: the refusal, or a stop once all was read', () => {
+    const read = contacts({ done: true });
+
+    expect(lateUnreadSentence(setOf('open', read), ['Contact (QUERY_TIMEOUT: x)'])).toEqual([
+      'Whether records were created during the run in a range a slice had masked could not be ' +
+        'read for Contact (QUERY_TIMEOUT: x): any such record was not masked.',
+    ]);
+    expect(lateUnreadSentence(setOf('open', read), []).join('')).toContain(
+      'for Contact (the run was stopped first)',
+    );
+    // Stopped between two slices, the run says what it left another way.
+    expect(
+      lateUnreadSentence(setOf('open', contacts({ objectApiName: 'Lead' }), read), []),
+    ).toEqual([]);
+    expect(lateUnreadSentence(setOf('done', read), [])).toEqual([]);
   });
 
   it('puts it in words, a number only when there is one', () => {

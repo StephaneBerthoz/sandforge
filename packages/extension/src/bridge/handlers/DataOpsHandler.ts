@@ -281,6 +281,7 @@ import {
   BackupSetStore,
   backupSetSummaryOf,
   lateRowsOf,
+  maskedWhole,
   nextSliceIndex,
   sliceDone,
   sliceSetOpenOf,
@@ -291,7 +292,12 @@ import {
   type BackupSetObject,
   type BackupSlice,
 } from '../../modules/dataops/slices/backupSet.js';
-import { countedPast } from '../../modules/dataops/slices/setReach.js';
+import {
+  countedPast,
+  heldOpen,
+  lateToCount,
+  lateUnreadSentence,
+} from '../../modules/dataops/slices/setReach.js';
 import {
   lateCountStatement,
   sliceStatement,
@@ -5789,15 +5795,13 @@ export class DataOpsHandler implements DomainHandler {
               'past its last slice: no snapshot holds them, and they were not masked.',
           ]
         : []),
-      ...(lateUnread.length > 0
+      ...lateUnreadSentence(set, lateUnread),
+      ...(set.state === 'open'
         ? [
-            'Whether records were created during the run in a range a slice had masked could ' +
-              `not be read for ${lateUnread.join(', ')}: any such record was not masked.`,
-          ]
-        : []),
-      ...(set.state === 'open' && left
-        ? [
-            `${ways.resume[0].toUpperCase()}${ways.resume.slice(1)} masks the rest, each slice backed up first.`,
+            `${ways.resume[0].toUpperCase()}${ways.resume.slice(1)} ` +
+              (left
+                ? 'masks the rest, each slice backed up first.'
+                : 'counts them again, and masks those it finds.'),
           ]
         : []),
     ].join(' ');
@@ -5903,7 +5907,7 @@ export class DataOpsHandler implements DomainHandler {
    */
   private async countLateRows(
     conn: Connection,
-    set: BackupSet,
+    set: Pick<BackupSet, 'setId' | 'serverStartedAt' | 'objects'>,
     onRequest: () => void,
   ): Promise<string[]> {
     const unread: string[] = [];
@@ -6617,6 +6621,8 @@ export class DataOpsHandler implements DomainHandler {
       // stops says from them how many rows of each object it left. A resume
       // counts what the run it resumes left: the rows past where it stopped,
       // and the ones the org refused.
+      // What came during the runs before and was not counted is, and masked by this one.
+      if (sliceSet) await this.countLateRows(conn, lateToCount(sliceSet), () => requestsSent++);
       /** The objects of a run in slices counted by the org's approximate figure. */
       const approximate = new Set<string>();
       for (const objectName of plannedObjects) {
@@ -7931,15 +7937,7 @@ export class DataOpsHandler implements DomainHandler {
           const late = t.done && entry ? lateRowsOf({ objects: [entry] }) : 0;
           if (late > 0) t.late = late;
         }
-        if (
-          maskingTotals(tallies).recordsNotMasked === 0 &&
-          sliceSet.objects.every(
-            (o) =>
-              o.done &&
-              (o.tailLeft ?? 0) === 0 &&
-              o.slices.every((s) => sliceDone(s) && s.refused === 0 && (s.lateLeft ?? 0) === 0),
-          )
-        ) {
+        if (maskingTotals(tallies).recordsNotMasked === 0 && maskedWhole(sliceSet)) {
           sliceSet.state = 'done';
         }
         if (slicesOf(sliceSet).length === 0 && sliceSet.state === 'open') {
@@ -7962,7 +7960,8 @@ export class DataOpsHandler implements DomainHandler {
       }
 
       const limitHit = usageAtStop();
-      const status = maskingStatus(tallies, cancelled, leftNotKept !== undefined);
+      const unkept = leftNotKept !== undefined || heldOpen(sliceSet);
+      const status = maskingStatus(tallies, cancelled, unkept);
       const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
       const left = leftByObject(tallies);
       unrecorded = false;

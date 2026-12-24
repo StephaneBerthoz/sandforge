@@ -27,6 +27,7 @@ import type {
 
 import type { ConfigStore } from '../../../core/storage/ConfigStore.js';
 import { notedObjects } from '../backupNotes.js';
+import { shortOfSet } from './setReach.js';
 
 /** Key prefix of a set's manifest in the config store. */
 export const BACKUP_SET_PREFIX = 'backupSet:';
@@ -251,11 +252,27 @@ export function lateRowsOf(set: Pick<BackupSet, 'objects'>): number {
   );
 }
 
+/**
+ * Whether a set masked every row of its objects, what was created while its
+ * runs went included: read to the end, none refused, and what came counted,
+ * for a count the org refused said nothing of it.
+ */
+export function maskedWhole(set: Pick<BackupSet, 'objects'>): boolean {
+  return (
+    lateRowsOf(set) === 0 &&
+    set.objects.every(
+      (o) =>
+        o.done && o.lateCounted === true && o.slices.every((s) => sliceDone(s) && s.refused === 0),
+    )
+  );
+}
+
 /** A set as a run's end says it. */
 export function sliceSetResultOf(
   set: BackupSet,
   run: { requestsSpent: number; stoppedOnBudget?: boolean },
 ): SliceSetResult {
+  const { lateNotCounted } = shortOfSet(set);
   return {
     setId: set.setId,
     size: set.size,
@@ -268,6 +285,7 @@ export function sliceSetResultOf(
     requestsSpent: run.requestsSpent,
     ...(run.stoppedOnBudget ? { stoppedOnBudget: true as const } : {}),
     slicesLeft: set.objects.some((o) => !o.done || o.slices.some((s) => !sliceDone(s))),
+    ...(lateNotCounted ? { lateNotCounted } : {}),
   };
 }
 

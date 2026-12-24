@@ -1658,6 +1658,15 @@ function maskEnd(
         'this machine took no more writes: the next apply masks again, with a snapshot of its own',
     );
   }
+  if (masking?.lateNotCounted) {
+    shorts.push(
+      `whether ${masking.lateNotCounted.join(', ')} records created during the run were left ` +
+        'unmasked is not known, as they were not counted: its set of slices ' +
+        `${masking.snapshotId ?? ''} stays open, and the next apply is refused until it is ` +
+        `resumed or given up, with ${commandOf('dataops')} anonymize and the resource's store, ` +
+        '--resume or --abandon',
+    );
+  }
   const unverified = verified ? maskVerifiedShort(verify.found) : undefined;
   if (unverified !== undefined) shorts.push(unverified);
   if (shorts.length > 0) {

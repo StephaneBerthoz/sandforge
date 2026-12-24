@@ -3097,6 +3097,7 @@
         "budget": "A execução parou entre duas partes após {{requests}} requisições: a parte seguinte teria passado do que lhe foi dado, ou da parcela do dia da org que ela deixa para as integrações.",
         "late_one": "{{formatted}} registro foi criado durante a execução em um intervalo já mascarado: nenhum backup o guarda, e ele não foi mascarado. Retomar o mascara, com um backup próprio.",
         "late_other": "{{formatted}} registros foram criados durante a execução em um intervalo já mascarado: nenhum backup os guarda, e eles não foram mascarados. Retomar os mascara, com um backup próprio.",
+        "lateNotCounted": "Os registros criados durante a execução em um intervalo já mascarado, ou depois da última parte, não puderam ser contados para {{objects}}: nenhum deles foi mascarado. Retomar os conta de novo e mascara os que encontrar.",
         "left": "Restam partes. Retomar mascara o resto, cada parte com backup feito antes.",
         "openRestore": "Abrir o conjunto em Backups"
       },
@@ -3168,7 +3169,8 @@
         "done": "Mascaração em partes concluída: {{done}} de {{total}} partes mascaradas, cada uma com seu backup.",
         "open": "Mascaração em partes interrompida com partes restantes: {{done}} de {{total}} mascaradas. Retomar, na aba Mascaramento, continua.",
         "late_one": "Mascaração em partes concluída, mas {{formatted}} registro criado durante a execução não foi mascarado: Retomar, na aba Mascaramento, o mascara.",
-        "late_other": "Mascaração em partes concluída, mas {{formatted}} registros criados durante a execução não foram mascarados: Retomar, na aba Mascaramento, os mascara."
+        "late_other": "Mascaração em partes concluída, mas {{formatted}} registros criados durante a execução não foram mascarados: Retomar, na aba Mascaramento, os mascara.",
+        "lateNotCounted": "Mascaração em partes concluída, mas os registros criados durante a execução não puderam ser contados e não foram mascarados: Retomar, na aba Mascaramento, os conta e os mascara."
       }
     },
     "backupDeleteConfirmSync": "Excluir este backup? Ele guarda o que a execução do Sync de {{date}} sobrescreveu: remover essa execução no Sync não devolverá mais esses valores, e eles somem de vez desta máquina.",

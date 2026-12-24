@@ -600,6 +600,13 @@ const SliceRunResult: React.FC<{
           })}
         </p>
       )}
+      {!run.abandoned && result.lateNotCounted && !result.slicesLeft && (
+        <p className="text-xs text-text-primary" data-testid="anonymize-slices-late-not-counted">
+          {t('dataops.slices.result.lateNotCounted', {
+            objects: result.lateNotCounted.join(', '),
+          })}
+        </p>
+      )}
       {!run.abandoned && result.state === 'open' && result.slicesLeft && (
         <p className="text-xs text-text-primary" data-testid="anonymize-slices-left">
           {t('dataops.slices.result.left')}

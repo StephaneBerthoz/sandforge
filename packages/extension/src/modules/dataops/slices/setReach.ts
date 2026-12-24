@@ -55,6 +55,47 @@ export function shortOfSet(set: Pick<BackupSet, 'state' | 'objects'>): SetShort 
   };
 }
 
+/**
+ * A set, its objects those read to their end whose late rows were not
+ * counted: what a resume counts before anything else, to mask them itself.
+ */
+export function lateToCount(set: BackupSet): BackupSet {
+  const names = shortOfSet(set).lateNotCounted ?? [];
+  return { ...set, objects: set.objects.filter((o) => names.includes(o.objectApiName)) };
+}
+
+/**
+ * Whether a run in slices ends partial whatever it counted: its set is left
+ * open, or what came while it went was not counted, with no slice to resume.
+ */
+export function heldOpen(set: BackupSet | undefined): boolean {
+  return (
+    set !== undefined && (set.state === 'open' || shortOfSet(set).lateNotCounted !== undefined)
+  );
+}
+
+/**
+ * What a run's end says of the rows created while it went that were not
+ * counted, once it read every object: refused by the org, or stopped first.
+ *
+ * @param unread - The objects whose count the org refused, each with why.
+ */
+export function lateUnreadSentence(
+  set: Pick<BackupSet, 'state' | 'objects'>,
+  unread: readonly string[],
+): string[] {
+  const short = shortOfSet(set);
+  const names =
+    unread.length > 0 || short.notReached
+      ? unread
+      : (short.lateNotCounted ?? []).map((name) => `${name} (the run was stopped first)`);
+  if (names.length === 0) return [];
+  return [
+    'Whether records were created during the run in a range a slice had masked could not be ' +
+      `read for ${names.join(', ')}: any such record was not masked.`,
+  ];
+}
+
 /** Per object, the records no slice of a set reached, in words: none of them was masked. */
 export function notReachedWords(short: SetShort | undefined): string[] {
   return (short?.notReached ?? []).map(({ objectApiName, records }) =>

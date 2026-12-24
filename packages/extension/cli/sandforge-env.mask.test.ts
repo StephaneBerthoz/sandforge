@@ -504,6 +504,33 @@ describe('a mask resource', () => {
     expect(fieldOf(late, 'Email')).not.toBe('late@example.com');
   });
 
+  it('leaves partial a masking in slices whose count of what came meanwhile the org refused, and names what ends its set', async () => {
+    const runner: CommandRunner = async (script, args, signal) => {
+      const ran = await world.runner(script, args, signal);
+      if (script !== 'sandforge-dataops' || args.includes('--dry-run')) return ran;
+      const answer = JSON.parse(ran.stdout) as {
+        posted: Array<{ type: string; payload: Record<string, unknown> }>;
+      };
+      const masked = answer.posted.find((m) => m.type === 'dataops:anonymize:response')!;
+      // A run in slices takes its set's backups in place of a snapshot.
+      delete masked.payload['snapshot'];
+      Object.assign(masked.payload, {
+        status: 'partial',
+        slices: { setId: 'set-1', state: 'open', lateNotCounted: ['Contact'] },
+      });
+      return { ...ran, code: 3, stdout: JSON.stringify(answer) };
+    };
+
+    const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner });
+
+    expect(ran.code, ran.said).toBe(3);
+    const [step] = envRunResultSchema.parse(ran.answer).steps;
+    expect(step).toMatchObject({ status: 'partial', exitCode: 3 });
+    expect(step?.reason).toMatch(
+      /^whether Contact records created during the run were left unmasked is not known, as they were not counted: its set of slices set-1 stays open, and the next apply is refused until it is resumed or given up, with \S.* anonymize and the resource's store, --resume or --abandon$/,
+    );
+  });
+
   it('leaves partial a masking whose verification said nothing, never taken for one verified', async () => {
     writeFile(file({ verify: true }));
 
