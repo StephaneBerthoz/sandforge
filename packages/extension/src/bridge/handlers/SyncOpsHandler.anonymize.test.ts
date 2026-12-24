@@ -104,8 +104,12 @@ const CONTACT_FIELDS = [
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
-/** A source of three contacts and a target that creates each record it is sent. */
+/**
+ * A source of three contacts and a target that creates each record it is
+ * sent: what it was sent, and every call either org answered, in order.
+ */
 function mockOrgs() {
+  const asked: string[] = [];
   const rows = Array.from({ length: 3 }, (_, n) => ({
     attributes: { type: 'Contact' },
     Id: fakeId('003', n + 1),
@@ -114,6 +118,7 @@ function mockOrgs() {
   }));
   const sent: Array<Record<string, unknown>> = [];
   const create = vi.fn(async (batch: Array<Record<string, unknown>>) => {
+    asked.push(`create ${JSON.stringify(batch)}`);
     sent.push(...batch);
     return batch.map((_, n) => ({ id: fakeId('003', 900 + n), success: true, errors: [] }));
   });
@@ -121,6 +126,7 @@ function mockOrgs() {
     async (orgId: string) =>
       ({
         query: vi.fn(async (soql: string) => {
+          asked.push(`${orgId} query ${soql}`);
           if (soql.startsWith('SELECT COUNT()')) {
             return { done: true, totalSize: soql.includes('IsPersonAccount') ? 0 : rows.length };
           }
@@ -131,23 +137,27 @@ function mockOrgs() {
         }),
         queryMore: vi.fn(),
         tooling: {
-          query: vi.fn(async () => ({ done: true, totalSize: 0, records: [] })),
+          query: vi.fn(async (soql: string) => {
+            asked.push(`${orgId} tooling ${soql}`);
+            return { done: true, totalSize: 0, records: [] };
+          }),
           queryMore: vi.fn(),
         },
-        describe: vi.fn(async (name: string) => ({
-          name,
-          fields: name === 'Contact' ? CONTACT_FIELDS : [],
-        })),
+        describe: vi.fn(async (name: string) => {
+          asked.push(`${orgId} describe ${name}`);
+          return { name, fields: name === 'Contact' ? CONTACT_FIELDS : [] };
+        }),
         sobject: vi.fn(() => ({ create, upsert: vi.fn(), update: vi.fn(), destroy: vi.fn() })),
         request: vi.fn(
-          answeringDeliverability('withheld', async () =>
-            orgId === 'tgt-org' ? { DataStorageMB: { Max: 500, Remaining: 400 } } : {},
-          ).request,
+          answeringDeliverability('withheld', async (...call: unknown[]) => {
+            asked.push(`${orgId} request ${JSON.stringify(call)}`);
+            return orgId === 'tgt-org' ? { DataStorageMB: { Max: 500, Remaining: 400 } } : {};
+          }).request,
         ),
         limitInfo: undefined,
       }) as never,
   );
-  return { sent };
+  return { sent, asked };
 }
 
 function config(): SyncConfig {
@@ -249,18 +259,74 @@ describe('a Sync run in the mode the editor’s setting says', () => {
     expect(again.sent).toEqual(first.sent);
   });
 
-  it('copies as read in the mode standard, and in a pipeline, which reads no editor setting', async () => {
-    const standard = wire('standard').handler;
-    const asRead = mockOrgs();
-    const ran = await standard.executeScheduled(config(), 'schedule');
+  it('anonymizes a pipeline’s run, and its simulation, as a schedule’s: the same pseudonyms, keyed by the same salt', async () => {
+    const secrets = new Map([[FROZEN_SALT_SECRET_KEY, SALT]]);
+    const { handler } = wire('everything', secrets);
+    const scheduled = mockOrgs();
+    await handler.executeScheduled(config(), 'schedule');
 
-    const pipeline = wire('everything').handler;
+    const simulating = mockOrgs();
+    const simulated = await handler.simulateForPipeline(config());
     const piped = mockOrgs();
-    await pipeline.executeScheduled(config(), 'pipeline');
+    const ran = await handler.executeScheduled(config(), 'pipeline');
 
-    expect(asRead.sent.map((row) => row.LastName)).toEqual(['Doe 0', 'Doe 1', 'Doe 2']);
+    expect(piped.sent).toHaveLength(3);
+    expect(piped.sent.map((row) => row.LastName)).not.toContain('Doe 0');
+    expect(piped.sent).toEqual(scheduled.sent);
+    expect(ran.anonymization).toMatchObject({
+      fields: { Contact: ['Email', 'LastName'] },
+      saltFingerprint: fingerprintOf(SALT),
+    });
+    expect(simulating.sent).toEqual([]);
+    expect(simulated.anonymization).toMatchObject({ fields: { Contact: ['Email', 'LastName'] } });
+  });
+
+  it('copies as read a schedule’s run in the mode standard', async () => {
+    const { handler } = wire('standard');
+    const { sent } = mockOrgs();
+
+    const ran = await handler.executeScheduled(config(), 'schedule');
+
+    expect(sent.map((row) => row.LastName)).toEqual(['Doe 0', 'Doe 1', 'Doe 2']);
     expect(ran.anonymization).toBeUndefined();
-    expect(piped.sent.map((row) => row.LastName)).toEqual(['Doe 0', 'Doe 1', 'Doe 2']);
+  });
+
+  it('leaves as it is, in a pipeline as in a schedule, a configuration that says it does not anonymize', async () => {
+    const { handler } = wire('everything');
+    const { sent } = mockOrgs();
+
+    const ran = await handler.executeScheduled({ ...config(), anonymize: false }, 'pipeline');
+
+    expect(sent.map((row) => row.LastName)).toEqual(['Doe 0', 'Doe 1', 'Doe 2']);
+    expect(ran.anonymization).toBeUndefined();
+  });
+
+  it('asks the orgs the same and writes them the same in the mode standard, a question unanswered or no setting at all', async () => {
+    /** Every call a pipeline's simulation and run make of the orgs, and what else they leave. */
+    const played = async (setting: AnonymizationModeSetting | undefined) => {
+      clearDescribeCache();
+      const secrets = new Map<string, string>();
+      const { handler } = wire(setting as AnonymizationModeSetting, secrets);
+      const { sent, asked } = mockOrgs();
+      const simulated = await handler.simulateForPipeline(config());
+      const ran = await handler.executeScheduled(config(), 'pipeline');
+      return { sent, asked, secrets: [...secrets], said: [simulated, ran].map(anonymizationOf) };
+    };
+    const anonymizationOf = (result: { anonymization?: unknown }): unknown => result.anonymization;
+
+    const standard = await played('standard');
+
+    expect(standard.sent.map((row) => [row.LastName, row.Email])).toEqual([
+      ['Doe 0', 'doe0@acme.com.invalid'],
+      ['Doe 1', 'doe1@acme.com.invalid'],
+      ['Doe 2', 'doe2@acme.com.invalid'],
+    ]);
+    // No salt made, no classification read.
+    expect(standard.secrets).toEqual([]);
+    expect(standard.asked.filter((call) => /FieldDefinition/.test(call))).toEqual([]);
+    expect(standard.said).toEqual([undefined, undefined]);
+    expect(await played('ask')).toEqual(standard);
+    expect(await played(undefined)).toEqual(standard);
   });
 
   it('anonymizes a pipeline’s run whose configuration says so', async () => {

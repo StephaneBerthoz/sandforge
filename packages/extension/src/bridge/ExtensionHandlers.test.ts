@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { BaseMessage } from '@sandforge/shared';
+import type { BaseMessage, SyncConfig } from '@sandforge/shared';
 import { DEFAULT_ROBUSTNESS_CONFIG, OrgSafetyTier, PROTOCOL_VERSION } from '@sandforge/shared';
 import { ExtensionHandlers } from './ExtensionHandlers';
 import type { ExtensionHandlersDeps } from './ExtensionHandlers';
@@ -23,6 +23,7 @@ import { emptyCounts, recordWriteRun } from '../modules/audit/auditTrail';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { SyncConfigStore } from '../modules/sync/SyncConfigStore';
 import { openCheckpointStore } from '../modules/checkpoint/OrgCheckpointStore';
 import type { CheckpointHandler, WindowWriters } from './handlers/CheckpointHandler';
 import type { RealtimeHandler } from './handlers/RealtimeHandler';
@@ -1227,14 +1228,18 @@ describe('ExtensionHandlers', () => {
      * of their own: the suite's handlers, built without services, would answer
      * the same request too.
      */
-    function withServices(showNotification = vi.fn()): {
+    function withServices(
+      showNotification = vi.fn(),
+      settings: Record<string, unknown> = {},
+    ): {
       send: (message: unknown) => void;
       answers: BaseMessage[];
     } {
       const services = {
         automationOrchestrator: (d: ConstructorParameters<typeof PipelineOrchestrator>[0]) =>
           new PipelineOrchestrator(d),
-        getSandforgeSetting: <T>(_key: string, fallback: T): T => fallback,
+        getSandforgeSetting: <T>(key: string, fallback: T): T =>
+          key in settings ? (settings[key] as T) : fallback,
         showNotification,
       } as unknown as Services;
       const ownBroker = new MessageBroker();
@@ -1248,6 +1253,9 @@ describe('ExtensionHandlers', () => {
         stateSync: new WebviewStateSync(ownBroker),
         services,
       });
+      built.setInfraServices({
+        productionGuard: new ProductionGuard(),
+      } as unknown as InfraServices);
       built.registerAll(new MessageRouter(ownBroker));
       return { send: (message) => ownBroker['dispatch'](message), answers };
     }
@@ -1315,6 +1323,63 @@ describe('ExtensionHandlers', () => {
         configStore.getKeysByPrefix('backup:').filter((key) => key.split(':').length === 2),
       ).toHaveLength(1);
       expect(showNotification).toHaveBeenCalledWith('Nightly: Snapshot taken.');
+    });
+
+    it('take no snapshot before a Sync the editor’s mode everything refuses for its files, and take it in the mode standard', async () => {
+      orgManager.addOrg(createTestImportResult().org);
+      const config = {
+        id: 'cfg-files',
+        name: 'Accounts',
+        description: '',
+        sourceOrgId: '00D1',
+        targetOrgId: '00D1',
+        direction: 'source_to_target',
+        mode: 'full',
+        objects: [
+          {
+            objectApiName: 'Account',
+            operation: 'insert',
+            batchSize: 200,
+            fieldMappings: [],
+            transformRules: [],
+            excludedFields: [],
+            addOnFields: [],
+            insertOrder: 0,
+          },
+        ],
+        files: { maxFileSizeMB: 5, maxRunMB: 50 },
+        conflictStrategy: 'source_wins',
+        enableRollback: false,
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+      };
+      new SyncConfigStore(configStore).save(config as unknown as SyncConfig);
+      const played = async (mode: string): Promise<string | undefined> => {
+        const { send, answers } = withServices(vi.fn(), { 'anonymization.mode': mode });
+        send(
+          msg('pipeline:execute', {
+            pipeline: pipeline([
+              { type: 'backup', name: 'Snap', config: { orgId: '00D1', objects: ['Account'] } },
+              { type: 'sync', name: 'Copy', config: { configId: 'cfg-files' } },
+            ]),
+            variables: {},
+          }),
+        );
+        await vi.waitFor(
+          () => expect(answers.find((p) => p.type === 'pipeline:run:response')).toBeDefined(),
+          { timeout: 10000 },
+        );
+        return answeredRun(answers).error;
+      };
+      const connections = vi.mocked(getJsforceConnection).mock.calls.length;
+
+      expect(await played('everything')).toMatch(
+        /^Pipeline did not start: Sync step "Copy" copies the files of its records, .* as sandforge\.anonymization\.mode asks: a file cannot be anonymized/,
+      );
+      expect(vi.mocked(getJsforceConnection).mock.calls.length).toBe(connections);
+
+      expect((await played('standard')) ?? '').not.toContain('did not start');
+      expect(vi.mocked(getJsforceConnection).mock.calls.length).toBeGreaterThan(connections);
     });
 
     it('refuse a Backup step naming an org SandForge does not know, before anything runs', async () => {

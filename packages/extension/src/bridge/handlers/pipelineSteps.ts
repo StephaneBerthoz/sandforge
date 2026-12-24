@@ -13,6 +13,7 @@ import type {
   PipelineStepResult,
   PipelineSyncConfigInfo,
   RewindResult,
+  RunAnonymizationMode,
   SeedTemplate,
   SyncConfig,
   SyncDeltaOutcome,
@@ -58,6 +59,7 @@ import type { HealthSignalName } from '../../modules/monitor/MonitorOpsFactory.j
 import { notesWords } from '../../modules/dataops/backupNotes.js';
 import { historyRunSentence } from '../../modules/dataops/maskingHistory.js';
 import { attestationOf } from '../../modules/dataops/maskingAttestation.js';
+import { syncFilesProblem, syncModeWords } from './pipelineSyncMode.js';
 import { historyStillHeld, pipelineMaskingAsked, verificationWords } from './anonymizePipeline.js';
 import type {
   MaskingResult,
@@ -236,6 +238,12 @@ export interface PipelineStepRunners {
   listSyncConfigs?: () => unknown[];
   /** What Production Guard does with a run of `config`, without asking anyone (see {@link SyncGuardVerdict}). */
   syncGuard?: (config: SyncConfig) => SyncGuardVerdict;
+  /**
+   * The mode `sandforge.anonymization.mode` gives the run of a Sync step, as
+   * it gives the Sync page's (`SyncOpsHandler.anonymizationMode`). Absent
+   * where no editor setting is read: `standard`.
+   */
+  syncMode?: () => RunAnonymizationMode;
   /**
    * Sync's own run of a saved configuration: the run its schedule makes
    * (`SyncOpsHandler.executeScheduled`), which consults Production Guard, with
@@ -1002,7 +1010,8 @@ function checkSync(runners: PipelineStepRunners): StepCheck {
         step,
         who,
         'a try that timed out may still be writing, and a second one would copy its records again',
-      );
+      ) ??
+      syncFilesProblem(who, config, runners.syncMode?.() ?? 'standard');
     if (problem) return problem;
     const verdict = runners.syncGuard(config);
     if (verdict.decision === 'refused') {
@@ -1117,6 +1126,7 @@ function syncHandler(runners: PipelineStepRunners): StepHandler {
       );
     }
     const { config, name } = saved;
+    const mode = runners.syncMode?.() ?? 'standard';
     const result = await runners.runSync(config, givenAnswer(context), context.signal);
     const target = runners.orgName(config.targetOrgId) ?? config.targetOrgId;
     // Sync's counts, and the summary its run gives beside them, passed on as
@@ -1159,7 +1169,8 @@ function syncHandler(runners: PipelineStepRunners): StepHandler {
       .join('');
     const counts =
       `${counted(result.totalSuccess, 'record')} written, ${result.totalFailed} failed and ` +
-      `${result.totalSkipped} skipped of ${result.totalProcessed} read${read}`;
+      `${result.totalSkipped} skipped of ${result.totalProcessed} read${read}` +
+      syncModeWords(config, mode, result.anonymization);
     // A run that wrote some records and failed others is no success: the
     // steps after it would go on as if every record were there. Nor is one
     // whose read of an object the bound cut, which says so.

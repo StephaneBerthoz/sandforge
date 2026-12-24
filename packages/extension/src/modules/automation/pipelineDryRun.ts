@@ -18,6 +18,7 @@ import {
   readSavedSync,
   type PipelineStepRunners,
 } from '../../bridge/handlers/pipelineSteps.js';
+import { syncModeWords } from '../../bridge/handlers/pipelineSyncMode.js';
 import { historyPlanWords } from '../../bridge/handlers/anonymizePipeline.js';
 import { pipelineSeedAsked } from '../../bridge/handlers/seedPipeline.js';
 import type { PipelineSeedPreview } from '../../bridge/handlers/seedPipeline.js';
@@ -266,6 +267,7 @@ function drySync(runners: PipelineStepRunners) {
     if (!runners.simulateSync) throw cannotPreview(who);
     const { config, name } = saved;
     const target = runners.orgName(config.targetOrgId) ?? config.targetOrgId;
+    const mode = runners.syncMode?.() ?? 'standard';
     let result: SyncSimulationResult;
     try {
       result = await runners.simulateSync(config, context.signal);
@@ -304,6 +306,7 @@ function drySync(runners: PipelineStepRunners) {
       ...(result.cutAtReadCap ? { cutAtReadCap: result.cutAtReadCap } : {}),
     };
     const counts = simulatedWords(result.objects);
+    const read = readingWords(result) + syncModeWords(config, mode, result.anonymization);
     // A read the org refused stops a run at the same object; records the
     // target cannot take as sent fail a run, which then fails its step.
     if (result.error) {
@@ -321,14 +324,14 @@ function drySync(runners: PipelineStepRunners) {
         startTime,
         output,
         `${who} would run "${name}" into ${target} and not complete: ${counts}` +
-          `${readingWords(result)}${wouldBeRefusedWords(result.objects)}. Nothing was written.`,
+          `${read}${wouldBeRefusedWords(result.objects)}. Nothing was written.`,
       );
     }
     return wouldDo(
       step,
       startTime,
       output,
-      `Would sync "${name}" into ${target}: ${counts}${readingWords(result)}. Nothing was written.`,
+      `Would sync "${name}" into ${target}: ${counts}${read}. Nothing was written.`,
     );
   };
 }

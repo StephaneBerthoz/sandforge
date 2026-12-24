@@ -392,6 +392,37 @@ describe('applyDryRun', () => {
     );
   });
 
+  it('says the mode a Sync would go in, when the editor asks for everything, a configuration that does not anonymize named', async () => {
+    const copied = async (over: Partial<PipelineStepRunners>): Promise<string | undefined> =>
+      said(
+        await orchestratorOf(runners({ syncMode: () => 'everything', ...over }), true).execute(
+          nightly(),
+          {},
+          'manual',
+        ),
+      )['Copy']?.text;
+    const anonymization = {
+      fields: { Account: ['Name'] },
+      saltFingerprint: '0123456789ab',
+      saltSource: 'secretStorage' as const,
+    };
+
+    expect(
+      await copied({ simulateSync: vi.fn(async () => simulation({ anonymization })) }),
+    ).toContain(
+      'the run copies part of each; personal data in the mode everything, as ' +
+        'sandforge.anonymization.mode asks. Nothing was written.',
+    );
+    expect(
+      await copied({ savedSyncConfig: () => ({ ...SAVED_SYNC, anonymize: false }) }),
+    ).toContain(
+      '; personal data copied as the source holds it, but for emails and phone numbers unless ' +
+        'kept: its configuration says anonymize: false, which sandforge.anonymization.mode does ' +
+        'not change. Nothing was written.',
+    );
+    expect(await copied({ syncMode: () => 'standard' })).not.toContain('personal data');
+  });
+
   it('says how many of the tasks a masking would write over the org archived', async () => {
     const flows = runners({
       previewMasking: vi.fn(async () => ({

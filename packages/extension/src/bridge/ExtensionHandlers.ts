@@ -469,6 +469,7 @@ export class ExtensionHandlers {
           this.handlerDeps.infraServices?.productionGuard,
           syncGuardRequest(config, deps.orgManager.getOrg(config.targetOrgId)),
         ),
+      syncMode: () => this.syncHandler.anonymizationMode(),
       runSync: (config, answer, signal) =>
         runPipelineSync(
           {

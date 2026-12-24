@@ -9,6 +9,7 @@ import type {
   PipelineOutsideStatus,
   PipelineTrigger,
   SalesforceOrg,
+  SyncConfig,
 } from '@sandforge/shared';
 import { readPipelineFile } from '@sandforge/shared';
 import { AutomationHandler, type PipelineDryRunApplier } from './AutomationHandler.js';
@@ -18,6 +19,7 @@ import { inboundRequest } from '../../test/mockFactories.js';
 import { PipelineOrchestrator } from '../../modules/automation/PipelineOrchestrator.js';
 import type { PipelineOrchestratorDependencies } from '../../modules/automation/PipelineOrchestrator.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import type { LockSelf } from '../../modules/checkpoint/linkedLock.js';
 import {
@@ -267,6 +269,55 @@ describe('AutomationHandler beside the command line', () => {
       expect(outcome.problems).toEqual([]);
       expect(outcome.text).toContain('--confirm-rewind uat');
       expect(outcome.text).not.toContain('open it');
+    });
+
+    it('exports a Sync step the editor’s anonymization mode alone refuses, since a run of the file reads no editor setting', async () => {
+      handler.setSandforgeVersion('1.81.0');
+      const config = {
+        id: 'cfg-1',
+        name: 'Accounts',
+        description: '',
+        sourceOrgId: 'org-uat',
+        targetOrgId: 'org-uat',
+        direction: 'source_to_target',
+        mode: 'full',
+        objects: [
+          {
+            objectApiName: 'Account',
+            operation: 'insert',
+            batchSize: 200,
+            fieldMappings: [],
+            transformRules: [],
+            excludedFields: [],
+            addOnFields: [],
+            insertOrder: 0,
+          },
+        ],
+        files: { maxFileSizeMB: 5, maxRunMB: 50 },
+        conflictStrategy: 'source_wins',
+        enableRollback: false,
+        createdAt: '2026-10-01T00:00:00.000Z',
+        updatedAt: '2026-10-01T00:00:00.000Z',
+      };
+      new SyncConfigStore(deps.configStore).save(config as unknown as SyncConfig);
+      handler.setStepRunners({
+        ...runners(),
+        runSync: vi.fn(),
+        savedSyncConfig: () => config,
+        syncGuard: () => ({ decision: 'allowed' }),
+        syncMode: () => 'everything',
+      } as unknown as PipelineStepRunners);
+      await save(
+        definition([{ type: 'sync', name: 'Copy accounts', config: { configId: 'cfg-1' } }]),
+      );
+
+      const outcome = await exportOf('pipe-1');
+
+      if (!outcome.exported) throw new Error(outcome.message);
+      expect(outcome.steps).toEqual([
+        expect.objectContaining({ name: 'Copy accounts', fate: 'runs' }),
+      ]);
+      expect(outcome.problems).toEqual([]);
     });
 
     it('names the release the checkpoint dialogs of the host name, and refuses where none is named', async () => {

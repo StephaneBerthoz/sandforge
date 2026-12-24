@@ -1176,10 +1176,13 @@ export class AutomationHandler implements DomainHandler {
    * it, where the step sits, as a run makes it before its first step. For a
    * dry run, the steps are registered as for a run, then turned into what
    * they would do by the dry-run applier.
+   * @param elsewhere - Whether the steps are checked for a run of the file an
+   *   export writes, which reads no `sandforge.anonymization.mode`
    */
   private async buildRunParts(
     run?: RunWiring,
     pipeline?: Pick<PipelineDefinition, 'id' | 'steps'>,
+    elsewhere = false,
   ): Promise<{ orchestrator: PipelineOrchestrator; stepExecutor: StepExecutor }> {
     const { PipelineBuilder } = await import('../../modules/automation/PipelineBuilder.js');
     const { TriggerEngine } = await import('../../modules/automation/TriggerEngine.js');
@@ -1219,6 +1222,7 @@ export class AutomationHandler implements DomainHandler {
         ...(wiring.triggeredBy ? { trigger: wiring.triggeredBy } : {}),
         rewindGrant: (pipelineId, step) => grants.verify(pipelineId, step),
         checkpointKept: (checkpointId) => checkpoints.get(checkpointId),
+        ...(elsewhere ? { syncMode: undefined } : {}),
         ...(runSync
           ? {
               runSync: (config: SyncConfig, answer: GivenAnswer, signal?: AbortSignal) =>
@@ -1695,7 +1699,7 @@ export class AutomationHandler implements DomainHandler {
           'name: nothing was exported.',
       };
     }
-    const { stepExecutor, orchestrator } = await this.buildRunParts(undefined, saved);
+    const { stepExecutor, orchestrator } = await this.buildRunParts(undefined, saved, true);
     const declared = new Set((saved.variables ?? []).map((variable) => variable.name));
     return buildPipelineExport({
       ...this.exportInput(saved, sandforgeVersion),

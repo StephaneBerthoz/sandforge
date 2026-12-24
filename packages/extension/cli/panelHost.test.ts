@@ -290,6 +290,8 @@ describe('createPanelHost', () => {
       ).automationHandler.stepRunners;
 
       expect(runners?.ranFrom).toBe('commandLine');
+      // It has no editor setting to follow: its line's, or its variable's, alone.
+      expect(runners?.syncMode?.()).toBe('standard');
       const asked = { pipeline: { name: 'p' }, answer: { approved: true } };
       await expect(runners?.simulateSync?.({} as never)).rejects.toThrow('simulated');
       await expect(

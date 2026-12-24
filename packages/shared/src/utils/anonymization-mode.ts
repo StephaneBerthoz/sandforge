@@ -13,10 +13,10 @@
  *   classifies, and what it finds in texts. A field it does not recognize is
  *   copied as it is.
  *
- * A command line and a pipeline have no editor setting: they go `standard`
- * unless given `--anonymize-everything`, or the environment variable
- * {@link ANONYMIZATION_ENV} set to `everything`; any other value of it but
- * `standard` is refused (`cli/anonymizationSetting.ts`).
+ * A command line has no editor setting, `sandforge pipeline` among them: it
+ * goes `standard` unless given `--anonymize-everything`, or the environment
+ * variable {@link ANONYMIZATION_ENV} set to `everything`; any other value of
+ * it but `standard` is refused (`cli/anonymizationSetting.ts`).
  *
  * In a module that holds no schema, so a panel reads it without zod.
  */

@@ -532,6 +532,96 @@ describe('registerPipelineSteps', () => {
       );
     });
 
+    it('refuses before the first step, in the mode everything, files nobody accepted as they are, and takes them once accepted', () => {
+      const files = { maxFileSizeMB: 5, maxRunMB: 50 };
+      const checked = (config: Record<string, unknown>, mode?: 'standard' | 'everything') =>
+        withSync(
+          syncFlows(
+            { decision: 'allowed' },
+            {
+              savedSyncConfig: () => savedConfig(config),
+              ...(mode ? { syncMode: () => mode } : {}),
+            },
+          ),
+        ).check(sync, alone);
+
+      expect(checked({ files }, 'everything')).toBe(
+        'Sync step "Step" copies the files of its records, and anonymizes the records in the ' +
+          'mode everything, as sandforge.anonymization.mode asks: a file cannot be anonymized, ' +
+          'its content and its name go as the source holds them. Accept under Options on the ' +
+          'Sync page that the files are copied as they are, or turn the copy off, and save the ' +
+          'configuration.',
+      );
+      expect(checked({ files, anonymize: true }, 'everything')).toContain(
+        'in the mode everything, as its configuration says anonymize: true: a file',
+      );
+      // The two ways it names, and a configuration that does not anonymize.
+      expect(checked({ files: { ...files, acceptedAsIs: true } }, 'everything')).toBeUndefined();
+      expect(checked({}, 'everything')).toBeUndefined();
+      expect(checked({ files, anonymize: false }, 'everything')).toBeUndefined();
+      // As before in the mode standard, and where no setting is read.
+      expect(checked({ files }, 'standard')).toBeUndefined();
+      expect(checked({ files, anonymize: true }, 'standard')).toBeUndefined();
+      expect(checked({ files })).toBeUndefined();
+    });
+
+    it('says the mode its records went in, when the editor asks for everything, and nothing in the mode standard', async () => {
+      const line = async (
+        mode: 'standard' | 'everything',
+        config: Record<string, unknown>,
+        result: Partial<SyncExecutionResult>,
+      ): Promise<string | undefined> => {
+        const ran = await withSync(
+          syncFlows(
+            { decision: 'allowed' },
+            {
+              syncMode: () => mode,
+              savedSyncConfig: () => savedConfig(config),
+              runSync: vi.fn(async () => syncResult(result)),
+            },
+          ),
+        ).execute(sync, context());
+        return ran.summary ?? ran.error;
+      };
+      const anonymization = {
+        fields: { Account: ['Name'] },
+        matchedAsRead: { Account: 'Email__c' },
+        keysAsRead: { Account: ['Tax_Id__c'] },
+        saltFingerprint: '0123456789ab',
+        saltSource: 'secretStorage' as const,
+      };
+      const counts =
+        'Synced "Accounts to dev" into dev: 12 records written, 0 failed and 0 skipped of 12 read';
+
+      expect(await line('everything', {}, { anonymization })).toBe(
+        `${counts}; personal data in the mode everything, as sandforge.anonymization.mode asks, ` +
+          'but for the keys that go as the source holds them (Account.Email__c, Account.Tax_Id__c).',
+      );
+      expect(
+        await line(
+          'everything',
+          { anonymize: true },
+          {
+            anonymization: { ...anonymization, matchedAsRead: undefined, keysAsRead: undefined },
+            status: 'partial',
+            totalFailed: 1,
+          },
+        ),
+      ).toContain(
+        '1 failed and 0 skipped of 12 read; personal data in the mode everything, as its ' +
+          'configuration says anonymize: true',
+      );
+      expect(await line('everything', { anonymize: false }, {})).toBe(
+        `${counts}; personal data copied as the source holds it, but for emails and phone ` +
+          'numbers unless kept: its configuration says anonymize: false, which ' +
+          'sandforge.anonymization.mode does not change.',
+      );
+      // A run that stopped before it anonymized anything claims nothing.
+      expect(await line('everything', {}, {})).toBe(`${counts}.`);
+      expect(await line('standard', {}, {})).toBe(`${counts}.`);
+      expect(await line('standard', { anonymize: true }, { anonymization })).toBe(`${counts}.`);
+    });
+
     it('fails a run that wrote part of its records, with the counts', async () => {
       const own = withSync(
         syncFlows(
