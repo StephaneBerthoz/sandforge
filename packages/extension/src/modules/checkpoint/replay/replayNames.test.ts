@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { ForgeAnonymizer } from '../../forge/ForgeAnonymizer.js';
+import { replayNamesOf, type ReplayNamed } from './replayNames.js';
+
+const SALT = 'a-salt-of-the-test';
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+const key = (object: string, id: string): string => `${object}-${id}`;
+
+const ACCOUNT: ReplayNamed = {
+  objectApiName: 'Account',
+  fields: [{ name: 'Name', type: 'string' }],
+  records: [
+    { referenceId: key('Account', fakeId('001', 1)), fields: { Name: 'Orange Bleue' } },
+    { referenceId: key('Account', fakeId('001', 2)), fields: { Name: 'Total' } },
+  ],
+};
+const CONTACT: ReplayNamed = {
+  objectApiName: 'Contact',
+  fields: [
+    { name: 'FirstName', type: 'string' },
+    { name: 'LastName', type: 'string' },
+  ],
+  records: [
+    {
+      referenceId: key('Contact', fakeId('003', 1)),
+      fields: {
+        FirstName: 'Marie',
+        LastName: 'Dupont',
+        AccountId: key('Account', fakeId('001', 1)),
+      },
+    },
+  ],
+};
+const NOTE: ReplayNamed = {
+  objectApiName: 'Case',
+  fields: [],
+  records: [
+    {
+      referenceId: key('Case', fakeId('500', 1)),
+      fields: { ContactId: key('Contact', fakeId('003', 1)) },
+    },
+  ],
+};
+
+describe('replayNamesOf', () => {
+  const anonymizer = new ForgeAnonymizer(undefined, SALT);
+  const namesOf = replayNamesOf(anonymizer, [NOTE, ACCOUNT, CONTACT]);
+
+  it('finds a person of another record by the name the replay writes on it, drawn by its key', () => {
+    const [written] = anonymizer.anonymize({
+      objectApiName: 'Contact',
+      records: [{ FirstName: 'Marie', LastName: 'Dupont' }],
+      sourceIds: [CONTACT.records[0]!.referenceId],
+      fields: CONTACT.fields,
+      methods: {},
+    });
+    const text = 'Ask DUPONT Marie, Rose waters the garden.';
+
+    const found = namesOf(NOTE)(0)?.foundIn(text, []) ?? [];
+    expect(found.map(({ start, end }) => text.slice(start, end))).toEqual(['DUPONT Marie']);
+    expect(found[0]!.replacement).toBe(
+      `${String(written!.LastName)} ${String(written!.FirstName)}`,
+    );
+  });
+
+  it('gives a record the companies it points at, by the keys the replay links records with', () => {
+    const companies = (object: ReplayNamed): string[] =>
+      (namesOf(object)(0)?.companies ?? []).map(({ original }) => original);
+
+    expect(companies(CONTACT)).toEqual(['Orange Bleue']);
+    // Through its contact, one record further; never one it is not tied to.
+    expect(companies(NOTE)).toEqual(['Orange Bleue']);
+  });
+
+  it('gives no name of a record it was not given', () => {
+    expect(namesOf(NOTE)(7)).toBeUndefined();
+  });
+});

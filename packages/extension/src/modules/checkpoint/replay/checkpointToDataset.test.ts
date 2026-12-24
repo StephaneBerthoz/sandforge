@@ -1154,6 +1154,35 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
     expect(conversion.summary.masked.fields).not.toContain('Contact.Description');
   });
 
+  it('writes in a free text the name it writes on the record the text names, another contact or the account of its own, in the mode everything alone', async () => {
+    const spec = partialCopy();
+    const [contact] = spec.objects[1]!.rows;
+    contact!.Description = 'Acme pays, says MARCHAND Odile, not Odile.';
+    spec.objects[1]!.rows.push({
+      ...contact!,
+      Id: C2,
+      FirstName: 'Odile',
+      LastName: 'Marchand',
+      Description: null,
+    });
+    const replayed = async (anonymizationMode: 'standard' | 'everything') =>
+      (await converted(spec, targetWithContactFields(), { mask: true, anonymizationMode }))
+        .conversion.dataset;
+
+    const dataset = await replayed('everything');
+    const account = recordOf(dataset, 'Account', A1)!.fields;
+    const other = recordOf(dataset, 'Contact', C2)!.fields;
+    expect(other.LastName).not.toBe('Marchand');
+    expect(recordOf(dataset, 'Contact', C1)!.fields.Description).toBe(
+      `${String(account.Name)} pays, says ${String(other.LastName)} ${String(other.FirstName)}, not Odile.`,
+    );
+
+    // The mode standard keeps the account's name, and its text with it.
+    expect(recordOf(await replayed('standard'), 'Contact', C1)!.fields.Description).toBe(
+      'Acme pays, says MARCHAND Odile, not Odile.',
+    );
+  });
+
   it.each(['standard', 'everything'] as const)(
     'takes the phone of a contact out of its description as the checkpoint holds it, its contact points made fictional first, in the mode %s',
     async (anonymizationMode) => {

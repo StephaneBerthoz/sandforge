@@ -110,6 +110,7 @@ import {
   replayClassificationOf,
 } from './replayClassification.js';
 import { replayMaskingOf } from './replayMasking.js';
+import { replayNamesOf, type ReplayNamed } from './replayNames.js';
 import {
   holdsFileContent,
   replayableObjectsOf,
@@ -1367,6 +1368,8 @@ export async function checkpointToDataset(
   const masked: string[] = [];
   const classified: string[] = [];
   const redacted: string[] = [];
+  /** The objects it masks, with the records as the checkpoint holds them: what a text may name. */
+  const toMask: Array<ReplayNamed & { list: FrozenRecord[]; redact: string[] }> = [];
   for (const [objectApiName, list] of records) {
     const describe = target.describes.get(objectApiName);
     if (describe === undefined) continue;
@@ -1385,7 +1388,9 @@ export async function checkpointToDataset(
         };
       });
     // What the record's texts may name: its phone as it was, not the fictional one.
-    const asRead = anonymizer && list.map((record) => ({ ...record.fields }));
+    const asRead = anonymizer
+      ? list.map(({ referenceId, fields }) => ({ referenceId, fields: { ...fields } }))
+      : [];
     if (choices.contactPoints === 'neutralized') {
       const neutralize = neutralizer.forObject(objectApiName, infos);
       if (neutralize) for (const record of list) neutralize(record.fields);
@@ -1421,18 +1426,26 @@ export async function checkpointToDataset(
     for (const name of plan.redacted) redacted.push(`${objectApiName}.${name}`);
     const redact = mode === 'everything' ? [] : plan.redacted;
     if (plan.fields.length === 0 && redact.length === 0) continue;
-    const anonymized = anonymizer.anonymize({
+    toMask.push({ objectApiName, fields: plan.fields, records: asRead, list, redact });
+  }
+  const namesOf =
+    anonymizer && mode === 'everything' ? replayNamesOf(anonymizer, toMask) : undefined;
+  for (const object of toMask) {
+    const { objectApiName, fields, records: asRead, list, redact } = object;
+    const names = namesOf?.(object);
+    const anonymized = anonymizer?.anonymize({
       objectApiName,
       records: list.map((record) => record.fields),
-      ...(asRead ? { asRead: (row: number, field: string) => [asRead[row]?.[field]] } : {}),
+      asRead: (row, field) => [asRead[row]?.fields[field]],
       sourceIds: list.map((record) => record.referenceId),
-      fields: plan.fields,
+      fields,
       methods: {},
       ...(mode === 'everything' ? { everything: true } : {}),
       ...(redact.length > 0 ? { redact } : {}),
+      ...(names ? { names } : {}),
     });
     list.forEach((record, index) => {
-      record.fields = anonymized[index] ?? record.fields;
+      record.fields = anonymized?.[index] ?? record.fields;
     });
   }
 
