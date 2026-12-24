@@ -90,6 +90,29 @@ describe('finishedRunStatus', () => {
     );
   });
 
+  it('calls a run that could not read the names it reads its texts for partial, a bound met alone a success', () => {
+    const names = { people: 2, companies: 1 };
+    const ran = {
+      successCount: 0,
+      updatedCount: 0,
+      linkedCount: 0,
+      failedCount: 0,
+      failedReads: [],
+    };
+    const unread = [{ objectApiName: 'Contact', code: 'ECONNRESET' }];
+
+    expect(finishedRunStatus({ ...ran, namesInTexts: { ...names, unread } })).toBe('partial');
+    expect(finishedRunStatus({ ...ran, successCount: 3, namesInTexts: { ...names, unread } })).toBe(
+      'partial',
+    );
+    expect(
+      finishedRunStatus({ ...ran, namesInTexts: { ...names, past: { most: 2, people: true } } }),
+    ).toBe('success');
+    expect(finishedRunStatus({ ...ran, failedCount: 1, namesInTexts: { ...names, unread } })).toBe(
+      'failure',
+    );
+  });
+
   it('calls a simulation that would have created records and failed others partial', () => {
     const simulated = {
       successCount: 0,

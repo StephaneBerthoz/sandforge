@@ -2500,9 +2500,16 @@ export interface NamesInTexts {
   past?: { most: number; people?: true; companies?: true };
   /**
    * The objects whose names it could not read before it wrote, with why, as a
-   * code: a text written before their records were read may still name one.
+   * code: a text written before their records were read may still name one,
+   * and the run is partial.
    */
   unread?: Array<{ objectApiName: string; code: string }>;
+  /**
+   * Of a bidirectional Sync that could not read them all, the texts it left
+   * as the target has them, a value each: the name of someone it could not
+   * look for would have gone over the made-up one there.
+   */
+  textsLeft?: number;
   /**
    * The requests to the source that read them ahead of the run's own reads,
    * where they are said apart: a Sync run counts none of the source's.

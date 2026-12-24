@@ -16,7 +16,8 @@ export interface NamesInTextsProps {
  * What a run that anonymizes everything read its texts for besides the values
  * of their own record: how many people and companies of the run, and, as
  * warnings, the names it does not hold — past those it keeps, or refused by
- * the org — which a text may still name.
+ * the org — which a text may still name, and the texts a bidirectional run
+ * left as the target has them for that.
  */
 export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({ report, simulation = false }) => {
   const { t } = useTranslation();
@@ -50,6 +51,11 @@ export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({ report, simulat
               .map(({ objectApiName, code }) => `${objectApiName} (${code})`)
               .join(', '),
           })}
+        </p>
+      )}
+      {report.textsLeft !== undefined && report.textsLeft > 0 && (
+        <p className="text-status-warning" data-testid="names-in-texts-left">
+          {t('runResults.namesInTexts.textsLeft', { count: report.textsLeft })}
         </p>
       )}
     </>

@@ -21,10 +21,12 @@ import type { NamesInTexts } from '@sandforge/shared';
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { everythingKindOf, namesSomeoneWhole } from '../dataops/everyPersonalField.js';
 import { codeOf } from '../dataops/maskingVerification.js';
+import { isRecordId } from '../dataops/RecordRemoval.js';
 import { namesInTextsOf } from '../dataops/namesInTexts.js';
 import { RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
 import { isFirstNameField } from '../dataops/shortTextRedaction.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
+import { askedAgain, pagesAskedAgain } from '../../core/common/passingFailure.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import type { AnonymizedWrite } from './anonymizedAsWritten.js';
 import type {
@@ -152,25 +154,39 @@ export interface NamesRead {
   describe: (objectApiName: string) => Promise<readonly FieldInfo[]>;
   /** How the run anonymizes the object, of these fields. */
   as: (objectApiName: string, fields: FieldInfo[]) => AnonymizedAs;
-  /** The object's rows the run reads, those columns alone, no more than `most`, a page at a time. */
+  /**
+   * The object's rows the run reads, those columns alone, no more than `most`,
+   * a page at a time in the order of their ids, from the one past `afterId`.
+   */
   pages: (
     objectApiName: string,
     select: readonly string[],
     most: number,
+    afterId?: string,
   ) => AsyncIterable<SourceRow[]>;
   /** The rows of the object a request of those columns gives. */
   perRequest: (objectApiName: string, select: readonly string[]) => number;
   stopped: () => boolean;
 }
 
-/** The statement that reads the names of an object, under the filter its rows are read under. */
+/**
+ * The statement that reads the names of an object, under the filter its rows
+ * are read under.
+ *
+ * @param afterId - The last row a read that failed gave: the read goes on past it.
+ */
 export function namesStatement(
   objectApiName: string,
   select: readonly string[],
   filter: string | undefined,
   most: number,
+  afterId?: string,
 ): string {
-  const where = filter ? ` WHERE (${filter})` : '';
+  const conditions = [
+    ...(filter ? [`(${filter})`] : []),
+    ...(isRecordId(afterId) ? [`Id > '${afterId}'`] : []),
+  ];
+  const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
   const from = assertSoqlIdentifier(objectApiName);
   return `SELECT ${select.join(', ')} FROM ${from}${where} ORDER BY Id LIMIT ${most}`;
 }
@@ -299,20 +315,26 @@ export class NamesOfTheRun {
 
   /**
    * Read the names of a run that writes each object as it reads it, before
-   * its first write. A read the source refuses is kept, for the run to say
-   * ({@link report}), and the run goes on without those names.
+   * its first write. A read whose failure may pass is asked again, from the
+   * last row it gave, as those of the records are; one the source refuses is
+   * kept, for the run to say ({@link report}), and the run goes on without
+   * those names.
    *
    * @param nodes - The objects of the run, in the order it writes them.
    */
   async readAhead(nodes: ReadonlyArray<{ objectApiName: string }>, run: NamesRead): Promise<void> {
     for (const { objectApiName } of nodes) {
       try {
-        const read = await readAheadOf(objectApiName, run);
+        const read = await askedAgain(() => readAheadOf(objectApiName, run), run.stopped);
         if (!read) continue;
         // One past the bound: the run says it met it. A sample's pages go by
         // its ids, which no statement bounds.
         let rows = 0;
-        for await (const page of run.pages(objectApiName, read.select, this.most + 1)) {
+        const pages = pagesAskedAgain(
+          (afterId) => run.pages(objectApiName, read.select, this.most + 1, afterId),
+          run.stopped,
+        );
+        for await (const page of pages) {
           if (run.stopped()) return;
           this.take(read.as, page);
           if ((rows += page.length) > this.most) break;

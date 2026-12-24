@@ -13,6 +13,7 @@
  */
 
 import type { NamesInTexts, SyncObjectConfig } from '@sandforge/shared';
+import { askedAgain, pagesAskedAgain } from '../../core/common/passingFailure.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { codeOf } from '../dataops/maskingVerification.js';
 import { namesInTextsOf } from '../dataops/namesInTexts.js';
@@ -151,7 +152,8 @@ export class SyncNames {
 
   /**
    * Read the names of the run's objects ahead of its first write: people by
-   * two fields, and the accounts. A read the source refuses is kept, for the
+   * two fields, and the accounts. A read whose failure may pass is asked
+   * again, from the last row it gave; one the source refuses is kept, for the
    * run to say ({@link report}), and the run goes on without those names.
    *
    * @param stopped - Whether the run was cancelled.
@@ -166,11 +168,13 @@ export class SyncNames {
       if (stopped()) break;
       const { objectApiName } = config;
       try {
-        const named = this.fieldsOf(config, await fields());
+        const named = this.fieldsOf(config, await askedAgain(fields, stopped));
         const { person, company } = named;
         if (!person && !(company && objectApiName === 'Account')) continue;
-        requests++;
-        const described = await source.describe(assertSoqlIdentifier(objectApiName));
+        const described = await askedAgain(() => {
+          requests++;
+          return source.describe(assertSoqlIdentifier(objectApiName));
+        }, stopped);
         const shown = new Map(
           described.fields.flatMap(({ name, queryable }) =>
             queryable === false ? [] : [[name.toLowerCase(), name] as const],
@@ -191,19 +195,25 @@ export class SyncNames {
             ['Id', ...(both ? pair : []), ofCompany, ...marks].filter((name) => name !== undefined),
           ),
         ];
-        // One past the bound: the run says it met it.
-        const statement = namesStatement(
-          objectApiName,
-          select,
-          sourceReadWhere(config.where, undefined),
-          this.names.most + 1,
-        );
         const counted: SyncNamesSource = {
           describe: source.describe,
           query: (soql) => (requests++, source.query(soql)),
           queryMore: (url) => (requests++, source.queryMore(url)),
         };
-        for await (const page of cursorPages(counted, statement)) {
+        // One past the bound: the run says it met it.
+        const statement = (afterId?: string): string =>
+          namesStatement(
+            objectApiName,
+            select,
+            sourceReadWhere(config.where, undefined),
+            this.names.most + 1,
+            afterId,
+          );
+        const pages = pagesAskedAgain(
+          (afterId) => cursorPages(counted, statement(afterId)),
+          stopped,
+        );
+        for await (const page of pages) {
           if (stopped()) break;
           this.take(config, named, page);
         }
@@ -232,6 +242,11 @@ export class SyncNames {
       const source = sources[row];
       return source && !this.names.empty ? this.names.around(source) : undefined;
     };
+  }
+
+  /** Whether the source did not give all the names asked of it: a text may still name one of the others. */
+  get missing(): boolean {
+    return this.unread.length > 0;
   }
 
   /** What the run says of them: nothing when it held no name and missed none. */

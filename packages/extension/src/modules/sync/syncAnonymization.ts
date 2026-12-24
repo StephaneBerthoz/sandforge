@@ -63,6 +63,7 @@ import { createHmac } from 'node:crypto';
 
 import { syncMatchKeyOf } from '@sandforge/shared';
 import type {
+  ConflictRecord,
   FieldMapping,
   PiiClassification,
   RunAnonymizationMode,
@@ -668,6 +669,8 @@ export class SyncRunAnonymizer {
   private readonly objects = new Map<string, SyncObjectAnonymization>();
   private values = 0;
   private readonly names: SyncNames;
+  /** The texts of records the target holds left as they are: see {@link leaveTexts}. */
+  private textsLeft = 0;
 
   private constructor(
     salt: string,
@@ -745,6 +748,69 @@ export class SyncRunAnonymizer {
       this.source,
       stopped,
     );
+  }
+
+  /**
+   * Whether the source did not give the run all the names it asked for: a
+   * text it wrote may name someone, and the run is not whole.
+   */
+  get namesMissing(): boolean {
+    return this.names.missing;
+  }
+
+  /**
+   * Of the records of an object a bidirectional run settles with the
+   * target's, the texts that differ, taken out of the write and of the
+   * conflicts when the source did not give all its names: the target may hold
+   * there the made-up name of someone this run could not look for, and the
+   * run wrote the real one over it. A later run writes them.
+   *
+   * @param records - The rows as the run would write them.
+   * @param keyField - The field a conflict names its record by.
+   */
+  leaveTexts(
+    objectApiName: string,
+    conflicts: ConflictRecord[],
+    records: Record<string, unknown>[],
+    keyField: string,
+  ): { conflicts: ConflictRecord[]; records: Record<string, unknown>[] } {
+    const selected = this.objects.get(objectApiName);
+    if (!this.names.missing || !selected) return { conflicts, records };
+    const texts = new Set(
+      [
+        ...selected.fields.filter(({ treatment }) => treatment === 'redact'),
+        ...(selected.texts ?? []),
+      ].map(({ name }) => name.toLowerCase()),
+    );
+    const isText = (field: string): boolean => texts.has(field.toLowerCase());
+    const without = (values: Record<string, unknown>, left: ReadonlySet<string>) =>
+      Object.fromEntries(Object.entries(values).filter(([field]) => !left.has(field)));
+    const leftOf = new Map<string, ReadonlySet<string>>();
+    const kept = conflicts.flatMap((conflict) => {
+      const left = new Set(conflict.conflictFields.filter(isText));
+      if (left.size === 0) return [conflict];
+      leftOf.set(conflict.recordId, left);
+      const conflictFields = conflict.conflictFields.filter((field) => !left.has(field));
+      return conflictFields.length === 0
+        ? []
+        : [
+            {
+              ...conflict,
+              conflictFields,
+              sourceValues: without(conflict.sourceValues, left),
+              targetValues: without(conflict.targetValues, left),
+            },
+          ];
+    });
+    return {
+      conflicts: kept,
+      records: records.map((record) => {
+        const left = leftOf.get(String(record[keyField] ?? ''));
+        if (!left) return record;
+        this.textsLeft += left.size;
+        return without(record, left);
+      }),
+    };
   }
 
   /**
@@ -866,13 +932,21 @@ export class SyncRunAnonymizer {
       if (!read || read.refused !== undefined) unread.push(objectApiName);
     }
     const noRows = this.objectApiNames.filter((name) => !this.objects.has(name));
+    const { namesInTexts } = this.names.report();
     return {
       fields,
       ...(Object.keys(matchedAsRead).length > 0 ? { matchedAsRead } : {}),
       ...(Object.keys(keysAsRead).length > 0 ? { keysAsRead } : {}),
       ...(Object.keys(externalIds).length > 0 ? { externalIds } : {}),
       ...(Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
-      ...this.names.report(),
+      ...(namesInTexts
+        ? {
+            namesInTexts: {
+              ...namesInTexts,
+              ...(this.textsLeft > 0 ? { textsLeft: this.textsLeft } : {}),
+            },
+          }
+        : {}),
       ...(ran ? { values: this.values } : {}),
       saltFingerprint: this.pseudonyms.saltFingerprint,
       saltSource: this.saltSource,

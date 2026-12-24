@@ -2515,7 +2515,14 @@ export class SyncOrchestrator {
         notReadWhole.set(objectConfig.objectApiName, read.raisable ? 'cut' : 'cutAtMost');
       }
       const lookupsOwed = read.lookupsUnset ?? 0;
-      const clean = result.failed === 0 && filesComplete && !read.cut && lookupsOwed === 0;
+      // Nor past texts written without all the names of the source, which the
+      // next run reads for them.
+      const clean =
+        result.failed === 0 &&
+        filesComplete &&
+        !read.cut &&
+        lookupsOwed === 0 &&
+        anonymizer?.namesMissing !== true;
       /** The object's watermark, recorded: its value, or nothing when it could not be saved. */
       const recordMark = (
         watermark: string,
@@ -2636,7 +2643,7 @@ export class SyncOrchestrator {
     // The last write is through: the bypass the gate's lease holds is held no
     // longer, and what follows only reads.
     await afterTheWrites();
-    const status = determineStatus(objectResults);
+    const status = determineStatus(objectResults, anonymizer?.namesMissing === true);
 
     endGrappe();
 
@@ -4998,15 +5005,15 @@ export class SyncOrchestrator {
     // itself: an email's task, unless the email is on a case. Sent with the id
     // read from the source, the email is refused, "you cannot modify this
     // field". See `lookupsThePlatformFills`.
-    const recordsWithAddOns = mappedRecords.map((record) => {
+    let recordsWithAddOns = mappedRecords.map((record) => {
       const withAddOns = this.deps.fieldMapping.applyAddOns(record, objectConfig.addOnFields);
       return creates
         ? withoutWhatThePlatformFills(objectConfig.objectApiName, withAddOns)
         : withAddOns;
     });
 
-    let finalRecords = recordsWithAddOns;
     let conflicts: ConflictRecord[] = [];
+    let finalRecords = recordsWithAddOns;
     let writable: ReadonlySet<string> | null = null;
 
     // The strategy settles what a write puts over a record the target holds,
@@ -5037,6 +5044,17 @@ export class SyncOrchestrator {
         addressedField,
         described?.fields?.find((field) => field.name === addressedField)?.caseSensitive === true,
       );
+      // A text whose names the source did not all give goes over none the
+      // target holds: see `leaveTexts`.
+      if (anonymizer) {
+        ({ conflicts, records: recordsWithAddOns } = anonymizer.leaveTexts(
+          objectConfig.objectApiName,
+          conflicts,
+          recordsWithAddOns,
+          addressedField,
+        ));
+        finalRecords = recordsWithAddOns;
+      }
       writable = described?.creatable ?? null;
 
       if (conflicts.length > 0) {
@@ -5310,8 +5328,14 @@ function filesNotCopied(objectConfig: SyncObjectConfig): string {
 
 /**
  * Determine the overall status from individual object results.
+ *
+ * @param namesMissing - The run anonymized, and the source did not give it all
+ *   the names it reads the texts for: one it wrote may still name someone.
  */
-function determineStatus(results: SyncObjectResult[]): 'success' | 'partial' | 'failure' {
+function determineStatus(
+  results: SyncObjectResult[],
+  namesMissing = false,
+): 'success' | 'partial' | 'failure' {
   if (results.length === 0) {
     return 'success';
   }
@@ -5332,7 +5356,7 @@ function determineStatus(results: SyncObjectResult[]): 'success' | 'partial' | '
       (r.files?.failed ?? 0) > 0 ||
       owedFell(r.lookupsFromEarlierRuns),
   );
-  if (hasFailed) {
+  if (hasFailed || namesMissing) {
     return 'partial';
   }
 

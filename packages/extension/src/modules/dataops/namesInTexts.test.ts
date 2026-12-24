@@ -14,7 +14,7 @@ describe('namesInTextsLines', () => {
   });
 
   it('says the names it does not hold, past its bound or refused by the org, and what finds one left', () => {
-    const [, past, unread] = namesInTextsLines(
+    const [, past, unread, left] = namesInTextsLines(
       {
         people: 200_000,
         companies: 9,
@@ -23,6 +23,7 @@ describe('namesInTextsLines', () => {
           { objectApiName: 'Lead', code: 'INVALID_FIELD' },
           { objectApiName: 'Contact', code: 'REQUEST_LIMIT_EXCEEDED' },
         ],
+        textsLeft: 3,
       },
       false,
       '--verify --values',
@@ -33,7 +34,12 @@ describe('namesInTextsLines', () => {
     );
     expect(unread).toBe(
       '  names not read before the write: Lead (INVALID_FIELD), Contact (REQUEST_LIMIT_EXCEEDED): ' +
-        'a text written before those records may still name one; --verify --values finds those left in a copy',
+        'a text written before those records may still name one, so the run is partial; ' +
+        '--verify --values finds those left in a copy',
+    );
+    expect(left).toBe(
+      "  3 text(s) left as the target has them: they differ from the source's, and a name not read " +
+        'could have gone over a made-up one',
     );
   });
 

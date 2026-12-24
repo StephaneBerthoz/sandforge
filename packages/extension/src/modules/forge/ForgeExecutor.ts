@@ -57,7 +57,13 @@ import {
 import { isNotFound } from './ForgeMetadataDiff.js';
 import { isNeverCopied, isNeverCopiedWhenPicked } from './excludedObjects.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { isNetworkError } from '../../core/common/isNetworkError.js';
+import {
+  READ_RETRIES,
+  READ_RETRY_DELAY_MS,
+  isExpiredCursor,
+  isPassingFailure,
+  sleep,
+} from '../../core/common/passingFailure.js';
 import { ARCHIVED_ACTIVITIES } from '../../core/removal/tableIds.js';
 import { logger } from '../../logger.js';
 import type { SaveErrorDetail, SaveOutcome } from '../../core/common/existingRecordMatch.js';
@@ -2472,16 +2478,6 @@ const SECOND_PASS_PAGE = 2_000;
  * `streamEmailsAfterTheirTask`.
  */
 const EMAILS_AFTER_THEIR_TASK = 'afterTask';
-
-/**
- * How many times a page of a table read page by page is asked again when
- * the org could not answer it — its cursor expired, the connection dropped,
- * the org was briefly unavailable — before the read fails: see `nextPage`.
- */
-const CURSOR_RETRIES = 3;
-
-/** The wait before the first of those, doubled before each next one. */
-const CURSOR_RETRY_DELAY_MS = 1_000;
 
 /** Rows the org answers a page of a query with, at most: what a read is counted in requests by. */
 const ROWS_PER_PAGE = 2_000;
@@ -4991,32 +4987,6 @@ function attachmentsOnTheRunsRecords(
   return files;
 }
 
-/** Whether a read failed because the org let its cursor expire: `INVALID_QUERY_LOCATOR`. */
-function isExpiredCursor(err: unknown): boolean {
-  const code = (err as { errorCode?: unknown } | null)?.errorCode;
-  return (
-    code === 'INVALID_QUERY_LOCATOR' || extractErrorMessage(err).includes('INVALID_QUERY_LOCATOR')
-  );
-}
-
-/**
- * Whether a read failed for a reason that may be gone a moment later: the
- * connection dropped or timed out (`isNetworkError`), or the org said it was
- * unavailable for a while (`SERVER_UNAVAILABLE`, an HTTP 502, 503 or 504).
- */
-function isPassingFailure(err: unknown): boolean {
-  if (isNetworkError(err)) return true;
-  const { errorCode, statusCode } = (err ?? {}) as { errorCode?: unknown; statusCode?: unknown };
-  if (errorCode === 'SERVER_UNAVAILABLE') return true;
-  if (statusCode === 502 || statusCode === 503 || statusCode === 504) return true;
-  return extractErrorMessage(err).includes('SERVER_UNAVAILABLE');
-}
-
-/** Wait `ms` milliseconds. */
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 /** An object's filter, and what a pass that reads it again adds to it: see `StreamPass.where`. */
 function withTheWhereOfAPass(
   filter: string | undefined,
@@ -5796,13 +5766,13 @@ export class ForgeExecutor {
           this.detectedPersonalFields(state, anonymization, name, fields);
         return anonymizedAs(anonymization, name, selected, fields, fieldMappings[name] ?? {});
       },
-      pages: (name, select, most) =>
+      pages: (name, select, most, afterId) =>
         sample && drawn(name)
-          ? this.pagesOfThePlanByIds(state, sample, name, select)
+          ? this.pagesOfThePlanByIds(state, sample, name, select, afterId)
           : pagesOfStatement(
               this.deps,
               sourceOrgId,
-              namesStatement(name, select, this.filterOf(state, name), most),
+              namesStatement(name, select, this.filterOf(state, name), most, afterId),
             ),
       perRequest: (name, select) =>
         drawn(name) ? idsPerStatement(name, firstColumns(select)) : ROWS_PER_PAGE,
@@ -10748,7 +10718,7 @@ export class ForgeExecutor {
    *
    * Of a clone of the whole org, a page the org could not give is asked
    * again, from a statement opened anew after the last row the run has
-   * (`fromHere`), up to {@link CURSOR_RETRIES} times: at once when the cursor
+   * (`fromHere`), up to {@link READ_RETRIES} times: at once when the cursor
    * expired — an org
    * keeps one some fifteen minutes unread, and a table of millions written a
    * job at a time leaves it longer than that between two pages — and after a
@@ -10781,7 +10751,7 @@ export class ForgeExecutor {
             this.readOptionsOf(state, node.objectApiName),
           );
     cursor.pages ??= open(soql);
-    const retries = state.config.stream?.everything === true ? CURSOR_RETRIES : 0;
+    const retries = state.config.stream?.everything === true ? READ_RETRIES : 0;
     let next: IteratorResult<Record<string, unknown>[]>;
     for (let attempt = 0; ; attempt++) {
       try {
@@ -10795,7 +10765,7 @@ export class ForgeExecutor {
         // Nothing handed out yet: the statement as first read.
         const again = cursor.lastId === undefined ? soql : fromHere?.(cursor.lastId);
         if (again === undefined) throw err;
-        if (!expired) await sleep(CURSOR_RETRY_DELAY_MS * 2 ** attempt);
+        if (!expired) await sleep(READ_RETRY_DELAY_MS * 2 ** attempt);
         logger.warn(
           `[forge] ${node.objectApiName}: the source ${expired ? 'let its cursor expire' : 'did not answer'} ` +
             `after ${cursor.read} row(s) — reading on from the last one (${attempt + 1}/${retries}): ` +
@@ -12844,7 +12814,7 @@ export class ForgeExecutor {
   }
 
   /**
-   * What `read` answers, asked again up to {@link CURSOR_RETRIES} times when
+   * What `read` answers, asked again up to {@link READ_RETRIES} times when
    * the source could not answer for a reason that may pass — at once when a
    * cursor it read through expired, after a growing wait when the connection
    * dropped or the org was briefly unavailable — as `nextPage` asks a page
@@ -12856,13 +12826,13 @@ export class ForgeExecutor {
         return await read();
       } catch (err) {
         const expired = isExpiredCursor(err);
-        if ((!expired && !isPassingFailure(err)) || attempt >= CURSOR_RETRIES || this.isAborted) {
+        if ((!expired && !isPassingFailure(err)) || attempt >= READ_RETRIES || this.isAborted) {
           throw err;
         }
-        if (!expired) await sleep(CURSOR_RETRY_DELAY_MS * 2 ** attempt);
+        if (!expired) await sleep(READ_RETRY_DELAY_MS * 2 ** attempt);
         logger.warn(
           `[forge] ${what}: the source ${expired ? 'let its cursor expire' : 'did not answer'} — ` +
-            `asking again (${attempt + 1}/${CURSOR_RETRIES}): ${extractErrorMessage(err)}`,
+            `asking again (${attempt + 1}/${READ_RETRIES}): ${extractErrorMessage(err)}`,
         );
       }
     }

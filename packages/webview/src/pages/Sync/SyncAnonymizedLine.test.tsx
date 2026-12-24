@@ -114,6 +114,7 @@ describe('SyncAnonymizedLine', () => {
             companies: 3,
             requests: 4,
             unread: [{ objectApiName: 'Lead', code: 'INVALID_FIELD' }],
+            textsLeft: 3,
           },
         }}
         testId="line"
@@ -124,6 +125,8 @@ describe('SyncAnonymizedLine', () => {
     expect(said).toContain('12 people by first and last name, and 3 companies');
     expect(said).toContain('Reading these names takes 4 requests to the source');
     expect(said).toContain('Lead (INVALID_FIELD)');
+    expect(said).toContain('so the run is partial');
+    expect(said).toContain('3 texts were left as the target has them');
     // Sync's verification compares fields, and looks for no name in a text.
     expect(said).not.toContain('Verify the values');
   });

@@ -4,7 +4,7 @@
  * records: read ahead of its first write, those of a delta run that did not
  * change among them.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import {
   SyncOrchestrator,
@@ -163,6 +163,10 @@ function orgs({
   source = SOURCE(),
   mode = 'everything' as 'standard' | 'everything',
   refuse = undefined as string | undefined,
+  /** The reads of the names that fail for a reason that may pass, once each, by the object they read. */
+  dropped = [] as string[],
+  /** The records the target holds, for a bidirectional run. */
+  held = {} as Record<string, Row[]>,
 } = {}) {
   const written: Record<string, Row[]> = {};
   /** The statements reading names, and the writes, in the order they came. */
@@ -172,6 +176,10 @@ function orgs({
     const [, select, object] = /^SELECT (.*?) FROM (\w+)/.exec(soql)!;
     if (object === refuse) {
       throw Object.assign(new Error('No such column'), { errorCode: 'INVALID_FIELD' });
+    }
+    if (dropped.includes(object)) {
+      dropped.splice(dropped.indexOf(object), 1);
+      throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
     }
     const columns = select.split(', ');
     return {
@@ -210,7 +218,9 @@ function orgs({
           .filter((row) => !read?.changedSince || String(row.SystemModstamp) > read.changedSince)
           .map((row) => ({ ...row })),
     ),
-    queryTarget: vi.fn(async () => []),
+    queryTarget: vi.fn(async (_org: string, { objectApiName }: SyncObjectConfig) =>
+      (held[objectApiName] ?? []).map((row) => ({ ...row })),
+    ),
     findInTarget: vi.fn(async () => new Map()),
     describeTargetFields: vi.fn(async (name: string) => TARGET[name]),
     anonymization: {
@@ -231,10 +241,52 @@ function orgs({
   return { deps, written, did };
 }
 
+/** What a delta run starts from: a watermark for each of its objects, and where it records the next. */
+function deltaOf(run: SyncConfig): Pick<SyncOrchestratorDeps, 'deltaStore' | 'deltaReads'> & {
+  record: ReturnType<typeof vi.fn>;
+} {
+  const anonymizedWith = anonymizedWithOf({
+    saltFingerprint: fingerprintOf(SALT),
+    saltSource: 'secretStorage',
+  });
+  const record = vi.fn();
+  return {
+    record,
+    deltaStore: {
+      load: () => ({
+        kind: 'stored',
+        state: {
+          version: 1,
+          entries: run.objects.map((object) => ({
+            sourceOrgId: 'src-org',
+            targetOrgId: 'tgt-org',
+            objectApiName: object.objectApiName,
+            watermark: WATERMARK,
+            fingerprint: scopeFingerprint(run, object),
+            recordedAt: WATERMARK,
+            ...(anonymizedWith !== undefined ? { anonymizedWith } : {}),
+          })),
+        },
+      }),
+      record,
+    } as unknown as SyncDeltaStore,
+    deltaReads: {
+      latestModstamp: async () => NEW,
+      deletedRows: async () => ({ records: [], truncated: false }),
+      heldInSource: async () => new Set(),
+      targetIdsByKey: async () => new Map(),
+    },
+  };
+}
+
 const MARIE = { first: as('firstName', 'Marie'), last: as('lastName', 'Dupont') };
 const ORANGE = as('companyName', 'Orange Bleue');
 
 describe('SyncOrchestrator, the names of its other records in a text', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('writes in each text the name it writes on the record the text names, read before the first write', async () => {
     const { deps, written, did } = orgs();
 
@@ -279,38 +331,8 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
       ],
       { mode: 'delta' },
     );
-    const anonymizedWith = anonymizedWithOf({
-      saltFingerprint: fingerprintOf(SALT),
-      saltSource: 'secretStorage',
-    });
-    const store: SyncDeltaStore = {
-      load: () => ({
-        kind: 'stored',
-        state: {
-          version: 1,
-          entries: run.objects.map((object) => ({
-            sourceOrgId: 'src-org',
-            targetOrgId: 'tgt-org',
-            objectApiName: object.objectApiName,
-            watermark: WATERMARK,
-            fingerprint: scopeFingerprint(run, object),
-            recordedAt: WATERMARK,
-            ...(anonymizedWith !== undefined ? { anonymizedWith } : {}),
-          })),
-        },
-      }),
-      record: vi.fn(),
-    } as unknown as SyncDeltaStore;
-    const result = await new SyncOrchestrator({
-      ...deps,
-      deltaStore: store,
-      deltaReads: {
-        latestModstamp: async () => NEW,
-        deletedRows: async () => ({ records: [], truncated: false }),
-        heldInSource: async () => new Set(),
-        targetIdsByKey: async () => new Map(),
-      },
-    }).execute(run);
+    const { deltaStore, deltaReads, record } = deltaOf(run);
+    const result = await new SyncOrchestrator({ ...deps, deltaStore, deltaReads }).execute(run);
 
     // The contact did not change: nothing of it is written, its name is known.
     expect(written.Contact).toBeUndefined();
@@ -322,6 +344,8 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
       "SELECT Id, FirstName, LastName FROM Contact WHERE (LastName != 'Martin') ORDER BY Id LIMIT 200001",
     );
     expect(result.anonymization?.noRows).toEqual(['Contact']);
+    expect(result.status).toBe('success');
+    expect(record).toHaveBeenCalled();
   });
 
   it('reads each object whole once after a run of 1.94.1, for its new rules and the names together, and what changed from then on', async () => {
@@ -477,7 +501,72 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(written.Case[0].Subject).toBe(`${String(FirstName)} ${String(LastName)} called`);
   });
 
-  it('goes on without the names the source refuses, and says so', async () => {
+  it('asks again for the names a dropped connection kept from it, and ends a success', async () => {
+    vi.useFakeTimers();
+    const { deps, written } = orgs({ dropped: ['Contact', 'Contact'] });
+
+    const run = new SyncOrchestrator(deps).execute(config());
+    await vi.runAllTimersAsync();
+    const result = await run;
+
+    expect(written.Account[0].Description).toBe(
+      `Spoke to ${MARIE.last} ${MARIE.first}, Rose waters the garden.`,
+    );
+    expect(result.status).toBe('success');
+    expect(result.anonymization?.namesInTexts?.unread).toBeUndefined();
+  });
+
+  it('keeps the watermarks of a delta run that could not read them, whose texts the next reads again', async () => {
+    const { deps, written } = orgs({ refuse: 'Contact' });
+    const run = config([objectConfig('Account'), objectConfig('Contact')], { mode: 'delta' });
+    const { deltaStore, deltaReads, record } = deltaOf(run);
+
+    const result = await new SyncOrchestrator({ ...deps, deltaStore, deltaReads }).execute(run);
+
+    expect(written.Account).toHaveLength(1);
+    expect(result.status).toBe('partial');
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('writes no text of a bidirectional run over one the target holds when a name was not read, and says how many', async () => {
+    const source = SOURCE();
+    source.Account.push({
+      ...source.Account[0],
+      Id: fakeId('001', 2),
+      Name: 'Pomme Verte',
+      Ext_Id__c: 'X-2',
+    });
+    const both = config([objectConfig('Account'), objectConfig('Contact')], {
+      direction: 'bidirectional',
+    });
+    const anonymized = `Spoke to ${MARIE.last} ${MARIE.first}, Rose waters the garden.`;
+    const held = {
+      Account: [{ Id: fakeId('0tg', 1), Ext_Id__c: 'X-1', Name: 'Old', Description: anonymized }],
+    };
+    const { deps, written } = orgs({ source, refuse: 'Contact', held });
+
+    const result = await new SyncOrchestrator(deps).execute(both);
+
+    const [kept, added] = written.Account;
+    // Its other fields go in, by the strategy; the record it adds goes in whole.
+    expect(kept).toMatchObject({ Name: ORANGE });
+    expect(kept).not.toHaveProperty('Description');
+    expect(added.Description).toContain('DUPONT Marie');
+    expect(result.status).toBe('partial');
+    expect(result.anonymization?.namesInTexts?.textsLeft).toBe(1);
+    expect(syncAnonymizationLines(result.anonymization!).join('\n')).toContain(
+      '1 text(s) left as the target has them',
+    );
+
+    // Every name read, the same run settles the text as any field.
+    const whole = orgs({ source, held });
+    const settled = await new SyncOrchestrator(whole.deps).execute(both);
+    expect(settled.status).toBe('success');
+    expect(whole.written.Account[0].Description).toBe(anonymized);
+    expect(settled.anonymization?.namesInTexts).not.toHaveProperty('textsLeft');
+  });
+
+  it('goes on without the names the source refuses, says so, and ends partial', async () => {
     const { deps, written } = orgs({ refuse: 'Contact' });
 
     const result = await new SyncOrchestrator(deps).execute(config());
@@ -491,6 +580,7 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(syncAnonymizationLines(result.anonymization!).join('\n')).toContain(
       'names not read before the write: Contact (INVALID_FIELD)',
     );
+    expect(result.status).toBe('partial');
   });
 
   it('asks the source for no field it does not show, and looks for no name it cannot read whole', async () => {

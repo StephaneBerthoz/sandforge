@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode, MaskingVerification } from '@sandforge/shared';
 import { canonicalRecordId } from '../../core/common/existingRecordMatch.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
@@ -13,6 +13,7 @@ import type {
   ForgeWriteBoundary,
 } from './ForgeExecutor.js';
 import { anonymizedOfRun, verifyCloneMasking, type CloneOrg } from './forgeMaskingVerify.js';
+import { finishedRunStatus } from './runResult.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -202,7 +203,16 @@ interface Ran {
 async function clone(
   mode: 'standard' | 'everything',
   options: ExecuteOptions = {},
-  { refuse, source = SOURCE }: { refuse?: (soql: string) => boolean; source?: Org } = {},
+  {
+    refuse,
+    drop,
+    source = SOURCE,
+  }: {
+    refuse?: (soql: string) => boolean;
+    /** Whether the connection drops on a statement. */
+    drop?: (soql: string) => boolean;
+    source?: Org;
+  } = {},
 ): Promise<Ran> {
   const target = new Map<string, Map<string, Row>>();
   const timeline: string[] = [];
@@ -213,6 +223,7 @@ async function clone(
         errorCode: 'INVALID_FIELD',
       });
     }
+    if (drop?.(soql)) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
     const statement = parseSoql(soql);
     const rows = selectFrom(source[statement.object]?.rows ?? [], statement);
     return rows.map((row) =>
@@ -321,6 +332,10 @@ const WAYS: Array<[string, ExecuteOptions]> = [
 ];
 
 describe('a clone in the mode everything, the names of its other records', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it.each(WAYS)('writes in a text the name it writes on the record, read %s', async (_way, how) => {
     const { copies, summary } = await clone('everything', how);
     const of = (sourceId: string): Row => copies.get(sourceId)!;
@@ -387,7 +402,23 @@ describe('a clone in the mode everything, the names of its other records', () =>
     );
   });
 
-  it('goes on without the names an org refuses, and says which', async () => {
+  it('asks again for the names a dropped connection kept from it, and ends a success', async () => {
+    vi.useFakeTimers();
+    let drops = 2;
+    const run = clone(
+      'everything',
+      {},
+      { drop: (soql) => /FROM Contact .*LIMIT 200001$/.test(soql) && drops-- > 0 },
+    );
+    await vi.runAllTimersAsync();
+    const { copies, summary } = await run;
+
+    expect(String(copies.get(ACME)?.['Description'])).not.toMatch(/Marie|Dupont/);
+    expect(summary.namesInTexts).toEqual({ people: 4, companies: 3 });
+    expect(finishedRunStatus(summary)).toBe('success');
+  });
+
+  it('goes on without the names an org refuses, says which, and ends partial', async () => {
     const { copies, summary } = await clone(
       'everything',
       {},
@@ -402,6 +433,7 @@ describe('a clone in the mode everything, the names of its other records', () =>
       companies: 3,
       unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
     });
+    expect(finishedRunStatus(summary)).toBe('partial');
   });
 
   it('counts the reads of the names in what the gate of a whole org weighs', async () => {

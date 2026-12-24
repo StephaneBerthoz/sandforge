@@ -8234,7 +8234,9 @@
       "requests_one": "Reading these names takes {{count}} request to the source, before the first write.",
       "requests_other": "Reading these names takes {{count}} requests to the source, before the first write.",
       "past": "The run keeps the names of {{formatted}} people and as many companies, and it copies more: a text may still name one of the others.",
-      "unread": "Names that could not be read before the write: {{objects}}. A text written before those records may still name one of them.",
+      "unread": "Names that could not be read before the write: {{objects}}. A text written before those records may still name one of them, so the run is partial.",
+      "textsLeft_one": "{{count}} text was left as the target has it: it differs from the source's, and a name that could not be read could have gone over a made-up one.",
+      "textsLeft_other": "{{count}} texts were left as the target has them: they differ from the source's, and a name that could not be read could have gone over a made-up one.",
       "verify": "Verify the values finds the full names left in the copies."
     },
     "owners": {

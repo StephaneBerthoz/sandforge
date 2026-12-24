@@ -36,14 +36,16 @@ export type ForgeRunStatus = ForgeExecutionResult['status'];
  * object's failures — read as none, such a run ended a success. So did one
  * that could not give the orders it wrote as drafts their status back: they
  * are in, and not as the source has them. A draft the user's own exclusions
- * leave is their choice, and its report bears no mark.
+ * leave is their choice, and its report bears no mark. So did one that could
+ * not read the names it reads its texts for, though every record is in: a text
+ * may still name someone it anonymized.
  */
 export function finishedRunStatus(
   summary: Pick<
     ExecutionSummary,
     'successCount' | 'updatedCount' | 'linkedCount' | 'failedCount' | 'failedReads'
   > &
-    Partial<Pick<ExecutionSummary, 'errors' | 'wouldInsertCount'>>,
+    Partial<Pick<ExecutionSummary, 'errors' | 'wouldInsertCount' | 'namesInTexts'>>,
 ): ForgeRunStatus {
   const errors = summary.errors ?? [];
   const skippedWhole = errors.some((error) => error.skipped === true);
@@ -58,7 +60,7 @@ export function finishedRunStatus(
     !lookupsLeftEmpty &&
     !leftDrafts
   ) {
-    return 'success';
+    return summary.namesInTexts?.unread?.length ? 'partial' : 'success';
   }
   // A simulation settles nothing: what it would have created is what a real
   // run of it would have done of its job.

@@ -80,7 +80,13 @@ export function namesInTextsLines(
     lines.push(
       '  names not read before the write: ' +
         `${report.unread.map(({ objectApiName, code }) => `${objectApiName} (${code})`).join(', ')}: ` +
-        `a text written before those records may still name one${finds}`,
+        `a text written before those records may still name one, so the run is partial${finds}`,
+    );
+  }
+  if (report.textsLeft) {
+    lines.push(
+      `  ${report.textsLeft} text(s) left as the target has them: they differ from the source's, ` +
+        'and a name not read could have gone over a made-up one',
     );
   }
   return lines;

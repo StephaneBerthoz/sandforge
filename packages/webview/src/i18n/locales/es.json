@@ -8234,7 +8234,9 @@
       "requests_one": "Leer estos nombres requiere {{count}} solicitud a la org de origen, antes de la primera escritura.",
       "requests_other": "Leer estos nombres requiere {{count}} solicitudes a la org de origen, antes de la primera escritura.",
       "past": "La ejecución guarda los nombres de {{formatted}} personas y de otras tantas empresas, y copia más: un texto aún puede nombrar a una de las demás.",
-      "unread": "Nombres que no se pudieron leer antes de escribir: {{objects}}. Un texto escrito antes que esos registros aún puede nombrar uno.",
+      "unread": "Nombres que no se pudieron leer antes de escribir: {{objects}}. Un texto escrito antes que esos registros aún puede nombrar uno, por lo que la ejecución es parcial.",
+      "textsLeft_one": "{{count}} texto se dejó como lo tiene el destino: difiere del de origen, y un nombre que no se pudo leer podría haber sustituido allí a uno ficticio.",
+      "textsLeft_other": "{{count}} textos se dejaron como los tiene el destino: difieren de los de origen, y un nombre que no se pudo leer podría haber sustituido allí a uno ficticio.",
       "verify": "Verificar los valores encuentra los nombres completos que quedaron en las copias."
     },
     "owners": {

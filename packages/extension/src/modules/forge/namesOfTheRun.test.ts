@@ -218,8 +218,8 @@ describe('the names read before the first write', () => {
     await names.readAhead(NODES, reading({ pages }));
 
     expect(pages.mock.calls).toEqual([
-      ['Account', ['Id', 'Name'], 11],
-      ['Contact', ['Id', 'FirstName', 'LastName', 'IsPersonAccount'], 11],
+      ['Account', ['Id', 'Name'], 11, undefined],
+      ['Contact', ['Id', 'FirstName', 'LastName', 'IsPersonAccount'], 11, undefined],
     ]);
     expect(names.report()).toEqual({ namesInTexts: { people: 1, companies: 0 } });
   });

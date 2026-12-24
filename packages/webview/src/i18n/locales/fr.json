@@ -8234,7 +8234,9 @@
       "requests_one": "Lire ces noms prend {{count}} requête à l'org source, avant la première écriture.",
       "requests_other": "Lire ces noms prend {{count}} requêtes à l'org source, avant la première écriture.",
       "past": "L'exécution garde les noms de {{formatted}} personnes et d'autant de sociétés, et elle en copie davantage : un texte peut encore nommer l'une des autres.",
-      "unread": "Noms qui n'ont pas pu être lus avant l'écriture : {{objects}}. Un texte écrit avant ces enregistrements peut encore en nommer un.",
+      "unread": "Noms qui n'ont pas pu être lus avant l'écriture : {{objects}}. Un texte écrit avant ces enregistrements peut encore en nommer un : l'exécution est partielle.",
+      "textsLeft_one": "{{count}} texte est resté tel que la cible l'a : il diffère de celui de la source, et un nom qui n'a pas pu être lu aurait pu y remplacer un nom fictif.",
+      "textsLeft_other": "{{count}} textes sont restés tels que la cible les a : ils diffèrent de ceux de la source, et un nom qui n'a pas pu être lu aurait pu y remplacer un nom fictif.",
       "verify": "Vérifier les valeurs trouve les noms complets restés dans les copies."
     },
     "owners": {

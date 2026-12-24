@@ -8234,7 +8234,9 @@
       "requests_one": "Das Lesen dieser Namen braucht {{count}} Anfrage an die Quell-Org, vor dem ersten Schreiben.",
       "requests_other": "Das Lesen dieser Namen braucht {{count}} Anfragen an die Quell-Org, vor dem ersten Schreiben.",
       "past": "Der Lauf behält die Namen von {{formatted}} Personen und ebenso vielen Unternehmen und kopiert mehr: Ein Text kann noch einen der übrigen nennen.",
-      "unread": "Namen, die vor dem Schreiben nicht gelesen werden konnten: {{objects}}. Ein vor diesen Datensätzen geschriebener Text kann noch einen davon nennen.",
+      "unread": "Namen, die vor dem Schreiben nicht gelesen werden konnten: {{objects}}. Ein vor diesen Datensätzen geschriebener Text kann noch einen davon nennen, der Lauf ist daher nur teilweise erfolgreich.",
+      "textsLeft_one": "{{count}} Text blieb, wie ihn das Ziel hat: Er weicht von dem der Quelle ab, und ein nicht gelesener Name hätte dort einen erfundenen ersetzen können.",
+      "textsLeft_other": "{{count}} Texte blieben, wie sie das Ziel hat: Sie weichen von denen der Quelle ab, und ein nicht gelesener Name hätte dort einen erfundenen ersetzen können.",
       "verify": "„Werte prüfen“ findet die vollständigen Namen, die in den Kopien geblieben sind."
     },
     "owners": {
