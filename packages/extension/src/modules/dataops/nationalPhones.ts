@@ -152,8 +152,11 @@ const REGISTER_BEFORE = new RegExp(
 
 /** The groups of a company's number in Belgium, and the words before it that are no register's. */
 const BELGIAN_COMPANY = /^0\d{3}[ .]\d{3}[ .]\d{3}$/;
-const BELGIAN_COMPANY_BEFORE =
-  /(?<!\p{L})(?:be|entreprise|onderneming(?:snummer|snr)?)(?!\p{L})[\s.:#-]*$/iu;
+const BELGIAN_COMPANY_BEFORE = new RegExp(
+  String.raw`(?<!\p{L})(?:be|entreprise|onderneming(?:snummer|snr)?|(?:enterprise|company) (?:no|${NUMBER_WORD}))` +
+    String.raw`(?!\p{L})[\s.:#-]*$`,
+  'iu',
+);
 
 /**
  * Whether a number in the groups of a phone is a company's: after a word that

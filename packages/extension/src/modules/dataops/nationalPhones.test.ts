@@ -126,7 +126,15 @@ describe('a phone number written without its country code', () => {
       expect(found('Call Jane on 415-555-1234', field), field).toEqual(['415-555-1234']);
       expect(found('Tel 0612345678', field), field).toEqual(['0612345678']);
     }
-    expect(found('0412 345 678', 'KBO__c')).toEqual([]);
+    for (const field of [
+      'KBO__c',
+      'Enterprise_Number__c',
+      'Numero_entreprise__c',
+      'Company_No__c',
+    ]) {
+      expect(found('0412 345 678', field), field).toEqual([]);
+    }
+    expect(found('0412 345 678', 'Company_Phone__c')).toEqual(['0412 345 678']);
     expect(found('02.10.33.45.67', 'Version__c')).toEqual([]);
     for (const field of ['Subject', 'Item_Description__c', 'Contact_Number__c', 'Order_Notes__c']) {
       expect(found('0123 456 7890', field), field).toEqual(['0123 456 7890']);
@@ -168,6 +176,7 @@ describe('a phone number written without its country code', () => {
     "Numéro d'entreprise 0412.345.678",
     'N° entreprise 0412 345 678',
     'Ondernemingsnummer 0412.345.678',
+    'Enterprise number 0412.345.678',
     'KvK 06 12345678',
     'ACN 0412 345 678',
     // Alone, by its check digits.
