@@ -755,7 +755,11 @@ describe('discoverWholeOrg', () => {
 
     const graph = await discoverWholeOrg(deps, { ...CONFIG, anonymizePII: true });
 
-    expect(graph.nodes[0]).toMatchObject({ piiFields: ['Email'], anonymizeFields: ['Email'] });
+    expect(graph.nodes[0]).toMatchObject({
+      piiFields: ['Email'],
+      anonymizeFields: ['Email'],
+      piiFieldFacts: { Email: { type: 'email' } },
+    });
   });
 
   it('gives a graph the run journal and the messages accept', async () => {

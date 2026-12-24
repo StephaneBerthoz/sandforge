@@ -652,6 +652,13 @@ describe('GraphDiscoveryService', () => {
       expect(standard.nodes[0].piiFields).toEqual([]);
       expect(everything.nodes[0].piiFields).toEqual(['Name', 'BillingCity', 'Description']);
       expect(everything.nodes[0].anonymizeFields).toEqual(['Name', 'BillingCity', 'Description']);
+      // What the compliance report says the run writes each with.
+      expect(standard.nodes[0]).not.toHaveProperty('piiFieldFacts');
+      expect(everything.nodes[0].piiFieldFacts).toEqual({
+        Name: { type: 'string' },
+        BillingCity: { type: 'string' },
+        Description: { type: 'textarea' },
+      });
     });
 
     it('tells the detector which fields are keys, and names those it sets aside all the same', async () => {
@@ -726,6 +733,7 @@ describe('GraphDiscoveryService', () => {
       const contact = graph.nodes.find((n) => n.objectApiName === 'Contact');
       expect(contact?.piiFields).toEqual(['Email']);
       expect(contact?.anonymizeFields).toEqual(['Email']);
+      expect(contact?.piiFieldFacts).toEqual({ Email: { type: 'email' } });
       // Not measured: the card keeps saying so rather than "0 records".
       expect(contact?.fieldCount).toBe(0);
       expect(contact?.recordCount).toBe(0);

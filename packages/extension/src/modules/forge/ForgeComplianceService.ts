@@ -13,6 +13,7 @@ import type {
 import { ComplianceEngine } from '../autopilot/ComplianceEngine.js';
 import { ForgeAnonymizer, type ForgeAnonymizationMethods } from './ForgeAnonymizer.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
+import { writtenMethodOf } from './personalFieldFacts.js';
 
 /** The settings of the run a report describes. */
 export type ForgeComplianceRun = Pick<
@@ -48,9 +49,11 @@ export class ForgeComplianceService {
    * it is gets no rule, so its object is reported `partial` or `fail`, and the
    * report is never `pass` while one is.
    *
-   * The category is read from the field's name, the graph carrying no field
-   * types: the run also reads the type, so a field typed as an email or a
-   * phone under another name is named here by its pattern alone.
+   * The method is the one the run writes the field with (`writtenMethodOf`):
+   * a state the mode `everything` empties is `nullify` whatever the method of
+   * an address. It is read from the field's name and from its type, which a
+   * graph built before 1.95.0 does not carry: a field typed as an email or a
+   * phone under another name is named there by its pattern alone.
    *
    * An object whose fields were never read — a starter template's node the
    * plan could not describe — names no personal field, and the run decides at
@@ -85,18 +88,13 @@ export class ForgeComplianceService {
       if (!knowsItsFields(node)) unreadObjects++;
       const selected = new Set(run.anonymizePII ? node.anonymizeFields : []);
       for (const fieldName of node.piiFields) {
-        // In the mode `everything`, what the rule names a text for: a quote's
-        // names were said emptied, which the run makes up.
-        const category =
-          run.anonymizationMode === 'everything'
-            ? this.anonymizer.categoryOf(
-                node.objectApiName,
-                { name: fieldName, type: 'string' },
-                true,
-              )
-            : this.anonymizer.categorizeField(fieldName, '');
-        const defaultMethod = this.anonymizer.getDefaultMethod(category);
-        const method = methods[category] ?? defaultMethod;
+        const { method, userOverridden } = writtenMethodOf(
+          this.anonymizer,
+          node,
+          fieldName,
+          run.anonymizationMode === 'everything',
+          methods,
+        );
         piiDetections.push({
           objectApiName: node.objectApiName,
           fieldApiName: fieldName,
@@ -114,7 +112,7 @@ export class ForgeComplianceService {
           method,
           piiCategory: 'PII',
           aiConfidence: 0.9,
-          userOverridden: method !== defaultMethod,
+          userOverridden,
         });
       }
     }

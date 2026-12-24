@@ -103,6 +103,39 @@ describe('ForgeComplianceService', () => {
       expect(methodsOf(run(true))).toEqual(['nullify', 'nullify']);
     });
 
+    it('says emptied each state, country, coordinate, birthdate and website a run asked to anonymize everything empties', () => {
+      const facts = {
+        MailingCity: { type: 'string' },
+        MailingState: { type: 'string' },
+        MailingCountryCode: { type: 'picklist' },
+        Home__Latitude__s: { type: 'double' },
+        Birthdate: { type: 'date', required: true as const },
+        Website__c: { type: 'url' },
+        Description: { type: 'textarea' },
+      };
+      const names = Object.keys(facts);
+      const node = contact({ piiFields: names, anonymizeFields: names, piiFieldFacts: facts });
+      const everything = { ...run(true), anonymizationMode: 'everything' as const };
+      // A method Review holds for the address changes the city alone: the run empties the rest.
+      const report = service.generate('gdpr', makeGraph([node]), everything, { address: 'hash' })!;
+
+      expect(
+        Object.fromEntries(report.entries.map((e) => [e.fieldApiName, e.anonymizationMethod])),
+      ).toEqual({
+        MailingCity: 'hash',
+        MailingState: 'nullify',
+        MailingCountryCode: 'nullify',
+        Home__Latitude__s: 'nullify',
+        // The source requires it: a made-up date.
+        Birthdate: 'fake',
+        Website__c: 'nullify',
+        Description: 'redact',
+      });
+      expect(report.entries.filter((e) => e.userOverridden).map((e) => e.fieldApiName)).toEqual([
+        'MailingCity',
+      ]);
+    });
+
     it('is never pass while a personal field deselected on its node is written as it is', () => {
       const report = service.generate(
         'gdpr',

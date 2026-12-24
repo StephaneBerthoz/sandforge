@@ -7,6 +7,7 @@ import type {
 } from '@sandforge/shared';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
+import { personalFieldFactsOf } from './personalFieldFacts.js';
 import { personalFieldsWithKeys } from './uniquePersonalFields.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { ARCHIVED_ACTIVITIES } from '../../core/removal/tableIds.js';
@@ -783,6 +784,7 @@ export class GraphDiscoveryService {
             ? false
             : notCounted || theRecord || !config.skipEmpty || effectiveCount > 0,
           piiFields,
+          ...personalFieldFactsOf(piiFields, describe.fields),
           anonymizeFields: config.anonymizePII ? piiFields : [],
           level: depth,
           successCount: 0,
@@ -991,7 +993,7 @@ export class GraphDiscoveryService {
     signal?: AbortSignal,
   ): Promise<ForgeGraph> {
     const unread = graph.nodes.filter((node) => !knowsItsFields(node) && node.status !== 'error');
-    const found = new Map<string, string[]>();
+    const found = new Map<string, Pick<ForgeGraphNode, 'piiFields' | 'piiFieldFacts'>>();
     for (let i = 0; i < unread.length && !signal?.aborted; i += CONCURRENT_DESCRIBE_LIMIT) {
       await Promise.all(
         unread.slice(i, i + CONCURRENT_DESCRIBE_LIMIT).map(async ({ objectApiName }) => {
@@ -1007,7 +1009,10 @@ export class GraphDiscoveryService {
               describe.fields,
               config.anonymizationMode,
             );
-            if (piiFields.length > 0) found.set(objectApiName, piiFields);
+            if (piiFields.length > 0) {
+              const facts = personalFieldFactsOf(piiFields, describe.fields);
+              found.set(objectApiName, { piiFields, ...facts });
+            }
           } catch (err: unknown) {
             logger.warn(
               `[forge] personal fields of ${objectApiName} not read: ${extractErrorMessage(err)}`,
@@ -1020,12 +1025,12 @@ export class GraphDiscoveryService {
     return {
       ...graph,
       nodes: graph.nodes.map((node) => {
-        const piiFields = found.get(node.objectApiName);
-        if (!piiFields) return node;
+        const personal = found.get(node.objectApiName);
+        if (!personal) return node;
         return {
           ...node,
-          piiFields,
-          anonymizeFields: config.anonymizePII ? [...piiFields] : [],
+          ...personal,
+          anonymizeFields: config.anonymizePII ? [...personal.piiFields] : [],
         };
       }),
     };

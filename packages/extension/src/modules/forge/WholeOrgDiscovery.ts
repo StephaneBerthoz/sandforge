@@ -72,6 +72,7 @@ import { CONCURRENT_DESCRIBE_LIMIT } from './orgConcurrency.js';
 import type { CreateFacts } from './targetCreators.js';
 import { wholeOrgCandidates } from './wholeOrgScope.js';
 import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
+import { personalFieldFactsOf } from './personalFieldFacts.js';
 import { personalFieldsWithKeys } from './uniquePersonalFields.js';
 
 /**
@@ -576,6 +577,7 @@ async function wholeOrgGraph(
       progress: 0,
       included: true,
       piiFields,
+      ...personalFieldFactsOf(piiFields, describe.fields),
       anonymizeFields: config.anonymizePII ? [...piiFields] : [],
       level: levels.get(objectApiName) ?? 1,
       successCount: 0,

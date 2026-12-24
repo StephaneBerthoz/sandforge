@@ -1,0 +1,91 @@
+/**
+ * What a graph keeps of its personal fields beside their names, and the
+ * method a run writes each with, as the compliance report says it.
+ *
+ * The report said `fake` for a state, a country and a coordinate the mode
+ * `everything` empties, and `nullify` for a long text it redacts: it read
+ * the method of the field's category, and the run writes some fields by
+ * their type or by what they are, whatever that method.
+ */
+
+import type { AnonymizationMethod, ForgeGraphNode, ForgePiiFieldFacts } from '@sandforge/shared';
+
+import { takesNoText } from '../autopilot/SmartAnonymizer.js';
+import { everythingEmpties, everythingKindOf } from '../dataops/everyPersonalField.js';
+import { madeUpWhereRequired } from '../dataops/requiredValues.js';
+import type {
+  ForgeAnonymizationMethods,
+  ForgeAnonymizer,
+  PIIFieldInfo,
+} from './ForgeAnonymizer.js';
+
+/** A coordinate, by its name: a number wherever it stands. */
+const COORDINATE = /(?:Latitude|Longitude)(?:__s)?$/;
+
+/**
+ * What a node keeps of its personal fields: the type of each, and that the
+ * source requires it. Nothing of a node with none.
+ *
+ * @param names - The node's personal fields (`piiFields`).
+ * @param fields - The object's fields, as the source describes them.
+ */
+export function personalFieldFactsOf(
+  names: readonly string[],
+  fields: ReadonlyArray<{ name: string; type: string; nillable?: boolean }>,
+): Pick<ForgeGraphNode, 'piiFieldFacts'> {
+  const personal = new Set(names);
+  const facts = fields
+    .filter((field) => personal.has(field.name))
+    .map(({ name, type, nillable }): [string, ForgePiiFieldFacts] => [
+      name,
+      { type, ...(nillable === false && type !== 'boolean' ? { required: true as const } : {}) },
+    ]);
+  return facts.length > 0 ? { piiFieldFacts: Object.fromEntries(facts) } : {};
+}
+
+/**
+ * The method a run writes a field of a node with, as the report names it:
+ * that of its category, but `nullify` where the run empties the field
+ * whatever the method, `redact` for a long text the mode `everything`
+ * redacts where it stands, and `fake` where a field the source requires
+ * takes a made-up value for being emptied.
+ *
+ * A graph that kept no type is read by the names alone: a long text it does
+ * not tell is said by its category.
+ *
+ * @param everything - Whether the run anonymizes every personal field.
+ * @param methods - The method Review holds per category.
+ * @returns The method, and whether it is one the user chose over the default.
+ */
+export function writtenMethodOf(
+  anonymizer: Pick<ForgeAnonymizer, 'categoryOf' | 'getDefaultMethod'>,
+  node: Pick<ForgeGraphNode, 'objectApiName' | 'piiFieldFacts' | 'orgClassified'>,
+  fieldName: string,
+  everything: boolean,
+  methods: ForgeAnonymizationMethods,
+): { method: AnonymizationMethod; userOverridden: boolean } {
+  const facts = node.piiFieldFacts?.[fieldName];
+  const named = COORDINATE.test(fieldName) ? 'double' : everything ? 'string' : '';
+  const classification = node.orgClassified?.[fieldName]?.classification;
+  const field: PIIFieldInfo = {
+    name: fieldName,
+    type: facts?.type ?? named,
+    ...(classification ? { classification } : {}),
+  };
+  const category = anonymizer.categoryOf(node.objectApiName, field, everything);
+  const usual = anonymizer.getDefaultMethod(category);
+  const chosen = methods[category] ?? usual;
+  const kind = everything ? everythingKindOf(node.objectApiName, field) : undefined;
+  if (kind === 'free_text') return { method: 'redact', userOverridden: false };
+  const emptied =
+    chosen === 'nullify' || takesNoText(field.type) || everythingEmpties(kind, fieldName);
+  if (!emptied) return { method: chosen, userOverridden: chosen !== usual };
+  const madeUp =
+    everything &&
+    facts?.required === true &&
+    madeUpWhereRequired(field.type, '00000000') !== undefined;
+  return {
+    method: madeUp ? 'fake' : 'nullify',
+    userOverridden: !madeUp && chosen === 'nullify' && usual !== 'nullify',
+  };
+}

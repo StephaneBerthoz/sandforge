@@ -644,6 +644,15 @@ export const forgeGraphNodeSchema = z.object({
   // left out reached the run as one discovery left out.
   leftOutByUser: z.boolean().optional(),
   piiFields: z.array(z.string().max(80)).max(500),
+  // Parsing drops what the schema does not name: without it, the compliance
+  // report said made up a state the run empties.
+  piiFieldFacts: z
+    .record(
+      z.string().max(80),
+      z.object({ type: z.string().max(40), required: z.literal(true).optional() }),
+    )
+    .refine((fields) => Object.keys(fields).length <= 500, 'Too many personal fields')
+    .optional(),
   anonymizeFields: z.array(z.string().max(80)).max(500),
   // Parsing drops what the schema does not name: without it, a field the org
   // classifies reached the run without the class its method follows.

@@ -860,6 +860,10 @@ describe('forgeGraphNodeSchema', () => {
     expect(forgeGraphNodeSchema.parse(leftOut).leftOutByUser).toBe(true);
     expect(forgeGraphNodeSchema.parse(createValidForgeGraphNode()).leftOutByUser).toBeUndefined();
     expect(() => forgeGraphNodeSchema.parse({ ...leftOut, leftOutByUser: 'yes' })).toThrow();
+    // What the compliance report says a field is written with, kept as well.
+    const facts = { Birthdate: { type: 'date', required: true }, Notes__c: { type: 'textarea' } };
+    const node = { ...createValidForgeGraphNode(), piiFieldFacts: facts };
+    expect(forgeGraphNodeSchema.parse(node).piiFieldFacts).toEqual(facts);
   });
 
   it('keeps that nobody counted a node, so the graph a run keeps in its history says so too', () => {

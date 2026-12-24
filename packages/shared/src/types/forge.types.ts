@@ -631,6 +631,14 @@ export interface ForgeDecisionApplied {
   rows: number;
 }
 
+/** What a node keeps of a personal field beside its name. */
+export interface ForgePiiFieldFacts {
+  /** The field's Salesforce type. */
+  type: string;
+  /** Set when the source requires the field: a run that would empty it makes a value up. */
+  required?: true;
+}
+
 /**
  * A node in the Forge dependency graph representing a single SObject.
  *
@@ -689,6 +697,13 @@ export interface ForgeGraphNode {
   leftOutByUser?: boolean;
   /** API names of fields detected as containing PII */
   piiFields: string[];
+  /**
+   * What discovery's describe of the source said of the fields of
+   * `piiFields`, by API name: what the compliance report says a run writes
+   * each with. Absent on a node with none, on a graph built before they were
+   * kept, and for a field only the org's classification names.
+   */
+  piiFieldFacts?: Record<string, ForgePiiFieldFacts>;
   /** API names of fields selected for anonymization */
   anonymizeFields: string[];
   /**
