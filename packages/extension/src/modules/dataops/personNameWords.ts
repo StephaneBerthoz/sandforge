@@ -214,8 +214,23 @@ function shapeOf(word: string, vocabulary: ReadonlyMap<string, Shape>): string {
   return 'X';
 }
 
-/** What the words of an API name say of a name: a person's by a word, whole by another, or neither. */
-type NameReading = 'person' | 'full' | undefined;
+/**
+ * People who are as often a part of a program: an OAuth client, the subscriber
+ * of an event, the worker of a batch, the child object of a mapping.
+ */
+const PROGRAM_PARTS: ReadonlySet<string> = new Set(
+  words('client clients subscriber worker assistant caller child children dependent'),
+);
+
+/** The name of one, on any object: "OAuth client", "event subscriber", "virtual assistant". */
+const PART_OF_A_PROGRAM =
+  /\b(?:(?:api|o ?auth|https?|rest|soap|sso|saml|webhook) (?:client|caller|subscriber)|(?:event|topic|queue) subscriber|(?:batch|queue|background) worker|(?:virtual|ai) assistant|package manager)\b/;
+
+/**
+ * What the words of an API name say of a name: a person's by a word, by a word
+ * a program has too, whole by another, or neither.
+ */
+type NameReading = 'person' | 'part' | 'full' | undefined;
 
 /** Each API name read once: a run asks for every field of every row. */
 const readings = new Map<string, NameReading>();
@@ -226,10 +241,12 @@ function readingOf(apiName: string): NameReading {
   for (const [pattern, word] of PHRASES) phrase = phrase.replace(pattern, word);
   const read = phrase.split(' ').filter((word) => word !== '');
   let reading: NameReading;
-  for (const vocabulary of VOCABULARIES) {
+  for (const vocabulary of PART_OF_A_PROGRAM.test(phrase) ? [] : VOCABULARIES) {
     const shape = read.map((word) => shapeOf(word, vocabulary)).join('');
     if (PERSON_THEN_NAME.test(shape) || NAME_THEN_PERSON.test(shape)) {
-      reading = 'person';
+      const people = read.filter((word) => vocabulary.get(word) === 'P');
+      const parts = people.length > 0 && people.every((word) => PROGRAM_PARTS.has(word));
+      reading = parts ? 'part' : 'person';
       break;
     }
     if (FULL_NAME.test(shape)) reading = 'full';
@@ -252,19 +269,76 @@ const THINGS: ReadonlySet<string> = new Set(
     mapping log logs server environment field object queue brand category type status company
     companies organization organisation department team produit produits article articles campagne
     projet dossier fichier modele lieu entreprise societe produkt projekt firma artikel standort
-    producto proyecto empresa archivo produto projeto arquivo`),
+    producto proyecto empresa archivo produto projeto arquivo
+    license licence licenses licences lizenz licencia licenca plan plans service services prestation
+    prestations dienstleistung leistung servicio servicos servico medication medications medicine drug
+    drugs vaccine medicament medicaments medikament medicamento skill skills competence competences
+    kompetenz habilidad habilidade feature features fonctionnalite repository repositories repo depot
+    package packages paquet paket flow definition component module integration api currency currencies
+    devise waehrung moneda moeda species espece especie language langue sprache idioma`),
 );
+
+/**
+ * What an object holds one record of for each person, whatever the thing it is
+ * about: the last word of its API name in English, "Service Request", the
+ * first in French, Spanish and Portuguese, "Demande Prestation".
+ */
+const SOMEONE_LAST: ReadonlySet<string> = new Set([
+  ...(LANGUAGES[0]?.person ?? []),
+  ...words(`
+    member members user users holder provider resource registration registrations enrollment
+    enrollments enrolment inscription application applications admission membership request requests
+    referral appointment appointments booking bookings reservation reservations`),
+]);
+const SOMEONE_FIRST: ReadonlySet<string> = new Set(
+  words(`
+    care membre adherent beneficiaire demandeur demande demandes inscription inscriptions adhesion
+    reservation solicitud solicitudes inscripcion reserva solicitacao inscricao`),
+);
+
+/** An object a program writes or reads: what it holds under "client" is a program's as often. */
+const OF_A_PROGRAM =
+  /\b(?:integration|mapping|settings?|config|configuration|metadata|webhook|api|event bus|prompt|deployment)\b|^logs?\b|\b(?:error|event|sync|import|export|batch|job|debug|system|apex|callout|message|audit) logs?\b/;
+
+/** What an object is, by the words of its API name. */
+interface ObjectReading {
+  /** Its records are things, each with a full name of its own. */
+  things: boolean;
+  /** A program writes or reads it, and it names nobody itself: never "Client Mapping". */
+  program: boolean;
+}
+
+/** Each object read once, as its fields are. */
+const objects = new Map<string, ObjectReading>();
+
+function objectReadingOf(objectApiName: string): ObjectReading {
+  const known = objects.get(objectApiName);
+  if (known !== undefined) return known;
+  const read = apiNameWords(objectApiName);
+  const someone = SOMEONE_LAST.has(read.at(-1) ?? '') || SOMEONE_FIRST.has(read[0] ?? '');
+  const reading: ObjectReading = {
+    things: !someone && read.some((word) => THINGS.has(word)),
+    program:
+      OF_A_PROGRAM.test(read.join(' ')) &&
+      !VOCABULARIES.some((vocabulary) => read.some((word) => vocabulary.get(word) === 'P')),
+  };
+  objects.set(objectApiName, reading);
+  return reading;
+}
 
 /**
  * Whether a field holds a person's name, whole, by the words of its API name.
  * A full name that says no person is not read on an object of things: a
- * product's `Full_Name__c` is the product's.
+ * product's `Full_Name__c` is the product's. Nor is a client's, a
+ * subscriber's or a worker's on an object of programs: an integration log's
+ * `Client_Name__c` is the program that called.
  *
  * @param objectApiName - The object the field belongs to.
  * @param apiName - The field's API name.
  */
 export function namesAWholePerson(objectApiName: string, apiName: string): boolean {
   const reading = readingOf(apiName);
-  if (reading !== 'full') return reading === 'person';
-  return !apiNameWords(objectApiName).some((word) => THINGS.has(word));
+  if (reading === 'full') return !objectReadingOf(objectApiName).things;
+  if (reading === 'part') return !objectReadingOf(objectApiName).program;
+  return reading === 'person';
 }

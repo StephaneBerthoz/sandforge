@@ -72,4 +72,57 @@ describe('namesAWholePerson', () => {
       expect(taken('Customer_Name__c Nom_du_client__c', object), object).toHaveLength(2);
     }
   });
+
+  it('leaves the full name of a licence, a medicine, a service, a skill, whatever the language', () => {
+    for (const object of list(`
+      License__c Software_Licence__c Subscription_Plan__c Medication__c Drug__c Medicamento__c
+      Service__c Prestation__c Skill__c Feature__c Repository__c Currency__c Species__c
+      Flow_Definition__c Metadata_Component__c Package__c Language__c Competence__c Servicio__c
+      Dienstleistung__c Lizenz__c Integration__c`)) {
+      expect(taken('Full_Name__c Nom_Complet__c Nombre_Completo__c', object), object).toEqual([]);
+      expect(taken('Customer_Name__c', object), object).toHaveLength(1);
+    }
+  });
+
+  it('reads the full name of whoever registers for a thing, asks for it, holds it or gives it', () => {
+    for (const object of list(`
+      Registration__c Event_Registration__c Course_Enrollment__c Service_Request__c Service_User__c
+      Service_Appointment__c Service_Provider__c License_Holder__c Program_Application__c
+      Team_Member__c Class_Attendee__c Medication_Request__c Demande_Prestation__c
+      Inscription_Service__c Solicitud_Servicio__c Care_Plan__c Subscription__c Job__c`)) {
+      expect(taken('Full_Name__c Nom_Complet__c', object), object).toHaveLength(2);
+    }
+  });
+
+  it("leaves the name of a program's client, subscriber, worker or assistant on any object", () => {
+    const names = `
+      OAuth_Client_Name__c API_Client_Name__c HTTP_Client_Name__c Event_Subscriber_Name__c
+      Batch_Worker_Name__c Virtual_Assistant_Name__c AI_Assistant_Name__c Package_Manager_Name__c`;
+    for (const object of ['Integration_Log__c', 'Job__c', 'Account', 'Contact']) {
+      expect(taken(names, object), object).toEqual([]);
+    }
+    // Someone who answers for a program is a person.
+    const people =
+      'API_Contact_Name__c Event_Contact_Name__c Event_Attendee_Name__c App_Owner_Name__c';
+    expect(taken(people, 'Integration__c')).toEqual(list(people));
+  });
+
+  it('reads a client, a subscriber or a child as part of a program on an integration, a mapping, a log or a setting', () => {
+    const parts = 'Client_Name__c Subscriber_Name__c Worker_Name__c Child_Name__c';
+    for (const object of list(`
+      Integration__c Integration_Log__c Integration_Setting__c Import_Mapping__c Object_Config__c
+      Log__c Log_Entry__c Error_Log__c Event_Bus__c Webhook__c`)) {
+      expect(taken(parts, object), object).toEqual([]);
+      // Whose record was sent, who to call when it fails.
+      expect(
+        taken('Customer_Name__c Contact_Name__c Patient_Name__c', object),
+        object,
+      ).toHaveLength(3);
+    }
+    // A log of calls or of visits, and what ties a client to its number elsewhere, name people.
+    for (const object of list(`
+      Contact Policy__c Job__c Call_Log__c Visit_Log__c Care_Log__c Client_Mapping__c`)) {
+      expect(taken(parts, object), object).toHaveLength(4);
+    }
+  });
 });
