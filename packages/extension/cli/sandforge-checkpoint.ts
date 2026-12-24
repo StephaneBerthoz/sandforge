@@ -381,8 +381,9 @@ replay:
                                  in a field such as Spouse_Name__c, websites, the rest of most
                                  addresses and a birthdate under a name such as DOB__c too, and
                                  in the long texts the full names of the replay's other people;
-                                 a one-line text is not read; SANDFORGE_ANONYMIZATION=everything does the same, and a value
-                                 other than everything and standard is refused, exit 2
+                                 a one-line text is not read; SANDFORGE_ANONYMIZATION=everything
+                                 does the same, and a value other than everything and standard is
+                                 refused, exit 2
   --no-real-data                 declare that a sandbox's checkpoint taken before SandForge 1.81,
                                  which does not say which sandbox, holds no real data: replayed
                                  unmasked, the declaration kept in the audit trail
