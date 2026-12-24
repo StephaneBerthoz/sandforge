@@ -86,6 +86,18 @@ const ALSO_A_VERB: ReadonlySet<string> = new Set(
 );
 
 /**
+ * Last names that are a verb after a first name: "Rose waters the garden"
+ * names no Rose Waters. Read as the verb in lower case after a first name
+ * with its capital alone: "rose waters" is a name typed in haste.
+ */
+const ALSO_A_VERB_AFTER: ReadonlySet<string> = new Set(
+  (
+    'waters banks marks parks brooks fields stokes rains flowers powers mills hands means wells ' +
+    'burns combs hooks staples stocks speaks works walls grounds sails rides boots keys'
+  ).split(' '),
+);
+
+/**
  * What a first name field holds that is none: a title, or a service typed as
  * a contact — "Service Client", "Main Office" —, which every text may say.
  */
@@ -565,12 +577,22 @@ class WordsOfText {
 
   /**
    * Whether the words of a match name someone: a first name that is a verb as
-   * well, with a capital to each word; one that is an initial, as one.
+   * well, with a capital to each word; one that is an initial, as one; and a
+   * last name that is one, unless it reads as the verb.
    *
    * @param first - Where the first name starts, and of how many words it is.
    * @param from - Where the match starts, and the word past its end.
    */
   isNamed(first: number, length: number, from: number, end: number): boolean {
+    const last = first + length;
+    if (
+      last === end - 1 &&
+      ALSO_A_VERB_AFTER.has(this.words[last]) &&
+      this.isCapital(first) &&
+      !this.isCapital(last)
+    ) {
+      return false;
+    }
     if (length > 1) return true;
     if (/^[a-z]$/.test(this.words[first])) return this.isInitial(first);
     if (!ALSO_A_VERB.has(this.words[first])) return true;

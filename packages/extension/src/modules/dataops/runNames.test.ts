@@ -129,6 +129,17 @@ describe('RunNames, the people of a run in a text', () => {
     expect(read(naming('Will', 'Price'), 'Will Price called')).toBe('Alex Ashbury called');
   });
 
+  it('reads a last name that is a verb, in lower case after a first name with its capital, as the verb', () => {
+    const names = naming('Rose', 'Waters');
+    const text = 'Rose waters the garden';
+    expect(read(names, text)).toBe(text);
+    expect(read(names, 'Rose Waters, ROSE WATERS, rose waters, WATERS Rose')).toBe(
+      'Alex Ashbury, Alex Ashbury, Alex Ashbury, Ashbury Alex',
+    );
+    // One that is no verb is hers, typed in haste.
+    expect(read(naming('Marie', 'Dupont'), 'Marie dupont called')).toBe('Alex Ashbury called');
+  });
+
   it('writes what the run writes: one name where it empties the other, a token where it empties both', () => {
     expect(read(naming('Marie', 'Dupont', { first: null, last: 'X1' }), 'Marie Dupont')).toBe('X1');
     expect(read(naming('Marie', 'Dupont', { first: null, last: '' }), 'Marie Dupont')).toBe(
