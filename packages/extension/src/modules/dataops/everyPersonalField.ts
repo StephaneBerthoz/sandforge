@@ -144,6 +144,9 @@ const COMPANY_NAMES: ReadonlySet<string> = new Set(['Company', 'CompanyName', 'S
 /** Types a name, a company or an address part is written in as text. */
 const TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'textarea', 'encryptedstring']);
 
+/** Types a birthdate is written in, beside a text. */
+const DATE_TYPES: ReadonlySet<string> = new Set(['date', 'datetime']);
+
 /** Types an address part is written in: text, a picked state or country, the coordinates. */
 const ADDRESS_PART_TYPES: ReadonlySet<string> = new Set([
   ...TEXT_TYPES,
@@ -215,7 +218,26 @@ const BIRTH_OTHER_LANGUAGES = new RegExp(
 );
 
 /** What records a birth, whose date is the day it was issued: a certificate, an entry of a register. */
-const BIRTH_RECORD = /certific|certid|partida|(?:^|_)(?:acta|geburtsakte)(?:_|$)|urkunde|registro/;
+const BIRTH_RECORD =
+  /certific|certid|partida|(?:^|_)(?:act[ae]|atto|geburtsakte|extrait)(?:_|$)|urkunde|registro/;
+
+/**
+ * What is done for a birth, a birthday or a death, whose date is its own: a
+ * mail, a card or a present, a leave, a check of the date itself.
+ */
+const DONE_FOR_IT = new RegExp(
+  [
+    // A mail or a card, sent.
+    '(?:^|_)(?:e_?mails?|mails?|sms|courriels?|correo|sent|envoi|envoyee?|envio|enviad[oa]|inviat[oa]|gesendet|versendet|verzonden)(?:_|$)',
+    'birthday_(?:cards?|calls?|gifts?|messages?|wish(?:es)?|greetings?|party|bonus|vouchers?|coupons?|discounts?|offers?|campaigns?|reminders?|leave)',
+    'geburtstags_?(?:e_?mail|mail|gruss|gruesse|karte|geschenk|brief|gutschein|rabatt|aktion|anruf|feier)',
+    '(?:^|_)(?:felicitacion(?:es)?|felicitacao|felicitations?|auguri|tarjeta|regalo|cadeau)(?:_|$)',
+    // A leave.
+    '(?:^|_)(?:leave|conges?|permiso|licenca|congedo|urlaub|verlof)(?:_|$)',
+    // The day something was done of the date.
+    '(?:verified|checked|confirmed|updated|modified|changed|recorded|requested)_(?:on|at|date)(?!_of)(?:_|$)',
+  ].join('|'),
+);
 
 /** Someone's death. */
 const DEATH = /death_?date|date_of_death/;
@@ -230,18 +252,18 @@ const BIRTHDATE_WHOLE = new RegExp(
     '(?:_(?:text|txt|\\d+))?$',
 );
 
-/** Whether a field holds someone's birthdate, or the date of a death, by its name and its type. */
+/**
+ * Whether a field holds someone's birthdate, or the date of a death, by its
+ * name and its type. A name that ends with the birthdate is one whatever
+ * comes before, `Certificate_Birth_Date__c`.
+ */
 function isBirthdate(name: string, type: string): boolean {
   const words = apiNameWords(name).join('_');
-  if (type === 'date' || type === 'datetime') {
-    return (
-      BIRTH.test(name) ||
-      BIRTH.test(words) ||
-      DEATH.test(words) ||
-      (BIRTH_OTHER_LANGUAGES.test(words) && !BIRTH_RECORD.test(words))
-    );
-  }
-  return TEXT_TYPES.has(type) && BIRTHDATE_WHOLE.test(words);
+  if (BIRTHDATE_WHOLE.test(words)) return DATE_TYPES.has(type) || TEXT_TYPES.has(type);
+  if (!DATE_TYPES.has(type) || BIRTH_RECORD.test(words) || DONE_FOR_IT.test(words)) return false;
+  return (
+    BIRTH.test(name) || BIRTH.test(words) || DEATH.test(words) || BIRTH_OTHER_LANGUAGES.test(words)
+  );
 }
 
 /**

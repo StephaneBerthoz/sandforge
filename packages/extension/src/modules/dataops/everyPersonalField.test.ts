@@ -288,6 +288,53 @@ describe('everythingKindOf', () => {
     }
   });
 
+  it('leaves the day a birthday mail was sent, a birth leave ended, a certificate was issued, a death was verified', () => {
+    for (const name of [
+      'Birthday_Email_Sent_Date__c',
+      'Last_Birthday_Card_Sent__c',
+      'Birthday_Card_Date__c',
+      'Birthday_Voucher_Expiry__c',
+      'Birth_Certificate_Issue_Date__c',
+      'Birth_Leave_Start__c',
+      'Date_Certificat_Naissance__c',
+      'Date_Acte_Naissance__c',
+      'Fin_Conge_Naissance__c',
+      'Date_Envoi_Carte_Naissance__c',
+      'Geburtstagsmail_Gesendet_am__c',
+      'Geburtstagsgruss_Datum__c',
+      'Ultimo_Email_Cumpleanos__c',
+      'Fecha_Envio_Felicitacion_Cumpleanos__c',
+      'Fecha_Permiso_Nacimiento__c',
+      'Data_Envio_Email_Nascimento__c',
+      'Data_rilascio_atto_di_nascita__c',
+      'Data_Congedo_Nascita__c',
+      'Death_Date_Verified_On__c',
+      'Date_of_Birth_Checked_Date__c',
+      'Birthdate_Last_Updated_At__c',
+    ]) {
+      expect(everythingKindOf('Contact', field(name, 'date')), name).toBeUndefined();
+      expect(everythingKindOf('Contact', field(name, 'datetime')), name).toBeUndefined();
+    }
+  });
+
+  it('names a birthdate that was verified, or that a card or a certificate gives', () => {
+    for (const name of [
+      'Verified_Birthdate__c',
+      'Verified_Date_of_Birth__c',
+      'DOB_Verified__c',
+      'Certificate_Birth_Date__c',
+      'Card_DOB__c',
+      'Email_Recipient_Birthdate__c',
+      'Acte_Date_de_naissance__c',
+      'Certificado_Fecha_Nacimiento__c',
+      'Birthday_This_Year__c',
+      'Last_Birthday__c',
+      'Verified_Date_of_Death__c',
+    ]) {
+      expect(everythingKindOf('Contact', field(name, 'date')), name).toBe('birthdate');
+    }
+  });
+
   it('names a birthdate typed as a text, where the name says a date of birth and nothing else', () => {
     for (const name of [
       'DOB__c',
