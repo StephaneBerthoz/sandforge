@@ -57,7 +57,8 @@ export function uncheckedRuleMatchNote(
  */
 export function mayBeLeftOutOf(
   targetFields:
-    readonly { name: string; nillable?: boolean; defaultedOnCreate?: boolean }[] | undefined,
+    | readonly { name: string; nillable?: boolean; defaultedOnCreate?: boolean }[]
+    | undefined,
 ): ((field: string) => boolean) | undefined {
   if (!targetFields) return undefined;
   const optional = new Set(

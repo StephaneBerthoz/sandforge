@@ -81,7 +81,8 @@ export interface AuditedOrg {
  * the orgs it reached, or the org it wrote to and the one it read from.
  */
 export type AuditedOrgs =
-  ReadonlyMap<string, AuditedOrg> | { target?: AuditedOrg; source?: AuditedOrg };
+  | ReadonlyMap<string, AuditedOrg>
+  | { target?: AuditedOrg; source?: AuditedOrg };
 
 /** An org of `orgs` by its id, its fifteen first letters enough: an org's id is given either way. */
 function orgOf(orgs: AuditedOrgs, run: WriteRun, id: string): AuditedOrg | undefined {

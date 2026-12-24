@@ -636,15 +636,14 @@ describe('ForgeExecutor, a parent whose delete cascades to a child that may leav
       inserted,
       deps: {
         ...deps,
-        insertRecords: vi.fn(
-          async (org: string, object: string, rows: Record<string, unknown>[]) =>
-            object === 'Account'
-              ? rows.map((): InsertResult => ({
-                  id: '',
-                  success: false,
-                  errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: refused by a rule'],
-                }))
-              : insert(org, object, rows),
+        insertRecords: vi.fn(async (org: string, object: string, rows: Record<string, unknown>[]) =>
+          object === 'Account'
+            ? rows.map((): InsertResult => ({
+                id: '',
+                success: false,
+                errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: refused by a rule'],
+              }))
+            : insert(org, object, rows),
         ),
       } satisfies ForgeExecutorDeps,
     };

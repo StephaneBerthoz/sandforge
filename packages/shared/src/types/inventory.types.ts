@@ -66,7 +66,15 @@ export interface InventoryObject {
  * `checkpoint` the replays of a checkpoint (`replay --remove`).
  */
 export type InventoryTool =
-  'seed' | 'sync' | 'clone' | 'frozen' | 'users' | 'env' | 'checkpoint' | 'cleanup' | 'audit';
+  | 'seed'
+  | 'sync'
+  | 'clone'
+  | 'frozen'
+  | 'users'
+  | 'env'
+  | 'checkpoint'
+  | 'cleanup'
+  | 'audit';
 
 /** How a row is taken back, by its module's own removal: never all at once. */
 export interface InventoryTakeBack {

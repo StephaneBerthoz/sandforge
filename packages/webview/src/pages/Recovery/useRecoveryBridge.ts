@@ -46,7 +46,8 @@ export function recoveryErrorCodeOf(errorCode: string | null): RecoveryErrorCode
 
 /** What `recovery:users:config:export` answers. */
 export type UsersExportAnswer =
-  { status: 'saved'; orgId: string; fileName: string } | { status: 'cancelled'; orgId: string };
+  | { status: 'saved'; orgId: string; fileName: string }
+  | { status: 'cancelled'; orgId: string };
 
 /** What `recovery:users:config:import` answers. */
 export type UsersImportAnswer =

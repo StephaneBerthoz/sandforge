@@ -31,7 +31,8 @@ afterEach(() => {
 function harness(
   more: Record<string, Record<string, unknown>> = {},
   refreshed:
-    { organizationIdOf: () => string | undefined; previous: string[] } | undefined = undefined,
+    | { organizationIdOf: () => string | undefined; previous: string[] }
+    | undefined = undefined,
 ) {
   const journal = mkdtempSync(join(tmpdir(), 'sandforge-copies-handler-test-'));
   made.push(journal);
@@ -165,7 +166,8 @@ describe('dataops:copies', () => {
     await handler.handle(asked({ orgId: 'registry-1' }, 'req-4'));
 
     const answer = posted.find((m) => m.type === 'dataops:copies:response') as
-      { payload: { copies: Array<{ id: string }> } } | undefined;
+      | { payload: { copies: Array<{ id: string }> } }
+      | undefined;
     expect(answer?.payload.copies.map((c) => c.id)).toEqual([
       'op-window',
       'cli-op-1',

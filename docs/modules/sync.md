@@ -227,7 +227,7 @@ Before execution, the Review step shows:
   kept. **Copy the command line** copies the line that runs that file from a
   terminal, a dry run first, between the two orgs by their aliases:
   `npx sandforge sync --dry-run --source <alias> --target <alias> --config-file
-<name>.sandforge-sync.json --store .sandforge/sync`, the store keeping its
+  <name>.sandforge-sync.json --store .sandforge/sync`, the store keeping its
   watermarks and the files it copied between runs, as the panel keeps them.
   A line whose source and target are one org is refused, exit `2`, as the
   panel keeps its run disabled.

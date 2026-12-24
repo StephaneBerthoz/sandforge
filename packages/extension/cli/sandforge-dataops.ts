@@ -1074,7 +1074,8 @@ export function previewRefusals(
 ): RunRefusal[] {
   const missing =
     (preview.fieldsNotFound as
-      Array<{ objectApiName: string; fieldApiName: string }> | undefined) ?? [];
+      | Array<{ objectApiName: string; fieldApiName: string }>
+      | undefined) ?? [];
   const objects =
     (preview.objects as
       | Array<{

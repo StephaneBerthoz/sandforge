@@ -455,7 +455,8 @@ describe('frozen:load, the daily API requests its target has left', () => {
     await send('frozen:load:preview', {});
 
     const plan = posted('frozen:load:preview:response')[0]?.payload.plan as
-      { storage?: Record<string, unknown> } | undefined;
+      | { storage?: Record<string, unknown> }
+      | undefined;
     const message =
       "The load was refused before it wrote anything: the dataset's records take about 1.18 MB " +
       "of data storage, about 0.59 MB of it for what the target's automation creates under " +
@@ -485,7 +486,8 @@ describe('frozen:load, the daily API requests its target has left', () => {
     await send('frozen:load:preview', { muteAutomation: true });
 
     const muted = posted('frozen:load:preview:response')[0]?.payload.plan as
-      { storage?: Record<string, unknown> } | undefined;
+      | { storage?: Record<string, unknown> }
+      | undefined;
     expect(muted?.storage).toEqual({
       estimateMB: (302 * 2048) / (1024 * 1024),
       remainingMB: 1,
@@ -548,9 +550,11 @@ describe('frozen:load, the daily API requests its target has left', () => {
       await load();
       expect(loaderLoad).not.toHaveBeenCalled();
       const preview = posted('frozen:load:preview:response')[0]?.payload.plan as
-        { storage?: Record<string, unknown> } | undefined;
+        | { storage?: Record<string, unknown> }
+        | undefined;
       const gate = posted('frozen:load:error')[0]?.payload['storage'] as
-        Record<string, unknown> | undefined;
+        | Record<string, unknown>
+        | undefined;
       return [preview?.storage, gate];
     }
 
@@ -692,7 +696,8 @@ describe('frozen:load, the daily API requests its target has left', () => {
     expect(loaderLoad).not.toHaveBeenCalled();
     const uncountedWrites = { mb: 4.995, runs: 1, minutes: 1, writing: 1 };
     const preview = posted('frozen:load:preview:response')[0]?.payload.plan as
-      { storage?: Record<string, unknown> } | undefined;
+      | { storage?: Record<string, unknown> }
+      | undefined;
     const [error] = posted('frozen:load:error');
     expect(error?.payload).toMatchObject({
       code: 'FROZEN_STORAGE_EXCEEDED',
@@ -757,7 +762,8 @@ describe('frozen:load, the daily API requests its target has left', () => {
     expect(loaderLoad).toHaveBeenCalledTimes(1);
     expect(posted('frozen:load:error')).toEqual([]);
     const said = posted('frozen:load:response')[0]?.payload.report as
-      { apiRequests?: FrozenLoadApiRequests } | undefined;
+      | { apiRequests?: FrozenLoadApiRequests }
+      | undefined;
     expect(said?.apiRequests).toEqual({
       verdict: 'near',
       estimate: RUN,
@@ -786,7 +792,8 @@ describe('frozen:load, the daily API requests its target has left', () => {
 
     expect(loaderLoad).toHaveBeenCalledTimes(1);
     const said = posted('frozen:load:response')[0]?.payload.report as
-      { apiRequests?: FrozenLoadApiRequests } | undefined;
+      | { apiRequests?: FrozenLoadApiRequests }
+      | undefined;
     expect(said?.apiRequests).toMatchObject({ verdict: 'unread', estimate: RUN });
     expect(vi.mocked(deps.log).mock.calls.map(([line]) => line)).toContainEqual(
       expect.stringContaining('the daily API requests the target has left could not be read'),
@@ -812,7 +819,8 @@ describe('frozen:load, the daily API requests its target has left', () => {
     await send('frozen:load:preview', {});
 
     const plan = posted('frozen:load:preview:response')[0]?.payload.plan as
-      { apiRequests?: FrozenLoadApiRequests } | undefined;
+      | { apiRequests?: FrozenLoadApiRequests }
+      | undefined;
     expect(plan?.apiRequests).toMatchObject({
       verdict: 'exceeds',
       estimate: RUN,
@@ -848,7 +856,8 @@ describe('frozen:load, the daily API requests its target has left', () => {
     await send('frozen:load:preview', {});
 
     const plan = posted('frozen:load:preview:response')[0]?.payload.plan as
-      { storage?: Record<string, unknown> } | undefined;
+      | { storage?: Record<string, unknown> }
+      | undefined;
     expect(plan?.storage).toEqual({
       estimateMB: (4 * 2048) / (1024 * 1024),
       automationMB: 2048 / (1024 * 1024),
@@ -902,7 +911,8 @@ describe('frozen:load, the daily API requests its target has left', () => {
     await load({ pilot: true });
 
     const plan = posted('frozen:load:preview:response')[0]?.payload.plan as
-      { storage?: Record<string, unknown> } | undefined;
+      | { storage?: Record<string, unknown> }
+      | undefined;
     const [error] = posted('frozen:load:error');
     expect(plan?.storage).toEqual({
       estimateMB: 2048 / (1024 * 1024),
@@ -981,7 +991,8 @@ describe('frozen:load, the daily API requests its target has left', () => {
     await send('frozen:load:preview', {});
 
     const plan = posted('frozen:load:preview:response')[0]?.payload.plan as
-      { storage?: { refusal?: unknown }; apiRequests?: { verdict: string } } | undefined;
+      | { storage?: { refusal?: unknown }; apiRequests?: { verdict: string } }
+      | undefined;
     expect(plan?.storage?.refusal).toBeDefined();
     expect(plan?.apiRequests?.verdict).toBe('fits');
     expect(reads).toBe(1);

@@ -24,7 +24,8 @@ vi.mock('./sfSession.js', () => ({
 /** What each run handed the engine, and what the engine does with it. */
 const engine = vi.hoisted(() => ({
   run: undefined as
-    undefined | ((deps: SyncOrchestratorDeps, config: SyncConfig) => Promise<SyncExecutionResult>),
+    | undefined
+    | ((deps: SyncOrchestratorDeps, config: SyncConfig) => Promise<SyncExecutionResult>),
 }));
 vi.mock('../src/modules/sync/SyncOrchestrator.js', async (original) => ({
   ...(await original<typeof import('../src/modules/sync/SyncOrchestrator.js')>()),

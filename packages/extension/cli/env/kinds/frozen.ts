@@ -664,7 +664,8 @@ export function frozenDryRunCount(answer: FrozenDryRunAnswer): EnvDryRunCount {
   const objects = answer.objects ?? [];
   const total = objects.reduce((sum, object) => sum + object.toInsert, 0);
   const plan = postedOf(answer.posted, 'frozen:load:preview:response')?.['plan'] as
-    Record<string, unknown> | undefined;
+    | Record<string, unknown>
+    | undefined;
   const refusal =
     said.length > 0
       ? said.join(' ')
@@ -729,7 +730,8 @@ export function frozenRunCount(answer: FrozenRunAnswer): EnvRunCount {
  */
 export function reloadPurgedWhole(answer: FrozenRunAnswer): boolean {
   const report = postedOf(answer.posted, 'frozen:load:response')?.['report'] as
-    { purge?: { failures?: unknown[]; leftUnrecorded?: Record<string, number> } } | undefined;
+    | { purge?: { failures?: unknown[]; leftUnrecorded?: Record<string, number> } }
+    | undefined;
   const purge = report?.purge;
   if (purge === undefined) return false;
   const left = Object.values(purge.leftUnrecorded ?? {}).reduce((sum, n) => sum + n, 0);

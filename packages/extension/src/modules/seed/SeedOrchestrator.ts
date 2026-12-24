@@ -136,7 +136,8 @@ export interface InsertResult {
  * org has no such object (`absent`, with the feature it needs when known).
  */
 export type SeedObjectAccess =
-  { access: 'createable' } | { access: 'readOnly' | 'absent'; reason?: string };
+  | { access: 'createable' }
+  | { access: 'readOnly' | 'absent'; reason?: string };
 
 /**
  * What a run wrote, as the step after its writes reads it

@@ -424,7 +424,9 @@ export interface AIScenarioDraftRequest extends BaseMessage {
 
 /** The call of a scenario draft that failed: the plan, a topic's, or the pack once all were written. */
 export type ScenarioDraftFailedAt =
-  { call: 'plan' } | { call: 'topic'; topicKey: string } | { call: 'pack' };
+  | { call: 'plan' }
+  | { call: 'topic'; topicKey: string }
+  | { call: 'pack' };
 
 /**
  * A scenario draft, or how far it went.

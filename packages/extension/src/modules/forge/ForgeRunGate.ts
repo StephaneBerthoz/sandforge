@@ -4918,7 +4918,11 @@ export function removalStepsAutomationRefusal(
  * deletes; said in a reload's, a replay named "earlier loads" nobody made.
  */
 export type RemovalStepsSubject =
-  'removal' | 'reload' | 'reloadSweep' | 'replayAgain' | 'replayAgainSweep';
+  | 'removal'
+  | 'reload'
+  | 'reloadSweep'
+  | 'replayAgain'
+  | 'replayAgainSweep';
 
 /** The subjects that only delete: the sweep asked with a reload, or a replay run again. */
 const SWEEPS: ReadonlySet<RemovalStepsSubject> = new Set(['reloadSweep', 'replayAgainSweep']);

@@ -74,7 +74,8 @@ export interface FieldsLeftEmpty {
   encryptedFieldsLeftOut?: z.infer<typeof encryptedFieldsLeftOutSchema> | undefined;
   writtenWithoutFields?: z.infer<typeof writtenWithoutFieldsSchema> | undefined;
   lookupsLeftEmptyByFilter?:
-    ReadonlyArray<Omit<z.infer<typeof lookupLeftEmptySchema>, 'recordIds'>> | undefined;
+    | ReadonlyArray<Omit<z.infer<typeof lookupLeftEmptySchema>, 'recordIds'>>
+    | undefined;
 }
 
 /**

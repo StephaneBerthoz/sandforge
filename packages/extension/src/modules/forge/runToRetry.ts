@@ -38,7 +38,8 @@ export interface RunToRetry {
 
 /** The run to retry once the calls it never had an answer of were looked for, or why it is not retried. */
 export type LostCallsLookedFor =
-  { entry: ForgeExecutionResult; reconciled?: InFlightReconciliation } | { refused: string };
+  | { entry: ForgeExecutionResult; reconciled?: InFlightReconciliation }
+  | { refused: string };
 
 /** Where the retry reads the runs before it. */
 export interface RetrySources {

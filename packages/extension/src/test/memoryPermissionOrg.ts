@@ -90,7 +90,8 @@ export interface MemoryPermissionOrgSetup {
 
 /** One write the org was sent. */
 export type MemoryPermissionWrite =
-  { kind: 'insert'; permissionSetId: string; assigneeId: string } | { kind: 'delete'; id: string };
+  | { kind: 'insert'; permissionSetId: string; assigneeId: string }
+  | { kind: 'delete'; id: string };
 
 /** An error as jsforce raises it for a refused single-record call. */
 class OrgRefusal extends Error {

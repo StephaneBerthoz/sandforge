@@ -46,7 +46,9 @@ export function frozenConfigFileName(rootObject: string): string {
  * this machine —, or none named.
  */
 export type FrozenRulesFileInFile =
-  { kind: 'relative'; path: string } | { kind: 'leftOut' } | { kind: 'none' };
+  | { kind: 'relative'; path: string }
+  | { kind: 'leftOut' }
+  | { kind: 'none' };
 
 /** What `frozen:config:export` answers: the file to save, or what is missing to write one. */
 export type FrozenConfigExportResult =

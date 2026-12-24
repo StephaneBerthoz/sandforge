@@ -19,7 +19,11 @@ import {
 
 /** Categories of configuration that can be exported/imported. */
 export type ConfigCategory =
-  'syncMappings' | 'forgePlans' | 'pipelines' | 'anonymizationTemplates' | 'seedTemplates';
+  | 'syncMappings'
+  | 'forgePlans'
+  | 'pipelines'
+  | 'anonymizationTemplates'
+  | 'seedTemplates';
 
 /**
  * A category profiles listed up to 1.36, which none carries any more.

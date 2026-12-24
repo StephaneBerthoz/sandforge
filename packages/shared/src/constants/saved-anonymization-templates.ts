@@ -95,7 +95,10 @@ const SETTINGS_TAKEN: Readonly<
  * - `settingNotTaken`: a setting the method does not read, left from another one.
  */
 export type SavedRuleSettingProblem =
-  'constantValueMissing' | 'truncateLengthMissing' | 'maskKeepLastInvalid' | 'settingNotTaken';
+  | 'constantValueMissing'
+  | 'truncateLengthMissing'
+  | 'maskKeepLastInvalid'
+  | 'settingNotTaken';
 
 /**
  * Why a saved rule's settings would not do what its method says, or

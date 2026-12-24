@@ -91,7 +91,11 @@ const SECOND_DISPLAY = 1;
  * clock and an undelete are; one of the Metadata API's.
  */
 type Call =
-  `${'GET' | 'POST' | 'DELETE'} /${string}` | 'tooling' | 'identity' | 'soap' | 'metadata';
+  | `${'GET' | 'POST' | 'DELETE'} /${string}`
+  | 'tooling'
+  | 'identity'
+  | 'soap'
+  | 'metadata';
 
 interface Window {
   run: string;

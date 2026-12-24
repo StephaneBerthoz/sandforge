@@ -98,7 +98,9 @@ function takeDiscoveryMessage(event: MessageEvent): void {
   // SECURITY: Validate origin — only accept messages from the VSCode webview host.
   if (event.origin && !event.origin.startsWith('vscode-webview://')) return;
   const data = event.data as
-    { type?: unknown; correlationId?: unknown; payload?: unknown } | null | undefined;
+    | { type?: unknown; correlationId?: unknown; payload?: unknown }
+    | null
+    | undefined;
   if (!data || typeof data !== 'object') return;
   if (data.type !== 'forge:discover:response' && data.type !== 'forge:discover:error') return;
   const store = useForgeStore.getState();

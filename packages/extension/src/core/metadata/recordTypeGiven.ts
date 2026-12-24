@@ -39,7 +39,8 @@ import type { RecordTypeAvailability } from './recordTypeAvailability.js';
  * Master —; `given`, that type, and why.
  */
 export type GivenRecordType =
-  { kind: 'master' } | { kind: 'given'; info: RecordTypeAvailability; basis: RecordTypeGivenBasis };
+  | { kind: 'master' }
+  | { kind: 'given'; info: RecordTypeAvailability; basis: RecordTypeGivenBasis };
 
 const MASTER: GivenRecordType = { kind: 'master' };
 

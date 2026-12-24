@@ -148,7 +148,8 @@ export interface RecoveryUsersConfigSaveResponse extends BaseMessage {
 export interface RecoveryUsersConfigExportResponse extends BaseMessage {
   type: 'recovery:users:config:export:response';
   payload:
-    { status: 'saved'; orgId: string; fileName: string } | { status: 'cancelled'; orgId: string };
+    | { status: 'saved'; orgId: string; fileName: string }
+    | { status: 'cancelled'; orgId: string };
 }
 
 /**

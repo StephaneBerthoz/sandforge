@@ -722,7 +722,8 @@ export interface SeedScenarioPacksResponse extends BaseMessage {
  * the fields of `Knowledge__kav` a body can be written to, read off its describe.
  */
 export type SeedScenarioKnowledge =
-  { available: false; reason: string } | { available: true; bodyFields: string[] };
+  | { available: false; reason: string }
+  | { available: true; bodyFields: string[] };
 
 /**
  * A pack compiled for an org: the choices the run is sent with, the org's own
@@ -785,7 +786,9 @@ export interface SeedScenarioExecuteRequest extends BaseMessage {
 
 /** Where a test file can be written: a Salesforce DX project, a folder that is not one, or none open. */
 export type SeedScenarioProject =
-  { kind: 'dx'; dir: string } | { kind: 'folder'; dir: string } | { kind: 'none' };
+  | { kind: 'dx'; dir: string }
+  | { kind: 'folder'; dir: string }
+  | { kind: 'none' };
 
 /** How an org answered for its agents (`readAgentCatalog`). */
 export type SeedScenarioAgents =

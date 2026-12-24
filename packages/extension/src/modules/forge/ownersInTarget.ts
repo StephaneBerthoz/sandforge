@@ -74,7 +74,8 @@ export interface OwnersInTargetOrgs {
 
 /** The target's owner that stands for one read, and whether it was found by username; or why none. */
 export type SameOwner =
-  { id: string; byUsername: boolean } | { why: 'notInTarget' | 'inactive' | 'queueMissing' };
+  | { id: string; byUsername: boolean }
+  | { why: 'notInTarget' | 'inactive' | 'queueMissing' };
 
 /** Whether the object's field is the record's owner. */
 const OWNER_FIELD = 'OwnerId';
@@ -333,7 +334,12 @@ export function emptyOwnersTally(): OwnersTally {
 /** What a cleaned row says of its owner and of its other lookups at a user (`CleanedRecord`). */
 export interface RowOwner {
   readonly owner?:
-    'kept' | 'byUsername' | 'toRunningUser' | 'notInTarget' | 'inactive' | 'queueMissing';
+    | 'kept'
+    | 'byUsername'
+    | 'toRunningUser'
+    | 'notInTarget'
+    | 'inactive'
+    | 'queueMissing';
   readonly userLookups?: { readonly kept: number; readonly leftEmpty: number };
 }
 

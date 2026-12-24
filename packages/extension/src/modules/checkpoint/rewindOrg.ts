@@ -757,7 +757,12 @@ export function rewindOrgOf(conn: Connection): RewindOrg {
 
 /** The phase a rewind is in, as its progress says it. */
 export type RewindPhase =
-  'reading' | 'bringingBack' | 'recreating' | 'givingBack' | 'deleting' | 'checking';
+  | 'reading'
+  | 'bringingBack'
+  | 'recreating'
+  | 'givingBack'
+  | 'deleting'
+  | 'checking';
 
 /** How far a rewind is. */
 export interface RewindProgress {
@@ -2117,7 +2122,8 @@ class Rewind {
    * no automation was read, which asks about nothing.
    */
   private asked:
-    { automation: ForgeTargetAutomation; steps: ForgeRemovalSteps; accepted: boolean } | undefined;
+    | { automation: ForgeTargetAutomation; steps: ForgeRemovalSteps; accepted: boolean }
+    | undefined;
   /**
    * What its emails were counted on against what the org had left today of
    * each daily limit: the writes of its plan, then those of each record it
@@ -3311,7 +3317,8 @@ class Rewind {
     let deletable: boolean;
     try {
       const described = (await this.org.describe(DUPLICATE_SET_OBJECT)) as
-        { deletable?: unknown } | undefined;
+        | { deletable?: unknown }
+        | undefined;
       deletable = described?.deletable !== false;
     } catch {
       deletable = false;

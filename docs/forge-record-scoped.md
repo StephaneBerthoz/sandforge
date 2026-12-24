@@ -1137,7 +1137,7 @@ pnpm -C packages/extension exec tsx tools/recipe-forge-grappe.ts
   junction rows of another case, an invoice's lines — stay out of the clone.
 - **A record no query finds when a removal begins** is never sent. It counts
   as already gone when the org's recycle bin holds it (`queryAll`, `IsDeleted
-= true`); one found neither there nor in the org counts as not visible to
+  = true`); one found neither there nor in the org counts as not visible to
   the user the removal runs as (`notVisible`), never as removed, and the run
   stays offered for it. No read tells such a record out of the session's
   sight from one deleted for good: the org keeps no deleted price book entry

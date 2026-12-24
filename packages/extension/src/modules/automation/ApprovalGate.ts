@@ -25,7 +25,9 @@ export interface ApprovalQuestion extends ApprovalRequest {
  * asks in (`terminal`), or given ahead with `--approve` (`commandLine`).
  */
 export type ApprovalAnswer =
-  'approve' | 'reject' | { decision: 'approve' | 'reject'; via: PipelineApprovalChannel };
+  | 'approve'
+  | 'reject'
+  | { decision: 'approve' | 'reject'; via: PipelineApprovalChannel };
 
 /** What the gate needs from the window, or from the command line. */
 export interface ApprovalGateDeps {

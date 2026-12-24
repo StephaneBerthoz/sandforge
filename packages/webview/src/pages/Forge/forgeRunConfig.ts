@@ -45,7 +45,9 @@ export function inputModeKeyOf(mode: ForgeInputMode): string {
  */
 export function clonesFromRecords(
   config:
-    Pick<ForgeConfig, 'inputMode' | 'recordId' | 'soqlQuery' | 'queryScope'> | null | undefined,
+    | Pick<ForgeConfig, 'inputMode' | 'recordId' | 'soqlQuery' | 'queryScope'>
+    | null
+    | undefined,
 ): boolean {
   return isRecordScoped(config);
 }

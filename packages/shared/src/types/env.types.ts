@@ -630,7 +630,12 @@ export type EnvScript =
  * the run, and the run's own file names what it wrote.
  */
 export type EnvResourceStatus =
-  'applying' | 'applied' | 'partial' | 'failed' | 'destroying' | 'destroyed';
+  | 'applying'
+  | 'applied'
+  | 'partial'
+  | 'failed'
+  | 'destroying'
+  | 'destroyed';
 
 /** What a run created of one object, and what the org refused. */
 export interface EnvRunObject {
@@ -1143,7 +1148,8 @@ export type ProductionEndpoints = NonNullable<EnvAuditResult['endpoints']>;
  * until when, and the line that does; or why it does not.
  */
 export type EnvRewindUndo =
-  { offered: true; until: string; line: string } | { offered: false; why: string };
+  | { offered: true; until: string; line: string }
+  | { offered: false; why: string };
 
 /**
  * What `reset` and `destroy --rewind` answer with `--json`: the org rewound

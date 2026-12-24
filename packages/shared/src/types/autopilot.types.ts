@@ -374,7 +374,12 @@ export interface AutopilotFitEmptied {
  * may write (`--max-total`), the caps asked; `whole` when nothing was cut.
  */
 export type AutopilotFitHeldBy =
-  'storage' | 'within' | 'apiRequests' | 'maxTotal' | 'caps' | 'whole';
+  | 'storage'
+  | 'within'
+  | 'apiRequests'
+  | 'maxTotal'
+  | 'caps'
+  | 'whole';
 
 /** The bound the least a plan can be cut to, or its caps, stay past: what it takes, and what fits. */
 export type AutopilotFitOver =
@@ -777,7 +782,11 @@ export interface PIIFieldDetection {
    * Compliance Categorization, Data Sensitivity Level).
    */
   readonly detectionMethod:
-    'field_name' | 'regex' | 'content_sampling' | 'ai' | 'org_classification';
+    | 'field_name'
+    | 'regex'
+    | 'content_sampling'
+    | 'ai'
+    | 'org_classification';
   /** Confidence score (0-1) */
   readonly confidence: number;
   /** Suggested anonymization method */

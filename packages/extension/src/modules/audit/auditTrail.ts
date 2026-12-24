@@ -180,7 +180,8 @@ function isAuditEntry(value: unknown): value is AuditLogEntry {
 
 /** Where the records of a run came from. */
 export type RunSource =
-  { origin: 'org'; orgId: string } | { origin: Exclude<LineageOrigin, 'org'>; label?: string };
+  | { origin: 'org'; orgId: string }
+  | { origin: Exclude<LineageOrigin, 'org'>; label?: string };
 
 /**
  * The code of a run the user cancelled before it started — while Production

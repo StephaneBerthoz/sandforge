@@ -2913,7 +2913,8 @@ export async function frozenAnswer(
       if (mapping) answer.mapping = mapping;
       const result = last('frozen:remove:response')?.result as FrozenRemovalResult | undefined;
       const preview = last('frozen:remove:preview:response')?.preview as
-        FrozenRemovalPreview | undefined;
+        | FrozenRemovalPreview
+        | undefined;
       if (result) {
         answer.status = result.status;
         if (result.mutedAutomation) answer.mutedAutomation = result.mutedAutomation;
@@ -3623,7 +3624,8 @@ export async function runFrozen(
     if (answered.some((m) => m.type === 'frozen:remove:sweep:error')) return undefined;
     const listed = answered.filter((m) => m.type === 'frozen:remove:sweep:response').at(-1)
       ?.payload as
-      { listing?: ForgeSweepListing; otherLoads?: FrozenReloadSweepListing[] } | undefined;
+      | { listing?: ForgeSweepListing; otherLoads?: FrozenReloadSweepListing[] }
+      | undefined;
     const listings = [
       ...(listed?.listing ? [listed.listing] : []),
       ...(listed?.otherLoads ?? []).map(({ listing }) => listing),
@@ -3667,7 +3669,8 @@ export async function runFrozen(
     });
     // The load's own count gate, said of the plan it would be held to.
     const plan = posted.find((m) => m.type === 'frozen:load:preview:response')?.payload?.plan as
-      FrozenLoadPlanInfo | undefined;
+      | FrozenLoadPlanInfo
+      | undefined;
     // Required fields the configuration leaves empty leave no plan: said on
     // the error's line, they are among the refusals, under LOAD_CONFIG, with
     // what else the preview found a load would be refused for, each said. So
@@ -4001,7 +4004,8 @@ export async function runFrozen(
     const answered = posted.splice(before);
     failed = failedBefore;
     return answered.find((m) => m.type === 'frozen:remove:sweep:response')?.payload?.listing as
-      ForgeSweepListing | undefined;
+      | ForgeSweepListing
+      | undefined;
   }
 
   /**
@@ -4020,7 +4024,8 @@ export async function runFrozen(
   ): Promise<void> {
     const sweep = (
       posted.filter((m) => m.type === 'frozen:remove:response').at(-1)?.payload?.result as
-        FrozenRemovalResult | undefined
+        | FrozenRemovalResult
+        | undefined
     )?.sweep;
     if (!sweep || !targetConn) return;
     const settled = await settleLoadCall({
@@ -4440,7 +4445,8 @@ export async function runFrozen(
           // the clone's: ending 0, it read as an empty list to a script.
           const listed = posted.filter((m) => m.type === 'frozen:remove:sweep:response').at(-1)
             ?.payload as
-            { listing?: ForgeSweepListing; otherLoads?: FrozenReloadSweepListing[] } | undefined;
+            | { listing?: ForgeSweepListing; otherLoads?: FrozenReloadSweepListing[] }
+            | undefined;
           sweepListRefused = [
             listed?.listing,
             ...(listed?.otherLoads ?? []).map(({ listing }) => listing),
@@ -4549,7 +4555,8 @@ export async function runFrozen(
       );
       await send('frozen:rules:draft', { sourceOrgId });
       const drafted = posted.find((m) => m.type === 'frozen:rules:draft:response')?.payload as
-        FrozenRulesDraftResult | undefined;
+        | FrozenRulesDraftResult
+        | undefined;
       if ((drafted?.proposedKeep.length ?? 0) > 0) {
         log(approveLine(args.configPath ?? '', args.source ?? '', args.sasDir));
       }
@@ -4571,7 +4578,8 @@ export async function runFrozen(
       quiet = false;
     }
     const status = posted.find((m) => m.type === 'frozen:status:response')?.payload?.status as
-      { rules?: FrozenRulesFileInfo } | undefined;
+      | { rules?: FrozenRulesFileInfo }
+      | undefined;
     for (const line of rulesReviewLines(status?.rules)) log(line);
   }
 }

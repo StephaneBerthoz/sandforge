@@ -7,7 +7,8 @@ export type EnglishNamespace = keyof typeof import('./locales/en.json');
 /** Whether i18next holds `namespace` of the English catalogue yet. */
 function holdsEnglish(namespace: string): boolean {
   const english = i18n.getResourceBundle('en', 'translation') as
-    Record<string, unknown> | undefined;
+    | Record<string, unknown>
+    | undefined;
   return english !== undefined && namespace in english;
 }
 

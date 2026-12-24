@@ -106,7 +106,8 @@ export interface SampleLinksInput {
  * too big to copy whole, only as the records kept name them.
  */
 export type SampleObjectClass =
-  { kind: 'whole'; why: WholeOrgSampleWholeReason } | { kind: 'drawn'; rooted: boolean };
+  | { kind: 'whole'; why: WholeOrgSampleWholeReason }
+  | { kind: 'drawn'; rooted: boolean };
 
 /**
  * A lookup of an object of the run (`objectApiName.field`) at one object it

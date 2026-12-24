@@ -44,7 +44,11 @@ export interface CronFields {
  * - `notExact`: no single line in the other zone runs at the same moments.
  */
 export type CronZoneRefusalCode =
-  'unknownTimezone' | 'unreadable' | 'seconds' | 'eitherDay' | 'notExact';
+  | 'unknownTimezone'
+  | 'unreadable'
+  | 'seconds'
+  | 'eitherDay'
+  | 'notExact';
 
 /** A schedule refused, with why, in English. */
 export interface CronZoneRefusal {

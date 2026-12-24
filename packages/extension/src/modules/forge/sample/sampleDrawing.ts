@@ -98,7 +98,10 @@ import { StratifiedRoots, strataTakesOf } from './sampleStrata.js';
  * set up as a clone of every record, or the other way (`SAMPLE_PLAN_MISMATCH`).
  */
 export type SampleRefusalCode =
-  'SAMPLE_TOO_LARGE' | 'SAMPLE_CANNOT_FIT' | 'SAMPLE_PLAN_GONE' | 'SAMPLE_PLAN_MISMATCH';
+  | 'SAMPLE_TOO_LARGE'
+  | 'SAMPLE_CANNOT_FIT'
+  | 'SAMPLE_PLAN_GONE'
+  | 'SAMPLE_PLAN_MISMATCH';
 
 /** A run of a sample stopped before its first write, nothing written: see {@link SampleRefusalCode}. */
 export class SampleRefusedError extends Error {

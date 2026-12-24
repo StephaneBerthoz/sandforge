@@ -568,9 +568,11 @@ describe('AutopilotHandler', () => {
 
       const messages = postedMessages(deps);
       const responseA = messages.find((m) => m.correlationId === 'scan-A') as
-        (BaseMessage & { payload: { graph: unknown } }) | undefined;
+        | (BaseMessage & { payload: { graph: unknown } })
+        | undefined;
       const responseB = messages.find((m) => m.correlationId === 'scan-B') as
-        (BaseMessage & { payload: { graph: unknown } }) | undefined;
+        | (BaseMessage & { payload: { graph: unknown } })
+        | undefined;
       expect(responseA?.type).toBe('autopilot:schema-result');
       expect(responseB?.type).toBe('autopilot:schema-result');
       expect(responseA?.payload.graph).toBe(graphA);
@@ -1337,7 +1339,8 @@ describe('AutopilotHandler', () => {
       await running;
 
       const completed = postedMessages(deps).find((m) => m.type === 'autopilot:completed') as
-        (BaseMessage & { payload: Record<string, unknown> }) | undefined;
+        | (BaseMessage & { payload: Record<string, unknown> })
+        | undefined;
       expect(completed?.payload).not.toHaveProperty('emailsHeldForTheirTask');
     });
 

@@ -30,7 +30,8 @@ export interface TemplateFileProblem {
 
 /** What a file read as a template gives: the template, or every problem it holds. */
 export type TemplateFileReading =
-  { ok: true; template: ImportedTemplate } | { ok: false; problems: TemplateFileProblem[] };
+  | { ok: true; template: ImportedTemplate }
+  | { ok: false; problems: TemplateFileProblem[] };
 
 /** The field a rule of the file names, when it names one as text. */
 function fieldOf(rules: unknown, index: number): string | undefined {

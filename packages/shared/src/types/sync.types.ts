@@ -45,7 +45,13 @@ export type SyncConflictStrategy = Exclude<ConflictStrategy, 'manual'>;
 
 /** Field mapping type */
 export type MappingType =
-  'direct' | 'rename' | 'transform' | 'constant' | 'formula' | 'exclude' | 'add_on';
+  | 'direct'
+  | 'rename'
+  | 'transform'
+  | 'constant'
+  | 'formula'
+  | 'exclude'
+  | 'add_on';
 
 /** Transform rule type */
 export type TransformRuleType =
@@ -1217,7 +1223,12 @@ export interface SyncFilterNotFollowed {
  * the target can find a record by as the run writes it.
  */
 export type SyncUnwritableReason =
-  'notInTarget' | 'notCreateable' | 'notUpdateable' | 'unread' | 'notAKey' | 'notAMatchKey';
+  | 'notInTarget'
+  | 'notCreateable'
+  | 'notUpdateable'
+  | 'unread'
+  | 'notAKey'
+  | 'notAMatchKey';
 
 /**
  * What a write that matches on fields (`SyncObjectConfig.matchKey`) found in
@@ -1762,7 +1773,12 @@ export interface CDCEvent {
 
 /** Status of a real-time sync session */
 export type RealTimeSyncStatus =
-  'disconnected' | 'connecting' | 'connected' | 'syncing' | 'paused' | 'error';
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'syncing'
+  | 'paused'
+  | 'error';
 
 /** Metrics for a real-time sync session */
 export interface RealTimeSyncMetrics {

@@ -397,11 +397,8 @@ describe('a Frozen reload of an opportunity whose synced quote the target alread
 
   async function reload(dataset: FrozenDataset, config: FrozenLoadConfig) {
     const org = quoteSyncOrg({ Quote: [{ Id: HELD_QUOTE, Name: 'Quote' }] });
-    const deps = depsOf(
-      org,
-      { ...config, identityKeys: { Quote: ['Name'] } },
-      async (_org, soql) =>
-        soql.startsWith('SELECT Id, Name FROM Quote') ? [{ Id: HELD_QUOTE, Name: 'Quote' }] : [],
+    const deps = depsOf(org, { ...config, identityKeys: { Quote: ['Name'] } }, async (_org, soql) =>
+      soql.startsWith('SELECT Id, Name FROM Quote') ? [{ Id: HELD_QUOTE, Name: 'Quote' }] : [],
     );
     const report = await new FrozenDatasetLoader(deps).load({
       orgId: '00D-target',

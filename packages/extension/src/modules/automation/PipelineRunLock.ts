@@ -85,7 +85,8 @@ export interface PipelineRunLockRequest {
  * lock this one replaced, which the caller says in a line.
  */
 export type PipelineRunLockOutcome =
-  { lock: PipelineRunLock; tookOver?: PipelineRunLockHolder } | { busy: PipelineRunLockHolder };
+  | { lock: PipelineRunLock; tookOver?: PipelineRunLockHolder }
+  | { busy: PipelineRunLockHolder };
 
 const RUN_LOCKS = linkedLockKind((content) => {
   const parsed = runLockFileSchema.safeParse(content);

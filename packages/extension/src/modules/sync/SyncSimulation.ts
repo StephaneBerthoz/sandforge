@@ -220,7 +220,13 @@ export interface ObjectSimulationInput {
  * hold, or one it holds more than once — or, for a delete, leave it out.
  */
 export type SimulatedRecord =
-  'insert' | 'update' | 'delete' | 'noKey' | 'notInTarget' | 'notSent' | 'ambiguous';
+  | 'insert'
+  | 'update'
+  | 'delete'
+  | 'noKey'
+  | 'notInTarget'
+  | 'notSent'
+  | 'ambiguous';
 
 /** The kinds of {@link SimulatedRecord} the target refuses. */
 export const REFUSED_BY_THE_TARGET: ReadonlySet<SimulatedRecord> = new Set([

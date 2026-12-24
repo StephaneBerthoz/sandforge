@@ -89,7 +89,8 @@ export type AccessLeftOutReason = CheckpointAccessLeftOutCode;
 
 /** How an object is held, or why it is not, with what the reason names. */
 export type ObjectCoverage =
-  { access: 'object' | 'parent' } | { reason: AccessLeftOutReason; detail?: string };
+  | { access: 'object' | 'parent' }
+  | { reason: AccessLeftOutReason; detail?: string };
 
 /** Tasks and events, in lower case. */
 const ACTIVITIES: ReadonlySet<string> = new Set(['task', 'event']);

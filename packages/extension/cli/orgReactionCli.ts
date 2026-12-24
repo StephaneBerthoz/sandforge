@@ -207,7 +207,8 @@ export async function syncOrgReaction(ask: {
   muted?: Pick<MutedAutomation, 'silenced' | 'stillRan'>;
   sent?: () => number;
   gate:
-    { verdict: ApiBudgetCheck['verdict']; observeSkipped?: true; remaining?: number } | undefined;
+    | { verdict: ApiBudgetCheck['verdict']; observeSkipped?: true; remaining?: number }
+    | undefined;
   interrupted: boolean;
 }): Promise<RunOrgReaction> {
   return readOrgReaction({

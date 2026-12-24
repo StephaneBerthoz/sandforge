@@ -272,7 +272,8 @@ describe('OrgHandler', () => {
         );
 
         const saved = (deps.orgRegistry.saveOrg as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as
-          SalesforceOrg | undefined;
+          | SalesforceOrg
+          | undefined;
         expect(saved).toMatchObject({ orgType, safetyTier, metadata: { edition } });
         // A list of features was written on every connection, empty, and read
         // by nothing.

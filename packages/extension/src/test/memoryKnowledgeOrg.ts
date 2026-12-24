@@ -427,7 +427,8 @@ export class MemoryKnowledgeOrg extends MemoryRemovalOrg {
     if (!publication || request.method.toUpperCase() !== 'PATCH') return super.request(request);
     this.requests++;
     const body = (typeof request.body === 'string' ? JSON.parse(request.body) : request.body) as
-      { publishStatus?: unknown } | undefined;
+      | { publishStatus?: unknown }
+      | undefined;
     const status = String(body?.publishStatus ?? '');
     this.publications.push({ versionId: publication[1], status });
     return this.publish(publication[1], status);

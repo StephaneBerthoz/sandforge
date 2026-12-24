@@ -161,7 +161,8 @@ export type EnvRunPreview =
  * and said why under its code.
  */
 export type EnvDryRun =
-  { answer: EnvDryRunAnswer } | { failed: string; refused?: { code: string; message: string } };
+  | { answer: EnvDryRunAnswer }
+  | { failed: string; refused?: { code: string; message: string } };
 
 /** What the target has left today, read once from its `/limits`. */
 export interface EnvBudget {

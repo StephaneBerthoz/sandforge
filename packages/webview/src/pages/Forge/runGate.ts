@@ -118,10 +118,13 @@ export function takeGateStop(event: MessageEvent): void {
   // SECURITY: Validate origin — only accept messages from the VSCode webview host.
   if (event.origin && !event.origin.startsWith('vscode-webview://')) return;
   const data = event.data as
-    { type?: unknown; correlationId?: unknown; payload?: unknown } | null | undefined;
+    | { type?: unknown; correlationId?: unknown; payload?: unknown }
+    | null
+    | undefined;
   if (!data || typeof data !== 'object' || data.type !== 'forge:execute:error') return;
   const payload = data.payload as
-    { gate?: unknown; checkpoint?: unknown; sampleOffer?: unknown; message?: unknown } | undefined;
+    | { gate?: unknown; checkpoint?: unknown; sampleOffer?: unknown; message?: unknown }
+    | undefined;
   const stop = forgeRunGateStopOf(payload?.gate);
   if (!stop) return;
   const forge = useForgeStore.getState();

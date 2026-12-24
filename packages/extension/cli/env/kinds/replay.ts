@@ -1114,7 +1114,8 @@ export function replayRunCount(answer: ReplayRunAnswer): EnvRunCount {
  */
 export function replayPurgedWhole(answer: ReplayRunAnswer): boolean {
   const purge = answer.result?.['purge'] as
-    { failures?: unknown[]; leftUnrecorded?: Record<string, number> } | undefined;
+    | { failures?: unknown[]; leftUnrecorded?: Record<string, number> }
+    | undefined;
   if (purge === undefined) return false;
   const left = Object.values(purge.leftUnrecorded ?? {}).reduce((sum, n) => sum + n, 0);
   return (purge.failures ?? []).length === 0 && left === 0;

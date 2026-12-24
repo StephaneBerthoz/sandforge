@@ -204,7 +204,8 @@ export interface ToolingRetrieve {
  * alone, which a composite never reads past.
  */
 export type ToolingAnswer =
-  { records: Array<Record<string, unknown>>; more?: true } | { refused: string; halted?: true };
+  | { records: Array<Record<string, unknown>>; more?: true }
+  | { refused: string; halted?: true };
 
 /**
  * Every page of `soql` from a connection, or from its Tooling API, and the

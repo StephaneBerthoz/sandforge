@@ -684,7 +684,8 @@ export async function openAutopilotNode(
   const node = String(progress.objectName);
   await page.evaluate((name) => {
     const store = (window as unknown as Record<string, unknown>).__AUTOPILOT_STORE__ as
-      { getState: () => { selectNode: (selected: string) => void } } | undefined;
+      | { getState: () => { selectNode: (selected: string) => void } }
+      | undefined;
     store?.getState().selectNode(name);
   }, node);
   await page.getByTestId('control-tab-node').click();

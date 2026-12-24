@@ -285,7 +285,8 @@ export function compositeBody(
 
 /** What one subrequest came to. */
 type SubAnswer =
-  { ok: true; status: number; body: unknown } | { ok: false; refused: string; halted: boolean };
+  | { ok: true; status: number; body: unknown }
+  | { ok: false; refused: string; halted: boolean };
 
 /**
  * The answers of a composite to its subrequests by reference, or undefined

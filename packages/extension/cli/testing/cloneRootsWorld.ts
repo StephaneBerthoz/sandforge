@@ -225,7 +225,8 @@ function organizationOf(soql: string, id: string) {
 
 /** A request the source is sent: a statement, the next page of one, or a REST call. */
 type SourceRequest =
-  string | { url: string; soql?: string; all?: boolean; next?: string; method?: string };
+  | string
+  | { url: string; soql?: string; all?: boolean; next?: string; method?: string };
 
 /**
  * The source as the command reaches it: its statements answered by `org`, an
