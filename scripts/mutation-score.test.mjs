@@ -189,12 +189,12 @@ test('the Stryker workflow gives each config a run time its cold runs fit in', (
 
 /**
  * The extension leg on GitHub's runners, read from the logs of its runs of
- * 17 November to 2 December 2026, in seconds: the setup before Stryker starts,
+ * 17 November to 24 December 2026, in seconds: the setup before Stryker starts,
  * the initial test run, and the mutation phase after it. The longest of each
  * over the runs since 3 November are here. On 44098161849 the job's own limit,
  * thirty minutes then, cut the mutation phase at 399 mutants of 413, so its
- * figure is the least that phase needed. From 20 November the initial test
- * run took up to 12 min 11 s, a quarter longer than the longest before.
+ * figure is the least that phase needed. On 51450946467 the config's own, twenty
+ * minutes then, cut the initial test run, whose figure is the least it needed.
  */
 const RUNNER_RUNS = [
   { run: 44238683596, setup: 26, initial: 583, mutation: 544 },
@@ -204,6 +204,10 @@ const RUNNER_RUNS = [
   { run: 44395185297, setup: 45, initial: 515, mutation: 581 },
   { run: 44783396765, setup: 30, initial: 727, mutation: 1052 },
   { run: 45122739448, setup: 29, initial: 731, mutation: 2 },
+  { run: 51320701185, setup: 26, initial: 1003, mutation: 5791 },
+  { run: 51371111330, setup: 31, initial: 1155, mutation: 8 },
+  { run: 51450946467, setup: 26, initial: 1200, mutation: 0 },
+  { run: 51511112639, setup: 25, initial: 1177, mutation: 5357 },
 ];
 
 test('the extension config gives its initial test run half again the longest a runner took', () => {
@@ -211,6 +215,8 @@ test('the extension config gives its initial test run half again the longest a r
   // release pull requests among them, while the same commits went green on
   // other runs at 8 min 35 s: the tests that reach the engine had grown from
   // 9 185 to 13 063 in a fortnight, and a runner's pace varies from run to run.
+  // At twenty it cut one of 23 December, of a commit that took 14 min 27 s when
+  // run again.
   const ceiling = readConfig('stryker.extension.conf.json').dryRunTimeoutMinutes * 60;
   const longest = Math.max(...RUNNER_RUNS.map(({ initial }) => initial));
   assert.ok(
@@ -234,19 +240,18 @@ test('the Stryker job outlasts its setup, the initial test run its configs allow
 });
 
 /**
- * The extension leg's run that tested the most mutants on a runner, 830 of
- * 1 544 on 13 November 2026, in seconds: the nearest to a run with no
- * incremental cache in the two hundred since 16 October, none of which was
- * one. Its config held 1 718 mutants on 2 December.
+ * The extension leg's longest run with no incremental cache on a runner, on
+ * 23 December 2026, in seconds: it tested every mutant its config holds, in
+ * 114 minutes with its setup, where the job's limit was 120.
  */
-const WIDEST_RUN = { run: 43422760986, initial: 523, mutants: 830, mutation: 1018 };
-const EXTENSION_MUTANTS = 1718;
+const WIDEST_RUN = { run: 51320701185, initial: 1003, mutants: 1810, mutation: 5791 };
+const EXTENSION_MUTANTS = 1810;
 
 test('the Stryker job outlasts a run that tests every mutant, as a lost cache or a forced dispatch runs it', () => {
   // Cut, such a run writes no incremental report and its job saves no cache:
   // the next run starts from nothing again, and is cut again. A mutant is
   // priced as on the widest run, scaled by how much longer the initial test
-  // run takes since: the tests that reach the engine grew with it.
+  // run took on the slowest runner met.
   const job = strykerYaml.slice(strykerYaml.indexOf('\njobs:'));
   const limit = Number(job.match(/^\s+timeout-minutes: (\d+)/m)?.[1]) * 60;
   const ceiling = readConfig('stryker.extension.conf.json').dryRunTimeoutMinutes * 60;

@@ -9,11 +9,13 @@ name: Stryker Mutation Testing
 #
 # On a GitHub runner the extension engine's initial test run alone runs every
 # test that reaches the engine, 13 063 of the extension's 20 360 on 18 November
-# 2026 and 13 332 of 20 713 on 20 November, on one worker. It took 4 min 55 s
-# to 10 min 10 s from 3 to 19 November, and up to 12 min 11 s from 20 November
-# to 2 December. The ten minutes its config gave it until 19 November cut it
-# on six runs of 17 and 18 November, release pull requests among them; its
-# config gives it twenty.
+# 2026 and 17 747 on 23 December, on one worker. It took 4 min 55 s to 10 min
+# 10 s from 3 to 19 November, up to 12 min 11 s to 2 December, and up to 19 min
+# 37 s to 24 December, when the nightly of one commit took from 11 min 23 s to
+# 16 min 33 s with the runner it was given. The ten minutes its config gave it
+# until 19 November cut it on six runs, and the twenty it gave it until
+# 24 December on one, which run again took 14 min 27 s; its config gives it
+# thirty.
 #
 # The paths are everything that changes what a run measures: the mutated code,
 # the test setup and runner config each suite loads, the Stryker configs, and
@@ -87,17 +89,15 @@ jobs:
     # it until 19 November cut one at 399 mutants of 413.
     #
     # A run that tests every mutant, a lost cache's or a dispatch with force,
-    # needs more: none of the two hundred runs since 16 October was one, the
-    # widest tested 830 mutants of 1 544 in 17 minutes, and the config held
-    # 1 718 on 2 December. Priced so, each mutant 40 % dearer as the initial
-    # test run is longer since, such a run takes about an hour: 12 minutes of
-    # initial test run, 49 of mutants. Cut at an hour, it would write no
-    # incremental report and save no cache, and every run after it would
-    # start from nothing and be cut in turn. So the limit holds the
-    # twenty minutes its config gives the initial test run and half again that
-    # mutation phase. It is there to stop a hung test runner, not to budget
-    # the run.
-    timeout-minutes: 120
+    # needs more. Eight of 23 and 24 December tested 1 762 to 1 810 mutants, all
+    # the config holds or nearly, in 78 to 114 minutes, where this limit was
+    # 120: the longest spent 17 minutes in its initial test run and 97 on mutants.
+    # Cut, such a run writes no incremental report and saves no cache, and
+    # every run after it starts from nothing and is cut in turn. So the limit
+    # holds the thirty minutes its config gives the initial test run and half
+    # again that mutation phase, on a runner as slow as the slowest met. It is
+    # there to stop a hung test runner, not to budget the run.
+    timeout-minutes: 210
     strategy:
       fail-fast: false
       matrix:
