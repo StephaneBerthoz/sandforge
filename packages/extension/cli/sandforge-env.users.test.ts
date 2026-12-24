@@ -1050,7 +1050,11 @@ describe('a replay resource', () => {
     // stopped before it answered is named by it.
     const folder = (await stateOf()).store.folderOf(ORG_ID, ENV);
     expect(JSON.parse(readFileSync(join(folder, 'templates', 'test-data.1.json'), 'utf8'))).toEqual(
-      { command: 'replay', checkpoint: { id: CHECKPOINT, organizationId: from } },
+      {
+        command: 'replay',
+        checkpoint: { id: CHECKPOINT, organizationId: from },
+        choices: { mask: false },
+      },
     );
 
     const destroyed = await destroy();

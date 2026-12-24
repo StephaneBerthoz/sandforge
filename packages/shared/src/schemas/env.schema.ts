@@ -1951,6 +1951,12 @@ const envActionDrawSchema = z.strictObject({
  */
 const envRefusalCodesSchema = z.array(z.string().min(1).max(64)).min(1).max(50);
 
+/** Records of one object that stay with the personal data a lower mode wrote. */
+const envPersonalDataLeftSchema = z
+  .array(z.strictObject({ object: apiNameSchema, records: countSchema }))
+  .min(1)
+  .max(1_000);
+
 /** A refusal with its code, as `refused` carries it in every script's `--json`. */
 const envRunRefusalSchema = z.strictObject({
   code: z.string().min(1).max(64),
@@ -1975,6 +1981,8 @@ export const envActionSchema = z.strictObject({
   heldUnread: z.literal(true).optional(),
   /** Of a drifted resource, the codes of what would refuse its replace now, where something would. */
   replaceRefusalCodes: envRefusalCodesSchema.optional(),
+  /** What stays with the personal data a lower mode wrote: once replaced, or in the org now. */
+  personalDataLeft: envPersonalDataLeftSchema.optional(),
   /** What the plan says of it beside why: a production source's data, and what is done to it. */
   notes: z.array(z.string().min(1).max(2_000)).max(20).optional(),
   /** A users resource's: each user, its address as read, and what applying would change. */
@@ -2317,6 +2325,18 @@ export const envRunResultSchema = z.strictObject({
   skipped: z
     .array(z.strictObject({ resource: envNameSchema, why: z.string().min(1).max(2_000) }))
     .max(ENV_MAX_RESOURCES * 2)
+    .optional(),
+  /** Of an apply, what stays of the runs a resource wrote in a lower mode than it goes in now. */
+  personalDataLeft: z
+    .array(
+      z.strictObject({
+        resource: envNameSchema,
+        objects: envPersonalDataLeftSchema,
+        message: z.string().min(1).max(4_000),
+      }),
+    )
+    .min(1)
+    .max(ENV_MAX_RESOURCES)
     .optional(),
   status: z.enum(['success', 'partial', 'failure', 'cancelled']),
   /** Why nothing was done, when it was refused before its first step. */

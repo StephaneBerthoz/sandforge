@@ -104,7 +104,19 @@ function nothingToDoLines(plan: EnvPlan, target: string): string[] {
       `${drifted.length} resource${one ? '' : 's'} drifted (${drifted.join(', ')}), which an ` +
         `apply leaves as ${one ? 'it is' : 'they are'}`,
     );
-    ways.push(...replaceWays(actions));
+    // Replaced, a resource leaves again what a lower mode wrote and someone
+    // changed: its own line names what takes those back.
+    const again = actions.filter((action) => action.personalDataLeft === undefined);
+    const left = actions.filter((action) => action.personalDataLeft !== undefined);
+    if (again.length > 0) ways.push(...replaceWays(again));
+    if (left.length > 0) {
+      const one = left.length === 1;
+      ways.push(
+        `Records of ${left.map(({ resource }) => resource).join(', ')} stay with the personal ` +
+          `data a lower mode wrote, and an apply ends in exit 3 while they are there: ` +
+          `${one ? 'its line' : 'the lines'} above ${one ? 'names' : 'name'} what takes them back.`,
+      );
+    }
   }
   if (drift?.unread !== undefined) {
     moved.push('the whole org could not be compared with the checkpoint after the last apply');

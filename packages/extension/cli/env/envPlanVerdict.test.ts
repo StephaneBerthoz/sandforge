@@ -78,6 +78,20 @@ const endOf = (planned: EnvPlan): string[] =>
 const CHECKPOINT = 'ck-20261025-090330-a1b2';
 
 describe('what a plan that would change nothing ends on', () => {
+  it('sends to the line of a resource whose records stay with what a lower mode wrote, offering a replace for the others alone', () => {
+    const left = {
+      ...action('customers', 'drifted'),
+      personalDataLeft: [{ object: 'Account', records: 2 }],
+    };
+    const stays =
+      'Records of customers stay with the personal data a lower mode wrote, and an apply ends ' +
+      'in exit 3 while they are there: its line above names what takes them back.';
+    expect(endOf(plan({ actions: [left] })).at(-1)).toBe(stays);
+    expect(endOf(plan({ actions: [left, action('accounts', 'drifted')] })).at(-1)).toBe(
+      `To apply it again: env apply with --replace accounts or --replace-drifted. ${stays}`,
+    );
+  });
+
   it('says the org holds the environment as the file says when nothing drifted', () => {
     expect(endOf(plan())).toEqual([
       'An apply would change nothing: uat holds the environment as the file says.',

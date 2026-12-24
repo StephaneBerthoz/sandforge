@@ -105,6 +105,20 @@ describe('the summary of an env plan, in Markdown', () => {
     expect(text).toContain("1 warning: the job's log says it.");
   });
 
+  it('counts what stays with the personal data a lower mode wrote, and sends to the log for the rest', () => {
+    const left = { personalDataLeft: [{ object: 'Account', records: 2 }], kind: 'forge' as const };
+    const text = (kind: 'drifted' | 'replace') =>
+      planSummaryMarkdown(
+        plan({ actions: [action({ resource: 'cases', action: kind, why: 'said', ...left })] }),
+      );
+    expect(text('drifted')).toContain(
+      'Records of cases stay in the org with the personal data a lower mode wrote (Account 2): ' +
+        "the job's log says what takes them back.",
+    );
+    expect(text('replace')).toContain('Records of cases would stay in the org with');
+    expect(planSummaryMarkdown(plan())).not.toContain('personal data');
+  });
+
   it('names the org "the org" when the line named it by its username, which --org takes as sf does', () => {
     // A CI job logged in with no alias and gave --org its username: the
     // heading of the pull request's summary named it.

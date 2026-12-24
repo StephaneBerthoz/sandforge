@@ -128,6 +128,7 @@ import {
   type EnvRemovalAnswer,
 } from './envKinds.js';
 import { acquireEnvLock, checkpointLockRefusal, type EnvLockOperation } from './envLock.js';
+import { leftByApply, modesOfRuns, runsInLess, wholeDestroyLine } from './envModeLeft.js';
 import {
   dryRunTotalOf,
   liveResources,
@@ -869,6 +870,8 @@ export interface EnvApplyInput {
    * back: the line's, never the file's. Not given, not accepted.
    */
   acceptUserEmails?: boolean;
+  /** The line that takes the environment back, records changed since included, as this one is typed. */
+  destroyLine?: string;
 }
 
 /** A step of an apply: a resource's runs taken back, or its script run. */
@@ -1696,6 +1699,11 @@ async function runPayloadOf(
       payload: {
         command: 'replay',
         checkpoint: { id: read.checkpointId, organizationId: read.organizationId },
+        // The mode it masks in, which a replay stopped before it answered says nowhere else.
+        choices: {
+          mask: resource.run.mask === true,
+          ...(resource.run.everything === true ? { anonymizationMode: 'everything' } : {}),
+        },
       },
     };
   }
@@ -1839,9 +1847,39 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
     }),
   );
   const steps = applySteps(plan, input.state, (action) => inOneRun.has(action.resource));
+  // Which runs went in a lower mode, read before a step moves the state too.
+  const lessOf = new Map(
+    resolved.resources.map((resource) => {
+      const kept = input.state?.resources[resource.name];
+      const fileOf = (path: string): string => deps.store.fileOf(target.organizationId, env, path);
+      const modes = kept !== undefined ? modesOfRuns(resource.name, kept, fileOf) : undefined;
+      return [resource.name, runsInLess(resource, kept, modes)];
+    }),
+  );
+  const personalDataLeft = (done: readonly EnvStepResult[]) =>
+    leftByApply({
+      plan,
+      steps: done,
+      lessOf,
+      destroyLine: input.destroyLine ?? wholeDestroyLine(plan.org.alias ?? plan.org.organizationId),
+    });
   const beforeTake = plan.checkpoints?.find((c) => c.step === 'before');
   const afterTake = plan.checkpoints?.find((c) => c.step === 'after');
   if (steps.length === 0 && afterTake === undefined) {
+    const left = personalDataLeft([]);
+    if (left.length > 0) {
+      deps.say('nothing was written: what stays there of a lower mode is said below');
+      return {
+        result: {
+          plan,
+          steps: [],
+          personalDataLeft: left,
+          status: 'partial',
+          state: { serial: input.state?.serial ?? 0 },
+        },
+        exitCode: PARTIAL_EXIT,
+      };
+    }
     deps.say('nothing to do: the org holds the environment as the file describes it');
     return {
       result: { plan, steps: [], status: 'success', state: { serial: input.state?.serial ?? 0 } },
@@ -2260,6 +2298,12 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
       }
     }
 
+    // After the checkpoint once applied, which it does not keep from being
+    // taken: a colleague's record that stays for good would leave reset
+    // nothing to rewind to.
+    const left = personalDataLeft(results);
+    if (left.length > 0) codes.push(PARTIAL_EXIT);
+
     const exitCode =
       stoppedBy !== undefined
         ? stopExitCode(stoppedBy)
@@ -2275,6 +2319,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
         steps: results,
         ...(checkpoints.length > 0 ? { checkpoints } : {}),
         ...(skipped.length > 0 ? { skipped } : {}),
+        ...(left.length > 0 ? { personalDataLeft: left } : {}),
         status: statusOf(exitCode),
         state: { serial: current.serial },
       },
@@ -2489,6 +2534,9 @@ export function runResultLines(
     }
   }
   for (const skip of result.skipped ?? []) lines.push(`  ${skip.resource}: not run, ${skip.why}`);
+  for (const left of result.personalDataLeft ?? []) {
+    lines.push(`  ${left.resource}: ${left.message}`);
+  }
   lines.push(...checkpointResultLines(result.checkpoints ?? []));
   // Each refusal on its line, its code named, as every script's run says its own.
   const refusals = refusalsOfRun(result);

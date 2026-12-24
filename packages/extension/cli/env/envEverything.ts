@@ -119,7 +119,7 @@ export function replayInEverything(run: EnvReplayRun): EnvReplayRun {
 }
 
 /** How a run treats personal data: its mode, or `none` when it copies it as read. */
-type ModeOfRun = 'everything' | 'standard' | 'none';
+export type ModeOfRun = 'everything' | 'standard' | 'none';
 
 /** A forge resource's run in the mode standard, and one that does not anonymize. */
 function forgeInLess(run: EnvForgeRun): Array<{ run: EnvForgeRun; mode: ModeOfRun }> {

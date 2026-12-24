@@ -1496,6 +1496,19 @@ describe('replayWords', () => {
         '--include-changed takes too what was changed since, and what was added under it ' +
         'since), then replay it again.',
     );
+    // An environment's line takes none of the replay's flags.
+    vi.stubEnv('SANDFORGE_RELAYED_BY', 'sandforge env plan');
+    expect(
+      said(
+        'REPLACE_LEAVES_RECORDS',
+        'A removal of the loads this reload replaces would leave 3 of their records in the ' +
+          'org — Contact (3: changed since): loaded again, the dataset would stand beside them.',
+      ),
+    ).toContain(
+      `Take the environment back first (${commandOf('env')} destroy --include-changed takes ` +
+        'too what was changed since, and what was added under it since), then apply.',
+    );
+    vi.unstubAllEnvs();
     expect(
       said('GUARD_REFUSED', 'Refusing frozen-dataset load on production org x: …', {
         guard: 'non-sandbox',

@@ -866,8 +866,13 @@ const envReplace = (of: string) =>
  * which neither env_plan nor, for the second, env_apply took.
  */
 function envReplaceNamed(act: 'plan' | 'apply'): Readonly<Record<string, string>> {
+  const taken = {
+    '--include-changed':
+      "is env_destroy's includeChanged. Give it only once the person using you has agreed to it.",
+  };
   return act === 'plan'
     ? {
+        ...taken,
         '--replace':
           "is this tool's replace: the resources, by their names in the file, it plans " +
           "replaced as env_apply's replace replaces them.",
@@ -876,6 +881,7 @@ function envReplaceNamed(act: 'plan' | 'apply'): Readonly<Record<string, string>
           "env_apply's replaceDrifted replaces them.",
       }
     : {
+        ...taken,
         '--replace':
           "is this tool's replace: the resources to replace, by their names in the file. Give " +
           'it only once the person using you has agreed to it.',

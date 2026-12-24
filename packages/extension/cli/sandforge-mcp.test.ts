@@ -2170,7 +2170,11 @@ describe('sandforge-mcp: the environment tools', () => {
       'an apply now would be refused: This machine keeps no state of uat-testers on uat: ' +
       'records an earlier apply left there cannot be told from the org’s own, and would be ' +
       'created twice. On a sandbox that lives on, apply asks --accept-no-state to go ahead. ' +
-      'Nothing was written.\n';
+      'Nothing was written.\n' +
+      '  drifted  cloned  Account 1 in the org\n' +
+      '           applied, but 1 record(s) of its earlier runs stay in SB with the personal data ' +
+      'they were written with (Account 1). To take them back: sandforge env destroy --org SB ' +
+      '--include-changed; then apply\n';
     const { ran, run } = scripts(() => ({ code: 3, stderr: said }));
     const c = client(run);
     await c.initialized();
@@ -2206,6 +2210,10 @@ describe('sandforge-mcp: the environment tools', () => {
       );
       expect(text, tool).toContain(
         "--accept-no-state, named above, is this tool's acceptNoState: true.",
+      );
+      expect(text, tool).toContain(
+        "--include-changed, named above, is env_destroy's includeChanged. Give it only once the " +
+          'person using you has agreed to it.',
       );
     }
     expect(ran.slice(2).map((each) => each.args)).toEqual([

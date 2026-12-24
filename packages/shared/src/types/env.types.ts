@@ -772,6 +772,17 @@ export interface EnvActionDraw {
   parents?: number;
 }
 
+/**
+ * Records of one object a resource's earlier runs wrote in a lower
+ * anonymization mode than it goes in now, which stay in the org with the
+ * personal data they were written with: changed since, or holding what
+ * someone added.
+ */
+export interface EnvPersonalDataLeft {
+  object: string;
+  records: number;
+}
+
 /** One resource's line of a plan. */
 export interface EnvAction {
   resource: string;
@@ -795,6 +806,11 @@ export interface EnvAction {
   heldUnread?: true;
   /** Of a drifted resource, the codes of what would refuse its replace now, where something would. */
   replaceRefusalCodes?: string[];
+  /**
+   * What stays with the personal data a lower mode wrote: once replaced, of a
+   * replace; in the org now, of a drifted resource.
+   */
+  personalDataLeft?: EnvPersonalDataLeft[];
   /** What the plan says of it beside why: a production source's data, and what is done to it. */
   notes?: string[];
   /** A users resource's: each user, its address as read, and what applying would change. */
@@ -1017,6 +1033,17 @@ export interface EnvRunResult {
   checkpoints?: EnvCheckpointStepResult[];
   /** Resources no step ran for, each with why: a dependency left partial, a stop before them. */
   skipped?: Array<{ resource: string; why: string }>;
+  /**
+   * Of an apply, the resources that go in a higher anonymization mode than
+   * runs of theirs were written in, and what of those stays in the org:
+   * while there is any, the apply ends partial.
+   */
+  personalDataLeft?: Array<{
+    resource: string;
+    objects: EnvPersonalDataLeft[];
+    /** How many stay, why, and the line that takes them back. */
+    message: string;
+  }>;
   status: 'success' | 'partial' | 'failure' | 'cancelled';
   /** Why nothing was done, when it was refused before its first step. */
   refusal?: string;

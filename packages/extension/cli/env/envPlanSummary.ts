@@ -112,6 +112,15 @@ export function planSummaryMarkdown(plan: EnvPlan): string {
   if (plan.quick === true) lines.push('A quick plan: no dry run, no count of what the org holds.');
   const drift = driftLine(plan);
   if (drift !== undefined) lines.push(drift);
+  for (const { resource, action, personalDataLeft: left } of plan.actions) {
+    if (left === undefined) continue;
+    const counts = left.map((each) => `${each.object} ${each.records}`).join(', ');
+    lines.push(
+      `Records of ${markdownCell(resource)} ${action === 'drifted' ? 'stay' : 'would stay'} in ` +
+        `the org with the personal data a lower mode wrote (${markdownCell(counts)}): the job's ` +
+        'log says what takes them back.',
+    );
+  }
   if (plan.refusal !== undefined || plan.actions.some((action) => action.refusal !== undefined)) {
     // The codes alone: the words of a refusal may quote what a record holds.
     const codes = [...new Set(plan.refusalCodes ?? [])];

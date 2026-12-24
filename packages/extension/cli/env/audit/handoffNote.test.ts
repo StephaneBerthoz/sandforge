@@ -441,6 +441,23 @@ describe('the handoff note', () => {
     );
   });
 
+  it('counts what stays with the personal data a lower mode wrote, beside what the run created', () => {
+    const base = input().run;
+    const left = (resource: string) => ({
+      resource,
+      objects: [{ object: 'Account', records: 2 }],
+      message: 'as the apply says it',
+    });
+    const note = handoffNoteOf(
+      input({ run: { ...base, personalDataLeft: [left('test-data'), left('old-cases')] } }),
+    );
+    const stays =
+      'records of earlier runs stay with the personal data a lower mode wrote: Account 2';
+    expect(note).toContain(`owners kept as the checkpoint names them; ${stays}.`);
+    expect(note).toContain(`- \`old-cases\` (seed): kept, as applied before; ${stays}`);
+    expect(handoffNoteOf(input())).not.toContain('lower mode');
+  });
+
   it('names the starting point the testers get, and the line that returns the org to it', () => {
     const note = handoffNoteOf(input());
     expect(note).toContain(

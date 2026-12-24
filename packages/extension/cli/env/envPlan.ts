@@ -13,7 +13,9 @@
  * - `drifted`: applied from the same fingerprint, and records of it are gone,
  *   changed since by someone, or could not be read — or, for a frozen
  *   resource, its verification FAILED an object, named: left alone unless
- *   `--replace` or `--replace-drifted` asks;
+ *   `--replace` or `--replace-drifted` asks — or records of a run in a
+ *   lower anonymization mode than it goes in now stay there, which a removal
+ *   kept (`envModeLeft.ts`): no replace takes those;
  * - `replace`: what it writes changed, in the file or in what it names (a newer
  *   checkpoint, the records a query chooses); a resource it depends on
  *   runs again (new records, new Ids); its last run was stopped part way,
@@ -73,6 +75,7 @@ import {
   type EnvActionGates,
   type EnvActionKind,
   type EnvEmailLimit,
+  type EnvPersonalDataLeft,
   type EnvPlan,
   type EnvPlanDrift,
   type EnvPlanObject,
@@ -93,6 +96,14 @@ import {
 } from './envCheckpoints.js';
 import { appliedFrom, CHANGED_IN_FILE, changedWhys } from './envChangedWhy.js';
 import type { EnvFileResolved, EnvFileResource } from './envFile.js';
+import {
+  leftFreeWords,
+  leftInLess,
+  leftWords,
+  runsInLess,
+  wholeDestroyLine,
+  type RunModes,
+} from './envModeLeft.js';
 import {
   drawnCountsOf,
   dryRunCountOf,
@@ -207,6 +218,14 @@ export interface EnvPlanInput {
    * run again than a change in the file.
    */
   replayed?: Readonly<Record<string, ReplayOfRun>>;
+  /**
+   * Of each forge and replay resource the state holds, the anonymization mode
+   * each of its runs went in, as its files say it: what a run in a lower mode
+   * than the resource goes in now left in the org, the plan says.
+   */
+  runModes?: Readonly<Record<string, RunModes>>;
+  /** The line that takes the environment back, records changed since included, as this one is typed. */
+  destroyLine?: string;
   /** The state of the org before its refresh, kept under its former Id: said where the state is. */
   refreshed?: EnvPlan['state']['refreshed'];
   /**
@@ -253,6 +272,10 @@ export interface EnvActionDraft {
   heldUnread?: true;
   /** Of a drifted resource, the codes of what would refuse its replace now. */
   replaceRefusalCodes?: string[];
+  /** What stays with the personal data a lower mode wrote: once replaced, or there now. */
+  personalDataLeft?: EnvPersonalDataLeft[];
+  /** What the plan says of what its replace leaves so. */
+  leftNote?: string;
 }
 
 const WRITES: ReadonlySet<EnvActionKind> = new Set(['create', 'replace', 'delete']);
@@ -610,6 +633,16 @@ function sourceRefusalCodes(resource: EnvFileResource): string[] {
   return read !== undefined && 'refusal' in read && read.code !== undefined ? [read.code] : [];
 }
 
+/** The org to fill, as the plan's lines name it. */
+function targetOf(input: Partial<Pick<EnvPlanInput, 'org'>>): string {
+  return input.org?.alias ?? input.org?.organizationId ?? 'the org';
+}
+
+/** The line that takes the environment back, records changed since included. */
+function destroyLineOf(input: Partial<Pick<EnvPlanInput, 'org' | 'destroyLine'>>): string {
+  return input.destroyLine ?? wholeDestroyLine(targetOf(input));
+}
+
 /**
  * Each resource's action before its dry run is read: the file against the
  * state and what the org holds of it. In the order the plan lists them:
@@ -628,7 +661,7 @@ export function classifyResources(
     | 'dryRuns'
     | 'maskStores'
   > &
-    Partial<Pick<EnvPlanInput, 'org' | 'usersUnknown' | 'replayed'>>,
+    Partial<Pick<EnvPlanInput, 'org' | 'usersUnknown' | 'replayed' | 'runModes' | 'destroyLine'>>,
 ): EnvActionDraft[] {
   const { resolved, state, previews } = input;
   const quick = previews === undefined;
@@ -727,8 +760,18 @@ export function classifyResources(
       actions.set(resource.name, { ...draft, ...(kindChanged ? takenBackFirst(held) : {}) });
       continue;
     }
-    const seen = quick ? undefined : driftOf(held);
-    const given = seen !== undefined && heldAsApplied(held, input.drift);
+    // What runs in a lower mode left is no drift of the run it goes by now.
+    const runs = previews?.[resource.name] ?? [];
+    const less =
+      input.runModes !== undefined
+        ? runsInLess(resource, kept, input.runModes[resource.name])
+        : new Set<number>();
+    const left = leftInLess(
+      runs.flatMap((run) => (less.has(run.n) && 'preview' in run ? [run.preview] : [])),
+    );
+    const own = less.size > 0 ? heldOf(runs.filter((run) => !less.has(run.n))) : held;
+    const seen = quick ? undefined : driftOf(own);
+    const given = seen !== undefined && heldAsApplied(own, input.drift);
     const drift = given ? undefined : seen;
     if (reasons.length === 0 && drift !== undefined && input.replaceDrifted === true) {
       reasons.push(`its records drifted (${drift}), and --replace-drifted asks it`);
@@ -757,6 +800,12 @@ export function classifyResources(
         objects,
         ...heldUnread,
         ...(refusal !== undefined ? { refusal, ...codedWith(removalCodes) } : {}),
+        ...(left.kept.length > 0
+          ? {
+              personalDataLeft: left.kept,
+              leftNote: leftWords(left.kept, targetOf(input), 'would stay', destroyLineOf(input)),
+            }
+          : {}),
       });
     } else if (quick) {
       actions.set(resource.name, {
@@ -782,20 +831,31 @@ export function classifyResources(
           `what the org holds of it could not be read (${held.failed.join('; ')}): plan again`,
         ...codedWith(unreadCodes),
       });
-    } else if (drift !== undefined) {
-      const refused = replaceRefusedFor(input, resource.name);
+    } else if (drift !== undefined || left.present.length > 0) {
+      const refused =
+        drift !== undefined ? replaceRefusedFor(input, resource.name) : { refusals: [], codes: [] };
+      const drifted =
+        drift === undefined
+          ? 'applied, but '
+          : `its records changed since it was applied: ${drift}. Left as they are` +
+            (refused.refusals.length > 0
+              ? ', the other resources applied all the same: replacing it would be refused now: ' +
+                refused.refusals.join(' ')
+              : `: --replace ${resource.name} or --replace-drifted replaces it`);
+      const stays =
+        left.present.length === 0
+          ? ''
+          : left.free
+            ? leftFreeWords(left.present, targetOf(input), resource.name)
+            : leftWords(left.present, targetOf(input), 'stay', destroyLineOf(input));
       actions.set(resource.name, {
         resource: resource.name,
         kind,
         action: 'drifted',
-        why:
-          `its records changed since it was applied: ${drift}. Left as they are` +
-          (refused.refusals.length > 0
-            ? ', the other resources applied all the same: replacing it would be refused now: ' +
-              refused.refusals.join(' ')
-            : `: --replace ${resource.name} or --replace-drifted replaces it`),
+        why: drift !== undefined && stays !== '' ? `${drifted}. And ${stays}` : drifted + stays,
         objects,
         ...(refused.codes.length > 0 ? { replaceRefusalCodes: refused.codes } : {}),
+        ...(left.present.length > 0 ? { personalDataLeft: left.present } : {}),
       });
     } else {
       const records = objects.reduce((sum, object) => sum + (object.present ?? 0), 0);
@@ -1422,6 +1482,7 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
         ? [
             ...notesOf(resource, maskPlaceOf(input, draft.resource)),
             ...seedAfterReplayNotes(input.resolved, resource),
+            ...(draft.leftNote !== undefined ? [draft.leftNote] : []),
           ]
         : [];
     return {
@@ -1437,6 +1498,7 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
       ...(draft.replaceRefusalCodes !== undefined
         ? { replaceRefusalCodes: draft.replaceRefusalCodes }
         : {}),
+      ...(draft.personalDataLeft !== undefined ? { personalDataLeft: draft.personalDataLeft } : {}),
       ...(notes.length > 0 ? { notes } : {}),
       ...(users !== undefined ? { users } : {}),
     };

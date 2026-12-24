@@ -982,9 +982,12 @@ export function replayWords(
         return (
           `Taking back what the replays before created in ${target} would leave ${left[1]} of ` +
           `their records there — ${left[2]}: replayed again, the checkpoint's records would ` +
-          'stand beside them. Nothing was written. Take the replay back first (--remove; ' +
-          '--include-changed takes too what was changed since, and what was added under it ' +
-          'since), then replay it again.'
+          'stand beside them. Nothing was written. ' +
+          (relayedByAnEnvironment()
+            ? `Take the environment back first (${commandOf('env')} destroy --include-changed ` +
+              'takes too what was changed since, and what was added under it since), then apply.'
+            : 'Take the replay back first (--remove; --include-changed takes too what was ' +
+              'changed since, and what was added under it since), then replay it again.')
         );
       }
       break;

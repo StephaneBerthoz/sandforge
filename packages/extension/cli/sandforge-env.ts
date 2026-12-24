@@ -236,6 +236,7 @@ import {
   type EnvDryRun,
   type EnvRunPreview,
 } from './env/envPlan.js';
+import { modesOfState } from './env/envModeLeft.js';
 import { envPlanVerdict } from './env/envPlanVerdict.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { planSummaryMarkdown, writePlanSummary } from './env/envPlanSummary.js';
@@ -544,7 +545,8 @@ already, a variable not set, the journal directory or a dataset inside the file'
 or --handoff inside it, a file --plan
 names that is no plan, a question with no terminal (give --yes); 3 partial (apply: a resource
 partial, or
-failed after others wrote; destroy: records left, each with why; reset and destroy --rewind:
+failed after others wrote, or records of it left with what a lower anonymization mode wrote;
+destroy: records left, each with why; reset and destroy --rewind:
 records still differ; plan with --fail-on-change or --fail-on-drift: changes or drift found;
 output: a resource not applied whole, or whose records cannot be read; audit with
 --fail-on-findings: findings); 4 unstable (a seed run's, a forge run's
@@ -1926,6 +1928,14 @@ async function planOf(
     acceptUserEmails: args.acceptUserEmails,
     ...(Object.keys(usersUnknown).length > 0 ? { usersUnknown } : {}),
     ...(Object.keys(replayed).length > 0 ? { replayed } : {}),
+    runModes: modesOfState(prepared.state, (path) =>
+      prepared.store.fileOf(
+        prepared.target.organizationId,
+        prepared.resolved.checked.file.name,
+        path,
+      ),
+    ),
+    destroyLine: `${envLine('destroy', args)} --include-changed`,
     ...(prepared.refreshed !== undefined ? { refreshed: prepared.refreshed } : {}),
     ...(prepared.noState !== undefined
       ? { refusal: prepared.noState.message, refusalCodes: [prepared.noState.code] }
@@ -2942,6 +2952,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           acceptAutomation: applied.acceptAutomation,
           acceptEmails: applied.acceptEmails,
           acceptUserEmails: applied.acceptUserEmails,
+          destroyLine: `${envLine('destroy', args)} --include-changed`,
         });
         // The audits and the note once the apply ended 0 or 3, after the
         // checkpoint once applied: a slow audit never holds the starting

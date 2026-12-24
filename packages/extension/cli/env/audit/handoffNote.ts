@@ -269,6 +269,13 @@ function dataLines(input: HandoffInput): string[] {
   for (const action of actions) {
     const name = `${code(action.resource)} (${action.kind})`;
     const step = runStepOf(input.run, action.resource);
+    // Masked by the run it goes by now, it would read as if nothing else were there.
+    const stays = input.run.personalDataLeft?.find((one) => one.resource === action.resource);
+    const left =
+      stays !== undefined
+        ? '; records of earlier runs stay with the personal data a lower mode wrote: ' +
+          countsOf(stays.objects.map((one) => [one.object, one.records]))
+        : '';
     if (step === undefined) {
       const skipped = input.run.skipped?.some((one) => one.resource === action.resource) === true;
       lines.push(
@@ -279,7 +286,8 @@ function dataLines(input: HandoffInput): string[] {
               ? 'not applied: refused before it wrote'
               : skipped
                 ? 'not run: a resource it depends on did not end whole'
-                : 'not run'),
+                : 'not run') +
+          left,
       );
       continue;
     }
@@ -327,7 +335,7 @@ function dataLines(input: HandoffInput): string[] {
         );
       }
     }
-    lines.push(`- ${name}: ${parts.join('; ')}.`);
+    lines.push(`- ${name}: ${parts.join('; ')}${left}.`);
   }
   const after = input.run.checkpoints?.find((one) => one.step === 'after');
   const planned = input.run.plan.checkpoints?.find((one) => one.step === 'after');

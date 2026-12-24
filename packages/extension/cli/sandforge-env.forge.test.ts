@@ -1416,4 +1416,111 @@ describe('the mode everything of an environment', () => {
     expect(world.records('Account')).toHaveLength(2);
     expect(marked('Account')).toEqual([]);
   });
+
+  describe('records of a lower mode someone changed, or added to, since', () => {
+    const COLLEAGUE = '005000000000009AAA';
+    const LINE = `${commandOf('env')} destroy --org TGT --include-changed`;
+
+    /** Applied with nothing asked, an account then changed, or given a contact, by someone else. */
+    const appliedThen = async (how: 'changed' | 'added to'): Promise<void> => {
+      const applied = await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state']);
+      expect(applied.code, applied.said).toBe(0);
+      const id = String(marked('Account')[0]?.['Id']);
+      if (how === 'changed') {
+        world.org.edit('Account', id, { Industry: 'Banking' }, COLLEAGUE);
+        return;
+      }
+      world.org.add('Contact', {
+        Id: '003000000000777AAA',
+        LastName: 'By hand',
+        AccountId: id,
+        CreatedById: COLLEAGUE,
+        LastModifiedById: COLLEAGUE,
+      });
+    };
+
+    it.each(['changed', 'added to'] as const)(
+      'says how many stay once one was %s, in the plan and in every apply, none of which ends 0 while they do, and the way it names leaves none',
+      async (how) => {
+        await appliedThen(how);
+        vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+
+        const { plan: planned, said: plannedSaid } = await plan();
+        expect(planned.actions[0]).toMatchObject({
+          action: 'replace',
+          personalDataLeft: [{ object: 'Account', records: 1 }],
+        });
+        expect(plannedSaid).toContain(
+          '1 record(s) of its earlier runs would stay in TGT with the personal data they were ' +
+            'written with (Account 1)',
+        );
+        expect(plannedSaid).toContain(LINE);
+
+        const first = await run(['apply', '--org', 'TGT', '--yes', '--json']);
+        expect(first.code).toBe(3);
+        expect(envRunResultSchema.parse(first.answer).personalDataLeft).toEqual([
+          {
+            resource: 'cloned',
+            objects: [{ object: 'Account', records: 1 }],
+            message: expect.stringContaining(LINE),
+          },
+        ]);
+        // Nothing deleted unasked: the record, and what was added under it, are there.
+        expect(marked('Account')).toHaveLength(1);
+        expect(world.records('Contact').some((row) => row['LastName'] === 'By hand')).toBe(
+          how === 'added to',
+        );
+
+        const { code: drifts, plan: after, said: afterSaid } = await plan('--fail-on-drift');
+        expect(drifts).toBe(3);
+        expect(after.actions[0]).toMatchObject({
+          action: 'drifted',
+          personalDataLeft: [{ object: 'Account', records: 1 }],
+          why: expect.stringContaining('1 record(s) of its earlier runs stay in TGT'),
+        });
+        // A replace leaves them again: it is no way out, and none is offered.
+        expect(afterSaid).not.toContain('--replace');
+
+        const held = world.records('Account');
+        const second = await run(['apply', '--org', 'TGT', '--yes']);
+        expect(second.code).toBe(3);
+        const shown = stdout.join('') + second.said;
+        expect(shown).toContain('stay in TGT with the personal data they were written with');
+        expect(shown).toContain('apply: partial; state serial');
+        expect(shown).not.toContain('nothing to do');
+        expect(world.records('Account')).toEqual(held);
+
+        // The way out it names, to its end.
+        const gone = await run(['destroy', '--org', 'TGT', '--yes', '--include-changed']);
+        expect(gone.code, gone.said).toBe(0);
+        expect(world.records('Account')).toEqual([]);
+        const again = await run(['apply', '--org', 'TGT', '--yes', '--json']);
+        expect(again.code, again.said).toBe(0);
+        expect(envRunResultSchema.parse(again.answer).personalDataLeft).toBeUndefined();
+        expect(world.records('Account')).toHaveLength(2);
+        expect(marked('Account')).toEqual([]);
+        expect((await plan()).plan.actions[0]?.action).toBe('keep');
+      },
+    );
+
+    it('says nothing of a mode that did not go up: a record changed is kept and drifts as before, and the next apply ends 0', async () => {
+      await appliedThen('changed');
+      const { plan: before } = await plan();
+      expect(before.actions[0]?.why).toContain('its records changed since it was applied');
+      expect(before.actions[0]?.personalDataLeft).toBeUndefined();
+
+      const replaced = await run([
+        'apply',
+        '--org',
+        'TGT',
+        '--yes',
+        '--replace',
+        'cloned',
+        '--json',
+      ]);
+      expect(replaced.code).toBe(3);
+      expect(envRunResultSchema.parse(replaced.answer).personalDataLeft).toBeUndefined();
+      expect((await run(['apply', '--org', 'TGT', '--yes'])).code).toBe(0);
+    });
+  });
 });
