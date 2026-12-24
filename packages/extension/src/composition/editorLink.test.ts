@@ -143,10 +143,10 @@ describe('a link from a hostile page', () => {
     }
   });
 
-  it('opens a page and nothing more, whatever its path and its query hold', () => {
+  it('opens a page and nothing more, whatever its path and its query hold', async () => {
     const pages = MODULE_COMMANDS.map((m) => `/${m.moduleId}`);
     const templates = [...SHIPPED_IDS].map((id) => `template=${id}`);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.oneof(fc.string(), fc.constantFrom(...pages), fc.webPath()),
         fc.oneof(
