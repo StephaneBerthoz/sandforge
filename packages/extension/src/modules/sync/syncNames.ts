@@ -12,6 +12,10 @@
  * case was opened under is taken as the case is written, for the texts after
  * it.
  *
+ * The records a text's row points at that the run did not read, a case that
+ * did not change under a comment that did, are read by their ids before the
+ * row is anonymized ({@link SyncNames.parentsOf}).
+ *
  * Nothing of a name leaves it: what it reports is counts, objects and codes.
  */
 
@@ -20,6 +24,12 @@ import { askedAgain, pagesAskedAgain } from '../../core/common/passingFailure.js
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { codeOf } from '../dataops/maskingVerification.js';
 import { namesInTextsOf } from '../dataops/namesInTexts.js';
+import {
+  ParentsOfTexts,
+  type LookupOfTexts,
+  type ParentObject,
+} from '../dataops/parentsOfTexts.js';
+import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { RunNames } from '../dataops/runNames.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import { nameFieldsOf, namesStatement, type NameFields } from '../forge/namesOfTheRun.js';
@@ -32,9 +42,11 @@ type Row = Readonly<Record<string, unknown>>;
 
 /** What the names are read through: the source's describes and its queries. */
 export interface SyncNamesSource extends PagedQuerySource<Record<string, unknown>> {
-  describe(
-    objectApiName: string,
-  ): Promise<{ fields: ReadonlyArray<{ name: string; queryable?: boolean }> }>;
+  describe(objectApiName: string): Promise<{
+    /** What the ids of its records begin with. */
+    keyPrefix?: string | null;
+    fields: ReadonlyArray<{ name: string; queryable?: boolean }>;
+  }>;
 }
 
 /** The part of a connection to the source its names are read through. */
@@ -62,10 +74,33 @@ export interface SyncNamedObject {
   config: SyncObjectConfig;
   /** Chosen on the target's describe; throws when the target gives none. */
   fields: () => Promise<readonly SyncAnonymizedField[]>;
+  /** The object's lookups, by their target names, as that describe gives them. */
+  lookups?: () => Promise<readonly LookupOfTexts[]>;
 }
+
+/** What the run knows of one of its objects, once its names were asked for. */
+interface Opened {
+  config: SyncObjectConfig;
+  named: Named;
+  lookups: readonly LookupOfTexts[];
+}
+
+/** The fields of an object that hold the names looked for, by their target names. */
+type Named = NameFields & { byName: ReadonlyMap<string, SyncAnonymizedField> };
 
 /** The generators a name of a person or of a company is written with. */
 const NAME_GENERATORS: ReadonlySet<string> = new Set(['firstName', 'lastName', 'companyName']);
+
+/** The source's field a target field is written from, among those the source shows. */
+function sourceFieldOf(
+  { fieldMappings }: SyncObjectConfig,
+  shown: ReadonlyMap<string, string>,
+): (name: string | undefined) => string | undefined {
+  return (name) => {
+    const read = name && fieldReadFor(fieldMappings, name);
+    return read ? shown.get(read.toLowerCase()) : undefined;
+  };
+}
 
 /** The names of one run: see the module's comment. */
 export class SyncNames {
@@ -74,8 +109,20 @@ export class SyncNames {
   /** The objects whose names could not be read ahead, with why. */
   private readonly unread: NonNullable<NamesInTexts['unread']> = [];
 
-  /** The requests that read them ahead, none before {@link readAhead}. */
+  /** The requests that read them, none before {@link readAhead}. */
   private requests: number | undefined;
+
+  /** The objects of the run, by name: see {@link Opened}. */
+  private readonly objects = new Map<string, Opened>();
+
+  /** The fields the source shows of an object, by their name in lower case, once asked. */
+  private readonly shown = new Map<
+    string,
+    { fields: ReadonlyMap<string, string>; keyPrefix?: string | null }
+  >();
+
+  /** Reads the records the texts' rows point at: set by {@link readAhead}. */
+  private parents: ParentsOfTexts | undefined;
 
   /**
    * @param written - What the run writes in a field for a value: a name in a
@@ -92,7 +139,7 @@ export class SyncNames {
   private fieldsOf(
     { objectApiName }: SyncObjectConfig,
     fields: readonly SyncAnonymizedField[],
-  ): NameFields & { byName: ReadonlyMap<string, SyncAnonymizedField> } {
+  ): Named {
     const named = fields.filter(
       ({ treatment }) => typeof treatment === 'object' && NAME_GENERATORS.has(treatment.generator),
     );
@@ -109,7 +156,7 @@ export class SyncNames {
   /** Take the names of an object's rows, as the source holds them, once each. */
   private take(
     config: SyncObjectConfig,
-    { person, company, whole, byName }: ReturnType<SyncNames['fieldsOf']>,
+    { person, company, whole, byName }: Named,
     sources: readonly Row[],
   ): void {
     if (!person && !company && whole.length === 0) return;
@@ -166,33 +213,33 @@ export class SyncNames {
     source: SyncNamesSource,
     stopped: () => boolean,
   ): Promise<void> {
-    let requests = 0;
-    for (const { config, fields } of objects) {
+    this.requests = 0;
+    const counted: SyncNamesSource = {
+      describe: (name) => (this.count(), source.describe(assertSoqlIdentifier(name))),
+      query: (soql) => (this.count(), source.query(soql)),
+      queryMore: (url) => (this.count(), source.queryMore(url)),
+    };
+    this.parents = new ParentsOfTexts(
+      this.names,
+      (objectApiName) => this.openParent(objectApiName, counted),
+      (objectApiName, err) => this.miss(objectApiName, err),
+      stopped,
+    );
+    for (const { config, fields, lookups } of objects) {
       if (stopped()) break;
       const { objectApiName } = config;
       try {
         const named = this.fieldsOf(config, await askedAgain(fields, stopped));
+        this.objects.set(objectApiName, { config, named, lookups: (await lookups?.()) ?? [] });
         const { person, company, whole } = named;
         if (!person && !(company && objectApiName === 'Account')) continue;
-        const described = await askedAgain(() => {
-          requests++;
-          return source.describe(assertSoqlIdentifier(objectApiName));
-        }, stopped);
-        const shown = new Map(
-          described.fields.flatMap(({ name, queryable }) =>
-            queryable === false ? [] : [[name.toLowerCase(), name] as const],
-          ),
-        );
-        /** The source's field a target field is written from, when the source shows it. */
-        const from = (name: string | undefined): string | undefined => {
-          const read = name && fieldReadFor(config.fieldMappings, name);
-          return read ? shown.get(read.toLowerCase()) : undefined;
-        };
+        const shown = await askedAgain(() => this.shownOf(objectApiName, counted), stopped);
+        const from = sourceFieldOf(config, shown.fields);
         const pair = person && [from(person.first), from(person.middle), from(person.last)];
         const both = pair?.[0] !== undefined && pair[2] !== undefined;
-        const ofCompany = objectApiName === 'Account' ? from(company) : undefined;
+        const ofCompany = from(company);
         if (!both && ofCompany === undefined) continue;
-        const marks = objectApiName === 'Contact' ? [shown.get('ispersonaccount')] : [];
+        const marks = objectApiName === 'Contact' ? [shown.fields.get('ispersonaccount')] : [];
         const select = [
           ...new Set(
             ['Id', ...(both ? pair : []), ofCompany, ...whole.map(from), ...marks].filter(
@@ -200,11 +247,6 @@ export class SyncNames {
             ),
           ),
         ];
-        const counted: SyncNamesSource = {
-          describe: source.describe,
-          query: (soql) => (requests++, source.query(soql)),
-          queryMore: (url) => (requests++, source.queryMore(url)),
-        };
         // One past the bound: the run says it met it.
         const statement = (afterId?: string): string =>
           namesStatement(
@@ -223,10 +265,97 @@ export class SyncNames {
           this.take(config, named, page);
         }
       } catch (err: unknown) {
-        this.unread.push({ objectApiName, code: codeOf(err) });
+        this.miss(objectApiName, err);
       }
     }
-    this.requests = requests;
+  }
+
+  private count(): void {
+    this.requests = (this.requests ?? 0) + 1;
+  }
+
+  /** Keep, for the run to say, an object the source refused a read of. */
+  private miss(objectApiName: string, err: unknown): void {
+    if (this.unread.some((each) => each.objectApiName === objectApiName)) return;
+    this.unread.push({ objectApiName, code: codeOf(err) });
+  }
+
+  /** What the source shows of an object, asked once. */
+  private async shownOf(
+    objectApiName: string,
+    source: SyncNamesSource,
+  ): Promise<{ fields: ReadonlyMap<string, string>; keyPrefix?: string | null }> {
+    const known = this.shown.get(objectApiName);
+    if (known) return known;
+    const { fields, keyPrefix } = await source.describe(objectApiName);
+    const shown = {
+      fields: new Map(
+        fields.flatMap(({ name, queryable }) =>
+          queryable === false ? [] : [[name.toLowerCase(), name] as const],
+        ),
+      ),
+      ...(keyPrefix ? { keyPrefix } : {}),
+    };
+    this.shown.set(objectApiName, shown);
+    return shown;
+  }
+
+  /**
+   * How the records of an object are read by their ids: their lookups at the
+   * objects of the run that hold a company, and the names they hold, but for
+   * an object whose names are read ahead. Undefined where that is nothing.
+   */
+  private async openParent(
+    objectApiName: string,
+    source: SyncNamesSource,
+  ): Promise<ParentObject | undefined> {
+    const opened = this.objects.get(objectApiName);
+    if (!opened) return undefined;
+    const { config, named, lookups } = opened;
+    const links = lookups.filter(({ objects }) =>
+      objects.some((name) => this.objects.get(name)?.named.company !== undefined),
+    );
+    const ahead = named.person !== undefined || objectApiName === 'Account';
+    const wanted = [
+      ...(ahead ? [] : [named.company, ...named.whole]),
+      ...links.map(({ field }) => field),
+    ].filter((name) => name !== undefined);
+    if (wanted.length === 0) return undefined;
+    const { fields, keyPrefix } = await this.shownOf(objectApiName, source);
+    const columns = wanted.map(sourceFieldOf(config, fields)).filter((name) => name !== undefined);
+    if (columns.length === 0) return undefined;
+    const select = [...new Set(['Id', ...columns])].join(', ');
+    return {
+      ...(keyPrefix ? { prefix: keyPrefix } : {}),
+      atOnce: RECORDS_PER_CALL,
+      read: async (ids) => {
+        const rows: Row[] = [];
+        const statement = `SELECT ${select} FROM ${assertSoqlIdentifier(objectApiName)} WHERE Id IN (${idLists(ids)[0]})`;
+        for await (const page of cursorPages(source, statement)) rows.push(...page);
+        return rows;
+      },
+      take: (rows) => this.take(config, named, rows),
+    };
+  }
+
+  /**
+   * Read, for the texts of an object's rows, the records they point at that
+   * the run did not read: a delta run reads no case that did not change, whose
+   * new comment names its account.
+   *
+   * @param sources - The rows with a text to read, as the source holds them.
+   */
+  async parentsOf({ objectApiName }: SyncObjectConfig, sources: readonly Row[]): Promise<void> {
+    const opened = this.objects.get(objectApiName);
+    if (!opened || !this.parents || sources.length === 0) return;
+    const { fieldMappings } = opened.config;
+    await this.parents.readFor(
+      sources,
+      opened.lookups.map(({ field, objects }) => ({
+        field: fieldReadFor(fieldMappings, field) ?? field,
+        objects: objects.filter((name) => this.objects.has(name)),
+      })),
+    );
   }
 
   /**
@@ -242,7 +371,8 @@ export class SyncNames {
     sources: readonly Row[],
   ): (row: number) => NamesAround | undefined {
     this.take(config, this.fieldsOf(config, fields), sources);
-    for (const source of sources) this.names.tie(source);
+    if (this.parents) this.parents.note(sources);
+    else for (const source of sources) this.names.tie(source);
     return (row) => {
       const source = sources[row];
       return source && !this.names.empty ? this.names.around(source) : undefined;

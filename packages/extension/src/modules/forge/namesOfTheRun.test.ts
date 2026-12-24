@@ -205,6 +205,8 @@ describe('the names read before the first write', () => {
       pages: async function* pages(object) {
         yield object === 'Contact' ? [MARIE] : [];
       },
+      query: async () => [],
+      prefixOf: async () => undefined,
       perRequest: () => 2_000,
       stopped: () => false,
       ...more,
@@ -325,6 +327,33 @@ describe('the names read before the first write', () => {
     expect(
       await namesAheadRequests(rows, reading({ describe: () => Promise.reject(new Error('no')) })),
     ).toBe(0);
+  });
+
+  it('counts, of a run taken up, the records its rows left point at, those it reads no more', async () => {
+    const rows = new Map([
+      ['Account', 0],
+      ['Contact', 0],
+      ['Case', 1_000],
+    ]);
+    const contactsOf = (more: Partial<NamesRead>): NamesRead =>
+      reading({
+        describe: async (object) => [
+          field('Id'),
+          ...FIELDS[object].map((name) => field(name)),
+          ...(object === 'Contact' ? [field('AccountId', { referenceTo: ['Account'] })] : []),
+          ...(object === 'Case' ? [field('ContactId', { referenceTo: ['Contact'] })] : []),
+        ],
+        ...more,
+      });
+    const has = (): boolean => true;
+
+    // A request each for the names of the accounts and the contacts.
+    expect(await namesAheadRequests(rows, contactsOf({}))).toBe(2);
+    // The contacts of the cases, 200 a request, no more of them than were written.
+    const most = (written: number) => ({ writtenBefore: { has, most: () => written } });
+    expect(await namesAheadRequests(rows, contactsOf(most(50_000)))).toBe(2 + 5);
+    expect(await namesAheadRequests(rows, contactsOf(most(300)))).toBe(2 + 2);
+    expect(await namesAheadRequests(rows, contactsOf(most(0)))).toBe(2);
   });
 
   it('reads them under the filter of the object', () => {

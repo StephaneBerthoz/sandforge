@@ -194,12 +194,12 @@ function keyOf(firsts: readonly string[], lasts: readonly string[]): string {
 }
 
 /** The first fifteen characters of a record id, by which either length of it is one. */
-function idKey(id: string): string {
+export function idKey(id: string): string {
   return id.length === 18 ? id.slice(0, 15) : id;
 }
 
 /** Whether a value may be a record's id: a lookup, read as any other value of the row. */
-function mayBeAnId(value: unknown): value is string {
+export function mayBeAnId(value: unknown): value is string {
   return typeof value === 'string' && (value.length === 18 || value.length === 15);
 }
 

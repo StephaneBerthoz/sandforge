@@ -419,6 +419,68 @@ describe('a clone in the mode everything, the names of its other records', () =>
     );
   });
 
+  /** What a run wrote before its comments, as the one that takes it up or retries it is told. */
+  const allButTheComments = ({ summary }: Ran): Record<string, string> =>
+    Object.fromEntries(Object.entries(summary.remapTable).filter(([of]) => !of.startsWith('00a')));
+
+  it.each(WAYS)(
+    'writes in a comment a run left to write no name of the case it had written, retried and read %s',
+    async (_way, how) => {
+      const before = allButTheComments(await clone('everything', how));
+
+      const { copies, summary } = await clone('everything', { ...how, writtenBefore: before });
+
+      expect([...copies.keys()]).toEqual([id('00a', 1)]);
+      expect(copies.get(id('00a', 1))?.['CommentBody']).not.toMatch(/Zoe|Bell|Acme|Paul|Durand/);
+      expect(finishedRunStatus(summary)).toBe('success');
+    },
+  );
+
+  describe('taking up a run stopped once its cases were written', () => {
+    const resumed = async (
+      org: Parameters<typeof clone>[2] = {},
+      options: ExecuteOptions = {},
+    ): Promise<Ran> =>
+      clone(
+        'everything',
+        {
+          writtenBefore: allButTheComments(await clone('everything')),
+          stream: {
+            pageSize: 1,
+            everything: true,
+            resumeAfter: Object.fromEntries(
+              Object.entries(SOURCE)
+                .filter(([object]) => object !== 'CaseComment')
+                .map(([object, { rows }]) => [
+                  object,
+                  { lastId: String(rows.at(-1)?.['Id']), read: rows.length },
+                ]),
+            ),
+          },
+          ...options,
+        },
+        org,
+      );
+    const BY_ID = `SELECT Id, SuppliedName, AccountId FROM Case WHERE Id IN ('${CASE}')`;
+
+    it('reads by its id the case a comment is on, for the names it holds and those it points at', async () => {
+      const { copies, summary, timeline } = await resumed();
+
+      expect(copies.get(id('00a', 1))?.['CommentBody']).not.toMatch(/Zoe|Bell|Acme|Paul|Durand/);
+      expect(timeline.filter((soql) => soql === BY_ID)).toHaveLength(1);
+      expect(finishedRunStatus(summary)).toBe('success');
+    });
+
+    it('says the case the source refused, and ends partial', async () => {
+      const { summary } = await resumed({ refuse: (soql) => soql === BY_ID });
+
+      expect(summary.namesInTexts?.unread).toEqual([
+        { objectApiName: 'Case', code: 'INVALID_FIELD' },
+      ]);
+      expect(finishedRunStatus(summary)).toBe('partial');
+    });
+  });
+
   it('asks again for the names a dropped connection kept from it, and ends a success', async () => {
     vi.useFakeTimers();
     let drops = 2;

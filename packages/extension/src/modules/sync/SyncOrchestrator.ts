@@ -4991,7 +4991,7 @@ export class SyncOrchestrator {
       const target = this.deps.describeTargetFields
         ? await this.deps.describeTargetFields(objectConfig.objectApiName).catch(() => null)
         : null;
-      await anonymizer.namesFor(objectConfig);
+      await anonymizer.namesFor(objectConfig, target, mapped, sourceRecords);
       anonymizer.anonymize(
         objectConfig,
         target,

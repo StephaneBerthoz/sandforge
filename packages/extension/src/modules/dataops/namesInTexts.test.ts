@@ -33,8 +33,8 @@ describe('namesInTextsLines', () => {
         'others; --verify --values finds those left in a copy',
     );
     expect(unread).toBe(
-      '  names not read before the write: Lead (INVALID_FIELD), Contact (REQUEST_LIMIT_EXCEEDED): ' +
-        'a text written before those records may still name one, so the run is partial; ' +
+      '  names not read: Lead (INVALID_FIELD), Contact (REQUEST_LIMIT_EXCEEDED): ' +
+        'a text may still name one of them, so the run is partial; ' +
         '--verify --values finds those left in a copy',
     );
     expect(left).toBe(

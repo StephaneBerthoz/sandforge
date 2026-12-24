@@ -8231,10 +8231,10 @@
       "people_other": "{{count}} pessoas",
       "companies_one": "{{count}} empresa",
       "companies_other": "{{count}} empresas",
-      "requests_one": "Ler esses nomes exige {{count}} requisição à org de origem, antes da primeira gravação.",
-      "requests_other": "Ler esses nomes exige {{count}} requisições à org de origem, antes da primeira gravação.",
+      "requests_one": "Ler esses nomes exige {{count}} requisição à org de origem, além das dos registros.",
+      "requests_other": "Ler esses nomes exige {{count}} requisições à org de origem, além das dos registros.",
       "past": "A execução guarda os nomes de {{formatted}} pessoas e de outras tantas empresas, e copia mais: um texto ainda pode citar uma das demais.",
-      "unread": "Nomes que não puderam ser lidos antes da gravação: {{objects}}. Um texto gravado antes desses registros ainda pode citar um deles; por isso, a execução é parcial.",
+      "unread": "Nomes que não puderam ser lidos: {{objects}}. Um texto ainda pode citar um deles; por isso, a execução é parcial.",
       "textsLeft_one": "{{count}} texto ficou como o destino o tem: difere do da origem, e um nome que não pôde ser lido poderia ter substituído ali um nome fictício.",
       "textsLeft_other": "{{count}} textos ficaram como o destino os tem: diferem dos da origem, e um nome que não pôde ser lido poderia ter substituído ali um nome fictício.",
       "verify": "Verificar os valores encontra os nomes completos que ficaram nas cópias."

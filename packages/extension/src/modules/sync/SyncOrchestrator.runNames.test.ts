@@ -112,7 +112,7 @@ const TARGET: Record<string, TargetWriteFields> = Object.fromEntries(
       text('AssistantName', 'string', 40),
       lookup('AccountId', 'Account'),
     ],
-    Case: [text('Subject'), lookup('AccountId', 'Account')],
+    Case: [text('Subject'), text('SuppliedName', 'string', 80), lookup('AccountId', 'Account')],
     CaseComment: [text('CommentBody', 'textarea', 4000), lookup('ParentId', 'Case')],
     Opportunity: [text('Name', 'string', 120), lookup('AccountId', 'Account')],
   }).map(([name, fields]) => [
@@ -183,10 +183,11 @@ function orgs({
       throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
     }
     const columns = select.split(', ');
+    const ids = / WHERE Id IN \((.*)\)$/.exec(soql)?.[1];
     return {
-      records: (source[object] ?? []).map((row) =>
-        Object.fromEntries(columns.map((column) => [column, row[column] ?? null])),
-      ),
+      records: (source[object] ?? [])
+        .filter((row) => ids === undefined || ids.includes(`'${String(row.Id)}'`))
+        .map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))),
       done: true,
     };
   };
@@ -547,6 +548,61 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(wrote.anonymization?.namesInTexts).toMatchObject({ people: 1, companies: 1 });
   });
 
+  /** A case that did not change, with the account it is on and the name it was opened under, and two comments that did. */
+  const commented = (): Record<string, Row[]> => {
+    const source = SOURCE();
+    source.Account[0].SystemModstamp = OLD;
+    source.Case[0] = { ...source.Case[0], SuppliedName: 'Zoe Bell', SystemModstamp: OLD };
+    source.CaseComment = [1, 2].map((n) => ({
+      ...source.CaseComment[0],
+      Id: fakeId('00a', n),
+      CommentBody: 'Orange Bleue pays, says Marie Dupont to Zoe Bell.',
+      Ext_Id__c: `X-${n}`,
+    }));
+    return source;
+  };
+  const BY_ID = `SELECT Id, SuppliedName, AccountId FROM Case WHERE Id IN ('${fakeId('500', 1)}')`;
+
+  it('writes in a comment that alone changed what a full run writes: its case is read by its id, once', async () => {
+    const full = orgs({ source: commented() });
+    await new SyncOrchestrator(full.deps).execute(config());
+    const said = full.written.CaseComment[0].CommentBody;
+    expect(said).not.toMatch(/Orange|Dupont|Bell/);
+    // Every case read with its own rows: no request more.
+    expect(full.did).not.toContain(BY_ID);
+
+    const { deps, written, did } = orgs({ source: commented() });
+    const run = config(undefined, { mode: 'delta' });
+    const { deltaStore, deltaReads } = deltaOf(run);
+    const result = await new SyncOrchestrator({ ...deps, deltaStore, deltaReads }).execute(run);
+
+    expect(Object.keys(written)).toEqual(['CaseComment']);
+    expect(written.CaseComment.map((row) => row.CommentBody)).toEqual([said, said]);
+    expect(did.filter((each) => each === BY_ID)).toHaveLength(1);
+    expect(result.status).toBe('success');
+    expect(result.anonymization?.namesInTexts?.requests).toBe(
+      did.filter((each) => !each.startsWith('write ')).length,
+    );
+  });
+
+  it('ends partial, the watermark of the comments kept, when the source refuses their case', async () => {
+    const { deps, written } = orgs({ source: commented(), refuse: 'Case' });
+    const run = config(undefined, { mode: 'delta' });
+    const { deltaStore, deltaReads, record } = deltaOf(run);
+
+    const result = await new SyncOrchestrator({ ...deps, deltaStore, deltaReads }).execute(run);
+
+    expect(written.CaseComment).toHaveLength(2);
+    expect(result.anonymization?.namesInTexts?.unread).toEqual([
+      { objectApiName: 'Case', code: 'INVALID_FIELD' },
+    ]);
+    expect(result.status).toBe('partial');
+    // The objects before them held nothing to write, and no text without its names.
+    const recorded = JSON.stringify(record.mock.calls);
+    expect(recorded).toContain('"objectApiName":"Case"');
+    expect(recorded).not.toContain('CaseComment');
+  });
+
   it('asks again for the names a dropped connection kept from it, and ends a success', async () => {
     vi.useFakeTimers();
     const { deps, written } = orgs({ dropped: ['Contact', 'Contact'] });
@@ -624,7 +680,7 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
       { objectApiName: 'Contact', code: 'INVALID_FIELD' },
     ]);
     expect(syncAnonymizationLines(result.anonymization!).join('\n')).toContain(
-      'names not read before the write: Contact (INVALID_FIELD)',
+      'names not read: Contact (INVALID_FIELD)',
     );
     expect(result.status).toBe('partial');
   });

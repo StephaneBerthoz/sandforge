@@ -5774,6 +5774,16 @@ export class ForgeExecutor {
               sourceOrgId,
               namesStatement(name, select, this.filterOf(state, name), most, afterId),
             ),
+      query: (soql) => this.deps.queryRecords(sourceOrgId, soql),
+      prefixOf: async (name) => (await this.objectInfoOf(sourceOrgId, name))?.keyPrefix,
+      ...(config.writtenBefore.size > 0
+        ? {
+            writtenBefore: {
+              has: (id) => config.writtenBefore.has(id),
+              most: (name) => config.stream?.resumeAfter.get(name)?.read ?? 0,
+            },
+          }
+        : {}),
       perRequest: (name, select) =>
         drawn(name) ? idsPerStatement(name, firstColumns(select)) : ROWS_PER_PAGE,
       stopped: () => this.isAborted,
@@ -19186,6 +19196,7 @@ export class ForgeExecutor {
     // The rows the run this one retries wrote are in the target: linked to,
     // never written a second time. The others are what this run writes.
     const writtenBefore = rows.filter((row) => wasWrittenBefore(config, row));
+    state.names?.written(node.objectApiName, writtenBefore);
     // But for the contacts of person accounts, which the platform writes with
     // their account: linked to the one it wrote, never sent — save those the
     // target wrote none for, sent as contacts of their own. See
@@ -19954,11 +19965,13 @@ export class ForgeExecutor {
         cut: config.decisions.truncatedFieldsOf(node.objectApiName),
         ...(page?.tableKeys ? { table: page.tableKeys } : {}),
       });
+      const sources = cleanedRecords.map((c) => c.source);
+      await state.names?.parentsOf(sources, fieldInfos);
       recordsToInsert = this.anonymizeRows(
         state,
         node.objectApiName,
         recordsToInsert,
-        cleanedRecords.map((c) => c.source),
+        sources,
         fieldInfos,
         config.fieldMappings[node.objectApiName] ?? {},
         { upsert, targetFields },

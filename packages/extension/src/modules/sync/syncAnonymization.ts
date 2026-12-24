@@ -659,6 +659,15 @@ export function anonymizeSyncRow(
   return changed;
 }
 
+/** The fields of an object the run reads as texts, long and short, in lower case. */
+function textFieldsOf({ fields, texts = [] }: SyncObjectAnonymization): ReadonlySet<string> {
+  return new Set(
+    [...fields.filter(({ treatment }) => treatment === 'redact'), ...texts].map(({ name }) =>
+      name.toLowerCase(),
+    ),
+  );
+}
+
 /**
  * The anonymization of one run, or of one simulation: its salt, read once,
  * the source's classification of every object, read once, and what each
@@ -750,18 +759,42 @@ export class SyncRunAnonymizer {
         config,
         fields: async () =>
           this.choose(config, await describe(config.objectApiName), syncMatchedOn(config)).fields,
+        lookups: async () =>
+          ((await describe(config.objectApiName))?.fields ?? []).flatMap(
+            ({ name, referenceTo = [] }) =>
+              referenceTo.length > 0 ? [{ field: name, objects: referenceTo }] : [],
+          ),
       }));
     this.readNames = () => this.names.readAhead(named, source, stopped);
   }
 
   /**
    * Read the names the texts of an object's rows are read for, before they
-   * are anonymized: once for the run, with its first rows to write. A delta
-   * run that finds nothing changed asks the source for none, nor does one
-   * for records to delete, which write no text.
+   * are anonymized: those of the run's objects once, with its first rows to
+   * write, then those of the records these rows point at and the run did not
+   * read. A delta run that finds nothing changed asks the source for none, nor
+   * does one for records to delete, which write no text.
+   *
+   * @param target - The target's describe of the object, as {@link anonymize} takes it.
    */
-  async namesFor({ operation }: SyncObjectConfig): Promise<void> {
-    if (operation !== 'delete') await (this.namesRead ??= this.readNames?.());
+  async namesFor(
+    objectConfig: SyncObjectConfig,
+    target: Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'> | null | undefined,
+    rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
+    sources: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  ): Promise<void> {
+    if (objectConfig.operation === 'delete' || !this.readNames) return;
+    await (this.namesRead ??= this.readNames());
+    const texts = textFieldsOf(this.selectionOf(objectConfig, target, syncMatchedOn(objectConfig)));
+    await this.names.parentsOf(
+      objectConfig,
+      sources.filter((_, at) =>
+        Object.entries(rows[at] ?? {}).some(
+          ([field, value]) =>
+            typeof value === 'string' && value !== '' && texts.has(field.toLowerCase()),
+        ),
+      ),
+    );
   }
 
   /**
@@ -790,12 +823,7 @@ export class SyncRunAnonymizer {
   ): { conflicts: ConflictRecord[]; records: Record<string, unknown>[] } {
     const selected = this.objects.get(objectApiName);
     if (!this.names.missing || !selected) return { conflicts, records };
-    const texts = new Set(
-      [
-        ...selected.fields.filter(({ treatment }) => treatment === 'redact'),
-        ...(selected.texts ?? []),
-      ].map(({ name }) => name.toLowerCase()),
-    );
+    const texts = textFieldsOf(selected);
     const isText = (field: string): boolean => texts.has(field.toLowerCase());
     const without = (values: Record<string, unknown>, left: ReadonlySet<string>) =>
       Object.fromEntries(Object.entries(values).filter(([field]) => !left.has(field)));

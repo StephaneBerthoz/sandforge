@@ -21,8 +21,13 @@ import type { NamesInTexts } from '@sandforge/shared';
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { everythingKindOf, namesSomeoneWhole } from '../dataops/everyPersonalField.js';
 import { codeOf } from '../dataops/maskingVerification.js';
-import { isRecordId } from '../dataops/RecordRemoval.js';
+import { idLists, isRecordId, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { namesInTextsOf } from '../dataops/namesInTexts.js';
+import {
+  ParentsOfTexts,
+  type LookupOfTexts,
+  type ParentObject,
+} from '../dataops/parentsOfTexts.js';
 import { RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
 import { isFirstNameField } from '../dataops/shortTextRedaction.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
@@ -164,6 +169,15 @@ export interface NamesRead {
     most: number,
     afterId?: string,
   ) => AsyncIterable<SourceRow[]>;
+  /** The rows of the source a statement answers. */
+  query: (soql: string) => Promise<SourceRow[]>;
+  /** What the ids of the object's records begin with, where it is known. */
+  prefixOf: (objectApiName: string) => Promise<string | null | undefined>;
+  /**
+   * What the run it takes up or retries wrote: whether a record is of it, and
+   * how many rows of an object this one reads no more, at most.
+   */
+  writtenBefore?: { has: (id: string) => boolean; most: (objectApiName: string) => number };
   /** The rows of the object a request of those columns gives. */
   perRequest: (objectApiName: string, select: readonly string[]) => number;
   stopped: () => boolean;
@@ -191,28 +205,76 @@ export function namesStatement(
   return `SELECT ${select.join(', ')} FROM ${from}${where} ORDER BY Id LIMIT ${most}`;
 }
 
+/** An object of the run, as its names are told: see {@link NamesOfTheRun.know}. */
+interface Known {
+  as: AnonymizedAs;
+  names: NameFields;
+  fields: readonly FieldInfo[];
+}
+
+/** An object whose own names are known already. */
+const NO_NAME: NameFields = { whole: [] };
+
+/** The lookups of an object at those of `at`, among the fields the source shows. */
+function lookupsAt(
+  fields: readonly FieldInfo[],
+  at: (objectApiName: string) => boolean,
+): LookupOfTexts[] {
+  return fields.flatMap(({ name, queryable, referenceTo = [] }) => {
+    const objects = queryable === false ? [] : referenceTo.filter(at);
+    return objects.length > 0 ? [{ field: name, objects }] : [];
+  });
+}
+
 /**
  * How an object's names are read ahead, and the columns that takes: people by
  * two fields, and the accounts, with what else their records name whole — an
  * assistant, a spouse. Undefined for any other object: the name a case was
  * opened under is taken as the case is written, for the texts after it.
  */
-async function readAheadOf(
-  objectApiName: string,
-  { copied, describe, as: asOf }: NamesRead,
-): Promise<{ as: AnonymizedAs; select: string[] } | undefined> {
-  if (!copied(objectApiName)) return undefined;
-  const fields = await describe(objectApiName);
-  const as = asOf(objectApiName, [...fields]);
-  const { person, company, whole } = nameFieldsOf(as);
+function readAheadOf({ as, names, fields }: Known): string[] | undefined {
+  const { objectApiName } = as;
+  const { person, company, whole } = names;
   if (!person && !(company && objectApiName === 'Account')) return undefined;
   const columns = [person?.first, person?.middle, person?.last, company, ...whole];
   if (objectApiName === 'Contact') columns.push('IsPersonAccount');
   const shown = new Set(fields.flatMap((field) => (field.queryable === false ? [] : [field.name])));
-  return {
-    as,
-    select: ['Id', ...columns.flatMap((name) => (name && shown.has(name) ? [name] : []))],
-  };
+  return ['Id', ...columns.flatMap((name) => (name && shown.has(name) ? [name] : []))];
+}
+
+/** An object the run copies, as its names are told; undefined for any other. */
+async function knownOf(
+  objectApiName: string,
+  { copied, describe, as: asOf }: NamesRead,
+): Promise<Known | undefined> {
+  if (!copied(objectApiName)) return undefined;
+  const fields = await describe(objectApiName);
+  const as = asOf(objectApiName, [...fields]);
+  return { as, names: nameFieldsOf(as), fields };
+}
+
+/**
+ * The columns of an object's records that say of whom a text may speak, read
+ * by their ids: the names they hold, unless they were read ahead, and their
+ * lookups at the objects that hold a company. Undefined where that is nothing.
+ */
+function parentColumnsOf(
+  object: Known,
+  objects: ReadonlyMap<string, Known>,
+  ahead: boolean,
+): string[] | undefined {
+  const { names, fields } = object;
+  const { person, company, whole } = ahead && readAheadOf(object) ? NO_NAME : names;
+  const shown = new Set(fields.flatMap((field) => (field.queryable === false ? [] : [field.name])));
+  const columns = [
+    ...[person?.first, person?.middle, person?.last, company, ...whole].flatMap((name) =>
+      name && shown.has(name) ? [name] : [],
+    ),
+    ...lookupsAt(fields, (name) => objects.get(name)?.names.company !== undefined).map(
+      ({ field }) => field,
+    ),
+  ];
+  return columns.length > 0 ? ['Id', ...new Set(columns)] : undefined;
 }
 
 /** The names of one run: see the module's comment. */
@@ -221,6 +283,15 @@ export class NamesOfTheRun {
 
   /** The objects whose names could not be read ahead, with why. */
   private readonly unread: Array<{ objectApiName: string; code: string }> = [];
+
+  /** The objects of the run, by name. */
+  private readonly objects = new Map<string, Known>();
+
+  /** Reads the records an earlier run wrote that the texts' rows point at. */
+  private parents: ParentsOfTexts | undefined;
+
+  /** Whether the names of the people and the accounts were read before the first write. */
+  private ahead = false;
 
   /** @param anonymize - The run's own: a name in a text is the one it writes on the record. */
   constructor(
@@ -295,24 +366,92 @@ export class NamesOfTheRun {
    */
   of(as: AnonymizedAs, sources: readonly SourceRow[]): (row: number) => NamesAround | undefined {
     this.take(as, sources);
-    for (const source of sources) this.names.tie(source);
+    this.note(sources);
     return (row) => {
       const source = sources[row];
       return source && !this.names.empty ? this.names.around(source) : undefined;
     };
   }
 
+  private note(sources: readonly SourceRow[]): void {
+    if (this.parents) this.parents.note(sources);
+    else for (const source of sources) this.names.tie(source);
+  }
+
+  /** How the records an earlier run wrote are read, before any text is. */
+  private begin(run: NamesRead): void {
+    const { writtenBefore } = run;
+    if (!writtenBefore) return;
+    this.parents = new ParentsOfTexts(
+      this.names,
+      (objectApiName) => this.openParent(objectApiName, run),
+      (objectApiName, err) => this.miss(objectApiName, err),
+      run.stopped,
+      writtenBefore.has,
+    );
+  }
+
+  private async openParent(
+    objectApiName: string,
+    run: NamesRead,
+  ): Promise<ParentObject | undefined> {
+    const object = this.objects.get(objectApiName);
+    const select = object && parentColumnsOf(object, this.objects, this.ahead)?.join(', ');
+    if (!select) return undefined;
+    const from = `${select} FROM ${assertSoqlIdentifier(objectApiName)}`;
+    return {
+      prefix: await run.prefixOf(objectApiName),
+      atOnce: RECORDS_PER_CALL,
+      read: (ids) => run.query(`SELECT ${from} WHERE Id IN (${idLists(ids)[0]})`),
+      take: (rows) => this.take(object.as, rows),
+    };
+  }
+
+  /** Keep, for the run to say, an object the source refused a read of. */
+  private miss(objectApiName: string, err: unknown): void {
+    if (this.unread.some((each) => each.objectApiName === objectApiName)) return;
+    this.unread.push({ objectApiName, code: codeOf(err) });
+  }
+
+  /**
+   * Read, for the texts of an object's rows, the records they point at that
+   * the run this one takes up or retries wrote, and this one did not read:
+   * the case of a comment it left to write. Nothing for any other run.
+   *
+   * @param sources - The rows, as the source holds them.
+   * @param fields - The object's fields in the source.
+   */
+  async parentsOf(sources: readonly SourceRow[], fields: readonly FieldInfo[]): Promise<void> {
+    await this.parents?.readFor(
+      sources,
+      lookupsAt(fields, (name) => this.objects.has(name)),
+    );
+  }
+
+  /** Take the rows of an object an earlier run wrote, read again to link to: no text of theirs is. */
+  written(objectApiName: string, sources: readonly SourceRow[]): void {
+    const object = this.objects.get(objectApiName);
+    if (!object || sources.length === 0) return;
+    this.take(object.as, sources);
+    this.note(sources);
+  }
+
   /**
    * Take the names of a run that reads everything before it writes, from the
-   * rows it holds: no request more.
+   * rows it holds, and what each points at: no request more.
    */
   takeRead(
     read: ReadonlyMap<string, { fieldInfos: FieldInfo[]; records: readonly SourceRow[] }>,
-    { copied, as }: NamesRead,
+    run: NamesRead,
   ): void {
-    for (const [objectApiName, { fieldInfos, records }] of read) {
-      if (copied(objectApiName)) this.take(as(objectApiName, fieldInfos), records);
+    this.begin(run);
+    for (const [objectApiName, { fieldInfos: fields, records }] of read) {
+      if (!run.copied(objectApiName)) continue;
+      const as = run.as(objectApiName, fields);
+      this.objects.set(objectApiName, { as, names: nameFieldsOf(as), fields });
+      this.take(as, records);
     }
+    for (const objectApiName of this.objects.keys()) this.note(read.get(objectApiName)!.records);
   }
 
   /**
@@ -325,24 +464,29 @@ export class NamesOfTheRun {
    * @param nodes - The objects of the run, in the order it writes them.
    */
   async readAhead(nodes: ReadonlyArray<{ objectApiName: string }>, run: NamesRead): Promise<void> {
+    this.ahead = true;
+    this.begin(run);
     for (const { objectApiName } of nodes) {
       try {
-        const read = await askedAgain(() => readAheadOf(objectApiName, run), run.stopped);
-        if (!read) continue;
+        const object = await askedAgain(() => knownOf(objectApiName, run), run.stopped);
+        if (!object) continue;
+        this.objects.set(objectApiName, object);
+        const select = readAheadOf(object);
+        if (!select) continue;
         // One past the bound: the run says it met it. A sample's pages go by
         // its ids, which no statement bounds.
         let rows = 0;
         const pages = pagesAskedAgain(
-          (afterId) => run.pages(objectApiName, read.select, this.most + 1, afterId),
+          (afterId) => run.pages(objectApiName, select, this.most + 1, afterId),
           run.stopped,
         );
         for await (const page of pages) {
           if (run.stopped()) return;
-          this.take(read.as, page);
+          this.take(object.as, page);
           if ((rows += page.length) > this.most) break;
         }
       } catch (err: unknown) {
-        this.unread.push({ objectApiName, code: codeOf(err) });
+        this.miss(objectApiName, err);
       }
     }
   }
@@ -363,8 +507,9 @@ export function namesOf(
 
 /**
  * The requests reading the names ahead takes: of the rows the run reads of
- * each object, no more than the names it keeps. An object whose describe
- * fails counts none: nothing more of it is read.
+ * each object, no more than the names it keeps; and of a run that takes up or
+ * retries another, reading the records the rows left point at, each once at
+ * most. An object whose describe fails counts none: nothing more of it is read.
  *
  * @param rows - The rows the run reads, per object.
  */
@@ -373,11 +518,29 @@ export async function namesAheadRequests(
   run: NamesRead,
 ): Promise<number> {
   let requests = 0;
+  const objects = new Map<string, Known>();
   for (const [objectApiName, count] of rows) {
-    const read = await readAheadOf(objectApiName, run).catch(() => undefined);
-    if (!read) continue;
-    const per = Math.max(1, run.perRequest(objectApiName, read.select));
+    const object = await knownOf(objectApiName, run).catch(() => undefined);
+    if (!object) continue;
+    objects.set(objectApiName, object);
+    const select = readAheadOf(object);
+    if (!select) continue;
+    const per = Math.max(1, run.perRequest(objectApiName, select));
     requests += Math.max(1, Math.ceil(Math.min(count, RUN_NAMES_MOST) / per));
+  }
+  const { writtenBefore } = run;
+  if (!writtenBefore) return requests;
+  for (const [objectApiName, { fields }] of objects) {
+    const parents = new Set(
+      lookupsAt(fields, (name) => {
+        const parent = objects.get(name);
+        return parent !== undefined && parentColumnsOf(parent, objects, true) !== undefined;
+      }).flatMap((lookup) => lookup.objects),
+    );
+    for (const parent of parents) {
+      const most = Math.min(rows.get(objectApiName) ?? 0, writtenBefore.most(parent));
+      requests += Math.ceil(most / RECORDS_PER_CALL);
+    }
   }
   return requests;
 }

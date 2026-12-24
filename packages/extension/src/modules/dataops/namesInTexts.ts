@@ -63,8 +63,8 @@ export function namesInTextsLines(
   const ahead =
     report.requests === undefined
       ? ''
-      : `, ${dryRun ? 'as this dry run read them' : 'read first'} in ${report.requests} ` +
-        'request(s) to the source';
+      : `, ${dryRun ? 'as this dry run read them' : 'read'} in ${report.requests} ` +
+        'request(s) to the source besides those of the records';
   const lines = [
     `texts ${dryRun ? 'it would read' : 'read'} for the names of the run: ` +
       `${report.people} people by first and last name, ${report.companies} company name(s) on ` +
@@ -78,9 +78,9 @@ export function namesInTextsLines(
   }
   if (report.unread && report.unread.length > 0) {
     lines.push(
-      '  names not read before the write: ' +
+      '  names not read: ' +
         `${report.unread.map(({ objectApiName, code }) => `${objectApiName} (${code})`).join(', ')}: ` +
-        `a text written before those records may still name one, so the run is partial${finds}`,
+        `a text may still name one of them, so the run is partial${finds}`,
     );
   }
   if (report.textsLeft) {
