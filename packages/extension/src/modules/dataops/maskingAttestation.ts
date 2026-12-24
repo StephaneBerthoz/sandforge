@@ -29,6 +29,8 @@ import type {
 } from '@sandforge/shared';
 import { AUTO_PERSONAL_TEMPLATE_ID } from '@sandforge/shared';
 
+import { notReachedWords } from './slices/setReach.js';
+
 /** The version of the attestation's JSON, under its first key. */
 export const MASKING_ATTESTATION_VERSION = 1;
 
@@ -349,6 +351,22 @@ export function attestationMarkdown(verification: MaskingVerification): string {
         `${attested.slices.restored}; never backed up: ${attested.slices.notTaken}.`,
       '',
     );
+    const notReached = notReachedWords(attested.slices);
+    if (notReached.length > 0) {
+      lines.push(
+        `The run stopped before the end of its set: ${notReached.join(', ')}. They were not ` +
+          'masked, and are counted nowhere above.',
+        '',
+      );
+    }
+    if (attested.slices.lateNotCounted) {
+      lines.push(
+        `Not counted: the ${attested.slices.lateNotCounted.join(', ')} records created during ` +
+          'the run in a range its slices had masked, or past the last. Any such record was not ' +
+          'masked.',
+        '',
+      );
+    }
   }
   lines.push(
     '## Rules',

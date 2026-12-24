@@ -16,6 +16,7 @@ import {
   CLONE_VERDICT_WORDS,
   MASKING_VERDICT_WORDS,
 } from '../src/modules/dataops/maskingAttestation.js';
+import { notReachedWords } from '../src/modules/dataops/slices/setReach.js';
 
 /** What a value found elsewhere was found as, in a line. */
 const FOUND_AS: Readonly<Record<string, string>> = {
@@ -128,6 +129,21 @@ export function verificationLines(verification: MaskingVerification): string[] {
         `since, ${verification.slices.notTaken} never backed up; ` +
         `${verification.totals.notKept} record(s) no slice kept`,
     );
+    const notReached = notReachedWords(verification.slices);
+    if (notReached.length > 0) {
+      lines.push(
+        `  not masked: ${notReached.join(', ')}. A --resume of the set to its end masks them; ` +
+          'given up, a new run does',
+      );
+    }
+    if (verification.slices.lateNotCounted) {
+      lines.push(
+        `  not counted: the ${verification.slices.lateNotCounted.join(', ')} records created ` +
+          'during the run in a range its slices had masked, or past the last; any such record ' +
+          'was not masked. A --resume of the set counts them and masks them; given up, a new ' +
+          'run does',
+      );
+    }
   }
   const { reads } = verification;
   lines.push(

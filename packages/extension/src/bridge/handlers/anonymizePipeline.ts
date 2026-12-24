@@ -11,6 +11,7 @@ import type {
 import { historyHoldsValues, pipelineWriteVerdict } from '@sandforge/shared';
 
 import type { GivenAnswer } from '../../core/precheck/ProductionGuard.js';
+import { lateNotCountedWords, notReachedWords } from '../../modules/dataops/slices/setReach.js';
 import { dataOpsAnonymizePayloadSchema } from '../validatePayload.js';
 
 /**
@@ -403,6 +404,8 @@ export function verificationWords(verification: MaskingVerification): string {
     ...(verification.leftUnsaid
       ? ['the run did not say, with its snapshot, every record it left as it was']
       : []),
+    ...notReachedWords(verification.slices),
+    ...lateNotCountedWords(verification.slices),
     ...(verification.history ?? [])
       .filter((h) => h.unread !== undefined)
       .map((h) => `the field history of ${h.objectApiName} not read (${h.unread})`),

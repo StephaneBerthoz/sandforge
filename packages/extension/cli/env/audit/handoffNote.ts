@@ -46,6 +46,11 @@ import {
   attestationMarkdown,
 } from '../../../src/modules/dataops/maskingAttestation.js';
 import {
+  lateNotCountedWords,
+  notReachedWords,
+  type SetShort,
+} from '../../../src/modules/dataops/slices/setReach.js';
+import {
   code,
   handoffTitleOf,
   notTouchedLines,
@@ -250,23 +255,31 @@ function verifiedWords(step: EnvStepResult, kept: HandoffAttestation | undefined
   }
   if ('unread' in found) return 'masked, not verified: its verification said nothing';
   const totals = (found.attestation['totals'] ?? {}) as AttestedTotals;
+  const slices = found.attestation['slices'] as SetShort | undefined;
+  const notReached = notReachedWords(slices);
+  const notCounted = lateNotCountedWords(slices);
   // Left as they were, whatever the rest of them came to: never said masked.
   const unmasked =
-    (totals.notKept ?? 0) > 0
+    ((totals.notKept ?? 0) > 0
       ? `; ${totals.notKept ?? 0} record(s) it kept no copy of were not masked`
-      : '';
+      : '') + (notReached.length > 0 ? `; not masked: ${notReached.join(', ')}` : '');
+  const uncounted = notCounted.length > 0 ? `; ${notCounted.join(', ')}` : '';
   const allReadAgain = (totals.gone ?? 0) + (totals.notRead ?? 0) === 0;
   const words =
     found.verdict === 'clean'
       ? 'masked and verified: every record it masked read again, no value left'
       : found.verdict === 'left'
         ? `masked, and its verification found values left: ${totals.valuesLeft ?? 0} in the ` +
-          `fields it masked, ${totals.foundElsewhere ?? 0} elsewhere in its records${unmasked}`
+          `fields it masked, ${totals.foundElsewhere ?? 0} elsewhere in its records${unmasked}` +
+          uncounted
         : found.attestation['leftUnsaid'] === true
           ? `masked, not verified whole: its run did not say every record it left as it was${unmasked}`
           : unmasked !== '' && allReadAgain
-            ? `masked in part, no value found left in the records it masked${unmasked}`
-            : `masked, not verified whole: records it masked were not read again${unmasked}`;
+            ? `masked in part, no value found left in the records it masked${unmasked}${uncounted}`
+            : allReadAgain && notCounted.length > 0
+              ? `masked, not verified whole: ${notCounted.join(', ')}`
+              : 'masked, not verified whole: records it masked were not read again' +
+                `${unmasked}${uncounted}`;
   return kept !== undefined
     ? `${words}; attestation ${code(basename(kept.markdown))} beside this note, SHA-256 of its ` +
         `JSON ${code(kept.sha256)}`

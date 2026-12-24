@@ -687,6 +687,30 @@ describe('what the script answers', () => {
     );
   });
 
+  it('says in a short what a set of slices stopped before its end did not reach', () => {
+    const shortOf = (slices: Partial<MaskingVerification['slices']>): string | undefined =>
+      maskVerifiedShort(
+        maskVerificationOf({
+          ...VERIFICATION,
+          from: 'slices',
+          verdict: 'incomplete',
+          slices: { read: 1, restored: 0, notTaken: 0, ...slices },
+          totals: { ...VERIFICATION.totals, valuesLeft: 0, foundElsewhere: 0 },
+        }),
+      );
+
+    expect(shortOf({ notReached: [{ objectApiName: 'Contact', records: 1500 }] })).toBe(
+      'its verification found 0 value(s) left in the fields it masked, 0 found elsewhere in its ' +
+        'records, 1500 Contact record(s) no slice reached: not every record was masked and read ' +
+        'again',
+    );
+    expect(shortOf({ lateNotCounted: ['Contact'] })).toBe(
+      'its verification found 0 value(s) left in the fields it masked, 0 found elsewhere in its ' +
+        'records, Contact records created during the run not counted: not every record is known ' +
+        'to be masked',
+    );
+  });
+
   it('counts apart the records the snapshot holds no copy of, and shows their count without their Ids', () => {
     const answer: MaskRunAnswer = {
       tool: 'sandforge-dataops',

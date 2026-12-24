@@ -200,6 +200,53 @@ describe('the attestation of a masking', () => {
     expect(attestationOf(await verified())).not.toHaveProperty('leftUnsaid');
   });
 
+  it('says what a set stopped before its end did not reach, and never that no value is left', async () => {
+    const verification = await verifyMasking(
+      { ...READS, query: async () => ({ totalSize: 0, records: [] }) },
+      {
+        ...TO_VERIFY,
+        from: 'slices',
+        backupId: 'run-1',
+        parts: [],
+        slices: {
+          restored: 0,
+          notTaken: 0,
+          notKept: 0,
+          notReached: [{ objectApiName: 'Contact', records: 1500 }, { objectApiName: 'Lead' }],
+          lateNotCounted: ['Account'],
+        },
+      },
+      { verificationId: 'v-5', org: { name: 'UAT', type: 'Sandbox' } },
+    );
+    const { text } = attestationJson(verification);
+    const markdown = attestationMarkdown(verification);
+
+    expect(verification.verdict).toBe('incomplete');
+    expect(JSON.parse(text)).toMatchObject({
+      slices: {
+        notReached: [{ objectApiName: 'Contact', records: 1500 }, { objectApiName: 'Lead' }],
+        lateNotCounted: ['Account'],
+      },
+    });
+    expect(markdown).toContain(
+      'The run stopped before the end of its set: 1500 Contact record(s) no slice reached, Lead ' +
+        'records no slice reached, how many is not known. They were not masked, and are counted ' +
+        'nowhere above.',
+    );
+    expect(markdown).toContain(
+      'Not counted: the Account records created during the run in a range its slices had masked, ' +
+        'or past the last. Any such record was not masked.',
+    );
+    for (const said of [text, markdown]) expect(said).not.toContain('No value left');
+    // A set read to its end carries neither.
+    const whole = await verifyMasking(
+      READS,
+      { ...TO_VERIFY, from: 'slices', slices: { restored: 0, notTaken: 0, notKept: 0 } },
+      { verificationId: 'v-6', org: { name: 'UAT', type: 'Sandbox' } },
+    );
+    expect(attestationOf(whole).slices).toEqual({ read: 1, restored: 0, notTaken: 0 });
+  });
+
   it('holds no value read from the org and no record Id, in JSON or in Markdown', async () => {
     const verification = await verified();
     // The page is given the Ids of what is left: the attestation never.

@@ -89,6 +89,32 @@ describe('the lines of a verification', () => {
     );
     expect(verificationLines(VERIFICATION).join('\n')).not.toContain('did not say');
   });
+
+  it('say per object what a set stopped before its end did not reach, and what masks it', () => {
+    const lines = verificationLines({
+      ...VERIFICATION,
+      from: 'slices',
+      verdict: 'incomplete',
+      slices: {
+        read: 1,
+        restored: 0,
+        notTaken: 0,
+        notReached: [{ objectApiName: 'Contact', records: 1500 }, { objectApiName: 'Lead' }],
+        lateNotCounted: ['Account'],
+      },
+    });
+
+    expect(lines).toContain(
+      '  not masked: 1500 Contact record(s) no slice reached, Lead records no slice reached, how ' +
+        'many is not known. A --resume of the set to its end masks them; given up, a new run does',
+    );
+    expect(lines).toContain(
+      '  not counted: the Account records created during the run in a range its slices had ' +
+        'masked, or past the last; any such record was not masked. A --resume of the set counts ' +
+        'them and masks them; given up, a new run does',
+    );
+    expect(verificationLines(VERIFICATION).join('\n')).not.toContain('no slice reached');
+  });
 });
 
 describe('a verification read back', () => {

@@ -80,6 +80,11 @@ import {
 import { archivedWords } from '../../../src/modules/dataops/archivedActivities.js';
 import { HISTORY_NOT_DELETABLE } from '../../../src/modules/dataops/maskingHistory.js';
 import { attestationJson, attestationOf } from '../../../src/modules/dataops/maskingAttestation.js';
+import {
+  lateNotCountedWords,
+  notReachedWords,
+  type SetShort,
+} from '../../../src/modules/dataops/slices/setReach.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import { isMaskingVerification } from '../../verificationWords.js';
 import { commandOf, typedWord } from '../../invocation.js';
@@ -857,7 +862,10 @@ export function maskVerifiedShort(
   const totals = (verification.attestation['totals'] ?? {}) as AttestedTotals;
   const notRead = totals.notRead ?? 0;
   const notKept = totals.notKept ?? 0;
-  const unsaid = verification.attestation['leftUnsaid'] === true;
+  const slices = verification.attestation['slices'] as SetShort | undefined;
+  const notReached = notReachedWords(slices);
+  const notCounted = lateNotCountedWords(slices);
+  const unsaid = verification.attestation['leftUnsaid'] === true || notCounted.length > 0;
   const found = [
     `${totals.valuesLeft ?? 0} value(s) left in the fields it masked`,
     `${totals.foundElsewhere ?? 0} found elsewhere in its records`,
@@ -866,13 +874,17 @@ export function maskVerifiedShort(
       : []),
     ...(notRead > 0 ? [`${notRead} record(s) not read`] : []),
     ...(notKept > 0 ? [`${notKept} record(s) no copy was kept of`] : []),
-    ...(unsaid ? ['a run that did not say every record it left as it was'] : []),
+    ...(verification.attestation['leftUnsaid'] === true
+      ? ['a run that did not say every record it left as it was']
+      : []),
+    ...notReached,
+    ...notCounted,
   ];
   return (
     `its verification found ${found.join(', ')}: ` +
     (verification.verdict === 'left'
       ? 'personal data is still in the org'
-      : notKept > 0
+      : notKept > 0 || notReached.length > 0
         ? 'not every record was masked and read again'
         : unsaid
           ? 'not every record is known to be masked'

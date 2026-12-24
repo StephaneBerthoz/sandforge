@@ -238,6 +238,26 @@ describe('verificationWords', () => {
     expect(verificationWords(left)).toContain('— 2 no slice kept.');
   });
 
+  it('says of a set stopped before its end the records no slice reached, and those it did not count', () => {
+    expect(
+      verificationWords({
+        ...clean,
+        verdict: 'incomplete',
+        slices: {
+          read: 1,
+          restored: 0,
+          notTaken: 0,
+          notReached: [{ objectApiName: 'Contact', records: 1500 }],
+          lateNotCounted: ['Lead'],
+        },
+      }),
+    ).toBe(
+      'Verified against the set of slices set-1: no value found left, but 1 of 1 record were ' +
+        'read again — 1500 Contact record(s) no slice reached, Lead records created during the ' +
+        'run not counted.',
+    );
+  });
+
   it('says of a snapshot that its run did not say every record it left', () => {
     expect(
       verificationWords({

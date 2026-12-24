@@ -61,6 +61,7 @@ import { isFilledValue } from './personalDataFields.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
 import { fieldsSomeoneWrites, fullNameOf, keptFullNames } from './runFullNames.js';
 import { lateRowsOf, type BackupSet, type BackupSetObject } from './slices/backupSet.js';
+import { shortOfSet, type SetShort } from './slices/setReach.js';
 import { SNAPSHOT_DAMAGED, whatComesBack } from './snapshotRows.js';
 import { countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 
@@ -243,7 +244,7 @@ export interface MaskingToVerify {
   runId?: string;
   parts: KeptPart[];
   /** Of a set of slices: its slices not read, and its records no slice holds. */
-  slices?: { restored: number; notTaken: number; notKept: number };
+  slices?: { restored: number; notTaken: number; notKept: number } & SetShort;
   /** Of a snapshot: the records its run left as they were, as it holds no copy of them. */
   notInSnapshot?: readonly NotInSnapshot[];
   /** Of a snapshot: its run did not say every one of those (`MaskingOfSnapshot.leftUnsaid`). */
@@ -769,7 +770,9 @@ export async function verifyMasking(
           unseen ||
           toVerify.leftUnsaid === true ||
           history.some((h) => h.unread !== undefined) ||
-          (toVerify.slices?.notTaken ?? 0) > 0
+          (toVerify.slices?.notTaken ?? 0) > 0 ||
+          toVerify.slices?.notReached !== undefined ||
+          toVerify.slices?.lateNotCounted !== undefined
         ? 'incomplete'
         : 'clean';
   return {
@@ -791,6 +794,10 @@ export async function verifyMasking(
             read: new Set(toVerify.parts.map((p) => p.snapshotId)).size,
             restored: toVerify.slices.restored,
             notTaken: toVerify.slices.notTaken,
+            ...(toVerify.slices.notReached ? { notReached: toVerify.slices.notReached } : {}),
+            ...(toVerify.slices.lateNotCounted
+              ? { lateNotCounted: toVerify.slices.lateNotCounted }
+              : {}),
           },
         }
       : {}),
@@ -1049,7 +1056,7 @@ export function maskingToVerifyOf(
       rules,
       keptAt: set.startedAt,
       parts,
-      slices: { restored, notTaken, notKept: lateRowsOf(set) },
+      slices: { restored, notTaken, notKept: lateRowsOf(set), ...shortOfSet(set) },
     },
   };
 }

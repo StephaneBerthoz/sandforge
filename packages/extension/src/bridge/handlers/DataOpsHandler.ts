@@ -291,6 +291,7 @@ import {
   type BackupSetObject,
   type BackupSlice,
 } from '../../modules/dataops/slices/backupSet.js';
+import { countedPast } from '../../modules/dataops/slices/setReach.js';
 import {
   lateCountStatement,
   sliceStatement,
@@ -5914,6 +5915,7 @@ export class DataOpsHandler implements DomainHandler {
         return typeof answer.totalSize === 'number' ? answer.totalSize : 0;
       };
       try {
+        entry.lateCounted = true;
         const ranges = entry.slices.filter((s) => !s.late && s.lastId !== undefined);
         const lastEnd = ranges.at(-1)?.lastId;
         const tail = await count(
@@ -5945,6 +5947,7 @@ export class DataOpsHandler implements DomainHandler {
           else delete slice.lateLeft;
         }
       } catch (err: unknown) {
+        delete entry.lateCounted;
         this.deps.log(
           `[WARN] dataops: the ${entry.objectApiName} records created during set ` +
             `${set.setId} were not counted: ${extractErrorMessage(err)}`,
@@ -6675,7 +6678,9 @@ export class DataOpsHandler implements DomainHandler {
           // rows the org refused, those created late in a range masked — and
           // the rows past its last slice.
           toRead = rowsLeftInSlices(entry);
-          if (!entry.done) toRead += await countOrStop(sliceCursorOf(entry));
+          const past = entry.done ? 0 : await countOrStop(sliceCursorOf(entry));
+          countedPast(entry, approximate.has(safeObj) ? undefined : past);
+          toRead += past;
           progress.done = toRead === 0;
         } else if (!progress.done) {
           // One with none left is not done until it is read again, as the run ends.
@@ -6984,6 +6989,7 @@ export class DataOpsHandler implements DomainHandler {
               objectApiName: w.tally.objectApiName,
               ...(w.where !== undefined ? { where: w.where } : {}),
               done: w.tally.total === 0,
+              ...(approximate.has(w.tally.objectApiName) ? {} : { counted: w.tally.total }),
               slices: [],
             })),
           };

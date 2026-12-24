@@ -149,6 +149,30 @@ export const VerificationResult: React.FC<{
           })}
         </p>
       )}
+      {(found.slices?.notReached ?? []).map(({ objectApiName, records }) => (
+        <p
+          key={objectApiName}
+          className="text-status-warning"
+          data-testid={`masking-verify-not-reached-${objectApiName}`}
+        >
+          {records !== undefined
+            ? t('dataops.verify.notReached', {
+                count: records,
+                formatted: formatNumber(records),
+                object: objectApiName,
+              })
+            : t('dataops.verify.notReachedUnknown', { object: objectApiName })}
+        </p>
+      ))}
+      {(found.slices?.lateNotCounted ?? []).map((object) => (
+        <p
+          key={object}
+          className="text-status-warning"
+          data-testid={`masking-verify-late-not-counted-${object}`}
+        >
+          {t('dataops.verify.lateNotCounted', { object })}
+        </p>
+      ))}
       {compared > 0 && totals.valuesLeft === compared && (
         <p className="text-text-secondary">
           {t(clone ? 'dataops.verify.clone.allLeft' : 'dataops.verify.allLeft')}

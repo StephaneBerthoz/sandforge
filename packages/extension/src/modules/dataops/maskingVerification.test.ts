@@ -830,6 +830,39 @@ describe('maskingToVerifyOf', () => {
     ]);
   });
 
+  it('names per object what a set stopped before its end did not reach, an object no slice began among them', () => {
+    const set = maskingSet();
+    const [contact, account] = set.objects;
+    // Two slices of 100 taken, of the 1,250 the run had counted.
+    Object.assign(contact!, { done: false, tailLeft: undefined, counted: 1250 });
+    set.objects.push({ objectApiName: 'Lead', done: false, counted: 40, slices: [] });
+    const slicesOfSet = (kept: BackupSet) => {
+      const asked = maskingToVerifyOf(storesOf({}, { 'set-1': kept }), {
+        orgId: 'UAT',
+        backupId: 'set-1',
+      });
+      if (!('toVerify' in asked)) throw new Error('refused');
+      return asked.toVerify.slices;
+    };
+
+    for (const state of ['open', 'abandoned'] as const) {
+      expect(slicesOfSet({ ...set, state })).toMatchObject({
+        notReached: [
+          { objectApiName: 'Contact', records: 1050 },
+          { objectApiName: 'Lead', records: 40 },
+        ],
+        // Read to its end, with no count of what came meanwhile.
+        lateNotCounted: ['Account'],
+      });
+    }
+    // Its count kept, what it left is counted as such, and not twice.
+    account!.lateCounted = true;
+    Object.assign(contact!, { tailLeft: 3 });
+    const counted = slicesOfSet({ ...set, state: 'open' });
+    expect(counted).toMatchObject({ notKept: 3, notReached: [{ objectApiName: 'Lead' }] });
+    expect(counted).not.toHaveProperty('lateNotCounted');
+  });
+
   it('names the methods a set kept over those of its template as it is now, and never a salt', () => {
     const set = maskingSet();
     keepMaskedOfSet(set.objects[0]!, 'Id, Email, Phone', [

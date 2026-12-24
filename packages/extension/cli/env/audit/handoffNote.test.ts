@@ -739,6 +739,27 @@ describe('the verification of a masking, in the note', () => {
     expect(unsaid).toContain(
       'masked, not verified whole: its run did not say every record it left as it was; its',
     );
+    // A set of slices stopped between two of them masked the records before, and no other.
+    const ofSlices = (slices: Partial<NonNullable<MaskingVerification['slices']>>): string =>
+      handoffNoteOf(
+        input({
+          run: verifiedApply({
+            ...partly,
+            from: 'slices',
+            totals: { ...partly.totals, notKept: 0 },
+            slices: { read: 1, restored: 0, notTaken: 0, ...slices },
+          }),
+        }),
+      );
+    const stopped = ofSlices({ notReached: [{ objectApiName: 'Contact', records: 1500 }] });
+    expect(stopped).toContain(
+      'masked in part, no value found left in the records it masked; not masked: 1500 Contact ' +
+        "record(s) no slice reached; its attestation's SHA-256",
+    );
+    expect(stopped).not.toContain('masked and verified');
+    expect(ofSlices({ lateNotCounted: ['Contact'] })).toContain(
+      'masked, not verified whole: Contact records created during the run not counted; its',
+    );
     const unread = handoffNoteOf(
       input({ run: verifiedApply({ unread: 'SAID-IN-A-REFUSAL: verify refused' }) }),
     );

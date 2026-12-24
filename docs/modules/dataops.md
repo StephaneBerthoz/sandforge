@@ -1360,7 +1360,11 @@ those values. It writes nothing.
   code, or that the backup's file no longer gives back (`SNAPSHOT_DAMAGED`);
   the masked fields the org no longer shows the user; of a set, the slices
   restored since, whose values are back on purpose, the slices never backed up,
-  and the records created during the run that no slice kept; of a snapshot, per
+  and the records created during the run that no slice kept; of a set stopped
+  before its end, open or given up, per object, the records no slice reached
+  (`slices.notReached`), without a number when the run held none, as a set kept
+  before 1.95.0; and the objects whose records created during the run were not
+  counted (`slices.lateNotCounted`); of a snapshot, per
   object, the records its run left as they were because it holds no copy of
   them (`notKept`): this run did not mask them, and another does; and, of a
   snapshot too, that its run did not say every one of those (`leftUnsaid`): it
@@ -1369,7 +1373,8 @@ those values. It writes nothing.
 - **The verdict**: no value left, every record kept read; values left, in a
   field, elsewhere in the record, or in the field history; or incomplete,
   nothing found left but records or the history not read, records no copy was
-  kept of, or a run that did not say all it left. Every value compared still there says the run wrote nothing, or
+  kept of, a set of slices stopped before its end, or a run that did not say
+  all it left. Every value compared still there says the run wrote nothing, or
   the backup was restored since
 - **Bounded, and said.** A verification sends at most 1,000 requests: a
   describe of each object, then a read of each 200 records, a few columns at a

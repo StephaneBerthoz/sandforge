@@ -214,6 +214,39 @@ describe('MaskingVerify', () => {
     );
   });
 
+  it('says per object what a set stopped before its end did not reach, and what masks it', () => {
+    const base = found();
+    verify.data = found({
+      backupId: 'run-1',
+      from: 'slices',
+      verdict: 'incomplete',
+      objects: [{ ...base.objects[0]!, fields: [], elsewhere: [] }],
+      totals: { ...base.totals, valuesLeft: 0, foundElsewhere: 0 },
+      slices: {
+        read: 1,
+        restored: 0,
+        notTaken: 0,
+        notReached: [{ objectApiName: 'Contact', records: 1500 }, { objectApiName: 'Lead' }],
+        lateNotCounted: ['Account'],
+      },
+    });
+
+    render(<MaskingVerify orgId="org-1" backupId="run-1" />);
+
+    const line = (id: string): string => screen.getByTestId(id).textContent ?? '';
+    expect(line('masking-verify-not-reached-Contact')).toBe(
+      'Contact: the run stopped before 1,500 records, which no slice holds: they were not masked. ' +
+        'Resumed to its end, it masks them; abandoned, a new run does.',
+    );
+    expect(line('masking-verify-not-reached-Lead')).toBe(
+      'Lead: the run stopped before its last record, and how many it left is not known: they were ' +
+        'not masked. Resumed to its end, it masks them; abandoned, a new run does.',
+    );
+    expect(line('masking-verify-late-not-counted-Account')).toContain(
+      'Account: the records created during the run were not counted',
+    );
+  });
+
   it('says a clean verification, and its counts', () => {
     verify.data = found({
       verdict: 'clean',

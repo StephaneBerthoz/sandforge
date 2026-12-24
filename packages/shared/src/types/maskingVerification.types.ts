@@ -212,6 +212,18 @@ export interface MaskingVerifiedSlices {
   restored: number;
   /** Slices never backed up: nothing was kept of them to compare. */
   notTaken: number;
+  /**
+   * Of a set stopped before its end, the objects it did not read to their
+   * last record, with how many no slice holds when the run had counted them:
+   * they were not masked, and the verdict is never clean.
+   */
+  notReached?: Array<{ objectApiName: string; records?: number }>;
+  /**
+   * The objects read to their end whose records created meanwhile, in a range
+   * a slice had masked or past the last, were not counted: any such record
+   * was not masked, and the verdict is never clean.
+   */
+  lateNotCounted?: string[];
 }
 
 /**

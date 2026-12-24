@@ -25,6 +25,7 @@ import {
   type KeptStores,
 } from '../../modules/dataops/maskingVerification.js';
 import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
+import { lateNotCountedWords, notReachedWords } from '../../modules/dataops/slices/setReach.js';
 import { recordPageUrl } from '../../modules/forge/recordPageUrl.js';
 
 /** Message types handled by DataOpsVerifyHandler. */
@@ -215,6 +216,10 @@ export class DataOpsVerifyHandler implements DomainHandler {
     this.hold(verification);
     this.orgOf.set(verificationId, request.orgId);
     const { totals } = verification;
+    const notReached = [
+      ...notReachedWords(verification.slices),
+      ...lateNotCountedWords(verification.slices),
+    ];
     // Reads only, named and counted: no value and no record Id goes in.
     recordWriteRun(this.deps, {
       action: 'masking_verify',
@@ -233,6 +238,7 @@ export class DataOpsVerifyHandler implements DomainHandler {
         recordsGone: totals.gone,
         recordsNotRead: totals.notRead + totals.notKept,
         ...(verification.leftUnsaid ? { leftUnsaid: true } : {}),
+        ...(notReached.length > 0 ? { notReached: notReached.join('; ') } : {}),
         requests: verification.reads.requests,
       },
     });

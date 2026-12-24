@@ -4,7 +4,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { BaseMessage, ForgeTargetAutomation } from '@sandforge/shared';
+import type { BaseMessage, ForgeTargetAutomation, MaskingVerification } from '@sandforge/shared';
 import { DataOpsHandler } from './DataOpsHandler.js';
 import { DataOpsVerifyHandler } from './DataOpsVerifyHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
@@ -16,6 +16,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
+import { attestationMarkdown } from '../../modules/dataops/maskingAttestation.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
 import type { RunKeyStore } from '../../modules/dataops/slices/runKeyStore.js';
@@ -308,6 +309,21 @@ describe('DataOpsHandler — masking in slices', () => {
     );
   }
 
+  /** The verification of a set, its records read again in the org against what its slices kept. */
+  async function verification(backupId = 'run-1'): Promise<MaskingVerification> {
+    const verifier = new DataOpsVerifyHandler(deps, {} as never, {} as never);
+    verifier.setBackupRecordStore(memoryBackups(files));
+    await verifier.handle(
+      inboundRequest({
+        id: 'v1',
+        type: 'dataops:anonymize:verify',
+        timestamp: Date.now(),
+        payload: { orgId: 'org-1', backupId },
+      } as BaseMessage),
+    );
+    return last('dataops:anonymize:verify:response')?.payload as unknown as MaskingVerification;
+  }
+
   it('cuts 2,500 rows into slices of 1,000, 1,000 and 500, disjoint and contiguous, each backed up before any of its rows is written (T1)', async () => {
     const rows = contactsOf(2500);
     const org = orgOf(rows);
@@ -509,6 +525,90 @@ describe('DataOpsHandler — masking in slices', () => {
     expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
   });
 
+  describe('the verification of a set stopped between two slices', () => {
+    /** The set as a version before 1.95.0 kept it: nothing in it says what it had counted. */
+    function asKeptBefore(): void {
+      const store = new BackupSetStore(config);
+      const set = store.get('run-1')!;
+      for (const entry of set.objects) {
+        delete entry.counted;
+        delete entry.lateCounted;
+      }
+      store.save(set);
+    }
+
+    it('says incomplete with the records no slice reached, given up all the same, and clean only once a resume reached them', async () => {
+      orgOf(contactsOf(2500));
+      await send('dataops:anonymize', { ...MASK, maxRequests: 12 });
+
+      const stopped = await verification();
+      expect(stopped.verdict).toBe('incomplete');
+      expect(stopped.totals).toMatchObject({ kept: 1000, verified: 1000, valuesLeft: 0 });
+      expect(stopped.slices).toMatchObject({
+        read: 1,
+        notReached: [{ objectApiName: 'Contact', records: 1500 }],
+      });
+      expect(attestationMarkdown(stopped)).not.toContain('No value left');
+
+      const resumeFrom = await checkpointId();
+      const resume = { ...MASK, snapshot: undefined, resumeFrom };
+      await send('dataops:anonymize', { ...resume, maxRequests: 12 }, 'run-2');
+      expect((await verification()).slices?.notReached).toEqual([
+        { objectApiName: 'Contact', records: 500 },
+      ]);
+
+      await send(
+        'dataops:anonymize',
+        { ...resume, resumeFrom: await checkpointId(), maxRequests: 1000 },
+        'run-3',
+      );
+      const whole = await verification();
+      expect(whole).toMatchObject({ verdict: 'clean', totals: { verified: 2500 } });
+      expect(whole.slices).toEqual({ read: 3, restored: 0, notTaken: 0 });
+    });
+
+    it('says incomplete of one given up, whose other records keep their values', async () => {
+      orgOf(contactsOf(2500));
+      await send('dataops:anonymize', { ...MASK, maxRequests: 12 });
+      await send(
+        'dataops:anonymize',
+        { orgId: 'org-1', templateId: MASK.templateId, objects: ['Contact'], abandon: true },
+        'abandon',
+      );
+
+      expect(new BackupSetStore(config).get('run-1')?.state).toBe('abandoned');
+      expect(await verification()).toMatchObject({
+        verdict: 'incomplete',
+        slices: { notReached: [{ objectApiName: 'Contact', records: 1500 }] },
+      });
+    });
+
+    it('says incomplete of one an earlier version stopped, how many records it left not known', async () => {
+      orgOf(contactsOf(2500));
+      await send('dataops:anonymize', { ...MASK, maxRequests: 12 });
+      asKeptBefore();
+
+      const said = await verification();
+      expect(said.verdict).toBe('incomplete');
+      expect(said.slices?.notReached).toEqual([{ objectApiName: 'Contact' }]);
+    });
+
+    it('says incomplete of one killed once its last slice was masked, before it counted what came meanwhile', async () => {
+      orgOf(contactsOf(1500));
+      await send('dataops:anonymize', MASK);
+      expect((await verification()).verdict).toBe('clean');
+      const store = new BackupSetStore(config);
+      const set = store.get('run-1')!;
+      delete set.objects[0].lateCounted;
+      store.save({ ...set, state: 'open' });
+
+      const said = await verification();
+      expect(said.verdict).toBe('incomplete');
+      expect(said.slices).toMatchObject({ lateNotCounted: ['Contact'] });
+      expect(said.slices).not.toHaveProperty('notReached');
+    });
+  });
+
   describe('a slice whose backup is lost, or cut short, before a resume', () => {
     /** Slice 1 masked and slice 2 backed up, its first update never sent: the process that ran it was killed. */
     async function killedAtSlice2(): Promise<SlicedOrg> {
@@ -549,20 +649,7 @@ describe('DataOpsHandler — masking in slices', () => {
 
     /** What a verification of the set says: its verdict, and the records it could not read. */
     async function verified(): Promise<{ verdict: string; notRead: number }> {
-      const verifier = new DataOpsVerifyHandler(deps, {} as never, {} as never);
-      verifier.setBackupRecordStore(memoryBackups(files));
-      await verifier.handle(
-        inboundRequest({
-          id: 'v1',
-          type: 'dataops:anonymize:verify',
-          timestamp: Date.now(),
-          payload: { orgId: 'org-1', backupId: 'run-1' },
-        } as BaseMessage),
-      );
-      const { verdict, totals } = last('dataops:anonymize:verify:response')?.payload as {
-        verdict: string;
-        totals: { notRead: number };
-      };
+      const { verdict, totals } = await verification();
       return { verdict, notRead: totals.notRead };
     }
 

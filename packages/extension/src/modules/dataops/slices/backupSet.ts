@@ -120,6 +120,18 @@ const objectSchema = z.object({
   done: z.boolean(),
   /** Rows past the last slice's end created while the run went on, said at its end. */
   tailLeft: countSchema.optional(),
+  /**
+   * Rows it held, in slices or not, as the last run of the set counted it
+   * (`setReach.ts`). Absent when the org gave only an approximate figure, and
+   * from a set kept before 1.95.0.
+   */
+  counted: countSchema.optional(),
+  /**
+   * Set once what was created during the set's runs, behind its slices and
+   * past the last, was counted. Absent when a stop or a refusal of the org
+   * came first, and from a set kept before 1.95.0.
+   */
+  lateCounted: z.literal(true).optional(),
   /** Of a backup, the fields its slices did not keep: see `BackupObjectNotes`. */
   notKept: z.array(z.string().max(255)).optional(),
   fileContents: z.array(z.string().max(255)).optional(),
