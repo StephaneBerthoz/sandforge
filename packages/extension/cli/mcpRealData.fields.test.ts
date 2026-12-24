@@ -615,7 +615,7 @@ describe('what a clone an agent starts from a production org sends the target, f
     // The case names its contact, whose name another record of the clone holds.
     expect(texts.map((text) => /Quentin|Lemaire/.test(text))).toEqual([false, false, false]);
     expect(modeWords('everything').left).toMatch(
-      /^anyone else's name or a postal address in a text, /,
+      /^in a text, [^;]*the name of someone the run does not copy, a postal address, a date /,
     );
   });
 
@@ -642,7 +642,7 @@ describe('what a clone an agent starts from a production org sends the target, f
       false,
     ]);
     expect(modeWords('everything').left).toContain(
-      'a phone number written as digits in a row in a one-line text',
+      'in a one-line text, a phone number written as digits in a row',
     );
   });
 

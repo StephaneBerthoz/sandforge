@@ -377,9 +377,11 @@ replay:
                                  it, the free text redacted where it stands;
                                  required of a checkpoint of a Partial Copy, a Full or a Staging
                                  sandbox, told by its data storage and its mark
-  --anonymize-everything         mask, and account and company names, an assistant's name, the rest
-                                 of most addresses and a birthdate under a name such as DOB__c
-                                 too; SANDFORGE_ANONYMIZATION=everything does the same, and a value
+  --anonymize-everything         mask, and account and company names, an assistant's name, a name
+                                 in a field such as Spouse_Name__c, websites, the rest of most
+                                 addresses and a birthdate under a name such as DOB__c too, and
+                                 in the long texts the full names of the replay's other people;
+                                 a one-line text is not read; SANDFORGE_ANONYMIZATION=everything does the same, and a value
                                  other than everything and standard is refused, exit 2
   --no-real-data                 declare that a sandbox's checkpoint taken before SandForge 1.81,
                                  which does not say which sandbox, holds no real data: replayed

@@ -67,8 +67,8 @@ export const ANONYMIZE_ORG_WORDS =
 /** What the `anonymizeEverything` parameter of the clones says. */
 export const ANONYMIZE_EVERYTHING_WORDS =
   'true: anonymize the source whatever it is, and replace account names, addresses and, in ' +
-  "texts, emails, phone numbers and the record's own names too; the answer says what stays. Ask " +
-  'the person using you whether they want it before a clone writes, and give it again in the ' +
+  "texts, emails, phone numbers and the names of the run's records too; the answer says what " +
+  'stays. Ask the person using you whether they want it before a clone writes, and give it again in the ' +
   'clone. false is refused: leave it out instead.';
 
 /** What each value of `SANDFORGE_ANONYMIZATION` has the server do. */

@@ -2035,8 +2035,8 @@
     },
     "anonymize": {
       "toggle": "Anonimizar los campos personales reconocidos",
-      "toggleHint": "Nombres, correos, números de teléfono, direcciones, fechas de nacimiento, textos largos y los campos que el origen clasifica se escriben como seudónimos: el mismo valor recibe el mismo en cada ejecución.",
-      "toggleDetails": "Marcado por defecto cuando Anonimizar todo está activado (sandforge.anonymization.mode); una configuración desmarcada en ese modo, o marcada en otro, conserva la elección dondequiera que se ejecute. Cada valor se convierte en un seudónimo derivado de la sal que el dataset congelado guarda en el editor: el mismo valor recibe el mismo seudónimo en cada objeto y en cada ejecución, y una ejecución bidireccional no encuentra conflictos donde nada cambió. Un código postal conserva sus dos primeros caracteres; la calle, la ciudad, el estado, el país y la fecha de nacimiento se vacían; un texto largo se censura donde está. El campo con el que la escritura encuentra los registros se escribe tal como se leyó. Para que las ejecuciones de un compañero den los mismos seudónimos, pásele la sal: «SandForge: Copiar la sal del dataset congelado».",
+      "toggleHint": "Nombres, correos, números de teléfono, direcciones, fechas de nacimiento, textos y los campos que el origen clasifica se escriben como seudónimos: el mismo valor recibe el mismo en cada ejecución.",
+      "toggleDetails": "Marcado por defecto cuando Anonimizar todo está activado (sandforge.anonymization.mode); una configuración desmarcada en ese modo, o marcada en otro, conserva la elección dondequiera que se ejecute. Cada valor se convierte en un seudónimo derivado de la sal que el dataset congelado guarda en el editor: el mismo valor recibe el mismo seudónimo en cada objeto y en cada ejecución, y una ejecución bidireccional no encuentra conflictos donde nada cambió. Un código postal conserva sus dos primeros caracteres; la calle, la ciudad, el estado, el país, la fecha de nacimiento y el sitio web se vacían. En un texto se reemplazan los correos, los números de teléfono y los nombres: los del propio registro, los nombres completos de las demás personas que copia la configuración y la empresa a la que está vinculado el registro. Un nombre o un apellido solo, el nombre de cualquier otra persona y una dirección postal se quedan, igual que cualquier campo que SandForge no reconozca. El campo con el que la escritura encuentra los registros se escribe tal como se leyó. Para que las ejecuciones de un compañero den los mismos seudónimos, pásele la sal: «SandForge: Copiar la sal del dataset congelado».",
       "review": "Cada campo que SandForge reconoce como personal se anonimiza antes de escribirse, salvo el campo con el que la escritura encuentra los registros. La simulación los nombra, objeto por objeto.",
       "fields_one": "{{count}} campo personal anonimizado antes de la escritura: {{objects}}.",
       "fields_other": "{{count}} campos personales anonimizados antes de la escritura: {{objects}}.",
@@ -5914,7 +5914,7 @@
         "executeWaits": "La ejecución espera la clasificación de los campos de la org de origen, que también anonimiza.",
         "hidden": "Clasificados por la org, ocultos para usted: ni leídos ni copiados: {{fields}}. Dé al usuario con el que se lee el origen acceso de lectura a estos campos (seguridad a nivel de campo) para copiarlos anonimizados."
       },
-      "everything": "Anonimizar todo: además de los campos que se nombran personales, se anonimizan los nombres de cuentas y empresas, el nombre de un asistente, el resto de la mayoría de las direcciones, una fecha de nacimiento con un nombre como DOB__c y los textos largos, un texto largo redactado donde está: un nombre escrito ahí se queda, salvo que sea el del propio registro, y también cualquier campo que SandForge no reconozca. Desmarque un campo en el detalle de su objeto para copiarlo tal cual."
+      "everything": "Anonimizar todo: además de los campos que se nombran personales, se anonimizan los nombres de cuentas y empresas, el nombre de un asistente, los sitios web, el resto de la mayoría de las direcciones, una fecha de nacimiento con un nombre como DOB__c y los textos. En un texto se reemplazan los correos, los números de teléfono y los nombres: los del propio registro, los nombres completos de las demás personas del clon y la empresa a la que está vinculado el registro. Un nombre o un apellido solo, el nombre de alguien que el clon no copia, una dirección postal y cualquier campo que SandForge no reconozca se quedan: lea los textos antes de compartir la copia. Desmarque un campo en el detalle de su objeto para copiarlo tal cual."
     },
     "truncatedRead": "Leído solo en parte: {{objects}}. El origen tiene más filas de las que se clonaron: divida la ejecución con filtros que queden cada uno por debajo del límite para clonar el resto.",
     "cappedRead": "Detenido en {{limit}} por objeto: {{objects}}. El origen tiene más filas de las que se clonaron: aumente Registros por objeto para clonarlas.",
@@ -6348,7 +6348,7 @@
     "graphViewSlow_other": "Dibujado como grafo, un clon de la org entera o un grafo de más de 150 objetos puede bloquear el panel un rato, y una ejecución lo vuelve a dibujar en cada paso: la tabla lista sus {{formatted}} objetos al instante.",
     "personalLeft": {
       "standard": "los nombres de cuentas, la mayor parte de cada dirección, todos los textos y cualquier campo que SandForge no reconozca",
-      "everything": "cualquier nombre escrito en un texto, salvo el del propio registro, y cualquier campo que SandForge no reconozca"
+      "everything": "en un texto, un nombre o un apellido solo, el nombre de alguien que el clon no copia y una dirección postal, y cualquier campo que SandForge no reconozca"
     },
     "wholeOrgDryRun": {
       "title": "Simulación de toda la org",
@@ -6689,7 +6689,7 @@
       "custom": "Personalizado",
       "description": "Elija un marco de cumplimiento para la detección y anonimización de PII.",
       "everyPersonalField": "Campos personales reconocidos",
-      "everyPersonalFieldDesc": "Anonimizar todo: nombres de personas y de empresas, direcciones, correos, teléfonos, fechas de nacimiento, los campos que la org clasifica, texto libre"
+      "everyPersonalFieldDesc": "Anonimizar todo: nombres de personas y de empresas, direcciones, correos, teléfonos, fechas de nacimiento, sitios web, los campos que la org clasifica, textos largos. Un texto de una línea y un campo que SandForge no reconoce se copian tal cual."
     },
     "step4": {
       "title": "Revisar plan",

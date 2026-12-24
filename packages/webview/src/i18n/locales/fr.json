@@ -2035,8 +2035,8 @@
     },
     "anonymize": {
       "toggle": "Anonymiser les champs personnels reconnus",
-      "toggleHint": "Noms, e-mails, numéros de téléphone, adresses, dates de naissance, textes longs et champs que la source classe sont écrits en pseudonymes : une même valeur reçoit le même à chaque exécution.",
-      "toggleDetails": "Coché par défaut quand Tout anonymiser est réglé (sandforge.anonymization.mode) ; une configuration décochée dans ce mode, ou cochée dans un autre, garde ce choix où qu'elle s'exécute. Chaque valeur devient un pseudonyme tiré du sel que le Jeu de données figé garde dans l'éditeur : une même valeur reçoit le même pseudonyme sur chaque objet et à chaque exécution, et une exécution bidirectionnelle ne trouve aucun conflit là où rien n'a changé. Un code postal garde ses deux premiers caractères ; la rue, la ville, l'état, le pays et la date de naissance sont vidés ; un texte long est caviardé sur place. Le champ sur lequel l'écriture retrouve les enregistrements est écrit tel quel. Pour que les exécutions d'un collègue donnent les mêmes pseudonymes, transmettez-lui le sel : « SandForge : Copier le sel du Jeu de données figé ».",
+      "toggleHint": "Noms, e-mails, numéros de téléphone, adresses, dates de naissance, textes et champs que la source classe sont écrits en pseudonymes : une même valeur reçoit le même à chaque exécution.",
+      "toggleDetails": "Coché par défaut quand Tout anonymiser est réglé (sandforge.anonymization.mode) ; une configuration décochée dans ce mode, ou cochée dans un autre, garde ce choix où qu'elle s'exécute. Chaque valeur devient un pseudonyme tiré du sel que le Jeu de données figé garde dans l'éditeur : une même valeur reçoit le même pseudonyme sur chaque objet et à chaque exécution, et une exécution bidirectionnelle ne trouve aucun conflit là où rien n'a changé. Un code postal garde ses deux premiers caractères ; la rue, la ville, l'état, le pays, la date de naissance et le site web sont vidés. Dans un texte, les e-mails, les numéros de téléphone et les noms sont remplacés : ceux de l'enregistrement, les noms complets des autres personnes que copie la configuration et la société à laquelle l'enregistrement est lié. Un prénom ou un nom seul, le nom de toute autre personne et une adresse postale restent, comme tout champ que SandForge ne reconnaît pas. Le champ sur lequel l'écriture retrouve les enregistrements est écrit tel quel. Pour que les exécutions d'un collègue donnent les mêmes pseudonymes, transmettez-lui le sel : « SandForge : Copier le sel du Jeu de données figé ».",
       "review": "Chaque champ que SandForge reconnaît comme personnel est anonymisé avant d'être écrit, sauf le champ sur lequel l'écriture retrouve les enregistrements. La simulation les nomme, objet par objet.",
       "fields_one": "{{count}} champ personnel anonymisé avant l'écriture : {{objects}}.",
       "fields_other": "{{count}} champs personnels anonymisés avant l'écriture : {{objects}}.",
@@ -5914,7 +5914,7 @@
         "executeWaits": "L'exécution attend la classification des champs par l'org source, qu'elle anonymise aussi.",
         "hidden": "Classés par l'org, cachés pour vous : ni lus, ni copiés : {{fields}}. Donnez à l'utilisateur sous lequel la source est lue l'accès en lecture à ces champs (sécurité au niveau du champ) pour les copier anonymisés."
       },
-      "everything": "Tout anonymiser : outre les champs dits personnels, les noms de comptes et de sociétés, le nom d’un assistant, le reste de la plupart des adresses, une date de naissance sous un nom comme DOB__c et les textes longs sont anonymisés, un texte long caviardé sur place : un nom saisi là reste, sauf s’il est celui de l’enregistrement, et tout champ que SandForge ne reconnaît pas reste aussi. Décochez un champ dans le détail de son objet pour le copier tel quel."
+      "everything": "Tout anonymiser : outre les champs dits personnels, les noms de comptes et de sociétés, le nom d’un assistant, les sites web, le reste de la plupart des adresses, une date de naissance sous un nom comme DOB__c et les textes sont anonymisés. Dans un texte, les e-mails, les numéros de téléphone et les noms sont remplacés : ceux de l’enregistrement, les noms complets des autres personnes du clonage et la société à laquelle l’enregistrement est lié. Un prénom ou un nom seul, le nom de quelqu’un que le clonage ne copie pas, une adresse postale et tout champ que SandForge ne reconnaît pas restent : relisez les textes avant de partager la copie. Décochez un champ dans le détail de son objet pour le copier tel quel."
     },
     "truncatedRead": "Lecture partielle : {{objects}}. La source contient plus de lignes que ce qui a été cloné — répartissez l'exécution en plusieurs filtres qui restent chacun sous la limite pour cloner le reste.",
     "cappedRead": "Arrêté à {{limit}} par objet : {{objects}}. La source contient plus de lignes que ce qui a été cloné — augmentez Enregistrements / objet pour les cloner.",
@@ -6348,7 +6348,7 @@
     "graphViewSlow_other": "Dessiné, un clonage de toute l'org ou un graphe de plus de 150 objets peut figer le panneau un moment, et un clonage le redessine à chaque étape : le tableau liste aussitôt ses {{formatted}} objets.",
     "personalLeft": {
       "standard": "les noms de comptes, l’essentiel de chaque adresse, tous les textes et tout champ que SandForge ne reconnaît pas",
-      "everything": "tout nom saisi dans un texte, sauf celui de l’enregistrement, et tout champ que SandForge ne reconnaît pas"
+      "everything": "dans un texte, un prénom ou un nom seul, le nom de quelqu’un que le clonage ne copie pas et une adresse postale, et tout champ que SandForge ne reconnaît pas"
     },
     "wholeOrgDryRun": {
       "title": "Simulation de toute l'org",
@@ -6689,7 +6689,7 @@
       "custom": "Personnalisé",
       "description": "Choisissez un cadre de conformité pour la détection et l'anonymisation PII.",
       "everyPersonalField": "Champs personnels reconnus",
-      "everyPersonalFieldDesc": "Tout anonymiser : noms des personnes et des sociétés, adresses, e-mails, téléphones, dates de naissance, champs que l’org classe, texte libre"
+      "everyPersonalFieldDesc": "Tout anonymiser : noms des personnes et des sociétés, adresses, e-mails, téléphones, dates de naissance, sites web, champs que l’org classe, textes longs. Un texte d’une ligne et un champ que SandForge ne reconnaît pas sont copiés tels quels."
     },
     "step4": {
       "title": "Vérifier le plan",

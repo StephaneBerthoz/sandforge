@@ -559,8 +559,9 @@ describe('sandforge checkpoint replay --dry-run', () => {
 
     expect(await run(world, ...of(world, '--dry-run', '--anonymize-everything'))).toBe(0);
     expect(stdout).toContain(
-      "masked in the mode everything: account and company names, an assistant's name, the rest of " +
-        'most addresses and a birthdate under a name such as DOB__c too',
+      "masked in the mode everything: account and company names, an assistant's name, a name in a " +
+        'field such as Spouse_Name__c, websites, the rest of most addresses and a birthdate under ' +
+        'a name such as DOB__c too',
     );
     expect(stdout).toContain(
       'To replay it: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts replay ' +

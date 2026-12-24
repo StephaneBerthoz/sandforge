@@ -1044,8 +1044,8 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       expect(all.personalFieldsCopied).toEqual({});
       expect(all.wholeOrg.question).toContain(
         '; names, emails, phone numbers, addresses and texts anonymized in the fields SandForge ' +
-          "recognizes; copied as they are: in a text, anyone's name but the record's own, and any " +
-          'field SandForge does not recognize',
+          'recognizes; copied as they are: in a text, a first or a last name alone and the name of ' +
+          'someone the clone does not copy, and any field SandForge does not recognize',
       );
       expect(all.wholeOrg.question).not.toContain('every personal field');
 

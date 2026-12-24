@@ -2035,8 +2035,8 @@
     },
     "anonymize": {
       "toggle": "Erkannte personenbezogene Felder anonymisieren",
-      "toggleHint": "Namen, E-Mail-Adressen, Telefonnummern, Adressen, Geburtsdaten, lange Texte und die Felder, die die Quelle klassifiziert, werden als Pseudonyme geschrieben: Derselbe Wert erhält bei jedem Lauf dasselbe.",
-      "toggleDetails": "Standardmäßig aktiviert, wenn „Alles anonymisieren“ eingestellt ist (sandforge.anonymization.mode); eine Konfiguration, die in diesem Modus deaktiviert oder in einem anderen aktiviert wurde, behält die Wahl, wo immer sie läuft. Jeder Wert wird zu einem Pseudonym, abgeleitet vom Salt, das das eingefrorene Dataset im Editor aufbewahrt: Derselbe Wert erhält auf jedem Objekt und bei jedem Lauf dasselbe Pseudonym, und ein bidirektionaler Lauf findet keinen Konflikt, wo sich nichts geändert hat. Eine Postleitzahl behält ihre ersten beiden Zeichen; Straße, Ort, Bundesland, Land und Geburtsdatum werden geleert; ein langer Text wird an Ort und Stelle geschwärzt. Das Feld, über das der Schreibvorgang abgleicht, wird wie gelesen geschrieben. Damit die Läufe eines Teammitglieds dieselben Pseudonyme ergeben, geben Sie ihm das Salt: „SandForge: Salt des eingefrorenen Datasets kopieren“.",
+      "toggleHint": "Namen, E-Mail-Adressen, Telefonnummern, Adressen, Geburtsdaten, Texte und die Felder, die die Quelle klassifiziert, werden als Pseudonyme geschrieben: Derselbe Wert erhält bei jedem Lauf dasselbe.",
+      "toggleDetails": "Standardmäßig aktiviert, wenn „Alles anonymisieren“ eingestellt ist (sandforge.anonymization.mode); eine Konfiguration, die in diesem Modus deaktiviert oder in einem anderen aktiviert wurde, behält die Wahl, wo immer sie läuft. Jeder Wert wird zu einem Pseudonym, abgeleitet vom Salt, das das eingefrorene Dataset im Editor aufbewahrt: Derselbe Wert erhält auf jedem Objekt und bei jedem Lauf dasselbe Pseudonym, und ein bidirektionaler Lauf findet keinen Konflikt, wo sich nichts geändert hat. Eine Postleitzahl behält ihre ersten beiden Zeichen; Straße, Ort, Bundesland, Land, Geburtsdatum und Website werden geleert. In einem Text werden E-Mail-Adressen, Telefonnummern und Namen ersetzt: die des Datensatzes selbst, die vollständigen Namen der anderen Personen, die die Konfiguration kopiert, und die Firma, mit der der Datensatz verknüpft ist. Ein Vor- oder Nachname allein, der Name jeder anderen Person und eine Postanschrift bleiben unverändert, ebenso jedes Feld, das SandForge nicht erkennt. Das Feld, über das der Schreibvorgang abgleicht, wird wie gelesen geschrieben. Damit die Läufe eines Teammitglieds dieselben Pseudonyme ergeben, geben Sie ihm das Salt: „SandForge: Salt des eingefrorenen Datasets kopieren“.",
       "review": "Jedes Feld, das SandForge als personenbezogen erkennt, wird vor dem Schreiben anonymisiert, außer dem Feld, über das der Schreibvorgang die Datensätze findet. Die Simulation nennt sie, Objekt für Objekt.",
       "fields_one": "{{count}} personenbezogenes Feld vor dem Schreiben anonymisiert: {{objects}}.",
       "fields_other": "{{count}} personenbezogene Felder vor dem Schreiben anonymisiert: {{objects}}.",
@@ -5914,7 +5914,7 @@
         "executeWaits": "Der Lauf wartet auf die Klassifizierung der Felder in der Quell-Org, die er ebenfalls anonymisiert.",
         "hidden": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch kopiert: {{fields}}. Geben Sie dem Benutzer, unter dem die Quelle gelesen wird, Lesezugriff auf diese Felder (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren."
       },
-      "everything": "Alles anonymisieren: Neben den als personenbezogen benannten Feldern werden Account- und Firmennamen, der Name einer Assistenz, der Rest der meisten Adressen, ein Geburtsdatum unter einem Namen wie DOB__c und lange Texte anonymisiert, ein langer Text an Ort und Stelle geschwärzt: Ein dort eingetippter Name bleibt, sofern er nicht zum Datensatz selbst gehört, ebenso jedes Feld, das SandForge nicht erkennt. Entfernen Sie den Haken bei einem Feld in den Details seines Objekts, um es unverändert zu kopieren."
+      "everything": "Alles anonymisieren: Neben den als personenbezogen benannten Feldern werden Account- und Firmennamen, der Name einer Assistenz, Websites, der Rest der meisten Adressen, ein Geburtsdatum unter einem Namen wie DOB__c und Texte anonymisiert. In einem Text werden E-Mail-Adressen, Telefonnummern und Namen ersetzt: die des Datensatzes selbst, die vollständigen Namen der anderen Personen des Klons und die Firma, mit der der Datensatz verknüpft ist. Ein Vor- oder Nachname allein, der Name einer Person, die der Klon nicht kopiert, eine Postanschrift und jedes Feld, das SandForge nicht erkennt, bleiben unverändert: Lesen Sie die Texte, bevor Sie die Kopie weitergeben. Entfernen Sie den Haken bei einem Feld in den Details seines Objekts, um es unverändert zu kopieren."
     },
     "truncatedRead": "Nur teilweise gelesen: {{objects}}. Die Quelle enthält mehr Zeilen, als geklont wurden — teilen Sie den Lauf mit Filtern auf, die jeweils unter der Grenze bleiben, um den Rest zu klonen.",
     "cappedRead": "Bei {{limit}} pro Objekt angehalten: {{objects}}. Die Quelle enthält mehr Zeilen, als geklont wurden — erhöhen Sie Datensätze pro Objekt, um sie zu klonen.",
@@ -6348,7 +6348,7 @@
     "graphViewSlow_other": "Als Graph gezeichnet, kann ein Klon der ganzen Org oder ein Graph mit mehr als 150 Objekten das Panel eine Weile blockieren, und ein Lauf zeichnet ihn bei jedem Schritt neu: Die Tabelle listet seine {{formatted}} Objekte sofort auf.",
     "personalLeft": {
       "standard": "Accountnamen, der größte Teil jeder Adresse, alle Texte und jedes Feld, das SandForge nicht erkennt",
-      "everything": "jeder in einen Text eingetippte Name außer dem des Datensatzes selbst und jedes Feld, das SandForge nicht erkennt"
+      "everything": "in einem Text ein Vor- oder Nachname allein, der Name einer Person, die der Klon nicht kopiert, und eine Postanschrift sowie jedes Feld, das SandForge nicht erkennt"
     },
     "wholeOrgDryRun": {
       "title": "Simulation der gesamten Org",
@@ -6689,7 +6689,7 @@
       "custom": "Benutzerdefiniert",
       "description": "Wählen Sie ein Compliance-Framework für PII-Erkennung und Anonymisierung.",
       "everyPersonalField": "Erkannte personenbezogene Felder",
-      "everyPersonalFieldDesc": "Alles anonymisieren: Namen von Personen und Firmen, Adressen, E-Mails, Telefonnummern, Geburtsdaten, die von der Org klassifizierten Felder, Freitext"
+      "everyPersonalFieldDesc": "Alles anonymisieren: Namen von Personen und Firmen, Adressen, E-Mails, Telefonnummern, Geburtsdaten, Websites, die von der Org klassifizierten Felder, lange Texte. Ein einzeiliger Text und ein Feld, das SandForge nicht erkennt, werden unverändert kopiert."
     },
     "step4": {
       "title": "Plan überprüfen",

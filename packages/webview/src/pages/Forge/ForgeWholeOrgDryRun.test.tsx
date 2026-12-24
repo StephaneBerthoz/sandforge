@@ -211,7 +211,7 @@ describe('ForgeWholeOrgDryRunResult', () => {
     const standard =
       'account names, most of each address, every text and any field SandForge does not recognize';
     const everything =
-      'any name typed in a text but the record’s own, and any field SandForge does not recognize';
+      'in a text, a first or last name alone, the name of someone the clone does not copy and a postal address, and any field SandForge does not recognize';
     const birthdate = [{ objectApiName: 'Contact', fields: ['Birthdate'] }];
 
     for (const [asIs, anonymization, said] of [

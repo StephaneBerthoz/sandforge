@@ -2035,8 +2035,8 @@
     },
     "anonymize": {
       "toggle": "Anonimizar os campos pessoais reconhecidos",
-      "toggleHint": "Nomes, e-mails, números de telefone, endereços, datas de nascimento, textos longos e os campos que a origem classifica são gravados como pseudônimos: o mesmo valor recebe o mesmo em cada execução.",
-      "toggleDetails": "Marcado por padrão quando Anonimizar tudo está ativado (sandforge.anonymization.mode); uma configuração desmarcada nesse modo, ou marcada em outro, mantém a escolha onde quer que seja executada. Cada valor vira um pseudônimo derivado do salt que o dataset congelado guarda no editor: o mesmo valor recebe o mesmo pseudônimo em cada objeto e em cada execução, e uma execução bidirecional não encontra conflito onde nada mudou. Um CEP mantém seus dois primeiros caracteres; a rua, a cidade, o estado, o país e a data de nascimento são esvaziados; um texto longo é censurado onde está. O campo pelo qual a gravação encontra os registros é gravado como foi lido. Para que as execuções de um colega deem os mesmos pseudônimos, passe a ele o salt: \"SandForge: Copiar o salt do dataset congelado\".",
+      "toggleHint": "Nomes, e-mails, números de telefone, endereços, datas de nascimento, textos e os campos que a origem classifica são gravados como pseudônimos: o mesmo valor recebe o mesmo em cada execução.",
+      "toggleDetails": "Marcado por padrão quando Anonimizar tudo está ativado (sandforge.anonymization.mode); uma configuração desmarcada nesse modo, ou marcada em outro, mantém a escolha onde quer que seja executada. Cada valor vira um pseudônimo derivado do salt que o dataset congelado guarda no editor: o mesmo valor recebe o mesmo pseudônimo em cada objeto e em cada execução, e uma execução bidirecional não encontra conflito onde nada mudou. Um CEP mantém seus dois primeiros caracteres; a rua, a cidade, o estado, o país, a data de nascimento e o site são esvaziados. Em um texto, são substituídos os e-mails, os números de telefone e os nomes: os do próprio registro, os nomes completos das outras pessoas que a configuração copia e a empresa à qual o registro está vinculado. Um nome ou um sobrenome sozinho, o nome de qualquer outra pessoa e um endereço postal ficam, assim como qualquer campo que o SandForge não reconheça. O campo pelo qual a gravação encontra os registros é gravado como foi lido. Para que as execuções de um colega deem os mesmos pseudônimos, passe a ele o salt: \"SandForge: Copiar o salt do dataset congelado\".",
       "review": "Cada campo que o SandForge reconhece como pessoal é anonimizado antes de ser gravado, exceto o campo pelo qual a gravação encontra os registros. A simulação os nomeia, objeto por objeto.",
       "fields_one": "{{count}} campo pessoal anonimizado antes da gravação: {{objects}}.",
       "fields_other": "{{count}} campos pessoais anonimizados antes da gravação: {{objects}}.",
@@ -5914,7 +5914,7 @@
         "executeWaits": "A execução aguarda a classificação dos campos da org de origem, que ela também anonimiza.",
         "hidden": "Classificados pela org, ocultos para você: nem lidos, nem copiados: {{fields}}. Dê ao usuário com o qual a origem é lida acesso de leitura a estes campos (segurança em nível de campo) para copiá-los anonimizados."
       },
-      "everything": "Anonimizar tudo: além dos campos apontados como pessoais, são anonimizados os nomes de contas e empresas, o nome de um assistente, o restante da maioria dos endereços, uma data de nascimento com um nome como DOB__c e os textos longos, um texto longo editado onde está: um nome digitado ali fica, a menos que seja o do próprio registro, e também qualquer campo que o SandForge não reconheça. Desmarque um campo no detalhe do seu objeto para copiá-lo como está."
+      "everything": "Anonimizar tudo: além dos campos apontados como pessoais, são anonimizados os nomes de contas e empresas, o nome de um assistente, os sites, o restante da maioria dos endereços, uma data de nascimento com um nome como DOB__c e os textos. Em um texto, são substituídos os e-mails, os números de telefone e os nomes: os do próprio registro, os nomes completos das outras pessoas do clone e a empresa à qual o registro está vinculado. Um nome ou um sobrenome sozinho, o nome de alguém que o clone não copia, um endereço postal e qualquer campo que o SandForge não reconheça ficam: leia os textos antes de compartilhar a cópia. Desmarque um campo no detalhe do seu objeto para copiá-lo como está."
     },
     "truncatedRead": "Lido apenas em parte: {{objects}}. A origem tem mais linhas do que foram clonadas — divida a execução com filtros que fiquem, cada um, abaixo do limite para clonar o restante.",
     "cappedRead": "Parado em {{limit}} por objeto: {{objects}}. A origem tem mais linhas do que foram clonadas — aumente Registros por objeto para cloná-las.",
@@ -6348,7 +6348,7 @@
     "graphViewSlow_other": "Desenhado como grafo, um clone da org inteira ou um grafo de mais de 150 objetos pode travar o painel por um tempo, e uma execução o redesenha a cada etapa: a tabela lista seus {{formatted}} objetos na hora.",
     "personalLeft": {
       "standard": "os nomes de contas, a maior parte de cada endereço, todos os textos e qualquer campo que o SandForge não reconheça",
-      "everything": "qualquer nome digitado em um texto, exceto o do próprio registro, e qualquer campo que o SandForge não reconheça"
+      "everything": "em um texto, um nome ou um sobrenome sozinho, o nome de alguém que o clone não copia e um endereço postal, e qualquer campo que o SandForge não reconheça"
     },
     "wholeOrgDryRun": {
       "title": "Simulação da org inteira",
@@ -6689,7 +6689,7 @@
       "custom": "Personalizado",
       "description": "Escolha um framework de conformidade para detecção e anonimização de PII.",
       "everyPersonalField": "Campos pessoais reconhecidos",
-      "everyPersonalFieldDesc": "Anonimizar tudo: nomes de pessoas e de empresas, endereços, e-mails, telefones, datas de nascimento, os campos que a org classifica, texto livre"
+      "everyPersonalFieldDesc": "Anonimizar tudo: nomes de pessoas e de empresas, endereços, e-mails, telefones, datas de nascimento, sites, os campos que a org classifica, textos longos. Um texto de uma linha e um campo que o SandForge não reconhece são copiados como estão."
     },
     "step4": {
       "title": "Revisar plano",

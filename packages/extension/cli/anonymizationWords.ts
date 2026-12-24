@@ -44,11 +44,13 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
   everything: {
     replaced:
       'the names of people and accounts, emails, phone numbers, birthdates, addresses, websites, ' +
-      'what the source org classifies as personal, and, in texts, emails, phone numbers and the ' +
-      "record's own names",
+      'what the source org classifies as personal, and, in texts, emails, phone numbers, the ' +
+      "record's own names, the full names of the run's other people and the company the record " +
+      'is tied to',
     left:
-      "anyone else's name or a postal address in a text, a phone number written as digits in a " +
-      'row in a one-line text, and any field SandForge does not recognize',
+      'in a text, a first or a last name alone, the name of someone the run does not copy, a ' +
+      'postal address, a date and most links; in a one-line text, a phone number written as ' +
+      'digits in a row; and any field SandForge does not recognize',
   },
 };
 
@@ -60,8 +62,8 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
  * a run in `standard` to copy them.
  */
 export const EVERYTHING_ADDS =
-  "account and company names, an assistant's name, the rest of most addresses and a birthdate " +
-  'under a name such as DOB__c';
+  "account and company names, an assistant's name, a name in a field such as Spouse_Name__c, " +
+  'websites, the rest of most addresses and a birthdate under a name such as DOB__c';
 
 /** What a clone in `mode` replaces, and what it copies as the source holds it. */
 export function modeWords(mode: RunAnonymizationMode): ModeWords {
@@ -215,7 +217,8 @@ export function personalDataWords(
     return (
       'names, emails, phone numbers, addresses and texts anonymized in the fields SandForge ' +
       `recognizes${left ? `, but for ${countWords(copied)} left out of the selection` : ''}; ` +
-      `copied as they are: in a text, anyone's name but the record's own, and ${NOT_RECOGNIZED}`
+      'copied as they are: in a text, a first or a last name alone and the name of someone the ' +
+      `clone does not copy, and ${NOT_RECOGNIZED}`
     );
   }
   return (

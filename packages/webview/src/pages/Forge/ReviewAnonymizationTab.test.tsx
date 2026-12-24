@@ -211,10 +211,13 @@ describe('ReviewAnonymizationTab', () => {
       render(<ReviewAnonymizationTab />);
       const said = screen.getByTestId('anonymization-everything').textContent;
       expect(said).toContain(
-        'account and company names, an assistant’s name, the rest of most addresses, a birthdate ' +
-          'under a name such as DOB__c and long texts',
+        'account and company names, an assistant’s name, websites, the rest of most addresses, a ' +
+          'birthdate under a name such as DOB__c and texts',
       );
-      expect(said).toContain('and so does any field SandForge does not recognize');
+      expect(said).toContain(
+        'A first or last name alone, the name of someone the clone does not copy, a postal ' +
+          'address and any field SandForge does not recognize stay',
+      );
     } finally {
       mockAnonymize.everything = false;
     }

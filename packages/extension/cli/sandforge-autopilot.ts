@@ -233,9 +233,12 @@ Options:
                          (default: none). every_personal_field anonymizes the
                          fields the detector names (the first and last names of
                          people among them) and those the org classifies, and
-                         account and company names, an assistant's name, the
+                         account and company names, an assistant's name, a
+                         name in a field such as Spouse_Name__c, websites, the
                          rest of most addresses and a birthdate under a name
-                         such as DOB__c, and the long texts
+                         such as DOB__c, and the long texts, replaced whole. A
+                         one-line text and a field SandForge does not recognize
+                         are copied
   --anonymize-everything the same as --compliance every_personal_field;
                          ${ANONYMIZATION_ENV}=everything does the same when
                          --compliance is not given; a value other than

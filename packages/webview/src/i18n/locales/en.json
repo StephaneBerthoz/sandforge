@@ -2035,8 +2035,8 @@
     },
     "anonymize": {
       "toggle": "Anonymize recognized personal fields",
-      "toggleHint": "Names, emails, phone numbers, addresses, birthdates, long texts and the fields the source classifies are written as pseudonyms: the same value gets the same one on every run.",
-      "toggleDetails": "Ticked by default when Anonymize everything is set (sandforge.anonymization.mode); a configuration unticked in that mode, or ticked in another, keeps the choice wherever it runs. Each value becomes a pseudonym keyed by the salt Frozen Dataset keeps in the editor, so the same value gets the same pseudonym on every object and every run, and a bidirectional run finds no conflict where nothing changed. A postal code keeps its first two characters; a street, a city, a state, a country and a birthdate are emptied; a long text is redacted where it stands. The field the write matches on is written as read. For a teammate's runs to give the same pseudonyms, hand them the salt: SandForge: Copy Frozen Dataset Salt.",
+      "toggleHint": "Names, emails, phone numbers, addresses, birthdates, texts and the fields the source classifies are written as pseudonyms: the same value gets the same one on every run.",
+      "toggleDetails": "Ticked by default when Anonymize everything is set (sandforge.anonymization.mode); a configuration unticked in that mode, or ticked in another, keeps the choice wherever it runs. Each value becomes a pseudonym keyed by the salt Frozen Dataset keeps in the editor, so the same value gets the same pseudonym on every object and every run, and a bidirectional run finds no conflict where nothing changed. A postal code keeps its first two characters; a street, a city, a state, a country, a birthdate and a website are emptied. In a text, emails, phone numbers and names are replaced: the record's own, the full names of the other people the configuration copies and the company the record is tied to. A first or last name alone, the name of anyone else and a postal address stay, and so does any field SandForge does not recognize. The field the write matches on is written as read. For a teammate's runs to give the same pseudonyms, hand them the salt: SandForge: Copy Frozen Dataset Salt.",
       "review": "Every field SandForge recognizes as personal is anonymized before it is written, the field the write matches on aside. The simulation names them, object by object.",
       "fields_one": "{{count}} personal field anonymized before the write: {{objects}}.",
       "fields_other": "{{count}} personal fields anonymized before the write: {{objects}}.",
@@ -5914,7 +5914,7 @@
         "executeWaits": "The run waits for the source org's classification of its fields, which it anonymizes too.",
         "hidden": "Classified by the org, hidden from you: not read, not copied: {{fields}}. Give the user the source is read as Read access to these fields (field-level security) to copy them anonymized."
       },
-      "everything": "Anonymize everything: besides the fields named personal, account and company names, an assistant’s name, the rest of most addresses, a birthdate under a name such as DOB__c and long texts are anonymized, a long text redacted where it stands: a name typed there stays unless it is the record’s own, and so does any field SandForge does not recognize. Untick a field in its object’s details to copy it as it is."
+      "everything": "Anonymize everything: besides the fields named personal, account and company names, an assistant’s name, websites, the rest of most addresses, a birthdate under a name such as DOB__c and texts are anonymized. In a text, emails, phone numbers and names are replaced: the record’s own, the full names of the clone’s other people and the company the record is tied to. A first or last name alone, the name of someone the clone does not copy, a postal address and any field SandForge does not recognize stay: read the texts before you share the copy. Untick a field in its object’s details to copy it as it is."
     },
     "truncatedRead": "Read only in part: {{objects}}. The source holds more rows than were cloned — split the run with filters that each stay under the bound to clone the rest.",
     "cappedRead": "Stopped at {{limit}} per object: {{objects}}. The source holds more rows than were cloned — raise Records per object to clone them.",
@@ -6348,7 +6348,7 @@
     "graphViewSlow_other": "A clone of the whole org or a graph past 150 objects can hold the panel still for a while once drawn, and a run redraws it at each step: the table lists its {{formatted}} objects at once.",
     "personalLeft": {
       "standard": "account names, most of each address, every text and any field SandForge does not recognize",
-      "everything": "any name typed in a text but the record’s own, and any field SandForge does not recognize"
+      "everything": "in a text, a first or last name alone, the name of someone the clone does not copy and a postal address, and any field SandForge does not recognize"
     },
     "wholeOrgDryRun": {
       "title": "Simulation of the whole org",
@@ -6689,7 +6689,7 @@
       "custom": "Custom",
       "description": "Choose a compliance framework for PII detection and anonymization.",
       "everyPersonalField": "Recognized personal fields",
-      "everyPersonalFieldDesc": "Anonymize everything: names of people and companies, addresses, emails, phones, birthdates, the fields the org classifies, free text"
+      "everyPersonalFieldDesc": "Anonymize everything: names of people and companies, addresses, emails, phones, birthdates, websites, the fields the org classifies, long texts. A one-line text and a field SandForge does not recognize are copied as they are."
     },
     "step4": {
       "title": "Review plan",

@@ -666,11 +666,14 @@ Options:
   --anonymize-everything anonymize, besides the fields the detector names (the
                          first and last names of people among them) and those
                          the org classifies, account and company names, an
-                         assistant's name, the rest of most addresses and a
-                         birthdate under a name such as DOB__c, and the texts,
-                         redacted where they stand: a name typed there stays
-                         unless it is the record's own. A field SandForge does
-                         not recognize is copied.
+                         assistant's name, a name in a field such as
+                         Spouse_Name__c, websites, the rest of most addresses
+                         and a birthdate under a name such as DOB__c, and the
+                         texts, redacted where they stand, the full names of
+                         the run's other people among them. In a text, a first
+                         or a last name alone, the name of someone the run
+                         does not copy and a postal address stay; a field
+                         SandForge does not recognize is copied.
                          ${ANONYMIZATION_ENV}=everything does the same unless
                          --no-anonymize is given; a value other than everything
                          and standard is refused, exit 2
