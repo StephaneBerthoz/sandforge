@@ -145,8 +145,9 @@ describe('ForgeLivePreviewPanel', () => {
     renderPanel({ preview: PREVIEW });
 
     expect(screen.getByTestId('forge-record-preview')).toBeDefined();
-    // Four of them, the last name among them: those Anonymize PII would mask.
-    expect(screen.getByTestId('forge-pii-warning').textContent).toContain('4 PII fields detected');
+    // The five marked on the card, the city the mode standard copies among
+    // them: with Anonymize PII off, all of them go as they are.
+    expect(screen.getByTestId('forge-pii-warning').textContent).toContain('5 PII fields detected');
     expect(screen.queryByTestId('forge-preview-personal')).toBeNull();
     expect(screen.queryByTestId('forge-all-pii-off')).toBeNull();
   });

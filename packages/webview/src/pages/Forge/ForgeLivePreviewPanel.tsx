@@ -213,8 +213,8 @@ export const ForgeLivePreviewPanel: React.FC<ForgeLivePreviewPanelProps> = ({
         </p>
       )}
 
-      {/* PII warning banner */}
-      {covered > 0 && !anonymize && !wholeOrg && (
+      {/* PII warning banner: every field marked above, all copied while nothing is anonymized. */}
+      {personal.size > 0 && !anonymize && !wholeOrg && (
         <div
           className="rounded-md border border-status-error/30 bg-status-error/10 p-2.5 flex items-center gap-2"
           data-testid="forge-pii-warning"
@@ -222,7 +222,7 @@ export const ForgeLivePreviewPanel: React.FC<ForgeLivePreviewPanelProps> = ({
           <AlertTriangle size={16} className="text-status-error shrink-0" />
           <div>
             <div className="text-[11px] text-status-error font-medium">
-              {t('forge.piiWarning', { count: covered })}
+              {t('forge.piiWarning', { count: personal.size })}
             </div>
             <div className="text-[10px] text-text-primary">{t('forge.piiWarningHint')}</div>
           </div>

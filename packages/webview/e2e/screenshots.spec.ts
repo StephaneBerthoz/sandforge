@@ -1364,6 +1364,13 @@ async function previewRecord(
       { name: 'Website', value: 'https://acme.com' },
       { name: 'Phone', value: '+1 (555) 123-4567' },
     ],
+    // What a clone recognizes on an account: its phone in either mode, its
+    // name and its site in the mode that anonymizes everything alone.
+    personalFields: [
+      { name: 'Name', everythingOnly: true },
+      { name: 'Website', everythingOnly: true },
+      { name: 'Phone' },
+    ],
     // The page says "Root record · Account · 68 fields" from totalFieldCount;
     // the two estimates still travel in the response and are shown nowhere.
     estimatedRecordCount: 500,
