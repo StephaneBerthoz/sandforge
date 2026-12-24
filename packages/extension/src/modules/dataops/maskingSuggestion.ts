@@ -20,7 +20,7 @@
  * - a postal code: Truncate, its first {@link POSTAL_CODE_KEPT} characters
  *   kept — the region, nothing finer;
  * - a state or a country: Nullify, as an org with state and country picklists
- *   refuses a made-up one;
+ *   refuses a made-up one, and so a website or a company's number;
  * - an identifier (a social security, passport or national number, a card, an
  *   IBAN, a bank account): Hash, keyed with the run's key, or Mask, every
  *   character, where the digest does not fit the field;
@@ -83,6 +83,9 @@ const HEALTH = new Set(['medical', 'diagnosis', 'health', 'patient']);
 
 /** The detector's patterns for a street or an address. */
 const ADDRESS = new Set(['address', 'mailing_street', 'billing_street', 'street']);
+
+/** What gives back a company whose name is replaced (`companyTraces`): a made-up one says nothing more. */
+const COMPANY_TRACES = new Set(['website', 'company_identifier']);
 
 /** Words of an API name that give a field to email addresses. */
 const EMAIL_WORDS = new Set(['email', 'emails', 'mail', 'courriel']);
@@ -160,6 +163,8 @@ export function suggestMaskingRule(found: PersonalDataField): SuggestedMaskingRu
     };
   }
   if (isStateOrCountry(words)) return emptied ?? fakeOrMask(length);
+
+  if (COMPANY_TRACES.has(pattern)) return emptied ?? fakeOrMask(length);
 
   const persona = PERSONA_FIELD_MAP[field.name];
   if (persona !== undefined) return { ruleType: 'fake' };

@@ -1473,6 +1473,39 @@ describe('ForgeAnonymizer', () => {
       });
     });
 
+    it("empties a website and a company's numbers whatever the method, and makes up the name it trades under", () => {
+      const held = {
+        Name: 'Quenneville Marine',
+        Tradestyle: 'Quenneville',
+        Website: 'https://www.quenneville.example',
+        TickerSymbol: 'QNVL',
+        DunsNumber: '123456789',
+      };
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Account',
+        records: [{ ...held, Contract_Url__c: 'https://files.example/42' }],
+        sourceIds: ['001000000000001AAA'],
+        fields: [
+          { name: 'Name', type: 'string', length: 255 },
+          { name: 'Tradestyle', type: 'string', length: 255 },
+          { name: 'Website', type: 'url', length: 255 },
+          { name: 'TickerSymbol', type: 'string', length: 20 },
+          { name: 'DunsNumber', type: 'string', length: 9 },
+        ],
+        methods: { other: 'fake' },
+        everything: true,
+      });
+
+      expect(row).toMatchObject({
+        Website: null,
+        TickerSymbol: null,
+        DunsNumber: null,
+        Contract_Url__c: 'https://files.example/42',
+      });
+      expect(String(row.Tradestyle)).toMatch(/^fake_[0-9a-f]{8}$/);
+      expect(row.Name).not.toBe(held.Name);
+    });
+
     it('empties a suffix, which is no name to make up', () => {
       const anonymizer = new ForgeAnonymizer(undefined, 'run-key');
       const [row] = anonymizer.anonymize({

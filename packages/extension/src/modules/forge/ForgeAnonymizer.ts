@@ -24,8 +24,8 @@ import { knowsItsFields } from './GraphDiscoveryService.js';
 import { ContactPointNeutralizer, EMAIL_FIELD_LENGTH } from './stages/ContactPointNeutralizer.js';
 import {
   everythingKindOf,
+  everythingEmpties,
   isCustomAddressPart,
-  LISTED_ADDRESS_PART,
   namesAPerson,
   personalFieldsOfMode,
   shortTextsOf,
@@ -593,7 +593,7 @@ export class ForgeAnonymizer {
    * What the mode `everything` writes whatever the category's method: an
    * empty birthdate — a date no method but emptying replaces —, an empty
    * state or country, which an org with state and country picklists holds to
-   * its list, and a long text redacted where it stands: the emails, numbers
+   * its list, an empty website or company number (`everythingEmpties`), and a long text redacted where it stands: the emails, numbers
    * and identifiers it holds replaced, and the values the row's other fields
    * held replaced by what the run wrote there, then held to the length
    * `fields` gives it, cut at a word. The texts a request names to redact are
@@ -613,10 +613,8 @@ export class ForgeAnonymizer {
     const texts: string[] = [...(request.redact ?? [])];
     for (const field of request.everything === true ? request.fields : []) {
       const kind = everythingKindOf(request.objectApiName, field);
-      if (kind === 'birthdate') written[field.name] = null;
-      else if (kind === 'address' && LISTED_ADDRESS_PART.test(field.name)) {
-        written[field.name] = null;
-      } else if (kind === 'free_text' && !texts.includes(field.name)) texts.push(field.name);
+      if (everythingEmpties(kind, field.name)) written[field.name] = null;
+      else if (kind === 'free_text' && !texts.includes(field.name)) texts.push(field.name);
     }
     const short = (request.texts ?? []).filter(
       (field) => !texts.includes(field.name) && typeof original[field.name] === 'string',

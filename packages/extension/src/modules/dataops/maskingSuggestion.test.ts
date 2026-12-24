@@ -139,6 +139,21 @@ describe('suggestMaskingRule', () => {
     });
   });
 
+  it('empties a website and a number of a company, which give back the name replaced, or writes a token where the org requires one', () => {
+    for (const [name, type, pattern] of [
+      ['Website', 'url', 'website'],
+      ['DunsNumber', 'string', 'company_identifier'],
+    ] as const) {
+      expect(suggestMaskingRule(found(field(name, type), pattern)), name).toEqual({
+        ruleType: 'nullify',
+      });
+      expect(
+        suggestMaskingRule(found(field(name, type, { nillable: false }), pattern)),
+        name,
+      ).toEqual({ ruleType: 'fake' });
+    }
+  });
+
   it('empties a special category and any picked value', () => {
     expect(
       suggestMaskingRule(

@@ -391,6 +391,9 @@ describe('every personal field, the mode everything', () => {
       field('Description', 'textarea'),
       field('Guardian_Name__c', 'string'),
       field('Product_Name__c', 'string'),
+      field('Website', 'url'),
+      field('TickerSymbol', 'string'),
+      field('Contract_Url__c', 'url'),
       field('AnnualRevenue', 'currency'),
       field('ParentId', 'reference', { referenceTo: ['Account'] }),
     ],
@@ -413,7 +416,10 @@ describe('every personal field, the mode everything', () => {
       BillingCity: 'fake',
       Description: 'redact',
       Guardian_Name__c: 'fake',
+      Website: 'nullify',
+      TickerSymbol: 'nullify',
     });
+    expect(methods).not.toHaveProperty('Contract_Url__c');
     expect(methods).not.toHaveProperty('Product_Name__c');
     // The anonymizer keeps no prefix of a value: a postal code is emptied.
     expect(methods.BillingPostalCode).toBe('nullify');

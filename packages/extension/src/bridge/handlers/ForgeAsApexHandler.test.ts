@@ -122,7 +122,7 @@ describe('ForgeAsApexHandler', () => {
         path,
         records: 3,
         objects: 3,
-        leftOut: 6,
+        leftOut: 7,
         notCreated: [],
         judgedByName: [],
         textsAsRead: ['Account.Site', 'Case.Subject'],

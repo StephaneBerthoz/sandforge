@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { DescribedField } from './DataQualityScanner.js';
 import {
   everyPersonalField,
+  everythingEmpties,
   everythingFieldNames,
   everythingKindOf,
   isAddressPartNamed,
@@ -104,6 +105,29 @@ describe('everythingKindOf', () => {
     );
     for (const object of ['Product2', 'Asset', 'Opportunity', 'Campaign', 'Location']) {
       expect(everythingKindOf(object, field('Name', 'string', required)), object).toBeUndefined();
+    }
+  });
+
+  it('names what gives back a company or a person whose name is replaced: a website, a profile, a trade name, its numbers', () => {
+    expect(everythingKindOf('Account', field('Tradestyle', 'string'))).toBe('company_name');
+    expect(everythingKindOf('Account', field('TickerSymbol', 'string'))).toBe('company_identifier');
+    expect(everythingKindOf('Lead', field('CompanyDunsNumber', 'string'))).toBe(
+      'company_identifier',
+    );
+    expect(everythingKindOf('Lead', field('Website', 'url'))).toBe('website');
+    expect(everythingKindOf('Contact', field('LinkedIn__c', 'url'))).toBe('website');
+    // A photo the org serves is written by no one, and a document's link says no one.
+    expect(
+      everythingKindOf(
+        'Contact',
+        field('PhotoUrl', 'url', { createable: false, updateable: false }),
+      ),
+    ).toBeUndefined();
+    for (const name of ['Document_Url__c', 'Ticket_Url__c', 'ContentUrl', 'DisplayUrl']) {
+      expect(everythingKindOf('Account', field(name, 'url')), name).toBeUndefined();
+    }
+    for (const name of ['AccountNumber', 'Sic', 'Site']) {
+      expect(everythingKindOf('Account', field(name, 'string')), name).toBeUndefined();
     }
   });
 
@@ -413,6 +437,21 @@ describe('isAddressPartNamed', () => {
     for (const name of ['Description', 'Department', 'StatusCode', 'Cityscape__c', 'Title']) {
       expect(isAddressPartNamed(name)).toBe(false);
     }
+  });
+});
+
+describe('everythingEmpties', () => {
+  it('says what is written empty whatever the method: a birthdate, a listed state, a website, a number of a company', () => {
+    expect(everythingEmpties('birthdate', 'Birthdate')).toBe(true);
+    expect(everythingEmpties('website', 'Website')).toBe(true);
+    expect(everythingEmpties('company_identifier', 'DunsNumber')).toBe(true);
+    expect(everythingEmpties('address', 'MailingState')).toBe(true);
+    expect(everythingEmpties('address', 'Home__CountryCode__s')).toBe(true);
+    expect(everythingEmpties('address', 'MailingCity')).toBe(false);
+    expect(everythingEmpties('person_name', 'LastName')).toBe(false);
+    expect(everythingEmpties('company_name', 'Name')).toBe(false);
+    expect(everythingEmpties('free_text', 'Description')).toBe(false);
+    expect(everythingEmpties(undefined, 'State')).toBe(false);
   });
 });
 

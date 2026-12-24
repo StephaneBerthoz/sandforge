@@ -61,8 +61,8 @@ import {
 
 import { byIdReads } from '../dataops/archivedActivities.js';
 import {
+  everythingEmpties,
   everythingKindOf,
-  LISTED_ADDRESS_PART,
   namesSomeoneWhole,
 } from '../dataops/everyPersonalField.js';
 import {
@@ -449,7 +449,7 @@ export async function verifyCloneMasking(
       const method =
         kind === 'free_text'
           ? 'redact'
-          : kind === 'birthdate' || (kind === 'address' && LISTED_ADDRESS_PART.test(sourceName))
+          : everythingEmpties(kind, sourceName)
             ? 'nullify'
             : undefined;
       const category = categories.categoryOf(

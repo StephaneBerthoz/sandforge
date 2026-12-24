@@ -444,7 +444,17 @@ const REST_OF = (prefix: string): string[] =>
 
 /** What it replaces besides when everything is asked for: left as the source holds it otherwise. */
 const WITH_EVERYTHING = {
-  Account: [...REST_OF('Billing'), 'Description', 'Name', ...REST_OF('Shipping'), 'ShippingStreet'],
+  Account: [
+    ...REST_OF('Billing'),
+    'Description',
+    'DunsNumber',
+    'Name',
+    ...REST_OF('Shipping'),
+    'ShippingStreet',
+    'TickerSymbol',
+    'Tradestyle',
+    'Website',
+  ],
   Case: ['Comments', 'Description', 'SuppliedCompany'],
   Contact: [
     'AssistantName',
@@ -458,7 +468,7 @@ const WITH_EVERYTHING = {
   ].sort(),
   EmailMessage: ['FromName', 'Headers', 'HtmlBody', 'TextBody'],
   Event: ['Description', 'Recurrence2PatternText'],
-  Lead: ['Company', 'Description', ...REST_OF('')].sort(),
+  Lead: ['Company', 'CompanyDunsNumber', 'Description', 'Website', ...REST_OF('')].sort(),
   Quote: [
     'AdditionalName',
     ...REST_OF('Additional'),
@@ -486,12 +496,12 @@ const ONE_LINE_TEXTS = {
 
 /** Per object, the fields sent whole although a person can be read in them, everything asked for. */
 const STILL_NAMES_SOMEONE = {
-  Account: ['Website'],
+  Account: [],
   Case: [],
   Contact: ['Anniversaire__c', 'Met_With__c'],
   EmailMessage: [],
   Event: [],
-  Lead: ['Website'],
+  Lead: [],
   Quote: [],
   Task: [],
 };
@@ -506,7 +516,10 @@ const ADDRESS_PART =
 /** What the words say is copied as it is in each mode, and the fields each phrase stands for. */
 const LEFT: Record<'standard' | 'everything', Record<string, RegExp>> = {
   standard: {
-    'account and company names': /^(?:Account\.Name|Lead\.Company|Case\.SuppliedCompany)$/,
+    'account and company names':
+      /^(?:Account\.(?:Name|Tradestyle)|Lead\.Company|Case\.SuppliedCompany)$/,
+    'their websites, ticker symbols and D-U-N-S numbers':
+      /^(?:Account|Lead)\.(?:Website|TickerSymbol|(?:Company)?DunsNumber)$/,
     "the name of an assistant, of an email's sender or on a quote":
       /^(?:Contact\.AssistantName|EmailMessage\.FromName|Quote\.\w+Name)$/,
     'a name in a field such as Spouse_Name__c': /^Contact\.(?:Full|Spouse)_Name__c$/,
@@ -516,10 +529,9 @@ const LEFT: Record<'standard' | 'everything', Record<string, RegExp>> = {
       /^Contact\.(?:DOB|Date_de_naissance|Fecha_Nacimiento|Geburtsdatum)__c$/,
     'every text whatever it holds':
       /\.(?:Description|Comments|Headers|HtmlBody|TextBody|Recurrence2PatternText|Subject)$/,
-    'any field SandForge does not recognize': /^(?:Contact\.\w+__c|\w+\.Website)$/,
+    'any field SandForge does not recognize': /^Contact\.\w+__c$/,
   },
   everything: {
-    websites: /\.Website$/,
     'any field SandForge does not recognize': /^Contact\.(?:Met_With|Anniversaire)__c$/,
   },
 };
@@ -639,8 +651,8 @@ describe('what a clone an agent starts from a production org sends the target, f
       personalFieldsCopied: { Account, Case, Contact: [...Contact].sort() },
     });
     expect(stderr.join('')).toContain(
-      'copies as SRC holds them 48 field(s) of 3 object(s) it recognizes as personal: ' +
-        'Contact 30, Account 15, Case 3 (--json names each); --anonymize-everything replaces them too',
+      'copies as SRC holds them 52 field(s) of 3 object(s) it recognizes as personal: ' +
+        'Contact 30, Account 19, Case 3 (--json names each); --anonymize-everything replaces them too',
     );
 
     await clone(CASE, { anonymizeEverything: true });

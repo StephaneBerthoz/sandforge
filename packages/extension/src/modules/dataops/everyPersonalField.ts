@@ -18,7 +18,9 @@
  *   a name, or whose words say a full name or whose name it is
  *   (`personNameWords`);
  * - the names of companies: an account's name, a lead's company, the company
- *   a web form supplied;
+ *   a web form supplied, the name D&B gives one — and what gives a name back
+ *   beside it: a website, a profile on a network, a ticker symbol, a D-U-N-S
+ *   number (`companyTraces`);
  * - every part of an address, a compound field's (street, city, state, postal
  *   code, country, and its coordinates) or a field named as one;
  * - a date whose name says someone's birth, in the languages the detector reads
@@ -37,13 +39,20 @@
  */
 
 import { apiNameWords, isPersonNameField } from '../../core/precheck/PIIDetector.js';
+import { companyTraceOf } from './companyTraces.js';
 import type { DescribedField } from './DataQualityScanner.js';
 import { namesAWholePerson } from './personNameWords.js';
 import type { PersonalDataField } from './personalDataFields.js';
 
 /** What the mode `everything` adds a field for. */
 export type EveryPersonalFieldKind =
-  'person_name' | 'company_name' | 'address' | 'birthdate' | 'free_text';
+  | 'person_name'
+  | 'company_name'
+  | 'company_identifier'
+  | 'website'
+  | 'address'
+  | 'birthdate'
+  | 'free_text';
 
 /** What the rule reads of a field: a Forge describe and a DataOps describe both give it. */
 export interface EverythingCandidate {
@@ -289,13 +298,28 @@ export function everythingKindOf(
   if (ADDRESS_PART_TYPES.has(type) && isAddressPart(field)) return 'address';
   if (isBirthdate(field.name, type)) return 'birthdate';
   if (type === 'textarea') return 'free_text';
-  return undefined;
+  return companyTraceOf(field.name, type);
+}
+
+/**
+ * Whether the mode `everything` writes a field empty whatever the method of
+ * its category: a birthdate, a state or a country an org holds to its list,
+ * and what gives a company back, which no made-up value is needed for.
+ */
+export function everythingEmpties(
+  kind: EveryPersonalFieldKind | undefined,
+  fieldName: string,
+): boolean {
+  if (kind === 'address') return LISTED_ADDRESS_PART.test(fieldName);
+  return kind === 'birthdate' || kind === 'website' || kind === 'company_identifier';
 }
 
 /** The detector's pattern each kind is listed under, which the rule a field gets is chosen by. */
 const KIND_PATTERN: Readonly<Record<EveryPersonalFieldKind, string>> = {
   person_name: 'person_name',
   company_name: 'company_name',
+  company_identifier: 'company_identifier',
+  website: 'website',
   address: 'address',
   birthdate: 'birthdate',
   free_text: 'free_text',

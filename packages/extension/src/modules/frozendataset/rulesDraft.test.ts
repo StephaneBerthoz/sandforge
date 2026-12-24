@@ -149,7 +149,12 @@ describe('draftRules', () => {
         },
         {
           objectApiName: 'Account',
-          fields: [field('PersonAssistantName', 'string', { label: 'Assistant' })],
+          fields: [
+            field('PersonAssistantName', 'string', { label: 'Assistant' }),
+            field('Tradestyle', 'string'),
+            field('TickerSymbol', 'string', { label: 'Ticker Symbol' }),
+            field('Website', 'url'),
+          ],
           classified: new Map(),
         },
         {
@@ -181,6 +186,11 @@ describe('draftRules', () => {
       basis: 'detector',
     });
     expect(ruleOf('Case.SuppliedCompany')).toEqual({ generator: 'companyName', basis: 'company' });
+    // What gives back a company: a text redact recognizes nothing in went out
+    // as the source held it.
+    expect(ruleOf('Account.Tradestyle')).toEqual({ generator: 'companyName', basis: 'company' });
+    expect(ruleOf('Account.TickerSymbol')).toEqual({ generator: 'clear', basis: 'other' });
+    expect(ruleOf('Account.Website')).toEqual({ generator: 'clear', basis: 'other' });
     // A short text nothing names personal is redacted, as a subject is.
     expect(ruleOf('Contact.Department')).toEqual({ generator: 'redact', basis: 'text' });
     expect([...named.personal].sort()).toEqual([

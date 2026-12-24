@@ -114,6 +114,19 @@ describe('syncTreatmentOf', () => {
     });
   });
 
+  it("empties a website and a company's numbers, and draws a company for the name it trades under", () => {
+    for (const [name, type] of [
+      ['Website', 'url'],
+      ['TickerSymbol', 'string'],
+      ['DunsNumber', 'string'],
+    ] as const) {
+      expect(syncTreatmentOf('Account', { name, type }), name).toBe('empty');
+    }
+    expect(syncTreatmentOf('Account', { name: 'Tradestyle', type: 'string' })).toEqual({
+      generator: 'companyName',
+    });
+  });
+
   it("draws a last name for a quote's names, for a full name and for a name beside who it is", () => {
     for (const [object, name] of [
       ['Quote', 'QuoteToName'],

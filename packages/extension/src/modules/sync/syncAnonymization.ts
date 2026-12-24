@@ -33,7 +33,7 @@
  * - a first name, a last name, a company: one of the generators' own;
  * - a postal code: its first two characters, the rest zeroed; coordinates:
  *   rounded to one decimal; the street, the city, the state and the country:
- *   emptied, as a birthdate is;
+ *   emptied, as a birthdate, a website and a company's numbers are;
  * - a long text: redacted where it stands (`redactText`), the emails, numbers
  *   and identifiers it holds replaced, and the values of the row's other
  *   fields replaced by what the run writes there; then held to the target
@@ -74,6 +74,7 @@ import {
   type OrgClassificationRead,
 } from '../../core/precheck/readOrgClassification.js';
 import {
+  everythingEmpties,
   everythingKindOf,
   LISTED_ADDRESS_PART,
   namesSomeoneWhole,
@@ -153,7 +154,7 @@ export function syncAnonymizationOf(
 /** What a field's value becomes. */
 export type SyncFieldTreatment =
   | { generator: PseudonymGenerator }
-  /** Written empty: a birthdate, a street, a city, a state, a country, a number. */
+  /** Written empty: a birthdate, a street, a city, a state, a country, a website, a number. */
   | 'empty'
   /** A long text, redacted where it stands. */
   | 'redact';
@@ -233,7 +234,7 @@ export function syncTreatmentOf(
   const type = (field.type ?? 'string').toLowerCase();
   const { name, compoundFieldName } = field;
   const kind = everythingKindOf(objectApiName, { name, type, compoundFieldName });
-  if (kind === 'birthdate') return 'empty';
+  if (everythingEmpties(kind, name)) return 'empty';
   if (kind === 'free_text') return 'redact';
   const category =
     kind === undefined

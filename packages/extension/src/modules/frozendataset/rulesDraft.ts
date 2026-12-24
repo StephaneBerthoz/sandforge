@@ -218,6 +218,8 @@ export function draftRules(
       const type = field.type.toLowerCase();
       if (kind === 'company_name') {
         draft.rules.set(key, { generator: 'companyName', basis: 'company' });
+      } else if (kind === 'website' || kind === 'company_identifier') {
+        draft.rules.set(key, { generator: 'clear', basis: 'other' });
       } else if (FREE_TEXT_TYPES.has(type)) {
         draft.rules.set(key, { generator: 'redact', basis: 'text' });
       } else if (VALUE_TYPES.has(type)) {
