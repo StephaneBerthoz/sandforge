@@ -5,7 +5,9 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.94.1] - 2026-12-24
+
+A module that sent you to Settings or Organizations comes back when you open it again, and Settings follows an AI key changed in another tab. The libraries of the AI and of the panel move up a major version.
 
 ### Changed
 

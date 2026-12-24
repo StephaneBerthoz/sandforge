@@ -13,7 +13,7 @@
 
 <!-- badges:start -->
 
-[![Version](https://img.shields.io/badge/version-1.94.0-blue)](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge)
+[![Version](https://img.shields.io/badge/version-1.94.1-blue)](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge)
 [![CI](https://github.com/StephaneBerthoz/sandforge/actions/workflows/ci.yml/badge.svg)](https://github.com/StephaneBerthoz/sandforge/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/sandforge)](https://www.npmjs.com/package/sandforge)
 ![License](https://img.shields.io/badge/license-MIT-green)
