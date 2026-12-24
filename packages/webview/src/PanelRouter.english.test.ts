@@ -466,8 +466,13 @@ describe('the English a panel loads', () => {
       const where = (part: LazyPart): string =>
         `${label(part.file)} (loaded by ${label(part.from)})`;
       // Eighteen pages, three overlays and the sidebar's dev-server branch.
-      expect(parts.length).toBe(22);
-      const offenders = parts.flatMap((part) => {
+      // The animation engine is fetched too, and draws nothing.
+      const drawn = parts.filter(
+        (part) => part.file !== join(WEBVIEW_SRC, 'motion', 'features.ts'),
+      );
+      expect(parts.length - drawn.length).toBe(1);
+      expect(drawn.length).toBe(22);
+      const offenders = drawn.flatMap((part) => {
         const renders = needed(part);
         if (part.declared === null) {
           return [`${where(part)} is loaded with no English of its own, and renders ${renders}`];

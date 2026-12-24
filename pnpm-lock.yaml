@@ -257,13 +257,13 @@ importers:
         version: 9.39.5
       '@stryker-mutator/core':
         specifier: ^10.2.0
-        version: 10.2.0(@types/node@22.19.17)
+        version: 10.2.0
       '@stryker-mutator/vitest-runner':
         specifier: ^10.2.0
-        version: 10.2.0(@stryker-mutator/core@10.2.0(@types/node@22.19.17))(vitest@5.1.2)
+        version: 10.2.0(@stryker-mutator/core@10.2.0)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@vitest/coverage-v8':
         specifier: 'catalog:'
-        version: 5.1.2(vitest@5.1.2)
+        version: 5.1.2(@types/node@20.19.43)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -305,7 +305,7 @@ importers:
         version: 8.77.0(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(tsrs@7.1.0)
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@types/node@22.19.17)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@20.19.43)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/cli: {}
 
@@ -344,7 +344,7 @@ importers:
         version: typescript@7.1.2
       '@vitest/coverage-v8':
         specifier: 'catalog:'
-        version: 5.1.2(vitest@5.1.2)
+        version: 5.1.2(@types/node@20.19.43)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@vscode/test-cli':
         specifier: ^0.0.16
         version: 0.0.16
@@ -390,7 +390,7 @@ importers:
         version: typescript@7.1.2
       '@vitest/coverage-v8':
         specifier: 'catalog:'
-        version: 5.1.2(vitest@5.1.2)
+        version: 5.1.2(@types/node@20.19.43)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -405,7 +405,7 @@ importers:
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@types/node@22.19.17)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@20.19.43)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/webview:
     dependencies:
@@ -437,8 +437,8 @@ importers:
         specifier: ^4.4.0
         version: 4.4.0
       framer-motion:
-        specifier: ^13.5.1
-        version: 13.5.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^15.0.3
+        version: 15.0.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       i18next:
         specifier: ^27.2.16
         version: 27.2.16(@typescript/typescript6@6.0.2)
@@ -462,7 +462,7 @@ importers:
         version: 18.0.4(@types/react@19.3.4)(@typescript/typescript6@6.0.2)(i18next@27.2.16(@typescript/typescript6@6.0.2))(react@19.3.1)
       recharts:
         specifier: ^3.11.3
-        version: 3.11.3(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-is@18.3.1)(react@19.3.1)(redux@5.0.1)
+        version: 3.11.3(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-is@17.0.2)(react@19.3.1)(redux@5.0.1)
       tailwind-merge:
         specifier: ^3.7.3
         version: 3.7.3
@@ -490,7 +490,7 @@ importers:
         version: 10.4.2
       '@testing-library/jest-dom':
         specifier: ^8.0.0
-        version: 8.0.0(@testing-library/dom@10.4.2)(vitest@5.1.2)
+        version: 8.0.0(@testing-library/dom@10.4.2)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -508,10 +508,10 @@ importers:
         version: typescript@7.1.2
       '@vitejs/plugin-react':
         specifier: ^6.4.0
-        version: 6.4.0(vite@8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 6.4.0(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       '@vitest/coverage-v8':
         specifier: 'catalog:'
-        version: 5.1.2(vitest@5.1.2)
+        version: 5.1.2(@types/node@20.19.43)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -535,10 +535,10 @@ importers:
         version: '@typescript/typescript6@6.0.2'
       vite:
         specifier: ^8.4.5
-        version: 8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
+        version: 8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@types/node@22.19.17)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+        version: 5.1.2(@types/node@20.19.43)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
 packages:
 
@@ -2419,9 +2419,6 @@ packages:
   '@types/node@20.19.43':
     resolution: {integrity: sha512-6oYBAi5ikg4Pl+kGsoYtawUMBT2zZMCvPNF7pVLnHZfd1zf38DRiWn/gT01RYCdUqkv7Fhr+C9ot4/tb+2sVvA==}
 
-  '@types/node@22.19.17':
-    resolution: {integrity: sha512-wGdMcf+vPYM6jikpS/qhg6WiqSV/OhG+jeeHT/KlVqxYfD40iYJf9/AE1uQxVWFvU7MipKRkRv8NSHiCGgPr8Q==}
-
   '@types/papaparse@5.5.3':
     resolution: {integrity: sha512-sIPjMQNgLRk4ZaZHRDv89N9h3017DEVqSLqwjbkvh5Jdv+hgotdaT2U/wRSDbNCqWKOFm8pPWYPBJe3UaxV2mQ==}
 
@@ -3534,15 +3531,18 @@ packages:
     engines: {node: ^20.12.0 || >=22}
     hasBin: true
 
-  framer-motion@13.5.1:
-    resolution: {integrity: sha512-HeWOaeHD3kyTSIEMT6+nw7fBn4saIfxxabZyAITbycAl4xr1kzGJKIvGt/OWghSlvIA9qTnZ1zTGelHAe6S8DA==}
+  framer-motion@15.0.3:
+    resolution: {integrity: sha512-JTZdDOaGU8bSoBSuZfgd6ChDjS69q3ikNblzl0BCzYAT54thl14AO3/l8vzJDZljazP1/Kf7AviquG89TkpJVA==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
+      remix: ^3.1.0
     peerDependenciesMeta:
       react:
         optional: true
       react-dom:
+        optional: true
+      remix:
         optional: true
 
   fsevents@2.3.3:
@@ -4264,11 +4264,11 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
-  motion-dom@13.5.1:
-    resolution: {integrity: sha512-/7CVCD20Mz1KobktorpdgvowV0V41J7UxqE+qWS3GkSJqrRr5ft+2RloOYtEKv+wvBp3JaSFBclhxt4ja8ovHg==}
+  motion-dom@15.0.3:
+    resolution: {integrity: sha512-eqM+FHP/Xs49ZkeDbb6FTUeq/XETWiUgKESk5eMRhPYU2F0rg9plGEjMDw9q6+5GNSHjtl8VeOVJdCfHF5qsRQ==}
 
-  motion-utils@13.5.0:
-    resolution: {integrity: sha512-Hqe/sqjIKliPZg8sVjWAkdySDPJNIeKH+euVkDOG8ri3DUUU7ZjndmHsGqEPz2iHpiyVaV5I22iguCMHU2he+Q==}
+  motion-utils@15.0.0:
+    resolution: {integrity: sha512-n1UOgSR8ec3XouH9/QG9JCPYgnzzETEAYtbb1CzMHgm2n2hz+udAY30PzyecDOsSBd8Mh7ZdOq3VwyqQieAnFg==}
 
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
@@ -4582,9 +4582,6 @@ packages:
 
   react-is@17.0.2:
     resolution: {integrity: sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w==}
-
-  react-is@18.3.1:
-    resolution: {integrity: sha512-/LLMVyas0ljjAtoYiPqYiL8VWXzUUdThrmU5+n20DZv+a+ClRoevUzw5JxU+Ieh5/c87ytoTBV9G1FiKfNJdmg==}
 
   react-redux@9.3.2:
     resolution: {integrity: sha512-epJxEu+axW2y3O8EwYmRoqYL9/rCc64hLuctha/jeuOIZZknev/n32liFE1gi3tOxJmZ9igUybStBNiNx/mCXg==}
@@ -6084,49 +6081,39 @@ snapshots:
 
   '@inquirer/ansi@2.1.2': {}
 
-  '@inquirer/checkbox@5.3.2(@types/node@22.19.17)':
+  '@inquirer/checkbox@5.3.2':
     dependencies:
       '@inquirer/ansi': 2.1.2
-      '@inquirer/core': 12.1.2(@types/node@22.19.17)
+      '@inquirer/core': 12.1.2
       '@inquirer/figures': 2.1.1
-      '@inquirer/type': 4.3.2(@types/node@22.19.17)
-    optionalDependencies:
-      '@types/node': 22.19.17
+      '@inquirer/type': 4.3.2
 
-  '@inquirer/confirm@6.4.2(@types/node@22.19.17)':
+  '@inquirer/confirm@6.4.2':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@22.19.17)
-      '@inquirer/type': 4.3.2(@types/node@22.19.17)
-    optionalDependencies:
-      '@types/node': 22.19.17
+      '@inquirer/core': 12.1.2
+      '@inquirer/type': 4.3.2
 
-  '@inquirer/core@12.1.2(@types/node@22.19.17)':
+  '@inquirer/core@12.1.2':
     dependencies:
       '@inquirer/ansi': 2.1.2
       '@inquirer/figures': 2.1.1
-      '@inquirer/type': 4.3.2(@types/node@22.19.17)
+      '@inquirer/type': 4.3.2
       cli-width: 4.1.0
       fast-string-width: 3.0.2
       fast-wrap-ansi: 0.2.4
       mute-stream: 3.0.0
       signal-exit: 4.1.0
-    optionalDependencies:
-      '@types/node': 22.19.17
 
-  '@inquirer/editor@5.5.1(@types/node@22.19.17)':
+  '@inquirer/editor@5.5.1':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@22.19.17)
-      '@inquirer/external-editor': 3.1.2(@types/node@22.19.17)
-      '@inquirer/type': 4.3.2(@types/node@22.19.17)
-    optionalDependencies:
-      '@types/node': 22.19.17
+      '@inquirer/core': 12.1.2
+      '@inquirer/external-editor': 3.1.2
+      '@inquirer/type': 4.3.2
 
-  '@inquirer/expand@5.2.2(@types/node@22.19.17)':
+  '@inquirer/expand@5.2.2':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@22.19.17)
-      '@inquirer/type': 4.3.2(@types/node@22.19.17)
-    optionalDependencies:
-      '@types/node': 22.19.17
+      '@inquirer/core': 12.1.2
+      '@inquirer/type': 4.3.2
 
   '@inquirer/external-editor@1.0.3(@types/node@20.19.43)':
     dependencies:
@@ -6135,79 +6122,61 @@ snapshots:
     optionalDependencies:
       '@types/node': 20.19.43
 
-  '@inquirer/external-editor@3.1.2(@types/node@22.19.17)':
+  '@inquirer/external-editor@3.1.2':
     dependencies:
       chardet: 2.2.1
       iconv-lite: 0.7.3
-    optionalDependencies:
-      '@types/node': 22.19.17
 
   '@inquirer/figures@2.1.1': {}
 
-  '@inquirer/input@5.2.2(@types/node@22.19.17)':
+  '@inquirer/input@5.2.2':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@22.19.17)
-      '@inquirer/type': 4.3.2(@types/node@22.19.17)
-    optionalDependencies:
-      '@types/node': 22.19.17
+      '@inquirer/core': 12.1.2
+      '@inquirer/type': 4.3.2
 
-  '@inquirer/number@4.3.2(@types/node@22.19.17)':
+  '@inquirer/number@4.3.2':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@22.19.17)
-      '@inquirer/type': 4.3.2(@types/node@22.19.17)
-    optionalDependencies:
-      '@types/node': 22.19.17
+      '@inquirer/core': 12.1.2
+      '@inquirer/type': 4.3.2
 
-  '@inquirer/password@5.3.2(@types/node@22.19.17)':
+  '@inquirer/password@5.3.2':
     dependencies:
       '@inquirer/ansi': 2.1.2
-      '@inquirer/core': 12.1.2(@types/node@22.19.17)
-      '@inquirer/type': 4.3.2(@types/node@22.19.17)
-    optionalDependencies:
-      '@types/node': 22.19.17
+      '@inquirer/core': 12.1.2
+      '@inquirer/type': 4.3.2
 
-  '@inquirer/prompts@8.8.2(@types/node@22.19.17)':
+  '@inquirer/prompts@8.8.2':
     dependencies:
-      '@inquirer/checkbox': 5.3.2(@types/node@22.19.17)
-      '@inquirer/confirm': 6.4.2(@types/node@22.19.17)
-      '@inquirer/editor': 5.5.1(@types/node@22.19.17)
-      '@inquirer/expand': 5.2.2(@types/node@22.19.17)
-      '@inquirer/input': 5.2.2(@types/node@22.19.17)
-      '@inquirer/number': 4.3.2(@types/node@22.19.17)
-      '@inquirer/password': 5.3.2(@types/node@22.19.17)
-      '@inquirer/rawlist': 5.4.2(@types/node@22.19.17)
-      '@inquirer/search': 4.4.2(@types/node@22.19.17)
-      '@inquirer/select': 5.3.2(@types/node@22.19.17)
-    optionalDependencies:
-      '@types/node': 22.19.17
+      '@inquirer/checkbox': 5.3.2
+      '@inquirer/confirm': 6.4.2
+      '@inquirer/editor': 5.5.1
+      '@inquirer/expand': 5.2.2
+      '@inquirer/input': 5.2.2
+      '@inquirer/number': 4.3.2
+      '@inquirer/password': 5.3.2
+      '@inquirer/rawlist': 5.4.2
+      '@inquirer/search': 4.4.2
+      '@inquirer/select': 5.3.2
 
-  '@inquirer/rawlist@5.4.2(@types/node@22.19.17)':
+  '@inquirer/rawlist@5.4.2':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@22.19.17)
-      '@inquirer/type': 4.3.2(@types/node@22.19.17)
-    optionalDependencies:
-      '@types/node': 22.19.17
+      '@inquirer/core': 12.1.2
+      '@inquirer/type': 4.3.2
 
-  '@inquirer/search@4.4.2(@types/node@22.19.17)':
+  '@inquirer/search@4.4.2':
     dependencies:
-      '@inquirer/core': 12.1.2(@types/node@22.19.17)
+      '@inquirer/core': 12.1.2
       '@inquirer/figures': 2.1.1
-      '@inquirer/type': 4.3.2(@types/node@22.19.17)
-    optionalDependencies:
-      '@types/node': 22.19.17
+      '@inquirer/type': 4.3.2
 
-  '@inquirer/select@5.3.2(@types/node@22.19.17)':
+  '@inquirer/select@5.3.2':
     dependencies:
       '@inquirer/ansi': 2.1.2
-      '@inquirer/core': 12.1.2(@types/node@22.19.17)
+      '@inquirer/core': 12.1.2
       '@inquirer/figures': 2.1.1
-      '@inquirer/type': 4.3.2(@types/node@22.19.17)
-    optionalDependencies:
-      '@types/node': 22.19.17
+      '@inquirer/type': 4.3.2
 
-  '@inquirer/type@4.3.2(@types/node@22.19.17)':
-    optionalDependencies:
-      '@types/node': 22.19.17
+  '@inquirer/type@4.3.2': {}
 
   '@isaacs/nonrecursive-glob-match@1.1.9': {}
 
@@ -6796,9 +6765,9 @@ snapshots:
       tslib: 2.8.1
       typed-inject: 5.0.0
 
-  '@stryker-mutator/core@10.2.0(@types/node@22.19.17)':
+  '@stryker-mutator/core@10.2.0':
     dependencies:
-      '@inquirer/prompts': 8.8.2(@types/node@22.19.17)
+      '@inquirer/prompts': 8.8.2
       '@stryker-mutator/api': 10.2.0
       '@stryker-mutator/instrumenter': 10.2.0
       '@stryker-mutator/util': 10.2.0
@@ -6847,14 +6816,17 @@ snapshots:
 
   '@stryker-mutator/util@10.2.0': {}
 
-  '@stryker-mutator/vitest-runner@10.2.0(@stryker-mutator/core@10.2.0(@types/node@22.19.17))(vitest@5.1.2)':
+  '@stryker-mutator/vitest-runner@10.2.0(@stryker-mutator/core@10.2.0)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
       '@stryker-mutator/api': 10.2.0
-      '@stryker-mutator/core': 10.2.0(@types/node@22.19.17)
+      '@stryker-mutator/core': 10.2.0
       '@stryker-mutator/util': 10.2.0
       semver: 7.8.6
       tslib: 2.8.1
-      vitest: 5.1.2(@types/node@22.19.17)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      vitest: 5.1.2(@types/node@20.19.43)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+    transitivePeerDependencies:
+      - '@vitest/coverage-v8'
+      - vite
 
   '@tailwindcss/node@4.3.5':
     dependencies:
@@ -6944,7 +6916,7 @@ snapshots:
       picocolors: 1.1.1
       pretty-format: 27.5.1
 
-  '@testing-library/jest-dom@8.0.0(@testing-library/dom@10.4.2)(vitest@5.1.2)':
+  '@testing-library/jest-dom@8.0.0(@testing-library/dom@10.4.2)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
       '@adobe/css-tools': 4.5.0
       '@testing-library/dom': 10.4.2
@@ -6954,7 +6926,10 @@ snapshots:
       picocolors: 1.1.1
       redent: 3.0.0
     optionalDependencies:
-      vitest: 5.1.2(@types/node@22.19.17)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      vitest: 5.1.2(@types/node@20.19.43)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+    transitivePeerDependencies:
+      - '@vitest/coverage-v8'
+      - vite
 
   '@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -7066,11 +7041,6 @@ snapshots:
   '@types/node@20.19.43':
     dependencies:
       undici-types: 6.21.0
-
-  '@types/node@22.19.17':
-    dependencies:
-      undici-types: 6.21.0
-    optional: true
 
   '@types/papaparse@5.5.3':
     dependencies:
@@ -7262,12 +7232,12 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@vitejs/plugin-react@6.4.0(vite@8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))':
+  '@vitejs/plugin-react@6.4.0(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       '@rolldown/pluginutils': 1.1.2
-      vite: 8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
+      vite: 8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
 
-  '@vitest/coverage-v8@5.1.2(vitest@5.1.2)':
+  '@vitest/coverage-v8@5.1.2(@types/node@20.19.43)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
       '@bcoe/v8-coverage': 1.0.2
       '@vitest/istanbul-lib-coverage': 2.2.0
@@ -7277,7 +7247,10 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@types/node@22.19.17)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      vitest: 5.1.2(@types/node@20.19.43)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+    transitivePeerDependencies:
+      - '@types/node'
+      - vite
 
   '@vitest/istanbul-lib-coverage@2.2.0': {}
 
@@ -7293,15 +7266,6 @@ snapshots:
       magic-string: 1.5.2
     optionalDependencies:
       vite: 8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
-
-  '@vitest/mocker@5.1.2(vite@8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))':
-    dependencies:
-      '@jridgewell/trace-mapping': 0.3.31
-      '@vitest/spy': 5.1.2
-      estree-walker: 3.0.3
-      magic-string: 1.5.2
-    optionalDependencies:
-      vite: 8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
 
   '@vitest/spy@5.1.2': {}
 
@@ -8340,11 +8304,10 @@ snapshots:
     transitivePeerDependencies:
       - '@clack/prompts'
 
-  framer-motion@13.5.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  framer-motion@15.0.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
-      motion-dom: 13.5.1
-      motion-utils: 13.5.0
-      tslib: 2.9.1
+      motion-dom: 15.0.3
+      motion-utils: 15.0.0
     optionalDependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -9066,11 +9029,11 @@ snapshots:
       supports-color: 8.1.1
       workerpool: 10.0.3
 
-  motion-dom@13.5.1:
+  motion-dom@15.0.3:
     dependencies:
-      motion-utils: 13.5.0
+      motion-utils: 15.0.0
 
-  motion-utils@13.5.0: {}
+  motion-utils@15.0.0: {}
 
   ms@2.1.3: {}
 
@@ -9420,8 +9383,6 @@ snapshots:
 
   react-is@17.0.2: {}
 
-  react-is@18.3.1: {}
-
   react-redux@9.3.2(@types/react@19.3.4)(react@19.3.1)(redux@5.0.1):
     dependencies:
       react: 19.3.1
@@ -9482,7 +9443,7 @@ snapshots:
 
   real-require@1.0.0: {}
 
-  recharts@3.11.3(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-is@18.3.1)(react@19.3.1)(redux@5.0.1):
+  recharts@3.11.3(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-is@17.0.2)(react@19.3.1)(redux@5.0.1):
     dependencies:
       '@reduxjs/toolkit': 2.16.0(@types/react@19.3.4)(react-redux@9.3.2(@types/react@19.3.4)(react@19.3.1)(redux@5.0.1))(react@19.3.1)
       decimal.js-light: 2.5.1
@@ -9491,7 +9452,7 @@ snapshots:
       immer: 11.2.26
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      react-is: 18.3.1
+      react-is: 17.0.2
       react-redux: 9.3.2(@types/react@19.3.4)(react@19.3.1)(redux@5.0.1)
       reselect: 5.2.0
       tiny-invariant: 1.3.3
@@ -10079,22 +10040,6 @@ snapshots:
       tsx: 4.23.16
       yaml: 2.9.1
 
-  vite@8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1):
-    dependencies:
-      lightningcss: 1.33.0
-      picomatch: 4.0.7
-      postcss: 8.5.35
-      rolldown: 1.5.1
-      tinyglobby: 0.2.17
-    optionalDependencies:
-      '@types/node': 22.19.17
-      esbuild: 0.28.2
-      fsevents: 2.3.3
-      jiti: 2.7.0
-      napi-windows-process-start-time: 0.1.0
-      tsx: 4.23.16
-      yaml: 2.9.1
-
   vitest@5.1.2(@types/node@20.19.43)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
@@ -10113,30 +10058,7 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 20.19.43
-      '@vitest/coverage-v8': 5.1.2(vitest@5.1.2)
-      jsdom: 31.3.0
-    transitivePeerDependencies:
-      - msw
-
-  vitest@5.1.2(@types/node@22.19.17)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)):
-    dependencies:
-      '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-      chai: 6.3.0
-      es-module-lexer: 2.3.2
-      expect-type: 1.4.0
-      magic-string: 1.5.2
-      obug: 3.0.0
-      picomatch: 4.0.7
-      std-env: 4.3.0
-      tinybench: 6.2.6
-      tinyexec: 1.6.0
-      tinyglobby: 0.2.17
-      vite: 8.4.5(@types/node@22.19.17)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
-      why-is-node-running: 3.2.1
-    optionalDependencies:
-      '@types/node': 22.19.17
-      '@vitest/coverage-v8': 5.1.2(vitest@5.1.2)
+      '@vitest/coverage-v8': 5.1.2(@types/node@20.19.43)(vite@8.4.5(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       jsdom: 31.3.0
     transitivePeerDependencies:
       - msw

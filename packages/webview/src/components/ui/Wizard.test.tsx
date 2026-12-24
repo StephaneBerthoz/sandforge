@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import en from '../../i18n/locales/en.json';
 import { MotionProvider } from '../../motion/MotionProvider';
@@ -355,6 +355,10 @@ describe('Wizard', () => {
         </Wizard>
       </MotionProvider>,
     );
+    // The engine comes in a chunk of its own: until it is there, a step leaves at once.
+    await act(async () => {
+      await import('../../motion/features');
+    });
     rerender(
       <MotionProvider>
         <Wizard steps={steps} currentStep={1} onStepChange={vi.fn()}>
