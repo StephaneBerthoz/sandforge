@@ -377,8 +377,8 @@ describe('beforeRunScopeOf, of any target and any run', () => {
     (objectApiName: string, write: ForgeAutomationWrite): boolean =>
       run.some(([object, made]) => object === objectApiName && made === write);
 
-  it('holds every object the run writes and all that a flow still running creates, and never what only a flow the mute keeps quiet creates', () => {
-    fc.assert(
+  it('holds every object the run writes and all that a flow still running creates, and never what only a flow the mute keeps quiet creates', async () => {
+    await fc.assert(
       fc.property(targetArb, runArb, fc.boolean(), (target, run, mutes) => {
         const writes = writesOf(run);
         const plan = mutes ? mutePlanOf(target, writes) : undefined;

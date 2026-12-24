@@ -247,13 +247,13 @@ describe('SyncScheduleHandler', () => {
   it("refuses a cron expression it cannot read, in the parser's words, and stores nothing", async () => {
     // Saved all the same, it was given no next run and never ran, without a word.
     seedSyncConfig(deps);
-    await handler.handle(upsertMessage('sched-1', { cron: '0 0 30 2 *' }));
+    await handler.handle(upsertMessage('sched-1', { cron: '61 0 * * *' }));
 
     const error = deps.posted.find((m) => m.type === 'sync:schedule:error');
     const payload = error?.payload as { code?: string; message?: string } | undefined;
     expect(payload?.code).toBe('INVALID_SCHEDULE');
     expect(payload?.message).toContain(
-      'The schedule was not saved: SandForge cannot read the cron expression "0 0 30 2 *"',
+      'The schedule was not saved: SandForge cannot read the cron expression "61 0 * * *"',
     );
     expect(persistedSchedule(deps)).toBeUndefined();
   });

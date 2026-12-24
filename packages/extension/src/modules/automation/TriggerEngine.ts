@@ -1,7 +1,11 @@
 import { CronExpressionParser } from 'cron-parser';
 import * as z from 'zod';
 import type { PipelineTrigger, PipelineTriggerIdleReason } from '@sandforge/shared';
-import { isKnownTimezone, nextCronRun } from '../../core/common/cronSchedule.js';
+import {
+  isKnownTimezone,
+  namesDayNoMonthHas,
+  nextCronRun,
+} from '../../core/common/cronSchedule.js';
 import type { CronRefusal } from '../../core/common/cronSchedule.js';
 
 /**
@@ -186,6 +190,8 @@ export class TriggerEngine {
     try {
       CronExpressionParser.parse(cron, { tz: timezone, currentDate: new Date(0) });
     } catch (err: unknown) {
+      // Read, and matched by no date: the search for its next run says so.
+      if (namesDayNoMonthHas(err)) return undefined;
       return { idle: 'badCron', detail: parserMessage(err) };
     }
     return undefined;

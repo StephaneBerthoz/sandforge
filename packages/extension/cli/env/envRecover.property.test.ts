@@ -306,7 +306,7 @@ describe('state recover, over random histories', () => {
     'rebuilds a state that takes back exactly the runs the lost one would, plans every resource with no --accept-no-state, and a destroy after it leaves no record of the environment and the org’s own as it was',
     async () => {
       await fc.assert(
-        fc.asyncProperty(historyArb, async (ops) => {
+        fc.property(historyArb, async (ops) => {
           begin();
           for (const op of ops) await play(op);
           const lost = await store().read(ORG_ID, ENV);

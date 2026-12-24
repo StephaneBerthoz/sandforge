@@ -21,8 +21,8 @@ const mappingArb = fc.uniqueArray(fc.tuple(sfIdArb, sfIdArb), {
 });
 
 describe('IdRemapper — property-based', () => {
-  it('every mapped source Id resolves to its target, and count equals the mappings', () => {
-    fc.assert(
+  it('every mapped source Id resolves to its target, and count equals the mappings', async () => {
+    await fc.assert(
       fc.property(mappingArb, (pairs) => {
         const remapper = new IdRemapper();
         for (const [source, target] of pairs) remapper.add(source, target);
@@ -36,8 +36,8 @@ describe('IdRemapper — property-based', () => {
     );
   });
 
-  it('remapRecord rewrites mapped lookups only and never mutates its input', () => {
-    fc.assert(
+  it('remapRecord rewrites mapped lookups only and never mutates its input', async () => {
+    await fc.assert(
       fc.property(
         mappingArb,
         fc.dictionary(fc.stringMatching(/^[A-Z][A-Za-z0-9_]{0,20}$/), sfIdArb, { maxKeys: 10 }),
@@ -60,8 +60,8 @@ describe('IdRemapper — property-based', () => {
     );
   });
 
-  it('toJSON then fromJSON restores exactly the same mappings', () => {
-    fc.assert(
+  it('toJSON then fromJSON restores exactly the same mappings', async () => {
+    await fc.assert(
       fc.property(mappingArb, (pairs) => {
         const remapper = new IdRemapper();
         for (const [source, target] of pairs) remapper.add(source, target);
@@ -75,7 +75,7 @@ describe('IdRemapper — property-based', () => {
     );
   });
 
-  it('every row of the table was created, found in the target, or written over — only one of them', () => {
+  it('every row of the table was created, found in the target, or written over — only one of them', async () => {
     /** How a row was registered: created, found (with its object or without), or written over. */
     const registrationArb = fc.array(
       fc.tuple(
@@ -86,7 +86,7 @@ describe('IdRemapper — property-based', () => {
       ),
       { maxLength: 60 },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(registrationArb, (registrations) => {
         const remapper = new IdRemapper();
         for (const [kind, source, target, object] of registrations) {
@@ -109,8 +109,8 @@ describe('IdRemapper — property-based', () => {
     );
   });
 
-  it('a later mapping for the same source Id wins', () => {
-    fc.assert(
+  it('a later mapping for the same source Id wins', async () => {
+    await fc.assert(
       fc.property(sfIdArb, sfIdArb, sfIdArb, (source, first, second) => {
         const remapper = new IdRemapper();
         remapper.add(source, first);

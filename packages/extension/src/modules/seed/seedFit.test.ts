@@ -825,8 +825,8 @@ const templates = fc
   });
 
 describe('fitSeedTemplate — properties', () => {
-  it('never takes more than the budget, never raises a count, keeps rows whole, and holds each child to its parents', () => {
-    fc.assert(
+  it('never takes more than the budget, never raises a count, keeps rows whole, and holds each child to its parents', async () => {
+    await fc.assert(
       fc.property(templates, fc.integer({ min: 0, max: 20 * BYTES_PER_MB }), (template, bytes) => {
         const budget = budgetOf(bytes);
         const fit = fitSeedTemplate({ template, personObjects: [], budget, room: NO_ROOM });

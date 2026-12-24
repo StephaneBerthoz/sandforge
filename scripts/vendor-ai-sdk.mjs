@@ -259,6 +259,93 @@ function sdkEntryCandidates(specifier) {
   ];
 }
 
+/** Every package `source` loads and how: `require` for a call, `import` for any other form. */
+export function packageLoads(source) {
+  return [...source.matchAll(IMPORT_SPECIFIER)]
+    .map((match) => ({
+      how: match[0].startsWith('require') ? 'require' : 'import',
+      specifier: match[2],
+    }))
+    .filter(({ specifier }) => packageOfSpecifier(specifier) !== null);
+}
+
+/** The target of an `exports` value under the conditions Node sets for `how`, or null. */
+function conditionalTarget(value, how) {
+  if (typeof value === 'string') return value;
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  const conditions = new Set([how, 'node', 'module-sync', 'default']);
+  for (const [condition, nested] of Object.entries(value)) {
+    if (!conditions.has(condition)) continue;
+    const target = conditionalTarget(nested, how);
+    if (target !== null) return target;
+  }
+  return null;
+}
+
+/**
+ * The file of `sources` that `pkg` answers a load with, or null when this
+ * cannot tell: a pattern in `exports`, a target that is no script. The caller
+ * then keeps the whole package.
+ */
+export function dependencyEntry(pkg, sources, { how, specifier }) {
+  const subpath = `.${specifier.slice(packageOfSpecifier(specifier).length)}`;
+  let target;
+  if (pkg.exports === undefined) {
+    target = subpath === '.' ? (pkg.main ?? './index.js') : subpath;
+  } else {
+    const hasSubpaths =
+      typeof pkg.exports === 'object' &&
+      pkg.exports !== null &&
+      Object.keys(pkg.exports).some((key) => key.startsWith('.'));
+    const value = hasSubpaths ? pkg.exports[subpath] : subpath === '.' ? pkg.exports : undefined;
+    target = value === undefined ? null : conditionalTarget(value, how);
+  }
+  return target === null ? null : resolveRelative(sources, 'package.json', target);
+}
+
+/**
+ * The scripts of the vendored dependencies that no load reaches, as
+ * `{ name, file }`. `roots` are the sources that ship of the SDK; `packages`
+ * maps a dependency to its `pkg` and `sources`. A package stays whole when an
+ * entry of it cannot be told, when a file it reaches is not among its scripts,
+ * or when nothing seems to load it: too much in the VSIX costs bytes, too
+ * little an AI call.
+ */
+export function unreachedInDependencies(roots, packages) {
+  const reached = new Map();
+  const whole = new Set();
+  const queue = [...roots].flatMap(packageLoads);
+  const seen = new Set();
+  while (queue.length > 0) {
+    const load = queue.shift();
+    const key = `${load.how} ${load.specifier}`;
+    const name = packageOfSpecifier(load.specifier);
+    const dependency = packages.get(name);
+    if (seen.has(key) || !dependency) continue;
+    seen.add(key);
+    const { pkg, sources } = dependency;
+    const entry = dependencyEntry(pkg, sources, load);
+    if (entry === null || unresolvedImports(sources, entry).length > 0) {
+      whole.add(name);
+      queue.push(...[...sources.values()].flatMap(packageLoads));
+      continue;
+    }
+    const files = reached.get(name) ?? new Set();
+    for (const file of reachableFiles(sources, [entry])) {
+      files.add(file);
+      queue.push(...packageLoads(sources.get(file)));
+    }
+    reached.set(name, files);
+  }
+  return [...reached]
+    .filter(([name]) => !whole.has(name))
+    .flatMap(([name, files]) =>
+      [...packages.get(name).sources.keys()]
+        .filter((file) => !files.has(file))
+        .map((file) => ({ name, file })),
+    );
+}
+
 /** Total byte size of all files under dir (recursive). */
 async function dirSize(dir) {
   let total = 0;
@@ -333,6 +420,7 @@ async function main(extensionDir) {
   rmSync(outDir, { recursive: true, force: true });
 
   const vendored = new Map();
+  const dependencies = new Map();
   let sdkSources = new Map();
   let sdkDropped = [];
   const queue = [{ name: SDK_PKG, src: realpathSync(sdkLink) }];
@@ -356,6 +444,8 @@ async function main(extensionDir) {
         sources.delete(file);
       }
       sdkSources = sources;
+    } else {
+      dependencies.set(name, { pkg, sources });
     }
 
     const imported = new Set();
@@ -411,7 +501,8 @@ async function main(extensionDir) {
   // What ships of the SDK is what the bundle loads. AnthropicAdapter's dynamic
   // import() takes index.mjs and the .mjs it reaches; the CommonJS twin of each
   // file, which nothing requires, was a third of the VSIX's growth past 5 MB in
-  // 1.86.0. Run on its own, with no bundle to read, the copy keeps both.
+  // 1.86.0. Its dependencies follow: `standardwebhooks` 1.4 ships each file in
+  // both formats too. Run on its own, with no bundle to read, the copy keeps both.
   let unreached = [];
   if (existsSync(bundlePath)) {
     const entries = sdkLoads(readFileSync(bundlePath, 'utf8'))
@@ -426,6 +517,11 @@ async function main(extensionDir) {
       unreached = [...sdkSources.keys()].filter((file) => !reached.has(file));
       const sdkDest = vendored.get(SDK_PKG);
       for (const file of unreached) rmSync(join(sdkDest, ...file.split('/')));
+      const shipped = [...reached].map((file) => sdkSources.get(file));
+      for (const { name, file } of unreachedInDependencies(shipped, dependencies)) {
+        rmSync(join(vendored.get(name), ...file.split('/')));
+        unreached.push(`${name}/${file}`);
+      }
     }
   }
 

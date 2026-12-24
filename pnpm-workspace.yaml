@@ -9,9 +9,9 @@ packages:
 catalog:
   '@eslint/js': '^9.39.5'
   eslint: '^9.39.5'
-  eslint-config-prettier: '^10.1.8'
+  eslint-config-prettier: '^10.2.0'
   eslint-plugin-react-hooks: '^7.1.1'
-  fast-check: '^4.10.2'
+  fast-check: '^5.0.1'
   oxlint: '^1.99.0'
   oxlint-plugin-eslint: '^1.99.0'
   # TypeScript 7 gives `tsc` and no compiler API under its own name, so it comes
@@ -20,14 +20,14 @@ catalog:
   # tsserver, so an editor's `typescript.tsdk` cannot point at it.
   '@typescript/native': 'npm:typescript@~7.1.2'
   typescript: 'npm:@typescript/typescript6@^6.0.2'
-  typescript-eslint: '^8.70.1'
+  typescript-eslint: '^8.77.0'
   # The Rust port of TypeScript 7: `tsrs` runs `typecheck`, and Oxlint takes its
   # `tsrs-lint` for the typed rules wherever it is installed. `typecheck` leaves
   # `--fast` out: it can lose an error that depends on a type another checker
   # inferred (oxc-project/tsrs#1481). What is built, `tsc` still emits.
   tsrs: '^7.1.0'
-  vitest: '^5.0.3'
-  '@vitest/coverage-v8': '^5.0.3'
+  vitest: '^5.1.2'
+  '@vitest/coverage-v8': '^5.1.2'
 
 # pnpm 11 build-script approvals, the only list pnpm 11 reads: it dropped
 # onlyBuiltDependencies and its siblings and ignores them without a warning
@@ -147,13 +147,7 @@ overrides:
   # `template`, and the package of 1.92.0 does not hold it: this keeps the
   # lockfile above the flaw. Same 1.x API.
   'es-toolkit@>=1.26.0 <1.53.1': '>=1.53.1 <2'
-
-# Dev only. Vitest 5 matches testNamePattern against the suite chain joined
-# with ' > ', and the Stryker runner names a test with its chain joined by a
-# space: filtered by that name, every mutant a test covered ran no test and
-# was reported Survived (stryker-js#6210). The mutation gate read 0 on a file
-# it had tested for years, and only the incremental cache kept the total up.
-# The patch joins with ' > ' and leaves the file out, as Vitest 5 does. Drop
-# it with the Stryker release that ships the fix upstream (stryker-js#6214).
-patchedDependencies:
-  '@stryker-mutator/vitest-runner@10.0.0': patches/@stryker-mutator__vitest-runner@10.0.0.patch
+  # Dev only, through jsdom in the webview and shared tests. 8.1.1 closes
+  # GHSA-wp8c-jm64-5g84 (high, denial of service through incorrect
+  # low-surrogate pairing) and keeps the 8.x API.
+  'parse5@>=7.0.0 <8.1.1': '>=8.1.1 <9'

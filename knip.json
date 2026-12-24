@@ -2,8 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.test.{ts,mjs}", "scripts/*.d.mts"],
-      "ignoreDependencies": ["tsrs"]
+      "entry": ["scripts/*.test.{ts,mjs}", "scripts/*.d.mts"]
     },
     "packages/shared": {
       "project": ["src/**/*.ts"]
@@ -37,11 +36,6 @@
     "enumMembers": "off"
   },
   "ignoreExportsUsedInFile": true,
-  "ignoreBinaries": ["vsce", "sf", "pwsh"],
-  "ignoreDependencies": [
-    "@vscode/vsce",
-    "@axe-core/playwright",
-    "@playwright/test",
-    "@vscode/test-electron"
-  ]
+  "ignoreBinaries": ["sf", "pwsh"],
+  "ignoreDependencies": ["@playwright/test", "@vscode/test-electron"]
 }

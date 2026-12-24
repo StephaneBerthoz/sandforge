@@ -9,6 +9,7 @@
  */
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import '../../src/styles/layers.css';
 import '@xyflow/react/dist/style.css';
 import '../../src/index.css';
 import { i18nReady } from '../../src/i18n';

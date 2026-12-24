@@ -335,37 +335,30 @@ describe('a rewind limited to some objects, over random histories and selections
     'writes nothing outside the objects picked but what came back with a record it brought back, as its journal says',
     async () => {
       await fc.assert(
-        fc.asyncProperty(
-          historyArb,
-          selectionArb,
-          fc.boolean(),
-          async (history, objects, outside) => {
-            const t = await since(history);
-            const { result } = await rewindOf(t, objects, outside);
-            if (result.undo === undefined) return;
-            const journal = await readRewindJournal(t.folder, result.rewindId);
-            const cameWith = new Set(
-              (journal.did.withParents ?? []).flatMap(({ ids }) =>
-                ids.map((id) => id.slice(0, 15)),
-              ),
+        fc.property(historyArb, selectionArb, fc.boolean(), async (history, objects, outside) => {
+          const t = await since(history);
+          const { result } = await rewindOf(t, objects, outside);
+          if (result.undo === undefined) return;
+          const journal = await readRewindJournal(t.folder, result.rewindId);
+          const cameWith = new Set(
+            (journal.did.withParents ?? []).flatMap(({ ids }) => ids.map((id) => id.slice(0, 15))),
+          );
+          const written = [
+            ...journal.did.deleted,
+            ...journal.did.givenBack,
+            ...journal.did.broughtBack,
+            ...(journal.did.recreated ?? []),
+          ];
+          const outsideWrites = written
+            .filter(({ objectApiName }) => !objects.includes(objectApiName))
+            .flatMap(({ objectApiName, ids }) =>
+              ids
+                .filter((id) => !cameWith.has(id.slice(0, 15)))
+                .map((id) => `${objectApiName} ${id}`),
             );
-            const written = [
-              ...journal.did.deleted,
-              ...journal.did.givenBack,
-              ...journal.did.broughtBack,
-              ...(journal.did.recreated ?? []),
-            ];
-            const outsideWrites = written
-              .filter(({ objectApiName }) => !objects.includes(objectApiName))
-              .flatMap(({ objectApiName, ids }) =>
-                ids
-                  .filter((id) => !cameWith.has(id.slice(0, 15)))
-                  .map((id) => `${objectApiName} ${id}`),
-              );
-            expect(outsideWrites, JSON.stringify({ history, objects })).toEqual([]);
-            expect([...(result.scope?.objects ?? [])].sort()).toEqual([...objects].sort());
-          },
-        ),
+          expect(outsideWrites, JSON.stringify({ history, objects })).toEqual([]);
+          expect([...(result.scope?.objects ?? [])].sort()).toEqual([...objects].sort());
+        }),
         { numRuns: RUNS, seed: SEED, endOnFailure: true },
       );
     },
@@ -376,7 +369,7 @@ describe('a rewind limited to some objects, over random histories and selections
     'then rewound whole, leaves the org as a rewind of every object alone leaves it',
     async () => {
       await fc.assert(
-        fc.asyncProperty(historyArb, selectionArb, async (history, objects) => {
+        fc.property(historyArb, selectionArb, async (history, objects) => {
           const first = await since(history);
           await rewindOf(first, objects);
           await rewindOf(first, undefined);
@@ -396,7 +389,7 @@ describe('a rewind limited to some objects, over random histories and selections
     'undone, returns the org to how it was before the rewind, live and in the recycle bin',
     async () => {
       await fc.assert(
-        fc.asyncProperty(historyArb, selectionArb, async (history, objects) => {
+        fc.property(historyArb, selectionArb, async (history, objects) => {
           const t = await since(history);
           const before = keptOf(t);
           const { result } = await rewindOf(t, objects);
@@ -484,7 +477,7 @@ describe('the plan of a selection the page is told', () => {
       outside: boolean,
     ) => (t: Taken, diff: RewindDiff) => Promise<RewindSelectionPlan>,
   ) =>
-    fc.asyncProperty(historyArb, selectionArb, fc.boolean(), async (history, objects, outside) => {
+    fc.property(historyArb, selectionArb, fc.boolean(), async (history, objects, outside) => {
       const { told: said, made } = await bothPlans(
         history,
         objects,
@@ -506,7 +499,7 @@ describe('the plan of a selection the page is told', () => {
   it(
     'catches a plan computed apart from the rewind’s own: it diverges on some history and selection',
     async () => {
-      const outcome = await fc.check(
+      const run = fc.assert(
         property((objects) => apart(objects)),
         {
           numRuns: RUNS * 4,
@@ -514,7 +507,8 @@ describe('the plan of a selection the page is told', () => {
           endOnFailure: true,
         },
       );
-      expect(outcome.failed).toBe(true);
+      // The property's own failure, not one of what draws its histories.
+      await expect(run).rejects.toThrow(/^Property failed after/);
     },
     paced(120_000),
   );

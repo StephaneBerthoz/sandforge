@@ -96,7 +96,10 @@ vi.mock('@xyflow/react', () => ({
     return React.createElement('div', { 'data-testid': 'background' });
   },
   useReactFlow: () => ({ fitView: received.fitView, setCenter: received.setCenter }),
-  useStoreApi: () => ({ getState: () => received.store }),
+  useReactFlowStoreApi: () => ({
+    nodesStore: { getState: () => received.store },
+    viewportStore: { getState: () => received.store },
+  }),
   Handle: () => React.createElement('div'),
   Position: { Top: 'top', Bottom: 'bottom', Left: 'left', Right: 'right' },
   getBezierPath: () => ['M 0 0', 0, 0] as const,
@@ -194,6 +197,15 @@ describe('LiveGraph', () => {
     expect(received.background).toMatchObject({ color: 'var(--sf-border)', gap: 20 });
   });
 
+  it('gives its other sides a share of the pane, and keeps the system’s colours out', () => {
+    // A bare number is pixels to React Flow 13: 0.1 left no margin at all, and
+    // said nothing. Its colours follow the system's unless told, not VS Code's.
+    render(<LiveGraph graph={makeSampleGraph()} />);
+    const { padding } = received.flow.fitViewOptions as { padding: { x: string; y: string } };
+    expect([padding.x, padding.y]).toEqual(['4.55%', '4.55%']);
+    expect(received.flow.forceColorMode).toBe('light');
+  });
+
   it('fits the graph left of the strip the minimap stands in, on first draw and from the fit button', () => {
     // Fitted to the whole pane, the nodes on its right lay under the minimap:
     // at 1280×720 it covered the contact on the execution screen.
@@ -269,12 +281,17 @@ describe('LiveGraph', () => {
   });
 
   describe('a keyboard stop in a node out of the pane', () => {
-    /** Focus a node's stop as the keyboard does: `:focus-visible` holds. */
-    function focusWithKeyboard(id: string): void {
+    /**
+     * Focus a node's stop as the keyboard does, `:focus-visible` holding, or as
+     * a click does: a browser holds it for a focus a script gives, not a click.
+     */
+    function focusBy(means: 'keyboard' | 'click', id: string): void {
       const stop = screen.getByTestId(`rf-node-stop-${id}`);
       const matches = vi
         .spyOn(stop, 'matches')
-        .mockImplementation((selector: string) => selector === ':focus-visible');
+        .mockImplementation(
+          (selector: string) => means === 'keyboard' && selector === ':focus-visible',
+        );
       act(() => stop.focus());
       matches.mockRestore();
     }
@@ -300,7 +317,7 @@ describe('LiveGraph', () => {
       ]);
       render(<LiveGraph graph={makeSampleGraph()} onNodeClick={vi.fn()} />);
 
-      focusWithKeyboard('Contact');
+      focusBy('keyboard', 'Contact');
 
       expect(received.setCenter).toHaveBeenCalledWith(1010, 470, { zoom: 1.5 });
     });
@@ -326,8 +343,8 @@ describe('LiveGraph', () => {
       ]);
       render(<LiveGraph graph={makeSampleGraph()} onNodeClick={vi.fn()} />);
 
-      focusWithKeyboard('Account');
-      act(() => screen.getByTestId('rf-node-stop-Contact').focus());
+      focusBy('keyboard', 'Account');
+      focusBy('click', 'Contact');
 
       expect(received.setCenter).not.toHaveBeenCalled();
     });

@@ -49,7 +49,7 @@ describe('TriggerEngine', () => {
     });
 
     it('refuses a date no month has, rather than planning one', () => {
-      expect(engine.idleReason(schedule('0 0 31 2 *', 'UTC'))?.idle).toBe('badCron');
+      expect(engine.idleReason(schedule('0 0 31 2 *', 'UTC'))?.idle).toBe('noNextRun');
     });
 
     it('starts nothing on a day none of its months has, and says why, rather than planning one decades away', () => {

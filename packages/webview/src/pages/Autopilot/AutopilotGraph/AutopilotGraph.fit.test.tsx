@@ -65,6 +65,15 @@ describe('AutopilotGraph fitted to its pane', () => {
     expect(pixels(padding.right)).toBeGreaterThanOrEqual(CONTROLS_WIDTH + 2 * 12);
   });
 
+  it('gives its other sides a share of the pane, and keeps the system’s colours out', () => {
+    // A bare number is pixels to React Flow 13: 0.2 left no margin at all, and
+    // said nothing. Its colours follow the system's unless told, not VS Code's.
+    render(<AutopilotGraph />);
+    const { padding } = received.flow.fitViewOptions as { padding: { x: string; y: string } };
+    expect([padding.x, padding.y]).toEqual(['8.33%', '8.33%']);
+    expect(received.flow.forceColorMode).toBe('light');
+  });
+
   it('fits it the same way from the fit button', () => {
     render(<AutopilotGraph />);
 
@@ -121,7 +130,7 @@ describe('AutopilotGraph minimap', () => {
       ['Account', undefined],
       ['Contact', { width: 180, height: 69 }],
     ]);
-    // A class did not reach a minimap node: React Flow's unlayered rule wins
+    // A class did not reach a minimap node: React Flow's own rule wins
     // over Tailwind's utilities. Its inline fill takes the token.
     const colour = received.minimap.nodeColor as (n: { data: unknown }) => string;
     expect(nodes.map((each) => colour(each))).toEqual([
