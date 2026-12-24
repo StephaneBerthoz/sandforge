@@ -290,6 +290,32 @@ describe('the names read before the first write', () => {
     });
   });
 
+  it('reads the names of no other object once its bound is met, but those of the companies', async () => {
+    const read: string[] = [];
+    const names = new NamesOfTheRun(anonymize, 1);
+    await names.readAhead(
+      ['Contact', 'Lead', 'Account'].map((objectApiName) => ({ objectApiName })),
+      reading({
+        describe: async (object) => [
+          field('Id'),
+          ...(FIELDS[object] ?? FIELDS['Contact']).map((name) => field(name)),
+        ],
+        as: (object) => of(object, FIELDS[object] ?? FIELDS['Contact']),
+        pages: async function* pages(object) {
+          read.push(object);
+          yield object === 'Account'
+            ? [{ Id: '001000000000001AAA', Name: 'Lumiere Fictive' }]
+            : [MARIE, { Id: '003000000000002AAA', FirstName: 'Paul', LastName: 'Durand' }];
+        },
+      }),
+    );
+
+    expect(read).toEqual(['Contact', 'Account']);
+    expect(names.report()).toEqual({
+      namesInTexts: { people: 1, companies: 1, past: { most: 1, people: true } },
+    });
+  });
+
   it('asks for no field the source does not let its user read', async () => {
     const pages = vi.fn(reading().pages);
     await new NamesOfTheRun(anonymize).readAhead(

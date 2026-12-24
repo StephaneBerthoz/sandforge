@@ -758,10 +758,10 @@ export async function verifyCloneMasking(
    * verification, which looks for it there and counts it: counted here too,
    * the copy was counted twice. The name the copy holds now is no other's: a
    * source anonymized before holds names drawn from the same names as the
-   * copies' (`holdsAnotherThan`). Nor is one the source did not hold in that text and a copy of the run holds:
-   * the run wrote it there, the name it gave the copy of whoever the text
-   * named. A company its record is tied to is looked for in the texts the run
-   * redacted alone.
+   * copies' (`holdsAnotherThan`). Nor is one the source did not hold in that
+   * text and a copy of the run holds: the run wrote it there, the name it
+   * gave the copy of whoever the text named. A company its record is tied to
+   * is looked for in the texts the run redacted alone.
    */
   const namesIn = (plan: ObjectPlan, id: string, row: Record<string, unknown>): void => {
     const own = ownName.get(keyOf(id));

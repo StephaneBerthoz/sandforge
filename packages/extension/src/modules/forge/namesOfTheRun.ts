@@ -524,7 +524,7 @@ export class NamesOfTheRun {
         if (!object) continue;
         this.objects.set(objectApiName, object);
         const select = readAheadOf(object);
-        if (!select) continue;
+        if (!select || this.full(object)) continue;
         // One past the bound: the run says it met it. A sample's pages go by
         // its ids, which no statement bounds.
         let rows = 0;
@@ -535,12 +535,19 @@ export class NamesOfTheRun {
         for await (const page of pages) {
           if (run.stopped()) return;
           this.take(object.as, page);
-          if ((rows += page.length) > this.most) break;
+          if ((rows += page.length) > this.most || this.full(object)) break;
         }
       } catch (err: unknown) {
         this.miss(objectApiName, err);
       }
     }
+  }
+
+  /** Whether it keeps no name more of an object, and says so already: the rest is read for nothing. */
+  private full({ names: { company } }: Known): boolean {
+    const { room, past, companiesHeld, most } = this.names;
+    if (room > 0 || !past.people) return false;
+    return company === undefined || (companiesHeld >= most && past.companies === true);
   }
 
   /** What the run's result says of it: nothing when it held no name and missed none. */
