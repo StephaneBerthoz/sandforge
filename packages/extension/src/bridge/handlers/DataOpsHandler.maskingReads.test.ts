@@ -444,6 +444,26 @@ describe('DataOpsHandler — what a masking reads', () => {
       return org;
     }
     const emails = (org: SlicedOrg): unknown[] => org.rows.map((row) => row.Email);
+    const CONTACTS_THEN_LEADS = [...EMAIL, { ...EMAIL[0], fieldPattern: 'Lead.Email' }];
+    const lead = (n: number): SlicedRow => ({ ...person(n, 'lead'), Id: idOf('00Q', n) });
+    /** Have the handlers reach an org of these contacts and these leads, which refuses what `refuses` says. */
+    function reach(
+      contacts: SlicedOrg,
+      leads: SlicedOrg,
+      refuses: (soql: string) => boolean = () => false,
+    ): void {
+      const of = (name: string): Record<string, (...args: unknown[]) => unknown> =>
+        (name === 'Lead' ? leads : contacts).connection as never;
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        ...contacts.connection,
+        query: (soql: string, options?: unknown) =>
+          refuses(soql)
+            ? Promise.reject(new Error('QUERY_TIMEOUT: Your query request was running too long.'))
+            : of(/ FROM (\w+)/.exec(soql)?.[1] ?? '').query(soql, options),
+        describe: (name: string) => of(name).describe(name),
+        sobject: (name: string) => of(name).sobject(name),
+      } as never);
+    }
     const run = async (more: Record<string, unknown> = {}, id = 'm1'): Promise<void> => {
       const templateId = (more.templateId as string | undefined) ?? (await template(EMAIL));
       await send('dataops:anonymize', { objects: ['Contact'], ...more, templateId }, id);
@@ -734,8 +754,6 @@ describe('DataOpsHandler — what a masking reads', () => {
     });
 
     describe('left by the run a resume carries on, in an object that run had finished', () => {
-      const CONTACTS_THEN_LEADS = [...EMAIL, { ...EMAIL[0], fieldPattern: 'Lead.Email' }];
-      const lead = (n: number): SlicedRow => ({ ...person(n, 'lead'), Id: idOf('00Q', n) });
       /** The statements the org refuses from now on. */
       let refuses: (soql: string) => boolean;
       beforeEach(() => {
@@ -763,17 +781,7 @@ describe('DataOpsHandler — what a masking reads', () => {
             },
           },
         );
-        const of = (name: string): Record<string, (...args: unknown[]) => unknown> =>
-          (name === 'Lead' ? leads : contacts).connection as never;
-        vi.mocked(getJsforceConnection).mockResolvedValue({
-          ...contacts.connection,
-          query: (soql: string, options?: unknown) =>
-            refuses(soql)
-              ? Promise.reject(new Error('QUERY_TIMEOUT: Your query request was running too long.'))
-              : of(/ FROM (\w+)/.exec(soql)?.[1] ?? '').query(soql, options),
-          describe: (name: string) => of(name).describe(name),
-          sobject: (name: string) => of(name).sobject(name),
-        } as never);
+        reach(contacts, leads, (soql) => refuses(soql));
         const templateId = await template(CONTACTS_THEN_LEADS);
         await run({ templateId, objects: ['Contact', 'Lead'], snapshot: true });
         expect(last('dataops:anonymize:response')).toMatchObject({
@@ -875,6 +883,134 @@ describe('DataOpsHandler — what a masking reads', () => {
           recordsNotMasked: 1,
           recordsNotInSnapshot: 1,
         });
+      });
+    });
+
+    describe('as its snapshot no longer gives back what it kept', () => {
+      const fileOf = (object: string): string => {
+        const file = [...files.keys()].find((path) =>
+          path.endsWith(`m1-snapshot__${object}.ndjson`),
+        );
+        if (file === undefined) throw new Error(`No file of ${object}`);
+        return file;
+      };
+      /** What befalls the file of an object in the snapshot of `m1`, and how a masking says it. */
+      const HARMS: Array<[string, (object: string) => void, string]> = [
+        [
+          'is cut short',
+          (object) => files.set(fileOf(object), files.get(fileOf(object))!.slice(0, -20)),
+          'is damaged at line 3 of its file',
+        ],
+        [
+          'lost a record',
+          (object) =>
+            files.set(fileOf(object), files.get(fileOf(object))!.split('\n').slice(1).join('\n')),
+          'holds 2 of the 3',
+        ],
+        ['is gone', (object) => void files.delete(fileOf(object)), 'holds none of the 3'],
+      ];
+      const both = { objects: ['Contact', 'Lead'] };
+      const REAL = [1, 2, 3].map((n) => `lead${n}@corp-sample.test`);
+
+      /** Three contacts masked, then `harm` before the three leads are. */
+      async function harmedBeforeLeads(harm: (object: string) => void): Promise<{
+        contacts: SlicedOrg;
+        leads: SlicedOrg;
+        templateId: string;
+      }> {
+        let harmed = false;
+        const contacts = orgOf([person(1), person(2), person(3)], {
+          afterUpdate: () => {
+            if (!harmed) harm('Lead');
+            harmed = true;
+          },
+        });
+        const leads = new SlicedOrg([lead(1), lead(2), lead(3)], { objectApiName: 'Lead' });
+        reach(contacts, leads);
+        const templateId = await template(CONTACTS_THEN_LEADS);
+        await run({ templateId, ...both, snapshot: true });
+        return { contacts, leads, templateId };
+      }
+
+      it.each(HARMS)(
+        'stops the run before it writes the leads when their file %s, says why, and a whole run masks them',
+        async (_harm, harm, why) => {
+          const { contacts, leads, templateId } = await harmedBeforeLeads(harm);
+
+          expect(emails(leads)).toEqual(REAL);
+          expect(new Set(emails(contacts))).toEqual(new Set([MASKED]));
+          const refused = last('dataops:error');
+          expect(refused).toMatchObject({
+            code: 'SNAPSHOT_DAMAGED',
+            recordsNotMasked: 3,
+            snapshot: { operationId: 'm1-snapshot' },
+          });
+          expect(refused?.message).toContain(why);
+          expect(refused?.message).toContain('a new run goes over every record');
+          expect(refused?.message).not.toContain('created after');
+
+          // A resume would hold to that snapshot: none is offered, nor made.
+          await send('dataops:anonymize:coverage', { templateId, ...both }, 'c1');
+          const coverage = last('dataops:anonymize:coverage:response');
+          expect(coverage?.checkpoint).toBeUndefined();
+          expect(coverage?.resumeRefused).toContain(why);
+          await run({ templateId, ...both, resumeFrom: 'm1' }, 'm2');
+          expect(last('dataops:error')).toMatchObject({ code: 'NOTHING_TO_RESUME' });
+          expect(last('dataops:error')?.message).toContain(
+            'masks every record of its objects again',
+          );
+          expect(emails(leads)).toEqual(REAL);
+
+          // The way both name.
+          await run({ templateId, ...both, snapshot: true }, 'm3');
+          expect(last('dataops:anonymize:response')).toMatchObject({
+            status: 'success',
+            recordsNotMasked: 0,
+          });
+          expect(new Set(emails(leads))).toEqual(new Set([MASKED]));
+        },
+      );
+
+      it.each(HARMS)(
+        'counts as not read, in a verification, what their file no longer gives back once it %s',
+        async (_harm, harm) => {
+          const contacts = orgOf([person(1), person(2), person(3)]);
+          const leads = new SlicedOrg([lead(1), lead(2), lead(3)], { objectApiName: 'Lead' });
+          reach(contacts, leads);
+          const templateId = await template(CONTACTS_THEN_LEADS);
+          await run({ templateId, ...both, snapshot: true });
+          expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+          harm('Lead');
+
+          await send('dataops:anonymize:verify', { backupId: 'm1-snapshot' }, 'v1', verifier);
+
+          const verified = last(
+            'dataops:anonymize:verify:response',
+          ) as unknown as MaskingVerification;
+          expect(verified.verdict).toBe('incomplete');
+          expect(verified.totals.kept).toBe(6);
+          expect(verified.totals.verified + verified.totals.notRead).toBe(6);
+          expect(verified.totals.notRead).toBeGreaterThan(0);
+          expect(attestationMarkdown(verified)).not.toContain('No value left');
+        },
+      );
+
+      it('goes on with a resume when the file harmed is of an object the run had finished', async () => {
+        const contacts = orgOf([person(1), person(2)]);
+        const leads = new SlicedOrg(
+          Array.from({ length: 250 }, (_, i) => lead(i + 1)),
+          { objectApiName: 'Lead', afterUpdate: () => registry.abort('m1') },
+        );
+        reach(contacts, leads);
+        const templateId = await template(CONTACTS_THEN_LEADS);
+        await run({ templateId, ...both, snapshot: true });
+        expect(last('dataops:anonymize:response')).toMatchObject({ recordsNotMasked: 50 });
+        files.delete(fileOf('Contact'));
+
+        await run({ templateId, ...both, resumeFrom: 'm1' }, 'm2');
+
+        expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+        expect(new Set(emails(leads))).toEqual(new Set([MASKED]));
       });
     });
   });

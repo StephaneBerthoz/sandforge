@@ -202,6 +202,11 @@ import {
   snapshotSentence,
 } from '../../modules/dataops/heldBySnapshot.js';
 import {
+  damageOfLeft,
+  SNAPSHOT_DAMAGED,
+  type SnapshotRows,
+} from '../../modules/dataops/snapshotRows.js';
+import {
   MaskingJournals,
   type MaskingStanding,
   type MaskingWriteAhead,
@@ -1007,10 +1012,14 @@ function templateNotFound(templateId: string): Error {
 /** The code a masking run ends on, and is recorded with, when the org would not count an object's rows. */
 export const COUNT_FAILED = 'COUNT_FAILED';
 
-/** The code of a run that failed before it wrote: the guard's refusal, or a count the org would not give. */
+/**
+ * The code of a run that failed before it wrote: the guard's refusal, or a
+ * count the org would not give; or before it wrote an object, its snapshot
+ * damaged.
+ */
 function stopCode(err: unknown): string | undefined {
-  const uncounted = (err as { code?: unknown } | null)?.code === COUNT_FAILED;
-  return uncounted ? COUNT_FAILED : guardRefusalCode(err);
+  const code = (err as { code?: unknown } | null)?.code;
+  return code === COUNT_FAILED || code === SNAPSHOT_DAMAGED ? code : guardRefusalCode(err);
 }
 
 /**
@@ -5092,17 +5101,33 @@ export class DataOpsHandler implements DomainHandler {
     if (own === undefined && !configStore.get(`backup:${snapshotId}`)) return undefined;
     return new HeldBySnapshot(snapshotId, {
       resumed: own === undefined,
-      batches: (objectApiName) => this.backupBatches(snapshotId, objectApiName),
+      rows: this.snapshotRows(snapshotId),
       said: leftSaidWith(configStore, snapshotId, log),
     });
   }
 
-  /** Why no resume carries a run on: the snapshot that held the values it masks was deleted since. */
-  private snapshotGone(run: MaskingCheckpoint): string | undefined {
+  /** What a snapshot kept, and gives back now. */
+  private snapshotRows(snapshotId: string): SnapshotRows {
+    const objects = this.deps.configStore.get<BackupMeta>(`backup:${snapshotId}`)?.objects;
+    return {
+      kept: (name) => objects?.find((o) => o.objectApiName === name)?.recordCount,
+      batches: (name) => this.backupBatches(snapshotId, name),
+    };
+  }
+
+  /**
+   * Why no resume carries a run on: the snapshot that held the values it masks
+   * was deleted since, or no longer gives them back.
+   */
+  private async snapshotLost(run: MaskingCheckpoint): Promise<string | undefined> {
+    const { snapshotGone, snapshotDamaged } = resumes.resumeRefusals;
     const snapshotId = `${run.id}-snapshot`;
-    if (run.snapshot !== true || this.deps.configStore.get(`backup:${snapshotId}`))
-      return undefined;
-    return resumes.resumeRefusals.snapshotGone({ ...run, apply: this.applyWord() }, snapshotId);
+    const said = { ...run, apply: this.applyWord() };
+    if (!this.deps.configStore.get(`backup:${snapshotId}`)) {
+      return run.snapshot === true ? snapshotGone(said, snapshotId) : undefined;
+    }
+    const why = await damageOfLeft(this.snapshotRows(snapshotId), run.objects);
+    return why !== undefined ? snapshotDamaged(said, snapshotId, why) : undefined;
   }
 
   /** How a refused resume names the run that masks every record again, for whoever reads it. */
@@ -6488,7 +6513,7 @@ export class DataOpsHandler implements DomainHandler {
           return;
         }
         if (resumed.setId === undefined) carriesOn = resumed.id;
-        const uncopied = this.snapshotGone(resumed);
+        const uncopied = await this.snapshotLost(resumed);
         if (uncopied !== undefined) {
           refuseResume(uncopied);
           return;
@@ -8343,10 +8368,10 @@ export class DataOpsHandler implements DomainHandler {
           maskingFingerprint(template.rules, planned, filterOf(parsed)),
         );
       // Of whole objects, what the journal or a run's note says refuses the resume, named, or
-      // the snapshot it would hold to, deleted since.
+      // the snapshot it would hold to, deleted since or no longer whole.
       const resumeRefused = openSet
         ? undefined
-        : (reading.refusal ?? (checkpoint && this.snapshotGone(checkpoint)));
+        : (reading.refusal ?? (checkpoint && (await this.snapshotLost(checkpoint))));
       const ofTemplate = template;
       /** Past where it stopped, the rows a resume reads, counted as the run counts them. */
       const countPast = (name: string, after?: string): Promise<number | null> =>

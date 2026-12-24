@@ -104,6 +104,10 @@ export const EXEMPT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {
     'no command meets it: the DataOps handler gives every hash rule the key of its run ' +
     '(ruleConfig); it guards the engine against a caller that gives none ' +
     '(AnonymizationEngine.test.ts)',
+  SnapshotDamaged:
+    'a masking whose snapshot loses the file of an object between its read and the first write ' +
+    'of that object: it needs that file lost as the run goes; sandforge-dataops.test.ts plays ' +
+    'SNAPSHOT_DAMAGED, exit 1, and the --resume refused for it, NOTHING_TO_RESUME',
   EmptyJournalDamaged:
     'the journal of an emptying, on this machine, that does not read: sandforge-empty, which ' +
     'no table plays, says its run gone (RUN_GONE, emptyAct.ts)',

@@ -34,6 +34,7 @@ import {
 } from './MaskingCheckpointStore.js';
 import type { MaskingTally } from './maskingTally.js';
 import type { MaskingOfSnapshot, NotInSnapshot } from './maskingVerification.js';
+import { idsHeld, type SnapshotRows } from './snapshotRows.js';
 
 /** An object of a masking run: its counts, and what a checkpoint keeps of it. */
 export interface MaskedWork {
@@ -45,8 +46,8 @@ export interface MaskedWork {
 export interface SnapshotRead {
   /** Whether the run resumes the one that took it: its rows were counted after it. */
   resumed: boolean;
-  /** The records it holds of an object, a batch at a time. */
-  batches(objectApiName: string): Promise<AsyncIterable<ReadonlyArray<Record<string, unknown>>>>;
+  /** The records it kept, and those it gives back now. */
+  rows: SnapshotRows;
   /** Where what the run leaves is kept. */
   said: LeftSaid;
 }
@@ -112,13 +113,14 @@ export class HeldBySnapshot {
     }
   }
 
-  /** Read which records it holds of the object of `tally`, before any of it is written. */
+  /**
+   * Read which records it holds of the object of `tally`, before any of it is written.
+   *
+   * @throws {@link SnapshotDamaged} When it no longer gives back all it kept of it.
+   */
   async of(tally: MaskingTally): Promise<void> {
-    this.held = new Set();
     this.met = 0;
-    for await (const batch of await this.snapshot.batches(tally.objectApiName)) {
-      for (const row of batch) this.held.add(idKey(String(row.Id)));
-    }
+    this.held = await idsHeld(this.snapshotId, this.snapshot.rows, tally.objectApiName);
   }
 
   /** Of rows read of that object, those it holds; the others are counted, named, and kept. */

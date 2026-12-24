@@ -186,6 +186,10 @@ export const resumeRefusals = {
     `${noResume(run)}: its snapshot ${snapshotId}, which held the values of the records left to ` +
     'mask, is no longer kept, and nothing could give them back once written over. ' +
     wholeAgain(run),
+  /** That snapshot is kept, but does not give back all it kept of an object with records left. */
+  snapshotDamaged: (run: MaskedRun, snapshotId: string, why: string): string =>
+    `${noResume(run)}: its snapshot ${snapshotId} no longer gives back the values of the records ` +
+    `left to mask (${why}), and nothing could give them back once written over. ${wholeAgain(run)}`,
 };
 
 /** What a journal tells of itself to the note of its run: that it was given up. */

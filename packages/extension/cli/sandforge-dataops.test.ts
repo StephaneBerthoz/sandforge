@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -48,6 +48,7 @@ import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
 import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
+import { BackupRecordStore } from '../src/modules/dataops/BackupRecordStore.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { commandOf, typedWord } from './invocation.js';
 import {
@@ -1502,6 +1503,58 @@ describe('sandforge-dataops', () => {
           deleted ? [] : [late],
         );
       }
+    });
+
+    it('exits 1, no contact written, when the file of its snapshot is lost before it reads it back, and says so under its own code', async () => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(2, 2);
+      const { update } = orgOf(rows);
+      const batches = vi
+        .spyOn(BackupRecordStore.prototype, 'batches')
+        .mockImplementationOnce(async () => null);
+      const line = ['--org', 'ORG', '--object', 'Contact', '--template', 'tpl-gdpr-standard'];
+
+      expect(await run('anonymize', ...line, '--yes', '--json')).toBe(1);
+
+      expect(batches).toHaveBeenCalled();
+      batches.mockRestore();
+      expect(update).not.toHaveBeenCalled();
+      const { posted } = JSON.parse(stdout) as {
+        posted: Array<{ type: string; payload: Record<string, unknown> }>;
+      };
+      const said = posted.find((m) => m.type === 'dataops:error')?.payload;
+      expect(said).toMatchObject({ code: 'SNAPSHOT_DAMAGED', recordsNotMasked: 2 });
+      expect(said?.message).toContain('holds none of the 2');
+      expect(`${stdout}${stderr}`).not.toContain('UNKNOWN');
+    });
+
+    it('exits 1 from a resume, and from its dry run, whose snapshot lost its file, saying why; the line it names masks every contact: 0', async () => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(700, 700);
+      const { update } = orgOf(rows);
+      const answers = update.getMockImplementation()!;
+      update.mockImplementationOnce(async (batch) => {
+        process.emit('SIGINT');
+        return answers(batch);
+      });
+      const line = ['anonymize', '--org', 'ORG', '--object', 'Contact'];
+      const how = ['--template', 'tpl-gdpr-standard', '--yes'];
+      expect(await run(...line, ...how)).toBe(130);
+      for (const file of readdirSync(join(store, 'backups'))) rmSync(join(store, 'backups', file));
+      const masked = rows.filter((r) => !String(r.Email).startsWith('person')).length;
+
+      for (const dryRun of [['--dry-run'], []]) {
+        stderr = '';
+        process.exitCode = undefined;
+        expect(await run(...line, ...how, '--resume', ...dryRun)).toBe(1);
+        expect(stderr).toContain('holds none of the 700');
+        expect(stderr).toContain('the same line without --resume masks every record');
+      }
+      expect(rows.filter((r) => !String(r.Email).startsWith('person'))).toHaveLength(masked);
+
+      process.exitCode = undefined;
+      expect((await run(...line, ...how)) ?? 0).toBe(0);
+      expect(rows.filter((r) => String(r.Email).startsWith('person'))).toEqual([]);
     });
 
     it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(

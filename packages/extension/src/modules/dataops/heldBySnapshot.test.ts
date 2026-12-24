@@ -51,18 +51,22 @@ function snapshotOf(
   resumed = false,
   left: NotInSnapshot[] = [],
   unkept?: string,
+  count?: number,
 ): { held: HeldBySnapshot; said: Said } {
   const said: Said = [];
   const held = new HeldBySnapshot('run-snapshot', {
     resumed,
-    batches: async (objectApiName) => ({
-      async *[Symbol.asyncIterator]() {
-        if (objectApiName !== 'Contact') return;
-        for (let i = 0; i < ns.length; i += 2) {
-          yield ns.slice(i, i + 2).map((n) => ({ Id: idOf(n) }));
-        }
-      },
-    }),
+    rows: {
+      kept: (objectApiName) => (objectApiName === 'Contact' ? (count ?? ns.length) : undefined),
+      batches: async (objectApiName) => ({
+        async *[Symbol.asyncIterator]() {
+          if (objectApiName !== 'Contact') return;
+          for (let i = 0; i < ns.length; i += 2) {
+            yield ns.slice(i, i + 2).map((n) => ({ Id: idOf(n) }));
+          }
+        },
+      }),
+    },
     said: {
       left: () => left,
       open: () => void said.push({ open: true }),
@@ -146,6 +150,15 @@ describe('HeldBySnapshot', () => {
 
     expect(held.only(work, rowsOf(1))).toEqual([]);
     expect(work.tally.notInSnapshot).toBe(1);
+  });
+
+  it('stops the run before it reads an object the snapshot no longer gives back whole', async () => {
+    const { held } = snapshotOf([1, 2], false, [], undefined, 3);
+
+    await expect(held.of(tallyOf())).rejects.toMatchObject({
+      code: 'SNAPSHOT_DAMAGED',
+      message: expect.stringContaining('holds 2 of the 3 Contact record(s)') as string,
+    });
   });
 
   it('counts the records it holds that a run read to its end did not find, never for a resume', async () => {

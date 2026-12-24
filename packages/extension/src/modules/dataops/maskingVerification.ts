@@ -61,6 +61,7 @@ import { isFilledValue } from './personalDataFields.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
 import { fieldsSomeoneWrites, fullNameOf, keptFullNames } from './runFullNames.js';
 import { lateRowsOf, type BackupSet, type BackupSetObject } from './slices/backupSet.js';
+import { SNAPSHOT_DAMAGED, whatComesBack } from './snapshotRows.js';
 import { countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 
 /**
@@ -487,10 +488,15 @@ export async function verifyMasking(
   const objectNames = [
     ...new Set([...toVerify.parts, ...(toVerify.notInSnapshot ?? [])].map((p) => p.objectApiName)),
   ];
+  /** The kept values that come back: those a damaged file does not give are counted as records not read. */
+  const readable: VerifyReads['kept'] = async (snapshotId, objectApiName, size) => {
+    const batches = await reads.kept(snapshotId, objectApiName, size);
+    return batches && whatComesBack(batches, objectApiName, undefined, () => undefined);
+  };
   const runNames =
     toVerify.from === 'clone'
       ? undefined
-      : await keptFullNames(reads.kept, toVerify.parts, (object) =>
+      : await keptFullNames(readable, toVerify.parts, (object) =>
           toVerify.rules
             .filter((r) => r.objectApiName.toLowerCase() === object.toLowerCase())
             .map((r) => r.fieldApiName),
@@ -565,7 +571,7 @@ export async function verifyMasking(
     if (named.length === 0) {
       const columns = new Set<string>();
       for (const part of parts) {
-        const batches = await reads.kept(part.snapshotId, objectApiName, 1);
+        const batches = await readable(part.snapshotId, objectApiName, 1);
         if (!batches) continue;
         for await (const batch of batches) {
           for (const key of Object.keys(batch[0] ?? {})) {
@@ -620,7 +626,10 @@ export async function verifyMasking(
         notRead(part.records, 'NOT_ON_THIS_MACHINE');
         continue;
       }
-      for await (const batch of batches) {
+      const comesBack = whatComesBack(batches, objectApiName, part.records, (missing) => {
+        if (missing > 0) notRead(missing, SNAPSHOT_DAMAGED);
+      });
+      for await (const batch of comesBack) {
         const ids = batch.map((row) => row.Id).filter(isRecordId);
         notRead(batch.length - ids.length);
         if (ids.length === 0) continue;

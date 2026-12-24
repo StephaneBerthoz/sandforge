@@ -384,14 +384,17 @@ mask:
   Unticked, the confirmation names instead the records a restore of the latest
   backup can never bring back, and nothing is masked in slices. A resume takes
   no backup: the run it resumes took one, whose records alone it masks, and it
-  is refused once that backup is deleted -- a run in slices resumed backs up
-  each slice it has left. The records the runs before it left for want of a
-  copy are counted and named with its own, and it ends partial for them too:
-  it reads them again as it ends, and counts no more one deleted since, nor
-  one whose masked fields are empty or hold only what a masking writes, an
-  address at `example.invalid` or a constant of its rules. A made-up name
-  reads as a name: a record another masking gave one stays counted, until a
-  whole run masks every record
+  is refused once that backup is deleted, or no longer gives back what it kept
+  of an object left to mask, its file lost or cut short -- a run in slices
+  resumed backs up each slice it has left. A run that finds its own backup so
+  stops before it writes that object, `SNAPSHOT_DAMAGED`, exit code 1. Both say
+  why, and Apply, which takes a backup of its own, masks every record again.
+  The records the runs before it left for want of a copy are counted and named
+  with its own, and it ends partial for them too: it reads them again as it
+  ends, and counts no more one deleted since, nor one whose masked fields are
+  empty or hold only what a masking writes, an address at `example.invalid` or
+  a constant of its rules. A made-up name reads as a name: a record another
+  masking gave one stays counted, until a whole run masks every record
 - **Every field of the template, or nothing.** Once the records are counted,
   and before Production Guard is asked, a run looks up every field its
   template names on the objects that hold records. A describe lists only what
@@ -1330,15 +1333,15 @@ those values. It writes nothing.
 - **Counted apart, never as verified**: the records the org no longer gives
   back by Id, deleted since or out of the user's sight; the records not read,
   past the bound or because the org refused the read, which is named by its
-  code; the masked fields the org no longer shows the user; of a set, the
-  slices restored since, whose values are back on purpose, the slices never
-  backed up, and the records created during the run that no slice kept; of a
-  snapshot, per object, the records its run left as they were because it holds
-  no copy of them (`notKept`): this run did not mask them, and another does;
-  and, of a snapshot too, that its run did not say every one of those
-  (`leftUnsaid`): it was stopped before its end, or the snapshot could not be
-  updated. Resumed to its end, the run says them; or a new run, verified with a
-  snapshot of its own
+  code, or that the backup's file no longer gives back (`SNAPSHOT_DAMAGED`);
+  the masked fields the org no longer shows the user; of a set, the slices
+  restored since, whose values are back on purpose, the slices never backed up,
+  and the records created during the run that no slice kept; of a snapshot, per
+  object, the records its run left as they were because it holds no copy of
+  them (`notKept`): this run did not mask them, and another does; and, of a
+  snapshot too, that its run did not say every one of those (`leftUnsaid`): it
+  was stopped before its end, or the snapshot could not be updated. Resumed to
+  its end, the run says them; or a new run, verified with a snapshot of its own
 - **The verdict**: no value left, every record kept read; values left, in a
   field, elsewhere in the record, or in the field history; or incomplete,
   nothing found left but records or the history not read, records no copy was
