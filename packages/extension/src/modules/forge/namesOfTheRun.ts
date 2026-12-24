@@ -309,10 +309,13 @@ export class NamesOfTheRun {
       try {
         const read = await readAheadOf(objectApiName, run);
         if (!read) continue;
-        // One past the bound: the run says it met it.
+        // One past the bound: the run says it met it. A sample's pages go by
+        // its ids, which no statement bounds.
+        let rows = 0;
         for await (const page of run.pages(objectApiName, read.select, this.most + 1)) {
           if (run.stopped()) return;
           this.take(read.as, page);
+          if ((rows += page.length) > this.most) break;
         }
       } catch (err: unknown) {
         this.unread.push({ objectApiName, code: codeOf(err) });

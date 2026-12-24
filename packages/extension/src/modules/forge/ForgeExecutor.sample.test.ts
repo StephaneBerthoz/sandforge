@@ -19,6 +19,7 @@ import type {
   ForgeProgressEvent,
   ForgeWriteBoundary,
 } from './ForgeExecutor.js';
+import { runAnonymization } from './ForgeAnonymizer.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { cursorPages } from './queryAllPages.js';
 import { forgeBulkWrite } from './forgeBulkWrite.js';
@@ -497,6 +498,30 @@ describe('a clone of the whole org that copies a sample of it', () => {
       ['Account', plan.countOf('Account'), plan.countOf('Account')],
       ['Contact', plan.countOf('Contact'), plan.countOf('Contact')],
     ]);
+  }, 60_000);
+
+  it('reads the names of the records of its plan alone, by their ids, before it writes the first', async () => {
+    const source = sourceOf(150);
+    const { executor } = orgs(source);
+    const keepAt = join(plansDir(), 'names.sample');
+    const graph = graphOf(150, 150);
+    for (const one of graph.nodes)
+      if (one.objectApiName === 'Account') one.anonymizeFields = ['Name'];
+
+    const summary = await executor.execute(graph, 'src', 'tgt', () => {}, {
+      ...sampleRun(keepAt, budgetOf(400)),
+      anonymization: runAnonymization(true, graph, {}, () => [], 'everything'),
+    });
+
+    const plan = await SamplePlan.open(keepAt);
+    const accounts = plan.countOf('Account');
+    expect(accounts).toBeLessThan(150);
+    expect(summary.namesInTexts).toEqual({ people: 0, companies: accounts });
+    const read = source.sent.map(({ soql }) => soql);
+    expect(read.filter((soql) => soql.endsWith('LIMIT 200001'))).toEqual([]);
+    const [first] = await planIds(plan, 'Account');
+    const names = read.filter((soql) => soql.startsWith('SELECT Id, Name FROM Account WHERE'));
+    expect(names[0]).toContain(`Id IN ('${first}'`);
   }, 60_000);
 
   it('takes up the plan a dry run drew, reading none of the roots again, and writes its ids', async () => {
