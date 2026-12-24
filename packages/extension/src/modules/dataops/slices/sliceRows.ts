@@ -10,7 +10,7 @@
 
 import type { MaskingProgress } from '../MaskingCheckpointStore.js';
 import { SnapshotDamaged, whatComesBack } from '../snapshotRows.js';
-import type { BackupSlice } from './backupSet.js';
+import type { BackupSet, BackupSlice } from './backupSet.js';
 
 type Rows = Array<Record<string, unknown>>;
 
@@ -70,4 +70,29 @@ export class SliceRows {
       while (!(await rows.next()).done);
     }
   }
+}
+
+/**
+ * Why no resume carries a set on, or nothing: a slice it would write rows of
+ * no longer gives back what its backup kept. Offered all the same, the resume
+ * stopped before that slice, and the way out was said only then.
+ *
+ * @param kept - Where the run stopped in each object, as its checkpoint holds it.
+ * @param rowsOf - The slices of an object, as their backups give them back.
+ */
+export async function slicesLost(
+  set: Pick<BackupSet, 'objects'>,
+  kept: readonly MaskingProgress[],
+  rowsOf: (objectApiName: string) => SliceRows,
+): Promise<string | undefined> {
+  for (const { objectApiName, slices } of set.objects) {
+    const progress = kept.find((o) => o.objectApiName === objectApiName) ?? { refused: [] };
+    try {
+      await rowsOf(objectApiName).stillWhole(slices, progress);
+    } catch (err: unknown) {
+      if (err instanceof SnapshotDamaged) return err.message;
+      throw err;
+    }
+  }
+  return undefined;
 }

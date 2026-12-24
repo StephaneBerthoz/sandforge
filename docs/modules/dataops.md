@@ -1063,8 +1063,9 @@ sends no Bulk API batch.
   rest of the slice it stopped in, from its
   backup's file past the last record it handled; then the records created
   late and the slices it did not reach, each slice backed up first. A run
-  whose template's rules changed since cannot be resumed: the tab then
-  offers Abandon alone
+  whose template's rules changed since cannot be resumed, nor one a slice of
+  which it still writes lost its backup's file, or part of it: the tab says
+  which and offers Abandon alone, and a new Apply masks every record again
 - **Its key.** The run hashes, and draws its people, with a key kept in the
   editor's secret storage until the set is done, given up or removed: a
   resume, in another window too, gives the same address the same digest

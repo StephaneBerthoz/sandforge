@@ -802,6 +802,33 @@ describe('DataOpsHandler — masking in slices', () => {
       });
     }
 
+    it('is not offered to resume on the page, which says why and that the set is given up; one whole is', async () => {
+      await killedAtSlice2();
+      handler = newHandler(false);
+      const coverage = async (): Promise<Record<string, unknown> | undefined> => {
+        await send(
+          'dataops:anonymize:coverage',
+          { orgId: 'org-1', templateId: MASK.templateId, objects: ['Contact'] },
+          'coverage',
+        );
+        return last('dataops:anonymize:coverage:response')?.payload;
+      };
+      const whole = await coverage();
+      expect(whole).toMatchObject({ checkpoint: { id: 'run-1' }, sliceSet: { state: 'open' } });
+      expect(whole).not.toHaveProperty('resumeRefused');
+
+      cutTo('run-1-s0002', undefined);
+
+      const said = await coverage();
+      expect(said).not.toHaveProperty('checkpoint');
+      expect(said).toMatchObject({ sliceSet: { setId: 'run-1', state: 'open' } });
+      expect(String(said?.resumeRefused)).toContain('slice 2 of Contact');
+      expect(String(said?.resumeRefused)).toContain(
+        'Give the set up (Abandon), which masks nothing more and keeps its slices to restore, ' +
+          'then run it again',
+      );
+    });
+
     it('writes none of the rows the org refused in a slice whose file is gone since', async () => {
       const org = orgOf(contactsOf(2500));
       org.refuse.set(idOf(7), 'Blocked by a validation rule');

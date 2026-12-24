@@ -954,8 +954,15 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                         formatted: formatNumber(openSet.putBack),
                       })} `}
                     {/* With no checkpoint of it for the template's rules as
-                        they are, the run cannot be resumed: given up only. */}
-                    {t(checkpoint ? 'dataops.slices.open.ways' : 'dataops.slices.open.abandonOnly')}
+                        they are, or a backup it masks from lost, the run
+                        cannot be resumed: given up only. */}
+                    {t(
+                      checkpoint
+                        ? 'dataops.slices.open.ways'
+                        : selectedCoverage?.resumeRefused !== undefined
+                          ? 'dataops.slices.open.abandonRefused'
+                          : 'dataops.slices.open.abandonOnly',
+                    )}
                   </p>
                 )}
                 <div className="flex flex-col gap-1 mt-2">

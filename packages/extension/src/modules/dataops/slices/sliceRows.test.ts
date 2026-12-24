@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { BackupSlice } from './backupSet.js';
-import { SliceRows } from './sliceRows.js';
+import { SliceRows, slicesLost } from './sliceRows.js';
 
 const idOf = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
 
@@ -89,5 +89,23 @@ describe('SliceRows', () => {
     await rows.stillWhole([sliceOf(1), sliceOf(2, { state: 'masking' })], NOTHING_KEPT);
 
     expect(batches.mock.calls).toEqual([['set-1-s0002']]);
+  });
+
+  it('says of a set why no resume carries it on, and nothing of one that gives all it needs back', async () => {
+    const set = {
+      objects: [
+        { objectApiName: 'Lead', done: true, slices: [sliceOf(1)] },
+        { objectApiName: 'Contact', done: false, slices: [sliceOf(2, { state: 'masking' })] },
+      ],
+    };
+    const kept = [{ objectApiName: 'Contact', done: false, refused: [] }];
+
+    expect(await slicesLost(set, kept, () => backupsOf({}).rows)).toBeUndefined();
+    expect(await slicesLost(set, kept, () => backupsOf({ 2: 0 }).rows)).toContain(
+      'slice 2 of Contact',
+    );
+    // A disk that fails otherwise is said as such, never taken for a backup lost.
+    const broken = new SliceRows('Contact', () => Promise.reject(new Error('EIO')), 'Abandon');
+    await expect(slicesLost(set, kept, () => broken)).rejects.toThrow('EIO');
   });
 });

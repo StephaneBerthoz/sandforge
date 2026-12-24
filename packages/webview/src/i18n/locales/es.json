@@ -3151,6 +3151,7 @@
         "notice": "Una ejecución de esta plantilla por tramos está abierta en esta org: {{done}} de {{total}} tramos de {{size}} registros como máximo enmascarados, último movimiento el {{date}}.",
         "ways": "Aplicar espera a que se reanude hasta el final o se abandone.",
         "abandonOnly": "Ya no se puede reanudar desde aquí, porque las reglas de su plantilla cambiaron desde entonces: Aplicar espera a que se abandone.",
+        "abandonRefused": "Ya no se puede reanudar: Aplicar espera a que se abandone y después vuelve a enmascarar cada registro.",
         "putBack_one": "{{formatted}} registro que sus tramos habían enmascarado se restauró desde entonces: al reanudarse, lo vuelve a enmascarar.",
         "putBack_other": "{{formatted}} registros que sus tramos habían enmascarado se restauraron desde entonces: al reanudarse, los vuelve a enmascarar.",
         "resume": "Reanudar la ejecución por tramos",

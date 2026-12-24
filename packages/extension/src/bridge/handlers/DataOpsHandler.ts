@@ -144,7 +144,7 @@ import { fieldsToBackUp } from '../../modules/dataops/backupFields.js';
 import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
 import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
-import { SliceRows } from '../../modules/dataops/slices/sliceRows.js';
+import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
 import { leftMaskedByOrder, slicesToRestore } from '../../modules/dataops/slices/restoreOrder.js';
 import { templateInUseMessage } from '../../modules/dataops/slices/templateInUse.js';
 import {
@@ -8410,9 +8410,11 @@ export class DataOpsHandler implements DomainHandler {
         );
       // Of whole objects, what the journal or a run's note says refuses the resume, named, or
       // the snapshot it would hold to, deleted since or no longer whole.
-      const resumeRefused = openSet
-        ? undefined
-        : (reading.refusal ?? (checkpoint && (await this.snapshotLost(checkpoint))));
+      const resumeRefused = !openSet
+        ? (reading.refusal ?? (checkpoint && (await this.snapshotLost(checkpoint))))
+        : checkpoint && !this.onCommandLine
+          ? await slicesLost(openSet, checkpoint.objects, (o) => this.sliceRowsOf(o, 'page'))
+          : undefined;
       const ofTemplate = template;
       /** Past where it stopped, the rows a resume reads, counted as the run counts them. */
       const countPast = (name: string, after?: string): Promise<number | null> =>

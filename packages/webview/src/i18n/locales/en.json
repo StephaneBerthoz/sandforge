@@ -3151,6 +3151,7 @@
         "notice": "A run of this template in slices is open on this org: {{done}} of {{total}} slices of up to {{size}} records masked, last moved {{date}}.",
         "ways": "Apply waits until it is resumed to its end or abandoned.",
         "abandonOnly": "It can no longer be resumed from here, its template's rules having changed since: Apply waits until it is abandoned.",
+        "abandonRefused": "It can no longer be resumed: Apply waits until it is abandoned, then masks every record again.",
         "putBack_one": "{{formatted}} record its slices had masked was put back since: resumed, it masks it again.",
         "putBack_other": "{{formatted}} records its slices had masked were put back since: resumed, it masks them again.",
         "resume": "Resume the run in slices",

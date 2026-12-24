@@ -1414,6 +1414,29 @@ describe('AnonymizePanel', () => {
       );
     });
 
+    it('offers no Resume of an open run whose backup is lost, says why, and that it is abandoned', () => {
+      render(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          coverage={{ ...open, checkpoint: undefined, resumeRefused: 'Its file is gone.' }}
+          onResume={vi.fn()}
+          onAbandon={vi.fn()}
+        />,
+      );
+
+      expect(screen.queryByTestId('resume-btn')).toBeNull();
+      expect(screen.getByTestId('resume-refused').textContent).toContain('Its file is gone.');
+      const notice = screen.getByTestId('slices-open').textContent;
+      expect(notice).toContain(
+        'It can no longer be resumed: Apply waits until it is abandoned, then masks every ' +
+          'record again.',
+      );
+      expect(notice).not.toContain('rules having changed');
+      expect(screen.getByTestId('abandon-btn')).toBeDefined();
+    });
+
     it('gives the open run up only once its question is answered', () => {
       const onAbandon = vi.fn();
       render(
