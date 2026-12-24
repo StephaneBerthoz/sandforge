@@ -682,14 +682,22 @@ mask:
   row of years, `2023 2024 2025 2026`, stays;
   two numbers side by side,
   `Lot 20241105 0001234509`, stay as read --, a number
-  written after its country code (`+`), and the name, the
-  email or the phone the run wrote over on the record -- a phone in any
+  written after its country code (`+`), one written as it is dialled at home
+  since 1.95.0 -- in the groups of a country, `06 12 34 56 78`,
+  `(212) 555-0123`, `212-555-0123`, `020 7946 0958`, or in any layout after a
+  word that says phone, `Tel 0612345678`, `Mobile: 06.12.34.56.78` --, and the
+  name, the email or the phone the run wrote over on the record -- a phone in any
   layout, `04.98.76.54.32` and `04/98/76/54/32` among them, by its last
   eight digits. An
   identifier takes the token of what proved it: a card `[CARD NUMBER]`, never
   `[SSN]`. An IMEI carries a Luhn check digit by construction: run together,
   it is replaced as a card. Any other
-  number stays as read, with or without separators, and so does a part of
+  number stays as read, with or without separators -- ten digits in a row, an
+  order number as often as a phone; groups a part number is written in too
+  after a word that names one or inside a longer code, `Order 212-555-0123`,
+  `Part-212-555-0123`; three groups of three, `912 345 678`, a SIREN as often;
+  after `Mobile` or `Portable`, a thing sold as well, digits no mobile number
+  has, `PC portable 0123456789` --, and so does a part of
   the record's address, a value the run empties and one of fewer than three
   characters: a country code `IT` took "Head of IT" for the record's. A
   placeholder the record holds for a name is never looked for -- `Unknown`,
@@ -748,9 +756,11 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   beside another number, and the first name of a couple, "Dean and Jane
   Martinez"; it leaves an amount beside its currency, "12 500 000 EUR", and
   a placeholder typed for a name, "Unknown". Neither reads an object whole
-  for its new rules. A delta configuration keeps these texts on the records
-  that did not change as an earlier run wrote them, until **Run full next
-  time** (Saved tab) writes them by the new rules; under target wins, or
+  for its new rules. Under these, a delta configuration keeps these texts on
+  the records that did not change as an earlier run wrote them, until **Run
+  full next time** (Saved tab) writes them by the new rules; the first run of
+  SandForge 1.95.0, which recognizes more fields and more phone numbers,
+  reads each object whole once and writes them too. Under target wins, or
   newest wins where the target's change is the later, the run keeps the old
   text, and the simulation lists these texts in conflict at every run
   ([Personal data anonymized](sync.md#what-a-run-writes)). DataOps masks in place and reads no

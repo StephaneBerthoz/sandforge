@@ -233,18 +233,20 @@ export type ObjectReadPlan =
     };
 
 /**
- * What a run anonymizes besides its fields, recorded beside its salt: the
- * short texts no rule names, read for the personal data they hold
- * (`shortTextsOf`), by the rules of the version that wrote them. A watermark
- * recorded by a run that copied them as read, that of SandForge 1.88.0,
- * names no rule; one of 1.89.0 or 1.90.0 names `texts`, whose short texts
- * kept a card in groups of mixed signs or beside a date, took "Inconnu" for
- * a name and a first name alone for the record's, and whose runs drew a last
- * name for a `Prenom__c`. The records a delta read
- * would pass over keep in the target what that run wrote: the object is read
- * whole once. Letters only, as a watermark reads it back.
+ * The rules a run anonymizes by, those of the version that wrote its rows,
+ * recorded beside its salt: which fields it takes, and what it replaces in
+ * the short texts no rule names (`shortTextsOf`). A watermark recorded by a
+ * run that copied those as read, that of SandForge 1.88.0, names no rule; one
+ * of 1.89.0 or 1.90.0 names `texts`, whose short texts kept a card in groups
+ * of mixed signs or beside a date, took "Inconnu" for a name and a first name
+ * alone for the record's, and whose runs drew a last name for a `Prenom__c`;
+ * one of 1.91.0 to 1.94.1 names `shorttexts`, whose runs copied as read a
+ * quote's names, an address an admin added, a website and a phone number
+ * dialled at home in a subject. The records a delta read would pass over keep
+ * in the target what that run wrote: the object is read whole once. Letters
+ * only, as a watermark reads it back.
  */
-const ANONYMIZATION_RULE = 'shorttexts';
+const ANONYMIZATION_RULE = 'morefields';
 
 /**
  * What a run anonymizes with, as a watermark records it: the fingerprint of

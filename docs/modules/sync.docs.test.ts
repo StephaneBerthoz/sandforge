@@ -575,12 +575,12 @@ describe('docs/modules/sync.md', () => {
     expect(DOC).toContain('Verify is not offered under it');
   });
 
-  it('says the texts 1.92.0 and 1.93.0 redact otherwise are read whole by no run, and kept in the target by a delta configuration or target wins', () => {
-    // Positive control: the rule a watermark records is still that of 1.91.0,
+  it('says the texts 1.92.0 and 1.93.0 redact otherwise are read whole by the first run of 1.95.0 alone, and kept in the target by a delta configuration before it or target wins', () => {
+    // Positive control: the rule a watermark records changed in 1.95.0,
     // a bidirectional run compares the target's records at every run, and
     // target wins leaves every field of a conflict to the target, out of the
     // write.
-    expect(SYNC_DELTA).toContain("const ANONYMIZATION_RULE = 'shorttexts';");
+    expect(SYNC_DELTA).toContain("const ANONYMIZATION_RULE = 'morefields';");
     expect(SYNC_ORCHESTRATOR).toContain('this.deps.conflictResolver.detectConflicts(');
     expect(CONFLICT_RESOLVER).toMatch(
       /case 'target_wins':\s+return settled\(conflict, effectiveStrategy, \(\) => true\);/,
@@ -589,13 +589,17 @@ describe('docs/modules/sync.md', () => {
     const flat = (doc: string): string => doc.replace(/\s+/g, ' ');
     const dataOps = readFileSync(resolve(HERE, 'dataops.md'), 'utf8');
 
-    expect(DOC).toContain('1.89.0 or 1.91.0, not 1.92.0 nor 1.93.0');
+    expect(DOC).toContain('1.89.0, 1.91.0 or 1.95.0, not 1.92.0 to 1.94.1');
     for (const doc of [DOC, dataOps].map(flat)) {
       expect(doc).toContain('SandForge 1.92.0 also replaces, in the texts,');
       expect(doc).toContain('SandForge 1.93.0 also replaces a card');
       expect(doc).toContain('Neither reads an object whole for its new rules.');
       expect(doc).toContain(
         'until **Run full next time** (Saved tab) writes them by the new rules',
+      );
+      expect(doc).toContain(
+        'the first run of SandForge 1.95.0, which recognizes more fields and more phone numbers, ' +
+          'reads each object whole once and writes them too.',
       );
       expect(doc).toContain('lists these texts in conflict at every run');
     }

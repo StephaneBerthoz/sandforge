@@ -428,9 +428,9 @@ describe('anonymizedWithOf', () => {
 
   it('names beside the salt that the run reads its short texts, which a run of 1.88.0 copied as read', () => {
     const kept = anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'file' });
-    expect(kept).toBe('a1b2c3d4e5f6+shorttexts');
+    expect(kept).toBe('a1b2c3d4e5f6+morefields');
     expect(anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'run' })).toBe(
-      'run+shorttexts',
+      'run+morefields',
     );
     const stored = (anonymizedWith: string) => ({
       kind: 'stored' as const,
@@ -446,6 +446,20 @@ describe('anonymizedWithOf', () => {
     expect(
       readDeltaState({ version: 1, entries: [watermark({ anonymizedWith: kept })] }),
     ).toMatchObject({ kind: 'stored' });
+  });
+
+  it('reads whole once a watermark whose run copied a quote’s names, an added address or a phone in a subject as read', () => {
+    // 1.95.0 recognizes more fields and more numbers: a delta read would pass
+    // over the records the runs before it wrote, and those would stay.
+    const kept = anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'file' });
+    const stored = (anonymizedWith: string) => ({
+      kind: 'stored' as const,
+      state: { version: 1 as const, entries: [watermark({ anonymizedWith })] },
+    });
+    expect(
+      planObjectRead(CONFIG, account(), stored('a1b2c3d4e5f6+shorttexts'), kept),
+    ).toMatchObject({ read: 'full', reason: 'anonymization_rule_changed' });
+    expect(planObjectRead(CONFIG, account(), stored(kept!), kept)).toMatchObject({ read: 'delta' });
   });
 
   it('reads whole once a watermark of 1.89.0 or 1.90.0, whose short texts kept a card a date follows', () => {
