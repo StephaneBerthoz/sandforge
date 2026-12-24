@@ -5,7 +5,7 @@ import { ForgeLivePreviewPanel } from './ForgeLivePreviewPanel';
 import type { ForgeLivePreviewPanelProps } from './ForgeLivePreviewPanel';
 import type { RecordPreview } from './forgeUtils';
 
-/** A previewed Contact with two personal fields, as the record tab loads it. */
+/** A previewed Contact and its personal fields, as the extension answers them. */
 const PREVIEW: RecordPreview = {
   recordId: '003000000000001AAA',
   objectLabel: 'Contact',
@@ -14,6 +14,15 @@ const PREVIEW: RecordPreview = {
     { name: 'Name', value: 'Ada Lovelace' },
     { name: 'Email', value: 'ada@example.com' },
     { name: 'Phone', value: '+44 20 0000 0000' },
+    { name: 'MailingCity', value: 'London' },
+  ],
+  // The name in two parts, which the record's own list does not show.
+  personalFields: [
+    { name: 'LastName' },
+    { name: 'FirstName' },
+    { name: 'Email' },
+    { name: 'Phone' },
+    { name: 'MailingCity', everythingOnly: true },
   ],
   totalFieldCount: 74,
 };
@@ -132,11 +141,39 @@ describe('ForgeLivePreviewPanel', () => {
     });
   });
 
-  it('counts the personal fields of a previewed record while Anonymize PII is off', () => {
+  it('counts the personal fields of the previewed object while Anonymize PII is off', () => {
     renderPanel({ preview: PREVIEW });
 
     expect(screen.getByTestId('forge-record-preview')).toBeDefined();
-    expect(screen.getByTestId('forge-pii-warning')).toBeDefined();
+    // Four of them, the last name among them: those Anonymize PII would mask.
+    expect(screen.getByTestId('forge-pii-warning').textContent).toContain('4 PII fields detected');
+    expect(screen.queryByTestId('forge-preview-personal')).toBeNull();
     expect(screen.queryByTestId('forge-all-pii-off')).toBeNull();
+  });
+
+  it('says how many a run in standard replaces and leaves, and marks the city it copies', () => {
+    renderPanel({ preview: PREVIEW, anonymize: true });
+
+    expect(screen.getByTestId('forge-preview-personal').textContent).toBe(
+      'Personal fields recognized on Contact: 4 replaced, 1 copied as they are.',
+    );
+    expect(screen.getByTestId('forge-record-preview').textContent).toContain('as it isLondon');
+    expect(screen.queryByTestId('forge-pii-warning')).toBeNull();
+  });
+
+  it('says that a run in the mode everything replaces the city too', () => {
+    renderPanel({ preview: PREVIEW, anonymize: true, everything: true });
+
+    expect(screen.getByTestId('forge-preview-personal').textContent).toBe(
+      'Personal fields recognized on Contact: 5 replaced, 0 copied as they are.',
+    );
+    expect(screen.getByTestId('forge-record-preview').textContent).toContain('PIILondon');
+  });
+
+  it('marks nothing on an object whose fields the detector does not recognize', () => {
+    renderPanel({ preview: { ...PREVIEW, personalFields: [] }, anonymize: true });
+
+    expect(screen.queryByTestId('forge-preview-personal')).toBeNull();
+    expect(screen.getByTestId('forge-record-preview').textContent).not.toContain('PII');
   });
 });

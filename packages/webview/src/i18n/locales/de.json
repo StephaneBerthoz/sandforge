@@ -4873,6 +4873,8 @@
     "piiWarning_one": "{{count}} PII-Feld erkannt",
     "piiWarning_other": "{{count}} PII-Felder erkannt",
     "piiWarningHint": "Namen, Geburtsdaten und andere personenbezogene Felder werden unverändert übertragen; „PII anonymisieren“ maskiert die gefundenen.",
+    "previewPersonalFields": "Erkannte personenbezogene Felder auf {{object}}: {{replaced}} ersetzt, {{asIs}} unverändert kopiert.",
+    "previewFieldAsIs": "unverändert",
     "direct": {
       "action": "Direkt klonen",
       "hint": "Ermittelt und klont in einem Zug, ohne Überprüfung: keine Abweichung entschieden, kein Metadatenvergleich; was das Ziel beim Einfügen ausführt, wird Ihnen trotzdem zuerst vorgelegt.",

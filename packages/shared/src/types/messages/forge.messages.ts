@@ -506,6 +506,16 @@ export interface ForgePreviewRootsErrorMessage extends BaseMessage {
   payload: { message: string; code: string; retryable: boolean; soqlQuery?: string };
 }
 
+/**
+ * A field SandForge recognizes as personal on the object of a preview: one a
+ * clone that anonymizes replaces, or, `everythingOnly`, one the mode
+ * `everything` alone does.
+ */
+export interface ForgePreviewPersonalField {
+  name: string;
+  everythingOnly?: true;
+}
+
 /** `forge:preview:response`. Extension -> WebView. Record preview for the wizard. */
 export interface ForgePreviewResponse extends BaseMessage {
   type: 'forge:preview:response';
@@ -514,6 +524,8 @@ export interface ForgePreviewResponse extends BaseMessage {
     objectLabel: string;
     recordId: string;
     fields: Array<{ name: string; value: string }>;
+    /** The personal fields of the object, whether the record shows them or not. */
+    personalFields: ForgePreviewPersonalField[];
     estimatedRecordCount: number;
     totalFieldCount: number;
     estimatedSize: number;

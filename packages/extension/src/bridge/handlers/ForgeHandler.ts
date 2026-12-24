@@ -408,6 +408,7 @@ import { withCallsFound } from '../../modules/forge/withCallsFound.js';
 import { forgeRunFingerprint, sameRunSetup } from '../../modules/forge/runFingerprint.js';
 import { ForgeStops, MAX_DISCOVERIES } from '../../modules/forge/ForgeStops.js';
 import { neverClonedRootKind, neverClonedRootWords } from '../../modules/forge/neverClonedRoot.js';
+import { previewPersonalFields } from '../../modules/forge/previewPersonalFields.js';
 import type { DiscoveryStop, LiveDiscovery } from '../../modules/forge/ForgeStops.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 
@@ -2718,6 +2719,7 @@ export class ForgeHandler implements DomainHandler {
         objectLabel: sobjectInfo.label,
         recordId,
         fields,
+        personalFields: previewPersonalFields(sobjectInfo.name, objectDesc.fields),
         estimatedRecordCount,
         totalFieldCount,
         estimatedSize,

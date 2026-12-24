@@ -4557,6 +4557,8 @@
     "livePreview": "ライブプレビュー",
     "piiWarning_other": "{{count}}個の PII 項目が検出されました",
     "piiWarningHint": "氏名、生年月日、その他の個人情報の項目はそのままコピーされます。「PII を匿名化」は、見つかった項目をマスクします。",
+    "previewPersonalFields": "{{object}} で認識した個人項目: 置き換え {{replaced}} 件、そのままコピー {{asIs}} 件。",
+    "previewFieldAsIs": "そのまま",
     "direct": {
       "action": "直接クローン",
       "hint": "確認画面を経ずに、検出とクローンを一度に行います。差異は決定されず、メタデータ比較も行われません。ターゲットが挿入時に実行する処理は、引き続き先に確認を求めます。",

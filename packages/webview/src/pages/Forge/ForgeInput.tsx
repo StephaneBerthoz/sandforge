@@ -883,6 +883,7 @@ export const ForgeInput: React.FC = () => {
           inputMode={form.inputMode}
           sourceOrgId={form.sourceOrgId}
           anonymize={form.anonymize}
+          everything={form.everythingByDefault}
           onClosePreview={form.closePreview}
           wholeOrg={form.wholeOrg}
           sourceAlias={form.sourceOrg ? orgDisplayName(form.sourceOrg) : ''}

@@ -2,7 +2,6 @@ import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Search, X, AlertTriangle, Globe } from 'lucide-react';
 import type { ForgeTabMode } from './useForgeForm';
-import { isPiiField } from './forgeUtils';
 import type { RecordPreview } from './forgeUtils';
 
 /** Props for the ForgeLivePreviewPanel component. */
@@ -15,6 +14,8 @@ export interface ForgeLivePreviewPanelProps {
   sourceOrgId: string;
   /** Whether PII anonymization is enabled (hides the PII warning). */
   anonymize: boolean;
+  /** The run would go in the mode `everything`, which replaces more fields. */
+  everything?: boolean;
   /** Dismiss the preview card. */
   onClosePreview: () => void;
   /**
@@ -37,13 +38,15 @@ export interface ForgeLivePreviewPanelProps {
 
 /**
  * Right-hand live preview panel: record preview card (or placeholder), the
- * root record's object and field count, and the PII warning banner.
+ * root record's object and field count, and its personal fields, as the
+ * extension's detector tells them: with Anonymize PII on, how many the run
+ * replaces and how many it copies as they are; off, the PII warning banner.
  *
  * For a clone of the whole org, a card in their place: what discovery will
  * list and count, from which org into which, and, when Anonymize PII is
  * off, that every personal field of the org goes as it is. The record
- * banner could not say it: it counts the fields of one previewed record,
- * and ALL previews none. Of a source that holds real people's data, why
+ * banner could not say it: it counts the personal fields of the object
+ * previewed, and ALL previews none. Of a source that holds real people's data, why
  * Anonymize PII came on, whatever the clone takes of it.
  */
 export const ForgeLivePreviewPanel: React.FC<ForgeLivePreviewPanelProps> = ({
@@ -51,6 +54,7 @@ export const ForgeLivePreviewPanel: React.FC<ForgeLivePreviewPanelProps> = ({
   inputMode,
   sourceOrgId,
   anonymize,
+  everything = false,
   onClosePreview,
   wholeOrg = false,
   sourceAlias = '',
@@ -59,10 +63,17 @@ export const ForgeLivePreviewPanel: React.FC<ForgeLivePreviewPanelProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
 
-  const piiFieldCount = useMemo(
-    () => preview?.fields.filter((f) => isPiiField(f.name)).length ?? 0,
-    [preview],
+  /** The personal fields of the object, and whether the mode of the run replaces each. */
+  const personal = useMemo(
+    () =>
+      new Map(
+        (preview?.personalFields ?? []).map((f) => [f.name, everything || !f.everythingOnly]),
+      ),
+    [preview, everything],
   );
+  const covered = [...personal.values()].filter(Boolean).length;
+  const inWords = (count: number): string =>
+    count.toLocaleString(i18n.resolvedLanguage ?? i18n.language);
   /** Every field of the root object, as its describe counts them. */
   const rootFieldCount = preview ? (preview.totalFieldCount ?? preview.fields.length) : 0;
 
@@ -132,9 +143,9 @@ export const ForgeLivePreviewPanel: React.FC<ForgeLivePreviewPanelProps> = ({
               <React.Fragment key={f.name}>
                 <span className="text-text-secondary">{f.name}</span>
                 <span className="text-text-primary font-mono truncate flex items-center gap-1">
-                  {isPiiField(f.name) && (
+                  {personal.has(f.name) && (
                     <span className="shrink-0 text-[9px] px-1 py-px rounded-sm bg-status-error/10 text-status-error font-sans">
-                      PII
+                      {anonymize && !personal.get(f.name) ? t('forge.previewFieldAsIs') : 'PII'}
                     </span>
                   )}
                   {f.value}
@@ -177,7 +188,7 @@ export const ForgeLivePreviewPanel: React.FC<ForgeLivePreviewPanelProps> = ({
             // In the panel's language, read off i18next: the formatters
             // module would add some 22 kB to what Forge parses before it
             // paints, for one figure.
-            formatted: rootFieldCount.toLocaleString(i18n.resolvedLanguage ?? i18n.language),
+            formatted: inWords(rootFieldCount),
           })}
         </p>
       )}
@@ -191,8 +202,19 @@ export const ForgeLivePreviewPanel: React.FC<ForgeLivePreviewPanelProps> = ({
         </p>
       )}
 
+      {/* What the mode of the run replaces on the root object, and what it leaves. */}
+      {preview && personal.size > 0 && anonymize && !wholeOrg && (
+        <p className="text-[11px] text-text-primary" data-testid="forge-preview-personal">
+          {t('forge.previewPersonalFields', {
+            object: preview.objectLabel,
+            replaced: inWords(covered),
+            asIs: inWords(personal.size - covered),
+          })}
+        </p>
+      )}
+
       {/* PII warning banner */}
-      {piiFieldCount > 0 && !anonymize && !wholeOrg && (
+      {covered > 0 && !anonymize && !wholeOrg && (
         <div
           className="rounded-md border border-status-error/30 bg-status-error/10 p-2.5 flex items-center gap-2"
           data-testid="forge-pii-warning"
@@ -200,7 +222,7 @@ export const ForgeLivePreviewPanel: React.FC<ForgeLivePreviewPanelProps> = ({
           <AlertTriangle size={16} className="text-status-error shrink-0" />
           <div>
             <div className="text-[11px] text-status-error font-medium">
-              {t('forge.piiWarning', { count: piiFieldCount })}
+              {t('forge.piiWarning', { count: covered })}
             </div>
             <div className="text-[10px] text-text-primary">{t('forge.piiWarningHint')}</div>
           </div>

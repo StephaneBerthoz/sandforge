@@ -2594,6 +2594,7 @@ for (const theme of SCANNED_THEMES) {
                 { name: 'Email', value: 'sample@example.invalid' },
                 { name: 'MailingStreet', value: '1 Sample Street' },
               ],
+              personalFields: [{ name: 'Email' }, { name: 'MailingStreet' }],
               estimatedRecordCount: 180000,
               totalFieldCount: 52,
               estimatedSize: 180,

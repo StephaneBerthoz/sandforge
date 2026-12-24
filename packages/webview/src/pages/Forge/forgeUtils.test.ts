@@ -6,7 +6,7 @@ import de from '../../i18n/locales/de.json';
 import es from '../../i18n/locales/es.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
 import ja from '../../i18n/locales/ja.json';
-import { extractSalesforceDomain, isPiiField, starterTemplateKeys } from './forgeUtils';
+import { extractSalesforceDomain, starterTemplateKeys } from './forgeUtils';
 
 const LOCALES: Record<string, unknown> = { en, fr, de, es, 'pt-BR': ptBR, ja };
 
@@ -70,22 +70,5 @@ describe('extractSalesforceDomain', () => {
   it('should return null for invalid URLs', () => {
     expect(extractSalesforceDomain('not a url')).toBeNull();
     expect(extractSalesforceDomain('')).toBeNull();
-  });
-});
-
-describe('isPiiField', () => {
-  it('should detect common PII field names', () => {
-    expect(isPiiField('Email')).toBe(true);
-    expect(isPiiField('Phone')).toBe(true);
-    expect(isPiiField('MobilePhone__c')).toBe(true);
-    expect(isPiiField('BillingStreet')).toBe(true);
-    expect(isPiiField('SSN__c')).toBe(true);
-    expect(isPiiField('Birthdate')).toBe(true);
-  });
-
-  it('should not flag non-PII field names', () => {
-    expect(isPiiField('Name')).toBe(false);
-    expect(isPiiField('Industry')).toBe(false);
-    expect(isPiiField('AnnualRevenue')).toBe(false);
   });
 });

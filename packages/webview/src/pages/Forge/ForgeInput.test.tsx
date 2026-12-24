@@ -846,6 +846,7 @@ describe('ForgeInput', () => {
                 { name: 'Industry', value: 'Tech' },
                 { name: 'Phone', value: '555-1234' },
               ],
+              personalFields: [{ name: 'Phone' }],
               estimatedRecordCount: 180000,
               totalFieldCount: 63,
               estimatedSize: 180,

@@ -118,7 +118,7 @@ const ACCOUNT_PREVIEW = {
   ],
 };
 
-/** Contact preview whose Email and Phone are what `isPiiField` flags. */
+/** Contact preview whose Email and Phone the extension names personal. */
 const CONTACT_PREVIEW = {
   objectApiName: 'Contact',
   objectLabel: 'Contact',
@@ -128,6 +128,7 @@ const CONTACT_PREVIEW = {
     { name: 'Email', value: 'john@example.com' },
     { name: 'Phone', value: '+1234567890' },
   ],
+  personalFields: [{ name: 'Email' }, { name: 'Phone' }],
 };
 
 /**
@@ -391,7 +392,7 @@ test.describe('Forge — input form', () => {
     await expect(page.getByTestId('forge-record-preview')).toBeVisible({ timeout: 10_000 });
     const warning = page.getByTestId('forge-pii-warning');
     await expect(warning).toBeVisible();
-    // Email and Phone — the two fields `isPiiField` matches in this record.
+    // Email and Phone — the two personal fields the preview names.
     await expect(warning).toContainText('2 PII field');
 
     // Turning anonymization on answers the warning, so it goes away.

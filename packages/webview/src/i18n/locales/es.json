@@ -4873,6 +4873,8 @@
     "piiWarning_one": "{{count}} campo PII detectado",
     "piiWarning_other": "{{count}} campos PII detectados",
     "piiWarningHint": "Los nombres, las fechas de nacimiento y otros campos personales se copian tal cual; Anonimizar PII enmascara los que encuentra.",
+    "previewPersonalFields": "Campos personales reconocidos en {{object}}: {{replaced}} reemplazados, {{asIs}} copiados tal cual.",
+    "previewFieldAsIs": "tal cual",
     "direct": {
       "action": "Clonar directamente",
       "hint": "Descubre y clona de una vez, sin la revisión: ninguna discrepancia decidida, sin comparación de metadatos; lo que el destino ejecuta al insertar se le presenta igualmente primero.",

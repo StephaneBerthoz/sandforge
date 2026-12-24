@@ -4,6 +4,7 @@
  */
 
 import { SOQL_NEWEST_FIRST, soqlRootQuery } from '@sandforge/shared';
+import type { ForgePreviewPersonalField } from '@sandforge/shared';
 
 /** Preview data returned by the extension for a Salesforce record. */
 export interface RecordPreview {
@@ -11,30 +12,11 @@ export interface RecordPreview {
   objectLabel: string;
   recordId: string;
   fields: Array<{ name: string; value: string }>;
+  /** The personal fields of the object, as the extension's detector tells them. */
+  personalFields?: ForgePreviewPersonalField[];
   estimatedRecordCount?: number;
   totalFieldCount?: number;
   estimatedSize?: number;
-}
-
-/** Common PII field name patterns for badge detection. */
-const PII_FIELD_PATTERNS = [
-  /email/i,
-  /phone/i,
-  /mobile/i,
-  /fax/i,
-  /street/i,
-  /address/i,
-  /city/i,
-  /postal/i,
-  /zip/i,
-  /ssn/i,
-  /birth/i,
-  /personal/i,
-];
-
-/** Check if a field name matches common PII patterns. */
-export function isPiiField(fieldName: string): boolean {
-  return PII_FIELD_PATTERNS.some((p) => p.test(fieldName));
 }
 
 /** The catalogue keys a starter template's name and description are said by. */

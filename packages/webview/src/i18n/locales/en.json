@@ -4873,6 +4873,8 @@
     "piiWarning_one": "{{count}} PII field detected",
     "piiWarning_other": "{{count}} PII fields detected",
     "piiWarningHint": "Names, birthdates and other personal fields go as they are; Anonymize PII masks those it finds.",
+    "previewPersonalFields": "Personal fields recognized on {{object}}: {{replaced}} replaced, {{asIs}} copied as they are.",
+    "previewFieldAsIs": "as it is",
     "direct": {
       "action": "Clone directly",
       "hint": "Discovers and clones in one go, without Review: no gaps decided, no metadata diff; what the target runs on insert is still put to you first.",

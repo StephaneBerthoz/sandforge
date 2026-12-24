@@ -5622,7 +5622,11 @@ describe('ForgeHandler', () => {
           sobjects: [{ name: 'Account', label: 'Account', keyPrefix: '001' }],
         }),
         describe: vi.fn().mockResolvedValue({
-          fields: [{ name: 'Name' }, { name: 'Phone' }, { name: 'Industry' }],
+          fields: [
+            { name: 'Name', type: 'string', createable: true },
+            { name: 'Phone', type: 'phone', createable: true },
+            { name: 'Industry', type: 'picklist', createable: true },
+          ],
         }),
         query: vi.fn().mockResolvedValue({ totalSize: 5000 }),
         limitInfo: {},
@@ -5645,11 +5649,17 @@ describe('ForgeHandler', () => {
       expect(responseCalls).toHaveLength(1);
       const response = responseCalls[0][0] as BaseMessage & {
         payload: {
+          personalFields: unknown;
           estimatedRecordCount: number;
           totalFieldCount: number;
           estimatedSize: number;
         };
       };
+      // As the clone's own detector tells them, which the page marks them by.
+      expect(response.payload.personalFields).toEqual([
+        { name: 'Name', everythingOnly: true },
+        { name: 'Phone' },
+      ]);
       expect(response.payload.totalFieldCount).toBe(3);
       expect(response.payload.estimatedRecordCount).toBe(5000);
       expect(response.payload.estimatedSize).toBeCloseTo(5);
@@ -5660,7 +5670,7 @@ describe('ForgeHandler', () => {
         describeGlobal: vi.fn().mockResolvedValue({
           sobjects: [{ name: 'Account', label: 'Account', keyPrefix: '001' }],
         }),
-        describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name' }] }),
+        describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name', type: 'string' }] }),
         query: vi.fn().mockResolvedValue({ totalSize: 1 }),
         limitInfo: {},
       } as never);
@@ -5699,7 +5709,7 @@ describe('ForgeHandler', () => {
           sobjects: [{ name: 'Account', label: 'Account', keyPrefix: '001' }],
         }),
         describe: vi.fn().mockResolvedValue({
-          fields: [{ name: 'Name' }],
+          fields: [{ name: 'Name', type: 'string' }],
         }),
         query: vi.fn().mockRejectedValue(new Error('INVALID_QUERY')),
         limitInfo: {},
@@ -5853,7 +5863,7 @@ describe('ForgeHandler', () => {
         describeGlobal: vi.fn().mockResolvedValue({
           sobjects: [{ name: 'Account', label: 'Account', keyPrefix: '001' }],
         }),
-        describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name' }] }),
+        describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name', type: 'string' }] }),
         query: vi.fn().mockResolvedValue({ totalSize: 1 }),
         limitInfo: {},
       };
@@ -5887,7 +5897,7 @@ describe('ForgeHandler', () => {
               { name: 'Contact', label: 'Contact', keyPrefix: '003' },
             ],
           }),
-          describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name' }] }),
+          describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name', type: 'string' }] }),
           query: vi.fn().mockResolvedValue({ totalSize: 42 }),
           limitInfo: {},
         };

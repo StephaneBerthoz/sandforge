@@ -178,6 +178,8 @@ export interface ForgeFormState {
    * Anonymize PII is turned on, and the preview says why.
    */
   sourceHoldsRealData: boolean;
+  /** `sandforge.anonymization.mode` is `everything`: a run goes in that mode. */
+  everythingByDefault: boolean;
 
   /* Orgs */
   orgs: SalesforceOrg[];
@@ -1308,6 +1310,7 @@ export function useForgeForm(): ForgeFormState {
     handleDepthKeyDown,
     wholeOrg,
     sourceHoldsRealData: holdsRealData(sourceOrg),
+    everythingByDefault,
     orgs,
     sourceOrgId,
     setSourceOrgId,

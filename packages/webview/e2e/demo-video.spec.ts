@@ -274,6 +274,12 @@ test.describe('Demo video', () => {
         objectLabel: lang === 'fr' ? 'Compte' : 'Account',
         recordId: account,
         fields,
+        personalFields: [
+          ...['BillingStreet', 'Phone'].map((name) => ({ name })),
+          ...['Name', 'BillingCity', 'BillingState', 'BillingPostalCode', 'BillingCountry'].map(
+            (name) => ({ name, everythingOnly: true }),
+          ),
+        ],
         estimatedRecordCount: 25,
         totalFieldCount: 71,
         estimatedSize: 0.03,

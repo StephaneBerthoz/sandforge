@@ -4873,6 +4873,8 @@
     "piiWarning_one": "{{count}} champ PII détecté",
     "piiWarning_other": "{{count}} champs PII détectés",
     "piiWarningHint": "Les noms, les dates de naissance et les autres champs personnels partent tels quels ; Anonymiser les PII masque ceux qu’il trouve.",
+    "previewPersonalFields": "Champs personnels reconnus sur {{object}} : {{replaced}} remplacés, {{asIs}} copiés tels quels.",
+    "previewFieldAsIs": "tel quel",
     "direct": {
       "action": "Cloner directement",
       "hint": "Découvre et clone d'un seul tenant, sans la revue : aucun écart tranché, pas de comparaison des métadonnées ; ce que la cible exécute à l'insertion vous est tout de même soumis d'abord.",
