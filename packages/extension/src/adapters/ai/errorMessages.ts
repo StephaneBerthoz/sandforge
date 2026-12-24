@@ -1,14 +1,29 @@
 import type { AIErrorKind } from './errorClassifier.js';
 
 /**
- * What a person reads of each kind of failed AI call: what happened, and what
- * to do next. `{0}` is the time to ask again. The page that asked shows the
+ * What the AI handlers say of a request they answer with no call to the model
+ * in cause: AI is off though a key is stored, the conversation asked for is
+ * gone, a setting was not written, the pipeline drafted holds no step.
+ */
+export const AI_NOTICES = [
+  'off',
+  'conversation-gone',
+  'setting-not-written',
+  'empty-pipeline',
+] as const;
+
+/** What a sentence of the AI features is about: a failed call, or a notice of a handler's own. */
+export type AIMessageKind = AIErrorKind | (typeof AI_NOTICES)[number];
+
+/**
+ * What a person reads of each kind of failed AI call, and of each notice: what
+ * happened, and what to do next. `{0}` is the time to ask again. The page that asked shows the
  * message as it is, so the code and the API's own words stay in the log.
  *
  * In English, for an adapter no host speaks for; the extension writes them in
  * the editor's language (`composition/aiErrorMessage.ts`).
  */
-export const AI_ERROR_MESSAGES: Record<AIErrorKind, string> = {
+export const AI_ERROR_MESSAGES: Record<AIMessageKind, string> = {
   overloaded: 'The AI service is overloaded and did not answer. Try again after {0}.',
   'rate-limit':
     'The AI service refused this request: your key sent too many in a short time. Try again after {0}.',
@@ -33,6 +48,13 @@ export const AI_ERROR_MESSAGES: Record<AIErrorKind, string> = {
   truncated:
     'The model stopped at its length limit before the answer was complete, so SandForge did not use it. Ask for less in one request.',
   empty: 'The model returned an empty answer. Try again.',
+  off: 'AI is off. Turn it on in SandForge Settings > AI.',
+  'conversation-gone':
+    'This conversation is no longer on this machine. Open another one, or start a new one.',
+  'setting-not-written':
+    'SandForge could not write this setting. The SandForge output channel says why.',
+  'empty-pipeline':
+    'The AI returned a pipeline with no steps, so there is nothing to load. Name the operations it should run, for example: back up Account daily, then compare dev with uat.',
 };
 
 /**
@@ -48,6 +70,6 @@ export function retryTime(at: Date, language: string, now = new Date()): string 
 }
 
 /** The English message of a kind, with the time to ask again in it. */
-export function englishErrorMessage(kind: AIErrorKind, retryAt = new Date()): string {
+export function englishErrorMessage(kind: AIMessageKind, retryAt = new Date()): string {
   return AI_ERROR_MESSAGES[kind].replace('{0}', retryTime(retryAt, 'en'));
 }

@@ -542,6 +542,23 @@ describe('services', () => {
       },
     );
 
+    // The handlers word nothing themselves: a request answered with no call to
+    // the model reads its sentence here.
+    it.each(['fr', 'de', 'es', 'ja', 'pt-br'])(
+      'gives the handlers their own sentences in the %s display language',
+      (locale) => {
+        displayLanguage.bundle = JSON.parse(
+          readFileSync(join(__dirname, '..', `l10n/bundle.l10n.${locale}.json`), 'utf8'),
+        ) as Record<string, string>;
+        const { aiErrorMessage } = createServices(createMockContext());
+
+        const off = 'AI is off. Turn it on in SandForge Settings > AI.';
+        expect(displayLanguage.bundle[off]).toEqual(expect.any(String));
+        expect(aiErrorMessage?.('off')).toBe(displayLanguage.bundle[off]);
+        expect(aiErrorMessage?.('off')).not.toBe(off);
+      },
+    );
+
     // `minimum` in the manifest guards the settings editor, not a file edited by
     // hand. SessionBudget refuses a budget that is not a positive number, and
     // this factory runs while the assistant is wired: a throw here used to leave

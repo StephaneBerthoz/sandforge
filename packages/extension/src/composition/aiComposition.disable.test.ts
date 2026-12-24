@@ -174,7 +174,7 @@ describe('initAIComposition — turning AI off mid-session', () => {
     await sendChat();
 
     expect(chat).not.toHaveBeenCalled();
-    expect(lastOf('ai:error')?.payload.message).toContain('not configured');
+    expect(lastOf('ai:error')?.payload.message).toContain('AI is off');
   });
 
   it('stops a Forge draft from reaching the model once AI is turned off', async () => {

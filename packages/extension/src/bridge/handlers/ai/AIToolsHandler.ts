@@ -23,6 +23,7 @@ import {
   maskScenarioText,
   type ScenarioDraftOutcome,
 } from '../../../modules/ai/ScenarioDrafter.js';
+import { aiSentence, noAssistantSentence } from './aiSentences.js';
 import { InFlightCalls, untilAborted } from './inFlightCalls.js';
 
 /** Message types handled by AIToolsHandler. */
@@ -38,9 +39,6 @@ const AI_TOOLS_TYPES = new Set([
  * draft, and the code the page reads as "back to idle", not as a failure.
  */
 const STOPPED = { success: false, code: 'CANCELLED' } as const;
-
-/** What an AI feature answers when a prompt comes in and no provider is set up. */
-const AI_NOT_CONFIGURED = 'AI not configured. Set your API key in Settings > AI.';
 
 /**
  * The type the pipeline model is told an org has. The registry stores an
@@ -217,7 +215,7 @@ export class AIToolsHandler implements DomainHandler {
           buildResponse(this.deps, msg, 'ai:forge-plan:response', {
             success: false,
             code: 'AI_NOT_CONFIGURED',
-            error: AI_NOT_CONFIGURED,
+            error: await noAssistantSentence(this.deps),
           }),
         );
         return;
@@ -406,9 +404,7 @@ export class AIToolsHandler implements DomainHandler {
     const call = this.drafting.begin(msg.id);
     try {
       if (!this.aiModules?.pipelineGenerator) {
-        throw new Error(
-          'AI not configured. Set your API key in Settings > AI to enable this feature.',
-        );
+        throw new Error(await noAssistantSentence(this.deps));
       }
       const availableOrgs = (orgIds ?? []).map((id: string) => {
         const org = this.deps.orgManager.getOrg(id);
@@ -443,9 +439,7 @@ export class AIToolsHandler implements DomainHandler {
       // reply nothing could be read from. Answered as a success it opened an
       // empty canvas with no word of why; refused, the page shows the reason.
       if (pipeline.steps.length === 0) {
-        throw new Error(
-          'The AI returned a pipeline with no steps, so there is nothing to load. Name the operations it should run, for example: back up Account daily, then compare dev with uat.',
-        );
+        throw new Error(aiSentence(this.deps, 'empty-pipeline'));
       }
       // What the draft leaves out goes beside it, for the page to say next to
       // the draft: carried inside the pipeline, it was read by nothing.
@@ -501,7 +495,7 @@ export class AIToolsHandler implements DomainHandler {
       answer({
         success: false,
         code: 'AI_NOT_CONFIGURED',
-        error: AI_NOT_CONFIGURED,
+        error: await noAssistantSentence(this.deps),
         sentText: maskScenarioText(parsed.text),
       });
       return;

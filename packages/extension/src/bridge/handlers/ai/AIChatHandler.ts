@@ -11,6 +11,7 @@ import {
 } from '../../validatePayload.js';
 import type { AIAssistant, ChatRole, Conversation } from '../../../modules/ai/AIAssistant.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import { AI_API_KEY_SECRET, aiSentence, noAssistantSentence } from './aiSentences.js';
 import { InFlightCalls } from './inFlightCalls.js';
 
 /** Maximum number of messages per conversation before pruning. */
@@ -34,13 +35,6 @@ const INDEX_KEY = 'ai:conversations:index';
 
 /** ConfigStore category for all AI keys. */
 const AI_CATEGORY = 'ai';
-
-/**
- * SecretVault key for the unified Anthropic API key.
- * SecretVault prefixes keys with `sandforge.`, so this lands on
- * `sandforge.ai.anthropic.key` — the key AnthropicAdapter reads.
- */
-const AI_API_KEY_SECRET = 'ai.anthropic.key';
 
 /** Minimal conversation metadata stored in the index. */
 interface ConversationIndexEntry {
@@ -129,7 +123,7 @@ export class AIChatHandler implements DomainHandler {
         this.handleChatCancel(msg);
         return true;
       case 'ai:conversation:create':
-        this.handleConversationCreate(msg);
+        await this.handleConversationCreate(msg);
         return true;
       case 'ai:conversation:load':
         this.handleConversationLoad(msg);
@@ -369,7 +363,7 @@ export class AIChatHandler implements DomainHandler {
     const assistant = this.aiAssistant;
     if (!assistant) {
       const errResponse = buildResponse(this.deps, msg, 'ai:error', {
-        message: 'AI is not configured. Set your API key in Settings > AI.',
+        message: await noAssistantSentence(this.deps),
       });
       this.deps.broker.postToWebview(errResponse);
       return;
@@ -441,7 +435,7 @@ export class AIChatHandler implements DomainHandler {
     this.asking.abort(parsed.conversationId);
   }
 
-  private handleConversationCreate(msg: InboundRequest): void {
+  private async handleConversationCreate(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
     const parsed = validatePayload(aiConversationCreatePayloadSchema, msg, 'ai:error', this.deps);
     if (!parsed) return;
@@ -449,7 +443,7 @@ export class AIChatHandler implements DomainHandler {
 
     if (!this.aiAssistant) {
       const errResponse = buildResponse(this.deps, msg, 'ai:error', {
-        message: 'AI is not configured. Set your API key in Settings > AI.',
+        message: await noAssistantSentence(this.deps),
       });
       this.deps.broker.postToWebview(errResponse);
       return;
@@ -503,9 +497,10 @@ export class AIChatHandler implements DomainHandler {
     const persisted = this.loadConversation(payload.conversationId);
     if (!persisted) {
       const errResponse = buildResponse(this.deps, msg, 'ai:error', {
-        message: `Conversation ${payload.conversationId} not found.`,
+        message: aiSentence(this.deps, 'conversation-gone'),
       });
       this.deps.broker.postToWebview(errResponse);
+      this.deps.log(`[TX] ai:error: conversation not found id=${payload.conversationId}`);
       return;
     }
 
@@ -727,9 +722,7 @@ export class AIChatHandler implements DomainHandler {
     await this.rebuildAIStack('ai:settings');
     const response = buildResponse(this.deps, msg, 'ai:settings:response', {
       success: written,
-      ...(written
-        ? {}
-        : { error: 'The setting could not be written: the SandForge log says why.' }),
+      ...(written ? {} : { error: aiSentence(this.deps, 'setting-not-written') }),
     });
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ai:settings:response success=${written}`);

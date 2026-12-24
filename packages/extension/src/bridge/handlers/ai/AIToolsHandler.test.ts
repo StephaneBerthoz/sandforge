@@ -52,7 +52,9 @@ function createMockDeps(): HandlerDeps {
     } as unknown as HandlerDeps['orgManager'],
     orgRegistry: {} as unknown as HandlerDeps['orgRegistry'],
     configStore: {} as unknown as HandlerDeps['configStore'],
-    secretVault: {} as unknown as HandlerDeps['secretVault'],
+    secretVault: {
+      hasSecret: vi.fn().mockResolvedValue(false),
+    } as unknown as HandlerDeps['secretVault'],
     authProvider: {} as unknown as HandlerDeps['authProvider'],
     sfdxBridge: {} as unknown as HandlerDeps['sfdxBridge'],
     nextId: vi.fn().mockReturnValue('test-id'),
@@ -97,6 +99,42 @@ describe('AIToolsHandler', () => {
     );
     expect(result).toBe(false);
     expect(deps.broker.postToWebview).not.toHaveBeenCalled();
+  });
+
+  describe('what it says for itself, in the language the host words it in', () => {
+    beforeEach(() => {
+      deps.services = {
+        aiErrorMessage: (kind: string) => `<${kind}>`,
+      } as unknown as HandlerDeps['services'];
+    });
+    const errors = (): unknown[] =>
+      (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls.map(
+        ([m]) => m.payload.error,
+      );
+
+    it.each([
+      ['ai:forge-plan', { prompt: 'energy accounts', orgId: 'org-src' }],
+      ['ai:generate-pipeline', { description: 'seed accounts' }],
+      ['ai:scenario-draft', { text: 'A home goods shop.', language: 'en_US' }],
+    ])('%s with no provider: no key is stored, or AI is off when one is', async (type, payload) => {
+      await handler.handle(createMsg(type, payload));
+      vi.mocked(deps.secretVault.hasSecret).mockResolvedValue(true);
+      await handler.handle(createMsg(type, payload));
+
+      expect(errors()).toEqual(['<no-key>', '<off>']);
+    });
+
+    it('a pipeline drafted with no steps', async () => {
+      handler.setAIModules({
+        pipelineGenerator: {
+          generatePipeline: vi.fn().mockResolvedValue({ name: 'p', steps: [] }),
+        },
+      } as unknown as AIModules);
+
+      await handler.handle(createMsg('ai:generate-pipeline', { description: 'something unusual' }));
+
+      expect(errors()).toEqual(['<empty-pipeline>']);
+    });
   });
 
   it('handles ai:generate-pipeline without modules with correlationId', async () => {
@@ -707,7 +745,7 @@ describe('AIToolsHandler', () => {
       expect(posted()[0].payload).toEqual({
         success: false,
         code: 'AI_NOT_CONFIGURED',
-        error: 'AI not configured. Set your API key in Settings > AI.',
+        error: 'No Anthropic API key is stored. Save yours in SandForge Settings > AI > API key.',
         sentText:
           'A home goods shop. Customers write to jane.doe@gmail.example about late parcels.',
       });

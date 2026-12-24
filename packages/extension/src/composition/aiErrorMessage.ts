@@ -1,16 +1,16 @@
 import * as vscode from 'vscode';
 
-import type { AIErrorKind } from '../adapters/ai/errorClassifier.js';
-import { retryTime } from '../adapters/ai/errorMessages.js';
+import { retryTime, type AIMessageKind } from '../adapters/ai/errorMessages.js';
 
 /**
  * What a failed AI call says, in the editor's language. The chat, Forge's query
- * draft, pipeline drafts, scenario packs and Seed personas show it as it is.
+ * draft, pipeline drafts, scenario packs and Seed personas show it as it is. The
+ * AI handlers' own notices are said here too.
  *
- * @param kind - What the classifier found.
+ * @param kind - What the classifier found, or the notice.
  * @param retryAt - When to ask again, for the kinds that waiting ends.
  */
-export function aiErrorMessage(kind: AIErrorKind, retryAt = new Date()): string {
+export function aiErrorMessage(kind: AIMessageKind, retryAt = new Date()): string {
   const when = retryTime(retryAt, vscode.env.language);
   switch (kind) {
     case 'overloaded':
@@ -74,5 +74,19 @@ export function aiErrorMessage(kind: AIErrorKind, retryAt = new Date()): string 
       );
     case 'empty':
       return vscode.l10n.t('The model returned an empty answer. Try again.');
+    case 'off':
+      return vscode.l10n.t('AI is off. Turn it on in SandForge Settings > AI.');
+    case 'conversation-gone':
+      return vscode.l10n.t(
+        'This conversation is no longer on this machine. Open another one, or start a new one.',
+      );
+    case 'setting-not-written':
+      return vscode.l10n.t(
+        'SandForge could not write this setting. The SandForge output channel says why.',
+      );
+    case 'empty-pipeline':
+      return vscode.l10n.t(
+        'The AI returned a pipeline with no steps, so there is nothing to load. Name the operations it should run, for example: back up Account daily, then compare dev with uat.',
+      );
   }
 }

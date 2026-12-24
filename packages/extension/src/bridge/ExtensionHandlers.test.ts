@@ -1397,11 +1397,12 @@ describe('ExtensionHandlers', () => {
       const errMsg = posted.find((p) => p.type === 'ai:error');
       expect(errMsg).toBeDefined();
       const payload = (errMsg as BaseMessage & { payload: { message: string } }).payload;
-      expect(payload.message).toContain('not configured');
+      expect(payload.message).toContain('No Anthropic API key is stored');
     });
 
-    it('should return error for conversation create when AI not configured', () => {
+    it('should return error for conversation create when AI not configured', async () => {
       broker['dispatch'](msg('ai:conversation:create', { title: 'Test' }));
+      await vi.waitFor(() => expect(posted.length).toBeGreaterThanOrEqual(1));
 
       const errMsg = posted.find((p) => p.type === 'ai:error');
       expect(errMsg).toBeDefined();

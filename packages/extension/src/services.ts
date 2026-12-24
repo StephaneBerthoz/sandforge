@@ -7,6 +7,7 @@ import {
   type AIProviderType,
 } from './adapters/ai/index.js';
 import { SessionBudget } from './adapters/ai/tokenBudget/index.js';
+import type { AIMessageKind } from './adapters/ai/errorMessages.js';
 import { aiErrorMessage } from './composition/aiErrorMessage.js';
 import type { ConfigStore } from './core/storage/ConfigStore.js';
 import type { TelemetryAdapterOptions } from './adapters/telemetry/TelemetryAdapter.js';
@@ -73,6 +74,12 @@ export interface CoreServices {
    * effect without a reload.
    */
   isAIEnabled: () => boolean;
+  /**
+   * What a failed AI call, or an AI request answered without one, says in the
+   * editor's language. Optional so partial Services bundles still compile:
+   * absent, the AI handlers say it in English.
+   */
+  aiErrorMessage?: (kind: AIMessageKind) => string;
   /**
    * Read a `sandforge.*` VS Code setting (e.g. `'safety.auditLogging'`)
    * with the manifest default as fallback. Read at call time so setting
@@ -275,6 +282,7 @@ export function createServices(
     aiClient,
     isAIEnabled: () =>
       vscode.workspace.getConfiguration('sandforge.ai').get<boolean>('enabled', false),
+    aiErrorMessage,
     getSandforgeSetting: <T>(key: string, fallback: T): T =>
       vscode.workspace.getConfiguration('sandforge').get<T>(key, fallback),
     setSandforgeSetting: <T>(key: string, value: T): PromiseLike<void> =>

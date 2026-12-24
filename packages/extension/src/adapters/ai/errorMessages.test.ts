@@ -1,22 +1,25 @@
 import { describe, it, expect } from 'vitest';
 
 import { AI_ERROR_KINDS } from './errorClassifier.js';
-import { AI_ERROR_MESSAGES, englishErrorMessage, retryTime } from './errorMessages.js';
+import { AI_ERROR_MESSAGES, AI_NOTICES, englishErrorMessage, retryTime } from './errorMessages.js';
+
+/** What a failed call can be, and what a request answered with no call says. */
+const KINDS = [...AI_ERROR_KINDS, ...AI_NOTICES];
 
 describe('the messages of a failed AI call', () => {
-  it('there is one for each kind the classifier gives, and no other', () => {
-    expect(Object.keys(AI_ERROR_MESSAGES).sort()).toEqual([...AI_ERROR_KINDS].sort());
-    expect(new Set(Object.values(AI_ERROR_MESSAGES)).size).toBe(AI_ERROR_KINDS.length);
+  it('there is one for each kind the classifier gives and each notice, and no other', () => {
+    expect(Object.keys(AI_ERROR_MESSAGES).sort()).toEqual([...KINDS].sort());
+    expect(new Set(Object.values(AI_ERROR_MESSAGES)).size).toBe(KINDS.length);
   });
 
-  it.each(AI_ERROR_KINDS)('%s: whole sentences, with no code in them', (kind) => {
+  it.each(KINDS)('%s: whole sentences, with no code in them', (kind) => {
     const message = englishErrorMessage(kind, new Date(2026, 5, 1, 14, 30));
     expect(message).toMatch(/^[A-Z][^]*\.$/);
     expect(message).not.toMatch(/\[|\{|\b[45]\d\d\b|circuit|breaker/i);
   });
 
   it('gives a time to ask again when waiting is what it takes', () => {
-    const timed = AI_ERROR_KINDS.filter((kind) => AI_ERROR_MESSAGES[kind].includes('{0}'));
+    const timed = KINDS.filter((kind) => AI_ERROR_MESSAGES[kind].includes('{0}'));
     expect(timed).toEqual(['overloaded', 'rate-limit', 'paused']);
   });
 });

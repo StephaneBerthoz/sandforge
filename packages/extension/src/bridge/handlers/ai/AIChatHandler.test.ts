@@ -109,6 +109,64 @@ describe('AIChatHandler', () => {
     expect(result).toBe(false);
   });
 
+  describe('what it says for itself', () => {
+    /** The host's sentences, each told by its kind: the editor's language is the host's. */
+    const inTheEditorsLanguage = (): void => {
+      deps.services = {
+        aiErrorMessage: (kind: string) => `<${kind}>`,
+      } as unknown as HandlerDeps['services'];
+    };
+    const said = (): unknown[] =>
+      (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls
+        .map(([m]) => m.payload as { message?: string; error?: string })
+        .map((payload) => payload.message ?? payload.error)
+        .filter((text) => text !== undefined);
+
+    it.each([
+      ['ai:chat', { conversationId: 'c1', message: 'hello' }],
+      ['ai:conversation:create', { title: 'Test' }],
+    ])(
+      '%s without an assistant: no key is stored, or AI is off when one is',
+      async (type, payload) => {
+        inTheEditorsLanguage();
+
+        await handler.handle(createMsg(type, payload));
+        vi.mocked(deps.secretVault.hasSecret).mockResolvedValue(true);
+        await handler.handle(createMsg(type, payload));
+        // The vault did not answer: AI is off all the same.
+        vi.mocked(deps.secretVault.hasSecret).mockRejectedValue(new Error('keyring locked'));
+        await handler.handle(createMsg(type, payload));
+
+        expect(said()).toEqual(['<no-key>', '<off>', '<off>']);
+      },
+    );
+
+    it('a conversation this machine no longer keeps, its id in the log alone', async () => {
+      inTheEditorsLanguage();
+
+      await handler.handle(createMsg('ai:conversation:load', { conversationId: 'conv-gone' }));
+
+      expect(said()).toEqual(['<conversation-gone>']);
+      expect(vi.mocked(deps.log).mock.calls.flat().join('\n')).toMatch(/not found.*conv-gone/);
+    });
+
+    it('a setting that could not be written', async () => {
+      inTheEditorsLanguage();
+
+      await handler.handle(createMsg('ai:settings', { enabled: true }));
+
+      expect(said()).toEqual(['<setting-not-written>']);
+    });
+
+    it('is English with no host to word it', async () => {
+      await handler.handle(createMsg('ai:chat', { conversationId: 'c1', message: 'hello' }));
+
+      expect(said()).toEqual([
+        'No Anthropic API key is stored. Save yours in SandForge Settings > AI > API key.',
+      ]);
+    });
+  });
+
   describe('ai:chat', () => {
     it('sends error when aiAssistant is not set', async () => {
       const result = await handler.handle(
