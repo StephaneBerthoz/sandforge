@@ -101,7 +101,11 @@ describe('AnthropicAdapter — happy path', () => {
 
     await adapter.chat({ messages: [{ role: 'user', content: 'hi' }] });
 
-    expect(ConstructorSpy).toHaveBeenCalledWith({ apiKey: 'sk-ant-key', maxRetries: 0 });
+    expect(ConstructorSpy).toHaveBeenCalledWith({
+      apiKey: 'sk-ant-key',
+      maxRetries: 0,
+      openTelemetry: false,
+    });
   });
 
   it('missing API key fast-fails BEFORE any SDK HTTP call', async () => {

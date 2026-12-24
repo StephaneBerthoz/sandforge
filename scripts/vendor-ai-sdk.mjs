@@ -35,8 +35,9 @@
  * The copy is pruned (type defs, source maps, TS sources, docs, nested
  * node_modules, and the SDK files that need an optional peer) — only the
  * runtime payload the extension can load is kept. Its scripts are written
- * without their comments and spaces, half of what they weigh in the VSIX; the
- * names, the statements and the licence notices stay as published.
+ * without their comments and spaces, half of what they weigh in the VSIX, and
+ * the SDK's own as one file when the bundle has one import() of it; the names,
+ * the statements and the licence notices stay as published.
  *
  * Usage: `node scripts/vendor-ai-sdk.mjs [extensionDir]`. Invoked by the
  * extension's `build` script, right after esbuild; the optional argument lets
@@ -147,11 +148,23 @@ export function optionalPeerDependencies(pkg) {
     .sort();
 }
 
-/** Every relative specifier `source` imports, requires or re-exports. */
-function relativeSpecifiers(source) {
-  return [...source.matchAll(IMPORT_SPECIFIER)]
+/**
+ * What `file` loads of its own package, as `{ specifier, target }`: a target is
+ * a file of `sources`, or null when none answers. A relative import, and with
+ * `pkg` an import of the package by its own name, which Node resolves through
+ * its `exports`: the SDK reaches its Node built-ins that way since 1.x.
+ */
+function ownImports(sources, file, pkg) {
+  const source = sources.get(file) ?? '';
+  const relativeOnes = [...source.matchAll(IMPORT_SPECIFIER)]
     .map((match) => match[2])
-    .filter((specifier) => specifier.startsWith('.'));
+    .filter((specifier) => specifier.startsWith('.'))
+    .map((specifier) => ({ specifier, target: resolveRelative(sources, file, specifier) }));
+  if (!pkg) return relativeOnes;
+  const byName = packageLoads(source)
+    .filter(({ specifier }) => packageOfSpecifier(specifier) === pkg.name)
+    .map((load) => ({ specifier: load.specifier, target: dependencyEntry(pkg, sources, load) }));
+  return [...relativeOnes, ...byName];
 }
 
 /** The file of `sources` a relative specifier in `from` lands on, as Node would find it — or null. */
@@ -164,10 +177,11 @@ function resolveRelative(sources, from, specifier) {
 
 /**
  * The runtime files to leave out of a copy: those that import one of the
- * package's optional peers, then — until nothing changes — those whose relative
- * imports reach a file already left out. `sources` maps posix paths to source.
+ * package's optional peers, then — until nothing changes — those whose imports
+ * within the package reach a file already left out. `sources` maps posix paths
+ * to source.
  */
-export function filesToDrop(sources, optionalPeers) {
+export function filesToDrop(sources, optionalPeers, pkg) {
   const peers = new Set(optionalPeers);
   const dropped = new Set();
   for (const [file, source] of sources) {
@@ -176,10 +190,10 @@ export function filesToDrop(sources, optionalPeers) {
   let grew = dropped.size > 0;
   while (grew) {
     grew = false;
-    for (const [file, source] of sources) {
+    for (const file of sources.keys()) {
       if (dropped.has(file)) continue;
-      const reachesDropped = relativeSpecifiers(source).some((specifier) =>
-        dropped.has(resolveRelative(sources, file, specifier)),
+      const reachesDropped = ownImports(sources, file, pkg).some(({ target }) =>
+        dropped.has(target),
       );
       if (reachesDropped) {
         dropped.add(file);
@@ -190,8 +204,8 @@ export function filesToDrop(sources, optionalPeers) {
   return [...dropped].sort();
 }
 
-/** The relative imports reachable from `entry` that land on no file of `sources`, as `file → specifier`. */
-export function unresolvedImports(sources, entry) {
+/** The package's own imports reachable from `entry` that land on no file of `sources`, as `file → specifier`. */
+export function unresolvedImports(sources, entry, pkg) {
   const missing = [];
   const seen = new Set();
   const queue = [entry];
@@ -199,8 +213,7 @@ export function unresolvedImports(sources, entry) {
     const file = queue.shift();
     if (seen.has(file)) continue;
     seen.add(file);
-    for (const specifier of relativeSpecifiers(sources.get(file) ?? '')) {
-      const target = resolveRelative(sources, file, specifier);
+    for (const { specifier, target } of ownImports(sources, file, pkg)) {
       if (target) queue.push(target);
       else missing.push(`${file} → ${specifier}`);
     }
@@ -213,18 +226,15 @@ export function sdkSpecifiers(bundle) {
   return [...new Set([...bundle.matchAll(SDK_LOAD)].map((match) => match[2]))].sort();
 }
 
-/** The files of `sources` reachable from `entries` through relative imports, entries included. */
-export function reachableFiles(sources, entries) {
+/** The files of `sources` reachable from `entries` through the package's own imports, entries included. */
+export function reachableFiles(sources, entries, pkg) {
   const seen = new Set();
   const queue = [...entries];
   while (queue.length > 0) {
     const file = queue.shift();
     if (seen.has(file) || !sources.has(file)) continue;
     seen.add(file);
-    for (const specifier of relativeSpecifiers(sources.get(file))) {
-      const target = resolveRelative(sources, file, specifier);
-      if (target) queue.push(target);
-    }
+    for (const { target } of ownImports(sources, file, pkg)) if (target) queue.push(target);
   }
   return seen;
 }
@@ -325,13 +335,13 @@ export function unreachedInDependencies(roots, packages) {
     seen.add(key);
     const { pkg, sources } = dependency;
     const entry = dependencyEntry(pkg, sources, load);
-    if (entry === null || unresolvedImports(sources, entry).length > 0) {
+    if (entry === null || unresolvedImports(sources, entry, pkg).length > 0) {
       whole.add(name);
       queue.push(...[...sources.values()].flatMap(packageLoads));
       continue;
     }
     const files = reached.get(name) ?? new Set();
-    for (const file of reachableFiles(sources, [entry])) {
+    for (const file of reachableFiles(sources, [entry], pkg)) {
       files.add(file);
       queue.push(...packageLoads(sources.get(file)));
     }
@@ -372,11 +382,30 @@ function fail(msg) {
   process.exit(1);
 }
 
+/** The folder of the package `name` that holds `entry`, or null when none does. */
+function packageRootAbove(entry, name) {
+  for (let dir = dirname(entry); dir !== dirname(dir); dir = dirname(dir)) {
+    const manifest = join(dir, 'package.json');
+    if (existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).name === name)
+      return dir;
+  }
+  return null;
+}
+
 /** Where `dependent` (installed at `fromDir`) resolves `name` — or a build failure. */
 function packageDirOf(fromDir, name, dependent) {
   try {
     const req = createRequire(join(fromDir, 'package.json'));
-    return realpathSync(dirname(req.resolve(`${name}/package.json`)));
+    try {
+      return realpathSync(dirname(req.resolve(`${name}/package.json`)));
+    } catch (err) {
+      // A package whose `exports` name no `./package.json`, as @opentelemetry/api
+      // does: its entry point resolves, and its folder is above it.
+      const root =
+        err.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED' && packageRootAbove(req.resolve(name), name);
+      if (!root) throw err;
+      return realpathSync(root);
+    }
   } catch (err) {
     fail(
       `"${dependent}" imports "${name}", which does not resolve from ${fromDir} ` +
@@ -387,20 +416,49 @@ function packageDirOf(fromDir, name, dependent) {
   }
 }
 
+/** The extension's esbuild, which has just written the bundle. */
+const esbuild = () => createRequire(join(defaultExtDir, 'package.json'))('esbuild');
+
+/** Comments and spaces go; names, statements and licence notices stay. */
+const AS_PUBLISHED = {
+  target: 'esnext',
+  minifyWhitespace: true,
+  keepNames: true,
+  legalComments: 'inline',
+};
+
 /**
  * A script without its comments and spaces: every statement as published, the
  * comments that carry a licence kept. A class esbuild renames, as it does one
  * whose name its own body reads, still answers its published name.
  */
 export function withoutComments(source) {
-  const { transformSync } = createRequire(join(defaultExtDir, 'package.json'))('esbuild');
-  return transformSync(source, {
-    loader: 'js',
-    target: 'esnext',
-    minifyWhitespace: true,
-    keepNames: true,
-    legalComments: 'inline',
-  }).code;
+  return esbuild().transformSync(source, { loader: 'js', ...AS_PUBLISHED }).code;
+}
+
+/**
+ * An ESM entry and every file of its package it reaches, as one script written
+ * the way `withoutComments` writes each: hundreds of small files compress badly,
+ * and each costs the VSIX its own header. `external` names the packages that
+ * stay imports. No statement goes: tree shaking is off, and so is the package's
+ * word on what has no effect. The paths esbuild writes in it start at the entry,
+ * not at the folder the build was run from, so the script is the same from any.
+ */
+export function joinedScript(entryFile, external) {
+  const { outputFiles } = esbuild().buildSync({
+    entryPoints: [entryFile],
+    absWorkingDir: dirname(entryFile),
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    external: external.flatMap((name) => [name, `${name}/*`]),
+    treeShaking: false,
+    ignoreAnnotations: true,
+    logLevel: 'silent',
+    ...AS_PUBLISHED,
+  });
+  return outputFiles[0].text;
 }
 
 /** Copy `src` into the vendored tree, pruning what never runs. */
@@ -421,6 +479,7 @@ async function main(extensionDir) {
 
   const vendored = new Map();
   const dependencies = new Map();
+  let sdkPkg = {};
   let sdkSources = new Map();
   let sdkDropped = [];
   const queue = [{ name: SDK_PKG, src: realpathSync(sdkLink) }];
@@ -432,17 +491,20 @@ async function main(extensionDir) {
 
     const pkg = JSON.parse(readFileSync(join(src, 'package.json'), 'utf8'));
     const sources = new Map();
+    // Read without its comments: an example in one names the package too.
     for (const file of await filesMatching(dest, SCRIPT_FILE)) {
-      sources.set(relative(dest, file).split(sep).join('/'), readFileSync(file, 'utf8'));
+      const source = withoutComments(readFileSync(file, 'utf8'));
+      sources.set(relative(dest, file).split(sep).join('/'), source);
     }
     // Only the SDK is pruned this way: it is the package the extension loads
     // by entry point, so what the prune leaves out can be checked below.
     if (name === SDK_PKG) {
-      sdkDropped = filesToDrop(sources, optionalPeerDependencies(pkg));
+      sdkDropped = filesToDrop(sources, optionalPeerDependencies(pkg), pkg);
       for (const file of sdkDropped) {
         rmSync(join(dest, ...file.split('/')));
         sources.delete(file);
       }
+      sdkPkg = pkg;
       sdkSources = sources;
     } else {
       dependencies.set(name, { pkg, sources });
@@ -470,7 +532,7 @@ async function main(extensionDir) {
           'would ship an SDK that cannot load.',
       );
     if (!sdkSources.has(entry)) fail(`vendored SDK is missing ${entry}`);
-    const missing = unresolvedImports(sdkSources, entry);
+    const missing = unresolvedImports(sdkSources, entry, sdkPkg);
     if (missing.length > 0)
       fail(`vendored SDK ${entry} reaches files the copy lacks: ${missing.join(', ')}`);
   }
@@ -492,7 +554,7 @@ async function main(extensionDir) {
               : '.'),
         );
       }
-      const missing = unresolvedImports(sdkSources, entry);
+      const missing = unresolvedImports(sdkSources, entry, sdkPkg);
       if (missing.length > 0)
         fail(`"${specifier}" reaches files the vendored SDK lacks: ${missing.join(', ')}`);
     }
@@ -501,11 +563,13 @@ async function main(extensionDir) {
   // What ships of the SDK is what the bundle loads. AnthropicAdapter's dynamic
   // import() takes index.mjs and the .mjs it reaches; the CommonJS twin of each
   // file, which nothing requires, was a third of the VSIX's growth past 5 MB in
-  // 1.86.0. Its dependencies follow: `standardwebhooks` 1.4 ships each file in
+  // 1.86.0. Its dependencies follow: `@opentelemetry/api` ships each file in
   // both formats too. Run on its own, with no bundle to read, the copy keeps both.
   let unreached = [];
+  let joined = 0;
   if (existsSync(bundlePath)) {
-    const entries = sdkLoads(readFileSync(bundlePath, 'utf8'))
+    const loads = sdkLoads(readFileSync(bundlePath, 'utf8'));
+    const entries = loads
       .map(({ how, specifier }) =>
         (how === 'require' ? sdkRequireCandidates(specifier) : sdkEntryCandidates(specifier)).find(
           (candidate) => sdkSources.has(candidate),
@@ -513,7 +577,7 @@ async function main(extensionDir) {
       )
       .filter((entry) => entry !== undefined);
     if (entries.length > 0) {
-      const reached = reachableFiles(sdkSources, entries);
+      const reached = reachableFiles(sdkSources, entries, sdkPkg);
       unreached = [...sdkSources.keys()].filter((file) => !reached.has(file));
       const sdkDest = vendored.get(SDK_PKG);
       for (const file of unreached) rmSync(join(sdkDest, ...file.split('/')));
@@ -522,10 +586,21 @@ async function main(extensionDir) {
         rmSync(join(vendored.get(name), ...file.split('/')));
         unreached.push(`${name}/${file}`);
       }
+
+      // One import() of one entry: its files ship as one. Two entries would each
+      // hold their own copy of what they share, so they keep the files apart.
+      if (loads.length === 1 && loads[0].how === 'import' && entries[0].endsWith('.mjs')) {
+        const entryFile = join(sdkDest, ...entries[0].split('/'));
+        const script = joinedScript(entryFile, [...dependencies.keys()]);
+        for (const file of reached) rmSync(join(sdkDest, ...file.split('/')));
+        writeFileSync(entryFile, script);
+        joined = reached.size;
+      }
     }
   }
 
-  for (const dest of vendored.values()) {
+  for (const [name, dest] of vendored) {
+    if (name === SDK_PKG && joined > 0) continue;
     for (const file of await filesMatching(dest, SCRIPT_FILE)) {
       writeFileSync(file, withoutComments(readFileSync(file, 'utf8')));
     }
@@ -538,8 +613,9 @@ async function main(extensionDir) {
     sdkDropped.length > 0 ? `, less ${sdkDropped.length} files that need an optional peer` : '';
   const unreachedNote =
     unreached.length > 0 ? `, less ${unreached.length} files no load of the bundle reaches` : '';
+  const joinedNote = joined > 0 ? `, ${joined} files of the SDK written as one` : '';
   console.log(
-    `[vendor-ai-sdk] vendored ${sizes.join(' + ')}${leftOut}${unreachedNote} → ${outDir}`,
+    `[vendor-ai-sdk] vendored ${sizes.join(' + ')}${leftOut}${unreachedNote}${joinedNote} → ${outDir}`,
   );
 }
 

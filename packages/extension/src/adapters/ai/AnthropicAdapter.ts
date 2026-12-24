@@ -1,9 +1,9 @@
 import { EventEmitter } from 'node:events';
 
-// Type-only import: the SDK (~104 KB minified, ~1 MB on disk) is loaded
-// lazily via dynamic import() in getClient() so extension activation never
-// pays its require cost. esbuild marks it external and the build vendors a
-// pruned copy into dist/node_modules (scripts/vendor-ai-sdk.mjs).
+// Type-only import: the SDK (~1 MB) is loaded lazily via dynamic import() in
+// getClient() so extension activation never pays its load. esbuild marks it
+// external and the build vendors a pruned copy, one file, into
+// dist/node_modules (scripts/vendor-ai-sdk.mjs).
 // `resolution-mode: import` pins the types to the SDK's ESM entrypoint (.d.mts)
 // so the class identity matches the value-side dynamic import() below — under
 // Node16 a plain `import type` resolves to the .d.ts twin whose #private field
@@ -406,7 +406,15 @@ export class AnthropicAdapter implements AIClient {
     const { default: AnthropicClient } = await import('@anthropic-ai/sdk');
     // The breaker counts one failure per call. The SDK's own two retries
     // would make each counted failure up to three requests to the provider.
-    const client: Anthropic = new AnthropicClient({ apiKey, maxRetries: 0 });
+    // From 1.x the SDK traces its calls to the OpenTelemetry provider of the
+    // process, which every extension of the editor shares: any of them could
+    // read which model SandForge asked and what it cost, and add headers of its
+    // own to the request. Off, it traces nothing, whatever the environment says.
+    const client: Anthropic = new AnthropicClient({
+      apiKey,
+      maxRetries: 0,
+      openTelemetry: false,
+    });
     this.client = client;
     return client;
   }
