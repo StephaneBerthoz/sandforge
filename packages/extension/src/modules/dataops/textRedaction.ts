@@ -337,8 +337,15 @@ const ACCOUNT_BEFORE =
 /** How far before a number the words that name an account are looked for. */
 const ACCOUNT_LOOKBACK = 40;
 
-/** Markup in a rich text: a comment, or a tag with its attributes. */
-const MARKUP = /<!--[\s\S]*?-->|<\/?[A-Za-z][^<>]*>/g;
+/**
+ * Markup in a rich text: a comment, or a tag with its attributes. A tag's name
+ * — `p`, `h1`, `my-card`, `o:p` — is followed by a space, a slash or the
+ * bracket that closes it. Anything else between brackets is text, and is read
+ * as such: "From: Jane Doe <jane@acme.example>", the form of a forwarded
+ * mail, kept its address as a tag's name, and `<tel:+33612345678>` its number.
+ */
+const MARKUP =
+  /<!--[\s\S]*?-->|<\/?[A-Za-z][A-Za-z0-9]*(?:-[\w.-]*)?(?::[A-Za-z][\w.-]*)?(?=[\s/>])[^<>]*>/g;
 
 /** An attribute's quoted value within a tag. */
 const ATTRIBUTE_VALUE = /(=\s*)(?:"([^"]*)"|'([^']*)')/g;

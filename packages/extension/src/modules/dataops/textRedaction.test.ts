@@ -619,6 +619,65 @@ describe('redactText', () => {
     );
   });
 
+  it('reads what stands between angle brackets and is no tag: the address of a forwarded mail, a link', () => {
+    const redact = (text: string): string => redactText(text, { known: CONTACT, digest });
+    const own = 'alex.ashbury.ab12@example.invalid';
+
+    expect(redact('From: Jean Dupont <jean.dupont@mail.test>\nTo: <Jean.Dupont@mail.test>')).toBe(
+      `From: Alex Ashbury <${own}>\nTo: <${own}>`,
+    );
+    expect(
+      redact('Write <mailto:jean.dupont@mail.test> or <jean.dupont@mail.test?subject=Hi>'),
+    ).toBe(`Write <mailto:${own}> or <${own}?subject=Hi>`);
+    // Someone the record does not hold, and a mail quoted inside a rich text.
+    expect(redact('Cc: <claire-anne.martin@mail.test>, <o:martin@mail.test>')).toMatch(
+      /^Cc: <redacted-[0-9a-f]{8}@example\.invalid>, <o:redacted-[0-9a-f]{8}@example\.invalid>$/,
+    );
+    expect(redact('<p>De : <jean.dupont@mail.test><br></p>')).toBe(`<p>De : <${own}><br></p>`);
+    for (const number of ['+33698765432', '+33-6-98-76-54-32', '06-98-76-54-32']) {
+      expect(redact(`Call <tel:${number}> now`), number).toMatch(/^Call <tel:\+3363998\d{4}> now$/);
+    }
+    // A link keeps its digits, as it does outside the brackets.
+    const link = 'See <https://files.example.org/case/0698765432>.';
+    expect(redact(link)).toBe(link);
+  });
+
+  it('leaves real markup whole: a custom element, a namespace, a comment, a doctype, a tag cut at the end', () => {
+    for (const text of [
+      '<br/><br /><hr>\n</p\n><h1>Title</h1>',
+      '<my-card data-x="1">a</my-card><x-foo.bar_1></x-foo.bar_1>',
+      '<o:p>&nbsp;</o:p><v:shape id="_x0000_i1025"/><st1:PersonName w:st="on">a</st1:PersonName>',
+      '<!-- StartFragment --><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN">',
+      '<!--[if gte mso 9]><xml></xml><![endif]--><?xml:namespace prefix = o />',
+      'a < b and c > d, 3<4, <3',
+      '<p>Text</p><a href="https://files.example.org/a',
+      '<table width=100%><tr><td colspan=2 nowrap>a</td></tr></table>',
+    ]) {
+      expect(redactText(text, { known: CONTACT, digest }), text).toBe(text);
+    }
+    // No name of an element is taken for a value of the record.
+    const known = ['Card', 'PersonName', 'Title'].map((original) => ({ original, masked: 'Alex' }));
+    const markup = '<card title="x"/><st1:PersonName></st1:PersonName><title></title>';
+    expect(redactText(markup, { known, digest })).toBe(markup);
+  });
+
+  it('redacts an attribute of any element as it does a text, and a tag the end of the field cut', () => {
+    const own = 'alex.ashbury.ab12@example.invalid';
+    for (const [text, redacted] of [
+      ['<o:p title="jean.dupont@mail.test">a</o:p>', `<o:p title="${own}">a</o:p>`],
+      ["<my-card to='jean.dupont@mail.test'/>", `<my-card to='${own}'/>`],
+      ['<a\nhref="mailto:jean.dupont@mail.test">a</a>', `<a\nhref="mailto:${own}">a</a>`],
+      ['<!-- jean.dupont@mail.test -->', `<!-- ${own} -->`],
+      ['<a href="mailto:jean.dupont@mail.test', `<a href="mailto:${own}`],
+      ['Sent by <jean.dupont@mail.test', `Sent by <${own}`],
+    ]) {
+      expect(redactText(text, { known: CONTACT, digest }), text).toBe(redacted);
+    }
+    expect(redactText('<a href="tel:+33698765432">a</a>', { digest })).toMatch(
+      /^<a href="tel:\+3363998\d{4}">a<\/a>$/,
+    );
+  });
+
   it('does not take a tag’s name or an attribute’s name for a value of the record', () => {
     const redacted = redactText('<p style="x">Style</p>', {
       known: [{ original: 'Style', masked: 'Morgan' }],
@@ -698,6 +757,14 @@ describe('redactText, on a long text', () => {
       '4111 1111 1111 1111 ',
       '4111 ',
       '&nbsp;',
+      '<',
+      '<a',
+      '<a ',
+      '<a-',
+      '<a:',
+      '<a@',
+      '<!--',
+      '<jo@mail.test> ',
       ' ',
     ]) {
       const text = `${unit.repeat(Math.ceil(100_000 / unit.length))}!`;
