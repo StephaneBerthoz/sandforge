@@ -475,11 +475,13 @@ Options:
   --anonymize-everything anonymize what SandForge recognizes as personal in
                          the rows before they are written: names, emails,
                          phone numbers, addresses, birthdates, websites, the
-                         fields the source classifies, and what it finds in
-                         the texts; a field it does not recognize and the
-                         field the write matches on stay as read. The same value gets the same
-                         pseudonym on every object and every run with the
-                         same salt. ${ANONYMIZATION_ENV}=everything does the
+                         fields the source classifies, and, in the texts,
+                         emails, phone numbers and the full names the run's
+                         records hold; a field it does not recognize and the
+                         field the write matches on stay as read. The same
+                         value gets the same pseudonym on every object and
+                         every run with the same salt.
+                         ${ANONYMIZATION_ENV}=everything does the
                          same, and a configuration's anonymize (true or
                          false) wins over both; a value of the variable other
                          than everything and standard is refused, exit 2; --json
