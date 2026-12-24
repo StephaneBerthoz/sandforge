@@ -9,8 +9,8 @@
  * object's own filter and no watermark: a delta run writes a text that
  * changed, and reads nothing of the people who did not. What a contact or an
  * account names whole, an assistant or a spouse, is read with it; the name a
- * case was opened under is taken as the case is written, for the texts after
- * it.
+ * case was opened under is taken as the case is written, for the texts about
+ * it after it.
  *
  * The records a text's row points at that the run did not read, a case that
  * did not change under a comment that did, are read by their ids before the
@@ -22,6 +22,7 @@
 import type { NamesInTexts, SyncObjectConfig } from '@sandforge/shared';
 import { askedAgain, pagesAskedAgain } from '../../core/common/passingFailure.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { isTypedByASender, recordsOfTheMessage } from '../dataops/everyPersonalField.js';
 import { codeOf } from '../dataops/maskingVerification.js';
 import { namesInTextsOf } from '../dataops/namesInTexts.js';
 import {
@@ -195,7 +196,10 @@ export class SyncNames {
         this.names.addCompany(id, readFor(source, company), () => writtenFor(source, company));
       }
       for (const field of whole) {
-        this.names.addWhole(id, readFor(source, field), () => writtenFor(source, field));
+        const written = (): string | null => writtenFor(source, field);
+        if (isTypedByASender(field)) {
+          this.names.addSender(recordsOfTheMessage(source), readFor(source, field), written);
+        } else this.names.addWhole(id, readFor(source, field), written);
       }
     }
   }

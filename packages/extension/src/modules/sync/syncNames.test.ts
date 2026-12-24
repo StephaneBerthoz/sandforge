@@ -166,9 +166,15 @@ describe('SyncNames', () => {
 
   it('takes the name a case was opened under as its record is read, for the texts after it', () => {
     const names = new SyncNames(written);
-    names.of(object('Case'), [SUPPLIED], [{ Id: fakeId('500', 1), SuppliedName: 'Marie Dupont' }]);
+    const opened = fakeId('500', 1);
+    names.of(object('Case'), [SUPPLIED], [{ Id: opened, SuppliedName: 'Marie Dupont' }]);
 
-    expect(read(names, 'Marie Dupont wrote again')).toBe('<Marie Dupont> wrote again');
+    const text = 'Marie Dupont wrote again';
+    expect(read(names, text, { Id: fakeId('00a', 1), ParentId: opened })).toBe(
+      '<Marie Dupont> wrote again',
+    );
+    // In a text about another case, the name is anyone's.
+    expect(read(names, text)).toBe(text);
     // Nothing was read ahead: no request is said.
     expect(names.report()).toEqual({ namesInTexts: { people: 1, companies: 0 } });
   });

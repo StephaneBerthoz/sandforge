@@ -143,6 +143,26 @@ export function namesSomeoneWhole(objectApiName: string, fieldName: string): boo
   );
 }
 
+/** The name whoever wrote in gave: on a web form, or as their mail program sends it. */
+const TYPED_BY_A_SENDER: ReadonlySet<string> = new Set(['suppliedname', 'fromname']);
+
+/**
+ * Whether a field holds the name whoever wrote in gave themselves, a shared
+ * box's or a tool's as often as a person's: "Microsoft Teams", "Help Desk".
+ * Looked for in the texts of the records about that message alone.
+ */
+export function isTypedByASender(fieldName: string): boolean {
+  return TYPED_BY_A_SENDER.has(fieldName.toLowerCase());
+}
+
+/**
+ * The records a message's sender is looked for in the texts of: the message
+ * itself, and the one it is on, a case.
+ */
+export function recordsOfTheMessage(record: Readonly<Record<string, unknown>>): unknown[] {
+  return [record['Id'], record['ParentId'], record['RelatedToId']];
+}
+
 /** Fields that hold a company's name, whatever the object. */
 const COMPANY_NAMES: ReadonlySet<string> = new Set(['Company', 'CompanyName', 'SuppliedCompany']);
 

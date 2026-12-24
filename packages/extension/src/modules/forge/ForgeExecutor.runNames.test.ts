@@ -390,6 +390,37 @@ describe('a clone in the mode everything, the names of its other records', () =>
     expect(verification.verdict).toBe('left');
   });
 
+  it.each(WAYS)(
+    'leaves the name of a tool one case was opened under in the texts of the others, read %s',
+    async (_way, how) => {
+      const source: Org = structuredClone(SOURCE);
+      const [first] = source.Case.rows;
+      source.Case.rows = [
+        { ...first, SuppliedName: 'Microsoft Teams', Description: 'From Microsoft Teams' },
+        {
+          ...first,
+          Id: id('500', 2),
+          SuppliedName: 'Zoé Bell',
+          Subject: 'Install Microsoft Teams',
+        },
+      ];
+      source.CaseComment.rows = [1, 2].map((n) => ({
+        Id: id('00a', n),
+        ParentId: id('500', n),
+        CommentBody: 'Zoe Bell on Microsoft Teams',
+      }));
+
+      const { copies } = await clone('everything', how, { source });
+
+      const [tool, zoe] = [1, 2].map((n) => String(copies.get(id('500', n))!['SuppliedName']));
+      expect([tool, zoe].join()).not.toMatch(/Teams|Bell/);
+      expect(copies.get(id('500', 1))!['Description']).toBe(`From ${tool}`);
+      expect(copies.get(id('500', 2))!['Subject']).toBe('Install Microsoft Teams');
+      expect(copies.get(id('00a', 1))!['CommentBody']).toBe(`Zoe Bell on ${tool}`);
+      expect(copies.get(id('00a', 2))!['CommentBody']).toBe(`${zoe} on Microsoft Teams`);
+    },
+  );
+
   it('reads the names before it writes the first record, their Id and name fields alone', async () => {
     const { timeline } = await clone('everything', { stream: { pageSize: 1 } });
     const before = timeline.slice(

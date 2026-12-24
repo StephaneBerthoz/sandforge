@@ -153,7 +153,7 @@ describe('NamesOfTheRun', () => {
         sourceIds: [row.Id],
       });
       expect(written[name]).toEqual(expect.not.stringContaining('Marchand'));
-      expect(found(names, 'Rosalie Marchand')).toEqual([written[name]]);
+      expect(found(names, 'Rosalie Marchand', { Id: row.Id })).toEqual([written[name]]);
     },
   );
 

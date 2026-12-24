@@ -193,6 +193,43 @@ describe('RunNames, the people of a run in a text', () => {
     );
   });
 
+  it('looks for the name whoever wrote in gave in the texts about the message alone', () => {
+    const names = new RunNames();
+    const EMAIL = '02s000000000001AAA';
+    names.addSender([CASE, null], 'Microsoft Teams', () => 'fake_1');
+    names.addSender([EMAIL, CASE, 'thread'], 'Rosalie Marchand', () => 'fake_2');
+    const text = 'Install Microsoft Teams, asks MARCHAND Rosalie';
+    const about = 'Install fake_1, asks fake_2';
+
+    expect(read(names, text)).toBe(text);
+    expect(read(names, text, { Id: '500000000000009AAA' })).toBe(text);
+    for (const record of [{ Id: CASE }, { ParentId: CASE }, { WhatId: CASE.slice(0, 15) }]) {
+      expect(read(names, text, record)).toBe(about);
+    }
+    expect(read(names, text, { Id: EMAIL })).toBe('Install Microsoft Teams, asks fake_2');
+    expect(names.size).toBe(2);
+  });
+
+  it('writes the name of someone it holds a record of, before the one a sender gave', () => {
+    const names = naming('Marie', 'Dupont');
+    names.addSender([CASE], 'Marie Dupont', () => 'fake_1');
+    expect(read(names, 'Marie Dupont', { Id: CASE })).toBe('Alex Ashbury');
+  });
+
+  it('asks what the run writes for a sender once, and stops at its bound', () => {
+    const names = new RunNames(1);
+    let asked = 0;
+    const written = (): string => `fake_${++asked}`;
+    names.addSender([CASE], 'Paul Durand', written);
+    names.addSender([CASE], 'Paul Durand', written);
+    expect([asked, names.size, names.past]).toEqual([1, 1, {}]);
+    names.addSender([CASE], 'Rosalie Marchand', written);
+    expect([asked, names.past]).toEqual([1, { people: true }]);
+    expect(read(names, 'Paul Durand, Rosalie Marchand', { Id: CASE })).toBe(
+      'fake_1, Rosalie Marchand',
+    );
+  });
+
   it('asks what the run writes once for each person', () => {
     const names = new RunNames();
     let asked = 0;

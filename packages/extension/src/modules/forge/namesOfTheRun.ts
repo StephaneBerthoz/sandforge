@@ -9,9 +9,9 @@
  * of its contacts goes in before the contact is read, and a name written
  * then corrected stays in the target's history. Read ahead, the objects that
  * hold a first and a last name, and the accounts, their `Id` and name fields
- * alone; a name held whole — the one a case was opened under — is taken as
- * its record is read, and so are those of a parent fetched from outside the
- * graph.
+ * alone; a name held whole — the one a case was opened under, looked for in
+ * the texts about that case — is taken as its record is read, and so are those
+ * of a parent fetched from outside the graph.
  *
  * Nothing of a name leaves it: what it reports is counts, objects and codes.
  */
@@ -19,7 +19,12 @@
 import type { NamesInTexts } from '@sandforge/shared';
 
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
-import { everythingKindOf, namesSomeoneWhole } from '../dataops/everyPersonalField.js';
+import {
+  everythingKindOf,
+  isTypedByASender,
+  namesSomeoneWhole,
+  recordsOfTheMessage,
+} from '../dataops/everyPersonalField.js';
 import { codeOf } from '../dataops/maskingVerification.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { namesInTextsOf } from '../dataops/namesInTexts.js';
@@ -352,7 +357,10 @@ export class NamesOfTheRun {
         this.names.addCompany(id, source[company], () => writtenOf(source)(company));
       }
       for (const field of whole) {
-        this.names.addWhole(id, source[field], () => writtenOf(source)(field));
+        const written = (): string | null => writtenOf(source)(field);
+        if (isTypedByASender(field)) {
+          this.names.addSender(recordsOfTheMessage(source), source[field], written);
+        } else this.names.addWhole(id, source[field], written);
       }
     }
   }
