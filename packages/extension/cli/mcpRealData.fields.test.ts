@@ -561,7 +561,7 @@ function sentWhole(
 const answered = () => JSON.parse(stdout.join('')) as Record<string, unknown>;
 
 describe('what a clone an agent starts from a production org sends the target, field by field', () => {
-  it("replaces people's names, birthdates, emails, phones and the street of a lead or of a mailing or billing address, and sends the rest as the source holds it", async () => {
+  it("replaces people's names, birthdates, emails, phones and the streets of a mailing or billing address or of a field named Street, and sends the rest as the source holds it", async () => {
     expect(await replacedOf()).toEqual(BY_DEFAULT);
   });
 

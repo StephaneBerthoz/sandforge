@@ -9,8 +9,8 @@
  * holds, a first, a middle and a last name among them. It leaves what holds
  * a person without saying so: an assistant's name, an account's name — a
  * customer's, which is confidential too — every part of an address but the
- * street of a lead or of a mailing or billing one, a birthdate under a name it does not
- * know, and the free text people write about someone. The mode `everything`
+ * street of a mailing or billing one or a field named `Street`, a birthdate under a
+ * name it does not know, and the free text people write about someone. The mode `everything`
  * covers, whether the detector named them or not:
  * - the names of people: first, middle and last names, a suffix, the name a
  *   web form supplied, the name an email was sent from, an assistant's name,
