@@ -426,12 +426,21 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     }
 
     /**
+     * A read whatever dates it asks between: a window is widened by as long as
+     * the org's clock took to answer, a second more on a busy machine.
+     */
+    const whateverItsDates = (soql: string): string =>
+      soql.replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, 'a date');
+
+    /**
      * The connection to the org, its read of `soql` failing, alone or in a
      * composite request, as the org fails one.
      */
     function failingOn(soql: string | undefined): void {
       const query = async (asked: string, options?: { scanAll?: boolean }) => {
-        if (asked === soql) throw new Error('UNKNOWN_EXCEPTION: the read failed');
+        if (soql !== undefined && whateverItsDates(asked) === whateverItsDates(soql)) {
+          throw new Error('UNKNOWN_EXCEPTION: the read failed');
+        }
         if (asked.startsWith('SELECT Id, IsSandbox')) {
           return { records: [{ Id: ORG_ID, IsSandbox: true }] };
         }
