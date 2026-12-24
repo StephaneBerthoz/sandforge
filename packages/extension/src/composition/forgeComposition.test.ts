@@ -413,6 +413,39 @@ describe('initForgeComposition', () => {
     expect(told.find((f) => f.apiName === 'LastName')).not.toHaveProperty('externalId');
   });
 
+  it('names to anonymize everything a part of an address its compound alone tells', async () => {
+    vi.mocked(getJsforceConnection).mockImplementation(async (orgId: string) => {
+      const connection = fakeConnection(orgId);
+      return {
+        ...connection,
+        describe: vi.fn(async (objectApiName: string) => {
+          const described = DESCRIBES[objectApiName] as { fields: unknown[] };
+          return objectApiName === 'Contact'
+            ? {
+                ...described,
+                fields: [
+                  ...described.fields,
+                  { ...field('DropTown', 'string'), compoundFieldName: 'DropAddress' },
+                  field('Town', 'string'),
+                ],
+              }
+            : described;
+        }),
+      } as unknown as Connection;
+    });
+    const { orchestrator } = await compose();
+
+    const graph = await orchestrator.discover({
+      ...SOQL_CONFIG,
+      anonymizePII: true,
+      anonymizationMode: 'everything',
+    });
+
+    const contact = graph.nodes.find((node) => node.objectApiName === 'Contact');
+    expect(contact?.anonymizeFields).toContain('DropTown');
+    expect(contact?.anonymizeFields).not.toContain('Town');
+  });
+
   it("keeps the target's assignment rules off on every write of a run, and applies them on the run that asks", async () => {
     // Forge sets the owners: REST applies the target's active assignment
     // rules to a case, a lead or an account written without saying otherwise.
