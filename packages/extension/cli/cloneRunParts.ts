@@ -25,7 +25,7 @@ import {
   type ForgeRunJournalRead,
 } from '../src/modules/forge/ForgeRunJournal.js';
 import { foundAtResumeOf, StampsRead, WroteToRead } from '../src/modules/forge/changedAtResume.js';
-import { lastModifiedOf } from '../src/modules/forge/changedWhileWriting.js';
+import { lastModifiedOf, type CountedByParts } from '../src/modules/forge/changedWhileWriting.js';
 import type { RunLaterPart, RunPartAlongside } from '../src/modules/forge/ForgeRunRemoval.js';
 import { jobEndedTimesOf } from '../src/modules/forge/ForgeRunStore.js';
 
@@ -293,6 +293,24 @@ export function machineSpanOf(part: RunPart): RunPartAlongside['span'] | undefin
     ...(Number.isFinite(stopped) ? { runStoppedAt: new Date(stopped) } : {}),
     ...(part.foundSince ? { foundSince: part.foundSince } : {}),
     ...(part.lastModified ? { lastModified: part.lastModified } : {}),
+  };
+}
+
+/**
+ * What the parts of a run cut and taken up counted of who last modified their
+ * records, and how many those are, for a removal of any of them
+ * (`RunRemovalOptions.countedByParts`): the part nothing is left of wrote some
+ * too. Nothing for a run of one part, whose own span says it.
+ */
+export function countedByPartsOf(run: { parts: readonly RunPart[] } | undefined): {
+  countedByParts?: CountedByParts;
+} {
+  if (!run || run.parts.length < 2) return {};
+  return {
+    countedByParts: {
+      lastModified: run.parts.flatMap(({ lastModified = [] }) => lastModified),
+      created: run.parts.reduce((sum, { created }) => sum + idsOf(created).length, 0),
+    },
   };
 }
 

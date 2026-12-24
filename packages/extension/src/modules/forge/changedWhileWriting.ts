@@ -45,11 +45,10 @@
  *
  * How many records each user was the last to modify is counted by the run
  * itself as it ends, in the dates it reads back anyway, and kept in its
- * journal and with its span (`ForgeWrittenBetween.lastModified`): once a
- * removal took most of them, what is left no longer tells. Without that — a
- * run of a version before, one killed, one of the whole org — a removal counts
- * in what the org holds now; and once an earlier one has been through it, it
- * no longer reads "nearly all" of what is left as a sign of anything.
+ * journal and with its span (`ForgeWrittenBetween.lastModified`). Without
+ * that — a run of a version before, one killed, one of the whole org — the
+ * first removal counts in what the org holds. One after it does not: what is
+ * left is what the first kept, and says nothing of who wrote to the rest.
  */
 import type { ForgeLastModified, ForgeRedatedByAutomation } from '@sandforge/shared';
 import * as z from 'zod';
@@ -109,6 +108,16 @@ const keyOf = (id: string): string => id.slice(0, 15);
 /** A date the org gave, in epoch milliseconds; NaN for none. */
 const epochOf = (value: unknown): number =>
   typeof value === 'string' ? Date.parse(value) : Number.NaN;
+
+/** What the parts of a run cut and taken up counted as they ended, and how many records they created. */
+export interface CountedByParts {
+  lastModified: readonly ForgeLastModified[];
+  created: number;
+}
+
+/** How many records `counted` counts: fewer than a run created, it does not tell of the whole run. */
+export const countedRecords = (counted: readonly ForgeLastModified[]): number =>
+  counted.reduce((sum, { records }) => sum + records, 0);
 
 /** The line of the journal that keeps `counted`, what a part counted of its records as it ended. */
 export function lastModifiedLine(counted: readonly ForgeLastModified[]): string {
@@ -271,8 +280,8 @@ type Automation = 'everywhere' | ReadonlySet<string>;
  * tells it, by key, each with the objects all their changes are read as the
  * org's on: see the module's comment.
  *
- * @param whole - Whether `counted` counts every record of the run: what an
- *   earlier removal left of them tells only of what came right after a creation.
+ * @param whole - Whether `counted` counts every record of the run: a part of
+ *   them tells only of who came right after a creation.
  */
 export function automationAmong(
   counted: readonly Counted[],
@@ -547,7 +556,9 @@ const READ_OF_THE_RUN = { objects: 5, records: 200 } as const;
  * run of a version before counted nothing, and a flow may have made one task.
  *
  * @param run - The records the run created, the user it wrote as, when it
- *   wrote, and what it counted as it ended.
+ *   wrote, and what it counted as it ended; and whether an earlier removal
+ *   took some of its records, and an earlier sweep some of what is found:
+ *   what is left of either is what they kept, and tells nothing.
  */
 export async function changesOfFound(
   org: Pick<OrgSession, 'query'>,
@@ -557,9 +568,12 @@ export async function changesOfFound(
     user: string;
     wrote: Wrote;
     lastModified?: readonly ForgeLastModified[] | undefined;
+    removedBefore: boolean;
+    sweptBefore: boolean;
   },
 ): Promise<ChangesWhileWriting> {
-  const { wrote } = run;
+  const { wrote, lastModified = [] } = run;
+  const created = run.created.reduce((sum, { ids }) => sum + ids.length, 0);
   const now = new LastModifiedCount();
   const asked: Array<[LastChange, string, Wrote]> = [];
   for (const [objectApiName, rows] of found) {
@@ -573,12 +587,13 @@ export async function changesOfFound(
   const changes = new ChangesWhileWriting(
     org,
     [
-      { records: run.lastModified ?? [], whole: true },
-      { records: now.counted, whole: false },
+      { records: lastModified, whole: countedRecords(lastModified) >= created },
+      { records: run.sweptBefore ? [] : now.counted, whole: false },
     ],
     { runUser: keyOf(run.user), read: async () => run.user },
   );
   await changes.learn(asked);
+  if (run.removedBefore) return changes;
   const untold = asked.some(
     ([change, object]) =>
       changes.whose(change, object, wrote) === 'someone' ||

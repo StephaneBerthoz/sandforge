@@ -17,6 +17,7 @@ import { countRequests, loadOrg, makeConn, type SfOrg } from '../sfSession.js';
 import { journalDirOf } from '../journalDir.js';
 import { ownOptionWords, relayTakes } from '../relayWords.js';
 import {
+  countedByPartsOf,
   idsOf,
   laterPartsOf,
   machineSpanOf,
@@ -2097,6 +2098,7 @@ async function removeUnderItsLock(
         ...(runUserId ? { runUserId } : {}),
         ...(first.laterParts ? { laterParts: first.laterParts } : {}),
         ...(takenWith.length > 0 ? { withParts: takenWith } : {}),
+        ...countedByPartsOf(itsParts),
         // Of a run cut and taken up, its other parts, read before the first
         // write: what its deletes restamp of their records is the run's doing.
         ...(alongside.length > 0 ? { otherParts: alongside } : {}),
@@ -2701,6 +2703,7 @@ async function previewRemoval(
           : {}),
         ...(first.laterParts ? { laterParts: first.laterParts } : {}),
         ...(withParts.length > 0 ? { withParts: withParts.map(({ taken }) => taken) } : {}),
+        ...countedByPartsOf(inParts),
         // The run's other parts, as the removal hands them over: the
         // opportunity whose quote a part synced may be another's, and the
         // lines the platform copied onto that quote are counted then, as the

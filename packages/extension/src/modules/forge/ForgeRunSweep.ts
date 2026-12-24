@@ -1653,6 +1653,8 @@ async function findTied(
       user,
       wrote,
       lastModified,
+      removedBefore: removalSpans.length > 0,
+      sweptBefore: (ties.madeEarlier ?? []).length + (ties.lateEarlier ?? []).length > 0,
     });
     findings.changes = changes;
     for (const [objectApiName, rows] of found) {

@@ -2684,6 +2684,76 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       ]);
     });
 
+    it.each([true, false])(
+      'keeps again, removed twice, the four cases a colleague changed seconds after they were created (counted by the run: %s)',
+      async (counts_) => {
+        counted = counts_;
+        await clonedCases(29, (object, second, records) => {
+          if (object !== 'Case') return;
+          for (const record of records.slice(0, 4)) {
+            edited(object, record, sec(second + 5), typed, COLLEAGUE);
+          }
+        });
+
+        const first = await remove('10:05:00');
+        expect(first.objects[0]).toMatchObject({ deleted: 26, keptChangedDuring: 4 });
+
+        const second = await remove('10:06:00');
+        expect(second.objects[0]).toMatchObject({ planned: 4, deleted: 0, keptChangedDuring: 4 });
+        expect(left()).toEqual({ Account: 1, Case: 4 });
+      },
+    );
+
+    describe('a clone killed, then taken up for its last six records', () => {
+      const SMALL = {
+        Case: [30, 31].map((n) => copied('500', n)),
+        Order: [copied('801', 30)],
+        Task: [30, 31, 32].map((n) => copied('00T', n)),
+      };
+      const rowsOf = (records: readonly Copied[]): Rows =>
+        records.map((record) => [record, { ...inAccount }]);
+
+      /** The killed part counted nothing; a colleague then went through all the resume wrote, and `also`. */
+      async function killedThenShort(also: readonly Copied[]): Promise<void> {
+        await begin(sec(0));
+        await step('Account', 1, [[ACCOUNT, { Name: 'A' }]], () => {});
+        const cases = Array.from({ length: 29 }, (_, n) => copied('500', n + 1));
+        await step('Case', 5, rowsOf(cases), () => {});
+        for (const record of also) edited('Case', record, sec(30), typed, COLLEAGUE);
+        await step('Task', 55, rowsOf([copied('00T', 1)]), () => {});
+        ofThePart = [];
+        await begin(sec(300));
+        let second = 301;
+        for (const [object, records] of Object.entries(SMALL)) {
+          await step(object, second++, rowsOf(records), () => {});
+        }
+        for (const [object, records] of Object.entries(SMALL)) {
+          for (const record of records) edited(object, record, sec(330), typed, COLLEAGUE);
+        }
+        ended('success', 340);
+        keepJournal();
+      }
+
+      it.each([
+        ['and of what the killed part had written', [copied('500', 1), copied('500', 2)]],
+        ['and nothing of what the killed part had written', []],
+      ])('keeps what a colleague changed of them, %s, removed twice', async (_what, also) => {
+        await killedThenShort(also);
+        const theirs = { Case: 2 + also.length, Order: 1, Task: 3 };
+
+        const first = await remove('10:15:00');
+
+        expect(
+          Object.fromEntries(first.objects.map((o) => [o.objectApiName, o.keptChangedDuring ?? 0])),
+        ).toEqual({ ...theirs, Account: 0 });
+        expect(first.objects.every((o) => o.redatedByAutomation === undefined)).toBe(true);
+        expect(left()).toEqual({ Account: 1, ...theirs });
+
+        await remove('10:16:00');
+        expect(left()).toEqual({ Account: 1, ...theirs });
+      });
+    });
+
     it.each([
       ['takes the account a removal left, its integration’s, by what the run counted', true, {}],
       ['keeps it of a version that counted nothing, until told to take it', false, { Account: 1 }],

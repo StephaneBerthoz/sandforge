@@ -78,6 +78,7 @@ import {
 } from './changedAtResume.js';
 import {
   ChangesWhileWriting,
+  countedRecords,
   LAST_CHANGE_COLUMNS,
   LastModifiedCount,
   lastChangeOf,
@@ -85,6 +86,7 @@ import {
   PLATFORM_USER_TYPES,
   redatedAlso,
   userNamesOf,
+  type CountedByParts,
   type LastChange,
 } from './changedWhileWriting.js';
 import { changedOnceStopped, landingAfter, type Landing } from './lateLanding.js';
@@ -755,6 +757,12 @@ export interface RunRemovalOptions {
    * ended, where it counted it (`ForgeWrittenBetween.lastModified`).
    */
   lastModified?: readonly ForgeLastModified[];
+  /**
+   * With `readWhoChanged`, of a run cut and taken up whose parts are all
+   * known: what each counted so, a part nothing is left of included, and how
+   * many records they created. Absent, the parts given say it of themselves.
+   */
+  countedByParts?: CountedByParts;
 }
 
 /**
@@ -1935,10 +1943,10 @@ export async function removeRunRecords(
     ? await changesWhileWriting(session, taken, spans, copies, {
         runUser,
         read: writtenAs,
-        // What an earlier removal left of the run no longer tells who wrote to all of it.
-        whole:
+        untouched:
           Object.keys(options.removalStamps ?? {}).length + (options.removalSpans ?? []).length ===
           0,
+        byParts: options.countedByParts,
         alongside: options.otherParts ?? [],
       })
     : undefined;
@@ -3557,9 +3565,16 @@ async function removalUserOf(org: RemovalOrg): Promise<string | undefined> {
  * (`changedWhileWriting`): the counts the parts of the run kept as they
  * ended, and what the org says now of the records of those taken.
  *
- * @param from - The run's user, or what reads it; whether every record of the
- *   run is still there to count, no earlier removal having taken some; and its
- *   parts not taken, whose own counts tell of the same org.
+ * Counts that leave out some of the records tell of no one that they changed
+ * nearly all of them: six records a colleague went through, written by the
+ * one part that counted, had what he changed of the killed part's 82 read as
+ * an automation's. And what an earlier removal left tells nothing: it is what
+ * that one kept, and the four cases of thirty a colleague had changed were
+ * all of the cases left, which the second removal took.
+ *
+ * @param from - The run's user, or what reads it; whether no earlier removal
+ *   took any of its records; what its parts counted, where all are known; and
+ *   its parts not taken, whose own counts tell of the same org.
  */
 async function changesWhileWriting(
   org: RemovalOrg,
@@ -3569,7 +3584,8 @@ async function changesWhileWriting(
   from: {
     runUser: string | undefined;
     read: () => Promise<string | undefined>;
-    whole: boolean;
+    untouched: boolean;
+    byParts: CountedByParts | undefined;
     alongside: readonly RunPartAlongside[];
   },
 ): Promise<ChangesWhileWriting> {
@@ -3586,18 +3602,26 @@ async function changesWhileWriting(
     }
   };
   const now = new LastModifiedCount();
-  for (const { records } of parts) {
-    for (const { objectApiName, count } of records.objects) now.records(objectApiName, count);
+  if (from.untouched) {
+    for (const { records } of parts) {
+      for (const { objectApiName, count } of records.objects) now.records(objectApiName, count);
+    }
+    for (const [change, objectApiName, { start, end }] of read()) {
+      now.since(objectApiName, change, { start, end });
+    }
   }
-  for (const [change, objectApiName, { start, end }] of read()) {
-    now.since(objectApiName, change, { start, end });
-  }
-  const kept = [...parts, ...from.alongside].flatMap(({ span }) => span.lastModified ?? []);
+  const ofParts = [...parts, ...from.alongside].flatMap(({ span }) => span.lastModified ?? []);
+  const kept = from.byParts?.lastModified ?? ofParts;
+  const created =
+    from.byParts?.created ??
+    parts.flatMap(({ records }) => records.objects).reduce((sum, { count }) => sum + count, 0);
+  const allCounted =
+    from.byParts !== undefined || parts.every(({ span }) => span.lastModified !== undefined);
   const changes = new ChangesWhileWriting(
     org,
     [
-      { records: kept, whole: true },
-      { records: now.counted, whole: from.whole },
+      { records: kept, whole: allCounted && countedRecords(kept) >= created },
+      { records: now.counted, whole: true },
     ],
     from,
   );

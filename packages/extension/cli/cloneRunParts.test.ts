@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
 import {
+  countedByPartsOf,
   laterPartsOf,
   machineSpanOf,
   runPartsOf,
@@ -385,6 +386,27 @@ describe('what one removal takes of a run in parts', () => {
     wrote: [id('001', 1)],
     linked: [],
   };
+
+  it('says what each part counted of who last modified its records, the one nothing is left of included', () => {
+    const lastModified = [
+      {
+        objectApiName: 'Quote',
+        records: quotes[0].ids.length,
+        by: [{ userId: id('005', 7), records: 1, soon: 1 }],
+      },
+    ];
+    const counted = parts.map((part) => (part.part === 1 ? { ...part, lastModified } : part));
+
+    expect(countedByPartsOf({ parts: counted })).toEqual({
+      countedByParts: {
+        lastModified,
+        created: [...prices, ...quotes, ...accounts].flatMap(({ ids }) => ids).length,
+      },
+    });
+    // Of a run of one part, its own span says it.
+    expect(countedByPartsOf({ parts: counted.slice(0, 1) })).toEqual({});
+    expect(countedByPartsOf(undefined)).toEqual({});
+  });
 
   it('is every part of the journal with records left, the last first, each over its own span', () => {
     const plan = [...prices, ...quotes, ...accounts];

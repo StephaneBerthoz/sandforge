@@ -2840,6 +2840,36 @@ describe('what a sweep takes', () => {
       expect(tasks).not.toHaveProperty('redatedByAutomation');
     });
 
+    it('is kept again by the next sweep, of three tasks a colleague changed seconds after the flow opened them, all that is left', async () => {
+      const org = changedBy(COLLEAGUE, 4);
+      const theirs = [FOLLOW_UP, id('00T', 21), id('00T', 22)];
+      const followUp = (n: number): Row =>
+        recWith(id('00T', n), 'Follow-up', RUN_USER, at(1), { WhatId: CASE });
+      const changedToo = { LastModifiedById: COLLEAGUE, LastModifiedDate: at(4) };
+      org.rows.set('Task', [
+        ...(org.rows.get('Task') ?? []).filter(({ Id }) => Id === FOLLOW_UP),
+        ...[21, 22].map((n) => ({ ...followUp(n), ...changedToo })),
+        ...[23, 24].map(followUp),
+      ]);
+
+      const first = await swept(org, asked);
+      expect(first.tasks).toMatchObject({ found: 5, deleted: 2, keptChangedDuring: 3 });
+
+      // Its removal took the run's records, and left what the tasks say themselves.
+      const removed = { first: at(300), last: at(301), userId: RUN_USER };
+      const parts = sweepParts(org, tiedInput({ madeEarlier: theirs }, asked), {
+        ...NO_SPANS,
+        removalSpans: [removed],
+      });
+      await parts.first();
+      await parts.afterRemoval();
+
+      expect(org.ids('Task')).toEqual(theirs);
+      expect(parts.result().objects.find((o) => o.objectApiName === 'Task')).toMatchObject({
+        keptChangedDuring: 3,
+      });
+    });
+
     it('keeps what the sweep takes with a comment of the run’s flow a colleague rewrote meanwhile under it', async () => {
       const org = changedBy(RUN_USER, 1);
       Object.assign(org.row('FeedComment', id('0D7', 1)) ?? {}, {
