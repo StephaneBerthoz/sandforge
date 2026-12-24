@@ -746,11 +746,11 @@ describe('docs/mcp.md', () => {
   it('says who asks for everything, what the list of the fields left leaves out, and what a server set to it refuses, as the server does', () => {
     const left = section('What a clone replaces, and what it leaves');
 
-    // The parameter, on the three tools that start a clone and on no other.
+    // The parameter, on the three tools that start a clone, on the replay, and on no other.
     expect(left).toContain(
       'What `clone_record`, `clone_records` and `clone_org_plan` say of a clone that anonymizes',
     );
-    expect(SERVER.match(/\n\s+anonymizeEverything: z\./g)).toHaveLength(3);
+    expect(SERVER.match(/\n\s+anonymizeEverything: z\./g)).toHaveLength(4);
     expect(left).toContain('`anonymizeEverything: false` is refused');
     // What stays is named, never a value of it, and the person is asked.
     expect(left).toContain(
@@ -770,18 +770,24 @@ describe('docs/mcp.md', () => {
     // The server's own environment, which no call lowers.
     expect(left).toContain('Started with `SANDFORGE_ANONYMIZATION=everything` in its environment');
     expect(left).toContain(
-      'the server has `clone_record`, `clone_records` and `clone_org_plan` go in `everything`',
+      'the server has `clone_record`, `clone_records`, `clone_org_plan` and `checkpoint_replay` go in `everything`',
     );
     expect(left).toContain('a plan kept from before is refused (`PLAN_GONE`)');
     expect(REAL_DATA).toContain("code: 'PLAN_GONE',");
     expect(left).toContain(
       'On any value but `everything` or `standard`, the server does not start, exit `2`',
     );
-    // The two that clone or mask otherwise are named, not left to be guessed.
+    // The one that clones otherwise is named, not left to be guessed.
     expect(left).toContain(
       'No other tool takes the parameter or follows the variable: `env_apply`',
     );
-    expect(left).toContain('`checkpoint_replay` with `mask: true` masks by default');
+    // The replay, whose texts are not treated as a clone's are.
+    expect(left).toContain(
+      '`checkpoint_replay` takes `anonymizeEverything: true` as the clones do',
+    );
+    expect(source('packages/extension/cli/anonymizationWords.ts')).toContain(
+      'A replay reads the long texts alone',
+    );
   });
 
   it('says how long a call holds its script before it hands its run back, as the runs module holds it', () => {

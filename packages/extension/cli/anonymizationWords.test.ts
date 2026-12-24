@@ -6,8 +6,11 @@ import {
   copiedFieldsLines,
   personalDataWords,
   personalFieldsCopiedOf,
+  replayMaskingWords,
 } from './anonymizationWords';
 import { RELAYED_BY_VARIABLE } from './scriptRunner';
+import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
+import { replayMaskingOf } from '../src/modules/checkpoint/replay/replayMasking.js';
 
 /** A node of a graph, its personal fields all anonymized unless `anonymizeFields` says fewer. */
 const node = (objectApiName: string, piiFields: string[], anonymizeFields = piiFields) => ({
@@ -196,5 +199,34 @@ describe('anonymizationOfPlan', () => {
       ]),
     ).toEqual({ mode: 'standard', copied: { Account: ['Name'] } });
     expect(anonymizationOfPlan(undefined, [])).toBeUndefined();
+  });
+});
+
+describe('replayMaskingWords', () => {
+  it('says what a clone in the mode says, but that the long texts alone are read, in either mode', () => {
+    expect(replayMaskingWords('standard')).toBe(
+      `${anonymizationWords('standard').replace('every text whatever it holds', 'every text of one line')} ` +
+        'The long texts are redacted.',
+    );
+    expect(replayMaskingWords('standard')).not.toContain('every text whatever it holds');
+    expect(replayMaskingWords('everything')).toBe(
+      `${anonymizationWords('everything')} A replay reads the long texts alone: those of one ` +
+        'line are copied as they are.',
+    );
+  });
+
+  it('says so as a replay masks: the long text in either mode, the subject in neither', () => {
+    const written = [
+      { name: 'Subject', type: 'string', createable: true },
+      { name: 'Description', type: 'textarea', createable: true },
+    ];
+    for (const mode of ['standard', 'everything'] as const) {
+      const masked = replayMaskingOf('Case', written, new Map(), mode, new PIIDetector());
+      expect(masked.redacted, mode).toEqual(['Description']);
+      expect(
+        masked.fields.map((field) => field.name),
+        mode,
+      ).not.toContain('Subject');
+    }
   });
 });

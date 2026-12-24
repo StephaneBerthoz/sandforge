@@ -238,3 +238,20 @@ export function anonymizationOfPlan(
     ),
   };
 }
+
+/** What a clone in `standard` says of the texts, which a replay does not do. */
+const EVERY_TEXT = 'every text whatever it holds';
+
+/**
+ * What a replay of a checkpoint that masks does to personal data, by its
+ * mode: the words of a clone, but for the texts. In either mode a replay
+ * redacts the long ones, and never reads one of a single line.
+ *
+ * @param everything - What asks for the rest, as its reader gives it.
+ */
+export function replayMaskingWords(mode: RunAnonymizationMode, everything?: string): string {
+  const said = anonymizationWords(mode, everything);
+  return mode === 'standard'
+    ? `${said.replace(EVERY_TEXT, 'every text of one line')} The long texts are redacted.`
+    : `${said} A replay reads the long texts alone: those of one line are copied as they are.`;
+}

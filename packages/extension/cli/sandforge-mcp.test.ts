@@ -32,7 +32,8 @@ import {
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 import { runInProcess } from './testing/envWorld.js';
 import { undeletableRefusal } from './undeletableAnswer.js';
-import { anonymizationWords, briefWords } from './anonymizationWords.js';
+import { anonymizationWords, briefWords, replayMaskingWords } from './anonymizationWords.js';
+import { parseReplay } from './checkpointReplay.js';
 import { commandOf } from './invocation.js';
 import { STRUCTURED_BUDGET, TEXT_BUDGET } from './mcpAnswerDigest.js';
 
@@ -224,11 +225,11 @@ describe('sandforge-mcp: its help and how its process ends', () => {
     expect(out.replace(/\s+/g, ' ')).toContain(
       'SANDFORGE_ANONYMIZATION neither everything nor standard',
     );
-    // Which tools the variable reaches, and the two it does not.
+    // Which tools the variable reaches, and the one it does not.
     expect(out.replace(/\s+/g, ' ')).toContain(
-      'SANDFORGE_ANONYMIZATION=everything clone_record, clone_records and clone_org_plan go as ' +
-        'with anonymizeEverything: true, and none asks for less; env_apply goes by its file and ' +
-        'checkpoint_replay by its mask, whatever it says',
+      'SANDFORGE_ANONYMIZATION=everything clone_record, clone_records, clone_org_plan and ' +
+        'checkpoint_replay go as with anonymizeEverything: true, and none asks for less; ' +
+        'env_apply goes by its file, whatever it says',
     );
   });
 });
@@ -4105,6 +4106,159 @@ describe('sandforge-mcp: a checkpoint replayed into another org', () => {
       },
     ]);
     await c.close();
+  });
+
+  describe('masked in the mode everything', () => {
+    const asked = { checkpoint: CHECKPOINT, target: 'SB' };
+    const FLAG = '--anonymize-everything';
+
+    /** The answer of the script to a line, its choices as it reads them. */
+    const answering = (args: readonly string[]): Partial<CommandRun> => ({
+      stdout: JSON.stringify({
+        command: 'replay',
+        choices: {
+          mask: args.includes(FLAG) || args.includes('--mask'),
+          ...(args.includes(FLAG) ? { anonymizationMode: 'everything' } : {}),
+        },
+        plan: { perObject: [{ toInsert: 12 }] },
+      }),
+    });
+
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('gives the flag to the dry run and to the replay asked for it, whose answers say what stays', async () => {
+      const { ran, run } = scripts((_script, args) => answering(args));
+      const c = client(run);
+      await c.initialized();
+
+      const planned = await c.call('checkpoint_replay', {
+        ...asked,
+        dryRun: true,
+        anonymizeEverything: true,
+      });
+      const replayed = await c.call('checkpoint_replay', {
+        ...asked,
+        dryRun: false,
+        maxRecords: 12,
+        confirm: 'SB',
+        anonymizeEverything: true,
+      });
+
+      expect(ran.map((line) => line.args.slice(5))).toEqual([
+        ['--dry-run', FLAG, '--json'],
+        [FLAG, '--max-records', '12', '--yes', '--json'],
+      ]);
+      const said = `This replay is masked. ${replayMaskingWords('everything')}`;
+      const again =
+        'Give anonymizeEverything: true again in the replay: without it, it masks as mask says.';
+      expect(textOf(planned)).toContain(said);
+      expect(textOf(planned)).toContain(again);
+      expect(textOf(planned)).not.toContain('Ask the person using you before you confirm');
+      expect(textOf(replayed)).toContain(said);
+      expect(textOf(replayed)).not.toContain(again);
+      await c.close();
+    });
+
+    it('says of a replay by mask alone what stays, and asks the person before it writes; of one that does not mask, nothing', async () => {
+      const { run } = scripts((_script, args) => answering(args));
+      const c = client(run);
+      await c.initialized();
+
+      const masked = await c.call('checkpoint_replay', { ...asked, dryRun: true, mask: true });
+      const asIs = await c.call('checkpoint_replay', { ...asked, dryRun: true });
+
+      expect(textOf(masked)).toContain(
+        `This replay is masked. ${replayMaskingWords('standard')}\nAsk the person using you ` +
+          'before you confirm, and wait for the answer: should most of those be replaced too ' +
+          '(anonymizeEverything: true in the dry run and in the replay), or copied as they are?',
+      );
+      expect(textOf(asIs)).not.toContain('This replay is masked');
+      expect(textOf(asIs)).not.toContain('Ask the person using you before you confirm');
+      await c.close();
+    });
+
+    it('refuses false, and any choice of a verification, before a script runs, naming the way', async () => {
+      const { ran, run } = scripts();
+      const c = client(run);
+      await c.initialized();
+
+      const less = await c.call('checkpoint_replay', {
+        ...asked,
+        dryRun: true,
+        anonymizeEverything: false,
+      });
+      const verified = await c.call('checkpoint_replay', {
+        ...asked,
+        verify: true,
+        anonymizeEverything: true,
+      });
+      const unconfirmed = await c.call('checkpoint_replay', {
+        ...asked,
+        dryRun: false,
+        maxRecords: 12,
+        mask: true,
+      });
+
+      expect(less.isError).toBe(true);
+      expect(textOf(less)).toContain(
+        'checkpoint_replay: anonymizeEverything takes true alone. Left out, the replay masks ' +
+          'when mask says so. Nothing was run.',
+      );
+      expect(verified.structuredContent).toMatchObject({ refusal: { code: 'ARGUMENTS' } });
+      expect(textOf(verified)).toContain(
+        'anonymizeEverything goes with a replay or its dry run: verify reads the choices',
+      );
+      expect(textOf(unconfirmed)).toContain(
+        'It goes in the mode standard: anonymizeEverything: true has it go further, given here too.',
+      );
+      expect(ran).toEqual([]);
+      await c.close();
+    });
+
+    it('is asked for by the setting of the server, which no call lowers, and never of a verification, whose line refuses it', async () => {
+      vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+      const { ran, run } = scripts((_script, args) => answering(args));
+      const c = client(run);
+      await c.initialized();
+
+      const planned = await c.call('checkpoint_replay', { ...asked, dryRun: true });
+      await c.call('checkpoint_replay', { ...asked, dryRun: true, mask: false });
+      await c.call('checkpoint_replay', { ...asked, verify: true });
+      const less = await c.call('checkpoint_replay', {
+        ...asked,
+        dryRun: true,
+        anonymizeEverything: false,
+      });
+
+      expect(ran.map((line) => line.args.slice(5))).toEqual([
+        ['--dry-run', FLAG, '--json'],
+        ['--dry-run', FLAG, '--json'],
+        ['--verify', '--json'],
+      ]);
+      // As the script reads them: a flag it refuses would have the verification refused.
+      for (const { args } of ran) {
+        expect(() =>
+          parseReplay(
+            args.filter((word) => word !== '--json'),
+            (line) => {
+              throw new Error(line);
+            },
+            {},
+          ),
+        ).not.toThrow();
+      }
+      expect(textOf(planned)).toContain(
+        `${replayMaskingWords('everything')} SANDFORGE_ANONYMIZATION=everything, set for this ` +
+          'server, asks for it.',
+      );
+      expect(textOf(planned)).not.toContain('Give anonymizeEverything: true again');
+      expect(textOf(less)).toContain(
+        'checkpoint_replay: anonymizeEverything takes true alone. This server is set to ' +
+          'anonymize everything (SANDFORGE_ANONYMIZATION=everything), and no call asks for ' +
+          'less: leave it out. Nothing was run.',
+      );
+      await c.close();
+    });
   });
 
   it('accepts by acceptUnmask and acceptErased, and never on its own, what a replay is refused for as DataOps masked or erased its org since, and never with a verification', async () => {

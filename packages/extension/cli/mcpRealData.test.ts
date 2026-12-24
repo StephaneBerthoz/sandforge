@@ -187,14 +187,22 @@ describe('how far a clone of a tool goes', () => {
     }
     expect(modeOfUnconfirmed('clone_org', ['--json'])).toBe('Its plan goes in the mode standard. ');
     expect(modeOfUnconfirmed('env_apply', ['--json'])).toBe('');
+    // A replay that masks says its mode as a clone does; one that does not has none.
+    expect(modeOfUnconfirmed('checkpoint_replay', ['replay', '--mask', '--json'])).toBe(
+      'It goes in the mode standard: anonymizeEverything: true has it go further, given here too. ',
+    );
+    expect(modeOfUnconfirmed('checkpoint_replay', ['replay', '--anonymize-everything'])).toBe(
+      'It goes in the mode everything. ',
+    );
+    expect(modeOfUnconfirmed('checkpoint_replay', ['replay', '--json'])).toBe('');
   });
 
   it('refuses a value of the variable it does not know, which it took for nothing, naming the two it does', () => {
     for (const value of ['all', 'true', '1', 'every', 'ask', '--anonymize-everything']) {
       expect(serverSettingRefusal({ SANDFORGE_ANONYMIZATION: value })).toBe(
-        `SANDFORGE_ANONYMIZATION is "${value}": everything has clone_record, clone_records and ` +
-          'clone_org_plan go as with anonymizeEverything: true, standard or leaving it out has ' +
-          'each go as its call says. The server did not start.',
+        `SANDFORGE_ANONYMIZATION is "${value}": everything has clone_record, clone_records, ` +
+          'clone_org_plan and checkpoint_replay go as with anonymizeEverything: true, standard or ' +
+          'leaving it out has each go as its call says. The server did not start.',
       );
     }
     for (const value of [undefined, '', ' ', 'standard', 'everything', ' Everything ']) {

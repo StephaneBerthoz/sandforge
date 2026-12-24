@@ -1,0 +1,101 @@
+/**
+ * How far `checkpoint_replay` masks: the parameter that has it mask
+ * everything, as the clones take it (`mcpRealData.ts`), the setting of the
+ * server no call lowers, and what the answer says is masked and what stays.
+ *
+ * Its own module, so that the server's file gains the calls alone.
+ */
+
+import type { RunAnonymizationMode } from '@sandforge/shared';
+import { z } from 'zod';
+import { EVERYTHING_ADDS, replayMaskingWords } from './anonymizationWords.js';
+import { FAILED_EXIT } from './exitCodes.js';
+import {
+  EVERYTHING_PARAMETER,
+  askedByTheServer,
+  everythingFlagOf,
+  lessRefused,
+  modeOfCall,
+} from './mcpRealData.js';
+
+/** What of a call says how its replay masks. */
+interface MaskingArgs {
+  dryRun?: boolean | undefined;
+  verify?: true | undefined;
+  mask?: boolean | undefined;
+  anonymizeEverything?: true | undefined;
+}
+
+/** What the `anonymizeEverything` parameter of `checkpoint_replay` says. */
+export const REPLAY_EVERYTHING_WORDS =
+  `true: mask, and ${EVERYTHING_ADDS} too; the answer says what stays. Ask the person using you ` +
+  'whether they want it, and give it again in the replay. false is refused.';
+
+/**
+ * The flags of a replay's line that say how it masks. A verification takes
+ * neither: it reads the choices its replay was made with, and its line is
+ * refused with one.
+ */
+export function replayMaskingFlags(args: MaskingArgs): string[] {
+  if (args.verify === true) return [];
+  return [...(args.mask === true ? ['--mask'] : []), ...everythingFlagOf(args)];
+}
+
+/**
+ * What a call of `checkpoint_replay` is refused for by its keys alone, never
+ * repeating one: a key of a `.sfcheckpoint` given as an argument, and
+ * `anonymizeEverything: false`. Nothing for any other.
+ */
+export function replayRefusedFirst(raw: Record<string, unknown>): string | undefined {
+  const keys = Object.keys(raw).filter((key) => /key/i.test(key) && key !== 'keyEnv');
+  if (keys.length > 0) {
+    return (
+      `checkpoint_replay takes no key (${keys.join(', ')}): a key in the arguments stays in ` +
+      "the agent's context and in its client's logs. keyEnv names the variable of the " +
+      "server's environment that holds it, which the person using you sets where the " +
+      'server is started. Nothing was run.'
+    );
+  }
+  return raw['anonymizeEverything'] === false
+    ? lessRefused('checkpoint_replay', 'Left out, the replay masks when mask says so.')
+    : undefined;
+}
+
+/** What a replay's answer says of its masking, as `--json` writes it. */
+const answerSchema = z.object({
+  choices: z.object({
+    mask: z.literal(true),
+    anonymizationMode: z.enum(['standard', 'everything']).optional(),
+  }),
+});
+
+/** The mode an answer says its replay masks in; none of one that does not mask, or did not say. */
+function modeOfAnswer(answer: unknown): RunAnonymizationMode | undefined {
+  const read = answerSchema.safeParse(answer);
+  return read.success ? (read.data.choices.anonymizationMode ?? 'standard') : undefined;
+}
+
+/**
+ * What the server adds to the answer of a replay that masks, or of its dry
+ * run: what is masked and what is not, and, before anything is written, the
+ * question the person answers, as for a clone. Nothing of one that does not
+ * mask, of a verification, nor of a replay refused, which wrote nothing.
+ */
+export function replayMaskingLines(args: MaskingArgs, code: number, answer: unknown): string[] {
+  const asks = args.dryRun === true;
+  const mode = modeOfAnswer(answer);
+  if (mode === undefined || args.verify === true || (!asks && code === FAILED_EXIT)) return [];
+  return [
+    `This replay is masked. ${replayMaskingWords(mode)}${askedByTheServer({ mode }, args)}`,
+    ...(asks && mode === 'standard'
+      ? [
+          'Ask the person using you before you confirm, and wait for the answer: should most of ' +
+            `those be replaced too (${EVERYTHING_PARAMETER} in the dry run and in the replay), or ` +
+            'copied as they are?',
+        ]
+      : []),
+    ...(asks && args.anonymizeEverything === true && modeOfCall({}) === 'standard'
+      ? [`Give ${EVERYTHING_PARAMETER} again in the replay: without it, it masks as mask says.`]
+      : []),
+  ];
+}

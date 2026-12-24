@@ -106,6 +106,12 @@ import {
   scopedRealDataWords,
 } from './mcpRealData.js';
 import {
+  REPLAY_EVERYTHING_WORDS,
+  replayMaskingFlags,
+  replayMaskingLines,
+  replayRefusedFirst,
+} from './mcpReplayMasking.js';
+import {
   ANSWER_READ,
   BUDGET_WORDS,
   answerRead,
@@ -1103,6 +1109,7 @@ interface ReplayArgs {
   owners?: 'same' | 'me' | undefined;
   customSettings?: boolean | undefined;
   mask?: boolean | undefined;
+  anonymizeEverything?: true | undefined;
   again?: boolean | undefined;
   acceptAutomation?: boolean | undefined;
   acceptEmails?: boolean | undefined;
@@ -1120,6 +1127,7 @@ const NOT_WITH_VERIFY = [
   'owners',
   'customSettings',
   'mask',
+  'anonymizeEverything',
   'again',
   'acceptAutomation',
   'acceptEmails',
@@ -1219,7 +1227,7 @@ export function checkpointReplayLine(args: ReplayArgs): string[] {
     ...(args.excludedObjects ?? []).flatMap((name) => ['--exclude-object', name]),
     ...(args.owners !== undefined ? ['--owners', args.owners] : []),
     ...(args.customSettings === true ? ['--custom-settings'] : []),
-    ...(args.mask === true ? ['--mask'] : []),
+    ...replayMaskingFlags(args),
     ...(args.again === true ? ['--again'] : []),
     ...(args.muteAutomation === true ? ['--mute-automation'] : []),
     ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
@@ -3704,6 +3712,7 @@ export const TOOLS: readonly ServedTool[] = [
             'Required of a checkpoint of a Partial Copy, a Full or a Staging sandbox, which may ' +
             'hold real data.',
         ),
+        anonymizeEverything: z.literal(true).optional().describe(REPLAY_EVERYTHING_WORDS),
         again: acceptance(
           'Replay over what the replays of this checkpoint before created in target, which ' +
             'goes first, deleted. Only once the person using you has agreed to it.',
@@ -3731,15 +3740,7 @@ export const TOOLS: readonly ServedTool[] = [
         checkpointFirst: checkpointFirst('the replay'),
       })
       .superRefine(refuseReplay),
-    refuseFirst: (raw) => {
-      const keys = Object.keys(raw).filter((key) => /key/i.test(key) && key !== 'keyEnv');
-      return keys.length > 0
-        ? `checkpoint_replay takes no key (${keys.join(', ')}): a key in the arguments stays in ` +
-            "the agent's context and in its client's logs. keyEnv names the variable of the " +
-            "server's environment that holds it, which the person using you sets where the " +
-            'server is started. Nothing was run.'
-        : undefined;
-    },
+    refuseFirst: replayRefusedFirst,
     writesTo: (args) => (args.dryRun === false ? args.target : undefined),
     writes: 'creates there the records of the checkpoint, with new Ids',
     readFirst: 'checkpoint_replay with dryRun: true says what it would create, link and leave',
@@ -3758,6 +3759,7 @@ export const TOOLS: readonly ServedTool[] = [
         'says what it would delete.',
       '--again': "is this tool's again: true, once the person using you has agreed to it.",
       '--mask': "is this tool's mask: true.",
+      '--anonymize-everything': `is this tool's ${EVERYTHING_PARAMETER}.`,
       '--max-records':
         "is this tool's maxRecords: the count the dry run said, once the person using you has " +
         'agreed to that many.',
@@ -3779,7 +3781,8 @@ export const TOOLS: readonly ServedTool[] = [
     // Whatever its code: a configuration a replay lacks is a refusal, exit 1.
     settle: async (args, _prepared, { ran, parts }) => {
       const words = replayConfigWords(args, `${ran.stderr}\n${ran.stdout}`);
-      return words === undefined ? parts : { ...parts, added: [...parts.added, words] };
+      const masking = replayMaskingLines(args, ran.code, parts.answer);
+      return { ...parts, added: [...parts.added, ...masking, ...(words ? [words] : [])] };
     },
     run: (args) => ({ script: 'sandforge-checkpoint', args: checkpointReplayLine(args) }),
   }),
@@ -5497,11 +5500,10 @@ Environment:
                                 as ${WRITE_ORGS_FLAG}, for a client whose configuration sets
                                 variables
   ${ANONYMIZATION_ENV}=everything
-                                clone_record, clone_records and clone_org_plan go as with
-                                ${EVERYTHING_PARAMETER}, and none asks for less;
-                                env_apply goes by its file and checkpoint_replay by its mask,
-                                whatever it says; standard, or leaving it out: as each call
-                                says
+                                clone_record, clone_records, clone_org_plan and
+                                checkpoint_replay go as with ${EVERYTHING_PARAMETER},
+                                and none asks for less; env_apply goes by its file, whatever
+                                it says; standard, or leaving it out: as each call says
   ${READ_ONLY_VARIABLE}=1     as ${READ_ONLY_FLAG}
 
   --help                        this text

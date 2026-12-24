@@ -72,7 +72,9 @@ export const ANONYMIZE_EVERYTHING_WORDS =
 
 /** What each value of `SANDFORGE_ANONYMIZATION` has the server do. */
 const SERVER_WORDS: SettingWords = {
-  everything: 'clone_record, clone_records and clone_org_plan go as with ' + EVERYTHING_PARAMETER,
+  everything:
+    'clone_record, clone_records, clone_org_plan and checkpoint_replay go as with ' +
+    EVERYTHING_PARAMETER,
   standard: 'each go as its call says',
   end: 'The server did not start.',
 };
@@ -87,12 +89,12 @@ export function serverSettingRefusal(env: Environment = process.env): string | u
 }
 
 /**
- * The mode a clone of a tool goes in: `everything` when its call asks for
+ * The mode a clone or a replay of a tool goes in: `everything` when its call asks for
  * it, or when the environment of this server does
  * (`SANDFORGE_ANONYMIZATION`), which no call lowers. The scripts are not
  * handed the variable (`scriptRunner.ts`): the line says it.
  */
-function modeOfCall(
+export function modeOfCall(
   args: { anonymizeEverything?: boolean | undefined },
   env: Environment = process.env,
 ): RunAnonymizationMode {
@@ -142,11 +144,16 @@ export function planBelowTheServer(
   };
 }
 
-/** The tools that clone, whose call says how far the source is anonymized. */
-const CLONES: ReadonlySet<string> = new Set(['clone_record', 'clone_records', 'clone_org']);
+/** The tools that copy records, whose call says how far they are anonymized. */
+const COPIES: ReadonlySet<string> = new Set([
+  'clone_record',
+  'clone_records',
+  'clone_org',
+  'checkpoint_replay',
+]);
 
 /**
- * What the refusal of a clone called without its `confirm` says of the mode
+ * What the refusal of a copy called without its `confirm` says of the mode
  * it would go in; nothing for another tool. A dry run in the mode
  * `everything`, then a clone without the parameter, went in `standard`
  * without a word.
@@ -154,8 +161,10 @@ const CLONES: ReadonlySet<string> = new Set(['clone_record', 'clone_records', 'c
  * @param line - The arguments its script would run with.
  */
 export function modeOfUnconfirmed(tool: string, line: readonly string[]): string {
-  if (!CLONES.has(tool)) return '';
+  if (!COPIES.has(tool)) return '';
   if (line.includes(ANONYMIZE_EVERYTHING_FLAG)) return 'It goes in the mode everything. ';
+  // A replay that does not mask has no mode: its dry run says whether it may go so.
+  if (tool === 'checkpoint_replay' && !line.includes('--mask')) return '';
   return tool === 'clone_org'
     ? 'Its plan goes in the mode standard. '
     : `It goes in the mode standard: ${EVERYTHING_PARAMETER} has it go further, given here too. `;
@@ -217,11 +226,21 @@ export function realDataRefusalOf(
     return `${tool}: the anonymization of the source cannot be turned off. ${realData} Nothing was run.`;
   }
   if (raw['anonymizeEverything'] !== false) return undefined;
+  return lessRefused(tool, `Left out, the clone is anonymized all the same. ${BY_DEFAULT}`);
+}
+
+/**
+ * The refusal of `anonymizeEverything: false`, by any tool that takes it:
+ * the person may have set the server higher, and left out, it asks nothing.
+ *
+ * @param leftOut - What the call does without the parameter.
+ */
+export function lessRefused(tool: string, leftOut: string): string {
   const without =
     modeOfCall({}) === 'everything'
       ? `This server is set to anonymize everything (${ANONYMIZATION_ENV}=everything), and no ` +
         'call asks for less: leave it out.'
-      : `Left out, the clone is anonymized all the same. ${BY_DEFAULT}`;
+      : leftOut;
   return `${tool}: anonymizeEverything takes true alone. ${without} Nothing was run.`;
 }
 
@@ -305,8 +324,8 @@ function leavesAChoice({ mode, copied }: AnonymizationSaid): boolean {
 }
 
 /** That the environment of this server, and no parameter, asked for everything. */
-function askedByTheServer(
-  said: AnonymizationSaid,
+export function askedByTheServer(
+  said: Pick<AnonymizationSaid, 'mode'>,
   args: { anonymizeEverything?: boolean | undefined },
 ): string {
   return said.mode === 'everything' && args.anonymizeEverything !== true
