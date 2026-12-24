@@ -17,7 +17,10 @@
  *   passes Luhn, as the detector takes them (`paymentIdentifiers`);
  * - a value the same run masks in another field of the record — a name, an
  *   email, a phone, an address — becomes what the run writes there, so that
- *   the text still speaks of the record's made-up person.
+ *   the text still speaks of the record's made-up person;
+ * - the full name of someone else the run copies, and the name of a company
+ *   the record is tied to, become what the run writes on their own records,
+ *   where the run holds them (`RunNames`).
  *
  * It finds what the personal data detector's content patterns find
  * (`PIIDetector.getPatterns()`, {@link REDACTED_DETECTOR_PATTERNS}), read
@@ -29,8 +32,8 @@
  * hyphens as by hyphens; and a date, a year range, an amount, a case number
  * or the digits of a link are left alone.
  *
- * What it does not recognize stays: the name of someone the record does not
- * hold, a street written in the text. A field that is personal as a whole is
+ * What it does not recognize stays: the name of someone neither the record
+ * nor the run holds, a street written in the text. A field that is personal as a whole is
  * masked by another method.
  */
 
@@ -103,10 +106,34 @@ export interface KnownValue {
   field?: string;
 }
 
+/** A full name found in a text: where it stands, and what takes its place. */
+export interface NameFound {
+  start: number;
+  end: number;
+  replacement: string;
+}
+
+/**
+ * What the run copies besides the record a text is of (`RunNames`), read for
+ * that record: the people of the run, and the companies the record is tied to.
+ */
+export interface NamesAround {
+  /** The companies the record is tied to, looked for as its own values are. */
+  readonly companies: readonly KnownValue[];
+  /**
+   * The full names of the run's people in a text, none over another.
+   *
+   * @param apart - What no name is looked for in, start and end: an address, a link.
+   */
+  foundIn: (text: string, apart: ReadonlyArray<readonly [number, number]>) => NameFound[];
+}
+
 /** What redact needs besides the text. */
 export interface RedactionOptions {
   /** The values the same run masks in the record's other fields. */
   known?: readonly KnownValue[];
+  /** The names the run writes on its other records, where it holds them. */
+  names?: NamesAround | undefined;
   /**
    * A keyed digest, in hex: the run's own, so that an address or a number not
    * held by the record gets the same replacement wherever it appears in the
@@ -369,6 +396,8 @@ interface Known {
   phones: Map<string, { prefix: string; replacement: string }>;
   /** The other values, each found as whole words whatever their case. */
   words: Array<{ pattern: RegExp; replacement: string }>;
+  /** The names of the run's other records. */
+  names?: NamesAround;
 }
 
 /** What replaces a value of the record: what the run writes, or the token where it writes nothing. */
@@ -555,9 +584,14 @@ export function isPlaceholder(original: string): boolean {
 }
 
 /** The record's values sorted by how each is found in a text. */
-function knownOf(values: readonly KnownValue[]): Known {
-  const known: Known = { emails: new Map(), phones: new Map(), words: [] };
-  for (const value of values) {
+function knownOf({ known: own = [], names }: RedactionOptions): Known {
+  const known: Known = {
+    emails: new Map(),
+    phones: new Map(),
+    words: [],
+    ...(names ? { names } : {}),
+  };
+  for (const value of names ? [...own, ...names.companies] : own) {
     const original = value.original.trim();
     if (original.length < 2 || original === value.masked || isPlaceholder(original)) continue;
     const replacement = replacementOf(value);
@@ -940,6 +974,15 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
       add(index, value.length, 1, replacement);
     }
   }
+  if (known.names) {
+    // No name is looked for in an address or a link: each is replaced or kept whole.
+    const addresses = found
+      .filter(({ rank }) => rank === 0)
+      .map(({ start, end }): [number, number] => [start, end]);
+    for (const { start, end, replacement } of known.names.foundIn(text, [...addresses, ...links])) {
+      add(start, end - start, 1, replacement);
+    }
+  }
   const ibans = ibansOf(text).filter(([start]) => !inLink(start));
   for (const [start, end] of ibans) add(start, end - start, 2, REDACTION_TOKENS.iban);
   for (const { index, found: nir } of matchesOf(NIR_IN_TEXT, text)) {
@@ -1026,7 +1069,7 @@ function redactTag(tag: string, known: Known, digest: (input: string) => string)
  * @returns The text itself when it holds nothing to redact and fits.
  */
 export function redactText(text: string, options: RedactionOptions): string {
-  const known = knownOf(options.known ?? []);
+  const known = knownOf(options);
   let redacted = '';
   let at = 0;
   for (const { index, found: tag } of matchesOf(MARKUP, text)) {

@@ -1,0 +1,554 @@
+/**
+ * The people and the companies a run copies, by the name the source holds and
+ * the one the run writes: what a copy in the mode `everything` reads its texts
+ * for, besides what the record of the text holds itself.
+ *
+ * A text was compared with the values of its own record alone: "Spoke to
+ * Marie Dupont" in a case comment reached the target with the real name of a
+ * contact of the same run, whose own record was given another one.
+ *
+ * - A person is found by a first and a last name together, in either order,
+ *   "Marie Dupont", "DUPONT Marie", "Dupont, Marie", whatever the case and the
+ *   accents, a middle name of the record or an initial between them. Each part
+ *   becomes what the run writes for it, what stands between them kept.
+ * - A company is looked for only in the texts of the records tied to it: those
+ *   that point at it, and those that point at one of them, a comment on its
+ *   case. "Orange" or "Total" is a word everywhere else.
+ *
+ * What stays: a first or a last name alone — "Rose", "Martin", "Paris" are
+ * words —, a name written otherwise than its record holds it, someone the run
+ * does not copy.
+ *
+ * A text is read word by word, each looked up among the words a name begins
+ * with: its cost does not grow with the names. They are held in memory for the
+ * time of the run, up to a bound the run says when it meets it
+ * ({@link RunNames.past}), and never written, said nor logged.
+ */
+
+import {
+  isPlaceholder,
+  withPlainSeparators,
+  REDACTED_VALUE_TOKEN,
+  type KnownValue,
+  type NameFound,
+  type NamesAround,
+} from './textRedaction.js';
+
+/** The most people a run keeps the names of, and the most companies: some 50 MB each. */
+export const RUN_NAMES_MOST = 200_000;
+
+/** A word of a name or of a text; or an apostrophe a rich text writes as an entity. */
+const PIECE = /&(?:#39|#x27|#8217|apos|rsquo);|[\p{L}\p{M}\p{N}]+/gu;
+
+/** The most words a first name, and a last name, is looked for in: past it, a value is no name. */
+const FIRST_WORDS = 4;
+const LAST_WORDS = 6;
+
+/** The most words of a middle name between the two. */
+const MIDDLE_WORDS = 2;
+
+/** What may stand between two names of a person: spaces, the end of a line; after an initial, its dot. */
+const SPACED = /^(?:[^\S\r\n]+|[^\S\r\n]*\r?\n[^\S\r\n]*)$/;
+const DOTTED = /^\.[^\S\r\n]*$/;
+
+/** A hyphen or an apostrophe within a name: "Jean-Pierre", "O'Brien". */
+const HYPHEN = /^-$/;
+const APOSTROPHE = /^(?:['\u2019\u2018\u02bc\u00b4`]\s?|&(?:#39|#x27|#8217|apos|rsquo);)$/;
+
+/** Between a last name and the first name after it: "Dupont, Marie". */
+const COMMA = /^\s*,\s*$/;
+
+/** A sign two words of one name may hold between them: "Dupont (Martin)", "Dupont/Martin". */
+const SIGNED = /^[^\S\r\n]?[()/&"][^\S\r\n]?$/;
+
+/** How two words of a text are joined; undefined where no name runs over what is between them. */
+type Join = 'space' | 'dot' | 'hyphen' | 'apostrophe' | 'sign' | 'comma' | undefined;
+
+/** A word shortened before an apostrophe, in French: "d'Anne Martin" names Anne Martin, "O'Brien" is one name. */
+const ELIDED = /^(?:[cdjlmnst]|(?:jus|lors|puis|quoi)?qu)$/;
+
+/** Letters no decomposition takes apart. */
+const LETTERS: Readonly<Record<string, string>> = {
+  ß: 'ss',
+  œ: 'oe',
+  æ: 'ae',
+  ø: 'o',
+  ł: 'l',
+  đ: 'd',
+};
+
+/**
+ * First names that are a verb of any sentence as well: "we will price it"
+ * names no Will Price. Looked for with their capitals alone.
+ */
+const ALSO_A_VERB: ReadonlySet<string> = new Set(
+  'will may can mark grant bill rob sue drew chase hope'.split(' '),
+);
+
+/**
+ * What a first name field holds that is none: a title, or a service typed as
+ * a contact — "Service Client", "Main Office" —, which every text may say.
+ */
+const NO_FIRST_NAME: ReadonlySet<string> = new Set(
+  (
+    'mr mrs ms miss mx dr mme mlle monsieur madame mademoiselle maitre docteur herr frau senor ' +
+    'senora sr sra prof the le la les de du des new main general test demo info admin ' +
+    'administration office team equipe service services support contact customer client clients ' +
+    'kunde cliente user users sales vente ventes ventas vertrieb marketing commercial account ' +
+    'accounts accounting billing compta comptabilite buchhaltung direction accueil reception ' +
+    'standard technical technique human ressources resources purchasing achats company societe ' +
+    'empresa firma non no unknown inconnu'
+  ).split(' '),
+);
+
+/** Titles written before a first name in its field, "Dr Marie": no part of it. */
+const TITLE = /^(?:mr|mrs|ms|miss|mx|dr|mme|mlle|monsieur|madame|herr|frau|prof)$/;
+
+/** What the run writes for a person's name. */
+export interface NameWritten {
+  first: string | null;
+  last: string | null;
+}
+
+/** A person of the run, as the source holds their name. */
+export interface PersonOfTheRun {
+  /** The id of their record in the source. */
+  id: string;
+  first: unknown;
+  last: unknown;
+  middle?: unknown;
+}
+
+/** A person kept: what the run writes, and the next one who holds the same name. */
+interface Kept {
+  id: string;
+  /** What the run writes; of a name held whole, `whole` alone. */
+  first: string | null;
+  last: string | null;
+  whole?: string | null;
+  /** Their middle name, folded. */
+  middle?: string;
+  next?: Kept;
+}
+
+/** The most people of one name kept apart: past it, a text takes the name of one of them. */
+const SAME_NAME_MOST = 50;
+
+/** A word without its case nor its accents. */
+function folded(word: string): string {
+  const lower = word.toLowerCase();
+  if (/^[a-z0-9]*$/.test(lower)) return lower;
+  return lower
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]+/g, '')
+    .replace(/[ßœæøłđ]/g, (letter) => LETTERS[letter]);
+}
+
+/** The words of a name, folded. */
+function wordsOfName(name: string): string[] {
+  return (name.match(PIECE) ?? []).filter((piece) => !piece.startsWith('&')).map(folded);
+}
+
+/**
+ * The words of a value a first name is looked for by, its title and a trailing
+ * initial left out. One initial alone is none: "M. Martin" is any Mr Martin.
+ */
+function firstNameWords(value: string): string[] | undefined {
+  const words = wordsOfName(value);
+  while (words.length > 1 && TITLE.test(words[0])) words.shift();
+  // "John Q." is John: an initial is read between the two names of any person.
+  while (words.length > 1 && words[words.length - 1].length === 1) words.pop();
+  if (words.length === 0 || words.length > FIRST_WORDS || /^[a-z]$/.test(words[0])) {
+    return undefined;
+  }
+  return words.every((word) => NO_FIRST_NAME.has(word)) ? undefined : words;
+}
+
+/** The words of a value a last name is looked for by: one letter is an initial, "Plan B". */
+function lastNameWords(value: string): string[] | undefined {
+  const words = wordsOfName(value);
+  if (words.length === 0 || words.length > LAST_WORDS || /^[a-z]$/.test(words.join(' '))) {
+    return undefined;
+  }
+  return words;
+}
+
+/** The first fifteen characters of a record id, by which either length of it is one. */
+function idKey(id: string): string {
+  return id.length === 18 ? id.slice(0, 15) : id;
+}
+
+/** Whether a value may be a record's id: a lookup, read as any other value of the row. */
+function mayBeAnId(value: unknown): value is string {
+  return typeof value === 'string' && (value.length === 18 || value.length === 15);
+}
+
+/** The names of a run: see the module's comment. */
+export class RunNames {
+  /** The people, by the folded words of their first name and of their last name. */
+  private readonly people = new Map<string, Kept>();
+
+  /**
+   * The words a first or a last name begins with, and of how many words the
+   * names that begin so are: a bit per length, those of a first name first.
+   */
+  private readonly begins = new Map<string, number>();
+
+  /** The companies, by the id of their record. */
+  private readonly companies = new Map<string, KnownValue>();
+
+  /** The companies the records read point at, by the id of each record. */
+  private readonly ties = new Map<string, readonly KnownValue[]>();
+
+  private kept = 0;
+
+  /** What a bound left out: people or companies past it, or records whose companies are not kept. */
+  readonly past: { people?: true; companies?: true } = {};
+
+  constructor(private readonly most: number = RUN_NAMES_MOST) {}
+
+  /** How many people it holds. */
+  get size(): number {
+    return this.kept;
+  }
+
+  /** How many companies it holds. */
+  get companiesHeld(): number {
+    return this.companies.size;
+  }
+
+  /** How many more people it takes. */
+  get room(): number {
+    return Math.max(0, this.most - this.kept);
+  }
+
+  /**
+   * Take a person of the run, once.
+   *
+   * @param written - What the run writes for the names; asked only of a person
+   *   taken. One the run writes as read is no one to look for.
+   */
+  addPerson(person: PersonOfTheRun, written: () => NameWritten): void {
+    const { first, last } = person;
+    if (typeof first !== 'string' || typeof last !== 'string') return;
+    if (isPlaceholder(first) || isPlaceholder(last)) return;
+    const firsts = firstNameWords(first);
+    const lasts = lastNameWords(last);
+    if (!firsts || !lasts) return;
+    this.keep(person.id, firsts, lasts, () => {
+      const names = written();
+      if (names.first === first && names.last === last) return undefined;
+      const middle =
+        typeof person.middle === 'string' ? wordsOfName(person.middle).join(' ') : undefined;
+      return { id: person.id, ...names, ...(middle ? { middle } : {}) };
+    });
+  }
+
+  /**
+   * Take a person whose name one field holds whole — the name a web form
+   * supplied, an assistant's —, once. One word is no full name.
+   */
+  addWhole(id: string, name: unknown, written: () => string | null): void {
+    if (typeof name !== 'string' || isPlaceholder(name)) return;
+    // Split at its first space, "Jean-Pierre Martin" is Jean-Pierre and Martin;
+    // or at its comma, "Martin, Jean-Pierre".
+    const parts = withPlainSeparators(name).trim().split(/\s+/);
+    while (parts.length > 2 && TITLE.test(wordsOfName(parts[0]).join(' '))) parts.shift();
+    const [last, first] = parts.join(' ').split(/\s*,\s*/);
+    const firsts = firstNameWords(first ?? parts[0]);
+    const lasts = lastNameWords(first === undefined ? parts.slice(1).join(' ') : last);
+    if (!firsts || !lasts) return;
+    this.keep(id, firsts, lasts, () => {
+      const whole = written();
+      return whole === name ? undefined : { id, first: null, last: null, whole };
+    });
+  }
+
+  private keep(
+    id: string,
+    firsts: readonly string[],
+    lasts: readonly string[],
+    make: () => Kept | undefined,
+  ): void {
+    const key = `${firsts.join(' ')}|${lasts.join(' ')}`;
+    let last = this.people.get(key);
+    for (let same = 1; last !== undefined; same++) {
+      if (last.id === id || same >= SAME_NAME_MOST) return;
+      if (last.next === undefined) break;
+      last = last.next;
+    }
+    if (this.kept >= this.most) {
+      this.past.people = true;
+      return;
+    }
+    const kept = make();
+    if (!kept) return;
+    this.kept++;
+    if (last) last.next = kept;
+    else this.people.set(key, kept);
+    this.beginsWith(firsts[0], 1 << (firsts.length - 1));
+    this.beginsWith(lasts[0], 1 << (FIRST_WORDS + lasts.length - 1));
+  }
+
+  private beginsWith(word: string, bit: number): void {
+    const bits = this.begins.get(word) ?? 0;
+    if ((bits & bit) === 0) this.begins.set(word, bits | bit);
+  }
+
+  /** Take a company of the run, once: looked for in the texts of the records tied to it alone. */
+  addCompany(id: string, name: unknown, written: () => string | null): void {
+    if (typeof name !== 'string' || name.trim() === '') return;
+    const key = idKey(id);
+    if (this.companies.has(key)) return;
+    if (this.companies.size >= this.most) {
+      this.past.companies = true;
+      return;
+    }
+    const masked = written();
+    if (masked !== name) this.companies.set(key, { original: name, masked });
+  }
+
+  /** Whether it holds nothing to look for. */
+  get empty(): boolean {
+    return this.kept === 0 && this.companies.size === 0;
+  }
+
+  /**
+   * What the texts of one record are read for: the people of the run, those
+   * it is about first where two have one name, and the companies it is tied
+   * to.
+   *
+   * @param record - The record as the source holds it, its lookups by the
+   *   source's ids.
+   */
+  around(record: Readonly<Record<string, unknown>>): NamesAround {
+    const id = typeof record['Id'] === 'string' ? record['Id'] : undefined;
+    const about = new Set<string>();
+    const direct = new Set<KnownValue>();
+    const through = new Set<KnownValue>();
+    for (const [field, value] of Object.entries(record)) {
+      if (!mayBeAnId(value)) continue;
+      const key = idKey(value);
+      about.add(key);
+      // Its own name is its own value, looked for as such.
+      if (field === 'Id') continue;
+      const company = this.companies.get(key);
+      if (company) direct.add(company);
+      for (const tied of this.ties.get(key) ?? []) through.add(tied);
+    }
+    if (id !== undefined && direct.size > 0) {
+      if (this.ties.size < this.most) this.ties.set(idKey(id), [...direct]);
+      else this.past.companies = true;
+    }
+    return {
+      companies: [...new Set([...direct, ...through])],
+      foundIn: (text, apart) => this.foundIn(text, apart, about),
+    };
+  }
+
+  /**
+   * The full names of the people it holds in a text, first to last, none over
+   * another, each with what takes its place.
+   *
+   * @param text - The text, or a part of one: any markup is its caller's.
+   * @param apart - What no name is looked for in, start and end: an address, a link.
+   * @param about - The records the text's record points at, and itself, by
+   *   the first fifteen characters of their ids: of two people of one name,
+   *   the one among them.
+   */
+  foundIn(
+    text: string,
+    apart: ReadonlyArray<readonly [number, number]> = [],
+    about: ReadonlySet<string> = new Set(),
+  ): NameFound[] {
+    const found: NameFound[] = [];
+    if (this.kept === 0) return found;
+    const read = new WordsOfText(text);
+    for (let at = 0; at < read.count; at++) {
+      const bits = this.begins.get(read.words[at]) ?? 0;
+      if (bits === 0) continue;
+      const match = this.matchAt(read, at, bits, about);
+      if (!match) continue;
+      const start = read.starts[at];
+      const end = read.ends[match.end - 1];
+      if (apart.some(([from, to]) => from < end && start < to)) continue;
+      if (match.replacement === text.slice(start, end)) continue;
+      found.push({ start, end, replacement: match.replacement });
+      at = match.end - 1;
+    }
+    return found;
+  }
+
+  /** The longest name that starts at the word `at`, the word past its end, and what replaces it. */
+  private matchAt(
+    read: WordsOfText,
+    at: number,
+    bits: number,
+    about: ReadonlySet<string>,
+  ): { end: number; replacement: string } | undefined {
+    // The end of a compound name is another name: "Anne-Marie Dupont" is no Marie Dupont.
+    const before = read.joinAfter(at - 1);
+    if (before === 'hyphen') return undefined;
+    if (before === 'apostrophe' && !ELIDED.test(read.words[at - 1])) return undefined;
+    let best: { end: number; replacement: string } | undefined;
+    const take = (end: number, replacement: () => string): void => {
+      if (read.joinAfter(end - 1) === 'hyphen') return;
+      if (best === undefined || end > best.end) best = { end, replacement: replacement() };
+    };
+    for (let length = 1; length <= FIRST_WORDS; length++) {
+      if ((bits & (1 << (length - 1))) === 0) continue;
+      const first = read.name(at, length);
+      if (first === undefined) continue;
+      const from = at + length;
+      for (let middle = 0; middle <= MIDDLE_WORDS; middle++) {
+        const last = from + middle;
+        if (read.joinAfter(last - 1) !== 'space') {
+          if (read.joinAfter(last - 1) === 'hyphen') continue;
+          break;
+        }
+        const between = middle === 0 ? undefined : read.words.slice(from, last).join(' ');
+        if (between?.length === 1 && !read.isInitial(from)) continue;
+        this.eachLast(read, last, (name, end) => {
+          const kept = this.person(`${first}|${name}`, about, between);
+          if (!kept || !read.isNamed(at, length, at, end)) return;
+          take(end, () => composed(kept.first, read.between(last - 1), kept.last, kept));
+        });
+      }
+    }
+    this.eachLast(read, at, (last, from) => {
+      const join = read.joinAfter(from - 1);
+      if (join !== 'space' && join !== 'comma') return;
+      const firstBits = this.begins.get(read.words[from]) ?? 0;
+      for (let length = 1; length <= FIRST_WORDS; length++) {
+        if ((firstBits & (1 << (length - 1))) === 0) continue;
+        const first = read.name(from, length);
+        const kept = first === undefined ? undefined : this.person(`${first}|${last}`, about);
+        if (!kept || !read.isNamed(from, length, at, from + length)) continue;
+        let end = from + length;
+        // Their middle name after it goes with it: "DUPONT Marie Anne".
+        const middle = kept.middle?.split(' ') ?? [];
+        if (
+          middle.length > 0 &&
+          read.joinAfter(end - 1) === 'space' &&
+          middle.every((word, index) => read.words[end + index] === word)
+        ) {
+          end += middle.length;
+        }
+        take(end, () => composed(kept.last, read.between(from - 1), kept.first, kept));
+      }
+    });
+    return best;
+  }
+
+  /** Each last name a person of the run may have that starts at a word, with the word past its end. */
+  private eachLast(read: WordsOfText, at: number, each: (last: string, end: number) => void): void {
+    const bits = (this.begins.get(read.words[at]) ?? 0) >> FIRST_WORDS;
+    for (let length = 1; bits >> (length - 1) !== 0; length++) {
+      if ((bits & (1 << (length - 1))) === 0) continue;
+      const last = read.name(at, length);
+      if (last !== undefined) each(last, at + length);
+    }
+  }
+
+  /**
+   * The person a text names: of those of the name, one its record is about,
+   * else the first. With words between the two names, one whose middle name
+   * they are, or whoever it is where they are one initial.
+   */
+  private person(key: string, about: ReadonlySet<string>, between?: string): Kept | undefined {
+    let first: Kept | undefined;
+    for (let kept = this.people.get(key); kept !== undefined; kept = kept.next) {
+      if (between !== undefined && between.length > 1 && kept.middle !== between) continue;
+      if (about.has(idKey(kept.id))) return kept;
+      first ??= kept;
+    }
+    return first;
+  }
+}
+
+/** Two names as the run writes them, what stood between them kept; the token where it writes neither. */
+function composed(
+  one: string | null,
+  between: string,
+  other: string | null,
+  { whole }: Pick<Kept, 'whole'>,
+): string {
+  if (whole !== undefined) return whole ? whole : REDACTED_VALUE_TOKEN;
+  if (one && other && one !== other) return `${one}${between}${other}`;
+  return one || other || REDACTED_VALUE_TOKEN;
+}
+
+/** The words of a text, folded, where each stands and how two of them are joined. */
+class WordsOfText {
+  readonly words: string[] = [];
+  readonly starts: number[] = [];
+  readonly ends: number[] = [];
+  private readonly plain: string;
+
+  constructor(private readonly text: string) {
+    this.plain = withPlainSeparators(text);
+    for (const match of this.plain.matchAll(PIECE)) {
+      if (match[0].startsWith('&')) continue;
+      this.words.push(folded(match[0]));
+      this.starts.push(match.index);
+      this.ends.push(match.index + match[0].length);
+    }
+  }
+
+  get count(): number {
+    return this.words.length;
+  }
+
+  /** What the text holds between a word and the next one, an initial's dot left out. */
+  between(at: number): string {
+    return this.text.slice(this.ends[at], this.starts[at + 1]).replace(DOTTED, ' ');
+  }
+
+  /** How a word is joined to the next one: undefined before the first and after the last. */
+  joinAfter(at: number): Join {
+    if (at < 0 || at + 1 >= this.count) return undefined;
+    const between = this.plain.slice(this.ends[at], this.starts[at + 1]);
+    if (between === ' ' || SPACED.test(between)) return 'space';
+    // A sentence may end between two names, "I saw Marie. Dupont called.":
+    // only an initial's dot joins them. Within one name, "St. John", any does.
+    if (DOTTED.test(between)) return this.words[at].length === 1 ? 'space' : 'dot';
+    if (HYPHEN.test(between)) return 'hyphen';
+    if (APOSTROPHE.test(between)) return 'apostrophe';
+    if (SIGNED.test(between)) return 'sign';
+    return COMMA.test(between) ? 'comma' : undefined;
+  }
+
+  /** The name of `length` words that starts at a word, its words joined as a name's are. */
+  name(at: number, length: number): string | undefined {
+    if (at + length > this.count) return undefined;
+    if (length === 1) return this.words[at];
+    for (let next = at; next < at + length - 1; next++) {
+      const join = this.joinAfter(next);
+      if (join === undefined || join === 'comma') return undefined;
+    }
+    return this.words.slice(at, at + length).join(' ');
+  }
+
+  /** Whether a word is written with a capital. */
+  private isCapital(at: number): boolean {
+    return /^\p{Lu}/u.test(this.text.slice(this.starts[at], this.ends[at]));
+  }
+
+  /** Whether a word of one letter is an initial: "Marie J. Dupont", never "Marie a dit". */
+  isInitial(at: number): boolean {
+    return this.isCapital(at) || this.plain.charAt(this.ends[at]) === '.';
+  }
+
+  /**
+   * Whether the words of a match name someone: a first name that is a verb as
+   * well, with a capital to each word.
+   *
+   * @param first - Where the first name starts, and of how many words it is.
+   * @param from - Where the match starts, and the word past its end.
+   */
+  isNamed(first: number, length: number, from: number, end: number): boolean {
+    if (length > 1 || !ALSO_A_VERB.has(this.words[first])) return true;
+    for (let at = from; at < end; at++) if (!this.isCapital(at)) return false;
+    return true;
+  }
+}

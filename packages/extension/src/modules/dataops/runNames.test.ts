@@ -1,0 +1,244 @@
+import { describe, expect, it } from 'vitest';
+import { RunNames, type NameWritten } from './runNames.js';
+import { redactShortText } from './shortTextRedaction.js';
+import { redactText } from './textRedaction.js';
+
+const digest = (): string => 'a'.repeat(64);
+
+const CONTACT = '003000000000001AAA';
+const OTHER = '003000000000002AAA';
+const ACCOUNT = '001000000000001AAA';
+const CASE = '500000000000001AAA';
+
+/** The names of a run that writes "Alex Ashbury" for the person given. */
+function naming(
+  first: string,
+  last: string,
+  written: NameWritten = { first: 'Alex', last: 'Ashbury' },
+  middle?: string,
+): RunNames {
+  const names = new RunNames();
+  names.addPerson({ id: CONTACT, first, last, middle }, () => written);
+  return names;
+}
+
+/** A text of a record that points at no one, as a long text and as a short one. */
+function read(names: RunNames, text: string, record: Record<string, unknown> = {}): string {
+  const around = names.around(record);
+  const long = redactText(text, { names: around, digest });
+  expect(redactShortText(text, { names: around, digest })).toBe(long);
+  return long;
+}
+
+describe('RunNames, the people of a run in a text', () => {
+  it.each([
+    ['Spoke to Marie Dupont today', 'Spoke to Alex Ashbury today'],
+    ['MARIE DUPONT called', 'Alex Ashbury called'],
+    ['DUPONT Marie, by phone', 'Ashbury Alex, by phone'],
+    ['Dupont, Marie', 'Ashbury, Alex'],
+    ['marie dupont', 'Alex Ashbury'],
+    ['Marie J. Dupont signed', 'Alex Ashbury signed'],
+    ['Marie J Dupont signed', 'Alex Ashbury signed'],
+    ['Marie\u00a0Dupont signed', 'Alex Ashbury signed'],
+    ['(Marie Dupont)', '(Alex Ashbury)'],
+    ["Marie Dupont's order", "Alex Ashbury's order"],
+    ["l'avis de Marie Dupont, d'Anne et de Paul", "l'avis de Alex Ashbury, d'Anne et de Paul"],
+    ['Marie Dupont/Marie Dupont', 'Alex Ashbury/Alex Ashbury'],
+  ])('writes the name the run writes on the record: %s', (text, expected) => {
+    expect(read(naming('Marie', 'Dupont'), text)).toBe(expected);
+  });
+
+  it.each([
+    'Marie called',
+    'Mrs Dupont called',
+    'M. Dupont called',
+    'I saw Marie. Dupont was there',
+    'Marie and Dupont',
+    'Marie a dit Dupont',
+    'Anne-Marie Dupont called',
+    'Marie Dupont-Martin called',
+    'Marie Dupontel called',
+    'Marie Anne Dupont called',
+    'marie.dupont2000',
+    'https://example.com/marie/dupont?to=Marie%20Dupont',
+  ])('leaves a first or a last name alone, and a name that is not theirs: %s', (text) => {
+    expect(read(naming('Marie', 'Dupont'), text)).toBe(text);
+  });
+
+  it('leaves a first and a last name that are words, each alone', () => {
+    const names = naming('Rose', 'Martin');
+    names.addPerson({ id: OTHER, first: 'Paris', last: 'Garden' }, () => ({
+      first: 'Sam',
+      last: 'Birch',
+    }));
+    const text = 'A rose garden in Paris, the Martin account, Saint Martin, garden rose';
+    expect(read(names, text)).toBe(text);
+    expect(read(names, 'With Rose Martin, in Paris')).toBe('With Alex Ashbury, in Paris');
+  });
+
+  it('reads accents, compound names, particles and apostrophes however they are written', () => {
+    expect(read(naming('Élodie', 'Lefèvre'), 'Vu ELODIE LEFEVRE')).toBe('Vu Alex Ashbury');
+    expect(read(naming('Elodie', 'Lefevre'), 'Vu E\u0301lodie Lefe\u0300vre')).toBe(
+      'Vu Alex Ashbury',
+    );
+    expect(read(naming('Jean-Pierre', 'de La Tour'), 'Vu Jean Pierre De la Tour')).toBe(
+      'Vu Alex Ashbury',
+    );
+    expect(read(naming('Sean', "O'Brien"), 'With Sean O\u2019Brien')).toBe('With Alex Ashbury');
+    expect(read(naming('Mary', 'St. John'), 'With Mary St. John.')).toBe('With Alex Ashbury.');
+    expect(read(naming('Jürgen', 'Groß'), 'Mit Jürgen Gross')).toBe('Mit Alex Ashbury');
+    expect(read(naming('Анна', 'Иванова'), 'Звонила Иванова Анна')).toBe('Звонила Ashbury Alex');
+    expect(read(naming('Dr Marie', 'Dupont'), 'Dr Marie Dupont')).toBe('Dr Alex Ashbury');
+  });
+
+  it('takes a middle name between the two where it is theirs', () => {
+    const names = naming('Marie', 'Dupont', undefined, 'Anne');
+    expect(read(names, 'Marie Anne Dupont')).toBe('Alex Ashbury');
+    expect(read(names, 'DUPONT Marie Anne')).toBe('Ashbury Alex');
+    expect(read(names, 'Marie Claire Dupont')).toBe('Marie Claire Dupont');
+  });
+
+  it('reads the entities and the markup of a rich text, and keeps its tags', () => {
+    const names = naming('Sean', "O'Brien");
+    expect(
+      redactText('<p title="Sean O&#39;Brien">Sean&nbsp;O&#39;Brien &amp; Sean</p>', {
+        names: names.around({}),
+        digest,
+      }),
+    ).toBe('<p title="Alex Ashbury">Alex Ashbury &amp; Sean</p>');
+  });
+
+  it('leaves an address that holds the name whole, replaced as an address', () => {
+    const text = read(naming('Marie', 'Dupont'), 'marie.dupont@example.com, Marie Dupont');
+    expect(text).toBe(`redacted-${'a'.repeat(8)}@example.invalid, Alex Ashbury`);
+  });
+
+  it.each([
+    ['Service', 'Client', 'Appeler le service client'],
+    ['Main', 'Contact', 'the main contact is out'],
+    ['M.', 'Dupont', 'M. Dupont called'],
+    ['Unknown', 'Unknown', 'unknown unknown'],
+    ['Will', 'Price', 'we will price this tomorrow'],
+    ['Plan', 'B', 'our plan B'],
+  ])('looks for no "%s %s", which any text says', (first, last, text) => {
+    expect(read(naming(first, last), text)).toBe(text);
+  });
+
+  it('looks for a first name that is a verb with its capitals', () => {
+    expect(read(naming('Will', 'Price'), 'Will Price called')).toBe('Alex Ashbury called');
+  });
+
+  it('writes what the run writes: one name where it empties the other, a token where it empties both', () => {
+    expect(read(naming('Marie', 'Dupont', { first: null, last: 'X1' }), 'Marie Dupont')).toBe('X1');
+    expect(read(naming('Marie', 'Dupont', { first: null, last: '' }), 'Marie Dupont')).toBe(
+      '[REDACTED]',
+    );
+  });
+
+  it('keeps no one the run writes as read, nor someone with no first name', () => {
+    const names = naming('Marie', 'Dupont', { first: 'Marie', last: 'Dupont' });
+    names.addPerson({ id: OTHER, first: null, last: 'Dupont' }, () => ({ first: '', last: '' }));
+    expect(names.size).toBe(0);
+    expect(names.empty).toBe(true);
+  });
+
+  it('writes, of two people of one name, the one the record points at', () => {
+    const names = naming('Marie', 'Dupont');
+    names.addPerson({ id: OTHER, first: 'Marie', last: 'DUPONT' }, () => ({
+      first: 'Sam',
+      last: 'Birch',
+    }));
+    expect(read(names, 'Marie Dupont')).toBe('Alex Ashbury');
+    // By an id of fifteen characters as well as of eighteen.
+    expect(read(names, 'Marie Dupont', { ContactId: OTHER.slice(0, 15) })).toBe('Sam Birch');
+    expect(read(names, 'Marie Dupont', { Id: OTHER })).toBe('Sam Birch');
+  });
+
+  it('takes a name one field holds whole, in either order', () => {
+    const names = new RunNames();
+    names.addWhole(CASE, 'Jean-Pierre Martin', () => 'fake_1');
+    names.addWhole(OTHER, 'Durand, Paul', () => null);
+    names.addWhole(CONTACT, 'Support', () => 'fake_2');
+    expect(names.size).toBe(2);
+    expect(read(names, 'MARTIN Jean-Pierre, Durand, Paul and support')).toBe(
+      'fake_1, [REDACTED] and support',
+    );
+  });
+
+  it('asks what the run writes once for each person', () => {
+    const names = new RunNames();
+    let asked = 0;
+    const written = (): NameWritten => ({ first: `F${++asked}`, last: 'L' });
+    for (let time = 0; time < 3; time++) {
+      names.addPerson({ id: CONTACT, first: 'Marie', last: 'Dupont' }, written);
+    }
+    expect(asked).toBe(1);
+  });
+
+  it('stops at its bound, and says so', () => {
+    const names = new RunNames(1);
+    names.addPerson({ id: CONTACT, first: 'Marie', last: 'Dupont' }, () => ({
+      first: 'Alex',
+      last: 'Ashbury',
+    }));
+    expect(names.past).toEqual({});
+    expect(names.room).toBe(0);
+    names.addPerson({ id: OTHER, first: 'Paul', last: 'Durand' }, () => ({
+      first: 'Sam',
+      last: 'Birch',
+    }));
+    expect(names.past).toEqual({ people: true });
+    expect(read(names, 'Marie Dupont, Paul Durand')).toBe('Alex Ashbury, Paul Durand');
+  });
+});
+
+describe('RunNames, the companies a record is tied to', () => {
+  function acme(name = 'Acme'): RunNames {
+    const names = new RunNames();
+    names.addCompany(ACCOUNT, name, () => 'fake_ab12');
+    return names;
+  }
+
+  it('writes the name of the account the record points at', () => {
+    expect(read(acme(), 'Acme - Renewal', { AccountId: ACCOUNT })).toBe('fake_ab12 - Renewal');
+  });
+
+  it('leaves the name of a company the record is not tied to', () => {
+    const names = acme('Orange');
+    expect(read(names, 'Orange juice for the team')).toBe('Orange juice for the team');
+    expect(read(names, 'Orange, renewal', { AccountId: ACCOUNT })).toBe('fake_ab12, renewal');
+  });
+
+  it('follows a record to the company of the one it points at', () => {
+    const names = acme();
+    names.around({ Id: CASE, AccountId: ACCOUNT });
+    expect(read(names, 'Acme called', { ParentId: CASE })).toBe('fake_ab12 called');
+  });
+
+  it('leaves the word that only holds it, and an address', () => {
+    const text = 'Acmesoft, https://acme.example.com/Acme';
+    expect(redactShortText(text, { names: acme().around({ AccountId: ACCOUNT }), digest })).toBe(
+      text,
+    );
+  });
+
+  it("reads the record's own values before a company's", () => {
+    const names = acme();
+    expect(
+      redactText('Acme', {
+        known: [{ original: 'Acme', masked: 'Own' }],
+        names: names.around({ AccountId: ACCOUNT }),
+        digest,
+      }),
+    ).toBe('Own');
+  });
+});
+
+describe('a name of the run within the length of its field', () => {
+  it('holds the text to it', () => {
+    const names = naming('Al', 'Li', { first: 'Alexander', last: 'Ashbury-Cole' });
+    const options = { names: names.around({}), digest, length: 12 };
+    expect(redactShortText('With Al Li', options).length).toBeLessThanOrEqual(12);
+    expect(redactText('With Al Li', options).length).toBeLessThanOrEqual(12);
+  });
+});

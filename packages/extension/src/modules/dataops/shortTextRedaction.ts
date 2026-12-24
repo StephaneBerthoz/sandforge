@@ -30,7 +30,7 @@
  * a long text takes there (`redactText`). Anything else
  * stays as it was read: a number of any other length and layout, two numbers
  * side by side whose digits together would pass Luhn, and the name of someone
- * the record does not hold. An IMEI carries a Luhn check digit by
+ * neither the record nor the run holds (`RunNames`). An IMEI carries a Luhn check digit by
  * construction: run together, it is replaced as a card. A number of twenty
  * digits by four whose first or last four read as an expiry or a year is
  * written as a card and its date are: where the other sixteen pass Luhn, they
@@ -70,6 +70,7 @@ import {
   withPlainSeparators,
   withinLength,
   type KnownValue,
+  type NamesAround,
   type RedactionOptions,
 } from './textRedaction.js';
 
@@ -92,9 +93,10 @@ interface Span {
   start: number;
   end: number;
   /**
-   * The token of what proved it, for an identifier: written as it is, never
-   * read again by a long text's shapes. Absent for an address, a phone or a
-   * value of the record, which take what a long text takes there.
+   * The token of what proved it, for an identifier, or what the run writes
+   * for the person it names: written as it is, never read again by a long
+   * text's shapes. Absent for an address, a phone or a value of the record,
+   * which take what a long text takes there.
    */
   token?: string;
   /** For a phone of the record's: where else it may start (`HeldPhone`). */
@@ -390,15 +392,17 @@ function lookedFor(values: readonly KnownValue[]): KnownValue[] {
  *
  * @param names - The record's names a first name is looked for beside ({@link namesBeside}).
  * @param field - The API name of the text's field, where the caller gives it.
+ * @param run - The names of the run's other people, each written as found.
  */
 function provenSpans(
   text: string,
   known: readonly KnownValue[],
   names: readonly NameBeside[],
   field?: string,
+  run: NamesAround | undefined,
 ): Span[] {
   const spans: Span[] = [];
-  const links = [...text.matchAll(LINK)].map((match) => [
+  const links = [...text.matchAll(LINK)].map((match): [number, number] => [
     match.index,
     match.index + match[0].length,
   ]);
@@ -407,6 +411,12 @@ function provenSpans(
     if (!inLink(start)) spans.push({ start, end: start + length, ...(token ? { token } : {}) });
   };
   for (const match of text.matchAll(EMAIL_IN_TEXT)) add(match.index, match[0].length);
+  if (run) {
+    const apart = [...spans.map(({ start, end }) => [start, end] as const), ...links];
+    for (const { start, end, replacement } of run.foundIn(text, apart)) {
+      spans.push({ start, end, token: replacement });
+    }
+  }
   const ibans = ibansOf(text);
   for (const [start, end] of ibans) add(start, end - start, REDACTION_TOKENS.iban);
   const nirs = [...text.matchAll(NIR_WITH_KEY)]
@@ -493,11 +503,17 @@ export interface ShortTextOptions extends RedactionOptions {
  */
 export function redactShortText(text: string, options: ShortTextOptions): string {
   if (text.trim() === '') return text;
-  const known = lookedFor(options.known ?? []);
+  const { names } = options;
+  const known = lookedFor([...(options.known ?? []), ...(names?.companies ?? [])]);
   // Read with its spaces and hyphens written as such, one character for one:
   // a card or an IBAN pasted with no-break spaces stayed in clear.
-  const beside = namesBeside(options.known ?? []);
-  const spans = provenSpans(withPlainSeparators(text), known, beside, options.field);
+  const spans = provenSpans(
+    withPlainSeparators(text),
+    known,
+    namesBeside(options.known ?? []),
+    options.field,
+    names,
+  );
   if (spans.length === 0) return text;
   const { digest } = options;
   let numbers: KnownValue[] | undefined;
