@@ -748,7 +748,8 @@ mask:
   kW" and "la luz roja" stay where a contact is named Max Power or Luz Roja,
   "12 Hope Street" and "Max Power 3.5 kW" take the name written on the record
   of a contact so named. A first or a last name alone stays as written, and so
-  do a last name that reads as a verb, "Rose waters the garden", any other
+  do a last name that reads as a verb, "Rose waters the garden", a list that
+  writes one last name first, "Martin, Falk and Zed" for Falk Martin, any other
   link of a one-line text and the name of someone the run does not copy: the verification of a
   clone's values looks for the full names of the run in the copies ([Verify the values of a run that
   anonymized](../forge-reference.md#verify-the-values-of-a-run-that-anonymized)),

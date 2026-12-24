@@ -433,7 +433,8 @@ describe('a clone in the mode everything, the names of its other records', () =>
         CommentBody: 'Zoe Bell on Microsoft Teams',
       }));
 
-      const { copies } = await clone('everything', how, { source });
+      const ran = await clone('everything', how, { source });
+      const { copies } = ran;
 
       const [tool, zoe] = [1, 2].map((n) => String(copies.get(id('500', n))!['SuppliedName']));
       expect([tool, zoe].join()).not.toMatch(/Teams|Bell/);
@@ -441,8 +442,32 @@ describe('a clone in the mode everything, the names of its other records', () =>
       expect(copies.get(id('500', 2))!['Subject']).toBe('Install Microsoft Teams');
       expect(copies.get(id('00a', 1))!['CommentBody']).toBe(`Zoe Bell on ${tool}`);
       expect(copies.get(id('00a', 2))!['CommentBody']).toBe(`${zoe} on Microsoft Teams`);
+
+      // The verification of the values counts neither, and still the one left in its own case.
+      expect((await verified(ran, source)).verdict).toBe('clean');
+      const left = await verified(ran, source, {
+        [id('00a', 1)]: { CommentBody: 'Zoe Bell on Microsoft Teams' },
+        [id('500', 2)]: { Subject: 'Zoé Bell, Microsoft Teams' },
+      });
+      expect(left.verdict).toBe('left');
+      expect(
+        left.objects.flatMap(({ elsewhere }) => elsewhere.map(({ records }) => records)),
+      ).toEqual([1, 1]);
     },
   );
+
+  it('leaves two words any sentence says, which the verification of its values does not count', async () => {
+    const source: Org = structuredClone(SOURCE);
+    source.Contact.rows[0] = { ...source.Contact.rows[0], FirstName: 'Luz', LastName: 'Roja' };
+    source.Case.rows[0] = { ...source.Case.rows[0], Subject: 'La luz roja parpadea' };
+    const ran = await clone('everything', {}, { source });
+
+    expect(ran.copies.get(CASE)!['Subject']).toBe('La luz roja parpadea');
+    const { objects } = await verified(ran, source);
+    expect(objects.flatMap(({ elsewhere }) => elsewhere)).toEqual([]);
+    const planted = await verified(ran, source, { [CASE]: { Subject: 'Seen with Luz Roja' } });
+    expect(planted.verdict).toBe('left');
+  });
 
   it('reads the names before it writes the first record, their Id and name fields alone', async () => {
     const { timeline } = await clone('everything', { stream: { pageSize: 1 } });

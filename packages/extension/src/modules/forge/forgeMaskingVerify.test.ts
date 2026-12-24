@@ -728,6 +728,44 @@ describe('verifyCloneMasking', () => {
     expect(verified.verdict).toBe('left');
   });
 
+  it.each([
+    ['its last name first', 'Seen with OKAFOR Paul'],
+    ['a comma between', 'Seen with Okafor, Paul'],
+    ['no accent', 'Seen with Rene Sorel'],
+    ['its own last name first', 'MARTINEZ Jeanne called'],
+  ])(
+    'finds a name of the run as the mode everything looks for it, %s',
+    async (_how, Description) => {
+      const third = { source: '003S00000000003AAA', target: '003T00000000003AAA' };
+      const held = sourceRows();
+      held[SOURCE_1]!.Description = Description;
+      held[third.source] = { Id: third.source, FirstName: 'René', LastName: 'Sorel' };
+      const rows = targetRows();
+      rows[TARGET_1]!.Description = Description;
+      rows[third.target] = { Id: third.target, FirstName: 'Sam', LastName: 'Birch' };
+
+      const verified = await verifyCloneMasking(
+        { source: orgOf(held), target: orgOf(rows) },
+        cloneOf({
+          mode: 'everything',
+          records: [{ objectApiName: 'Contact', ids: [TARGET_1, TARGET_2, third.target] }],
+          remapTable: {
+            [SOURCE_1]: TARGET_1,
+            [SOURCE_2]: TARGET_2,
+            [third.source]: third.target,
+          },
+          anonymized: { Contact: ['FirstName', 'LastName', 'Description'] },
+        }),
+        OPTIONS,
+      );
+
+      expect(verified.objects[0]!.elsewhere).toEqual([
+        { fieldApiName: 'Description', as: 'name', records: 1, ids: [TARGET_1] },
+      ]);
+      expect(verified.verdict).toBe('left');
+    },
+  );
+
   it('counts once a copy whose text holds its own name, which the masking verification counts', async () => {
     const rows = targetRows();
     rows[TARGET_1]!.Description = 'Jeanne Martinez, with Paul Okafor.';

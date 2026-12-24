@@ -1,0 +1,111 @@
+/**
+ * The people a clone anonymized, looked for in the texts of its copies as the
+ * run looked for them (`RunNames`): their first and last name in either order,
+ * whatever the accents, whoever wrote in by a web form or an email in the
+ * texts about that message alone, and two words any sentence says, "luz
+ * roja", with a capital to each. What the run leaves on purpose is no name
+ * left: a verification that looked for less missed "DUPONT Marie", and one
+ * that looked for more counted the name of a tool in a request to install it.
+ *
+ * A name the run looks for nowhere, "Customer Service", is found all the same
+ * by its words in their order (`RunFullNames`), as is any name of a run in the
+ * mode `standard`, which reads no text for the names of its other records.
+ *
+ * Held for the time of a verification, never written, said nor logged.
+ */
+
+import { isTypedByASender, recordsOfTheMessage } from '../dataops/everyPersonalField.js';
+import { fullNameOf, nameKeyOf, RunFullNames } from '../dataops/runFullNames.js';
+import { idKey, RunNames } from '../dataops/runNames.js';
+
+type Row = Readonly<Record<string, unknown>>;
+
+/** What the index writes for a name: its key, after a sign no text has, so that none reads as written already. */
+const MARK = '\u0001';
+
+/** The people of a run, each name by its key (`nameKeyOf`): see the module's comment. */
+export class PeopleOfTheRun {
+  private readonly index = new RunNames(Infinity);
+
+  /** The names the index does not take. */
+  private readonly inOrder = new RunFullNames();
+
+  /** Of these, those whoever wrote in gave, by the message that holds each. */
+  private readonly inTheirMessage = new Map<string, RunFullNames>();
+
+  private readonly indexed = new Set<string>();
+  private readonly keys = new Set<string>();
+
+  /** @param everything - Whether the run read its texts for the names of its other records. */
+  constructor(private readonly everything: boolean) {}
+
+  /** Whether one of them has the name of a key. */
+  has(key: string): boolean {
+    return this.keys.has(key);
+  }
+
+  /** Take a name by its key, where the index does not take it. */
+  private keep(key: string, index: (written: () => string) => void): void {
+    this.keys.add(key);
+    if (this.everything) {
+      index(() => {
+        this.indexed.add(key);
+        return `${MARK}${key}`;
+      });
+    }
+  }
+
+  /** Take a person of two names; their key, undefined for no full name. */
+  addPerson(id: string, first: unknown, last: unknown): string | undefined {
+    const key = fullNameOf(first, last);
+    if (key === undefined) return undefined;
+    this.keep(key, (written) =>
+      this.index.addPerson({ id, first, last }, () => ({ first: written(), last: null })),
+    );
+    if (!this.indexed.has(key)) this.inOrder.add(key);
+    return key;
+  }
+
+  /** Take a name one field holds whole. */
+  addWhole(id: string, name: unknown): void {
+    const key = nameKeyOf(name);
+    if (key === undefined) return;
+    this.keep(key, (written) => this.index.addWhole(id, name, written));
+    if (!this.indexed.has(key)) this.inOrder.add(key);
+  }
+
+  /**
+   * Take the name a field of a source record holds whole: whoever wrote in,
+   * for the texts about the message alone, where the run did so.
+   */
+  addWholeOf(record: Row, field: string): void {
+    const name = record[field];
+    const id = String(record['Id'] ?? '');
+    if (!this.everything || !isTypedByASender(field)) return this.addWhole(id, name);
+    const key = nameKeyOf(name);
+    if (key === undefined) return;
+    this.keep(key, (written) => this.index.addSender(recordsOfTheMessage(record), name, written));
+    if (this.indexed.has(key)) return;
+    // One the index does not take is replaced in its own record's texts, as its other values are.
+    const own = this.inTheirMessage.get(idKey(id)) ?? new RunFullNames();
+    own.add(key);
+    this.inTheirMessage.set(idKey(id), own);
+  }
+
+  /**
+   * The names a text holds, by their keys.
+   *
+   * @param record - The source record the text is of, with its lookups: whose
+   *   messages it is about. None says it is about none.
+   */
+  foundIn(text: string, record: Row = {}): Set<string> {
+    const found = this.inOrder.foundIn(text);
+    if (!this.everything) return found;
+    for (const { replacement } of this.index.around(record).foundIn(text, [])) {
+      if (replacement.startsWith(MARK)) found.add(replacement.slice(MARK.length));
+    }
+    const own = this.inTheirMessage.get(idKey(String(record['Id'] ?? '')));
+    for (const key of own?.foundIn(text) ?? []) found.add(key);
+    return found;
+  }
+}

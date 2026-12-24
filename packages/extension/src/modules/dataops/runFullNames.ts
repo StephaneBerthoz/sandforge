@@ -61,6 +61,13 @@ export function fullNameOf(first: unknown, last: unknown): string | undefined {
   return nameKeyOf(`${first} ${last}`);
 }
 
+/** Whether a text holds a name as its key has it: its words in that order, whatever their case. */
+export function holdsFullName(text: string, key: string): boolean {
+  const one = new RunFullNames();
+  one.add(key);
+  return one.foundIn(text).size > 0;
+}
+
 /** The full names of a run, by their keys ({@link nameKeyOf}), and the texts that hold one. */
 export class RunFullNames {
   private readonly keys = new Set<string>();
