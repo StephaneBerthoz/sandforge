@@ -20,7 +20,7 @@ import { RunNames } from '../dataops/runNames.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import { nameFieldsOf, namesStatement, type NameFields } from '../forge/namesOfTheRun.js';
 import { cursorPages, type PagedQuerySource } from '../forge/queryAllPages.js';
-import { mapFields, sourceFieldOf, valueReadFor } from './FieldMapping.js';
+import { fieldReadFor, mapFields, valueReadFor } from './FieldMapping.js';
 import type { SyncAnonymizedField } from './syncAnonymization.js';
 import { sourceReadWhere } from './SyncDelta.js';
 
@@ -178,7 +178,7 @@ export class SyncNames {
         );
         /** The source's field a target field is written from, when the source shows it. */
         const from = (name: string | undefined): string | undefined => {
-          const read = name && sourceFieldOf(config.fieldMappings, name);
+          const read = name && fieldReadFor(config.fieldMappings, name);
           return read ? shown.get(read.toLowerCase()) : undefined;
         };
         const pair = person && [from(person.first), from(person.middle), from(person.last)];

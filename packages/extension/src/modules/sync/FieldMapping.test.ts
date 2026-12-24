@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { FieldMappingService, valueReadFor } from './FieldMapping';
+import { FieldMappingService, fieldReadFor, valueReadFor } from './FieldMapping';
 import type { FieldMapping, AddOnField } from '@sandforge/shared';
 
 describe('FieldMappingService', () => {
@@ -388,5 +388,24 @@ describe('valueReadFor', () => {
 
     expect(valueReadFor(record, mappings, 'Site__c')).toBe('Lyon');
     expect(service.apply(record, mappings.slice(0, 2))).toMatchObject({ Site__c: 'Lyon' });
+  });
+});
+
+describe('fieldReadFor', () => {
+  it('names the source field a value is read from, the last mapping that writes there having it, whatever the case', () => {
+    const mappings: FieldMapping[] = [
+      { sourceField: 'Name', targetField: 'LastName', type: 'rename' },
+      { sourceField: 'Family__c', targetField: 'LastName', type: 'rename' },
+      { sourceField: 'LastName', targetField: 'LastName', type: 'exclude' },
+    ];
+
+    expect(fieldReadFor(mappings, 'lastname')).toBe('Family__c');
+    expect(fieldReadFor(mappings, 'FirstName')).toBe('FirstName');
+  });
+
+  it('names none for a field the configuration writes a constant in', () => {
+    expect(
+      fieldReadFor([{ sourceField: 'x', targetField: 'LastName', type: 'constant' }], 'LastName'),
+    ).toBeUndefined();
   });
 });

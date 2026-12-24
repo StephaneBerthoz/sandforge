@@ -150,7 +150,7 @@ export function valueReadFor(
   mappings: readonly FieldMapping[],
   targetField: string,
 ): unknown {
-  const field = sourceFieldOf(mappings, targetField);
+  const field = fieldReadFor(mappings, targetField);
   return field === undefined ? undefined : valueOf(record, field);
 }
 
@@ -159,7 +159,7 @@ export function valueReadFor(
  * mapping takes there, or the one of the same name. Nothing for a field a
  * constant or a formula writes.
  */
-export function sourceFieldOf(
+export function fieldReadFor(
   mappings: readonly FieldMapping[],
   targetField: string,
 ): string | undefined {
