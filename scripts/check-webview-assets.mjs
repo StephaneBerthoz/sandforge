@@ -86,7 +86,7 @@ const VSIX = 'sandforge.vsix';
  *
  * Matches the one form the providers use: `joinPath(<base>, 'webview-dist',
  * 'assets', 'index.js')`, with any amount of whitespace or newlines between
- * the parts and an optional trailing comma — which is what Prettier writes as
+ * the parts and an optional trailing comma — which is what Oxfmt writes as
  * soon as the call wraps over several lines, and what this missed until its
  * own test tried the wrapped shape.
  */

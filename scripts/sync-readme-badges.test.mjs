@@ -92,7 +92,7 @@ test('--check fails when the supported-versions table is missing', () => {
 
 test('a sync rewrites the table to the current minor and leaves the rest of the page', () => {
   // A minor wider than the header, so the rewrite has to widen the column the
-  // way Prettier would.
+  // way Oxfmt would.
   withRepo('10.100.0', securityPage('1.21.x', '< 1.21'), ({ sync, security }) => {
     assert.equal(sync().status, 0);
 

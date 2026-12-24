@@ -427,7 +427,8 @@ describe('theme-resolved colours', () => {
  * file of the product is excepted: severity goes through `status`, a module's
  * or a syntax colour's identity through `hue`, neutral text through
  * `text-text-*`, surfaces and borders through `surface-*` and `subtle`.
- * eslint.config.mjs refuses the same classes where they are written.
+ * oxlint.config.mts refuses the same classes where they are written, which
+ * scripts/oxlint-rules.test.mjs holds in a page and in a primitive alike.
  */
 const PALETTE =
   /(?<![\w-])(?:text|bg|border(?:-[xytrblse])?|ring(?:-offset)?|fill|stroke|from|via|to|outline|divide|decoration|placeholder|caret|accent|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|100|200|300|400|500|600|700|800|900|950)(?![\w-])/g;
@@ -582,35 +583,6 @@ describe('fixed colour gate', () => {
     );
     expect(writing).toEqual(Object.keys(OLD_SHADE_LEFT));
   });
-
-  it('is rejected by the lint rule in pages and in design-system primitives alike, at every shade', async () => {
-    const { ESLint } = await import('eslint');
-    const repoRoot = path.resolve(SRC_ROOT, '..', '..', '..');
-    const eslint = new ESLint({ cwd: repoRoot });
-    const offending = [
-      `export const accent = '${paletteClass('text', 'red', 400)}';`,
-      `export const Tip = () => <span className="p-1 hover:${paletteClass('bg', 'amber', 500)}/20">x</span>;`,
-      'export const Row = ({ on }: { on: boolean }) => <i className={`h-2 ${on ? "p-1" : ""} ' +
-        paletteClass('ring', 'blue', 950) +
-        '`} />;',
-      `export const Edge = { stroke: '${paletteClass('stroke', 'violet', 50)}', rail: '${paletteClass('border-l', 'emerald', 700)}' };`,
-      `export const Focus = 'focus:${paletteClass('ring-offset', 'sky', 300)}';`,
-    ].join('\n');
-    // Near misses: a width, a size, an offset, a module accent and the tokens themselves.
-    const clean =
-      "export const accent = 'text-status-error bg-hue-amber/20 border-2 text-2xl ring-offset-2 bg-forge/20';\n";
-
-    const restricted = async (code: string, file: string): Promise<number> => {
-      const [result] = await eslint.lintText(code, {
-        filePath: path.join(repoRoot, 'packages', 'webview', 'src', file),
-      });
-      return result.messages.filter((m) => m.ruleId === 'no-restricted-syntax').length;
-    };
-
-    expect(await restricted(offending, 'pages/Probe/Probe.tsx')).toBe(6);
-    expect(await restricted(offending, 'components/ui/Probe.tsx')).toBe(6);
-    expect(await restricted(clean, 'pages/Probe/Probe.tsx')).toBe(0);
-  }, 30_000);
 });
 
 /* ===================== identity hues: contrast ===================== */

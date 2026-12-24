@@ -29,7 +29,7 @@
  * text names that its node does not have each stop the script: the file is
  * never written with a hover missing, or one that says what is not.
  *
- * The output is formatted by Prettier with the repository's config, so the
+ * The output is formatted by Oxfmt with the repository's config, so the
  * file it writes passes `format:check` as written.
  *
  *   pnpm exec tsx packages/extension/tools/write-env-schema.ts           # write the file
@@ -37,6 +37,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { FormatOptions } from 'oxfmt';
 import * as z from 'zod';
 
 import { envFileSchema } from '@sandforge/shared';
@@ -282,11 +283,22 @@ export function envFileJsonSchema(
   return schema;
 }
 
+/** A schema as the repository's Oxfmt writes it. */
+export async function formattedSchema(schema: Record<string, unknown>): Promise<string> {
+  const { format } = await import('oxfmt');
+  const config = readFileSync(join(__dirname, '..', '..', '..', '.oxfmtrc.json'), 'utf8');
+  const { code, errors } = await format(
+    ENV_SCHEMA_FILE,
+    JSON.stringify(schema),
+    JSON.parse(config) as FormatOptions,
+  );
+  if (errors.length > 0) throw new Error(`${ENV_SCHEMA_PATH}: ${errors[0].message}`);
+  return code;
+}
+
 /** The text of the schema file, as this script writes it. */
 export async function envSchemaText(): Promise<string> {
-  const prettier = await import('prettier');
-  const config = (await prettier.resolveConfig(ENV_SCHEMA_FILE)) ?? {};
-  return prettier.format(JSON.stringify(envFileJsonSchema()), { ...config, parser: 'json' });
+  return formattedSchema(envFileJsonSchema());
 }
 
 /** Whether the file at `file` holds the schema as this script would write it. */

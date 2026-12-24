@@ -20,7 +20,7 @@ function source(path: string): string {
   return readFileSync(resolve(REPO_ROOT, path), 'utf8').replace(/\r\n/g, '\n');
 }
 
-/** A source on one line, whatever prettier wrapped of it. */
+/** A source on one line, whatever Oxfmt wrapped of it. */
 const joined = (text: string): string => text.replace(/\s+/g, ' ');
 
 const DOC = source('docs/mcp.md');

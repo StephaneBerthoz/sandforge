@@ -1,14 +1,11 @@
 name: Format Check
 
-# Blocking Prettier check. The global format pass has merged (drift is
-# now zero), so `pnpm format:check` enforces the baseline on push and
-# PR-diff formatting on pull requests.
+# Blocking format check, by Oxfmt since it took over from Prettier.
 #
 # Coverage is the whole repository, not just `packages/*/src`: the scripts,
 # the workflows, the docs and the root config drift too, and that is where
-# the gates themselves live. The changed-file filter below must therefore
-# stay in step with the `format`/`format:check` globs in the root
-# package.json — same extensions, same exclusions.
+# the gates themselves live. The whole tree takes about a second, so a pull
+# request is held to all of it, as master is.
 
 on:
   push:
@@ -30,14 +27,14 @@ permissions:
 
 jobs:
   format-check:
+    # The name the ruleset of `master` requires. Renamed here alone, no pull
+    # request could merge: the ruleset would wait for a check nobody reports.
     name: Prettier check (blocking)
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
 
       # pnpm version comes from the packageManager field in package.json
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -52,28 +49,5 @@ jobs:
 
       # The failing check is the whole report: the log lists the files that
       # drifted, and `pnpm format` fixes them.
-      - name: Run Prettier drift scan (changed files only on PR)
-        run: |
-          set +e
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE_SHA="${{ github.event.pull_request.base.sha }}"
-            HEAD_SHA="${{ github.event.pull_request.head.sha }}"
-            CHANGED=$(git diff --name-only --diff-filter=ACMR "$BASE_SHA" "$HEAD_SHA" \
-              | grep -E '\.(ts|tsx|mjs|cjs|js|json|css|md|yml|yaml|html)$' \
-              | grep -vE '(^|/)(node_modules|dist|build|__snapshots__)/' \
-              | grep -vx 'pnpm-lock.yaml' || true)
-            if [ -z "$CHANGED" ]; then
-              echo "No matching changed files — skipping."
-              exit 0
-            fi
-            echo "Checking changed files:"
-            echo "$CHANGED"
-            echo "$CHANGED" | xargs pnpm exec prettier --check
-            CODE=$?
-          else
-            pnpm format:check
-            CODE=$?
-          fi
-          set -e
-          # Blocking: drift fails the check.
-          exit $CODE
+      - name: Check the format of the whole tree
+        run: pnpm format:check

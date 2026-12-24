@@ -225,7 +225,7 @@ test('the Marketplace README carries no relative URL and nothing github-only', (
 
 // ── the command line ───────────────────────────────────────────────────────
 
-/** A throwaway checkout holding the script, the root files and Prettier. */
+/** A throwaway checkout holding the script, the root files and Oxfmt. */
 function withTree(files, run) {
   const root = mkdtempSync(join(tmpdir(), 'sync-extension-readme-'));
   try {
@@ -235,7 +235,7 @@ function withTree(files, run) {
     };
     mkdirSync(join(root, 'scripts'));
     copyFileSync(SCRIPT, join(root, 'scripts', 'sync-extension-readme.mjs'));
-    copyFileSync(join(ROOT, '.prettierrc'), join(root, '.prettierrc'));
+    copyFileSync(join(ROOT, '.oxfmtrc.json'), join(root, '.oxfmtrc.json'));
     symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'), 'dir');
     for (const [relative, content] of Object.entries(files)) write(relative, content);
     const sync = (...args) =>

@@ -54,7 +54,7 @@ test('it reads the shape the panel manager uses', () => {
   assert.deepEqual(requestedAssets(source), ['assets/index.js']);
 });
 
-test('it reads the shape Prettier leaves when the call wraps', () => {
+test('it reads the shape Oxfmt leaves when the call wraps', () => {
   const source = `
     const styleUri = webview.asWebviewUri(
       joinPath(

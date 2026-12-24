@@ -2173,7 +2173,7 @@ test('the GitHub README holds 2,650 words at most', () => {
 });
 
 /**
- * Prettier keeps a paragraph set on the line under a picture, a badge or an
+ * Oxfmt keeps a paragraph set on the line under a picture, a badge or an
  * HTML tag, with no empty line between: the walk dropped the whole block for
  * the line that opened it, and a paragraph of any length passed under a
  * screenshot.

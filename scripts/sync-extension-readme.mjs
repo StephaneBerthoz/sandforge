@@ -25,7 +25,7 @@
  *     the Marketplace resolves a relative path against packages/extension/,
  *     where none of them exists, and fetches anonymously, so only an absolute
  *     public URL reaches a visitor (`check-public-links.mjs` checks they do);
- *   - the result is formatted by Prettier with the repository's config, since a
+ *   - the result is formatted by Oxfmt with the repository's config, since a
  *     longer URL widens the table column it sits in, and a generated file that
  *     fails `format:check` would re-break the gate on every run.
  *
@@ -228,10 +228,12 @@ export function rewriteRelativeUrls(markdown, { isDirectory = directoryIn(ROOT) 
 }
 
 /** Format markdown as `format:check` expects it. */
-async function prettierMarkdown(markdown, root) {
-  const prettier = await import('prettier');
-  const config = (await prettier.resolveConfig(join(root, FILES.readme[1]))) ?? {};
-  return prettier.format(markdown, { ...config, parser: 'markdown' });
+async function formattedMarkdown(markdown, root) {
+  const { format } = await import('oxfmt');
+  const config = JSON.parse(readFileSync(join(root, '.oxfmtrc.json'), 'utf8'));
+  const { code, errors } = await format(FILES.readme[1], markdown, config);
+  if (errors.length > 0) throw new Error(`${FILES.readme[1]}: ${errors[0].message}`);
+  return code;
 }
 
 /**
@@ -245,7 +247,7 @@ export async function marketplaceReadme(
   const body = rewriteRelativeUrls(marketplaceOpening(dropGithubOnly(rootReadme)), {
     isDirectory,
   });
-  return prettierMarkdown(`${GENERATED_NOTICE}\n\n${body.replace(/^\s+/, '')}`, root);
+  return formattedMarkdown(`${GENERATED_NOTICE}\n\n${body.replace(/^\s+/, '')}`, root);
 }
 
 /** What each generated file should hold, from the sources under `root`. */
