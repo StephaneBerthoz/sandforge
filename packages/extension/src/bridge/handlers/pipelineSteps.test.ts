@@ -5,6 +5,7 @@ import type {
   PipelineStep,
   PipelineStepType,
   SyncExecutionResult,
+  SyncFullReadReason,
   SyncObjectResult,
 } from '@sandforge/shared';
 import { ApprovalGate } from '../../modules/automation/ApprovalGate.js';
@@ -794,6 +795,37 @@ describe('registerPipelineSteps', () => {
       ]);
     });
 
+    it('says why a delta configuration read an object whole, each reason in words', () => {
+      const whole = (reason: SyncFullReadReason) => [
+        {
+          objectApiName: 'Contact',
+          delta: {
+            read: 'full' as const,
+            reason,
+            changed: 3,
+            deletionsChecked: false,
+            deleted: 0,
+            deleteFailed: 0,
+          },
+        },
+      ];
+      // The run after an update whose rules changed said "3 of 3 read", and nothing else.
+      expect(deltaReadWords(whole('anonymization_rule_changed'), true)).toEqual([
+        'SandForge was updated with other anonymization rules since the last run: every record ' +
+          'of Contact was read, once',
+      ]);
+      expect(deltaReadWords(whole('anonymization_changed'), false)).toEqual([
+        'the last run did not anonymize as this one does, or under another ' +
+          'SANDFORGE_FROZEN_SALT: every record of Contact is read',
+      ]);
+      const others: SyncFullReadReason[] = ['scope_changed', 'reset', 'removed', 'unreadable'];
+      for (const reason of [...others, 'no_modstamp', 'not_saved'] as const) {
+        expect(deltaReadWords(whole(reason), true), reason).toEqual([
+          expect.stringMatching(/: every record of Contact was read$/),
+        ]);
+      }
+    });
+
     it('says of a run that follows a refresh of its target that every record was read for it', () => {
       const read = (objectApiName: string, reason: 'target_refreshed' | 'scope_changed') => ({
         objectApiName,
@@ -815,9 +847,13 @@ describe('registerPipelineSteps', () => {
       expect(deltaReadWords(objects, true)).toEqual([
         'the target sandbox was refreshed since the last run: every record of Account, Contact ' +
           'was read',
+        'its filter, fields, mapping, key or files changed since the last run: every record of Lead ' +
+          'was read',
       ]);
       expect(deltaReadWords(objects, false)).toEqual([
         'the target sandbox was refreshed since the last run: every record of Account, Contact ' +
+          'is read',
+        'its filter, fields, mapping, key or files changed since the last run: every record of Lead ' +
           'is read',
       ]);
     });

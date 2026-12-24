@@ -17,6 +17,7 @@ import type {
   SeedTemplate,
   SyncConfig,
   SyncDeltaOutcome,
+  SyncFullReadReason,
   SyncExecutionResult,
   SyncObjectResult,
   SyncSimulationResult,
@@ -1042,15 +1043,30 @@ function givenAnswer(context: StepContext): GivenAnswer {
   };
 }
 
+/** Why an object that had a watermark is read whole, before the objects are named. */
+const WHOLE_READ_WORDS: Readonly<Record<Exclude<SyncFullReadReason, 'first_run'>, string>> = {
+  target_refreshed: 'the target sandbox was refreshed since the last run',
+  anonymization_rule_changed:
+    'SandForge was updated with other anonymization rules since the last run',
+  anonymization_changed:
+    'the last run did not anonymize as this one does, or under another SANDFORGE_FROZEN_SALT',
+  scope_changed: 'its filter, fields, mapping, key or files changed since the last run',
+  removed: 'a removal took back copies the last runs wrote',
+  reset: 'a full run was asked',
+  unreadable: 'the watermark this store kept could not be read',
+  no_modstamp: 'the source gives no SystemModstamp to read from',
+  not_saved: 'the configuration is not a saved one, and keeps no watermark',
+};
+
 /**
  * How a delta configuration's objects are read, said beside the counts: those
  * read whole for want of a watermark in this store — on a machine, or a
  * command line's store, that never ran the configuration —, those read whole
- * since a refresh replaced the target, and those read from the last run's
- * watermark. A dry run says what its run would read, a
- * run what it read: its dry run said "Lead read from the last run's
- * watermark", and the run that followed said only "0 records written … of 0
- * read".
+ * for another reason, a refresh of the target or other anonymization rules,
+ * and those read from the last run's watermark. A dry run says what its run
+ * would read, a run what it read: its dry run said "Lead read from the last
+ * run's watermark", and the run that followed said only "0 records written …
+ * of 0 read".
  * @param objects - The objects simulated or run, each with how it was read
  * @param ran - Whether they were run, not simulated
  */
@@ -1068,13 +1084,12 @@ export function deltaReadWords(
         `${ran ? 'was' : 'is'} read`,
     );
   }
-  const refreshed = objects
-    .filter((o) => o.delta?.reason === 'target_refreshed')
-    .map((o) => o.objectApiName);
-  if (refreshed.length > 0) {
+  for (const [reason, why] of Object.entries(WHOLE_READ_WORDS)) {
+    const whole = objects.filter((o) => o.delta?.reason === reason).map((o) => o.objectApiName);
+    if (whole.length === 0) continue;
     words.push(
-      `the target sandbox was refreshed since the last run: every record of ` +
-        `${refreshed.join(', ')} ${ran ? 'was' : 'is'} read`,
+      `${why}: every record of ${whole.join(', ')} ${ran ? 'was' : 'is'} read` +
+        (reason === 'anonymization_rule_changed' ? ', once' : ''),
     );
   }
   const fromWatermark = objects.filter((o) => o.delta?.read === 'delta');
