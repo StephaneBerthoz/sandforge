@@ -19,8 +19,9 @@
  *   full name of any person of the run — a first and a last name, or a name
  *   whole, the run anonymized on a record — in a text field of any copy the
  *   run did not write whole: a case's subject naming a contact of the run,
- *   which no redaction of the case could know (`RunFullNames`). The name a
- *   copy holds now is no other's, and a field nobody writes is not read — a
+ *   which the run leaves past the names it keeps, or where it could not read
+ *   them (`RunNames`). The name a copy holds now is no other's, nor is one
+ *   the source did not hold in a text the run redacted, and a field nobody writes is not read — a
  *   source anonymized before holds names drawn from the same names, and a
  *   contact's composed `Name` read as another copy's. The name of someone
  *   the run did not copy is found by nothing;
@@ -320,6 +321,21 @@ const TEXT_TYPES: ReadonlySet<string> = new Set([
   'encryptedstring',
 ]);
 
+/** The texts of a source record the run redacted where they stand, by their target names lower-cased. */
+function redactedTextsOf(
+  { columns, writtenAs }: ObjectPlan,
+  row: Readonly<Record<string, unknown>>,
+): Map<string, string> {
+  const texts = new Map<string, string>();
+  for (const { source, target } of columns) {
+    const held = row[source];
+    if (writtenAs.get(target.toLowerCase()) === 'redacted' && typeof held === 'string') {
+      texts.set(target.toLowerCase(), held);
+    }
+  }
+  return texts;
+}
+
 /**
  * Whether a value of an email or a phone field reaches someone: an address,
  * or a number of seven digits or more, that is not one nobody holds — on a
@@ -602,6 +618,12 @@ export async function verifyCloneMasking(
     }
   }
 
+  /**
+   * What the source holds of the texts the run redacted, for the copies of the
+   * batch read, by their first fifteen characters: a name it did not hold
+   * there is one the run wrote. None for a record changed since the run.
+   */
+  let textsRead = new Map<string, Map<string, string>>();
   /** Per copy, by its first fifteen characters, the full name it holds in the target. */
   const pseudonymOf = new Map<string, string>();
   /**
@@ -609,7 +631,9 @@ export async function verifyCloneMasking(
    * copy's own name is left to the masking verification, which looks for it
    * there and counts it: counted here too, the copy was counted twice. The
    * name the copy holds now is no other's: a source anonymized before holds
-   * names drawn from the same names as the copies' (`holdsAnotherThan`).
+   * names drawn from the same names as the copies' (`holdsAnotherThan`). Nor
+   * is one the source did not hold in that text: the run wrote it there, the
+   * name it gave the copy of whoever the text named.
    */
   const namesIn = (plan: ObjectPlan, id: string, row: Record<string, unknown>): void => {
     const own = ownName.get(keyOf(id));
@@ -623,6 +647,11 @@ export async function verifyCloneMasking(
       if (field === undefined || typeof value !== 'string' || value === '') continue;
       const found = names.foundIn(value);
       if (pseudonym !== undefined) found.delete(pseudonym);
+      const read = found.size > 0 ? textsRead.get(keyOf(id))?.get(field.toLowerCase()) : undefined;
+      if (read !== undefined) {
+        const held = names.foundIn(read);
+        for (const name of found) if (!held.has(name)) found.delete(name);
+      }
       if (found.size === 0 || (own !== undefined && found.has(own))) continue;
       const counted = plan.namesFound.get(field) ?? {
         found: { fieldApiName: field, as: 'name' as const, records: 0 },
@@ -736,6 +765,7 @@ export async function verifyCloneMasking(
                 continue;
               }
               if (named.includes(plan)) takeNames(plan, rows.values());
+              textsRead = new Map();
               const kept = batch.map((pair) => {
                 if (pair.source === undefined) return notReadRow();
                 const row = rows.get(keyOf(pair.source));
@@ -750,6 +780,8 @@ export async function verifyCloneMasking(
                   Date.parse(modified) > since
                 ) {
                   plan.changed += 1;
+                } else {
+                  textsRead.set(keyOf(pair.target), redactedTextsOf(plan, row));
                 }
                 const copy: Record<string, unknown> = { Id: pair.target };
                 for (const column of plan.columns) copy[column.target] = row[column.source];

@@ -707,13 +707,14 @@ describe('verifyCloneMasking', () => {
   });
 
   it('reads for a name of the run a long text the mode everything redacted where it stands', async () => {
-    // The redaction knew the values of the copy's own record, never the name
-    // of another record's person.
+    // A run past the names it keeps, or that could not read them, leaves one.
     const rows = targetRows();
     rows[TARGET_1]!.Description = 'Introduced by Paul Okafor at the fair.';
+    const held = sourceRows();
+    held[SOURCE_1]!.Description = 'Introduced by Paul Okafor at the fair.';
 
     const verified = await verifyCloneMasking(
-      { source: orgOf(sourceRows()), target: orgOf(rows) },
+      { source: orgOf(held), target: orgOf(rows) },
       cloneOf({
         mode: 'everything',
         anonymized: { Contact: ['FirstName', 'LastName', 'Email', 'Description'] },
@@ -931,6 +932,56 @@ describe('verifyCloneMasking', () => {
 
       expect(verified.objects[0]!.elsewhere).toEqual([]);
       expect(verified.verdict).toBe('clean');
+    });
+
+    it('does not count the pseudonym of another copy the run wrote in a text, which the source did not hold there', async () => {
+      // Jo's note named Avery Lane, whose copy drew the name of the second contact.
+      const third = { source: '003S00000000003AAA', target: '003T00000000003AAA' };
+      const verify = (inSource: string, modified: string) =>
+        verifyCloneMasking(
+          {
+            source: orgOf({
+              ...source(),
+              [third.source]: {
+                Id: third.source,
+                FirstName: 'Jo',
+                LastName: 'Vance',
+                Description: inSource,
+                LastModifiedDate: modified,
+              },
+            }),
+            target: orgOf({
+              ...copies(),
+              [third.target]: {
+                Id: third.target,
+                FirstName: 'Sam',
+                LastName: 'Birch',
+                Description: 'Met Robin Hale',
+              },
+            }),
+          },
+          cloneOf({
+            mode: 'everything',
+            records: [{ objectApiName: 'Contact', ids: [TARGET_1, TARGET_2, third.target] }],
+            remapTable: {
+              [SOURCE_1]: TARGET_1,
+              [SOURCE_2]: TARGET_2,
+              [third.source]: third.target,
+            },
+            anonymized: { Contact: ['FirstName', 'LastName', 'Description'] },
+          }),
+          OPTIONS,
+        );
+
+      const written = await verify('Met Avery Lane', BEFORE_RUN);
+      expect(written.objects[0]!.elsewhere).toEqual([]);
+      expect(written.verdict).toBe('clean');
+
+      const left = [{ fieldApiName: 'Description', as: 'name', records: 1, ids: [third.target] }];
+      expect((await verify('Met Robin Hale', BEFORE_RUN)).objects[0]!.elsewhere).toEqual(left);
+      // Changed since the run read it: what the source held then is not known.
+      const since = await verify('Met Avery Lane', '2026-12-01T11:00:00.000Z');
+      expect(since.objects[0]!.elsewhere).toEqual(left);
     });
 
     it('counts a generic contact’s name in another copy’s text, the field and the copies named', async () => {
