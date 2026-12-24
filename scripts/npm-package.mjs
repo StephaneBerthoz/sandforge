@@ -75,7 +75,7 @@ export const DEFAULT_OUT = join(PACKAGE, 'dist');
  * `@types/node` 20.19 and `lib: ES2022` (ADR 0005 holds the extension to the
  * Node of the oldest VS Code it supports, and `cli/` shares its code), and no
  * package bundled asks for more than Node 18. The repository's own Node 24 is
- * its toolchain's (pnpm 11, Vite 8, Vitest 5), not the scripts'. Most people
+ * its toolchain's (pnpm 12, Vite 8, Vitest 5), not the scripts'. Most people
  * who run Salesforce tooling are on 20 or 22; the CLI `sf` itself asks for 22.
  */
 export const NODE_FLOOR = '20.19.0';

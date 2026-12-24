@@ -29,7 +29,7 @@ catalog:
   vitest: '^5.1.2'
   '@vitest/coverage-v8': '^5.1.2'
 
-# pnpm 11 build-script approvals, the only list pnpm 11 reads: it dropped
+# Build-script approvals, the only list pnpm reads since 11: it dropped
 # onlyBuiltDependencies and its siblings and ignores them without a warning
 # (packages/extension/src/test/workspacePolicy.test.ts keeps them out).
 # esbuild: required for the extension bundle. @vscode/vsce-sign: required by

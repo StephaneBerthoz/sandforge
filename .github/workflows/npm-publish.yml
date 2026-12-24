@@ -30,8 +30,8 @@ permissions:
 
 jobs:
   # The package runs on the Node of whoever types `npx sandforge`, often older
-  # than the repository's: each leg builds it on the repository's Node, which
-  # pnpm 11 needs, then runs the checks of what was built on its own. It runs
+  # than the repository's: each leg builds it on the repository's Node, which the
+  # toolchain needs, then runs the checks of what was built on its own. It runs
   # under sf as well, `sf sandforge …`, on sf's Node: each leg installs a
   # pinned sf and checks the package as its plugin.
   bin:
