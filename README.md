@@ -34,7 +34,7 @@ npx sandforge seed --target <alias> --template prebuilt-crm-starter --dry-run
 
 **Forge your Salesforce sandboxes.** SandForge fills a sandbox, a scratch org or a Developer Edition org with realistic data: generated from a template, with no AI key, or cloned from a real record of another org, with production guardrails.
 
-[![Seed filling an empty Developer Edition with 295 records, then how: Connect your first org in the launcher, Import from Salesforce CLI, Fill with demo data, CRM Starter's confirmation, Start seeding, the results, and What this run created, which takes the run back](assets/screenshots/seed-flow.gif)](assets/screenshots/seed-flow.gif)
+[![Video, under two minutes: an empty org filled, one account cloned into another org, the clone removed](assets/demo-video.png)](https://sandforge.fr/en/video/)
 
 - **Fill an org**: one empty org is enough. Seed's **CRM Starter** writes about 300 linked records, with no AI key.
 - **Copy between orgs**: with two, Forge clones a record and what hangs on it into the one you fill.
@@ -45,6 +45,8 @@ npx sandforge seed --target <alias> --template prebuilt-crm-starter --dry-run
 ## One empty org? Fill it in a minute
 
 A Developer Edition, a Trailhead playground or a fresh scratch org is all you need: no second org, no AI key, no field rule to write.
+
+[![Seed filling an empty org: Connect your first org, Import from Salesforce CLI, Fill with demo data, CRM Starter, Start seeding, What this run created](assets/screenshots/seed-flow.gif)](assets/screenshots/seed-flow.gif)
 
 0. **Install SandForge** from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=StephaneBerthoz.sandforge); [Installation](#installation) gives the other ways.
 1. **Connect your org**: click the SandForge icon in the Activity Bar, then **Connect your first org**. It does not connect? [What to check](docs/faq.md#cannot-connect-to-org).

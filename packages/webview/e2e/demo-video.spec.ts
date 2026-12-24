@@ -35,6 +35,7 @@ import { playwrightFfmpeg, VideoRecorder, webVtt } from './helpers/videoRecorder
  *
  * writes, for each language, the video (`sandforge-en.webm`), its captions
  * (`sandforge-en.vtt`) and the still that stands for it (`sandforge-en.png`).
+ * The English still is also the first picture of the README, `assets/demo-video.png`.
  *
  * The screens are the app's own, driven by clicks; what the orgs would answer
  * comes from fixtures/demo-video.ts, and the video says so all along. A run

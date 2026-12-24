@@ -1744,9 +1744,11 @@ test('both READMEs answer "does my data leave my machine?" with what the AI Assi
  * The listing opened on Forge's clone, which needs two orgs, while the product
  * is the answer to one empty org; then came a module table whose DataOps row
  * ran to 68 words, and four paragraphs of 100 to 177 words between a reader
- * and the three things SandForge does. The page opens on Seed filling an
- * empty org now, says the three gestures in three lines, lists the modules
- * as the launcher groups them, and holds every paragraph to what is read.
+ * and the three things SandForge does. The page opens on the video now, which
+ * starts by filling an empty org, says the three gestures in three lines, lists
+ * the modules as the launcher groups them, and holds every paragraph to what is
+ * read. Neither GitHub nor the Marketplace plays the video in a README: a still
+ * with a play mark links the page of the site that does.
  */
 
 /** The most words a paragraph or a list item of a README may hold, tables left out. */
@@ -1863,7 +1865,10 @@ function crmStarter() {
   return labelOf(name);
 }
 
-test('both READMEs open on Seed filling an empty org, and show the clone in its own section', () => {
+/** The page of the site that plays the video, with its captions and its transcript. */
+const VIDEO_PAGE = 'https://sandforge.fr/en/video/';
+
+test('both READMEs open on the video, and show the seed and the clone in their own sections', () => {
   const generator = read('packages', 'webview', 'e2e', 'screenshots.spec.ts');
   const flow = generator.slice(generator.indexOf("test('seed-flow',"));
   // Positive control: the animation is one the screenshot generator draws,
@@ -1902,13 +1907,24 @@ test('both READMEs open on Seed filling an empty org, and show the clone in its 
     assert.ok(first, `${relPath} shows no picture`);
     assert.match(
       first.url,
-      /(?:^|\/)assets\/screenshots\/seed-flow\.gif$/,
-      `${relPath}: the first picture is ${first.url}, not Seed filling an empty org`,
+      /(?:^|\/)assets\/demo-video\.png$/,
+      `${relPath}: the first picture is ${first.url}, not the video's still`,
     );
-    assert.ok(first.at < text.indexOf('\n## '), `${relPath}: the Seed flow comes after a section`);
+    assert.ok(first.at < text.indexOf('\n## '), `${relPath}: the video comes after a section`);
+    assert.match(first.alt, /^Video, under two minutes: /, `${relPath}: the still names no video`);
+    assert.ok(
+      text.startsWith(`](${VIDEO_PAGE})`, text.indexOf(first.url, first.at) + first.url.length + 1),
+      `${relPath}: the still does not link ${VIDEO_PAGE}`,
+    );
+    const [seed] = picturesOf(sectionOf(text, '## One empty org? Fill it in a minute'));
+    assert.match(
+      seed?.url ?? 'no picture',
+      /(?:^|\/)assets\/screenshots\/seed-flow\.gif$/,
+      `${relPath}: the seed's section does not open on its animation`,
+    );
     for (const label of said) {
       assert.ok(
-        first.alt.includes(label),
+        seed.alt.includes(label),
         `${relPath}: the Seed flow's text does not say "${label}"`,
       );
     }
