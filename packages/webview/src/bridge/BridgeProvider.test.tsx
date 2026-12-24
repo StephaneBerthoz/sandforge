@@ -785,6 +785,33 @@ describe('BridgeProvider', () => {
     expect(useAppStore.getState().navigationIntent).toEqual({ route: 'seed' });
   });
 
+  it('goes back to the page of the panel with nothing to start, whatever a link had left to open', () => {
+    // An empty start is a start for Seed: it hid the template a link had named
+    // while no org was connected, on the way back from Organizations.
+    useAppStore.setState({
+      currentRoute: 'orgs',
+      navigationIntent: { route: 'orgs' },
+      linkedSeedTemplateId: 'prebuilt-service-cloud-starter',
+    });
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+
+    fireMessage({
+      id: 'ext-intent-back',
+      type: 'navigation:intent',
+      timestamp: Date.now(),
+      payload: { route: 'seed' },
+    });
+
+    expect(useAppStore.getState().currentRoute).toBe('seed');
+    expect(useAppStore.getState().navigationIntent).toBeNull();
+    expect(useAppStore.getState().linkedSeedTemplateId).toBe('prebuilt-service-cloud-starter');
+    useAppStore.setState({ linkedSeedTemplateId: undefined });
+  });
+
   it('opens Seed on the part the launcher named: its test data for an Agentforce agent', () => {
     useAppStore.setState({ currentRoute: 'home', navigationIntent: null });
     render(

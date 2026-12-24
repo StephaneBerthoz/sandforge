@@ -290,6 +290,13 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
       followLink(route as ModuleRoute, seedTemplateId);
       return;
     }
+    // Back to the panel's own page, with nothing to start: a visit like any
+    // other. Seed takes a start, even an empty one, over the template a link
+    // named while no org was connected.
+    if (Object.keys(msg.payload).length === 1) {
+      useAppStore.getState().navigate(route as ModuleRoute);
+      return;
+    }
     useAppStore.getState().navigate(route as ModuleRoute, {
       ...(orgAction ? { orgAction } : {}),
       ...(reconnectOrgId ? { reconnectOrgId } : {}),

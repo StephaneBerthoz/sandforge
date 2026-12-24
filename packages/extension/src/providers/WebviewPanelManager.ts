@@ -15,6 +15,13 @@ const RELEASED_HTML =
   '<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" ' +
   'content="default-src \'none\';"></head><body></body></html>';
 
+/**
+ * The pages a module sends its user to before it can serve, inside its own
+ * panel: Settings for the AI key, Organizations for an org. No run is started
+ * from either.
+ */
+const SET_UP_PAGES: ReadonlySet<string> = new Set(['settings', 'orgs']);
+
 /** What a panel's page last said it shows (`panel:route`). */
 interface PageShown {
   route: string;
@@ -117,6 +124,17 @@ export class WebviewPanelManager {
    */
   isLive(viewType: string): boolean {
     return this.panels.has(viewType) && !this.released.has(viewType);
+  }
+
+  /**
+   * Whether the page of `moduleId`'s panel left for one of the pages that set
+   * SandForge up ({@link SET_UP_PAGES}). The command that opens the module
+   * brings it back from there. Any other page it went on to is kept: it could
+   * be holding the Stop of a run, or a form half filled.
+   */
+  isAwayToSetUp(moduleId: string): boolean {
+    const shown = this.pagesShown.get(moduleId)?.route;
+    return shown !== undefined && shown !== moduleId && SET_UP_PAGES.has(shown);
   }
 
   /**

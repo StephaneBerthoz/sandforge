@@ -75,6 +75,17 @@ export function intentMessageFor(
 }
 
 /**
+ * The message that brings a panel back to its own page, with nothing to start
+ * there: the page opens as on any visit.
+ *
+ * @param moduleId - The page the command opens.
+ * @param id - The message id.
+ */
+export function backToPageMessage(moduleId: string, id: string): NavigationIntentMessage {
+  return { id, type: 'navigation:intent', timestamp: Date.now(), payload: { route: moduleId } };
+}
+
+/**
  * Whether a message from a new panel's page says React has mounted it, so a
  * start or What's New posted now reaches a listener: the enveloped
  * `panel:route` the panel sends from an effect of its first commit, the
