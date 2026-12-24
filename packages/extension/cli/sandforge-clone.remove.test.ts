@@ -1342,7 +1342,7 @@ describe('sandforge-clone --remove', () => {
         expect(readFileSync(journal, 'utf8')).toBe(before);
       });
 
-      it('says what the removal would find of the call a killed run had under way, counts none of it and keeps nothing', async () => {
+      it('counts what the removal would find of the call a killed run had under way, says so and keeps nothing', async () => {
         const sent = { LastName: 'Key', AccountId: TGT('001', 1) };
         const fields = fingerprintFields([sent]);
         const journal = file(
@@ -1384,9 +1384,10 @@ describe('sandforge-clone --remove', () => {
         );
         expect(notes).toContain(
           '  found in TGT, which a removal keeps as written by the run and removes with its ' +
-            'records, not counted here: 1 Contact',
+            'records, counted here: 1 Contact',
         );
         expect(vi.mocked(removeRunRecords).mock.calls[0]?.[1]).toEqual([
+          { objectApiName: 'Contact', ids: [TGT('003', 1)] },
           { objectApiName: 'Account', ids: [TGT('001', 1)] },
         ]);
         expect(readFileSync(journal, 'utf8')).toBe(before);
@@ -2497,6 +2498,42 @@ describe('sandforge-clone --remove', () => {
         automationMade: parts.wouldTake,
       });
       expect(existsSync(removalsPath(path))).toBe(false);
+    });
+
+    it('hands the sweep it previews what the call a killed run had under way created as the run’s, none of it the automation’s', async () => {
+      const contact = { LastName: 'Key', AccountId: TGT('001', 1) };
+      const fields = fingerprintFields([contact]);
+      const startedAt = '2026-10-01T10:00:00.000Z';
+      const rows = [[CONTACTS[0], rowFingerprint(contact, fields)]];
+      const lines = [
+        { run: { journalId: 'j', targetOrgId: TARGET_ORG, startedAt } },
+        { part: { n: 0, startedAt } },
+        ['c', ACCOUNT, TGT('001', 1), 'Account'],
+        ['x', '0.1', 'Contact', '2026-10-01T10:00:03.000Z', fields, rows],
+      ];
+      const kept = lines.map((line) => `${JSON.stringify(line)}\n`).join('');
+      const journal = file(kept, 'killed.ndjson');
+      createdByTheUser = [{ Id: TGT('003', 1), ...contact }];
+      vi.mocked(removeRunRecords).mockResolvedValue({
+        objects: [],
+        cancelled: false,
+        gone: [],
+        stamps: {},
+        left: noneLeft,
+        preview: { objects: [], userNames: {} },
+      });
+
+      await run(['--remove', journal, '--target', 'TGT', '--preview', '--sweep', '--json']);
+
+      const { input } = sweepCall();
+      expect(input.created).toEqual([
+        { objectApiName: 'Contact', ids: [TGT('003', 1)] },
+        { objectApiName: 'Account', ids: [TGT('001', 1)] },
+      ]);
+      expect(input.remap.has(TGT('003', 1).slice(0, 15))).toBe(true);
+      // The call has its answer now: nothing of it is left to look for as made beside the run.
+      expect(input.calledObjects).toBeUndefined();
+      expect(readFileSync(journal, 'utf8')).toBe(kept);
     });
 
     it('prints the listing as JSON alone on stdout under --json', async () => {

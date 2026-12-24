@@ -117,6 +117,8 @@ import {
   inFlightLines,
   inFlightTargetOf,
   unnamedUncertainRows,
+  unreachableAfter,
+  type InFlightReconciliation,
 } from '../../src/modules/forge/ForgeInFlight.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import { auditMutedOf, type MutedAutomation } from '@sandforge/shared';
@@ -710,10 +712,13 @@ export function removalsAfter(
  * part, or whose journal is gone; why that file cannot be read, said after
  * its name, refuses the removal as its own file does. Exported so it can be
  * tested.
+ *
+ * @param held - What a preview holds in memory in place of a file, by path.
  */
 export async function runInPartsOf(
   summary: Pick<RunSummary, 'journal' | 'part'>,
   journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
+  held: ReadonlyMap<string, string> = new Map(),
 ): Promise<RunInParts | { refusal: string } | undefined> {
   const journal = summary.journal;
   if (journal === undefined || !existsSync(journal)) return undefined;
@@ -723,7 +728,7 @@ export async function runInPartsOf(
   const file = removalsPath(journal);
   let text: string | undefined;
   try {
-    text = readFileSync(file, 'utf8');
+    text = held.get(resolvePath(file)) ?? readFileSync(file, 'utf8');
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') {
       return {
@@ -1031,16 +1036,18 @@ interface KeptBesideItsJournal {
 async function keptBesideItsJournal(
   summary: Pick<RunSummary, 'journal'>,
   removalsFile: string,
+  journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
+  held: ReadonlyMap<string, string> = new Map(),
 ): Promise<KeptBesideItsJournal | undefined> {
   const journal = summary.journal;
   if (journal === undefined || !existsSync(journal)) return undefined;
   const file = removalsPath(journal);
   if (resolvePath(file) === resolvePath(removalsFile) || !existsSync(file)) return undefined;
-  const read = await nodeRunJournal(journalDirOf()).readAt(journal, 'all');
+  const read = await journals.readAt(journal, 'all');
   if (!read) return undefined;
   let text: string;
   try {
-    text = savedText(file);
+    text = held.get(resolvePath(file)) ?? savedText(file);
   } catch (err: unknown) {
     return { file, unread: `cannot be read: ${extractErrorMessage(err)}` };
   }
@@ -1146,17 +1153,35 @@ export function writeWhole(path: string, value: unknown, ownerOnly = false): str
 }
 
 /**
- * Keep a removals file its run's own once the run names more records: a Bulk
+ * What each removals file of a run names it by — that beside its journal, and
+ * that beside what the removal was given —: the records it created, as
+ * `summary` and the journal now say them.
+ */
+async function recordsByRemovalsFile(
+  journals: ForgeRunJournal,
+  journal: string,
+  summaryPath: string,
+  summary: RunSummary,
+): Promise<Map<string, ForgeRunObjectRecords[]>> {
+  const whole = await journals.readAt(journal, 'all');
+  return new Map([
+    [resolvePath(removalsPath(journal)), whole ? journalRemovalPlan(whole) : []],
+    [resolvePath(removalsPath(summaryPath)), removalPlan(summary)],
+  ]);
+}
+
+/**
+ * A removals file as its run's own once the run names more records: a Bulk
  * API job of the run ended since the last removal, and what it wrote, found
  * now, is the run's. The file names its run by the records it created, so it
  * was then read as another run's, and replaced with all it said. The records
- * found are added to those left to take. Says why it could not, or nothing.
+ * found are added to those left to take. Nothing when it stands as it is.
  */
-function keptOnWithMoreRecords(
+function withMoreRecords(
   file: string,
   before: readonly ForgeRunObjectRecords[],
   now: readonly ForgeRunObjectRecords[],
-): string | undefined {
+): RunRemovals | undefined {
   const run = runKey(now);
   if (run === runKey(before)) return undefined;
   let text: string;
@@ -1171,17 +1196,23 @@ function keptOnWithMoreRecords(
   const { removalLeft, ...rest } = kept.earlier;
   const had = new Set(idsOf(before).map((id) => id.slice(0, 15)));
   const found = idsOf(now).filter((id) => !had.has(id.slice(0, 15)));
-  const failure = writeWhole(
-    file,
-    {
-      tool: 'sandforge-clone',
-      version: 1,
-      run,
-      ...rest,
-      ...(removalLeft ? { removalLeft: [...removalLeft, ...found] } : {}),
-    } satisfies RunRemovals,
-    true,
-  );
+  return {
+    tool: 'sandforge-clone',
+    version: 1,
+    run,
+    ...rest,
+    ...(removalLeft ? { removalLeft: [...removalLeft, ...found] } : {}),
+  };
+}
+
+/** Keep a removals file its run's own ({@link withMoreRecords}). Says why it could not, or nothing. */
+function keptOnWithMoreRecords(
+  file: string,
+  before: readonly ForgeRunObjectRecords[],
+  now: readonly ForgeRunObjectRecords[],
+): string | undefined {
+  const kept = withMoreRecords(file, before, now);
+  const failure = kept && writeWhole(file, kept, true);
   return failure === undefined
     ? undefined
     : `What earlier removals left on the run's records could not be kept on in ${file} ` +
@@ -1346,11 +1377,9 @@ async function removeUnderItsLock(
       refuseBeforeAnyRead(otherOrgRefusal(read.summary.targetOrgId));
     }
     const journals = nodeRunJournal(journalDirOf());
-    const planOfJournal = async (): Promise<ForgeRunObjectRecords[]> => {
-      const whole = await journals.readAt(journalOfRun, 'all');
-      return whole ? journalRemovalPlan(whole) : [];
-    };
-    const planned = { ofSummary: removalPlan(read.summary), ofJournal: await planOfJournal() };
+    const recordsOf = (summary: RunSummary) =>
+      recordsByRemovalsFile(journals, journalOfRun, args.summaryPath, summary);
+    const had = await recordsOf(read.summary);
     const reconciled = await journals.reconcileAt(journalOfRun, inFlightTargetOf(conn));
     for (const line of inFlightLines(reconciled, args.target, 'removal')) say(line);
     // What a job that ended wrote is in the journal, whichever row each
@@ -1372,18 +1401,8 @@ async function removeUnderItsLock(
       process.stderr.write(`--remove ${args.summaryPath} ${read.refusal}\n`);
       process.exit(2);
     }
-    const files = new Map([
-      [
-        resolvePath(removalsPath(journalOfRun)),
-        [planned.ofJournal, await planOfJournal()] as const,
-      ],
-      [
-        resolvePath(removalsPath(args.summaryPath)),
-        [planned.ofSummary, removalPlan(read.summary)] as const,
-      ],
-    ]);
-    for (const [file, [had, has]] of files) {
-      const notKept = keptOnWithMoreRecords(file, had, has);
+    for (const [file, has] of await recordsOf(read.summary)) {
+      const notKept = keptOnWithMoreRecords(file, had.get(file) ?? [], has);
       if (notKept !== undefined) process.stderr.write(`${notKept}\n`);
     }
   }
@@ -2277,13 +2296,13 @@ export function clonePreviewLines(
  * runs as they go, and what a removal would be refused for, each under the
  * code the removal is refused with — a production org, another org than the
  * one the run wrote to, that automation without `--accept-automation`, objects
- * the user may not delete without `--leave-undeletable`. Nothing is written:
- * not to the org, not to the run's journal, whose calls under way when the run
- * stopped a removal looks for in the target first, not beside the summary;
- * and nothing is asked. A preview only reads, so a production org is read
- * and the refusal a removal would meet is said; an org that is not the one
- * the run wrote to is refused, exit 1, as the removal refuses it, under
- * `OTHER_ORG`.
+ * the user may not delete without `--leave-undeletable`. The calls under way
+ * when the run stopped are looked for in the target, and what is found of them
+ * is counted, as the removal does. Nothing is written: not to the org, not to
+ * the run's journal, not beside the summary; and nothing is asked. A preview
+ * only reads, so a production org is read and the refusal a removal would meet
+ * is said; an org that is not the one the run wrote to is refused, exit 1, as
+ * the removal refuses it, under `OTHER_ORG`.
  *
  * With `--sweep`, what the sweep would take is listed as `--sweep-list` lists
  * it, and what fires as its records go is read with the run's own: previewed
@@ -2384,30 +2403,56 @@ async function previewRemoval(
   // The calls the run had under way when it stopped, looked for in the target
   // as the removal looks for them before it plans, and said as it says them:
   // read only — the jobs left open too, which the removal aborts once their
-  // hour is past — and kept nowhere, so the removal finds the journal as it
-  // was. Live, a preview right after a run was killed as its Bulk API job
-  // opened said only that the journal named calls under way; the removal run
-  // next named the job, open, and when it would abort it. What the removal
-  // would keep of them as the run's is said, not counted: the counts below
-  // are of what the summary names.
+  // hour is past. Live, a preview right after a run was killed as its Bulk API
+  // job opened said only that the journal named calls under way; the removal
+  // run next named the job, open, and when it would abort it.
+  //
+  // What is found is held in memory, for the journal and what earlier removals
+  // kept to be read from here on as the removal will have written them: it
+  // finds both as they were. Said and not counted, the records found were
+  // missing below, and those the org had dated anew as they landed read as
+  // changed since the run: live, 9 records of 14 were announced kept, and the
+  // removal run next deleted the 14.
+  let journals = nodeRunJournal(journalDirOf());
+  const held = new Map<string, string>();
+  let reconciled: InFlightReconciliation | undefined;
   const journalOfRun = summary.journal;
   if (
     journalOfRun !== undefined &&
     existsSync(journalOfRun) &&
-    nodeRunJournal(journalDirOf()).callsInFlightAt(journalOfRun) > 0
+    journals.callsInFlightAt(journalOfRun) > 0
   ) {
     const { conn } = await reach();
-    const reconciled = await nodeRunJournal(journalDirOf()).reconcileAt(
+    journals = journals.addingInMemory(journalOfRun);
+    const recordsOf = (of: RunSummary) =>
+      recordsByRemovalsFile(journals, journalOfRun, args.summaryPath, of);
+    const had = await recordsOf(summary);
+    reconciled = await journals.reconcileAt(
       journalOfRun,
       inFlightTargetOf(conn, { leaveOpen: true }),
-      { keep: false },
     );
     notes.push(...inFlightLines(reconciled, args.target, 'preview'));
+    const again = await runSummaryOfFile(
+      args.summaryPath,
+      savedText(args.summaryPath),
+      args.target,
+      journals,
+    );
+    if ('refusal' in again) {
+      process.stderr.write(`--remove ${args.summaryPath} ${again.refusal}\n`);
+      process.exit(2);
+    }
+    ({ summary } = again);
+    for (const [file, has] of await recordsOf(summary)) {
+      const kept = withMoreRecords(file, had.get(file) ?? [], has);
+      if (kept) held.set(file, JSON.stringify(kept));
+    }
   }
-  const unreachable = (summary.result.mayHaveBeenWritten ?? []).reduce(
-    (sum, { sourceIds }) => sum + sourceIds.length,
-    0,
-  );
+  // The rows of an answer lost that were looked for and found are counted
+  // below, and those of a job under way are taken once it has ended: neither
+  // is out of a removal's reach.
+  const underway = (reconciled?.underway ?? []).reduce((sum, { rows }) => sum + rows, 0);
+  const unreachable = unreachableAfter(summary.result.mayHaveBeenWritten, reconciled) - underway;
   if (unreachable > 0) {
     notes.push(
       `${unreachable} record(s) a call of the run may have written before its answer was lost ` +
@@ -2425,7 +2470,7 @@ async function previewRemoval(
   const removalsFile = removalsPath(args.summaryPath);
   let removalsText: string | undefined;
   try {
-    removalsText = savedText(removalsFile);
+    removalsText = held.get(resolvePath(removalsFile)) ?? savedText(removalsFile);
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') {
       process.stderr.write(
@@ -2441,14 +2486,16 @@ async function previewRemoval(
   }
   // A run cut and taken up: what the removals of its other parts, and of its
   // journal, left is read as the removal reads it.
-  const inParts = await runInPartsOf(summary);
+  const inParts = await runInPartsOf(summary, journals, held);
   if (inParts && 'refusal' in inParts) {
     process.stderr.write(`${inParts.refusal}\n`);
     process.exit(2);
   }
   const ofTheRun =
     inParts && resolvePath(removalsFile) !== resolvePath(inParts.file) ? inParts : undefined;
-  const beside = inParts ? undefined : await keptBesideItsJournal(summary, removalsFile);
+  const beside = inParts
+    ? undefined
+    : await keptBesideItsJournal(summary, removalsFile, journals, held);
   if (beside?.unread !== undefined) notes.push(`${beside.file} ${beside.unread}`);
   const earlier = ofTheRun
     ? earlierOfTheRun(before.earlier, ofTheRun.earlier)
@@ -2494,7 +2541,7 @@ async function previewRemoval(
   const refusals: RunRefusal[] = [];
   const production = productionRefusal(args.target, org, 'remove');
   if (production) refusals.push({ code: 'PRODUCTION_TARGET', message: production });
-  summary = await datedFromItsJournal(conn, summary);
+  summary = await datedFromItsJournal(conn, summary, journals);
   // With --sweep, what it would take, found and listed as the removal's own
   // finds it before its first delete; nothing is deleted. What it takes holds
   // no record of the run back.
@@ -2508,7 +2555,11 @@ async function previewRemoval(
         summary,
         created,
         await summarySweepTies(org.id, args.target, summary, created, earlier, ofTheRun),
-        { ofTheRun, ...(args.sweepUser !== undefined ? { user: args.sweepUser } : {}) },
+        {
+          ofTheRun,
+          journals,
+          ...(args.sweepUser !== undefined ? { user: args.sweepUser } : {}),
+        },
       ),
       {
         includeChanged: args.includeChanged,

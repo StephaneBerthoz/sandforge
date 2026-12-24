@@ -64,6 +64,7 @@
  * id and its fingerprints.
  */
 
+import type { ForgeExecutionResult } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -1022,10 +1023,6 @@ export function rowsSentIn(
  * A journal kept before calls were journaled has none: nothing is read of
  * the target, and nothing written.
  *
- * Asked to keep nothing (`keep: false`), it reads as it would and adds no
- * line: what a removal's preview says it would find, the journal left as the
- * removal will read it.
- *
  * @param file - The journal, opened to add to.
  * @param target - The org the run wrote to.
  * @param now - This machine's clock, set against the org's.
@@ -1034,7 +1031,6 @@ export async function reconcileInFlight(
   file: RunFile,
   target: InFlightTarget,
   now: () => Date = () => new Date(),
-  options: { keep?: boolean } = {},
 ): Promise<InFlightReconciliation> {
   const outcome = noCallsInFlight();
   // The calls left open, the jobs they went as, and the journal's last time.
@@ -1331,7 +1327,7 @@ export async function reconcileInFlight(
       if (!doubtful.has(call.callId)) lines.push(JSON.stringify([ANSWERED_TAG, call.callId]));
     }
   }
-  if (lines.length > 0 && options.keep !== false) file.append(`${lines.join('\n')}\n`);
+  if (lines.length > 0) file.append(`${lines.join('\n')}\n`);
   return outcome;
 }
 
@@ -1339,8 +1335,7 @@ export async function reconcileInFlight(
  * The lines a command or a log says of a reconciliation: the calls under way
  * when the run stopped, what of their rows the target holds, and what it may
  * hold — for a resume, what it writes; for a removal, what it takes back; for
- * a removal's preview, which kept nothing of it (`keep: false`), what the
- * removal would take back, which the preview's counts leave out.
+ * a removal's preview, what the removal would, which its counts count too.
  * None when no call was under way.
  */
 export function inFlightLines(
@@ -1356,7 +1351,7 @@ export function inFlightLines(
     resume: 'kept as written by the run and not written again',
     removal: 'kept as written by the run and removed with its records',
     preview:
-      'which a removal keeps as written by the run and removes with its records, not counted here',
+      'which a removal keeps as written by the run and removes with its records, counted here',
   }[before];
   const lines = [
     `${reconciled.calls} insert or upsert call(s) were under way when the run stopped, their answer ` +
@@ -1452,4 +1447,28 @@ export function uncertainRows(reconciled: InFlightReconciliation): number {
 export function unnamedUncertainRows(reconciled: InFlightReconciliation): number {
   const named = (reconciled.ofEndedJobs ?? []).reduce((sum, { rows }) => sum + rows, 0);
   return Math.max(0, uncertainRows(reconciled) - named);
+}
+
+/**
+ * What a removal says a call of the run may have written under ids no one
+ * knows, once the rows of the calls it had under way were looked for in the
+ * target ({@link reconcileInFlight}): those the target may hold, and those the
+ * run's own count names that no call looked for sent — an upsert, which a
+ * journal kept before upsert calls were does not hold. A call that threw
+ * before its answer stays open in the journal: found since, its rows are the
+ * run's, and removed. The rows of a Bulk API job that ended are not among
+ * them: every record it wrote is in the journal, whichever row each is, and
+ * removed ({@link unnamedUncertainRows}). Without a reconciliation, the run's
+ * own count.
+ */
+export function unreachableAfter(
+  mayHaveBeenWritten: ForgeExecutionResult['mayHaveBeenWritten'],
+  reconciled: InFlightReconciliation | undefined,
+): number {
+  const looked = reconciled?.lookedFor ?? new Set<string>();
+  const notLooked = (mayHaveBeenWritten ?? []).reduce(
+    (sum, { sourceIds }) => sum + sourceIds.filter((id) => !looked.has(id)).length,
+    0,
+  );
+  return notLooked + (reconciled ? unnamedUncertainRows(reconciled) : 0);
 }

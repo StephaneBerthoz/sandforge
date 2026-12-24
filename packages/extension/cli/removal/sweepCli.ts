@@ -365,7 +365,7 @@ async function runSummaryOfJournal(
   if (!read) return { refusal: 'is not the journal of a run.' };
   const end = await journals.lastEndAt(filePath);
   // A run a killed process left has no end: its journal's last write is when it stopped.
-  const recordedAt = end?.at ?? statSync(filePath).mtime.toISOString();
+  const recordedAt = end?.at ?? journals.lastWrittenAt(filePath).toISOString();
   const elapsed = Date.parse(recordedAt) - Date.parse(read.startedAt);
   const startedWith = read.resume?.startedWith;
   const record = read.resume?.recordId ?? startedWith?.config.recordId;
@@ -1190,7 +1190,8 @@ function partsBeside(run: Pick<RunInParts, 'parts' | 'part'> | undefined): RunPa
  * then that of the run's calls (`callWritesOf`). Of a run cut and taken up
  * (`ofTheRun`), its id map is every part's (`otherPartIdsOf`), and what
  * points at a record another part created is that part's
- * (`SweepInput.otherParts`). Exported so it can be tested.
+ * (`SweepInput.otherParts`). The journal is read through `journals`, this
+ * machine's unless told: a preview's hold more. Exported so it can be tested.
  */
 export async function cliSweepInput(
   conn: Connection,
@@ -1203,6 +1204,7 @@ export async function cliSweepInput(
     ofTheRun,
     user,
     automation: read,
+    journals = nodeRunJournal(journalDirOf()),
   }: {
     signal?: AbortSignal;
     ofTheRun?: Pick<RunInParts, 'parts' | 'part'>;
@@ -1210,13 +1212,14 @@ export async function cliSweepInput(
     user?: string;
     /** What the target runs on the run's objects, read already: the run's gate's, read again otherwise. */
     automation?: ForgeTargetAutomation;
+    journals?: ForgeRunJournal;
   } = {},
 ): Promise<SweepInput> {
   let writtenOver: Awaited<ReturnType<typeof writtenOverOf>> = [];
   /** Why the records it wrote over could not be told by object, once they could not. */
   let untold: string | undefined;
   try {
-    writtenOver = await writtenOverOf(conn, summary);
+    writtenOver = await writtenOverOf(conn, summary, journals);
   } catch (err: unknown) {
     untold = `the objects of what the run wrote over: ${extractErrorMessage(err)}`;
   }
@@ -1235,14 +1238,14 @@ export async function cliSweepInput(
     part,
     created: theirs,
   }));
-  const calledObjects = calledObjectsOf(summary);
+  const calledObjects = calledObjectsOf(summary, journals);
   const told = sweepAutomationOf(automation);
   return {
     // What the run wrote over, it may have written before its first creation
     // or after its last, which the target's dates of its creations do not say.
     writtenBetween:
       writtenOver.length > 0
-        ? await writtenSince(summary.result.writtenBetween, callWritesOf(conn, summary))
+        ? await writtenSince(summary.result.writtenBetween, callWritesOf(conn, summary, journals))
         : summary.result.writtenBetween,
     created,
     ...(calledObjects.length > 0 ? { calledObjects } : {}),

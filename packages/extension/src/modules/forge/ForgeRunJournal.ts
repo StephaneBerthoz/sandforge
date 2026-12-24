@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { appendFile, chmod, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import * as path from 'node:path';
 import * as z from 'zod';
@@ -42,6 +43,7 @@ import {
 } from './ForgeInFlight.js';
 import { HashedKeys, JournalPart, unattributedOf } from './journalRecords.js';
 import { runPlanDirOf } from './sample/samplePlanStore.js';
+import { addedInMemory } from './addedInMemory.js';
 
 /** What dating a run from its journal reads of the org it wrote to: see `ForgeRunJournal.writtenBetween`. */
 export type JournalDatesTarget = Pick<Connection, 'query'>;
@@ -68,6 +70,8 @@ export interface ForgeRunJournalDeps {
   listFiles: (dirPath: string) => Promise<string[]>;
   /** A journal's file, for the store of the run under way to write and read as it goes. */
   openRunFile: (filePath: string) => RunFile;
+  /** When a file was last written. Without it, a journal is taken for written now. */
+  lastWrittenAt?: (filePath: string) => Date;
   /**
    * Put a file in the place of another, whole: a file written beside the
    * journal — what removals left, what they stamped — is written next to it
@@ -119,6 +123,7 @@ export function nodeRunJournal(storagePath: string): ForgeRunJournal {
         throw err;
       }),
     openRunFile: (filePath) => nodeRunFile(filePath),
+    lastWrittenAt: (filePath) => statSync(filePath).mtime,
     rmDir: (dirPath) => rm(dirPath, { recursive: true, force: true }),
   });
 }
@@ -551,6 +556,25 @@ export class ForgeRunJournal {
     return undefined;
   }
 
+  /** The lines of the journal at `filePath`, one at a time; none when it is not there. */
+  linesAt(filePath: string): AsyncIterable<string> {
+    return this.deps.readLines(filePath);
+  }
+
+  /** When the journal at `filePath` was last written: what dates a run that has no end. */
+  lastWrittenAt(filePath: string): Date {
+    return this.deps.lastWrittenAt?.(filePath) ?? new Date();
+  }
+
+  /**
+   * These journals, but that what is added to the one at `filePath` — what a
+   * reconciliation finds — is held in memory, and read by what is returned as
+   * though the file held it: for a preview, which writes nothing.
+   */
+  addingInMemory(filePath: string): ForgeRunJournal {
+    return new ForgeRunJournal(addedInMemory(this.deps, filePath));
+  }
+
   /** The store the run under way writes its journal through: see `ForgeRunStore`. */
   open(journalId: string): ForgeRunStore {
     return this.openAt(this.filePath(journalId));
@@ -571,18 +595,11 @@ export class ForgeRunJournal {
     return this.reconcileAt(this.filePath(journalId), target);
   }
 
-  /**
-   * {@link reconcile}, of the journal at `filePath`; with `keep: false`, what
-   * it would find, kept nowhere: a removal's preview writes nothing.
-   */
-  async reconcileAt(
-    filePath: string,
-    target: InFlightTarget,
-    options: { keep?: boolean } = {},
-  ): Promise<InFlightReconciliation> {
+  /** {@link reconcile}, of the journal at `filePath`. */
+  async reconcileAt(filePath: string, target: InFlightTarget): Promise<InFlightReconciliation> {
     const file = this.deps.openRunFile(filePath);
     try {
-      return await reconcileInFlight(file, target, undefined, options);
+      return await reconcileInFlight(file, target);
     } finally {
       file.close();
     }

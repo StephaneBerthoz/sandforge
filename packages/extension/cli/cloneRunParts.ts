@@ -18,7 +18,6 @@ import type {
   ForgeRunObjectRecords,
   ForgeStampedAtResume,
 } from '@sandforge/shared';
-import { fileLines } from '../src/core/common/fileLines.js';
 import {
   withUnattributed,
   type ForgeRunJournal,
@@ -113,7 +112,7 @@ const partBegun = (startedAt?: string): PartLines => ({
  * before it (`StampsRead`). A line that does not read is passed over, as the
  * journal's own reader passes it.
  */
-async function partLinesOf(path: string): Promise<PartLines[]> {
+async function partLinesOf(path: string, journals: ForgeRunJournal): Promise<PartLines[]> {
   const parts: PartLines[] = [];
   const later = (part: PartLines, time: unknown): void => {
     if (typeof time !== 'string' || !Number.isFinite(Date.parse(time))) return;
@@ -121,7 +120,7 @@ async function partLinesOf(path: string): Promise<PartLines[]> {
       part.endedAt = time;
     }
   };
-  for await (const line of fileLines(path)) {
+  for await (const line of journals.linesAt(path)) {
     const current = parts.at(-1);
     if (line.startsWith('{"part":')) {
       try {
@@ -195,7 +194,7 @@ export async function runPartsOf(path: string, journals: ForgeRunJournal): Promi
   if (!existsSync(path)) return [];
   let lines: PartLines[];
   try {
-    lines = await partLinesOf(path);
+    lines = await partLinesOf(path, journals);
   } catch {
     return [];
   }

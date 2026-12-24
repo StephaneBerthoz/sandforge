@@ -14,6 +14,7 @@ import {
   rowFingerprint,
   uncertainRows,
   unnamedUncertainRows,
+  unreachableAfter,
   type InFlightTarget,
 } from './ForgeInFlight.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
@@ -1035,26 +1036,21 @@ describe('a clone of the whole org killed once its Bulk API job of cases was clo
     expect((await reconcileInFlight(file, org)).calls).toBe(0);
   });
 
-  it('reads the same and keeps nothing asked to keep nothing, as a removal’s preview asks, and says what a removal would keep, uncounted', async () => {
-    const text = killedJournal(false);
-    const file = memoryRunFile(text);
+  it('says for a removal’s preview what the removal would keep of the calls, counted, and for the removal what it keeps', async () => {
+    const file = memoryRunFile(killedJournal(false));
     const org = { ...targetHolding([]), readJob: vi.fn(async () => ended()) };
 
-    const outcome = await reconcileInFlight(file, org, undefined, { keep: false });
+    const outcome = await reconcileInFlight(file, org);
 
     expect(outcome.unattributed).toEqual([{ objectApiName: 'Case', rows: 2520 }]);
-    expect(file.text()).toBe(text);
     expect(inFlightLines(outcome, 'TGT', 'preview')).toEqual(
       expect.arrayContaining([
         '1 insert or upsert call(s) were under way when the run stopped, their answer never ' +
           'kept: their rows were looked for in TGT, as a removal looks for them first',
         '  written by a Bulk API job and matched to no row, which a removal keeps as written by ' +
-          'the run and removes with its records, not counted here: 2520 Case',
+          'the run and removes with its records, counted here: 2520 Case',
       ]),
     );
-    // Kept, it is what the removal says of them.
-    await reconcileInFlight(file, org);
-    expect(file.text()).not.toBe(text);
     expect(inFlightLines(outcome, 'TGT', 'removal')).toContain(
       '  written by a Bulk API job and matched to no row, kept as written by the run and ' +
         'removed with its records: 2520 Case',
@@ -1097,6 +1093,24 @@ describe('a clone of the whole org killed once its Bulk API job of cases was clo
     );
     // A removal takes them back: the journal names them all.
     expect(unnamedUncertainRows(outcome)).toBe(0);
+  });
+
+  it('counts out of reach the rows no call looked for sent, and those the target may hold', () => {
+    const lost = [{ objectApiName: 'Case', sourceIds: ['a', 'b', 'c'] }];
+    const looked = {
+      calls: 1,
+      found: [{ objectApiName: 'Case', rows: 1 }],
+      notFound: [],
+      uncertain: [],
+      unread: [],
+      lookedFor: new Set(['a', 'b']),
+    };
+
+    expect(unreachableAfter(lost, undefined)).toBe(3);
+    expect(unreachableAfter(lost, looked)).toBe(1);
+    const alike = { ...looked, uncertain: [{ objectApiName: 'Case', rows: 1 }] };
+    expect(unreachableAfter(lost, alike)).toBe(2);
+    expect(unreachableAfter(undefined, alike)).toBe(1);
   });
 
   it('says the job still open within its hour, with its id, its state, what it processed and when its hour ends', async () => {

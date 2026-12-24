@@ -74,7 +74,7 @@ export function nodeRunFile(filePath: string, options: { readOnly?: true } = {})
   };
 }
 
-/** A journal file held in memory, for tests: `text()` is what it holds. */
+/** A journal file held in memory: `text()` is what it holds. */
 export function memoryRunFile(initial = ''): RunFile & { text(): string } {
   let bytes = Buffer.from(initial, 'utf8');
   let size = bytes.length;

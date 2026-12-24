@@ -396,6 +396,7 @@ import {
   inFlightLines,
   inFlightTargetOf,
   unnamedUncertainRows,
+  unreachableAfter,
   type InFlightJobUnderway,
   type InFlightObjectRows,
   type InFlightReconciliation,
@@ -1730,35 +1731,6 @@ function jobsUnderwayOf(
       ? { minutesLeft: Math.max(1, Math.ceil(job.graceLeftMs / 60_000)) }
       : {}),
   }));
-}
-
-/** The rows of a run a call may have written before its answer was lost. */
-function unreachableOf(entry: Pick<ForgeExecutionResult, 'mayHaveBeenWritten'>): number {
-  return (entry.mayHaveBeenWritten ?? []).reduce((sum, { sourceIds }) => sum + sourceIds.length, 0);
-}
-
-/**
- * What a removal says a call of the run may have written under ids no one
- * knows, once the rows of the calls it had under way were looked for in the
- * target (`reconcileInFlight`): those the target may hold, and those the
- * run's own count names that no call looked for sent — an upsert, which a
- * journal kept before upsert calls were does not hold. A call that threw before its answer stays open in
- * the journal: found since, its rows are the run's, and removed. The rows of
- * a Bulk API job that ended are not among them: every record it wrote is in
- * the journal, whichever row each is, and removed (`unnamedUncertainRows`).
- * Without a reconciliation, the run's own count.
- */
-function unreachableAfter(
-  mayHaveBeenWritten: ForgeExecutionResult['mayHaveBeenWritten'],
-  reconciled: InFlightReconciliation | undefined,
-): number {
-  if (!reconciled || reconciled.calls === 0) return unreachableOf({ mayHaveBeenWritten });
-  const looked = reconciled.lookedFor ?? new Set<string>();
-  const notLooked = (mayHaveBeenWritten ?? []).reduce(
-    (sum, { sourceIds }) => sum + sourceIds.filter((id) => !looked.has(id)).length,
-    0,
-  );
-  return unnamedUncertainRows(reconciled) + notLooked;
 }
 
 /**
