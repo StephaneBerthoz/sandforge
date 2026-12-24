@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import * as z from 'zod';
 import type { ForgeRemovalPlan } from '@sandforge/shared';
-import { lastModifiedSchema } from './changedWhileWriting.js';
+import { lastModifiedSchema, removalCountSchema } from './changedWhileWriting.js';
 import { MADE_KEPT_PER_OBJECT, madeKept } from './sweepTies.js';
 
 /**
@@ -96,7 +96,14 @@ const planSchema = z.object({
     .optional(),
   removalStamps: z.record(idSchema, dateSchema).optional(),
   removalSpans: z
-    .array(z.object({ first: dateSchema, last: dateSchema, userId: idSchema }))
+    .array(
+      z.object({
+        first: dateSchema,
+        last: dateSchema,
+        userId: idSchema,
+        counted: removalCountSchema.optional().catch(undefined),
+      }),
+    )
     .optional(),
   removalLeft: z.array(idSchema).optional(),
   // What the sweeps of its removals did: dropped with every read of a kept
@@ -109,6 +116,7 @@ const planSchema = z.object({
       keptChanged: z.number().int().nonnegative(),
       keptChangedDuring: z.number().int().nonnegative().optional(),
       refused: z.number().int().nonnegative(),
+      lastModified: lastModifiedSchema.optional().catch(undefined),
     })
     .optional(),
   inJournal: z

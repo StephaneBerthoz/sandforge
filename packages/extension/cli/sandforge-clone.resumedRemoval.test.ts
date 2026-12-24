@@ -2736,11 +2736,14 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         Order: [copied('801', 30)],
         Task: [30, 31, 32].map((n) => copied('00T', n)),
       };
-      const rowsOf = (records: readonly Copied[]): Rows =>
-        records.map((record) => [record, { ...inAccount }]);
+      const rowsOf = (records: readonly Copied[], under: object = inAccount): Rows =>
+        records.map((record) => [record, { ...under }]);
 
       /** The killed part counted nothing; a colleague then went through all the resume wrote, and `also`. */
-      async function killedThenShort(also: readonly Copied[]): Promise<void> {
+      async function killedThenShort(
+        also: readonly Copied[],
+        under: Record<string, unknown> = inAccount,
+      ): Promise<void> {
         await begin(sec(0));
         await step('Account', 1, [[ACCOUNT, { Name: 'A' }]], () => {});
         const cases = Array.from({ length: 29 }, (_, n) => copied('500', n + 1));
@@ -2751,7 +2754,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         await begin(sec(300));
         let second = 301;
         for (const [object, records] of Object.entries(SMALL)) {
-          await step(object, second++, rowsOf(records), () => {});
+          await step(object, second++, rowsOf(records, under), () => {});
         }
         for (const [object, records] of Object.entries(SMALL)) {
           for (const record of records) edited(object, record, sec(330), typed, COLLEAGUE);
@@ -2778,12 +2781,28 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         await remove('10:16:00');
         expect(left()).toEqual({ Account: 1, ...theirs });
       });
+
+      it.each([true, false])(
+        'keeps them again once they are all that is left, a part no removal took any of (counted by the resume: %s)',
+        async (counts_) => {
+          counted = counts_;
+          await killedThenShort([], {});
+          const theirs = { Case: 2, Order: 1, Task: 3 };
+
+          for (const time of ['10:15:00', '10:16:00', '10:17:00']) {
+            await remove(time);
+            expect(left()).toEqual(theirs);
+          }
+          await remove('10:18:00', '--include-changed');
+          expect(left()).toEqual({});
+        },
+      );
     });
 
     it.each([
-      ['takes the account a removal left, its integration’s, by what the run counted', true, {}],
-      ['keeps it of a version that counted nothing, until told to take it', false, { Account: 1 }],
-    ])('%s', async (_what, counts_, after) => {
+      ['by what the run counted', true],
+      ['by what the removal before counted', false],
+    ])('takes the account a removal left, its integration’s, %s', async (_what, counts_) => {
       counted = counts_;
       await cloned(integrated(3));
       org.refuse.set(ACCOUNT.target, 'It is locked for now');
@@ -2793,9 +2812,166 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
 
       await remove('10:06:00');
 
-      expect(left()).toEqual(after);
-      if (!counts_) await remove('10:07:00', '--include-changed');
       expect(left()).toEqual({});
+    });
+
+    it('keeps it where neither the run nor the removal before kept a count, until told to take it', async () => {
+      counted = false;
+      await cloned(integrated(3));
+      org.refuse.set(ACCOUNT.target, 'It is locked for now');
+      await run(['--remove', given, '--target', 'TGT']);
+      org.refuse.clear();
+      const kept = journal.replace(/\.ndjson$/, '.ndjson.removals.json');
+      const removals = JSON.parse(readFileSync(kept, 'utf8')) as {
+        removalSpans: Array<{ counted?: unknown }>;
+      };
+      expect(removals.removalSpans).toHaveLength(1);
+      for (const span of removals.removalSpans) delete span.counted;
+      writeFileSync(kept, JSON.stringify(removals), 'utf8');
+
+      await remove('10:06:00');
+      expect(left()).toEqual({ Account: 1 });
+
+      await remove('10:07:00', '--include-changed');
+      expect(left()).toEqual({});
+    });
+
+    describe('a clone that counted nothing, its integration having written to each of its records', () => {
+      const CASES = Array.from({ length: 50 }, (_, n) => copied('500', n + 1));
+      const LOCKED = CASES[6];
+      const THEIRS = CASES[1];
+      const TASKS_OF = (from: number, n: number): Rows =>
+        Array.from({ length: n }, (_, at_) => [copied('00T', from + at_), inAccount]);
+
+      /** An account, fifty cases and their tasks, cut and taken up before most of these when `cut` says how. */
+      async function noisyClone(after: number, cut?: 'cut' | 'killed'): Promise<void> {
+        const meanwhile = integrated(after);
+        await begin(sec(0));
+        await step('Account', 1, [[ACCOUNT, { Name: 'A' }]], meanwhile);
+        await step(
+          'Case',
+          5,
+          CASES.map((one) => [one, inAccount]),
+          meanwhile,
+        );
+        if (cut) {
+          await step('Task', 80, TASKS_OF(90, 1), () => {});
+          if (cut === 'cut') ended('cancelled', 90);
+          ofThePart = [];
+          await begin(sec(120));
+        }
+        await step('Task', 125, TASKS_OF(1, 40), meanwhile);
+        await step('Task', 190, TASKS_OF(91, 1), () => {});
+        // The colleague, last of all as it wrote.
+        edited('Case', THEIRS, sec(195), typed, COLLEAGUE);
+        await step('Task', 200, TASKS_OF(92, 1), () => {});
+        ended('success', 210);
+        keepJournal();
+      }
+      /** What stays of it: the case the colleague changed, and its account. */
+      const THEIRS_LEFT = { Account: 1, Case: 1 };
+
+      /** A removal at `time` the org refuses some of, which its preview cannot tell. */
+      async function refused(time: string, records: readonly Copied[]): Promise<void> {
+        for (const { target } of records) org.refuse.set(target, 'UNABLE_TO_LOCK_ROW');
+        setClock(at(time));
+        await run(['--remove', given, '--target', 'TGT']);
+        org.refuse.clear();
+      }
+
+      beforeEach(() => {
+        counted = false;
+      });
+
+      it.each(
+        [3, 30].flatMap((after) =>
+          (['its journal', 'its summary'] as const).map((by) => [after, by] as const),
+        ),
+      )(
+        'goes but for the case a colleague changed, a case locked twice, %i s after each was made, by %s',
+        async (after, by) => {
+          await noisyClone(after);
+          if (by === 'its summary') keepSummary();
+
+          for (const time of ['10:31:00', '10:41:00']) {
+            await refused(time, [LOCKED]);
+            expect(left()).toEqual({ Account: 1, Case: 2 });
+          }
+
+          const third = await remove('10:51:00');
+          expect(third.objects[0]).toMatchObject({
+            objectApiName: 'Case',
+            deleted: 1,
+            keptChangedDuring: 1,
+            redatedByAutomation: { count: 1, users: [INTEGRATION] },
+          });
+          expect(left()).toEqual(THEIRS_LEFT);
+          await remove('10:55:00');
+          expect(left()).toEqual(THEIRS_LEFT);
+          await remove('10:56:00', '--include-changed');
+          expect(left()).toEqual({});
+        },
+      );
+
+      it('goes but for that case once its removal was stopped, its tasks gone', async () => {
+        await noisyClone(30);
+        const once = vi.spyOn(process, 'once');
+        const destroy = org.destroy.bind(org);
+        const stopping = vi.spyOn(org, 'destroy').mockImplementation(async (name, ids) => {
+          const answered = await destroy(name, ids);
+          const stop = once.mock.calls.filter(([event]) => event === 'SIGINT').at(-1)?.[1];
+          (stop as () => void)();
+          return answered;
+        });
+        await run(['--remove', given, '--target', 'TGT']);
+        stopping.mockRestore();
+        once.mockRestore();
+        expect(left()).toEqual({ Account: 1, Case: 50 });
+
+        await remove('10:41:00');
+
+        expect(left()).toEqual(THEIRS_LEFT);
+      });
+
+      it('goes but for that case where the removal before could delete nothing', async () => {
+        await noisyClone(30);
+        const everything = [
+          ACCOUNT,
+          ...CASES,
+          ...[...TASKS_OF(1, 40), ...TASKS_OF(91, 2)].map(([task]) => task),
+        ];
+        await refused('10:31:00', everything);
+        expect(left()).toEqual({ Account: 1, Case: 50, Task: 42 });
+
+        await remove('10:41:00');
+
+        expect(left()).toEqual(THEIRS_LEFT);
+      });
+
+      it.each(['cut', 'killed'] as const)(
+        'goes but for that case, %s and taken up, a case locked',
+        async (cut) => {
+          await noisyClone(30, cut);
+          await refused('10:31:00', [LOCKED]);
+          expect(left()).toEqual({ Account: 1, Case: 2 });
+
+          await remove('10:41:00');
+
+          expect(left()).toEqual(THEIRS_LEFT);
+        },
+      );
+
+      it('goes but for that case, its last part removed whole by its summary, then the rest by its journal', async () => {
+        await noisyClone(30, 'cut');
+        keepSummary();
+        await remove('10:31:00');
+        expect(left()).toEqual({ Account: 1, Case: 50, Task: 1 });
+        given = journal;
+
+        await remove('10:41:00');
+
+        expect(left()).toEqual(THEIRS_LEFT);
+      });
     });
 
     it('takes the account a removal left, its integration’s, by the summary the run printed, its journal gone', async () => {

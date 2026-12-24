@@ -4,6 +4,7 @@ import type {
   ForgeLastModified,
   ForgeRedatedByAutomation,
   ForgeStampedAtResume,
+  ForgeRemovalCount,
   ForgeRemovalSpan,
   ForgeRunObjectRecords,
   ForgeUndoObjectResult,
@@ -79,6 +80,7 @@ import {
 import {
   ChangesWhileWriting,
   countedRecords,
+  countsTelling,
   LAST_CHANGE_COLUMNS,
   LastModifiedCount,
   lastChangeOf,
@@ -88,6 +90,7 @@ import {
   userNamesOf,
   type CountedByParts,
   type LastChange,
+  type RunPartNamed,
 } from './changedWhileWriting.js';
 import { changedOnceStopped, landingAfter, type Landing } from './lateLanding.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
@@ -763,6 +766,13 @@ export interface RunRemovalOptions {
    * many records they created. Absent, the parts given say it of themselves.
    */
   countedByParts?: CountedByParts;
+  /**
+   * With `readWhoChanged`: which part of the run the plan is, for what this
+   * removal counts of it to be kept with when it ran
+   * (`ForgeRemovalSpan.counted`) and read by the next one. Absent, a removal
+   * after another counts nothing.
+   */
+  ofPart?: RunPartNamed;
 }
 
 /**
@@ -910,6 +920,8 @@ export interface RunPartAlongside {
 export type RunPartTaken = Pick<RunPartAlongside, 'span' | 'laterParts'> & {
   /** Its records left in the org, children before their parents. */
   plan: readonly ForgeRunObjectRecords[];
+  /** Which part of the run it is: see {@link RunRemovalOptions.ofPart}. */
+  ofPart?: RunPartNamed;
 };
 
 /**
@@ -999,6 +1011,7 @@ interface PartRead {
   records: RunRecords;
   span: RunPartTaken['span'];
   laterParts?: readonly RunLaterPart[];
+  ofPart?: RunPartNamed;
   /** What the org holds of its records, per object. */
   snapshots: Map<string, ObjectSnapshot>;
 }
@@ -1686,12 +1699,13 @@ export async function removeRunRecords(
 ): Promise<RunRemovalOutcome> {
   /** The parts of the run it takes, the plan's first: one, but for a run cut and taken up. */
   const taken: PartRead[] = [
-    { plan, span: options, laterParts: options.laterParts },
+    { plan, span: options, laterParts: options.laterParts, ofPart: options.ofPart },
     ...(options.withParts ?? []),
   ].map((part) => ({
     records: isRunRecords(part.plan) ? part.plan : runRecordsOf(part.plan),
     span: part.span,
     ...(part.laterParts ? { laterParts: part.laterParts } : {}),
+    ...(part.ofPart ? { ofPart: part.ofPart } : {}),
     snapshots: new Map<string, ObjectSnapshot>(),
   }));
   /** The run's records as they were handed over: what is said gone, or left. */
@@ -1939,17 +1953,18 @@ export async function removeRunRecords(
   const writtenAs = async (): Promise<string | undefined> => runUser ?? (await runUserRead());
   // Whose the last change of each record was as the run wrote, the counts of
   // it read before the first: see `changedWhileWriting`.
-  const changes = options.readWhoChanged
+  const { changes, counted: countedNow } = options.readWhoChanged
     ? await changesWhileWriting(session, taken, spans, copies, {
         runUser,
         read: writtenAs,
+        removals: options.removalSpans ?? [],
         untouched:
           Object.keys(options.removalStamps ?? {}).length + (options.removalSpans ?? []).length ===
           0,
         byParts: options.countedByParts,
         alongside: options.otherParts ?? [],
       })
-    : undefined;
+    : {};
   const changed = new Set<string>();
   /** Of those, the ones the org may alone have dated anew: see `LaterWrites.redated`. */
   const redated = new Set<string>();
@@ -2278,7 +2293,8 @@ export async function removeRunRecords(
         );
       }
     }
-    const span = wrote ? removalSpanOf(clock, removalUser) : undefined;
+    const ran = wrote ? removalSpanOf(clock, removalUser) : undefined;
+    const span = ran && countedNow ? { ...ran, counted: countedNow } : ran;
     // Handed over in memory, the records taken are said by their ids; read a
     // page at a time, they are not gathered — what is left is read instead.
     // The platform's copies are not the run's to keep but the removal's to
@@ -3574,11 +3590,17 @@ async function removalUserOf(org: RemovalOrg): Promise<string | undefined> {
  * one part that counted, had what he changed of the killed part's 82 read as
  * an automation's. And what an earlier removal left tells nothing: it is what
  * that one kept, and the four cases of thirty a colleague had changed were
- * all of the cases left, which the second removal took.
+ * all of the cases left, which the second removal took. So a part is counted
+ * once, by the first removal that reads it, out of all it created: the next
+ * ones are told by what that one kept of it, and count the parts no removal
+ * had counted. A part one of them could delete nothing of, or taken after the
+ * others, was kept whole for the changes of an integration.
  *
- * @param from - The run's user, or what reads it; whether no earlier removal
- *   took any of its records; what its parts counted, where all are known; and
- *   its parts not taken, whose own counts tell of the same org.
+ * @param from - The run's user, or what reads it; its earlier removals, with
+ *   what each counted, and whether there was none; what its parts counted,
+ *   where all are known; and its parts not taken, whose own counts tell of
+ *   the same org.
+ * @returns With what tells them, what was counted now, for the next removal.
  */
 async function changesWhileWriting(
   org: RemovalOrg,
@@ -3588,14 +3610,19 @@ async function changesWhileWriting(
   from: {
     runUser: string | undefined;
     read: () => Promise<string | undefined>;
+    removals: readonly ForgeRemovalSpan[];
     untouched: boolean;
     byParts: CountedByParts | undefined;
     alongside: readonly RunPartAlongside[];
   },
-): Promise<ChangesWhileWriting> {
-  /** Each record of the parts taken, with who last modified it. */
-  const read = function* (): Generator<[LastChange, string, PartSpan]> {
-    for (const [n, { records, snapshots }] of parts.entries()) {
+): Promise<{ changes: ChangesWhileWriting; counted?: ForgeRemovalCount }> {
+  /** Each record of the parts taken, or of those `among` holds, with who last modified it. */
+  const read = function* (
+    among: readonly PartRead[] = parts,
+  ): Generator<[LastChange, string, PartSpan]> {
+    for (const [n, part] of parts.entries()) {
+      if (!among.includes(part)) continue;
+      const { records, snapshots } = part;
       for (const { objectApiName, count } of records.objects) {
         const { changes, modified } = snapshots.get(objectApiName) ?? {};
         if (!changes || !modified) continue;
@@ -3605,15 +3632,26 @@ async function changesWhileWriting(
       }
     }
   };
+  const nameOf = ({ ofPart }: PartRead): string => ofPart?.part ?? '';
+  const earlier = from.removals.flatMap(({ counted }) => (counted ? [counted] : []));
+  const told = new Set(earlier.flatMap((count) => count.parts));
+  const untold = parts.filter(
+    (part) => !told.has(nameOf(part)) && (from.untouched || part.ofPart?.created !== undefined),
+  );
   const now = new LastModifiedCount();
-  if (from.untouched) {
-    for (const { records } of parts) {
-      for (const { objectApiName, count } of records.objects) now.records(objectApiName, count);
+  for (const { records, ofPart } of untold) {
+    const created = new Map(
+      records.objects.map(({ objectApiName, count }) => [objectApiName, count]),
+    );
+    for (const { objectApiName, count } of ofPart?.created ?? []) {
+      created.set(objectApiName, Math.max(count, created.get(objectApiName) ?? 0));
     }
-    for (const [change, objectApiName, { start, end }] of read()) {
-      now.since(objectApiName, change, { start, end });
-    }
+    for (const [objectApiName, count] of created) now.records(objectApiName, count);
   }
+  for (const [change, objectApiName, { start, end }] of read(untold)) {
+    now.since(objectApiName, change, { start, end });
+  }
+  const names = untold.map(nameOf);
   const ofParts = [...parts, ...from.alongside].flatMap(({ span }) => span.lastModified ?? []);
   const kept = from.byParts?.lastModified ?? ofParts;
   const created =
@@ -3625,7 +3663,10 @@ async function changesWhileWriting(
     org,
     [
       { records: kept, whole: allCounted && countedRecords(kept) >= created },
-      { records: now.counted, whole: true },
+      ...countsTelling(
+        [...earlier, { parts: names, lastModified: now.counted }],
+        parts.map(nameOf),
+      ),
     ],
     from,
   );
@@ -3648,7 +3689,13 @@ async function changesWhileWriting(
       }
     })(),
   );
-  return changes;
+  const { lastModified } = now.kept;
+  return {
+    changes,
+    ...(lastModified && names.length > 0 && !names.includes('')
+      ? { counted: { parts: names, lastModified } }
+      : {}),
+  };
 }
 
 /** A change a later part of the run found on a record, which says neither when nor by whom it was created. */

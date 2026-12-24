@@ -15,6 +15,7 @@ import {
   type ForgeRemovalSpan,
   type ForgeRunObjectRecords,
 } from '@sandforge/shared';
+import { lastModifiedSchema, removalCountSchema } from './changedWhileWriting.js';
 import { withUnattributed, type ForgeRunJournalRead } from './ForgeRunJournal.js';
 import { spansOf } from './removalOutcome.js';
 import { MADE_KEPT_PER_OBJECT } from './sweepTies.js';
@@ -80,7 +81,13 @@ const runRemovalsSchema = z.object({
   run: z.string(),
   removalStamps: z.record(summaryIdSchema, orgDateSchema),
   removalSpans: z.array(
-    z.object({ first: orgDateSchema, last: orgDateSchema, userId: summaryIdSchema }),
+    z.object({
+      first: orgDateSchema,
+      last: orgDateSchema,
+      userId: summaryIdSchema,
+      // One that does not read tells nothing, and refuses no removal.
+      counted: removalCountSchema.optional().catch(undefined),
+    }),
   ),
   removalLeft: z.array(summaryIdSchema).optional(),
   /** What the sweeps run with its removals took (`ForgeSweepMark`). */
@@ -91,6 +98,7 @@ const runRemovalsSchema = z.object({
       keptChanged: z.number().int().nonnegative(),
       keptChangedDuring: z.number().int().nonnegative().optional(),
       refused: z.number().int().nonnegative(),
+      lastModified: lastModifiedSchema.optional().catch(undefined),
     })
     .optional(),
   /**

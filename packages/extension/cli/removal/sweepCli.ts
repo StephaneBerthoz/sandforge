@@ -17,8 +17,9 @@ import type { Connection } from 'jsforce';
 import { z } from 'zod';
 import { journalDirOf } from '../journalDir.js';
 import { ownOptionWords, relayTakes, relayedBy } from '../relayWords.js';
-import { idsOf, type RunPart } from '../cloneRunParts.js';
+import { idsOf, runPartName, type RunPart } from '../cloneRunParts.js';
 import type {
+  ForgeLastModified,
   ForgeRemovalLeftCount,
   ForgeRemovalSpan,
   ForgeRunObjectRecords,
@@ -1312,6 +1313,7 @@ export async function cliSweepInput(
           },
     ...(runUserId ? { runUserId } : {}),
     readWhoChanged: true,
+    ...(ofTheRun?.part !== undefined ? { ofPart: runPartName(ofTheRun.part) } : {}),
     ties: writtenOver.length > 0 ? { ...ties, writtenOver } : ties,
     ...(signal ? { signal } : {}),
   };
@@ -1622,6 +1624,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
  * @param made - The ids an earlier sweep of the run found made for it, as
  *   its removals keep them.
  * @param late - The ids an earlier sweep found made late for it and left.
+ * @param counted - Who had last modified what its first sweep found.
  */
 export function commandSweepTies(input: {
   otherRuns: readonly OtherRunKept[];
@@ -1629,6 +1632,7 @@ export function commandSweepTies(input: {
   removalSpans?: readonly ForgeRemovalSpan[];
   made?: readonly string[];
   late?: readonly string[];
+  counted?: readonly ForgeLastModified[];
 }): SweepTies {
   const began = input.removalSpans
     ?.map((span) => span.first)
@@ -1642,6 +1646,7 @@ export function commandSweepTies(input: {
     ...(began !== undefined ? { removalBegan: began } : {}),
     ...(input.made && input.made.length > 0 ? { madeEarlier: input.made } : {}),
     ...(input.late && input.late.length > 0 ? { lateEarlier: input.late } : {}),
+    ...(input.counted ? { countedEarlier: input.counted } : {}),
   };
 }
 
@@ -1689,6 +1694,7 @@ export async function summarySweepTies(
     ...(earlier ? { removalSpans: earlier.removalSpans } : {}),
     ...(earlier?.made ? { made: earlier.made } : {}),
     ...(earlier?.late ? { late: earlier.late } : {}),
+    ...(earlier?.sweep?.lastModified ? { counted: earlier.sweep.lastModified } : {}),
   });
 }
 

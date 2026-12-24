@@ -4,12 +4,14 @@ import {
   automationAmong,
   automationNames,
   ChangesWhileWriting,
+  countsTelling,
   LastModifiedCount,
   lastChangeOf,
   lastModifiedLine,
   lastModifiedOf,
   PlaceChanges,
   redatedAlso,
+  removalCountSchema,
   type LastChange,
 } from './changedWhileWriting.js';
 
@@ -227,6 +229,34 @@ describe('what a removal counts of the records it reads once the run had ended',
     expect(proven(slow, INTEGRATION)).toBe('everywhere');
     // Another left ten of the first alone: they do not write to them all.
     expect(proven([...slow, ...several(10, changed(RUNNER, 1, 1))], INTEGRATION)).toBeUndefined();
+  });
+});
+
+describe('what the removals of a run counted of its parts', () => {
+  const first = { parts: ['0'], lastModified: [counted('Case', 82, [COLLEAGUE, 3, 0])] };
+  const last = { parts: ['1'], lastModified: [counted('Case', 6, [COLLEAGUE, 6, 0])] };
+
+  it('tells of the whole of the parts each counted, and of them all as one, and never of a part left out', () => {
+    expect(countsTelling([first, last], ['1'])).toEqual([
+      { records: first.lastModified, whole: false },
+      { records: last.lastModified, whole: true },
+      { records: [...first.lastModified, ...last.lastModified], whole: true },
+    ]);
+    expect(countsTelling([last], ['0', '1']).map(({ whole }) => whole)).toEqual([false, false]);
+    expect(countsTelling([first, last], ['0', '1']).map(({ whole }) => whole)).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    // Nothing named, nothing told.
+    expect(countsTelling([first], []).some(({ whole }) => whole)).toBe(false);
+  });
+
+  it('reads back what a removal kept, the records left out of a user with it, and nothing that names no part', () => {
+    const [cases] = first.lastModified;
+    const late = { ...first, lastModified: [{ ...cases, by: [{ ...cases.by[0], late: 4 }] }] };
+    expect(removalCountSchema.parse(JSON.parse(JSON.stringify(late)))).toEqual(late);
+    expect(removalCountSchema.safeParse({ ...late, parts: [] }).success).toBe(false);
   });
 });
 

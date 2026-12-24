@@ -58,6 +58,7 @@
 
 import type {
   AuditObjectCounts,
+  ForgeLastModified,
   ForgeRemovalLeftCount,
   ForgeRemovalSpan,
   ForgeSweepAutomationGaps,
@@ -409,6 +410,11 @@ export interface SweepTies {
    * org cleared the lookup that told it.
    */
   lateEarlier?: readonly string[];
+  /**
+   * Who had last modified what the run's first sweep found, as it counted it
+   * (`ForgeSweepMark.lastModified`): what a sweep left no longer says it.
+   */
+  countedEarlier?: readonly ForgeLastModified[];
 }
 
 /** What a sweep is told of the run it sweeps after. */
@@ -457,6 +463,12 @@ export interface SweepInput {
   createdReadWhole?: boolean;
   /** What tells the records tied to the run, the only ones it takes, from the rest, which it lists. */
   ties: SweepTies;
+  /**
+   * Which part of the run it sweeps after, by the name its removals give it
+   * (`RunRemovalOptions.ofPart`): what they counted of that part tells whose
+   * the changes of what is found are. Absent, every part.
+   */
+  ofPart?: string;
   /**
    * Of a run cut and taken up, the records its other parts created, part by
    * part and per object. What the run's user created that hangs from one of
@@ -567,6 +579,8 @@ interface SweepFindings {
   reports?: Map<string, string[]>;
   /** What told whose the last changes of the records found were, when it was asked. */
   changes?: ChangesWhileWriting;
+  /** Who had last modified them, for the next sweep: see {@link SweepParts.counted}. */
+  counted?: ForgeLastModified[];
 }
 
 /** The flag of a contact that tells a person account's own. */
@@ -1652,15 +1666,24 @@ async function findTied(
   if (input.readWhoChanged) {
     const wrote = { start: window.from, end: last };
     const { lastModified } = input.writtenBetween ?? {};
-    const changes = await changesOfFound(org, found, {
+    const { ofPart } = input;
+    const { changes, counted } = await changesOfFound(org, found, {
       created: input.created,
       user,
       wrote,
       lastModified,
+      removals: removalSpans.flatMap((span) =>
+        span.counted && (ofPart === undefined || span.counted.parts.includes(ofPart))
+          ? [span.counted]
+          : [],
+      ),
       removedBefore: removalSpans.length > 0,
-      sweptBefore: (ties.madeEarlier ?? []).length + (ties.lateEarlier ?? []).length > 0,
+      ...((ties.madeEarlier ?? []).length + (ties.lateEarlier ?? []).length > 0
+        ? { sweptBefore: ties.countedEarlier ?? [] }
+        : {}),
     });
     findings.changes = changes;
+    if (counted) findings.counted = counted;
     for (const [objectApiName, rows] of found) {
       for (const row of rows) {
         const changedBy = foundChangeOf(changes, objectApiName, row, wrote);
@@ -2038,6 +2061,12 @@ export interface SweepParts {
    */
   readonly gone: ReadonlySet<string>;
   /**
+   * Who had last modified what it found, as `ask` read it: what the run keeps
+   * for the next sweep ({@link sweepMarkOf}). Undefined when nobody else than
+   * who created it had, and after a sweep that kept its own.
+   */
+  readonly counted?: ForgeLastModified[];
+  /**
    * Once the run's records are deleted: delete what waited for them, what
    * should have gone with them still in the org, then send once more what
    * the org refused; it resolves to whether it deleted anything. Nothing,
@@ -2368,6 +2397,10 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
     late,
     gone,
 
+    get counted() {
+      return found?.counted;
+    },
+
     get listing() {
       return found && !found.stopped ? found.listing : undefined;
     },
@@ -2607,22 +2640,27 @@ function askedAndLeft(
  * a sweep that would not run: it leaves the run as it found it.
  *
  * @param earlier - The mark the sweeps before this one left on the run.
+ * @param counted - What it counted of what it found (`SweepParts.counted`),
+ *   kept unless a sweep before it counted: that one read all there was.
  */
 export function sweepMarkOf(
   result: ForgeSweepResult,
   sweptAt: string,
   earlier?: ForgeSweepMark,
+  counted?: ForgeLastModified[],
 ): ForgeSweepMark | undefined {
   if (result.status === 'refused') return undefined;
   const sum = (count: (object: ForgeSweepObjectResult) => number): number =>
     result.objects.reduce((total, object) => total + count(object), 0);
   const during = sum((object) => object.keptChangedDuring ?? 0);
+  const lastModified = earlier?.lastModified ?? counted;
   return {
     sweptAt,
     deleted: (earlier?.deleted ?? 0) + sum((object) => object.deleted),
     keptChanged: sum((object) => object.keptChanged),
     ...(during > 0 ? { keptChangedDuring: during } : {}),
     refused: sum((object) => object.refused),
+    ...(lastModified ? { lastModified } : {}),
   };
 }
 

@@ -297,6 +297,13 @@ export function machineSpanOf(part: RunPart): RunPartAlongside['span'] | undefin
 }
 
 /**
+ * The name every removal of a run gives one of its parts (`RunPartNamed`): its
+ * place in the journal, whether the summary or the journal names it. A run of
+ * one part whose summary says none is the first of its journal.
+ */
+export const runPartName = (part: number | undefined): string => String(part ?? 0);
+
+/**
  * What the parts of a run cut and taken up counted of who last modified their
  * records, and how many those are, for a removal of any of them
  * (`RunRemovalOptions.countedByParts`): the part nothing is left of wrote some

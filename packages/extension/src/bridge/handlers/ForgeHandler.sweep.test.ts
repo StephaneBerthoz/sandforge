@@ -55,6 +55,8 @@ const TARGET_ORG = 'tgt-org';
 /** The user the run wrote as, and the session to the target writes as. */
 const USER = id('005', 1);
 const COLLEAGUE = id('005', 2);
+/** Whom an integration of the target works as. */
+const INTEGRATION = id('005', 3);
 
 const ACCOUNT = id('001', 1);
 const LINKED_ACCOUNT = id('001', 9);
@@ -321,6 +323,49 @@ describe('a sweep asked with a removal', () => {
       keptChangedDuring: 1,
     });
     expect(history()[0].sweep).toMatchObject({ keptChanged: 1, keptChangedDuring: 1 });
+  });
+
+  it('takes the reviews the automation opened and an integration changed, though a sweep before was refused them', async () => {
+    const reviews = [REVIEW, ...Array.from({ length: 11 }, (_, n) => id('00T', 900 + n))];
+    for (const review of reviews.slice(1)) {
+      org.add('Task', rec(review, 'Account review', USER, at(1), { AccountId: ACCOUNT }));
+    }
+    for (const review of reviews) {
+      Object.assign(org.row('Task', review) ?? {}, {
+        LastModifiedById: INTEGRATION,
+        LastModifiedDate: at(4),
+      });
+    }
+    const task = org.conn.sobject('Task');
+    const { sobject } = org.conn;
+    let refusing = true;
+    vi.spyOn(org.conn, 'sobject').mockImplementation((object: string) =>
+      object === 'Task' && refusing
+        ? {
+            ...task,
+            destroy: async (ids: string[]) =>
+              ids.map((recordId) => ({
+                id: recordId,
+                success: false,
+                errors: [
+                  {
+                    statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+                    message: 'Not now.',
+                    fields: [],
+                  },
+                ],
+              })),
+          }
+        : sobject(object),
+    );
+    await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1', sweep: true }));
+    expect(org.ids('Task')).toEqual(expect.arrayContaining(reviews));
+
+    refusing = false;
+    await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1', sweep: true }));
+
+    expect(errors()).toEqual([]);
+    for (const review of reviews) expect(org.ids('Task')).not.toContain(review);
   });
 
   it('takes what the automation made around the run’s records: before them, with them, and what waited for them', async () => {

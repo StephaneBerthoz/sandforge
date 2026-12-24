@@ -21,6 +21,7 @@ import {
   idsOf,
   laterPartsOf,
   machineSpanOf,
+  runPartName,
   runPartsOf,
   spansOf,
   spanToTakeOf,
@@ -961,20 +962,31 @@ export function partsTaken(
     ofItsSummary: boolean;
     /** What earlier removals stamped, handed over with the parts left where they are. */
     stamps: Readonly<Record<string, string>>;
+    /** Every record the run, or the summary's part, created, whatever its removals took. */
+    created: readonly ForgeRunObjectRecords[];
   },
 ): {
   first: RunPartTaken;
   withParts: Array<{ part: number; taken: RunPartTaken }>;
   alongside: RunPartAlongside[];
 } {
-  const { plan, span, ofItsSummary, stamps } = removal;
+  const { plan, span, ofItsSummary, stamps, created } = removal;
   const taken = (
     part: number | undefined,
     ofPart: readonly ForgeRunObjectRecords[],
     partSpan: RunPartTaken['span'],
   ): RunPartTaken => {
     const laterParts = part === undefined ? [] : laterPartsOf(run?.parts ?? [], part);
-    return { plan: ofPart, span: partSpan, ...(laterParts.length > 0 ? { laterParts } : {}) };
+    const all = run?.parts.find((other) => other.part === part)?.created ?? created;
+    return {
+      plan: ofPart,
+      span: partSpan,
+      ...(laterParts.length > 0 ? { laterParts } : {}),
+      ofPart: {
+        part: runPartName(part),
+        created: all.map(({ objectApiName, ids }) => ({ objectApiName, count: ids.length })),
+      },
+    };
   };
   const others = (left: ReturnType<typeof partsLeft>, orOver?: RunPartTaken['span']) =>
     left.flatMap(({ part, plan: ofPart }) => {
@@ -2098,6 +2110,7 @@ async function removeUnderItsLock(
       span: runSpan,
       ofItsSummary: ofTheRun !== undefined,
       stamps: earlier?.removalStamps ?? {},
+      created,
     });
     const takenWith = withParts.map(({ taken }) => taken);
     let removal: RunRemovalOutcome;
@@ -2110,6 +2123,7 @@ async function removeUnderItsLock(
         ...sweepPartsOptions(parts),
         ...(runUserId ? { runUserId } : {}),
         ...(first.laterParts ? { laterParts: first.laterParts } : {}),
+        ...(first.ofPart ? { ofPart: first.ofPart } : {}),
         ...(takenWith.length > 0 ? { withParts: takenWith } : {}),
         ...countedByPartsOf(itsParts),
         // Of a run cut and taken up, its other parts, read before the first
@@ -2156,7 +2170,8 @@ async function removeUnderItsLock(
   // included, as the wizard adds it to the run's history. A file that cannot
   // be written is said, and the removal's own outcome stands: the next one may
   // then read what this one wrote as changes since the run.
-  const swept = sweep && sweepMarkOf(sweep, new Date().toISOString(), earlier?.sweep);
+  const swept =
+    sweep && sweepMarkOf(sweep, new Date().toISOString(), earlier?.sweep, parts?.counted);
   const objects = outcome?.objects ?? [];
   const cancelled = outcome?.cancelled === true;
   const removals = removalsAfter(
@@ -2710,6 +2725,7 @@ async function previewRemoval(
     span: runSpan,
     ofItsSummary: ofTheRun !== undefined,
     stamps: earlier?.removalStamps ?? {},
+    created,
   });
   let outcome: RunRemovalOutcome;
   try {
@@ -2722,6 +2738,7 @@ async function previewRemoval(
           ? { removalStamps: earlier.removalStamps, removalSpans: earlier.removalSpans }
           : {}),
         ...(first.laterParts ? { laterParts: first.laterParts } : {}),
+        ...(first.ofPart ? { ofPart: first.ofPart } : {}),
         ...(withParts.length > 0 ? { withParts: withParts.map(({ taken }) => taken) } : {}),
         ...countedByPartsOf(inParts),
         // The run's other parts, as the removal hands them over: the

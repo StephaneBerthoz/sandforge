@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import type { ForgeRunObjectRecords } from '@sandforge/shared';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
 import {
   countedByPartsOf,
@@ -386,6 +387,11 @@ describe('what one removal takes of a run in parts', () => {
     wrote: [id('001', 1)],
     linked: [],
   };
+  /** A part as every removal names it, with how many records it created. */
+  const named = (part: number, created: ForgeRunObjectRecords[]) => ({
+    part: String(part),
+    created: created.map(({ objectApiName, ids }) => ({ objectApiName, count: ids.length })),
+  });
 
   it('says what each part counted of who last modified its records, the one nothing is left of included', () => {
     const lastModified = [
@@ -417,23 +423,36 @@ describe('what one removal takes of a run in parts', () => {
       endedByItsWrites: true,
     };
 
-    expect(partsTaken({ parts }, { plan, span: RUN_SPAN, ofItsSummary: false, stamps })).toEqual({
-      first: { plan: prices, span: began },
+    expect(
+      partsTaken({ parts }, { plan, span: RUN_SPAN, ofItsSummary: false, stamps, created: plan }),
+    ).toEqual({
+      first: { plan: prices, span: began, ofPart: named(2, prices) },
       withParts: [
-        { part: 1, taken: { plan: quotes, span: ran(1) } },
-        { part: 0, taken: { plan: accounts, span: ran(0), laterParts: [resumed] } },
+        { part: 1, taken: { plan: quotes, span: ran(1), ofPart: named(1, quotes) } },
+        {
+          part: 0,
+          taken: {
+            plan: accounts,
+            span: ran(0),
+            laterParts: [resumed],
+            ofPart: named(0, accounts),
+          },
+        },
       ],
       alongside: [],
     });
     expect(
-      partsTaken({ parts }, { plan: accounts, span: RUN_SPAN, ofItsSummary: false, stamps }),
+      partsTaken(
+        { parts },
+        { plan: accounts, span: RUN_SPAN, ofItsSummary: false, stamps, created: plan },
+      ),
     ).toMatchObject({ first: { plan: accounts, span: ran(0) }, withParts: [] });
     // A part that says no time at all is read over the run's whole window.
     const unsaid = { ...parts[2], startedAt: undefined };
     expect(
       partsTaken(
         { parts: [parts[0], parts[1], unsaid] },
-        { plan: prices, span: RUN_SPAN, ofItsSummary: false, stamps },
+        { plan: prices, span: RUN_SPAN, ofItsSummary: false, stamps, created: plan },
       ),
     ).toMatchObject({ first: { plan: prices, span: RUN_SPAN }, withParts: [] });
   });
@@ -450,16 +469,28 @@ describe('what one removal takes of a run in parts', () => {
       },
     };
 
-    expect(partsTaken(run, { plan: quotes, span: RUN_SPAN, ofItsSummary: true, stamps })).toEqual({
-      first: { plan: quotes, span: RUN_SPAN },
-      withParts: [{ part: 0, taken: { plan: accounts, span: ran(0), laterParts: [resumed] } }],
+    const ofQuotes = { span: RUN_SPAN, ofItsSummary: true, stamps, created: quotes };
+    // Named by its place and all it created, whatever an earlier removal took of it.
+    const first = { plan: quotes, span: RUN_SPAN, ofPart: named(1, quotes) };
+    expect(partsTaken(run, { plan: quotes, ...ofQuotes })).toEqual({
+      first,
+      withParts: [
+        {
+          part: 0,
+          taken: {
+            plan: accounts,
+            span: ran(0),
+            laterParts: [resumed],
+            ofPart: named(0, accounts),
+          },
+        },
+      ],
       alongside: [],
     });
+    expect(partsTaken(run, { plan: [], ...ofQuotes }).first).toEqual({ ...first, plan: [] });
     // Asked for no removal yet, the cut part is left where it is.
-    expect(
-      partsTaken({ parts, part: 1 }, { plan: quotes, span: RUN_SPAN, ofItsSummary: true, stamps }),
-    ).toEqual({
-      first: { plan: quotes, span: RUN_SPAN },
+    expect(partsTaken({ parts, part: 1 }, { plan: quotes, ...ofQuotes })).toEqual({
+      first,
       withParts: [],
       alongside: [{ plan: accounts, span: ran(0), removalStamps: stamps, laterParts: [resumed] }],
     });
@@ -467,7 +498,17 @@ describe('what one removal takes of a run in parts', () => {
 
   it('is the plan alone of a run of one part, or whose journal is gone', () => {
     expect(
-      partsTaken(undefined, { plan: accounts, span: RUN_SPAN, ofItsSummary: false, stamps }),
-    ).toEqual({ first: { plan: accounts, span: RUN_SPAN }, withParts: [], alongside: [] });
+      partsTaken(undefined, {
+        plan: [],
+        span: RUN_SPAN,
+        ofItsSummary: false,
+        stamps,
+        created: accounts,
+      }),
+    ).toEqual({
+      first: { plan: [], span: RUN_SPAN, ofPart: named(0, accounts) },
+      withParts: [],
+      alongside: [],
+    });
   });
 });

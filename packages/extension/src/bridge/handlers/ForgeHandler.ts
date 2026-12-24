@@ -11,6 +11,7 @@ import type {
   ForgeBulkJobPastMute,
   ForgeGraph,
   ForgeRemovalPlan,
+  ForgeRemovalLeftCount,
   ForgeRemovalSpan,
   ForgeTemplate,
   ForgeUndoMark,
@@ -1533,6 +1534,8 @@ type RunToRemove = Pick<
     journalPart?: number;
     /** The user the run wrote as, where its entry kept it (`ForgeExecutionResult.runUserId`). */
     runUserId?: string;
+    /** Every record it created, counted, whatever its removals took; absent where only what they left is known. */
+    created?: ForgeRemovalLeftCount[];
   };
 
 /** Another part of the run a removal takes one part of, as {@link ForgeHandler} reads it. */
@@ -6486,6 +6489,7 @@ export class ForgeHandler implements DomainHandler {
         ...entry,
         targetOrgId: entry.targetOrgId,
         unreachable: unreachableAfter(entry.mayHaveBeenWritten, reconciled),
+        created: forgeRunCountsCreated(entry),
         ...(notLookedFor ? { notLookedFor } : {}),
         ...(inJournal ? { inJournal } : {}),
       };
@@ -6520,6 +6524,14 @@ export class ForgeHandler implements DomainHandler {
           reconciled && reconciled.calls > 0
             ? unnamedUncertainRows(reconciled)
             : (kept.mayHaveBeenWritten ?? 0),
+        ...(kept.inJournal
+          ? {}
+          : {
+              created: kept.objects.map(({ objectApiName, ids }) => ({
+                objectApiName,
+                count: ids.length,
+              })),
+            }),
         // A plan names no row a call may have written: what it can say is the calls.
         ...(lookedFor.callsNotLookedFor
           ? { notLookedFor: { callsAfterRemoval: lookedFor.callsNotLookedFor } }
@@ -8197,6 +8209,7 @@ export class ForgeHandler implements DomainHandler {
               ...(entry.runUserId ? { runUserId: entry.runUserId } : {}),
               sayTakenUnderKept: true,
               readWhoChanged: true,
+              ofPart: { part: forgeId, ...(entry.created ? { created: entry.created } : {}) },
               ...(parts && parts.parts.length > 0
                 ? { otherParts: parts.parts.map((part) => part.alongside) }
                 : {}),
@@ -8296,7 +8309,8 @@ export class ForgeHandler implements DomainHandler {
           ? removalMarkSettled(result, entry.undo)
           : undefined);
       const swept =
-        sweepResult && sweepMarkOf(sweepResult, new Date().toISOString(), sweepOf?.sweep);
+        sweepResult &&
+        sweepMarkOf(sweepResult, new Date().toISOString(), sweepOf?.sweep, sweeping?.counted);
       const stamped = Object.keys(outcome.stamps).length > 0;
       const ran = outcome.span;
       let left: string[] | undefined;
@@ -8850,6 +8864,7 @@ export class ForgeHandler implements DomainHandler {
         automation: sweepAutomationOf(automation),
         ...(entry.runUserId ? { runUserId: entry.runUserId } : {}),
         readWhoChanged: true,
+        ofPart: entry.forgeId,
         ties: await this.tiesOf(entry),
         ...(otherParts.length > 0 ? { otherParts } : {}),
         ...(signal ? { signal } : {}),
@@ -8924,6 +8939,7 @@ export class ForgeHandler implements DomainHandler {
       ...(began ? { removalBegan: began } : {}),
       ...(madeEarlier && madeEarlier.length > 0 ? { madeEarlier } : {}),
       ...(lateEarlier && lateEarlier.length > 0 ? { lateEarlier } : {}),
+      ...(entry.sweep?.lastModified ? { countedEarlier: entry.sweep.lastModified } : {}),
     };
   }
 

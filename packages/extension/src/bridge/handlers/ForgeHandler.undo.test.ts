@@ -1966,6 +1966,67 @@ describe('forge:undo', () => {
       expect((await plans.get('forge-1'))?.undo).toEqual(history()[0].undo);
     });
 
+    it.each(['its history entry', 'the plan kept of it'])(
+      'takes from %s, once it is free, the contact a removal was refused, its integration’s, and keeps again a colleague’s',
+      async (from) => {
+        const integration = id('005', 2);
+        const colleague = id('005', 3);
+        const contacts = Array.from({ length: 40 }, (_, n) => id('003', n + 1));
+        const written = (recordId: string, by = integration): Row => ({
+          Id: recordId,
+          AccountId: id('001', 1),
+          CreatedDate: DURING_RUN,
+          CreatedById: USER,
+          LastModifiedDate: '2026-09-20T10:02:30.000+0000',
+          LastModifiedById: by,
+        });
+        org.rows.set('Account', [written(id('001', 1))]);
+        org.rows.set(
+          'Contact',
+          contacts.map((contact, n) => written(contact, n === 4 ? colleague : integration)),
+        );
+        org.rows.set(
+          'User',
+          [integration, colleague].map((Id) => ({ Id, UserType: 'Standard', Name: 'Someone' })),
+        );
+        const sources = contacts.map((_, n) => src('003', n + 1));
+        const entry = runEntry({
+          runUserId: USER,
+          idRemapTable: Object.fromEntries([
+            [src('001', 1), id('001', 1)],
+            ...contacts.map((contact, n) => [sources[n], contact]),
+          ]),
+          idRemapExisting: [],
+          idRemapCreated: [
+            { objectApiName: 'Account', sourceIds: [src('001', 1)] },
+            { objectApiName: 'Contact', sourceIds: sources },
+          ],
+          writtenBetween: { first: '2026-09-20T10:01:00.000Z', last: RUN_ENDED },
+        });
+        withPlans();
+        await plans.put(forgeRemovalPlanOf(entry)!);
+        store.set('forge:history', from === 'its history entry' ? [entry] : [], 'forge');
+        const left = () =>
+          ['Contact', 'Account'].map((object) => (org.rows.get(object) ?? []).map((row) => row.Id));
+
+        org.refuseDelete((_, row) => (row.Id === contacts[8] ? 'It is locked for now' : undefined));
+        await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+        expect(left()).toEqual([[contacts[4], contacts[8]], [id('001', 1)]]);
+
+        org.refuseDelete(() => undefined);
+        vi.mocked(deps.broker.postToWebview).mockClear();
+        await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+
+        expect(answer()?.objects[0]).toMatchObject({
+          objectApiName: 'Contact',
+          deleted: 1,
+          keptChangedDuring: 1,
+          redatedByAutomation: { count: 1, users: [integration] },
+        });
+        expect(left()).toEqual([[contacts[4]], [id('001', 1)]]);
+      },
+    );
+
     it('refuses a run neither the history nor a kept plan names', async () => {
       withPlans();
       store.set('forge:history', [], 'forge');

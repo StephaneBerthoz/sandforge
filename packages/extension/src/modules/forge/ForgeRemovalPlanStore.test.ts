@@ -86,6 +86,33 @@ describe('ForgeRemovalPlanStore', () => {
     expect(damaged.writtenBetween).toEqual(dates);
   });
 
+  it('keeps with a plan what its removals and sweeps counted, and their dates without a count that does not read', async () => {
+    const disk = memoryDisk();
+    const by = [{ userId: '005000000000002AAA', records: 2, soon: 0, late: 1 }];
+    const lastModified = [{ objectApiName: 'Account', records: 3, by }];
+    const ran = {
+      first: '2026-09-21T08:00:00.000Z',
+      last: '2026-09-21T08:00:20.000Z',
+      userId: '005000000000001AAA',
+    };
+    const swept = { sweptAt: ran.last, deleted: 0, keptChanged: 1, refused: 0 };
+    await new ForgeRemovalPlanStore(disk.deps).put(
+      plan('forge-1', 3, {
+        removalSpans: [{ ...ran, counted: { parts: ['forge-1'], lastModified } }],
+        sweep: { ...swept, lastModified },
+      }),
+    );
+
+    const [kept] = await new ForgeRemovalPlanStore(disk.deps).list();
+    expect(kept.removalSpans?.[0].counted).toEqual({ parts: ['forge-1'], lastModified });
+    expect(kept.sweep).toEqual({ ...swept, lastModified });
+
+    disk.files.set(FILE, (disk.files.get(FILE) ?? '').replaceAll('"records":3,"by"', '"by"'));
+    const [damaged] = await new ForgeRemovalPlanStore(disk.deps).list();
+    expect(damaged.removalSpans).toEqual([ran]);
+    expect(damaged.sweep).toEqual(swept);
+  });
+
   it('keeps plans newest first, one per run, in a file of the extension storage', async () => {
     const disk = memoryDisk();
     const store = new ForgeRemovalPlanStore(disk.deps);

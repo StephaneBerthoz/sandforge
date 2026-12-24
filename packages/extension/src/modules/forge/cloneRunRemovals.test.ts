@@ -83,6 +83,51 @@ describe('the removals file', () => {
 });
 
 /*
+ * A second removal kept as a colleague's what an integration had changed: what
+ * the first one had counted of who wrote to the run's records was kept nowhere.
+ */
+describe('what a removal counted, in the file it keeps', () => {
+  const plan = [{ objectApiName: 'Account', ids: [fakeId('001', 1)] }];
+  const lastModified = [
+    {
+      objectApiName: 'Account',
+      records: 1,
+      by: [{ userId: '005000000000002AAA', records: 1, soon: 1 }],
+    },
+  ];
+  const ran = {
+    first: '2026-12-02T10:00:00.000Z',
+    last: '2026-12-02T10:00:20.000Z',
+    userId: '005000000000001AAA',
+  };
+  const swept = { sweptAt: ran.last, deleted: 0, keptChanged: 0, refused: 1 };
+  const text = JSON.stringify({
+    tool: 'sandforge-clone',
+    version: 1,
+    run: runKey(plan),
+    removalStamps: {},
+    removalSpans: [{ ...ran, counted: { parts: ['0'], lastModified } }],
+    sweep: { ...swept, lastModified },
+  });
+
+  it('is read back by the next removal, with when it ran', () => {
+    expect(readEarlierRemovals(text, runKey(plan))).toEqual({
+      earlier: {
+        removalStamps: {},
+        removalSpans: [{ ...ran, counted: { parts: ['0'], lastModified } }],
+        sweep: { ...swept, lastModified },
+      },
+    });
+  });
+
+  it('refuses no removal when it does not read: the rest of the file stands', () => {
+    const read = readEarlierRemovals(text.replaceAll('"soon":1', '"soon":-1'), runKey(plan));
+
+    expect(read).toEqual({ earlier: { removalStamps: {}, removalSpans: [ran], sweep: swept } });
+  });
+});
+
+/*
  * A removal of a run's summary kept what it did beside the summary alone,
  * unless the run was cut and taken up: what this machine left in the org is
  * read from the journal and the file beside it, and a run taken back from a

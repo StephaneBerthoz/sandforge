@@ -45,12 +45,19 @@
  *
  * How many records each user was the last to modify is counted by the run
  * itself as it ends, in the dates it reads back anyway, and kept in its
- * journal and with its span (`ForgeWrittenBetween.lastModified`). Without
- * that — a run of a version before, one killed, one of the whole org — the
- * first removal counts in what the org holds. One after it does not: what is
- * left is what the first kept, and says nothing of who wrote to the rest.
+ * journal and with its span (`ForgeWrittenBetween.lastModified`). A run of a
+ * version before, one killed and one of the whole org kept none: the first
+ * removal counts in what the org holds, and keeps what it counted with when
+ * it ran (`ForgeRemovalSpan.counted`). The next one reads that and never
+ * counts those records again: what is left is what the first kept, and says
+ * nothing of who wrote to the rest. Its count forgotten, a second removal
+ * kept for good, as a colleague's, 51 of 72 records nobody had changed.
  */
-import type { ForgeLastModified, ForgeRedatedByAutomation } from '@sandforge/shared';
+import type {
+  ForgeLastModified,
+  ForgeRedatedByAutomation,
+  ForgeRemovalCount,
+} from '@sandforge/shared';
 import * as z from 'zod';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
 import { SAME_SAVE_MS } from './sweepTies.js';
@@ -96,10 +103,17 @@ export const lastModifiedSchema = z.array(
         userId: z.string().regex(/^005[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/),
         records: z.number().int().nonnegative(),
         soon: z.number().int().nonnegative(),
+        late: z.number().int().nonnegative().optional(),
       }),
     ),
   }),
 );
+
+/** What a removal counted, as the file, the history and the plan it is kept in hold it. */
+export const removalCountSchema = z.object({
+  parts: z.array(z.string().min(1).max(200)).min(1),
+  lastModified: lastModifiedSchema,
+});
 const lineSchema = z.tuple([z.literal(LAST_MODIFIED_TAG), lastModifiedSchema]);
 
 /** A user by the first fifteen characters of their id. */
@@ -169,10 +183,9 @@ export function lastChangeOf(row: Readonly<Record<string, unknown>>): LastChange
 const within = ({ created, modified }: LastChange, ms: number): boolean =>
   modified >= created && modified <= created + ms;
 
-/** {@link ForgeLastModified}, as a removal counts it: with the records left out for each user, changed once the run had ended. */
-type Counted = Omit<ForgeLastModified, 'by'> & {
-  by: Array<ForgeLastModified['by'][number] & { late?: number }>;
-};
+/** Whether the user who created a record was the last to modify it, as far as the org says. */
+const byItsCreator = ({ modifier, creator }: LastChange): boolean =>
+  modifier === undefined || creator === undefined || keyOf(modifier) === keyOf(creator);
 
 /** Of one object, what a user was the last to modify: as the run wrote, and once it had ended. */
 interface ChangedBy {
@@ -217,18 +230,17 @@ export class LastModifiedCount {
     this.records(objectApiName, 1);
     if (!(change.modified >= since)) return;
     this.changed(objectApiName, change, true);
-    const { modifier, creator } = change;
-    if (modifier !== undefined && creator !== undefined && keyOf(modifier) !== keyOf(creator)) {
-      this.byAnother = true;
-    }
+    if (!byItsCreator(change)) this.byAnother = true;
   }
 
   /** Count who last modified a record {@link records} counted, read once the run had ended. */
   since(objectApiName: string, change: LastChange, { start, end }: Wrote): void {
-    if (change.modified >= start) this.changed(objectApiName, change, change.modified <= end);
+    if (!(change.modified >= start)) return;
+    this.changed(objectApiName, change, change.modified <= end);
+    if (!byItsCreator(change)) this.byAnother = true;
   }
 
-  /** What a run keeps of what it counted: nothing when the user who made each record was the last to modify it. */
+  /** What is kept of what it counted: nothing when the user who made each record was the last to modify it. */
   get kept(): { lastModified?: ForgeLastModified[] } {
     return this.byAnother ? { lastModified: this.counted } : {};
   }
@@ -247,7 +259,7 @@ export class LastModifiedCount {
    * counts with the rest when it came as soon after the creation as what they
    * had reacted to as the run wrote, and is left out (`late`) otherwise.
    */
-  get counted(): Counted[] {
+  get counted(): ForgeLastModified[] {
     const reacted = new Set<string>();
     for (const { by } of this.objects.values()) {
       for (const [user, { soon }] of by) if (soon > 0) reacted.add(user);
@@ -284,7 +296,7 @@ type Automation = 'everywhere' | ReadonlySet<string>;
  *   them tells only of who came right after a creation.
  */
 export function automationAmong(
-  counted: readonly Counted[],
+  counted: readonly ForgeLastModified[],
   whole: boolean,
 ): Map<string, Automation> {
   type Sum = { records: number; soon: number; late: number };
@@ -333,6 +345,39 @@ export function automationAmong(
     }
   }
   return automation;
+}
+
+/** A part of a run, by the name every removal of the run gives it. */
+export interface RunPartNamed {
+  /** Its place in the run's journal; in the panel, the run it is, by its id. */
+  part: string;
+  /**
+   * How many records it created per object, whatever its removals took since.
+   * Absent where that is not known any more: once a removal wrote, what is
+   * left of it is not counted.
+   */
+  created?: ReadonlyArray<{ readonly objectApiName: string; readonly count: number }>;
+}
+
+/**
+ * What the counts the removals of a run made tell of the records of `parts`:
+ * each of them, and all of them as one. One that leaves out some of the parts
+ * tells only of who came right after a creation: six records a colleague went
+ * through, the last part of a run taken up, tell nothing of what he changed
+ * of the 82 before.
+ */
+export function countsTelling(
+  counts: readonly ForgeRemovalCount[],
+  parts: readonly string[],
+): Array<{ records: readonly ForgeLastModified[]; whole: boolean }> {
+  const all: ForgeRemovalCount = {
+    parts: counts.flatMap((count) => count.parts),
+    lastModified: counts.flatMap((count) => count.lastModified),
+  };
+  return [...counts, all].map(({ parts: counted, lastModified }) => ({
+    records: lastModified,
+    whole: parts.length > 0 && parts.every((part) => counted.includes(part)),
+  }));
 }
 
 /** For each of an object's records, by its place among them, who created and last modified it. */
@@ -575,9 +620,12 @@ const READ_OF_THE_RUN = { objects: 5, records: 200 } as const;
  * run of a version before counted nothing, and a flow may have made one task.
  *
  * @param run - The records the run created, the user it wrote as, when it
- *   wrote, and what it counted as it ended; and whether an earlier removal
- *   took some of its records, and an earlier sweep some of what is found:
- *   what is left of either is what they kept, and tells nothing.
+ *   wrote, and what it counted as it ended; whether an earlier removal took
+ *   some of its records, and what its removals counted of them; and what an
+ *   earlier sweep counted of what is found, once one ran: what is left of
+ *   either is what they kept, or were refused, and tells nothing.
+ * @returns With what tells them, what was counted of what was found, for the
+ *   next sweep.
  */
 export async function changesOfFound(
   org: Pick<OrgSession, 'query'>,
@@ -587,11 +635,12 @@ export async function changesOfFound(
     user: string;
     wrote: Wrote;
     lastModified?: readonly ForgeLastModified[] | undefined;
+    removals: readonly ForgeRemovalCount[];
     removedBefore: boolean;
-    sweptBefore: boolean;
+    sweptBefore?: readonly ForgeLastModified[];
   },
-): Promise<ChangesWhileWriting> {
-  const { wrote, lastModified = [] } = run;
+): Promise<{ changes: ChangesWhileWriting; counted?: ForgeLastModified[] }> {
+  const { wrote, lastModified = [], removals, sweptBefore } = run;
   const created = run.created.reduce((sum, { ids }) => sum + ids.length, 0);
   const now = new LastModifiedCount();
   const asked: Array<[LastChange, string, Wrote]> = [];
@@ -606,13 +655,18 @@ export async function changesOfFound(
   const changes = new ChangesWhileWriting(
     org,
     [
-      { records: lastModified, whole: countedRecords(lastModified) >= created },
-      { records: run.sweptBefore ? [] : now.counted, whole: false },
+      ...[lastModified, removals.flatMap((count) => count.lastModified)].map((records) => ({
+        records,
+        whole: countedRecords(records) >= created,
+      })),
+      { records: sweptBefore ?? now.counted, whole: false },
     ],
     { runUser: keyOf(run.user), read: async () => run.user },
   );
   await changes.learn(asked);
-  if (run.removedBefore) return changes;
+  const { lastModified: counted } = sweptBefore ? {} : now.kept;
+  const told = { changes, ...(counted ? { counted } : {}) };
+  if (run.removedBefore) return told;
   const untold = asked.some(
     ([change, object]) =>
       changes.whose(change, object, wrote) === 'someone' ||
@@ -622,7 +676,7 @@ export async function changesOfFound(
         within(change, REACTS_WITHIN_MS) &&
         !changes.reactedSoon(change, object)),
   );
-  if (!untold) return changes;
+  if (!untold) return told;
   const ofTheRun = new LastModifiedCount();
   const most = [...run.created]
     .sort((a, b) => b.ids.length - a.ids.length)
@@ -642,7 +696,7 @@ export async function changesOfFound(
     }
   }
   changes.count(ofTheRun.counted, false);
-  return changes;
+  return told;
 }
 
 /** {@link LastChange} of a record a sweep found. */

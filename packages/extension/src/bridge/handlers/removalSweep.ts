@@ -142,6 +142,8 @@ export interface RemovalSweep {
    * Undefined for a sweep that did not read.
    */
   readonly listing: ForgeSweepListing | undefined;
+  /** Who had last modified what it found, for the run's mark: see `SweepParts.counted`. */
+  readonly counted: SweepParts['counted'];
   /**
    * What the sweep did so far, recording and keeping nothing: what `settle`
    * says once it is through.
@@ -241,6 +243,9 @@ export async function removalSweepOf(request: RemovalSweepRequest): Promise<Remo
     automationMade: parts?.automationMade ?? new Set<string>(),
     get listing() {
       return parts?.listing;
+    },
+    get counted() {
+      return parts?.counted;
     },
     ask: async () => {
       await part(async (sweep) => {

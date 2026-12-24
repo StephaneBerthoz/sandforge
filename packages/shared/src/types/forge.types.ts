@@ -2205,6 +2205,13 @@ export interface ForgeSweepMark {
   keptChangedDuring?: number;
   /** Records the org refused the last sweep. */
   refused: number;
+  /**
+   * Who was the last to modify what the first of them found, counted before
+   * it took any: what is left is what the sweeps kept, or were refused, and
+   * no longer tells the next one the user an automation works as. Absent when
+   * nobody else than who created it had modified any.
+   */
+  lastModified?: ForgeLastModified[];
 }
 
 /**
@@ -2831,9 +2838,10 @@ export interface ForgeLastModified {
   /**
    * The users, by Id: the records each was the last to modify, and of those
    * the ones modified within ten seconds of their creation (`soon`). The ten
-   * with the most, at most.
+   * with the most, at most. Counted by a removal, once the run had ended, the
+   * records each modified since are left out, and said apart (`late`).
    */
-  by: Array<{ userId: string; records: number; soon: number }>;
+  by: Array<{ userId: string; records: number; soon: number; late?: number }>;
 }
 
 /**
@@ -3038,6 +3046,24 @@ export interface ForgeRemovalSpan {
   last: string;
   /** The id of the user it ran as. */
   userId: string;
+  /** What it counted of the run's records as it began, of the parts no removal had counted before it. */
+  counted?: ForgeRemovalCount;
+}
+
+/**
+ * Who was the last to modify the records of some parts of a run, as a removal
+ * counted it before it deleted any: what it leaves no longer tells the next
+ * one the user an automation of the target works as, who had written to
+ * nearly all of them. Kept of a clone that counted nothing as it ended, too:
+ * one of a version before, one killed, one of the whole org.
+ */
+export interface ForgeRemovalCount {
+  /**
+   * The parts whose every record it counted: of a run cut and taken up, their
+   * places in its journal; in the panel, the runs, by their id.
+   */
+  parts: string[];
+  lastModified: ForgeLastModified[];
 }
 
 /**

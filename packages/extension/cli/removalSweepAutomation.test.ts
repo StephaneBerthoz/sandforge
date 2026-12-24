@@ -552,6 +552,66 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
     },
   );
 
+  describe.runIf(name === 'sandforge-clone')(
+    'five assets the automation made, the run having counted nothing',
+    () => {
+      const [integration, colleague] = [3, 2].map((n) => fakeId('005', n));
+      const ASSETS = [1, 2, 3, 4, 5].map((n) => fakeId('02i', n));
+
+      beforeEach(() => {
+        const read = summary() as {
+          result: { remapTable: Record<string, string>; createdByObject: unknown };
+        };
+        for (const [n, asset] of ASSETS.entries()) {
+          if (n > 0) {
+            const made = fakeId('500', n + 1);
+            org.add('Asset', rec(asset, 'Insured risk'));
+            org.add('Case', rec(made, 'Cloned', { AccountId: ACCOUNT, AssetId: asset }));
+            read.result.remapTable[fakeId('500', 901 + n)] = made;
+          }
+          Object.assign(org.row('Asset', asset) ?? {}, {
+            LastModifiedById: integration,
+            LastModifiedDate: '2026-10-01T10:00:05.000+0000',
+          });
+        }
+        read.result.createdByObject = [
+          { objectApiName: 'Account', sourceIds: [fakeId('001', 901)] },
+          { objectApiName: 'Case', sourceIds: ASSETS.map((_, n) => fakeId('500', 901 + n)) },
+        ];
+        writeFileSync(file, JSON.stringify(read));
+        for (const by of [integration, colleague]) {
+          org.add('User', { ...rec(by, 'Someone'), UserType: 'Standard' });
+        }
+      });
+
+      it('goes at the sweep that mutes the flow, an integration having changed them all, the one before refused', async () => {
+        expect(await remove('--sweep', '--accept-automation')).toBe(3);
+        expect(org.ids('Case')).toEqual([]);
+        expect(org.ids('Asset')).toEqual(ASSETS);
+
+        expect(await remove('--sweep', '--mute-automation')).toBeUndefined();
+
+        expect(org.ids('Asset')).toEqual([]);
+      });
+
+      it('keeps again those a colleague changed, two of the five, and takes the rest', async () => {
+        for (const asset of ASSETS.slice(0, 2)) {
+          Object.assign(org.row('Asset', asset) ?? {}, { LastModifiedById: colleague });
+        }
+        for (const asset of ASSETS.slice(2)) {
+          Object.assign(org.row('Asset', asset) ?? {}, { LastModifiedById: USER });
+        }
+        expect(await remove('--sweep', '--accept-automation')).toBe(3);
+        expect(org.ids('Asset')).toEqual(ASSETS);
+
+        for (let again = 0; again < 2; again++) {
+          expect(await remove('--sweep', '--mute-automation')).toBe(3);
+          expect(org.ids('Asset')).toEqual(ASSETS.slice(0, 2));
+        }
+      });
+    },
+  );
+
   describe('that leaves a task tied to nothing of the run', () => {
     beforeEach(() => {
       org.add('Task', rec(fakeId('00T', 1), 'Loose task'));

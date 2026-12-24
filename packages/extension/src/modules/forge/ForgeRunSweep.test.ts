@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { sweepTakenObjects } from '@sandforge/shared';
 import type {
+  ForgeLastModified,
   ForgeTargetAutomation,
   ForgeTargetFlow,
   ForgeWrittenBetween,
@@ -1901,6 +1902,18 @@ describe('what a sweep leaves on the run and in the audit trail', () => {
         refused: 0,
       }),
     ).toEqual({ sweptAt: '2026-10-15T10:00:00.000Z', deleted: 7, keptChanged: 1, refused: 1 });
+  });
+
+  it('keeps what the first sweep counted of what it found, whatever one after it counts', () => {
+    const counted = (records: number): ForgeLastModified[] => [
+      { objectApiName: 'Task', records, by: [] },
+    ];
+
+    const first = sweepMarkOf(result, '2026-10-15T09:30:00.000Z', undefined, counted(5));
+    expect(first?.lastModified).toEqual(counted(5));
+    expect(
+      sweepMarkOf(result, '2026-10-15T10:00:00.000Z', first, counted(1))?.lastModified,
+    ).toEqual(counted(5));
   });
 
   it('marks nothing for a sweep that would not run', () => {
