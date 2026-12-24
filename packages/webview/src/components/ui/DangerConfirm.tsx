@@ -166,12 +166,14 @@ export const DangerConfirm: React.FC<DangerConfirmProps> = ({
   // with nothing focused: the typed word went nowhere.
   // A plain question gives it to the button that leaves things as they are,
   // so an Enter pressed as it opens stops nothing.
+  // Neither scrolls into view: in a window too low for it, the dialog opened
+  // past its title and what it was about to delete.
   const focusField = useCallback(
     (event: Event) => {
       event.preventDefault();
       const opener = document.activeElement;
       openerRef.current = opener instanceof HTMLElement && opener !== document.body ? opener : null;
-      (asksToType ? inputRef.current : dismissRef.current)?.focus();
+      (asksToType ? inputRef.current : dismissRef.current)?.focus({ preventScroll: true });
     },
     [asksToType],
   );

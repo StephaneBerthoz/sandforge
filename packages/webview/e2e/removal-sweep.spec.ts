@@ -500,6 +500,15 @@ for (const theme of THEMES) {
       test('keeps its field and its button in reach in a low window', async ({ page }) => {
         await page.setViewportSize({ width: 900, height: 420 });
         const bridge = await confirmation.open(page, theme);
+        // It opens at its title, not scrolled down to the field the keyboard is in.
+        const field = page.getByTestId('danger-input');
+        await expect(field).toBeFocused();
+        await expect(page.getByTestId('danger-title')).toBeInViewport({ ratio: 1 });
+        expect(await page.getByRole('dialog').evaluate((dialog) => dialog.scrollTop)).toBe(0);
+        // Typing brings what is typed in view: the browser scrolls to the caret.
+        await page.keyboard.type('S');
+        await expect(field).toBeInViewport({ ratio: 0.5 });
+        await page.keyboard.press('Backspace');
         await readSweep(page, bridge, confirmation, LISTING);
 
         const button = page.getByTestId('danger-confirm-btn');

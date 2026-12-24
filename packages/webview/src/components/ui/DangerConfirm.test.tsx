@@ -205,6 +205,23 @@ describe('DangerConfirm', () => {
     expect(screen.getByRole('dialog').className).toContain('max-h-[calc(100vh-1rem)]');
   });
 
+  // Taller than a low window, it opened scrolled down to its field: what it
+  // was about to delete, its title first, was above what showed. The measure
+  // in Chromium is e2e/removal-sweep.spec.ts.
+  it('takes the keyboard to its field without scrolling down to it', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      render(<DangerConfirm {...baseProps} />);
+      const field = screen.getByTestId('danger-input');
+      await waitFor(() => expect(document.activeElement).toBe(field));
+
+      const onField = focus.mock.calls.filter((_call, at) => focus.mock.contexts[at] === field);
+      expect(onField).toEqual([[{ preventScroll: true }]]);
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
   it('does not keep the typed text when its parent closes and reopens it', () => {
     // A parent that closes the dialog itself — a refresh removing what the
     // confirmation was about — never runs handleClose, so `typed` survived and
