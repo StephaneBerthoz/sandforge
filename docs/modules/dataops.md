@@ -354,7 +354,7 @@ mask:
   first, so Restore can put them back**, ticked unless you untick it, as the
   command line always does: before its first write, the run takes a backup of
   the fields it masks, held to the records it masks, listed with the backups.
-  It writes nothing unless that backup holds every record it would mask. An
+  It writes nothing unless that backup was read whole. An
   object holding more records than the cap is masked in slices once the
   confirmation's **Mask in slices** box is ticked too, each slice backed up
   just before it is masked (see [Masking in slices](#masking-in-slices));

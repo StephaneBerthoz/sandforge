@@ -14,15 +14,15 @@
  * org is reached: a run would mask nothing there.
  *
  * The snapshot comes first. The script takes a snapshot of the records it
- * masks — their masked fields as they are — before its first write, and
- * writes nothing unless the snapshot holds every one of them. A resource
- * given `slices: true` is masked in slices of `maxRecords` records, each
- * backed up just before it is masked, as `--slices` masks them: an object
- * past what one snapshot holds is masked with a way back. The state keeps
- * the snapshot's id, or the set's. Each resource's store is its own folder
- * of the state's, `dataops/<resource>`: its snapshots, the template its
- * rules were saved as, the audit trail of its runs, the key of a run in
- * slices until its set ends.
+ * masks — their masked fields as they are — before its first write, writes
+ * nothing unless it was read whole, and masks only the records it holds: one
+ * created since is left, counted, for the next apply. A resource given
+ * `slices: true` is masked in slices of `maxRecords` records, each backed up
+ * just before it is masked, as `--slices` masks them: an object past what one
+ * snapshot holds is masked with a way back. The state keeps the snapshot's
+ * id, or the set's. Each resource's store is its own folder of the state's,
+ * `dataops/<resource>`: its snapshots, the template its rules were saved as,
+ * the audit trail of its runs, the key of a run in slices until its set ends.
  *
  * Its steps are the script's: a dry run (`anonymize --dry-run --json`), which
  * counts the records each object's condition selects and reads the first of

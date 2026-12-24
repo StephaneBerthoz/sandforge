@@ -453,9 +453,9 @@ resource's accept: { automation: true } takes it.
 
 A mask resource masks records the org already holds, a sandbox copied from production, with
 DataOps rules, through sandforge dataops: a set of the file's masking, or a template that ships.
-Each run first takes a snapshot of the values it writes over, and writes nothing unless the
-snapshot holds every record; a masking applied is kept while its condition selects the records
-it masked. destroy never unmasks: it deletes the resource's store, its snapshots with it, the
+Each run first takes a snapshot of the values it writes over, and masks only the records it
+holds: one created since is left as it is and counted, partial, exit 3, for the next apply.
+A masking applied is kept while its condition selects the records it masked. destroy never unmasks: it deletes the resource's store, its snapshots with it, the
 only copy of the values masked: putting them back from a snapshot, with sandforge dataops, is
 your own act, before a destroy, and plan and destroy give the line. A file with a mask resource
 takes no checkpoint.before, and destroy --rewind is refused while the state names one.

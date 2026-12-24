@@ -2484,8 +2484,8 @@ describe('the mask resource, on the page', () => {
       ],
       [
         DATAOPS,
-        'and writes nothing unless the snapshot holds every one of\nthem',
-        'and writes nothing unless the snapshot holds every one of them',
+        'writes nothing unless it was read whole, and masks only\nthe records it holds',
+        'writes nothing unless it was read whole, and masks only the records it holds',
       ],
       [MASK_KIND, 'return `dataops/${resource}`;', '`dataops/<resource>/` beside the state'],
       [
