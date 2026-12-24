@@ -79,6 +79,11 @@ export interface ApexTestClassInput {
   /** The personal values of the records read, looked for in every value of the class. */
   personal: PersonalValues;
   /**
+   * What the org holds in a field of a row: a text the clone took a name out
+   * of holds none any more, and is no text as the org holds it either.
+   */
+  readOf?: (row: RehearsedRow, field: string) => unknown;
+  /**
    * The key prefixes of the objects the clone read: they tell an Id of fifteen
    * characters, which has no checksum, from a code of that length.
    */
@@ -493,8 +498,10 @@ export function apexTestClassOf(input: ApexTestClassInput): ApexTestClass {
     if (type === 'url') return fixed(APEX_URL_LITERAL);
     // Encrypted at rest, or masked to whoever read it: not for a repository.
     if (type === 'encryptedstring') return fixed(APEX_TEXT_LITERAL);
-    if (!personal.foundIn(value) && !holdsOrgId(value)) {
-      const own = !madeUp(row.objectApiName, f);
+    const own = !madeUp(row.objectApiName, f);
+    const read = own && f ? input.readOf?.(row, f.name) : undefined;
+    const held = typeof read === 'string' && read !== value && personal.foundIn(read);
+    if (!held && !personal.foundIn(value) && !holdsOrgId(value)) {
       return { expr: apexString(value), ...(own ? { text: 'asRead' as const } : {}) };
     }
     const name = varOf.get(row.seq) ?? '';

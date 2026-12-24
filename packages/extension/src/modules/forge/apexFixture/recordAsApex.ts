@@ -365,10 +365,13 @@ export async function recordAsApexClass(
   );
   const asRead = new Set<string>();
   const leftOutOfRows: Array<Omit<ApexLeftOut, 'records'>> = [];
+  /** A row as the org holds its record. */
+  const readOf = (row: (typeof rows)[number]): Record<string, unknown> =>
+    read.get(sourceIds.get(row.placeholderId.slice(0, 15)) ?? '') ?? {};
   for (const row of rows) {
     const { objectApiName, fields } = row;
     const named = personalOf.get(objectApiName) ?? new Set<string>();
-    const source = read.get(sourceIds.get(row.placeholderId.slice(0, 15)) ?? '') ?? {};
+    const source = readOf(row);
     for (const field of named) {
       const value = fields[field];
       if (isEmpty(value)) continue;
@@ -414,6 +417,7 @@ export async function recordAsApexClass(
   return apexTestClassOf({
     ...base,
     personal,
+    readOf: (row, field) => readOf(row)[field],
     keyPrefixes: read.keyPrefixes(),
     anonymized,
     leftOutOfRows,

@@ -79,7 +79,8 @@ describe('clone --as-apex', () => {
       '<apiVersion>62.0</apiVersion>',
     );
     expect(run.stdout).toContain('3 record(s) of 3 object(s)');
-    expect(run.stdout).toContain('given a fixed value: Case.Subject');
+    // The industry holds the account's name: no text of it is the org's.
+    expect(run.stdout).toContain('given a fixed value: Account.Industry, Case.Subject');
     expect(run.stdout).toContain(
       'sf project deploy start --dry-run --metadata ApexClass:CaseTestSetup ' +
         '--test-level RunSpecifiedTests --tests CaseTestSetup --target-org DEV',
@@ -101,8 +102,8 @@ describe('clone --as-apex', () => {
       },
       leftOut: [],
       notCreated: [],
-      textsReplaced: ['Case.Subject'],
-      textsAsRead: ['Account.Industry', 'Contact.Department'],
+      textsReplaced: ['Account.Industry', 'Case.Subject'],
+      textsAsRead: ['Contact.Department'],
     });
     expect(JSON.stringify(answer)).not.toContain('Retail case');
     expect(run.code).toBe(0);
@@ -128,7 +129,7 @@ describe('clone --as-apex', () => {
     const run = await play(lineFor(ROWS.caseOfRetail, classes(), '--json'));
     expect(run.code).toBe(0);
     expect(JSON.parse(run.stdout)).toMatchObject({
-      textsAsRead: ['Account.Industry'],
+      textsAsRead: [],
       valuesAsRead: ['Contact.Department'],
     });
     expect(run.stderr).toMatch(

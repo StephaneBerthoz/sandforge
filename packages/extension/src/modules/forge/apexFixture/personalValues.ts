@@ -2,11 +2,11 @@
  * The personal values the org holds in the records a clone read, and whether a
  * text still holds one of them.
  *
- * A clone reads the short texts of a record for that record's own name, email
- * and phone (`ForgeAnonymizer`): a case whose subject names its contact keeps
- * the contact's name, which its verification finds in the target. A class goes
- * into a repository, where nothing is verified after: its texts are looked at
- * against the personal values of every record read.
+ * A clone reads the texts of a record for that record's own name, email and
+ * phone, and for the full names of the run's other people (`ForgeAnonymizer`):
+ * a case whose subject says its contact's last name alone keeps it. A class
+ * goes into a repository, where nothing is verified after: its texts are
+ * looked at against every personal value of every record read.
  */
 import {
   everythingKindOf,

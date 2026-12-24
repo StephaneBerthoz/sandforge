@@ -600,7 +600,7 @@ describe('what a clone an agent starts from a production org sends the target, f
     expect([sentText('Task', 'Subject'), sentText('Task')]).toEqual([SUBJECT, TEXT]);
   });
 
-  it("asked to anonymize everything, takes the emails, the numbers and the record's own names out of the long texts, and leaves the other names, a street and a date", async () => {
+  it('asked to anonymize everything, takes the emails, the numbers and the names of its records out of the long texts, and leaves the other names, a street and a date', async () => {
     await clone(LEAD, { anonymizeEverything: true });
     const ofTheLead = sentText('Lead');
     await clone(CASE, { anonymizeEverything: true });
@@ -612,8 +612,8 @@ describe('what a clone an agent starts from a production org sends the target, f
         expect(text).toContain(left);
       }
     }
-    // The case names its contact, whose name another record holds.
-    expect(texts.map((text) => /Quentin|Lemaire/.test(text))).toEqual([false, false, true]);
+    // The case names its contact, whose name another record of the clone holds.
+    expect(texts.map((text) => /Quentin|Lemaire/.test(text))).toEqual([false, false, false]);
     expect(modeWords('everything').left).toMatch(
       /^anyone else's name or a postal address in a text, /,
     );
@@ -633,9 +633,10 @@ describe('what a clone an agent starts from a production org sends the target, f
       expect(subject).not.toMatch(/98 74 01|q\.lemaire@|06 12 34 56 78/);
       expect(subject).toMatch(/ on \+3363998\d{4} or \+3363998\d{4}, .+ \(order 0498070615\)$/);
     }
-    // An email holds the name of who sent it: its own, taken out of its subject.
+    // The case is copied with its contact, and an email holds the name of who
+    // sent it; a task or an event cloned alone holds no one's.
     expect(subjects.map((subject) => subject.includes('Quentin Lemaire'))).toEqual([
-      true,
+      false,
       true,
       true,
       false,
