@@ -94,10 +94,30 @@ describe('nameFieldsOf', () => {
       ['First_Name__c', 'Second_First_Name__c', 'Last_Name__c', 'Second_Last_Name__c'],
       { whole: [] },
     ],
-    // The run writes the first name as read: no full name is anonymized.
-    ['Contact', ['LastName'], { whole: [] }],
-  ])('names the fields of %s that hold a name', (object, selected, expected) => {
-    expect(nameFieldsOf(of(object, selected))).toEqual(expected);
+    // One of the two is written as read, or both are.
+    [
+      'Contact',
+      ['LastName'],
+      { person: { first: 'FirstName', last: 'LastName', middle: 'MiddleName' }, whole: [] },
+      ['FirstName', 'MiddleName', 'Spouse_First_Name__c'],
+    ],
+    [
+      'Lead',
+      ['FirstName'],
+      { person: { first: 'FirstName', last: 'LastName' }, whole: [] },
+      ['LastName', 'Status'],
+    ],
+    [
+      'Member__c',
+      ['Last_Name__c'],
+      { person: { first: 'First_Name__c', last: 'Last_Name__c' }, whole: [] },
+      ['Name', 'First_Name__c'],
+    ],
+    ['Contact', ['Email'], { whole: [] }, ['FirstName', 'LastName']],
+    ['Contact', ['Partner_Last_Name__c'], { whole: [] }, ['FirstName', 'LastName']],
+    ['Asset', ['Last_Name__c'], { whole: [] }, ['Name', 'SerialNumber']],
+  ])('names the fields of %s that hold a name', (object, selected, expected, unselected = []) => {
+    expect(nameFieldsOf({ ...of(object, selected), unselected })).toEqual(expected);
   });
 });
 

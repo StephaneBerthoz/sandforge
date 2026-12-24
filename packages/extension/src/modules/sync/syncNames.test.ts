@@ -122,6 +122,24 @@ describe('SyncNames', () => {
     });
   });
 
+  it('finds a full name of which one field is the key the write matches on, written as read', async () => {
+    const { source, asked } = sourceOf({
+      Contact: {
+        fields: ['Id', 'FirstName', 'LastName'],
+        pages: [[person(1, 'Marie', 'Dupont')]],
+      },
+    });
+    const names = new SyncNames(written);
+    await names.readAhead(
+      [{ config: object('Contact'), fields: async () => [FIRST] }],
+      source,
+      () => false,
+    );
+
+    expect(asked).toEqual(['SELECT Id, FirstName, LastName FROM Contact ORDER BY Id LIMIT 200001']);
+    expect(read(names, 'DUPONT Marie called')).toBe('Dupont <Marie> called');
+  });
+
   it('reads no name of an object that holds none, nor of one whose fields are written as read', async () => {
     const { source, asked } = sourceOf({
       Contact: { fields: ['Id', 'FirstName', 'LastName'], pages: [] },
@@ -130,8 +148,8 @@ describe('SyncNames', () => {
     const names = new SyncNames(written);
     await names.readAhead(
       [
-        // Its last name is the key the write matches on: no field anonymized.
-        { config: object('Contact'), fields: async () => [FIRST] },
+        // Both its names are written as read.
+        { config: object('Contact'), fields: async () => [] },
         // A lead's company is its own row's.
         {
           config: object('Lead'),

@@ -58,6 +58,8 @@ export interface AnonymizedAs {
   selected: readonly string[];
   /** The same, in the same order, under the names the rows are written by. */
   fields: PIIFieldInfo[];
+  /** The object's other fields, written as read. */
+  unselected?: readonly string[];
   methods: ForgeAnonymizationMethods;
 }
 
@@ -83,9 +85,11 @@ export function anonymizedAs(
   write: Pick<AnonymizedWrite, 'targetFields'> = {},
 ): AnonymizedAs {
   const byName = new Map(described.map((field) => [field.name, field]));
+  const chosen = new Set(selected);
   return {
     objectApiName,
     selected,
+    unselected: described.flatMap(({ name }) => (chosen.has(name) ? [] : [name])),
     // With its length: a fictional number in place of a phone has to fit the
     // field it goes in. With the class the org's classification gives it,
     // which its category falls back on.
@@ -106,7 +110,7 @@ export function anonymizedAs(
 
 /** The fields of an object that hold the names looked for, by their source names. */
 export interface NameFields {
-  /** A person's first and last name, both anonymized, their middle name with them. */
+  /** A person's first and last name, one at least anonymized, their middle name with them. */
   person?: { first: string; last: string; middle?: string };
   /** The name of a company. */
   company?: string;
@@ -114,43 +118,82 @@ export interface NameFields {
   whole: readonly string[];
 }
 
+/** A field that holds a middle name. */
+const MIDDLE_NAME = /^middle[_ ]?name(?:__c)?$/i;
+
 /** The one element of a list of one. */
 function only(names: readonly string[]): string | undefined {
   return names.length === 1 ? names[0] : undefined;
 }
 
+/** The fields of a list that hold a first name, and those that hold a last name. */
+function partsOfNames(
+  objectApiName: string,
+  fields: readonly string[],
+): { firsts: string[]; lasts: string[] } {
+  const firsts = fields.filter((name) => isFirstNameField(name));
+  const lasts = fields.filter(
+    (name) =>
+      !MIDDLE_NAME.test(name) &&
+      !firsts.includes(name) &&
+      !namesSomeoneWhole(objectApiName, name) &&
+      name !== 'Suffix' &&
+      isPersonNameField(name),
+  );
+  return { firsts, lasts };
+}
+
 /**
- * Which of an object's anonymized fields hold the names looked for: a first
- * and a last name — the platform's, or a custom pair, where one field says
- * each —, a company's, a name whole. A field the run writes as read holds
- * none: its name in a text is the one its copy holds.
+ * The first and the last name a person of an object is found by, one at least
+ * anonymized. The other, written as read, is on the copy as it is: a text that
+ * names both would give the first one back beside it.
+ */
+function pairOf(
+  objectApiName: string,
+  selected: readonly string[],
+  unselected: readonly string[],
+): { first: string; last: string } | undefined {
+  const { firsts, lasts } = partsOfNames(objectApiName, selected);
+  const first = selected.includes('FirstName') ? 'FirstName' : only(firsts);
+  const last = selected.includes('LastName') ? 'LastName' : only(lasts);
+  if (first && last) return { first, last };
+  if (first === 'FirstName' || last === 'LastName') {
+    const other = first ? 'LastName' : 'FirstName';
+    return unselected.includes(other) ? { first: 'FirstName', last: 'LastName' } : undefined;
+  }
+  // A custom one goes with the one other custom one.
+  const rest = partsOfNames(
+    objectApiName,
+    unselected.filter((name) => name !== 'FirstName' && name !== 'LastName'),
+  );
+  const custom = { first: first ?? only(rest.firsts), last: last ?? only(rest.lasts) };
+  if (firsts.length > 1 || lasts.length > 1 || !(first || last)) return undefined;
+  return custom.first && custom.last ? { first: custom.first, last: custom.last } : undefined;
+}
+
+/**
+ * Which of an object's fields hold the names looked for: a first and a last
+ * name — the platform's, or a custom pair, where one field says each —, a
+ * company's, a name whole. One the run writes as read holds none: its name in
+ * a text is the one its copy holds.
  */
 export function nameFieldsOf({
   objectApiName,
   selected,
   fields,
+  unselected = [],
 }: Omit<AnonymizedAs, 'methods'>): NameFields {
   const typeOf = (name: string): string => fields[selected.indexOf(name)]?.type || 'string';
-  const middle = selected.find((name) => /^middle[_ ]?name(?:__c)?$/i.test(name));
+  const middle = [...selected, ...unselected].find((name) => MIDDLE_NAME.test(name));
   const whole = selected.filter((name) => namesSomeoneWhole(objectApiName, name));
-  const firsts = selected.filter((name) => isFirstNameField(name));
-  const lasts = selected.filter(
-    (name) =>
-      name !== middle &&
-      !firsts.includes(name) &&
-      !whole.includes(name) &&
-      name !== 'Suffix' &&
-      isPersonNameField(name),
-  );
-  const first = selected.includes('FirstName') ? 'FirstName' : only(firsts);
-  const last = selected.includes('LastName') ? 'LastName' : only(lasts);
+  const person = pairOf(objectApiName, selected, unselected);
   const companies = selected.filter(
     (name) => everythingKindOf(objectApiName, { name, type: typeOf(name) }) === 'company_name',
   );
   // An account's own name, before the one it trades under.
   const company = companies.find((name) => name === 'Name') ?? companies[0];
   return {
-    ...(first && last ? { person: { first, last, ...(middle ? { middle } : {}) } } : {}),
+    ...(person ? { person: { ...person, ...(middle ? { middle } : {}) } } : {}),
     ...(company ? { company } : {}),
     whole,
   };
@@ -317,7 +360,7 @@ export class NamesOfTheRun {
       [person?.first, person?.last, company, ...whole].filter((name) => name !== undefined),
     );
     const asked = selected.flatMap((name, at) => (wanted.has(name) ? [{ name, at }] : []));
-    /** What the run writes for a field of a row, under the name it is written by. */
+    /** What the run writes for a field of a row, under the name it is written by: as read, unless anonymized. */
     const writtenOf = (source: SourceRow): ((name: string) => string | null) => {
       const [row] = this.anonymize({
         objectApiName,
@@ -329,7 +372,8 @@ export class NamesOfTheRun {
         everything: true,
       });
       return (name) => {
-        const value = row?.[fields[selected.indexOf(name)].name];
+        const at = selected.indexOf(name);
+        const value = at < 0 ? source[name] : row?.[fields[at].name];
         return typeof value === 'string' && value !== '' ? value : null;
       };
     };

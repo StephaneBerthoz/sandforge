@@ -149,6 +149,10 @@ export class SyncNames {
         objectApiName,
         selected: named.map(({ name }) => name),
         fields: named.map(({ name }) => ({ name, type: 'string' })),
+        // One of the two names may be the key the write matches on, written as read.
+        unselected: ['FirstName', 'LastName'].filter(
+          (name) => !named.some((one) => one.name === name),
+        ),
       }),
       byName: new Map(named.map((field) => [field.name, field])),
     };
@@ -170,7 +174,7 @@ export class SyncNames {
       // A field left out of the write is still read: its value takes the
       // pseudonym it has anywhere else.
       const value = mapFields(source, fieldMappings, excludedFields)[name] ?? readFor(source, name);
-      const now = field ? this.written(field, value) : null;
+      const now = field ? this.written(field, value) : value;
       return typeof now === 'string' && now !== '' ? now : null;
     };
     for (const source of sources) {

@@ -207,11 +207,14 @@ async function clone(
     refuse,
     drop,
     source = SOURCE,
+    unticked = [],
   }: {
     refuse?: (soql: string) => boolean;
     /** Whether the connection drops on a statement. */
     drop?: (soql: string) => boolean;
     source?: Org;
+    /** The fields the run is told to write as read, on every object. */
+    unticked?: readonly string[];
   } = {},
 ): Promise<Ran> {
   const target = new Map<string, Map<string, Row>>();
@@ -256,6 +259,9 @@ async function clone(
     isObjectCreatable: async () => true,
   };
   const graph = graphOf(mode, source);
+  for (const node of graph.nodes) {
+    node.anonymizeFields = node.anonymizeFields?.filter((name) => !unticked.includes(name));
+  }
   const summary = await new ForgeExecutor(deps).execute(graph, 'src', 'tgt', () => undefined, {
     anonymization: runAnonymization(true, graph, {}, () => [], mode),
     ...options,
@@ -389,6 +395,23 @@ describe('a clone in the mode everything, the names of its other records', () =>
     ]);
     expect(verification.verdict).toBe('left');
   });
+
+  it.each(WAYS)(
+    'finds a full name of which one field alone is anonymized, read %s',
+    async (_way, how) => {
+      for (const unticked of ['FirstName', 'LastName']) {
+        const { copies } = await clone('everything', how, { unticked: [unticked] });
+        const { FirstName: first, LastName: last } = copies.get(MARIE)!;
+        expect([first === 'Marie', last === 'Dupont'].filter(Boolean)).toHaveLength(1);
+        expect(copies.get(ACME)!['Description']).toBe(
+          `${String(first)} ${String(last)} signs, Rose waters the garden.`,
+        );
+        expect(copies.get(CASE)!['Subject']).toBe(
+          `${String(last)} ${String(first)} called, Paris office`,
+        );
+      }
+    },
+  );
 
   it.each(WAYS)(
     'leaves the name of a tool one case was opened under in the texts of the others, read %s',
