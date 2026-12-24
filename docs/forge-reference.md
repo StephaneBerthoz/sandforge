@@ -373,7 +373,7 @@ The Forge page lists your recent runs under **History**. A run that created reco
   - that user is one the platform works as, such as the Automated Process user;
   - the change came within two seconds of the record's creation;
   - that user changed at least 80 % of the records of an object, three or more, each within ten seconds of its creation: what they changed that soon goes, on any object, be it once the run had ended, and so does what they changed later, as it wrote, on an object they changed to 80 %;
-  - that user was the last to modify at least 95 % of what the run wrote, five records or more, over three objects or more.
+  - that user was the last to modify at least 95 % of what the run wrote: of a run of 20 records or more, or of five or more over three objects or more.
 
   For the last two, the preview names that user and how many records go so, and the result gives the user's id: whether it is a colleague, you know and the org does not. A run counts who last modified its records as it ends, and keeps the count with its dates. For a run recorded before SandForge 1.95.0, one of the whole org, or one killed before it ended, the removal counts in what the org holds as it runs; once an earlier removal took part of such a run, the last case no longer holds, and more is kept.
   - **When in doubt it keeps.** An automation slower than ten seconds that wrote to part of the records only, or that wrote to a run of a few records, leaves them kept: read who changed them, then tick the box or give `--include-changed`.

@@ -24,7 +24,8 @@
  *   creation, which is a reaction, not a person: their changes that soon are
  *   the org's on any object, and all of them are on an object they changed
  *   nearly whole, a record the run wrote to again being reacted to again. Or,
- *   whatever the time, to nearly all of its records over several objects.
+ *   whatever the time, to nearly all of its records: of {@link MANY_RECORDS}
+ *   or more over however many objects, of fewer over several.
  *
  * Those the last rule takes are said, with the user, for a reader who knows
  * them for a colleague. It errs on keeping: a slower automation that wrote to
@@ -32,7 +33,9 @@
  * until the removal is told to take what changed. It errs the other way for a
  * colleague who changed nearly every record of the run before it ended, a new
  * owner given to an account and to all it holds, and for a change something
- * wrote over since: the org keeps the last alone.
+ * wrote over since: the org keeps the last alone. How many objects a run
+ * wrote does not tell a person from a machine: asked for three, a clone of an
+ * account and its cases, each dated anew eleven seconds after, kept them all.
  *
  * How many records each user was the last to modify is counted by the run
  * itself as it ends, in the dates it reads back anyway, and kept in its
@@ -59,8 +62,12 @@ export const REACTS_WITHIN_MS = 10_000;
 const NEARLY_ALL = 0.8;
 /** Records of an object a user reacted to, at least: one or two may be a person's. */
 const REACTED_RECORDS = 3;
-/** The part of the run's records, over how many objects, a user changed at any time for it to be the org's doing. */
-const EVERY_RECORD = { part: 0.95, records: 5, objects: 3 } as const;
+/** The part of the run's records a user changed at any time for it to be the org's doing. */
+const EVERY_RECORD = 0.95;
+/** Of a run of that many, whatever it wrote: nobody goes through so many while it writes. */
+const MANY_RECORDS = 20;
+/** Of a run of fewer, how many, over how many objects. */
+const FEW_RECORDS = { records: 5, objects: 3 } as const;
 
 /** Users counted per object at most, those with the most records: one below them changed nearly all of nothing. */
 const USERS_COUNTED = 10;
@@ -276,8 +283,9 @@ export function automationAmong(
   for (const [user, { records, soon, reacts }] of users) {
     const everywhere =
       whole &&
-      records >= Math.max(EVERY_RECORD.records, all.records * EVERY_RECORD.part) &&
-      all.objects.size >= EVERY_RECORD.objects;
+      records >= all.records * EVERY_RECORD &&
+      (all.records >= MANY_RECORDS ||
+        (records >= FEW_RECORDS.records && all.objects.size >= FEW_RECORDS.objects));
     if (everywhere) automation.set(user, 'everywhere');
     else if (reacts || (soon >= REACTED_RECORDS && soon >= all.records * NEARLY_ALL)) {
       automation.set(

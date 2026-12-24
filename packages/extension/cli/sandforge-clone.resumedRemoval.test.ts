@@ -2563,6 +2563,57 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       });
     });
 
+    /** An account and `n` cases under it, then a last one: `meanwhile`, what someone does after each write but that one. */
+    async function clonedCases(n: number, meanwhile: Meanwhile): Promise<void> {
+      const cases = Array.from({ length: n }, (_, at_) => copied('500', at_ + 1));
+      await begin(sec(0));
+      await step('Account', 1, [[ACCOUNT, { Name: 'A' }]], meanwhile);
+      await step(
+        'Case',
+        5,
+        cases.map((one) => [one, inAccount]),
+        meanwhile,
+      );
+      await step('Case', 120, [[copied('500', n + 1), inAccount]], () => {});
+      ended('success', 121);
+      keepJournal();
+    }
+
+    it.each([true, false])(
+      'takes a clone of two objects its integration wrote to half a minute after, and names that user (counted by the run: %s)',
+      async (counts_) => {
+        counted = counts_;
+        await clonedCases(29, integrated(30));
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual([
+          ['Case', 30, 30, 0, 0],
+          ['Account', 1, 1, 0, 0],
+        ]);
+        expect(removed.objects.map((o) => o.redatedByAutomation)).toEqual(
+          [29, 1].map((count) => ({ count, users: [INTEGRATION] })),
+        );
+        expect(removed.exit).toBeUndefined();
+        expect(left()).toEqual({});
+      },
+    );
+
+    it('keeps the records of such a clone a colleague changed, one in ten of them', async () => {
+      await clonedCases(29, (object, second, records) => {
+        for (const record of records.slice(0, 3)) {
+          edited(object, record, sec(second + 30), typed, COLLEAGUE);
+        }
+      });
+
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toEqual([
+        ['Case', 30, 27, 3, 0],
+        ['Account', 1, 0, 1, 0],
+      ]);
+    });
+
     it.each([
       ['takes the account a removal left, its integration’s, by what the run counted', true, {}],
       ['keeps it of a version that counted nothing, until told to take it', false, { Account: 1 }],

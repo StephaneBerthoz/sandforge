@@ -109,16 +109,33 @@ describe('who nearly every record of a run was last modified by', () => {
     expect(automationAmong([counted('Contact', 10, [COLLEAGUE, 10, 0])], true)).toEqual(new Map());
   });
 
-  it('is who changed nearly all the run wrote over three objects, whenever, and only of a run still whole', () => {
-    const counts = ['Account', 'Contact', 'Order'].map((object) =>
-      counted(object, 10, [INTEGRATION, 10, 0]),
+  it('is who changed nearly all the run wrote, whenever, over however many objects, and only of a run still whole', () => {
+    const everywhere = new Map([[key(INTEGRATION), 'everywhere']]);
+    const counts = [
+      counted('Account', 1, [INTEGRATION, 1, 0]),
+      counted('Contact', 39, [INTEGRATION, 37, 0]),
+    ];
+    expect(automationAmong(counts, true)).toEqual(everywhere);
+    expect(automationAmong([counted('Account', 20, [INTEGRATION, 19, 0])], true)).toEqual(
+      everywhere,
     );
-    expect(automationAmong(counts, true)).toEqual(new Map([[key(INTEGRATION), 'everywhere']]));
     expect(automationAmong(counts, false)).toEqual(new Map());
-    expect(automationAmong(counts.slice(1), true)).toEqual(new Map());
+    // One in ten left alone, and nothing says it writes to them all.
     expect(
-      automationAmong([...counts.slice(1), counted('Account', 10, [INTEGRATION, 8, 0])], true),
+      automationAmong([counts[0], counted('Contact', 39, [INTEGRATION, 35, 0])], true),
     ).toEqual(new Map());
+  });
+
+  it('is who changed all of a run of a few records, whenever, over three objects alone', () => {
+    const three = [
+      counted('Account', 1, [INTEGRATION, 1, 0]),
+      counted('Contact', 2, [INTEGRATION, 2, 0]),
+      counted('Order', 2, [INTEGRATION, 2, 0]),
+    ];
+    expect(automationAmong(three, true)).toEqual(new Map([[key(INTEGRATION), 'everywhere']]));
+    // A list a person can go through.
+    expect(automationAmong([counted('Contact', 19, [COLLEAGUE, 19, 0])], true)).toEqual(new Map());
+    expect(automationAmong(three.slice(1), true)).toEqual(new Map());
   });
 
   it('adds up what the parts of a run cut and taken up each counted of an object', () => {
