@@ -5,6 +5,48 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.95.0] - 2026-12-24
+
+Anonymize everything goes further: the names of other people in a text, more fields, more languages, and every way to run it. A masking writes over nothing it holds no copy of, and removing a clone keeps what a colleague changed while it was still writing. A script, a CI job or an AI agent that runs SandForge: read [what changes for it](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/upgrading.md#to-1950).
+
+### Added
+
+- **Environments**: `anonymize: { everything: true }`, on a resource or the whole file, and `mask: { everything: true }` on a replay.
+- **MCP**: `checkpoint_replay` takes `anonymizeEverything: true`, as the clones do, and its answer says what stays.
+- **Automation**: `SANDFORGE_ANONYMIZATION=everything` reaches the Sync steps of `sandforge pipeline`.
+- **Forge, Sync**: a run says how many people and companies it read its texts for, and the names it could not look for.
+- **Command line**: `--json` keys `keptChangedDuring` and `redatedByAutomation` on a removal, `notInSnapshot`, `slices.notReached` and `slices.lateNotCounted` on a masking and its verification, `namesInTexts` on a clone and a Sync, `personalDataLeft` on `env apply`.
+
+### Changed
+
+- **Forge**: Anonymize everything writes, in a text that names someone else of the clone or the company of its account, the made-up name their record holds.
+- **Forge**: Anonymize everything covers full names in your own fields, quotes, returns, messaging users, birthdates in five more languages, the address and geolocation fields you added, websites, D-U-N-S numbers, and a phone typed as it is dialled at home. Product and campaign names stay.
+- **Sync, DataOps, Autopilot, Checkpoints, Frozen Dataset**: the same fields, from the same rule. The first delta Sync that anonymizes after this update reads each object whole once, and says so.
+- **Sync**: a Sync that anonymizes writes, in a text that names someone else of its records or the company of its account, the pseudonym their record holds.
+- **Forge, Sync**: a run that could not read some of those names asks again, then ends partial and names the objects.
+- **Automation**: a pipeline run in VS Code follows `sandforge.anonymization.mode`, as the Sync page does; Simulate and the step say which mode.
+- **Environments**: a plan says the mode of each resource and what stays; an apply ends in exit 3 while records written in a lower mode stay, and names the way to take them back.
+- **Forge**: removing a clone names the user it reads as the target's automation, how many records they changed, and how to keep one.
+- **DataOps, Autopilot, Sync**: the template, the framework and the box that anonymize everything are named Recognized personal fields, and say what stays: a field SandForge does not recognize keeps its value, as the attestation says too.
+- **Forge**: the live preview marks the personal fields a clone recognizes, and says how many it replaces and how many it copies as they are.
+
+### Fixed
+
+- **Forge**: removing a clone keeps a record a colleague changed while the clone was still writing, and a second removal keeps what the first one kept.
+- **Forge**: the results count the personal fields the run replaced, and none where Anonymize PII was off.
+- **DataOps**: the personal data inventory says in words, in six languages, what a company's name or identifier, a website or a free text is.
+- **Forge**: Verify the values counts a real name a run wrote in a text, and no longer the made-up name it wrote itself.
+- **Automation**: a Sync step says why it read an object whole: other anonymization rules or salt, a changed filter, a removal.
+- **Forge**: a lead's street is anonymized in both modes, as a contact's mailing street is; a birthdate or a website the target requires is made up, where the org refused the record.
+- **Anonymization**: an email between angle brackets, as in a forwarded message, is replaced; it was taken for a tag.
+- **DataOps**: a masking leaves a record its snapshot holds no copy of, counts it and ends partial, exit 3; the next run masks it. A resume holds to the snapshot of the run it carries on.
+- **DataOps**: verifying a masking says Incomplete for the records its run left, a snapshot that lost a file, or a run or a set of slices stopped short, never No value left.
+- **DataOps**: a masking in slices whose last count the org refuses ends partial, and its resume counts and masks what came meanwhile; one whose slice lost its backup stops before it writes, and the page says to abandon it.
+- **Checkpoints**: a rewind, its undo and a replay ask before they bring back a person account's email masked through its contact.
+- **Command line**: a value of `SANDFORGE_ANONYMIZATION` it does not know is refused, exit 2, where the run went in the standard mode.
+- **AI**: a failed call says what happened and what to do next, in six languages, and the assistant answers the question asked without introducing itself each time.
+- **Interface**: a confirmation taller than a low window opens at its title.
+
 ## [1.94.1] - 2026-12-24
 
 A module that sent you to Settings or Organizations comes back when you open it again, and Settings follows an AI key changed in another tab. The libraries of the AI and of the panel move up a major version.
