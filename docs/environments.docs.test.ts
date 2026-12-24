@@ -2893,7 +2893,7 @@ describe('the pages that send a reader to docs/environments.md', () => {
     ).toHaveLength(2);
     const key = 'key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}';
     expect(jobs.split(key)).toHaveLength(5);
-    expect(jobs.match(/uses: actions\/cache\/save@v4\n\s+if: always\(\)/g)).toHaveLength(2);
+    expect(jobs.match(/uses: actions\/cache\/save@v6\n\s+if: always\(\)/g)).toHaveLength(2);
     expect(
       jobs.match(
         /concurrency:\n\s+group: sandforge-env-\$\{\{ vars\.SF_SANDBOX_MY_DOMAIN \}\}\n\s+cancel-in-progress: false/g,
@@ -2997,8 +2997,8 @@ describe('the pages that send a reader to docs/environments.md', () => {
     // Cached by org: restored in both jobs, saved whatever the job came to.
     const key = 'key: sandforge-env-${{ vars.SF_ENV_USERNAME }}-${{ github.run_id }}';
     expect(jobs.split(key)).toHaveLength(4);
-    expect(jobs.match(/uses: actions\/cache\/restore@v4/g)).toHaveLength(2);
-    expect(jobs).toMatch(/uses: actions\/cache\/save@v4\n\s+if: always\(\)/);
+    expect(jobs.match(/uses: actions\/cache\/restore@v6/g)).toHaveLength(2);
+    expect(jobs).toMatch(/uses: actions\/cache\/save@v6\n\s+if: always\(\)/);
     // One concurrency group, keyed by the org, never cancelling a job under way.
     expect(
       jobs.match(
