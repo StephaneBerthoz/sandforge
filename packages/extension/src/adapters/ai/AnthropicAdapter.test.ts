@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AI_CONFIG } from '@sandforge/shared';
 
 import type { StorageAdapter } from '../storage/StorageAdapter.js';
 import type { Logger } from '../telemetry/TelemetryAdapter.js';
+import type { BreakerStateChangeEvent } from './AIClient.js';
 
 // ── SDK mocks ──────────────────────────────────────────────────────────────
 // vi.mock is hoisted; everything it references must be defined inside the
@@ -501,6 +502,81 @@ describe('AnthropicAdapter — breaker lifecycle (3x 529 → open → fast rejec
     expect(mockMessagesCreate.mock.calls.length).toBeGreaterThan(callsBefore);
     expect(adapter.breaker.getState()).toBe('closed');
     vi.useRealTimers();
+  });
+});
+
+describe('AnthropicAdapter — the pause starts again when the trial call is refused', () => {
+  const ask = { messages: [{ role: 'user' as const, content: 'hi' }] };
+  const at = (time: string): string => `2026-03-10T${time}.000Z`;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date(at('10:00:00')), toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The page counts down to the time of the last event. A trial call answered
+  // a 429 opened the breaker again with no event, and the page stayed at 0:00.
+  it.each([
+    ['429', () => new MockRateLimitError(429)],
+    ['529', () => new MockOverloadedError(529)],
+  ])('sends the later time once the trial call is answered a %s', async (_status, refusal) => {
+    const { storage } = makeStorage();
+    const adapter = new AnthropicAdapter({ storage });
+    const events: Array<[state: string, cooldownEndsAt?: string]> = [];
+    adapter.breakerEvents.on('state-change', (e: BreakerStateChangeEvent) => {
+      if (e.state === 'open') events.push([e.state, e.cooldownEndsAt]);
+      else events.push([e.state]);
+    });
+
+    expect(adapter.breaker.getState()).toBe('closed');
+    mockMessagesCreate.mockImplementation(() => Promise.reject(refusal()));
+    for (let i = 0; i < 3; i++) await expect(adapter.chat(ask)).rejects.toThrow();
+    expect(adapter.breaker.getState()).toBe('open');
+    expect(events.at(-1)).toEqual(['open', at('10:05:00')]);
+    const whenOpened = events.length;
+
+    // A call that is not sent changes nothing, so the page is told nothing.
+    vi.setSystemTime(new Date(at('10:03:00')));
+    await expect(adapter.chat(ask)).rejects.toThrow(/stopped asking it/);
+    expect(mockMessagesCreate).toHaveBeenCalledTimes(3);
+    expect(events).toHaveLength(whenOpened);
+
+    vi.setSystemTime(new Date(at('10:07:00')));
+    await expect(adapter.chat(ask)).rejects.toThrow();
+    expect(mockMessagesCreate).toHaveBeenCalledTimes(4);
+    expect(adapter.breaker.getState()).toBe('open');
+    expect(events.slice(whenOpened)).toEqual([['open', at('10:12:00')]]);
+
+    vi.setSystemTime(new Date(at('10:12:00')));
+    mockMessagesCreate.mockResolvedValue(mkOkChat());
+    await adapter.chat(ask);
+    expect(events.slice(whenOpened + 1)).toEqual([['closed']]);
+  });
+
+  // The API asks for a wait of its own, often seconds. Once the breaker is
+  // open, a call made after it is not sent: the time to ask again is the later.
+  it('says to ask again when the pause ends, or later where the API asks for more', async () => {
+    const { storage } = makeStorage();
+    const errorMessage = (kind: string, retryAt?: Date): string =>
+      `${kind} ${retryAt?.toISOString()}`;
+    const adapter = new AnthropicAdapter({ storage, errorMessage });
+    const refusedWith = (seconds: string): void => {
+      mockMessagesCreate.mockRejectedValue(
+        Object.assign(new MockRateLimitError(429), { headers: { 'retry-after': seconds } }),
+      );
+    };
+
+    refusedWith('30');
+    await expect(adapter.chat(ask)).rejects.toThrow(`rate-limit ${at('10:00:30')}`);
+    await expect(adapter.chat(ask)).rejects.toThrow(`rate-limit ${at('10:00:30')}`);
+    await expect(adapter.chat(ask)).rejects.toThrow(`rate-limit ${at('10:05:00')}`);
+    await expect(adapter.chat(ask)).rejects.toThrow(`paused ${at('10:05:00')}`);
+
+    vi.setSystemTime(new Date(at('10:05:00')));
+    refusedWith('600');
+    await expect(adapter.chat(ask)).rejects.toThrow(`rate-limit ${at('10:15:00')}`);
   });
 });
 

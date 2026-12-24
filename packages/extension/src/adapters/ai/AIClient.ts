@@ -7,7 +7,7 @@ export type AIProviderType = 'anthropic' | 'openai' | 'custom';
 /** Circuit-breaker state for an AI provider. */
 export type BreakerState = 'closed' | 'open' | 'half-open';
 
-/** Emitted when an adapter's breaker transitions (or an overloaded incident recurs). */
+/** Emitted when an adapter's breaker changes state or starts its pause again, or an overloaded incident recurs. */
 export interface BreakerStateChangeEvent {
   state: BreakerState;
   lastErrorVerdict?: AIErrorVerdict;

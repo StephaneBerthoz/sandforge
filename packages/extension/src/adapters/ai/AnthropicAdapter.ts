@@ -169,8 +169,8 @@ export class AnthropicAdapter implements AIClient {
   /** Last reported state — used to debounce state-change events. */
   private lastReportedState: BreakerState = 'closed';
 
-  /** When the breaker last counted a failure: once open, it waits from there. */
-  private lastFailureAt = 0;
+  /** The end of the pause last reported, which a refused trial call puts later. */
+  private lastReportedRetryAt: number | undefined;
 
   constructor(deps: AnthropicAdapterDeps) {
     this.storage = deps.storage;
@@ -354,7 +354,6 @@ export class AnthropicAdapter implements AIClient {
       const verdict = classifyAnthropicError(err);
       if (verdict.shouldTripBreaker) {
         this.breaker.recordFailure();
-        this.lastFailureAt = Date.now();
         this.telemetryBreakerFailure(verdict);
       } else if (verdict.kind !== 'cancelled') {
         // Non-trip failure (auth / invalid-request / transient): record success
@@ -422,15 +421,21 @@ export class AnthropicAdapter implements AIClient {
 
   private maybeEmitStateChange(verdict?: AIErrorVerdict): void {
     const current = mapBreakerState(this.breaker.getState());
-    if (current === this.lastReportedState && verdict?.kind !== 'overloaded') {
-      // No state change AND no overloaded incident worth surfacing again.
+    const retryAt = this.breaker.getRetryAt();
+    if (
+      current === this.lastReportedState &&
+      retryAt === this.lastReportedRetryAt &&
+      verdict?.kind !== 'overloaded'
+    ) {
+      // Same state, same end of the pause AND no overloaded incident worth surfacing again.
       return;
     }
     this.lastReportedState = current;
+    this.lastReportedRetryAt = retryAt;
     const event: BreakerStateChangeEvent = {
       state: current,
       lastErrorVerdict: verdict,
-      cooldownEndsAt: current === 'open' ? new Date(Date.now() + 300_000).toISOString() : undefined,
+      cooldownEndsAt: retryAt === undefined ? undefined : new Date(retryAt).toISOString(),
     };
     try {
       this.breakerEvents.emit('state-change', event);
@@ -459,8 +464,11 @@ export class AnthropicAdapter implements AIClient {
         `[ai:${verdict.kind}] ${this.extractAndRedactErrorMessage(err)}`,
       );
     }
+    // The API's own wait, or the pause this failure started when that ends later.
     const retryAt =
-      verdict.retryAfterMs === undefined ? undefined : new Date(Date.now() + verdict.retryAfterMs);
+      verdict.retryAfterMs === undefined
+        ? undefined
+        : new Date(Math.max(Date.now() + verdict.retryAfterMs, this.breaker.getRetryAt() ?? 0));
     const failed = Object.assign(new Error(this.errorMessage(verdict.kind, retryAt)), {
       aiErrorVerdict: verdict,
       cause: err,
@@ -480,8 +488,7 @@ export class AnthropicAdapter implements AIClient {
       { provider: this.provider, kind: verdict.kind },
       '[ai:paused] AI provider circuit breaker open: request not sent',
     );
-    const asksAgainAt = this.lastFailureAt + this.breaker.getConfig().resetTimeout;
-    const retryAt = new Date(Math.max(asksAgainAt, Date.now()));
+    const retryAt = new Date(this.breaker.getRetryAt() ?? Date.now());
     return Object.assign(new Error(this.errorMessage(verdict.kind, retryAt)), {
       aiErrorVerdict: verdict,
     });

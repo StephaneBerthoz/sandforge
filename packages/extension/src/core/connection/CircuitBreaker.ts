@@ -29,6 +29,11 @@ export class CircuitBreaker {
     return this.state;
   }
 
+  /** When an open circuit takes a trial call, in epoch ms; undefined unless it is open */
+  getRetryAt(): number | undefined {
+    return this.getState() === 'open' ? this.lastFailureTime + this.config.resetTimeout : undefined;
+  }
+
   /** Check if the circuit allows requests */
   canExecute(): boolean {
     const currentState = this.getState();

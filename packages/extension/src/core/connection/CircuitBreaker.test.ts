@@ -155,6 +155,35 @@ describe('CircuitBreaker', () => {
     });
   });
 
+  describe('when it takes a trial call', () => {
+    it('should give the end of the wait while open, and none otherwise', () => {
+      vi.setSystemTime(50_000);
+      expect(breaker.getRetryAt()).toBeUndefined();
+
+      breaker.recordFailure();
+      breaker.recordFailure();
+      expect(breaker.getRetryAt()).toBeUndefined();
+
+      breaker.recordFailure();
+      expect(breaker.getRetryAt()).toBe(60_000);
+
+      vi.advanceTimersByTime(10_000);
+      expect(breaker.getState()).toBe('half_open');
+      expect(breaker.getRetryAt()).toBeUndefined();
+    });
+
+    it('should give a later end once the trial call fails', () => {
+      vi.setSystemTime(50_000);
+      breaker.trip();
+      vi.advanceTimersByTime(12_000);
+      expect(breaker.acquirePermit()).toBe(true);
+
+      breaker.recordFailure();
+
+      expect(breaker.getRetryAt()).toBe(72_000);
+    });
+  });
+
   describe('half-open with multiple required successes', () => {
     it('should require multiple successes before closing', () => {
       const multi = new CircuitBreaker({
