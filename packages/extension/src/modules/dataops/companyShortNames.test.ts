@@ -71,6 +71,8 @@ describe('shortNameOf', () => {
     ['Procter & Gamble Co', 'Procter & Gamble'],
     ['Air France SA', 'Air France'],
     ['eBay Inc.', 'eBay'],
+    ['Karim Fictif SAS', 'Karim Fictif'],
+    ['Studio 54 SAS', 'Studio 54'],
   ])('keeps what is left as the name writes it: %s', (name, short) => {
     expect(shortNameOf(name)).toBe(short);
   });
@@ -94,6 +96,12 @@ describe('shortNameOf', () => {
     'Énergie SARL',
     'Paris SAS',
     'Marie SARL',
+    'Karim SAS',
+    'Chantal SARL',
+    'Giulia Srl',
+    'Excel SARL',
+    'Windows Ltd',
+    '12 Volt SAS',
     'New Order Ltd',
     'Service Client SARL',
     'The Company Inc.',

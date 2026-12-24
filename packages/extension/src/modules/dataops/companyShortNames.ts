@@ -166,7 +166,7 @@ const WORDS_OF_A_TEXT = `
   opdracht prijs verkoop verlenging vraag
 `;
 
-/** Words a line begins with or a proper noun says, a company named by one all the same: goods, colours, places, first names. */
+/** Words a line begins with or a proper noun says, a company named by one all the same: goods, colours, places, software, first names. */
 const WORDS_OF_ANY_LINE = `
   black white blue green yellow orange pink brown gold silver grey gray purple noir noire blanc
   blanche bleu bleue vert verte jaune rouge rose schwarz weiss blau grun gelb braun rojo azul verde
@@ -211,6 +211,43 @@ const WORDS_OF_ANY_LINE = `
   oscar otto pascal patricia patrick paul pauline pedro peter philippe pierre raphael raymond rene
   richard robert roger romain sandra sarah sebastien simon sofia sophie stefan stephane stephanie
   steve sylvie thomas valerie veronique victor victoria vincent virginie walter william xavier yves
+  excel windows word powerpoint outlook onenote onedrive sharepoint teams android linux ubuntu
+  macos iphone ipad imac macbook chrome chromium firefox safari edge zoom slack skype whatsapp
+  messenger gmail youtube photoshop acrobat autocad wordpress jira trello notion bluetooth wifi
+  java python tableau volt volts watt watts ampere amperes
+  abdel abdelkader abdellah abdou ahmed aicha ali amina amine amir anis asma aya ayoub aziz bilal
+  brahim chakib djamel driss fares farid farida fatiha fatima fatma fouad habib hakim hamid hamza
+  hanane hassan hicham houda hussein ibrahim idriss imane ismael jalal jamal jamila kader kamal
+  karim karima khadija khaled khalid lamia latifa leila lina loubna malika mariam mehdi mohamed
+  mohammed mounir mourad mustafa mustapha myriam nabil nabila nadia nadir naima nasser nora omar
+  othman rachid rachida rania rashid reda rida sabrina said salah salim salima sami samir samira
+  sana selma sofiane soraya souad tarek tariq walid yacine yasmina yasmine younes youssef zahra
+  zineb
+  alessandra alessandro alessia alessio andrea angela angelo antonella antonio beatrice bruno
+  carla carlo caterina chiara cinzia claudia claudio cristina daniela daniele davide domenico
+  donatella elisa enrico fabio federica federico filippo franca francesca francesco franco
+  gabriele giacomo gianni gino giorgia giorgio giovanna giovanni giulia giuliano giuseppe ilaria
+  lorenzo luca luciano luigi luisa marcella marcello marco mariella massimo matteo mattia maurizio
+  mauro michele monica nicola paola paolo piero pietro renato riccardo roberta roberto rosa
+  salvatore sara sergio silvia simona simone stefania stefano teresa tommaso umberto valentina
+  valeria vincenzo vittorio
+  adele adrien agathe agnes alexandra alexis aline alphonse amandine amelie anais andree angelique
+  annick annie armand armelle aude audrey aurelie aurelien axel baptiste bastien benedicte benoit
+  bernadette berthe bertille bertrand blandine boris brice brigitte candice capucine carine carole
+  cedric chantal christelle christiane claudette claudine clemence clementine colette corentin
+  corinne cyril cyrille damien danielle delphine denise didier dorothee edith eliane elisabeth
+  elise elodie eloise emeline emile emilie emmanuel emmanuelle ernest estelle etienne eugene
+  evelyne fabien fabienne fanny fernand fernande flavie florence francine franck francoise
+  frederique gaelle gaetan gaston genevieve geoffrey georgette germaine ghislaine gisele gregory
+  guy gwenaelle henriette herve honore hubert huguette ingrid irene jacqueline janine jeannine
+  jeremy jocelyne joel joelle jonathan jordan josette josiane juliette justine laetitia laure
+  laurence lea leo leonie liliane lionel loic lola lucette lucien lucienne ludivine ludovic lydie
+  madeleine magali manon marcelle margaux margot marguerite marianne marielle marthe martine
+  mathilde matthieu maud maxime melanie mireille monique morgane muriel nadege nadine nathan
+  noemie odette odile olivia ophelie pascale paulette pierrette quentin raymonde regine regis remi
+  renee roland rolande romane rosalie sabine samuel serge severine sidonie solene sonia suzanne
+  sylvain sylviane tanguy thibault thibaut thierry tristan valentin vanessa victorine viviane yann
+  yannick yoann yolande yvan yvette yvonne zoe
 `;
 
 const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
@@ -219,6 +256,9 @@ const OF_ANY_LINE = setOf(WORDS_OF_ANY_LINE);
 
 /** The fewest letters and digits of what is left of a name: "Air", "SAP" and "3M" are too short to say who. */
 const FEWEST = 4;
+
+/** A measure any text gives: "12 Volt" is a battery before it is a company. */
+const A_MEASURE = /^\p{N}+ (?:volt|watt|ampere)s?$/u;
 
 /** The words of a name, without their case nor their accents. */
 function wordsOf(name: string): string[] {
@@ -230,7 +270,7 @@ function wordsOf(name: string): string[] {
 function saysWho(rest: string): boolean {
   if (!/\p{Lu}/u.test(rest)) return false;
   const words = wordsOf(rest);
-  if (words.join('').length < FEWEST) return false;
+  if (words.join('').length < FEWEST || A_MEASURE.test(words.join(' '))) return false;
   if (words.length === 1) return !OF_A_TEXT.has(words[0]) && !OF_ANY_LINE.has(words[0]);
   return !words.every((word) => OF_A_TEXT.has(word));
 }
