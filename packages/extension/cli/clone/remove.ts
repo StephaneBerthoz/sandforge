@@ -22,6 +22,7 @@ import {
   machineSpanOf,
   runPartsOf,
   spansOf,
+  spanToTakeOf,
   stillLeft,
   type RunPart,
 } from '../cloneRunParts.js';
@@ -870,6 +871,34 @@ export function otherPartsOf(
 }
 
 /**
+ * The span a removal reads the run's records against, as the wizard passes a
+ * history entry's: as the target dated it. A run the target did not date
+ * ends when it was recorded, read on the org's clock as the removal starts.
+ * One that has no end of its own, killed or its window closed, ends as a
+ * part of a run cut and taken up does, by the lines it wrote in its journal
+ * ({@link spanToTakeOf}), and the calls it was killed during by when they
+ * landed: what someone changed since stays.
+ */
+async function spanOfTheRun(
+  summary: Pick<RunSummary, 'journal' | 'elapsedMs' | 'finishedAt' | 'result'>,
+  journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
+): Promise<RunPartTaken['span']> {
+  const { journal, finishedAt } = summary;
+  const { writtenBetween } = summary.result;
+  if (writtenBetween) return spanDatedOf(writtenBetween);
+  if (journal !== undefined && existsSync(journal)) {
+    const end = await journals.lastEndAt(journal);
+    const parts = !end || end.status === 'interrupted' ? await runPartsOf(journal, journals) : [];
+    const span = parts.length === 1 ? spanToTakeOf(parts[0]) : undefined;
+    if (span) return span;
+  }
+  return {
+    runDurationMs: summary.elapsedMs,
+    ...(finishedAt ? { runRecordedAt: new Date(finishedAt) } : {}),
+  };
+}
+
+/**
  * What one removal takes of a run, as `removeRunRecords` is handed it: the
  * first part, those that go with it, each with its own span and what the
  * parts after it wrote, and the run's other parts, left where they are but
@@ -877,7 +906,7 @@ export function otherPartsOf(
  * every part with records left in `plan`; of one part's summary, that part,
  * and what earlier removals of the others left, held most often by this
  * part's own. Of a run of one part, or one whose journal is gone, `plan`
- * alone. A part of the journal whose lines say no end is read over the run's
+ * alone. A part of the journal whose lines say no date is read over the run's
  * whole window, `span`. Exported so it can be tested.
  */
 export function partsTaken(
@@ -907,7 +936,7 @@ export function partsTaken(
   };
   const others = (left: ReturnType<typeof partsLeft>, orOver?: RunPartTaken['span']) =>
     left.flatMap(({ part, plan: ofPart }) => {
-      const partSpan = machineSpanOf(part) ?? orOver;
+      const partSpan = orOver ? (spanToTakeOf(part) ?? orOver) : machineSpanOf(part);
       return partSpan ? [{ part: part.part, taken: taken(part.part, ofPart, partSpan) }] : [];
     });
   if (!run) return { first: taken(undefined, plan, span), withParts: [], alongside: [] };
@@ -2017,16 +2046,7 @@ async function removeUnderItsLock(
     // no. A stop before then assigns nothing.
     let held: HeldMute | undefined;
     const releaseStop = onStopSignal(interrupt);
-    const span = summary.result.writtenBetween;
-    // The run's span as the target dated it, as the wizard passes a history
-    // entry's. A run the target did not date is dated by its records and by
-    // when it ended, read on the org's clock as the removal starts.
-    const runSpan = span
-      ? spanDatedOf(span)
-      : {
-          runDurationMs: summary.elapsedMs,
-          ...(summary.finishedAt ? { runRecordedAt: new Date(summary.finishedAt) } : {}),
-        };
+    const runSpan = await spanOfTheRun(summary);
     // The parts of the run it takes, as one: of the journal of a run cut and
     // taken up, every part with records left; of one part's summary, that part
     // and what earlier removals of the others left. Each is read against its
@@ -2635,13 +2655,7 @@ async function previewRemoval(
     stoppedBy = signal;
     stop.abort();
   });
-  const span = summary.result.writtenBetween;
-  const runSpan = span
-    ? spanDatedOf(span)
-    : {
-        runDurationMs: summary.elapsedMs,
-        ...(summary.finishedAt ? { runRecordedAt: new Date(summary.finishedAt) } : {}),
-      };
+  const runSpan = await spanOfTheRun(summary, journals);
   // The parts of the run the removal would take as one, each read against its
   // own span: see `partsTaken`.
   const { first, withParts, alongside } = partsTaken(inParts, {

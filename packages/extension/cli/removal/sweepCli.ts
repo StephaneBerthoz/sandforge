@@ -364,9 +364,18 @@ async function runSummaryOfJournal(
   const read = await journals.readAt(filePath, 'all');
   if (!read) return { refusal: 'is not the journal of a run.' };
   const end = await journals.lastEndAt(filePath);
-  // A run a killed process left has no end: its journal's last write is when it stopped.
-  const recordedAt = end?.at ?? journals.lastWrittenAt(filePath).toISOString();
-  const elapsed = Date.parse(recordedAt) - Date.parse(read.startedAt);
+  // A run a killed process left has no end, and the one a window gives a run
+  // it finds interrupted is when it found it: its last call is when it
+  // stopped, or, in a journal that says when none went, its start. Never when
+  // the file was last written: a removal keeps there what it finds of the
+  // calls, and what a colleague had changed since the run went as the run's.
+  // One that says no date at all is dated by none.
+  const recordedAt = [
+    end?.status === 'interrupted' ? undefined : end?.at,
+    journals.writeBoundsAt(filePath).stoppedAt,
+    read.startedAt,
+  ].find((date) => summaryDateSchema.safeParse(date).success);
+  const elapsed = Date.parse(recordedAt ?? '') - Date.parse(read.startedAt);
   const startedWith = read.resume?.startedWith;
   const record = read.resume?.recordId ?? startedWith?.config.recordId;
   // A clone from records names its roots, as its journal does once it read
@@ -409,7 +418,7 @@ async function runSummaryOfJournal(
     ...(roots ? { roots } : {}),
     dryRun: false,
     elapsedMs: Number.isFinite(elapsed) && elapsed > 0 ? elapsed : 0,
-    finishedAt: recordedAt,
+    ...(recordedAt !== undefined ? { finishedAt: recordedAt } : {}),
     journal: filePath,
     result: {
       ...(read.roots ? { roots: { read: read.roots.ids.length } } : {}),
@@ -1618,6 +1627,8 @@ export async function summarySweepTies(
   ofTheRun: Pick<RunInParts, 'parts' | 'part'> | undefined,
 ): Promise<SweepTies> {
   const finished = Date.parse(summary.finishedAt ?? '');
+  // A call the run was killed during, or a job, wrote on after it stopped.
+  const wroteUntil = Date.parse(summary.result.writtenBetween?.last ?? '');
   const otherParts = partsBeside(ofTheRun).map((other) => ({
     ids: idsOf(other.created),
     from: Date.parse(other.startedAt ?? ''),
@@ -1628,7 +1639,10 @@ export async function summarySweepTies(
       organizationId,
       alias: target,
       span: Number.isFinite(finished)
-        ? { from: finished - summary.elapsedMs, to: finished }
+        ? {
+            from: finished - summary.elapsedMs,
+            to: wroteUntil > finished ? wroteUntil : finished,
+          }
         : undefined,
       own: {
         ...(summary.journal !== undefined ? { journal: summary.journal } : {}),

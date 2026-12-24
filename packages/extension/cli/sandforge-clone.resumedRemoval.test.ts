@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -324,8 +325,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
     );
   }
 
-  /** End the part at `time`. */
-  function end(status: 'cancelled' | 'success', time: string): void {
+  /** End the part at `time`: `interrupted`, when the window it ran in closed, as the next one opened. */
+  function end(status: 'cancelled' | 'success' | 'interrupted', time: string): void {
     setClock(at(time));
     lines.push({ end: { status, forgeId: `${JOURNAL_ID}#${part}`, at: at(time) } });
   }
@@ -557,6 +558,11 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       o.keptDependents,
       ...o.heldBy,
     ]);
+
+  /** Empty the org's recycle bin of what the removals so far deleted. */
+  function binEmptied(): void {
+    for (const { ids } of org.deletes) for (const id of ids) org.purge(id);
+  }
 
   /** What is left in the target of the objects the run wrote. */
   function left(): Record<string, number> {
@@ -1681,6 +1687,75 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       await killedDuring('OrderItem', landed, items, meanwhile, '10:08:00');
     }
 
+    /**
+     * The run writes a product first, then its orders, is killed as `then`
+     * says, and the product goes from the org and its recycle bin: nothing
+     * there dates the run any more.
+     */
+    async function undatedOnceKilled(then: () => Promise<void>): Promise<void> {
+      const product = copied('01t', 1);
+      await begin('10:00:00');
+      await wrote('Product2', '10:00:01', [[product, { Name: 'P' }]]);
+      await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+      await wrote('Order', '10:00:02', orders);
+      await then();
+      await org.destroy('Product2', [product.target]);
+      org.purge(product.target);
+    }
+    const itsItems = (): Promise<void> =>
+      killedDuring('OrderItem', ['10:00:03', '10:00:43'], items);
+    /** Stories of a run its first record is gone for good of. */
+    const UNDATED: Array<[string, () => Promise<void>]> = [
+      [
+        'its first record gone for good, nobody touching anything',
+        () => undatedOnceKilled(itsItems),
+      ],
+      [
+        'its first record gone for good, a colleague changing an order since',
+        () =>
+          undatedOnceKilled(async () => {
+            await itsItems();
+            edited('Order', ORDERS[1], '10:01:20', typed, COLLEAGUE);
+          }),
+      ],
+      [
+        'its first record gone for good, the run’s own user changing the account since',
+        () =>
+          undatedOnceKilled(async () => {
+            await itsItems();
+            edited('Account', ACCOUNT, '10:01:20', { Phone: '1' });
+          }),
+      ],
+      [
+        'its first record gone for good, a colleague changing an order as a job goes on and one since',
+        () =>
+          undatedOnceKilled(async () => {
+            const landed = ['10:00:03', '10:03:00', '10:05:00'] as const;
+            await killedDuring('OrderItem', landed, items, undefined, '10:08:00');
+            edited('Order', ORDERS[0], '10:06:00', typed, COLLEAGUE);
+            edited('Order', ORDERS[1], '10:09:00', typed, COLLEAGUE);
+          }),
+      ],
+      [
+        'its first record gone for good, a colleague changing an order before its window opens again',
+        () =>
+          undatedOnceKilled(async () => {
+            await itsItems();
+            edited('Order', ORDERS[1], '10:05:00', typed, COLLEAGUE);
+            end('interrupted', '10:10:00');
+          }),
+      ],
+      [
+        'its first record gone for good, its journal of a version that kept no time of its calls, a colleague changing an order since',
+        () =>
+          undatedOnceKilled(async () => {
+            await wrote('OrderItem', '10:00:03', items);
+            edited('Order', ORDERS[1], '10:01:20', typed, COLLEAGUE);
+            lines = lines.filter((line) => !Array.isArray(line) || line[0] === 'c');
+          }),
+      ],
+    ];
+
     const KILLED: Array<[string, () => Promise<void>]> = [
       ['nobody touching anything', () => killedInItsItems()],
       [
@@ -1857,20 +1932,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           opened('10:02:00');
         },
       ],
-      [
-        'a colleague changing an order since, the first record of the run gone for good',
-        async () => {
-          const product = copied('01t', 1);
-          await begin('10:00:00');
-          await wrote('Product2', '10:00:01', [[product, { Name: 'P' }]]);
-          await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
-          await wrote('Order', '10:00:02', orders);
-          await killedDuring('OrderItem', ['10:00:03', '10:00:43'], items);
-          edited('Order', ORDERS[1], '10:01:20', typed, COLLEAGUE);
-          await org.destroy('Product2', [product.target]);
-          org.purge(product.target);
-        },
-      ],
+      ...UNDATED,
       [
         'that call’s answer alone lost, the run going on to its end',
         async () => {
@@ -2017,12 +2079,23 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           ...org.all('Task').filter((task) => task.LastModifiedById === COLLEAGUE),
         ];
 
+        const there = () => ['Account', 'Order', 'Task'].flatMap((object) => org.all(object));
+        /** What a colleague was the last to change, of what the run wrote. */
+        const changedByThem = there().flatMap((row) =>
+          row.LastModifiedById === COLLEAGUE ? [row.Id] : [],
+        );
+
         const removed = await remove('10:20:00');
 
         expect(removed.objects.map((o) => o.planned)).not.toContain(0);
         const stayed = theirs().map((row) => row.Id);
-        // Asked again, it takes none of what it had kept of a person's.
+        expect(there().map((row) => row.Id)).toEqual(expect.arrayContaining(changedByThem));
+        // Asked again, it takes none of what it had kept of a person's, whether
+        // the org can still date the run by what the first one deleted or not.
         await remove('10:25:00');
+        expect(theirs().map((row) => row.Id)).toEqual(stayed);
+        binEmptied();
+        await remove('10:27:00');
         expect(theirs().map((row) => row.Id)).toEqual(stayed);
         await remove('10:30:00', '--include-changed');
       });
@@ -2071,6 +2144,111 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           ['Order', 1],
           ['Account', 1],
         ]);
+      },
+    );
+
+    it.each([
+      ['no window having opened since', undefined],
+      ['a window having found it interrupted', '10:15:00'],
+    ])(
+      'keeps an order changed since the run once the org can no longer date it, and says which others the call dated anew, %s',
+      async (_what, found) => {
+        await undatedOnceKilled(async () => {
+          await itsItems();
+          edited('Order', ORDERS[1], '10:01:20', typed, COLLEAGUE);
+          if (found) end('interrupted', found);
+        });
+        keepJournal();
+        setClock(at('10:20:00'));
+
+        expect(await run(['--remove', given, '--target', 'TGT', '--preview'])).toBeUndefined();
+        const announcedLines = said;
+        said = [];
+        expect(await run(['--remove', given, '--target', 'TGT'])).toBe(3);
+
+        const why = [
+          '  Order: 1 kept, changed since the run, 1 kept, dated anew since the run of 2',
+          '      the org dated it anew as the user the run wrote as, as a call or an automation that ' +
+            'ends late does: whether someone changed it too cannot be told, and --include-changed ' +
+            'takes it',
+        ];
+        expect(announcedLines).toEqual(expect.arrayContaining(why));
+        expect(said).toEqual(expect.arrayContaining(why));
+        expect(left()).toEqual({ Account: 1, Order: 2 });
+        await remove('10:25:00', '--include-changed');
+        expect(left()).toEqual({});
+      },
+    );
+
+    it.each([
+      ['its journal', false],
+      ['a copy of its journal, dated of the copy', true],
+    ])(
+      'keeps again what someone changed since the run once the bin is emptied of what it took: by %s',
+      async (_what, copy) => {
+        await killedInItsItems();
+        edited('Order', ORDERS[1], '10:01:20', typed, COLLEAGUE);
+        keepJournal();
+        if (copy) {
+          given = join(dir, 'copy.ndjson');
+          copyFileSync(journal, given);
+        }
+
+        const first = await remove('10:20:00');
+        binEmptied();
+        const second = await remove('10:25:00');
+
+        expect(first).toMatchObject({ exit: 3, status: 'partial' });
+        expect(counts(first.objects)).toEqual([
+          ['OrderItem', 2, 2, 0, 0],
+          ['Order', 2, 1, 1, 0],
+          ['Account', 1, 0, 0, 1, 'Order'],
+        ]);
+        // It takes nothing: all that is left is kept.
+        expect(second).toMatchObject({ exit: 3, status: 'failure' });
+        expect(counts(second.objects)).toEqual([
+          ['Order', 1, 0, 1, 0],
+          ['Account', 1, 0, 0, 1, 'Order'],
+        ]);
+        expect(left()).toEqual({ Account: 1, Order: 1 });
+      },
+    );
+
+    it.each<[string, (line: unknown) => boolean, (text: string) => string]>([
+      [
+        'when each part began alone',
+        (line) => !Array.isArray(line) || line[0] === 'c',
+        (text) => text,
+      ],
+      [
+        'when the run began alone',
+        (line) => Array.isArray(line) && line[0] === 'c',
+        (text) => text,
+      ],
+      [
+        'no time that reads',
+        (line) => Array.isArray(line) && line[0] === 'c',
+        (text) => text.replace(/"startedAt":"[^"]+"/, '"startedAt":"some time"'),
+      ],
+    ])(
+      'keeps what is dated since the run began when its journal says %s, and nothing dates it in the org',
+      async (_what, kept, dated) => {
+        await undatedOnceKilled(async () => {
+          await wrote('OrderItem', '10:00:20', items);
+          edited('Order', ORDERS[1], '10:01:20', typed, COLLEAGUE);
+        });
+        lines = lines.filter(kept);
+        keepJournal();
+        writeFileSync(journal, dated(readFileSync(journal, 'utf8')), 'utf8');
+
+        const removed = await remove('10:20:00');
+
+        // The orders: one its colleague changed, one its item dated anew. The
+        // items: written later than ten seconds after the run began.
+        expect(removed.exit).toBe(3);
+        expect(left()).toEqual({ Account: 1, Order: 2, OrderItem: 2 });
+        await remove('10:25:00', '--include-changed');
+        expect(left()).toEqual({});
       },
     );
 

@@ -1,13 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -22,7 +14,6 @@ describe('addedInMemory', () => {
     appendFile: (filePath, content) => appendFile(filePath, content, 'utf8'),
     readLines: (filePath) => fileLines(filePath),
     openRunFile: (filePath) => nodeRunFile(filePath),
-    lastWrittenAt: (filePath) => statSync(filePath).mtime,
   };
 
   beforeEach(() => {
@@ -91,20 +82,6 @@ describe('addedInMemory', () => {
       text: `${held}${line}\n`,
       past: 0,
     });
-  });
-
-  it('dates the file as the write would have, and leaves its date as it is until something is added', () => {
-    writeFileSync(path, 'one\n', 'utf8');
-    const written = new Date('2026-10-01T10:00:00.000Z');
-    utimesSync(path, written, written);
-    const files = addedInMemory(disk, path);
-
-    expect(files.lastWrittenAt?.(path)).toEqual(written);
-    add(files, path, 'two\n');
-    const asked = Date.now();
-
-    expect(files.lastWrittenAt?.(path).getTime()).toBeGreaterThanOrEqual(asked);
-    expect(statSync(path).mtime).toEqual(written);
   });
 
   it('writes to every other file as before', async () => {

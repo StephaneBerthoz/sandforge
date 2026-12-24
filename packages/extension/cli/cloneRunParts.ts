@@ -135,7 +135,9 @@ async function partLinesOf(path: string, journals: ForgeRunJournal): Promise<Par
     if (!current) continue;
     if (line.startsWith('{"end":')) {
       try {
-        later(current, (JSON.parse(line) as { end?: { at?: unknown } }).end?.at);
+        const { end } = JSON.parse(line) as { end?: { status?: unknown; at?: unknown } };
+        // The end a window gives a part it finds interrupted is when it found it.
+        if (end?.status !== 'interrupted') later(current, end?.at);
       } catch {
         // The last line of a run killed as it wrote: the others stand.
       }
@@ -280,6 +282,16 @@ export function machineSpanOf(part: RunPart): RunPartAlongside['span'] | undefin
     ...(Number.isFinite(stopped) ? { runStoppedAt: new Date(stopped) } : {}),
     ...(part.foundSince ? { foundSince: part.foundSince } : {}),
   };
+}
+
+/**
+ * {@link machineSpanOf}, for the removal to take the part's own records. One
+ * whose lines say no end — cut in a version that kept no time of its calls —
+ * is over as it began: what is dated later may be its own, or what someone
+ * changed since it stopped, and stays.
+ */
+export function spanToTakeOf(part: RunPart): RunPartAlongside['span'] | undefined {
+  return machineSpanOf(part) ?? machineSpanOf({ ...part, endedAt: part.startedAt });
 }
 
 /**

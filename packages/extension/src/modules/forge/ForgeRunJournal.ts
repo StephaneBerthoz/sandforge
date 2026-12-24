@@ -1,4 +1,3 @@
-import { statSync } from 'node:fs';
 import { appendFile, chmod, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import * as path from 'node:path';
 import * as z from 'zod';
@@ -70,8 +69,6 @@ export interface ForgeRunJournalDeps {
   listFiles: (dirPath: string) => Promise<string[]>;
   /** A journal's file, for the store of the run under way to write and read as it goes. */
   openRunFile: (filePath: string) => RunFile;
-  /** When a file was last written. Without it, a journal is taken for written now. */
-  lastWrittenAt?: (filePath: string) => Date;
   /**
    * Put a file in the place of another, whole: a file written beside the
    * journal — what removals left, what they stamped — is written next to it
@@ -123,7 +120,6 @@ export function nodeRunJournal(storagePath: string): ForgeRunJournal {
         throw err;
       }),
     openRunFile: (filePath) => nodeRunFile(filePath),
-    lastWrittenAt: (filePath) => statSync(filePath).mtime,
     rmDir: (dirPath) => rm(dirPath, { recursive: true, force: true }),
   });
 }
@@ -559,11 +555,6 @@ export class ForgeRunJournal {
   /** The lines of the journal at `filePath`, one at a time; none when it is not there. */
   linesAt(filePath: string): AsyncIterable<string> {
     return this.deps.readLines(filePath);
-  }
-
-  /** When the journal at `filePath` was last written: what dates a run that has no end. */
-  lastWrittenAt(filePath: string): Date {
-    return this.deps.lastWrittenAt?.(filePath) ?? new Date();
   }
 
   /**

@@ -1685,6 +1685,83 @@ describe('sandforge-clone --summary', () => {
       }
     });
 
+    it.each<[string, unknown[], string | undefined]>([
+      [
+        'its last call, when no line says it ended',
+        [
+          { part: { n: 0, startedAt: '2026-10-20T10:00:00.000Z' } },
+          ['x', '0.1', 'Account', '2026-10-20T10:00:03.000Z', ['Name'], [[ACCOUNT, 'f']], []],
+        ],
+        '2026-10-20T10:00:03.000Z',
+      ],
+      [
+        'its last call, when a window found it interrupted hours later',
+        [
+          { part: { n: 0, startedAt: '2026-10-20T10:00:00.000Z' } },
+          ['x', '0.1', 'Account', '2026-10-20T10:00:03.000Z', ['Name'], [[ACCOUNT, 'f']], []],
+          { end: { status: 'interrupted', forgeId: 'run#0', at: '2026-10-20T14:00:00.000Z' } },
+        ],
+        '2026-10-20T10:00:03.000Z',
+      ],
+      [
+        'its last call, whatever a removal kept there of the calls it was killed during',
+        [
+          { part: { n: 0, startedAt: '2026-10-20T10:00:00.000Z' } },
+          ['x', '0.1', 'Account', '2026-10-20T10:00:03.000Z', ['Name'], [[ACCOUNT, 'f']], []],
+          ['j', '0.1', '750000000000001AAA'],
+          [
+            'd',
+            '0.1',
+            '750000000000001AAA',
+            '2026-10-20T10:08:00.000Z',
+            '2026-10-20T10:08:00.000Z',
+          ],
+          ['c', ACCOUNT, '001000000000901AAA', 'Account', 'found'],
+          ['a', '0.1'],
+        ],
+        '2026-10-20T10:00:03.000Z',
+      ],
+      [
+        'its end, when it has one',
+        [
+          { part: { n: 0, startedAt: '2026-10-20T10:00:00.000Z' } },
+          { end: { status: 'success', forgeId: 'run#0', at: '2026-10-20T10:00:09.000Z' } },
+        ],
+        '2026-10-20T10:00:09.000Z',
+      ],
+      [
+        'its start, when it kept no time of its calls',
+        [['c', ACCOUNT, '001000000000901AAA', 'Account']],
+        '2026-10-20T10:00:00.000Z',
+      ],
+      ['nothing, when no date of it reads', [], undefined],
+    ])(
+      'dates the end of a run it takes back from its journal by %s, never by when the file was last written',
+      async (_what, lines, finishedAt) => {
+        const journalDir = mkdtempSync(join(tmpdir(), 'sandforge-clone-dated-'));
+        try {
+          const file = join(journalDir, 'run.ndjson');
+          const startedAt = lines.length > 0 ? '2026-10-20T10:00:00.000Z' : 'some time';
+          const head = { run: { journalId: 'run', targetOrgId: TARGET_ORG, startedAt } };
+          writeFileSync(file, [head, ...lines].map((l) => `${JSON.stringify(l)}\n`).join(''));
+          const last = lines.at(-1);
+          if (typeof last === 'object' && last !== null && 'end' in last) {
+            writeFileSync(join(journalDir, 'run.end.json'), `${JSON.stringify(last)}\n`);
+          }
+
+          const read = await runSummaryOfFile(file, readFileSync(file, 'utf8'), 'TGT');
+
+          if (!('summary' in read)) throw new Error(read.refusal);
+          expect(read.summary.finishedAt).toBe(finishedAt);
+          expect(read.summary.elapsedMs).toBe(
+            finishedAt ? Date.parse(finishedAt) - Date.parse(startedAt) : 0,
+          );
+        } finally {
+          rmSync(journalDir, { recursive: true, force: true });
+        }
+      },
+    );
+
     it('dates it from the recycle bin once a removal took every record it names', async () => {
       // Live (GC17 D8), `--sweep-list` of the journal once the run was removed
       // said "The target did not date this run's writes" and exited 3.

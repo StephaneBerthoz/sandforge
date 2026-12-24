@@ -8,6 +8,7 @@ import {
   machineSpanOf,
   runPartsOf,
   spansOf,
+  spanToTakeOf,
   stillLeft,
   type RunPart,
 } from './cloneRunParts';
@@ -161,6 +162,46 @@ describe('the parts of a run cut and taken up, read from its journal', () => {
       foundSince,
     });
     expect(resumed).not.toHaveProperty('foundSince');
+  });
+
+  it('ends a part its window closed under at its last call, not when a window found it interrupted', async () => {
+    const path = journal([
+      { run: { journalId: 'run', targetOrgId: '00D000000000002AAA', startedAt: at('10:00:00') } },
+      { part: { n: 0, startedAt: at('10:00:00') } },
+      ['x', '0.1', 'Account', at('10:00:03'), ['Name'], [[id('001', 1), 'f']], []],
+      ['c', id('001', 1), id('001', 901), 'Account'],
+      ['a', '0.1'],
+      { end: { status: 'interrupted', forgeId: 'run#0', at: at('11:30:00') } },
+      { part: { n: 1, startedAt: at('11:31:00') } },
+    ]);
+
+    const [cut] = await runPartsOf(path, nodeRunJournal(dir));
+
+    expect(cut).toMatchObject({ startedAt: at('10:00:00'), endedAt: at('10:00:03') });
+  });
+
+  it('takes a part that kept no time of its calls as over when it began, and none that says no time at all', async () => {
+    const path = journal([
+      { run: { journalId: 'run', targetOrgId: '00D000000000002AAA', startedAt: at('10:00:00') } },
+      { part: { n: 0, startedAt: at('10:00:00') } },
+      ['c', id('001', 1), id('001', 901), 'Account'],
+      { end: { status: 'interrupted', forgeId: 'run#0', at: at('11:30:00') } },
+      { part: { n: 1 } },
+      ['c', id('001', 2), id('001', 902), 'Account'],
+    ]);
+
+    const [cut, undated] = await runPartsOf(path, nodeRunJournal(dir));
+
+    expect(machineSpanOf(cut)).toBeUndefined();
+    expect(spanToTakeOf(cut)).toEqual({
+      runRecordedAt: new Date(at('10:00:00')),
+      runDurationMs: 0,
+      endedByItsWrites: true,
+    });
+    expect(spanToTakeOf(undated)).toBeUndefined();
+    // One that says when it ended is read so.
+    const dated = { ...cut, endedAt: at('10:00:05') };
+    expect(spanToTakeOf(dated)).toEqual(machineSpanOf(dated));
   });
 
   it('says of each part how its writes found and left the records of the parts before it, or that it kept nothing of it', async () => {
@@ -321,9 +362,15 @@ describe('what one removal takes of a run in parts', () => {
 
   it('is every part of the journal with records left, the last first, each over its own span', () => {
     const plan = [...prices, ...quotes, ...accounts];
+    // It says when it began alone: what is dated later may be someone's change.
+    const began = {
+      runRecordedAt: new Date(at('10:04:00')),
+      runDurationMs: 0,
+      endedByItsWrites: true,
+    };
 
     expect(partsTaken({ parts }, { plan, span: RUN_SPAN, ofItsSummary: false, stamps })).toEqual({
-      first: { plan: prices, span: RUN_SPAN },
+      first: { plan: prices, span: began },
       withParts: [
         { part: 1, taken: { plan: quotes, span: ran(1) } },
         { part: 0, taken: { plan: accounts, span: ran(0), laterParts: [resumed] } },
@@ -333,6 +380,14 @@ describe('what one removal takes of a run in parts', () => {
     expect(
       partsTaken({ parts }, { plan: accounts, span: RUN_SPAN, ofItsSummary: false, stamps }),
     ).toMatchObject({ first: { plan: accounts, span: ran(0) }, withParts: [] });
+    // A part that says no time at all is read over the run's whole window.
+    const unsaid = { ...parts[2], startedAt: undefined };
+    expect(
+      partsTaken(
+        { parts: [parts[0], parts[1], unsaid] },
+        { plan: prices, span: RUN_SPAN, ofItsSummary: false, stamps },
+      ),
+    ).toMatchObject({ first: { plan: prices, span: RUN_SPAN }, withParts: [] });
   });
 
   it('is the part of the summary with what a removal of another left, the others beside it', () => {

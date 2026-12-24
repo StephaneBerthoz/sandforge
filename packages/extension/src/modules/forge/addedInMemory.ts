@@ -22,7 +22,6 @@ export interface JournalFiles {
   appendFile: (filePath: string, content: string) => Promise<void>;
   readLines: (filePath: string) => AsyncIterable<string>;
   openRunFile: (filePath: string) => RunFile;
-  lastWrittenAt?: (filePath: string) => Date;
 }
 
 /** `file` followed by `added`, which takes what is added to it. */
@@ -56,9 +55,8 @@ async function* textOf(file: RunFile): AsyncGenerator<string> {
 
 /**
  * `files`, but for the one at `filePath`: what is added to it is held in
- * memory, and read after what it holds, by every reader of what is returned,
- * which dates it as the write it stands for would. The file itself is left as
- * it is.
+ * memory, and read after what it holds, by every reader of what is returned.
+ * The file itself is left as it is.
  */
 export function addedInMemory<Files extends JournalFiles>(files: Files, filePath: string): Files {
   const added = memoryRunFile();
@@ -70,7 +68,5 @@ export function addedInMemory<Files extends JournalFiles>(files: Files, filePath
       isIt(path) ? added.append(content) : files.appendFile(path, content),
     readLines: (path) => (isIt(path) ? linesOfText(textOf(open(path))) : files.readLines(path)),
     openRunFile: (path) => (isIt(path) ? open(path) : files.openRunFile(path)),
-    lastWrittenAt: (path) =>
-      isIt(path) && added.size() > 0 ? new Date() : (files.lastWrittenAt?.(path) ?? new Date()),
   };
 }

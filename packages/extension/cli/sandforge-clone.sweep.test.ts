@@ -17,6 +17,7 @@ import {
   commandSweepTies,
   otherRunsOf,
   parseRemoveArgs as cloneRemoveArgs,
+  parseRunSummary,
   quoteCopiesLines,
   removalLines,
   runUserIdOf,
@@ -27,6 +28,7 @@ import {
   sweepOrgOf,
   syncRunSpanOf,
 } from './sandforge-clone.js';
+import { summarySweepTies, type RunSummary } from './removal/sweepCli.js';
 
 /**
  * What a removal's command line tells its sweep of the run beside its
@@ -333,6 +335,54 @@ describe('otherRunsOf', () => {
     });
 
     expect(others).toEqual([{ ids: [fakeId('001', 6)] }]);
+  });
+
+  it('reads the runs beside one killed during a call until what that call wrote landed, and from when it began', async () => {
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
+    // Begun a minute into the run, over before its last call went.
+    await cloneRan('beside', ORG, '2026-10-15T09:01:00Z', '2026-10-15T09:01:30Z', [
+      ['Account', fakeId('001', 7)],
+    ]);
+    // Within the quarter of an hour of what landed, and past that of the last call.
+    await cloneRan('later', ORG, '2026-10-15T09:21:00Z', '2026-10-15T09:22:00Z', [
+      ['Account', fakeId('001', 5)],
+    ]);
+    const summary = (result: Record<string, unknown>): RunSummary => {
+      const read = parseRunSummary(
+        JSON.stringify({
+          tool: 'sandforge-clone',
+          version: 1,
+          source: 'SRC',
+          target: 'TGT',
+          targetOrgId: ORG,
+          record: fakeId('001', 1),
+          dryRun: false,
+          elapsedMs: 180_000,
+          finishedAt: '2026-10-15T09:03:00.000Z',
+          result: {
+            remapTable: {},
+            existingSourceIds: [],
+            updatedSourceIds: [],
+            createdByObject: [],
+            ...result,
+          },
+        }),
+      );
+      if (!('summary' in read)) throw new Error(read.refusal);
+      return read.summary;
+    };
+    const besides = async (result: Record<string, unknown>) =>
+      (await summarySweepTies(ORG, 'TGT', summary(result), [], undefined, undefined)).otherRuns;
+
+    const landed = { first: '2026-10-15T09:00:01.000Z', last: '2026-10-15T09:08:00.000Z' };
+    expect(await besides({ writtenBetween: landed })).toEqual(
+      expect.arrayContaining([
+        { ids: [fakeId('001', 7)] },
+        { ids: [fakeId('001', 5)], outsideWindow: true },
+      ]),
+    );
+    expect(await besides({})).toEqual([{ ids: [fakeId('001', 7)] }]);
+    vi.unstubAllEnvs();
   });
 
   it('names the records of a run that began in the quarter of an hour what comes late is read in, as outside the window', async () => {
