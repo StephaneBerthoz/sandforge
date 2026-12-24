@@ -106,6 +106,11 @@ const PARTY_NAMES: ReadonlySet<string> = new Set([
   'FulfilledToName',
 ]);
 
+/** Whether the platform's field of that name says who a quote, an order or a shipment is for. */
+export function namesAParty(fieldName: string): boolean {
+  return PARTY_NAMES.has(fieldName);
+}
+
 /**
  * The objects whose records are people, named in `Name` alone: whoever writes
  * in by a messaging channel, a technician. A contact's `Name` is composed of
@@ -317,7 +322,7 @@ export function everythingKindOf(
     if (PERSON_NAMES.has(field.name) || isPersonNameField(field.name)) return 'person_name';
     if (COMPANY_NAMES.has(field.name)) return 'company_name';
     if (objectApiName.toLowerCase() === 'account' && field.name === 'Name') return 'company_name';
-    if (PARTY_NAMES.has(field.name) || namesSomeoneWhole(objectApiName, field.name)) {
+    if (namesAParty(field.name) || namesSomeoneWhole(objectApiName, field.name)) {
       return 'person_name';
     }
   }

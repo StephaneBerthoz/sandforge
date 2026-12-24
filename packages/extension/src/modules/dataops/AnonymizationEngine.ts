@@ -8,6 +8,7 @@ import type {
 
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { keyedShuffle, PERSONA_FIELD_MAP, PersonaRegistry } from '../autopilot/SmartAnonymizer.js';
+import { namesAParty, namesSomeoneWhole } from './everyPersonalField.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue } from './textRedaction.js';
 
@@ -29,9 +30,9 @@ function personaFieldOf(fieldApiName: string): keyof AnonymizedPersona | undefin
 
 /**
  * The values of a record that its text may name it by, and that the run masks
- * in their own fields: its names, addresses, emails and phones. A picklist's
- * value or a state's code is left out: "Other" or "ME" would be taken out of
- * every sentence that holds the word.
+ * in their own fields: its names, in parts or whole, addresses, emails and
+ * phones. A picklist's value or a state's code is left out: "Other" or "ME"
+ * would be taken out of every sentence that holds the word.
  *
  * @param original - The record as it was read.
  * @param masked - The record once the rules other than redact were applied.
@@ -48,6 +49,8 @@ function knownValuesOf(
     const field = rule.fieldApiName;
     if (
       !isPersonNameField(field) &&
+      !namesSomeoneWhole(rule.objectApiName, field) &&
+      !namesAParty(field) &&
       personaFieldOf(field) === undefined &&
       !isContactPointValue(value)
     ) {

@@ -627,6 +627,44 @@ describe('AnonymizationEngine — redact, in a text', () => {
     expect(String(masked.Description)).not.toMatch(/Jean|Dupont|mail\.test|12 34/);
   });
 
+  it('writes in the description what it wrote over a whole name: a full name, a spouse’s, the one a quote is for', () => {
+    for (const [objectApiName, field] of [
+      ['Contact', 'Full_Name__c'],
+      ['Contact', 'Spouse_Name__c'],
+      ['Case', 'Nom_du_client__c'],
+      ['Quote', 'QuoteToName'],
+      ['Order', 'ShippingName'],
+    ]) {
+      const [masked] = engine().anonymize(
+        [{ Id: '1', [field]: 'Jane Quenneville', Notes__c: 'Rang Jane Quenneville back.' }],
+        [
+          { ...rule('Notes__c', 'redact'), objectApiName },
+          { ...rule(field, 'fake'), objectApiName },
+        ],
+      );
+      expect(masked[field], field).not.toBe('Jane Quenneville');
+      expect(masked.Notes__c, field).toBe(`Rang ${String(masked[field])} back.`);
+    }
+  });
+
+  it('leaves in the description the full name of a product, and what a rule wrote over a code', () => {
+    const [masked] = engine().anonymize(
+      [
+        {
+          Id: '1',
+          Full_Name__c: 'Premium plan',
+          Code__c: 'Premium',
+          Notes__c: 'Premium plan sold.',
+        },
+      ],
+      ['Notes__c', 'Full_Name__c', 'Code__c'].map((field) => ({
+        ...rule(field, field === 'Notes__c' ? 'redact' : 'fake'),
+        objectApiName: 'Product2',
+      })),
+    );
+    expect(masked.Notes__c).toBe('Premium plan sold.');
+  });
+
   it('writes the same text under the same key, and another under another', () => {
     const text = 'Copy to claire.martin@mail.test, mobile +44 7700 900123.';
     const redact = (key: string): unknown =>
