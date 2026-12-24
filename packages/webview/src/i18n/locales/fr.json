@@ -8230,6 +8230,8 @@
       "people_other": "{{count}} personnes",
       "companies_one": "{{count}} société",
       "companies_other": "{{count}} sociétés",
+      "requests_one": "Lire ces noms prend {{count}} requête à l'org source, avant la première écriture.",
+      "requests_other": "Lire ces noms prend {{count}} requêtes à l'org source, avant la première écriture.",
       "past": "L'exécution garde les noms de {{formatted}} personnes et d'autant de sociétés, et elle en copie davantage : un texte peut encore nommer l'une des autres.",
       "unread": "Noms qui n'ont pas pu être lus avant l'écriture : {{objects}}. Un texte écrit avant ces enregistrements peut encore en nommer un.",
       "verify": "Vérifier les valeurs trouve les noms complets restés dans les copies."

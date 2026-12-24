@@ -17,6 +17,7 @@ import type {
   ForgeUndoMark,
   ForgeUndoObjectResult,
   ForgeUndoStatus,
+  NamesInTexts,
   RunDeliverability,
 } from './forge.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
@@ -156,6 +157,8 @@ export interface SyncAnonymizationReport {
    * fields are those the detector and the rule of the mode everything name.
    */
   classificationUnread?: ApiName[];
+  /** The names of its other records it read every text for: counts and API names. */
+  namesInTexts?: NamesInTexts;
   /**
    * The objects of the run no row of which reached the anonymization: a delta
    * read that found nothing changed, an insert whose rows earlier runs all

@@ -210,7 +210,8 @@ export class RunNames {
   /** What a bound left out: people or companies past it, or records whose companies are not kept. */
   readonly past: { people?: true; companies?: true } = {};
 
-  constructor(private readonly most: number = RUN_NAMES_MOST) {}
+  /** @param most - The most people it keeps, and the most companies. */
+  constructor(readonly most: number = RUN_NAMES_MOST) {}
 
   /** How many people it holds. */
   get size(): number {

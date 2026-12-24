@@ -448,9 +448,11 @@ describe('anonymizedWithOf', () => {
     ).toMatchObject({ kind: 'stored' });
   });
 
-  it('reads whole once a watermark whose run copied a quote’s names, an added address or a phone in a subject as read', () => {
-    // 1.95.0 recognizes more fields and more numbers: a delta read would pass
-    // over the records the runs before it wrote, and those would stay.
+  it('reads whole once a watermark whose run copied a quote’s names, an added address or a phone in a subject as read, or kept in a text the name of another of its records', () => {
+    // 1.95.0 recognizes more fields and more numbers, and reads each text for
+    // the names of the run's other records: a delta read would pass over the
+    // records the runs before it wrote, and those would stay. One rule says
+    // them all, so that an object is read whole for them once.
     const kept = anonymizedWithOf({ saltFingerprint: 'a1b2c3d4e5f6', saltSource: 'file' });
     const stored = (anonymizedWith: string) => ({
       kind: 'stored' as const,

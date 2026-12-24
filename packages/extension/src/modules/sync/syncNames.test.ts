@@ -1,0 +1,241 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { SyncObjectConfig } from '@sandforge/shared';
+import type { SyncAnonymizedField } from './syncAnonymization.js';
+import { SyncNames, syncNamesOf, type SyncNamesSource } from './syncNames.js';
+
+type Row = Record<string, unknown>;
+
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const object = (
+  objectApiName: string,
+  overrides: Partial<SyncObjectConfig> = {},
+): SyncObjectConfig => ({
+  objectApiName,
+  operation: 'upsert',
+  fieldMappings: [],
+  transformRules: [],
+  excludedFields: [],
+  addOnFields: [],
+  batchSize: 200,
+  insertOrder: 0,
+  ...overrides,
+});
+
+const FIRST: SyncAnonymizedField = { name: 'FirstName', treatment: { generator: 'firstName' } };
+const LAST: SyncAnonymizedField = { name: 'LastName', treatment: { generator: 'lastName' } };
+const NAME: SyncAnonymizedField = { name: 'Name', treatment: { generator: 'companyName' } };
+const SUPPLIED: SyncAnonymizedField = {
+  name: 'SuppliedName',
+  treatment: { generator: 'lastName' },
+};
+
+/** What the run writes for a value, told from the value itself. */
+const written = (_field: SyncAnonymizedField, value: unknown): string => `<${String(value)}>`;
+
+/** A source of pages per object, and what was asked of it. */
+function sourceOf(objects: Record<string, { fields: string[]; pages: Row[][] }>) {
+  const asked: string[] = [];
+  const left = new Map<string, Row[][]>();
+  const page = (name: string) => {
+    const [records = [], ...rest] = left.get(name) ?? [];
+    left.set(name, rest);
+    return rest.length > 0
+      ? { records, done: false, nextRecordsUrl: name }
+      : { records, done: true };
+  };
+  const source: SyncNamesSource = {
+    describe: async (name) => ({ fields: objects[name].fields.map((field) => ({ name: field })) }),
+    query: async (soql) => {
+      asked.push(soql);
+      const name = /FROM (\w+)/.exec(soql)![1];
+      left.set(name, objects[name].pages);
+      return page(name);
+    },
+    queryMore: async (url) => page(url),
+  };
+  return { source, asked };
+}
+
+const person = (n: number, first: string, last: string, over: Row = {}): Row => ({
+  Id: fakeId('003', n),
+  FirstName: first,
+  LastName: last,
+  ...over,
+});
+
+/** What a text of a record that points nowhere becomes. */
+const read = (names: SyncNames, text: string, record: Row = { Id: fakeId('500', 9) }): string => {
+  const around = names.of(object('Case'), [], [record])(0);
+  let out = text;
+  for (const { start, end, replacement } of [...(around?.foundIn(text, []) ?? [])].reverse()) {
+    out = out.slice(0, start) + replacement + out.slice(end);
+  }
+  return out;
+};
+
+describe('SyncNames', () => {
+  it('follows the pages of an object, counts its requests, and leaves out the contact of a person account', async () => {
+    const { source, asked } = sourceOf({
+      Contact: {
+        fields: ['Id', 'FirstName', 'LastName', 'IsPersonAccount'],
+        pages: [
+          [person(1, 'Marie', 'Dupont')],
+          [person(2, 'Paul', 'Martin', { IsPersonAccount: true }), person(3, 'Anne', 'Roy')],
+        ],
+      },
+    });
+    const names = new SyncNames(written);
+    await names.readAhead(
+      [{ config: object('Contact'), fields: async () => [FIRST, LAST] }],
+      source,
+      () => false,
+    );
+
+    expect(asked).toEqual([
+      'SELECT Id, FirstName, LastName, IsPersonAccount FROM Contact ORDER BY Id LIMIT 200001',
+    ]);
+    // A describe and two pages.
+    expect(names.report()).toEqual({ namesInTexts: { people: 2, companies: 0, requests: 3 } });
+  });
+
+  it('keeps no more names than its bound, asks for one more, and says it met it', async () => {
+    const { source, asked } = sourceOf({
+      Contact: {
+        fields: ['Id', 'FirstName', 'LastName'],
+        pages: [
+          [person(1, 'Marie', 'Dupont'), person(2, 'Paul', 'Martin'), person(3, 'Al', 'Roy')],
+        ],
+      },
+    });
+    const names = new SyncNames(written, 2);
+    await names.readAhead(
+      [{ config: object('Contact'), fields: async () => [FIRST, LAST] }],
+      source,
+      () => false,
+    );
+
+    expect(asked[0]).toMatch(/LIMIT 3$/);
+    expect(names.report().namesInTexts).toMatchObject({
+      people: 2,
+      past: { most: 2, people: true },
+    });
+  });
+
+  it('reads no name of an object that holds none, nor of one whose fields are written as read', async () => {
+    const { source, asked } = sourceOf({
+      Contact: { fields: ['Id', 'FirstName', 'LastName'], pages: [] },
+      Lead: { fields: ['Id', 'Company'], pages: [] },
+    });
+    const names = new SyncNames(written);
+    await names.readAhead(
+      [
+        // Its last name is the key the write matches on: no field anonymized.
+        { config: object('Contact'), fields: async () => [FIRST] },
+        // A lead's company is its own row's.
+        {
+          config: object('Lead'),
+          fields: async () => [{ ...NAME, name: 'Company' }],
+        },
+      ],
+      source,
+      () => false,
+    );
+
+    expect(asked).toEqual([]);
+    expect(names.report()).toEqual({});
+  });
+
+  it('reads the names a mapping or a different case takes to the target, and those of a field left out of the write', async () => {
+    const { source, asked } = sourceOf({
+      Contact: {
+        fields: ['Id', 'Prenom__c', 'LastName'],
+        pages: [[{ Id: fakeId('003', 1), Prenom__c: 'Marie', LastName: 'Dupont' }]],
+      },
+    });
+    const names = new SyncNames(written);
+    const config = object('Contact', {
+      fieldMappings: [{ sourceField: 'prenom__c', targetField: 'FirstName', type: 'rename' }],
+      excludedFields: ['LastName'],
+    });
+    await names.readAhead([{ config, fields: async () => [FIRST, LAST] }], source, () => false);
+
+    expect(asked).toEqual(['SELECT Id, Prenom__c, LastName FROM Contact ORDER BY Id LIMIT 200001']);
+    expect(read(names, 'Call Marie Dupont.')).toBe('Call <Marie> <Dupont>.');
+  });
+
+  it('takes the name a case was opened under as its record is read, for the texts after it', () => {
+    const names = new SyncNames(written);
+    names.of(object('Case'), [SUPPLIED], [{ Id: fakeId('500', 1), SuppliedName: 'Marie Dupont' }]);
+
+    expect(read(names, 'Marie Dupont wrote again')).toBe('<Marie Dupont> wrote again');
+    // Nothing was read ahead: no request is said.
+    expect(names.report()).toEqual({ namesInTexts: { people: 1, companies: 0 } });
+  });
+
+  it('gives a text the company its record points at, and that of a record it points at', async () => {
+    const { source } = sourceOf({
+      Account: {
+        fields: ['Id', 'Name'],
+        pages: [[{ Id: fakeId('001', 1), Name: 'Orange Bleue' }]],
+      },
+    });
+    const names = new SyncNames(written);
+    await names.readAhead(
+      [{ config: object('Account'), fields: async () => [NAME] }],
+      source,
+      () => false,
+    );
+    const companiesOf = (record: Row): string[] =>
+      (names.of(object('Case'), [], [record])(0)?.companies ?? []).map(({ original }) => original);
+
+    expect(companiesOf({ Id: fakeId('500', 1), AccountId: fakeId('001', 1) })).toEqual([
+      'Orange Bleue',
+    ]);
+    expect(companiesOf({ Id: fakeId('00a', 1), ParentId: fakeId('500', 1) })).toEqual([
+      'Orange Bleue',
+    ]);
+    expect(companiesOf({ Id: fakeId('500', 2) })).toEqual([]);
+  });
+
+  it('stops at a cancel, and says a describe refused by its code, never by its message', async () => {
+    const { source, asked } = sourceOf({
+      Contact: { fields: ['Id', 'FirstName', 'LastName'], pages: [] },
+    });
+    const objects = [{ config: object('Contact'), fields: async () => [FIRST, LAST] }];
+    await new SyncNames(written).readAhead(objects, source, () => true);
+    expect(asked).toEqual([]);
+
+    const names = new SyncNames(written);
+    const describe = vi.fn(async () => {
+      throw Object.assign(new Error('Marie Dupont'), { errorCode: 'INSUFFICIENT_ACCESS' });
+    });
+    await names.readAhead(objects, { ...source, describe }, () => false);
+    expect(names.report()).toEqual({
+      namesInTexts: {
+        people: 0,
+        companies: 0,
+        unread: [{ objectApiName: 'Contact', code: 'INSUFFICIENT_ACCESS' }],
+        requests: 1,
+      },
+    });
+  });
+});
+
+describe('syncNamesOf', () => {
+  it('reads through the connection it is given', async () => {
+    const conn = {
+      describe: vi.fn(async () => ({ fields: [{ name: 'Id' }] })),
+      query: vi.fn(async () => ({ records: [], done: false, nextRecordsUrl: '/next' })),
+      queryMore: vi.fn(async () => ({ records: [], done: true })),
+    };
+    const source = syncNamesOf(conn);
+    await source.describe('Contact');
+    await source.query('SELECT Id FROM Contact');
+    await source.queryMore('/next');
+
+    expect(conn.describe).toHaveBeenCalledWith('Contact');
+    expect(conn.query).toHaveBeenCalledWith('SELECT Id FROM Contact');
+    expect(conn.queryMore).toHaveBeenCalledWith('/next');
+  });
+});

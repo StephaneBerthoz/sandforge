@@ -8,8 +8,35 @@
 
 import type { NamesInTexts } from '@sandforge/shared';
 
+import type { RunNames } from './runNames.js';
+
 /** The report as the lines read it: one read back from storage may lack what is not a count. */
 type Report = Readonly<NamesInTexts>;
+
+/**
+ * What a run says of the names it read its texts for: nothing when it held no
+ * name and missed none.
+ *
+ * @param unread - The objects whose names could not be read, with why.
+ * @param requests - The requests that read them ahead, where they are said apart.
+ */
+export function namesInTextsOf(
+  names: Pick<RunNames, 'empty' | 'size' | 'companiesHeld' | 'past' | 'most'>,
+  unread: NonNullable<Report['unread']>,
+  requests?: number,
+): { namesInTexts?: NamesInTexts } {
+  if (names.empty && unread.length === 0) return {};
+  const { past, most } = names;
+  return {
+    namesInTexts: {
+      people: names.size,
+      companies: names.companiesHeld,
+      ...(past.people || past.companies ? { past: { most, ...past } } : {}),
+      ...(unread.length > 0 ? { unread: unread.map((each) => ({ ...each })) } : {}),
+      ...(requests !== undefined ? { requests } : {}),
+    },
+  };
+}
 
 /** What a text keeps of a name whatever the run holds. */
 const STAYS =
@@ -33,10 +60,15 @@ export function namesInTextsLines(
 ): string[] {
   if (!report) return [];
   const finds = finder ? `; ${finder} finds those left in a copy` : '';
+  const ahead =
+    report.requests === undefined
+      ? ''
+      : `, ${dryRun ? 'as this dry run read them' : 'read first'} in ${report.requests} ` +
+        'request(s) to the source';
   const lines = [
     `texts ${dryRun ? 'it would read' : 'read'} for the names of the run: ` +
       `${report.people} people by first and last name, ${report.companies} company name(s) on ` +
-      `the records tied to them (${STAYS})`,
+      `the records tied to them${ahead} (${STAYS})`,
   ];
   if (report.past) {
     lines.push(

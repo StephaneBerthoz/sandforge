@@ -8230,6 +8230,8 @@
       "people_other": "{{count}} personas",
       "companies_one": "{{count}} empresa",
       "companies_other": "{{count}} empresas",
+      "requests_one": "Leer estos nombres requiere {{count}} solicitud a la org de origen, antes de la primera escritura.",
+      "requests_other": "Leer estos nombres requiere {{count}} solicitudes a la org de origen, antes de la primera escritura.",
       "past": "La ejecución guarda los nombres de {{formatted}} personas y de otras tantas empresas, y copia más: un texto aún puede nombrar a una de las demás.",
       "unread": "Nombres que no se pudieron leer antes de escribir: {{objects}}. Un texto escrito antes que esos registros aún puede nombrar uno.",
       "verify": "Verificar los valores encuentra los nombres completos que quedaron en las copias."

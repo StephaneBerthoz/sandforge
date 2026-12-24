@@ -130,6 +130,7 @@ import { contactPointsOfResult, contactPointsOfRun } from './syncContactPoints.j
 import {
   SyncRunAnonymizer,
   syncAnonymizes,
+  syncMatchedOn,
   type SyncAnonymizationDeps,
 } from './syncAnonymization.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
@@ -1719,6 +1720,9 @@ export class SyncOrchestrator {
     // The emails and phone numbers of every row made unreachable before it is
     // written, unless the configuration keeps them: see `syncContactPoints`.
     const contactPoints = contactPointsOfRun(config);
+    // Once the run is let write and before it does: a text goes in before the
+    // record it names is read.
+    await this.readNames(anonymizer, sortedObjects);
     // What reads the target for the keys of the objects matched on fields.
     const matchKeys = this.matchKeysOfRun();
 
@@ -3601,6 +3605,18 @@ export class SyncOrchestrator {
     );
   }
 
+  /** The names the texts of a run that anonymizes are read for, read ahead of its objects (`syncNames`). */
+  private async readNames(
+    anonymizer: SyncRunAnonymizer | undefined,
+    objects: readonly SyncObjectConfig[],
+  ): Promise<void> {
+    await anonymizer?.readNames(
+      objects,
+      async (name) => (await this.deps.describeTargetFields?.(name)) ?? null,
+      () => this.deps.signal?.aborted === true,
+    );
+  }
+
   /**
    * What the run would do, object by object, without writing anything.
    *
@@ -3782,6 +3798,7 @@ export class SyncOrchestrator {
         writeCheckUnread = err instanceof Error ? err.message : String(err);
       }
     }
+    await this.readNames(anonymizer, ordered);
     if (anonymizer) anonymized.by = anonymizer;
     const run: RunContext = {
       links: new SyncRunLinks(earlier.links),
@@ -4968,8 +4985,9 @@ export class SyncOrchestrator {
       anonymizer.anonymize(
         objectConfig,
         target,
-        syncMatchKeyOf(objectConfig) ?? matchField,
+        syncMatchedOn(objectConfig),
         mapped,
+        sourceRecords,
       );
     }
     const mappedRecords = mapped.map((record) =>

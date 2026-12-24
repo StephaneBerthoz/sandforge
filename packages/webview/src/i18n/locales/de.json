@@ -8230,6 +8230,8 @@
       "people_other": "{{count}} Personen",
       "companies_one": "{{count}} Unternehmen",
       "companies_other": "{{count}} Unternehmen",
+      "requests_one": "Das Lesen dieser Namen braucht {{count}} Anfrage an die Quell-Org, vor dem ersten Schreiben.",
+      "requests_other": "Das Lesen dieser Namen braucht {{count}} Anfragen an die Quell-Org, vor dem ersten Schreiben.",
       "past": "Der Lauf behält die Namen von {{formatted}} Personen und ebenso vielen Unternehmen und kopiert mehr: Ein Text kann noch einen der übrigen nennen.",
       "unread": "Namen, die vor dem Schreiben nicht gelesen werden konnten: {{objects}}. Ein vor diesen Datensätzen geschriebener Text kann noch einen davon nennen.",
       "verify": "„Werte prüfen“ findet die vollständigen Namen, die in den Kopien geblieben sind."

@@ -8230,6 +8230,8 @@
       "people_other": "{{count}} people",
       "companies_one": "{{count}} company",
       "companies_other": "{{count}} companies",
+      "requests_one": "Reading these names takes {{count}} request to the source, before the first write.",
+      "requests_other": "Reading these names takes {{count}} requests to the source, before the first write.",
       "past": "The run keeps the names of {{formatted}} people and as many companies, and it copies more: a text may still name one of the others.",
       "unread": "Names that could not be read before the write: {{objects}}. A text written before those records may still name one of them.",
       "verify": "Verify the values finds the full names left in the copies."

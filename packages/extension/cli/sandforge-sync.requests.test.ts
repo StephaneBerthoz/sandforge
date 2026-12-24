@@ -397,6 +397,7 @@ describe('sandforge-sync --json, its API requests', () => {
       const dry = (await summaryOf(argv('--dry-run', '--json', '--anonymize-everything'))) as {
         anonymizedFields?: Record<string, string[]>;
         shortTexts?: Record<string, string[]>;
+        namesInTexts?: unknown;
       };
       expect(dry.anonymizedFields).toEqual({ Account: ['Name'] });
       expect(dry.shortTexts).toEqual({ Account: ['Custom_Field_000__c'] });
@@ -405,10 +406,14 @@ describe('sandforge-sync --json, its API requests', () => {
       const ran = (await summaryOf(argv('--json', '--anonymize-everything'))) as {
         anonymizedFields?: Record<string, string[]>;
         shortTexts?: Record<string, string[]>;
+        namesInTexts?: unknown;
         result?: { anonymization?: { shortTexts?: Record<string, string[]> } };
       };
       expect(ran.shortTexts).toEqual({ Account: ['Custom_Field_000__c'] });
       expect(ran.shortTexts).toEqual(ran.result?.anonymization?.shortTexts);
+      // The accounts' names, read ahead of the write: a describe and a page.
+      const names = { people: 0, companies: 150, requests: 2 };
+      expect([dry.namesInTexts, ran.namesInTexts]).toEqual([names, names]);
 
       // Without --json, the run says the line of its short texts.
       said.length = 0;

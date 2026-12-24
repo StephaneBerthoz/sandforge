@@ -242,9 +242,10 @@ export type ObjectReadPlan =
  * alone for the record's, and whose runs drew a last name for a `Prenom__c`;
  * one of 1.91.0 to 1.94.1 names `shorttexts`, whose runs copied as read a
  * quote's names, an address an admin added, a website and a phone number
- * dialled at home in a subject. The records a delta read would pass over keep
- * in the target what that run wrote: the object is read whole once. Letters
- * only, as a watermark reads it back.
+ * dialled at home in a subject, and whose texts kept the names of the run's
+ * other records. The records a delta read would pass over keep in the target
+ * what that run wrote: the object is read whole once. Letters only, as a
+ * watermark reads it back.
  */
 const ANONYMIZATION_RULE = 'morefields';
 

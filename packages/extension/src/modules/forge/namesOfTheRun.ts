@@ -21,6 +21,7 @@ import type { NamesInTexts } from '@sandforge/shared';
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { everythingKindOf, namesSomeoneWhole } from '../dataops/everyPersonalField.js';
 import { codeOf } from '../dataops/maskingVerification.js';
+import { namesInTextsOf } from '../dataops/namesInTexts.js';
 import { RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
 import { isFirstNameField } from '../dataops/shortTextRedaction.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
@@ -321,16 +322,7 @@ export class NamesOfTheRun {
 
   /** What the run's result says of it: nothing when it held no name and missed none. */
   report(): { namesInTexts?: NamesInTexts } {
-    if (this.names.empty && this.unread.length === 0) return {};
-    const { past } = this.names;
-    return {
-      namesInTexts: {
-        people: this.names.size,
-        companies: this.names.companiesHeld,
-        ...(past.people || past.companies ? { past: { most: this.most, ...past } } : {}),
-        ...(this.unread.length > 0 ? { unread: this.unread.map((each) => ({ ...each })) } : {}),
-      },
-    };
+    return namesInTextsOf(this.names, this.unread);
   }
 }
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SyncAnonymizationReport } from '@sandforge/shared';
+import { NamesInTextsLines } from '../../components/ui/NamesInTextsResult';
 
 /** Props for {@link SyncAnonymizedLine}. */
 export interface SyncAnonymizedLineProps {
@@ -18,8 +19,9 @@ export interface SyncAnonymizedLineProps {
  * objects, the values replaced, the objects that had no row to write, the
  * salt the pseudonyms are keyed by — said when it was drawn for the run
  * alone —, the field the write matched on written as read, the External IDs
- * anonymized, which a later write may match on, and the objects
- * whose classification was not read. Names and counts alone: no value.
+ * anonymized, which a later write may match on, how many people and companies
+ * of the source its texts were read for, and the objects whose classification
+ * was not read. Names of fields and counts alone: no value.
  *
  * An object no row of which reached the anonymization — a delta read that
  * found nothing changed — had none of its fields looked at: said as such,
@@ -80,6 +82,11 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
         <p className="text-text-secondary">
           {t('sync.anonymize.externalIds', { fields: externalIds.join(', ') })}
         </p>
+      )}
+      {report.namesInTexts && (
+        <div className="flex flex-col gap-0.5 text-text-secondary">
+          <NamesInTextsLines report={report.namesInTexts} simulation={simulated} />
+        </div>
       )}
       {report.classificationUnread && report.classificationUnread.length > 0 && (
         <p className="text-status-warning">

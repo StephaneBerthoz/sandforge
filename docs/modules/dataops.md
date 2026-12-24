@@ -733,9 +733,12 @@ mask:
   matches on or may match on (a field the describe marks `idLookup`), a
   field a clone's target holds unique or as an External ID, a picklist, a
   field the org computes, and a field you took out of a clone's selection.
-  The name of someone the record does not hold stays as written: the
-  verification of a clone's values looks for the full names of the run in
-  the copies ([Verify the values of a run that
+  In a clone and in a Sync, every text is read too for the first and last
+  names together of the people of the run's other records, and for the
+  companies its record is tied to, each replaced by what the run writes on
+  their own record; a first or a last name alone stays as written, and so
+  does the name of someone the run does not copy: the verification of a
+  clone's values looks for the full names of the run in the copies ([Verify the values of a run that
   anonymized](../forge-reference.md#verify-the-values-of-a-run-that-anonymized)),
   and a clone's command line says so before the run. A clone's results count
   the short texts it read per object after the run (`short texts read: 3 of 2
@@ -746,7 +749,9 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   `anonymization`. A Sync delta configuration whose
   watermarks were recorded before 1.89.0, which copied its short texts as
   read, or before 1.91.0, whose short texts kept a card in groups of mixed
-  signs or beside a date, reads each object whole once, and says so:
+  signs or beside a date, or before 1.95.0, which recognized fewer fields
+  and phone numbers and kept in the texts the names of the other records,
+  reads each object whole once, and says so:
   "anonymization rules updated by SandForge". SandForge 1.92.0 also
   replaces, in the texts, a phone, an IBAN or a card typed with no-break
   spaces, the record's own phone written with slashes or several spaces,
@@ -762,8 +767,9 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   for its new rules. Under these, a delta configuration keeps these texts on
   the records that did not change as an earlier run wrote them, until **Run
   full next time** (Saved tab) writes them by the new rules; the first run of
-  SandForge 1.95.0, which recognizes more fields and more phone numbers,
-  reads each object whole once and writes them too. Under target wins, or
+  SandForge 1.95.0, which recognizes more fields and more phone numbers and
+  reads the texts for the names of the other records, reads each object
+  whole once and writes them too. Under target wins, or
   newest wins where the target's change is the later, the run keeps the old
   text, and the simulation lists these texts in conflict at every run
   ([Personal data anonymized](sync.md#what-a-run-writes)). DataOps masks in place and reads no

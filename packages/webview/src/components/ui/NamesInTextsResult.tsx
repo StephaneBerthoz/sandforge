@@ -33,6 +33,11 @@ export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({ report, simulat
           counts,
         )}
       </p>
+      {report.requests !== undefined && (
+        <p data-testid="names-in-texts-requests">
+          {t('runResults.namesInTexts.requests', { count: report.requests })}
+        </p>
+      )}
       {report.past && (
         <p className="text-status-warning" data-testid="names-in-texts-past">
           {t('runResults.namesInTexts.past', { formatted: formatNumber(report.past.most) })}

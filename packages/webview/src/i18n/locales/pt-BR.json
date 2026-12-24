@@ -8230,6 +8230,8 @@
       "people_other": "{{count}} pessoas",
       "companies_one": "{{count}} empresa",
       "companies_other": "{{count}} empresas",
+      "requests_one": "Ler esses nomes exige {{count}} requisição à org de origem, antes da primeira gravação.",
+      "requests_other": "Ler esses nomes exige {{count}} requisições à org de origem, antes da primeira gravação.",
       "past": "A execução guarda os nomes de {{formatted}} pessoas e de outras tantas empresas, e copia mais: um texto ainda pode citar uma das demais.",
       "unread": "Nomes que não puderam ser lidos antes da gravação: {{objects}}. Um texto gravado antes desses registros ainda pode citar um deles.",
       "verify": "Verificar os valores encontra os nomes completos que ficaram nas cópias."

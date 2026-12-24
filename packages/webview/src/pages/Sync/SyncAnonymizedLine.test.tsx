@@ -104,6 +104,30 @@ describe('SyncAnonymizedLine', () => {
     expect(said).toContain('No row of Account to write');
   });
 
+  it('says how many names of the source the texts were read for, and the objects whose names it refused', () => {
+    render(
+      <SyncAnonymizedLine
+        report={{
+          ...REPORT,
+          namesInTexts: {
+            people: 12,
+            companies: 3,
+            requests: 4,
+            unread: [{ objectApiName: 'Lead', code: 'INVALID_FIELD' }],
+          },
+        }}
+        testId="line"
+      />,
+    );
+
+    const said = screen.getByTestId('line').textContent ?? '';
+    expect(said).toContain('12 people by first and last name, and 3 companies');
+    expect(said).toContain('Reading these names takes 4 requests to the source');
+    expect(said).toContain('Lead (INVALID_FIELD)');
+    // Sync's verification compares fields, and looks for no name in a text.
+    expect(said).not.toContain('Verify the values');
+  });
+
   it('speaks the panel’s language', async () => {
     i18n.addResourceBundle('fr', 'translation', fr);
     await act(async () => {

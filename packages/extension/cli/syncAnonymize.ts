@@ -10,7 +10,7 @@
  * pseudonyms are its own.
  */
 
-import type { RunAnonymizationMode, SyncConfig } from '@sandforge/shared';
+import type { NamesInTexts, RunAnonymizationMode, SyncConfig } from '@sandforge/shared';
 import { ANONYMIZATION_ENV, ANONYMIZE_EVERYTHING_FLAG } from '@sandforge/shared';
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
 import {
@@ -120,7 +120,9 @@ export function syncAnonymizeLine(
  * texts it reads for the personal data they hold (`shortTexts`), when it
  * reads any. The head named the fields alone while `result.anonymization`
  * named the short texts too: a pipeline that read the head took a run that
- * rewrote a reference field for one that left it as read.
+ * rewrote a reference field for one that left it as read. With them, how many
+ * people and companies of the source every text was read for, and those it
+ * was not (`namesInTexts`).
  *
  * @param report - What the run anonymized, or a dry run would.
  */
@@ -133,12 +135,15 @@ export function syncAnonymizationJson(
   anonymized: boolean;
   anonymizedFields?: Record<string, string[]>;
   shortTexts?: Record<string, string[]>;
+  namesInTexts?: NamesInTexts;
 } {
   const shortTexts = report?.shortTexts;
+  const namesInTexts = report?.namesInTexts;
   return {
     anonymizationMode: mode,
     anonymized,
     ...(anonymized && report ? { anonymizedFields: report.fields } : {}),
     ...(anonymized && shortTexts && Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
+    ...(anonymized && namesInTexts ? { namesInTexts } : {}),
   };
 }

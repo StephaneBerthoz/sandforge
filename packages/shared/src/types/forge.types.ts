@@ -2503,6 +2503,11 @@ export interface NamesInTexts {
    * code: a text written before their records were read may still name one.
    */
   unread?: Array<{ objectApiName: string; code: string }>;
+  /**
+   * The requests to the source that read them ahead of the run's own reads,
+   * where they are said apart: a Sync run counts none of the source's.
+   */
+  requests?: number;
 }
 
 /**

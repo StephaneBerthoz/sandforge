@@ -150,13 +150,26 @@ export function valueReadFor(
   mappings: readonly FieldMapping[],
   targetField: string,
 ): unknown {
+  const field = sourceFieldOf(mappings, targetField);
+  return field === undefined ? undefined : valueOf(record, field);
+}
+
+/**
+ * The source field a write takes the value of a target field from: the one a
+ * mapping takes there, or the one of the same name. Nothing for a field a
+ * constant or a formula writes.
+ */
+export function sourceFieldOf(
+  mappings: readonly FieldMapping[],
+  targetField: string,
+): string | undefined {
   const wanted = nameKey(targetField);
   // The last one to write the field, as `mapFields` has it.
   const mapping = mappings
     .filter((one) => one.type !== 'exclude' && nameKey(one.targetField) === wanted)
     .at(-1);
-  if (!mapping) return valueOf(record, targetField);
-  return MOVES_ITS_SOURCE.has(mapping.type) ? valueOf(record, mapping.sourceField) : undefined;
+  if (!mapping) return targetField;
+  return MOVES_ITS_SOURCE.has(mapping.type) ? mapping.sourceField : undefined;
 }
 
 /** The value of `field` in `record`, matched whatever its case. */

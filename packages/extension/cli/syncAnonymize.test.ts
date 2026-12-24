@@ -157,6 +157,11 @@ describe('syncAnonymizationJson', () => {
         shortTexts: { Contact: ['Reference__c', 'Title'] },
       });
     }
+    // And how many names of its other records it read them for, counted.
+    const namesInTexts = { people: 3, companies: 1, requests: 4 };
+    expect(
+      syncAnonymizationJson('everything', true, { ...anonymizer.report(true), namesInTexts }),
+    ).toMatchObject({ namesInTexts });
     // A run that read no short text names none, and one that does not anonymize nothing.
     expect(
       syncAnonymizationJson('everything', true, {

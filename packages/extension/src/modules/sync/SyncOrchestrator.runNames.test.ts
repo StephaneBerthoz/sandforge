@@ -1,0 +1,411 @@
+/**
+ * A run in the mode everything writes in each text the name it writes on the
+ * record of whoever the text names, a person or a company of its other
+ * records: read ahead of its first write, those of a delta run that did not
+ * change among them.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
+import {
+  SyncOrchestrator,
+  type SourceRead,
+  type SyncOrchestratorDeps,
+} from './SyncOrchestrator.js';
+import { DataSync } from './DataSync.js';
+import { FieldMappingService } from './FieldMapping.js';
+import { TransformPipeline } from './TransformPipeline.js';
+import { ConflictResolver } from './ConflictResolver.js';
+import { anonymizedWithOf, scopeFingerprint, type SyncDeltaStore } from './SyncDelta.js';
+import { syncAnonymizationLines } from './syncAnonymization.js';
+import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
+import { DeterministicPseudonymizer } from '../frozendataset/DeterministicPseudonymizer.js';
+import { fingerprintOf } from '../frozendataset/FrozenSalt.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+const SALT = 'a-team-salt-of-sixteen-characters';
+const pseudonyms = new DeterministicPseudonymizer(SALT);
+const as = (generator: 'firstName' | 'lastName' | 'companyName', value: string): string =>
+  String(pseudonyms.pseudonymize(generator, value));
+
+type Row = Record<string, unknown>;
+
+/** A fake id: the object's prefix and a counter, the length of a real one. */
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const OLD = '2026-01-01T00:00:00.000Z';
+const NEW = '2026-06-01T00:00:00.000Z';
+const WATERMARK = '2026-03-01T00:00:00.000Z';
+
+/**
+ * The source: an account whose note names a contact, written before the
+ * contact is; the contact, unchanged since the last run; a case of the
+ * account, and a comment on it, which points at the case alone.
+ */
+const SOURCE = (): Record<string, Row[]> => ({
+  Account: [
+    {
+      Id: fakeId('001', 1),
+      Name: 'Orange Bleue',
+      Description: 'Spoke to DUPONT Marie, Rose waters the garden.',
+      SystemModstamp: NEW,
+      Ext_Id__c: 'X-1',
+    },
+  ],
+  Contact: [
+    {
+      Id: fakeId('003', 1),
+      FirstName: 'Marie',
+      LastName: 'Dupont',
+      AccountId: fakeId('001', 1),
+      SystemModstamp: OLD,
+      Ext_Id__c: 'X-1',
+    },
+  ],
+  Case: [
+    {
+      Id: fakeId('500', 1),
+      Subject: 'Marie Dupont called',
+      AccountId: fakeId('001', 1),
+      SystemModstamp: NEW,
+      Ext_Id__c: 'X-1',
+    },
+  ],
+  CaseComment: [
+    {
+      Id: fakeId('00a', 1),
+      ParentId: fakeId('500', 1),
+      CommentBody: 'Orange Bleue pays, says Marie Dupont.',
+      SystemModstamp: NEW,
+      Ext_Id__c: 'X-1',
+    },
+  ],
+});
+
+const text = (name: string, type = 'string', length = 255) => ({
+  name,
+  type,
+  length,
+  createable: true,
+});
+const lookup = (name: string, to: string) => ({
+  name,
+  type: 'reference',
+  createable: true,
+  referenceTo: [to],
+});
+
+/** The target's describes. */
+const TARGET: Record<string, TargetWriteFields> = Object.fromEntries(
+  Object.entries({
+    Account: [text('Name'), text('Description', 'textarea', 32_000)],
+    Contact: [
+      text('FirstName', 'string', 40),
+      text('LastName', 'string', 80),
+      lookup('AccountId', 'Account'),
+    ],
+    Case: [text('Subject'), lookup('AccountId', 'Account')],
+    CaseComment: [text('CommentBody', 'textarea', 4000), lookup('ParentId', 'Case')],
+  }).map(([name, fields]) => [
+    name,
+    targetWriteFieldsOf({
+      name,
+      fields: [...fields, { ...text('Ext_Id__c', 'string', 20), externalId: true, idLookup: true }],
+    }),
+  ]),
+);
+
+const objectConfig = (
+  objectApiName: string,
+  overrides?: Partial<SyncObjectConfig>,
+): SyncObjectConfig => ({
+  objectApiName,
+  operation: 'upsert',
+  externalIdField: 'Ext_Id__c',
+  fieldMappings: [],
+  transformRules: [],
+  excludedFields: [],
+  addOnFields: [],
+  batchSize: 200,
+  insertOrder: 0,
+  ...overrides,
+});
+
+const config = (
+  objects = Object.keys(SOURCE()).map((name) => objectConfig(name)),
+  overrides?: Partial<SyncConfig>,
+): SyncConfig => ({
+  id: 'config-1',
+  name: 'Cases',
+  description: '',
+  sourceOrgId: 'src-org',
+  targetOrgId: 'tgt-org',
+  direction: 'source_to_target',
+  mode: 'full',
+  objects,
+  conflictStrategy: 'source_wins',
+  enableRollback: false,
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+  ...overrides,
+});
+
+/** The run's deps over the two orgs, what it wrote, and what it did, in order. */
+function orgs({
+  source = SOURCE(),
+  mode = 'everything' as 'standard' | 'everything',
+  refuse = undefined as string | undefined,
+} = {}) {
+  const written: Record<string, Row[]> = {};
+  /** The statements reading names, and the writes, in the order they came. */
+  const did: string[] = [];
+  const answer = (soql: string): { records: Row[]; done: true } => {
+    did.push(soql);
+    const [, select, object] = /^SELECT (.*?) FROM (\w+)/.exec(soql)!;
+    if (object === refuse) {
+      throw Object.assign(new Error('No such column'), { errorCode: 'INVALID_FIELD' });
+    }
+    const columns = select.split(', ');
+    return {
+      records: (source[object] ?? []).map((row) =>
+        Object.fromEntries(columns.map((column) => [column, row[column] ?? null])),
+      ),
+      done: true,
+    };
+  };
+  const deps: SyncOrchestratorDeps = {
+    dataSync: new DataSync({
+      insert: async () => {
+        throw new Error('not used');
+      },
+      update: async () => {
+        throw new Error('not used');
+      },
+      upsert: async (objectApiName, _key, records) => {
+        did.push(`write ${objectApiName}`);
+        written[objectApiName] = records.map((record) => ({ ...record }));
+        return records.map((_, at) => ({
+          id: fakeId('0tg', at),
+          success: true,
+          errors: [],
+          created: true,
+        }));
+      },
+      delete: async () => [],
+    }),
+    conflictResolver: new ConflictResolver(),
+    fieldMapping: new FieldMappingService(),
+    transformPipeline: new TransformPipeline(),
+    querySource: vi.fn(
+      async (_org: string, { objectApiName }: SyncObjectConfig, read?: SourceRead) =>
+        (source[objectApiName] ?? [])
+          .filter((row) => !read?.changedSince || String(row.SystemModstamp) > read.changedSince)
+          .map((row) => ({ ...row })),
+    ),
+    queryTarget: vi.fn(async () => []),
+    findInTarget: vi.fn(async () => new Map()),
+    describeTargetFields: vi.fn(async (name: string) => TARGET[name]),
+    anonymization: {
+      mode,
+      salt: async () => ({ salt: SALT, source: 'secretStorage' }),
+      names: {
+        describe: async (name) => {
+          did.push(`describe ${name}`);
+          return {
+            fields: Object.keys(source[name]?.[0] ?? {}).map((field) => ({ name: field })),
+          };
+        },
+        query: async (soql) => answer(soql),
+        queryMore: async () => ({ records: [], done: true }),
+      },
+    },
+  };
+  return { deps, written, did };
+}
+
+const MARIE = { first: as('firstName', 'Marie'), last: as('lastName', 'Dupont') };
+const ORANGE = as('companyName', 'Orange Bleue');
+
+describe('SyncOrchestrator, the names of its other records in a text', () => {
+  it('writes in each text the name it writes on the record the text names, read before the first write', async () => {
+    const { deps, written, did } = orgs();
+
+    const result = await new SyncOrchestrator(deps).execute(config());
+
+    expect(written.Contact[0]).toMatchObject({ FirstName: MARIE.first, LastName: MARIE.last });
+    // The account goes in before the contact its note names.
+    expect(written.Account[0].Description).toBe(
+      `Spoke to ${MARIE.last} ${MARIE.first}, Rose waters the garden.`,
+    );
+    expect(written.Case[0].Subject).toBe(`${MARIE.first} ${MARIE.last} called`);
+    // The company of the case the comment is on, one record further.
+    expect(written.CaseComment[0].CommentBody).toBe(
+      `${ORANGE} pays, says ${MARIE.first} ${MARIE.last}.`,
+    );
+    // The name fields alone, each object once, and all before the first write.
+    const first = did.findIndex((each) => each.startsWith('write '));
+    expect(did.slice(0, first).filter((each) => each.startsWith('SELECT'))).toEqual([
+      'SELECT Id, Name FROM Account ORDER BY Id LIMIT 200001',
+      'SELECT Id, FirstName, LastName FROM Contact ORDER BY Id LIMIT 200001',
+    ]);
+    expect(did.slice(first).filter((each) => !each.startsWith('write '))).toEqual([]);
+    expect(result.anonymization?.namesInTexts).toEqual({
+      people: 1,
+      companies: 1,
+      requests: did.slice(0, first).length,
+    });
+    expect(syncAnonymizationLines(result.anonymization!).join('\n')).toContain(
+      '  texts read for the names of the run: 1 people by first and last name, 1 company name(s)',
+    );
+    // Counts alone: no name read reaches what the run says.
+    expect(JSON.stringify(result)).not.toMatch(/Marie|Dupont|Orange Bleue/i);
+  });
+
+  it('reads on a delta run the names of the people who did not change, under the filter of the object', async () => {
+    const { deps, written, did } = orgs();
+    const run = config(
+      [
+        objectConfig('Account'),
+        objectConfig('Contact', { where: "LastName != 'Martin'" }),
+        objectConfig('Case'),
+      ],
+      { mode: 'delta' },
+    );
+    const anonymizedWith = anonymizedWithOf({
+      saltFingerprint: fingerprintOf(SALT),
+      saltSource: 'secretStorage',
+    });
+    const store: SyncDeltaStore = {
+      load: () => ({
+        kind: 'stored',
+        state: {
+          version: 1,
+          entries: run.objects.map((object) => ({
+            sourceOrgId: 'src-org',
+            targetOrgId: 'tgt-org',
+            objectApiName: object.objectApiName,
+            watermark: WATERMARK,
+            fingerprint: scopeFingerprint(run, object),
+            recordedAt: WATERMARK,
+            ...(anonymizedWith !== undefined ? { anonymizedWith } : {}),
+          })),
+        },
+      }),
+      record: vi.fn(),
+    } as unknown as SyncDeltaStore;
+    const result = await new SyncOrchestrator({
+      ...deps,
+      deltaStore: store,
+      deltaReads: {
+        latestModstamp: async () => NEW,
+        deletedRows: async () => ({ records: [], truncated: false }),
+        heldInSource: async () => new Set(),
+        targetIdsByKey: async () => new Map(),
+      },
+    }).execute(run);
+
+    // The contact did not change: nothing of it is written, its name is known.
+    expect(written.Contact).toBeUndefined();
+    expect(written.Account[0].Description).toBe(
+      `Spoke to ${MARIE.last} ${MARIE.first}, Rose waters the garden.`,
+    );
+    expect(written.Case[0].Subject).toBe(`${MARIE.first} ${MARIE.last} called`);
+    expect(did).toContain(
+      "SELECT Id, FirstName, LastName FROM Contact WHERE (LastName != 'Martin') ORDER BY Id LIMIT 200001",
+    );
+    expect(result.anonymization?.noRows).toEqual(['Contact']);
+  });
+
+  it('writes the name the mapping writes, of the field it reads, and leaves out an object it deletes', async () => {
+    const source = SOURCE();
+    source.Contact = [
+      {
+        Id: fakeId('003', 1),
+        Prenom__c: 'Marie',
+        LastName: 'Dupont',
+        SystemModstamp: OLD,
+        Ext_Id__c: 'X-1',
+      },
+    ];
+    const { deps, written, did } = orgs({ source });
+
+    await new SyncOrchestrator(deps).execute(
+      config([
+        objectConfig('Case'),
+        objectConfig('Contact', {
+          fieldMappings: [
+            {
+              sourceField: 'Prenom__c',
+              targetField: 'FirstName',
+              type: 'transform',
+              transformRules: [{ type: 'uppercase', config: {} }],
+            },
+          ],
+        }),
+        objectConfig('Account', { operation: 'delete' }),
+      ]),
+    );
+
+    expect(did.filter((each) => each.startsWith('SELECT'))).toEqual([
+      'SELECT Id, Prenom__c, LastName FROM Contact ORDER BY Id LIMIT 200001',
+    ]);
+    const { FirstName, LastName } = written.Contact[0];
+    expect(FirstName).toBe(as('firstName', 'MARIE'));
+    expect(written.Case[0].Subject).toBe(`${String(FirstName)} ${String(LastName)} called`);
+  });
+
+  it('goes on without the names the source refuses, and says so', async () => {
+    const { deps, written } = orgs({ refuse: 'Contact' });
+
+    const result = await new SyncOrchestrator(deps).execute(config());
+
+    // Written before the contact was read; those after it know its name.
+    expect(written.Account[0].Description).toContain('DUPONT Marie');
+    expect(written.Case[0].Subject).toBe(`${MARIE.first} ${MARIE.last} called`);
+    expect(result.anonymization?.namesInTexts?.unread).toEqual([
+      { objectApiName: 'Contact', code: 'INVALID_FIELD' },
+    ]);
+    expect(syncAnonymizationLines(result.anonymization!).join('\n')).toContain(
+      'names not read before the write: Contact (INVALID_FIELD)',
+    );
+  });
+
+  it('asks the source for no field it does not show, and looks for no name it cannot read whole', async () => {
+    const source = SOURCE();
+    delete source.Contact[0].FirstName;
+    const { deps, did } = orgs({ source });
+
+    const result = await new SyncOrchestrator(deps).execute(config([objectConfig('Contact')]));
+
+    expect(did.filter((each) => each.startsWith('SELECT'))).toEqual([]);
+    expect(result.anonymization?.namesInTexts).toBeUndefined();
+  });
+
+  it('says in a simulation what a run would read, and writes nothing', async () => {
+    const { deps, written, did } = orgs();
+
+    const simulation = await new SyncOrchestrator(deps).simulate(config());
+
+    expect(written).toEqual({});
+    expect(simulation.anonymization?.namesInTexts).toEqual({
+      people: 1,
+      companies: 1,
+      requests: did.length,
+    });
+    expect(syncAnonymizationLines(simulation.anonymization!).join('\n')).toContain(
+      '  texts it would read for the names of the run: 1 people',
+    );
+  });
+
+  it('reads no name in the mode standard', async () => {
+    const { deps, written, did } = orgs({ mode: 'standard' });
+
+    const result = await new SyncOrchestrator(deps).execute(config());
+
+    expect(did.filter((each) => !each.startsWith('write '))).toEqual([]);
+    expect(result.anonymization).toBeUndefined();
+    expect(written.Case[0].Subject).toBe('Marie Dupont called');
+  });
+});

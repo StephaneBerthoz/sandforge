@@ -551,16 +551,18 @@ export class SyncOpsHandler implements DomainHandler {
    * What a run started here anonymizes with: the mode of the editor's setting
    * ({@link anonymizationMode}), the salt kept in VS Code's secret storage,
    * made by the first run that asks for one, as a Frozen extraction makes it,
-   * and the source's classification.
+   * the source's classification, and the names of its people and companies.
    */
   private async anonymizationFor(
     sourceConn: SyncReaders['sourceConn'],
   ): Promise<SyncAnonymizationDeps> {
     const { syncAnonymizationOf } = await import('../../modules/sync/syncAnonymization.js');
+    const { syncNamesOf } = await import('../../modules/sync/syncNames.js');
     return syncAnonymizationOf(
       this.anonymizationMode(),
       secretStorageSaltKeeper(this.deps.secretVault),
       toolingReadOf(sourceConn),
+      syncNamesOf(sourceConn),
     );
   }
 

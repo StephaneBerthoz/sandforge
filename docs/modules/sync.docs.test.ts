@@ -598,8 +598,9 @@ describe('docs/modules/sync.md', () => {
         'until **Run full next time** (Saved tab) writes them by the new rules',
       );
       expect(doc).toContain(
-        'the first run of SandForge 1.95.0, which recognizes more fields and more phone numbers, ' +
-          'reads each object whole once and writes them too.',
+        'the first run of SandForge 1.95.0, which recognizes more fields and more phone numbers ' +
+          'and reads the texts for the names of the other records, reads each object whole once ' +
+          'and writes them too.',
       );
       expect(doc).toContain('lists these texts in conflict at every run');
     }

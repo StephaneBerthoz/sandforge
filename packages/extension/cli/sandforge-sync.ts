@@ -396,6 +396,7 @@ import {
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
 import { commandLineSaltKeeper } from '../src/modules/frozendataset/FrozenSalt.js';
 import { toolingReadOf } from '../src/core/precheck/readOrgClassification.js';
+import { syncNamesOf } from '../src/modules/sync/syncNames.js';
 import {
   syncAnonymizationLines,
   syncAnonymizationOf,
@@ -3047,6 +3048,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       args.anonymizationMode,
       commandLineSaltKeeper(process.env, args.saltFile),
       toolingReadOf(sourceConn),
+      syncNamesOf(sourceConn),
     ),
     // The run's cancel, which a Ctrl-C aborts, as the panel's Cancel aborts
     // its run's: it stops before its next object, its writer before its next call.

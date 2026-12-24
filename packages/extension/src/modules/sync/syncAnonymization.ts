@@ -48,10 +48,12 @@
  *   country code, in a country's groups or after a word that says phone, the
  *   row's name, email or phone, a first or a middle name
  *   only beside another of its names or alone in the field
- *   (`redactShortText`); any other code or number stays, and so does a name
- *   the row does not hold.
+ *   (`redactShortText`); any other code or number stays.
  *   Never one the write matches on, the target holds unique or a constant
- *   mapping writes.
+ *   mapping writes;
+ * - in every text, the first and last name together of the people of the
+ *   configuration's other records, and the companies the row is tied to, by
+ *   the pseudonyms their own records take (`SyncNames`).
  *
  * Nothing is written to the source: Sync writes the target only, and the
  * direction `target_to_source` is refused before any run.
@@ -59,6 +61,7 @@
 
 import { createHmac } from 'node:crypto';
 
+import { syncMatchKeyOf } from '@sandforge/shared';
 import type {
   FieldMapping,
   PiiClassification,
@@ -85,7 +88,8 @@ import {
 } from '../dataops/everyPersonalField.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { isFirstNameField, redactShortText } from '../dataops/shortTextRedaction.js';
-import { redactText, type KnownValue } from '../dataops/textRedaction.js';
+import { redactText, type KnownValue, type NamesAround } from '../dataops/textRedaction.js';
+import { namesInTextsLines } from '../dataops/namesInTexts.js';
 import { ForgeAnonymizer } from '../forge/ForgeAnonymizer.js';
 import {
   DeterministicPseudonymizer,
@@ -97,6 +101,7 @@ import {
   type FrozenSaltKeeper,
 } from '../frozendataset/FrozenSalt.js';
 import { MOVES_ITS_SOURCE, notSentAsRead } from './FieldMapping.js';
+import { SyncNames, type SyncNamesSource } from './syncNames.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 
 /**
@@ -110,6 +115,11 @@ export function syncAnonymizes(
   mode: RunAnonymizationMode | undefined,
 ): boolean {
   return config.anonymize ?? mode === 'everything';
+}
+
+/** What the write of an object finds its record by: its External ID, or the fields of its key. */
+export function syncMatchedOn(objectConfig: SyncObjectConfig): string | readonly string[] {
+  return syncMatchKeyOf(objectConfig) ?? objectConfig.externalIdField ?? 'Id';
 }
 
 /** What a run that anonymizes needs of where it runs: the panel's, the command line's. */
@@ -126,21 +136,29 @@ export interface SyncAnonymizationDeps {
   salt?: () => Promise<FrozenSalt | undefined>;
   /** How the source org classifies the fields of some objects (`readOrgClassification`). */
   readClassification?: (objectApiNames: readonly string[]) => Promise<OrgClassificationRead>;
+  /**
+   * What the names of the source's people and companies are read through,
+   * ahead of the first write (`SyncNames`). Absent, a text is read for those
+   * of the objects written before it alone.
+   */
+  names?: SyncNamesSource;
 }
 
 /**
  * What a run is given where it runs: its mode, the salt Frozen keeps there —
  * the editor's secret storage, which makes one on the first run that asks, or
- * the command line's variable and file —, and the source's Tooling reads, for
- * its classification.
+ * the command line's variable and file —, the source's Tooling reads, for
+ * its classification, and what its names are read through.
  *
  * @param keeper - What keeps the salt; absent, the run draws one of its own.
  * @param tooling - The source org's Tooling reads; absent, the classification is not read.
+ * @param names - The source's describes and queries (`syncNamesOf`); absent, no name is read ahead.
  */
 export function syncAnonymizationOf(
   mode: RunAnonymizationMode,
   keeper?: FrozenSaltKeeper,
   tooling?: ToolingRead,
+  names?: SyncNamesSource,
 ): SyncAnonymizationDeps {
   return {
     mode,
@@ -151,6 +169,7 @@ export function syncAnonymizationOf(
             readOrgClassification(tooling, objects),
         }
       : {}),
+    ...(names ? { names } : {}),
   };
 }
 
@@ -546,12 +565,30 @@ function fit(value: unknown, length: number | undefined): unknown {
     : value;
 }
 
+/** What the run writes in a field for a value it holds: a long text apart, which is redacted. */
+function pseudonymIn(
+  { treatment, length, requiredAs }: SyncAnonymizedField,
+  held: unknown,
+  pseudonyms: DeterministicPseudonymizer,
+  digest: (input: string) => string,
+): unknown {
+  if (typeof treatment === 'string') {
+    // Emptied, a field the target requires had the whole record refused.
+    return requiredAs === undefined
+      ? null
+      : (madeUpWhereRequired(requiredAs, digest(String(held)), length) ?? null);
+  }
+  return fit(pseudonyms.pseudonymize(treatment.generator, held), length);
+}
+
 /**
  * Anonymize one row in place: each field of the object it holds a value in,
  * the long texts and the short texts last, with what the others were given
  * known. A field it holds no value in stays as it is.
  *
  * @param texts - The short texts no rule names (`SyncObjectAnonymization.texts`).
+ * @param names - The people and the companies of the run's other records every
+ *   text is read for (`SyncNames.of`).
  * @returns The values it changed.
  */
 export function anonymizeSyncRow(
@@ -560,6 +597,7 @@ export function anonymizeSyncRow(
   pseudonyms: DeterministicPseudonymizer,
   digest: (input: string) => string,
   texts: readonly SyncAnonymizedField[] = [],
+  names?: NamesAround,
 ): number {
   const byKey = new Map(fields.map((field) => [field.name.toLowerCase(), field]));
   const known: KnownValue[] = [];
@@ -575,12 +613,7 @@ export function anonymizeSyncRow(
       long.push([key, field]);
       continue;
     }
-    const now =
-      field.treatment === 'empty'
-        ? field.requiredAs === undefined
-          ? null
-          : (madeUpWhereRequired(field.requiredAs, digest(String(held)), field.length) ?? null)
-        : fit(pseudonyms.pseudonymize(field.treatment.generator, held), field.length);
+    const now = pseudonymIn(field, held, pseudonyms, digest);
     row[key] = now;
     if (typeof held === 'string') {
       // Its field said: a short text looks for a first name beside another of its names alone.
@@ -599,7 +632,7 @@ export function anonymizeSyncRow(
   for (const [key, field] of long) {
     const held = row[key];
     if (typeof held !== 'string') continue;
-    const now = redactText(held, { known, digest, length: field.length });
+    const now = redactText(held, { known, digest, length: field.length, names });
     row[key] = now;
     if (now !== held) changed++;
   }
@@ -613,6 +646,7 @@ export function anonymizeSyncRow(
       digest,
       length: field.length,
       field: field.name,
+      names,
     });
     row[key] = now;
     if (now !== held) changed++;
@@ -629,6 +663,7 @@ export class SyncRunAnonymizer {
   private readonly pseudonyms: DeterministicPseudonymizer;
   private readonly objects = new Map<string, SyncObjectAnonymization>();
   private values = 0;
+  private readonly names: SyncNames;
 
   private constructor(
     salt: string,
@@ -637,8 +672,12 @@ export class SyncRunAnonymizer {
     private readonly classification: OrgClassificationRead | undefined,
     /** The objects the run writes, in its order: those no row of which reaches it are said. */
     private readonly objectApiNames: readonly string[],
+    private readonly source: SyncNamesSource | undefined,
   ) {
     this.pseudonyms = new DeterministicPseudonymizer(salt);
+    this.names = new SyncNames((field, value) =>
+      pseudonymIn(field, value, this.pseudonyms, this.digest),
+    );
     this.digest = (input) => createHmac('sha256', salt).update(`redact|${input}`).digest('hex');
   }
 
@@ -669,8 +708,39 @@ export class SyncRunAnonymizer {
       classification = await deps.readClassification(objects).catch((): undefined => undefined);
     }
     return kept
-      ? new SyncRunAnonymizer(kept.salt, kept.source, classification, objects)
-      : new SyncRunAnonymizer(newFrozenSalt(), 'run', classification, objects);
+      ? new SyncRunAnonymizer(kept.salt, kept.source, classification, objects, deps?.names)
+      : new SyncRunAnonymizer(newFrozenSalt(), 'run', classification, objects, deps?.names);
+  }
+
+  /**
+   * Read the names of the objects' people and companies ahead of the first
+   * write, for the texts of every object (`SyncNames.readAhead`): never
+   * throws, and says what it could not read.
+   *
+   * @param objects - The objects of the run, in its order; one it deletes the
+   *   records of writes no text and no name.
+   * @param describe - The target's describe of an object, as {@link anonymize} takes it.
+   * @param stopped - Whether the run was cancelled.
+   */
+  async readNames(
+    objects: readonly SyncObjectConfig[],
+    describe: (
+      objectApiName: string,
+    ) => Promise<Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'> | null>,
+    stopped: () => boolean,
+  ): Promise<void> {
+    if (!this.source) return;
+    await this.names.readAhead(
+      objects
+        .filter((config) => config.operation !== 'delete')
+        .map((config) => ({
+          config,
+          fields: async () =>
+            this.choose(config, await describe(config.objectApiName), syncMatchedOn(config)).fields,
+        })),
+      this.source,
+      stopped,
+    );
   }
 
   /**
@@ -681,6 +751,8 @@ export class SyncRunAnonymizer {
    * @param target - The target's describe of the object.
    * @param matchField - The field the write matches on, or the fields of its
    *   key, left as read.
+   * @param sources - The rows as the source holds them, in the same order:
+   *   what the names of each are, and the records it points at.
    * @throws When the target would not describe the object: which of its
    *   fields hold personal data cannot be told, and nothing of it is written.
    */
@@ -689,20 +761,22 @@ export class SyncRunAnonymizer {
     target: AnonymizedTarget | null | undefined,
     matchField: string | readonly string[],
     rows: Record<string, unknown>[],
+    sources: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
   ): void {
     const selected = this.selectionOf(objectConfig, target, matchField);
-    for (const row of rows) {
+    const names = this.names.of(objectConfig, selected.fields, sources);
+    for (const [at, row] of rows.entries()) {
       this.values += anonymizeSyncRow(
         row,
         selected.fields,
         this.pseudonyms,
         this.digest,
         selected.texts,
+        names(at),
       );
     }
   }
 
-  /** The fields of an object the run anonymizes, chosen once. */
   /**
    * Of an object whose rows the run has anonymized, the fields it matches on
    * that are personal, left as read; none before its first rows.
@@ -711,6 +785,7 @@ export class SyncRunAnonymizer {
     return this.objects.get(objectApiName)?.matchedAsRead ?? [];
   }
 
+  /** The fields of an object the run anonymizes, chosen once, with its first rows. */
   private selectionOf(
     objectConfig: SyncObjectConfig,
     target: AnonymizedTarget | null | undefined,
@@ -718,6 +793,16 @@ export class SyncRunAnonymizer {
   ): SyncObjectAnonymization {
     const known = this.objects.get(objectConfig.objectApiName);
     if (known) return known;
+    const selected = this.choose(objectConfig, target, matchField);
+    this.objects.set(objectConfig.objectApiName, selected);
+    return selected;
+  }
+
+  private choose(
+    objectConfig: SyncObjectConfig,
+    target: Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'> | null | undefined,
+    matchField: string | readonly string[],
+  ): SyncObjectAnonymization {
     if (!target?.fields || target.fields.length === 0) {
       throw new Error(
         `${objectConfig.objectApiName}: the target org did not describe its fields, so which of ` +
@@ -732,14 +817,12 @@ export class SyncRunAnonymizer {
         classified.set(name, field.classification.classification);
       }
     }
-    const selected = syncAnonymizedFieldsOf(
+    return syncAnonymizedFieldsOf(
       objectConfig,
       target,
       classifiedTargetsOf(objectConfig, classified),
       matchField,
     );
-    this.objects.set(objectConfig.objectApiName, selected);
-    return selected;
   }
 
   /**
@@ -785,6 +868,7 @@ export class SyncRunAnonymizer {
       ...(Object.keys(keysAsRead).length > 0 ? { keysAsRead } : {}),
       ...(Object.keys(externalIds).length > 0 ? { externalIds } : {}),
       ...(Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
+      ...this.names.report(),
       ...(ran ? { values: this.values } : {}),
       saltFingerprint: this.pseudonyms.saltFingerprint,
       saltSource: this.saltSource,
@@ -840,10 +924,16 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
         'an IBAN, a card or a social security number whose check holds, a phone number after its ' +
         "country code, in a country's groups or after a word such as Tel, and the row's name, " +
         'email or phone, each replaced where it stands, a ' +
-        'first or a middle name only beside another of its names or alone in the field; any other code or number, ' +
-        'and a name the row does not hold, stay as read (--json names each)',
+        'first or a middle name only beside another of its names or alone in the field; any other code or number' +
+        `${report.namesInTexts ? ' stays' : ', and a name the row does not hold, stay'} as read ` +
+        '(--json names each)',
     );
   }
+  lines.push(
+    ...namesInTextsLines(report.namesInTexts, report.values === undefined).map(
+      (line) => `  ${line}`,
+    ),
+  );
   lines.push(
     `  pseudonyms keyed by the salt ${report.saltFingerprint} (${SALT_SOURCE_WORDS[report.saltSource]})`,
   );
