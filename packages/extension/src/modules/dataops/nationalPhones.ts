@@ -7,7 +7,8 @@
  *   "212-555-0123", "020 7946 0958" —, one sign between them all. But for a
  *   French one, a code is written in such groups too: they are not read after
  *   a word that names one, "Order 212-555-0123", nor inside a longer code,
- *   "Part-212-555-0123";
+ *   "Part-212-555-0123". The groups of an Australian mobile, "0412 345 678",
+ *   are those of a company's number in Belgium, "BE 0412.345.678";
  * - in any layout after a word that says phone — "Tel", "Mobile", "Portable".
  *   A mobile and a "portable" are things sold as well: after those, only the
  *   digits of a mobile's number are read, never "PC portable 0123456789".
@@ -99,6 +100,33 @@ const CODE_BEFORE = new RegExp(
     String.raw`(?!\p{L})[\s.:#-]*(?:${NUMBER_WORD}(?!\p{L}))?[\s.:#-]*$`,
   'iu',
 );
+
+/** The words of a tax or of a register, just before a company's number: "TVA", "KBO nr". */
+const REGISTER_BEFORE = new RegExp(
+  String.raw`(?<!\p{L})(?:vat|tva|btw|mwst|ust|partita iva|tax|bce|kbo|kvk|abn|acn|rsin)(?!\p{L})` +
+    String.raw`[\s.:#-]*(?:${NUMBER_WORD}(?!\p{L}))?[\s.:#-]*(?:be)?[\s.:#-]*$`,
+  'iu',
+);
+
+/** The groups of a company's number in Belgium, and the words before it that are no register's. */
+const BELGIAN_COMPANY = /^0\d{3}[ .]\d{3}[ .]\d{3}$/;
+const BELGIAN_COMPANY_BEFORE =
+  /(?<!\p{L})(?:be|entreprise|onderneming(?:snummer|snr)?)(?!\p{L})[\s.:#-]*$/iu;
+
+/**
+ * Whether a number in the groups of a phone is a company's: after a word that
+ * says so, or, with the dots Belgium writes there, where its last two digits
+ * check the others. A mobile's do once in a hundred.
+ */
+function isCompanyNumber(written: string, before: string): boolean {
+  if (REGISTER_BEFORE.test(before)) return true;
+  if (!BELGIAN_COMPANY.test(written)) return false;
+  if (BELGIAN_COMPANY_BEFORE.test(before)) return true;
+  const digits = written.replace(/\D/g, '');
+  return (
+    written.includes('.') && 97 - (Number(digits.slice(0, 8)) % 97) === Number(digits.slice(8))
+  );
+}
 
 /** How far before a number the word that names a code is looked for. */
 const CODE_REACH = 40;
@@ -235,7 +263,8 @@ export function nationalPhonesIn(text: string): NationalPhone[] {
   for (const pattern of LAYOUT_PATTERNS) {
     for (const { 0: written, index } of text.matchAll(pattern)) {
       if (FOUR_PARTS.test(written)) continue;
-      if (CODE_BEFORE.test(text.slice(Math.max(0, index - CODE_REACH), index))) continue;
+      const before = text.slice(Math.max(0, index - CODE_REACH), index);
+      if (CODE_BEFORE.test(before) || isCompanyNumber(written, before)) continue;
       numbers.push({
         start: index,
         end: index + written.length,

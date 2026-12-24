@@ -79,6 +79,13 @@ describe('a phone number written without its country code', () => {
     expect(found('75001 06 12 34 56 78')).toEqual(['06 12 34 56 78']);
   });
 
+  it('reads a mobile in those groups, Belgian pairs after BE among them', () => {
+    expect(found('Jane 0412 345 678')).toEqual(['0412 345 678']);
+    expect(found('Jane 0412.345.678')).toEqual(['0412.345.678']);
+    expect(found('BE 0470 12 34 56')).toEqual(['0470 12 34 56']);
+    expect(found('Entreprise 020 7946 0958')).toEqual(['020 7946 0958']);
+  });
+
   it('takes the extension with its number', () => {
     expect(found('Call 212-555-0123 x12 today')).toEqual(['212-555-0123 x12']);
     expect(found('Tel 0123456789 poste 12')).toEqual(['0123456789 poste 12']);
@@ -91,6 +98,25 @@ describe('a phone number written without its country code', () => {
     '2125550123',
     'Commande 0123456789',
     '0612345678 mobile',
+    // A company's number in Belgium, and those of VAT, whose groups are an Australian mobile's.
+    'BE 0412.345.678',
+    'BE 0412 345 678',
+    'TVA BE 0412.345.678',
+    'TVA: 0412 345 678',
+    'BTW 0412 345 678',
+    'BTW-nr. 0412 345 678',
+    'VAT number 0412 345 678',
+    'BCE 0412.345.678',
+    'KBO 0412.345.678',
+    'KBO nr 0412 345 678',
+    "Numéro d'entreprise 0412.345.678",
+    'N° entreprise 0412 345 678',
+    'Ondernemingsnummer 0412.345.678',
+    'KvK 06 12345678',
+    'ACN 0412 345 678',
+    // Alone, by its check digits.
+    '0412.345.614',
+    'Acme 0412.345.614 Bruxelles',
     // References, versions, identifiers of a company or a product.
     'REF-2024-000123',
     'Invoice 2024-000123-4567',
