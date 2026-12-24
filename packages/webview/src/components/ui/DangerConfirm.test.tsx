@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { LazyMotion, domAnimation } from 'framer-motion';
 import '../../i18n';
 import { DangerConfirm } from './DangerConfirm';
 
@@ -91,6 +92,24 @@ describe('DangerConfirm', () => {
     const overlay = screen.getByTestId('danger-overlay');
     fireEvent.click(overlay);
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the clicks on its way out, which Motion lets through what it fades', async () => {
+    // With the engine loaded, as in the panel: without it nothing fades, and
+    // the dialog is gone at once.
+    const question = (open: boolean): React.ReactElement => (
+      <LazyMotion features={domAnimation}>
+        <DangerConfirm {...baseProps} open={open} />
+      </LazyMotion>
+    );
+    const { rerender } = render(question(true));
+    rerender(question(false));
+
+    // Still on the page, its content out of reach.
+    expect(screen.getByTestId('danger-title').closest('[inert]')).not.toBeNull();
+    // What covers the page is not: a second click on Cancel stops there.
+    expect(screen.getByTestId('danger-shield').closest('[inert]')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('danger-shield')).toBeNull());
   });
 
   it('should show warning colors when variant is warning', () => {

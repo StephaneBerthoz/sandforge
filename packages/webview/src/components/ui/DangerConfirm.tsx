@@ -195,143 +195,150 @@ export const DangerConfirm: React.FC<DangerConfirmProps> = ({
         {open && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay asChild>
-              <m.div
-                className="fixed inset-0 z-50 flex items-center justify-center glass-overlay"
-                variants={fadeIn}
-                initial="hidden"
-                animate="visible"
-                exit="hidden"
-                onClick={handleClose}
-                data-testid="danger-overlay"
-              >
-                <Dialog.Content
-                  asChild
-                  onOpenAutoFocus={focusField}
-                  onCloseAutoFocus={giveFocusBack}
+              {/* Holds the clicks until the dialog is gone. Motion makes what
+                  fades out inert, and the glass let them through: the second
+                  click of a double click on Cancel landed on the page under
+                  it, and a question asked as the last one closed was closed
+                  with it, taken for a click outside. */}
+              <div className="fixed inset-0 z-50" data-testid="danger-shield">
+                <m.div
+                  className="absolute inset-0 flex items-center justify-center glass-overlay"
+                  variants={fadeIn}
+                  initial="hidden"
+                  animate="visible"
+                  exit="hidden"
+                  onClick={handleClose}
+                  data-testid="danger-overlay"
                 >
-                  <m.div
-                    // Scrolls on its own past the window: a removal lists what it
-                    // takes, what the target runs and what a sweep finds, and,
-                    // centred and taller than the panel, its field and buttons
-                    // sat out of reach above and below the overlay.
-                    className={cn(
-                      'rounded-lg p-4 max-w-md w-full max-h-[calc(100vh-1rem)] overflow-y-auto',
-                      'bg-(--vscode-editor-background,#1e1e1e)',
-                      styles.border,
-                      'border shadow-xl',
-                      className,
-                    )}
-                    variants={slideUp}
-                    initial="hidden"
-                    animate="visible"
-                    exit="hidden"
-                    onClick={(e) => e.stopPropagation()}
+                  <Dialog.Content
+                    asChild
+                    onOpenAutoFocus={focusField}
+                    onCloseAutoFocus={giveFocusBack}
                   >
-                    <Dialog.Title
-                      className={cn('text-base font-semibold', styles.accent)}
-                      data-testid="danger-title"
+                    <m.div
+                      // Scrolls on its own past the window: a removal lists what it
+                      // takes, what the target runs and what a sweep finds, and,
+                      // centred and taller than the panel, its field and buttons
+                      // sat out of reach above and below the overlay.
+                      className={cn(
+                        'rounded-lg p-4 max-w-md w-full max-h-[calc(100vh-1rem)] overflow-y-auto',
+                        'bg-(--vscode-editor-background,#1e1e1e)',
+                        styles.border,
+                        'border shadow-xl',
+                        className,
+                      )}
+                      variants={slideUp}
+                      initial="hidden"
+                      animate="visible"
+                      exit="hidden"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      {title}
-                    </Dialog.Title>
-                    <Dialog.Description className="text-xs text-text-secondary mt-2">
-                      {description}
-                    </Dialog.Description>
-                    {children && (
-                      <div
-                        className="mt-3 text-xs text-(--vscode-editor-foreground,#d4d4d4)"
-                        data-testid="danger-details"
+                      <Dialog.Title
+                        className={cn('text-base font-semibold', styles.accent)}
+                        data-testid="danger-title"
                       >
-                        {children}
-                      </div>
-                    )}
-                    {asksToType && (
-                      <>
-                        {/* One translated sentence rather than three glued
+                        {title}
+                      </Dialog.Title>
+                      <Dialog.Description className="text-xs text-text-secondary mt-2">
+                        {description}
+                      </Dialog.Description>
+                      {children && (
+                        <div
+                          className="mt-3 text-xs text-(--vscode-editor-foreground,#d4d4d4)"
+                          data-testid="danger-details"
+                        >
+                          {children}
+                        </div>
+                      )}
+                      {asksToType && (
+                        <>
+                          {/* One translated sentence rather than three glued
                             fragments: languages that put the literal first or
                             last need the <code> to move with it. */}
-                        <p
-                          id={promptId}
-                          className="text-xs text-(--vscode-editor-foreground,#d4d4d4) mt-3"
-                        >
-                          <Trans
-                            i18nKey="common.typeToConfirm"
-                            t={t}
-                            defaults="Type <code>{{text}}</code> to confirm:"
-                            values={{ text: confirmText }}
-                            components={{
-                              code: (
-                                <code
-                                  className={cn(
-                                    'px-1 py-0.5 rounded-sm bg-(--vscode-input-background,#3c3c3c) font-mono',
-                                    styles.accent,
-                                  )}
-                                />
-                              ),
-                            }}
+                          <p
+                            id={promptId}
+                            className="text-xs text-(--vscode-editor-foreground,#d4d4d4) mt-3"
+                          >
+                            <Trans
+                              i18nKey="common.typeToConfirm"
+                              t={t}
+                              defaults="Type <code>{{text}}</code> to confirm:"
+                              values={{ text: confirmText }}
+                              components={{
+                                code: (
+                                  <code
+                                    className={cn(
+                                      'px-1 py-0.5 rounded-sm bg-(--vscode-input-background,#3c3c3c) font-mono',
+                                      styles.accent,
+                                    )}
+                                  />
+                                ),
+                              }}
+                            />
+                          </p>
+                          <input
+                            ref={inputRef}
+                            type="text"
+                            value={typed}
+                            onChange={(e) => setTyped(e.target.value)}
+                            onKeyDown={handleInputKeyDown}
+                            className={cn(
+                              'w-full mt-2 px-2 py-1.5 text-sm rounded-sm',
+                              'bg-(--vscode-input-background,#3c3c3c)',
+                              'text-(--vscode-input-foreground,#d4d4d4)',
+                              'border border-(--vscode-input-border,#3c3c3c)',
+                              'focus:outline-hidden focus:border-(--vscode-focusBorder,#007fd4)',
+                            )}
+                            // No placeholder: the word to type, in grey, made the
+                            // empty field look filled in while Confirm stayed
+                            // disabled. The sentence above names the field.
+                            aria-labelledby={promptId}
+                            data-testid="danger-input"
                           />
+                        </>
+                      )}
+                      {held !== undefined && (
+                        <p
+                          role="status"
+                          className="text-xs text-text-secondary mt-3"
+                          data-testid="danger-held"
+                        >
+                          {held}
                         </p>
-                        <input
-                          ref={inputRef}
-                          type="text"
-                          value={typed}
-                          onChange={(e) => setTyped(e.target.value)}
-                          onKeyDown={handleInputKeyDown}
-                          className={cn(
-                            'w-full mt-2 px-2 py-1.5 text-sm rounded-sm',
-                            'bg-(--vscode-input-background,#3c3c3c)',
-                            'text-(--vscode-input-foreground,#d4d4d4)',
-                            'border border-(--vscode-input-border,#3c3c3c)',
-                            'focus:outline-hidden focus:border-(--vscode-focusBorder,#007fd4)',
-                          )}
-                          // No placeholder: the word to type, in grey, made the
-                          // empty field look filled in while Confirm stayed
-                          // disabled. The sentence above names the field.
-                          aria-labelledby={promptId}
-                          data-testid="danger-input"
-                        />
-                      </>
-                    )}
-                    {held !== undefined && (
-                      <p
-                        role="status"
-                        className="text-xs text-text-secondary mt-3"
-                        data-testid="danger-held"
-                      >
-                        {held}
-                      </p>
-                    )}
-                    {/* The confirm button breaks its label inside itself, and
+                      )}
+                      {/* The confirm button breaks its label inside itself, and
                         Cancel keeps its width: a button that names what goes
                         — a template's name of 60 letters with no space — grew
                         to 882 pixels in a dialog of 448, and pushed Cancel out
                         of reach of the dialog's scroll. */}
-                    <div className="flex justify-end gap-2 mt-4">
-                      <button
-                        ref={dismissRef}
-                        className="shrink-0 px-3 py-1.5 text-sm rounded-sm bg-(--vscode-button-secondaryBackground,#3a3d41) text-(--vscode-button-secondaryForeground,#fff) hover:bg-(--vscode-button-secondaryHoverBackground,#45494e)"
-                        onClick={handleClose}
-                        data-testid="danger-dismiss-btn"
-                      >
-                        {dismissLabel ?? t('common.cancel')}
-                      </button>
-                      <button
-                        className={cn(
-                          'min-w-0 wrap-anywhere px-3 py-1.5 text-sm rounded-sm font-medium cursor-pointer',
-                          styles.btnBg,
-                          'text-(--sf-bg-primary)',
-                          // Until the text matches the button is disabled, and reads as such.
-                          'disabled:bg-(--vscode-input-background,#3c3c3c) disabled:text-text-muted disabled:cursor-not-allowed',
-                        )}
-                        onClick={handleConfirm}
-                        disabled={!isMatch}
-                        data-testid="danger-confirm-btn"
-                      >
-                        {confirmLabel ?? t('common.confirm')}
-                      </button>
-                    </div>
-                  </m.div>
-                </Dialog.Content>
-              </m.div>
+                      <div className="flex justify-end gap-2 mt-4">
+                        <button
+                          ref={dismissRef}
+                          className="shrink-0 px-3 py-1.5 text-sm rounded-sm bg-(--vscode-button-secondaryBackground,#3a3d41) text-(--vscode-button-secondaryForeground,#fff) hover:bg-(--vscode-button-secondaryHoverBackground,#45494e)"
+                          onClick={handleClose}
+                          data-testid="danger-dismiss-btn"
+                        >
+                          {dismissLabel ?? t('common.cancel')}
+                        </button>
+                        <button
+                          className={cn(
+                            'min-w-0 wrap-anywhere px-3 py-1.5 text-sm rounded-sm font-medium cursor-pointer',
+                            styles.btnBg,
+                            'text-(--sf-bg-primary)',
+                            // Until the text matches the button is disabled, and reads as such.
+                            'disabled:bg-(--vscode-input-background,#3c3c3c) disabled:text-text-muted disabled:cursor-not-allowed',
+                          )}
+                          onClick={handleConfirm}
+                          disabled={!isMatch}
+                          data-testid="danger-confirm-btn"
+                        >
+                          {confirmLabel ?? t('common.confirm')}
+                        </button>
+                      </div>
+                    </m.div>
+                  </Dialog.Content>
+                </m.div>
+              </div>
             </Dialog.Overlay>
           </Dialog.Portal>
         )}
