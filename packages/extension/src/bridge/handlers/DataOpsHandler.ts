@@ -144,6 +144,7 @@ import { fieldsToBackUp } from '../../modules/dataops/backupFields.js';
 import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
 import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
+import { SliceRows } from '../../modules/dataops/slices/sliceRows.js';
 import { leftMaskedByOrder, slicesToRestore } from '../../modules/dataops/slices/restoreOrder.js';
 import { templateInUseMessage } from '../../modules/dataops/slices/templateInUse.js';
 import {
@@ -5106,6 +5107,12 @@ export class DataOpsHandler implements DomainHandler {
     });
   }
 
+  /** What the slices of an object give back, held to what they kept. */
+  private sliceRowsOf(objectApiName: string, voice: DataOpsVoice | undefined): SliceRows {
+    const batches = (snapshotId: string) => this.backupBatches(snapshotId, objectApiName);
+    return new SliceRows(objectApiName, batches, this.sliceWays(voice).abandon);
+  }
+
   /** What a snapshot kept, and gives back now. */
   private snapshotRows(snapshotId: string): SnapshotRows {
     const objects = this.deps.configStore.get<BackupMeta>(`backup:${snapshotId}`)?.objects;
@@ -7164,6 +7171,7 @@ export class DataOpsHandler implements DomainHandler {
         }
         /** The lists of the rows the org refused, which hold their values, slice by slice. */
         const refusals = new RefusedRows(store, safeObj);
+        const sliceRows = this.sliceRowsOf(safeObj, replies.voice);
         const fieldCount = fields.split(',').length;
         /** What the tally holds now, to add to a slice what a write did. */
         const countsNow = (): {
@@ -7278,7 +7286,7 @@ export class DataOpsHandler implements DomainHandler {
         const maskFromSnapshot = async (slice: BackupSlice): Promise<boolean> => {
           const position = progress.slice?.index === slice.index ? progress.afterId : undefined;
           let passed = position === undefined;
-          for await (const batch of await this.backupBatches(slice.snapshotId, safeObj)) {
+          for await (const batch of sliceRows.of(slice)) {
             let rows = batch;
             // Passed by equality, not compared: the file's order is the
             // statement's, and the run never orders ids itself.
@@ -7545,6 +7553,9 @@ export class DataOpsHandler implements DomainHandler {
         if (inSet) keepMaskedOfSet(inSet, fields, maskedRules);
         failure.batchSize = MASKING_BATCH_SIZE;
         await copies?.of(tally);
+        if (inSet) {
+          await this.sliceRowsOf(safeObj, replies.voice).stillWhole(inSet.slices, progress);
+        }
 
         /**
          * Mask rows read from the object and write them back, two hundred an

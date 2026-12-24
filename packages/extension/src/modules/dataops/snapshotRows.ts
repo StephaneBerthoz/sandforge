@@ -29,12 +29,20 @@ export interface SnapshotRows {
 export class SnapshotDamaged extends Error {
   readonly code = SNAPSHOT_DAMAGED;
 
-  constructor(snapshotId: string, objectApiName: string, why: string) {
+  /**
+   * @param of - What it kept: an object, or a slice of one.
+   * @param stopped - What the run did not write, and what masks it.
+   */
+  constructor(
+    snapshotId: string,
+    of: string,
+    why: string,
+    stopped = 'the run stopped before it wrote that object. Run it again to mask it: a new run ' +
+      'goes over every record, with a snapshot of its own taken first.',
+  ) {
     super(
-      `Snapshot ${snapshotId} no longer gives back what it kept of ${objectApiName} (${why}), and ` +
-        'nothing could give those values back once written over: the run stopped before it wrote ' +
-        'that object. Run it again to mask it: a new run goes over every record, with a snapshot ' +
-        'of its own taken first.',
+      `Snapshot ${snapshotId} no longer gives back what it kept of ${of} (${why}), and nothing ` +
+        `could give those values back once written over: ${stopped}`,
     );
     this.name = 'SnapshotDamaged';
   }

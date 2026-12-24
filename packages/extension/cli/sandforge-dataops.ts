@@ -342,8 +342,10 @@ at its end the records created during it in a range a slice masked, which
 people with is kept in the store's keys/ until its set is done or given up, so a
 resume, in another process too, masks the same values the same way. While the
 set is open, a new run of the template is refused: --resume masks the rest, and
---abandon gives the set up. The run writes over REST, 200 records a call, and
-sends no Bulk API batch.
+--abandon gives the set up. A --resume stops before it writes a slice whose
+backup file was lost or cut short since (SNAPSHOT_DAMAGED, exit 1): --abandon,
+then the same line without --resume, masks every record again. The run writes
+over REST, 200 records a call, and sends no Bulk API batch.
 
 Before it writes, a run says what field history keeps of the fields it masks:
 the fields the history tracks, and the lines that already hold their values for

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BaseMessage, ForgeTargetAutomation } from '@sandforge/shared';
 import { DataOpsHandler } from './DataOpsHandler.js';
+import { DataOpsVerifyHandler } from './DataOpsVerifyHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
@@ -506,6 +507,139 @@ describe('DataOpsHandler — masking in slices', () => {
     expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
     expect(new Set(updated()).size).toBe(2500);
     expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
+  });
+
+  describe('a slice whose backup is lost, or cut short, before a resume', () => {
+    /** Slice 1 masked and slice 2 backed up, its first update never sent: the process that ran it was killed. */
+    async function killedAtSlice2(): Promise<SlicedOrg> {
+      const org = orgOf(contactsOf(2500));
+      const conn = org.connection;
+      const writer = conn.sobject as () => {
+        update: (batch: Array<Record<string, unknown>>) => Promise<unknown>;
+      };
+      let killed: () => void = () => undefined;
+      const hung = new Promise<void>((resolve) => {
+        killed = resolve;
+      });
+      let sent = 0;
+      conn.sobject = () => ({
+        update: async (batch: Array<Record<string, unknown>>) => {
+          if (++sent <= 5) return writer().update(batch);
+          killed();
+          return new Promise<never>(() => undefined);
+        },
+      });
+      vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+      void send('dataops:anonymize', MASK);
+      await hung;
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      handler = newHandler();
+      return org;
+    }
+
+    /** What is left in the file of a snapshot of contacts: its first `rows`, or no file. */
+    function cutTo(snapshotId: string, rows: number | undefined): void {
+      const file = backupFile(`${snapshotId}__Contact.ndjson`);
+      if (rows === undefined) files.delete(file);
+      else {
+        const lines = (files.get(file) ?? '').split('\n').slice(0, rows);
+        files.set(file, `${lines.join('\n')}\n`);
+      }
+    }
+
+    /** What a verification of the set says: its verdict, and the records it could not read. */
+    async function verified(): Promise<{ verdict: string; notRead: number }> {
+      const verifier = new DataOpsVerifyHandler(deps, {} as never, {} as never);
+      verifier.setBackupRecordStore(memoryBackups(files));
+      await verifier.handle(
+        inboundRequest({
+          id: 'v1',
+          type: 'dataops:anonymize:verify',
+          timestamp: Date.now(),
+          payload: { orgId: 'org-1', backupId: 'run-1' },
+        } as BaseMessage),
+      );
+      const { verdict, totals } = last('dataops:anonymize:verify:response')?.payload as {
+        verdict: string;
+        totals: { notRead: number };
+      };
+      return { verdict, notRead: totals.notRead };
+    }
+
+    for (const [what, rows, why, found] of [
+      [
+        'is gone',
+        undefined,
+        'its file holds none of the 1000 Contact record(s) it kept',
+        { verdict: 'incomplete', notRead: 1000 },
+      ],
+      [
+        'holds its first 300 rows',
+        300,
+        'its file holds 300 of the 1000 Contact record(s) it kept',
+        // The 300 that come back hold their values still.
+        { verdict: 'left', notRead: 700 },
+      ],
+    ] as const) {
+      it(`stops before it writes any of a slice whose file ${what}, and the set given up, a new run masks every row`, async () => {
+        const org = await killedAtSlice2();
+        cutTo('run-1-s0002', rows);
+        const resumeFrom = await checkpointId();
+        timeline.length = 0;
+
+        await send(
+          'dataops:anonymize',
+          { ...MASK, snapshot: undefined, resumeFrom, slices: true },
+          'run-2',
+        );
+
+        expect(last('dataops:anonymize:response')).toBeUndefined();
+        const error = last('dataops:error')?.payload;
+        expect(error?.code).toBe('SNAPSHOT_DAMAGED');
+        expect(String(error?.message)).toContain('slice 2 of Contact');
+        expect(String(error?.message)).toContain(why);
+        expect(updated()).toEqual([]);
+        expect(org.row(idOf(1500))?.Email).toBe('person1500@example.com');
+        const set = new BackupSetStore(config).get('run-1');
+        expect(set?.state).toBe('open');
+        expect(set?.objects[0].slices[1].state).toBe('masking');
+        expect(await verified()).toEqual(found);
+
+        // The way out it names: the set given up, then a run of its own.
+        expect(String(error?.message)).toContain('--abandon');
+        await send(
+          'dataops:anonymize',
+          { orgId: 'org-1', templateId: MASK.templateId, objects: ['Contact'], abandon: true },
+          'abandon',
+        );
+        await send('dataops:anonymize', MASK, 'run-3');
+        expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+          status: 'success',
+          recordsProcessed: 2500,
+          recordsNotMasked: 0,
+        });
+        expect(org.rows.every((row) => !String(row.Email).startsWith('person'))).toBe(true);
+      });
+    }
+
+    it('writes none of the rows the org refused in a slice whose file is gone since', async () => {
+      const org = orgOf(contactsOf(2500));
+      org.refuse.set(idOf(7), 'Blocked by a validation rule');
+      await send('dataops:anonymize', MASK);
+      org.refuse.clear();
+      cutTo('run-1-s0001', undefined);
+      const resumeFrom = await checkpointId();
+      timeline.length = 0;
+
+      await send('dataops:anonymize', { ...MASK, snapshot: undefined, resumeFrom }, 'run-2');
+
+      const error = last('dataops:error')?.payload;
+      expect(error?.code).toBe('SNAPSHOT_DAMAGED');
+      expect(String(error?.message)).toContain('slice 1 of Contact');
+      expect(updated()).toEqual([]);
+      expect(org.row(idOf(7))?.Email).toBe('person7@example.com');
+      expect(await verified()).toEqual({ verdict: 'incomplete', notRead: 1000 });
+    });
   });
 
   it('says a row created in a range already masked, leaves it, and a resume masks it with a snapshot of its own (T7)', async () => {

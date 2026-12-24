@@ -367,6 +367,32 @@ describe('sandforge-dataops in slices', () => {
       expect(keys()).toEqual([]);
     });
 
+    it('stops a resume before it writes a slice whose backup file is gone: exit 1, and --abandon, then the line without --resume, masks every record', async () => {
+      const org = new SlicedOrg(contactsOf(250));
+      org.refuse.set(idOf(7), 'Blocked by a validation rule');
+      expect(await run(org, ...line('--slices', '--yes'))).toBe(3);
+      org.refuse.clear();
+      const setId = String(sets()[0]?.setId);
+      const file = readdirSync(join(store, 'backups')).find((name) =>
+        name.startsWith(`${setId}-s0001__Contact`),
+      );
+      rmSync(join(store, 'backups', String(file)));
+      const updates = org.journal.filter((call) => call.kind === 'update').length;
+      stdout = '';
+
+      expect(await run(org, ...line('--slices', '--resume', '--yes', '--json'))).toBe(1);
+
+      expect(stdout + stderr).toContain('SNAPSHOT_DAMAGED');
+      expect(stdout + stderr).toContain('slice 1 of Contact');
+      expect(stdout + stderr).toContain('Give the set up (--abandon)');
+      expect(org.journal.filter((call) => call.kind === 'update')).toHaveLength(updates);
+      expect(org.row(idOf(7))?.Email).toBe('person7@example.com');
+
+      expect(await run(org, ...line('--abandon', '--yes'))).toBeUndefined();
+      expect(await run(org, ...line('--slices', '--yes'))).toBeUndefined();
+      expect(org.row(idOf(7))?.Email).not.toBe('person7@example.com');
+    });
+
     it("refuses a new run while a set of the template is open, in the handler's words, naming --resume and --abandon: exit 1, nothing masked", async () => {
       const org = new SlicedOrg(contactsOf(250));
       expect(await run(org, ...line('--slices', '--max-requests', '7', '--yes'))).toBe(3);

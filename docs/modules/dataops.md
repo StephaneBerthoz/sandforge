@@ -1160,7 +1160,10 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
 - **`--resume`** carries on the set of the template left open, with the same
   object and filter, `--slices` or not: in this process or another, on the
   same store, with the key the store keeps in `keys/`, one file per set that
-  only its owner reads, removed once the set is done, given up or removed
+  only its owner reads, removed once the set is done, given up or removed. It
+  stops before it writes a slice whose backup file was lost or cut short since,
+  or a record the org refused in it, `SNAPSHOT_DAMAGED`, exit `1`: `--abandon`,
+  then the same line without `--resume`, masks every record again
 - **`--abandon`** gives the set up, after a question unless `--yes`, and
   writes nothing to the org. It takes the set the template or the rules file
   left open, whatever the rules are now, or the set it names, `--abandon <set>`,
