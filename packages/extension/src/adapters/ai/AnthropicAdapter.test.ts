@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { AI_CONFIG } from '@sandforge/shared';
 
 import type { StorageAdapter } from '../storage/StorageAdapter.js';
+import type { Logger } from '../telemetry/TelemetryAdapter.js';
 
 // ── SDK mocks ──────────────────────────────────────────────────────────────
 // vi.mock is hoisted; everything it references must be defined inside the
@@ -45,6 +46,7 @@ vi.mock('@anthropic-ai/sdk', () => {
 
 // Import AFTER vi.mock
 import { AnthropicAdapter } from './AnthropicAdapter.js';
+import { AI_ERROR_MESSAGES } from './errorMessages.js';
 
 function makeStorage(...args: [] | [string | undefined]): {
   storage: StorageAdapter;
@@ -112,7 +114,7 @@ describe('AnthropicAdapter — happy path', () => {
     const { storage } = makeStorage(undefined);
     const adapter = new AnthropicAdapter({ storage });
     await expect(adapter.chat({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow(
-      /API key not configured/,
+      /No Anthropic API key is stored/,
     );
     expect(mockMessagesCreate).not.toHaveBeenCalled();
   });
@@ -159,29 +161,82 @@ describe('AnthropicAdapter — happy path', () => {
     });
   });
 
-  it('APIUserAbortError surfaces unwrapped (preserved instance)', async () => {
+  it('an aborted request keeps the name and the error of the SDK, and says it was stopped', async () => {
     const { storage } = makeStorage();
     const adapter = new AnthropicAdapter({ storage });
     const abortError = new MockAPIUserAbortError();
     mockMessagesCreate.mockRejectedValue(abortError);
-    await expect(adapter.chat({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toBe(
-      abortError,
+    const err = await adapter
+      .chat({ messages: [{ role: 'user', content: 'hi' }] })
+      .catch((e: Error) => e);
+    expect(err).toMatchObject({
+      name: 'APIUserAbortError',
+      cause: abortError,
+      message: AI_ERROR_MESSAGES.cancelled,
+    });
+  });
+
+  // The page that asked shows this message as it is: it read
+  // `[ai:auth] 401 invalid x-api-key (request_id: …)`.
+  it('a call the API refuses says what happened, and leaves the code and the detail to the log', async () => {
+    const { storage } = makeStorage();
+    const warn = vi.fn();
+    const adapter = new AnthropicAdapter({
+      storage,
+      logger: { warn, debug: vi.fn() } as unknown as Logger,
+    });
+    mockMessagesCreate.mockRejectedValue(
+      Object.assign(
+        new Error(
+          '401 invalid x-api-key Bearer sk-ant-abc12345678901234567890123456789012345 (request_id: req_1)',
+        ),
+        { name: 'AuthenticationError', status: 401 },
+      ),
+    );
+
+    const call = adapter.chat({ messages: [{ role: 'user', content: 'hi' }] });
+
+    await expect(call).rejects.toMatchObject({
+      message: AI_ERROR_MESSAGES.auth,
+      aiErrorVerdict: { kind: 'auth', rawStatus: 401 },
+    });
+    expect(warn).toHaveBeenCalledWith(
+      { provider: 'anthropic', kind: 'auth', status: 401 },
+      '[ai:auth] 401 invalid x-api-key Bearer ***REDACTED*** (request_id: req_1)',
     );
   });
 
-  it('SDK errors are re-wrapped with API-key shaped substrings redacted', async () => {
-    const { storage } = makeStorage();
-    const adapter = new AnthropicAdapter({ storage });
-    mockMessagesCreate.mockRejectedValue(
-      new Error(
-        '401 Unauthorized: header authorization=Bearer sk-ant-abc12345678901234567890123456789012345',
-      ),
-    );
+  it('says when to ask again, from the time the API gave', async () => {
+    vi.useFakeTimers({ now: new Date(2026, 5, 1, 14, 30, 5), toFake: ['Date'] });
+    try {
+      const { storage } = makeStorage();
+      const errorMessage = vi.fn(
+        (kind: string, retryAt?: Date) => `${kind} ${retryAt?.toISOString()}`,
+      );
+      const adapter = new AnthropicAdapter({ storage, errorMessage });
+      mockMessagesCreate.mockRejectedValue(
+        Object.assign(new MockRateLimitError(429), { headers: { 'retry-after': '90' } }),
+      );
+
+      await expect(adapter.chat({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow(
+        `rate-limit ${new Date(2026, 5, 1, 14, 31, 35).toISOString()}`,
+      );
+
+      // The words used when the host gives none: the time is in them too.
+      const alone = new AnthropicAdapter({ storage });
+      await expect(alone.chat({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow(
+        /Try again after 0?2:32/,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says no key is stored when there is none, in the words the host supplies', async () => {
+    const { storage } = makeStorage(undefined);
+    const adapter = new AnthropicAdapter({ storage, errorMessage: (kind) => `translated ${kind}` });
     await expect(adapter.chat({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow(
-      /\*\*\*REDACTED\*\*\*/,
-    );
-    await expect(adapter.chat({ messages: [{ role: 'user', content: 'hi' }] })).rejects.not.toThrow(
-      /sk-ant-abc/,
+      'translated no-key',
     );
   });
 });
@@ -216,7 +271,7 @@ describe('AnthropicAdapter — breaker + abort', () => {
 
     const callsBefore = mockMessagesCreate.mock.calls.length;
     await expect(adapter.chat({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow(
-      /circuit breaker open/i,
+      /failed several times in a row, so SandForge stopped asking it\. Try again after /,
     );
     expect(mockMessagesCreate.mock.calls.length).toBe(callsBefore);
   });
@@ -432,7 +487,7 @@ describe('AnthropicAdapter — breaker lifecycle (3x 529 → open → fast rejec
 
     const callsBefore = mockMessagesCreate.mock.calls.length;
     await expect(adapter.chat({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow(
-      /circuit breaker open/i,
+      /failed several times in a row, so SandForge stopped asking it\. Try again after /,
     );
     expect(mockMessagesCreate.mock.calls.length).toBe(callsBefore);
 
@@ -698,7 +753,7 @@ describe('AnthropicAdapter — an answer that cannot be used', () => {
     const { storage } = makeStorage();
     const adapter = new AnthropicAdapter({
       storage,
-      answerProblemMessage: (problem) => `translated ${problem}`,
+      errorMessage: (kind) => `translated ${kind}`,
     });
     mockMessagesCreate
       .mockResolvedValueOnce(answer('refusal', []))

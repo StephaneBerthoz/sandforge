@@ -17,15 +17,25 @@
  * empty. `classifyAnswer` gives it a verdict of the same shape.
  */
 
-export type AIErrorKind =
-  | 'overloaded'
-  | 'rate-limit'
-  | 'auth'
-  | 'cancelled'
-  | 'transient'
-  | 'invalid-request'
-  | 'unknown'
-  | AIAnswerProblem;
+export const AI_ERROR_KINDS = [
+  'overloaded',
+  'rate-limit',
+  'no-credit',
+  'auth',
+  'no-key',
+  'model-not-found',
+  'cancelled',
+  'network',
+  'transient',
+  'invalid-request',
+  'paused',
+  'unknown',
+  'refused',
+  'truncated',
+  'empty',
+] as const;
+
+export type AIErrorKind = (typeof AI_ERROR_KINDS)[number];
 
 /**
  * What can be wrong with an answer the API sent back with HTTP 200: the model
@@ -33,7 +43,7 @@ export type AIErrorKind =
  * no text. The provider did its job, so none of them trips the breaker; the
  * call they answer fails instead of handing on text no feature can use.
  */
-export type AIAnswerProblem = 'refused' | 'truncated' | 'empty';
+export type AIAnswerProblem = Extract<AIErrorKind, 'refused' | 'truncated' | 'empty'>;
 
 export interface AIErrorVerdict {
   kind: AIErrorKind;
@@ -41,9 +51,9 @@ export interface AIErrorVerdict {
   shouldRetry: boolean;
   retryAfterMs?: number;
   /**
-   * The catalogue key of the provider-status banner's copy. An answer problem
-   * carries none: it fails the call it answers, with a message the host writes
-   * in the editor's language, and never reaches the banner.
+   * The catalogue key of the provider-status banner's copy, which shows what
+   * opened the breaker. A kind that opens none may carry no key: it fails the
+   * call it answers, with a message the host writes in the editor's language.
    */
   userMessageKey?: string;
   rawStatus?: number;
@@ -54,10 +64,17 @@ export interface AIAnswerVerdict extends AIErrorVerdict {
   kind: AIAnswerProblem;
 }
 
+/** The `code` of the error thrown when no API key is stored. */
+export const NO_KEY_CODE = 'AI_KEY_MISSING';
+
 interface AnthropicErrorLike {
   name?: string;
+  message?: string;
+  code?: unknown;
   status?: number;
   headers?: unknown;
+  /** The SDK's reading of `error.details.error_code` in the body. */
+  errorCode?: unknown;
   error?: { error?: { type?: string; message?: string } } | { type?: string; message?: string };
 }
 
@@ -94,6 +111,32 @@ function isOverloaded(err: AnthropicErrorLike): boolean {
   if (err.status === 529) return true;
   return getErrorBodyType(err) === 'overloaded_error';
 }
+
+/** The 429s that no wait of a few seconds ends: a spend limit was reached. */
+const SPEND_LIMIT_CODES: ReadonlySet<unknown> = new Set([
+  'enforced_spend_limit_reached',
+  'contract_spend_limit_reached',
+]);
+
+/**
+ * True when the account has nothing left to pay the call with.
+ *
+ * The API documents a 402 `billing_error`, and a code for each spend limit. An
+ * account whose prepaid credit is spent has also been answered a 400 of the
+ * general type, known by its sentence alone; reworded, it would be an invalid
+ * request again.
+ */
+function isOutOfCredit(err: AnthropicErrorLike): boolean {
+  if (err.status === 402 || getErrorBodyType(err) === 'billing_error') return true;
+  if (SPEND_LIMIT_CODES.has(err.errorCode)) return true;
+  return err.status === 400 && /credit balance is too low/i.test(err.message ?? '');
+}
+
+/** The SDK's names for a request that got no answer from the API at all. */
+const NO_ANSWER_NAMES: ReadonlySet<unknown> = new Set([
+  'APIConnectionError',
+  'APIConnectionTimeoutError',
+]);
 
 /**
  * Classify a thrown error from the Anthropic SDK or generic Error.
@@ -138,7 +181,12 @@ export function classifyAnthropicError(err: unknown): AIErrorVerdict {
     };
   }
 
-  // 3) Rate-limit — 429 OR RateLimitError.
+  // 3) Out of credit — before the rate limit, which one of its forms looks like.
+  if (isOutOfCredit(e)) {
+    return { kind: 'no-credit', shouldTripBreaker: false, shouldRetry: false, rawStatus: status };
+  }
+
+  // 4) Rate-limit — 429 OR RateLimitError.
   if (status === 429 || (e as { name?: string }).name === 'RateLimitError') {
     return {
       kind: 'rate-limit',
@@ -150,7 +198,7 @@ export function classifyAnthropicError(err: unknown): AIErrorVerdict {
     };
   }
 
-  // 4) Auth — 401 / 403 / AuthenticationError.
+  // 5) Auth — 401 / 403 / AuthenticationError.
   if (status === 401 || status === 403 || (e as { name?: string }).name === 'AuthenticationError') {
     return {
       kind: 'auth',
@@ -161,8 +209,28 @@ export function classifyAnthropicError(err: unknown): AIErrorVerdict {
     };
   }
 
-  // 5) Bad request — 400 / 422 / BadRequestError.
-  if (status === 400 || status === 422 || (e as { name?: string }).name === 'BadRequestError') {
+  if (e.code === NO_KEY_CODE) {
+    return { kind: 'no-key', shouldTripBreaker: false, shouldRetry: false };
+  }
+
+  // 6) Not found — the one address asked exists, so it is the model that is not
+  // known, or not open to this key: the API does not say which.
+  if (status === 404) {
+    return {
+      kind: 'model-not-found',
+      shouldTripBreaker: false,
+      shouldRetry: false,
+      rawStatus: status,
+    };
+  }
+
+  // 7) Bad request — 400 / 413 / 422 / BadRequestError.
+  if (
+    status === 400 ||
+    status === 413 ||
+    status === 422 ||
+    (e as { name?: string }).name === 'BadRequestError'
+  ) {
     return {
       kind: 'invalid-request',
       shouldTripBreaker: false,
@@ -172,7 +240,12 @@ export function classifyAnthropicError(err: unknown): AIErrorVerdict {
     };
   }
 
-  // 6) Other 5xx — transient (don't trip; allow retry).
+  // 8) No answer at all: no network, a proxy in the way, a connection cut.
+  if (NO_ANSWER_NAMES.has(e.name)) {
+    return { kind: 'network', shouldTripBreaker: false, shouldRetry: true };
+  }
+
+  // 9) Other 5xx — transient (don't trip; allow retry).
   if (typeof status === 'number' && status >= 500 && status < 600) {
     return {
       kind: 'transient',
@@ -183,7 +256,7 @@ export function classifyAnthropicError(err: unknown): AIErrorVerdict {
     };
   }
 
-  // 7) Default.
+  // 10) Default.
   return {
     kind: 'unknown',
     shouldTripBreaker: false,

@@ -6,7 +6,7 @@ import { AnthropicAdapter } from './AnthropicAdapter.js';
 import { OpenAIAdapter } from './OpenAIAdapter.js';
 import { CustomAdapter } from './CustomAdapter.js';
 import { AINotImplementedError, type AIClient, type AIProviderType } from './AIClient.js';
-import type { AIAnswerProblem } from './errorClassifier.js';
+import type { AIErrorKind } from './errorClassifier.js';
 import type { SessionBudget } from './tokenBudget/SessionBudget.js';
 
 export interface AIClientFactoryDeps {
@@ -22,8 +22,8 @@ export interface AIClientFactoryDeps {
   budget?: SessionBudget;
   /** The error text of a call the budget refuses, in the UI language. */
   budgetRefusalMessage?: (state: TokenBudgetState) => string;
-  /** The error text of an answer refused, cut off or empty, in the UI language. */
-  answerProblemMessage?: (problem: AIAnswerProblem) => string;
+  /** The error text of a call that failed or whose answer cannot be used, in the UI language. */
+  errorMessage?: (kind: AIErrorKind, retryAt?: Date) => string;
   /** Reads the current provider from VSCode settings. */
   getProvider: () => AIProviderType;
   /** Reads the current model override from VSCode settings. */
@@ -75,7 +75,7 @@ export function createAIClientFactory(deps: AIClientFactoryDeps): AIClientFactor
           model: deps.getModel?.(),
           budget: deps.budget,
           budgetRefusalMessage: deps.budgetRefusalMessage,
-          answerProblemMessage: deps.answerProblemMessage,
+          errorMessage: deps.errorMessage,
         });
         break;
       case 'openai':

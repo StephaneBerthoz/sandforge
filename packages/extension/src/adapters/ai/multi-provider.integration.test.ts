@@ -104,7 +104,7 @@ describe('multi-provider isolation', () => {
     expect(anthropic.breaker.getState()).toBe('open');
 
     await expect(openai.chat({ messages: [] })).rejects.toThrow(AINotImplementedError);
-    await expect(openai.chat({ messages: [] })).rejects.not.toThrow(/circuit breaker open/i);
+    await expect(openai.chat({ messages: [] })).rejects.not.toThrow(/stopped asking it/);
   });
 
   it('switching provider returns the same per-provider memoised instance', () => {

@@ -19,10 +19,12 @@ import { CircuitBreaker } from '../../core/connection/CircuitBreaker.js';
 import {
   classifyAnswer,
   classifyAnthropicError,
-  type AIAnswerProblem,
+  NO_KEY_CODE,
   type AIAnswerVerdict,
+  type AIErrorKind,
   type AIErrorVerdict,
 } from './errorClassifier.js';
+import { englishErrorMessage } from './errorMessages.js';
 import type { AIChatOpts, AIChatResult, AIClient, AIProviderType } from './AIClient.js';
 
 // Re-exported for backward compatibility — the canonical declarations live in
@@ -87,15 +89,6 @@ function thinkingFor(model: string): Anthropic.ThinkingConfigParam | undefined {
   return undefined;
 }
 
-/** English text of an answer the adapter does not hand on, when the host supplies none. */
-const ANSWER_PROBLEM_MESSAGES: Record<AIAnswerProblem, string> = {
-  refused:
-    'The model declined to answer this request. Rephrase it, or choose another model in sandforge.ai.model.',
-  truncated:
-    'The model stopped at its length limit before the answer was complete, so SandForge did not use it. Ask for less in one request.',
-  empty: 'The model returned an empty answer. Try again.',
-};
-
 export interface AnthropicAdapterDeps {
   storage: StorageAdapter;
   telemetry?: TelemetryAdapter;
@@ -109,10 +102,11 @@ export interface AnthropicAdapterDeps {
    */
   budgetRefusalMessage?: (state: TokenBudgetState) => string;
   /**
-   * The error text of an answer that came back refused, cut off or empty, in
-   * the UI language. The host supplies it; left undefined, the text is English.
+   * The error text of a call that failed or whose answer cannot be used, in the
+   * UI language, with the time to ask again when waiting is what it takes. The
+   * host supplies it; left undefined, the text is English.
    */
-  answerProblemMessage?: (problem: AIAnswerProblem) => string;
+  errorMessage?: (kind: AIErrorKind, retryAt?: Date) => string;
 }
 
 /**
@@ -169,11 +163,14 @@ export class AnthropicAdapter implements AIClient {
   private readonly logger?: Logger;
   private readonly model: string;
   private readonly budgetRefusalMessage?: (state: TokenBudgetState) => string;
-  private readonly answerProblemMessage?: (problem: AIAnswerProblem) => string;
+  private readonly errorMessage: (kind: AIErrorKind, retryAt?: Date) => string;
   private readonly inFlight = new Set<AbortController>();
 
   /** Last reported state — used to debounce state-change events. */
   private lastReportedState: BreakerState = 'closed';
+
+  /** When the breaker last counted a failure: once open, it waits from there. */
+  private lastFailureAt = 0;
 
   constructor(deps: AnthropicAdapterDeps) {
     this.storage = deps.storage;
@@ -189,7 +186,7 @@ export class AnthropicAdapter implements AIClient {
       });
     this.budget = deps.budget;
     this.budgetRefusalMessage = deps.budgetRefusalMessage;
-    this.answerProblemMessage = deps.answerProblemMessage;
+    this.errorMessage = deps.errorMessage ?? englishErrorMessage;
   }
 
   /**
@@ -230,37 +227,33 @@ export class AnthropicAdapter implements AIClient {
    */
   async chat(opts: AIChatOpts): Promise<AIChatResult> {
     this.budgetPreflight({ messages: opts.messages, system: opts.system });
-    const result = await this.runWithBreaker(
-      'chat',
-      async (signal) => {
-        const client = await this.getClient();
-        const thinking = thinkingFor(this.model);
-        const resp = await client.messages.create(
-          {
-            model: this.model,
-            max_tokens: opts.maxTokens ?? AI_CONFIG.MAX_TOKENS,
-            system: opts.system,
-            messages: opts.messages,
-            ...(thinking ? { thinking } : {}),
-          },
-          { signal },
-        );
-        const text = resp.content
-          .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-          .map((b) => b.text)
-          .join('');
-        const usage = this.buildUsage(resp.usage);
-        this.budget?.increment(usage);
-        this.breadcrumb('chat', usage);
-        return {
-          text,
-          usage,
-          model: resp.model,
-          stopReason: resp.stop_reason,
-        };
-      },
-      opts.signal,
-    );
+    const result = await this.runWithBreaker(async (signal) => {
+      const client = await this.getClient();
+      const thinking = thinkingFor(this.model);
+      const resp = await client.messages.create(
+        {
+          model: this.model,
+          max_tokens: opts.maxTokens ?? AI_CONFIG.MAX_TOKENS,
+          system: opts.system,
+          messages: opts.messages,
+          ...(thinking ? { thinking } : {}),
+        },
+        { signal },
+      );
+      const text = resp.content
+        .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+        .map((b) => b.text)
+        .join('');
+      const usage = this.buildUsage(resp.usage);
+      this.budget?.increment(usage);
+      this.breadcrumb('chat', usage);
+      return {
+        text,
+        usage,
+        model: resp.model,
+        stopReason: resp.stop_reason,
+      };
+    }, opts.signal);
     const problem = classifyAnswer(result.stopReason, result.text);
     if (problem) throw this.answerProblemError(problem, result);
     return result;
@@ -268,17 +261,15 @@ export class AnthropicAdapter implements AIClient {
 
   /**
    * The error an unusable answer fails its call with. Its message is written
-   * for the user and shown as it is by the page that asked, so it carries no
-   * `[ai:kind]` prefix; the kind travels on `aiErrorVerdict`.
+   * for the user and shown as it is by the page that asked; the kind travels
+   * on `aiErrorVerdict`.
    */
   private answerProblemError(verdict: AIAnswerVerdict, result: AIChatResult): Error {
     this.logger?.warn(
       { model: result.model, stopReason: result.stopReason, problem: verdict.kind },
       'anthropic answer not used',
     );
-    const err = new Error(
-      this.answerProblemMessage?.(verdict.kind) ?? ANSWER_PROBLEM_MESSAGES[verdict.kind],
-    );
+    const err = new Error(this.errorMessage(verdict.kind));
     (err as Error & { aiErrorVerdict?: AIErrorVerdict }).aiErrorVerdict = verdict;
     return err;
   }
@@ -332,14 +323,13 @@ export class AnthropicAdapter implements AIClient {
   // ── internals ────────────────────────────────────────────────────────────
 
   private async runWithBreaker<R>(
-    method: 'chat',
     runner: (signal: AbortSignal) => Promise<R>,
     externalSignal?: AbortSignal,
   ): Promise<R> {
     // Fast-fail when the breaker is open and not yet ready for half-open.
     if (!this.breaker.acquirePermit()) {
       this.maybeEmitStateChange();
-      throw new Error('AI provider circuit breaker open. Try again in ~5 min.');
+      throw this.pausedError();
     }
 
     const ctrl = new AbortController();
@@ -364,6 +354,7 @@ export class AnthropicAdapter implements AIClient {
       const verdict = classifyAnthropicError(err);
       if (verdict.shouldTripBreaker) {
         this.breaker.recordFailure();
+        this.lastFailureAt = Date.now();
         this.telemetryBreakerFailure(verdict);
       } else if (verdict.kind !== 'cancelled') {
         // Non-trip failure (auth / invalid-request / transient): record success
@@ -372,7 +363,7 @@ export class AnthropicAdapter implements AIClient {
       }
       this.breaker.releasePermit();
       this.maybeEmitStateChange(verdict);
-      throw this.rewrap(err, verdict, method);
+      throw this.failedCallError(err, verdict);
     } finally {
       if (abortListener && externalSignal) {
         externalSignal.removeEventListener('abort', abortListener);
@@ -395,11 +386,7 @@ export class AnthropicAdapter implements AIClient {
   private async createClient(): Promise<Anthropic> {
     const apiKey = await this.storage.getSecret(SECRET_KEY);
     if (!apiKey) {
-      throw new Error(
-        // No command sets the key: the only place that stores one is the
-        // Settings page of the webview.
-        'Anthropic API key not configured. Add it in SandForge Settings > AI > API key.',
-      );
+      throw Object.assign(new Error('no API key stored'), { code: NO_KEY_CODE });
     }
     // Lazy SDK load: the require only happens on the first actual AI call,
     // never at activation (the SDK is external to the bundle).
@@ -458,30 +445,46 @@ export class AnthropicAdapter implements AIClient {
     }
   }
 
-  private rewrap(err: unknown, verdict: AIErrorVerdict, _method: string): Error {
-    if (verdict.kind === 'cancelled') {
-      // Preserve the original APIUserAbortError reference so callers can do
-      // `if (err instanceof APIUserAbortError)`. Duck-typed by name (same
-      // rationale as errorClassifier): the SDK class is not statically
-      // importable here now that the SDK loads lazily.
-      if (
-        err &&
-        typeof err === 'object' &&
-        (err as { name?: string }).name === 'APIUserAbortError'
-      ) {
-        return err as Error;
-      }
-      // External-signal-driven abort surfaces as DOMException 'AbortError' in
-      // Node — also pass through unwrapped for the same reason.
-      if (err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError') {
-        return err as Error;
-      }
+  /**
+   * The error a call the API did not answer fails with. Its message is written
+   * for the user and shown as it is by the page that asked; the `[ai:kind]`
+   * code, the status and the API's own words go to the log. An aborted
+   * request is no failure to log, and keeps the name the SDK gives it, for a
+   * caller that tells it apart.
+   */
+  private failedCallError(err: unknown, verdict: AIErrorVerdict): Error {
+    if (verdict.kind !== 'cancelled') {
+      this.logger?.warn(
+        { provider: this.provider, kind: verdict.kind, status: verdict.rawStatus },
+        `[ai:${verdict.kind}] ${this.extractAndRedactErrorMessage(err)}`,
+      );
     }
-    const msg = `[ai:${verdict.kind}] ${this.extractAndRedactErrorMessage(err)}`;
-    const wrapped = new Error(msg);
-    (wrapped as Error & { aiErrorVerdict?: AIErrorVerdict }).aiErrorVerdict = verdict;
-    (wrapped as Error & { cause?: unknown }).cause = err;
-    return wrapped;
+    const retryAt =
+      verdict.retryAfterMs === undefined ? undefined : new Date(Date.now() + verdict.retryAfterMs);
+    const failed = Object.assign(new Error(this.errorMessage(verdict.kind, retryAt)), {
+      aiErrorVerdict: verdict,
+      cause: err,
+    });
+    if (verdict.kind === 'cancelled' && err instanceof Error) failed.name = err.name;
+    return failed;
+  }
+
+  /** The error of a call not sent, because the breaker is open. */
+  private pausedError(): Error {
+    const verdict: AIErrorVerdict = {
+      kind: 'paused',
+      shouldTripBreaker: false,
+      shouldRetry: true,
+    };
+    this.logger?.warn(
+      { provider: this.provider, kind: verdict.kind },
+      '[ai:paused] AI provider circuit breaker open: request not sent',
+    );
+    const asksAgainAt = this.lastFailureAt + this.breaker.getConfig().resetTimeout;
+    const retryAt = new Date(Math.max(asksAgainAt, Date.now()));
+    return Object.assign(new Error(this.errorMessage(verdict.kind, retryAt)), {
+      aiErrorVerdict: verdict,
+    });
   }
 
   /**
