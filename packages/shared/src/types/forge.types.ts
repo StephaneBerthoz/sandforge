@@ -1887,7 +1887,10 @@ export interface ForgeSweepFound {
  *   but a removal of it — someone else, or the run's own user after the run
  *   —, kept unless the removal includes what changed; `changedIn`, how many
  *   of them fall in each class, which a list counts out of what a class it
- *   takes would delete.
+ *   takes would delete;
+ * - `changedDuring`: of `changed`, those someone else than the run's user
+ *   changed while the run was still writing. Absent when there were none, and
+ *   from the sweep of anything but a Forge run.
  */
 export interface ForgeSweepClasses {
   made: number;
@@ -1897,6 +1900,7 @@ export interface ForgeSweepClasses {
   untied: number;
   changed?: number;
   changedIn?: Partial<Record<'made' | 'madeOver' | 'late' | 'untied', number>>;
+  changedDuring?: number;
 }
 
 /** An object a sweep could not look at, and why, in the org's words or the sweep's. */
@@ -2097,6 +2101,8 @@ export interface ForgeSweepObjectResult {
   alreadyGone: number;
   /** Modified since the run by someone other than a removal of it: kept unless the request included what changed. */
   keptChanged: number;
+  /** Of `keptChanged`, those counted in `ForgeSweepClasses.changedDuring`. Absent when there were none. */
+  keptChangedDuring?: number;
   /** Refused by the org. */
   refused: number;
   /** Why records were refused, in the org's words: each reason once, a few at most. */
@@ -2163,6 +2169,8 @@ export interface ForgeSweepMark {
   deleted: number;
   /** Records the last sweep kept, changed since the run. */
   keptChanged: number;
+  /** Of those, the ones someone else changed while the run was still writing. Absent when there were none. */
+  keptChangedDuring?: number;
   /** Records the org refused the last sweep. */
   refused: number;
 }

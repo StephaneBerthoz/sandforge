@@ -105,7 +105,8 @@ function perObject(counts: readonly ForgeRemovalLeftCount[]): string {
 
 /** How one object's records fall in the classes the extension put them in, those it found. */
 function classParts(t: TFunction, classes: ForgeSweepClasses): string[] {
-  const { made, sameSave = 0, madeOver, late, untied, changed = 0 } = classes;
+  const { made, sameSave = 0, madeOver, late, untied, changedDuring: during = 0 } = classes;
+  const changed = (classes.changed ?? 0) - during;
   return [
     made > 0 ? counted(t, 'runRemoval.sweep.classMade', made) : '',
     sameSave > 0 ? counted(t, 'runRemoval.sweep.classSameSave', sameSave) : '',
@@ -113,6 +114,7 @@ function classParts(t: TFunction, classes: ForgeSweepClasses): string[] {
     late > 0 ? counted(t, 'runRemoval.sweep.classLate', late) : '',
     untied > 0 ? counted(t, 'runRemoval.sweep.classUntied', untied) : '',
     changed > 0 ? counted(t, 'runRemoval.sweep.classChanged', changed) : '',
+    during > 0 ? counted(t, 'runRemoval.sweep.classChangedDuring', during) : '',
   ].filter(Boolean);
 }
 
@@ -595,6 +597,20 @@ export const ForgeRemovalSweep: React.FC<ForgeRemovalSweepProps> = ({
   );
 };
 
+/** What a sweep kept as changed: since the run, and, apart, by someone else as it still wrote. */
+function keptChangedParts(
+  t: TFunction,
+  {
+    keptChanged,
+    keptChangedDuring: during = 0,
+  }: Pick<ForgeSweepMark, 'keptChanged' | 'keptChangedDuring'>,
+): string[] {
+  return [
+    keptChanged > during ? counted(t, 'runRemoval.resultChanged', keptChanged - during) : '',
+    during > 0 ? counted(t, 'runRemoval.resultChangedDuring', during) : '',
+  ];
+}
+
 /** What became of one object's records in a sweep, the counts that are not zero. */
 function sweepParts(t: TFunction, object: ForgeSweepObjectResult): string[] {
   const after = object.afterRemoval ?? 0;
@@ -613,7 +629,7 @@ function sweepParts(t: TFunction, object: ForgeSweepObjectResult): string[] {
     // from, and the org took them along. Said "already gone" alone, a contact
     // role made by hand read as taken by someone else.
     along > 0 ? counted(t, 'runRemoval.sweep.resultWithRemoval', along) : '',
-    object.keptChanged > 0 ? counted(t, 'runRemoval.resultChanged', object.keptChanged) : '',
+    ...keptChangedParts(t, object),
     // Kept for what someone hung under them since, which would go with them.
     held > 0
       ? counted(t, 'runRemoval.resultHeld', held, { objects: (object.heldBy ?? []).join(', ') })
@@ -719,7 +735,7 @@ export const ForgeRunSweepMark: React.FC<ForgeRunSweepMarkProps> = ({ mark }) =>
   const { t } = useTranslation();
   const parts = [
     counted(t, 'runRemoval.resultDeleted', mark.deleted),
-    mark.keptChanged > 0 ? counted(t, 'runRemoval.resultChanged', mark.keptChanged) : '',
+    ...keptChangedParts(t, mark),
     mark.refused > 0 ? counted(t, 'runRemoval.resultRefused', mark.refused) : '',
   ].filter(Boolean);
   return (

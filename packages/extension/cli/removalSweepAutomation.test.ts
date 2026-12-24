@@ -463,6 +463,26 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
     });
   });
 
+  it.runIf(name === 'sandforge-clone')(
+    'keeps the asset the automation made that a colleague changed while the run was still writing, and says so',
+    async () => {
+      Object.assign(org.row('Asset', ASSET) ?? {}, {
+        LastModifiedById: fakeId('005', 2),
+        LastModifiedDate: '2026-10-01T10:00:05.000+0000',
+      });
+
+      expect(await remove('--sweep', '--mute-automation')).toBe(3);
+
+      expect(org.ids('Asset')).toEqual([ASSET]);
+      expect(stdout).toContain(
+        '  Asset: 1 kept, changed by someone else while the run was still writing of 1',
+      );
+
+      expect(await remove('--sweep', '--mute-automation', '--include-changed')).toBeUndefined();
+      expect(org.ids('Asset')).toEqual([]);
+    },
+  );
+
   describe('that leaves a task tied to nothing of the run', () => {
     beforeEach(() => {
       org.add('Task', rec(fakeId('00T', 1), 'Loose task'));

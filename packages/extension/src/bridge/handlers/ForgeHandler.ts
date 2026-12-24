@@ -8843,6 +8843,7 @@ export class ForgeHandler implements DomainHandler {
         remap,
         automation: sweepAutomationOf(automation),
         ...(entry.runUserId ? { runUserId: entry.runUserId } : {}),
+        readWhoChanged: true,
         ties: await this.tiesOf(entry),
         ...(otherParts.length > 0 ? { otherParts } : {}),
         ...(signal ? { signal } : {}),

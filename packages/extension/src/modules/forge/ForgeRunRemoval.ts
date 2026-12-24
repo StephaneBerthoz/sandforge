@@ -3610,8 +3610,7 @@ async function changesWhileWriting(
     for (const { objectApiName, count } of records.objects) now.records(objectApiName, count);
   }
   for (const [change, objectApiName, { start, end }] of read()) {
-    const ofTheRun = change.modified >= start && change.modified <= end;
-    if (ofTheRun || change.created >= start) now.changed(objectApiName, change, !ofTheRun);
+    now.since(objectApiName, change, { start, end });
   }
   const kept = [...parts, ...from.alongside].flatMap(({ span }) => span.lastModified ?? []);
   const changes = new ChangesWhileWriting(
@@ -3973,6 +3972,8 @@ export interface SweptReading {
   includeChanged: boolean;
   /** The user the run wrote as, by Salesforce id. */
   runUserId?: string;
+  /** As {@link DependentsContext.changes}. */
+  changes?: ChangesWhileWriting;
 }
 
 /**
@@ -4015,6 +4016,7 @@ export function sweptHeldCheck(
     includeChanged: reading.includeChanged,
     automationMade: keysAsAsked(reading.taken),
     ...(reading.runUserId ? { runUser: recordKey(reading.runUserId) } : {}),
+    ...(reading.changes ? { changes: reading.changes } : {}),
   });
   return async (objectApiName, ids) => {
     // Read as what goes along with a record of the run is read: for what

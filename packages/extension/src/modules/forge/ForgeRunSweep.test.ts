@@ -2732,6 +2732,101 @@ describe('what a sweep takes', () => {
     });
   });
 
+  describe('what someone else changed while the run was still writing', () => {
+    const INTEGRATION = id('005', 3);
+    const FOLLOW_UP = id('00T', 1);
+    const asked: Partial<SweepInput> = { readWhoChanged: true };
+    /** The org of a run the task of whose case, opened by its flow, `by` changed `seconds` after. */
+    function changedBy(by: string, seconds: number): TiedOrg {
+      const org = tiedOrg();
+      for (const user of [COLLEAGUE, INTEGRATION]) {
+        org.add('User', { ...rec(user, 'Someone', COLLEAGUE, BEFORE), UserType: 'Standard' });
+      }
+      Object.assign(org.row('Task', FOLLOW_UP) ?? {}, {
+        LastModifiedById: by,
+        LastModifiedDate: at(seconds),
+      });
+      return org;
+    }
+    /** What a sweep of it did, and what its list said of the tasks before. */
+    async function swept(org: TiedOrg, overrides: Partial<SweepInput>, options = NO_SPANS) {
+      const listing = await listSweep(org, tiedInput({}, overrides));
+      const result = await sweepRunRecords(org, tiedInput({}, overrides), options);
+      return {
+        classes: listing.found.find((found) => found.objectApiName === 'Task')?.classes,
+        tasks: result.objects.find((object) => object.objectApiName === 'Task'),
+        left: org.ids('Task').includes(FOLLOW_UP),
+      };
+    }
+
+    it('is kept, and said so, by the sweep of a clone, unless it includes what changed', async () => {
+      const org = changedBy(COLLEAGUE, 40);
+
+      const kept = await swept(org, asked);
+
+      expect(kept.classes).toMatchObject({ changed: 1, changedIn: { made: 1 }, changedDuring: 1 });
+      expect(kept.tasks).toMatchObject({
+        found: 2,
+        deleted: 1,
+        keptChanged: 1,
+        keptChangedDuring: 1,
+      });
+      expect(kept.left).toBe(true);
+
+      const included = await swept(org, asked, { ...NO_SPANS, includeChanged: true });
+      expect(included.left).toBe(false);
+    });
+
+    it('goes when that is the integration of the target, which wrote to each record of the run too', async () => {
+      const lastModified = [
+        {
+          objectApiName: 'Case',
+          records: 9,
+          by: [{ userId: INTEGRATION, records: 9, soon: 9 }],
+        },
+      ];
+      const writtenBetween = { first: FIRST_WRITE, last: LAST_WRITE, lastModified };
+      const counted = changedBy(INTEGRATION, 4);
+
+      expect((await swept(counted, { ...asked, writtenBetween })).left).toBe(false);
+
+      // Of a run that counted nothing, told by the run's own records.
+      const uncounted = changedBy(INTEGRATION, 4);
+      for (const [object, recordId] of [
+        ['Account', ACCOUNT],
+        ['Contact', CONTACT],
+        ['Case', CASE],
+      ]) {
+        Object.assign(uncounted.row(object, recordId) ?? {}, {
+          LastModifiedById: INTEGRATION,
+          LastModifiedDate: at(3),
+        });
+      }
+      expect((await swept(uncounted, asked)).left).toBe(false);
+
+      // And kept when nothing shows it writes to them all.
+      expect((await swept(changedBy(INTEGRATION, 4), asked)).left).toBe(true);
+    });
+
+    it('keeps what the sweep takes with a comment of the run’s flow a colleague rewrote meanwhile under it', async () => {
+      const org = changedBy(RUN_USER, 1);
+      Object.assign(org.row('FeedComment', id('0D7', 1)) ?? {}, {
+        LastModifiedById: COLLEAGUE,
+        LastModifiedDate: at(40),
+      });
+
+      const result = await sweepRunRecords(org, tiedInput({}, asked), NO_SPANS);
+
+      expect(org.ids('FeedComment')).toEqual([id('0D7', 1)]);
+      expect(org.ids('FeedItem')).toEqual([id('0D5', 1)]);
+      expect(result.objects.find((o) => o.objectApiName === 'FeedItem')).toMatchObject({
+        deleted: 0,
+        keptDependents: 1,
+        heldBy: ['FeedComment'],
+      });
+    });
+  });
+
   it('says left only what the org still holds once the run’s records went, the rest gone along with them', async () => {
     // Run for real on the trap org: "left, made late: DuplicateRecordItem: 25"
     // once the removal was through, of items the org had deleted with their

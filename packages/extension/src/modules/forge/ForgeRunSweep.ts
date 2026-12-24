@@ -99,6 +99,12 @@ import {
   type RecordKeys,
   type RemovalOrg,
 } from './ForgeRunRemoval.js';
+import {
+  changesOfFound,
+  foundChangeOf,
+  type ChangesWhileWriting,
+  type FoundChange,
+} from './changedWhileWriting.js';
 import { DUPLICATE_SET_OBJECT, duplicateSetsRead } from './duplicateRecordSets.js';
 import {
   LATE_WITHIN_MS,
@@ -463,6 +469,13 @@ export interface SweepInput {
     part: number;
     created: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>;
   }>;
+  /**
+   * Read as changed since the run what someone else than its user changed
+   * while it was still writing, as its removal does
+   * (`RunRemovalOptions.readWhoChanged`): a task a flow opened, which a
+   * colleague had taken up before the run ended, was deleted with the rest.
+   */
+  readWhoChanged?: true;
   /** Stops the sweep before its next call to the org. */
   signal?: AbortSignal;
   /**
@@ -517,6 +530,8 @@ interface SweepRow {
   modifiedBy?: string;
   /** When it was created: what tells a record changed since from a record made late. */
   created: number;
+  /** Whose its last change was, where its dates do not tell it: see {@link SweepInput.readWhoChanged}. */
+  changedBy?: FoundChange;
   /** Its class, which says whether it is taken. */
   class: SweepClass;
   sameSave?: boolean;
@@ -548,6 +563,8 @@ interface SweepFindings {
    * stays is that record's report, and stays with it.
    */
   reports?: Map<string, string[]>;
+  /** What told whose the last changes of the records found were, when it was asked. */
+  changes?: ChangesWhileWriting;
 }
 
 /** The flag of a contact that tells a person account's own. */
@@ -1286,6 +1303,7 @@ function classify(
         sameSave: tie.sameSave,
         turn: tie.turn,
         ...(row.modifiedBy !== undefined ? { modifiedBy: row.modifiedBy } : {}),
+        ...(row.changedBy !== undefined ? { changedBy: row.changedBy } : {}),
         ...(row.name !== undefined ? { name: row.name } : {}),
       });
     }
@@ -1294,6 +1312,7 @@ function classify(
     const classes: ForgeSweepClasses = { made: 0, madeOver: 0, late: 0, untied: 0 };
     let sameSave = 0;
     let changed = 0;
+    let changedDuring = 0;
     // By class: a list counted a task changed since among what --sweep-untied
     // would delete, which the sweep then kept.
     const changedIn: NonNullable<ForgeSweepClasses['changedIn']> = {};
@@ -1303,6 +1322,7 @@ function classify(
       if (changedSince(row, lastWrite, removalSpans)) {
         changed++;
         changedIn[row.class] = (changedIn[row.class] ?? 0) + 1;
+        if (row.changedBy === 'someone') changedDuring++;
       }
     }
     listing.found.push({
@@ -1317,6 +1337,7 @@ function classify(
         ...classes,
         ...(sameSave > 0 ? { sameSave } : {}),
         ...(changed > 0 ? { changed, changedIn } : {}),
+        ...(changedDuring > 0 ? { changedDuring } : {}),
       },
     });
     if (classes.untied > 0) untied.push({ objectApiName, count: classes.untied });
@@ -1617,6 +1638,23 @@ async function findTied(
     madeEarlier: new Set((ties.madeEarlier ?? []).map(recordKey)),
     lateEarlier: new Set((ties.lateEarlier ?? []).map(recordKey)),
   });
+  if (input.readWhoChanged) {
+    const wrote = { start: window.from, end: last };
+    const { lastModified } = input.writtenBetween ?? {};
+    const changes = await changesOfFound(org, found, {
+      created: input.created,
+      user,
+      wrote,
+      lastModified,
+    });
+    findings.changes = changes;
+    for (const [objectApiName, rows] of found) {
+      for (const row of rows) {
+        const changedBy = foundChangeOf(changes, objectApiName, row, wrote);
+        if (changedBy) row.changedBy = changedBy;
+      }
+    }
+  }
   classify(found, tied, ties, findings, last, removalSpans);
   if (stopped()) return halt();
   await setsOfWhatItTakes(org, describes, findings, {
@@ -1772,12 +1810,18 @@ async function setsOfWhatItTakes(
  * load was listed among what --sweep-untied deletes, unchanged. What the
  * automation writes after the last write's save reads as changed since too,
  * and is kept unless the request includes what changed.
+ *
+ * Told who changed it (`SweepInput.readWhoChanged`), what someone else
+ * changed as the run still wrote is changed too, and what an automation that
+ * writes to every record changed right after one was created is not, though
+ * the run had ended.
  */
 function changedSince(
   row: SweepRow,
   lastWrite: number,
   removalSpans: readonly ForgeRemovalSpan[],
 ): boolean {
+  if (row.changedBy !== undefined) return row.changedBy === 'someone';
   const since = Math.max(lastWrite, row.created) + SAME_SAVE_MS;
   return !(row.modified <= since) && !byRemoval(row, removalSpans);
 }
@@ -2058,6 +2102,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
       removalSpans: options.removalSpans,
       includeChanged: options.includeChanged,
       ...(findings.user ? { runUserId: findings.user } : {}),
+      ...(findings.changes ? { changes: findings.changes } : {}),
     });
     const order = await removalOrder(
       describing,
@@ -2349,6 +2394,9 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
         for (const row of all) {
           if (keptAsChanged(row, findings)) {
             sweep.result.keptChanged++;
+            if (row.changedBy === 'someone') {
+              sweep.result.keptChangedDuring = (sweep.result.keptChangedDuring ?? 0) + 1;
+            }
             continue;
           }
           // Kept for what stays under it: never sent, nor let go along with
@@ -2543,10 +2591,12 @@ export function sweepMarkOf(
   if (result.status === 'refused') return undefined;
   const sum = (count: (object: ForgeSweepObjectResult) => number): number =>
     result.objects.reduce((total, object) => total + count(object), 0);
+  const during = sum((object) => object.keptChangedDuring ?? 0);
   return {
     sweptAt,
     deleted: (earlier?.deleted ?? 0) + sum((object) => object.deleted),
     keptChanged: sum((object) => object.keptChanged),
+    ...(during > 0 ? { keptChangedDuring: during } : {}),
     refused: sum((object) => object.refused),
   };
 }

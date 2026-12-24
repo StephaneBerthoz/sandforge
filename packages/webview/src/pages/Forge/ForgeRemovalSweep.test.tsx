@@ -283,6 +283,75 @@ describe('ForgeSweepListingView', () => {
     expect(screen.getByTestId('forge-sweep-classes-Asset').textContent).toBe('1 made for the run');
   });
 
+  it('says apart, before and after, what someone else changed while the run was still writing', () => {
+    const during: ForgeSweepListing = {
+      ...TOLD,
+      found: [
+        {
+          objectApiName: 'Task',
+          count: 3,
+          names: [],
+          classes: {
+            made: 3,
+            madeOver: 0,
+            late: 0,
+            untied: 0,
+            changed: 2,
+            changedIn: { made: 2 },
+            changedDuring: 1,
+          },
+        },
+      ],
+    };
+    const words =
+      '1 kept, changed since the run · 1 kept, changed by someone else while the run was still writing';
+    const { unmount } = render(<ForgeSweepListingView listing={during} />);
+    expect(screen.getByTestId('forge-sweep-classes-Task').textContent).toBe(
+      '3 made for the run · 1 changed since the run, kept unless you include what changed · ' +
+        '1 changed by someone else while the run was still writing, kept unless you include what changed',
+    );
+    unmount();
+
+    render(
+      <ForgeRunSweepResult
+        org="DEV-SANDBOX"
+        result={{
+          status: 'partial',
+          objects: [
+            {
+              objectApiName: 'Task',
+              found: 3,
+              deleted: 1,
+              alreadyGone: 0,
+              keptChanged: 2,
+              keptChangedDuring: 1,
+              refused: 0,
+              reasons: [],
+            },
+          ],
+          unread: [],
+          handWork: [],
+        }}
+      />,
+    );
+    expect(screen.getByTestId('forge-sweep-result-Task').textContent).toBe(
+      `Task: 1 deleted · ${words}`,
+    );
+
+    render(
+      <ForgeRunSweepMark
+        mark={{
+          sweptAt: '2026-10-15T09:30:00.000Z',
+          deleted: 1,
+          keptChanged: 2,
+          keptChangedDuring: 1,
+          refused: 0,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('forge-sweep-mark').textContent).toContain(`1 deleted · ${words}`);
+  });
+
   it('counts out of what it takes with no more asked what changed since the run, which it keeps', () => {
     // Run for real on the trap org: a list counted among what the sweep took a
     // task changed since the run, which the sweep then kept.

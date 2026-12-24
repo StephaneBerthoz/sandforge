@@ -89,6 +89,7 @@ const runRemovalsSchema = z.object({
       sweptAt: summaryDateSchema,
       deleted: z.number().int().nonnegative(),
       keptChanged: z.number().int().nonnegative(),
+      keptChangedDuring: z.number().int().nonnegative().optional(),
       refused: z.number().int().nonnegative(),
     })
     .optional(),

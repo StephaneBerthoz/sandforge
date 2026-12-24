@@ -107,6 +107,7 @@ const planSchema = z.object({
       sweptAt: dateSchema,
       deleted: z.number().int().nonnegative(),
       keptChanged: z.number().int().nonnegative(),
+      keptChangedDuring: z.number().int().nonnegative().optional(),
       refused: z.number().int().nonnegative(),
     })
     .optional(),

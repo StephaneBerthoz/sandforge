@@ -670,7 +670,9 @@ function countsOfObjects(counts: readonly ForgeRemovalLeftCount[]): string {
  * else" was said of a task the run's own user had changed.
  */
 function classWords(classes: ForgeSweepClasses, take: SweepClassArgs): string {
-  const changed = classes.changed ?? 0;
+  const during = classes.changedDuring ?? 0;
+  const changed = (classes.changed ?? 0) - during;
+  const kept = take.includeChanged === true ? '' : ', kept';
   return [
     classes.made > 0
       ? `${classes.made} made for the run` +
@@ -679,8 +681,9 @@ function classWords(classes: ForgeSweepClasses, take: SweepClassArgs): string {
     classes.madeOver > 0 ? `${classes.madeOver} under records the run wrote over` : '',
     classes.late > 0 ? `${classes.late} late` : '',
     classes.untied > 0 ? `${classes.untied} tied to nothing of the run` : '',
-    changed > 0
-      ? `${changed} of them changed since the run${take.includeChanged === true ? '' : ', kept'}`
+    changed > 0 ? `${changed} of them changed since the run${kept}` : '',
+    during > 0
+      ? `${during} of them changed by someone else while the run was still writing${kept}`
       : '',
   ]
     .filter(Boolean)
@@ -1128,6 +1131,8 @@ export function sweepLines(result: ForgeSweepResult): string[] {
       // along: no record of the run pointed at them.
       const under = Math.min(object.afterRemovalUnder ?? 0, after);
       const along = object.withRemoval ?? 0;
+      const during = object.keptChangedDuring ?? 0;
+      const changed = object.keptChanged - during;
       const afterWords = [
         after - under > 0
           ? `${after - under} once the records of the run that point at them were gone`
@@ -1149,7 +1154,8 @@ export function sweepLines(result: ForgeSweepResult): string[] {
                 'deleted those: the org took them along)'
               : '')
           : '',
-        object.keptChanged > 0 ? `${object.keptChanged} kept, changed since the run` : '',
+        changed > 0 ? `${changed} kept, changed since the run` : '',
+        during > 0 ? `${during} kept, changed by someone else while the run was still writing` : '',
         (object.keptDependents ?? 0) > 0
           ? `${object.keptDependents} kept for records that stay` +
             ((object.heldBy ?? []).length > 0 ? ` (${(object.heldBy ?? []).join(', ')})` : '')
@@ -1285,6 +1291,7 @@ export async function cliSweepInput(
             },
           },
     ...(runUserId ? { runUserId } : {}),
+    readWhoChanged: true,
     ties: writtenOver.length > 0 ? { ...ties, writtenOver } : ties,
     ...(signal ? { signal } : {}),
   };

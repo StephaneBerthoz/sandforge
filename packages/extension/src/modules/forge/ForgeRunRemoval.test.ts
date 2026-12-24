@@ -3173,6 +3173,32 @@ describe('removeRunRecords', () => {
       expect(org.has('Opportunity', OPPORTUNITY)).toBe(true);
     });
 
+    it('names no stamp either for one someone changed while that part was still writing, which its removal then keeps', async () => {
+      const org = resumedClone();
+      Object.assign((org.rows.get('Opportunity') ?? [])[0], {
+        LastModifiedDate: new Date(Date.parse(RUN_ENDED) - 1_000).toISOString(),
+        LastModifiedById: COLLEAGUE,
+      });
+      const asked = { runUserId: USER, readWhoChanged: true } as const;
+
+      const resumed = await removeRunRecords(
+        org,
+        RESUMED,
+        options({ ...asked, otherParts: [{ plan: KILLED, span: KILLED_SPAN }] }),
+      );
+      const killed = await removeRunRecords(
+        org,
+        KILLED,
+        options({ ...asked, removalStamps: resumed.otherPartStamps?.[0] }),
+      );
+
+      expect(resumed.otherPartStamps).toEqual([{}]);
+      expect(counts(killed)).toEqual([
+        ['Opportunity', 0, 1],
+        ['Contact', 1, 0],
+      ]);
+    });
+
     it.each([
       ['a colleague changed as the last call of that part was landing', COLLEAGUE],
       ['that call dated anew', USER],

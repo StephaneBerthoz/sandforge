@@ -193,6 +193,16 @@ export class LastModifiedCount {
     }
   }
 
+  /**
+   * Count who last modified a record {@link records} counted, read once the
+   * run had ended: at any time as it wrote, or, since, right after it was
+   * created alone.
+   */
+  since(objectApiName: string, change: LastChange, { start, end }: Wrote): void {
+    const asItWrote = change.modified >= start && change.modified <= end;
+    if (asItWrote || change.created >= start) this.changed(objectApiName, change, !asItWrote);
+  }
+
   /** What a run keeps of what it counted: nothing when the user who made each record was the last to modify it. */
   get kept(): { lastModified?: ForgeLastModified[] } {
     return this.byAnother ? { lastModified: this.counted } : {};
@@ -335,7 +345,7 @@ export class PlaceChanges {
 }
 
 /** When a part of the run wrote, on the org's clock. */
-interface Wrote {
+export interface Wrote {
   start: number;
   end: number;
 }
@@ -357,7 +367,7 @@ function byAnother(change: LastChange, wrote: Wrote, runUser: string | undefined
 
 /** Tells, as a removal reads the records of a run, whose the last change of each was. */
 export class ChangesWhileWriting {
-  private readonly automation: ReadonlyArray<ReadonlyMap<string, Automation>>;
+  private readonly automation: Array<ReadonlyMap<string, Automation>>;
   /** By key, whether the platform works as each user the org was asked of. */
   private readonly asked = new Map<string, boolean>();
   private user?: string;
@@ -439,10 +449,125 @@ export class ChangesWhileWriting {
     return within(change, REACTS_WITHIN_MS) && this.reacted(change, objectApiName);
   }
 
+  /** Tell by one more count of the run's records, read since what was asked. */
+  count(records: readonly ForgeLastModified[], whole: boolean): void {
+    this.automation.push(automationAmong(records, whole));
+  }
+
   /** The change of a record as the run wrote, once {@link learn} was told of it. */
   whose(change: LastChange, objectApiName: string, wrote: Wrote): 'run' | 'automation' | 'someone' {
     if (!byAnother(change, wrote, this.user)) return 'run';
     if (this.asked.get(keyOf(change.modifier ?? '')) === true) return 'run';
     return this.reacted(change, objectApiName) ? 'automation' : 'someone';
   }
+}
+
+/** A record a sweep found that the target's automation made for the run, with who last changed it. */
+export interface FoundRecord {
+  creator: string;
+  created: number;
+  modifiedBy?: string;
+  modified: number;
+}
+
+/** Whose the last change of a record a sweep found was, where that is not the run's own doing. */
+export type FoundChange = 'someone' | 'automation';
+
+/** Of the run's own records, how many objects', and how many of each, are read to tell who writes to them all. */
+const READ_OF_THE_RUN = { objects: 5, records: 200 } as const;
+
+/**
+ * {@link ChangesWhileWriting} for what a sweep found beside the run's records,
+ * told by what the run counted as it ended and by the records found
+ * themselves. Where neither proves a user that shows the org's automation, a
+ * few of the run's own records are read, which that user then changed too: a
+ * run of a version before counted nothing, and a flow may have made one task.
+ *
+ * @param run - The records the run created, the user it wrote as, when it
+ *   wrote, and what it counted as it ended.
+ */
+export async function changesOfFound(
+  org: Pick<OrgSession, 'query'>,
+  found: ReadonlyMap<string, readonly FoundRecord[]>,
+  run: {
+    created: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>;
+    user: string;
+    wrote: Wrote;
+    lastModified?: readonly ForgeLastModified[] | undefined;
+  },
+): Promise<ChangesWhileWriting> {
+  const { wrote } = run;
+  const now = new LastModifiedCount();
+  const asked: Array<[LastChange, string, Wrote]> = [];
+  for (const [objectApiName, rows] of found) {
+    now.records(objectApiName, rows.length);
+    for (const row of rows) {
+      const change = changeOfFound(row);
+      now.since(objectApiName, change, wrote);
+      asked.push([change, objectApiName, wrote]);
+    }
+  }
+  const changes = new ChangesWhileWriting(
+    org,
+    [
+      { records: run.lastModified ?? [], whole: true },
+      { records: now.counted, whole: false },
+    ],
+    { runUser: keyOf(run.user), read: async () => run.user },
+  );
+  await changes.learn(asked);
+  const untold = asked.some(
+    ([change, object]) =>
+      changes.whose(change, object, wrote) === 'someone' ||
+      (change.modified > wrote.end &&
+        change.modifier !== undefined &&
+        keyOf(change.modifier) !== keyOf(run.user) &&
+        within(change, REACTS_WITHIN_MS) &&
+        !changes.reactedSoon(change, object)),
+  );
+  if (!untold) return changes;
+  const ofTheRun = new LastModifiedCount();
+  const most = [...run.created]
+    .sort((a, b) => b.ids.length - a.ids.length)
+    .slice(0, READ_OF_THE_RUN.objects);
+  for (const { objectApiName, ids } of most) {
+    try {
+      const rows = await readRecordsById(
+        org,
+        objectApiName,
+        LAST_CHANGE_COLUMNS,
+        ids.slice(0, READ_OF_THE_RUN.records),
+      );
+      ofTheRun.records(objectApiName, rows.length);
+      for (const row of rows) ofTheRun.since(objectApiName, lastChangeOf(row), wrote);
+    } catch {
+      // An object that does not say who changed its records tells nothing.
+    }
+  }
+  changes.count(ofTheRun.counted, false);
+  return changes;
+}
+
+/** {@link LastChange} of a record a sweep found. */
+const changeOfFound = ({ creator, created, modifiedBy, modified }: FoundRecord): LastChange => ({
+  ...(modifiedBy !== undefined ? { modifier: modifiedBy } : {}),
+  creator,
+  created,
+  modified,
+});
+
+/**
+ * Whose the last change of a record a sweep found was: someone's, made while
+ * the run wrote; or, right after the record was created, though the run had
+ * ended, the target's automation's. Nothing where the dates tell it alone.
+ */
+export function foundChangeOf(
+  changes: ChangesWhileWriting,
+  objectApiName: string,
+  row: FoundRecord,
+  wrote: Wrote,
+): FoundChange | undefined {
+  const change = changeOfFound(row);
+  if (changes.whose(change, objectApiName, wrote) === 'someone') return 'someone';
+  return changes.reactedSoon(change, objectApiName) ? 'automation' : undefined;
 }

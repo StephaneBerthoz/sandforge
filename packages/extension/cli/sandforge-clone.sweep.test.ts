@@ -999,6 +999,54 @@ describe('sweepListingLines', () => {
       expect(lines.join('\n')).not.toContain('someone else');
     });
 
+    it('says apart what someone else changed while the run was still writing, before and after', () => {
+      const [tasks, feed] = CHANGED.found;
+      const during: ForgeSweepListing = {
+        ...CHANGED,
+        found: [
+          {
+            ...tasks,
+            classes: {
+              made: 0,
+              madeOver: 0,
+              late: 0,
+              untied: 30,
+              changed: 3,
+              changedIn: { untied: 3 },
+              changedDuring: 2,
+            },
+          },
+          feed,
+        ],
+      };
+      expect(sweepListingLines(during, 'TGT', { sweepUntied: true })).toContain(
+        '  Task: 30 — 30 tied to nothing of the run, 1 of them changed since the run, kept, ' +
+          '2 of them changed by someone else while the run was still writing, kept (Trap follow-up, …)',
+      );
+      expect(
+        sweepLines({
+          status: 'partial',
+          objects: [
+            {
+              objectApiName: 'Task',
+              found: 30,
+              deleted: 27,
+              alreadyGone: 0,
+              keptChanged: 3,
+              keptChangedDuring: 2,
+              refused: 0,
+              reasons: [],
+            },
+          ],
+          unread: [],
+          handWork: [],
+        }),
+      ).toContain(
+        '  Task: 27 deleted, 1 kept, changed since the run, ' +
+          '2 kept, changed by someone else while the run was still writing of 30',
+      );
+    });
+
     it('counts it among what goes once what changed is included', () => {
       const lines = sweepListingLines(CHANGED, 'TGT', { sweepUntied: true, includeChanged: true });
 

@@ -687,6 +687,16 @@ describe('writtenSince', () => {
     ).toEqual({ first: '2026-09-20T10:00:00.000Z', last: WRITTEN.last });
   });
 
+  it('keeps who had modified the run’s records as it ended, the window moved', async () => {
+    const lastModified = [{ objectApiName: 'Account', records: 1, by: [] }];
+    expect(
+      await writtenSince(
+        { ...WRITTEN, lastModified },
+        { at: '2026-09-20T09:55:00.000Z', serverTime: orgClock, now },
+      ),
+    ).toEqual({ first: '2026-09-20T10:00:00.000Z', last: WRITTEN.last, lastModified });
+  });
+
   it('ends the window at the run’s last write when it came after its last record, moved onto the org’s clock', async () => {
     // The run updated accounts until 10:09 by this machine's clock, 10:14 by
     // the org's, after the last record it created: the tasks the target's

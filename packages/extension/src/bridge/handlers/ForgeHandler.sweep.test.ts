@@ -302,6 +302,27 @@ describe('a sweep asked with a removal', () => {
     mockGetConn.mockResolvedValue(org.conn as never);
   });
 
+  it('keeps the review the automation opened that a colleague took up while the run was still writing, and says so', async () => {
+    Object.assign(org.row('Task', REVIEW) ?? {}, {
+      LastModifiedById: COLLEAGUE,
+      LastModifiedDate: at(60),
+    });
+
+    await handler.handle(buildMsg('forge:undo-sweep:request', { forgeId: 'forge-1' }));
+    expect(listed()?.found.find((found) => found.objectApiName === 'Task')?.classes).toMatchObject({
+      changed: 1,
+      changedDuring: 1,
+    });
+
+    await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1', sweep: true }));
+    expect(org.ids('Task')).toContain(REVIEW);
+    expect(answer()?.sweep?.objects.find((o) => o.objectApiName === 'Task')).toMatchObject({
+      keptChanged: 1,
+      keptChangedDuring: 1,
+    });
+    expect(history()[0].sweep).toMatchObject({ keptChanged: 1, keptChangedDuring: 1 });
+  });
+
   it('takes what the automation made around the run’s records: before them, with them, and what waited for them', async () => {
     await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1', sweep: true }));
 

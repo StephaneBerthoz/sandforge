@@ -586,6 +586,8 @@ export async function writtenSince(
   return {
     first: began === first ? written.first : new Date(began).toISOString(),
     last: ended === last ? written.last : new Date(ended).toISOString(),
+    // Who had modified what it created as it ended stays told.
+    ...(written.lastModified ? { lastModified: written.lastModified } : {}),
   };
 }
 
