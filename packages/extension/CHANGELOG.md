@@ -5,6 +5,40 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.94.0] - 2026-12-24
+
+Open SandForge from a link, read which personal data a clone copies as it is, and take back a clone without losing what a colleague changed. A script, a CI job or an AI agent that runs SandForge: read [what changes for it](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/upgrading.md) first.
+
+### Added
+
+- **Links**: `vscode://StephaneBerthoz.sandforge/<page>` opens SandForge on that page, from a guide, a ticket or a post, and does nothing more.
+- **Seed**: Copy link, on each built-in template, copies an address that opens its confirmation; nothing is written before Start seeding.
+- **AI agent**: `anonymizeEverything: true` has an agent's clone replace account names, most addresses and what it finds in texts too.
+- **AI agent**: a dry run names the personal fields it recognizes and would copy as they are, and has the agent ask you first.
+- **Environments**: a `replay` resource takes `accept: { unmask: true, erased: true }`.
+- **Command line and MCP**: `--accept-unmask` and `--accept-erased` on `checkpoint undo` and `replay`, also for an agent; `clone --json` keys `personalFieldsCopied`, `keptRedated`, `takenUnderKept`.
+
+### Changed
+
+- **Checkpoints**: undoing a rewind or replaying a checkpoint is refused, `REWIND_PREDATES_ERASURE`, when it would bring back what DataOps masked or erased since, until you accept it.
+- **Checkpoints**: a rewind leaves in the recycle bin what was deleted before a field you stopped comparing was masked, and ends partial, exit 3: a Rewind step then needs a newer checkpoint.
+- **Forge**: removing a clone keeps, and says, the records the org dated anew while it was stopped; `--include-changed` takes them. Resuming one counts more API requests.
+- **Sync**: the estimate counts apart the requests a duplicate rule may cost, and a record linked to one the same run created has its own count, `linkedToCreated`.
+- **MCP**: `SANDFORGE_ANONYMIZATION=everything` holds for every clone an agent makes, and a value it does not know stops the server.
+- **Extension**: 240 kB lighter to download.
+
+### Fixed
+
+- **Forge**: removing a clone keeps the contact a colleague made as it ran and the records someone changed while it was resumed, and takes back what a call cut short had still written.
+- **Forge**: the preview of a removal counts what the removal will keep, and both say how many records go from under those kept, such as the lines of an order in Draft.
+- **Forge, Environments, Settings**: a clone says what it anonymizes and what stays as it is, and no longer promises every personal field.
+- **Sync**: a record a duplicate rule refused goes again alone and is linked to its match; after a refresh, a sync warns of the personal values the target keeps.
+- **Anonymization**: with everything anonymized, and in a Sync that anonymizes, the subject of a task or an event is read for emails and phone numbers.
+- **Checkpoints**: a masking or an erasure stopped on its way is known to a rewind, and one a restore took back whole no longer holds it.
+- **Frozen Dataset**: Verify reads Not fully checked, not Passed, when a check could not be made.
+- **Environments, CI**: an apply names each field a `forge` resource left empty, and the scratch org recipe skips pull requests from forks.
+- **Navigation**: Home opens from a panel that has shown only its own page.
+
 ## [1.93.0] - 2026-12-23
 
 Take back in one go a clone you stopped and resumed, save a record as an Apex test class, and see what will not go before a run starts. A script or a CI job that runs SandForge: read [what changes for it](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/upgrading.md) first.

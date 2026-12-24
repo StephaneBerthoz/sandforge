@@ -2,6 +2,43 @@
 
 What a script, a CI job or an agent that runs SandForge may have to change, version by version. The [changelog](../changelog.md) says the rest.
 
+## To 1.94.0
+
+Most of these say, or refuse, what 1.93.0 did without a word: personal values a run would give back or copy as they are, and records a removal keeps. The exit codes mean what they did: `1` a run or an org refused it, `2` the command line is to correct, `3` it ended with something to look at.
+
+### Exit codes and refusals
+
+| Before (1.93.0)                                                                                                                                         | From 1.94.0                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checkpoint undo` of a rewind DataOps masked or erased its org after: gave the old values back, or the person                                           | `REWIND_PREDATES_ERASURE`, exit 1, nothing written, until `--accept-unmask` or `--accept-erased` is given                                                                                            |
+| `checkpoint replay` of a checkpoint DataOps masked or erased its org after, or into an org DataOps erased a person from: ran                            | `REWIND_PREDATES_ERASURE`, exit 1, its dry run too. The same two flags accept it; for a masking, `--mask` or `--exclude-object` may be enough, and the refusal says so                               |
+| `env plan` and `env apply` of such a `replay` resource: ran                                                                                             | blocked under the same code, exit 1, until the file says `accept: { unmask: true }` or `accept: { erased: true }`                                                                                    |
+| `checkpoint rewind` to a checkpoint taken before the masking of a field you stopped comparing: brought deleted records back with its old values, exit 0 | leaves them in the recycle bin and ends `partial`, exit 3; `--accept-unmask` brings them back. A Rewind step of an automation fails each time, until it goes to a checkpoint taken after the masking |
+| `SANDFORGE_ANONYMIZATION` in the environment of the MCP server: read by none of its clones, whatever its value                                          | `everything` holds for `clone_record`, `clone_records` and `clone_org_plan`; a value other than `everything` or `standard` stops the server, exit 2                                                  |
+| `clone_org` with a plan made before the server was set to `everything`                                                                                  | `PLAN_GONE`: plan again                                                                                                                                                                              |
+| `clone --resume` with few of the target's daily API requests left: let through on a lower estimate                                                      | its estimate counts, at most, the reads of dates it now makes: it may be refused, `API_BUDGET_EXCEEDED`, exit 1, nothing written, until the target has more left                                     |
+
+### What a run writes, reads or deletes
+
+| Change                                                                                                                                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clone --remove` keeps what it took in 1.93.0: a contact a colleague made as the clone ran, a record someone changed while a resume ran, and a record the org dated anew while the clone was stopped, by an automation too. `--include-changed` takes them |
+| an order in Draft that `clone --remove` keeps still loses the lines the clone wrote under it: the removal and its preview now say how many                                                                                                                 |
+| a Sync sends again, each alone, the records a duplicate rule refused, 200 per object at most, and links them to their match: the estimate counts those requests apart                                                                                      |
+| `--anonymize-everything`, and a Sync that anonymizes, redact emails and phone numbers in the subject of a task or an event                                                                                                                                 |
+
+### Names, output and files
+
+| Change                                                                                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a Sync record linked to one the same run created is under `linkedToCreated`, no longer under `linkedToExisting`; `skipped` is still the sum of both                                                        |
+| a Sync's `delta` gives its other reasons to read every record under `otherReasons`; its estimate counts under `duplicates` the records a duplicate rule may refuse                                         |
+| `frozen verify` prints `verification: NOT FULLY CHECKED` where a check could not be made. `--json` keeps the status `PASSED`, with those checks under `verdict.notChecked`, and the exit code is unchanged |
+| `checkpoint preview` and `rewind` give, under `maskedSince`, the date of each masked field (`maskedAt`) and those you stopped comparing (`notCompared`)                                                    |
+| `clone --remove --json` counts under `keptRedated`, within `keptChanged`, the records only dated anew, and under `takenUnderKept` what went from under the records it kept                                 |
+| `clone --json` names under `personalFieldsCopied` the personal fields it recognizes and copies as they are                                                                                                 |
+| `env apply` names each field a `forge` resource left empty, and why; the plan names those it can know                                                                                                      |
+
 ## To 1.93.0
 
 Most of these give a failure its own code, or a run the exit code it should have had. The exit codes mean what they did: `1` a run or an org refused it, `2` the command line is to correct, `3` it ended with something to look at.

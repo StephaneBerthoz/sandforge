@@ -10,8 +10,8 @@ Only the latest minor on the marketplace receives security fixes.
 
 | Version | Supported |
 | ------- | --------- |
-| 1.93.x  | Yes       |
-| < 1.93  | No        |
+| 1.94.x  | Yes       |
+| < 1.94  | No        |
 
 ## Reporting a vulnerability
 

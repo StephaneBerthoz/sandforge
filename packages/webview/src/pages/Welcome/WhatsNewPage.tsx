@@ -88,6 +88,38 @@ const CATEGORY_ICONS: Record<FeatureCategory, React.ReactNode> = {
  * name.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
+  '1.94.0': [
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.templateLink1940',
+      descKey: 'onboarding.whatsNew.templateLink1940Desc',
+      navigateTo: 'seed',
+    },
+    {
+      category: 'fix',
+      titleKey: 'onboarding.whatsNew.removalKeeps1940',
+      descKey: 'onboarding.whatsNew.removalKeeps1940Desc',
+      navigateTo: 'forge',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.leftAsIs1940',
+      descKey: 'onboarding.whatsNew.leftAsIs1940Desc',
+      navigateTo: 'forge',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.undoMasked1940',
+      descKey: 'onboarding.whatsNew.undoMasked1940Desc',
+      navigateTo: 'checkpoint',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.duplicateLinked1940',
+      descKey: 'onboarding.whatsNew.duplicateLinked1940Desc',
+      navigateTo: 'sync',
+    },
+  ],
   '1.93.0': [
     {
       category: 'feature',
@@ -245,38 +277,6 @@ export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
       category: 'feature',
       titleKey: 'onboarding.whatsNew.agents1890',
       descKey: 'onboarding.whatsNew.agents1890Desc',
-    },
-  ],
-  '1.88.0': [
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.seedVerify1880',
-      descKey: 'onboarding.whatsNew.seedVerify1880Desc',
-      navigateTo: 'seed',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.matchKey1880',
-      descKey: 'onboarding.whatsNew.matchKey1880Desc',
-      navigateTo: 'sync',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.inThisOrg1880',
-      descKey: 'onboarding.whatsNew.inThisOrg1880Desc',
-      navigateTo: 'reports',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.reaction1880',
-      descKey: 'onboarding.whatsNew.reaction1880Desc',
-      navigateTo: 'reports',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.frozenFile1880',
-      descKey: 'onboarding.whatsNew.frozenFile1880Desc',
-      navigateTo: 'frozen',
     },
   ],
 };
