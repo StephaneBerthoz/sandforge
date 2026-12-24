@@ -2747,6 +2747,10 @@
         "document": "an identity document",
         "health": "health data",
         "name": "a person's name",
+        "companyName": "a company’s name",
+        "companyIdentifier": "a company’s identifier (stock ticker, D-U-N-S)",
+        "website": "a website or a social profile",
+        "freeText": "a free text",
         "classified": "data the org classifies as personal"
       },
       "searchedFor": {

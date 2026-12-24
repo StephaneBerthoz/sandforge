@@ -69,6 +69,11 @@ const HOLDS: Array<[RegExp, string]> = [
   [/passport|driver/, 'dataops.inventory.holds.document'],
   [/medical|diagnos|health|patient/, 'dataops.inventory.holds.health'],
   [/person_name/, 'dataops.inventory.holds.name'],
+  // What the mode `everything` adds to the detector's kinds.
+  [/company_name/, 'dataops.inventory.holds.companyName'],
+  [/company_identifier/, 'dataops.inventory.holds.companyIdentifier'],
+  [/website/, 'dataops.inventory.holds.website'],
+  [/free_text/, 'dataops.inventory.holds.freeText'],
 ];
 
 /** What a field holds, as the detector's pattern says. */

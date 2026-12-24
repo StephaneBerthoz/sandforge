@@ -144,6 +144,24 @@ describe('CompliancePanel', () => {
     );
   });
 
+  it.each([
+    ['company_name', 'a company’s name'],
+    ['company_identifier', 'a company’s identifier (stock ticker, D-U-N-S)'],
+    ['website', 'a website or a social profile'],
+    ['free_text', 'a free text'],
+  ])('says in words what a field the mode everything adds holds, %s', (pattern, said) => {
+    const field = {
+      ...(contact.status === 'scanned' ? contact.fields[0] : ({} as never)),
+      fieldApiName: 'Added__c',
+      pattern,
+    };
+    inventory.data = answer([{ ...contact, fields: [field] }]);
+
+    render(<CompliancePanel orgId="org-1" orgName="dev1" />);
+
+    expect(screen.getByTestId('inventory-field-Added__c').textContent).toContain(said);
+  });
+
   it('lists a field the org classifies though the detector does not name it, and says both for one it names', () => {
     const classified: PiiInventoryObjectResult = {
       ...contact,

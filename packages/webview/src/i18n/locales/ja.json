@@ -2539,6 +2539,10 @@
         "document": "身分証明書",
         "health": "健康に関するデータ",
         "name": "個人の氏名",
+        "companyName": "会社名",
+        "companyIdentifier": "会社の識別子 (証券コード、D-U-N-S)",
+        "website": "Web サイトまたは SNS のプロフィール",
+        "freeText": "自由記述のテキスト",
         "classified": "組織が個人データとして分類したデータ"
       },
       "searchedFor": {

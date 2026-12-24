@@ -2747,6 +2747,10 @@
         "document": "une pièce d'identité",
         "health": "des données de santé",
         "name": "le nom d'une personne",
+        "companyName": "le nom d’une société",
+        "companyIdentifier": "un identifiant de société (sigle boursier, D-U-N-S)",
+        "website": "un site web ou un profil social",
+        "freeText": "un texte libre",
         "classified": "des données que l'org classe comme personnelles"
       },
       "searchedFor": {

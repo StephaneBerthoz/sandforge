@@ -2747,6 +2747,10 @@
         "document": "un documento de identidad",
         "health": "datos de salud",
         "name": "el nombre de una persona",
+        "companyName": "el nombre de una empresa",
+        "companyIdentifier": "un identificador de empresa (símbolo bursátil, D-U-N-S)",
+        "website": "un sitio web o un perfil social",
+        "freeText": "un texto libre",
         "classified": "datos que la org clasifica como personales"
       },
       "searchedFor": {

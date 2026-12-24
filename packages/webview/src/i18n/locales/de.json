@@ -2747,6 +2747,10 @@
         "document": "ein Ausweisdokument",
         "health": "Gesundheitsdaten",
         "name": "den Namen einer Person",
+        "companyName": "den Namen einer Firma",
+        "companyIdentifier": "eine Firmenkennung (Börsenkürzel, D-U-N-S)",
+        "website": "eine Website oder ein Social-Media-Profil",
+        "freeText": "einen Freitext",
         "classified": "Daten, die die Org als personenbezogen klassifiziert"
       },
       "searchedFor": {
