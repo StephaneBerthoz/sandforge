@@ -1013,5 +1013,209 @@ describe('DataOpsHandler — what a masking reads', () => {
         expect(new Set(emails(leads))).toEqual(new Set([MASKED]));
       });
     });
+
+    describe('in an object that held none when the run counted it', () => {
+      const both = { objects: ['Contact', 'Lead'] };
+      const REAL = 'lead1@corp-sample.test';
+      /** The statements the org refuses from now on. */
+      let refuses: (soql: string) => boolean;
+      beforeEach(() => {
+        refuses = () => false;
+      });
+
+      /**
+       * `count` contacts and no lead; a lead comes as the first contacts are
+       * written, and `then` happens.
+       */
+      function filledMeanwhile(count: number, then: () => void = () => undefined) {
+        let came = false;
+        const leads = new SlicedOrg([], { objectApiName: 'Lead', fields: Object.keys(lead(1)) });
+        const contacts = orgOf(
+          Array.from({ length: count }, (_, i) => person(i + 1)),
+          {
+            afterUpdate: () => {
+              if (came) return;
+              came = true;
+              leads.insert(lead(1));
+              then();
+            },
+          },
+        );
+        reach(contacts, leads, (soql) => refuses(soql));
+        return { contacts, leads };
+      }
+      const resumeOffered = async (templateId: string): Promise<unknown> => {
+        await send('dataops:anonymize:coverage', { templateId, ...both }, 'c1');
+        return last('dataops:anonymize:coverage:response')?.checkpoint;
+      };
+      const verdict = async (): Promise<unknown> => {
+        await send('dataops:anonymize:verify', { backupId: 'm1-snapshot' }, 'v1', verifier);
+        return last('dataops:anonymize:verify:response')?.verdict;
+      };
+
+      it('is counted and named by the run, which ends partial, and a new run masks it', async () => {
+        const { leads } = filledMeanwhile(2);
+        const templateId = await template(CONTACTS_THEN_LEADS);
+
+        await run({ templateId, ...both, snapshot: true });
+
+        expect(emails(leads)).toEqual([REAL]);
+        const answer = last('dataops:anonymize:response');
+        expect(answer).toMatchObject({
+          status: 'partial',
+          recordsProcessed: 2,
+          recordsNotMasked: 1,
+          recordsNotInSnapshot: 1,
+        });
+        expect((answer?.objects as unknown[])[1]).toMatchObject({
+          objectApiName: 'Lead',
+          notMasked: 1,
+          notInSnapshot: 1,
+          notInSnapshotIds: [idOf('00Q', 1)],
+        });
+        expect(answer?.message).toContain('(Lead 1)');
+        expect(answer?.message).toContain('Run it again');
+        expect(await verdict()).toBe('incomplete');
+        expect(await resumeOffered(templateId)).toBeUndefined();
+
+        await run({ templateId, ...both, snapshot: true }, 'm2');
+        expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+        expect(emails(leads)).toEqual([MASKED]);
+      });
+
+      it('is masked by the resume of a run that kept no value, which ended partial for it', async () => {
+        const { leads } = filledMeanwhile(2);
+        const templateId = await template(CONTACTS_THEN_LEADS);
+
+        await run({ templateId, ...both });
+
+        expect(emails(leads)).toEqual([REAL]);
+        const answer = last('dataops:anonymize:response');
+        expect(answer).toMatchObject({ status: 'partial', recordsNotMasked: 1 });
+        expect(answer).not.toHaveProperty('recordsNotInSnapshot');
+        expect(answer?.message).toContain('Lead 1');
+        expect(answer?.message).toContain('Resume masks only what this run left');
+        expect(await resumeOffered(templateId)).toMatchObject({
+          id: 'm1',
+          objects: [
+            { objectApiName: 'Contact', done: true },
+            { objectApiName: 'Lead', done: false, toRead: 1 },
+          ],
+        });
+
+        await run({ templateId, ...both, resumeFrom: 'm1' }, 'm2');
+        expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+        expect(emails(leads)).toEqual([MASKED]);
+      });
+
+      it.each([
+        ['names it, with no copy of it,', { snapshot: true }, 'partial', REAL],
+        ['masks it, no value kept,', {}, 'success', MASKED],
+      ])('%s in the resume of a run stopped before its end', async (_what, keep, status, email) => {
+        const { contacts, leads } = filledMeanwhile(250, () => registry.abort('m1'));
+        const templateId = await template(CONTACTS_THEN_LEADS);
+        await run({ templateId, ...both, ...keep });
+        expect(last('dataops:anonymize:response')).toMatchObject({ cancelled: true });
+
+        await run({ templateId, ...both, resumeFrom: 'm1' }, 'm2');
+
+        expect(new Set(emails(contacts))).toEqual(new Set([MASKED]));
+        expect(emails(leads)).toEqual([email]);
+        expect(last('dataops:anonymize:response')).toMatchObject({ status });
+        if (status === 'success') return;
+        expect(last('dataops:anonymize:response')?.message).toContain('(Lead 1)');
+        expect(await verdict()).toBe('incomplete');
+      });
+
+      it('is named when no object held any, by a run that took no snapshot, which no resume carries on', async () => {
+        const leads = new SlicedOrg([], { objectApiName: 'Lead', fields: Object.keys(lead(1)) });
+        const contacts = orgOf([], { fields: Object.keys(person(1)) });
+        let counts = 0;
+        reach(contacts, leads, (soql) => {
+          // Once both are counted.
+          if (soql.startsWith('SELECT COUNT()') && ++counts === 2) {
+            queueMicrotask(() => leads.insert(lead(1)));
+          }
+          return false;
+        });
+        const templateId = await template(CONTACTS_THEN_LEADS);
+
+        await run({ templateId, ...both, snapshot: true });
+
+        expect(emails(leads)).toEqual([REAL]);
+        const answer = last('dataops:anonymize:response');
+        expect(answer).toMatchObject({ status: 'partial', recordsNotMasked: 1 });
+        expect(answer?.message).toContain('(Lead 1)');
+        expect(answer?.message).toContain('Run it again');
+        expect(await resumeOffered(templateId)).toBeUndefined();
+      });
+
+      it('has the run fail, and its verification say incomplete, when that object cannot be read again', async () => {
+        const { contacts, leads } = filledMeanwhile(2, () => {
+          refuses = (soql) => soql.includes(' FROM Lead');
+        });
+        const templateId = await template(CONTACTS_THEN_LEADS);
+
+        await run({ templateId, ...both, snapshot: true });
+
+        expect(new Set(emails(contacts))).toEqual(new Set([MASKED]));
+        expect(emails(leads)).toEqual([REAL]);
+        expect(last('dataops:anonymize:response')).toBeUndefined();
+        const error = last('dataops:error');
+        expect(error).toMatchObject({ code: 'COUNT_FAILED', recordsProcessed: 2 });
+        expect(error?.message).toContain('Lead');
+        expect(error?.message).toContain('QUERY_TIMEOUT');
+        expect(error?.message).toContain('Run it again');
+        expect(await verdict()).toBe('incomplete');
+
+        // The way it names, once the org answers.
+        refuses = () => false;
+        await run({ templateId, ...both, snapshot: true }, 'm2');
+        expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+        expect(emails(leads)).toEqual([MASKED]);
+      });
+
+      it('is counted by a run in slices, whose resume masks it with a snapshot of its own', async () => {
+        settings['backup.maxRecordsPerObject'] = 100;
+        const { leads } = filledMeanwhile(150);
+        const templateId = await template(CONTACTS_THEN_LEADS);
+
+        await run({ templateId, ...both, snapshot: true, slices: true });
+
+        expect(emails(leads)).toEqual([REAL]);
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          status: 'partial',
+          recordsProcessed: 150,
+          recordsNotMasked: 1,
+          slices: { state: 'open' },
+        });
+
+        await run({ templateId, ...both, slices: true, resumeFrom: 'm1' }, 'm2');
+        expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+        expect(emails(leads)).toEqual([MASKED]);
+        expect(files.get(path.join('/storage', 'backups', 'm1-s0003__Lead.ndjson'))).toContain(
+          REAL,
+        );
+      });
+
+      it('ends in success when none came, with one more read of that object', async () => {
+        const leads = new SlicedOrg([], { objectApiName: 'Lead', fields: Object.keys(lead(1)) });
+        const contacts = orgOf([person(1)]);
+        reach(contacts, leads);
+        const templateId = await template(CONTACTS_THEN_LEADS);
+
+        await run({ templateId, ...both, snapshot: true });
+
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          status: 'success',
+          recordsNotMasked: 0,
+        });
+        expect(leads.journal.filter((call) => call.kind === 'query').map((c) => c.soql)).toEqual([
+          'SELECT COUNT() FROM Lead',
+          'SELECT Id FROM Lead ORDER BY Id LIMIT 2000',
+        ]);
+        expect(await verdict()).toBe('clean');
+      });
+    });
   });
 });

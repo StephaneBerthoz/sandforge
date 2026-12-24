@@ -229,7 +229,7 @@ function together(
 }
 
 /** The Ids a result and a snapshot name. */
-function firstNamed(ids: string[]): string[] {
+export function firstNamed(ids: string[]): string[] {
   return ids.slice(0, MAX_NOT_IN_SNAPSHOT_NAMED);
 }
 
@@ -337,16 +337,24 @@ function perObject(
  * run left that hold nothing to mask any more; then those the snapshot holds
  * that the run no longer found. Empty when there are none, and begun with a
  * space.
+ *
+ * @param snapshotId - Undefined of a run that found no value to keep, and took none.
  */
-export function snapshotSentence(tallies: readonly MaskingTally[], snapshotId: string): string {
+export function snapshotSentence(
+  tallies: readonly MaskingTally[],
+  snapshotId: string | undefined,
+): string {
   const left = perObject(tallies, (t) => t.notInSnapshot);
   const settled = perObject(tallies, (t) => t.settledSince);
   const gone = perObject(tallies, (t) => t.leftSince);
   return (
     (left.records > 0
-      ? ` ${left.records} record(s) keep their values (${left.named}): snapshot ${snapshotId} ` +
-        'holds no copy of them, most often because they were created after it was read, and no ' +
-        'restore could have given them back. Run it again to mask them: a new run goes over ' +
+      ? ` ${left.records} record(s) keep their values (${left.named}): ` +
+        (snapshotId !== undefined
+          ? `snapshot ${snapshotId} holds no copy of them, most often because they were created ` +
+            'after it was read'
+          : 'no snapshot holds a copy of them, as they came once the run had found none to keep') +
+        ', and no restore could have given them back. Run it again to mask them: a new run goes over ' +
         'every record, with a snapshot of its own taken first.'
       : '') +
     (settled.records > 0

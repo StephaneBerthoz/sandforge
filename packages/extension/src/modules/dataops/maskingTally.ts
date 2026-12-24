@@ -35,7 +35,9 @@ export interface MaskingTally extends ReadBackCount {
   /**
    * Of a run in slices, rows created while it went in a range a slice had
    * already masked, or past its last slice: no snapshot holds them, so they
-   * are left, and a resume masks them with a snapshot of their own.
+   * are left, and a resume masks them with a snapshot of their own. Of a run
+   * that keeps no value, those that came into an object it had counted empty
+   * (`filledSince.ts`): a resume counts the object again, and masks them.
    */
   late?: number;
   /**
@@ -126,8 +128,8 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
  * masked or held nothing to mask, failure when none was, partial otherwise. A
  * cancel that came before anything was written is still partial, as it always
  * was: the run was stopped, not refused. So is a run that left rows for want
- * of a copy alone, and one that left none but could not keep it with its
- * snapshot.
+ * of a copy alone, one that left none but could not keep it with its
+ * snapshot, and one that counted no row and left only those that came since.
  *
  * @param unkept - What the run left could not be kept with its snapshot.
  */
@@ -139,6 +141,7 @@ export function maskingStatus(
   const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
   if (recordsNotMasked === 0) return unkept ? 'partial' : 'success';
   if (recordsProcessed > 0 || rowsToResume(tallies) === 0) return 'partial';
+  if (tallies.every((t) => t.total === 0)) return 'partial';
   return cancelled && recordsFailed === 0 ? 'partial' : 'failure';
 }
 
@@ -204,14 +207,14 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
  * Per object, what the audit trail keeps of a masking run: the rows masked as
  * updated, the rows the org refused as failed, and the rows the run never
  * reached — a cancel, the API limit or the failure it ended on kept them from
- * the org — or left for want of a copy as not sent. An object with no row to
- * mask, and none left, is left out.
+ * the org — or left for want of a copy, or created too late, as not sent. An
+ * object with no row to mask, and none left, is left out.
  */
 export function maskingAuditCounts(tallies: readonly MaskingTally[]): AuditObjectCounts[] {
   return tallies
-    .filter((t) => t.total > 0 || t.masked + t.refused + (t.notInSnapshot ?? 0) > 0)
+    .filter((t) => t.total > 0 || t.masked + notMasked(t) > 0)
     .map((t) => {
-      const left = notReached(t) + (t.notInSnapshot ?? 0);
+      const left = notReached(t) + (t.notInSnapshot ?? 0) + (t.late ?? 0);
       return {
         ...emptyCounts(t.objectApiName),
         updated: t.masked,

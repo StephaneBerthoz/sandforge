@@ -373,7 +373,13 @@ mask:
   restore could give its values back: the run ends partial, exit code 3 on the
   command line, and says how many per object (`notInSnapshot`, their first
   2,000 Ids in `notInSnapshotIds`, in its `--json`). Apply again to mask them:
-  a new run takes a backup of its own. What the run left is kept with that
+  a new run takes a backup of its own. An object that held no record when the
+  run counted it is read again as the run ends, by Id alone, one request when
+  it is still empty: records that came into it meanwhile are left and said the
+  same way, and a run that kept no value ends partial for them too, for its
+  resume to mask. When the org refuses that read, the run ends on
+  `COUNT_FAILED`, exit code 1, with every record it had counted masked, and
+  names the object. What the run left is kept with that
   backup, which its verification reads: when this machine's store takes no more
   as the run ends, the run says so (`leftNotKept` in its `--json`) and ends
   partial, exit code 3, even with every record masked. The other way round, a

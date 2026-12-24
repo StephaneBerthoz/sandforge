@@ -202,6 +202,7 @@ import {
   leftSaidWith,
   snapshotSentence,
 } from '../../modules/dataops/heldBySnapshot.js';
+import { filledSince, filledSinceSentence } from '../../modules/dataops/filledSince.js';
 import {
   damageOfLeft,
   SNAPSHOT_DAMAGED,
@@ -6674,8 +6675,8 @@ export class DataOpsHandler implements DomainHandler {
           if (!entry.done) toRead += await countOrStop(sliceCursorOf(entry));
           progress.done = toRead === 0;
         } else if (!progress.done) {
+          // One with none left is not done until it is read again, as the run ends.
           toRead = await countOrStop(progress.afterId);
-          if (toRead === 0) progress.done = true;
         }
         const total = toRead + progress.refused.length + (progress.unconfirmed?.length ?? 0);
         const tally: MaskingTally = {
@@ -7865,6 +7866,24 @@ export class DataOpsHandler implements DomainHandler {
       }
 
       const stoppedShort = cancelled || usageAtStop() !== undefined;
+      const unreadAgain = await filledSince(sliceSet ? [] : work, {
+        stopped: stoppedShort && rowsToResume(tallies) > 0,
+        copies,
+        keeps: payload.snapshot === true,
+        page: async ({ tally: { objectApiName }, where }, afterId) => {
+          const { records, truncated } = await maskingPage(
+            conn,
+            objectApiName,
+            'Id',
+            pageSize,
+            afterId,
+            where,
+          );
+          noteApiUsage(`dataops:anonymize query ${objectApiName}`);
+          const next = truncated ? pageEnd(records, afterId, objectApiName) : undefined;
+          return { rows: records, ...(next !== undefined ? { next } : {}) };
+        },
+      });
       const leftNotKept = await copies?.end(work, stoppedShort, (w) => ({
         fields: () =>
           this.maskedFields(
@@ -7885,6 +7904,9 @@ export class DataOpsHandler implements DomainHandler {
       // What field history is still to delete — the resume's, of the run it
       // resumes — once every object was written, unless a stop came first.
       await purge?.flushAll(historyStop);
+      if (unreadAgain !== undefined) {
+        throw Object.assign(new Error(unreadAgain), { code: COUNT_FAILED });
+      }
 
       // A run in slices that read every object to its end counts what was
       // created meanwhile in a range a slice masked, or past its last slice:
@@ -7973,7 +7995,9 @@ export class DataOpsHandler implements DomainHandler {
             ? `stopped at ${limitHit.usagePercent}% of the org's API requests`
             : recordsFailed > 0
               ? 'refused by the org'
-              : 'left without a copy';
+              : rowsToResume(tallies) > 0
+                ? 'not reached'
+                : 'left without a copy';
         this.deps.log(
           `[WARN] dataops:anonymize ${operationId} ${why}: ${recordsNotMasked} record(s) ` +
             `not masked — ${left}`,
@@ -8032,11 +8056,9 @@ export class DataOpsHandler implements DomainHandler {
       const message =
         ranMessage +
         resumes.alreadyMaskedSentence(tallies) +
-        (slicesSaid ? ` ${slicesSaid}` : resumeHint) +
-        (copies
-          ? snapshotSentence(tallies, copies.snapshotId) +
-            leftNotKeptSentence(copies.snapshotId, leftNotKept)
-          : '') +
+        (slicesSaid ? ` ${slicesSaid}` : filledSinceSentence(work, resumable) + resumeHint) +
+        snapshotSentence(tallies, copies?.snapshotId) +
+        (copies ? leftNotKeptSentence(copies.snapshotId, leftNotKept) : '') +
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
         (historyWords ? ` ${historyWords}` : '');
       replies.ended({

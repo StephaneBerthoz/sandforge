@@ -409,6 +409,15 @@ describe('snapshotSentence', () => {
     expect(said).toContain('1 record(s) of its snapshot (Lead 1)');
   });
 
+  it('names no snapshot of a run that found no value to keep, and took none', () => {
+    const lead = { ...tallyOf('Lead'), notInSnapshot: 1 };
+
+    expect(snapshotSentence([lead], undefined)).toContain(
+      ' 1 record(s) keep their values (Lead 1): no snapshot holds a copy of them, as they came ' +
+        'once the run had found none to keep, and no restore could have given them back.',
+    );
+  });
+
   it('is empty when the snapshot held every row read, and every row it held was read', () => {
     expect(snapshotSentence([tallyOf()], 'run-snapshot')).toBe('');
   });

@@ -244,7 +244,9 @@ function personAccountOrg(hidden: readonly string[] = []) {
     const records = kept.map((r) => Object.fromEntries(fields.map((f) => [f, r[f] ?? null])));
     return { records, done: true, totalSize: records.length };
   });
-  const update = vi.fn(async () => []);
+  const update = vi.fn(
+    async (_batch: Array<Record<string, unknown>>): Promise<Array<Record<string, unknown>>> => [],
+  );
   vi.mocked(getJsforceConnection).mockResolvedValue({
     query,
     queryMore: vi.fn(),
@@ -270,7 +272,7 @@ function personAccountOrg(hidden: readonly string[] = []) {
     sobject: vi.fn(() => ({ update, upsert: update })),
     soap: { undelete: vi.fn(async () => []) },
   } as never);
-  return { update };
+  return { update, rows };
 }
 
 /** What the org says it is, as the extension's typing query reads it. */
@@ -1454,6 +1456,39 @@ describe('sandforge-dataops', () => {
         late.Id,
       ]);
       expect(late.Email).not.toBe(before.Email);
+    });
+
+    it('exits 3 when a lead came into an org that held none as the run counted them, names it, and says the line that masks it alone', async () => {
+      orgIs('Developer Edition');
+      const { update, rows } = personAccountOrg();
+      const [lead] = rows.Lead;
+      const before = { ...lead };
+      rows.Lead = [];
+      update.mockImplementation(async (batch) => {
+        if (rows.Lead.length === 0) rows.Lead.push(lead);
+        return batch.map((sent) => {
+          Object.assign(
+            Object.values(rows)
+              .flat()
+              .find((r) => r.Id === sent.Id) ?? {},
+            sent,
+          );
+          return { success: true, id: sent.Id };
+        });
+      });
+      const line = ['anonymize', '--org', 'ORG', '--template', 'tpl-ccpa-california', '--yes'];
+
+      const code = await run(...line);
+
+      expect(code).toBe(3);
+      expect(lead).toEqual(before);
+      expect(stdout).toContain('1 record(s) keep their values (Lead 1)');
+      const alone = ['--object', 'Lead', '--where', `Id IN ('${String(lead.Id)}')`];
+      expect(stdout).toContain(alone.map((word) => typedWord(word)).join(' '));
+
+      process.exitCode = undefined;
+      expect((await run(...line, ...alone)) ?? 0).toBe(0);
+      expect(lead.Email).not.toBe(before.Email);
     });
 
     it('exits 3 from the resume too while a contact the run before it left keeps its values, and names it; 0 once it is deleted', async () => {

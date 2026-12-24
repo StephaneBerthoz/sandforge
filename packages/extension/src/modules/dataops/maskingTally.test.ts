@@ -64,6 +64,21 @@ describe('the tally of a masking run', () => {
     expect(maskingStatus([refused], false, true)).toBe('failure');
   });
 
+  it('counts as left, and never sent, the records that came once their object was counted empty', () => {
+    const contact = tallyOf('Contact', { total: 2, masked: 2 });
+    const lead = tallyOf('Lead', { late: 3 });
+
+    expect(maskingStatus([contact, lead], false)).toBe('partial');
+    expect(rowsToResume([contact, lead])).toBe(3);
+    expect(maskingAuditCounts([contact, lead])[1]).toMatchObject({
+      objectApiName: 'Lead',
+      updated: 0,
+      notSent: 3,
+    });
+    // A run that counted none anywhere did not fail for them: nothing was refused.
+    expect(maskingStatus([lead], false)).toBe('partial');
+  });
+
   it('is recorded as stopped when a cancel came before any row, and cancelled after', () => {
     const none = [tallyOf('Contact', { total: 2, done: false })];
     const some = [tallyOf('Contact', { total: 2, masked: 1, done: false })];

@@ -327,13 +327,17 @@ the records it holds. A record created after the snapshot was read keeps its
 values, as no restore could give them back: it is counted, named by its Id under
 --json (notInSnapshotIds), the run exits 3, and says the line that masks it. So
 does a --resume for those the runs before it left, but for one deleted since, or
-that holds only what a masking writes. A snapshot whose file was lost or cut
-short since stops the run before it writes that object (SNAPSHOT_DAMAGED, exit
-1), and a --resume that has it left to mask before it writes at all: the same
-line without --resume masks every record again. A production org is refused before
-anything is read (PRODUCTION_TARGET); a dry run reads it, and says a run would be
-refused there. A --restore into a production org is refused too
-(PRODUCTION_TARGET), before any snapshot is read or written back.
+that holds only what a masking writes. An object that held no record when the
+run counted it is read again as the run ends: what came meanwhile is left and
+said the same way, and when the org refuses that read the run exits 1
+(COUNT_FAILED), every record it had counted masked. A snapshot whose file was
+lost or cut short since stops the run before it writes that object
+(SNAPSHOT_DAMAGED, exit 1), and a --resume that has it left to mask before it
+writes at all: the same line without --resume masks every record again. A
+production org is refused before anything is read (PRODUCTION_TARGET); a dry run
+reads it, and says a run would be refused there. A --restore into a production
+org is refused too (PRODUCTION_TARGET), before any snapshot is read or written
+back.
 
 With --slices, each slice is backed up just before it is masked, and masked from
 that backup, so a record created since is never masked without one: a run says
