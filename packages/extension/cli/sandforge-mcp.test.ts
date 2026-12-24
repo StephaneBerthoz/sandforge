@@ -48,6 +48,7 @@ import {
   exitWords,
   main,
   planLines,
+  resultOf,
   planSummaryOf,
   requiredFieldWords,
   serve,
@@ -1040,6 +1041,24 @@ describe("sandforge-mcp: a script's answer", () => {
     expect(results.stopped).toMatchObject({ isError: true, structuredContent: { exitCode: 130 } });
     expect(textOf(results.stopped as CallResult)).toContain('exit 130: stopped by SIGINT');
     await c.close();
+  });
+
+  it('says partial, not done, of a run that exits 0 having left records, wherever its JSON says so', () => {
+    const served = { flags: {} };
+    const run = { script: 'sandforge-clone' as const, args: ['--json'] };
+    const exitLine = (stdout: string): string | undefined =>
+      textOf(resultOf(served, run, { code: 0, stdout, stderr: '' }) as CallResult)
+        .split('\n')
+        .find((line) => line.startsWith('exit '));
+
+    for (const partial of ['{"result":{"status":"partial"}}', '{"status":"partial"}']) {
+      expect(exitLine(partial)).toBe(
+        'exit 0: partial: records were left, refused or not checked, each said with why',
+      );
+    }
+    for (const done of ['{"result":{"status":"success"}}', '{"status":"success"}', '{}', '']) {
+      expect(exitLine(done)).toBe('exit 0: done');
+    }
   });
 
   it('gives back a question the script asked as the call’s error, in its words, for the person using the agent to answer', async () => {
@@ -3995,6 +4014,10 @@ describe('sandforge-mcp: the draw of a sample of the whole org', () => {
         'window of their dates, by strata (plan.sample.roots says how), held by draw,',
     );
     expect(planLines(uniform)[0]).toContain("50 % of each object's roots, anonymized");
+    const lasting = (durationSeconds: number): string | undefined =>
+      planLines({ ...uniform, durationSeconds })[0];
+    expect(lasting(0.6000000000000002)).toContain('; its writes take about 1 second. It holds');
+    expect(lasting(89.6)).toContain('; its writes take about 90 seconds. It holds');
     expect(uniform.sample?.roots).toBeUndefined();
   });
 });

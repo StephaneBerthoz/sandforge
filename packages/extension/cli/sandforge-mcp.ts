@@ -1948,6 +1948,12 @@ function rootsChosenWords(sample: NonNullable<PlanSummary['sample']>): string {
   );
 }
 
+/** A time a run is thought to take, in whole seconds, one at least. */
+function secondsWords(seconds: number): string {
+  const whole = Math.max(1, Math.round(seconds));
+  return `${whole} second${whole === 1 ? '' : 's'}`;
+}
+
 /**
  * What the server says of a plan it kept: what it writes, its question, and
  * the call that writes it. Exported so it can be tested.
@@ -1966,7 +1972,7 @@ export function planLines(plan: PlanSummary, writeOrgs: WriteOrgs = ANY_ORG): st
       `${plan.target}, ${what}, ` +
       `anonymized in the mode ${plan.anonymizationMode}` +
       (plan.durationSeconds !== undefined
-        ? `; its writes take about ${plan.durationSeconds} seconds`
+        ? `; its writes take about ${secondsWords(plan.durationSeconds)}`
         : '') +
       `. It holds until ${plan.expiresAt}` +
       (plan.accepted.length > 0 ? `, with ${plan.accepted.join(', ')} given` : '') +
@@ -4546,6 +4552,18 @@ export function exitWords(code: number): string {
   }
 }
 
+/**
+ * Whether a run that exits 0 left records all the same: a clone, a seed or a
+ * sync does its part and exits 0 unless `--fail-on-partial`, its JSON alone
+ * saying `partial`, under `result` or at its root. Told "done", an agent has
+ * no reason to say what is missing.
+ */
+function leftRecords(code: number, answer: unknown): boolean {
+  if (code !== DONE_EXIT) return false;
+  const said = objectOf(answer);
+  return said.status === 'partial' || objectOf(said.result).status === 'partial';
+}
+
 /** A run that is not a failure: done, partial or unstable, each said in its answer. */
 const ANSWERED: ReadonlySet<number> = new Set([DONE_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT]);
 
@@ -4639,7 +4657,7 @@ function resultPartsOf(
   const answer = answerOf(ran.stdout);
   const lines = [
     `ran: ${commandText(run.script, run.args)}`,
-    `exit ${ran.code}: ${served.exits?.[ran.code] ?? exitWords(ran.code)}`,
+    `exit ${ran.code}: ${served.exits?.[ran.code] ?? exitWords(leftRecords(ran.code, answer) ? PARTIAL_EXIT : ran.code)}`,
   ];
   const said = ran.stderr.trimEnd();
   if (said !== '') lines.push('', said);

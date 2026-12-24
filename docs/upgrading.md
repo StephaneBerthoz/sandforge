@@ -38,6 +38,7 @@ Most of these say, or refuse, what 1.93.0 did without a word: personal values a 
 | `clone --remove --json` counts under `keptRedated`, within `keptChanged`, the records only dated anew, and under `takenUnderKept` what went from under the records it kept                                 |
 | `clone --json` names under `personalFieldsCopied` the personal fields it recognizes and copies as they are                                                                                                 |
 | `env apply` names each field a `forge` resource left empty, and why; the plan names those it can know                                                                                                      |
+| the MCP server heads the answer of a run that left records `exit 0: partial`, where it said `exit 0: done`; `exitCode` is still 0 and `isError` false                                                      |
 
 ## To 1.93.0
 

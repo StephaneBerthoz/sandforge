@@ -37,6 +37,7 @@ Open SandForge from a link, read which personal data a clone copies as it is, an
 - **Checkpoints**: a masking or an erasure stopped on its way is known to a rewind, and one a restore took back whole no longer holds it.
 - **Frozen Dataset**: Verify reads Not fully checked, not Passed, when a check could not be made.
 - **Environments, CI**: an apply names each field a `forge` resource left empty, and the scratch org recipe skips pull requests from forks.
+- **MCP**: a clone, a seed or a sync that left records tells the agent partial, where it said done.
 - **Navigation**: Home opens from a panel that has shown only its own page.
 
 ## [1.93.0] - 2026-12-23
