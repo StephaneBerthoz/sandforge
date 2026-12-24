@@ -429,6 +429,11 @@ describe('forgeRunResult', () => {
 
     expect(forgeRunResult(summary({ shortTexts }), GRAPH, run).shortTexts).toEqual(shortTexts);
     expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('shortTexts');
+    const namesInTexts = { people: 2, companies: 1 };
+    expect(forgeRunResult(summary({ namesInTexts }), GRAPH, run).namesInTexts).toEqual(
+      namesInTexts,
+    );
+    expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('namesInTexts');
   });
 
   it('keeps whose the records went in as, for the results and the history', () => {

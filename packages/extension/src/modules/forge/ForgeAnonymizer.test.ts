@@ -1593,7 +1593,10 @@ describe('ForgeAnonymizer', () => {
       // What is not proven is not promised: a number of any other kind stays.
       expect(SHORT_TEXTS_LINE).toContain('any other code or number stays as read');
       expect(SHORT_TEXTS_LINE).not.toContain('a number, an identifier');
-      expect(SHORT_TEXTS_LINE).toContain('a name the record does not hold');
+      expect(SHORT_TEXTS_LINE).toContain(
+        'the full name of the people the clone copies, and for the company its record is tied to; ' +
+          'the name of someone it does not copy stays',
+      );
       // A first name alone in a sentence is not replaced: the line says where it is.
       expect(SHORT_TEXTS_LINE).toContain(
         "the record's name, email or phone, each replaced where it stands, a first or a middle " +

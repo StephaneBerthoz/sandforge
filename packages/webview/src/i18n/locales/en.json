@@ -6610,6 +6610,7 @@
       "userLookupsGivenUp_other": "{{formatted}} lookups at a user other than the owner are left empty: the run gives its records to the user it writes as. To keep those users, choose Keep the same user or queue the target org holds on Review → Controls.",
       "numbersExhausted_one": "{{formatted}} phone number went in empty: the 10,000 fictional numbers were all used. Listed under “What the run did, in detail”.",
       "numbersExhausted_other": "{{formatted}} phone numbers went in empty: the 10,000 fictional numbers were all used. Listed under “What the run did, in detail”.",
+      "namesNotLookedFor": "Texts may still name people or companies of the run: some of their names were not looked for. Listed under “What the run did, in detail”.",
       "currencies_one": "{{formatted}} record was written in another currency than it was read in. Listed under “What the run did, in detail”.",
       "currencies_other": "{{formatted}} records were written in another currency than they were read in. Listed under “What the run did, in detail”.",
       "failed_one": "{{formatted}} record failed.",
@@ -8220,6 +8221,18 @@
       "refusedOtherForm_other": "{{count}} records under another form",
       "refusedWithoutField_one": "{{count}} record without the field",
       "refusedWithoutField_other": "{{count}} records without the field"
+    },
+    "namesInTexts": {
+      "title": "Names in the texts",
+      "read": "Every text was also read for the names of the run: {{people}} by first and last name, and {{companies}} on the records tied to them. A first or a last name alone stays, and so does the name of someone the run does not copy.",
+      "readSimulated": "A real run would also read every text for the names of the run: {{people}} by first and last name, and {{companies}} on the records tied to them. A first or a last name alone stays, and so does the name of someone the run does not copy.",
+      "people_one": "{{count}} person",
+      "people_other": "{{count}} people",
+      "companies_one": "{{count}} company",
+      "companies_other": "{{count}} companies",
+      "past": "The run keeps the names of {{formatted}} people and as many companies, and it copies more: a text may still name one of the others.",
+      "unread": "Names that could not be read before the write: {{objects}}. A text written before those records may still name one of them.",
+      "verify": "Verify the values finds the full names left in the copies."
     },
     "owners": {
       "title": "Owners",

@@ -6610,6 +6610,7 @@
       "userLookupsGivenUp_other": "{{formatted}} Referenzen auf einen anderen Benutzer als den Besitzer bleiben leer: Der Lauf gibt seine Datensätze dem Benutzer, als der er schreibt. Um diese Benutzer zu behalten, wählen Sie unter Review → Steuerung „Denselben Benutzer oder dieselbe Queue der Ziel-Org behalten“.",
       "numbersExhausted_one": "{{formatted}} Telefonnummer kam leer an: Die 10.000 fiktiven Nummern waren alle vergeben. Details unter „Was der Lauf getan hat, im Detail“.",
       "numbersExhausted_other": "{{formatted}} Telefonnummern kamen leer an: Die 10.000 fiktiven Nummern waren alle vergeben. Details unter „Was der Lauf getan hat, im Detail“.",
+      "namesNotLookedFor": "Texte können noch Personen oder Unternehmen des Laufs nennen: Nach einigen ihrer Namen wurde nicht gesucht. Details unter „Was der Lauf getan hat, im Detail“.",
       "currencies_one": "{{formatted}} Datensatz wurde in einer anderen Währung geschrieben, als er gelesen wurde. Details unter „Was der Lauf getan hat, im Detail“.",
       "currencies_other": "{{formatted}} Datensätze wurden in einer anderen Währung geschrieben, als sie gelesen wurden. Details unter „Was der Lauf getan hat, im Detail“.",
       "failed_one": "{{formatted}} Datensatz fehlgeschlagen.",
@@ -8220,6 +8221,18 @@
       "refusedOtherForm_other": "{{count}} Datensätze in einer anderen Form",
       "refusedWithoutField_one": "{{count}} Datensatz ohne das Feld",
       "refusedWithoutField_other": "{{count}} Datensätze ohne das Feld"
+    },
+    "namesInTexts": {
+      "title": "Namen in den Texten",
+      "read": "Jeder Text wurde auch auf die Namen des Laufs hin gelesen: {{people}} nach Vor- und Nachname und {{companies}} in den mit ihnen verknüpften Datensätzen. Ein Vor- oder Nachname allein bleibt stehen, ebenso der Name einer Person, die der Lauf nicht kopiert.",
+      "readSimulated": "Ein echter Lauf würde jeden Text auch auf seine Namen hin lesen: {{people}} nach Vor- und Nachname und {{companies}} in den mit ihnen verknüpften Datensätzen. Ein Vor- oder Nachname allein bleibt stehen, ebenso der Name einer Person, die der Lauf nicht kopiert.",
+      "people_one": "{{count}} Person",
+      "people_other": "{{count}} Personen",
+      "companies_one": "{{count}} Unternehmen",
+      "companies_other": "{{count}} Unternehmen",
+      "past": "Der Lauf behält die Namen von {{formatted}} Personen und ebenso vielen Unternehmen und kopiert mehr: Ein Text kann noch einen der übrigen nennen.",
+      "unread": "Namen, die vor dem Schreiben nicht gelesen werden konnten: {{objects}}. Ein vor diesen Datensätzen geschriebener Text kann noch einen davon nennen.",
+      "verify": "„Werte prüfen“ findet die vollständigen Namen, die in den Kopien geblieben sind."
     },
     "owners": {
       "title": "Besitzer",

@@ -6610,6 +6610,7 @@
       "userLookupsGivenUp_other": "{{formatted}} références à un utilisateur autre que le propriétaire restent vides : l'exécution donne ses enregistrements à l'utilisateur sous lequel elle écrit. Pour garder ces utilisateurs, choisissez Garder le même utilisateur ou la même file dans Review → Contrôles.",
       "numbersExhausted_one": "{{formatted}} numéro de téléphone est arrivé vide : les 10 000 numéros fictifs ont tous servi. Détail dans « Ce que l'exécution a fait, en détail ».",
       "numbersExhausted_other": "{{formatted}} numéros de téléphone sont arrivés vides : les 10 000 numéros fictifs ont tous servi. Détail dans « Ce que l'exécution a fait, en détail ».",
+      "namesNotLookedFor": "Des textes peuvent encore nommer des personnes ou des sociétés de l'exécution : certains de leurs noms n'ont pas été cherchés. Détail dans « Ce que l'exécution a fait, en détail ».",
       "currencies_one": "{{formatted}} enregistrement a été écrit dans une autre devise que celle où il a été lu. Détail dans « Ce que l'exécution a fait, en détail ».",
       "currencies_other": "{{formatted}} enregistrements ont été écrits dans une autre devise que celle où ils ont été lus. Détail dans « Ce que l'exécution a fait, en détail ».",
       "failed_one": "{{formatted}} enregistrement en échec.",
@@ -8220,6 +8221,18 @@
       "refusedOtherForm_other": "{{count}} enregistrements sous une autre forme",
       "refusedWithoutField_one": "{{count}} enregistrement sans le champ",
       "refusedWithoutField_other": "{{count}} enregistrements sans le champ"
+    },
+    "namesInTexts": {
+      "title": "Noms dans les textes",
+      "read": "Chaque texte a aussi été lu à la recherche des noms de l'exécution : {{people}} par prénom et nom, et {{companies}} sur les enregistrements qui leur sont liés. Un prénom ou un nom seul reste, tout comme le nom d'une personne que l'exécution ne copie pas.",
+      "readSimulated": "Une vraie exécution lirait aussi chaque texte à la recherche de ses noms : {{people}} par prénom et nom, et {{companies}} sur les enregistrements qui leur sont liés. Un prénom ou un nom seul reste, tout comme le nom d'une personne que l'exécution ne copie pas.",
+      "people_one": "{{count}} personne",
+      "people_other": "{{count}} personnes",
+      "companies_one": "{{count}} société",
+      "companies_other": "{{count}} sociétés",
+      "past": "L'exécution garde les noms de {{formatted}} personnes et d'autant de sociétés, et elle en copie davantage : un texte peut encore nommer l'une des autres.",
+      "unread": "Noms qui n'ont pas pu être lus avant l'écriture : {{objects}}. Un texte écrit avant ces enregistrements peut encore en nommer un.",
+      "verify": "Vérifier les valeurs trouve les noms complets restés dans les copies."
     },
     "owners": {
       "title": "Propriétaires",

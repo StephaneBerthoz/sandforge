@@ -6610,6 +6610,7 @@
       "userLookupsGivenUp_other": "{{formatted}} referências a um usuário que não é o proprietário ficam vazias: a execução dá seus registros ao usuário com que ela escreve. Para manter esses usuários, escolha Manter o mesmo usuário ou a mesma fila em Review → Controles.",
       "numbersExhausted_one": "{{formatted}} número de telefone chegou vazio: os 10.000 números fictícios já tinham sido todos usados. Detalhes em “O que a execução fez, em detalhe”.",
       "numbersExhausted_other": "{{formatted}} números de telefone chegaram vazios: os 10.000 números fictícios já tinham sido todos usados. Detalhes em “O que a execução fez, em detalhe”.",
+      "namesNotLookedFor": "Os textos ainda podem citar pessoas ou empresas da execução: alguns dos nomes não foram procurados. Detalhes em “O que a execução fez, em detalhe”.",
       "currencies_one": "{{formatted}} registro foi gravado em uma moeda diferente daquela em que foi lido. Detalhes em “O que a execução fez, em detalhe”.",
       "currencies_other": "{{formatted}} registros foram gravados em uma moeda diferente daquela em que foram lidos. Detalhes em “O que a execução fez, em detalhe”.",
       "failed_one": "{{formatted}} registro com falha.",
@@ -8220,6 +8221,18 @@
       "refusedOtherForm_other": "{{count}} registros em outra forma",
       "refusedWithoutField_one": "{{count}} registro sem o campo",
       "refusedWithoutField_other": "{{count}} registros sem o campo"
+    },
+    "namesInTexts": {
+      "title": "Nomes nos textos",
+      "read": "Cada texto também foi lido em busca dos nomes da execução: {{people}} por nome e sobrenome, e {{companies}} nos registros ligados a elas. Um nome ou um sobrenome sozinho fica, assim como o nome de alguém que a execução não copia.",
+      "readSimulated": "Uma execução real também leria cada texto em busca de seus nomes: {{people}} por nome e sobrenome, e {{companies}} nos registros ligados a elas. Um nome ou um sobrenome sozinho fica, assim como o nome de alguém que a execução não copia.",
+      "people_one": "{{count}} pessoa",
+      "people_other": "{{count}} pessoas",
+      "companies_one": "{{count}} empresa",
+      "companies_other": "{{count}} empresas",
+      "past": "A execução guarda os nomes de {{formatted}} pessoas e de outras tantas empresas, e copia mais: um texto ainda pode citar uma das demais.",
+      "unread": "Nomes que não puderam ser lidos antes da gravação: {{objects}}. Um texto gravado antes desses registros ainda pode citar um deles.",
+      "verify": "Verificar os valores encontra os nomes completos que ficaram nas cópias."
     },
     "owners": {
       "title": "Proprietários",

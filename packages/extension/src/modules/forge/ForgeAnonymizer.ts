@@ -118,8 +118,8 @@ export interface ForgeRunAnonymization {
 
 /**
  * What a clone in the mode `everything` says of its short texts, beside the
- * fields it anonymizes: what it reads them for, and what it does not
- * recognize there, which its verification looks for.
+ * fields it anonymizes: what it reads them for, the names of its other
+ * records among it, and what stays.
  */
 export const SHORT_TEXTS_LINE =
   'anonymize, mode everything: each text field of one line no rule names is read for an ' +
@@ -127,7 +127,8 @@ export const SHORT_TEXTS_LINE =
   "its country code, in a country's groups or after a word such as Tel, and the record's name, " +
   'email or phone, each replaced where it stands, a first ' +
   'or a middle name only beside another of its names or alone in the field; any other code or number ' +
-  'stays as read, and so does a name the record does not hold: ' +
+  'stays as read. Every text is read as well for the full name of the people the clone copies, and ' +
+  'for the company its record is tied to; the name of someone it does not copy stays: ' +
   '--verify --values looks for the full names of the run in the copies';
 
 /** A source field as the pass over short texts reads it: an executor's describe gives each. */

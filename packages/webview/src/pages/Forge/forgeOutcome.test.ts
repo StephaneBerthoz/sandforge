@@ -167,6 +167,12 @@ describe('forgeShortfallsOf', () => {
       ],
       owners: { userLookups: { kept: 1, leftEmpty: 4 } },
       contactPoints: { neutralized: true, fields: [], values: 0, numbersExhausted: 2 },
+      namesInTexts: {
+        people: 9,
+        companies: 9,
+        past: { most: 9, people: true, companies: true },
+        unread: [{ objectApiName: 'Lead', code: 'INVALID_FIELD' }],
+      },
     } as unknown as ForgeExecutionResult;
     const shortfalls = forgeShortfallsOf(result);
     expect(shortfalls).toEqual({
@@ -181,8 +187,9 @@ describe('forgeShortfallsOf', () => {
       picklistLeftOut: 2,
       userLookupsLeftEmpty: 4,
       numbersExhausted: 2,
+      namesNotLookedFor: 3,
     });
-    expect(shortfallCount(shortfalls)).toBe(21);
+    expect(shortfallCount(shortfalls)).toBe(24);
   });
 
   it('counts apart the lookups at a user a run gives up as it gives its records to the user it writes as', () => {

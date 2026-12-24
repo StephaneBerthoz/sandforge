@@ -3083,6 +3083,22 @@ describe('sandforge-clone describes', () => {
       // what that reading does not recognize.
       expect(ran.everything.said).toContain(SHORT_TEXTS_LINE);
       expect(ran.standard.said).not.toContain(SHORT_TEXTS_LINE);
+      // And the names every text is read for: counts, in the lines and the JSON.
+      const names = (mode: string) =>
+        (ran[mode].json.result as { namesInTexts?: { people: number; companies: number } })
+          .namesInTexts;
+      expect(names('everything')).toEqual({
+        people: expect.any(Number),
+        companies: expect.any(Number),
+      });
+      expect(names('standard')).toBeUndefined();
+      withFakeOrgs();
+      captureStreams();
+      const said = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      expect(await run(argv('--dry-run', '--anonymize-everything'))).toBeUndefined();
+      expect(said.mock.calls.flat().join('\n')).toContain(
+        `texts it would read for the names of the run: ${names('everything')?.people} people by first and last name`,
+      );
     });
 
     it('keeps in the JSON summary the fields --map renamed and those the run anonymized as it wrote, which --verify --values compares', async () => {

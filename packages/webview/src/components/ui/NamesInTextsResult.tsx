@@ -1,0 +1,80 @@
+import React, { useId } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { NamesInTexts } from '@sandforge/shared';
+import { cn } from '../../theme';
+import { formatNumber } from '../../utils/formatters';
+
+/** Props for {@link NamesInTextsLines} and {@link NamesInTextsResult}. */
+export interface NamesInTextsProps {
+  /** The names the run read its texts for: counts and object names. */
+  report: NamesInTexts;
+  /** The run was a simulation: it says what a real run would do. */
+  simulation?: boolean;
+}
+
+/**
+ * What a run that anonymizes everything read its texts for besides the values
+ * of their own record: how many people and companies of the run, and, as
+ * warnings, the names it does not hold — past those it keeps, or refused by
+ * the org — which a text may still name.
+ */
+export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({ report, simulation = false }) => {
+  const { t } = useTranslation();
+  const counts = {
+    people: t('runResults.namesInTexts.people', { count: report.people }),
+    companies: t('runResults.namesInTexts.companies', { count: report.companies }),
+  };
+  const unread = report.unread ?? [];
+  return (
+    <>
+      <p data-testid="names-in-texts-read">
+        {t(
+          simulation ? 'runResults.namesInTexts.readSimulated' : 'runResults.namesInTexts.read',
+          counts,
+        )}
+      </p>
+      {report.past && (
+        <p className="text-status-warning" data-testid="names-in-texts-past">
+          {t('runResults.namesInTexts.past', { formatted: formatNumber(report.past.most) })}
+        </p>
+      )}
+      {unread.length > 0 && (
+        <p className="text-status-warning" data-testid="names-in-texts-unread">
+          {t('runResults.namesInTexts.unread', {
+            objects: unread
+              .map(({ objectApiName, code }) => `${objectApiName} (${code})`)
+              .join(', '),
+          })}
+        </p>
+      )}
+    </>
+  );
+};
+
+/**
+ * {@link NamesInTextsLines} as a block of a clone's results, whose
+ * verification of the values finds a name left in a copy.
+ */
+export const NamesInTextsResult: React.FC<NamesInTextsProps> = ({ report, simulation = false }) => {
+  const { t } = useTranslation();
+  const headingId = useId();
+  const partial = report.past !== undefined || (report.unread ?? []).length > 0;
+  return (
+    <section
+      aria-labelledby={headingId}
+      data-testid="names-in-texts"
+      className={cn(
+        'rounded-sm border px-4 py-2 text-xs text-text-secondary',
+        partial ? 'border-status-warning/40' : 'border-subtle',
+      )}
+    >
+      <h3 id={headingId} className="font-medium text-text-primary">
+        {t('runResults.namesInTexts.title')}
+      </h3>
+      <div className="mt-0.5 flex flex-col gap-0.5">
+        <NamesInTextsLines report={report} simulation={simulation} />
+        {partial && !simulation && <p>{t('runResults.namesInTexts.verify')}</p>}
+      </div>
+    </section>
+  );
+};

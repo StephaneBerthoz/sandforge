@@ -3179,6 +3179,19 @@ describe('ForgeResults', () => {
     expect(screen.getByTestId('forge-results-contact-points-kept')).toBeDefined();
   });
 
+  it('says how many names every text was read for, and nothing for a run that read them for none', () => {
+    mockResult = Object.assign(makeMockResult(), { namesInTexts: { people: 12, companies: 1 } });
+    const { unmount } = render(<ForgeResults />);
+    expect(screen.getByTestId('names-in-texts-read').textContent).toContain(
+      '12 people by first and last name, and 1 company on the records tied to them',
+    );
+    unmount();
+
+    mockResult = makeMockResult();
+    render(<ForgeResults />);
+    expect(screen.queryByTestId('names-in-texts')).toBeNull();
+  });
+
   it('says nothing of contact points for a run recorded before they were reported', () => {
     mockResult = makeMockResult();
     render(<ForgeResults />);
@@ -4217,6 +4230,19 @@ describe('ForgeResults', () => {
         },
         'forge-results-short-numbersExhausted',
         '2 phone numbers went in empty: the 10,000 fictional numbers were all used. Listed under “What the run did, in detail”.',
+      ],
+      [
+        'names its texts were not read for',
+        {
+          namesInTexts: {
+            people: 200_000,
+            companies: 4,
+            past: { most: 200_000, people: true },
+            unread: [{ objectApiName: 'Lead', code: 'INVALID_FIELD' }],
+          },
+        },
+        'forge-results-short-namesNotLookedFor',
+        'Texts may still name people or companies of the run: some of their names were not looked for. Listed under “What the run did, in detail”.',
       ],
     ];
 

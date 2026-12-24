@@ -75,6 +75,7 @@ import { ForgeResultsRemoval } from './ForgeResultsRemoval';
 import { ForgeResultsVerify } from './ForgeResultsVerify';
 import { ForgeRunGateNotice } from './ForgeRunGateNotice';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
+import { NamesInTextsResult } from '../../components/ui/NamesInTextsResult';
 import { useForgeRunGateStore } from './runGate';
 import {
   createdTargets,
@@ -1609,6 +1610,11 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
               <ForgeContactPointsResult report={result.contactPoints} simulation={simulation} />
             )}
 
+            {/* The names of its other records the run read every text for. */}
+            {result?.namesInTexts && (
+              <NamesInTextsResult report={result.namesInTexts} simulation={simulation} />
+            )}
+
             {/* Whose the records went in as: kept, or given to the user the
                 run wrote as, with why. */}
             {result?.owners && <ForgeOwnersResult report={result.owners} simulation={simulation} />}
@@ -2157,7 +2163,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
 
 /**
  * The line of each kind of value the run is short of, with its i18n key. The
- * first five are listed in full under the table, the last three in the
+ * first five are listed in full under the table, the last four in the
  * detail, which their line names.
  */
 const SHORTFALL_LINES: ReadonlyArray<[keyof ForgeShortfalls, string]> = [
@@ -2169,6 +2175,7 @@ const SHORTFALL_LINES: ReadonlyArray<[keyof ForgeShortfalls, string]> = [
   ['picklistLeftOut', 'forgeRun.outcome.picklistLeftOut'],
   ['userLookupsLeftEmpty', 'forgeRun.outcome.userLookupsLeftEmpty'],
   ['numbersExhausted', 'forgeRun.outcome.numbersExhausted'],
+  ['namesNotLookedFor', 'forgeRun.outcome.namesNotLookedFor'],
 ];
 
 /**

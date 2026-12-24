@@ -164,7 +164,6 @@ export function shortTextsSummaryLines(
       "after its country code, in a country's groups or after a word such as Tel, and the record's " +
       'name, email or phone replaced where they stand, ' +
       'a first or a middle name only beside another of its names or alone in the field; any other code or ' +
-      'number, and a name the record does not hold, as read; --json names ' +
-      'each under shortTexts)',
+      'number as read; --json names each under shortTexts)',
   ];
 }

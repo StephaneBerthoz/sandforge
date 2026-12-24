@@ -6610,6 +6610,7 @@
       "userLookupsGivenUp_other": "{{formatted}} referencias a un usuario distinto del propietario quedan vacías: la ejecución da sus registros al usuario con el que escribe. Para conservar esos usuarios, elija Conservar el mismo usuario o la misma cola en Review → Controles.",
       "numbersExhausted_one": "{{formatted}} número de teléfono llegó vacío: los 10.000 números ficticios ya se habían usado todos. Detalle en «Lo que hizo la ejecución, en detalle».",
       "numbersExhausted_other": "{{formatted}} números de teléfono llegaron vacíos: los 10.000 números ficticios ya se habían usado todos. Detalle en «Lo que hizo la ejecución, en detalle».",
+      "namesNotLookedFor": "Los textos aún pueden nombrar a personas o empresas de la ejecución: algunos de sus nombres no se buscaron. Detalle en «Lo que hizo la ejecución, en detalle».",
       "currencies_one": "{{formatted}} registro se escribió en una divisa distinta de aquella en la que se leyó. Detalle en «Lo que hizo la ejecución, en detalle».",
       "currencies_other": "{{formatted}} registros se escribieron en una divisa distinta de aquella en la que se leyeron. Detalle en «Lo que hizo la ejecución, en detalle».",
       "failed_one": "{{formatted}} registro fallido.",
@@ -8220,6 +8221,18 @@
       "refusedOtherForm_other": "{{count}} registros con otra forma",
       "refusedWithoutField_one": "{{count}} registro sin el campo",
       "refusedWithoutField_other": "{{count}} registros sin el campo"
+    },
+    "namesInTexts": {
+      "title": "Nombres en los textos",
+      "read": "Cada texto se leyó también en busca de los nombres de la ejecución: {{people}} por nombre y apellido, y {{companies}} en los registros vinculados a ellas. Un nombre o un apellido solo se queda, igual que el nombre de alguien que la ejecución no copia.",
+      "readSimulated": "Una ejecución real leería también cada texto en busca de sus nombres: {{people}} por nombre y apellido, y {{companies}} en los registros vinculados a ellas. Un nombre o un apellido solo se queda, igual que el nombre de alguien que la ejecución no copia.",
+      "people_one": "{{count}} persona",
+      "people_other": "{{count}} personas",
+      "companies_one": "{{count}} empresa",
+      "companies_other": "{{count}} empresas",
+      "past": "La ejecución guarda los nombres de {{formatted}} personas y de otras tantas empresas, y copia más: un texto aún puede nombrar a una de las demás.",
+      "unread": "Nombres que no se pudieron leer antes de escribir: {{objects}}. Un texto escrito antes que esos registros aún puede nombrar uno.",
+      "verify": "Verificar los valores encuentra los nombres completos que quedaron en las copias."
     },
     "owners": {
       "title": "Propietarios",

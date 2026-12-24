@@ -10,8 +10,8 @@ import { isDraftsReport, isPassReport } from './forgeResultsExport';
  * the values of, the records written again without a field the target
  * refused, the fields left out as masked or holding a file, the files not
  * copied, the picklist values left out as the target would have refused
- * them, the lookups at a user and the phone numbers left empty. A status of
- * "success" ignores the reads stopped at a bound.
+ * them, the lookups at a user and the phone numbers left empty, the names no
+ * text was read for. A status of "success" ignores the reads stopped at a bound.
  */
 export interface ForgeShortfalls {
   failedReads: number;
@@ -25,6 +25,7 @@ export interface ForgeShortfalls {
   picklistLeftOut: number;
   userLookupsLeftEmpty: number;
   numbersExhausted: number;
+  namesNotLookedFor: number;
 }
 
 /**
@@ -54,6 +55,12 @@ export function forgeShortfallsOf(result: ForgeExecutionResult | null): ForgeSho
     userLookupsLeftEmpty:
       result?.owners?.choice === 'me' ? 0 : (result?.owners?.userLookups?.leftEmpty ?? 0),
     numbersExhausted: result?.contactPoints?.numbersExhausted ?? 0,
+    // Not names, which the run never counted: the objects whose names the org
+    // refused, and the kinds it holds more of than it keeps.
+    namesNotLookedFor:
+      (result?.namesInTexts?.unread?.length ?? 0) +
+      Number(result?.namesInTexts?.past?.people ?? false) +
+      Number(result?.namesInTexts?.past?.companies ?? false),
   };
 }
 
