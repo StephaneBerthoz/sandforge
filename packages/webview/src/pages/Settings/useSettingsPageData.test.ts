@@ -303,6 +303,58 @@ describe('useSettingsPageData', () => {
     }
   });
 
+  it('asks for the AI status again when it changed in another panel, and only then', async () => {
+    // Settings left open in the assistant's tab said AI was off, with no key,
+    // after the key was saved in the Settings tab.
+    const actual = await vi.importActual<{ useBridgeQuery: typeof useBridgeQuery }>(
+      '../../hooks/useBridgeQuery',
+    );
+    const mockedQuery = vi.mocked(useBridgeQuery);
+    const previous = mockedQuery.getMockImplementation();
+    mockedQuery.mockImplementation(actual.useBridgeQuery);
+    vscode.postMessage.mockClear();
+    const asked = (): BaseMessage[] =>
+      vscode.postMessage.mock.calls
+        .map((call) => (call[0] as { payload: BaseMessage }).payload)
+        .filter((message) => message.type === 'ai:status');
+    const deliver = (payload: unknown, correlationId?: string): void => {
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'ext-status',
+              type: 'ai:status:response',
+              timestamp: Date.now(),
+              ...(correlationId ? { correlationId } : {}),
+              payload,
+            },
+          }),
+        );
+      });
+    };
+    const off = { enabled: false, provider: 'none', model: '', hasKey: false };
+    const on = { enabled: true, provider: 'anthropic', model: 'model-a', hasKey: true };
+    try {
+      const { result } = renderHook(() => useSettingsPageData());
+      deliver(off, asked()[0].id);
+      expect(result.current.aiStatus).toEqual(off);
+
+      // The answer to another panel's own request is not a change.
+      deliver(on, 'request-of-another-panel');
+      expect(asked()).toHaveLength(1);
+      expect(result.current.aiStatus).toEqual(off);
+
+      // What the host pushes as the wiring changes: it names no key.
+      deliver({ enabled: true, provider: 'anthropic', model: 'model-a' });
+      expect(asked()).toHaveLength(2);
+      deliver(on, asked()[1].id);
+      expect(result.current.aiStatus).toEqual(on);
+      expect(asked()).toHaveLength(2);
+    } finally {
+      if (previous) mockedQuery.mockImplementation(previous);
+    }
+  });
+
   it('should persist the LIVE i18n language on save, not the local snapshot', async () => {
     const mutateSpy = vi.fn();
     const mockedMutation = vi.mocked(useBridgeMutation);

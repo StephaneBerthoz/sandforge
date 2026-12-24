@@ -157,6 +157,55 @@ test.describe('AI Module — availability gate', () => {
     await expect(page.getByRole('tab')).toHaveCount(0);
   });
 
+  test('comes back to the assistant from its settings, with the key saved in another tab', async ({
+    page,
+  }) => {
+    // The Settings page took the assistant's tab for good: opening the
+    // assistant again showed it still, and it said AI was off, with no key,
+    // while the key had been saved in the Settings tab.
+    await openAIPanelDisabled(page);
+    const askedByThePanel = await lastSentId(page, 'ai:status');
+    /** Answer the last status the page asked for, once it asked again after `previous`. */
+    const answerStatus = async (
+      previous: string,
+      payload: Record<string, unknown>,
+    ): Promise<string> => {
+      await expect.poll(() => lastSentId(page, 'ai:status')).not.toBe(previous);
+      const asked = await lastSentId(page, 'ai:status');
+      await sendExtensionMessage(page, {
+        type: 'ai:status:response',
+        id: `resp-${asked}`,
+        correlationId: asked,
+        payload,
+      });
+      return asked;
+    };
+
+    await page.getByRole('button', { name: 'Open AI settings' }).click();
+    const askedBySettings = await answerStatus(askedByThePanel, { enabled: false, hasKey: false });
+    await expect(page.getByTestId('ai-save-key-btn')).toHaveText('Save key and turn on AI');
+    await expect(page.getByTestId('ai-key-actions')).toHaveCount(0);
+
+    // What the host pushes to every panel once AI is on: it names no key.
+    const on = { enabled: true, provider: 'anthropic', model: 'claude-sonnet-5' };
+    await sendExtensionMessage(page, {
+      type: 'ai:status:response',
+      id: 'ai-status-pushed',
+      payload: on,
+    });
+    await answerStatus(askedBySettings, { ...on, hasKey: true });
+    await expect(page.getByTestId('ai-key-actions')).toBeVisible();
+
+    // What the module's command posts to a panel left on Settings.
+    await sendExtensionMessage(page, {
+      type: 'navigation:intent',
+      id: 'intent-back',
+      payload: { route: 'ai' },
+    });
+    await expect(page.getByTestId('ai-chat-panel')).toBeVisible();
+    await expect(page.getByTestId('settings-page')).toHaveCount(0);
+  });
+
   test('mounts the chat panel once the host reports AI enabled', async ({ page }) => {
     await openAIPanel(page);
 

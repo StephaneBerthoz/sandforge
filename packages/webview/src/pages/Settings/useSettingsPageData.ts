@@ -2,9 +2,11 @@ import { useState, useEffect } from 'react';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useLatestRef } from '../../hooks/useLatestRef';
+import { useMessageListener } from '../../hooks/useMessageBus';
 import i18n from '../../i18n';
 import { SUPPORTED_LANGUAGES } from '../../i18n';
 import type { SupportedLanguage } from '../../i18n';
+import type { BaseMessage } from '@sandforge/shared';
 import type { SettingsValues } from './SettingsPage';
 import { defaultSettings } from './SettingsPage';
 
@@ -214,6 +216,17 @@ export function useSettingsPageData(
     const recheck = setTimeout(() => refetchAiStatus.current(), AI_STATUS_RECHECK_MS);
     return () => clearTimeout(recheck);
   }, [aiSaveKeyMutation.data, refetchAiStatus]);
+
+  /**
+   * A status with no request behind it says the AI wiring changed, from this
+   * page or from another: each panel can show Settings, and one left open went
+   * on saying AI was off, with no key, after the key was saved in another. It
+   * names neither the key nor the fix suggestions, so the page asks again,
+   * unless it is asking: the reply on its way was made after the change.
+   */
+  useMessageListener<BaseMessage>('ai:status:response', (msg) => {
+    if (msg.correlationId === undefined && !aiStatusQuery.loading) refetchAiStatus.current();
+  });
 
   /**
    * After AI or its fix suggestions were switched, or the key removed, the
