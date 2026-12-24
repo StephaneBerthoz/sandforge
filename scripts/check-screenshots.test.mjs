@@ -32,6 +32,10 @@ test('seed-flow', async ({ page }) => {
 });
 `;
 
+/** The still of the video, and the program that films it, which says where the still goes. */
+const STILL = 'assets/demo-video.png';
+const VIDEO_SPEC = `// The English still is also the first picture of the README, \`${STILL}\`.\n`;
+
 let runs = 0;
 
 /** Run the gate as the release runs it, from the root of the repository given. */
@@ -45,9 +49,11 @@ function gate(root) {
 /**
  * A repository whose READMEs show `shown`, whose screenshots folder holds
  * `onDisk`, and whose stamp is the one the generator as written would leave:
- * the script's own fingerprint, read from what it says of a wrong stamp.
+ * the script's own fingerprint, read from what it says of a wrong stamp. With
+ * `video`, the READMEs show the video's still too, `video.onDisk` puts it
+ * there, and `video.spec` is the program that films it.
  */
-function repository({ shown, onDisk, generator = GENERATOR }) {
+function repository({ shown, onDisk, generator = GENERATOR, video }) {
   runs += 1;
   const root = join(work, `repo-${runs}`);
   mkdirSync(join(root, 'scripts'), { recursive: true });
@@ -59,8 +65,16 @@ function repository({ shown, onDisk, generator = GENERATOR }) {
     join(root, 'scripts', 'check-screenshots.mjs'),
   );
   const readme = shown.map((file) => `![shot](assets/screenshots/${file})`).join('\n\n');
-  writeFileSync(join(root, 'README.md'), `${readme}\n`);
-  writeFileSync(join(root, 'packages', 'extension', 'README.md'), `${readme}\n`);
+  // The listing's README names an image by its whole address.
+  const [still, address] = video
+    ? ['', 'https://raw.example.com/sandforge/master/'].map((at) => `![video](${at}${STILL})\n\n`)
+    : ['', ''];
+  writeFileSync(join(root, 'README.md'), `${still}${readme}\n`);
+  writeFileSync(join(root, 'packages', 'extension', 'README.md'), `${address}${readme}\n`);
+  if (video?.onDisk) writeFileSync(join(root, STILL), 'image');
+  if (video?.spec) {
+    writeFileSync(join(root, 'packages', 'webview', 'e2e', 'demo-video.spec.ts'), video.spec);
+  }
   writeFileSync(join(root, 'packages', 'webview', 'e2e', 'screenshots.spec.ts'), generator);
   for (const file of onDisk) writeFileSync(join(root, 'assets', 'screenshots', file), 'image');
   const stamp = join(root, 'assets', 'screenshots', '.generated-from');
@@ -107,4 +121,57 @@ test('fails once the generator has changed since the images were drawn', () => {
   const run = gate(root);
   assert.equal(run.status, 1);
   assert.match(run.stderr, /has changed since the images were produced/);
+});
+
+test('passes the still of the video, in its own place, beside the images the generator writes', () => {
+  const run = gate(
+    repository({
+      shown: ['seed.png'],
+      onDisk: ['seed.png'],
+      video: { onDisk: true, spec: VIDEO_SPEC },
+    }),
+  );
+  assert.equal(run.status, 0, run.stderr);
+  // The stamp says nothing of the still: it is not counted among what it holds.
+  assert.match(run.stdout, /Screenshots: 1 referenced, all present and newer than the generator/);
+  assert.match(run.stdout, /assets\/demo-video\.png is there/);
+});
+
+test('fails the still of the video that is not on disk, by the place it is shown from', () => {
+  const run = gate(
+    repository({
+      shown: ['seed.png'],
+      onDisk: ['seed.png'],
+      video: { onDisk: false, spec: VIDEO_SPEC },
+    }),
+  );
+  assert.equal(run.status, 1);
+  assert.match(
+    run.stderr,
+    /✗ assets\/demo-video\.png is referenced by a README and is not on disk/,
+  );
+});
+
+test('fails the still of a video no program films any more, or one that no longer names it', () => {
+  for (const spec of [undefined, '// films something else\n']) {
+    const run = gate(
+      repository({ shown: ['seed.png'], onDisk: ['seed.png'], video: { onDisk: true, spec } }),
+    );
+    assert.equal(run.status, 1);
+    assert.match(
+      run.stderr,
+      /assets\/demo-video\.png is shown by a README and packages\/webview\/e2e\/demo-video\.spec\.ts does not say it writes it/,
+    );
+  }
+});
+
+test('fails an image of the still’s name put among the screenshots', () => {
+  const run = gate(
+    repository({
+      shown: ['seed.png', 'demo-video.png'],
+      onDisk: ['seed.png', 'demo-video.png'],
+    }),
+  );
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /assets\/screenshots\/demo-video\.png is shown by a README and is no/);
 });

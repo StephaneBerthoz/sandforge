@@ -29,6 +29,15 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const GENERATOR = 'packages/webview/e2e/screenshots.spec.ts';
 const SHOTS_DIR = 'assets/screenshots';
 
+/**
+ * The still of the video, the one image a README shows that the generator does
+ * not write: the program that films the video does. It is filmed by hand and
+ * leaves no stamp, so what is held here is that the still is in its place and
+ * that this program says it writes it, not that the two are of the same day.
+ */
+const VIDEO_STILL = 'assets/demo-video.png';
+const VIDEO_GENERATOR = 'packages/webview/e2e/demo-video.spec.ts';
+
 /** Where the generator records which version of itself produced the images. */
 const STAMP = join(SHOTS_DIR, '.generated-from');
 
@@ -46,7 +55,7 @@ function generatorFingerprint() {
   return createHash('sha256').update(source).digest('hex').slice(0, 16);
 }
 
-/** Screenshots the two READMEs actually render, as repo-relative paths. */
+/** The images the two READMEs actually render, as repo-relative paths. */
 function referencedShots() {
   const found = new Set();
   for (const readme of ['README.md', 'packages/extension/README.md']) {
@@ -54,6 +63,10 @@ function referencedShots() {
     if (!existsSync(path)) continue;
     const markdown = readFileSync(path, 'utf-8');
     for (const [, url] of markdown.matchAll(/!\[[^\]]*\]\(([^)\s]+)/g)) {
+      if (url === VIDEO_STILL || url.endsWith(`/${VIDEO_STILL}`)) {
+        found.add(VIDEO_STILL);
+        continue;
+      }
       const name = url.split('/').pop();
       if (name && /\.(png|gif|jpe?g|webp)$/i.test(name)) found.add(`${SHOTS_DIR}/${name}`);
     }
@@ -93,7 +106,15 @@ if (!existsSync(join(ROOT, GENERATOR))) {
 
 const generated = generatedShots();
 for (const shot of shots) {
-  if (!generated.has(shot)) {
+  if (shot === VIDEO_STILL) {
+    const films = join(ROOT, VIDEO_GENERATOR);
+    if (!existsSync(films) || !readFileSync(films, 'utf-8').includes(VIDEO_STILL)) {
+      failures.push(
+        `${shot} is shown by a README and ${VIDEO_GENERATOR} does not say it writes it: one ` +
+          'made by hand is never filmed again from the product',
+      );
+    }
+  } else if (!generated.has(shot)) {
     failures.push(
       `${shot} is shown by a README and is no image ${GENERATOR} writes: one made by hand is ` +
         'never redrawn from the product',
@@ -134,4 +155,6 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log(`Screenshots: ${shots.length} referenced, all present and newer than the generator`);
+const stamped = shots.filter((shot) => shot !== VIDEO_STILL);
+console.log(`Screenshots: ${stamped.length} referenced, all present and newer than the generator`);
+if (stamped.length < shots.length) console.log(`The still of the video: ${VIDEO_STILL} is there`);
