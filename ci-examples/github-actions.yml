@@ -60,10 +60,13 @@ jobs:
       group: sandforge-env-${{ vars.SF_ENV_USERNAME }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
+          # Else a package.json that names npm as its `packageManager` turns a
+          # cache on, which stops the job where there is no lockfile.
+          package-manager-cache: false
       - name: Install the Salesforce CLI
         run: |
           npm install -g @salesforce/cli
@@ -82,7 +85,7 @@ jobs:
           printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
           sf org login jwt --client-id "$SF_ENV_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
             --username "$SF_ENV_USERNAME" --instance-url https://login.salesforce.com --alias ci-env
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/sandforge
           key: sandforge-env-${{ vars.SF_ENV_USERNAME }}-${{ github.run_id }}
@@ -106,10 +109,13 @@ jobs:
       cancel-in-progress: false
     steps:
       # The same checkout, Node, login and cache restore as env-plan.
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
+          # Else a package.json that names npm as its `packageManager` turns a
+          # cache on, which stops the job where there is no lockfile.
+          package-manager-cache: false
       - name: Install the Salesforce CLI
         run: |
           npm install -g @salesforce/cli
@@ -126,7 +132,7 @@ jobs:
           printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
           sf org login jwt --client-id "$SF_ENV_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
             --username "$SF_ENV_USERNAME" --instance-url https://login.salesforce.com --alias ci-env
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/sandforge
           key: sandforge-env-${{ vars.SF_ENV_USERNAME }}-${{ github.run_id }}
@@ -156,7 +162,7 @@ jobs:
         run: npx -y "$SANDFORGE" env destroy --file sandforge.yaml --org ci-env --yes
       # Saved whatever the job came to: an apply a timeout stopped, or a
       # destroy that left records, is taken up from it by the next job.
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: always()
         with:
           path: ${{ runner.temp }}/sandforge
@@ -180,10 +186,13 @@ jobs:
       group: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
+          # Else a package.json that names npm as its `packageManager` turns a
+          # cache on, which stops the job where there is no lockfile.
+          package-manager-cache: false
       - name: Install the Salesforce CLI
         run: |
           npm install -g @salesforce/cli
@@ -201,7 +210,7 @@ jobs:
           printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
           sf org login jwt --client-id "$SF_UAT_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
             --username "$SF_UAT_USERNAME" --instance-url "https://$SF_SANDBOX_MY_DOMAIN.sandbox.my.salesforce.com" --alias uat
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/sandforge
           key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}
@@ -213,7 +222,7 @@ jobs:
         run: |
           npx -y "$SANDFORGE" checkpoint take --org uat --name uat-before-refresh --keep-days 0
           npx -y "$SANDFORGE" env audit --file sandforge.yaml --org uat --save
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: always()
         with:
           path: ${{ runner.temp }}/sandforge
@@ -230,10 +239,13 @@ jobs:
     steps:
       # The same checkout, Node, login and cache restore as before-refresh.
       # A login of before the refresh that no longer holds is sf's to put right.
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
+          # Else a package.json that names npm as its `packageManager` turns a
+          # cache on, which stops the job where there is no lockfile.
+          package-manager-cache: false
       - name: Install the Salesforce CLI
         run: |
           npm install -g @salesforce/cli
@@ -251,7 +263,7 @@ jobs:
           printf '%s\n' "$SF_JWT_KEY" > "$key_dir/server.key"
           sf org login jwt --client-id "$SF_UAT_CLIENT_ID" --jwt-key-file "$key_dir/server.key" \
             --username "$SF_UAT_USERNAME" --instance-url "https://$SF_SANDBOX_MY_DOMAIN.sandbox.my.salesforce.com" --alias uat
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/sandforge
           key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}
@@ -282,13 +294,13 @@ jobs:
         run: |
           npx -y "$SANDFORGE" env apply --file sandforge.yaml --org uat --yes $NO_STATE_FLAG \
             --accept-user-emails --handoff "$RUNNER_TEMP/handoff.md"
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: always()
         with:
           path: ${{ runner.temp }}/sandforge
           key: sandforge-env-${{ vars.SF_SANDBOX_MY_DOMAIN }}-${{ github.run_id }}
       # The note names the testers by their usernames: kept a short time.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: handoff

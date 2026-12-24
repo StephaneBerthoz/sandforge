@@ -5,6 +5,13 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **CI examples**: the GitHub Actions they name move to the versions that run on Node 24, where the ones before ran on Node 20. A self-hosted runner has to be recent enough for them.
+- **AI**: the Anthropic SDK moves to 1.25, on the same API version.
+
 ## [1.95.0] - 2026-12-24
 
 Anonymize everything goes further: the names of other people in a text, more fields, more languages, and every way to run it. A masking writes over nothing it holds no copy of, and removing a clone keeps what a colleague changed while it was still writing. A script, a CI job or an AI agent that runs SandForge: read [what changes for it](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/upgrading.md#to-1950).
