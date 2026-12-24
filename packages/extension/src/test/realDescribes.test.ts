@@ -1024,6 +1024,7 @@ describe('the fake orgs that do not consult the catalogue yet', () => {
       'memoryRestoreOrg.ts: MemoryRestoreOrg.update',
       'replayOrgs.ts: insert',
       'replayOrgs.ts: update',
+      'rewindTestOrg.ts: PersonAccountTestOrg.update',
       'rewindTestOrg.ts: RewindTestOrg.update',
       'tiedTargetOrg.ts: update',
     ]);
