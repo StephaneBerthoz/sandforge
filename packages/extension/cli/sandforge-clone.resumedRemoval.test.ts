@@ -2750,8 +2750,8 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       await run(['--remove', given, '--target', 'TGT', '--preview']);
       const kept = '1 kept, changed by someone else while the run was still writing';
       const automation = (who: string, n: number): string =>
-        `      ${n} last changed as the run wrote by ${who}, who changed nearly all it wrote: ` +
-        "read as the target's automation, and not kept for it";
+        `      ${n} last changed as the run wrote by ${who}, who changed nearly all it wrote, or ` +
+        "nearly all of one object as it wrote it: read as the target's automation, and not kept for it";
       expect(said).toContain(`  Order: 2 to delete, ${kept} of 3`);
       expect(said).toContain('      last changed by: Colleague 1');
       expect(said).toContain(automation('Integration', 5));

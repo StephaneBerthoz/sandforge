@@ -538,7 +538,8 @@ function redatedByAutomationLines(
   if (!redated) return [];
   return [
     `      ${redated.count} last changed as the run wrote by ${redated.users.map(named).join(', ')}, ` +
-      "who changed nearly all it wrote: read as the target's automation, and not kept for it",
+      'who changed nearly all it wrote, or nearly all of one object as it wrote it: read as the ' +
+      "target's automation, and not kept for it",
   ];
 }
 

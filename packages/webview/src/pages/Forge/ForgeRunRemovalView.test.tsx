@@ -393,8 +393,8 @@ describe('ForgeRunRemovalResult', () => {
         '2 kept, changed by someone else while the run was still writing',
     );
     expect(screen.getByTestId('forge-removal-redated-by-automation-Order').textContent).toBe(
-      '1 last changed as the run wrote by 005000000000066AAA, who changed nearly all it wrote: ' +
-        "read as the target's automation, and not kept for it",
+      '1 last changed as the run wrote by 005000000000066AAA, who changed nearly all it wrote, or ' +
+        "nearly all of one object as it wrote it: read as the target's automation, and not kept for it",
     );
     expect(screen.getByTestId('forge-removal-result-Account').textContent).toBe(
       'Account: 1 kept, changed by someone else while the run was still writing',

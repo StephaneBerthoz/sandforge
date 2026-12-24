@@ -975,8 +975,14 @@ Remove what a run created:
                          before those of another they hang from, each read
                          against the span of the part that wrote it: what
                          someone changed, or made, between two parts stays.
-  --include-changed      remove also the records changed since the run, and
-                         what was added to them since           (default: kept)
+  --include-changed      remove also the records changed since the run, or by
+                         someone else while it was still writing, and what was
+                         added to them since                    (default: kept)
+                         What a user changed who changed nearly all the run
+                         wrote, or nearly all of one object as the run wrote
+                         it, is read as the target's automation and removed,
+                         the user said. A change made as the user the run
+                         wrote as, before its last write, reads as the run's.
   --accept-automation    delete although the target runs flows, Apex triggers,
                          processes or workflow rules as the records go, those
                          --sweep deletes included — before or after a delete,
@@ -997,7 +1003,8 @@ Remove what a run created:
                          names them                             (default: off)
   --preview              say what the removal would do, and do nothing: per
                          object the records it would delete, those gone
-                         already, those changed since the run and who changed
+                         already, those changed since the run, or by someone
+                         else while it was still writing, and who changed
                          them, those it would keep for records that stay and
                          which, those it could not see, and what a removal run
                          now would be refused for, each under the code it is
@@ -1032,12 +1039,13 @@ Remove what a run created:
                          last write, and after its own creation, stays — the
                          run's user and its automation too — unless
                          --include-changed, and the sweep then ends partial,
-                         exit 3; a change made before the run's last write
-                         reads as unchanged. Runs alone when an earlier
-                         --remove took every record of the run. Of a clone of
-                         the whole org, the removal says the sweep is off
-                         unless given: the run's window spans hours, and a
-                         sweep looks at 300 objects at most
+                         exit 3. So does what someone else changed before
+                         the run's last write; a change made before it as the
+                         run's user reads as unchanged. Runs alone when an
+                         earlier --remove took every record of the run. Of a
+                         clone of the whole org, the removal says the sweep
+                         is off unless given: the run's window spans hours,
+                         and a sweep looks at 300 objects at most
                                                                 (default: off)
   --sweep-late           with --sweep, take too what it lists as made late;
                          with --sweep-list, say what it would take; refused
@@ -1064,8 +1072,8 @@ Remove what a run created:
                          more than 15 minutes after its record, or after the
                          removal began, which cannot be told from work done
                          by hand; what anyone changed after the run's last
-                         write, the run's own user included, unless
-                         --include-changed; what the
+                         write, the run's own user included, or someone else
+                         before it, unless --include-changed; what the
                          automation changed or deleted rather than created,
                          which a checkpoint taken before the run takes back;
                          what left the org (emails, outbound messages); more
@@ -2901,7 +2909,7 @@ export interface RemoveArgs {
   summaryPath: string;
   /** sf CLI alias of the org the run wrote to. */
   target: string;
-  /** Remove also the records changed since the run, and what was added to them since. */
+  /** Remove also the records changed since the run, or by someone else as it wrote, and what was added to them since. */
   includeChanged: boolean;
   /** Print the outcome as JSON on stdout, and every other line on stderr. */
   json: boolean;
