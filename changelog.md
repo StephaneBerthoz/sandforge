@@ -29,8 +29,8 @@ Open SandForge from a link, read which personal data a clone copies as it is, an
 
 ### Fixed
 
-- **Forge**: removing a clone keeps the contact a colleague made as it ran and the records someone changed while it was resumed, and takes back what a call cut short had still written.
-- **Forge**: the preview of a removal counts what the removal will keep, and both say how many records go from under those kept, such as the lines of an order in Draft.
+- **Forge**: removing a clone keeps the contact a colleague made as it ran and the records someone changed while it was resumed or since it was cut, asked twice or not, and takes back what a call cut short had still written.
+- **Forge**: the preview of a removal counts what the removal will keep, and the records of a call the clone was killed during; both say how many go from under those kept, such as the lines of an order in Draft.
 - **Forge, Environments, Settings**: a clone says what it anonymizes and what stays as it is, and no longer promises every personal field.
 - **Sync**: a record a duplicate rule refused goes again alone and is linked to its match; after a refresh, a sync warns of the personal values the target keeps.
 - **Anonymization**: with everything anonymized, and in a Sync that anonymizes, the subject of a task or an event is read for emails and phone numbers.

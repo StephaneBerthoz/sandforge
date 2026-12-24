@@ -20,12 +20,12 @@ Most of these say, or refuse, what 1.93.0 did without a word: personal values a 
 
 ### What a run writes, reads or deletes
 
-| Change                                                                                                                                                                                                                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `clone --remove` keeps what it took in 1.93.0: a contact a colleague made as the clone ran, a record someone changed while a resume ran, and a record the org dated anew while the clone was stopped, by an automation too. `--include-changed` takes them |
-| an order in Draft that `clone --remove` keeps still loses the lines the clone wrote under it: the removal and its preview now say how many                                                                                                                 |
-| a Sync sends again, each alone, the records a duplicate rule refused, 200 per object at most, and links them to their match: the estimate counts those requests apart                                                                                      |
-| `--anonymize-everything`, and a Sync that anonymizes, redact emails and phone numbers in the subject of a task or an event                                                                                                                                 |
+| Change                                                                                                                                                                                                                                                                            |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clone --remove` keeps what it took in 1.93.0: a contact a colleague made as the clone ran, a record someone changed while a resume ran or since the clone was killed, and a record the org dated anew while it was stopped, by an automation too. `--include-changed` takes them |
+| an order in Draft that `clone --remove` keeps still loses the lines the clone wrote under it: the removal and its preview now say how many                                                                                                                                        |
+| a Sync sends again, each alone, the records a duplicate rule refused, 200 per object at most, and links them to their match: the estimate counts those requests apart                                                                                                             |
+| `--anonymize-everything`, and a Sync that anonymizes, redact emails and phone numbers in the subject of a task or an event                                                                                                                                                        |
 
 ### Names, output and files
 
