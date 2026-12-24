@@ -289,6 +289,17 @@ describe('whose the last change of a record was, as the run wrote', () => {
     expect(changes.reacted(changed(RUNNER, 1, 3), 'Contact')).toBe(false);
   });
 
+  it('is no reaction of the user who created the record, the run not having kept that it is them', () => {
+    const own = [counted('Contact', 10, [RUNNER, 10, 10])];
+    const changes = new ChangesWhileWriting(orgOf({}) as never, [{ records: own, whole: true }], {
+      read: async () => undefined,
+    });
+    expect(changes.reactedSoon(changed(RUNNER, 58, 63), 'Contact')).toBe(false);
+    // Of a record another created, the same user reacts as any other.
+    const theirs = { ...changed(RUNNER, 58, 63), creator: COLLEAGUE };
+    expect(changes.reactedSoon(theirs, 'Contact')).toBe(true);
+  });
+
   it('asks who the run wrote as, where the run kept none, only once someone else shows', async () => {
     let read = 0;
     const org = orgOf({ [COLLEAGUE]: 'Standard' });

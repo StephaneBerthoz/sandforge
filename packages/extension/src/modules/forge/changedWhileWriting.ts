@@ -459,12 +459,15 @@ export class ChangesWhileWriting {
   /**
    * Whether the user who made a change is one the org's automation works as,
    * for all the counts say, and the change one of its: right after the record
-   * was created, or on an object it changed nearly whole.
+   * was created, or on an object it changed nearly whole. Never the user who
+   * created the record: the one the run wrote as, where the run kept none,
+   * was the last to modify each record it had just created.
    */
   reacted(change: LastChange, objectApiName: string): boolean {
     if (change.modifier === undefined) return false;
     const user = keyOf(change.modifier);
     if (user === this.user) return false;
+    if (change.creator !== undefined && keyOf(change.creator) === user) return false;
     return this.automation.some((users) => {
       const of = users.get(user);
       return (

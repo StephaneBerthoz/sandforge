@@ -2854,14 +2854,32 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       ]);
     });
 
-    it('keeps the order of a run that did not keep whom it wrote as, told by who created its records', async () => {
-      await cloned(orderChanged(20));
-      const text = readFileSync(journal, 'utf8');
-      writeFileSync(journal, text.replace(`,"runUserId":"${MEMORY_ORG_USER}"`, ''), 'utf8');
+    describe('a run that did not keep whom it wrote as', () => {
+      const forgotten = (): void => {
+        const text = readFileSync(journal, 'utf8');
+        writeFileSync(journal, text.replace(`,"runUserId":"${MEMORY_ORG_USER}"`, ''), 'utf8');
+      };
 
-      const removed = await remove('10:05:00');
+      it('keeps the order a colleague changed, told by who created its records', async () => {
+        await cloned(orderChanged(20));
+        forgotten();
 
-      expect(counts(removed.objects)).toEqual(ITS_ORDER_LEFT);
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual(ITS_ORDER_LEFT);
+      });
+
+      it('keeps the task its own user typed in five seconds after it was created, once it had ended', async () => {
+        await cloned();
+        edited('Task', TASKS[1], sec(45), typed);
+        forgotten();
+
+        const removed = await remove('10:05:00');
+
+        expect(removed.objects[0]).toMatchObject({ planned: 5, deleted: 4, keptChanged: 1 });
+        expect(removed.objects[0]).not.toHaveProperty('redatedByAutomation');
+        expect(org.all('Task')).toMatchObject([typed]);
+      });
     });
 
     it('says who changed what it keeps and what it takes for the automation’s, before and after', async () => {
