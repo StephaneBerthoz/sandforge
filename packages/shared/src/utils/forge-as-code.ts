@@ -11,10 +11,10 @@
  * anonymizes, each category by its default method, in the mode everything or
  * not, its contact points, its owners and its sample, and reads the choices
  * Review made from the file `--config` takes. Its resource says the same
- * where the file's keys can: a run in the mode everything, with choices, the
- * assignment rules applied, or a sample drawn otherwise than a resource's
- * `fit` says, is given as a line alone, never as a resource that would
- * clone more, or anonymize less, than the run did.
+ * where the file's keys can: a run with choices, the assignment rules
+ * applied, or a sample drawn otherwise than a resource's `fit` says, is given
+ * as a line alone, never as a resource that would clone more than the run
+ * did.
  */
 
 import type { EnvForgeFit } from '../types/env.types.js';
@@ -302,11 +302,10 @@ function wholeOrgAsCode(
           },
         }
       : {};
-  // A resource of the whole org has no key for the mode everything, the
-  // choices of Review, the assignment rules or a sample's other options:
-  // given, it would anonymize less, or clone more, than the run did.
+  // A resource of the whole org has no key for the choices of Review, the
+  // assignment rules or a sample's other options: given, it would clone more
+  // than the run did.
   if (
-    everything ||
     choices !== undefined ||
     config.applyAssignmentRules === true ||
     (sample !== undefined && fit === undefined)
@@ -319,7 +318,11 @@ function wholeOrgAsCode(
     depth: 'all',
     // Each category by its default method, as `--depth all` anonymizes: the
     // resource of the whole org takes no rules.
-    ...(config.anonymizePII ? { anonymize: { rules: {} } } : {}),
+    ...(everything
+      ? { anonymize: { everything: true } }
+      : config.anonymizePII
+        ? { anonymize: { rules: {} } }
+        : {}),
     ...(config.keepContactPoints === true ? { keepContactPoints: true } : {}),
     ...(config.owners !== undefined ? { owners: config.owners } : {}),
     ...(fit !== undefined ? { fit } : {}),

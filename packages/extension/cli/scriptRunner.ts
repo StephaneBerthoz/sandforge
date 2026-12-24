@@ -41,6 +41,15 @@ export type RunnableScript =
   | 'sandforge-users'
   | 'sandforge-audit';
 
+/**
+ * The scripts that read `SANDFORGE_ANONYMIZATION` themselves: those that run
+ * a file, whose lines take no `--anonymize-everything`.
+ */
+const READS_THE_SETTING: ReadonlySet<RunnableScript> = new Set([
+  'sandforge-env',
+  'sandforge-pipeline',
+]);
+
 /** What one run of a script came to. */
 export interface CommandRun {
   code: number;
@@ -148,12 +157,13 @@ export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
     new Promise((resolve, reject) => {
       // Read as each script starts: what this process sets meanwhile reaches it.
       const relayedBy = run.relayedBy ?? options.relayedBy;
-      // What a script anonymizes is said by the file of an environment or the
-      // parameters of a tool call that runs it: the variable a person sets for
-      // the command lines they run would change it with nothing said. The MCP
-      // server reads it itself, and gives the lines of its clones the flag.
+      // What a script anonymizes is said by the parameters of the tool call
+      // or the resource of the file that runs it: the variable a person sets
+      // for the command lines they run would change it with nothing said.
+      // What runs it reads the variable itself, and gives its lines the flag;
+      // a file's commands take no such flag, and read it as on a terminal.
       const inherited: NodeJS.ProcessEnv = { ...process.env };
-      delete inherited[ANONYMIZATION_ENV];
+      if (!READS_THE_SETTING.has(script)) delete inherited[ANONYMIZATION_ENV];
       const env: NodeJS.ProcessEnv = {
         ...inherited,
         ...(relayedBy !== undefined ? { [RELAYED_BY_VARIABLE]: relayedBy } : {}),

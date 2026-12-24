@@ -18,6 +18,7 @@ import type {
   EnvResourceKind,
   EnvSeedRun,
 } from '@sandforge/shared';
+import { maskUnderEverythingNotes } from './envEverything.js';
 import type { EnvFileResource } from './envFile.js';
 import {
   type EnvDryRunCount,
@@ -89,6 +90,7 @@ import {
   replayApplyLine,
   replayDryRunCount,
   replayDryRunLine,
+  replayModeNotes,
   replayObjectsOf,
   replayOfSummaryFile,
   replayPreviewLine,
@@ -997,13 +999,26 @@ export function removalObjectsOf(answer: EnvRemovalAnswer | undefined): EnvRemov
  * What a plan says of a resource it runs, beside why: a forge resource whose
  * source is a production org, what is done to its real data and to its
  * contact points; a mask resource, that masking is one-way, and who puts the
- * values back, how, and whether each run is verified. Nothing for a kind that
- * does neither.
+ * values back, how, and whether each run is verified; where the file or the
+ * variable asks for the mode everything, the mode of each that copies an
+ * org's records. Nothing for a kind that does none of it.
  *
  * @param place - The org the environment is applied to, by its alias, and,
  *   for a mask resource, its store.
  */
 export function notesOf(resource: EnvFileResource, place: MaskPlace): string[] {
-  if (resource.kind === 'mask') return maskNotes(resource.name, place, resource.run);
-  return resource.kind === 'forge' ? realDataNotes(resource.run, resource.source) : [];
+  const { everything } = resource;
+  switch (resource.kind) {
+    case 'mask':
+      return [
+        ...maskNotes(resource.name, place, resource.run),
+        ...maskUnderEverythingNotes(everything),
+      ];
+    case 'forge':
+      return realDataNotes(resource.run, resource.source, everything, resource.written);
+    case 'replay':
+      return replayModeNotes(resource.run, everything);
+    default:
+      return [];
+  }
 }

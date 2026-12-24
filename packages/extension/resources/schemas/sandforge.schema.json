@@ -210,6 +210,21 @@
       "markdownDescription": "Checkpoints of the org’s data the environment takes, with `sandforge checkpoint`: `before` its first write, `after` an apply. Kept in `checkpoints/` of the journal directory, outside the repository, they hold the records’ values in clear. The checkpoint’s own guard refuses a production org and a user without View All Data and Modify All Data, before the first write. None unless asked.",
       "description": "Checkpoints of the org’s data the environment takes, with `sandforge checkpoint`: `before` its first write, `after` an apply. Kept in `checkpoints/` of the journal directory, outside the repository, they hold the records’ values in clear. The checkpoint’s own guard refuses a production org and a user without View All Data and Modify All Data, before the first write. None unless asked."
     },
+    "anonymize": {
+      "type": "object",
+      "properties": {
+        "everything": {
+          "type": "boolean",
+          "const": true,
+          "markdownDescription": "`true` alone: `SANDFORGE_ANONYMIZATION=everything` asks the same for one command.",
+          "description": "`true` alone: `SANDFORGE_ANONYMIZATION=everything` asks the same for one command."
+        }
+      },
+      "required": ["everything"],
+      "additionalProperties": false,
+      "markdownDescription": "The mode `everything` of every `forge` and `replay` resource of the file, whatever each says of its own: one that accepts real data is anonymized, a replay masks. A `mask` resource keeps the rules it names. To leave a resource out, give the key to the others instead: `anonymize: { everything: true }` on a clone, `mask: { everything: true }` on a replay.",
+      "description": "The mode `everything` of every `forge` and `replay` resource of the file, whatever each says of its own: one that accepts real data is anonymized, a replay masks. A `mask` resource keeps the rules it names. To leave a resource out, give the key to the others instead: `anonymize: { everything: true }` on a clone, `mask: { everything: true }` on a replay."
+    },
     "masking": {
       "default": {},
       "type": "object",
@@ -919,8 +934,8 @@
               "depth": {
                 "type": "string",
                 "enum": ["direct", "full", "custom", "all"],
-                "markdownDescription": "How many levels of relationships discovery follows from the record or the first table: `direct`, one; `full`, 5; `custom`, `customDepth`. `custom` unless the resource or its template says otherwise. `all`: the whole org, every object the org to fill can take, as `sandforge clone --depth all` copies it — with no `record`, `tables`, `template`, `customDepth` or `maxNodes`, and an `anonymize` of no rules, each category by its default method; its run is held to the count of its plan.",
-                "description": "How many levels of relationships discovery follows from the record or the first table: `direct`, one; `full`, 5; `custom`, `customDepth`. `custom` unless the resource or its template says otherwise. `all`: the whole org, every object the org to fill can take, as `sandforge clone --depth all` copies it — with no `record`, `tables`, `template`, `customDepth` or `maxNodes`, and an `anonymize` of no rules, each category by its default method; its run is held to the count of its plan."
+                "markdownDescription": "How many levels of relationships discovery follows from the record or the first table: `direct`, one; `full`, 5; `custom`, `customDepth`. `custom` unless the resource or its template says otherwise. `all`: the whole org, every object the org to fill can take, as `sandforge clone --depth all` copies it — with no `record`, `tables`, `template`, `customDepth` or `maxNodes`, and an `anonymize` of no rules, each category by its default method, or of `everything: true`; its run is held to the count of its plan.",
+                "description": "How many levels of relationships discovery follows from the record or the first table: `direct`, one; `full`, 5; `custom`, `customDepth`. `custom` unless the resource or its template says otherwise. `all`: the whole org, every object the org to fill can take, as `sandforge clone --depth all` copies it — with no `record`, `tables`, `template`, `customDepth` or `maxNodes`, and an `anonymize` of no rules, each category by its default method, or of `everything: true`; its run is held to the count of its plan."
               },
               "fit": {
                 "anyOf": [
@@ -1033,6 +1048,12 @@
               "anonymize": {
                 "type": "object",
                 "properties": {
+                  "everything": {
+                    "type": "boolean",
+                    "const": true,
+                    "markdownDescription": "`true` clones in the mode `everything`, as `--anonymize-everything`: account names, the rest of most addresses, and emails and phone numbers in texts replaced too, never all; the plan says what stays. `rules` may stand beside it, `fields` may not.",
+                    "description": "`true` clones in the mode `everything`, as `--anonymize-everything`: account names, the rest of most addresses, and emails and phone numbers in texts replaced too, never all; the plan says what stays. `rules` may stand beside it, `fields` may not."
+                  },
                   "presetId": {
                     "type": "string",
                     "minLength": 1,
@@ -1102,10 +1123,9 @@
                     "description": "The personal fields anonymized on each object, as Forge’s Review left them, among those discovery finds personal on it, never another; an object it does not name keeps discovery’s choice. 2,000 at most."
                   }
                 },
-                "required": ["rules"],
                 "additionalProperties": false,
-                "markdownDescription": "Forge’s anonymization, as a template holds it: the method of each category of personal field (`rules`), and the personal fields of each object (`fields`). A source that is a production org is refused without it or `accept: { realData: true }`, and an `anonymize` that sets no method counts as none.",
-                "description": "Forge’s anonymization, as a template holds it: the method of each category of personal field (`rules`), and the personal fields of each object (`fields`). A source that is a production org is refused without it or `accept: { realData: true }`, and an `anonymize` that sets no method counts as none."
+                "markdownDescription": "Forge’s anonymization, as a template holds it: the method of each category of personal field (`rules`), `{}` for the default ones, and the personal fields of each object (`fields`); or `{ everything: true }`, the mode `everything`. A source that is a production org is refused without it or `accept: { realData: true }`.",
+                "description": "Forge’s anonymization, as a template holds it: the method of each category of personal field (`rules`), `{}` for the default ones, and the personal fields of each object (`fields`); or `{ everything: true }`, the mode `everything`. A source that is a production org is refused without it or `accept: { realData: true }`."
               },
               "keepContactPoints": {
                 "type": "boolean",
@@ -1642,9 +1662,26 @@
                 "description": "`true` replays the custom settings’ records the checkpoint holds too, as `--custom-settings`. `false` by default."
               },
               "mask": {
-                "type": "boolean",
-                "markdownDescription": "`true` masks the personal fields as they are written, as `--mask`. `false` by default.",
-                "description": "`true` masks the personal fields as they are written, as `--mask`. `false` by default."
+                "anyOf": [
+                  { "type": "boolean" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "everything": {
+                        "type": "boolean",
+                        "const": true,
+                        "markdownDescription": "`true` alone: `mask: true` masks in the mode `standard`.",
+                        "description": "`true` alone: `mask: true` masks in the mode `standard`."
+                      }
+                    },
+                    "required": ["everything"],
+                    "additionalProperties": false,
+                    "markdownDescription": "The mode `everything`, as `--anonymize-everything`; the plan says what stays.",
+                    "description": "The mode `everything`, as `--anonymize-everything`; the plan says what stays."
+                  }
+                ],
+                "markdownDescription": "`true` masks the personal fields as they are written, as `--mask`; `{ everything: true }` in the mode `everything`, as `--anonymize-everything`: account names and the rest of most addresses too, never all. `false` by default.",
+                "description": "`true` masks the personal fields as they are written, as `--mask`; `{ everything: true }` in the mode `everything`, as `--anonymize-everything`: account names and the rest of most addresses too, never all. `false` by default."
               },
               "keepContactPoints": {
                 "type": "boolean",

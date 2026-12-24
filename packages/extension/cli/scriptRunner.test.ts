@@ -147,6 +147,29 @@ describe('what one run is told beside its line', () => {
   );
 
   it(
+    'hands that variable on to the two scripts that run a file, whose lines take no flag for it',
+    async () => {
+      const held = process.env.SANDFORGE_ANONYMIZATION;
+      process.env.SANDFORGE_ANONYMIZATION = 'everything';
+      try {
+        const run = spawnRunner({ platform: process.platform, scriptPath: () => PROBE });
+        const signal = new AbortController().signal;
+        const said = async (script: RunnableScript): Promise<unknown> =>
+          (JSON.parse((await run(script, ['exit'], signal)).stdout) as { anonymization: unknown })
+            .anonymization;
+
+        expect(await said('sandforge-env')).toBe('everything');
+        expect(await said('sandforge-pipeline')).toBe('everything');
+        expect(await said('sandforge-checkpoint')).toBeNull();
+      } finally {
+        if (held === undefined) delete process.env.SANDFORGE_ANONYMIZATION;
+        else process.env.SANDFORGE_ANONYMIZATION = held;
+      }
+    },
+    STARTS_WITHIN,
+  );
+
+  it(
     'tells the script the command that relays this run in place of the runner’s own, and the runner’s own otherwise',
     async () => {
       const run = spawnRunner({

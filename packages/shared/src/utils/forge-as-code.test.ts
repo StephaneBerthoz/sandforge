@@ -130,13 +130,24 @@ describe('forgeAsCode', () => {
     expect(code?.resource?.keys['anonymize']).toEqual({ rules: {} });
   });
 
-  it('gives a clone of the whole org in the mode everything as a line alone: a resource would anonymize in standard', () => {
+  it('gives a clone of the whole org in the mode everything as a resource that asks it too, which the file’s schema reads', () => {
     const code = forgeAsCode(
       run({ inputMode: 'org', depth: 'all', anonymizationMode: 'everything' }),
     );
     expect(code?.line).toContain('--anonymize-everything');
-    expect(code?.resource).toBeUndefined();
-    expect(code?.yaml).toBeUndefined();
+    expect(code?.resource?.keys).toEqual({
+      kind: 'forge',
+      source: 'source',
+      depth: 'all',
+      anonymize: { everything: true },
+    });
+    expect(code?.yaml).toContain('anonymize:\n      everything: true');
+    expect(envForgeResourceSchema.safeParse(code?.resource?.keys).success).toBe(true);
+    // The switch turned off in the mode: the run anonymized nothing, and the resource says so.
+    const off = forgeAsCode(
+      run({ inputMode: 'org', depth: 'all', anonymizePII: false, anonymizationMode: 'everything' }),
+    );
+    expect(off?.resource?.keys).not.toHaveProperty('anonymize');
   });
 
   it('says the mode everything of a run from a template, as the template holds it', () => {

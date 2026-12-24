@@ -244,6 +244,14 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'Objects the checkpoints leave out, by API name, each once, as `Task`: what a take past ' +
     '`maxTotal` can do without. A rewind does not touch them. {maxItems} at most; none by ' +
     'default.',
+  anonymize:
+    'The mode `everything` of every `forge` and `replay` resource of the file, whatever each ' +
+    'says of its own: one that accepts real data is anonymized, a replay masks. A `mask` ' +
+    'resource keeps the rules it names. To leave a resource out, give the key to the others ' +
+    'instead: `anonymize: { everything: true }` on a clone, `mask: { everything: true }` on a ' +
+    'replay.',
+  'anonymize.everything':
+    '`true` alone: `SANDFORGE_ANONYMIZATION=everything` asks the same for one command.',
   masking:
     'Named sets of DataOps rules, which a mask resource names by the set’s name. A name is ' +
     'lower-case letters, digits and dashes, and none is shaped like a secret. None by default.',
@@ -558,7 +566,7 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'unless the resource or its template says otherwise. `all`: the whole org, every object ' +
     'the org to fill can take, as `sandforge clone --depth all` copies it — with no ' +
     '`record`, `tables`, `template`, `customDepth` or `maxNodes`, and an `anonymize` of no ' +
-    'rules, each category by its default method; its run is held to the count of its plan.',
+    'rules, each category by its default method, or of `everything: true`; its run is held to the count of its plan.',
   'resources.<name>{forge}.fit':
     'With `depth: all`, `share`: a sample of the whole org that fits the data storage the ' +
     'org to fill has left and `maxTotal`, as `sandforge clone --depth all --fit share` ' +
@@ -613,9 +621,13 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     `\`${DEFAULT_MAX_NODES}\` by default. A parent an object requires is taken past it.`,
   'resources.<name>{forge}.anonymize':
     'Forge’s anonymization, as a template holds it: the method of each category of personal ' +
-    'field (`rules`), and the personal fields of each object (`fields`). A source that is a ' +
-    'production org is refused without it or `accept: { realData: true }`, and an ' +
-    '`anonymize` that sets no method counts as none.',
+    'field (`rules`), `{}` for the default ones, and the personal fields of each object ' +
+    '(`fields`); or `{ everything: true }`, the mode `everything`. A source that is a ' +
+    'production org is refused without it or `accept: { realData: true }`.',
+  'resources.<name>{forge}.anonymize.everything':
+    '`true` clones in the mode `everything`, as `--anonymize-everything`: account names, the ' +
+    'rest of most addresses, and emails and phone numbers in texts replaced too, never all; ' +
+    'the plan says what stays. `rules` may stand beside it, `fields` may not.',
   'resources.<name>{forge}.anonymize.presetId':
     'The preset picked in Forge’s Review, as a template keeps it, as `preset:gdpr-default`: ' +
     'where the methods came from. The clone reads `rules` and `fields`, not it.',
@@ -851,7 +863,13 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     '`true` replays the custom settings’ records the checkpoint holds too, as ' +
     '`--custom-settings`. `false` by default.',
   'resources.<name>{replay}.mask':
-    '`true` masks the personal fields as they are written, as `--mask`. `false` by default.',
+    '`true` masks the personal fields as they are written, as `--mask`; ' +
+    '`{ everything: true }` in the mode `everything`, as `--anonymize-everything`: account ' +
+    'names and the rest of most addresses too, never all. `false` by default.',
+  'resources.<name>{replay}.mask{true}':
+    'The mode `everything`, as `--anonymize-everything`; the plan says what stays.',
+  'resources.<name>{replay}.mask{true}.everything':
+    '`true` alone: `mask: true` masks in the mode `standard`.',
   'resources.<name>{replay}.keepContactPoints':
     '`true`: emails and phone numbers are written as the checkpoint holds them, as ' +
     '`--keep-contact-points`. Without it, `false` by default, they are neutralized.',

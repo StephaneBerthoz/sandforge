@@ -62,12 +62,14 @@ import {
   ANONYMIZE_EVERYTHING_FLAG,
   forgeTemplateSchema,
   type EnvDocumentPath,
+  type EnvForgeAnonymize,
   type EnvForgeFit,
   type EnvForgeRecords,
   type EnvForgeResource,
   type EnvForgeRun,
   type EnvForgeTable,
   type ForgeTemplateInput,
+  type RunAnonymizationMode,
 } from '@sandforge/shared';
 import { rootsSha256, rootsStatement } from '../../../src/modules/forge/stages/QueryRoots.js';
 import { rootsDirOf } from '../../../src/modules/forge/roots/rootPlanStore.js';
@@ -77,8 +79,8 @@ import {
   type TypedTarget,
 } from '../../../src/core/precheck/orgKindLive.js';
 import { anonymizationWords } from '../../anonymizationWords.js';
-import { commandOf } from '../../invocation.js';
 import type { RunnableScript } from '../../scriptRunner.js';
+import { EVERYTHING_KEY, askedAbove, askerWords, type EverythingBy } from '../envEverything.js';
 import {
   REAL_DATA_NOT_ALLOWED,
   serverRealDataRefusal,
@@ -217,6 +219,7 @@ export function forgeRunOfResource(
         source: resource.source,
         wholeOrg: {
           anonymize: resource.anonymize !== undefined,
+          ...(resource.anonymize?.everything === true ? { everything: true as const } : {}),
           keepContactPoints: resource.keepContactPoints === true,
           // Every key of the fit goes on to the line, its flag of the same
           // name: one dropped here would be a draw the file says and the clone
@@ -292,9 +295,10 @@ export function forgeRunOfResource(
       // Over the template's own, as every key of the file is.
       ...(resource.owners !== undefined ? { owners: resource.owners } : {}),
       ...(resource.anonymize !== undefined ? { anonymizePII: true } : {}),
+      ...(resource.anonymize?.everything === true ? { anonymizationMode: 'everything' } : {}),
     },
     ...(resource.anonymize !== undefined
-      ? { anonymization: structuredClone(resource.anonymize) }
+      ? { anonymization: anonymizationOf(resource.anonymize) }
       : entry?.anonymization !== undefined
         ? { anonymization: structuredClone(entry.anonymization) }
         : {}),
@@ -339,6 +343,14 @@ export function forgeRunOfResource(
     },
     warnings,
   };
+}
+
+/** A resource's anonymize as a template holds it: its mode is the config's, and no rule is the default ones. */
+function anonymizationOf({
+  everything: _mode,
+  ...own
+}: EnvForgeAnonymize): NonNullable<ForgeTemplateInput['anonymization']> {
+  return structuredClone({ ...own, rules: own.rules ?? {} });
 }
 
 /** The objects a forge resource names, counted by its dry run alone: what `validate` lists. */
@@ -508,47 +520,90 @@ export function realDataRefusal(
     `its source, ${what}, is a production org (${productionEvidence(typed)}): what it clones ` +
     'is real people’s data, and the resource says neither to anonymize it nor that it may be ' +
     'written as read into an org built for tests. Give the resource anonymize — Forge’s ' +
-    'anonymization, a method for each category of personal field — or, reviewed in the file, ' +
+    'anonymization, a method for each category of personal field — or ' +
+    `${EVERYTHING_KEY}, which replaces most of the rest too; or, reviewed in the file, ` +
     'accept: { realData: true }, which writes it as read. Emails and phone numbers are ' +
     'neutralized either way, unless keepContactPoints: true'
   );
 }
 
-/** What has a resource of a record, a query or tables replace everything, as its file gives it. */
-export const EVERYTHING_BY_TEMPLATE =
-  'The template of a run that anonymized everything, with anonymize: { rules: {} },';
+/** The mode a resource that anonymizes does it in: its file's, or that of the template it takes. */
+function modeOf(run: Pick<EnvForgeRun, 'template' | 'wholeOrg'>): RunAnonymizationMode {
+  const everything = run.wholeOrg
+    ? run.wholeOrg.everything === true
+    : run.template?.config.anonymizationMode === 'everything';
+  return everything ? 'everything' : 'standard';
+}
 
 /**
- * What a resource that anonymizes replaces and copies as it is, and what
- * replaces the rest: a template that keeps the mode of the run it was saved
- * from, the fields it names set aside by the resource's own anonymize; or,
- * of the whole org, which takes no template, a terminal's clone.
+ * What the plan says of the mode of a forge resource, in a file or under a
+ * variable that asks for everything, whatever org it clones: who asks it and
+ * what stays; what the file wrote that the mode goes past; or that nothing
+ * asks it of this one. Of any other file, what a resource that anonymizes a
+ * production org replaces and leaves, as it did.
+ *
+ * @param written - The run as the file writes it, where the file or the
+ *   variable has it go in the mode everything.
  */
-function replacedAndLeft(run: Pick<EnvForgeRunOfFile, 'template' | 'wholeOrg'>): string {
-  const everything = run.template?.config.anonymizationMode === 'everything';
-  return anonymizationWords(
-    everything ? 'everything' : 'standard',
-    run.wholeOrg
-      ? `On a terminal, ${commandOf('clone')} --depth all … ${ANONYMIZE_EVERYTHING_FLAG}`
-      : EVERYTHING_BY_TEMPLATE,
+function personalDataNote(
+  run: Pick<EnvForgeRunOfFile, 'template' | 'wholeOrg' | 'anonymizationOfTemplate'>,
+  by: EverythingBy | undefined,
+  written: ForgeRealData | undefined,
+): string {
+  const mode = modeOf(run);
+  const words = anonymizationWords(mode, EVERYTHING_KEY);
+  if (by === undefined) return `personal data: ${words}`;
+  if (by !== 'none') {
+    const past =
+      !askedAbove(by) || written === undefined || forgeAnonymizes(written)
+        ? ''
+        : objectsOfItsFields(written).length > 0 && written.template?.config.anonymizePII === true
+          ? ` The fields ${whoseAnonymization(written)} names are no longer the only ones replaced.`
+          : written.acceptRealData
+            ? ' Its accept: { realData: true } has nothing copied as read.'
+            : '';
+    return (
+      `personal data: in the mode everything, as ${askerWords(by, EVERYTHING_KEY)}.${past} ` + words
+    );
+  }
+  const kept = objectsOfItsFields(run);
+  if (!run.wholeOrg?.anonymize && run.template?.config.anonymizePII !== true) {
+    return (
+      'personal data: copied as the source holds it, as this resource does not anonymize; ' +
+      `${EVERYTHING_KEY} replaces most of it`
+    );
+  }
+  return (
+    `personal data: in the mode ${mode}` +
+    (kept.length > 0
+      ? `; on ${objectsWords(kept)}, only the fields named under fields are replaced`
+      : '') +
+    `. ${words}`
   );
 }
+
+/** What of a run says how its real data is written. */
+type ForgeRealData = Pick<
+  EnvForgeRunOfFile,
+  'template' | 'wholeOrg' | 'acceptRealData' | 'anonymizationOfTemplate'
+>;
 
 /**
  * What the plan says of a forge resource whose source is a production org:
  * that its data is real, what is done to it, what of it is copied as it is,
  * and what the clone does to emails and phone numbers — neutralized unless
- * the resource keeps them.
+ * the resource keeps them. In a file that asks for the mode everything, or
+ * under the variable, the mode of each, whatever org its source is.
  */
 export function realDataNotes(
-  run: Pick<
-    EnvForgeRunOfFile,
-    'template' | 'wholeOrg' | 'acceptRealData' | 'anonymizationOfTemplate'
-  >,
+  run: ForgeRealData,
   source: { role: string; alias: string; read?: EnvSourceRead },
+  everything?: EverythingBy,
+  written?: ForgeRealData,
 ): string[] {
   const read = source.read;
-  if (read === undefined || 'refusal' in read || read.production !== true) return [];
+  const mode = everything === undefined ? [] : [personalDataNote(run, everything, written)];
+  if (read === undefined || 'refusal' in read || read.production !== true) return mode;
   const rules = Object.entries(run.template?.anonymization?.rules ?? {})
     .filter(([, method]) => method !== undefined)
     .map(([category, method]) => `${category} ${String(method)}`);
@@ -575,7 +630,9 @@ export function realDataNotes(
   return [
     `real data: its source, the ${source.role} org (${source.alias}), is a production org; ` +
       `what it clones is ${data}`,
-    ...(forgeAnonymizes(run) ? [`personal data: ${replacedAndLeft(run)}`] : []),
+    ...(everything === undefined && forgeAnonymizes(run)
+      ? [personalDataNote(run, undefined, undefined)]
+      : mode),
     keeps
       ? 'contact points: written as read (keepContactPoints: true)'
       : 'contact points: neutralized before writing (emails under .invalid, phone numbers in a ' +
@@ -835,7 +892,11 @@ function wholeOrgSwitches(
     '--max-total',
     String(input.maxTotal),
     '--skip-preflight',
-    wholeOrg.anonymize ? '--anonymize' : '--no-anonymize',
+    wholeOrg.everything === true
+      ? ANONYMIZE_EVERYTHING_FLAG
+      : wholeOrg.anonymize
+        ? '--anonymize'
+        : '--no-anonymize',
     ...(wholeOrg.keepContactPoints ? ['--keep-contact-points'] : []),
     ...(wholeOrg.owners !== undefined ? ['--owners', wholeOrg.owners] : []),
     ...(wholeOrg.fit !== undefined ? ['--fit', 'share', ...fitSwitches(wholeOrg.fit)] : []),

@@ -101,9 +101,21 @@ describe('the file', () => {
     expect(parsed.orgs).toEqual({});
   });
 
+  it('asks the mode everything of all its resources by one key, true alone, never the rules of each', () => {
+    expect(refusalsOf(exampleWith(['anonymize'], { everything: true }))).toEqual([]);
+    expect(refusalsOf(exampleWith(['anonymize'], { everything: false }))).toEqual([
+      'anonymize.everything: everything takes true alone: leave it out for the mode standard',
+    ]);
+    expect(refusalsOf(exampleWith(['anonymize'], { rules: {} }))).toEqual(
+      expect.arrayContaining([
+        'anonymize: "rules" is not a key of anonymize, which takes everything',
+      ]),
+    );
+  });
+
   it('refuses a key no object of it names, and says which keys it takes', () => {
     expect(refusalsOf(exampleWith(['dry_run'], true))).toEqual([
-      ': "dry_run" is not a key of the file, which takes version, name, description, targets, orgs, checkpoint, masking, resources, audits',
+      ': "dry_run" is not a key of the file, which takes version, name, description, targets, orgs, checkpoint, anonymize, masking, resources, audits',
     ]);
     expect(refusalsOf(exampleWith(['resources', 'accounts', 'count'], 3))).toEqual([
       expect.stringContaining('"count" is not a key of a seed resource, which takes kind,'),
@@ -576,8 +588,9 @@ describe('a forge resource', () => {
     expect(
       refusalsOf(withForge({ depth: 'all', anonymize: { rules: { email: 'hash' } } })),
     ).toEqual([
-      'resources.bug-1234.anonymize: depth: all anonymizes each personal field the clone finds by its category’s default method, the clone of the whole org taking no other: give anonymize: { rules: {} }',
+      'resources.bug-1234.anonymize: depth: all anonymizes each personal field the clone finds by its category’s default method, the clone of the whole org taking no other: give anonymize: { rules: {} }, or anonymize: { everything: true }',
     ]);
+    expect(refusalsOf(withForge({ depth: 'all', anonymize: { everything: true } }))).toEqual([]);
     // A sample is of the whole org alone.
     expect(refusalsOf(withForge({ tables: [{ object: 'Account' }], fit: 'share' }))).toEqual([
       'resources.bug-1234.fit: fit goes with depth: all: it copies a sample of the whole org that fits the target. A clone of a record or of tables writes what it reaches',
@@ -634,6 +647,31 @@ describe('a forge resource', () => {
     ).toEqual([expect.stringContaining('"preset" is not a key of anonymize')]);
     expect(refusalsOf(withForge({ tables: [{ object: 'Case' }], sourceAlias: 'UAT' }))).toEqual([
       expect.stringContaining('"sourceAlias" is not a key of a forge resource'),
+    ]);
+  });
+
+  it('takes the mode everything where it says how it anonymizes, with its methods or without, and never a way to ask less', () => {
+    const anonymizing = (anonymize: unknown) =>
+      refusalsOf(withForge({ tables: [{ object: 'Case' }], anonymize }));
+
+    expect(anonymizing({ everything: true })).toEqual([]);
+    expect(anonymizing({ everything: true, rules: { name: 'hash' } })).toEqual([]);
+    for (const everything of [false, 'yes', 1]) {
+      expect(anonymizing({ everything, rules: {} })).toEqual([
+        'resources.bug-1234.anonymize.everything: everything takes true alone: leave it out for the mode standard',
+      ]);
+    }
+    // Neither: what 1.94.1 refused is refused still, with both ways out.
+    expect(anonymizing({})).toEqual([
+      'resources.bug-1234.anonymize.rules: anonymize gives rules, each category’s method, or rules: {} for the default ones; or everything: true, which needs no rules',
+    ]);
+    expect(
+      anonymizing({
+        everything: true,
+        fields: [{ objectApiName: 'Case', fieldNames: ['SuppliedName'] }],
+      }),
+    ).toEqual([
+      'resources.bug-1234.anonymize.fields: fields keeps the anonymization of an object to the fields it names, and everything: true goes past them: give one of the two',
     ]);
   });
 
@@ -1309,6 +1347,20 @@ describe('a replay resource', () => {
         JSON.stringify(checkpoint),
       ).toEqual([]);
     }
+  });
+
+  it('masks by true, or in the mode everything, and nothing else', () => {
+    for (const mask of [true, false, { everything: true }]) {
+      expect(refusalsOf(refreshedWith([...replay, 'mask'], mask))).toEqual([]);
+    }
+    for (const mask of ['everything', {}, { everything: false }]) {
+      expect(refusalsOf(refreshedWith([...replay, 'mask'], mask))).toEqual([
+        'resources.test-data.mask: mask is true, or { everything: true }',
+      ]);
+    }
+    expect(refusalsOf(refreshedWith([...replay, 'mask'], { everything: true, rules: {} }))).toEqual(
+      ['resources.test-data.mask: "rules" is not a key of mask, which takes everything'],
+    );
   });
 
   it('takes one form of checkpoint, its key named by a variable and never written', () => {

@@ -6565,7 +6565,7 @@
       "templateNote": "The line and the resource read the run's template, {{file}}, which holds its decisions, exclusions, filters, mappings and anonymization: export it with Export template… into the folder of your sandforge.yaml. The resource names the source org by its role, its alias read from SANDFORGE_SOURCE_ALIAS.",
       "choicesNote": "The line reads the run's choices from {{file}}: the objects and fields left out, the filters, the owners and fields mapped, and the decisions taken on its gaps. Write it with Export choices… into the folder you run the line from.",
       "wholeOrgNote": "A clone of the whole org takes no template: the line and the resource say its anonymization, each category by its default method, its emails and phone numbers, its owners and its sample. The resource names the source org by its role, its alias read from SANDFORGE_SOURCE_ALIAS.",
-      "wholeOrgLineNote": "A clone of the whole org takes no template: the line says its anonymization, each category by its default method, its emails and phone numbers, its owners and its sample. A forge resource of sandforge.yaml cannot say all this run did (Anonymize everything, the choices of Review, the assignment rules, or a sample's parents, children, objects copied whole and floor), so none is offered."
+      "wholeOrgLineNote": "A clone of the whole org takes no template: the line says its anonymization, each category by its default method, its emails and phone numbers, its owners and its sample. A forge resource of sandforge.yaml cannot say all this run did (the choices of Review, the assignment rules, or a sample's parents, children, objects copied whole and floor), so none is offered."
     },
     "outcome": {
       "theTarget": "the target org",

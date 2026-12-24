@@ -167,7 +167,7 @@ describe('ForgeResultAsCode', () => {
     expect(hint).toContain('so none is offered');
   });
 
-  it('copies no resource of a whole org cloned in the mode everything, which a resource would anonymize in standard', () => {
+  it('copies the resource of a whole org cloned in the mode everything, which it asks too', () => {
     useForgeStore.setState({
       config: config({
         inputMode: 'org',
@@ -180,9 +180,9 @@ describe('ForgeResultAsCode', () => {
     expect(screen.getByTestId('forge-result-code-text').textContent).toContain(
       '--depth all --anonymize-everything',
     );
-    expect(screen.queryByTestId('forge-result-code-yaml')).toBeNull();
-    expect(screen.getByTestId('forge-result-code-hint').textContent).toContain(
-      'Anonymize everything',
+    expect(screen.getByTestId('forge-result-code-yaml')).toBeTruthy();
+    expect(screen.getByTestId('forge-result-code-hint').textContent).not.toContain(
+      'so none is offered',
     );
   });
 

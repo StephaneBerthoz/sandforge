@@ -261,8 +261,9 @@ describe('what a hover says of each key', () => {
         (child) => 'const' in child,
       ),
     );
-    // Six kinds of resource and three modes of a distribution.
-    expect(told).toHaveLength(9);
+    // Six kinds of resource, three modes of a distribution, and a replay's
+    // mask in the mode everything.
+    expect(told).toHaveLength(10);
     for (const { at, node } of told)
       expect(node['markdownDescription'], at).toEqual(expect.any(String));
     const typed = shapes.filter((shape) => !told.includes(shape));

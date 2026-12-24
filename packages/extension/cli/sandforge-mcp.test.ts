@@ -225,11 +225,11 @@ describe('sandforge-mcp: its help and how its process ends', () => {
     expect(out.replace(/\s+/g, ' ')).toContain(
       'SANDFORGE_ANONYMIZATION neither everything nor standard',
     );
-    // Which tools the variable reaches, and the one it does not.
+    // Which tools the variable reaches, and what of an environment.
     expect(out.replace(/\s+/g, ' ')).toContain(
       'SANDFORGE_ANONYMIZATION=everything clone_record, clone_records, clone_org_plan and ' +
-        'checkpoint_replay go as with anonymizeEverything: true, and none asks for less; ' +
-        'env_apply goes by its file, whatever it says',
+        'checkpoint_replay go as with anonymizeEverything: true, and so does each forge and ' +
+        'replay resource of env_apply; none asks for less',
     );
   });
 });

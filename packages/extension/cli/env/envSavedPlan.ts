@@ -46,6 +46,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { open, rename, rm } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import {
+  ANONYMIZATION_ENV,
   envSavedPlanSchema,
   type EnvAction,
   type EnvPlan,
@@ -53,6 +54,7 @@ import {
   type EnvSavedPlanLine,
   type EnvState,
 } from '@sandforge/shared';
+import type { EnvFileResource } from './envFile.js';
 import { sameOrganization, type EnvRefusal, type EnvTarget } from './envGuards.js';
 import { actionCountsOf, type EnvDryRun } from './envPlan.js';
 import { ENV_FILE_MODE, repositoryHolding } from './envState.js';
@@ -70,6 +72,8 @@ export interface SavedPlanInput {
   /** The file's digest, as the plan resolved it. */
   digest: string;
   line: EnvSavedPlanLine;
+  /** `everything` when `SANDFORGE_ANONYMIZATION` had resources of it go so: see {@link variableModeOf}. */
+  anonymizationMode?: 'everything';
   /** The dry runs the plan read: each seed's draws are kept from them. */
   dryRuns: Readonly<Record<string, EnvDryRun>>;
   sandforgeVersion: string;
@@ -102,6 +106,9 @@ export function savedPlanOf(input: SavedPlanInput): EnvSavedPlan {
     sandforgeVersion: input.sandforgeVersion,
     madeAt: input.madeAt,
     file: { digest: input.digest },
+    ...(input.anonymizationMode !== undefined
+      ? { anonymizationMode: input.anonymizationMode }
+      : {}),
     state:
       input.state === undefined
         ? { found: false }
@@ -242,6 +249,19 @@ export function savedPlanRefusal(
   return undefined;
 }
 
+/**
+ * The mode `SANDFORGE_ANONYMIZATION` has resources of a file go in, where
+ * nothing in the file asks it: what a saved plan keeps of the variable, which
+ * no digest of the file is of.
+ */
+export function variableModeOf(resources: ReadonlyArray<Pick<EnvFileResource, 'everything'>>): {
+  anonymizationMode?: 'everything';
+} {
+  return resources.some((resource) => resource.everything === 'variable')
+    ? { anonymizationMode: 'everything' }
+    : {};
+}
+
 /** The state a plan was made against, in words. */
 function stateWords(state: EnvSavedPlan['state']): string {
   return state.found ? `the state at serial ${state.serial}` : 'no state';
@@ -249,13 +269,19 @@ function stateWords(state: EnvSavedPlan['state']): string {
 
 /**
  * Why the plan kept in `path` is not for what the command reached, or
- * undefined: made for another org, from another file, or against another
- * state than the one this machine keeps now.
+ * undefined: made for another org, from another file, in another mode, or
+ * against another state than the one this machine keeps now.
  */
 export function savedPlanMoved(
   saved: EnvSavedPlan,
   path: string,
-  now: { target: EnvTarget; digest: string; state: EnvState | undefined },
+  now: {
+    target: EnvTarget;
+    digest: string;
+    /** As {@link variableModeOf} gives it. */
+    anonymizationMode?: 'everything';
+    state: EnvState | undefined;
+  },
 ): EnvRefusal | undefined {
   const org = saved.plan.org;
   if (!sameOrganization(org.organizationId, now.target.organizationId)) {
@@ -284,6 +310,16 @@ export function savedPlanMoved(
     return stale(
       path,
       'was made from another file: the file, or a variable or an alias it reads, changed since',
+    );
+  }
+  if (saved.anonymizationMode !== now.anonymizationMode) {
+    return stale(
+      path,
+      saved.anonymizationMode === 'everything'
+        ? `was made with ${ANONYMIZATION_ENV}=everything, which is not set here: set it as it ` +
+            'was, or have the file ask it'
+        : `was made without ${ANONYMIZATION_ENV}=everything, which is set here: what it would ` +
+            'write is not what was reviewed',
     );
   }
   const is = now.state;

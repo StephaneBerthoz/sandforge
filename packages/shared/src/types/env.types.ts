@@ -260,10 +260,16 @@ export interface EnvForgeTemplateRef {
   id: string;
 }
 
-/** Forge's anonymization, as a template holds it. */
-export interface EnvForgeAnonymize {
+/** The mode everything, as `--anonymize-everything` asks it: `true` alone. */
+export interface EnvEverything {
+  everything: true;
+}
+
+/** Forge's anonymization, as a template holds it, or the mode everything: the file gives one at least. */
+export interface EnvForgeAnonymize extends Partial<EnvEverything> {
   presetId?: string;
-  rules: NonNullable<ForgeTemplateInput['anonymization']>['rules'];
+  /** The method of each category; those left out by their default. Left out with `everything` alone. */
+  rules?: NonNullable<ForgeTemplateInput['anonymization']>['rules'];
   fields?: Array<{ objectApiName: string; fieldNames: string[] }>;
 }
 
@@ -434,8 +440,8 @@ export interface EnvReplayResource {
   owners?: 'same' | 'me';
   /** `--custom-settings`. */
   customSettings?: boolean;
-  /** `--mask`. */
-  mask?: boolean;
+  /** `--mask`; `{ everything: true }`, `--anonymize-everything`. */
+  mask?: boolean | EnvEverything;
   /** `--keep-contact-points`. */
   keepContactPoints?: boolean;
   /** `--max-records`. */
@@ -474,6 +480,8 @@ export interface EnvFile {
   targets: EnvTargets;
   orgs: Record<string, EnvOrgRole>;
   checkpoint?: EnvCheckpointSettings;
+  /** The mode everything, of every `forge` and `replay` resource, whatever each says of its own. */
+  anonymize?: EnvEverything;
   /** Named sets of DataOps rules, which mask resources name. */
   masking: Record<string, EnvMaskingSet>;
   resources: Record<string, EnvResource>;
@@ -584,6 +592,8 @@ export interface EnvForgeRun {
    */
   wholeOrg?: {
     anonymize: boolean;
+    /** In the mode everything. Only when asked: a fingerprint is of what stands here. */
+    everything?: true;
     keepContactPoints: boolean;
     fit?: EnvForgeFit;
     /** `--owners`, when the file gives it. */
@@ -1313,6 +1323,11 @@ export interface EnvSavedPlan {
   madeAt: string;
   /** The file it was made from, by its digest. */
   file: { digest: string };
+  /**
+   * When `SANDFORGE_ANONYMIZATION` had its resources go in the mode everything,
+   * the file asking nothing: applied without the variable, it is another plan.
+   */
+  anonymizationMode?: 'everything';
   /** The state it was made against: none, or its serial and lineage. */
   state: { found: false } | { found: true; serial: number; lineage: string };
   line: EnvSavedPlanLine;

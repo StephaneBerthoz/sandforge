@@ -39,16 +39,22 @@ import {
   secretKeysIn,
   type EnvDocumentPath,
   type EnvFile,
-  type EnvForgeRun,
   type EnvFrozenRun,
   type EnvMaskRun,
   type EnvSeedRun,
 } from '@sandforge/shared';
 import { SasPathGuard, findRepoRoot } from '../../src/modules/frozendataset/SasPathGuard.js';
+import {
+  askedAbove,
+  everythingAskedOf,
+  forgeInEverything,
+  replayInEverything,
+  type EverythingBy,
+} from './envEverything.js';
 import { convertResource, objectsOfRun, writtenOf, type EnvKindRun } from './envKinds.js';
 import { maskingSetsOf } from './kinds/mask.js';
 import { canonicalJson, pathText, refusalAt, sha256, type EnvFileRefusal } from './kinds/common.js';
-import type { EnvSourceRead } from './kinds/forge.js';
+import type { EnvForgeRunOfFile, EnvSourceRead } from './kinds/forge.js';
 import type { EnvDatasetRead } from './kinds/frozen.js';
 import {
   replayFileOf,
@@ -507,6 +513,15 @@ interface EnvFileResourceBase {
   dependsOn: string[];
   /** sha256 of what it writes, canonical: a change to the file that writes nothing else keeps it. */
   fingerprint: string;
+  /** Who has it go in the mode everything; undefined where nobody asks it of any resource. */
+  everything?: EverythingBy;
+}
+
+/** A run the file, or the variable, has go in the mode everything: as its resource writes it, too. */
+interface EnvWrittenRun<Run> {
+  run: Run;
+  /** The run of the resource's own words, which the plan is held to and says. */
+  written?: Run;
 }
 
 /** The org a forge resource clones from: its role, the alias the role resolves to, and what a plan read of it. */
@@ -528,11 +543,13 @@ export interface EnvFrozenDatasetPlace {
 /** A resource ready to plan: what it runs, and the fingerprint it would be applied from. */
 export type EnvFileResource =
   | (EnvFileResourceBase & { kind: 'seed'; run: EnvSeedRun })
-  | (EnvFileResourceBase & { kind: 'forge'; run: EnvForgeRun; source: EnvForgeSource })
+  | (EnvFileResourceBase &
+      EnvWrittenRun<EnvForgeRunOfFile> & { kind: 'forge'; source: EnvForgeSource })
   | (EnvFileResourceBase & { kind: 'frozen'; run: EnvFrozenRun; dataset: EnvFrozenDatasetPlace })
   | (EnvFileResourceBase & { kind: 'mask'; run: EnvMaskRun })
   | (EnvFileResourceBase & { kind: 'users'; run: EnvUsersRun })
-  | (EnvFileResourceBase & { kind: 'replay'; run: EnvReplayRun; checkpoint: EnvReplayPlace });
+  | (EnvFileResourceBase &
+      EnvWrittenRun<EnvReplayRun> & { kind: 'replay'; checkpoint: EnvReplayPlace });
 
 /** A file whose variables are read: what `plan`, `apply` and `destroy` work from. */
 export interface EnvFileResolved {
@@ -551,7 +568,9 @@ const ALIAS = /^[^-\s][^\s]{0,199}$/;
 /**
  * Read the variables of a checked file, refusing one unset and naming it,
  * then fingerprint each resource. An alias given on the command line wins
- * over the file's.
+ * over the file's. A resource the file, or `SANDFORGE_ANONYMIZATION`, has go
+ * in the mode everything runs so from here: its fingerprint, its lines and
+ * its notes are of that run (see `envEverything.ts`).
  *
  * @param aliases - Aliases the line gives, by org role (`--alias uat=SRC`).
  * @param sources - What a plan read of each forge resource's source, by
@@ -646,6 +665,7 @@ export function resolveEnvFile(
 
   const fingerprints: Record<string, string> = {};
   const resources: EnvFileResource[] = [];
+  const everythingOf = everythingAskedOf(checked.file, env);
   for (const name of checked.order) {
     const kindRun = checked.runs[name];
     const resource = checked.file.resources[name];
@@ -662,7 +682,8 @@ export function resolveEnvFile(
       const { kind, ...run } = kindRun;
       ready = { name, kind, dependsOn, fingerprint: '', run };
     } else if (kindRun.kind === 'replay') {
-      const { kind, ...run } = kindRun;
+      const { kind, ...written } = kindRun;
+      const run = askedAbove(everythingOf(name)) ? replayInEverything(written) : written;
       const read = options.checkpoints?.[name];
       const from = run.from !== undefined ? orgs[run.from] : undefined;
       const file = checkpointFiles[name];
@@ -672,6 +693,7 @@ export function resolveEnvFile(
         dependsOn,
         fingerprint: '',
         run,
+        ...(run !== written ? { written } : {}),
         checkpoint: {
           ...(from !== undefined ? { from } : {}),
           ...(file !== undefined ? { file } : {}),
@@ -690,7 +712,8 @@ export function resolveEnvFile(
         dataset: { dir: datasetDirs[name] ?? '', ...(read !== undefined ? { read } : {}) },
       };
     } else {
-      const { kind, ...run } = kindRun;
+      const { kind, ...written } = kindRun;
+      const run = askedAbove(everythingOf(name)) ? forgeInEverything(written) : written;
       const read = options.sources?.[name];
       ready = {
         name,
@@ -698,6 +721,7 @@ export function resolveEnvFile(
         dependsOn,
         fingerprint: '',
         run,
+        ...(run !== written ? { written } : {}),
         source: {
           role: run.source,
           alias: orgs[run.source] ?? '',
@@ -705,6 +729,8 @@ export function resolveEnvFile(
         },
       };
     }
+    const everything = everythingOf(name);
+    if (everything !== undefined) ready.everything = everything;
     ready.fingerprint = fingerprintOf(
       ready,
       Object.fromEntries(dependsOn.map((dep) => [dep, fingerprints[dep]])),

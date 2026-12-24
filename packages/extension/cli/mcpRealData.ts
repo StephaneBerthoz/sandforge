@@ -92,7 +92,8 @@ export function serverSettingRefusal(env: Environment = process.env): string | u
  * The mode a clone or a replay of a tool goes in: `everything` when its call asks for
  * it, or when the environment of this server does
  * (`SANDFORGE_ANONYMIZATION`), which no call lowers. The scripts are not
- * handed the variable (`scriptRunner.ts`): the line says it.
+ * handed the variable, but for those that run a file (`scriptRunner.ts`): the
+ * line says it.
  */
 export function modeOfCall(
   args: { anonymizeEverything?: boolean | undefined },

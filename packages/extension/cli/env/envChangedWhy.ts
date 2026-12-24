@@ -10,6 +10,14 @@
  * had touched.
  */
 
+import { ANONYMIZATION_ENV } from '@sandforge/shared';
+import {
+  EVERYTHING_KEY,
+  REPLAY_EVERYTHING_KEY,
+  askerWords,
+  forgeOtherModes,
+  replayOtherModes,
+} from './envEverything.js';
 import { fingerprintOf, type EnvFileResource } from './envFile.js';
 import type { ReplayOfRun } from './kinds/replay.js';
 
@@ -25,6 +33,45 @@ function readOutside(resource: EnvFileResource): boolean {
         ? resource.checkpoint.read
         : {};
   return read !== undefined && !('refusal' in read);
+}
+
+/**
+ * That the mode alone changed since the resource was applied, or undefined:
+ * the run it goes in now, in another mode, is the one it was applied from.
+ * The mode is asked outside the file too: a variable set, or no longer, sent
+ * its reader to a file nobody had touched.
+ */
+function modeWhy(
+  resource: EnvFileResource & { kind: 'forge' | 'replay' },
+  applied: string,
+  dependsOn: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  const was = (
+    resource.kind === 'forge'
+      ? forgeOtherModes(resource.run, resource.written).map(({ run, mode }) => ({
+          mode,
+          fingerprint: fingerprintOf({ ...resource, run }, dependsOn),
+        }))
+      : replayOtherModes(resource.run).map(({ run, mode }) => ({
+          mode,
+          fingerprint: fingerprintOf({ ...resource, run }, dependsOn),
+        }))
+  ).find(({ fingerprint }) => fingerprint === applied);
+  if (was === undefined) return undefined;
+  const ownKey = resource.kind === 'forge' ? EVERYTHING_KEY : REPLAY_EVERYTHING_KEY;
+  if (was.mode === 'everything') {
+    return (
+      'it was applied in the mode everything, which nothing asks of it now: set ' +
+      `${ANONYMIZATION_ENV}=everything again, or give it ${ownKey}, to keep it so`
+    );
+  }
+  const before =
+    was.mode === 'none' ? 'with personal data written as read' : 'in the mode standard';
+  const by = resource.everything;
+  return (
+    `it was applied ${before}, and goes in the mode everything now` +
+    (by !== undefined && by !== 'none' ? `, as ${askerWords(by, ownKey)}` : '')
+  );
 }
 
 /**
@@ -50,6 +97,8 @@ export function changedWhys(
   // The state keeps the fingerprint alone, of the source as of the file: it
   // tells nothing of a source not read, nor which of the two it was.
   if (!readOutside(resource)) return [];
+  const mode = modeWhy(resource, applied, dependsOn);
+  if (mode !== undefined) return [mode];
   const { role } = resource.source;
   const byQuery =
     resource.run.records !== undefined ||
@@ -69,13 +118,14 @@ function replayWhys(
 ): string[] {
   const { read } = resource.checkpoint;
   const { id } = resource.run.checkpoint;
-  if (replayed === undefined) return readOutside(resource) ? [CHANGED_IN_FILE] : [];
+  const why = (of: typeof resource): string => modeWhy(of, applied, dependsOn) ?? CHANGED_IN_FILE;
+  if (replayed === undefined) return readOutside(resource) ? [why(resource)] : [];
   // Named by its id, another checkpoint is the file's own change.
   if (id !== undefined && id !== replayed.checkpointId) return [CHANGED_IN_FILE];
   const asBefore = { ...resource, checkpoint: { ...resource.checkpoint, read: replayed } };
-  const inFile = fingerprintOf(asBefore, dependsOn) === applied ? [] : [CHANGED_IN_FILE];
+  const inFile = fingerprintOf(asBefore, dependsOn) === applied ? [] : [why(asBefore)];
   if (read === undefined || 'refusal' in read) return inFile;
-  if (read.checkpointId === replayed.checkpointId) return [CHANGED_IN_FILE];
+  if (read.checkpointId === replayed.checkpointId) return [why(resource)];
   return [
     ...inFile,
     `the checkpoint it names is no longer the one it was applied from: ${read.checkpointId}` +

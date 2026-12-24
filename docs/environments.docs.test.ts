@@ -58,7 +58,7 @@ import {
   fakeAuditOrg,
   type FakeAuditOrgInit,
 } from '../packages/extension/cli/env/audit/auditFakeOrg.js';
-import { checkEnvFile, documentOf } from '../packages/extension/cli/env/envFile.js';
+import { checkEnvFile, documentOf, readEnvFile } from '../packages/extension/cli/env/envFile.js';
 import { INIT_TEMPLATE, initFileText } from '../packages/extension/cli/env/envInit.js';
 import { main as checkpointMain } from '../packages/extension/cli/sandforge-checkpoint.js';
 import { main, type EnvCliDeps } from '../packages/extension/cli/sandforge-env.js';
@@ -1124,6 +1124,7 @@ describe('docs/environments.md', () => {
         'checkpoint.reset',
         file({}, { checkpoint: { reset: { misspelt: 1 } } }),
       ],
+      ['`anonymize`', 'anonymize', file({}, { anonymize: { everything: true, misspelt: 1 } })],
       ['`resources.<name>`', 'a seed resource', file({ misspelt: 1 })],
       ['`resources.<name>.accept`', 'accept', file({ accept: { misspelt: 1 } })],
       [
@@ -2161,13 +2162,55 @@ describe('docs/environments.md: checkpoints, reset, destroy --rewind and real da
     );
   });
 
+  it('gives the mode everything as the file takes it, in the words of its plan, its refusals and the variable', () => {
+    const mode = section(DOC, '#### The mode everything');
+    const example = /```yaml\n([\s\S]*?)```/.exec(mode)?.[1] ?? '';
+    const read = documentOf(`version: 1\nname: e\norgs: { prod: { alias: PROD } }\n${example}`) as {
+      document: Record<string, unknown>;
+    };
+    const checked = checkEnvFile(read.document, HERE);
+    if ('refusals' in checked) throw new Error(JSON.stringify(checked.refusals));
+    const asked = (env: NodeJS.ProcessEnv, document = read.document) => {
+      const file = readEnvFile(document, HERE, env);
+      if ('refusals' in file) throw new Error(JSON.stringify(file.refusals));
+      return Object.fromEntries(file.resolved.resources.map((r) => [r.name, r.everything]));
+    };
+    expect(asked({})).toEqual({ 'bug-1234': 'resource', 'test-data': 'resource' });
+    // Each key alone does what the page says of it.
+    const { anonymize: _whole, ...eachItsOwn } = read.document;
+    expect(asked({}, eachItsOwn)).toEqual({ 'bug-1234': 'resource', 'test-data': 'resource' });
+
+    const words = joined(source(`${CLI_DIR}/env/envEverything.ts`));
+    expect(words).toContain('the file’s ${EVERYTHING_KEY} asks');
+    expect(mode).toContain(
+      '`personal data: in the mode everything, as the file’s anonymize: { everything: true } asks.`',
+    );
+    expect(FORGE_KIND).toContain('personal data: in the mode everything, as ${askerWords(');
+    expect(mode).toContain(
+      '`it was applied in the mode standard, and goes in the mode everything now, as SANDFORGE_ANONYMIZATION=everything asks`',
+    );
+    expect(joined(source(`${CLI_DIR}/env/envChangedWhy.ts`))).toContain(
+      'it was applied ${before}, and goes in the mode everything now',
+    );
+    expect(mode).toContain('`apply --plan` is refused (`PLAN_STALE`)');
+    expect(mode).toContain(
+      'A value other than `everything` and `standard` is refused, exit `2`, before any org is reached',
+    );
+    expect(CLI).toContain('refuseUnknownSetting();');
+  });
+
   it('says what a production source needs, the way out in the refusal’s words, and what the clone does to contact points', () => {
     const real = section(DOC, '### Real data from a production org');
-    expect(joined(FORGE_KIND)).toContain(
-      'Give the resource anonymize — Forge’s anonymization, a method for each category of personal field — or, reviewed in the file, accept: { realData: true }',
+    // Its key, as the source writes it, by the constant that holds it.
+    const everything = 'anonymize: { everything: true }';
+    expect(source(`${CLI_DIR}/env/envEverything.ts`)).toContain(
+      `export const EVERYTHING_KEY = '${everything}';`,
+    );
+    expect(joined(FORGE_KIND).replace('${EVERYTHING_KEY}', everything)).toContain(
+      'Give the resource anonymize — Forge’s anonymization, a method for each category of personal field — or anonymize: { everything: true }, which replaces most of the rest too; or, reviewed in the file, accept: { realData: true }',
     );
     expect(real).toContain(
-      '`Give the resource anonymize — Forge’s anonymization, a method for each category of personal field — or, reviewed in the file, accept: { realData: true }`',
+      '`Give the resource anonymize — Forge’s anonymization, a method for each category of personal field — or anonymize: { everything: true }, which replaces most of the rest too; or, reviewed in the file, accept: { realData: true }`',
     );
     expect(FORGE_KIND).toContain('const production = isProductionTarget(typed);');
     expect(real).toContain('by the rule every guard reads');

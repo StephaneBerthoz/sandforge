@@ -20,8 +20,8 @@
  * taken in between under the same name. A file is named by its path and the
  * variable that holds its key (`--key-env`), never by the key. Each choice
  * of the file is its flag, one by one: `--objects`, `--exclude-object`,
- * `--owners`, `--custom-settings`, `--mask`, `--keep-contact-points`,
- * `--max-records`.
+ * `--owners`, `--custom-settings`, `--mask`, or `--anonymize-everything` in
+ * its place, `--keep-contact-points`, `--max-records`.
  *
  * Its steps are the replay's: a dry run (`--dry-run --json`), whose counts
  * the plan shows; a run (`--yes --json`) held to what that dry run counted
@@ -37,6 +37,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import {
+  ANONYMIZE_EVERYTHING_FLAG,
   checkpointReplayChoicesSchema,
   type CheckpointListEntry,
   type CheckpointReplayChoices,
@@ -58,9 +59,11 @@ import {
   type ReplayGuardTarget,
 } from '../../../src/modules/checkpoint/replay/replaySourceGuard.js';
 import { countedStorageBytes } from '../../../src/modules/forge/ForgeRunGate.js';
+import { replayMaskingWords } from '../../anonymizationWords.js';
 import { replayRefusedWords } from '../../checkpointReplay.js';
 import { commandOf } from '../../invocation.js';
 import type { RunnableScript } from '../../scriptRunner.js';
+import { REPLAY_EVERYTHING_KEY, askerWords, type EverythingBy } from '../envEverything.js';
 import {
   codesSaidIn,
   countSchema,
@@ -97,6 +100,8 @@ export interface EnvReplayRun {
   owners?: 'same' | 'me';
   customSettings?: boolean;
   mask?: boolean;
+  /** Masked in the mode everything (`mask: { everything: true }`). Only when asked. */
+  everything?: true;
   keepContactPoints?: boolean;
   maxRecords?: number;
   /** What fires as the replay writes, or as `--again` purges, is accepted in the file. */
@@ -117,6 +122,7 @@ export function replayChoicesOf(run: EnvReplayRun): CheckpointReplayChoices {
     objects: run.objects ?? [],
     excluded: run.excludeObjects ?? [],
     link: [],
+    ...(run.everything === true ? { anonymizationMode: 'everything' } : {}),
   };
 }
 
@@ -145,7 +151,11 @@ export function replayRunOfResource(
     ...(resource.excludeObjects !== undefined ? { excludeObjects: resource.excludeObjects } : {}),
     ...(resource.owners !== undefined ? { owners: resource.owners } : {}),
     ...(resource.customSettings !== undefined ? { customSettings: resource.customSettings } : {}),
-    ...(resource.mask !== undefined ? { mask: resource.mask } : {}),
+    ...(typeof resource.mask === 'object'
+      ? { mask: true, everything: true }
+      : resource.mask !== undefined
+        ? { mask: resource.mask }
+        : {}),
     ...(resource.keepContactPoints !== undefined
       ? { keepContactPoints: resource.keepContactPoints }
       : {}),
@@ -179,6 +189,30 @@ function objectsOf(objects: readonly string[] | undefined): string[] | null {
 /** The objects a replay names, which `validate` lists: those its dry run counts otherwise. */
 export function replayObjectsOf(run: EnvReplayRun): Array<{ object: string }> {
   return (run.objects ?? []).map((object) => ({ object }));
+}
+
+/**
+ * What the plan says of the mode of a replay, in a file or under a variable
+ * that asks for everything: who asks it, or that nothing does of this one,
+ * and what stays. Nothing of any other file.
+ */
+export function replayModeNotes(
+  run: Pick<EnvReplayRun, 'mask'>,
+  everything: EverythingBy | undefined,
+): string[] {
+  if (everything === undefined) return [];
+  if (everything !== 'none') {
+    return [
+      `personal data: masked in the mode everything, as ${askerWords(everything, REPLAY_EVERYTHING_KEY)}. ` +
+        replayMaskingWords('everything'),
+    ];
+  }
+  return [
+    run.mask === true
+      ? `personal data: masked in the mode standard. ${replayMaskingWords('standard', REPLAY_EVERYTHING_KEY)}`
+      : 'personal data: written as the checkpoint holds it, as this resource does not mask; ' +
+        `${REPLAY_EVERYTHING_KEY} replaces most of it`,
+  ];
 }
 
 // ─── The checkpoint, resolved at each plan ───────────────────────────────────
@@ -458,6 +492,8 @@ export function replayWritten(
     contactPoints: choices.contactPoints,
     objects: objectsOf(run.objects),
     excludeObjects: objectsOf(run.excludeObjects),
+    // Only of a replay in it: any other keeps the fingerprint it was applied from.
+    ...(choices.anonymizationMode === 'everything' ? { anonymizationMode: 'everything' } : {}),
   };
 }
 
@@ -524,7 +560,11 @@ function choiceSwitches(run: EnvReplayRun): string[] {
     ]),
     ...(run.owners !== undefined ? ['--owners', run.owners] : []),
     ...(run.customSettings === true ? ['--custom-settings'] : []),
-    ...(run.mask === true ? ['--mask'] : []),
+    ...(run.everything === true
+      ? [ANONYMIZE_EVERYTHING_FLAG]
+      : run.mask === true
+        ? ['--mask']
+        : []),
     ...(run.keepContactPoints === true ? ['--keep-contact-points'] : []),
   ];
 }

@@ -5502,8 +5502,8 @@ Environment:
   ${ANONYMIZATION_ENV}=everything
                                 clone_record, clone_records, clone_org_plan and
                                 checkpoint_replay go as with ${EVERYTHING_PARAMETER},
-                                and none asks for less; env_apply goes by its file, whatever
-                                it says; standard, or leaving it out: as each call says
+                                and so does each forge and replay resource of env_apply;
+                                none asks for less; standard, or leaving it out: as each says
   ${READ_ONLY_VARIABLE}=1     as ${READ_ONLY_FLAG}
 
   --help                        this text

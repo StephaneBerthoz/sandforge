@@ -777,10 +777,12 @@ describe('docs/mcp.md', () => {
     expect(left).toContain(
       'On any value but `everything` or `standard`, the server does not start, exit `2`',
     );
-    // The one that clones otherwise is named, not left to be guessed.
+    // The ones that take it from their file are named, not left to be guessed.
     expect(left).toContain(
-      'No other tool takes the parameter or follows the variable: `env_apply`',
+      "`env_plan` and `env_apply` take no such parameter: the file asks, by `anonymize: { everything: true }`, and the server's variable has every forge and replay resource go in `everything` whatever the file says",
     );
+    expect(left).toContain('No other tool takes the parameter or follows the variable.');
+    expect(source('packages/extension/cli/scriptRunner.ts')).toContain("  'sandforge-env',\n");
     // The replay, whose texts are not treated as a clone's are.
     expect(left).toContain(
       '`checkpoint_replay` takes `anonymizeEverything: true` as the clones do',

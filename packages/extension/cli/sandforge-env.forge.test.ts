@@ -1298,3 +1298,122 @@ describe('a forge resource of records, the records a query chooses', () => {
     ]);
   });
 });
+
+describe('the mode everything of an environment', () => {
+  /** The file with `over` at its top, and `cloned` given `own` keys. */
+  const written = (over: Record<string, unknown>, own: Record<string, unknown> = {}): void => {
+    const resource = (file()['resources'] as Record<string, Record<string, unknown>>)['cloned'];
+    writeFileSync(
+      fileOf,
+      JSON.stringify(file({ ...over, resources: { cloned: { ...resource, ...own } } })),
+    );
+  };
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('replaces the names of accounts, which the mode standard copies, asked by the file or by the resource', async () => {
+    for (const [over, own] of [
+      [{ anonymize: { everything: true } }, {}],
+      [{}, { anonymize: { everything: true } }],
+    ] as const) {
+      written(over, own);
+      const planned = await plan();
+      const applied = await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state']);
+
+      expect(applied.code, applied.said).toBe(0);
+      expect(planned.plan.actions[0]?.notes).toEqual([
+        expect.stringContaining('personal data: in the mode everything, as '),
+      ]);
+      expect(world.records('Account')).toHaveLength(2);
+      expect(marked('Account')).toEqual([]);
+      await run(['destroy', '--org', 'TGT', '--yes']);
+      expect(world.records('Account')).toEqual([]);
+      rmSync(journalDir, { recursive: true, force: true });
+    }
+    // Negative control: in the mode standard they arrive as the source holds them.
+    written({}, { anonymize: { rules: {} } });
+    const applied = await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state']);
+    expect(applied.code, applied.said).toBe(0);
+    expect(marked('Account')).toHaveLength(2);
+  });
+
+  it('shows a mode asked since the last apply as a replace that says so, and nothing to do once it is asked the same way elsewhere', async () => {
+    written({}, { anonymize: { rules: {} } });
+    expect((await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state'])).code).toBe(0);
+
+    written({ anonymize: { everything: true } }, { anonymize: { rules: {} } });
+    const { plan: asked } = await plan();
+    expect(asked.actions[0]).toMatchObject({
+      action: 'replace',
+      why: expect.stringContaining(
+        'it was applied in the mode standard, and goes in the mode everything now, as the file’s ' +
+          'anonymize: { everything: true } asks',
+      ),
+    });
+
+    expect((await run(['apply', '--org', 'TGT', '--yes'])).code).toBe(0);
+    expect(marked('Account')).toEqual([]);
+    written({}, { anonymize: { everything: true } });
+    expect((await plan()).plan.actions[0]?.action).toBe('keep');
+  });
+
+  it('refuses a value the variable does not take, exit 2, before any org is reached, of a plan and of an apply; a destroy, which copies nothing, goes', async () => {
+    expect((await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state'])).code).toBe(0);
+    const from = world.calls.length;
+    for (const value of ['all', 'true', '1']) {
+      vi.stubEnv('SANDFORGE_ANONYMIZATION', value);
+      vi.mocked(makeConn).mockClear();
+      for (const verb of [['plan'], ['apply', '--yes']]) {
+        const { code, answer } = await run([...verb, '--org', 'TGT', '--json']);
+        expect(code, verb.join(' ')).toBe(2);
+        expect(envRefusalAnswerSchema.parse(answer).refusal).toMatchObject({
+          code: 'BAD_LINE',
+          message: expect.stringContaining(
+            `SANDFORGE_ANONYMIZATION is "${value}": everything has every forge and replay ` +
+              'resource go as with anonymize: { everything: true } in the file, standard or ' +
+              'leaving it out has each go as the file says.',
+          ),
+        });
+      }
+      expect(makeConn).not.toHaveBeenCalled();
+    }
+    expect(world.calls.slice(from)).toEqual([]);
+    expect((await run(['destroy', '--org', 'TGT', '--yes'])).code).toBe(0);
+  });
+
+  it('is not applied from a plan kept without the variable, nor from one kept with it once it is gone', async () => {
+    written({}, { anonymize: { rules: {} } });
+    const planFile = join(dir, 'clone-flow.plan.json');
+    const keep = () => run(['plan', '--org', 'TGT', '--out', planFile, '--accept-no-state']);
+    const apply = () => run(['apply', '--org', 'TGT', '--yes', '--json', '--plan', planFile]);
+
+    expect((await keep()).code).toBe(0);
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+    const set = await apply();
+    expect(set.code).toBe(1);
+    expect(envRefusalAnswerSchema.parse(set.answer).refusal).toMatchObject({
+      code: 'PLAN_STALE',
+      message: expect.stringContaining('was made without SANDFORGE_ANONYMIZATION=everything'),
+    });
+
+    expect((await keep()).code).toBe(0);
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', '');
+    const gone = await apply();
+    expect(gone.code).toBe(1);
+    expect(envRefusalAnswerSchema.parse(gone.answer).refusal).toMatchObject({
+      code: 'PLAN_STALE',
+      message: expect.stringContaining(
+        'was made with SANDFORGE_ANONYMIZATION=everything, which is not set here',
+      ),
+    });
+    expect(world.records('Account')).toEqual([]);
+
+    // The way out it names: set as it was, the plan is applied, in the mode it was made in.
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+    const applied = await apply();
+    expect(applied.code, applied.said).toBe(0);
+    expect(world.records('Account')).toHaveLength(2);
+    expect(marked('Account')).toEqual([]);
+  });
+});

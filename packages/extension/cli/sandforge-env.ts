@@ -130,6 +130,7 @@ import {
 } from './env/audit/handoffNote.js';
 import { auditTransportOf } from '../src/modules/audit/auditOrg.js';
 import { destroyEnvironment } from './env/envDestroy.js';
+import { envSettingRefusal } from './env/envEverything.js';
 import {
   checkEnvFile,
   dependenciesOf,
@@ -258,6 +259,7 @@ import {
   savedPlanMoved,
   savedPlanOf,
   savedPlanRefusal,
+  variableModeOf,
   writeSavedPlan,
 } from './env/envSavedPlan.js';
 import {
@@ -423,6 +425,13 @@ what it created: records not there, or lookups that do not hold, leave it partia
 is a production org is refused unless the resource anonymizes what it clones (anonymize) or the
 file accepts real data (accept: { realData: true }); emails and phone numbers are neutralized
 either way, unless keepContactPoints.
+
+anonymize: { everything: true } at the top of the file has every forge and replay resource go in
+the mode everything, which replaces most account names, addresses and texts too, never all. A
+forge resource takes the same key for itself alone, a replay mask: { everything: true }.
+SANDFORGE_ANONYMIZATION=everything does what the key at the top does, for plan and apply, and no
+file lowers it. The plan says the mode of each and what stays; a change of mode is a replace. A
+value other than everything and standard is refused, exit 2, before any org is reached.
 
 The file's checkpoint.before takes a checkpoint of the org before the first write of its first
 apply, which destroy --rewind returns to; checkpoint.after takes one once an apply ended 0, and
@@ -979,6 +988,15 @@ function issueOf(refusal: EnvFileRefusal): EnvIssue {
     ...(refusal.resource !== undefined ? { resource: refusal.resource } : {}),
     message: refusal.message,
   };
+}
+
+/**
+ * Refuses a value `SANDFORGE_ANONYMIZATION` does not take, before any org is
+ * reached: of the verbs that copy an org's records, a plan and an apply.
+ */
+function refuseUnknownSetting(): void {
+  const message = envSettingRefusal(process.env);
+  if (message !== undefined) throw stopWith({ code: 'BAD_LINE', message, exit: 2 });
 }
 
 /** The line that runs a command of `sandforge env` on this one's file and org, as it is typed here. */
@@ -2794,6 +2812,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
         return;
       }
       case 'plan': {
+        refuseUnknownSetting();
         // Where it is kept is settled before any org is reached.
         if (args.out !== undefined) {
           const refused = outRefusal(dirname(args.file), args.out, args.outInRepository);
@@ -2812,6 +2831,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
             plan,
             state: prepared.state,
             digest: prepared.resolved.digest,
+            ...variableModeOf(prepared.resolved.resources),
             line: {
               replace: args.replace,
               replaceDrifted: args.replaceDrifted,
@@ -2846,6 +2866,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
         return;
       }
       case 'apply': {
+        refuseUnknownSetting();
         if (args.quick) refuseLine('apply makes a whole plan: --quick is for plan alone.');
         // Where the note is kept is settled before any org is reached.
         const notHere = handoffRefusal(args);
@@ -2875,6 +2896,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           const moved = savedPlanMoved(saved, args.plan, {
             target: prepared.target,
             digest: prepared.resolved.digest,
+            ...variableModeOf(prepared.resolved.resources),
             state: prepared.state,
           });
           if (moved !== undefined) throw stopWith(moved);

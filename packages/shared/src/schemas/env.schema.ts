@@ -818,10 +818,17 @@ const forgeTemplateRefFileSchema = strictObject('a template', {
   id: z.string().min(1).max(200),
 });
 
-/** Forge's anonymization, as a template holds it, held strict. */
+/** The mode everything, asked where the file says how it anonymizes: `true` alone, never a way to ask less. */
+const everythingSchema = z.literal(true, {
+  error: 'everything takes true alone: leave it out for the mode standard',
+});
+
+/** Forge's anonymization, as a template holds it, held strict; or the mode everything. */
 const forgeAnonymizeFileSchema = strictObject('anonymize', {
+  /** `--anonymize-everything`; `rules` then gives the method of a category, and may be left out. */
+  everything: everythingSchema.optional(),
   presetId: z.string().min(1).max(100).optional(),
-  rules: forgeAnonymizationRulesSchema,
+  rules: forgeAnonymizationRulesSchema.optional(),
   fields: z
     .array(
       strictObject('the personal fields of an object', {
@@ -831,6 +838,26 @@ const forgeAnonymizeFileSchema = strictObject('anonymize', {
     )
     .max(2_000)
     .optional(),
+}).superRefine((anonymize, ctx) => {
+  if (anonymize.everything === undefined) {
+    if (anonymize.rules !== undefined) return;
+    ctx.addIssue({
+      code: 'custom',
+      path: ['rules'],
+      message:
+        'anonymize gives rules, each category’s method, or rules: {} for the default ones; or ' +
+        'everything: true, which needs no rules',
+    });
+    return;
+  }
+  if (anonymize.fields === undefined) return;
+  ctx.addIssue({
+    code: 'custom',
+    path: ['fields'],
+    message:
+      'fields keeps the anonymization of an object to the fields it names, and everything: true ' +
+      'goes past them: give one of the two',
+  });
 });
 
 /** The most tables one forge resource clones, as discovery's graph holds them. */
@@ -910,7 +937,7 @@ export const envForgeResourceSchema = strictObject('a forge resource', {
     const anonymize = resource.anonymize;
     if (
       anonymize !== undefined &&
-      (Object.keys(anonymize.rules).length > 0 ||
+      (Object.keys(anonymize.rules ?? {}).length > 0 ||
         anonymize.fields !== undefined ||
         anonymize.presetId !== undefined)
     ) {
@@ -919,7 +946,8 @@ export const envForgeResourceSchema = strictObject('a forge resource', {
         path: ['anonymize'],
         message:
           'depth: all anonymizes each personal field the clone finds by its category’s default method, the ' +
-          'clone of the whole org taking no other: give anonymize: { rules: {} }',
+          'clone of the whole org taking no other: give anonymize: { rules: {} }, or anonymize: ' +
+          '{ everything: true }',
       });
     }
     return;
@@ -1342,8 +1370,12 @@ export const envReplayResourceSchema = strictObject('a replay resource', {
     .optional(),
   /** `--custom-settings`: the custom settings' records too. */
   customSettings: z.boolean().optional(),
-  /** `--mask`: the personal fields masked as they are written. */
-  mask: z.boolean().optional(),
+  /** `--mask`: the personal fields masked as they are written; `{ everything: true }`, `--anonymize-everything`. */
+  mask: z
+    .union([z.boolean(), strictObject('mask', { everything: everythingSchema })], {
+      error: 'mask is true, or { everything: true }',
+    })
+    .optional(),
   /** `--keep-contact-points`: emails and phone numbers written as the checkpoint holds them. */
   keepContactPoints: z.boolean().optional(),
   /** `--max-records`: the most records it may create. */
@@ -1536,6 +1568,8 @@ export const envFileSchema = strictObject('the file', {
   /** Roles the resources name, each an sf CLI alias; never the target. */
   orgs: z.record(envKeySchema, orgRoleSchema).default({}),
   checkpoint: checkpointSettingsSchema.optional(),
+  /** The mode everything, of every resource that copies an org's records: `forge` and `replay`. */
+  anonymize: strictObject('anonymize', { everything: everythingSchema }).optional(),
   /** Named sets of DataOps rules, which mask resources name. */
   masking: z.record(envKeySchema, maskingSetFileSchema).default({}),
   resources: z.record(envKeySchema, envResourceSchema, {
@@ -2562,6 +2596,8 @@ export const envSavedPlanSchema = z.strictObject({
   /** On this machine's clock: a plan a day old is refused. */
   madeAt: instantSchema,
   file: z.strictObject({ digest: sha256Schema }),
+  /** When `SANDFORGE_ANONYMIZATION` had its resources go in the mode everything. */
+  anonymizationMode: z.literal('everything').optional(),
   /** The state it was made against: none, or its serial and lineage. */
   state: z.union([
     z.strictObject({ found: z.literal(false) }),
