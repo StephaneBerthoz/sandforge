@@ -110,7 +110,7 @@ export function syncAnonymizeLine(
       ? '; the files of the records copied as the source holds them, content and name ' +
         '(accepted as they are)'
       : '';
-  return `anonymize: on, every personal field (${why}); ${keyed}${files}`;
+  return `anonymize: on, the personal fields SandForge recognizes (${why}); ${keyed}${files}`;
 }
 
 /**

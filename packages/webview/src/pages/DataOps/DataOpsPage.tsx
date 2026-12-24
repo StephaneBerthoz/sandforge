@@ -49,6 +49,7 @@ import {
   type DataOpsTab,
 } from './dataOpsLanding';
 import type { AnonymizationTemplateDraft } from './AnonymizationTemplateEditor';
+import { inPageWords } from './automaticTemplateWords';
 import { readLeftWithoutCopy } from './LeftWithoutCopy';
 import type { TemplateDraft } from './TemplateFromOrg';
 import {
@@ -432,13 +433,14 @@ export const DataOpsPage: React.FC = () => {
     undefined,
     { responseType: 'dataops:anonymization-templates:response' },
   );
-  const templates = templatesQuery.data?.templates ?? [];
+  const listed = templatesQuery.data?.templates;
+  const templates = useMemo(() => inPageWords(t, listed ?? []), [t, listed]);
   // The objects asked to be masked are the selected org's alone: another org
   // picked since takes them off the tab.
   const maskAsked =
     landing.mask && landing.mask.orgId === currentOrg?.id ? landing.mask : undefined;
-  // In the mode `everything`, the automatic template, Every personal field,
-  // until another is picked.
+  // In the mode `everything`, the automatic template, Recognized personal
+  // fields, until another is picked.
   const everythingByDefault = useAnonymizationModeStore((st) => st.setting === 'everything');
   const selectedTemplateId =
     pickedTemplateId ??

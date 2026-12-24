@@ -6,9 +6,9 @@
  * One of the user's is named by its file on the line, as the panel's Export
  * writes it and `--rules` reads it, and its rules go under the file's
  * `masking:` in the resource, as the file's own set: a template's rules are
- * that file's, word for word, and hold no salt. Every personal field, the
- * automatic template, is the line's `--anonymize-everything`; a resource does
- * not take it, its rules drawn from the org as it is when each plan reads it.
+ * that file's, word for word, and hold no salt. The automatic template is the
+ * line's `--anonymize-everything`; a resource does not take it, its rules
+ * drawn from the org as it is when each plan reads it.
  */
 
 import { envResourceNameOf, sandforgeDryRunLine } from './command-line.js';
@@ -21,7 +21,7 @@ export interface MaskingTemplateToCode {
   name: string;
   /** Saved by the user: named by its file. Otherwise one that ships, named by its id. */
   saved?: boolean;
-  /** Drawn from the org: every personal field. */
+  /** Drawn from the org: the automatic template. */
   automatic?: boolean;
   rules: ReadonlyArray<{ fieldPattern: string; ruleType: string; config?: object }>;
 }
@@ -30,9 +30,9 @@ export interface MaskingTemplateToCode {
 export interface MaskingAsCode {
   /** `npx sandforge dataops anonymize --dry-run --org <alias> …`. */
   line: string;
-  /** The resource's name and its keys, as the file's schema reads them; none for every personal field. */
+  /** The resource's name and its keys, as the file's schema reads them; none for the automatic template. */
   resource?: { name: string; keys: Record<string, unknown> };
-  /** The set of rules and the resource, under `masking:` and `resources:`, as YAML; none for every personal field. */
+  /** The set of rules and the resource, under `masking:` and `resources:`, as YAML; none for the automatic template. */
   yaml?: string;
   /** The template's file the line reads, as Export names it; none for one that ships. */
   rulesFile?: string;

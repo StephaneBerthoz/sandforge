@@ -16,7 +16,7 @@ the work: **Masking**, **Backups**, **Personal data**, **Cleanup** and
 4. Cleanup: pick objects, Scan, then export or delete beside what it found, fill rates included.
 5. Emptying: pick objects or the whole org, Simulate, then type the org's name to empty it.
 
-**Tip:** From this org… drafts a template, a rule per personal field; Every personal field (automatic) reads its rules from the org at each run.
+**Tip:** From this org… drafts a template, a rule per personal field; Recognized personal fields (automatic) reads its rules from the org each run.
 
 <!-- how-to:end -->
 
@@ -826,7 +826,7 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   made-up name is the one Apply writes on the first object; on the next ones Apply may draw another for a
   record whose name an earlier record of the run took first. Apply cannot be
   undone unless it keeps the values first (see above) or a backup holds them.
-- **Every personal field (automatic).** The template `tpl-auto-personal` has
+- **Recognized personal fields (automatic).** The template `tpl-auto-personal` has
   no rule of its own: a run draws them from the org it masks, at Preview and
   in Apply's confirmation, from the [personal data
   inventory](#personal-data-gdprccpa) of its objects. It masks every field the
@@ -958,10 +958,10 @@ object(s): Contact 2, Case 1 (…)`), and `--json` names them per object
   command line**: `npx sandforge dataops anonymize --dry-run --org <alias>
 --template <id>` for a template that ships, `--rules <name>.masking.json`
   for one of yours, which **Export…** writes, `--anonymize-everything` for
-  Every personal field. **Copy as a sandforge.yaml resource** copies the mask
+  the automatic one. **Copy as a sandforge.yaml resource** copies the mask
   resource it is: a template that ships by its id, one of yours as a set of
-  the file's `masking:` holding its rules, no salt among them. Every personal
-  field has no resource: a mask resource does not take it. Both go to the
+  the file's `masking:` holding its rules, no salt among them. The automatic
+  one has no resource: a mask resource does not take it. Both go to the
   clipboard: SandForge never writes your `sandforge.yaml`. An org with no
   alias of its own is `<alias>` on the line, never the username SandForge
   keeps for it, and the result says to give it one with
@@ -1425,7 +1425,7 @@ those values. It writes nothing.
   the JSON file gives back. Its `history` lists, per object, the history
   object and the lines left, or that the object keeps none. The rules a set
   of slices was masked with are read from its template as it is now; deleted
-  since, or Every personal field, whose rules no store holds, its fields are
+  since, or the automatic one, whose rules no store holds, its fields are
   named without their method
 
 From the command line:

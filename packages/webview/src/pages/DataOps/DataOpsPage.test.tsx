@@ -654,7 +654,7 @@ describe('DataOpsPage', () => {
             },
             {
               id: 'tpl-auto-personal',
-              name: 'Every personal field (automatic)',
+              name: 'Recognized personal fields (automatic)',
               description: '',
               complianceFramework: 'custom',
               rules: [],

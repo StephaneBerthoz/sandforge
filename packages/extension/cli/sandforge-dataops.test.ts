@@ -713,7 +713,9 @@ describe('sandforge-dataops', () => {
 
       expect(update).not.toHaveBeenCalled();
       expect(rows).toEqual(before);
-      expect(stderr).toContain('template: Every personal field (automatic) (tpl-auto-personal)');
+      expect(stderr).toContain(
+        'template: Recognized personal fields (automatic) (tpl-auto-personal)',
+      );
       expect(stderr).toMatch(/anonymize everything: \d+ rule\(s\) drawn from the org on Contact/);
       expect(stderr).toContain('LastName (fake)');
       expect(stderr).not.toContain('personal fields no rule of the template masks');

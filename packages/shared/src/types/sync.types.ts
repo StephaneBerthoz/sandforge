@@ -99,7 +99,7 @@ export interface SyncConfig {
    */
   keepContactPoints?: boolean;
   /**
-   * Anonymize every personal field of the rows before they are written, with
+   * Anonymize recognized personal fields of the rows before they are written, with
    * pseudonyms keyed by a salt: the same value gets the same one from run to
    * run and from object to object. `true`, wherever the configuration runs;
    * `false`, never, the personal data going as the source holds it. Absent,

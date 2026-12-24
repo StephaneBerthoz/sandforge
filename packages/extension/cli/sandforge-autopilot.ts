@@ -507,7 +507,7 @@ export function parseArgs(
   const everythingAsked = args.includes(ANONYMIZE_EVERYTHING_FLAG);
   if (everythingAsked && named !== undefined && named !== 'every_personal_field') {
     process.stderr.write(
-      `${ANONYMIZE_EVERYTHING_FLAG} anonymizes every personal field: drop --compliance ${named}, ` +
+      `${ANONYMIZE_EVERYTHING_FLAG} anonymizes the personal fields SandForge recognizes: drop --compliance ${named}, ` +
         'or the flag.\n',
     );
     process.exit(2);

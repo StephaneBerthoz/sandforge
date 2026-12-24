@@ -104,7 +104,7 @@ interface SyncDraftState {
   files?: SyncFileCopyOption;
   /** Write emails and phone numbers as read. Absent when off — the default — and from older drafts. */
   keepContactPoints?: boolean;
-  /** Anonymize every personal field (`SyncConfig.anonymize`). Absent where the mode decides. */
+  /** Anonymize recognized personal fields (`SyncConfig.anonymize`). Absent where the mode decides. */
   anonymize?: boolean;
   objectEntries: ObjectSetEntry[];
   /**

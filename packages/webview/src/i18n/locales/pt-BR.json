@@ -2034,7 +2034,7 @@
       "toggleHint": "Grava cada email sob .invalid e cada número de telefone como um fictício, para que o que a automação do destino lhes envia não alcance ninguém."
     },
     "anonymize": {
-      "toggle": "Anonimizar cada campo pessoal",
+      "toggle": "Anonimizar os campos pessoais reconhecidos",
       "toggleHint": "Nomes, e-mails, números de telefone, endereços, datas de nascimento, textos longos e os campos que a origem classifica são gravados como pseudônimos: o mesmo valor recebe o mesmo em cada execução.",
       "toggleDetails": "Marcado por padrão quando Anonimizar tudo está ativado (sandforge.anonymization.mode); uma configuração desmarcada nesse modo, ou marcada em outro, mantém a escolha onde quer que seja executada. Cada valor vira um pseudônimo derivado do salt que o dataset congelado guarda no editor: o mesmo valor recebe o mesmo pseudônimo em cada objeto e em cada execução, e uma execução bidirecional não encontra conflito onde nada mudou. Um CEP mantém seus dois primeiros caracteres; a rua, a cidade, o estado, o país e a data de nascimento são esvaziados; um texto longo é censurado onde está. O campo pelo qual a gravação encontra os registros é gravado como foi lido. Para que as execuções de um colega deem os mesmos pseudônimos, passe a ele o salt: \"SandForge: Copiar o salt do dataset congelado\".",
       "review": "Cada campo que o SandForge reconhece como pessoal é anonimizado antes de ser gravado, exceto o campo pelo qual a gravação encontra os registros. A simulação os nomeia, objeto por objeto.",
@@ -3261,6 +3261,8 @@
     },
     "automatic": {
       "unread": "Suas regras são lidas desta org na pré-visualização e na confirmação de Aplicar: os campos pessoais encontrados nos objetos que os outros modelos mascaram, e naqueles onde a org classifica um campo.",
+      "name": "Campos pessoais reconhecidos (automático)",
+      "description": "Mascara o que o SandForge reconhece como pessoal nos objetos da execução, lido da org na pré-visualização e ao aplicar: nomes de pessoas e de empresas, e-mails, telefones, endereços, datas de nascimento, sites, os campos que a org classifica e os textos longos (Censurar). Um texto de uma linha e um campo que ele não reconhece mantêm seu valor.",
       "rules_one": "{{count}} regra lida desta org, em {{objects}}",
       "rules_other": "{{count}} regras lidas desta org, em {{objects}}",
       "rulesKept_one": "{{count}} regra da execução interrompida, guardada com o ponto onde parou, em {{objects}}: uma retomada ou uma nova execução mascara com ela até que uma execução termine",
@@ -3279,7 +3281,7 @@
     },
     "asCode": {
       "rulesFileNote": "A linha lê as regras do modelo em {{file}}: grave-o com Exportar… ao lado do modelo. O recurso leva as regras como um conjunto do masking do arquivo, sem nenhum sal.",
-      "automaticNote": "Todo campo pessoal tira suas regras da org a cada execução: a linha o pede com --anonymize-everything, e um recurso do sandforge.yaml não o aceita."
+      "automaticNote": "Campos pessoais reconhecidos (automático) tira suas regras da org a cada execução: a linha o pede com --anonymize-everything, e um recurso do sandforge.yaml não o aceita."
     }
   },
   "automation": {
@@ -4056,7 +4058,7 @@
       "decisionRows_one": "({{count}} linha)",
       "decisionRows_other": "({{count}} linhas)",
       "user": "Usuário {{user}}",
-      "anonymizedEverything": "Anonimizado, cada campo pessoal"
+      "anonymizedEverything": "Anonimizado, campos pessoais reconhecidos"
     },
     "reportTypes": {
       "forge_execution": "Clonagem Forge",
@@ -4138,7 +4140,7 @@
       "recordsNotRead": "Registros não lidos",
       "requests": "Solicitações",
       "historyLeft": "Linhas do histórico de campos restantes",
-      "anonymizeEverything": "Cada campo pessoal mascarado, suas regras tiradas da org",
+      "anonymizeEverything": "Campos pessoais reconhecidos mascarados, suas regras tiradas da org",
       "organizationId": "ID da organização",
       "resumes": "Retoma a execução"
     },
@@ -4543,7 +4545,7 @@
     "autopilot": {
       "step1": "Escolha uma org em Org de origem e outra em Org de destino e clique em Próximo.",
       "step2": "Marque cada objeto a copiar e clique em Próximo.",
-      "step3": "Na etapa Revisar plano, leia Total de registros e O que o plano copia; Cada campo pessoal é o que mais anonimiza.",
+      "step3": "Na etapa Revisar plano, leia Total de registros e O que o plano copia; Campos pessoais reconhecidos é o que mais anonimiza.",
       "step4": "Clique em Copiar para, que nomeia a org de destino, e acompanhe cada onda em Progresso, no Painel de controle.",
       "tip": "O SandForge não pode remover o que uma execução do Autopilot grava: teste-a em uma scratch org ou em uma sandbox que você possa atualizar."
     },
@@ -4569,7 +4571,7 @@
       "step3": "Dados pessoais: encontre os campos que os contêm e depois os registros de uma pessoa para exportar ou apagar.",
       "step4": "Limpeza: escolha objetos, Analisar, e depois exporte ou exclua ao lado de cada achado, preenchimento incluído.",
       "step5": "Esvaziamento: escolha objetos ou a org inteira, Simular, e depois digite o nome da org para esvaziá-la.",
-      "tip": "Desta org… esboça um modelo com uma regra por campo pessoal; Every personal field (automatic) lê suas regras na org a cada execução."
+      "tip": "Desta org… esboça um modelo com uma regra por campo pessoal; Campos pessoais reconhecidos (automático) lê suas regras na org a cada execução."
     },
     "monitor": {
       "step1": "Se a página mostrar Selecione uma org para monitorar, clique na org que você quer acompanhar.",
@@ -6681,7 +6683,7 @@
       "pciDssDesc": "Cartões de pagamento — mascara PANs e anula dados de autenticação",
       "custom": "Personalizado",
       "description": "Escolha um framework de conformidade para detecção e anonimização de PII.",
-      "everyPersonalField": "Cada campo pessoal",
+      "everyPersonalField": "Campos pessoais reconhecidos",
       "everyPersonalFieldDesc": "Anonimizar tudo: nomes de pessoas e de empresas, endereços, e-mails, telefones, datas de nascimento, os campos que a org classifica, texto livre"
     },
     "step4": {
@@ -10792,10 +10794,10 @@
   },
   "anonymizationMode": {
     "copiedAsHeld": {
-      "sync": "Anonimizar tudo está ativado, e esta sincronização está desmarcada: ela copia os dados pessoais como a origem os mantém. Marque Anonimizar cada campo pessoal; ou mascare o destino depois no DataOps com Every personal field (automatic).",
-      "seedClone": "Anonimizar tudo está ativado, e um clone a partir de uma org não anonimiza: ele copia os dados pessoais como a origem os mantém. Um clone do Forge anonimiza; ou mascare o destino depois no DataOps com Every personal field (automatic).",
-      "seedCsv": "Anonimizar tudo está ativado, e o Upload CSV não anonimiza: ele grava os dados pessoais como o arquivo os mantém. Para anonimizá-los, mascare o destino depois no DataOps com Every personal field (automatic).",
-      "realtime": "Anonimizar tudo está ativado, e uma sessão em tempo real não anonimiza: cada alteração que ela grava leva os dados pessoais como a origem os mantém. Depois que a sessão parar, mascare o destino no DataOps com Every personal field (automatic)."
+      "sync": "Anonimizar tudo está ativado, e esta sincronização está desmarcada: ela copia os dados pessoais como a origem os mantém. Marque Anonimizar os campos pessoais reconhecidos; ou mascare o destino depois no DataOps com Campos pessoais reconhecidos (automático).",
+      "seedClone": "Anonimizar tudo está ativado, e um clone a partir de uma org não anonimiza: ele copia os dados pessoais como a origem os mantém. Um clone do Forge anonimiza; ou mascare o destino depois no DataOps com Campos pessoais reconhecidos (automático).",
+      "seedCsv": "Anonimizar tudo está ativado, e o Upload CSV não anonimiza: ele grava os dados pessoais como o arquivo os mantém. Para anonimizá-los, mascare o destino depois no DataOps com Campos pessoais reconhecidos (automático).",
+      "realtime": "Anonimizar tudo está ativado, e uma sessão em tempo real não anonimiza: cada alteração que ela grava leva os dados pessoais como a origem os mantém. Depois que a sessão parar, mascare o destino no DataOps com Campos pessoais reconhecidos (automático)."
     }
   },
   "readAs": {

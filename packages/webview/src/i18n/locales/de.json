@@ -2034,7 +2034,7 @@
       "toggleHint": "Schreibt jede E-Mail-Adresse unter .invalid und jede Telefonnummer als fiktive, sodass das, was die Automatisierung des Ziels an sie sendet, niemanden erreicht."
     },
     "anonymize": {
-      "toggle": "Jedes personenbezogene Feld anonymisieren",
+      "toggle": "Erkannte personenbezogene Felder anonymisieren",
       "toggleHint": "Namen, E-Mail-Adressen, Telefonnummern, Adressen, Geburtsdaten, lange Texte und die Felder, die die Quelle klassifiziert, werden als Pseudonyme geschrieben: Derselbe Wert erhält bei jedem Lauf dasselbe.",
       "toggleDetails": "Standardmäßig aktiviert, wenn „Alles anonymisieren“ eingestellt ist (sandforge.anonymization.mode); eine Konfiguration, die in diesem Modus deaktiviert oder in einem anderen aktiviert wurde, behält die Wahl, wo immer sie läuft. Jeder Wert wird zu einem Pseudonym, abgeleitet vom Salt, das das eingefrorene Dataset im Editor aufbewahrt: Derselbe Wert erhält auf jedem Objekt und bei jedem Lauf dasselbe Pseudonym, und ein bidirektionaler Lauf findet keinen Konflikt, wo sich nichts geändert hat. Eine Postleitzahl behält ihre ersten beiden Zeichen; Straße, Ort, Bundesland, Land und Geburtsdatum werden geleert; ein langer Text wird an Ort und Stelle geschwärzt. Das Feld, über das der Schreibvorgang abgleicht, wird wie gelesen geschrieben. Damit die Läufe eines Teammitglieds dieselben Pseudonyme ergeben, geben Sie ihm das Salt: „SandForge: Salt des eingefrorenen Datasets kopieren“.",
       "review": "Jedes Feld, das SandForge als personenbezogen erkennt, wird vor dem Schreiben anonymisiert, außer dem Feld, über das der Schreibvorgang die Datensätze findet. Die Simulation nennt sie, Objekt für Objekt.",
@@ -3261,6 +3261,8 @@
     },
     "automatic": {
       "unread": "Seine Regeln werden bei der Vorschau und in der Bestätigung von Anwenden aus dieser Org gelesen: die personenbezogenen Felder, die auf den Objekten, die die anderen Vorlagen maskieren, und auf den Objekten, in denen die Org ein Feld klassifiziert, gefunden werden.",
+      "name": "Erkannte personenbezogene Felder (automatisch)",
+      "description": "Maskiert, was SandForge auf den Objekten des Laufs als personenbezogen erkennt, bei Vorschau und Anwenden aus der Org gelesen: Namen von Personen und Firmen, E-Mails, Telefonnummern, Adressen, Geburtsdaten, Websites, die von der Org klassifizierten Felder und lange Texte (Schwärzen). Ein einzeiliger Text und ein nicht erkanntes Feld behalten ihren Wert.",
       "rules_one": "{{count}} Regel aus dieser Org gelesen, auf {{objects}}",
       "rules_other": "{{count}} Regeln aus dieser Org gelesen, auf {{objects}}",
       "rulesKept_one": "{{count}} Regel des angehaltenen Laufs, mit seinem Haltepunkt gespeichert, auf {{objects}}: Eine Fortsetzung oder ein neuer Lauf maskiert damit, bis ein Lauf endet",
@@ -3279,7 +3281,7 @@
     },
     "asCode": {
       "rulesFileNote": "Die Zeile liest die Regeln der Vorlage aus {{file}}: Schreiben Sie sie mit Exportieren… neben der Vorlage. Die Ressource trägt die Regeln als Satz des masking der Datei, ohne jedes Salt.",
-      "automaticNote": "Jedes personenbezogene Feld zieht seine Regeln bei jedem Lauf aus der Org: Die Zeile verlangt es mit --anonymize-everything, und eine Ressource der sandforge.yaml nimmt es nicht."
+      "automaticNote": "Erkannte personenbezogene Felder (automatisch) zieht seine Regeln bei jedem Lauf aus der Org: Die Zeile verlangt es mit --anonymize-everything, und eine Ressource der sandforge.yaml nimmt es nicht."
     }
   },
   "automation": {
@@ -4056,7 +4058,7 @@
       "decisionRows_one": "({{count}} Zeile)",
       "decisionRows_other": "({{count}} Zeilen)",
       "user": "Benutzer {{user}}",
-      "anonymizedEverything": "Anonymisiert, jedes personenbezogene Feld"
+      "anonymizedEverything": "Anonymisiert, erkannte personenbezogene Felder"
     },
     "reportTypes": {
       "forge_execution": "Forge-Klon",
@@ -4138,7 +4140,7 @@
       "recordsNotRead": "Nicht gelesene Datensätze",
       "requests": "Anfragen",
       "historyLeft": "Übrige Zeilen des Feldverlaufs",
-      "anonymizeEverything": "Jedes personenbezogene Feld maskiert, die Regeln aus der Org gelesen",
+      "anonymizeEverything": "Erkannte personenbezogene Felder maskiert, die Regeln aus der Org gelesen",
       "organizationId": "Organisations-ID",
       "resumes": "Setzt den Lauf fort"
     },
@@ -4543,7 +4545,7 @@
     "autopilot": {
       "step1": "Wählen Sie eine Org unter Quell-Org und eine andere unter Ziel-Org, dann klicken Sie auf Weiter.",
       "step2": "Markieren Sie jedes Objekt, das kopiert werden soll, dann klicken Sie auf Weiter.",
-      "step3": "Lesen Sie im Schritt Plan überprüfen Datensätze gesamt und Was der Plan kopiert; Jedes personenbezogene Feld anonymisiert am meisten.",
+      "step3": "Lesen Sie im Schritt Plan überprüfen Datensätze gesamt und Was der Plan kopiert; Erkannte personenbezogene Felder anonymisiert am meisten.",
       "step4": "Klicken Sie auf In … kopieren, das die Ziel-Org nennt, und verfolgen Sie jede Welle unter Fortschritt in der Steuerung.",
       "tip": "SandForge kann nicht entfernen, was ein Autopilot-Lauf schreibt: Probieren Sie ihn in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können."
     },
@@ -4569,7 +4571,7 @@
       "step3": "Personenbezogene Daten: Finden Sie die Felder, dann die Datensätze einer Person zum Exportieren oder Anonymisieren.",
       "step4": "Bereinigung: Objekte wählen, Prüfen, dann neben jedem Befund exportieren oder löschen, Füllgrad inbegriffen.",
       "step5": "Leeren: Objekte oder die ganze Org wählen, Simulieren, dann den Namen der Org eintippen, um sie zu leeren.",
-      "tip": "Aus dieser Org… entwirft eine Vorlage mit einer Regel je personenbezogenem Feld; Every personal field (automatic) liest seine Regeln bei jedem Lauf aus der Org."
+      "tip": "Aus dieser Org… entwirft eine Vorlage mit einer Regel je personenbezogenem Feld; Erkannte personenbezogene Felder (automatisch) liest seine Regeln bei jedem Lauf aus der Org."
     },
     "monitor": {
       "step1": "Zeigt die Seite Org zum Überwachen auswählen, klicken Sie auf die Org, die Sie beobachten möchten.",
@@ -6681,7 +6683,7 @@
       "pciDssDesc": "Zahlungskarten — PANs maskieren und Authentifizierungsdaten nullifizieren",
       "custom": "Benutzerdefiniert",
       "description": "Wählen Sie ein Compliance-Framework für PII-Erkennung und Anonymisierung.",
-      "everyPersonalField": "Jedes personenbezogene Feld",
+      "everyPersonalField": "Erkannte personenbezogene Felder",
       "everyPersonalFieldDesc": "Alles anonymisieren: Namen von Personen und Firmen, Adressen, E-Mails, Telefonnummern, Geburtsdaten, die von der Org klassifizierten Felder, Freitext"
     },
     "step4": {
@@ -10792,10 +10794,10 @@
   },
   "anonymizationMode": {
     "copiedAsHeld": {
-      "sync": "„Alles anonymisieren“ ist eingestellt, und für diese Synchronisierung ist es deaktiviert: Sie kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Aktivieren Sie „Jedes personenbezogene Feld anonymisieren“; oder maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“.",
-      "seedClone": "„Alles anonymisieren“ ist eingestellt, und ein Klon aus einer Org anonymisiert nicht: Er kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“.",
-      "seedCsv": "„Alles anonymisieren“ ist eingestellt, und der CSV-Upload anonymisiert nicht: Er schreibt die personenbezogenen Daten so, wie die Datei sie hält. Um sie zu anonymisieren, maskieren Sie das Ziel danach in DataOps mit „Every personal field (automatic)“.",
-      "realtime": "„Alles anonymisieren“ ist eingestellt, und eine Echtzeit-Sitzung anonymisiert nicht: Jede Änderung, die sie schreibt, trägt die personenbezogenen Daten so, wie die Quelle sie hält. Sobald die Sitzung gestoppt ist, maskieren Sie das Ziel in DataOps mit „Every personal field (automatic)“."
+      "sync": "„Alles anonymisieren“ ist eingestellt, und für diese Synchronisierung ist es deaktiviert: Sie kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Aktivieren Sie „Erkannte personenbezogene Felder anonymisieren“; oder maskieren Sie das Ziel danach in DataOps mit „Erkannte personenbezogene Felder (automatisch)“.",
+      "seedClone": "„Alles anonymisieren“ ist eingestellt, und ein Klon aus einer Org anonymisiert nicht: Er kopiert die personenbezogenen Daten so, wie die Quelle sie hält. Ein Forge-Klon anonymisiert; oder maskieren Sie das Ziel danach in DataOps mit „Erkannte personenbezogene Felder (automatisch)“.",
+      "seedCsv": "„Alles anonymisieren“ ist eingestellt, und der CSV-Upload anonymisiert nicht: Er schreibt die personenbezogenen Daten so, wie die Datei sie hält. Um sie zu anonymisieren, maskieren Sie das Ziel danach in DataOps mit „Erkannte personenbezogene Felder (automatisch)“.",
+      "realtime": "„Alles anonymisieren“ ist eingestellt, und eine Echtzeit-Sitzung anonymisiert nicht: Jede Änderung, die sie schreibt, trägt die personenbezogenen Daten so, wie die Quelle sie hält. Sobald die Sitzung gestoppt ist, maskieren Sie das Ziel in DataOps mit „Erkannte personenbezogene Felder (automatisch)“."
     }
   },
   "readAs": {

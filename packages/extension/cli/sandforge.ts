@@ -170,7 +170,7 @@ the sf aliases of your orgs (sf alias list names them):
     pnpm exec tsx packages/extension/cli/sandforge-seed.ts --target DEV --template prebuilt-minimal-demo --dry-run
   Clone a record, with what it needs, into a sandbox:
     pnpm exec tsx packages/extension/cli/sandforge-clone.ts --record RECORD_ID --source SRC --target DEV --dry-run
-  Mask every personal field of a sandbox:
+  Mask the personal fields SandForge recognizes in a sandbox:
     pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org DEV --template tpl-auto-personal --dry-run
   Apply the sandforge.yaml of this folder (env init writes a first one):
     pnpm exec tsx packages/extension/cli/sandforge-env.ts plan --org DEV

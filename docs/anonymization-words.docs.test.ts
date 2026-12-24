@@ -52,19 +52,13 @@ const PAGES = [
 ];
 
 /**
- * The names the product gives a template, a framework, a box or a line of
- * its reports: they promise nothing of what a run replaces where a page
- * names them. A quoted line, one in code, and what a bold or a link holds.
+ * The names 1.94 gave the template and the line of a sync, which the page of
+ * upgrading quotes beside the new ones. The names of today say "recognized",
+ * and are read as any other words of a page.
  */
 const LABELS: readonly RegExp[] = [
-  /\*\*(?:Anonymize )?every personal field(?: \(automatic\))?\.?\*\*/gi,
-  /\[every personal field\]\([^)]*\)/gi,
+  /`Every personal field \(automatic\)`/g,
   /`anonymize: on, every personal field`/g,
-  /"(?:Anonymized, every personal field|Every personal field masked)"/g,
-  /\bEvery personal field \(automatic\)/g,
-  // Named without a mark: its capital, in a sentence or before the verb of a template.
-  /(?<=[^.;:|\s] )Every personal field\b/g,
-  /\bEvery personal field (?=anonymizes|masks|has no resource)/g,
 ];
 
 /** All of the personal data there is, or all that a clone holds, in the words that say so. */
@@ -210,28 +204,12 @@ function filesOf(language: string): string[] {
   ];
 }
 
-/**
- * The texts that name a box, a template, a framework or a report's line by
- * the name the panel gives it: they say where to go, not what a run replaces.
- */
-const NAME_A_LABEL = new Set([
-  'sync.anonymize.toggle',
-  'reports.context.anonymizedEverything',
-  'reports.detailField.anonymizeEverything',
-  'howTo.autopilot.step3',
-  'anonymizationMode.copiedAsHeld.sync',
-  'anonymizationMode.copiedAsHeld.seedClone',
-  'anonymizationMode.copiedAsHeld.seedCsv',
-  'anonymizationMode.copiedAsHeld.realtime',
-]);
-
 /** Those of `texts`, in one language, that promise all of the personal data. */
 function promisesOfThePanel(
   language: string,
   texts: ReadonlyArray<readonly [key: string, text: string]>,
 ): string[] {
   return texts
-    .filter(([key]) => !NAME_A_LABEL.has(key))
     .filter(([, text]) =>
       text.split(/(?<=[.;:。])\s*/).some((sentence) => promisesAll(language, sentence)),
     )
@@ -274,16 +252,15 @@ describe('what the pages say a run that anonymizes replaces', () => {
     }
   });
 
-  it('lets a page say what is not replaced, what a run finds, and the name of a template', () => {
+  it('lets a page say what is not replaced, what a run finds, and the names 1.94 gave', () => {
     for (const said of [
       'A standard clone does not anonymize every personal field.',
       'A clone copies account names: not every personal field is replaced.',
       'A clone from production anonymizes the personal fields it finds unless you untick it.',
       'Every field SandForge recognizes as personal is anonymized by default.',
       'An empty list does not say that nothing personal is copied.',
-      'An Autopilot plan takes **Every personal field**, a DataOps Preview shows **Every personal field (automatic)**.',
-      'A DataOps masking of the target afterwards with Every personal field.',
-      'Its entry reads "Anonymized, every personal field".',
+      'An Autopilot plan takes **Recognized personal fields**, a DataOps Preview shows **Recognized personal fields (automatic)**.',
+      '`Recognized personal fields (automatic)`, where it was `Every personal field (automatic)`.',
       'Neither copies the personal data of production as it is.',
     ]) {
       expect(promises(said), said).toEqual([]);
@@ -329,11 +306,6 @@ describe('what the panel says a run that anonymizes replaces', () => {
       .filter((file) => file.endsWith('.json'))
       .map((file) => file.replace('.json', ''));
     expect(Object.keys(LANGUAGES).sort()).toEqual(spoken.sort());
-  });
-
-  it('leaves aside the texts that name a box or a template, each of which the panel still has', () => {
-    const keys = new Set(textsOf('packages/webview/src/i18n/locales/en.json').map(([key]) => key));
-    expect([...NAME_A_LABEL].filter((key) => !keys.has(key))).toEqual([]);
   });
 
   it('catches in each language what the panel said of a sync, and of a clone that copied names', () => {

@@ -1,5 +1,5 @@
 /**
- * The automatic masking template, "Every personal field" (`tpl-auto-personal`):
+ * The automatic masking template, "Recognized personal fields" (`tpl-auto-personal`):
  * the template a masking run in the mode `everything` goes with. It holds no
  * rule of its own. A run plans them in the org it masks, from the
  * personal-data inventory of its objects with every field the mode covers
@@ -32,11 +32,12 @@ import type { OrgSession } from './RecordRemoval.js';
 /** The automatic template as the list of templates gives it: no rule until a run plans them. */
 export const AUTO_PERSONAL_TEMPLATE: ListedAnonymizationTemplate = {
   id: AUTO_PERSONAL_TEMPLATE_ID,
-  name: 'Every personal field (automatic)',
+  name: 'Recognized personal fields (automatic)',
   description:
-    'Masks every personal field of the objects a run masks, read from the org at Preview and ' +
-    'Apply: what the detector names by name, type or content, what the org classifies, the names ' +
-    'of people and companies, every part of an address, the birthdates, and free text (Redact).',
+    'Masks what SandForge recognizes as personal on the objects of the run, read from the org at ' +
+    'Preview and Apply: names of people and companies, emails, phones, addresses, birthdates, ' +
+    'websites, the fields the org classifies, and long texts (Redact). A one-line text and a ' +
+    'field it does not recognize keep their values.',
   complianceFramework: 'custom',
   rules: [],
   automatic: true,

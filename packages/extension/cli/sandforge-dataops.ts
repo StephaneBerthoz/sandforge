@@ -173,13 +173,15 @@ Required:
   --template <id>        a template that ships (tpl-gdpr-standard, tpl-ccpa-california,
                          tpl-hipaa-health, tpl-sandbox-scrub, tpl-gdpr-complete,
                          tpl-auto-personal) or one saved in the store.
-                         tpl-auto-personal, Every personal field, masks every
-                         personal field of the objects, its rules read from the
+                         tpl-auto-personal, Recognized personal fields, masks
+                         those SandForge recognizes, its rules read from the
                          org at the run: names of people and companies, every
-                         part of an address, emails, phones, birthdates, the
-                         fields the org classifies, free text (redact). Without
-                         --object, the objects the other templates mask
-                         and those the org classifies a field of
+                         part of an address, emails, phones, birthdates,
+                         websites, the fields the org classifies, long texts
+                         (redact). A one-line text and a field it does not
+                         recognize keep their values. Without --object, the
+                         objects the other templates mask and those the org
+                         classifies a field of
   --anonymize-everything the same as --template tpl-auto-personal: what the
                          sandforge.anonymization.mode setting calls everything.
                          ${ANONYMIZATION_ENV}=everything does the same when
@@ -744,7 +746,7 @@ export function parseArgs(
   if ((templateId === undefined) === (rulesFile === undefined)) {
     refuseLine(
       'Give one of --template or --rules: the rules a run masks with ' +
-        `(or ${ANONYMIZE_EVERYTHING_FLAG}, every personal field).`,
+        `(or ${ANONYMIZE_EVERYTHING_FLAG}, the personal fields SandForge recognizes).`,
     );
   }
 

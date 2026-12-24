@@ -291,7 +291,7 @@ test.describe('Real-time CDC — the personal data a session writes', () => {
     await expect(page.getByTestId('cdc-copied-as-held')).toHaveText(
       'Anonymize everything is set, and a real-time session does not anonymize: each change it ' +
         'writes carries the personal data as the source holds it. Once the session has stopped, ' +
-        'mask the target in DataOps with Every personal field (automatic).',
+        'mask the target in DataOps with Recognized personal fields (automatic).',
     );
     const results = await checkAccessibility(page);
     expect(results.violations.length, formatViolations(results.violations)).toBe(0);

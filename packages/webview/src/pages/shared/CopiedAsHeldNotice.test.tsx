@@ -16,7 +16,7 @@ describe('CopiedAsHeldNotice', () => {
     const said = screen.getByTestId('notice').textContent ?? '';
     expect(said).toContain('a clone from an org does not anonymize');
     expect(said).toContain('A Forge clone anonymizes');
-    expect(said).toContain('Every personal field');
+    expect(said).toContain('Recognized personal fields');
   });
 
   it('says of a sync unticked from the mode everything how to have it anonymize', () => {
@@ -25,8 +25,8 @@ describe('CopiedAsHeldNotice', () => {
 
     const said = screen.getByTestId('notice').textContent ?? '';
     expect(said).toContain('this sync is unticked from it');
-    expect(said).toContain('Tick Anonymize every personal field');
-    expect(said).toContain('Every personal field (automatic)');
+    expect(said).toContain('Tick Anonymize recognized personal fields');
+    expect(said).toContain('Recognized personal fields (automatic)');
   });
 
   it('says that CSV Upload writes the file’s personal data as it holds it, and how to mask it', () => {
@@ -36,7 +36,7 @@ describe('CopiedAsHeldNotice', () => {
     const said = screen.getByTestId('notice').textContent ?? '';
     expect(said).toContain('CSV Upload does not anonymize');
     expect(said).toContain('as the file holds it');
-    expect(said).toContain('Every personal field (automatic)');
+    expect(said).toContain('Recognized personal fields (automatic)');
   });
 
   it('says that a real-time session writes each change’s personal data as the source holds it, and when to mask it', () => {
@@ -46,7 +46,7 @@ describe('CopiedAsHeldNotice', () => {
     const said = screen.getByTestId('notice').textContent ?? '';
     expect(said).toContain('a real-time session does not anonymize');
     expect(said).toContain('Once the session has stopped');
-    expect(said).toContain('Every personal field (automatic)');
+    expect(said).toContain('Recognized personal fields (automatic)');
   });
 
   it('says nothing in any other mode, which promised no such thing', () => {

@@ -10,7 +10,7 @@ import { AsCodeCopy } from '../../components/ui/AsCodeCopy';
  * the template from a terminal, a dry run first, and the mask resource of
  * `sandforge.yaml` it is. A template of the user's is read by the line from
  * its file, as Export… writes it beside the template, and goes into the
- * resource as the file's own set of rules. Every personal field has a line
+ * resource as the file's own set of rules. The automatic template has a line
  * and no resource: a mask resource does not take it.
  */
 export const MaskingAsCode: React.FC<{ template: ListedAnonymizationTemplate; orgId: string }> = ({

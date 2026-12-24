@@ -129,7 +129,7 @@ export const syncConfigSchema = z.object({
    */
   keepContactPoints: z.boolean().optional(),
   /**
-   * Anonymize every personal field before the write (`true`), never
+   * Anonymize recognized personal fields before the write (`true`), never
    * (`false`), or as the run's mode says (absent). Named here for the same
    * reason: parsing drops what the schema does not name.
    */

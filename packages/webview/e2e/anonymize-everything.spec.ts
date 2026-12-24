@@ -29,8 +29,8 @@ const TEMPLATES = [
   },
   {
     id: 'tpl-auto-personal',
-    name: 'Every personal field (automatic)',
-    description: 'Masks every personal field of the objects a run masks.',
+    name: 'Recognized personal fields (automatic)',
+    description: 'Masks what SandForge recognizes as personal on the objects of the run.',
     complianceFramework: 'custom',
     rules: [],
     automatic: true,
@@ -221,7 +221,7 @@ test.describe('Seed CSV Upload — the file’s emails, phone numbers and person
     await expect(page.getByTestId('csv-copied-as-held')).toHaveText(
       'Anonymize everything is set, and CSV Upload does not anonymize: it writes the personal ' +
         'data as the file holds it. To anonymize it, mask the target afterwards in DataOps with ' +
-        'Every personal field (automatic).',
+        'Recognized personal fields (automatic).',
     );
     await expect(page.getByTestId('csv-keep-contact-points')).not.toBeChecked();
     const results = await checkAccessibility(page);

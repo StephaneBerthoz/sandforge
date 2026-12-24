@@ -34,7 +34,7 @@ npx -y sandforge@<version> clone --record RECORD_ID --source SRC --target DEV --
 
 From production, account names, most of an address and texts stay as read unless `clone --anonymize-everything`: ask the person.
 
-### Mask every personal field of a sandbox
+### Mask personal data in a sandbox
 
 ```sh
 npx -y sandforge@<version> dataops anonymize --org DEV --template tpl-auto-personal --dry-run

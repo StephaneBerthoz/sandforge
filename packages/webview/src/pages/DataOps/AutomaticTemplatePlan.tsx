@@ -24,7 +24,7 @@ function fieldsOf(fields: ReadonlyArray<{ objectApiName: string; fieldApiName: s
 }
 
 /**
- * What the automatic template, Every personal field, masks with in this org:
+ * What the automatic template, Recognized personal fields, masks with in this org:
  * it has no rule of its own, and a run reads them from the org — the
  * confirmation and Preview say them, each field with its method. What it
  * cannot mask is said with them: the fields field-level security hides, the

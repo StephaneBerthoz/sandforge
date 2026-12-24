@@ -343,7 +343,7 @@ describe('sandforge-sync --json, its API requests', () => {
       anonymizedFields: { Account: ['Name'] },
     });
     expect(said.join('')).toContain(
-      'anonymize: on, every personal field (--anonymize-everything); no salt given',
+      'anonymize: on, the personal fields SandForge recognizes (--anonymize-everything); no salt given',
     );
     expect(said.join('')).not.toContain('Sync copies the personal data as');
 

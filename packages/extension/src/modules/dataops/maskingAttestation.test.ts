@@ -138,7 +138,7 @@ describe('the attestation of a masking', () => {
       READS,
       {
         ...TO_VERIFY,
-        template: { id: 'tpl-auto-personal', name: 'Every personal field (automatic)' },
+        template: { id: 'tpl-auto-personal', name: 'Recognized personal fields (automatic)' },
       },
       { verificationId: 'v-2', org: { name: 'UAT', type: 'Sandbox' } },
     );

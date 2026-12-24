@@ -472,11 +472,12 @@ Options:
                          it, as in the panel, every address is written
                          under .invalid and every phone number as a
                          fictional one                     (default: off)
-  --anonymize-everything anonymize every personal field of the rows before
-                         they are written: names, emails, phone numbers,
-                         addresses, birthdates, long texts, the fields the
-                         source classifies; the field the write matches on
-                         stays as read. The same value gets the same
+  --anonymize-everything anonymize what SandForge recognizes as personal in
+                         the rows before they are written: names, emails,
+                         phone numbers, addresses, birthdates, websites, the
+                         fields the source classifies, and what it finds in
+                         the texts; a field it does not recognize and the
+                         field the write matches on stay as read. The same value gets the same
                          pseudonym on every object and every run with the
                          same salt. ${ANONYMIZATION_ENV}=everything does the
                          same, and a configuration's anonymize (true or

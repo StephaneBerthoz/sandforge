@@ -2034,7 +2034,7 @@
       "toggleHint": "Writes every email under .invalid and every phone number as a fictional one, so what the target's automation sends to them reaches no one."
     },
     "anonymize": {
-      "toggle": "Anonymize every personal field",
+      "toggle": "Anonymize recognized personal fields",
       "toggleHint": "Names, emails, phone numbers, addresses, birthdates, long texts and the fields the source classifies are written as pseudonyms: the same value gets the same one on every run.",
       "toggleDetails": "Ticked by default when Anonymize everything is set (sandforge.anonymization.mode); a configuration unticked in that mode, or ticked in another, keeps the choice wherever it runs. Each value becomes a pseudonym keyed by the salt Frozen Dataset keeps in the editor, so the same value gets the same pseudonym on every object and every run, and a bidirectional run finds no conflict where nothing changed. A postal code keeps its first two characters; a street, a city, a state, a country and a birthdate are emptied; a long text is redacted where it stands. The field the write matches on is written as read. For a teammate's runs to give the same pseudonyms, hand them the salt: SandForge: Copy Frozen Dataset Salt.",
       "review": "Every field SandForge recognizes as personal is anonymized before it is written, the field the write matches on aside. The simulation names them, object by object.",
@@ -3261,6 +3261,8 @@
     },
     "automatic": {
       "unread": "Its rules are read from this org at Preview and in Apply’s confirmation: the personal fields found on the objects the other templates mask, and on those where the org classifies a field.",
+      "name": "Recognized personal fields (automatic)",
+      "description": "Masks what SandForge recognizes as personal on the objects of the run, read from the org at Preview and Apply: names of people and companies, emails, phones, addresses, birthdates, websites, the fields the org classifies, and long texts (Redact). A one-line text and a field it does not recognize keep their values.",
       "rules_one": "{{count}} rule read from this org, on {{objects}}",
       "rules_other": "{{count}} rules read from this org, on {{objects}}",
       "rulesKept_one": "{{count}} rule of the run that stopped, kept with where it stopped, on {{objects}}: a resume or a new run masks with it until a run ends",
@@ -3279,7 +3281,7 @@
     },
     "asCode": {
       "rulesFileNote": "The line reads the template's rules from {{file}}: write it with Export… beside the template. The resource carries the rules as a set of the file's masking, without any salt.",
-      "automaticNote": "Every personal field draws its rules from the org at each run: the line asks for it with --anonymize-everything, and a resource of sandforge.yaml does not take it."
+      "automaticNote": "Recognized personal fields (automatic) draws its rules from the org at each run: the line asks for it with --anonymize-everything, and a resource of sandforge.yaml does not take it."
     }
   },
   "automation": {
@@ -4056,7 +4058,7 @@
       "decisionRows_one": "({{count}} row)",
       "decisionRows_other": "({{count}} rows)",
       "user": "User {{user}}",
-      "anonymizedEverything": "Anonymized, every personal field"
+      "anonymizedEverything": "Anonymized, recognized personal fields"
     },
     "reportTypes": {
       "forge_execution": "Forge clone",
@@ -4138,7 +4140,7 @@
       "recordsNotRead": "Records not read",
       "requests": "Requests",
       "historyLeft": "Field history lines left",
-      "anonymizeEverything": "Every personal field masked, its rules drawn from the org",
+      "anonymizeEverything": "Recognized personal fields masked, their rules drawn from the org",
       "organizationId": "Organization Id",
       "resumes": "Carries on the run"
     },
@@ -4543,7 +4545,7 @@
     "autopilot": {
       "step1": "Pick an org under Source Org and another under Target Org, then click Next.",
       "step2": "Tick each object to copy, then click Next.",
-      "step3": "On Review plan, read Total records and What the plan copies; Every personal field masks the most.",
+      "step3": "On Review plan, read Total records and What the plan copies; Recognized personal fields masks most.",
       "step4": "Click Copy into, which names the target org, then follow each wave under Progress.",
       "tip": "SandForge cannot remove what an Autopilot run writes: try it on a scratch org or a sandbox you can refresh."
     },
@@ -4569,7 +4571,7 @@
       "step3": "Personal data: find the fields that hold it, then one person's records to export or erase.",
       "step4": "Cleanup: pick objects, Scan, then export or delete beside what it found, fill rates included.",
       "step5": "Emptying: pick objects or the whole org, Simulate, then type the org's name to empty it.",
-      "tip": "From this org… drafts a template, a rule per personal field; Every personal field (automatic) reads its rules from the org at each run."
+      "tip": "From this org… drafts a template, a rule per personal field; Recognized personal fields (automatic) reads its rules from the org each run."
     },
     "monitor": {
       "step1": "If the page shows Select an org to monitor, click the org you want to watch.",
@@ -6681,7 +6683,7 @@
       "pciDssDesc": "Payment card — mask PANs and nullify auth data",
       "custom": "Custom",
       "description": "Choose a compliance framework for PII detection and anonymization.",
-      "everyPersonalField": "Every personal field",
+      "everyPersonalField": "Recognized personal fields",
       "everyPersonalFieldDesc": "Anonymize everything: names of people and companies, addresses, emails, phones, birthdates, the fields the org classifies, free text"
     },
     "step4": {
@@ -10792,10 +10794,10 @@
   },
   "anonymizationMode": {
     "copiedAsHeld": {
-      "sync": "Anonymize everything is set, and this sync is unticked from it: it copies the personal data as the source holds it. Tick Anonymize every personal field; or mask the target afterwards in DataOps with Every personal field (automatic).",
-      "seedClone": "Anonymize everything is set, and a clone from an org does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Every personal field (automatic).",
-      "seedCsv": "Anonymize everything is set, and CSV Upload does not anonymize: it writes the personal data as the file holds it. To anonymize it, mask the target afterwards in DataOps with Every personal field (automatic).",
-      "realtime": "Anonymize everything is set, and a real-time session does not anonymize: each change it writes carries the personal data as the source holds it. Once the session has stopped, mask the target in DataOps with Every personal field (automatic)."
+      "sync": "Anonymize everything is set, and this sync is unticked from it: it copies the personal data as the source holds it. Tick Anonymize recognized personal fields; or mask the target afterwards in DataOps with Recognized personal fields (automatic).",
+      "seedClone": "Anonymize everything is set, and a clone from an org does not anonymize: it copies the personal data as the source holds it. A Forge clone anonymizes; or mask the target afterwards in DataOps with Recognized personal fields (automatic).",
+      "seedCsv": "Anonymize everything is set, and CSV Upload does not anonymize: it writes the personal data as the file holds it. To anonymize it, mask the target afterwards in DataOps with Recognized personal fields (automatic).",
+      "realtime": "Anonymize everything is set, and a real-time session does not anonymize: each change it writes carries the personal data as the source holds it. Once the session has stopped, mask the target in DataOps with Recognized personal fields (automatic)."
     }
   },
   "readAs": {

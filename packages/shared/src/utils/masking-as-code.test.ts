@@ -55,11 +55,11 @@ describe('maskingAsCode', () => {
     expect(code.yaml).not.toContain('never');
   });
 
-  it('runs every personal field by its flag, and gives no resource, which does not take it', () => {
+  it('runs the automatic template by its flag, and gives no resource, which does not take it', () => {
     const code = maskingAsCode({
       template: {
         id: 'tpl-auto-personal',
-        name: 'Every personal field',
+        name: 'Recognized personal fields (automatic)',
         automatic: true,
         rules: [],
       },

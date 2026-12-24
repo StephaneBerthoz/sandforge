@@ -1,5 +1,5 @@
 /**
- * The rules of the automatic masking template ("Every personal field",
+ * The rules of the automatic masking template ("Recognized personal fields",
  * `tpl-auto-personal`), as a run plans them in an org: read from the
  * personal-data inventory and the org's classification of the objects it
  * masks, never written down as a template. Names of objects and fields,
