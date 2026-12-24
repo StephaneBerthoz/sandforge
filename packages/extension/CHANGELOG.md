@@ -5,6 +5,17 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **AI**: the Anthropic SDK moves to 1.24, on the API version of 21 October 2026. The key now travels as `Authorization: Bearer`: a gateway of yours that reads `x-api-key` has to follow.
+- **Panel**: React Flow 13, i18next 27 and Motion 15; the animation engine loads after the first paint.
+
+### Fixed
+
+- **Automation, Sync**: a schedule on a day its month never has, such as 31 February, says no date matches it, not that the expression is wrong.
+
 ## [1.94.0] - 2026-12-24
 
 Open SandForge from a link, read which personal data a clone copies as it is, and take back a clone without losing what a colleague changed. A script, a CI job or an AI agent that runs SandForge: read [what changes for it](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/upgrading.md) first.
