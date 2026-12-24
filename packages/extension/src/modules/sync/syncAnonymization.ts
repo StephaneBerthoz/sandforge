@@ -316,6 +316,8 @@ export interface SyncObjectAnonymization {
    * writes.
    */
   texts?: SyncAnonymizedField[];
+  /** The External IDs among `fields`: their values change as any other's, and are said. */
+  externalIds?: string[];
 }
 
 /**
@@ -411,6 +413,12 @@ export function withShortTextsApart<V extends { rewritten: SyncRewrittenObject[]
   };
 }
 
+/** What the anonymization of an object reads of the target's describe. */
+type AnonymizedTarget = Pick<
+  TargetWriteFields,
+  'creatable' | 'fields' | 'upsertKeys' | 'externalIds'
+>;
+
 /** Names the detector gives the fields, as Forge's discovery reads them: made once, when first asked. */
 let detector: PIIDetector | undefined;
 
@@ -427,7 +435,7 @@ let detector: PIIDetector | undefined;
  */
 export function syncAnonymizedFieldsOf(
   objectConfig: Pick<SyncObjectConfig, 'objectApiName' | 'fieldMappings'>,
-  target: Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'>,
+  target: AnonymizedTarget,
   classified: ReadonlyMap<string, PiiClassification>,
   matchField: string | readonly string[],
 ): SyncObjectAnonymization {
@@ -446,8 +454,7 @@ export function syncAnonymizedFieldsOf(
   const detect = (fields: ReadonlyArray<{ name: string; type: string }>): string[] =>
     personalFieldsByApiName((detector ??= new PIIDetector()), fields);
   const typed = candidates.map((field) => ({ ...field, type: field.type ?? 'string' }));
-  const isKey = (field: { unique?: boolean; externalId?: boolean }): boolean =>
-    field.unique === true || field.externalId === true;
+  const isKey = (field: { unique?: boolean }): boolean => field.unique === true;
   // A whole name the target holds unique: the made-up ones are few, and two
   // people would take one. Written as read, as a key is, and said; one the
   // org classifies is redrawn letter by letter, as it was.
@@ -502,6 +509,8 @@ export function syncAnonymizedFieldsOf(
       result.keysAsRead = [...(result.keysAsRead ?? []), field.name];
       continue;
     }
+    if (target.externalIds?.has(key))
+      result.externalIds = [...(result.externalIds ?? []), field.name];
     result.fields.push({
       name: field.name,
       treatment: wholeNameKeys.has(key)
@@ -677,7 +686,7 @@ export class SyncRunAnonymizer {
    */
   anonymize(
     objectConfig: SyncObjectConfig,
-    target: Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'> | null | undefined,
+    target: AnonymizedTarget | null | undefined,
     matchField: string | readonly string[],
     rows: Record<string, unknown>[],
   ): void {
@@ -704,7 +713,7 @@ export class SyncRunAnonymizer {
 
   private selectionOf(
     objectConfig: SyncObjectConfig,
-    target: Pick<TargetWriteFields, 'creatable' | 'fields' | 'upsertKeys'> | null | undefined,
+    target: AnonymizedTarget | null | undefined,
     matchField: string | readonly string[],
   ): SyncObjectAnonymization {
     const known = this.objects.get(objectConfig.objectApiName);
@@ -750,6 +759,7 @@ export class SyncRunAnonymizer {
     const fields: Record<string, string[]> = {};
     const matchedAsRead: Record<string, string | string[]> = {};
     const keysAsRead: Record<string, string[]> = {};
+    const externalIds: Record<string, string[]> = {};
     const shortTexts: Record<string, string[]> = {};
     const unread: string[] = [];
     for (const [objectApiName, selected] of this.objects) {
@@ -762,6 +772,7 @@ export class SyncRunAnonymizer {
         matchedAsRead[objectApiName] = asRead.length === 1 ? asRead[0] : asRead;
       if (selected.keysAsRead && selected.keysAsRead.length > 0)
         keysAsRead[objectApiName] = selected.keysAsRead;
+      if (selected.externalIds) externalIds[objectApiName] = [...selected.externalIds].sort();
       if (selected.texts && selected.texts.length > 0)
         shortTexts[objectApiName] = selected.texts.map((field) => field.name).sort();
       const read = this.classification?.objects.get(objectApiName);
@@ -772,6 +783,7 @@ export class SyncRunAnonymizer {
       fields,
       ...(Object.keys(matchedAsRead).length > 0 ? { matchedAsRead } : {}),
       ...(Object.keys(keysAsRead).length > 0 ? { keysAsRead } : {}),
+      ...(Object.keys(externalIds).length > 0 ? { externalIds } : {}),
       ...(Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
       ...(ran ? { values: this.values } : {}),
       saltFingerprint: this.pseudonyms.saltFingerprint,
@@ -848,6 +860,13 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
       `  ${fields.map((name) => `${object}.${name}`).join(', ')}: personal, written as read: ` +
         `the target holds ${one ? 'it' : 'them'} unique, ${one ? 'a key' : 'keys'} a write may ` +
         'match on',
+    );
+  }
+  for (const [object, fields] of Object.entries(report.externalIds ?? {})) {
+    lines.push(
+      `  ${fields.map((name) => `${object}.${name}`).join(', ')}: External ID(s) anonymized with ` +
+        'the others, which the target does not hold unique: a later write that matches on one ' +
+        "finds no record by the source's value",
     );
   }
   if (report.classificationUnread && report.classificationUnread.length > 0) {

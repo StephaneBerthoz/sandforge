@@ -2050,6 +2050,7 @@
       "salt": "Pseudonyme abgeleitet vom Salt {{fingerprint}}.",
       "runSalt": "Pseudonyme abgeleitet vom Salt {{fingerprint}}, nur für diesen Lauf erzeugt: Hier wird kein Salt aufbewahrt, und der nächste Lauf gibt denselben Werten andere Pseudonyme.",
       "matchedAsRead": "{{object}}.{{field}} ist personenbezogen und wird wie gelesen geschrieben: Der Schreibvorgang findet darüber die Datensätze des Ziels.",
+      "externalIds": "Mit den anderen anonymisierte externe IDs: {{fields}}. Ein späterer Schreibvorgang, der über eine von ihnen abgleicht, findet mit dem Wert der Quelle keinen Datensatz.",
       "classificationUnread": "Die Klassifizierung der Quelle wurde für {{objects}} nicht gelesen: Ihre Felder sind die, die der Detektor nennt."
     },
     "files": {

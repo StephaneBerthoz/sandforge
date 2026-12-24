@@ -2050,6 +2050,7 @@
       "salt": "Pseudonymes tirés du sel {{fingerprint}}.",
       "runSalt": "Pseudonymes tirés du sel {{fingerprint}}, créé pour cette seule exécution : aucun sel n'est gardé ici, et la suivante donnera d'autres pseudonymes aux mêmes valeurs.",
       "matchedAsRead": "{{object}}.{{field}} est personnel et écrit tel quel : l'écriture retrouve par lui les enregistrements de la cible.",
+      "externalIds": "ID externes anonymisés avec les autres : {{fields}}. Une écriture ultérieure qui apparie sur l'un d'eux ne retrouve aucun enregistrement par la valeur de la source.",
       "classificationUnread": "La classification de la source n'a pas été lue pour {{objects}} : leurs champs sont ceux que le détecteur nomme."
     },
     "files": {

@@ -967,6 +967,49 @@ describe('SyncRunAnonymizer', () => {
     });
   });
 
+  it('names the External IDs it writes over, which a later write may look for by the value of the source', async () => {
+    const externalId = { createable: true, externalId: true, idLookup: true };
+    const target = targetWriteFieldsOf({
+      name: 'Contact',
+      fields: [
+        { name: 'Ext_Email__c', type: 'email', length: 80, ...externalId },
+        { name: 'Spouse_Name__c', type: 'string', length: 80, ...externalId },
+        { name: 'Personal_Website__c', type: 'url', length: 255, ...externalId },
+        { name: 'Customer_SSN__c', type: 'string', length: 11, unique: true, ...externalId },
+        // Matched on by any upsert, though no External ID.
+        { name: 'Email', type: 'email', length: 80, createable: true, idLookup: true },
+      ],
+    });
+    const run = await SyncRunAnonymizer.begin(
+      { mode: 'everything', salt: async () => ({ salt: SALT, source: 'file' }) },
+      ['Contact'],
+    );
+    const written = [
+      {
+        Ext_Email__c: 'a@b.test',
+        Spouse_Name__c: 'Jane Doe',
+        Personal_Website__c: 'https://jane.example',
+        Customer_SSN__c: '123-45-6789',
+        Email: 'jane@acme.example',
+      },
+    ];
+    run.anonymize(contactConfig(), target, 'Ext_Email__c', written);
+
+    expect(written[0].Spouse_Name__c).not.toBe('Jane Doe');
+    expect(written[0].Personal_Website__c).toBeNull();
+    const report = run.report(false);
+    expect(report).toMatchObject({
+      fields: { Contact: ['Email', 'Personal_Website__c', 'Spouse_Name__c'] },
+      externalIds: { Contact: ['Personal_Website__c', 'Spouse_Name__c'] },
+      keysAsRead: { Contact: ['Customer_SSN__c'] },
+    });
+    expect(syncAnonymizationLines(report)).toContain(
+      '  Contact.Personal_Website__c, Contact.Spouse_Name__c: External ID(s) anonymized with the ' +
+        'others, which the target does not hold unique: a later write that matches on one finds ' +
+        "no record by the source's value",
+    );
+  });
+
   it('reports by object the short texts it read, and counts the values it replaced in them', async () => {
     const target = targetWriteFieldsOf({
       name: 'Contact',

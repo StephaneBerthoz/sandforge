@@ -2050,6 +2050,7 @@
       "salt": "Pseudônimos derivados do salt {{fingerprint}}.",
       "runSalt": "Pseudônimos derivados do salt {{fingerprint}}, gerado só para esta execução: nenhum salt é guardado aqui, e a próxima execução dará outros pseudônimos aos mesmos valores.",
       "matchedAsRead": "{{object}}.{{field}} é pessoal e gravado como foi lido: a gravação encontra por ele os registros do destino.",
+      "externalIds": "IDs externos anonimizados com os demais: {{fields}}. Uma gravação posterior que corresponda por um deles não encontra nenhum registro com o valor da origem.",
       "classificationUnread": "A classificação da origem não foi lida para {{objects}}: seus campos são os que o detector nomeia."
     },
     "files": {

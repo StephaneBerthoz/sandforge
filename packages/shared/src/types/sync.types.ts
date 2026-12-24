@@ -138,6 +138,13 @@ export interface SyncAnonymizationReport {
    * language than English or a French social security number.
    */
   keysAsRead?: Record<ApiName, string[]>;
+  /**
+   * Per object, the External IDs among `fields`: anonymized as any other
+   * when the write does not match on them and the target does not hold them
+   * unique, so that a later write that matches on one finds no record by the
+   * source's value.
+   */
+  externalIds?: Record<ApiName, string[]>;
   /** The values replaced, in a run. Absent from a simulation, which writes none. */
   values?: number;
   /** The fingerprint of the salt the pseudonyms are drawn with (12 hex characters). */

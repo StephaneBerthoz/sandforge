@@ -63,6 +63,8 @@ export interface TargetWriteFields {
    * Absent when the describe did not say.
    */
   upsertKeys?: ReadonlySet<string>;
+  /** The External IDs among them, in lower case: `Contact.Email` is none. Absent when there is none. */
+  externalIds?: ReadonlySet<string>;
   /**
    * The fields the running user may edit, as the describe says of each:
    * what an update may carry. A field set once, as it is created — a price's
@@ -149,6 +151,7 @@ export function targetWriteFieldsOf(described: {
   recordTypeInfos?: unknown;
 }): TargetWriteFields {
   const writable = described.fields.filter((f) => f.createable === true);
+  const externalIds = described.fields.filter((f) => f.externalId === true);
   const saysKeys = described.fields.some((f) => typeof f.idLookup === 'boolean');
   const saysEdits = described.fields.some((f) => typeof f.updateable === 'boolean');
   const saysFilters = described.fields.some((f) => typeof f.filterable === 'boolean');
@@ -174,6 +177,9 @@ export function targetWriteFieldsOf(described: {
               .map((f) => f.name.toLowerCase()),
           ),
         }
+      : {}),
+    ...(externalIds.length > 0
+      ? { externalIds: new Set(externalIds.map((f) => f.name.toLowerCase())) }
       : {}),
     ...(saysEdits
       ? { updatable: new Set(described.fields.filter((f) => f.updateable).map((f) => f.name)) }

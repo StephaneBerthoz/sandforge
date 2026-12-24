@@ -59,6 +59,20 @@ describe('SyncAnonymizedLine', () => {
     expect(said).toContain("The source's classification was not read for Lead");
   });
 
+  it('names the External IDs a run writes over, which a later write may match on', () => {
+    render(
+      <SyncAnonymizedLine
+        report={{ ...REPORT, externalIds: { Contact: ['Email', 'LastName'], Lead: ['Company'] } }}
+        testId="line"
+      />,
+    );
+
+    expect(screen.getByTestId('line').textContent).toContain(
+      'External IDs anonymized with the others: Contact.Email, Contact.LastName, Lead.Company. ' +
+        "A later write that matches on one of them finds no record by the source's value.",
+    );
+  });
+
   it('says it recognized no personal field, never that none holds personal data', () => {
     render(<SyncAnonymizedLine report={{ ...REPORT, fields: {} }} testId="line" />);
     const said = screen.getByTestId('line').textContent ?? '';

@@ -17,7 +17,8 @@ export interface SyncAnonymizedLineProps {
  * history detail and a simulation say it: how many personal fields of which
  * objects, the values replaced, the objects that had no row to write, the
  * salt the pseudonyms are keyed by — said when it was drawn for the run
- * alone —, the field the write matched on written as read, and the objects
+ * alone —, the field the write matched on written as read, the External IDs
+ * anonymized, which a later write may match on, and the objects
  * whose classification was not read. Names and counts alone: no value.
  *
  * An object no row of which reached the anonymization — a delta read that
@@ -36,6 +37,9 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
   const count = objects.reduce((sum, [, fields]) => sum + fields.length, 0);
   const listed = objects.map(([object, fields]) => `${object} ${fields.length}`).join(', ');
   const fingerprint = report.saltFingerprint;
+  const externalIds = Object.entries(report.externalIds ?? {}).flatMap(([object, names]) =>
+    names.map((name) => `${object}.${name}`),
+  );
   const noRows = report.noRows ?? [];
   const noRowsLine =
     noRows.length > 0 ? (
@@ -71,6 +75,11 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
             {t('sync.anonymize.matchedAsRead', { object, field: name })}
           </p>
         )),
+      )}
+      {externalIds.length > 0 && (
+        <p className="text-text-secondary">
+          {t('sync.anonymize.externalIds', { fields: externalIds.join(', ') })}
+        </p>
       )}
       {report.classificationUnread && report.classificationUnread.length > 0 && (
         <p className="text-status-warning">
