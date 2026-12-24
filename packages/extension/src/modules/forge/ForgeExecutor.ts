@@ -365,6 +365,7 @@ import {
 } from './privateContacts.js';
 import { AnonymizedAsWritten, type AnonymizedWrite } from './anonymizedAsWritten.js';
 import { TargetWatch } from './targetWatch.js';
+import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
 import { ResumeStamps } from './resumeStamps.js';
 import {
   updatedNote,
@@ -5300,11 +5301,12 @@ function statusesByObject(
 
 /**
  * The columns the dates of the run's records are read back by, tried in
- * turn: when each was created and last modified, and its system stamp; or,
+ * turn: when each was created and last modified, by whom, and its system stamp; or,
  * for an object that keeps no `LastModifiedDate` — a relation of an email
  * message — the system stamp alone.
  */
 const WRITTEN_DATE_COLUMNS: readonly (readonly string[])[] = [
+  [...LAST_CHANGE_COLUMNS, 'SystemModstamp'],
   ['CreatedDate', 'LastModifiedDate', 'SystemModstamp'],
   ['SystemModstamp'],
 ];
@@ -6422,6 +6424,7 @@ export class ForgeExecutor {
     }
     let first = Number.POSITIVE_INFINITY;
     let last = Number.NEGATIVE_INFINITY;
+    const counted = new LastModifiedCount();
     for (const { objectApiName, sourceIds } of state.remapper.createdByObject()) {
       const ids = sourceIds.flatMap((id) => {
         const target = state.remapper.get(id);
@@ -6433,6 +6436,7 @@ export class ForgeExecutor {
         const rows = await this.writtenDatesOf(state.targetOrgId, objectApiName, list);
         if (!rows) return;
         for (const row of rows) {
+          counted.row(objectApiName, row, state.startedAt.getTime() - JOURNAL_LAST_WRITE_SLACK_MS);
           // A record whose own date is not the org's, or that keeps none, is
           // dated by its system stamp.
           const stamp = epochOf(row['SystemModstamp']);
@@ -6451,8 +6455,12 @@ export class ForgeExecutor {
       state.writtenBetween = {
         first: new Date(first).toISOString(),
         last: new Date(Math.max(first, last)).toISOString(),
+        ...counted.kept,
       };
     }
+    // Who last modified them, for a removal by the journal: see `changedWhileWriting`.
+    const { lastModified } = counted.kept;
+    if (lastModified) state.store?.keepStamps(lastModifiedLine(lastModified));
   }
 
   /**

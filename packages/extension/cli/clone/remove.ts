@@ -433,7 +433,8 @@ export function removalPlanLines(
     ...(args.includeChanged
       ? [INCLUDE_CHANGED_WORDS]
       : [
-          'records changed since the run stay, as do those records added since depend on ' +
+          'records changed since the run, or by someone else while it was still writing, stay, ' +
+            'as do those records added since depend on ' +
             `(${ownOptionWords('--include-changed', 'removal')} takes them)`,
           'what the run wrote under a record that stays goes all the same, but for the lines of ' +
             'an order or a contract that is activated (--preview counts it)',
@@ -487,13 +488,24 @@ function keptForThoseThatStay({
 }
 
 /** Of one object's records a removal keeps for a change since the run, those the org may alone have dated anew. */
-type KeptAsChanged = Pick<ForgeUndoObjectResult, 'keptChanged' | 'keptRedated'>;
+type KeptAsChanged = Pick<
+  ForgeUndoObjectResult,
+  'keptChanged' | 'keptRedated' | 'keptChangedDuring'
+>;
 
-/** Of one object's records, those a removal keeps as changed since the run, and apart those only dated anew. */
-function keptAsChangedWords({ keptChanged, keptRedated = 0 }: KeptAsChanged): string[] {
-  const changed = keptChanged - keptRedated;
+/**
+ * Of one object's records, those a removal keeps as changed since the run, and
+ * apart those changed while it was still writing and those only dated anew.
+ */
+function keptAsChangedWords({
+  keptChanged,
+  keptRedated = 0,
+  keptChangedDuring: during = 0,
+}: KeptAsChanged): string[] {
+  const changed = keptChanged - keptRedated - during;
   return [
     changed > 0 ? `${changed} kept, changed since the run` : '',
+    during > 0 ? `${during} kept, changed by someone else while the run was still writing` : '',
     keptRedated > 0 ? `${keptRedated} kept, dated anew since the run` : '',
   ];
 }
@@ -511,6 +523,22 @@ function redatedLines({ keptRedated = 0 }: Pick<KeptAsChanged, 'keptRedated'>): 
     `      the org dated ${dated} anew as the user the run wrote as, as a call or an automation ` +
       `that ends late does: whether someone changed ${them} too cannot be told, and ` +
       `${ownOptionWords('--include-changed', 'removal')} takes ${them}`,
+  ];
+}
+
+/**
+ * Of one object's records, those someone else than the run's user was the last
+ * to modify that the removal takes all the same, with who: only the reader
+ * knows that user for a colleague rather than an integration's.
+ */
+function redatedByAutomationLines(
+  { redatedByAutomation: redated }: Pick<ForgeUndoObjectResult, 'redatedByAutomation'>,
+  named: (userId: string) => string = (userId) => userId,
+): string[] {
+  if (!redated) return [];
+  return [
+    `      ${redated.count} last changed as the run wrote by ${redated.users.map(named).join(', ')}, ` +
+      "who changed nearly all it wrote: read as the target's automation, and not kept for it",
   ];
 }
 
@@ -579,6 +607,7 @@ export function removalLines(
     ...objects.flatMap((o) => [
       `  ${o.objectApiName}: ${removalCounts(o) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
       ...redatedLines(o),
+      ...redatedByAutomationLines(o),
       ...underKeptLines(o, 'went'),
       ...tookAlongLines(o),
       ...o.reasons.map((reason) => `      ${reason}`),
@@ -2088,6 +2117,7 @@ async function removeUnderItsLock(
         ...(alongside.length > 0 ? { otherParts: alongside } : {}),
         includeChanged: args.includeChanged,
         sayTakenUnderKept: true,
+        readWhoChanged: true,
         onUndeletable: undeletableAnswer(args.leaveUndeletable, args.target, (refused) => {
           undeletableRefused = refused;
         }),
@@ -2312,6 +2342,7 @@ export function clonePreviewLines(
     }
     lines.push(
       ...redatedLines(o),
+      ...redatedByAutomationLines(o, named),
       ...underKeptLines(o, 'goes'),
       ...tookAlongLines(o, 'run', 'would take'),
     );
@@ -2700,6 +2731,7 @@ async function previewRemoval(
         previewOnly: true,
         previewHeld: true,
         sayTakenUnderKept: true,
+        readWhoChanged: true,
         signal: stop.signal,
       },
     );

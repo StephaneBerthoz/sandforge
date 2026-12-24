@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type { ExecuteOptions, FieldInfo, ForgeExecutorDeps } from './ForgeExecutor.js';
@@ -7,6 +7,7 @@ import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { JOURNAL_LAST_WRITE_SLACK_MS } from './ForgeRunJournal.js';
+import { lastModifiedOf } from './changedWhileWriting.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -471,5 +472,88 @@ describe('ForgeExecutor, what the run under way has done so far', () => {
     expect(soFar[0]).toEqual(['Account']);
     expect(soFar.at(-1)).toEqual(['Account', 'Contact']);
     expect(executor.summarySoFar()).toBeUndefined();
+  });
+});
+
+describe('ForgeExecutor, who last modified the records of the run as it ended', () => {
+  const RUNNER = '005000000000001AAA';
+  const INTEGRATION = '005000000000002AAA';
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-09-20T10:00:04.000Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A run whose account `accountBy` was the last to modify, its contact left as its user wrote it. */
+  async function ran(accountBy: string, unreadable = false) {
+    const { deps, dates } = fakeOrgs();
+    if (!unreadable) {
+      Object.assign(dates.Account, { CreatedById: RUNNER, LastModifiedById: accountBy });
+      Object.assign(dates.Contact, { CreatedById: RUNNER, LastModifiedById: RUNNER });
+    }
+    const read = deps.queryRecords.getMockImplementation();
+    const asked: string[] = [];
+    deps.queryRecords.mockImplementation(async (org, soql) => {
+      if (org === 'tgt' && / LastModifiedDate, /.test(soql)) asked.push(soql);
+      if (unreadable && /LastModifiedById/.test(soql)) {
+        throw new Error("INVALID_FIELD: No such column 'LastModifiedById'");
+      }
+      return read?.(org, soql) ?? [];
+    });
+    const file = memoryRunFile();
+    const summary = await new ForgeExecutor(deps).execute(GRAPH, 'src', 'tgt', () => undefined, {
+      ...SCOPED,
+      stream: { store: ForgeRunStore.open(file) },
+    });
+    const journaled = file
+      .text()
+      .split('\n')
+      .flatMap((line) => lastModifiedOf(line) ?? []);
+    return { span: summary.writtenBetween, journaled, asked };
+  }
+
+  it('keeps with its dates and in its journal, per object, how many someone else was, in the reads its dates take', async () => {
+    const { span, journaled, asked } = await ran(INTEGRATION);
+
+    // The account three seconds after it was created.
+    const kept = [
+      {
+        objectApiName: 'Account',
+        records: 1,
+        by: [{ userId: INTEGRATION, records: 1, soon: 1 }],
+      },
+      { objectApiName: 'Contact', records: 1, by: [{ userId: RUNNER, records: 1, soon: 1 }] },
+    ];
+    expect(span).toEqual({
+      first: '2026-09-20T10:00:05.000Z',
+      last: '2026-09-20T10:00:08.000Z',
+      lastModified: kept,
+    });
+    expect(journaled).toEqual(kept);
+    // One read an object, as the dates alone took.
+    expect(asked).toHaveLength(2);
+  });
+
+  it('keeps nothing of a run nobody else wrote to', async () => {
+    const { span, journaled } = await ran(RUNNER);
+
+    expect(span).toEqual({
+      first: '2026-09-20T10:00:05.000Z',
+      last: '2026-09-20T10:00:08.000Z',
+    });
+    expect(journaled).toEqual([]);
+  });
+
+  it('still dates the run where the org does not say who modified a record', async () => {
+    const { span, journaled } = await ran(INTEGRATION, true);
+
+    expect(span).toEqual({
+      first: '2026-09-20T10:00:05.000Z',
+      last: '2026-09-20T10:00:08.000Z',
+    });
+    expect(journaled).toEqual([]);
   });
 });

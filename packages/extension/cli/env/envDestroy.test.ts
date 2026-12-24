@@ -321,16 +321,17 @@ describe('destroy', () => {
           ...ran,
           stdout: ran.stdout.replace(
             '"keptChanged": 1',
-            '"keptChanged": 1, "keptRedated": 1, "takenUnderKept": {"count": 2, "objects": ["Task"]}',
+            '"keptChanged": 2, "keptRedated": 1, "keptChangedDuring": 1, "takenUnderKept": {"count": 2, "objects": ["Task"]}',
           ),
         };
       },
     });
 
     const contacts = outcome.result.steps.find((s) => s.resource === 'contacts');
-    expect(contacts?.objects[0]).toMatchObject({ kept: 1 });
+    expect(contacts?.objects[0]).toMatchObject({ kept: 2 });
     expect(contacts?.objects[0]?.reason).toBe(
-      '1 dated anew since the run, kept: whether someone changed them cannot be told; ' +
+      '1 changed by someone else while the run was still writing, kept; ' +
+        '1 dated anew since the run, kept: whether someone changed them cannot be told; ' +
         '2 the run wrote under those went all the same (Task)',
     );
   });

@@ -1621,7 +1621,10 @@ export interface ForgeUndoObjectResult {
   deleted: number;
   /** Records no longer in the org when the removal reached them. */
   alreadyGone: number;
-  /** Records kept because they were modified after the run ended. */
+  /**
+   * Records kept because they were modified after the run ended, or by
+   * someone else while it was still writing.
+   */
   keptChanged: number;
   /**
    * Of `keptChanged`, on a run that was cut or killed and taken up, those the
@@ -1631,6 +1634,21 @@ export interface ForgeUndoObjectResult {
    * kept, and never said changed by someone. Absent when there were none.
    */
   keptRedated?: number;
+  /**
+   * Of `keptChanged`, those someone else than the run's user changed while
+   * the run was still writing: deleted with the rest, unsaid, by a version
+   * before. Absent when there were none, and from a removal of anything but a
+   * Forge run.
+   */
+  keptChangedDuring?: number;
+  /**
+   * Records of the run a user other than its own was the last to modify, as
+   * it wrote or right after, that the removal reads as the target's
+   * automation's doing, that user having modified nearly all the run wrote:
+   * how many, and the users by Id. Kept for none of it. Absent when there
+   * were none, and for the users the platform itself works as.
+   */
+  redatedByAutomation?: { count: number; users: string[] };
   /**
    * What the run wrote under the ones counted in `keptChanged` that the
    * removal took all the same: how many, and their objects by API name. The
@@ -2754,6 +2772,28 @@ export interface ForgeWrittenBetween {
    * it: what someone else than the run's user modified in between is theirs.
    */
   stoppedAt?: string;
+  /**
+   * Who was the last to modify the records the run created, counted as it
+   * read their dates back: what tells its removal the user an automation of
+   * the target works as, who wrote to nearly all of them, from a colleague
+   * who changed one while the run was still writing. Absent from a run of a
+   * version before, one killed, and one of the whole org.
+   */
+  lastModified?: ForgeLastModified[];
+}
+
+/** Of one object's records a run created, who was the last to modify them as it ended. */
+export interface ForgeLastModified {
+  /** API name of the object. */
+  objectApiName: string;
+  /** Records of it the target gave the dates of. */
+  records: number;
+  /**
+   * The users, by Id: the records each was the last to modify, and of those
+   * the ones modified within ten seconds of their creation (`soon`). The ten
+   * with the most, at most.
+   */
+  by: Array<{ userId: string; records: number; soon: number }>;
 }
 
 /**

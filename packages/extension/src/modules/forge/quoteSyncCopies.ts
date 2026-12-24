@@ -44,6 +44,7 @@
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists, type OrgSession } from '../dataops/RecordRemoval.js';
+import { LAST_CHANGE_COLUMNS, lastChangeOf, type LastChange } from './changedWhileWriting.js';
 
 /** The objects of a quote that syncs with its opportunity, and of their lines. */
 export const QUOTE_OBJECT = 'Quote';
@@ -99,6 +100,8 @@ export interface PlatformCopy {
   id: string;
   /** When the org last modified it; NaN when it did not say. */
   modified: number;
+  /** Who created and last modified it, where the org says. */
+  change?: LastChange;
 }
 
 /** What the org holds of a run's synced quotes, as {@link quoteSyncCopiesOf} reads it. */
@@ -107,12 +110,12 @@ export interface QuoteSyncReading {
   syncing: ReadonlyArray<Readonly<Record<string, unknown>>>;
   /**
    * The quote lines under those quotes: `Id`, `QuoteId`, `OpportunityLineItemId`,
-   * `CreatedById`, `CreatedDate` and `LastModifiedDate`.
+   * and {@link LAST_CHANGE_COLUMNS}.
    */
   quoteLines: ReadonlyArray<Readonly<Record<string, unknown>>>;
   /**
    * The line items under those opportunities: `Id`, `OpportunityId`,
-   * `CreatedById`, `CreatedDate` and `LastModifiedDate`.
+   * and {@link LAST_CHANGE_COLUMNS}.
    */
   opportunityLines: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }
@@ -172,10 +175,14 @@ export function quoteSyncCopiesAmong(reading: QuoteSyncReading, run: QuoteSyncRu
       user !== undefined && creatorOf(row) === user && created >= run.start && created <= run.end
     );
   };
-  const copyOf = (row: Readonly<Record<string, unknown>>): PlatformCopy => ({
-    id: String(row.Id),
-    modified: epochOf(row.LastModifiedDate),
-  });
+  const copyOf = (row: Readonly<Record<string, unknown>>): PlatformCopy => {
+    const change = lastChangeOf(row);
+    return {
+      id: String(row.Id),
+      modified: change.modified,
+      ...(change.modifier !== undefined ? { change } : {}),
+    };
+  };
 
   // The run's line items, and the line items each of the run's quote lines is paired with.
   const runLineItems = new Map(
@@ -319,14 +326,14 @@ export async function quoteSyncCopiesOf(
     const quoteLines = await rowsNaming(
       org,
       QUOTE_LINE_OBJECT,
-      ['Id', 'QuoteId', 'OpportunityLineItemId', 'CreatedById', 'CreatedDate', 'LastModifiedDate'],
+      ['Id', 'QuoteId', 'OpportunityLineItemId', ...LAST_CHANGE_COLUMNS],
       'QuoteId',
       [...new Set(synced.map((row) => String(row.SyncedQuoteId)))],
     );
     const opportunityLines = await rowsNaming(
       org,
       OPPORTUNITY_LINE_OBJECT,
-      ['Id', 'OpportunityId', 'CreatedById', 'CreatedDate', 'LastModifiedDate'],
+      ['Id', 'OpportunityId', ...LAST_CHANGE_COLUMNS],
       'OpportunityId',
       synced.map((row) => String(row.Id)),
     );

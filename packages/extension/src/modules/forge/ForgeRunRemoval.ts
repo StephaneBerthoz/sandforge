@@ -1,6 +1,7 @@
 import type { Connection } from 'jsforce';
 import type {
   ForgeFoundAtResume,
+  ForgeLastModified,
   ForgeStampedAtResume,
   ForgeRemovalSpan,
   ForgeRunObjectRecords,
@@ -74,6 +75,15 @@ import {
   type LaterPart,
   type ModifiedLater,
 } from './changedAtResume.js';
+import {
+  ChangesWhileWriting,
+  LAST_CHANGE_COLUMNS,
+  LastModifiedCount,
+  lastChangeOf,
+  PlaceChanges,
+  PLATFORM_USER_TYPES,
+  type LastChange,
+} from './changedWhileWriting.js';
 import { changedOnceStopped, landingAfter, type Landing } from './lateLanding.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { takenUnder, underKeptRead, type TakenUnderKept, type UnderKept } from './underKept.js';
@@ -137,7 +147,7 @@ const CASCADE_LEVELS_READ = 4;
  * for one added since the run, and kept the opportunity and its account.
  */
 const DEPENDENT_DATE_COLUMNS: readonly (readonly string[])[] = [
-  ['CreatedDate', 'LastModifiedDate', 'CreatedById', 'LastModifiedById'],
+  LAST_CHANGE_COLUMNS,
   ['CreatedDate', 'LastModifiedDate', 'CreatedById'],
   ['SystemModstamp'],
   [],
@@ -294,7 +304,9 @@ function isRunRecord(value: unknown, runRecords: RecordKeys): boolean {
  * no `LastModifiedDate` — a relation of an email message — its system stamp
  * alone.
  */
-const SNAPSHOT_DATE_COLUMNS: readonly { created?: string; modified: string }[] = [
+const SNAPSHOT_DATE_COLUMNS: readonly { created?: string; modified: string; who?: true }[] = [
+  // With who did both, for a removal that asks it (`readWhoChanged`).
+  { created: 'CreatedDate', modified: 'LastModifiedDate', who: true },
   { created: 'CreatedDate', modified: 'LastModifiedDate' },
   { modified: 'SystemModstamp' },
 ];
@@ -727,6 +739,19 @@ export interface RunRemovalOptions {
    * with `previewHeld` alone, which tells what stays under them.
    */
   sayTakenUnderKept?: true;
+  /**
+   * Read who last modified each record of the run, and what hangs from it:
+   * one someone else than the run's user changed while it was still writing
+   * is kept, as one changed since is, where it went with the rest and nothing
+   * said it (`changedWhileWriting`). Costs nothing more to read, but for the
+   * kind of the users found, asked once.
+   */
+  readWhoChanged?: true;
+  /**
+   * With `readWhoChanged`: who was the last to modify the run's records as it
+   * ended, where it counted it (`ForgeWrittenBetween.lastModified`).
+   */
+  lastModified?: readonly ForgeLastModified[];
 }
 
 /**
@@ -764,6 +789,10 @@ export interface RemovalPreviewObject {
   keptChanged: number;
   /** Of `keptChanged`, as the removal counts them: see `ForgeUndoObjectResult.keptRedated`. */
   keptRedated?: number;
+  /** Of `keptChanged` too: see `ForgeUndoObjectResult.keptChangedDuring`. */
+  keptChangedDuring?: number;
+  /** As the removal counts them: see `ForgeUndoObjectResult.redatedByAutomation`. */
+  redatedByAutomation?: { count: number; users: string[] };
   /** What it would take from under those: see `ForgeUndoObjectResult.takenUnderKept`. */
   takenUnderKept?: TakenUnderKept;
   /** Who last modified the records changed since, by user Id: how many each. */
@@ -826,7 +855,7 @@ export interface RemovalPreviewObject {
 export interface RunRemovalPreview {
   /** Per object, in the order the removal would take them: children before their parents. */
   objects: RemovalPreviewObject[];
-  /** The names of the users `changedBy` counts, by user Id, where the org said them. */
+  /** The names of the users `changedBy` and `redatedByAutomation` name, by user Id, where the org said them. */
   userNames: Record<string, string>;
 }
 
@@ -858,6 +887,7 @@ export interface RunPartAlongside {
     | 'endedByItsWrites'
     | 'writtenUntil'
     | 'foundSince'
+    | 'lastModified'
   >;
   /** What its earlier removals stamped: see {@link RunRemovalOptions.removalStamps}. */
   removalStamps?: Readonly<Record<string, string>>;
@@ -1012,7 +1042,11 @@ function snapshotOfParts(
   let at = 0;
   for (const { snapshot, count } of parts) {
     for (let place = 0; place < count; place++) {
-      whole.modified.set(at++, snapshot.modified.at(place));
+      const modified = snapshot.modified.at(place);
+      if (snapshot.changes) {
+        (whole.changes ??= new PlaceChanges()).set(at, snapshot.changes.at(place, modified));
+      }
+      whole.modified.set(at++, modified);
     }
     for (const key of snapshot.missing) whole.missing.add(key);
     for (const key of snapshot.binned) whole.binned.add(key);
@@ -1021,6 +1055,7 @@ function snapshotOfParts(
     whole.modifiedColumn ??= snapshot.modifiedColumn;
     whole.error ??= snapshot.error;
     whole.binError ??= snapshot.binError;
+    whole.changesUnread ??= snapshot.changesUnread;
   }
   return whole;
 }
@@ -1270,6 +1305,10 @@ interface ObjectSnapshot {
    * object could not be read.
    */
   modifiedColumn?: string;
+  /** By place too, who created and last modified each; absent unless asked, or for an object that keeps neither. */
+  changes?: PlaceChanges;
+  /** Why who last modified them could not be read, when it was asked and one was since its creation. */
+  changesUnread?: string;
   /** The earliest `CreatedDate` among them; NaN when none could be read. */
   firstCreated: number;
   /** The latest `CreatedDate` among them; NaN when none could be read. */
@@ -1688,7 +1727,14 @@ export async function removeRunRecords(
         const place = at;
         at += page.length;
         if (snapshot.error !== undefined) continue;
-        const missing = await readSnapshotPage(org, objectApiName, page, place, snapshot);
+        const missing = await readSnapshotPage(
+          org,
+          objectApiName,
+          page,
+          place,
+          snapshot,
+          options.readWhoChanged,
+        );
         if (snapshot.error !== undefined || missing.length === 0) continue;
         if (stopped()) return untouched();
         const bin = await recycleBinOf(org, objectApiName, missing);
@@ -1880,9 +1926,33 @@ export async function removeRunRecords(
   const whoWrote =
     runUser !== undefined ? { runUser } : options.alongAccepted === true ? {} : { runUserRead };
   const writtenAs = async (): Promise<string | undefined> => runUser ?? (await runUserRead());
+  // Whose the last change of each record was as the run wrote, the counts of
+  // it read before the first: see `changedWhileWriting`.
+  const changes = options.readWhoChanged
+    ? await changesWhileWriting(session, taken, spans, copies, {
+        runUser,
+        read: writtenAs,
+        // What an earlier removal left of the run no longer tells who wrote to all of it.
+        whole:
+          Object.keys(options.removalStamps ?? {}).length + (options.removalSpans ?? []).length ===
+          0,
+        alongside: options.otherParts ?? [],
+      })
+    : undefined;
   const changed = new Set<string>();
   /** Of those, the ones the org may alone have dated anew: see `LaterWrites.redated`. */
   const redated = new Set<string>();
+  /** Of those, the ones someone else changed while the run was still writing. */
+  const during = new Set<string>();
+  /** By object, those taken for what the target's automation dated anew: see `ForgeUndoObjectResult.redatedByAutomation`. */
+  const byAutomation = new Map<string, { count: number; users: string[] }>();
+  const automations = (objectApiName: string, { modifier = '' }: LastChange): void => {
+    if (options.includeChanged) return;
+    const of = byAutomation.get(objectApiName) ?? { count: 0, users: [] };
+    of.count++;
+    if (!of.users.includes(modifier)) of.users.push(modifier);
+    byAutomation.set(objectApiName, of);
+  };
   /** By object, those it may keep: see {@link RunRemovalOptions.sayTakenUnderKept}. */
   const mayBeKept = new Map<string, string[]>();
   for (const { objectApiName } of records.objects) {
@@ -1901,14 +1971,36 @@ export async function removeRunRecords(
         const key = recordKey(id);
         if (snapshot.missing.has(key)) continue;
         const part = partOf(key);
-        const { end: ownEnd, stoppedAt, landed } = spans[part];
+        const { start, end: ownEnd, stoppedAt, landed } = spans[part];
         if (modified <= (stampedBefore.get(key) ?? Number.NaN)) continue;
+        const change = snapshot.changes?.at(place - 1, modified);
+        const wroteAs = { start, end: ownEnd };
+        const stoppedBefore =
+          stoppedAt !== undefined && modified > stoppedAt && !partOfCopy.has(key);
+        // What an automation of the target dates anew right after the run
+        // created it is no change since the run, the last records it wrote
+        // included, which it dates once the run has ended.
+        if (
+          change &&
+          (stoppedBefore || !(modified <= ownEnd)) &&
+          changes?.reactedSoon(change, objectApiName)
+        ) {
+          automations(objectApiName, change);
+          continue;
+        }
         // A date that cannot be read cannot show the record was left alone.
         if (modified <= ownEnd) {
-          if (stoppedAt !== undefined && modified > stoppedAt && !partOfCopy.has(key)) {
+          if (stoppedBefore) {
             onceStopped.push(id);
             modifiedSince?.push(id);
+            continue;
           }
+          const whose = change ? changes?.whose(change, objectApiName, wroteAs) : 'run';
+          if (change && whose === 'automation') automations(objectApiName, change);
+          if (whose !== 'someone') continue;
+          changed.add(key);
+          during.add(key);
+          modifiedSince?.push(id);
           continue;
         }
         changed.add(key);
@@ -1920,6 +2012,13 @@ export async function removeRunRecords(
             ownEnd,
             landed: landed?.created.get(key),
             later: later[part],
+            ...(change && changes
+              ? {
+                  theirs: (at: number, modifier: string) =>
+                    changes.whose({ ...change, modifier, modified: at }, objectApiName, wroteAs) ===
+                    'someone',
+                }
+              : {}),
           });
         }
       }
@@ -1937,6 +2036,7 @@ export async function removeRunRecords(
     const writes = await ownLaterWrites(session, objectApiName, modifiedLater, await writtenAs());
     for (const key of writes.own) changed.delete(key);
     for (const key of writes.redated) redated.add(key);
+    for (const key of writes.changedBefore) during.add(key);
   }
   /** Whether the removal keeps the record as changed since the run. */
   const keptAsChanged = (key: string): boolean => changed.has(key) && !options.includeChanged;
@@ -2003,6 +2103,7 @@ export async function removeRunRecords(
         ...(options.goesWithParentReadBelow ? { goesWithParentReadBelow: true } : {}),
         ...(options.alongAccepted ? { alongAccepted: options.alongAccepted } : {}),
         ...whoWrote,
+        ...(changes ? { changes } : {}),
         ...(options.automationMade ? { automationMade: keysAsAsked(options.automationMade) } : {}),
         ...(otherPartRecords ? { otherPartRecords, otherPartObjects } : {}),
       });
@@ -2016,6 +2117,8 @@ export async function removeRunRecords(
       snapshots,
       changed,
       redated,
+      during,
+      byAutomation,
       undeletable: undeletableNames,
       includeChanged: options.includeChanged,
       stopped,
@@ -2046,6 +2149,7 @@ export async function removeRunRecords(
     clock.aheadMs,
     writtenAs,
     stopped,
+    changes,
   );
   if (!otherParts) return untouched();
 
@@ -2074,6 +2178,7 @@ export async function removeRunRecords(
     ...(options.alongAccepted ? { alongAccepted: options.alongAccepted } : {}),
     ...(options.alongToDraft ? { alongToDraft: options.alongToDraft } : {}),
     ...whoWrote,
+    ...(changes ? { changes } : {}),
     ...(options.automationMade ? { automationMade: keysAsAsked(options.automationMade) } : {}),
     ...(otherPartRecords ? { otherPartRecords, otherPartObjects } : {}),
   });
@@ -2276,6 +2381,12 @@ export async function removeRunRecords(
       continue;
     }
 
+    const redatedByAutomation = byAutomation.get(objectApiName);
+    if (redatedByAutomation) removal.result.redatedByAutomation = redatedByAutomation;
+    if (snapshot.changesUnread !== undefined) {
+      removal.note(whoChangedUnread(snapshot.changesUnread));
+    }
+
     // Records read from a journal come a page of two thousand at a time: an
     // object of a job's worth gathers its pages up to a job before they are
     // checked and sent, or no page would ever reach the threshold, and twelve
@@ -2324,6 +2435,9 @@ export async function removeRunRecords(
           removal.result.keptChanged++;
           if (redated.has(key)) {
             removal.result.keptRedated = (removal.result.keptRedated ?? 0) + 1;
+          }
+          if (during.has(key)) {
+            removal.result.keptChangedDuring = (removal.result.keptChangedDuring ?? 0) + 1;
           }
         } else {
           candidates.push(id);
@@ -2438,6 +2552,10 @@ interface PreviewReading {
   changed: ReadonlySet<string>;
   /** Of those, the ones the org may alone have dated anew: see `LaterWrites.redated`. */
   redated: ReadonlySet<string>;
+  /** Of those, the ones someone else changed while the run was still writing. */
+  during: ReadonlySet<string>;
+  /** By object, those taken for what the target's automation dated anew. */
+  byAutomation: ReadonlyMap<string, { count: number; users: string[] }>;
   /** The objects whose records the user may not delete. */
   undeletable: ReadonlySet<string>;
   includeChanged: boolean;
@@ -2502,6 +2620,14 @@ async function articlesReadOf(
   }
 }
 
+/** Why a record someone changed as the run wrote may go with the others, of an object that does not say who did. */
+function whoChangedUnread(reason: string): string {
+  return (
+    'Who last modified them could not be read, and one someone changed while the run was still ' +
+    `writing goes with the others: ${reason}`
+  );
+}
+
 async function previewOf(
   org: RemovalOrg,
   records: RunRecords,
@@ -2539,6 +2665,14 @@ async function previewOf(
       }
       continue;
     }
+    const redatedByAutomation = reading.byAutomation.get(objectApiName);
+    if (redatedByAutomation) {
+      object.redatedByAutomation = redatedByAutomation;
+      for (const user of redatedByAutomation.users) modifiers.add(user);
+    }
+    if (snapshot.changesUnread !== undefined) {
+      object.reasons.push(whoChangedUnread(snapshot.changesUnread));
+    }
     const articles =
       isArticleVersionObject(objectApiName) && !reading.undeletable.has(objectApiName)
         ? await articlesReadOf(org, records, objectApiName, snapshot.missing, reading)
@@ -2570,6 +2704,9 @@ async function previewOf(
           } else {
             object.keptChanged++;
             if (reading.redated.has(key)) object.keptRedated = (object.keptRedated ?? 0) + 1;
+            if (reading.during.has(key)) {
+              object.keptChangedDuring = (object.keptChangedDuring ?? 0) + 1;
+            }
             notSent(key);
             reading.kept?.add(key);
           }
@@ -2904,6 +3041,7 @@ async function unchangedOfOtherParts(
   orgAheadMs: number,
   writtenAs: () => Promise<string | undefined>,
   stopped: () => boolean,
+  changes: ChangesWhileWriting | undefined,
 ): Promise<PartUnchanged[] | undefined> {
   const read: PartUnchanged[] = [];
   for (const part of parts) {
@@ -2911,7 +3049,7 @@ async function unchangedOfOtherParts(
     // Read without its records' dates, a part asked to end with its last
     // write ends with its leeway: its own records read the same either way,
     // the dates that would end it being theirs.
-    const { end, stoppedAt } = runSpan(part.span, [], orgAheadMs);
+    const { start, end, stoppedAt } = runSpan(part.span, [], orgAheadMs);
     const stamped = new Map(
       Object.entries(part.removalStamps ?? {}).map(([id, date]) => [recordKey(id), epochOf(date)]),
     );
@@ -2933,7 +3071,7 @@ async function unchangedOfOtherParts(
             rows = await readRecordsById(
               org,
               objectApiName,
-              ['LastModifiedDate'],
+              changes ? LAST_CHANGE_COLUMNS : ['LastModifiedDate'],
               page,
               DEPENDENT_READS_AT_ONCE,
             );
@@ -2942,9 +3080,17 @@ async function unchangedOfOtherParts(
             continue;
           }
           const modifiedOf = new Map<string, number>();
+          /** Those someone else changed as that part wrote: its removal keeps them. */
+          const theirs = new Set<string>();
+          const wroteAs = { start, end };
+          await changes?.learn(rows.map((row) => [lastChangeOf(row), objectApiName, wroteAs]));
           for (const row of rows) {
             if (typeof row.Id === 'string') {
-              modifiedOf.set(recordKey(row.Id), epochOf(row.LastModifiedDate));
+              const key = recordKey(row.Id);
+              modifiedOf.set(key, epochOf(row.LastModifiedDate));
+              if (changes?.whose(lastChangeOf(row), objectApiName, wroteAs) === 'someone') {
+                theirs.add(key);
+              }
             }
           }
           const modifiedLater: ModifiedLater[] = [];
@@ -2962,7 +3108,7 @@ async function unchangedOfOtherParts(
             ) {
               onceStopped.push(id);
             } else if (modified <= end || stampedByRemoval) {
-              unchanged.add(place + offset);
+              if (!theirs.has(key) || stampedByRemoval) unchanged.add(place + offset);
             } else if (later.length > 0 || landed) {
               modifiedLater.push({
                 id,
@@ -3147,6 +3293,7 @@ async function removeCandidates(
  * the whole object unread, as one read whole would be.
  *
  * @param place - The place of the page's first record among the object's.
+ * @param askWho - Read with them who created and last modified each.
  * @returns The ids of the page's records the read did not find.
  */
 async function readSnapshotPage(
@@ -3155,14 +3302,19 @@ async function readSnapshotPage(
   page: readonly string[],
   place: number,
   snapshot: ObjectSnapshot,
+  askWho = false,
 ): Promise<string[]> {
   let error: string | undefined;
   const columnsTried = snapshot.modifiedColumn
-    ? SNAPSHOT_DATE_COLUMNS.filter(({ modified }) => modified === snapshot.modifiedColumn)
-    : SNAPSHOT_DATE_COLUMNS;
-  for (const { created, modified } of columnsTried) {
+    ? SNAPSHOT_DATE_COLUMNS.filter(
+        ({ modified, who }) =>
+          modified === snapshot.modifiedColumn &&
+          (who === true) === (snapshot.changes !== undefined),
+      )
+    : SNAPSHOT_DATE_COLUMNS.filter(({ who }) => askWho || !who);
+  for (const { created, modified, who } of columnsTried) {
     try {
-      const columns = created ? [created, modified] : [modified];
+      const columns = who ? LAST_CHANGE_COLUMNS : created ? [created, modified] : [modified];
       // A few lists at a time: a run of 12 000 records was read in 60 of them.
       const rows = await readRecordsById(
         org,
@@ -3172,14 +3324,22 @@ async function readSnapshotPage(
         DEPENDENT_READS_AT_ONCE,
       );
       const dates = new Map<string, number>();
+      const changes = new Map<string, LastChange>();
       for (const row of rows) {
-        if (typeof row.Id === 'string') dates.set(recordKey(row.Id), epochOf(row[modified]));
+        if (typeof row.Id === 'string') {
+          dates.set(recordKey(row.Id), epochOf(row[modified]));
+          if (who) changes.set(recordKey(row.Id), lastChangeOf(row));
+        }
         if (created) {
           snapshot.firstCreated = earliest(snapshot.firstCreated, epochOf(row[created]));
           snapshot.lastCreated = latest(snapshot.lastCreated, epochOf(row[created]));
         }
       }
       snapshot.modifiedColumn = modified;
+      if (who) snapshot.changes ??= new PlaceChanges();
+      else if (askWho && rows.some((row) => changedOnceCreated(row))) {
+        snapshot.changesUnread ??= error;
+      }
       const missing: string[] = [];
       page.forEach((id, at) => {
         const key = recordKey(id);
@@ -3189,6 +3349,8 @@ async function readSnapshotPage(
           missing.push(id);
         }
         snapshot.modified.set(place + at, date ?? Number.NaN);
+        const change = changes.get(key);
+        if (change) snapshot.changes?.set(place + at, change);
       });
       return missing;
     } catch (err: unknown) {
@@ -3198,6 +3360,12 @@ async function readSnapshotPage(
   snapshot.error = error;
   snapshot.modifiedColumn = undefined;
   return [];
+}
+
+/** Whether a record was modified after the save that created it: by whom matters then. */
+function changedOnceCreated(row: Readonly<Record<string, unknown>>): boolean {
+  const { created, modified } = lastChangeOf(row);
+  return modified > created + SAME_SAVE_MS;
 }
 
 /** Every record handed over, a page at a time per object: what a removal stopped before it wrote leaves. */
@@ -3344,7 +3512,10 @@ async function withCopies(
     // Their places come after the object's own records, however many its pages hold.
     let at = 0;
     for await (const page of records.pages(objectApiName)) at += page.length;
-    for (const copy of of) snapshot.modified.set(at++, copy.modified);
+    for (const { modified, change } of of) {
+      if (change) (snapshot.changes ??= new PlaceChanges()).set(at, change);
+      snapshot.modified.set(at++, modified);
+    }
     const prefix = of[0]?.id.slice(0, 3);
     if (prefix !== undefined && !objectOfPrefix.has(prefix)) {
       objectOfPrefix.set(prefix, objectApiName);
@@ -3400,6 +3571,85 @@ async function removalUserOf(org: RemovalOrg): Promise<string | undefined> {
     return undefined;
   }
 }
+
+/**
+ * What tells whose the last change of each record was as the run wrote
+ * (`changedWhileWriting`): the counts the parts of the run kept as they
+ * ended, and what the org says now of the records of those taken.
+ *
+ * @param from - The run's user, or what reads it; whether every record of the
+ *   run is still there to count, no earlier removal having taken some; and its
+ *   parts not taken, whose own counts tell of the same org.
+ */
+async function changesWhileWriting(
+  org: RemovalOrg,
+  parts: readonly PartRead[],
+  spans: readonly PartSpan[],
+  copies: PlatformCopies,
+  from: {
+    runUser: string | undefined;
+    read: () => Promise<string | undefined>;
+    whole: boolean;
+    alongside: readonly RunPartAlongside[];
+  },
+): Promise<ChangesWhileWriting> {
+  /** Each record of the parts taken, with who last modified it. */
+  const read = function* (): Generator<[LastChange, string, PartSpan]> {
+    for (const [n, { records, snapshots }] of parts.entries()) {
+      for (const { objectApiName, count } of records.objects) {
+        const { changes, modified } = snapshots.get(objectApiName) ?? {};
+        if (!changes || !modified) continue;
+        for (let place = 0; place < count; place++) {
+          yield [changes.at(place, modified.at(place)), objectApiName, spans[n]];
+        }
+      }
+    }
+  };
+  const now = new LastModifiedCount();
+  for (const { records } of parts) {
+    for (const { objectApiName, count } of records.objects) now.records(objectApiName, count);
+  }
+  for (const [change, objectApiName, { start, end }] of read()) {
+    const ofTheRun = change.modified >= start && change.modified <= end;
+    if (ofTheRun || change.created >= start) now.changed(objectApiName, change, !ofTheRun);
+  }
+  const kept = [...parts, ...from.alongside].flatMap(({ span }) => span.lastModified ?? []);
+  const changes = new ChangesWhileWriting(
+    org,
+    [
+      { records: kept, whole: true },
+      { records: now.counted, whole: from.whole },
+    ],
+    from,
+  );
+  await changes.learn(
+    (function* (): Generator<[LastChange, string, Pick<PartSpan, 'start' | 'end'>]> {
+      yield* read();
+      for (const { objectApiName, copies: of } of copies) {
+        for (const { change } of of) {
+          for (const span of change ? spans : []) if (change) yield [change, objectApiName, span];
+        }
+      }
+      // Who had changed a record a later part wrote under, as it found it.
+      for (const [n, { laterParts }] of parts.entries()) {
+        for (const { stamped = [], found = [] } of laterParts ?? []) {
+          for (const { from: at, by } of stamped) yield [foundChange(at, by), '', spans[n]];
+          for (const { objectApiName, changed } of found) {
+            for (const { at, by } of changed) yield [foundChange(at, by), objectApiName, spans[n]];
+          }
+        }
+      }
+    })(),
+  );
+  return changes;
+}
+
+/** A change a later part of the run found on a record, which says neither when nor by whom it was created. */
+const foundChange = (at: string, by: string): LastChange => ({
+  modifier: by,
+  created: Number.NaN,
+  modified: epochOf(at),
+});
 
 /**
  * The key of the user a run that kept none wrote as, by who created its own
@@ -3499,11 +3749,12 @@ function lastWriteOf(snapshots: readonly ObjectSnapshot[], from: number, to: num
 export function spanDatedOf(
   span: ForgeWrittenBetween,
 ): Required<Pick<RunRemovalOptions, 'runStartedAt' | 'runEndedAt'>> &
-  Pick<RunRemovalOptions, 'runStoppedAt'> {
+  Pick<RunRemovalOptions, 'runStoppedAt' | 'lastModified'> {
   return {
     runStartedAt: new Date(span.first),
     runEndedAt: new Date(span.last),
     ...(span.stoppedAt ? { runStoppedAt: new Date(span.stoppedAt) } : {}),
+    ...(span.lastModified ? { lastModified: span.lastModified } : {}),
   };
 }
 
@@ -3591,15 +3842,6 @@ function spanOfItsDates(
   return { start, end };
 }
 
-/**
- * The kinds of user the platform itself works as, whose records come with the
- * run: its asynchronous automation, and its own integrations.
- */
-const PLATFORM_USER_TYPES: ReadonlySet<string> = new Set([
-  'AutomatedProcess',
-  'CloudIntegrationUser',
-]);
-
 /** What the dependents check knows of the removal under way. */
 interface DependentsContext {
   /** Keys of every record the run created. */
@@ -3649,6 +3891,8 @@ interface DependentsContext {
    * them as it wrote. Undefined where they do not tell it either.
    */
   runUserRead?: () => Promise<string | undefined>;
+  /** Tells whose the last change of a record was as the run wrote: see {@link RunRemovalOptions.readWhoChanged}. */
+  changes?: ChangesWhileWriting;
   /** Keys of what a granted sweep found made for the run: see {@link RunRemovalOptions.automationMade}. */
   automationMade?: Pick<ReadonlySet<string>, 'has'>;
   /**
@@ -4147,6 +4391,21 @@ class DependentsCheck {
     return spans[spans.length === 1 ? 0 : partOf(this.goesWith.get(key) ?? key)];
   }
 
+  /** When the run wrote what hangs from its records: as the part of `span` did, or a later one that linked to it. */
+  private writingWith(
+    row: Readonly<Record<string, unknown>>,
+    { start, end, linkedLater }: PartSpan,
+  ): { start: number; end: number } {
+    const linked = typeof row.Id === 'string' ? linkedLater?.get(recordKey(row.Id)) : undefined;
+    return { start, end: Math.max(end, linked?.end ?? end) };
+  }
+
+  /** Whether someone else than the run's user changed a record that hangs from one of the run as it wrote. */
+  private theirs(row: Readonly<Record<string, unknown>>, object: string, span: PartSpan): boolean {
+    const wrote = this.writingWith(row, span);
+    return this.context.changes?.whose(lastChangeOf(row), object, wrote) === 'someone';
+  }
+
   /** Note that the record `id` goes with `parent`, before what hangs from it is read. */
   private noteGoesWith(id: string, parent: string): void {
     const [key, with_] = [recordKey(id), recordKey(parent)];
@@ -4454,7 +4713,7 @@ class DependentsCheck {
           unchecked: false,
         };
       }
-      await this.readWhoAdded(answer.records, relationship.field);
+      await this.readWhoAdded(answer.records, child, relationship.field);
       const holding = new Set<string>();
       const automation: AutomationHolder[] = [];
       const along: Array<{ parent: string; key: string }> = [];
@@ -4502,7 +4761,7 @@ class DependentsCheck {
           }
           continue;
         }
-        const made = this.mayBeAutomation(row, span);
+        const made = this.mayBeAutomation(row, child, span);
         if (made) {
           const holder = {
             parent,
@@ -4681,9 +4940,11 @@ class DependentsCheck {
    */
   private mayBeAutomation(
     row: Record<string, unknown>,
-    { start: runStart, end: runEnd }: PartSpan,
+    object: string,
+    span: PartSpan,
   ): Pick<AutomationHolder, 'created' | 'creator'> | undefined {
     const { runRecords, runUser, otherPartRecords } = this.context;
+    const { start: runStart, end: runEnd } = span;
     if (typeof row.Id !== 'string' || runRecords.has(recordKey(row.Id))) return undefined;
     // A record of another part of the run is the run's, held for that part's
     // removal. Live, a resume that wrote 52 s after the cut part's
@@ -4702,6 +4963,7 @@ class DependentsCheck {
     const modifier =
       typeof row.LastModifiedById === 'string' ? recordKey(row.LastModifiedById) : undefined;
     if (modified > runEnd && modifier !== undefined && modifier !== creator) return undefined;
+    if (this.theirs(row, object, span)) return undefined;
     return { created, creator };
   }
 
@@ -5012,9 +5274,20 @@ class DependentsCheck {
    *
    * @param field - The lookup the records were read by.
    */
-  private async readWhoAdded(records: readonly unknown[], field: string): Promise<void> {
-    const { runRecords, runUser, runUserRead } = this.context;
+  private async readWhoAdded(
+    records: readonly unknown[],
+    object: string,
+    field: string,
+  ): Promise<void> {
+    const { runRecords, runUser, runUserRead, changes } = this.context;
     if (runUser === undefined && !runUserRead) return;
+    await changes?.learn(
+      records.map((record) => {
+        const row = (record ?? {}) as Record<string, unknown>;
+        const span = this.spanUnder(String(row[field]));
+        return [lastChangeOf(row), object, this.writingWith(row, span)] as const;
+      }),
+    );
     const unknown = new Map<string, string>();
     for (const record of records) {
       const row = (record ?? {}) as Record<string, unknown>;
@@ -5144,6 +5417,9 @@ class DependentsCheck {
         ));
     const modifier =
       typeof row.LastModifiedById === 'string' ? recordKey(row.LastModifiedById) : undefined;
+    // Changed by someone else while the run was still writing: theirs, as a
+    // record of the run is then.
+    const theirs = this.theirs(row, object, span);
     if (personContacts && row[PERSON_ACCOUNT_FLAG] === true) {
       // A date that cannot be read cannot show the contact was left alone.
       const modified = epochOf(row.LastModifiedDate ?? row.SystemModstamp);
@@ -5160,7 +5436,7 @@ class DependentsCheck {
         const since = Math.max(runEnd, epochOf(row.CreatedDate)) + SAME_SAVE_MS;
         return !(modified <= since) && !includeChanged;
       }
-      return !(modified <= runEnd) && !includeChanged;
+      return (!(modified <= runEnd) || theirs) && !includeChanged;
     }
     const dated =
       'CreatedDate' in row ? 'CreatedDate' : 'SystemModstamp' in row ? 'SystemModstamp' : undefined;
@@ -5181,6 +5457,7 @@ class DependentsCheck {
     if (
       linked &&
       !madeBySomeoneElse &&
+      !theirs &&
       (created <= runEnd || created >= linked.start) &&
       modified <= linked.end
     ) {
@@ -5220,7 +5497,16 @@ class DependentsCheck {
       modified > stoppedAt &&
       modified > created &&
       (modifier === undefined || (modifier !== runUser && modifier !== creator));
-    if (modified <= runEnd && !madeBySomeoneElse && !theirsOnceStopped) return false;
+    if (modified <= runEnd && !madeBySomeoneElse && !theirsOnceStopped && !theirs) return false;
+    // Dated anew by an automation of the target right after it was made, as
+    // the run's own records are then, though the run had ended.
+    if (
+      created <= runEnd &&
+      !madeBySomeoneElse &&
+      this.context.changes?.reactedSoon(lastChangeOf(row), object) === true
+    ) {
+      return false;
+    }
     // Created while the run went and last modified by a removal of it, as
     // its user, while that removal went: the org's answer to what the
     // removal deleted, not a change since the run. Deleting a quote line of

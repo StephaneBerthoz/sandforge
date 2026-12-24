@@ -31,6 +31,7 @@ import type {
 } from '@sandforge/shared';
 import { forgeRunCreatedRecords } from '@sandforge/shared';
 import { removalOrg, type RunRemovalOptions } from '../../src/modules/forge/ForgeRunRemoval.js';
+import { lastModifiedSchema } from '../../src/modules/forge/changedWhileWriting.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
 import {
   SWEEP_LEAD_MS,
@@ -244,7 +245,14 @@ const runSummarySchema = z.object({
         }),
       )
       .optional(),
-    writtenBetween: z.object({ first: summaryDateSchema, last: summaryDateSchema }).optional(),
+    writtenBetween: z
+      .object({
+        first: summaryDateSchema,
+        last: summaryDateSchema,
+        // One that does not read tells nothing, and refuses no removal.
+        lastModified: lastModifiedSchema.optional().catch(undefined),
+      })
+      .optional(),
     mayHaveBeenWritten: z
       .array(
         z.object({

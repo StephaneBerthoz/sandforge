@@ -7415,6 +7415,8 @@
     "resultCancelled": "途中で停止しました。それまでに行った内容を一覧に示します。残りは {{org}} にあります。",
     "resultChanged_other": "{{formatted}} 件は実行後に変更されたため残しました",
     "resultRedated_other": "{{formatted}} 件は実行後に組織が更新日時を付け直したため残しました。誰かが変更したかどうかは判別できません。削除するには「{{box}}」をチェックしてください",
+    "resultChangedDuring_other": "{{formatted}} 件は実行の書き込み中に他のユーザーが変更したため残しました",
+    "resultRedatedByAutomation_other": "{{formatted}} 件は実行の書き込み中に {{users}} が最後に変更しました。このユーザーは書き込まれたレコードのほぼすべてを変更しているため、ターゲット組織の自動化による変更とみなし、残す理由にはしていません",
     "resultUnderKept_other": "残したものの下に実行が書き込んだレコード {{formatted}} 件は、それでも削除しました: {{objects}}",
     "resultTookAlong_other": "この実行のものではない、実行後に追加または変更されたレコード {{formatted}} 件も一緒に削除しました: {{objects}}",
     "resultCameAlong_other": "この実行が書き込んでいない、書き込み中にそのレコードと一緒に作成されたレコード {{formatted}} 件も一緒に削除しました: {{objects}}",

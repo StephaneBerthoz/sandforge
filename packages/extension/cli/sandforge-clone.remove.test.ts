@@ -847,7 +847,8 @@ describe('sandforge-clone --remove', () => {
           '  Contact: 2',
           '  Account: 1',
           '2 record(s) the target already held, which the run linked to or wrote over, stay',
-          'records changed since the run stay, as do those records added since depend on ' +
+          'records changed since the run, or by someone else while it was still writing, stay, ' +
+            'as do those records added since depend on ' +
             '(--include-changed takes them)',
           'what the run wrote under a record that stays goes all the same, but for the lines of ' +
             'an order or a contract that is activated (--preview counts it)',
@@ -899,7 +900,8 @@ describe('sandforge-clone --remove', () => {
       }
 
       expect(printed).toContain(
-        'records changed since the run stay, as do those records added since depend on ' +
+        'records changed since the run, or by someone else while it was still writing, stay, ' +
+          'as do those records added since depend on ' +
           "(this script's own removal with --include-changed takes them)",
       );
     });

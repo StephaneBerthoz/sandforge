@@ -271,9 +271,11 @@ function outcomeParts(
   }
   // Dated anew by the org alone, as far as it tells: never said changed.
   const redated = object.keptRedated ?? 0;
-  if (object.keptChanged > redated) {
-    parts.push(counted(t, CHANGED_KEYS[subject], object.keptChanged - redated));
+  const during = object.keptChangedDuring ?? 0;
+  if (object.keptChanged > redated + during) {
+    parts.push(counted(t, CHANGED_KEYS[subject], object.keptChanged - redated - during));
   }
+  if (during > 0) parts.push(counted(t, 'runRemoval.resultChangedDuring', during));
   if (redated > 0) {
     const box = t('runRemoval.removeIncludeChanged');
     parts.push(counted(t, 'runRemoval.resultRedated', redated, { box }));
@@ -805,6 +807,21 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
                 {counted(t, 'runRemoval.resultUnderKept', object.takenUnderKept.count, {
                   objects: object.takenUnderKept.objects.join(', '),
                 })}
+              </p>
+            )}
+            {/* The org names them by Id alone here: only the reader knows one
+                for a colleague rather than an integration's user. */}
+            {object.redatedByAutomation && object.redatedByAutomation.count > 0 && (
+              <p
+                data-testid={`forge-removal-redated-by-automation-${object.objectApiName}`}
+                className="ml-3 mt-0.5 wrap-break-word"
+              >
+                {counted(
+                  t,
+                  'runRemoval.resultRedatedByAutomation',
+                  object.redatedByAutomation.count,
+                  { users: object.redatedByAutomation.users.join(', ') },
+                )}
               </p>
             )}
             {/* Taken along unsaid, a contact made by hand under an account of

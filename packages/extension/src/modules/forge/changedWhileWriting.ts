@@ -1,0 +1,448 @@
+/**
+ * What tells, of the records of a clone, those someone else than its user
+ * changed while it was still writing from those the target's own automation
+ * dated anew.
+ *
+ * A removal reads a record modified after the run's end as changed since, and
+ * keeps it. One modified before it was the run's, whoever had modified it: an
+ * order a colleague completed while the clone went on under it was deleted
+ * with the rest, and nothing said it. Who last modified a record is all the
+ * org keeps, and it names two very different users: a colleague, and the one
+ * an integration or a scheduled job of the org works as, which writes to
+ * every record it is given. Kept for a colleague's, the records of the second
+ * leave a clone nobody can take back.
+ *
+ * So a record someone else than the run's user was the last to modify stays,
+ * said changed by someone, unless what the org answers shows the change was
+ * its own:
+ *
+ * - its user is one the platform works as (`User.UserType`);
+ * - it came in the save that created the record, or within
+ *   {@link SAME_SAVE_MS} of it, before anyone can have opened it;
+ * - its user wrote so to nearly every record of the run. Either to most
+ *   records of one of its objects within {@link REACTS_WITHIN_MS} of their
+ *   creation, which is a reaction, not a person: their changes that soon are
+ *   the org's on any object, and all of them are on an object they changed
+ *   nearly whole, a record the run wrote to again being reacted to again. Or,
+ *   whatever the time, to nearly all of its records over several objects.
+ *
+ * Those the last rule takes are said, with the user, for a reader who knows
+ * them for a colleague. It errs on keeping: a slower automation that wrote to
+ * a part of the records only, or a run of a few, leaves records that stay
+ * until the removal is told to take what changed. It errs the other way for a
+ * colleague who changed nearly every record of the run before it ended, a new
+ * owner given to an account and to all it holds, and for a change something
+ * wrote over since: the org keeps the last alone.
+ *
+ * How many records each user was the last to modify is counted by the run
+ * itself as it ends, in the dates it reads back anyway, and kept in its
+ * journal and with its span (`ForgeWrittenBetween.lastModified`): once a
+ * removal took most of them, what is left no longer tells. Without that — a
+ * run of a version before, one killed, one of the whole org — a removal counts
+ * in what the org holds now; and once an earlier one has been through it, it
+ * no longer reads "nearly all" of what is left as a sign of anything.
+ */
+import type { ForgeLastModified } from '@sandforge/shared';
+import * as z from 'zod';
+import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
+import { SAME_SAVE_MS } from './sweepTies.js';
+
+/**
+ * How soon after a record was created an automation of the org is taken to
+ * have reacted to it. As far as a removal reads past the end of a run its
+ * machine's clock dated: an automation slower than that dates the last
+ * records of a run after its end, where they were always kept.
+ */
+export const REACTS_WITHIN_MS = 10_000;
+
+/** The part of an object's records, or of the run's, a user reacted to for it to be a reaction to them all. */
+const NEARLY_ALL = 0.8;
+/** Records of an object a user reacted to, at least: one or two may be a person's. */
+const REACTED_RECORDS = 3;
+/** The part of the run's records, over how many objects, a user changed at any time for it to be the org's doing. */
+const EVERY_RECORD = { part: 0.95, records: 5, objects: 3 } as const;
+
+/** Users counted per object at most, those with the most records: one below them changed nearly all of nothing. */
+const USERS_COUNTED = 10;
+
+/** The kinds of user the platform itself works as. */
+export const PLATFORM_USER_TYPES: ReadonlySet<string> = new Set([
+  'AutomatedProcess',
+  'CloudIntegrationUser',
+]);
+
+/** The tag of the line that keeps who last modified the records of a part, as it ended. */
+const LAST_MODIFIED_TAG = 'y';
+
+/** Who last modified the records of a run, as its summary, its plan and its journal keep it. */
+export const lastModifiedSchema = z.array(
+  z.object({
+    objectApiName: z.string().min(1),
+    records: z.number().int().nonnegative(),
+    by: z.array(
+      z.object({
+        userId: z.string().regex(/^005[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/),
+        records: z.number().int().nonnegative(),
+        soon: z.number().int().nonnegative(),
+      }),
+    ),
+  }),
+);
+const lineSchema = z.tuple([z.literal(LAST_MODIFIED_TAG), lastModifiedSchema]);
+
+/** A user by the first fifteen characters of their id. */
+const keyOf = (id: string): string => id.slice(0, 15);
+
+/** A date the org gave, in epoch milliseconds; NaN for none. */
+const epochOf = (value: unknown): number =>
+  typeof value === 'string' ? Date.parse(value) : Number.NaN;
+
+/** The line of the journal that keeps `counted`, what a part counted of its records as it ended. */
+export function lastModifiedLine(counted: readonly ForgeLastModified[]): string {
+  return JSON.stringify([LAST_MODIFIED_TAG, counted]);
+}
+
+/** What a line of a journal says of it; nothing for any other line, or one cut as it was written. */
+export function lastModifiedOf(line: string): ForgeLastModified[] | undefined {
+  if (!line.startsWith(`["${LAST_MODIFIED_TAG}"`)) return undefined;
+  try {
+    const read = lineSchema.safeParse(JSON.parse(line));
+    return read.success ? read.data[1] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The dates and users the org gives a record, as a read of it answers them. */
+export interface LastChange {
+  /** The id of the user who last modified it; absent where the org does not say. */
+  modifier?: string;
+  /** The id of the one who created it. */
+  creator?: string;
+  /** When it was created; NaN where the org does not say. */
+  created: number;
+  modified: number;
+}
+
+/** The columns a {@link LastChange} is read from. */
+export const LAST_CHANGE_COLUMNS: readonly string[] = [
+  'CreatedDate',
+  'LastModifiedDate',
+  'CreatedById',
+  'LastModifiedById',
+];
+
+/** {@link LastChange} of a row read with {@link LAST_CHANGE_COLUMNS}. */
+export function lastChangeOf(row: Readonly<Record<string, unknown>>): LastChange {
+  const { LastModifiedById: modifier, CreatedById: creator } = row;
+  return {
+    ...(typeof modifier === 'string' ? { modifier } : {}),
+    ...(typeof creator === 'string' ? { creator } : {}),
+    created: epochOf(row.CreatedDate),
+    modified: epochOf(row.LastModifiedDate),
+  };
+}
+
+/** Whether a change came within `ms` of the record's creation. */
+const within = ({ created, modified }: LastChange, ms: number): boolean =>
+  modified >= created && modified <= created + ms;
+
+/** Counts, record by record, who was the last to modify those of a run. */
+export class LastModifiedCount {
+  private readonly objects = new Map<
+    string,
+    { records: number; by: Map<string, { userId: string; records: number; soon: number }> }
+  >();
+
+  private byAnother = false;
+
+  /** Count `records` of an object, changed by nobody the org names. */
+  records(objectApiName: string, records: number): void {
+    this.of(objectApiName).records += records;
+  }
+
+  /**
+   * Count who last modified a record {@link records} counted; `soonAlone`,
+   * for one modified once the run had ended, only when it was right after it
+   * was created.
+   */
+  changed(objectApiName: string, change: LastChange, soonAlone = false): void {
+    if (change.modifier === undefined) return;
+    if (soonAlone && !within(change, REACTS_WITHIN_MS)) return;
+    const { by } = this.of(objectApiName);
+    const key = keyOf(change.modifier);
+    const user = by.get(key) ?? { userId: change.modifier, records: 0, soon: 0 };
+    user.records++;
+    if (within(change, REACTS_WITHIN_MS)) user.soon++;
+    by.set(key, user);
+  }
+
+  /**
+   * Count a record of a run that began at `since`, in a row read with
+   * {@link LAST_CHANGE_COLUMNS}: one last modified before holds the dates and
+   * the user of its source.
+   */
+  row(objectApiName: string, row: Readonly<Record<string, unknown>>, since: number): void {
+    const change = lastChangeOf(row);
+    this.records(objectApiName, 1);
+    if (!(change.modified >= since)) return;
+    this.changed(objectApiName, change);
+    const { modifier, creator } = change;
+    if (modifier !== undefined && creator !== undefined && keyOf(modifier) !== keyOf(creator)) {
+      this.byAnother = true;
+    }
+  }
+
+  /** What a run keeps of what it counted: nothing when the user who made each record was the last to modify it. */
+  get kept(): { lastModified?: ForgeLastModified[] } {
+    return this.byAnother ? { lastModified: this.counted } : {};
+  }
+
+  private of(objectApiName: string) {
+    let object = this.objects.get(objectApiName);
+    if (!object) {
+      object = { records: 0, by: new Map() };
+      this.objects.set(objectApiName, object);
+    }
+    return object;
+  }
+
+  /** What it counted, per object. */
+  get counted(): ForgeLastModified[] {
+    return [...this.objects].map(([objectApiName, { records, by }]) => ({
+      objectApiName,
+      records,
+      by: [...by.values()].sort((a, b) => b.records - a.records).slice(0, USERS_COUNTED),
+    }));
+  }
+}
+
+/** What the org does of its own through one user: on every object, or, past what it does right after a creation, on these. */
+type Automation = 'everywhere' | ReadonlySet<string>;
+
+/**
+ * The users nearly every record of a run was last modified by, as `counted`
+ * tells it, by key, each with the objects all their changes are read as the
+ * org's on: see the module's comment.
+ *
+ * @param whole - Whether `counted` counts every record of the run: what an
+ *   earlier removal left of them tells only of what came right after a creation.
+ */
+export function automationAmong(
+  counted: readonly ForgeLastModified[],
+  whole: boolean,
+): Map<string, Automation> {
+  const all = { records: 0, objects: new Set<string>() };
+  const users = new Map<string, { records: number; soon: number; reacts: boolean }>();
+  const objects = new Map<string, Map<string, { records: number; soon: number }>>();
+  const sizes = new Map<string, number>();
+  // The parts of a run cut and taken up each count their own records.
+  for (const { objectApiName, records, by } of counted) {
+    sizes.set(objectApiName, (sizes.get(objectApiName) ?? 0) + records);
+    const ofObject = objects.get(objectApiName) ?? new Map();
+    objects.set(objectApiName, ofObject);
+    for (const { userId, records: changed, soon } of by) {
+      const known = ofObject.get(keyOf(userId)) ?? { records: 0, soon: 0 };
+      ofObject.set(keyOf(userId), {
+        records: known.records + changed,
+        soon: known.soon + soon,
+      });
+    }
+  }
+  for (const [objectApiName, ofObject] of objects) {
+    const size = sizes.get(objectApiName) ?? 0;
+    all.records += size;
+    if (size > 0) all.objects.add(objectApiName);
+    for (const [user, { records, soon }] of ofObject) {
+      const known = users.get(user) ?? { records: 0, soon: 0, reacts: false };
+      users.set(user, {
+        records: known.records + records,
+        soon: known.soon + soon,
+        reacts: known.reacts || (soon >= REACTED_RECORDS && soon >= size * NEARLY_ALL),
+      });
+    }
+  }
+  const automation = new Map<string, Automation>();
+  for (const [user, { records, soon, reacts }] of users) {
+    const everywhere =
+      whole &&
+      records >= Math.max(EVERY_RECORD.records, all.records * EVERY_RECORD.part) &&
+      all.objects.size >= EVERY_RECORD.objects;
+    if (everywhere) automation.set(user, 'everywhere');
+    else if (reacts || (soon >= REACTED_RECORDS && soon >= all.records * NEARLY_ALL)) {
+      automation.set(
+        user,
+        new Set(
+          [...objects]
+            .filter(
+              ([objectApiName, ofObject]) =>
+                (ofObject.get(user)?.records ?? 0) >= (sizes.get(objectApiName) ?? 0) * NEARLY_ALL,
+            )
+            .map(([objectApiName]) => objectApiName),
+        ),
+      );
+    }
+  }
+  return automation;
+}
+
+/** For each of an object's records, by its place among them, who created and last modified it. */
+export class PlaceChanges {
+  private readonly users: string[] = [''];
+  private readonly places = new Map<string, number>();
+  private modifiers = new Uint32Array(0);
+  private creators = new Uint32Array(0);
+  private created = new Float64Array(0);
+
+  private indexOf(user: string | undefined): number {
+    if (user === undefined) return 0;
+    let index = this.places.get(user);
+    if (index === undefined) {
+      index = this.users.push(user) - 1;
+      this.places.set(user, index);
+    }
+    return index;
+  }
+
+  set(place: number, change: LastChange): void {
+    if (place >= this.created.length) {
+      const size = Math.max(place + 1, this.created.length * 2, 64);
+      const modifiers = new Uint32Array(size);
+      modifiers.set(this.modifiers);
+      const creators = new Uint32Array(size);
+      creators.set(this.creators);
+      const created = new Float64Array(size).fill(Number.NaN);
+      created.set(this.created);
+      [this.modifiers, this.creators, this.created] = [modifiers, creators, created];
+    }
+    this.modifiers[place] = this.indexOf(change.modifier);
+    this.creators[place] = this.indexOf(change.creator);
+    this.created[place] = change.created;
+  }
+
+  /** Those of the record at `place`, last modified `modified`; its users absent for one never read. */
+  at(place: number, modified: number): LastChange {
+    if (place >= this.created.length) return { created: Number.NaN, modified };
+    const modifier = this.users[this.modifiers[place]];
+    const creator = this.users[this.creators[place]];
+    return {
+      ...(modifier ? { modifier } : {}),
+      ...(creator ? { creator } : {}),
+      created: this.created[place],
+      modified,
+    };
+  }
+}
+
+/** When a part of the run wrote, on the org's clock. */
+interface Wrote {
+  start: number;
+  end: number;
+}
+
+/**
+ * Whether someone else than the user of the run was the last to modify a
+ * record, between its first write and its last: after the save that made it,
+ * and not the user that made it, a run taken up by another writing as them.
+ * One last modified before the run holds the date and the user of its source.
+ */
+function byAnother(change: LastChange, wrote: Wrote, runUser: string | undefined): boolean {
+  const { modifier, creator, created, modified } = change;
+  if (modifier === undefined || keyOf(modifier) === runUser) return false;
+  if (!(modified >= wrote.start && modified <= wrote.end)) return false;
+  if (!(created >= wrote.start)) return true;
+  if (within(change, SAME_SAVE_MS)) return false;
+  return creator === undefined || keyOf(creator) !== keyOf(modifier);
+}
+
+/** Tells, as a removal reads the records of a run, whose the last change of each was. */
+export class ChangesWhileWriting {
+  private readonly automation: ReadonlyArray<ReadonlyMap<string, Automation>>;
+  /** By key, whether the platform works as each user the org was asked of. */
+  private readonly asked = new Map<string, boolean>();
+  private user?: string;
+  private readonly readUser: () => Promise<string | undefined>;
+
+  /**
+   * @param counted - What each count made of the run's records says, the
+   *   run's own and the removal's.
+   * @param run - The key of the user the run wrote as; where the run kept
+   *   none, `read` tells it, asked once someone else shows.
+   */
+  constructor(
+    private readonly org: Pick<OrgSession, 'query'>,
+    counted: ReadonlyArray<{ records: readonly ForgeLastModified[]; whole: boolean }>,
+    run: { runUser?: string | undefined; read: () => Promise<string | undefined> },
+  ) {
+    this.automation = counted.map(({ records, whole }) => automationAmong(records, whole));
+    this.user = run.runUser;
+    this.readUser = run.read;
+  }
+
+  /**
+   * Ask what is not known yet to tell whose `changes` are: who the run wrote
+   * as, and whether the platform works as those who made them. Nothing is
+   * asked of the org for changes that are the run's, or its automation's.
+   */
+  async learn(
+    changes: Iterable<readonly [change: LastChange, objectApiName: string, wrote: Wrote]>,
+  ): Promise<void> {
+    const unknown = new Map<string, string>();
+    for (const [change, objectApiName, wrote] of changes) {
+      const { modifier } = change;
+      if (modifier === undefined || this.asked.has(keyOf(modifier))) continue;
+      if (!byAnother(change, wrote, this.user) || this.reacted(change, objectApiName)) continue;
+      unknown.set(keyOf(modifier), modifier);
+    }
+    if (unknown.size === 0) return;
+    if (this.user === undefined) {
+      this.user = await this.readUser();
+      if (this.user !== undefined) unknown.delete(this.user);
+      if (unknown.size === 0) return;
+    }
+    for (const key of unknown.keys()) this.asked.set(key, false);
+    try {
+      for (const row of await readRecordsById(
+        this.org,
+        'User',
+        ['UserType'],
+        [...unknown.values()],
+      )) {
+        if (typeof row.Id !== 'string') continue;
+        this.asked.set(keyOf(row.Id), PLATFORM_USER_TYPES.has(String(row.UserType)));
+      }
+    } catch {
+      // Not told: each is taken for someone.
+    }
+  }
+
+  /**
+   * Whether the user who made a change is one the org's automation works as,
+   * for all the counts say, and the change one of its: right after the record
+   * was created, or on an object it changed nearly whole.
+   */
+  reacted(change: LastChange, objectApiName: string): boolean {
+    if (change.modifier === undefined) return false;
+    const user = keyOf(change.modifier);
+    if (user === this.user) return false;
+    return this.automation.some((users) => {
+      const of = users.get(user);
+      return (
+        of !== undefined &&
+        (of === 'everywhere' || of.has(objectApiName) || within(change, REACTS_WITHIN_MS))
+      );
+    });
+  }
+
+  /** {@link reacted}, for a change no later than {@link REACTS_WITHIN_MS} after the record was created. */
+  reactedSoon(change: LastChange, objectApiName: string): boolean {
+    return within(change, REACTS_WITHIN_MS) && this.reacted(change, objectApiName);
+  }
+
+  /** The change of a record as the run wrote, once {@link learn} was told of it. */
+  whose(change: LastChange, objectApiName: string, wrote: Wrote): 'run' | 'automation' | 'someone' {
+    if (!byAnother(change, wrote, this.user)) return 'run';
+    if (this.asked.get(keyOf(change.modifier ?? '')) === true) return 'run';
+    return this.reacted(change, objectApiName) ? 'automation' : 'someone';
+  }
+}

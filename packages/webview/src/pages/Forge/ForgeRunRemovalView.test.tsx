@@ -367,6 +367,41 @@ describe('ForgeRunRemovalResult', () => {
     );
   });
 
+  it('says apart what someone else changed while the run was still writing, and what it reads as the automation’s', () => {
+    render(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={result({
+          status: 'partial',
+          objects: [
+            outcome({
+              objectApiName: 'Order',
+              planned: 4,
+              deleted: 1,
+              keptChanged: 3,
+              keptChangedDuring: 2,
+              redatedByAutomation: { count: 1, users: ['005000000000066AAA'] },
+            }),
+            outcome({ objectApiName: 'Account', planned: 1, keptChanged: 1, keptChangedDuring: 1 }),
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-removal-result-Order').textContent).toContain(
+      'Order: 1 deleted · 1 kept, changed since the run · ' +
+        '2 kept, changed by someone else while the run was still writing',
+    );
+    expect(screen.getByTestId('forge-removal-redated-by-automation-Order').textContent).toBe(
+      '1 last changed as the run wrote by 005000000000066AAA, who changed nearly all it wrote: ' +
+        "read as the target's automation, and not kept for it",
+    );
+    expect(screen.getByTestId('forge-removal-result-Account').textContent).toBe(
+      'Account: 1 kept, changed by someone else while the run was still writing',
+    );
+    expect(screen.queryByTestId('forge-removal-redated-by-automation-Account')).toBeNull();
+  });
+
   it('says what the removal took from under the records it kept, as the run wrote it', () => {
     render(
       <ForgeRunRemovalResult

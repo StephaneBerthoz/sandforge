@@ -15,6 +15,7 @@
 import { existsSync } from 'node:fs';
 import type {
   ForgeFoundAtResume,
+  ForgeLastModified,
   ForgeRunObjectRecords,
   ForgeStampedAtResume,
 } from '@sandforge/shared';
@@ -24,6 +25,7 @@ import {
   type ForgeRunJournalRead,
 } from '../src/modules/forge/ForgeRunJournal.js';
 import { foundAtResumeOf, StampsRead, WroteToRead } from '../src/modules/forge/changedAtResume.js';
+import { lastModifiedOf } from '../src/modules/forge/changedWhileWriting.js';
 import type { RunLaterPart, RunPartAlongside } from '../src/modules/forge/ForgeRunRemoval.js';
 import { jobEndedTimesOf } from '../src/modules/forge/ForgeRunStore.js';
 
@@ -81,6 +83,8 @@ export interface RunPart {
    * (`FOUND_AFTER_STOP`): the org created them after its last line.
    */
   foundSince?: ForgeRunObjectRecords[];
+  /** Who was the last to modify its records as it ended, where it kept that. */
+  lastModified?: ForgeLastModified[];
 }
 
 /** What the lines of a journal say of each part, beside its records: see {@link RunPart}. */
@@ -92,6 +96,7 @@ interface PartLines {
   wrote: WroteToRead;
   found?: ForgeFoundAtResume[];
   stamps: StampsRead;
+  lastModified?: ForgeLastModified[];
   /** By object, the records a line names as found since. */
   foundSince: Map<string, string[]>;
 }
@@ -165,6 +170,11 @@ async function partLinesOf(path: string, journals: ForgeRunJournal): Promise<Par
       (current.found ??= []).push(found);
       continue;
     }
+    const lastModified = lastModifiedOf(line);
+    if (lastModified) {
+      current.lastModified = lastModified;
+      continue;
+    }
     if (!/^\["x"|^\["c".*"found(?:-owed)?"\]\s*$/.test(line)) continue;
     let value: unknown;
     try {
@@ -236,6 +246,7 @@ export async function runPartsOf(path: string, journals: ForgeRunJournal): Promi
       ...(said.stamps.lastSentAt ? { lastSentAt: said.stamps.lastSentAt } : {}),
       ...(said.jobEndedAt ? { jobEndedAt: said.jobEndedAt } : {}),
       ...(said.jobEndedAt && said.stoppedAt ? { stoppedAt: said.stoppedAt } : {}),
+      ...(said.lastModified ? { lastModified: said.lastModified } : {}),
       // Those of a Bulk API job are dated by when it ended.
       ...(said.foundSince.size > 0 && !said.jobEndedAt
         ? {
@@ -281,6 +292,7 @@ export function machineSpanOf(part: RunPart): RunPartAlongside['span'] | undefin
     ...(Number.isFinite(jobEnded) ? { writtenUntil: new Date(jobEnded) } : {}),
     ...(Number.isFinite(stopped) ? { runStoppedAt: new Date(stopped) } : {}),
     ...(part.foundSince ? { foundSince: part.foundSince } : {}),
+    ...(part.lastModified ? { lastModified: part.lastModified } : {}),
   };
 }
 

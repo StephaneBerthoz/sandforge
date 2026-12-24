@@ -277,9 +277,11 @@ function stepRefusalOf(
 function removalObjects(answer: EnvRemovalAnswer | undefined): EnvStepObject[] {
   return removalObjectsOf(answer).map((object) => {
     const redated = object.keptRedated ?? 0;
-    const changed = object.keptChanged - redated;
+    const during = object.keptChangedDuring ?? 0;
+    const changed = object.keptChanged - redated - during;
     const reasons = [
       changed > 0 ? `${changed} changed since the run, kept` : '',
+      during > 0 ? `${during} changed by someone else while the run was still writing, kept` : '',
       redated > 0
         ? `${redated} dated anew since the run, kept: whether someone changed them cannot be told`
         : '',

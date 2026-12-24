@@ -27,6 +27,11 @@ vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (importOriginal) => {
 
 import { loadOrg, makeConn } from './sfSession.js';
 import { BulkJobLostError } from '../src/modules/forge/forgeBulkWrite.js';
+import {
+  LastModifiedCount,
+  lastModifiedLine,
+  lastModifiedOf,
+} from '../src/modules/forge/changedWhileWriting.js';
 import { ResumeStamps } from '../src/modules/forge/resumeStamps.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { readOrgInventory } from '../src/modules/audit/orgInventory.js';
@@ -2308,5 +2313,453 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect((await reported()).filter((line) => !line.includes(': 1 record(s)'))).toEqual([]);
       },
     );
+  });
+
+  describe('someone else changing its records while the clone still writes', () => {
+    /** Whom an integration connects as, in an org that has one work on what is created there. */
+    const INTEGRATION = '005000000000066AAA';
+    /** The platform's own user, who writes as a flow does on its own time. */
+    const PLATFORM = '005000000000088AAA';
+    const ACCOUNT = copied('001', 1);
+    const ORDERS = [1, 2, 3].map((n) => copied('801', n));
+    const TASKS = [1, 2, 3, 4, 5].map((n) => copied('00T', n));
+    const FLOW_TASK = copied('00T', 8);
+    const typed = { Description: 'Call first' };
+    const inAccount = { AccountId: ACCOUNT.target };
+
+    /** What someone does after each write of the run, told its second and what it wrote. */
+    type Meanwhile = (object: string, second: number, records: readonly Copied[]) => void;
+    /** Whether each part keeps, as it ends, who last modified its records: a version before kept nothing. */
+    let counted: boolean;
+    /** The records the part under way wrote. */
+    let ofThePart: Array<[object: string, record: Copied]>;
+
+    /** `second` of the run, on the clock. */
+    const sec = (second: number): string =>
+      new Date((36_000 + second) * 1000).toISOString().slice(11, 19);
+
+    /** Write `rows` at `second`, then let someone do something. */
+    async function step(
+      object: string,
+      second: number,
+      rows: Rows,
+      meanwhile: Meanwhile,
+    ): Promise<void> {
+      await wrote(object, sec(second), rows);
+      const records = rows.map(([record]) => record);
+      ofThePart.push(...records.map((record): [string, Copied] => [object, record]));
+      meanwhile(object, second, records);
+    }
+
+    /** End the part, as a run does: once it has read back the dates of what it wrote. */
+    function ended(status: 'cancelled' | 'success', second: number): void {
+      const count = new LastModifiedCount();
+      for (const [object, { target }] of ofThePart) {
+        const row = org.all(object).find(({ Id }) => Id === target);
+        if (row) count.row(object, row, Date.parse(at('09:00:00')));
+      }
+      const { lastModified } = count.kept;
+      if (counted && lastModified) lines.push(JSON.parse(lastModifiedLine(lastModified)));
+      ofThePart = [];
+      end(status, sec(second));
+    }
+
+    const orders: Rows = ORDERS.map((order) => [order, { ...inAccount, Status: 'Draft' }]);
+
+    /**
+     * A clone that is never cut, a minute long: an account, its orders, a task
+     * on each, and two on the account.
+     */
+    async function cloned(meanwhile: Meanwhile = () => {}): Promise<void> {
+      await begin(sec(0));
+      await step('Account', 1, [[ACCOUNT, { Name: 'A' }]], meanwhile);
+      await step('Order', 5, orders, meanwhile);
+      await step(
+        'Task',
+        40,
+        TASKS.map((task, n) => [task, { ...inAccount, WhatId: ORDERS[n]?.target ?? null }]),
+        meanwhile,
+      );
+      ended('success', 60);
+      keepJournal();
+    }
+
+    /** An integration that writes to every record `after` seconds after the run created it. */
+    const integrated =
+      (after: number, also: Meanwhile = () => {}): Meanwhile =>
+      (object, second, records) => {
+        for (const record of records) {
+          edited(object, record, sec(second + after), { Synced: second }, INTEGRATION);
+        }
+        also(object, second, records);
+      };
+    /** Whom `by` stands for changes the second order, `second` seconds into the run. */
+    const orderChanged =
+      (second: number, by = COLLEAGUE): Meanwhile =>
+      (object) => {
+        if (object === 'Order') edited('Order', ORDERS[1], sec(second), typed, by);
+      };
+
+    const NOTHING_LEFT = [
+      ['Task', 5, 5, 0, 0],
+      ['Order', 3, 3, 0, 0],
+      ['Account', 1, 1, 0, 0],
+    ];
+    const ITS_ORDER_LEFT = [
+      ['Task', 5, 5, 0, 0],
+      ['Order', 3, 2, 1, 0],
+      ['Account', 1, 0, 0, 1, 'Order'],
+    ];
+
+    beforeEach(() => {
+      counted = true;
+      ofThePart = [];
+      for (const [Id, UserType, Name] of [
+        [MEMORY_ORG_USER, 'Standard', 'Run'],
+        [COLLEAGUE, 'Standard', 'Colleague'],
+        [INTEGRATION, 'Standard', 'Integration'],
+        [PLATFORM, 'AutomatedProcess', 'Automated Process'],
+      ]) {
+        org.add('User', { Id, UserType, Name });
+      }
+    });
+
+    describe.each([
+      ['by a run that counted who last modified its records as it ended', true],
+      ['by a run of a version that counted nothing', false],
+    ])('%s', (_what, counts_) => {
+      beforeEach(() => {
+        counted = counts_;
+      });
+
+      it('keeps the order a colleague changed as it wrote, with its account, and takes the rest', async () => {
+        await cloned(orderChanged(20));
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual(ITS_ORDER_LEFT);
+        expect(removed.objects[1]?.keptChangedDuring).toBe(1);
+        expect(removed.status).toBe('partial');
+        expect(removed.exit).toBe(3);
+        expect(left()).toEqual({ Account: 1, Order: 1 });
+        expect(org.all('Order')[0]).toMatchObject({ Id: ORDERS[1].target, ...typed });
+        // Asked again, it is still theirs; told to take it, the removal does.
+        const again = await remove('10:06:00');
+        expect(again.objects.map((o) => [o.objectApiName, o.keptChangedDuring ?? 0])).toEqual([
+          ['Order', 1],
+          ['Account', 0],
+        ]);
+        await remove('10:07:00', '--include-changed');
+        expect(left()).toEqual({});
+      });
+
+      it('takes everything of an org whose integration writes to each record it is given', async () => {
+        await cloned(integrated(3));
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual(NOTHING_LEFT);
+        expect(removed.objects.map((o) => o.redatedByAutomation)).toEqual(
+          [5, 3, 1].map((count) => ({ count, users: [INTEGRATION] })),
+        );
+        expect(removed.exit).toBeUndefined();
+        expect(left()).toEqual({});
+      });
+
+      it('keeps of that org the order a colleague changed after the integration', async () => {
+        await cloned(integrated(3, orderChanged(20)));
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual(ITS_ORDER_LEFT);
+        expect(org.all('Order')[0]).toMatchObject({ Id: ORDERS[1].target, ...typed });
+      });
+
+      it('keeps the order an integration that writes to few objects changed long after, as a colleague’s', async () => {
+        await cloned((object, second, records) => {
+          if (object === 'Task') integrated(3)(object, second, records);
+          orderChanged(20, INTEGRATION)(object, second, records);
+        });
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual(ITS_ORDER_LEFT);
+      });
+
+      it('takes the order the platform’s own user changed, as a flow does on its own time', async () => {
+        await cloned(orderChanged(30, PLATFORM));
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual(NOTHING_LEFT);
+        expect(removed.objects[1]?.redatedByAutomation).toBeUndefined();
+        expect(left()).toEqual({});
+      });
+
+      it('keeps the order whoever changed it when the org does not say what kind of user that is', async () => {
+        await cloned(orderChanged(30, PLATFORM));
+        org.refuseRead.set('User', { errorCode: 'INVALID_TYPE', message: 'no' });
+
+        expect(counts((await remove('10:05:00')).objects)).toEqual(ITS_ORDER_LEFT);
+      });
+
+      it('keeps the task a flow opened as it wrote that a colleague changed before it ended, with the account', async () => {
+        await cloned((object) => {
+          if (object !== 'Order') return;
+          setClock(at(sec(5)));
+          const by = { CreatedById: MEMORY_ORG_USER, LastModifiedById: MEMORY_ORG_USER };
+          org.add('Task', { Id: FLOW_TASK.target, ...inAccount, WhatId: null, ...by });
+          edited('Task', FLOW_TASK, sec(20), typed, COLLEAGUE);
+        });
+
+        const removed = await remove('10:05:00');
+
+        expect(counts(removed.objects)).toEqual([
+          ['Task', 5, 5, 0, 0],
+          ['Order', 3, 3, 0, 0],
+          ['Account', 1, 0, 0, 1, 'Task'],
+        ]);
+        expect(removed.objects[2]?.heldByAutomation).toBeUndefined();
+        expect(left()).toEqual({ Account: 1, Task: 1 });
+      });
+
+      it('takes that task when it is the integration that changed it', async () => {
+        await cloned(
+          integrated(3, (object) => {
+            if (object !== 'Order') return;
+            setClock(at(sec(9)));
+            const by = { CreatedById: MEMORY_ORG_USER, LastModifiedById: MEMORY_ORG_USER };
+            org.add('Task', { Id: FLOW_TASK.target, ...inAccount, WhatId: null, ...by });
+            edited('Task', FLOW_TASK, sec(12), { Synced: 1 }, INTEGRATION);
+          }),
+        );
+
+        expect(counts((await remove('10:05:00')).objects)).toEqual(NOTHING_LEFT);
+        expect(left()).toEqual({});
+      });
+
+      it('keeps the order a colleague changed before the clone was cut, though the resume had it dated anew', async () => {
+        const items: Rows = ORDERS.map((order, n) => [
+          copied('802', n + 1),
+          { OrderId: order.target, Quantity: 1 },
+        ]);
+        await begin(sec(0));
+        await step('Account', 1, [[ACCOUNT, { Name: 'A' }]], () => {});
+        await step('Order', 5, orders, orderChanged(20));
+        await step('Task', 25, [[TASKS[0], inAccount]], () => {});
+        ended('cancelled', 30);
+        await begin(sec(120));
+        await step('OrderItem', 121, items, () => {});
+        ended('success', 130);
+        keepJournal();
+
+        const removed = await remove('10:05:00');
+
+        const order = removed.objects.find((o) => o.objectApiName === 'Order');
+        expect(order).toMatchObject({ deleted: 2, keptChanged: 1, keptChangedDuring: 1 });
+        expect(order?.keptRedated).toBeUndefined();
+        expect(left()).toEqual({ Account: 1, Order: 1 });
+        expect(org.all('Order')[0]).toMatchObject(typed);
+      });
+    });
+
+    it.each([
+      ['takes the account a removal left, its integration’s, by what the run counted', true, {}],
+      ['keeps it of a version that counted nothing, until told to take it', false, { Account: 1 }],
+    ])('%s', async (_what, counts_, after) => {
+      counted = counts_;
+      await cloned(integrated(3));
+      org.refuse.set(ACCOUNT.target, 'It is locked for now');
+      expect((await run(['--remove', given, '--target', 'TGT'])) ?? 0).toBe(3);
+      expect(left()).toEqual({ Account: 1 });
+      org.refuse.clear();
+
+      await remove('10:06:00');
+
+      expect(left()).toEqual(after);
+      if (!counts_) await remove('10:07:00', '--include-changed');
+      expect(left()).toEqual({});
+    });
+
+    it('takes the account a removal left, its integration’s, by the summary the run printed, its journal gone', async () => {
+      await cloned(integrated(3));
+      const kept = lines.flatMap((line) => lastModifiedOf(JSON.stringify(line)) ?? []);
+      keepSummary();
+      const summary = JSON.parse(readFileSync(given, 'utf8')) as { result: object };
+      Object.assign(summary.result, {
+        remapTable: Object.fromEntries(
+          [ACCOUNT, ...ORDERS, ...TASKS].map(({ source, target }) => [source, target]),
+        ),
+        createdByObject: [
+          { objectApiName: 'Account', sourceIds: [ACCOUNT.source] },
+          { objectApiName: 'Order', sourceIds: ORDERS.map(({ source }) => source) },
+          { objectApiName: 'Task', sourceIds: TASKS.map(({ source }) => source) },
+        ],
+        writtenBetween: { first: at(sec(1)), last: at(sec(43)), lastModified: kept },
+      });
+      writeFileSync(given, JSON.stringify(summary), 'utf8');
+      rmSync(journal);
+      org.refuse.set(ACCOUNT.target, 'It is locked for now');
+      expect((await run(['--remove', given, '--target', 'TGT'])) ?? 0).toBe(3);
+      expect(left()).toEqual({ Account: 1 });
+      org.refuse.clear();
+
+      await remove('10:06:00');
+
+      expect(left()).toEqual({});
+    });
+
+    it('leaves the account it linked to as a colleague changed it while the clone wrote under it', async () => {
+      setClock(at('09:00:00'));
+      org.add('Account', {
+        Id: ACCOUNT.target,
+        Name: 'A',
+        CreatedById: COLLEAGUE,
+        LastModifiedById: COLLEAGUE,
+      });
+      await begin(sec(0));
+      lines.push(['e', ACCOUNT.source, ACCOUNT.target, 'Account']);
+      await step('Order', 5, orders, () => {
+        edited('Account', ACCOUNT, sec(20), typed, COLLEAGUE);
+      });
+      await step('Task', 40, [[TASKS[0], inAccount]], () => {});
+      ended('success', 60);
+      keepJournal();
+      const before = structuredClone(org.all('Account'));
+
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toEqual([
+        ['Task', 1, 1, 0, 0],
+        ['Order', 3, 3, 0, 0],
+      ]);
+      expect(org.all('Account')).toEqual(before);
+      expect(before[0]).toMatchObject({ ...typed, LastModifiedById: COLLEAGUE });
+      // Nor when told to take what changed: it was never the run's.
+      await remove('10:06:00', '--include-changed');
+      expect(org.all('Account')).toEqual(before);
+    });
+
+    it('leaves the order a colleague activated as it wrote activated, with its items', async () => {
+      await begin(sec(0));
+      await step('Account', 1, [[ACCOUNT, { Name: 'A' }]], () => {});
+      await step('Order', 5, orders, () => {});
+      await step(
+        'OrderItem',
+        10,
+        ORDERS.map((order, n) => [copied('802', n + 1), { OrderId: order.target, Quantity: 1 }]),
+        () => edited('Order', ORDERS[1], sec(20), { Status: 'Activated' }, COLLEAGUE),
+      );
+      await step('Task', 40, [[TASKS[0], inAccount]], () => {});
+      ended('success', 60);
+      keepJournal();
+
+      const removed = await remove('10:05:00');
+
+      expect(removed.objects.find((o) => o.objectApiName === 'Order')?.keptChangedDuring).toBe(1);
+      expect(counts(removed.objects).filter(([object]) => object !== 'Task')).toEqual([
+        ['OrderItem', 3, 2, 0, 1, 'Order'],
+        ['Order', 3, 2, 1, 0],
+        ['Account', 1, 0, 0, 1, 'Order'],
+      ]);
+      expect(org.all('Order')[0]).toMatchObject({ Id: ORDERS[1].target, Status: 'Activated' });
+      expect(left()).toEqual({ Account: 1, Order: 1, OrderItem: 1 });
+    });
+
+    describe('its orders and tasks carrying the dates of their source', () => {
+      /** The dates of a record written at `second` with those of its source, its system stamp the org's. */
+      const dated = (second: number) => ({
+        CreatedDate: '2019-05-01T08:00:00.000Z',
+        LastModifiedDate: '2019-06-01T08:00:00.000Z',
+        SystemModstamp: at(sec(second)),
+      });
+
+      it.each([
+        ['keeps the order a colleague changed', orderChanged(20), ITS_ORDER_LEFT],
+        ['takes everything an integration changed, over every object', integrated(3), NOTHING_LEFT],
+      ])('%s', async (_what, meanwhile, after) => {
+        await begin(sec(0));
+        await step('Account', 1, [[ACCOUNT, { Name: 'A' }]], meanwhile);
+        await step(
+          'Order',
+          5,
+          orders.map(([order, values]) => [order, { ...values, ...dated(5) }]),
+          meanwhile,
+        );
+        await step(
+          'Task',
+          40,
+          TASKS.map((task) => [task, { ...inAccount, ...dated(40) }]),
+          meanwhile,
+        );
+        ended('success', 60);
+        keepJournal();
+
+        expect(counts((await remove('10:05:00')).objects)).toEqual(after);
+      });
+    });
+
+    it('takes the order with the rest, and says why, where the org does not say who changed it', async () => {
+      for (const object of ['Order', 'Task']) {
+        org.missingFields.set(object, new Set(['LastModifiedById']));
+      }
+      await cloned(orderChanged(20));
+
+      setClock(at('10:05:00'));
+      await run(['--remove', given, '--target', 'TGT', '--preview']);
+      const unsaid = 'Who last modified them could not be read';
+      // Of the orders alone: no task was modified once it was created.
+      expect(said.filter((line) => line.includes(unsaid))).toHaveLength(1);
+
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toEqual(NOTHING_LEFT);
+      expect(JSON.stringify(removed.objects[1])).toContain(unsaid);
+      expect(removed.exit).toBeUndefined();
+    });
+
+    it('keeps the orders of a colleague who changed two of three, seconds after they were created', async () => {
+      await cloned((object) => {
+        if (object !== 'Order') return;
+        for (const order of ORDERS.slice(0, 2)) {
+          edited('Order', order, sec(20), typed, COLLEAGUE);
+        }
+      });
+
+      expect(counts((await remove('10:05:00')).objects)).toEqual([
+        ['Task', 5, 5, 0, 0],
+        ['Order', 3, 1, 2, 0],
+        ['Account', 1, 0, 0, 1, 'Order'],
+      ]);
+    });
+
+    it('keeps the order of a run that did not keep whom it wrote as, told by who created its records', async () => {
+      await cloned(orderChanged(20));
+      const text = readFileSync(journal, 'utf8');
+      writeFileSync(journal, text.replace(`,"runUserId":"${MEMORY_ORG_USER}"`, ''), 'utf8');
+
+      const removed = await remove('10:05:00');
+
+      expect(counts(removed.objects)).toEqual(ITS_ORDER_LEFT);
+    });
+
+    it('says who changed what it keeps and what it takes for the automation’s, before and after', async () => {
+      await cloned(integrated(3, orderChanged(20)));
+
+      setClock(at('10:05:00'));
+      await run(['--remove', given, '--target', 'TGT', '--preview']);
+      const kept = '1 kept, changed by someone else while the run was still writing';
+      const automation = (who: string, n: number): string =>
+        `      ${n} last changed as the run wrote by ${who}, who changed nearly all it wrote: ` +
+        "read as the target's automation, and not kept for it";
+      expect(said).toContain(`  Order: 2 to delete, ${kept} of 3`);
+      expect(said).toContain('      last changed by: Colleague 1');
+      expect(said).toContain(automation('Integration', 5));
+
+      said = [];
+      expect(await run(['--remove', given, '--target', 'TGT'])).toBe(3);
+      expect(said).toContain(`  Order: 2 deleted, ${kept} of 3`);
+      expect(said).toContain(automation(INTEGRATION, 5));
+    });
   });
 });

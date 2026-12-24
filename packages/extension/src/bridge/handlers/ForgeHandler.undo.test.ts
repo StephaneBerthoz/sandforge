@@ -656,6 +656,70 @@ describe('forge:undo', () => {
     expect(history()[0].undo).toMatchObject({ deleted: 1, kept: 2 });
   });
 
+  describe('changed by someone else while the run was still writing', () => {
+    const OTHER = id('005', 2);
+    const SOON = '2026-09-20T10:02:04.000+0000';
+    const LATER = '2026-09-20T10:03:00.000+0000';
+
+    /** The run's records as its user wrote them, each of `changed` last modified by the other since. */
+    function changedByOther(changed: Array<[object: string, place: number]>, when: string): void {
+      for (const rows of org.rows.values()) {
+        for (const row of rows) Object.assign(row, { CreatedById: USER, LastModifiedById: USER });
+      }
+      for (const [object, place] of changed) {
+        Object.assign((org.rows.get(object) ?? [])[place], {
+          LastModifiedById: OTHER,
+          LastModifiedDate: when,
+        });
+      }
+      org.rows.set('User', [{ Id: OTHER, UserType: 'Standard' }]);
+      store.set('forge:history', [runEntry({ runUserId: USER })], 'forge');
+    }
+
+    it('keeps that contact, and the account it hangs from, and says since when', async () => {
+      changedByOther([['Contact', 0]], LATER);
+
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        objects: [
+          { objectApiName: 'Contact', deleted: 1, keptChanged: 1, keptChangedDuring: 1 },
+          { objectApiName: 'Account', deleted: 0, keptDependents: 1, heldBy: ['Contact'] },
+        ],
+      });
+    });
+
+    it('takes every record the automation of the target dated anew seconds after each was created, and says so', async () => {
+      changedByOther(
+        [
+          ['Account', 0],
+          ['Contact', 0],
+          ['Contact', 1],
+        ],
+        SOON,
+      );
+
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+
+      expect(answer()).toMatchObject({
+        status: 'success',
+        objects: [
+          {
+            objectApiName: 'Contact',
+            deleted: 2,
+            redatedByAutomation: { count: 2, users: [OTHER] },
+          },
+          {
+            objectApiName: 'Account',
+            deleted: 1,
+            redatedByAutomation: { count: 1, users: [OTHER] },
+          },
+        ],
+      });
+    });
+  });
+
   it('says which records of the run went from under the account it kept as changed', async () => {
     (org.rows.get('Account') ?? [])[0].LastModifiedDate = AFTER_RUN;
 

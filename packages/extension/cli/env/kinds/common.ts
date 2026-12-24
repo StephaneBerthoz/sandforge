@@ -126,6 +126,8 @@ export const removalObjectSchema = z.object({
   keptChanged: countSchema,
   /** Of those, the ones only dated anew: absent when none, and from a script that does not tell them. */
   keptRedated: countSchema.optional(),
+  /** Of those too, the ones someone else changed while the run was still writing. */
+  keptChangedDuring: countSchema.optional(),
   /** What went from under the ones kept as changed: absent when none did, or when it was not told. */
   takenUnderKept: z.object({ count: countSchema, objects: z.array(z.string()) }).optional(),
   keptDependents: countSchema,

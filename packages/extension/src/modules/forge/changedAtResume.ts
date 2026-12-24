@@ -273,6 +273,12 @@ export interface ModifiedLater {
   landed?: number;
   /** The parts after that one, the first first. */
   later: readonly LaterPart[];
+  /**
+   * Whether the change a later part found, dated `at` and made by the user of
+   * key `by` as the part that created the record wrote, is someone else's
+   * than the run's; not told, it is the run's.
+   */
+  theirs?: (at: number, by: string) => boolean;
 }
 
 /** The dates the run can have left on a record. */
@@ -288,8 +294,12 @@ function canHaveLeft(left: LeftByTheRun, at: number): boolean {
   return at === left.last || at <= left.until;
 }
 
-/** What the later parts left on `record`; nothing once one found a date the run had not left. */
-function leftByTheRun(record: ModifiedLater, user: string): LeftByTheRun | undefined {
+/**
+ * What the later parts left on `record`; nothing once one found a date the
+ * run had not left, and `theirs` when that one is of a change someone made as
+ * the part that created it was still writing.
+ */
+function leftByTheRun(record: ModifiedLater, user: string): LeftByTheRun | 'theirs' | undefined {
   const key = keyOf(record.id);
   let left: LeftByTheRun = { last: Number.NaN, until: record.landed ?? Number.NaN };
   const known = (at: number, by: string): boolean =>
@@ -297,6 +307,7 @@ function leftByTheRun(record: ModifiedLater, user: string): LeftByTheRun | undef
   for (const { end, lastSent, aheadMs, wrote, found, stamps } of record.later) {
     const stamp = stamps?.get(key);
     const seen = stamp ? { at: timeOf(stamp.from), by: keyOf(stamp.by) } : found.get(key);
+    if (seen && seen.at <= record.ownEnd && record.theirs?.(seen.at, seen.by)) return 'theirs';
     if (seen && !known(seen.at, seen.by)) return undefined;
     if (stamp) {
       if (stamp.to === undefined) return undefined;
@@ -328,6 +339,8 @@ export interface LaterWrites {
    * automation that went on after its answer. Nothing tells which.
    */
   redated: Set<string>;
+  /** Those someone else had changed while the part that created them was still writing. */
+  changedBefore: Set<string>;
 }
 
 /**
@@ -344,13 +357,14 @@ export async function ownLaterWrites(
   records: readonly ModifiedLater[],
   user: string | undefined,
 ): Promise<LaterWrites> {
-  const writes: LaterWrites = { own: new Set(), redated: new Set() };
+  const writes: LaterWrites = { own: new Set(), redated: new Set(), changedBefore: new Set() };
   if (user === undefined || records.length === 0) return writes;
   const runUser = keyOf(user);
   const dated = new Set<string>();
   for (const record of records) {
     const left = leftByTheRun(record, runUser);
-    if (left && canHaveLeft(left, record.modified)) dated.add(keyOf(record.id));
+    if (left === 'theirs') writes.changedBefore.add(keyOf(record.id));
+    else if (left && canHaveLeft(left, record.modified)) dated.add(keyOf(record.id));
   }
   try {
     // The org dates to the second: someone else's change in the same one
@@ -361,6 +375,7 @@ export async function ownLaterWrites(
       if (typeof Id !== 'string' || typeof LastModifiedById !== 'string') continue;
       if (keyOf(LastModifiedById) !== runUser) continue;
       const key = keyOf(Id);
+      if (writes.changedBefore.has(key)) continue;
       (dated.has(key) ? writes.own : writes.redated).add(key);
     }
   } catch {

@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import * as z from 'zod';
 import type { ForgeRemovalPlan } from '@sandforge/shared';
+import { lastModifiedSchema } from './changedWhileWriting.js';
 import { MADE_KEPT_PER_OBJECT, madeKept } from './sweepTies.js';
 
 /**
@@ -65,7 +66,14 @@ const planSchema = z.object({
   duration: z.number().nonnegative(),
   status: z.enum(['success', 'partial', 'failure']),
   cancelled: z.literal(true).optional(),
-  writtenBetween: z.object({ first: dateSchema, last: dateSchema }).optional(),
+  writtenBetween: z
+    .object({
+      first: dateSchema,
+      last: dateSchema,
+      // One that does not read tells nothing, and drops no plan.
+      lastModified: lastModifiedSchema.optional().catch(undefined),
+    })
+    .optional(),
   retryOf: z.string().min(1).max(200).optional(),
   objects: z.array(
     z.object({

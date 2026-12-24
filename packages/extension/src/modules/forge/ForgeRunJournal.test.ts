@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { ForgeGraph } from '@sandforge/shared';
 import { foundBeforeLine, leftAfterLine, stampsKeptLine } from './changedAtResume.js';
+import { lastModifiedLine } from './changedWhileWriting.js';
 import {
   ForgeRunJournal,
   nodeRunJournal,
@@ -966,6 +967,39 @@ describe("a run's journal", () => {
         first: '2026-10-13T10:00:02.000Z',
         last: '2026-10-13T10:00:09.000Z',
       });
+    });
+
+    it('with who last modified the records of each part taken, as it ended', async () => {
+      const journal = new ForgeRunJournal(memoryDisk().deps);
+      await runThatWrote(journal, 'run-3');
+      const counted = (objectApiName: string) => [
+        {
+          objectApiName,
+          records: 4,
+          by: [{ userId: '005000000000002AAA', records: 4, soon: 3 }],
+        },
+      ];
+      const store = journal.open('run-3');
+      store.keepStamps(lastModifiedLine(counted('Account')));
+      store.beginPart(new Date('2026-10-13T11:00:00.000Z'));
+      store.setMapping('created', '003000000000002AAA', LATER_CONTACT, 'Contact');
+      store.keepStamps(lastModifiedLine(counted('Contact')));
+      store.close();
+      const target = holding({
+        [NEW_ACCOUNT_A]: '2026-10-13T10:00:02.000+0000',
+        [NEW_CONTACT_A]: '2026-10-13T10:00:09.000+0000',
+        [LATER_CONTACT]: '2026-10-13T11:00:03.000+0000',
+      });
+
+      const [whole, first, second] = await Promise.all([
+        journal.writtenBetween('run-3', target as never),
+        journal.writtenBetween('run-3', target as never, 0),
+        journal.writtenBetween('run-3', target as never, 1),
+      ]);
+
+      expect(whole?.lastModified).toEqual([...counted('Account'), ...counted('Contact')]);
+      expect(first?.lastModified).toEqual(counted('Account'));
+      expect(second?.lastModified).toEqual(counted('Contact'));
     });
 
     it("of a part alone, as a verification counts what its user created, from the part's first record to its last", async () => {

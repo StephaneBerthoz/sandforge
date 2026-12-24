@@ -13,6 +13,7 @@ import {
   type RunPart,
 } from './cloneRunParts';
 import { partsTaken } from './clone/remove.js';
+import { lastModifiedLine } from '../src/modules/forge/changedWhileWriting.js';
 
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 const at = (time: string): string => `2026-10-01T${time}.000Z`;
@@ -202,6 +203,31 @@ describe('the parts of a run cut and taken up, read from its journal', () => {
     // One that says when it ended is read so.
     const dated = { ...cut, endedAt: at('10:00:05') };
     expect(spanToTakeOf(dated)).toEqual(machineSpanOf(dated));
+  });
+
+  it('says of each part who last modified its records as it ended, for the removal of any to read', async () => {
+    const lastModified = [
+      {
+        objectApiName: 'Account',
+        records: 1,
+        by: [{ userId: '005000000000002AAA', records: 1, soon: 0 }],
+      },
+    ];
+    const path = journal([
+      { run: { journalId: 'run', targetOrgId: '00D000000000002AAA', startedAt: at('10:00:00') } },
+      { part: { n: 0, startedAt: at('10:00:00') } },
+      ['c', id('001', 1), id('001', 901), 'Account'],
+      JSON.parse(lastModifiedLine(lastModified)),
+      { end: { status: 'cancelled', forgeId: 'run#0', at: at('10:00:05') } },
+      { part: { n: 1, startedAt: at('10:02:00') } },
+      ['c', id('003', 1), id('003', 901), 'Contact'],
+      { end: { status: 'success', forgeId: 'run#1', at: at('10:02:05') } },
+    ]);
+
+    const parts = await runPartsOf(path, nodeRunJournal(dir));
+
+    expect(parts.map((part) => part.lastModified)).toEqual([lastModified, undefined]);
+    expect(machineSpanOf(parts[0])?.lastModified).toEqual(lastModified);
   });
 
   it('says of each part how its writes found and left the records of the parts before it, or that it kept nothing of it', async () => {

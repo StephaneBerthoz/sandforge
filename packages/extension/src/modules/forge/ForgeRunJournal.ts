@@ -8,6 +8,7 @@ import {
   forgeGraphSchema,
   forgeRunCreatedRecords,
   runCheckpointNoteCodeFields,
+  type ForgeLastModified,
   type ForgeStampedAtResume,
   type ForgeRemovalPlan,
   type ForgeRunObjectRecords,
@@ -31,6 +32,7 @@ import {
   type StoredRoots,
 } from './ForgeRunStore.js';
 import { StampsRead, WroteToRead } from './changedAtResume.js';
+import { lastModifiedOf } from './changedWhileWriting.js';
 import type { RunRecords } from './ForgeRunRemoval.js';
 import {
   callsInFlight,
@@ -638,6 +640,11 @@ export class ForgeRunJournal {
      * that created no record.
      */
     calls?: { at: string; lastAt: string };
+    /**
+     * Who was the last to modify the records of each part as it ended, where
+     * it kept that (`changedWhileWriting`); of the part `part`, when asked of one.
+     */
+    lastModified?: ForgeLastModified[];
   } {
     const file = this.deps.openRunFile(filePath);
     try {
@@ -655,6 +662,7 @@ export class ForgeRunJournal {
       let jobEnded = Number.NEGATIVE_INFINITY;
       let jobEndedInPart = Number.NEGATIVE_INFINITY;
       let calls: { at: number; lastAt: number } | undefined;
+      const lastModified: ForgeLastModified[] = [];
       /** Each object the journal created records of, by the key prefix of their ids. */
       const objectOfPrefix = new Map<string, string>();
       for (const line of journalLines(file)) {
@@ -689,6 +697,9 @@ export class ForgeRunJournal {
           continue;
         }
         if (line.text.startsWith('{"part":')) current++;
+        if (part === undefined || current === part) {
+          lastModified.push(...(lastModifiedOf(line.text) ?? []));
+        }
         if (
           !line.text.startsWith('["c"') &&
           !line.text.startsWith('["p"') &&
@@ -744,6 +755,7 @@ export class ForgeRunJournal {
               },
             }
           : {}),
+        ...(lastModified.length > 0 ? { lastModified } : {}),
       };
     } finally {
       file.close();
@@ -777,7 +789,8 @@ export class ForgeRunJournal {
    * it no earlier than the job, as the org dated the job's end.
    *
    * With it goes when the run, or the part, stopped writing (`stoppedAt`),
-   * for its removal to tell what someone changed before the last call landed.
+   * for its removal to tell what someone changed before the last call landed,
+   * and who had last modified its records as it ended (`lastModified`).
    */
   writtenBetween(
     journalId: string,
@@ -866,6 +879,7 @@ export class ForgeRunJournal {
       first: new Date(from).toISOString(),
       last: new Date(to).toISOString(),
       ...(scope === 'run' && bounds.stoppedAt ? { stoppedAt: bounds.stoppedAt } : {}),
+      ...(scope === 'run' && bounds.lastModified ? { lastModified: bounds.lastModified } : {}),
     };
   }
 

@@ -64,6 +64,28 @@ function plan(forgeId: string, count = 2, overrides: Partial<ForgeRemovalPlan> =
 }
 
 describe('ForgeRemovalPlanStore', () => {
+  it('keeps with a plan who last modified the records as the run ended, and the plan without what does not read of it', async () => {
+    const disk = memoryDisk();
+    const store = new ForgeRemovalPlanStore(disk.deps);
+    const dates = { first: '2026-09-20T10:00:00.000Z', last: '2026-09-20T10:05:00.000Z' };
+    const lastModified = [
+      {
+        objectApiName: 'Account',
+        records: 2,
+        by: [{ userId: '005000000000002AAA', records: 2, soon: 2 }],
+      },
+    ];
+    await store.put(plan('forge-1', 2, { writtenBetween: { ...dates, lastModified } }));
+
+    const [kept] = await new ForgeRemovalPlanStore(disk.deps).list();
+    expect(kept.writtenBetween).toEqual({ ...dates, lastModified });
+
+    disk.files.set(FILE, (disk.files.get(FILE) ?? '').replace('"records":2,"by"', '"by"'));
+    const [damaged] = await new ForgeRemovalPlanStore(disk.deps).list();
+    expect(damaged.objects).toHaveLength(1);
+    expect(damaged.writtenBetween).toEqual(dates);
+  });
+
   it('keeps plans newest first, one per run, in a file of the extension storage', async () => {
     const disk = memoryDisk();
     const store = new ForgeRemovalPlanStore(disk.deps);

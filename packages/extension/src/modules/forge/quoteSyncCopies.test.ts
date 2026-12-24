@@ -91,6 +91,18 @@ function withQuoteLines(
 }
 
 describe('quoteSyncCopiesAmong', () => {
+  it('says who last modified a copy, where the org does', () => {
+    const held = reading();
+    const quoteLines = held.quoteLines.map((row) => ({ ...row, LastModifiedById: COLLEAGUE }));
+
+    const [{ copies }] = quoteSyncCopiesAmong({ ...held, quoteLines }, runOf());
+
+    const modified = Date.parse(LINE_ITEMS_WRITTEN);
+    expect(copies.map(({ change }) => change)).toEqual(
+      COPIES.map(() => ({ modifier: COLLEAGUE, creator: RUN_USER, created: modified, modified })),
+    );
+  });
+
   it('tells the quote lines the platform copied from the run line items, never the run own', () => {
     expect(quoteSyncCopiesAmong(reading(), runOf())).toEqual([
       {
@@ -312,9 +324,9 @@ describe('quoteSyncCopiesOf', () => {
     expect(copies.flatMap((object) => object.copies.map((copy) => copy.id))).toEqual(COPIES);
     expect(org.queries).toEqual([
       `SELECT Id, SyncedQuoteId FROM Opportunity WHERE SyncedQuoteId IN ('${QUOTE}') LIMIT 2000`,
-      'SELECT Id, QuoteId, OpportunityLineItemId, CreatedById, CreatedDate, LastModifiedDate ' +
+      'SELECT Id, QuoteId, OpportunityLineItemId, CreatedDate, LastModifiedDate, CreatedById, LastModifiedById ' +
         `FROM QuoteLineItem WHERE QuoteId IN ('${QUOTE}') LIMIT 2000`,
-      'SELECT Id, OpportunityId, CreatedById, CreatedDate, LastModifiedDate ' +
+      'SELECT Id, OpportunityId, CreatedDate, LastModifiedDate, CreatedById, LastModifiedById ' +
         `FROM OpportunityLineItem WHERE OpportunityId IN ('${OPPORTUNITY}') LIMIT 2000`,
     ]);
   });

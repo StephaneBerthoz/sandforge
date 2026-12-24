@@ -8195,6 +8195,7 @@ export class ForgeHandler implements DomainHandler {
                 : {}),
               ...(entry.runUserId ? { runUserId: entry.runUserId } : {}),
               sayTakenUnderKept: true,
+              readWhoChanged: true,
               ...(parts && parts.parts.length > 0
                 ? { otherParts: parts.parts.map((part) => part.alongside) }
                 : {}),
