@@ -7742,6 +7742,7 @@ export class ForgeHandler implements DomainHandler {
           ...(config?.fieldMappings ? { fieldMappings: config.fieldMappings } : {}),
           // Recorded as it ended: it began its duration before.
           startedAt: new Date(Date.parse(entry.timestamp) - entry.duration),
+          ...(entry.retryOf !== undefined ? { takenUp: true as const } : {}),
           ...(fieldsNotRecorded.length > 0 ? { fieldsNotRecorded } : {}),
         },
         {

@@ -144,6 +144,14 @@ describe('valuesOfSummary', () => {
     });
   });
 
+  it('reads that the run took up another, by its part of the journal', () => {
+    const takenUp = (part: number) =>
+      (valuesOfSummary(runSummary({ part }), 'clone-summary.json') as { values: object }).values;
+
+    expect(takenUp(1)).toHaveProperty('takenUp', true);
+    expect(takenUp(0)).not.toHaveProperty('takenUp');
+  });
+
   it('reads the fields --map renamed, and what the run anonymized as it wrote beside its graph', () => {
     // A parent read from outside the graph is anonymized by the detector as
     // the run writes it: only the run's result names those fields.

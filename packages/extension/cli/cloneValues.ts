@@ -56,6 +56,8 @@ const valuesSummarySchema = z.object({
   fieldMappings: z
     .record(z.string(), z.record(z.string().regex(API_NAME), z.string().regex(API_NAME)))
     .optional(),
+  // Its part of the journal, from 0: past it, the run took up another.
+  part: z.number().int().nonnegative().optional().catch(undefined),
   elapsedMs: z.number().nonnegative().optional(),
   finishedAt: z.iso.datetime().optional(),
   result: z
@@ -140,6 +142,7 @@ export function valuesOfSummary(
       ...(Number.isFinite(finished)
         ? { startedAt: new Date(finished - (summary.elapsedMs ?? 0)) }
         : {}),
+      ...(summary.part ? { takenUp: true as const } : {}),
       ...(asWritten === undefined ? { asWrittenUnsaid: true as const } : {}),
     },
   };

@@ -78,7 +78,12 @@ import {
   type MaskingRuleKept,
 } from '../dataops/maskingVerification.js';
 import { RECORDS_PER_CALL, isRecordId, readRecordsById } from '../dataops/RecordRemoval.js';
-import { RunFullNames, fieldsSomeoneWrites, fullNameOf } from '../dataops/runFullNames.js';
+import {
+  fieldsSomeoneWrites,
+  fullNameOf,
+  nameKeyOf,
+  RunFullNames,
+} from '../dataops/runFullNames.js';
 import { CompaniesOfTheRun } from './companiesOfTheRun.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
@@ -129,6 +134,12 @@ export interface CloneToVerify {
   fieldMappings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** When the run began: a source record modified after it changed since. */
   startedAt?: Date;
+  /**
+   * Set on a run that retried another, or took it up where it stopped: its
+   * texts may hold a made-up name no copy holds, the run before having given
+   * the person another.
+   */
+  takenUp?: true;
   /**
    * Objects of `records` the run may have anonymized fields of as it wrote
    * them though its record names none: one kept before a run named what its
@@ -682,13 +693,34 @@ export async function verifyCloneMasking(
   /** Per copy, by its first fifteen characters, the full name it holds in the target. */
   const pseudonymOf = new Map<string, string>();
   /** The full names the copies hold there, of two fields or whole. */
-  const carried = new Set<string>();
+  const carried = new RunFullNames();
   /**
    * What a copy's text holds that the source's did not, asked again once every
    * copy is read: a name one of them holds is the made-up one the run wrote
-   * there; any other is a real one, come after the run or from elsewhere.
+   * there; any other is a real one, come after the run or from elsewhere
+   * ({@link comeSince}).
    */
   const doubts: Array<() => void> = [];
+  /**
+   * Whether a copy's text holds a real name of the run its source's did not:
+   * one no copy holds. In a run that took up another
+   * ({@link CloneToVerify.takenUp}), only where the text gained more names
+   * than it lost: the name such a run writes for someone the first part wrote
+   * is on no copy, a source anonymized before may have someone else by it, and
+   * it stands where one of the source's stood.
+   *
+   * @param read - The source's text, when it is known.
+   */
+  const comeSince = (found: ReadonlySet<string>, value: string, read: string | undefined) => {
+    const made = carried.foundIn(value);
+    if ([...found].every((name) => made.has(name))) return false;
+    if (read === undefined || !clone.takenUp) return true;
+    const held = names.foundIn(read);
+    const heldMade = carried.foundIn(read);
+    const now = new Set([...names.foundIn(value), ...made]);
+    const gained = [...now].filter((name) => !held.has(name) && !heldMade.has(name)).length;
+    return gained > [...held].filter((name) => !now.has(name)).length;
+  };
   /** Note the names a copy holds, before any text is read for them. */
   const heldBy = (plan: ObjectPlan, id: string, row: Record<string, unknown>): void => {
     const valueIn = (lower: string): unknown =>
@@ -701,7 +733,9 @@ export async function verifyCloneMasking(
     for (const column of plan.columns) {
       if (!namesSomeoneWhole(plan.objectApiName, column.source)) continue;
       const whole = valueIn(column.target.toLowerCase());
-      if (typeof whole === 'string') for (const name of names.foundIn(whole)) carried.add(name);
+      if (typeof whole !== 'string') continue;
+      carried.add(nameKeyOf(whole));
+      for (const name of names.foundIn(whole)) carried.add(name);
     }
   };
   /**
@@ -737,7 +771,7 @@ export async function verifyCloneMasking(
       if ([...found].some((name) => held.has(name))) countName(plan, id, field, 'name');
       else {
         doubts.push(() => {
-          if ([...found].some((name) => !carried.has(name))) countName(plan, id, field, 'name');
+          if (comeSince(found, value, read)) countName(plan, id, field, 'name');
         });
       }
     }

@@ -214,6 +214,12 @@ describe('forge:verify-masking:request', () => {
     handler.setMaskingsHeld({ keep: (verification, orgId) => held.push({ verification, orgId }) });
   });
 
+  it('says of a run that took up another that it did, whose texts may hold a name no copy holds', async () => {
+    data.set('forge:history', [pastRun({ retryOf: 'forge-first', resumed: true })]);
+    await handler.handle(request({ forgeId: 'forge-run' }));
+    expect(mockVerifyCloneMasking.mock.calls[0]![1]).toMatchObject({ takenUp: true });
+  });
+
   it('sets the copies of what the run anonymized against their source records, in both orgs', async () => {
     expect(await handler.handle(request({ forgeId: 'forge-run' }))).toBe(true);
 

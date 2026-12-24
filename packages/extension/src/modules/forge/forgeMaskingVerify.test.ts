@@ -1156,6 +1156,53 @@ describe('verifyCloneMasking', () => {
       expect(verified.verdict).toBe('left');
     });
 
+    it('does not count a made-up name no copy holds, where a run taken up wrote it over one of the source’s, unless a real one came beside it', async () => {
+      // The run taken up gave the second contact another name than the first
+      // part had, and it is the third one's: the source was anonymized before.
+      const third = { source: '003S00000000003AAA', target: '003T00000000003AAA' };
+      const verify = (inSource: string, inTarget: string, takenUp = true) =>
+        verifyCloneMasking(
+          {
+            source: orgOf({
+              ...source(),
+              [SOURCE_1]: { ...source()[SOURCE_1], Description: inSource },
+              [third.source]: { Id: third.source, FirstName: 'Jo', LastName: 'Vance' },
+            }),
+            target: orgOf({
+              ...copies(),
+              [TARGET_1]: { ...copies()[TARGET_1], Description: inTarget },
+              [third.target]: { Id: third.target, FirstName: 'Sam', LastName: 'Birch' },
+            }),
+          },
+          cloneOf({
+            mode: 'everything',
+            records: [{ objectApiName: 'Contact', ids: [TARGET_1, TARGET_2, third.target] }],
+            remapTable: {
+              [SOURCE_1]: TARGET_1,
+              [SOURCE_2]: TARGET_2,
+              [third.source]: third.target,
+            },
+            anonymized: { Contact: ['FirstName', 'LastName', 'Description'] },
+            ...(takenUp ? { takenUp } : {}),
+          }),
+          OPTIONS,
+        );
+
+      const written = await verify('Robin Hale called.', 'Jo Vance called.');
+      expect(written.objects[0]!.elsewhere).toEqual([]);
+      expect(written.verdict).toBe('clean');
+
+      const left = [{ fieldApiName: 'Description', as: 'name', records: 1, ids: [TARGET_1] }];
+      // The name of the third copy stands for the one the source held, and a real one came beside it.
+      const beside = await verify('Robin Hale called.', 'Sam Birch called, then Jo Vance.');
+      expect(beside.objects[0]!.elsewhere).toEqual(left);
+      const added = await verify('Prefers mail.', 'Jo Vance called.');
+      expect(added.objects[0]!.elsewhere).toEqual(left);
+      // A run of one go wrote on a copy every name it wrote in a text.
+      const oneGo = await verify('Robin Hale called.', 'Jo Vance called.', false);
+      expect(oneGo.objects[0]!.elsewhere).toEqual(left);
+    });
+
     it('counts a generic contact’s name in another copy’s text, the field and the copies named', async () => {
       // "Customer Service" may be a team: the verdict counts it, the field says where.
       const rows = copies();
