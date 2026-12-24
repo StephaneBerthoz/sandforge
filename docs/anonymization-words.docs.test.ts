@@ -13,10 +13,12 @@
  *
  * What a clone replaces is held field by field in
  * `packages/extension/cli/mcpRealData.fields.test.ts`; its words are written
- * once, in `anonymizationWords.ts`, and held here to the pages.
+ * once, in `anonymizationWords.ts`, and held here to the pages. What stays in
+ * a text is given there with examples, each read here by the rule itself.
  *
  * Run from the repo root: npx vitest run docs/anonymization-words.docs.test.ts
  */
+import { createHmac } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +27,11 @@ import { describe, expect, it } from 'vitest';
 import {
   anonymizationWords,
   EVERYTHING_ADDS,
+  modeWords,
 } from '../packages/extension/cli/anonymizationWords.js';
+import { RunNames } from '../packages/extension/src/modules/dataops/runNames.js';
+import { redactShortText } from '../packages/extension/src/modules/dataops/shortTextRedaction.js';
+import { redactText } from '../packages/extension/src/modules/dataops/textRedaction.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -373,5 +379,106 @@ describe('what the pages and the help say the mode everything adds', () => {
     for (const page of ['docs/forge-reference.md', 'docs/modules/autopilot.md']) {
       expect(joined(read(page)), page).toContain(withTexts);
     }
+  });
+});
+
+/**
+ * A text as a run that anonymizes everything writes it, on the record of Jane
+ * Roe, a contact of Lumiere Fictive SAS: read as one of a single line, then
+ * as a long one. The run copies four other people, and two companies.
+ */
+function written(text: string): { oneLine: string; long: string } {
+  const names = new RunNames();
+  for (const [id, first, last] of [
+    ['003000000000001AAA', 'Marie', 'Dupont'],
+    ['003000000000002AAA', 'Rose', 'Waters'],
+    ['003000000000003AAA', '美咲', '田中'],
+    ['003000000000004AAA', 'Hope', 'Street'],
+  ]) {
+    names.addPerson({ id, first, last }, () => ({ first: 'Alex', last: 'Ashbury' }));
+  }
+  names.addCompany('001000000000001AAA', 'Lumiere Fictive SAS', () => 'Noroit Services');
+  names.addCompany('001000000000002AAA', 'Orange SA', () => 'Suroit Services');
+  const options = {
+    digest: (input: string) => createHmac('sha256', 'key').update(input).digest('hex'),
+    known: [
+      { original: 'Jane', masked: 'Robin', field: 'FirstName' },
+      { original: 'Roe', masked: 'Birch', field: 'LastName' },
+    ],
+    addresses: [{ original: 'https://www.acme.example/', masked: null, field: 'Website' }],
+    names: names.around({
+      Id: '003000000000009AAA',
+      AccountId: '001000000000001AAA',
+      Partner__c: '001000000000002AAA',
+    }),
+  };
+  return {
+    oneLine: redactShortText(text, { ...options, field: 'Subject' }),
+    long: redactText(text, options),
+  };
+}
+
+describe('what the pages say of a text, on examples the rule reads', () => {
+  const guide = joined(read('docs/mcp.md'));
+
+  it.each([
+    ['the name of another person of the run, in either order and any case', 'DUPONT Marie'],
+    ['the company the record is tied to', 'Lumiere Fictive SAS'],
+    ['the same without its legal form', 'Lumiere Fictive'],
+    ['two words that are also someone’s name', 'Hope Street'],
+    ['a phone in the groups of a country', '06 12 34 56 78'],
+    ['another country’s', '(212) 555-0123'],
+  ])('replaces %s, in a text of either length: %s', (_what, example) => {
+    expect(guide).toContain(example);
+    const { oneLine, long } = written(`Call ${example} today`);
+    expect(oneLine).not.toContain(example);
+    expect(long).not.toContain(example);
+  });
+
+  it.each([
+    ['a first name alone', 'Call Marie'],
+    ['a last name after an initial', 'J. Dupont'],
+    ['a name cut by markup', '<b>Marie</b> Dupont'],
+    ['a name in a file name', 'CV_Marie_Dupont.pdf'],
+    ['a name in a path', 'Marie/Dupont'],
+    ['a name two people share', 'Marie and Paul Dupont'],
+    ['a last name that reads as a verb', 'Rose waters the garden'],
+    ['a company by a common word', 'Orange'],
+    ['a company without its legal form, in lower case', 'lumiere fictive'],
+    ['a phone written with slashes', '06/12/34/56/78'],
+  ])('leaves %s, in a text of either length: %s', (_what, example) => {
+    expect(guide).toContain(example);
+    expect(written(example)).toEqual({ oneLine: example, long: example });
+  });
+
+  it.each([
+    ['the name of someone the run does not copy', 'Call Odile Marchal'],
+    ['a postal address', 'Meet at 9 rue du Port, 75001 Paris'],
+    ['a date', 'Born on 9/2/1984'],
+    ['a link but the record’s own', 'See https://other.example/p?x=1'],
+    ['a name in a language written without spaces', '田中美咲様より連絡'],
+  ])('leaves %s, in a text of either length', (_what, text) => {
+    expect(written(text)).toEqual({ oneLine: text, long: text });
+  });
+
+  it('leaves in a one-line text alone the digits in a row, the groups a code has and the record’s first name', () => {
+    for (const example of ['0612345678', '030 1234567', '612 345 678']) {
+      expect(guide).toContain(`\`${example}\``);
+      expect(written(example).oneLine, example).toBe(example);
+      expect(written(example).long, example).not.toContain(example);
+    }
+    expect(written('Call Jane')).toEqual({ oneLine: 'Call Jane', long: 'Call Robin' });
+    // Said beside them: a word that says phone, and the record's own website.
+    expect(written('Tel 0612345678').oneLine).not.toContain('0612345678');
+    expect(written('Mobile 0612345678').oneLine).not.toContain('0612345678');
+    expect(written('See acme.example').oneLine).toBe('See [REDACTED]');
+  });
+
+  it('says so in the words of a clone in the mode everything', () => {
+    expect(modeWords('everything').left).toBe(
+      'in a text, a first or a last name alone, the name of someone the run does not copy, a ' +
+        'postal address, a date and most links; in a one-line text, a phone number written as ' +
+        'digits in a row; and any field SandForge does not recognize',
+    );
   });
 });
