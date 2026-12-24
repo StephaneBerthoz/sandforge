@@ -385,7 +385,7 @@ describe('what the pages and the help say the mode everything adds', () => {
 /**
  * A text as a run that anonymizes everything writes it, on the record of Jane
  * Roe, a contact of Lumiere Fictive SAS: read as one of a single line, then
- * as a long one. The run copies five other people, and two companies.
+ * as a long one. The run copies six other people, and two companies.
  */
 function written(text: string): { oneLine: string; long: string } {
   const names = new RunNames();
@@ -395,6 +395,7 @@ function written(text: string): { oneLine: string; long: string } {
     ['003000000000003AAA', '美咲', '田中'],
     ['003000000000004AAA', 'Hope', 'Street'],
     ['003000000000005AAA', 'Zoé', 'Renard'],
+    ['003000000000006AAA', 'Max', 'Power'],
   ]) {
     names.addPerson({ id, first, last }, () => ({ first: 'Alex', last: 'Ashbury' }));
   }
@@ -445,6 +446,7 @@ describe('what the pages say of a text, on examples the rule reads', () => {
     ['a name in a path', 'Marie/Dupont'],
     ['a name two people share', 'Marie and Paul Dupont'],
     ['a last name that reads as a verb', 'Rose waters the garden'],
+    ['two everyday words that are a name with their capitals', 'Max power 3.5 kW'],
     ['a company by a common word', 'Orange'],
     ['a company without its legal form, in lower case', 'lumiere fictive'],
     ['a phone written with slashes', '06/12/34/56/78'],
