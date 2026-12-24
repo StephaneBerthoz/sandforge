@@ -5276,7 +5276,7 @@
     "saveIdMapCsv": "Salvar mapeamento de Ids (CSV)",
     "saveResultsCsv": "Salvar resultados (CSV)",
     "saveResultJson": "Salvar resultados (JSON)",
-    "anonymizedFields": "Campos anonimizados",
+    "anonymizedFields": "Campos pessoais substituídos",
     "tableView": "Visualização em tabela",
     "graphView": "Visualização em grafo",
     "direct": {
@@ -6008,6 +6008,7 @@
       "wouldLinkExisting": "Seriam vinculados a existentes",
       "wouldLinkToOwn": "Seriam vinculados a registros da execução",
       "wouldBeWrittenByThePlatform": "Seriam gravados pela plataforma",
+      "anonymizedFields": "Campos pessoais que uma execução real substituiria",
       "caption": "Verifica aqui cada registro, não envia nada.",
       "wholeOrg": "Para um clone da org inteira, Simular para no controle: além das contagens, só lê o que elas não dizem — os Ids dos registros que a execução reteria ou deixaria de lado e dos papéis de contato que a plataforma grava sozinha, e o tamanho dos e-mails e dos arquivos — e não grava nada, e diz o que a execução gravaria, tomaria das duas orgs e deixaria de fora. O ensaio não é oferecido: um ensaio mantém na memória cada linha que prepara."
     },

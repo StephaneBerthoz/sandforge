@@ -5276,7 +5276,7 @@
     "saveIdMapCsv": "Enregistrer la correspondance des Ids (CSV)",
     "saveResultsCsv": "Enregistrer les résultats (CSV)",
     "saveResultJson": "Enregistrer les résultats (JSON)",
-    "anonymizedFields": "Champs anonymisés",
+    "anonymizedFields": "Champs personnels remplacés",
     "tableView": "Vue tableau",
     "graphView": "Vue graphe",
     "direct": {
@@ -6008,6 +6008,7 @@
       "wouldLinkExisting": "Seraient rattachés à l'existant",
       "wouldLinkToOwn": "Seraient rattachés aux enregistrements de l'exécution",
       "wouldBeWrittenByThePlatform": "Seraient écrits par la plateforme",
+      "anonymizedFields": "Champs personnels qu'un clonage réel remplacerait",
       "caption": "Vérifie ici chaque enregistrement, n'envoie rien.",
       "wholeOrg": "Pour un clonage de toute l'org, Simuler s'arrête au contrôle : au-delà des décomptes, il ne lit que ce qu'ils ne disent pas — les ID des enregistrements que le clonage retiendrait ou laisserait de côté et des rôles de contact que la plateforme écrit elle-même, et la taille des e-mails et des fichiers — et n'écrit rien, et dit ce que le clonage écrirait, ce qu'il prendrait aux deux orgs et ce qu'il écarterait. La répétition n'est pas proposée : elle garde en mémoire chaque ligne qu'elle prépare."
     },

@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { ForgeExecutionError, ForgeExecutionResult } from '@sandforge/shared';
+import type { ForgeExecutionError, ForgeExecutionResult, ForgeGraphNode } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 import { isDraftsReport, isPassReport } from './forgeResultsExport';
 
@@ -100,6 +100,23 @@ export function failedRecordsOf(failures: readonly ForgeExecutionError[]): numbe
   return failures
     .filter((report) => !isPassReport(report) && !isDraftsReport(report))
     .reduce((sum, report) => sum + report.failedCount, 0);
+}
+
+/**
+ * How many personal fields the run replaced: those of the rows it wrote, or,
+ * for a run recorded before it kept them, those ticked on the objects it took.
+ * None when it anonymized nothing: its graph still names what discovery found,
+ * all of which it copied as it was.
+ */
+export function personalFieldsReplaced(
+  result: ForgeExecutionResult | null,
+  nodes: readonly ForgeGraphNode[],
+  anonymized: boolean | undefined,
+): number {
+  if (anonymized === false) return 0;
+  const written = result?.anonymizedAsWritten;
+  if (written) return written.reduce((sum, { fields }) => sum + fields.length, 0);
+  return nodes.reduce((sum, node) => sum + (node.included ? node.anonymizeFields.length : 0), 0);
 }
 
 /** What the sentence of a run's results is told. */

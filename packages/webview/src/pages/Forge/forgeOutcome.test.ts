@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { ForgeExecutionError, ForgeExecutionResult } from '@sandforge/shared';
+import type { ForgeExecutionError, ForgeExecutionResult, ForgeGraphNode } from '@sandforge/shared';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import { formatNumber } from '../../utils/formatters';
@@ -8,6 +8,7 @@ import {
   forgeOutcomeSentence,
   forgeShortfallsOf,
   failedRecordsOf,
+  personalFieldsReplaced,
   shortfallCount,
   userLookupsGivenUpOf,
   type ForgeOutcomeSentenceInput,
@@ -242,5 +243,36 @@ describe('currencyRowsOf', () => {
     } as unknown as ForgeExecutionResult;
     expect(currencyRowsOf(result)).toBe(4);
     expect(currencyRowsOf(null)).toBe(0);
+  });
+});
+
+describe('personalFieldsReplaced', () => {
+  const node = (over: Partial<ForgeGraphNode>): ForgeGraphNode =>
+    ({
+      objectApiName: 'Contact',
+      included: true,
+      anonymizeFields: ['Email', 'LastName'],
+      ...over,
+    }) as ForgeGraphNode;
+
+  it('counts the fields of the rows the run wrote, not those the target does not have', () => {
+    const result = {
+      anonymizedAsWritten: [
+        { objectApiName: 'Contact', fields: ['Email'], notInTarget: ['LastName'] },
+        { objectApiName: 'Account', fields: ['Name', 'Phone'] },
+      ],
+    } as unknown as ForgeExecutionResult;
+
+    expect(personalFieldsReplaced(result, [node({})], true)).toBe(3);
+  });
+
+  it('counts, for a run that did not keep them, the fields ticked on the objects it took', () => {
+    const left = node({ objectApiName: 'Lead', included: false });
+
+    expect(personalFieldsReplaced(null, [node({}), left], true)).toBe(2);
+  });
+
+  it('counts none for a run that anonymized nothing, whatever its graph names', () => {
+    expect(personalFieldsReplaced(null, [node({})], false)).toBe(0);
   });
 });

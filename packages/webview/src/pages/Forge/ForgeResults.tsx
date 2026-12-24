@@ -114,6 +114,7 @@ import {
   forgeOutcomeSentence,
   forgeShortfallsOf,
   failedRecordsOf,
+  personalFieldsReplaced,
   shortfallCount,
   userLookupsGivenUpOf,
   type ForgeShortfalls,
@@ -450,8 +451,8 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   const shortfalls = useMemo(() => forgeShortfallsOf(result), [result]);
 
   const anonymizedFieldCount = useMemo(
-    () => nodes.reduce((sum, n) => sum + n.anonymizeFields.length, 0),
-    [nodes],
+    () => personalFieldsReplaced(result, nodes, (result?.config ?? config)?.anonymizePII),
+    [result, nodes, config],
   );
 
   /*
@@ -1782,7 +1783,9 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           />
           <KPICard
             icon="shield"
-            label={t('forgeRun.anonymizedFields')}
+            label={t(
+              simulation ? 'forgeRun.simulation.anonymizedFields' : 'forgeRun.anonymizedFields',
+            )}
             value={anonymizedFieldCount}
             variant="default"
           />

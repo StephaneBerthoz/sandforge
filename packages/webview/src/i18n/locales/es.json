@@ -5276,7 +5276,7 @@
     "saveIdMapCsv": "Guardar correspondencia de Ids (CSV)",
     "saveResultsCsv": "Guardar resultados (CSV)",
     "saveResultJson": "Guardar resultados (JSON)",
-    "anonymizedFields": "Campos anonimizados",
+    "anonymizedFields": "Campos personales reemplazados",
     "tableView": "Vista de tabla",
     "graphView": "Vista de grafo",
     "direct": {
@@ -6008,6 +6008,7 @@
       "wouldLinkExisting": "Se vincularían a existentes",
       "wouldLinkToOwn": "Se vincularían a registros de la ejecución",
       "wouldBeWrittenByThePlatform": "Los escribiría la plataforma",
+      "anonymizedFields": "Campos personales que una ejecución real reemplazaría",
       "caption": "Comprueba aquí cada registro, no envía nada.",
       "wholeOrg": "Para un clon de toda la org, Simular se detiene en el control: más allá de los recuentos, solo lee lo que estos no dicen —los Id de los registros que la ejecución retendría o dejaría de lado y de los roles de contacto que la plataforma escribe por sí misma, y el tamaño de los correos y los archivos— y no escribe nada, y dice lo que la ejecución escribiría, tomaría de ambas orgs y dejaría fuera. No se ofrece el ensayo: un ensayo mantiene en memoria cada fila que prepara."
     },

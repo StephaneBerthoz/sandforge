@@ -5276,7 +5276,7 @@
     "saveIdMapCsv": "Id-Zuordnung speichern (CSV)",
     "saveResultsCsv": "Ergebnisse speichern (CSV)",
     "saveResultJson": "Ergebnisse speichern (JSON)",
-    "anonymizedFields": "Anonymisierte Felder",
+    "anonymizedFields": "Ersetzte personenbezogene Felder",
     "tableView": "Tabellenansicht",
     "graphView": "Graph-Ansicht",
     "direct": {
@@ -6008,6 +6008,7 @@
       "wouldLinkExisting": "Würden mit Vorhandenem verknüpft",
       "wouldLinkToOwn": "Würden mit Datensätzen des Laufs verknüpft",
       "wouldBeWrittenByThePlatform": "Würden von der Plattform geschrieben",
+      "anonymizedFields": "Personenbezogene Felder, die ein echter Lauf ersetzen würde",
       "caption": "Prüft hier jeden Datensatz, sendet nichts.",
       "wholeOrg": "Bei einem Klon der gesamten Org hält Simulieren an der Prüfung an: Über die Zählungen hinaus liest es nur, was sie nicht sagen – die IDs der Datensätze, die der Lauf zurückhalten oder beiseitelassen würde, und der Kontaktrollen, die die Plattform selbst schreibt, sowie die Größe der E-Mails und Dateien –, und schreibt nichts, und es sagt, was der Lauf schreiben, beiden Orgs abverlangen und auslassen würde. Probelauf wird nicht angeboten: Er hält jede vorbereitete Zeile im Speicher."
     },

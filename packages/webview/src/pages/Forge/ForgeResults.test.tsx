@@ -411,6 +411,28 @@ describe('ForgeResults', () => {
     expect(values[0].textContent).toBe('28');
   });
 
+  it('counts the personal fields the run replaced, and none where it copied them as they were', () => {
+    const [account, ...rest] = mockGraph.nodes;
+    mockGraph = {
+      ...mockGraph,
+      nodes: [{ ...account, anonymizeFields: ['Phone', 'Name'] }, ...rest],
+    };
+    mockResult = { ...makeMockResult(), graph: mockGraph, config: RUN_CONFIG } as typeof mockResult;
+    const { unmount } = render(<ForgeResults />);
+    const replaced = (): string | null =>
+      within(kpiCard('Personal fields replaced')).getByTestId('kpi-value').textContent;
+    expect(replaced()).toBe('2');
+
+    unmount();
+    mockResult = {
+      ...makeMockResult(),
+      graph: mockGraph,
+      config: { ...RUN_CONFIG, anonymizePII: false },
+    } as typeof mockResult;
+    render(<ForgeResults />);
+    expect(replaced()).toBe('0');
+  });
+
   it('counts the objects the run skipped, not the records discovery counted in their tables', () => {
     // A node's count is discovery's, of its whole table: a clone of one record
     // that skipped a large table read as having skipped every row of it.
@@ -1526,6 +1548,7 @@ describe('ForgeResults', () => {
       simulation();
       render(<ForgeResults />);
 
+      expect(kpiCard('Personal fields a real run would replace')).toBeDefined();
       expect(screen.getByTestId('forge-results-simulation').textContent).toContain(
         i18n.t('forgeRun.simulation.done'),
       );

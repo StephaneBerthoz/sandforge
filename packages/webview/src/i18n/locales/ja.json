@@ -4949,7 +4949,7 @@
     "saveIdMapCsv": "Id の対応を保存 (CSV)",
     "saveResultsCsv": "結果を保存 (CSV)",
     "saveResultJson": "結果を保存 (JSON)",
-    "anonymizedFields": "匿名化した項目",
+    "anonymizedFields": "置き換えた個人項目",
     "tableView": "テーブルビュー",
     "graphView": "グラフビュー",
     "direct": {
@@ -5592,6 +5592,7 @@
       "wouldLinkExisting": "既存にリンク予定",
       "wouldLinkToOwn": "この実行のレコードにリンク予定",
       "wouldBeWrittenByThePlatform": "プラットフォームによる書き込み予定",
+      "anonymizedFields": "実際の実行で置き換える個人項目",
       "caption": "ここですべてのレコードを確認し、何も送信しません。",
       "wholeOrg": "組織全体のクローンでは、シミュレーションはゲートで停止します。件数のほかに読むのは、件数ではわからないものだけです。実行が保留または除外するレコードと、プラットフォームが自ら書き込む取引先責任者の役割の ID、そしてメールとファイルのサイズです。何も書き込まず、実行が書き込む内容、両方の組織から使う量、除外するものを示します。リハーサルは提供されません。リハーサルは準備するすべての行をメモリに保持するためです。"
     },

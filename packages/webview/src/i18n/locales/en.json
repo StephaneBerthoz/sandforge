@@ -5276,7 +5276,7 @@
     "saveIdMapCsv": "Save Id map (CSV)",
     "saveResultsCsv": "Save results (CSV)",
     "saveResultJson": "Save results (JSON)",
-    "anonymizedFields": "Anonymized Fields",
+    "anonymizedFields": "Personal fields replaced",
     "tableView": "Table View",
     "graphView": "Graph View",
     "direct": {
@@ -6008,6 +6008,7 @@
       "wouldLinkExisting": "Would be linked to existing",
       "wouldLinkToOwn": "Would be linked to the run's records",
       "wouldBeWrittenByThePlatform": "Would be written by the platform",
+      "anonymizedFields": "Personal fields a real run would replace",
       "caption": "Checks every record here, sends nothing.",
       "wholeOrg": "For a clone of the whole org, Simulate stops at the gate: past the counts, it reads only what they cannot tell — the ids of the records the run would hold back or leave aside and of the contact roles the platform writes itself, and the size of the emails and files — and writes nothing, and says what the run would write, take of both orgs and leave out. Rehearse is not offered: a rehearsal holds every row it prepares."
     },
