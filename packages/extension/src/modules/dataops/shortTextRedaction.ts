@@ -16,7 +16,10 @@
  *   US one as it is written;
  * - a card number of fifteen to nineteen digits that passes Luhn, written as
  *   a card is, what stands beside it read apart (`cardNumbersIn`);
- * - a number written after its country code, of eight digits or more;
+ * - a number written after its country code, of eight digits or more, or as
+ *   a phone number is dialled at home: in the groups of a country, "06 12 34
+ *   56 78", "(212) 555-0123", or after a word that says phone, "Tel
+ *   0612345678" (`nationalPhonesIn`);
  * - a value the run writes over on the record — a name, an email, a phone —,
  *   a phone in any layout by its last eight digits.
  * A no-break, a narrow or a thin space is read as a space, a no-break hyphen
@@ -49,6 +52,7 @@
  */
 
 import { cardNumbersIn } from './cardNumbersInText.js';
+import { nationalPhonesIn } from './nationalPhones.js';
 import {
   AROUND,
   EMAIL_IN_TEXT,
@@ -95,6 +99,12 @@ interface Span {
   token?: string;
   /** For a phone of the record's: where else it may start (`HeldPhone`). */
   starts?: readonly number[];
+  /**
+   * For a phone without its country code: its digits, which a long text is
+   * given in its place. It reads no phone in "06/12/34/56/78" nor "12345678",
+   * and gives the same number to every layout of those it reads.
+   */
+  digits?: string;
 }
 
 /** Whether a French social security number's key is the one its first thirteen characters give. */
@@ -383,6 +393,9 @@ function provenSpans(
   }
   const held = heldPhonesIn(text, phones);
   const cards = cardNumbersIn(text, [...ibans, ...nirs, ...held.map(ownDigitsOf)]);
+  for (const { start, end, digits } of nationalPhonesIn(text)) {
+    if (!inLink(start)) spans.push({ start, end, digits });
+  }
   for (const { start, end } of numbersApartFrom(text, { held, ibans, cards })) {
     const proof = numberProof(text.slice(start, end), phones);
     if (proof === undefined) continue;
@@ -451,13 +464,13 @@ export function redactShortText(text: string, options: RedactionOptions): string
   if (spans.length === 0) return text;
   let redacted = '';
   let at = 0;
-  for (const { start, end, token } of spans) {
+  for (const { start, end, token, digits } of spans) {
+    const read = digits === undefined ? text.slice(start, end) : `+${digits}`;
     // The token of what proved it; or what a long text takes there: an
     // address or a number of the run's own, or what the run wrote over the
     // record's value.
     redacted +=
-      text.slice(at, start) +
-      (token ?? redactText(text.slice(start, end), { known, digest: options.digest }));
+      text.slice(at, start) + (token ?? redactText(read, { known, digest: options.digest }));
     at = end;
   }
   redacted += text.slice(at);

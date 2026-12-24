@@ -122,8 +122,9 @@ export interface ForgeRunAnonymization {
  */
 export const SHORT_TEXTS_LINE =
   'anonymize, mode everything: each text field of one line no rule names is read for an ' +
-  'address, an IBAN, a card or a social security number whose check holds, a number after ' +
-  "its country code and the record's name, email or phone, each replaced where it stands, a first " +
+  'address, an IBAN, a card or a social security number whose check holds, a phone number after ' +
+  "its country code, in a country's groups or after a word such as Tel, and the record's name, " +
+  'email or phone, each replaced where it stands, a first ' +
   'or a middle name only beside another of its names or alone in the field; any other code or number ' +
   'stays as read, and so does a name the record does not hold: ' +
   '--verify --values looks for the full names of the run in the copies';

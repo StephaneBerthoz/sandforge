@@ -1568,7 +1568,8 @@ describe('ForgeAnonymizer', () => {
     it('says what it reads short texts for, what it does not recognize there, and what finds it', () => {
       expect(SHORT_TEXTS_LINE).toMatch(/^anonymize, mode everything: /);
       expect(SHORT_TEXTS_LINE).toContain(
-        'an IBAN, a card or a social security number whose check holds, a number after its country code',
+        'an IBAN, a card or a social security number whose check holds, a phone number after its ' +
+          "country code, in a country's groups or after a word such as Tel, and the record's name",
       );
       // What is not proven is not promised: a number of any other kind stays.
       expect(SHORT_TEXTS_LINE).toContain('any other code or number stays as read');

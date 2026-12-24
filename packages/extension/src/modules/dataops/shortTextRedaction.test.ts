@@ -109,8 +109,7 @@ describe('redactShortText', () => {
       redactShortText(text, { known: KNOWN, digest, length: 80 });
     expect(redact('Mobile 04.98.76.54.32')).toBe('Mobile +33639981234');
     expect(redact('04-98-76-54-32')).toBe('+33639981234');
-    // The same layout of a number the record does not hold stays as read.
-    expect(redact('Mobile 06.12.34.56.78')).toBe('Mobile 06.12.34.56.78');
+    // A number the record does not hold, in groups no phone number has, stays as read.
     expect(redact('555-123-4567')).toBe('555-123-4567');
   });
 
@@ -122,9 +121,41 @@ describe('redactShortText', () => {
     expect(redact('Tel 04\u201398\u201376\u201354\u201332')).toBe('Tel +33639981234');
     expect(redact('Tel 04  98  76  54  32')).toBe('Tel +33639981234');
     expect(redact('Tel +33 (0)4 98 76 54 32')).toBe('Tel +33639981234');
-    // Split so, a number the record does not hold stays as read.
-    expect(redact('Tel 06/12/34/56/78')).toBe('Tel 06/12/34/56/78');
+    // Split so, a number the record does not hold stays as read, but after a word that says phone.
+    expect(redact('06/12/34/56/78')).toBe('06/12/34/56/78');
     expect(redact('Ref 2024/1105/0001')).toBe('Ref 2024/1105/0001');
+  });
+
+  it('replaces a phone number written without its country code, in the groups of a country or after a word that says phone', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+    for (const [text, around] of [
+      ['Call Odile on 06 12 34 56 78 today', ['Call Odile on ', ' today']],
+      ['Callback (212) 555-0123, urgent', ['Callback ', ', urgent']],
+      ['212-555-0123 x12', ['', '']],
+      ['London 020 7946 0958', ['London ', '']],
+      ['Mobile 06.12.34.56.78', ['Mobile ', '']],
+      ['Tel 06/12/34/56/78', ['Tel ', '']],
+      ['Tel: 0612345678', ['Tel: ', '']],
+      ['tel0612345678', ['tel', '']],
+      ['Telefon 12345678', ['Telefon ', '']],
+      ['Tel 06\u00a012\u00a034\u00a056\u00a078', ['Tel ', '']],
+    ] as const) {
+      const redacted = redact(text);
+      expect(redacted.startsWith(around[0]) && redacted.endsWith(around[1]), redacted).toBe(true);
+      expect(redacted.slice(around[0].length, redacted.length - around[1].length)).toMatch(
+        /^\+3363998\d{4}$/,
+      );
+    }
+    // The same number, whatever its layout, takes the number a long text gives it.
+    expect(redact('Tel 06/12/34/56/78')).toBe(`Tel ${redactText('06 12 34 56 78', { digest })}`);
+    // The record's own phone takes the one the run wrote over it.
+    expect(redact('Tel 0498765432 / 0612345678')).toMatch(/^Tel \+33639981234 \/ \+3363998\d{4}$/);
+    // A card, and a link, keep what they are.
+    expect(redact('Tel 4111 1111 1111 1111')).toBe('Tel [CARD NUMBER]');
+    expect(redact('https://shop.example/?tel=0612345678')).toBe(
+      'https://shop.example/?tel=0612345678',
+    );
   });
 
   it('takes the record’s phone run into a word, or typed with a slash in its own field', () => {

@@ -44,8 +44,9 @@
  *   a number or a picklist: emptied;
  * - a short text no rule names (`shortTextsOf`): what proves to be personal
  *   data in it replaced where it stands, an address, an IBAN, a card or a
- *   social security number whose check holds, a number written after its
- *   country code, the row's name, email or phone, a first or a middle name
+ *   social security number whose check holds, a phone number after its
+ *   country code, in a country's groups or after a word that says phone, the
+ *   row's name, email or phone, a first or a middle name
  *   only beside another of its names or alone in the field
  *   (`redactShortText`); any other code or number stays, and so does a name
  *   the row does not hold.
@@ -819,8 +820,9 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
     const count = texts.reduce((sum, [, names]) => sum + names.length, 0);
     lines.push(
       `  ${count} short text(s) of ${texts.length} object(s) no rule names, read for an address, ` +
-        'an IBAN, a card or a social security number whose check holds, a number after its ' +
-        "country code and the row's name, email or phone, each replaced where it stands, a " +
+        'an IBAN, a card or a social security number whose check holds, a phone number after its ' +
+        "country code, in a country's groups or after a word such as Tel, and the row's name, " +
+        'email or phone, each replaced where it stands, a ' +
         'first or a middle name only beside another of its names or alone in the field; any other code or number, ' +
         'and a name the row does not hold, stay as read (--json names each)',
     );

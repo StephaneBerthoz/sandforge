@@ -299,7 +299,7 @@ const CURRENCY_BEFORE = new RegExp(
 const CURRENCY_REACH = 16;
 
 /** Whether a currency stands just before a number or just after it, and is no other number's. */
-function besideItsCurrency(before: string, after: string): boolean {
+export function besideItsCurrency(before: string, after: string): boolean {
   return CURRENCY_AFTER.test(after) || CURRENCY_BEFORE.test(before);
 }
 
@@ -390,7 +390,8 @@ const EXTENSION_AFTER = new RegExp(`^${EXTENSION}(?![\\p{L}\\p{N}])`, 'iu');
  * word start another number, "poste 4111 1111 1111 1111", whose rest was left
  * in clear, or count something, "x 3 boxes".
  */
-const EXTENSION_TAKEN = /^\s*(?:x|(?:ext\.?|extension|poste)\s*)\d{1,6}(?![\p{L}\p{N}]|[ .-]?\d)/iu;
+export const EXTENSION_TAKEN =
+  /^\s*(?:x|(?:ext\.?|extension|poste)\s*)\d{1,6}(?![\p{L}\p{N}]|[ .-]?\d)/iu;
 
 /** How far after a number its extension is looked for. */
 const EXTENSION_REACH = 20;

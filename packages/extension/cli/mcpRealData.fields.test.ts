@@ -207,7 +207,7 @@ const VALUES: Record<string, unknown> = {
  * address.
  */
 const SUBJECT =
-  'Call Quentin Lemaire on 06 12 34 56 78 or +33 6 39 98 74 01, q.lemaire@home.example';
+  'Call Quentin Lemaire on 06 12 34 56 78 or +33 6 39 98 74 01, q.lemaire@home.example (order 0498070615)';
 
 /**
  * What a text of the source says: a person, their numbers, an address of
@@ -617,7 +617,7 @@ describe('what a clone an agent starts from a production org sends the target, f
     );
   });
 
-  it('asked to anonymize everything, takes an email and a number after its country code out of a subject, and leaves a number dialled at home', async () => {
+  it('asked to anonymize everything, takes an email and a number out of a subject, dialled at home or after its country code, and leaves an order number', async () => {
     const everything = { anonymizeEverything: true };
     const subjects: string[] = [];
     await clone(CASE, everything);
@@ -628,8 +628,8 @@ describe('what a clone an agent starts from a production org sends the target, f
     }
 
     for (const subject of subjects) {
-      expect(subject).not.toMatch(/98 74 01|q\.lemaire@/);
-      expect(subject).toContain(' on 06 12 34 56 78 or ');
+      expect(subject).not.toMatch(/98 74 01|q\.lemaire@|06 12 34 56 78/);
+      expect(subject).toMatch(/ on \+3363998\d{4} or \+3363998\d{4}, .+ \(order 0498070615\)$/);
     }
     // An email holds the name of who sent it: its own, taken out of its subject.
     expect(subjects.map((subject) => subject.includes('Quentin Lemaire'))).toEqual([
@@ -639,7 +639,7 @@ describe('what a clone an agent starts from a production org sends the target, f
       false,
     ]);
     expect(modeWords('everything').left).toContain(
-      'a number without its country code in a one-line text',
+      'a phone number written as digits in a row in a one-line text',
     );
   });
 

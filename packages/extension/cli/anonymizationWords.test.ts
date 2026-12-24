@@ -58,8 +58,8 @@ describe('anonymizationWords', () => {
       'Replaced in the fields SandForge recognizes: the names of people and accounts, emails, ' +
         'phone numbers, birthdates, addresses, websites, what the source org classifies as personal, and, ' +
         "in texts, emails, phone numbers and the record's own names. Copied as they are: anyone " +
-        "else's name or a postal address in a text, a number without its country code in a " +
-        'one-line text, and any field SandForge does not recognize. ' +
+        "else's name or a postal address in a text, a phone number written as digits in a row in " +
+        'a one-line text, and any field SandForge does not recognize. ' +
         'Read the texts before you share the copy.',
     );
   });
