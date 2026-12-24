@@ -4167,7 +4167,53 @@ describe('sandforge-mcp: a checkpoint replayed into another org', () => {
       await c.close();
     });
 
-    it('says of a replay by mask alone what stays, and asks the person before it writes; of one that does not mask, nothing', async () => {
+    it('says of a replay that masks nothing that it does not mask, confirmed or not, and that the dry run it follows asked for everything where it did', async () => {
+      const { ran, run } = scripts((_script, args) => answering(args));
+      const c = client(run);
+      await c.initialized();
+      const write = { ...asked, dryRun: false, maxRecords: 12 };
+      const ASIS = 'It does not mask: personal data goes as the checkpoint holds it';
+      const FOLLOWS =
+        'The dry run before it asked for everything, this call does not: give ' +
+        'anonymizeEverything: true here too for the replay to go as the dry run said.';
+
+      // No dry run of this server asked for more.
+      await c.call('checkpoint_replay', { ...asked, dryRun: true });
+      const plain = textOf(await c.call('checkpoint_replay', write));
+      expect(plain).toContain(ASIS);
+      expect(plain).not.toContain(FOLLOWS);
+
+      await c.call('checkpoint_replay', { ...asked, dryRun: true, anonymizeEverything: true });
+      const unconfirmed = await c.call('checkpoint_replay', write);
+      expect(unconfirmed.structuredContent).toMatchObject({ refusal: { code: 'CONFIRM' } });
+      expect(textOf(unconfirmed)).toContain(ASIS);
+      expect(textOf(unconfirmed)).toContain(FOLLOWS);
+      const masked = textOf(await c.call('checkpoint_replay', { ...write, mask: true }));
+      expect(masked).toContain('It goes in the mode standard: ');
+      expect(masked).toContain(FOLLOWS);
+      // Another org's replay follows no dry run of this one.
+      expect(textOf(await c.call('checkpoint_replay', { ...write, target: 'SB2' }))).not.toContain(
+        FOLLOWS,
+      );
+
+      const confirmed = await c.call('checkpoint_replay', { ...write, confirm: 'SB' });
+      expect(ran.at(-1)?.args).not.toContain(FLAG);
+      expect(textOf(confirmed)).toContain('This replay does not mask: personal data went as the');
+      expect(textOf(confirmed)).toContain(
+        'The dry run before it asked for everything, this call did not',
+      );
+      // Given again, as the refusal says, it goes in everything, and nothing is left to say.
+      const again = await c.call('checkpoint_replay', {
+        ...write,
+        confirm: 'SB',
+        anonymizeEverything: true,
+      });
+      expect(ran.at(-1)?.args).toContain(FLAG);
+      expect(textOf(again)).not.toContain('The dry run before it');
+      await c.close();
+    });
+
+    it('says of a replay by mask alone what stays, and asks the person before it writes; of one that does not mask, that it does not', async () => {
       const { run } = scripts((_script, args) => answering(args));
       const c = client(run);
       await c.initialized();
@@ -4181,6 +4227,7 @@ describe('sandforge-mcp: a checkpoint replayed into another org', () => {
           '(anonymizeEverything: true in the dry run and in the replay), or copied as they are?',
       );
       expect(textOf(asIs)).not.toContain('This replay is masked');
+      expect(textOf(asIs)).toContain('This replay does not mask: personal data goes as the');
       expect(textOf(asIs)).not.toContain('Ask the person using you before you confirm');
       await c.close();
     });

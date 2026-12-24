@@ -27,6 +27,7 @@ import {
 import { anonymizationWords, briefWords } from './anonymizationWords.js';
 import { commandOf } from './invocation.js';
 import type { ClonePlanReceipt } from './mcpClonePlans.js';
+import { lessThanItsDryRun } from './mcpReplayDryRuns.js';
 
 /** The parameter that has everything anonymized, as a call gives it. */
 export const EVERYTHING_PARAMETER = 'anonymizeEverything: true';
@@ -160,16 +161,26 @@ const COPIES: ReadonlySet<string> = new Set([
  * without a word.
  *
  * @param line - The arguments its script would run with.
+ * @param server - The server asked, whose dry run of a replay the call follows.
  */
-export function modeOfUnconfirmed(tool: string, line: readonly string[]): string {
+export function modeOfUnconfirmed(tool: string, line: readonly string[], server?: object): string {
   if (!COPIES.has(tool)) return '';
   if (line.includes(ANONYMIZE_EVERYTHING_FLAG)) return 'It goes in the mode everything. ';
-  // A replay that does not mask has no mode: its dry run says whether it may go so.
-  if (tool === 'checkpoint_replay' && !line.includes('--mask')) return '';
+  const less = lessThanItsDryRun(server, line)
+    ? `The dry run before it asked for everything, this call does not: give ${EVERYTHING_PARAMETER} ` +
+      'here too for the replay to go as the dry run said. '
+    : '';
+  if (tool === 'checkpoint_replay' && !line.includes('--mask')) {
+    return `It does not mask: ${UNMASKED_REPLAY_WORDS}. ${less}`;
+  }
   return tool === 'clone_org'
     ? 'Its plan goes in the mode standard. '
-    : `It goes in the mode standard: ${EVERYTHING_PARAMETER} has it go further, given here too. `;
+    : `It goes in the mode standard: ${EVERYTHING_PARAMETER} has it go further, given here too. ${less}`;
 }
+
+/** What a replay that does not mask writes; no tool keeps the emails and phone numbers as they are. */
+export const UNMASKED_REPLAY_WORDS =
+  'personal data goes as the checkpoint holds it, its emails and phone numbers made unreachable';
 
 /** The records a terminal's clone takes as `clone_records` takes them, as its flag writes them. */
 export const CLONE_RECORDS_QUERY_WORDS = '--query "SELECT Id FROM <object> WHERE … LIMIT <n>"';

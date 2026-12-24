@@ -19,6 +19,7 @@ import {
   realDataRefusalOf,
   scopedRealDataWords,
 } from './mcpRealData';
+import { keepReplayDryRun } from './mcpReplayDryRuns';
 
 /*
  * What the server's clones of a record and of a query say of a production
@@ -187,14 +188,24 @@ describe('how far a clone of a tool goes', () => {
     }
     expect(modeOfUnconfirmed('clone_org', ['--json'])).toBe('Its plan goes in the mode standard. ');
     expect(modeOfUnconfirmed('env_apply', ['--json'])).toBe('');
-    // A replay that masks says its mode as a clone does; one that does not has none.
+    // A replay that masks says its mode as a clone does; one that does not, that it does not.
     expect(modeOfUnconfirmed('checkpoint_replay', ['replay', '--mask', '--json'])).toBe(
       'It goes in the mode standard: anonymizeEverything: true has it go further, given here too. ',
     );
     expect(modeOfUnconfirmed('checkpoint_replay', ['replay', '--anonymize-everything'])).toBe(
       'It goes in the mode everything. ',
     );
-    expect(modeOfUnconfirmed('checkpoint_replay', ['replay', '--json'])).toBe('');
+    const asIs = ['replay', '--checkpoint', 'ck', '--target', 'SB', '--json'];
+    const words =
+      'It does not mask: personal data goes as the checkpoint holds it, its emails and phone ' +
+      'numbers made unreachable. ';
+    expect(modeOfUnconfirmed('checkpoint_replay', asIs)).toBe(words);
+    const server = {};
+    keepReplayDryRun(server, [...asIs, '--dry-run', '--anonymize-everything']);
+    expect(modeOfUnconfirmed('checkpoint_replay', asIs, server)).toBe(
+      `${words}The dry run before it asked for everything, this call does not: give ` +
+        'anonymizeEverything: true here too for the replay to go as the dry run said. ',
+    );
   });
 
   it('refuses a value of the variable it does not know, which it took for nothing, naming the two it does', () => {

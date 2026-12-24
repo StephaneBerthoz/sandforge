@@ -50,9 +50,31 @@ describe('the masking of checkpoint_replay', () => {
     expect(replayMaskingLines({ dryRun: false, anonymizeEverything: true }, 3, EVERYTHING)).toEqual(
       [said(replayMaskingWords('everything'))],
     );
-    for (const answer of [undefined, 'text', {}, { choices: { mask: false } }]) {
+    for (const answer of [undefined, 'text', {}]) {
       expect(replayMaskingLines({ dryRun: true }, 0, answer)).toEqual([]);
     }
     expect(replayMaskingLines({ verify: true }, 0, MASKED)).toEqual([]);
+  });
+
+  it('says of one that masks nothing that it does not, before and after, and names the replay that would, once it did less than its dry run said', () => {
+    const asIs = { choices: { mask: false } };
+    const words =
+      'personal data goes as the checkpoint holds it, its emails and phone numbers made unreachable';
+    expect(replayMaskingLines({ dryRun: true }, 0, asIs)).toEqual([
+      `This replay does not mask: ${words}.`,
+    ]);
+    expect(replayMaskingLines({ dryRun: false }, 3, asIs)).toEqual([
+      `This replay does not mask: ${words.replace('goes', 'went')}.`,
+    ]);
+    // Refused, it wrote nothing.
+    expect(replayMaskingLines({ dryRun: false }, 1, asIs)).toEqual([]);
+
+    for (const answer of [asIs, MASKED]) {
+      expect(replayMaskingLines({ dryRun: false }, 0, answer, true).at(-1)).toContain(
+        'The dry run before it asked for everything, this call did not: what it said it would ' +
+          'replace was not all replaced. checkpoint_replay with again: true and ' +
+          'anonymizeEverything: true, dry-run first,',
+      );
+    }
   });
 });

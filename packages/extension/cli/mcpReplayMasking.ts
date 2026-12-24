@@ -12,11 +12,13 @@ import { EVERYTHING_ADDS, replayMaskingWords } from './anonymizationWords.js';
 import { FAILED_EXIT } from './exitCodes.js';
 import {
   EVERYTHING_PARAMETER,
+  UNMASKED_REPLAY_WORDS,
   askedByTheServer,
   everythingFlagOf,
   lessRefused,
   modeOfCall,
 } from './mcpRealData.js';
+import { keepReplayDryRun, lessThanItsDryRun } from './mcpReplayDryRuns.js';
 
 /** What of a call says how its replay masks. */
 interface MaskingArgs {
@@ -64,29 +66,54 @@ export function replayRefusedFirst(raw: Record<string, unknown>): string | undef
 /** What a replay's answer says of its masking, as `--json` writes it. */
 const answerSchema = z.object({
   choices: z.object({
-    mask: z.literal(true),
+    mask: z.boolean(),
     anonymizationMode: z.enum(['standard', 'everything']).optional(),
   }),
 });
 
-/** The mode an answer says its replay masks in; none of one that does not mask, or did not say. */
-function modeOfAnswer(answer: unknown): RunAnonymizationMode | undefined {
+/** The mode an answer says its replay masks in, `none` of one that does not; undefined when it does not say. */
+function modeOfAnswer(answer: unknown): RunAnonymizationMode | 'none' | undefined {
   const read = answerSchema.safeParse(answer);
-  return read.success ? (read.data.choices.anonymizationMode ?? 'standard') : undefined;
+  if (!read.success) return undefined;
+  return read.data.choices.mask ? (read.data.choices.anonymizationMode ?? 'standard') : 'none';
 }
 
 /**
- * What the server adds to the answer of a replay that masks, or of its dry
- * run: what is masked and what is not, and, before anything is written, the
- * question the person answers, as for a clone. Nothing of one that does not
- * mask, of a verification, nor of a replay refused, which wrote nothing.
+ * What the server adds to the answer of a replay, or of its dry run: that it
+ * does not mask, or what is masked and what is not, and, before anything is
+ * written, the question the person answers, as for a clone. Nothing of a
+ * verification, nor of a replay refused, which wrote nothing.
+ *
+ * @param less - Whether it asked for less than the dry run before it (`lessThanItsDryRun`).
  */
-export function replayMaskingLines(args: MaskingArgs, code: number, answer: unknown): string[] {
+export function replayMaskingLines(
+  args: MaskingArgs,
+  code: number,
+  answer: unknown,
+  less = false,
+): string[] {
   const asks = args.dryRun === true;
   const mode = modeOfAnswer(answer);
   if (mode === undefined || args.verify === true || (!asks && code === FAILED_EXIT)) return [];
+  const follows = less
+    ? [
+        'The dry run before it asked for everything, this call did not: what it said it would ' +
+          'replace was not all replaced. checkpoint_replay with again: true and ' +
+          `${EVERYTHING_PARAMETER}, dry-run first, replays it so in its place, once the person ` +
+          'using you has agreed to it.',
+      ]
+    : [];
+  if (mode === 'none') {
+    return [
+      asks
+        ? `This replay does not mask: ${UNMASKED_REPLAY_WORDS}.`
+        : `This replay does not mask: ${UNMASKED_REPLAY_WORDS.replace('goes', 'went')}.`,
+      ...follows,
+    ];
+  }
   return [
     `This replay is masked. ${replayMaskingWords(mode)}${askedByTheServer({ mode }, args)}`,
+    ...follows,
     ...(asks && mode === 'standard'
       ? [
           'Ask the person using you before you confirm, and wait for the answer: should most of ' +
@@ -98,4 +125,21 @@ export function replayMaskingLines(args: MaskingArgs, code: number, answer: unkn
       ? [`Give ${EVERYTHING_PARAMETER} again in the replay: without it, it masks as mask says.`]
       : []),
   ];
+}
+
+/** The end of a call of `checkpoint_replay`, as far as its masking is read. */
+interface ReplayEnd {
+  ran: { code: number };
+  run: { args: readonly string[] };
+  parts: { answer?: unknown };
+  /** The server that ran it. */
+  context: object;
+}
+
+/** {@link replayMaskingLines} of a call that ended, held to the dry run before it; a dry run is kept. */
+export function replayMaskingSaid(args: MaskingArgs, ended: ReplayEnd): string[] {
+  const { args: line } = ended.run;
+  if (args.dryRun === true) keepReplayDryRun(ended.context, line);
+  const less = args.dryRun === false && lessThanItsDryRun(ended.context, line);
+  return replayMaskingLines(args, ended.ran.code, ended.parts.answer, less);
 }

@@ -108,7 +108,7 @@ import {
 import {
   REPLAY_EVERYTHING_WORDS,
   replayMaskingFlags,
-  replayMaskingLines,
+  replayMaskingSaid,
   replayRefusedFirst,
 } from './mcpReplayMasking.js';
 import {
@@ -958,6 +958,7 @@ export function confirmRefusal(
   org: string,
   given: string | undefined,
   line: readonly string[] = [],
+  server?: object,
 ): string {
   const asked =
     given === undefined
@@ -966,7 +967,7 @@ export function confirmRefusal(
   return (
     `${served.definition.name} writes to ${org}: it ${served.writes ?? 'writes to the org'}. ` +
     `This call ${asked}. ` +
-    modeOfUnconfirmed(served.definition.name, line) +
+    modeOfUnconfirmed(served.definition.name, line, server) +
     (served.readFirst !== undefined ? `Before it, ${served.readFirst}. ` : '') +
     `Give confirm: "${org}" once the person using you has agreed to this write. Refused: ` +
     'nothing was read or written.'
@@ -3785,9 +3786,10 @@ export const TOOLS: readonly ServedTool[] = [
     after: (args, answer, context) =>
       args.dryRun === true ? replayWriteHint(args, answer, context.writeOrgs) : [],
     // Whatever its code: a configuration a replay lacks is a refusal, exit 1.
-    settle: async (args, _prepared, { ran, parts }) => {
+    settle: async (args, _prepared, settling) => {
+      const { ran, parts } = settling;
       const words = replayConfigWords(args, `${ran.stderr}\n${ran.stdout}`);
-      const masking = replayMaskingLines(args, ran.code, parts.answer);
+      const masking = replayMaskingSaid(args, settling);
       return { ...parts, added: [...parts.added, ...masking, ...(words ? [words] : [])] };
     },
     run: (args) => ({ script: 'sandforge-checkpoint', args: checkpointReplayLine(args) }),
@@ -5150,7 +5152,7 @@ export function serve(options: ServeOptions): Serving {
         if (busy) return { result: completed(era, { ...refused(busy.code, busy.message) }) };
         if (call.confirm !== call.writesTo) {
           const line = 'args' in call.run ? call.run.args : [];
-          const unconfirmed = confirmRefusal(served, call.writesTo, call.confirm, line);
+          const unconfirmed = confirmRefusal(served, call.writesTo, call.confirm, line, context);
           return { result: completed(era, { ...refused('CONFIRM', unconfirmed) }) };
         }
         // Nothing awaited since the org was found free: a call sent with this one finds it taken.
