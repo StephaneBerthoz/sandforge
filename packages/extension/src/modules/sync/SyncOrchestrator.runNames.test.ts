@@ -109,6 +109,7 @@ const TARGET: Record<string, TargetWriteFields> = Object.fromEntries(
     Contact: [
       text('FirstName', 'string', 40),
       text('LastName', 'string', 80),
+      text('AssistantName', 'string', 40),
       lookup('AccountId', 'Account'),
     ],
     Case: [text('Subject'), lookup('AccountId', 'Account')],
@@ -319,6 +320,23 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     );
     // Counts alone: no name read reaches what the run says.
     expect(JSON.stringify(result)).not.toMatch(/Marie|Dupont|Orange Bleue/i);
+  });
+
+  it('knows the assistant a contact names before the account whose text names her goes in, in no request more', async () => {
+    const source = SOURCE();
+    source.Contact[0].AssistantName = 'Rosalie Marchand';
+    source.Account[0].Description = 'Call Rosalie Marchand first.';
+    const { deps, written, did } = orgs({ source });
+
+    await new SyncOrchestrator(deps).execute(config());
+
+    const assistant = String(written.Contact[0].AssistantName);
+    expect(assistant).not.toContain('Marchand');
+    expect(written.Account[0].Description).toBe(`Call ${assistant} first.`);
+    expect(did.filter((each) => each.startsWith('SELECT'))).toEqual([
+      'SELECT Id, Name FROM Account ORDER BY Id LIMIT 200001',
+      'SELECT Id, FirstName, LastName, AssistantName FROM Contact ORDER BY Id LIMIT 200001',
+    ]);
   });
 
   it('reads on a delta run the names of the people who did not change, under the filter of the object', async () => {

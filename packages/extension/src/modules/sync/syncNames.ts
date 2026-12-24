@@ -7,8 +7,10 @@
  * `Id` and the name fields alone: an account's note goes in before the contact
  * it names is read. Under the
  * object's own filter and no watermark: a delta run writes a text that
- * changed, and reads nothing of the people who did not. A name held whole, the
- * one a case was opened under, is taken as its record is read.
+ * changed, and reads nothing of the people who did not. What a contact or an
+ * account names whole, an assistant or a spouse, is read with it; the name a
+ * case was opened under is taken as the case is written, for the texts after
+ * it.
  *
  * Nothing of a name leaves it: what it reports is counts, objects and codes.
  */
@@ -170,7 +172,7 @@ export class SyncNames {
       const { objectApiName } = config;
       try {
         const named = this.fieldsOf(config, await askedAgain(fields, stopped));
-        const { person, company } = named;
+        const { person, company, whole } = named;
         if (!person && !(company && objectApiName === 'Account')) continue;
         const described = await askedAgain(() => {
           requests++;
@@ -193,7 +195,9 @@ export class SyncNames {
         const marks = objectApiName === 'Contact' ? [shown.get('ispersonaccount')] : [];
         const select = [
           ...new Set(
-            ['Id', ...(both ? pair : []), ofCompany, ...marks].filter((name) => name !== undefined),
+            ['Id', ...(both ? pair : []), ofCompany, ...whole.map(from), ...marks].filter(
+              (name) => name !== undefined,
+            ),
           ),
         ];
         const counted: SyncNamesSource = {

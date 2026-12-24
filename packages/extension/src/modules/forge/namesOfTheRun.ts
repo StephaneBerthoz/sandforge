@@ -193,7 +193,9 @@ export function namesStatement(
 
 /**
  * How an object's names are read ahead, and the columns that takes: people by
- * two fields, and the accounts. Undefined for any other object.
+ * two fields, and the accounts, with what else their records name whole — an
+ * assistant, a spouse. Undefined for any other object: the name a case was
+ * opened under is taken as the case is written, for the texts after it.
  */
 async function readAheadOf(
   objectApiName: string,
@@ -202,9 +204,9 @@ async function readAheadOf(
   if (!copied(objectApiName)) return undefined;
   const fields = await describe(objectApiName);
   const as = asOf(objectApiName, [...fields]);
-  const { person, company } = nameFieldsOf(as);
+  const { person, company, whole } = nameFieldsOf(as);
   if (!person && !(company && objectApiName === 'Account')) return undefined;
-  const columns = [person?.first, person?.middle, person?.last, company];
+  const columns = [person?.first, person?.middle, person?.last, company, ...whole];
   if (objectApiName === 'Contact') columns.push('IsPersonAccount');
   const shown = new Set(fields.flatMap((field) => (field.queryable === false ? [] : [field.name])));
   return {

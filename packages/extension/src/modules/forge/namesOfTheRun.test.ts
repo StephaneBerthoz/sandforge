@@ -224,6 +224,27 @@ describe('the names read before the first write', () => {
     expect(names.report()).toEqual({ namesInTexts: { people: 1, companies: 0 } });
   });
 
+  it('reads what a contact names whole with it, and nothing of a case ahead of its rows', async () => {
+    const pages = vi.fn(reading().pages);
+    await new NamesOfTheRun(anonymize).readAhead(
+      NODES,
+      reading({
+        pages,
+        describe: async (object) => [
+          field('Id'),
+          ...FIELDS[object].map((name) => field(name)),
+          field('AssistantName'),
+        ],
+        as: (object) => of(object, [...FIELDS[object], 'AssistantName']),
+      }),
+    );
+
+    expect(pages.mock.calls.map(([object, select]) => [object, select])).toEqual([
+      ['Account', ['Id', 'Name', 'AssistantName']],
+      ['Contact', ['Id', 'FirstName', 'LastName', 'AssistantName']],
+    ]);
+  });
+
   it('reads no more rows of an object than its bound, one past it, where no statement bounds them', async () => {
     const read: string[] = [];
     const names = new NamesOfTheRun(anonymize, 1);

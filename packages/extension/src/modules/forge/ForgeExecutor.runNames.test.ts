@@ -386,6 +386,23 @@ describe('a clone in the mode everything, the names of its other records', () =>
     ]);
   });
 
+  it('knows the assistant a contact names before the account whose text names her goes in, in no request more', async () => {
+    const source: Org = structuredClone(SOURCE);
+    source.Contact.fields.push(text('AssistantName', 'string', 40));
+    source.Contact.rows[0]['AssistantName'] = 'Rosalie Marchand';
+    source.Account.rows[0]['Description'] = 'Call Rosalie Marchand first.';
+
+    const { copies, timeline } = await clone('everything', {}, { source });
+
+    const assistant = String(copies.get(MARIE)?.['AssistantName']);
+    expect(assistant).not.toContain('Marchand');
+    expect(copies.get(ACME)?.['Description']).toBe(`Call ${assistant} first.`);
+    expect(timeline.filter((soql) => /LIMIT 200001$/.test(soql))).toHaveLength(3);
+    expect(timeline).toContain(
+      'SELECT Id, FirstName, LastName, AssistantName FROM Contact ORDER BY Id LIMIT 200001',
+    );
+  });
+
   it('reads no more of a run that reads everything first, whose names it holds', async () => {
     const { timeline } = await clone('everything', { beforeWrite: async () => undefined });
 
