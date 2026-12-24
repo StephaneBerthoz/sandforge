@@ -614,5 +614,150 @@ describe('DataOpsHandler — what a masking reads', () => {
       expect(answer).toMatchObject({ status: 'success', recordsProcessed: 2, recordsNotMasked: 0 });
       expect(answer?.message).toContain('1 record(s) of its snapshot');
     });
+
+    describe('left by the run a resume carries on, in an object that run had finished', () => {
+      const CONTACTS_THEN_LEADS = [...EMAIL, { ...EMAIL[0], fieldPattern: 'Lead.Email' }];
+      const lead = (n: number): SlicedRow => ({ ...person(n, 'lead'), Id: idOf('00Q', n) });
+      /** The statements the org refuses from now on. */
+      let refuses: (soql: string) => boolean;
+      beforeEach(() => {
+        refuses = () => false;
+      });
+
+      /**
+       * Two contacts, a third created once the snapshot is read, then 250
+       * leads whose first 200 are masked when the run `m1` is cancelled.
+       */
+      async function stoppedInLeads(): Promise<{
+        contacts: SlicedOrg;
+        leads: SlicedOrg;
+        templateId: string;
+      }> {
+        const contacts = meanwhileOrg(2, (o) => o.insert(person(3)));
+        let stopped = false;
+        const leads = new SlicedOrg(
+          Array.from({ length: 250 }, (_, i) => lead(i + 1)),
+          {
+            objectApiName: 'Lead',
+            afterUpdate: () => {
+              if (!stopped) registry.abort('m1');
+              stopped = true;
+            },
+          },
+        );
+        const of = (name: string): Record<string, (...args: unknown[]) => unknown> =>
+          (name === 'Lead' ? leads : contacts).connection as never;
+        vi.mocked(getJsforceConnection).mockResolvedValue({
+          ...contacts.connection,
+          query: (soql: string, options?: unknown) =>
+            refuses(soql)
+              ? Promise.reject(new Error('QUERY_TIMEOUT: Your query request was running too long.'))
+              : of(/ FROM (\w+)/.exec(soql)?.[1] ?? '').query(soql, options),
+          describe: (name: string) => of(name).describe(name),
+          sobject: (name: string) => of(name).sobject(name),
+        } as never);
+        const templateId = await template(CONTACTS_THEN_LEADS);
+        await run({ templateId, objects: ['Contact', 'Lead'], snapshot: true });
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          cancelled: true,
+          recordsNotMasked: 51,
+          recordsNotInSnapshot: 1,
+        });
+        return { contacts, leads, templateId };
+      }
+      const resume = (templateId: string): Promise<void> =>
+        run({ templateId, objects: ['Contact', 'Lead'], resumeFrom: 'm1' }, 'm2');
+      const verified = async (): Promise<MaskingVerification> => {
+        await send('dataops:anonymize:verify', { backupId: 'm1-snapshot' }, 'v1', verifier);
+        return last('dataops:anonymize:verify:response') as unknown as MaskingVerification;
+      };
+
+      it('is counted and named by the resume, which ends partial with every other record masked', async () => {
+        const { contacts, leads, templateId } = await stoppedInLeads();
+
+        await resume(templateId);
+
+        expect(new Set(emails(leads))).toEqual(new Set([MASKED]));
+        expect(emails(contacts)).toEqual([MASKED, MASKED, 'person3@corp-sample.test']);
+        const answer = last('dataops:anonymize:response');
+        expect(answer).toMatchObject({
+          status: 'partial',
+          recordsProcessed: 50,
+          recordsNotMasked: 1,
+          recordsNotInSnapshot: 1,
+        });
+        expect((answer?.objects as unknown[])[0]).toMatchObject({
+          objectApiName: 'Contact',
+          notMasked: 1,
+          notInSnapshot: 1,
+          notInSnapshotIds: [idOf('003', 3)],
+        });
+        expect(answer?.message).toContain('(Contact 1)');
+        expect(await verified()).toMatchObject({ verdict: 'incomplete', totals: { notKept: 1 } });
+      });
+
+      it('is masked by the whole run the resume names, which ends in success and leaves nothing to resume', async () => {
+        const { contacts, templateId } = await stoppedInLeads();
+        await resume(templateId);
+
+        await run({ templateId, objects: ['Contact', 'Lead'], snapshot: true }, 'm3');
+
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          status: 'success',
+          recordsNotMasked: 0,
+        });
+        expect(new Set(emails(contacts))).toEqual(new Set([MASKED]));
+        await send(
+          'dataops:anonymize:coverage',
+          { templateId, objects: ['Contact', 'Lead'] },
+          'c1',
+        );
+        expect(last('dataops:anonymize:coverage:response')?.checkpoint).toBeUndefined();
+      });
+
+      it('is counted no more once it was deleted: the resume says so and ends in success', async () => {
+        const { contacts, templateId } = await stoppedInLeads();
+        contacts.delete(idOf('003', 3));
+
+        await resume(templateId);
+
+        const answer = last('dataops:anonymize:response');
+        expect(answer).toMatchObject({ status: 'success', recordsNotMasked: 0 });
+        expect(answer).not.toHaveProperty('recordsNotInSnapshot');
+        expect(answer?.message).toContain('1 record(s) an earlier run left (Contact 1)');
+        expect(await verified()).toMatchObject({ verdict: 'clean', totals: { notKept: 0 } });
+      });
+
+      it('is counted no more once another masking wrote it, as the address it holds proves', async () => {
+        const { contacts, templateId } = await stoppedInLeads();
+        const other = await template([{ fieldPattern: 'Contact.Email', ruleType: 'fake' }]);
+        await run({ templateId: other, snapshot: true, where: "(Email LIKE 'person3%')" }, 'o1');
+        expect(contacts.row(idOf('003', 3))?.Email).toMatch(/@example\.invalid$/);
+
+        await resume(templateId);
+
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          status: 'success',
+          recordsNotMasked: 0,
+        });
+      });
+
+      it.each([
+        ['what it holds now proves nothing', false],
+        ['the org would not read it', true],
+      ])('stays counted when %s', async (_why, unread) => {
+        const { contacts, templateId } = await stoppedInLeads();
+        Object.assign(contacts.row(idOf('003', 3)) ?? {}, { Email: 'new@corp-sample.test' });
+        refuses = (soql) => unread && soql.includes(' FROM Contact WHERE Id IN (');
+
+        await resume(templateId);
+
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          status: 'partial',
+          recordsNotMasked: 1,
+          recordsNotInSnapshot: 1,
+        });
+      });
+    });
   });
 });

@@ -238,6 +238,16 @@ describe('a journal no process writes any more, adopted', () => {
     expect(load('tpl-2')).not.toHaveProperty('snapshot');
   });
 
+  it('says beside where its objects stand the rows the run left as its snapshot holds no copy of them', () => {
+    const left = { records: 1, ids: [idOf(150)] };
+    const progress = contactProgress({ notInSnapshot: left });
+    begin(journalsOf(), progress)?.sent(progress, batchOf(1, 200));
+
+    const adopted = journalsOf().adopted('org-1', 'tpl-1').load('org-1', 'tpl-1', FINGERPRINT);
+
+    expect(adopted?.objects[0]).toMatchObject({ afterId: idOf(200), notInSnapshot: left });
+  });
+
   it('keeps where a call tried again the rows the org refused, and holds them unconfirmed', () => {
     const progress = contactProgress({
       done: true,

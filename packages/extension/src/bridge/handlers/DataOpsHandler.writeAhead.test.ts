@@ -677,6 +677,49 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     expect(org.rows.slice(4000, 4200)).toEqual(masked.slice(4000, 4200));
   });
 
+  it('names, in the resume of a run killed before it could, the contact that run left as its snapshot holds no copy of it', async () => {
+    // Kept with the snapshot, or in the journal alone: a window killed may
+    // not have written its own state.
+    for (const stateLost of [false, true]) {
+      const run = `run-${stateLost}`;
+      const org = contactsOrg(600, 2);
+      const [late] = org.rows.splice(99, 1);
+      const { query } = org.connection;
+      org.connection.query = async (soql: string) => {
+        if (soql.includes(' ORDER BY Id LIMIT ') && !org.rows.includes(late)) {
+          org.rows.splice(99, 0, late);
+        }
+        return query(soql);
+      };
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      void processOver().send('dataops:anonymize', { ...MASK, snapshot: true }, run);
+      await org.hung;
+      const key = `backup:${run}-snapshot`;
+      if (stateLost) {
+        const kept = config.get<{ masking: Record<string, unknown> }>(key)!;
+        const masking = { ...kept.masking };
+        delete masking.notInSnapshot;
+        config.set(key, { ...kept, masking }, 'backups');
+      }
+
+      const next = processOver();
+      const offered = await offeredBy(next, MASK, 'coverage');
+      expect(offered?.id).toBe(run);
+      await next.send('dataops:anonymize', { ...MASK, resumeFrom: run }, `${run}-2`);
+
+      expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
+        status: 'partial',
+        recordsNotMasked: 1,
+        recordsNotInSnapshot: 1,
+        objects: [{ objectApiName: 'Contact', notInSnapshot: 1, notInSnapshotIds: [idOf(100)] }],
+      });
+      expect(org.rows.filter((r) => /^person/.test(String(r.Email)))).toEqual([late]);
+      expect(config.get(key)).toMatchObject({
+        masking: { notInSnapshot: [{ objectApiName: 'Contact', records: 1, ids: [idOf(100)] }] },
+      });
+    }
+  });
+
   it('leaves no journal once a run ended', async () => {
     const org = contactsOrg(300);
     vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);

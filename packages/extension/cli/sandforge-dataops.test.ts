@@ -1455,6 +1455,55 @@ describe('sandforge-dataops', () => {
       expect(late.Email).not.toBe(before.Email);
     });
 
+    it('exits 3 from the resume too while a contact the run before it left keeps its values, and names it; 0 once it is deleted', async () => {
+      for (const deleted of [false, true]) {
+        rmSync(store, { recursive: true, force: true });
+        orgIs('Developer Edition');
+        const rows = contactsOf(700, 700);
+        const [late] = rows.splice(99, 1);
+        let created = false;
+        const { update } = orgOf(rows, (soql) => {
+          if (soql.includes(' ORDER BY Id LIMIT ') && !created) {
+            created = true;
+            rows.splice(99, 0, late);
+          }
+          return undefined;
+        });
+        const answers = update.getMockImplementation()!;
+        update.mockImplementationOnce(async (batch) => {
+          process.emit('SIGINT');
+          return answers(batch);
+        });
+        const line = ['anonymize', '--org', 'ORG', '--object', 'Contact'];
+        const how = ['--template', 'tpl-gdpr-standard', '--yes', '--json'];
+        expect(await run(...line, ...how)).toBe(130);
+        if (deleted) rows.splice(99, 1);
+
+        stdout = '';
+        stderr = '';
+        process.exitCode = undefined;
+        const code = await run(...line, ...how, '--resume');
+
+        expect(code ?? 0).toBe(deleted ? 0 : 3);
+        const answered = (
+          JSON.parse(stdout) as { posted: Array<{ type: string; payload: unknown }> }
+        ).posted.find((m) => m.type === 'dataops:anonymize:response')?.payload;
+        expect(answered).toMatchObject(
+          deleted
+            ? { status: 'success', recordsNotMasked: 0 }
+            : {
+                status: 'partial',
+                recordsNotMasked: 1,
+                recordsNotInSnapshot: 1,
+                objects: [{ objectApiName: 'Contact', notInSnapshotIds: [late.Id] }],
+              },
+        );
+        expect(rows.filter((r) => String(r.Email).startsWith('person'))).toEqual(
+          deleted ? [] : [late],
+        );
+      }
+    });
+
     it('says in a dry run that a run would be refused when an object holds more records than a snapshot holds, naming --slices: exit 1', async () => {
       // The refusal came after the guard and the snapshot's read, and named
       // the editor's setting, which a command line has none of; then it sent

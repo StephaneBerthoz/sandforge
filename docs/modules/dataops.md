@@ -382,7 +382,13 @@ mask:
   backup can never bring back, and nothing is masked in slices. A resume takes
   no backup: the run it resumes took one, whose records alone it masks, and it
   is refused once that backup is deleted -- a run in slices resumed backs up
-  each slice it has left
+  each slice it has left. The records the runs before it left for want of a
+  copy are counted and named with its own, and it ends partial for them too:
+  it reads them again as it ends, and counts no more one deleted since, nor
+  one whose masked fields are empty or hold only what a masking writes, an
+  address at `example.invalid` or a constant of its rules. A made-up name
+  reads as a name: a record another masking gave one stays counted, until a
+  whole run masks every record
 - **Every field of the template, or nothing.** Once the records are counted,
   and before Production Guard is asked, a run looks up every field its
   template names on the objects that hold records. A describe lists only what

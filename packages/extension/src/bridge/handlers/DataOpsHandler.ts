@@ -5101,6 +5101,7 @@ export class DataOpsHandler implements DomainHandler {
     return new HeldBySnapshot(snapshotId, {
       resumed: own === undefined,
       batches: (objectApiName) => this.backupBatches(snapshotId, objectApiName),
+      left: () => configStore.get<BackupMeta>(`backup:${snapshotId}`)?.masking?.notInSnapshot ?? [],
       keep: (left) => keepNotInSnapshot(configStore, snapshotId, left, log),
     });
   }
@@ -6604,6 +6605,7 @@ export class DataOpsHandler implements DomainHandler {
           ...(from?.unconfirmed?.length ? { unconfirmed: [...from.unconfirmed] } : {}),
           // Of a run in slices, the slice its position is in: the file read on past it.
           ...(from?.slice ? { slice: { ...from.slice } } : {}),
+          ...(from?.notInSnapshot ? { notInSnapshot: { ...from.notInSnapshot } } : {}),
         };
         let toRead = 0;
         /** Count the rows past `afterId`, or say why the run ends on a count the org gave up. */
@@ -7051,6 +7053,7 @@ export class DataOpsHandler implements DomainHandler {
         );
       }
       copies = this.copiesOf(snapshot?.operationId, carriesOn);
+      copies?.carryOn(work);
       // Its head written before the first call, in place of the journal the run's start adopted.
       const { orgId, templateId } = payload;
       const standing = (): MaskingStanding => ({
@@ -7546,7 +7549,7 @@ export class DataOpsHandler implements DomainHandler {
           ) => void,
         ): Promise<boolean> => {
           // Of a run that keeps the values first, only the rows its snapshot holds.
-          const records = copies?.only(tally, rowsRead) ?? rowsRead;
+          const records = copies?.only({ tally, progress }, rowsRead) ?? rowsRead;
           forCheckpoints.rows(safeObj, records);
           // Each row by the rules its kind of account can hold: see `maskedFields`.
           const rulesOfEach = records.map(rulesOf);
@@ -7832,6 +7835,25 @@ export class DataOpsHandler implements DomainHandler {
         }
         if (cancelled || usageAtStop()) break;
         copies?.toItsEnd(tally);
+      }
+
+      if (!cancelled && !usageAtStop()) {
+        await copies?.settle(work, (w) => ({
+          fields: () =>
+            this.maskedFields(
+              described,
+              w.tally.objectApiName,
+              this.maskingRules(w.objectName, w.objectRules, runKey),
+              this.maskingRules(w.objectName, w.personRules, runKey),
+            ),
+          rows: async (soql) => {
+            const rows = await rowsById(conn, w.tally.objectApiName, soql);
+            noteApiUsage(`dataops:anonymize query ${w.tally.objectApiName}`);
+            return rows;
+          },
+          stopped: () => stop.signal.aborted || usageAtStop() !== undefined,
+          log: this.deps.log,
+        }));
       }
 
       // What field history is still to delete — the resume's, of the run it

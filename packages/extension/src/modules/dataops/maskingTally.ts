@@ -40,13 +40,20 @@ export interface MaskingTally extends ReadBackCount {
   late?: number;
   /**
    * Of a run that keeps the values first, rows left as they are because its
-   * snapshot holds no copy of them (`heldBySnapshot.ts`): a new run masks them.
+   * snapshot holds no copy of them (`heldBySnapshot.ts`): a new run masks
+   * them. Of a resume, those the runs it carries on left are among them.
    */
   notInSnapshot?: number;
   /** The Ids of those, the first of them. */
   notInSnapshotIds?: string[];
-  /** Of a resume, whose rows were counted once the snapshot was taken: those are among `total`. */
-  countedSince?: true;
+  /**
+   * Of a resume, whose rows were counted once the snapshot was taken, those
+   * it read itself: they are among `total`, where the ones left before lie
+   * behind the rows it counted.
+   */
+  notInSnapshotRead?: number;
+  /** Of a resume, those the runs before it left that hold nothing to mask any more: counted no more. */
+  settledSince?: number;
   /** Rows the snapshot holds that had left the filter of the run, or the org, when it read them. */
   leftSince?: number;
 }
@@ -65,7 +72,7 @@ export function notReached(tally: MaskingTally): number {
       tally.refused -
       tally.unanswered -
       (tally.deletedSince ?? 0) -
-      (tally.countedSince ? (tally.notInSnapshot ?? 0) : 0),
+      (tally.notInSnapshotRead ?? 0),
   );
 }
 
@@ -194,11 +201,11 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
  * updated, the rows the org refused as failed, and the rows the run never
  * reached — a cancel, the API limit or the failure it ended on kept them from
  * the org — or left for want of a copy as not sent. An object with no row to
- * mask is left out.
+ * mask, and none left, is left out.
  */
 export function maskingAuditCounts(tallies: readonly MaskingTally[]): AuditObjectCounts[] {
   return tallies
-    .filter((t) => t.total > 0 || t.masked + t.refused > 0)
+    .filter((t) => t.total > 0 || t.masked + t.refused + (t.notInSnapshot ?? 0) > 0)
     .map((t) => {
       const left = notReached(t) + (t.notInSnapshot ?? 0);
       return {

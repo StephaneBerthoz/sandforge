@@ -55,6 +55,13 @@ export const MAX_CHECKPOINT_REFUSED = 2_000;
  */
 export const MAX_HISTORY_PENDING = 10_000;
 
+/**
+ * The most Ids named per object of the records a masking left because its
+ * snapshot holds no copy of them: past it, they are counted. They are kept
+ * with the snapshot and with where the run stopped, written whole each time.
+ */
+export const MAX_NOT_IN_SNAPSHOT_NAMED = 2_000;
+
 /** A record id, 15 or 18 letters and digits: what goes into a statement as it is. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 
@@ -98,6 +105,19 @@ export const progressSchema = z.object({
    */
   slice: z
     .object({ setId: z.string().min(1).max(200), index: z.number().int().positive() })
+    .optional(),
+  /**
+   * The rows left as they are because the run's snapshot holds no copy of
+   * them, over the run and the ones it carries on: how many, and the first of
+   * them. A resume counts those that lie behind `afterId` without reading them
+   * again, and meets the others, of a page the run stopped in. Kept beside the
+   * position, so that a run killed says both or neither.
+   */
+  notInSnapshot: z
+    .object({
+      records: z.number().int().positive(),
+      ids: z.array(z.string().regex(RECORD_ID)).max(MAX_NOT_IN_SNAPSHOT_NAMED),
+    })
     .optional(),
 });
 

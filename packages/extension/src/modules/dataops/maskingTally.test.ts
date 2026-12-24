@@ -88,20 +88,27 @@ describe('the tally of a masking run', () => {
     });
     expect(maskingAuditCounts([tally])[0]).toMatchObject({ updated: 2, notSent: 1 });
     // Nothing was refused: the run did what it holds to, and says what it left.
-    const alone = tallyOf('Contact', { total: 1, notInSnapshot: 1, countedSince: true });
+    const alone = tallyOf('Contact', { total: 1, notInSnapshot: 1, notInSnapshotRead: 1 });
     expect(maskingStatus([alone], false)).toBe('partial');
+    // Left by the run a resume carries on: no row of the resume's own count, and said all the same.
+    const before = tallyOf('Contact', { notInSnapshot: 1 });
+    expect(maskingStatus([before], false)).toBe('partial');
+    expect(maskingAuditCounts([before])).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', updated: 0, notSent: 1 }),
+    ]);
   });
 
   it('counts them once in a resume, whose own count of the rows holds them', () => {
     const stopped = tallyOf('Contact', {
       total: 10,
       masked: 3,
-      notInSnapshot: 2,
-      countedSince: true,
+      // Two it read, and one the run before it left, behind the rows it counted.
+      notInSnapshot: 3,
+      notInSnapshotRead: 2,
       done: false,
     });
 
-    expect(maskingTotals([stopped]).recordsNotMasked).toBe(7);
+    expect(maskingTotals([stopped]).recordsNotMasked).toBe(8);
     expect(rowsToResume([stopped])).toBe(5);
   });
 });
