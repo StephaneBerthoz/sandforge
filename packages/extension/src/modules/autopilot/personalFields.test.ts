@@ -484,6 +484,84 @@ describe('every personal field, the mode everything', () => {
   });
 });
 
+describe('a personal field the org requires', () => {
+  const REQUIRED = { nillable: false };
+  const CONTACT_THERE: ObjectDescribeResult = {
+    ...CONTACT,
+    fields: [
+      field('Id', 'id', { createable: false, updateable: false }),
+      field('Geburtsdatum__c', 'date', REQUIRED),
+      field('Site__Latitude__s', 'double', REQUIRED),
+      field('Company_Website__c', 'url', REQUIRED),
+      field('Home__CountryCode__s', 'picklist', REQUIRED),
+      field('Date_Naissance__c', 'date'),
+    ],
+  };
+
+  it('takes a made-up value where the mode everything would empty it, and the plan says so', () => {
+    const detected = detectPersonalFields(
+      new PIIDetector(),
+      new Map([['Contact', CONTACT_THERE]]),
+      undefined,
+      true,
+    );
+    const engine = new ComplianceEngine();
+    const rules = engine.generateRules(engine.buildProfile('every_personal_field', detected));
+    const [row] = new SmartAnonymizer(undefined, 'required-salt').anonymize(
+      [
+        {
+          Id: '003xx000001',
+          Geburtsdatum__c: '1984-02-09',
+          Site__Latitude__s: 48.8,
+          Company_Website__c: 'https://a.example',
+          Home__CountryCode__s: 'FR',
+          Date_Naissance__c: '1984-02-09',
+        },
+      ],
+      rules,
+      'Contact',
+    );
+
+    // Emptied, the target refuses the whole record (REQUIRED_FIELD_MISSING).
+    expect(row).toMatchObject({
+      Geburtsdatum__c: '1970-01-01',
+      Site__Latitude__s: 0,
+      Company_Website__c: expect.stringMatching(/^fake_[0-9a-f]{8}$/),
+      // The org's list is not known here: emptied, and the org names it.
+      Home__CountryCode__s: null,
+      Date_Naissance__c: null,
+    });
+    expect(Object.fromEntries(rules.map((r) => [r.fieldApiName, r.method]))).toEqual({
+      Geburtsdatum__c: 'fake',
+      Site__Latitude__s: 'fake',
+      Company_Website__c: 'fake',
+      Home__CountryCode__s: 'nullify',
+      Date_Naissance__c: 'nullify',
+    });
+  });
+
+  it('is not emptied by a choice of the review either', () => {
+    const detected = detectPersonalFields(
+      new PIIDetector(),
+      new Map([['Contact', CONTACT_THERE]]),
+      undefined,
+      true,
+    );
+    const engine = new ComplianceEngine();
+    const rules = engine.generateRules(
+      engine.buildProfile('every_personal_field', detected, [
+        { objectApiName: 'Contact', fieldApiName: 'Geburtsdatum__c', method: 'nullify' },
+      ]),
+    );
+    const [row] = new SmartAnonymizer(undefined, 'required-salt').anonymize(
+      [{ Id: '003xx000001', Geburtsdatum__c: '1984-02-09' }],
+      rules,
+      'Contact',
+    );
+    expect(row.Geburtsdatum__c).toBe('1970-01-01');
+  });
+});
+
 describe('what a run writes over the values it anonymizes', () => {
   /** Every framework that anonymizes. */
   const FRAMEWORKS: ComplianceFrameworkType[] = [

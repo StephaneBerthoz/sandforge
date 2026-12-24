@@ -736,6 +736,8 @@ export interface AutopilotAnonymizationRule extends BaseAnonymizationRule {
   readonly fieldType?: string;
   /** The most characters the field takes, when the describe says: a written value is held to it. */
   readonly fieldLength?: number;
+  /** Set when the org requires the field: it takes a made-up value where the method empties it. */
+  readonly required?: true;
   /** Set when only the source org's classification of the field named it, not the detector. */
   readonly orgClassified?: true;
 }
@@ -765,6 +767,8 @@ export interface PIIFieldDetection {
   readonly fieldType: string;
   /** The most characters the field takes, when the describe says. */
   readonly fieldLength?: number;
+  /** Set when the org requires the field, by the describe. */
+  readonly required?: true;
   /** PII category detected */
   readonly piiCategory: PIICategory;
   /**

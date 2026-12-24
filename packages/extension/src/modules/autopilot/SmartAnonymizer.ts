@@ -8,6 +8,8 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 import type { AutopilotAnonymizationRule, AnonymizedPersona, ApiName } from '@sandforge/shared';
 
+import { madeUpWhereRequired } from '../dataops/requiredValues.js';
+
 /** Local alias matching the autopilot domain name. */
 type AnonymizationRule = AutopilotAnonymizationRule;
 
@@ -475,15 +477,30 @@ export class SmartAnonymizer {
         // Emptied, the field says nothing of the person — a gender, a marital
         // status the detector names. A date and a number are emptied too, and
         // a checkbox — a disability declared — unticked, as it is never empty.
-        record[rule.fieldApiName] = takesNoText(rule.fieldType)
+        const written = takesNoText(rule.fieldType)
           ? rule.fieldType?.toLowerCase() === CHECKBOX_TYPE
             ? false
             : null
           : fitted(this.applyMethod(rule, String(value), recordId), rule.fieldLength);
+        record[rule.fieldApiName] =
+          written === null && rule.required === true ? this.madeUp(rule, recordId) : written;
       }
     }
 
     return records;
+  }
+
+  /** What a field the org requires takes in place of nothing, which costs the whole record. */
+  private madeUp(rule: AnonymizationRule, recordId: string): string | number | null {
+    const token = this.tokenOf(rule.fieldApiName, recordId);
+    return madeUpWhereRequired(rule.fieldType ?? 'string', token, rule.fieldLength) ?? null;
+  }
+
+  /** A record's own hex digits for a field, keyed: they say nothing of its id. */
+  private tokenOf(fieldApiName: string, recordId: string): string {
+    return createHmac('sha256', this.hashSalt)
+      .update(`fake:${fieldApiName}:${recordId}`)
+      .digest('hex');
   }
 
   /** Apply a single anonymization method to a value. */
@@ -541,9 +558,7 @@ export class SmartAnonymizer {
     }
     // Fallback: a fixed-width token keyed with the salt, so it cannot be
     // matched back to a record id by recomputing it.
-    const token = createHmac('sha256', this.hashSalt)
-      .update(`fake:${fieldApiName}:${recordId}`)
-      .digest('hex');
+    const token = this.tokenOf(fieldApiName, recordId);
     switch (fieldType?.toLowerCase()) {
       case 'email':
         return `fake_${token.slice(0, 8)}${UNDELIVERABLE_DOMAIN}`;

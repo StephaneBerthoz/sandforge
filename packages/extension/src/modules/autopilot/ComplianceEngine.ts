@@ -23,6 +23,7 @@ import type {
   ComplianceReportEntry,
   ComplianceObjectSummary,
 } from '@sandforge/shared';
+import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { takesNoText } from './SmartAnonymizer.js';
 
 /** Autopilot anonymization rule (re-aliased for readability). */
@@ -42,9 +43,29 @@ const ALL_METHODS: readonly AnonymizationMethod[] = [
   'generalize',
 ] as const;
 
-/** A detection's field length, for its rule: what a written value is held to. */
-function lengthOf(detection: PIIFieldDetection): { fieldLength?: number } {
-  return detection.fieldLength !== undefined ? { fieldLength: detection.fieldLength } : {};
+/** What a detection says its field holds, for its rule: a length a written value is held to, a requirement. */
+function heldTo(detection: PIIFieldDetection): Pick<AnonymizationRule, 'fieldLength' | 'required'> {
+  return {
+    ...(detection.fieldLength !== undefined ? { fieldLength: detection.fieldLength } : {}),
+    ...(detection.required === true ? { required: true as const } : {}),
+  };
+}
+
+/**
+ * The method a rule says, as the anonymizer writes it: a field that takes no
+ * text is emptied whatever the method, and a field the org requires takes a
+ * made-up value where the method empties it.
+ */
+function writtenMethodOf(
+  detection: PIIFieldDetection,
+  method: AnonymizationMethod,
+): AnonymizationMethod {
+  const written = takesNoText(detection.fieldType) ? 'nullify' : method;
+  return written === 'nullify' &&
+    detection.required === true &&
+    madeUpWhereRequired(detection.fieldType, '00000000') !== undefined
+    ? 'fake'
+    : written;
 }
 
 /**
@@ -91,7 +112,8 @@ export class ComplianceEngine {
    * Maps each PII detection to the appropriate method per framework rules.
    * User overrides take priority over framework rules. A picked value, a date
    * and a number are emptied whatever either says, as the anonymizer empties
-   * them (`takesNoText`): the plan says what the run writes.
+   * them (`takesNoText`), or made up where the org requires them: the plan
+   * says what the run writes.
    * @param profile - The compliance profile to generate rules from.
    * @returns An array of anonymization rules, one per PII field (excluding skipped overrides).
    */
@@ -119,12 +141,12 @@ export class ComplianceEngine {
         rules.push({
           objectApiName: detection.objectApiName,
           fieldApiName: detection.fieldApiName,
-          method: takesNoText(detection.fieldType) ? 'nullify' : override.method,
+          method: writtenMethodOf(detection, override.method),
           piiCategory: detection.piiCategory,
           aiConfidence: detection.confidence,
           userOverridden: true,
           fieldType: detection.fieldType,
-          ...lengthOf(detection),
+          ...heldTo(detection),
         });
         continue;
       }
@@ -135,11 +157,12 @@ export class ComplianceEngine {
         detection.suggestedMethod,
       );
 
-      const method = takesNoText(detection.fieldType)
-        ? 'nullify'
-        : matchingRule && matchingRule.requiredMethod !== 'any'
+      const method = writtenMethodOf(
+        detection,
+        matchingRule && matchingRule.requiredMethod !== 'any'
           ? matchingRule.requiredMethod
-          : detection.suggestedMethod;
+          : detection.suggestedMethod,
+      );
 
       rules.push({
         objectApiName: detection.objectApiName,
@@ -150,7 +173,7 @@ export class ComplianceEngine {
         userOverridden: false,
         // What a value invented for the field has to be: see SmartAnonymizer.
         fieldType: detection.fieldType,
-        ...lengthOf(detection),
+        ...heldTo(detection),
         ...(detection.detectionMethod === 'org_classification'
           ? { orgClassified: true as const }
           : {}),
