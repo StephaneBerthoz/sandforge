@@ -3151,11 +3151,11 @@ export const TOOLS: readonly ServedTool[] = [
       '(module "forge") or Sync (module "sync") created, as that script\'s --remove --json does; ' +
       'a Sync run also gives the records it wrote over their values back. run is the summary ' +
       "file the run's --json was saved to, its run file or journal, or, for Seed and Sync, its " +
-      'run id. Records changed since the run are kept, unless includeChanged. A production org ' +
-      'is refused. preview: true says per object what it would delete, what is gone already, ' +
-      'what changed since and who changed it, what a Sync removal gives back and brings back at ' +
-      'most, and what a removal would be refused for, writing nothing and needing no confirm; ' +
-      'otherwise it needs confirm, the ' +
+      'run id. Records changed since the run, or by someone else while it was still writing, ' +
+      'are kept, unless includeChanged. A production org is refused. preview: true says per ' +
+      'object what it would delete, what is gone already, what changed since and who changed ' +
+      'it, what a Sync removal gives back and brings back at most, and what a removal would be ' +
+      'refused for, writing nothing and needing no confirm; otherwise it needs confirm, the ' +
       'alias of org. A run of this server still running is refused: run_stop stops it first. ' +
       'acceptAutomation lets it delete although ' +
       'the org runs automation as the records go; muteAutomation keeps that automation quiet ' +
