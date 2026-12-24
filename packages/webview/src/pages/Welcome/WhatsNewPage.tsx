@@ -88,6 +88,38 @@ const CATEGORY_ICONS: Record<FeatureCategory, React.ReactNode> = {
  * name.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
+  '1.95.0': [
+    {
+      category: 'feature',
+      titleKey: 'onboarding.whatsNew.namesInTexts1950',
+      descKey: 'onboarding.whatsNew.namesInTexts1950Desc',
+      navigateTo: 'forge',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.moreFields1950',
+      descKey: 'onboarding.whatsNew.moreFields1950Desc',
+      navigateTo: 'forge',
+    },
+    {
+      category: 'fix',
+      titleKey: 'onboarding.whatsNew.whileWriting1950',
+      descKey: 'onboarding.whatsNew.whileWriting1950Desc',
+      navigateTo: 'forge',
+    },
+    {
+      category: 'fix',
+      titleKey: 'onboarding.whatsNew.maskingCopy1950',
+      descKey: 'onboarding.whatsNew.maskingCopy1950Desc',
+      navigateTo: 'dataops',
+    },
+    {
+      category: 'improvement',
+      titleKey: 'onboarding.whatsNew.pipelineMode1950',
+      descKey: 'onboarding.whatsNew.pipelineMode1950Desc',
+      navigateTo: 'automation',
+    },
+  ],
   '1.94.0': [
     {
       category: 'feature',
@@ -246,37 +278,6 @@ export const WHATS_NEW: Readonly<Record<string, readonly Feature[]>> = {
       titleKey: 'onboarding.whatsNew.privateContact1900',
       descKey: 'onboarding.whatsNew.privateContact1900Desc',
       navigateTo: 'forge',
-    },
-  ],
-  '1.89.0': [
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.nextStep1890',
-      descKey: 'onboarding.whatsNew.nextStep1890Desc',
-      navigateTo: 'home',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.cliOrgs1890',
-      descKey: 'onboarding.whatsNew.cliOrgs1890Desc',
-      navigateTo: 'orgs',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.leftOut1890',
-      descKey: 'onboarding.whatsNew.leftOut1890Desc',
-      navigateTo: 'forge',
-    },
-    {
-      category: 'improvement',
-      titleKey: 'onboarding.whatsNew.personal1890',
-      descKey: 'onboarding.whatsNew.personal1890Desc',
-      navigateTo: 'dataops',
-    },
-    {
-      category: 'feature',
-      titleKey: 'onboarding.whatsNew.agents1890',
-      descKey: 'onboarding.whatsNew.agents1890Desc',
     },
   ],
 };
