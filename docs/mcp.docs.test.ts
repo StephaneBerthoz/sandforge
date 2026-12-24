@@ -782,7 +782,10 @@ describe('docs/mcp.md', () => {
       "`env_plan` and `env_apply` take no such parameter: the file asks, by `anonymize: { everything: true }`, and the server's variable has every forge and replay resource go in `everything` whatever the file says",
     );
     expect(left).toContain('No other tool takes the parameter or follows the variable.');
-    expect(source('packages/extension/cli/scriptRunner.ts')).toContain("  'sandforge-env',\n");
+    expect(left).toContain('`pipeline_plan` plans each Sync step as the variable has it go');
+    for (const script of ['sandforge-env', 'sandforge-pipeline']) {
+      expect(source('packages/extension/cli/scriptRunner.ts')).toContain(`  '${script}',\n`);
+    }
     // The replay, whose texts are not treated as a clone's are.
     expect(left).toContain(
       '`checkpoint_replay` takes `anonymizeEverything: true` as the clones do',

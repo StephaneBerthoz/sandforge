@@ -46,7 +46,7 @@ import type {
   SalesforceOrg,
   SandforgePipelineFile,
 } from '@sandforge/shared';
-import { PIPELINE_FILE_SETTINGS, readPipelineFile } from '@sandforge/shared';
+import { ANONYMIZATION_ENV, PIPELINE_FILE_SETTINGS, readPipelineFile } from '@sandforge/shared';
 import { SF_ALIAS_RE, unreadArgument, type CommandFlags } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, endWith } from './exitCodes.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -62,6 +62,11 @@ import {
   snapshotKeys,
   type PipelineHost,
 } from './pipelineHost.js';
+import {
+  pipelineAsAsked,
+  pipelineSettingRefusal,
+  type PipelineAsAsked,
+} from './pipelineAnonymization.js';
 import { confirm, typed } from './prompt.js';
 import { onStopSignal, secondStopWords, stopExitCode, type StopSignal } from './stopSignals.js';
 import { STOP_SETTLE_MS } from '../src/modules/automation/StepExecutor.js';
@@ -151,6 +156,11 @@ Options (run):
 Nothing is written to any org by plan, nor by run --dry-run. A run takes the pipeline's lock
 on this machine, which a run in VS Code takes too: one run of a pipeline at a time. Each org
 is named by its sf CLI alias: the Salesforce CLI (sf) must be installed and logged in to it.
+
+${ANONYMIZATION_ENV}=everything in the environment has each Sync step whose configuration
+does not say whether it anonymizes go in the mode everything, and the plan says so; what a
+configuration says of itself stays, and so do the rules of an Anonymize step's template. A
+value other than everything and standard is refused, exit 2, before any org is reached.
 
 Exit codes:
   0  the plan refuses nothing; the run completed (with warnings, unless --fail-on-partial)
@@ -1276,6 +1286,10 @@ export async function main(argv: string[] = process.argv, deps: PipelineDeps = {
   let args: PipelineArgs;
   try {
     args = parseArgs(argv, env);
+    // Before the file is read or an org reached: a value the variable does
+    // not take left each step as the file says, with nothing said.
+    const refused = ['plan', 'run'].includes(args.verb) ? pipelineSettingRefusal(env) : undefined;
+    if (refused !== undefined) throw new BadLine(refused);
   } catch (err: unknown) {
     if (!(err instanceof BadLine)) throw err;
     process.stderr.write(`${err.message} Run with --help.\n`);
@@ -1319,7 +1333,7 @@ export async function main(argv: string[] = process.argv, deps: PipelineDeps = {
     return;
   }
   await planOrRun(
-    file,
+    pipelineAsAsked(file, env),
     read.digestMatches,
     args,
     store,
@@ -1335,7 +1349,7 @@ export async function main(argv: string[] = process.argv, deps: PipelineDeps = {
 
 /** `plan` and `run`: the plan, then for a run its steps as they go, how it ended, and how to take it back. */
 async function planOrRun(
-  file: SandforgePipelineFile,
+  { file, ...asked }: PipelineAsAsked<SandforgePipelineFile>,
   digestMatches: boolean,
   args: PipelineArgs,
   store: string,
@@ -1350,8 +1364,8 @@ async function planOrRun(
   const base = {
     orgs: aliases.orgs,
     values: vars.values,
-    refusals: [...aliases.refusals, ...vars.refusals, ...named],
-    notes: [] as string[],
+    refusals: [...aliases.refusals, ...vars.refusals, ...named, ...asked.refusals],
+    notes: [...asked.notes],
   };
 
   // One run of a pipeline at a time on this machine, from before its store
