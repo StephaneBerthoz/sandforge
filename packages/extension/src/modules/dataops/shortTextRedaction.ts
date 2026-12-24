@@ -131,6 +131,21 @@ function numberProof(
 }
 
 /**
+ * What is read of a value, read once: a record's values are looked for in
+ * each of its texts, the same ones.
+ */
+function once<T extends boolean | string | RegExp>(
+  read: (value: KnownValue) => T,
+): (value: KnownValue) => T {
+  const kept = new WeakMap<KnownValue, T>();
+  return (value) => {
+    const held = kept.get(value) ?? read(value);
+    kept.set(value, held);
+    return held;
+  };
+}
+
+/**
  * A value found as whole words whatever their case, any spacing between them,
  * written as the text is read ({@link withPlainSeparators}).
  */
@@ -244,13 +259,26 @@ function holdsOnly(apiName: string, words: RegExp, alsoNoName?: ReadonlySet<stri
  * `Prenom_Patronyme__c`, `FirstName_LN__c`, left the whole name to the rule
  * of a first name, which kept it in the text.
  */
-function isGivenName(value: KnownValue): boolean {
-  return (
+const isGivenName = once(
+  (value) =>
     value.field !== undefined &&
     (isFirstNameField(value.field) || holdsOnly(value.field, MIDDLE_NAME_WORDS)) &&
-    !/\s/.test(value.original.trim())
-  );
-}
+    !/\s/.test(value.original.trim()),
+);
+
+/** Whether a value is a placeholder, "Unknown" ({@link isPlaceholder}). */
+const holdsPlaceholder = once(({ original }) => isPlaceholder(original));
+
+/** The first word of a value, in lower case: a text that lacks it lacks the value. */
+const firstWordOf = once(
+  ({ original }) => withPlainSeparators(original).trim().split(/\s/)[0]?.toLowerCase() ?? '',
+);
+
+/** The pattern a value is looked for with as words. */
+const patternOf = once(({ original }) => wordsPattern(original.trim()));
+
+/** Whether a value holds the digits of a phone, eight or more. */
+const holdsANumber = once(({ original }) => original.replace(/\D/g, '').length >= 8);
 
 /** The particles of a name, in lower case: "Dean de Martinez", "Anna van der Berg". */
 const PARTICLES = 'de|del|della|des|di|du|da|das|dos|van|von|der|den|ter|ten|zu';
@@ -324,7 +352,7 @@ interface NameBeside {
  */
 function namesBeside(values: readonly KnownValue[]): NameBeside[] {
   return values
-    .filter((value) => !isContactPointValue(value.original) && !isPlaceholder(value.original))
+    .filter((value) => !isContactPointValue(value.original) && !holdsPlaceholder(value))
     .flatMap((value): NameBeside[] => {
       const name = value.original.trim();
       if (name === '') return [];
@@ -351,7 +379,7 @@ function lookedFor(values: readonly KnownValue[]): KnownValue[] {
       value.masked !== '' &&
       original.length >= 3 &&
       original !== value.masked &&
-      !isPlaceholder(original)
+      !holdsPlaceholder(value)
     );
   });
 }
@@ -406,10 +434,10 @@ function provenSpans(
   for (const [start, end] of cards) add(start, end - start, REDACTION_TOKENS.card);
   // The record's phone whatever signs split its digits: a slash, an en dash, two spaces.
   for (const { start, starts, end } of held) spans.push({ start, end, starts });
+  const lower = text.toLowerCase();
   for (const value of words) {
-    for (const match of text.matchAll(wordsPattern(value.original.trim()))) {
-      add(match.index, match[0].length);
-    }
+    if (!lower.includes(firstWordOf(value))) continue;
+    for (const match of text.matchAll(patternOf(value))) add(match.index, match[0].length);
   }
   // A first or a middle name beside another of the record's names alone, each
   // the other's among them: looked for alone, a common word — "Dean" — took
@@ -471,15 +499,18 @@ export function redactShortText(text: string, options: ShortTextOptions): string
   const beside = namesBeside(options.known ?? []);
   const spans = provenSpans(withPlainSeparators(text), known, beside, options.field);
   if (spans.length === 0) return text;
+  const { digest } = options;
+  let numbers: KnownValue[] | undefined;
   let redacted = '';
   let at = 0;
   for (const { start, end, token, digits } of spans) {
     const read = digits === undefined ? text.slice(start, end) : `+${digits}`;
     // The token of what proved it; or what a long text takes there: an
     // address or a number of the run's own, or what the run wrote over the
-    // record's value.
-    redacted +=
-      text.slice(at, start) + (token ?? redactText(read, { known, digest: options.digest }));
+    // record's value. A number is given the values that hold one alone: every
+    // name of the record was looked for in the digits of each phone.
+    const values = digits === undefined ? known : (numbers ??= known.filter(holdsANumber));
+    redacted += text.slice(at, start) + (token ?? redactText(read, { known: values, digest }));
     at = end;
   }
   redacted += text.slice(at);

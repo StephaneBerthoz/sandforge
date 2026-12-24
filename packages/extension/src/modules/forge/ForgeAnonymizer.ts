@@ -29,6 +29,7 @@ import {
   namesAPerson,
   personalFieldsOfMode,
   shortTextsOf,
+  type EveryPersonalFieldKind,
 } from '../dataops/everyPersonalField.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { redactShortText } from '../dataops/shortTextRedaction.js';
@@ -399,6 +400,11 @@ export class ForgeAnonymizer {
 
   /** What a field the target holds unique is written with: see {@link unique}. */
   private readonly distinct: DistinctPseudonyms;
+  /** What the mode `everything` anonymizes each field for, and of which object it was read. */
+  private readonly kinds = new WeakMap<
+    PIIFieldInfo,
+    { objectApiName: string; kind: EveryPersonalFieldKind | undefined }
+  >();
 
   /**
    * Categorize a field into a ForgeAnonymizationCategory based on its type
@@ -430,13 +436,26 @@ export class ForgeAnonymizer {
     everything: boolean | undefined,
   ): ForgeAnonymizationCategory {
     if (everything === true) {
-      const kind = everythingKindOf(objectApiName, field);
+      const kind = this.everythingKind(objectApiName, field);
       // A suffix ("Jr.") is no name to make up: it is emptied, as it was.
       if (kind === 'person_name' && field.name !== 'Suffix') return 'name';
       if (kind === 'company_name') return 'name';
       if (kind === 'address' && isCustomAddressPart(field.name)) return 'address';
     }
     return this.categorizeField(field.name, field.type, field.classification);
+  }
+
+  /** What the mode `everything` anonymizes a field for (`everythingKindOf`), read once for all its rows. */
+  private everythingKind(
+    objectApiName: string,
+    field: PIIFieldInfo,
+  ): EveryPersonalFieldKind | undefined {
+    let read = this.kinds.get(field);
+    if (read?.objectApiName !== objectApiName) {
+      read = { objectApiName, kind: everythingKindOf(objectApiName, field) };
+      this.kinds.set(field, read);
+    }
+    return read.kind;
   }
 
   /** The category a field's type and name give it. */
@@ -623,7 +642,7 @@ export class ForgeAnonymizer {
       createHmac('sha256', this.redactionKey).update(input).digest('hex');
     const texts: string[] = [...(request.redact ?? [])];
     for (const field of request.everything === true ? request.fields : []) {
-      const kind = everythingKindOf(request.objectApiName, field);
+      const kind = this.everythingKind(request.objectApiName, field);
       if (everythingEmpties(kind, field.name)) written[field.name] = null;
       // Emptied, by the mode or by its category's method, a field the org
       // requires had the whole record refused.
