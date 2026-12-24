@@ -238,7 +238,8 @@ jobs:
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
       needs.publish.outputs.on-npm == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Fifteen of them may go to waiting for npm.
+    timeout-minutes: 30
     permissions:
       contents: read
       # The OIDC token the registry exchanges for the namespace of the
@@ -278,6 +279,29 @@ jobs:
               ;;
           esac
 
+      # npm serves a version minutes after it has accepted it, and the registry
+      # refuses an entry whose package it cannot read. This asks for the page
+      # the registry reads, before the sign-in, which is good for minutes only.
+      - name: npm serves this version
+        if: ${{ steps.listed.outputs.listed == 'false' }}
+        run: |
+          VERSION=$(node -p "require('./packages/cli/dist/server.json').version")
+          PAGE="https://registry.npmjs.org/sandforge/$VERSION"
+          START=$(date +%s)
+          while true; do
+            STATUS=$(curl --silent --max-time 15 --output /dev/null --write-out '%{http_code}' "$PAGE") || true
+            WAITED=$(($(date +%s) - START))
+            if [ "$STATUS" = 200 ]; then
+              echo "npm serves sandforge $VERSION, after $WAITED s"
+              exit 0
+            fi
+            if [ "$WAITED" -ge 900 ]; then break; fi
+            echo "npm answered $STATUS for sandforge $VERSION after $WAITED s: asked again in 20 s"
+            sleep 20
+          done
+          echo "::error::npm accepted sandforge $VERSION and still does not serve it 15 minutes later: $PAGE last answered $STATUS. Until it does, the MCP registry does not list $VERSION. Once that page answers, re-run the failed jobs: what is on npm already is left as it is."
+          exit 1
+
       - name: Install cosign
         if: ${{ steps.listed.outputs.listed == 'false' }}
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -304,8 +328,7 @@ jobs:
         if: ${{ steps.listed.outputs.listed == 'false' }}
         run: ./mcp-publisher login github-oidc
 
-      # The registry reads the npm package the entry names, and its mcpName:
-      # the publisher waits for npm to serve the version just published.
+      # The registry reads the npm package the entry names, and its mcpName.
       - name: Publish to the MCP registry
         if: ${{ steps.listed.outputs.listed == 'false' }}
         run: ./mcp-publisher publish packages/cli/dist/server.json

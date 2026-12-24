@@ -312,10 +312,11 @@ test('the publish workflow checks the package on its Node floor, and publishes w
 
 /**
  * What a step of the publishing workflow does with npm as `npm` answers here:
- * its script, run as GitHub runs it, in a folder that holds the package and
- * three redirects at 1.2.3.
+ * its script, run as GitHub runs it, in a folder that holds the package, its
+ * entry for the registry and three redirects at 1.2.3. `commands` stand in for
+ * others the step runs, each a bash script.
  */
-function publishStep(t, name, npm) {
+function publishStep(t, name, npm, commands = {}) {
   const workflow = readFileSync(join(root, '.github', 'workflows', 'npm-publish.yml'), 'utf8');
   const [, step] = workflow.split(`- name: ${name}\n`);
   assert.ok(step, `npm-publish.yml has no step called ${name}`);
@@ -326,6 +327,10 @@ function publishStep(t, name, npm) {
   t.after(() => rmSync(at, { recursive: true, force: true }));
   mkdirSync(join(at, 'packages', 'cli', 'dist'), { recursive: true });
   writeFileSync(join(at, 'packages', 'cli', 'dist', 'package.json'), '{"version":"1.2.3"}');
+  writeFileSync(
+    join(at, 'packages', 'cli', 'dist', 'server.json'),
+    '{"version":"1.2.3","packages":[{"identifier":"sandforge","version":"1.2.3"}]}',
+  );
   for (const tool of ['one', 'two', 'three']) {
     mkdirSync(join(at, 'dist', 'npm-redirects', `sandforge-${tool}`), { recursive: true });
   }
@@ -335,6 +340,9 @@ function publishStep(t, name, npm) {
     `#!/usr/bin/env bash\necho "$*" >> "$NPM_CALLS"\ncase "$*" in\n${npm}\nesac\n`,
     { mode: 0o755 },
   );
+  for (const [command, script] of Object.entries(commands)) {
+    writeFileSync(join(at, 'bin', command), `#!/usr/bin/env bash\n${script}\n`, { mode: 0o755 });
+  }
   writeFileSync(join(at, 'step.sh'), block[1].replace(/^ {10}/gm, ''));
   writeFileSync(join(at, 'calls'), '');
   writeFileSync(join(at, 'output'), '');
@@ -353,6 +361,7 @@ function publishStep(t, name, npm) {
     status: ran.status,
     said: ran.stdout + ran.stderr,
     output: readFileSync(join(at, 'output'), 'utf8'),
+    calls,
     published: calls
       .filter((call) => call.startsWith('publish '))
       .map((call) => call.split(' ')[1].split('/').at(-1)),
@@ -476,6 +485,74 @@ test('the publish workflow checks the package as an sf plugin on each leg, with 
   );
 });
 
+/**
+ * A clock the step reads with `date` and moves with `sleep`, and npm's page of
+ * the version, which answers `before` for `after` seconds, then 200.
+ */
+const npmServes = ({ after, before }) => ({
+  date: 'cat clock 2> /dev/null || echo 0',
+  sleep: 'echo "sleep $1" >> "$NPM_CALLS"; echo $(($(date) + $1)) > clock',
+  curl: [
+    'echo "curl ${*: -1}" >> "$NPM_CALLS"',
+    `if [ "$(date)" -ge ${after} ]; then printf 200; exit 0; fi`,
+    before,
+  ].join('\n'),
+});
+
+test(
+  'the registry waits for npm to serve the version it accepted, asking every 20 s, and says what is missing after 15 minutes',
+  { skip: noBash },
+  (t) => {
+    const step = 'npm serves this version';
+    const page = 'https://registry.npmjs.org/sandforge/1.2.3';
+    const waitFor = (npm) => {
+      const ran = publishStep(t, step, '', npmServes(npm));
+      return {
+        ...ran,
+        asked: ran.calls.filter((call) => call === `curl ${page}`).length,
+        slept: ran.calls.filter((call) => call.startsWith('sleep ')),
+      };
+    };
+
+    const atOnce = waitFor({ after: 0, before: '' });
+    assert.equal(atOnce.status, 0, atOnce.said);
+    assert.deepEqual([atOnce.asked, atOnce.slept], [1, []]);
+
+    // Past the 3 min 47 s the publisher waited by itself, with an answer that
+    // never came among the refusals.
+    const late = waitFor({
+      after: 280,
+      before: 'if [ "$(date)" -eq 40 ]; then printf 000; exit 28; fi; printf 404',
+    });
+    assert.equal(late.status, 0, late.said);
+    assert.deepEqual([late.asked, late.slept], [15, Array(14).fill('sleep 20')]);
+    assert.match(late.said, /npm serves sandforge 1\.2\.3, after 280 s/);
+    assert.doesNotMatch(late.said, /::error::/);
+
+    const never = waitFor({ after: 100_000, before: 'printf 404' });
+    assert.equal(never.status, 1, never.said);
+    assert.equal(never.slept.length * 20, 15 * 60);
+    const errors = never.said.split('\n').filter((line) => line.startsWith('::error::'));
+    assert.equal(errors.length, 1, never.said);
+    assert.match(errors[0], /npm accepted sandforge 1\.2\.3 and still does not serve it/);
+    assert.match(errors[0], /15 minutes/);
+    assert.match(errors[0], /last answered 404/);
+    assert.match(errors[0], /the MCP registry does not list 1\.2\.3/);
+    assert.ok(errors[0].includes(page), 'the page to look at is not named');
+    assert.match(errors[0], /re-run the failed jobs/);
+  },
+);
+
+test('the registry job waits before it signs in, and has the time to wait and to publish', () => {
+  const workflow = readFileSync(join(root, '.github', 'workflows', 'npm-publish.yml'), 'utf8');
+  const job = workflow.slice(workflow.indexOf('\n  registry:'));
+  const waits = job.indexOf('- name: npm serves this version\n');
+  // The sign-in is good for minutes: taken before the wait, it could be spent.
+  assert.ok(waits !== -1 && waits < job.indexOf('./mcp-publisher login'), 'signed in first');
+  const minutes = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(job)?.[1]);
+  assert.ok(minutes >= 15 + 10, `${minutes} minutes: the wait alone may take 15`);
+});
+
 test('a run dispatched by hand checks every leg and never publishes: publishing is a tag’s, behind the npm environment', () => {
   const workflow = readFileSync(join(root, '.github', 'workflows', 'npm-publish.yml'), 'utf8');
   assert.match(workflow, /^ {2}workflow_dispatch:\s*$/m, 'the workflow cannot be run by hand');
@@ -544,6 +621,7 @@ test('a release tag lists the server in the MCP registry once npm holds it, by a
   assert.match(job, /::error::the MCP registry answered/);
   const steps = job.split('\n      - ').slice(1);
   for (const word of [
+    'https://registry.npmjs.org/',
     'cosign-installer',
     'cosign verify-blob',
     'login github-oidc',
