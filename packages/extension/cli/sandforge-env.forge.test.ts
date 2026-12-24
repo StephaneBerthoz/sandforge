@@ -1417,6 +1417,40 @@ describe('the mode everything of an environment', () => {
     expect(marked('Account')).toEqual([]);
   });
 
+  it('says that the mode moved after a destroy, and beside another change of the file, as of a resource in place', async () => {
+    const DOWN = 'it was applied in the mode everything, which nothing asks of it now: set ';
+    const UP =
+      'it was applied with personal data written as read, and goes in the mode everything now, ' +
+      'as SANDFORGE_ANONYMIZATION=everything asks';
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+    expect((await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state'])).code).toBe(0);
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', '');
+
+    // In place, the file changed otherwise at the same time.
+    written({}, { tables: [{ object: 'Account', where: `Name = '${MARK}'` }] });
+    expect((await plan()).plan.actions[0]).toMatchObject({
+      action: 'replace',
+      why: expect.stringContaining(DOWN),
+    });
+    written({});
+
+    expect((await run(['destroy', '--org', 'TGT', '--yes'])).code).toBe(0);
+    expect((await plan()).plan.actions[0]).toMatchObject({
+      action: 'create',
+      why: expect.stringContaining(`taken back by an earlier destroy: applied again; ${DOWN}`),
+    });
+
+    // Applied so, taken back, and asked again: the other way.
+    expect((await run(['apply', '--org', 'TGT', '--yes'])).code).toBe(0);
+    expect((await run(['destroy', '--org', 'TGT', '--yes'])).code).toBe(0);
+    const { plan: asBefore } = await plan();
+    expect(asBefore.actions[0]?.why).toBe('taken back by an earlier destroy: applied again');
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+    expect((await plan()).plan.actions[0]?.why).toBe(
+      `taken back by an earlier destroy: applied again; ${UP}`,
+    );
+  });
+
   describe('records of a lower mode someone changed, or added to, since', () => {
     const COLLEAGUE = '005000000000009AAA';
     const LINE = `${commandOf('env')} destroy --org TGT --include-changed`;

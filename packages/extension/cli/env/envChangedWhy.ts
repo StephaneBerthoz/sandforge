@@ -17,8 +17,10 @@ import {
   askerWords,
   forgeOtherModes,
   replayOtherModes,
+  type ModeOfRun,
 } from './envEverything.js';
 import { fingerprintOf, type EnvFileResource } from './envFile.js';
+import { modeNow, type RunModes } from './envModeLeft.js';
 import type { ReplayOfRun } from './kinds/replay.js';
 
 /** What it writes changed where the file says it. */
@@ -57,21 +59,48 @@ function modeWhy(
           fingerprint: fingerprintOf({ ...resource, run }, dependsOn),
         }))
   ).find(({ fingerprint }) => fingerprint === applied);
-  if (was === undefined) return undefined;
+  return was === undefined ? undefined : modeWords(resource, was.mode);
+}
+
+/** The mode a resource was applied in, and what has it go in another now. */
+function modeWords(
+  resource: EnvFileResource & { kind: 'forge' | 'replay' },
+  was: ModeOfRun,
+): string {
   const ownKey = resource.kind === 'forge' ? EVERYTHING_KEY : REPLAY_EVERYTHING_KEY;
-  if (was.mode === 'everything') {
+  if (was === 'everything') {
     return (
       'it was applied in the mode everything, which nothing asks of it now: set ' +
       `${ANONYMIZATION_ENV}=everything again, or give it ${ownKey}, to keep it so`
     );
   }
-  const before =
-    was.mode === 'none' ? 'with personal data written as read' : 'in the mode standard';
+  const before = was === 'none' ? 'with personal data written as read' : 'in the mode standard';
   const by = resource.everything;
   return (
     `it was applied ${before}, and goes in the mode everything now` +
     (by !== undefined && by !== 'none' ? `, as ${askerWords(by, ownKey)}` : '')
   );
+}
+
+/**
+ * That a resource goes in the mode everything now and its last run did not,
+ * or the other way round, by the mode that run says it went in: said where
+ * no fingerprint tells it, as once a destroy took it back, or once the file
+ * changed otherwise too. Nothing of a move between the two lower modes, which
+ * the file alone makes.
+ *
+ * @param modes - The mode each of its runs went in, by its rank.
+ */
+export function modeMovedWhy(
+  resource: EnvFileResource,
+  modes: RunModes | undefined,
+): string | undefined {
+  if (resource.kind !== 'forge' && resource.kind !== 'replay') return undefined;
+  const last = Math.max(0, ...(modes?.keys() ?? []));
+  const was = modes?.get(last);
+  const now = modeNow(resource);
+  if (was === undefined || was === now) return undefined;
+  return was === 'everything' || now === 'everything' ? modeWords(resource, was) : undefined;
 }
 
 /**

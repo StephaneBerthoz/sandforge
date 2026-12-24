@@ -94,7 +94,7 @@ import {
   planCheckpointsOf,
   type CheckpointEstimateRead,
 } from './envCheckpoints.js';
-import { appliedFrom, CHANGED_IN_FILE, changedWhys } from './envChangedWhy.js';
+import { appliedFrom, CHANGED_IN_FILE, changedWhys, modeMovedWhy } from './envChangedWhy.js';
 import type { EnvFileResolved, EnvFileResource } from './envFile.js';
 import {
   leftFreeWords,
@@ -675,14 +675,18 @@ export function classifyResources(
     const unread = sourceRefusal(resource);
     const unreadCodes = unread !== undefined ? sourceRefusalCodes(resource) : [];
     const kind = resource.kind;
+    const before = state?.resources[resource.name];
+    const modeMoved =
+      before?.kind === kind ? modeMovedWhy(resource, input.runModes?.[resource.name]) : undefined;
     if (kept === undefined) {
       actions.set(resource.name, {
         resource: resource.name,
         kind,
         action: 'create',
         why:
-          state?.resources[resource.name]?.status === 'destroyed'
-            ? 'taken back by an earlier destroy: applied again'
+          before?.status === 'destroyed'
+            ? 'taken back by an earlier destroy: applied again' +
+              (modeMoved !== undefined ? `; ${modeMoved}` : '')
             : 'not applied to this org yet',
         objects: [],
         ...(unread !== undefined ? { refusal: unread, ...codedWith(unreadCodes) } : {}),
@@ -711,6 +715,10 @@ export function classifyResources(
               input.replayed?.[resource.name],
             )),
       );
+      // Changed otherwise too, its fingerprint alone does not say the mode moved.
+      if (reasons.length > 0 && modeMoved !== undefined && !reasons.includes(modeMoved)) {
+        reasons.push(modeMoved);
+      }
     }
     const statusWhy = statusWhyOf(kept, kind);
     if (statusWhy !== undefined) reasons.push(statusWhy);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appliedFrom, CHANGED_IN_FILE, changedWhys } from './envChangedWhy.js';
+import { appliedFrom, CHANGED_IN_FILE, changedWhys, modeMovedWhy } from './envChangedWhy.js';
 import { readEnvFile, type EnvFileResource } from './envFile.js';
 import type { EnvSourceRead } from './kinds/forge.js';
 import type { EnvReplayCheckpointRead } from './kinds/replay.js';
@@ -148,5 +148,52 @@ describe('what a resource kept was applied from', () => {
       'applied before; whether what it clones changed since is not known until its source can ' +
         'be read',
     );
+  });
+});
+
+describe('the mode its last run went in', () => {
+  it('is said once it is no longer the one asked, to the mode everything or from it, and never between the two others', () => {
+    const everything = { everything: true };
+    // The last run alone: the first went in the mode it goes in now.
+    const ran = (last: 'none' | 'standard' | 'everything') =>
+      new Map([
+        [1, 'none'],
+        [2, last],
+      ] as const);
+
+    expect(modeMovedWhy(replay(byName(), NEWER), ran('everything'))).toBe(
+      'it was applied in the mode everything, which nothing asks of it now: set ' +
+        'SANDFORGE_ANONYMIZATION=everything again, or give it mask: { everything: true }, to ' +
+        'keep it so',
+    );
+    expect(modeMovedWhy(replay(byName({ mask: everything }), NEWER), ran('standard'))).toBe(
+      'it was applied in the mode standard, and goes in the mode everything now, as its mask: ' +
+        '{ everything: true } asks',
+    );
+    expect(modeMovedWhy(replay(byName({ mask: true }), NEWER), ran('none'))).toBeUndefined();
+    expect(
+      modeMovedWhy(replay(byName({ mask: everything }), NEWER), ran('everything')),
+    ).toBeUndefined();
+    // No run says it, or a kind that has none.
+    expect(modeMovedWhy(clone({ ...ONE_RECORD, anonymize: everything }), undefined)).toBe(
+      undefined,
+    );
+    expect(
+      modeMovedWhy(
+        resourceOf({
+          kind: 'seed',
+          objects: [
+            {
+              object: 'Account',
+              count: 1,
+              fields: [
+                { fieldApiName: 'Name', ruleType: 'static', config: { staticValue: 'SFENV' } },
+              ],
+            },
+          ],
+        }),
+        ran('everything'),
+      ),
+    ).toBeUndefined();
   });
 });
