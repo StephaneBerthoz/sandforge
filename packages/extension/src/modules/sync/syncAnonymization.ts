@@ -805,6 +805,16 @@ export class SyncRunAnonymizer {
     return this.names.missing;
   }
 
+  /** Whether the run asked the source for them: it does with its first rows to write. */
+  get namesAsked(): boolean {
+    return this.namesRead !== undefined;
+  }
+
+  /** Of the objects the source did not give the names of, those the next run may be given. */
+  get namesMissedForNow(): ReadonlySet<string> {
+    return this.names.missedForNow;
+  }
+
   /**
    * Of the records of an object a bidirectional run settles with the
    * target's, the texts that differ, taken out of the write and of the
@@ -949,8 +959,13 @@ export class SyncRunAnonymizer {
    * field of it holds personal data".
    *
    * @param ran - Whether it is a run's, which counts the values it replaced.
+   * @param next - What a delta run's next one does of the texts written
+   *   without an object's names.
    */
-  report(ran: boolean): SyncAnonymizationReportWithTexts {
+  report(
+    ran: boolean,
+    next?: (objectApiName: string) => 'again' | 'changed',
+  ): SyncAnonymizationReportWithTexts {
     const fields: Record<string, string[]> = {};
     const matchedAsRead: Record<string, string | string[]> = {};
     const keysAsRead: Record<string, string[]> = {};
@@ -974,7 +989,7 @@ export class SyncRunAnonymizer {
       if (!read || read.refused !== undefined) unread.push(objectApiName);
     }
     const noRows = this.objectApiNames.filter((name) => !this.objects.has(name));
-    const { namesInTexts } = this.names.report();
+    const { namesInTexts } = this.names.report(next);
     return {
       fields,
       ...(Object.keys(matchedAsRead).length > 0 ? { matchedAsRead } : {}),

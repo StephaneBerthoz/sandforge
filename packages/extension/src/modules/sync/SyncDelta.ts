@@ -115,6 +115,21 @@ export const syncDeltaStateSchema = z.object({
   entries: z.array(syncWatermarkSchema).max(MAX_WATERMARKS),
   /** When "Run full next time" cleared them, so the next full read says why. */
   resetAt: z.iso.datetime().optional(),
+  /**
+   * The objects whose names a run that anonymizes could not read, for a
+   * reason that may pass, and whose watermarks it left where they were for
+   * the next run to read the same records again. Once each: a run that finds
+   * the same object unread again records its watermarks, or a failure that
+   * comes back would have every record written at every run. A run that reads
+   * every name clears them.
+   */
+  namesAwaited: z
+    .object({
+      sourceOrgId: z.string().min(1).max(200),
+      targetOrgId: z.string().min(1).max(200),
+      objects: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/)).max(MAX_WATERMARKS),
+    })
+    .optional(),
 });
 
 export type SyncWatermark = z.infer<typeof syncWatermarkSchema>;
@@ -152,6 +167,11 @@ export interface SyncDeltaStore {
   load(configId: string): SyncDeltaLoad | null;
   /** Record one object's watermark, replacing the one it had. */
   record(configId: string, watermark: SyncWatermark): void;
+  /**
+   * Keep the objects whose names the next run is awaited to read, or that
+   * there is none. A run leaves no watermark where it was for them without it.
+   */
+  awaitNames?(configId: string, awaited: SyncDeltaState['namesAwaited']): void;
 }
 
 /** JSON with the keys of every object sorted and `undefined` left out. */

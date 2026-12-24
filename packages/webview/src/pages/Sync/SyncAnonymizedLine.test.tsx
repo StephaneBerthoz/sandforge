@@ -131,6 +131,26 @@ describe('SyncAnonymizedLine', () => {
     expect(said).not.toContain('Verify the values');
   });
 
+  it('says what the next run of a delta configuration does of the texts written without a name', () => {
+    const of = (next: 'again' | 'changed') => ({
+      ...REPORT,
+      namesInTexts: {
+        people: 1,
+        companies: 0,
+        unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD', next }],
+      },
+    });
+    const { rerender } = render(<SyncAnonymizedLine report={of('changed')} testId="line" />);
+    expect(screen.getByTestId('line').textContent).toContain(
+      'Give the user read access to Contact and to their records, then use Run full next time',
+    );
+
+    rerender(<SyncAnonymizedLine report={of('again')} testId="line" />);
+    const said = screen.getByTestId('line').textContent ?? '';
+    expect(said).toContain('The next run reads the same records again, once');
+    expect(said).not.toContain('Run full next time');
+  });
+
   it('speaks the panel’s language', async () => {
     i18n.addResourceBundle('fr', 'translation', fr);
     await act(async () => {

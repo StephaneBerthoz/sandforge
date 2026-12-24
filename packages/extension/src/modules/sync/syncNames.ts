@@ -20,7 +20,11 @@
  */
 
 import type { NamesInTexts, SyncObjectConfig } from '@sandforge/shared';
-import { askedAgain, pagesAskedAgain } from '../../core/common/passingFailure.js';
+import {
+  askedAgain,
+  mayPassByTheNextRun,
+  pagesAskedAgain,
+} from '../../core/common/passingFailure.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { isTypedByASender, recordsOfTheMessage } from '../dataops/everyPersonalField.js';
 import { codeOf } from '../dataops/maskingVerification.js';
@@ -31,7 +35,7 @@ import {
   type ParentObject,
 } from '../dataops/parentsOfTexts.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
-import { RunNames } from '../dataops/runNames.js';
+import { mayBeAnId, RunNames } from '../dataops/runNames.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import { nameFieldsOf, namesStatement, type NameFields } from '../forge/namesOfTheRun.js';
 import { cursorPages, type PagedQuerySource } from '../forge/queryAllPages.js';
@@ -92,6 +96,9 @@ type Named = NameFields & { byName: ReadonlyMap<string, SyncAnonymizedField> };
 /** The generators a name of a person or of a company is written with. */
 const NAME_GENERATORS: ReadonlySet<string> = new Set(['firstName', 'lastName', 'companyName']);
 
+/** The platform's objects whose records are companies and people, whether an org describes them or not. */
+const HOLDS_NAMES: ReadonlySet<string> = new Set(['Account', 'Contact', 'Lead', 'User']);
+
 /** The source's field a target field is written from, among those the source shows. */
 function sourceFieldOf(
   { fieldMappings }: SyncObjectConfig,
@@ -109,6 +116,16 @@ export class SyncNames {
 
   /** The objects whose names could not be read ahead, with why. */
   private readonly unread: NonNullable<NamesInTexts['unread']> = [];
+
+  /** Of these, those that failed for a reason that may be gone by the next run. */
+  private readonly passing = new Set<string>();
+
+  /**
+   * The objects one of the orgs did not describe that hold no name read
+   * ahead, with why: missed only once a text's row points at one of their
+   * records ({@link parentsOf}).
+   */
+  private readonly undescribed = new Map<string, unknown>();
 
   /** The requests that read them, none before {@link readAhead}. */
   private requests: number | undefined;
@@ -236,9 +253,16 @@ export class SyncNames {
     for (const { config, fields, lookups } of objects) {
       if (stopped()) break;
       const { objectApiName } = config;
+      let named: Named;
       try {
-        const named = this.fieldsOf(config, await askedAgain(fields, stopped));
+        named = this.fieldsOf(config, await askedAgain(fields, stopped));
         this.objects.set(objectApiName, { config, named, lookups: (await lookups?.()) ?? [] });
+      } catch (err: unknown) {
+        if (await this.namesPeople(objectApiName, counted)) this.miss(objectApiName, err);
+        else this.undescribed.set(objectApiName, err);
+        continue;
+      }
+      try {
         const { person, company, whole } = named;
         if (!person && !(company && objectApiName === 'Account')) continue;
         const shown = await askedAgain(() => this.shownOf(objectApiName, counted), stopped);
@@ -286,6 +310,28 @@ export class SyncNames {
   private miss(objectApiName: string, err: unknown): void {
     if (this.unread.some((each) => each.objectApiName === objectApiName)) return;
     this.unread.push({ objectApiName, code: codeOf(err) });
+    if (mayPassByTheNextRun(err)) this.passing.add(objectApiName);
+  }
+
+  /**
+   * Whether an object the target did not describe holds names a text may
+   * say: an account's, or a person's by two fields, as the source shows them.
+   */
+  private async namesPeople(objectApiName: string, source: SyncNamesSource): Promise<boolean> {
+    if (HOLDS_NAMES.has(objectApiName)) return true;
+    try {
+      const { fields } = await this.shownOf(objectApiName, source);
+      const shown = [...fields.values()];
+      return (
+        nameFieldsOf({
+          objectApiName,
+          selected: shown,
+          fields: shown.map((name) => ({ name, type: 'string' })),
+        }).person !== undefined
+      );
+    } catch {
+      return false;
+    }
   }
 
   /** What the source shows of an object, asked once. */
@@ -357,6 +403,7 @@ export class SyncNames {
     const opened = this.objects.get(objectApiName);
     if (!opened || !this.parents || sources.length === 0) return;
     const { fieldMappings } = opened.config;
+    await this.missPointedAt(opened, sources);
     await this.parents.readFor(
       sources,
       opened.lookups.map(({ field, objects }) => ({
@@ -364,6 +411,28 @@ export class SyncNames {
         objects: objects.filter((name) => this.objects.has(name)),
       })),
     );
+  }
+
+  /**
+   * Miss the objects one of the orgs did not describe that a text's row points
+   * at: which account their records are on is not known, and the text may
+   * name it. One no text's row points at is nothing the run lacks.
+   */
+  private async missPointedAt({ config, lookups }: Opened, sources: readonly Row[]): Promise<void> {
+    if (this.undescribed.size === 0) return;
+    for (const { field, objects } of lookups) {
+      const read = fieldReadFor(config.fieldMappings, field) ?? field;
+      const ids = sources.map((source) => source[read]).filter(mayBeAnId);
+      if (ids.length === 0) continue;
+      for (const objectApiName of objects) {
+        const err = this.undescribed.get(objectApiName);
+        if (err === undefined) continue;
+        const prefix = this.shown.get(objectApiName)?.keyPrefix;
+        if (prefix && !ids.some((id) => id.startsWith(prefix))) continue;
+        this.undescribed.delete(objectApiName);
+        this.miss(objectApiName, err);
+      }
+    }
   }
 
   /**
@@ -392,8 +461,21 @@ export class SyncNames {
     return this.unread.length > 0;
   }
 
-  /** What the run says of them: nothing when it held no name and missed none. */
-  report(): { namesInTexts?: NamesInTexts } {
-    return namesInTextsOf(this.names, this.unread, this.requests);
+  /** Of the objects it did not give the names of, those the next run may be given: see {@link mayPassByTheNextRun}. */
+  get missedForNow(): ReadonlySet<string> {
+    return this.passing;
+  }
+
+  /**
+   * What the run says of them: nothing when it held no name and missed none.
+   *
+   * @param next - What a delta run's next one does of the texts written without an object's names.
+   */
+  report(next?: (objectApiName: string) => 'again' | 'changed'): { namesInTexts?: NamesInTexts } {
+    const unread = this.unread.map((each) => ({
+      ...each,
+      ...(next ? { next: next(each.objectApiName) } : {}),
+    }));
+    return namesInTextsOf(this.names, unread, this.requests);
   }
 }

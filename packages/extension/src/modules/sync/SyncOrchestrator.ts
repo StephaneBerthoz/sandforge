@@ -133,6 +133,7 @@ import {
   syncMatchedOn,
   type SyncAnonymizationDeps,
 } from './syncAnonymization.js';
+import { NamesAwaited } from './namesAwaited.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import type { SyncRecordTypes } from './syncRecordTypes.js';
 import {
@@ -1508,6 +1509,12 @@ export class SyncOrchestrator {
     // recorded under another anonymization has it read whole.
     const anonymizer = await this.anonymizerOf(config, sortedObjects);
     const deltaLoad = this.deltaLoadOf(config, anonymizer);
+    // What becomes of the watermarks when the source does not give it all the
+    // names its texts are read for: see `namesAwaited`.
+    const awaited =
+      anonymizer && this.deps.deltaStore && deltaLoad?.stored
+        ? new NamesAwaited(config, anonymizer, this.deps.deltaStore, deltaLoad.stored)
+        : undefined;
     /** The run refused before its first write, with nothing written. */
     const refuse = (message: string, code: string): SyncRunRefused =>
       new SyncRunRefused(
@@ -2161,8 +2168,11 @@ export class SyncOrchestrator {
         ...result,
         ...(filePlan ? { files: filePlan.storage } : {}),
         ...(said ? { contactPoints: said } : {}),
-        ...(anonymizer ? { anonymization: anonymizer.report(true) } : {}),
+        ...(anonymizer
+          ? { anonymization: anonymizer.report(true, awaited && ((name) => awaited.next(name))) }
+          : {}),
       };
+      awaited?.keep(this.deps.signal?.aborted === true);
       // What it wrote over, its values kept first, is the run's to give back.
       const overwritten = recorder?.overwrittenCount?.() ?? 0;
       // So is what it deleted, brought back from the recycle bin.
@@ -2513,14 +2523,13 @@ export class SyncOrchestrator {
         notReadWhole.set(objectConfig.objectApiName, read.raisable ? 'cut' : 'cutAtMost');
       }
       const lookupsOwed = read.lookupsUnset ?? 0;
-      // Nor past texts written without all the names of the source, which the
-      // next run reads for them.
+      // Nor past texts written without names the next run may be given.
       const clean =
         result.failed === 0 &&
         filesComplete &&
         !read.cut &&
         lookupsOwed === 0 &&
-        anonymizer?.namesMissing !== true;
+        awaited?.holds !== true;
       /** The object's watermark, recorded: its value, or nothing when it could not be saved. */
       const recordMark = (
         watermark: string,

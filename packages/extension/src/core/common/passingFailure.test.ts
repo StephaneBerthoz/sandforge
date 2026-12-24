@@ -4,6 +4,7 @@ import {
   askedAgain,
   isExpiredCursor,
   isPassingFailure,
+  mayPassByTheNextRun,
   pagesAskedAgain,
 } from './passingFailure.js';
 
@@ -38,6 +39,25 @@ describe('isPassingFailure and isExpiredCursor', () => {
   ])('tells what may pass from what will not: %s', (err, passing, cursor) => {
     expect(isPassingFailure(err)).toBe(passing);
     expect(isExpiredCursor(err)).toBe(cursor);
+  });
+});
+
+describe('mayPassByTheNextRun', () => {
+  const answered = (errorCode: string): Error => Object.assign(new Error('no'), { errorCode });
+
+  it.each([
+    [dropped(), true],
+    [expired(), true],
+    [answered('REQUEST_LIMIT_EXCEEDED'), true],
+    [new Error('QUERY_TIMEOUT: Your query request was running for too long.'), true],
+    [answered('INVALID_SESSION_ID'), true],
+    [refused(), false],
+    [answered('INVALID_TYPE'), false],
+    [answered('INSUFFICIENT_ACCESS'), false],
+    [new Error('Contact: the target org did not describe its fields'), false],
+    [undefined, false],
+  ])('tells an org that could not answer from one that refuses: %s', (err, passes) => {
+    expect(mayPassByTheNextRun(err)).toBe(passes);
   });
 });
 

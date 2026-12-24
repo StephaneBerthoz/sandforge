@@ -195,6 +195,32 @@ describe('SyncConfigStore', () => {
     });
   });
 
+  describe('the names the next run is awaited to read', () => {
+    const awaited = { sourceOrgId: 'src-org', targetOrgId: 'tgt-org', objects: ['Contact'] };
+    const kept = () => {
+      const load = store.loadDelta('cfg-1');
+      return load.kind === 'stored' ? load.state.namesAwaited : load.kind;
+    };
+
+    it('keeps them beside the watermarks, before the first of them too, until they are read', () => {
+      const awaitNames = store.deltaStore().awaitNames!;
+      awaitNames('cfg-1', undefined);
+      expect(kept()).toBe('none');
+      awaitNames('cfg-1', awaited);
+      store.recordWatermark('cfg-1', watermark());
+      expect(kept()).toEqual(awaited);
+      awaitNames('cfg-1', undefined);
+      expect(kept()).toBeUndefined();
+      expect(store.loadDelta('cfg-1')).toMatchObject({ state: { entries: [watermark()] } });
+    });
+
+    it('awaits none any more once the next run reads each object whole', () => {
+      store.deltaStore().awaitNames!('cfg-1', awaited);
+      store.clearDelta('cfg-1');
+      expect(kept()).toBeUndefined();
+    });
+  });
+
   describe('where a run keeps its watermarks and copied files', () => {
     it('keeps them beside a saved configuration, read back by the next run', () => {
       store.save(createSyncConfig());

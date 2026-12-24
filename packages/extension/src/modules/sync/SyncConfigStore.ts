@@ -97,6 +97,7 @@ export class SyncConfigStore {
     return {
       load: (configId) => (this.isSaved(configId) ? this.loadDelta(configId) : null),
       record: (configId, watermark) => this.recordWatermark(configId, watermark),
+      awaitNames: (configId, awaited) => this.awaitNames(configId, awaited),
     };
   }
 
@@ -181,13 +182,30 @@ export class SyncConfigStore {
         e.objectApiName !== watermark.objectApiName,
     );
     const state: SyncDeltaState = {
+      ...(current.kind === 'stored' ? current.state : {}),
       version: 1,
       entries: [...kept, watermark],
-      ...(current.kind === 'stored' && current.state.resetAt
-        ? { resetAt: current.state.resetAt }
-        : {}),
     };
     this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, state, SYNC_DELTA_CATEGORY);
+  }
+
+  /**
+   * Keep the objects whose names a run could not read and the next one is
+   * awaited to, its watermarks left where they were for it, or clear them.
+   *
+   * @param id - The configuration ID.
+   * @param awaited - Those objects and the orgs of the run; none once every name was read.
+   */
+  private awaitNames(id: string, awaited: SyncDeltaState['namesAwaited']): void {
+    const current = this.loadDelta(id);
+    const { namesAwaited, ...state } =
+      current.kind === 'stored' ? current.state : { version: 1 as const, entries: [] };
+    if (!awaited && !namesAwaited) return;
+    this.configStore.set(
+      `${SYNC_DELTA_PREFIX}${id}`,
+      { ...state, ...(awaited ? { namesAwaited: awaited } : {}) },
+      SYNC_DELTA_CATEGORY,
+    );
   }
 
   /**

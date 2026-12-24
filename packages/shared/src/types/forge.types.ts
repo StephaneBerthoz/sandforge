@@ -2500,9 +2500,13 @@ export interface NamesInTexts {
   past?: { most: number; people?: true; companies?: true };
   /**
    * The objects whose names it could not read, with why, as a code: a text
-   * may still name one of them, and the run is partial.
+   * may still name one of them, and the run is partial. Of a delta Sync,
+   * `next` says what the next run does of the texts written meanwhile: it
+   * reads their records again (`again`), the failure being one that may
+   * pass, or it reads only what changed since (`changed`), and a full run
+   * alone writes them again.
    */
-  unread?: Array<{ objectApiName: string; code: string }>;
+  unread?: Array<{ objectApiName: string; code: string; next?: 'again' | 'changed' }>;
   /**
    * Of a bidirectional Sync that could not read them all, the texts it left
    * as the target has them, a value each: the name of someone it could not

@@ -11,7 +11,9 @@ import {
   type SourceRead,
   type SyncOrchestratorDeps,
 } from './SyncOrchestrator.js';
+import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { DataSync } from './DataSync.js';
+import { SyncConfigStore } from './SyncConfigStore.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import { ConflictResolver } from './ConflictResolver.js';
@@ -43,6 +45,7 @@ const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padS
 const OLD = '2026-01-01T00:00:00.000Z';
 const NEW = '2026-06-01T00:00:00.000Z';
 const WATERMARK = '2026-03-01T00:00:00.000Z';
+const LATER = '2026-06-02T00:00:00.000Z';
 
 /**
  * The source: an account whose note names a contact, written before the
@@ -112,7 +115,12 @@ const TARGET: Record<string, TargetWriteFields> = Object.fromEntries(
       text('AssistantName', 'string', 40),
       lookup('AccountId', 'Account'),
     ],
-    Case: [text('Subject'), text('SuppliedName', 'string', 80), lookup('AccountId', 'Account')],
+    Case: [
+      text('Subject'),
+      text('SuppliedName', 'string', 80),
+      lookup('AccountId', 'Account'),
+      lookup('Deal__c', 'Opportunity'),
+    ],
     CaseComment: [text('CommentBody', 'textarea', 4000), lookup('ParentId', 'Case')],
     Opportunity: [text('Name', 'string', 120), lookup('AccountId', 'Account')],
   }).map(([name, fields]) => [
@@ -585,7 +593,7 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     );
   });
 
-  it('ends partial, the watermark of the comments kept, when the source refuses their case', async () => {
+  it('ends partial when the source refuses their case, the watermark of the comments recorded all the same', async () => {
     const { deps, written } = orgs({ source: commented(), refuse: 'Case' });
     const run = config(undefined, { mode: 'delta' });
     const { deltaStore, deltaReads, record } = deltaOf(run);
@@ -594,13 +602,10 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
 
     expect(written.CaseComment).toHaveLength(2);
     expect(result.anonymization?.namesInTexts?.unread).toEqual([
-      { objectApiName: 'Case', code: 'INVALID_FIELD' },
+      { objectApiName: 'Case', code: 'INVALID_FIELD', next: 'changed' },
     ]);
     expect(result.status).toBe('partial');
-    // The objects before them held nothing to write, and no text without its names.
-    const recorded = JSON.stringify(record.mock.calls);
-    expect(recorded).toContain('"objectApiName":"Case"');
-    expect(recorded).not.toContain('CaseComment');
+    expect(JSON.stringify(record.mock.calls)).toContain('"objectApiName":"CaseComment"');
   });
 
   it('asks again for the names a dropped connection kept from it, and ends a success', async () => {
@@ -618,16 +623,153 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(result.anonymization?.namesInTexts?.unread).toBeUndefined();
   });
 
-  it('keeps the watermarks of a delta run that could not read them, whose texts the next reads again', async () => {
-    const { deps, written } = orgs({ refuse: 'Contact' });
-    const run = config([objectConfig('Account'), objectConfig('Contact')], { mode: 'delta' });
-    const { deltaStore, deltaReads, record } = deltaOf(run);
+  /**
+   * The runs one after the other of a saved delta configuration, whose
+   * watermarks its store keeps, each from {@link WATERMARK} at first: what
+   * each wrote, how it ended, and what it says of the names it did not read.
+   */
+  function runsOf(
+    { deps, written }: Pick<ReturnType<typeof orgs>, 'deps' | 'written'>,
+    run = config(undefined, { mode: 'delta' }),
+  ) {
+    const kept = new Map<string, unknown>();
+    const store = new SyncConfigStore({
+      get: (key: string) => kept.get(key),
+      set: (key: string, value: unknown) => void kept.set(key, value),
+    } as unknown as ConfigStore);
+    store.save(run);
+    const first = deltaOf(run).deltaStore!.load(run.id);
+    if (first?.kind === 'stored') {
+      for (const entry of first.state.entries) store.recordWatermark(run.id, entry);
+    }
+    return async () => {
+      for (const object of Object.keys(written)) delete written[object];
+      const result = await new SyncOrchestrator({
+        ...deps,
+        deltaStore: store.deltaStore(),
+        // Past what every record carries, and the five minutes a run reads again.
+        deltaReads: { ...deltaOf(run).deltaReads!, latestModstamp: async () => LATER },
+      }).execute(run);
+      return {
+        wrote: Object.values(written).reduce((sum, rows) => sum + rows.length, 0),
+        status: result.status,
+        unread: result.anonymization?.namesInTexts?.unread,
+        said: syncAnonymizationLines(result.anonymization!).join('\n'),
+      };
+    };
+  }
+  /** Has the source answer the reads of an object's names by an error, until told otherwise. */
+  function failing(deps: SyncOrchestratorDeps, object: string, errorCode: string) {
+    const names = deps.anonymization!.names!;
+    const { query } = names;
+    const state = { fails: true };
+    names.query = async (soql) => {
+      if (state.fails && soql.includes(` FROM ${object} `)) {
+        throw Object.assign(new Error('not answered'), { errorCode });
+      }
+      return query(soql);
+    };
+    return state;
+  }
 
-    const result = await new SyncOrchestrator({ ...deps, deltaStore, deltaReads }).execute(run);
+  it('writes the records of a delta run once when the source refuses their names for good, and says how to have the texts written again', async () => {
+    const source = SOURCE();
+    source.Case = Array.from({ length: 3000 }, (_, at) => ({
+      ...source.Case[0],
+      Id: fakeId('500', at + 1),
+      Ext_Id__c: `X-${at + 1}`,
+    }));
+    source.Contact[0].SystemModstamp = NEW;
+    const next = runsOf(orgs({ source, refuse: 'Contact' }));
 
-    expect(written.Account).toHaveLength(1);
-    expect(result.status).toBe('partial');
-    expect(record).not.toHaveBeenCalled();
+    const first = await next();
+    const wrote = [first.wrote, (await next()).wrote, (await next()).wrote, (await next()).wrote];
+    expect(wrote).toEqual([3003, 0, 0, 0]);
+    expect(first).toMatchObject({
+      status: 'partial',
+      unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD', next: 'changed' }],
+    });
+    expect(first.said).toContain('Contact: the next run reads only what changed since this one');
+    expect(first.said).toContain('"Run full next time"');
+  });
+
+  it('reads the same records again, once, after names the org could not give for a while', async () => {
+    const run = orgs();
+    const quota = failing(run.deps, 'Contact', 'REQUEST_LIMIT_EXCEEDED');
+    const next = runsOf(run);
+
+    const first = await next();
+    expect(first).toMatchObject({
+      wrote: 3,
+      status: 'partial',
+      unread: [{ objectApiName: 'Contact', code: 'REQUEST_LIMIT_EXCEEDED', next: 'again' }],
+    });
+    expect(first.said).toContain('Contact: the failure may pass, so the next run reads the same');
+
+    quota.fails = false;
+    expect(await next()).toMatchObject({ wrote: 3, status: 'success', unread: undefined });
+    expect(run.written.Account[0].Description).toBe(
+      `Spoke to ${MARIE.last} ${MARIE.first}, Rose waters the garden.`,
+    );
+    expect(await next()).toMatchObject({ wrote: 0, status: 'success' });
+  });
+
+  it('does not read them a third time when the names of the same object fail again', async () => {
+    const run = orgs();
+    failing(run.deps, 'Contact', 'QUERY_TIMEOUT');
+    const next = runsOf(run);
+
+    expect(await next()).toMatchObject({
+      wrote: 3,
+      status: 'partial',
+      unread: [{ next: 'again' }],
+    });
+    expect(await next()).toMatchObject({
+      wrote: 3,
+      status: 'partial',
+      unread: [{ next: 'changed' }],
+    });
+    expect(await next()).toMatchObject({ wrote: 0, status: 'success' });
+  });
+
+  it('leaves what a colleague changed in the target after a run whose names were refused', async () => {
+    const held = { Case: [{ Id: fakeId('0tg', 1), Ext_Id__c: 'X-1', Subject: 'Old' }] };
+    const run = orgs({ refuse: 'Contact', held });
+    const next = runsOf(
+      run,
+      config(undefined, {
+        mode: 'delta',
+        direction: 'bidirectional',
+        conflictStrategy: 'source_wins',
+      }),
+    );
+    expect(await next()).toMatchObject({ status: 'partial' });
+
+    held.Case[0].Subject = 'Solved, says the colleague';
+    expect(await next()).toMatchObject({ wrote: 0, status: 'success' });
+  });
+
+  it('is whole without an object the target does not describe, that holds no name and no text points at', async () => {
+    const source = SOURCE();
+    source.Opportunity = [];
+    const { deps } = orgs({ source });
+    const objects = ['Opportunity', ...Object.keys(SOURCE())].map((name) => objectConfig(name));
+    const undescribed = { ...TARGET.Opportunity, fields: [] };
+    deps.describeTargetFields = vi.fn(async (name: string) =>
+      name === 'Opportunity' ? undescribed : TARGET[name],
+    );
+
+    const alone = await new SyncOrchestrator(deps).execute(config(objects));
+    expect(alone.status).toBe('success');
+    expect(alone.anonymization?.namesInTexts?.unread).toBeUndefined();
+
+    // A case that points at one may name the account it is on.
+    source.Case[0].Deal__c = fakeId('006', 1);
+    const pointed = await new SyncOrchestrator(deps).execute(config(objects));
+    expect(pointed.status).toBe('partial');
+    expect(pointed.anonymization?.namesInTexts?.unread).toMatchObject([
+      { objectApiName: 'Opportunity' },
+    ]);
   });
 
   it('writes no text of a bidirectional run over one the target holds when a name was not read, and says how many', async () => {

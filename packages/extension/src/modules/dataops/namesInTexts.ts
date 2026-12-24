@@ -82,6 +82,24 @@ export function namesInTextsLines(
         `${report.unread.map(({ objectApiName, code }) => `${objectApiName} (${code})`).join(', ')}: ` +
         `a text may still name one of them, so the run is partial${finds}`,
     );
+    const named = (next: 'again' | 'changed'): string =>
+      (report.unread ?? [])
+        .filter((each) => each.next === next)
+        .map(({ objectApiName }) => objectApiName)
+        .join(', ');
+    if (named('again')) {
+      lines.push(
+        `  ${named('again')}: the failure may pass, so the next run reads the same records again, ` +
+          'once, for their texts to be written with these names',
+      );
+    }
+    if (named('changed')) {
+      lines.push(
+        `  ${named('changed')}: the next run reads only what changed since this one. Give the user ` +
+          'read access to the object and to its records, then have the texts written again by a ' +
+          'full run: "Run full next time" beside the configuration, or its mode set to full',
+      );
+    }
   }
   if (report.textsLeft) {
     lines.push(

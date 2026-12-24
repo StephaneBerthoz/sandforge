@@ -2051,6 +2051,8 @@
       "runSalt": "Pseudonyme abgeleitet vom Salt {{fingerprint}}, nur für diesen Lauf erzeugt: Hier wird kein Salt aufbewahrt, und der nächste Lauf gibt denselben Werten andere Pseudonyme.",
       "matchedAsRead": "{{object}}.{{field}} ist personenbezogen und wird wie gelesen geschrieben: Der Schreibvorgang findet darüber die Datensätze des Ziels.",
       "externalIds": "Mit den anderen anonymisierte externe IDs: {{fields}}. Ein späterer Schreibvorgang, der über eine von ihnen abgleicht, findet mit dem Wert der Quelle keinen Datensatz.",
+      "namesAgain": "Die nächste Ausführung liest dieselben Datensätze noch einmal, um ihre Texte mit den Namen aus {{objects}} zu schreiben: Der Grund, aus dem sie nicht gelesen wurden, kann vorübergehen.",
+      "namesRefused": "Die nächste Ausführung liest nur, was sich seit dieser geändert hat. Geben Sie dem Benutzer Lesezugriff auf {{objects}} und deren Datensätze und verwenden Sie dann Nächstes Mal vollständig ausführen, damit die Texte neu geschrieben werden.",
       "classificationUnread": "Die Klassifizierung der Quelle wurde für {{objects}} nicht gelesen: Ihre Felder sind die, die der Detektor nennt."
     },
     "files": {

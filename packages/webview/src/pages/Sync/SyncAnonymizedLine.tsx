@@ -20,8 +20,9 @@ export interface SyncAnonymizedLineProps {
  * salt the pseudonyms are keyed by — said when it was drawn for the run
  * alone —, the field the write matched on written as read, the External IDs
  * anonymized, which a later write may match on, how many people and companies
- * of the source its texts were read for, and the objects whose classification
- * was not read. Names of fields and counts alone: no value.
+ * of the source its texts were read for, what a delta run's next one does of
+ * the texts written without a name that could not be read, and the objects
+ * whose classification was not read. Names of fields and counts alone: no value.
  *
  * An object no row of which reached the anonymization — a delta read that
  * found nothing changed — had none of its fields looked at: said as such,
@@ -42,6 +43,12 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
   const externalIds = Object.entries(report.externalIds ?? {}).flatMap(([object, names]) =>
     names.map((name) => `${object}.${name}`),
   );
+  /** The objects whose names a delta run could not read, by what its next run does of their texts. */
+  const unreadUntil = (next: 'again' | 'changed'): string =>
+    (report.namesInTexts?.unread ?? [])
+      .filter((each) => each.next === next)
+      .map(({ objectApiName }) => objectApiName)
+      .join(', ');
   const noRows = report.noRows ?? [];
   const noRowsLine =
     noRows.length > 0 ? (
@@ -86,6 +93,14 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
       {report.namesInTexts && (
         <div className="flex flex-col gap-0.5 text-text-secondary">
           <NamesInTextsLines report={report.namesInTexts} simulation={simulated} />
+          {unreadUntil('again') && (
+            <p>{t('sync.anonymize.namesAgain', { objects: unreadUntil('again') })}</p>
+          )}
+          {unreadUntil('changed') && (
+            <p className="text-status-warning">
+              {t('sync.anonymize.namesRefused', { objects: unreadUntil('changed') })}
+            </p>
+          )}
         </div>
       )}
       {report.classificationUnread && report.classificationUnread.length > 0 && (

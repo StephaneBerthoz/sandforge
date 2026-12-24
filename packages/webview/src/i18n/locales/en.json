@@ -2051,6 +2051,8 @@
       "runSalt": "Pseudonyms keyed by the salt {{fingerprint}}, drawn for this run alone: no salt is kept here, and the next run gives the same values other pseudonyms.",
       "matchedAsRead": "{{object}}.{{field}} is personal and written as read: the write matches the target's records on it.",
       "externalIds": "External IDs anonymized with the others: {{fields}}. A later write that matches on one of them finds no record by the source's value.",
+      "namesAgain": "The next run reads the same records again, once, to write their texts with the names of {{objects}}: what kept them from being read may pass.",
+      "namesRefused": "The next run reads only what changed since this one. Give the user read access to {{objects}} and to their records, then use Run full next time to have the texts written again.",
       "classificationUnread": "The source's classification was not read for {{objects}}: their fields are those the detector names."
     },
     "files": {
