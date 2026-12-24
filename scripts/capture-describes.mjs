@@ -349,11 +349,17 @@ function describeOne(run, org, object, apiVersion) {
   return { error: `sf answered ${code ?? 'an error'}: ${parsed?.message ?? ''}`.trim() };
 }
 
-/** Write a JSON file as the repository's Prettier writes it. */
+/** Write a JSON file as the repository's Oxfmt writes it. */
 async function writeJson(file, value) {
-  const prettier = await import('prettier');
-  const options = (await prettier.resolveConfig(file)) ?? {};
-  writeFileSync(file, await prettier.format(JSON.stringify(value), { ...options, parser: 'json' }));
+  const { format } = await import('oxfmt');
+  const config = new URL('../.oxfmtrc.json', import.meta.url);
+  const { code, errors } = await format(
+    file,
+    JSON.stringify(value),
+    JSON.parse(readFileSync(config, 'utf8')),
+  );
+  if (errors.length > 0) throw new Error(`${file}: ${errors[0].message}`);
+  writeFileSync(file, code);
 }
 
 /** The value of `--name` in `argv`, or undefined. */

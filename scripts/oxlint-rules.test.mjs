@@ -41,6 +41,9 @@ const FLOATING = [
   '',
 ].join('\n');
 
+/** An `any` written out. */
+const LOOSE = 'export const loose: any = 2;\n';
+
 /** A palette class joined from its parts, as the sources of the panel are scanned for whole ones. */
 const shade = (prefix, hue, step) => `${prefix}-${hue}-${step}`;
 
@@ -64,6 +67,8 @@ const PLANTED = {
   'packages/extension/cli/probe.ts': [FLOATING, ['typescript(no-floating-promises)']],
   'packages/extension/cli/probe.test.ts': [FLOATING, ['typescript(no-floating-promises)']],
   'packages/extension/tools/probe.ts': [FLOATING, ['typescript(no-floating-promises)']],
+  'packages/extension/cli/loose.ts': [LOOSE, ['typescript(no-explicit-any)']],
+  'packages/extension/tools/loose.ts': [LOOSE, ['typescript(no-explicit-any)']],
   'packages/shared/src/probe.ts': [
     'const unused = 1;\nexport const loose: any = 2;\nexport let fixed = 3;\nconsole.log(fixed);\n',
     [

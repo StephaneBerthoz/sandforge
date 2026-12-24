@@ -71,7 +71,7 @@ function buildBlock() {
     `[![npm](https://img.shields.io/npm/v/sandforge)](${NPM})`,
     `![License](https://img.shields.io/badge/license-MIT-green)`,
   ];
-  // Blank lines inside the markers: Prettier requires them around an HTML
+  // Blank lines inside the markers: Oxfmt requires them around an HTML
   // comment in markdown, and without them every badge sync left the two READMEs
   // failing `format:check` — a generated file that cannot satisfy the repo's own
   // formatter re-breaks the gate on each release.
@@ -118,7 +118,7 @@ let drifted = false;
 }
 
 /**
- * The supported-versions table, laid out the way Prettier writes a markdown
+ * The supported-versions table, laid out the way Oxfmt writes a markdown
  * table so the rewrite cannot fail `format:check`: every cell padded to its
  * column's widest entry, the rule row as wide as the column.
  */

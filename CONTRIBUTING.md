@@ -98,10 +98,11 @@ from a fork.
    not failed, and there is nothing to do on your side. Those runs get a
    read-only token and none of the repository's secrets, so nothing in them
    reaches a Salesforce org or the Marketplace.
-4. A merge waits for the required checks (validate on Ubuntu, the Prettier
-   check and the three E2E shards) and for an approval from the code owner
-   given after your last push. A new push dismisses an earlier approval, so a
-   pull request that changes after review is reviewed again.
+4. A merge waits for the required checks (validate on Ubuntu, the format
+   check, still named "Prettier check", and the three E2E shards) and for an
+   approval from the code owner given after your last push. A new push dismisses
+   an earlier approval, so a pull request that changes after review is reviewed
+   again.
 5. The maintainer merges. Once a commit is on `master` it stays there: force
    pushes to `master` and its deletion are refused for everyone, the
    maintainer included. A merged mistake is undone by a new pull request that
@@ -224,14 +225,15 @@ shortcut rather than the only way in. If you cannot, it is not an exception.
 
 ## Linting / formatting
 
-- `pnpm typecheck` runs on `tsrs`, the Rust port of TypeScript 7. `tsc` stays for
-  one release as a net under it: `pnpm typecheck:tsc` checks the same projects,
-  in `pnpm validate` and in CI. `tsc` also emits what is built.
+- `pnpm typecheck` runs on `tsrs`, the Rust port of TypeScript 7. `tsc` stays as a
+  net under it until `tsrs` has a second release: `pnpm typecheck:tsc` checks the
+  same projects, in `pnpm validate` and in CI. `tsc` also emits what is built.
 - Oxlint runs via `pnpm lint` (`oxlint.config.mts`); auto-fix with
   `pnpm lint:fix`. It reads types through `tsrs-lint`, which `tsrs` brings.
-- ESLint stays for one release as a net under it: `pnpm lint:eslint` reads the
-  same files with the same rules, in `pnpm validate` and in CI.
-- Prettier runs via `pnpm format` (writes) or `pnpm format:check` (CI-style).
+  A comment that turns a rule off keeps the `eslint-disable` spelling, which
+  Oxlint reads.
+- Oxfmt runs via `pnpm format` (writes) or `pnpm format:check` (CI-style), on
+  `.oxfmtrc.json`.
 
 ## README and changelog
 

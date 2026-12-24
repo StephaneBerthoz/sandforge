@@ -47,7 +47,7 @@ function readBlock(key: string): Block {
   return { comment: comment.join('\n'), body };
 }
 
-/** Strips the optional surrounding quotes pnpm/prettier may put on a scalar. */
+/** Strips the optional surrounding quotes pnpm/Oxfmt may put on a scalar. */
 function unquote(scalar: string): string {
   return scalar.replace(/^['"]|['"]$/g, '');
 }

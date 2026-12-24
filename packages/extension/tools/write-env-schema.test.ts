@@ -15,6 +15,7 @@ import {
   describeSchema,
   envFileJsonSchema,
   envSchemaText,
+  formattedSchema,
   hoveredNodes,
   isEnvSchemaCurrent,
   main,
@@ -383,14 +384,8 @@ describe('the script', () => {
   it('finds a file of the shape alone stale: the texts are part of what it ships', async () => {
     // Negative control of the freshness gate: the schema as it was before
     // the texts, formatted as the script formats it.
-    const prettier = await import('prettier');
-    const config = (await prettier.resolveConfig(ENV_SCHEMA_FILE)) ?? {};
     const shape = join(dir, 'shape.json');
-    writeFileSync(
-      shape,
-      await prettier.format(JSON.stringify(bareEnvFileJsonSchema()), { ...config, parser: 'json' }),
-      'utf8',
-    );
+    writeFileSync(shape, await formattedSchema(bareEnvFileJsonSchema()), 'utf8');
 
     expect(await isEnvSchemaCurrent(shape)).toBe(false);
     expect(await main(['--check'], shape)).toBe(1);

@@ -7,20 +7,15 @@ packages:
 # has to match vitest exactly, since each release peers on its own version. So
 # is oxlint-plugin-eslint, released with the oxlint that runs it.
 catalog:
-  '@eslint/js': '^9.39.5'
-  eslint: '^9.39.5'
-  eslint-config-prettier: '^10.2.0'
-  eslint-plugin-react-hooks: '^7.1.1'
   fast-check: '^5.0.1'
   oxlint: '^1.99.0'
   oxlint-plugin-eslint: '^1.99.0'
   # TypeScript 7 gives `tsc` and no compiler API under its own name, so it comes
-  # as @typescript/native. `typescript` is the 6.0 API, for typescript-eslint and
-  # the gates that read sources through it; its binary is `tsc6`, and it holds no
+  # as @typescript/native. `typescript` is the 6.0 API, for
+  # the gates and tests that read sources through it; its binary is `tsc6`, and it holds no
   # tsserver, so an editor's `typescript.tsdk` cannot point at it.
   '@typescript/native': 'npm:typescript@~7.1.2'
   typescript: 'npm:@typescript/typescript6@^6.0.2'
-  typescript-eslint: '^8.77.0'
   # The Rust port of TypeScript 7: `tsrs` runs `typecheck`, and Oxlint takes its
   # `tsrs-lint` for the typed rules wherever it is installed. `typecheck` leaves
   # `--fast` out: it can lose an error that depends on a type another checker
@@ -45,6 +40,15 @@ allowBuilds:
   core-js-pure: false
   esbuild: true
 
+# Oxlint runs eslint-plugin-jsx-a11y by itself (oxlint.config.mts). The plugin
+# asks for ESLint as a peer and never loads it: optional here, or pnpm installs
+# an ESLint 9 nothing runs, out of support since its 10 came.
+packageExtensions:
+  eslint-plugin-jsx-a11y:
+    peerDependenciesMeta:
+      eslint:
+        optional: true
+
 # Security overrides — all entries close high-severity CVEs surfaced by `pnpm audit`.
 # picomatch / lodash: see Round 1 commit 1b27ff9.
 # minimatch (3 ranges, one per major): ReDoS, replacement constrained to <4 on
@@ -54,8 +58,8 @@ allowBuilds:
 # took minimatch 3 as a default import and was held to it here; vsce 4 calls
 # minimatch 10 by name (`minimatch_1.minimatch`), which 3.x does not export,
 # so held on 3.x it would fail `vsce package` on the first ignore pattern.
-# GHSA-g3hv-75wg-m249 (minimatch < 11.0.1) has no fix on the 3.x line, which ESLint and
-# jsx-a11y take as a default import: 9.x and 10.x move to 11, whose named export they use,
+# GHSA-g3hv-75wg-m249 (minimatch < 11.0.1) has no fix on the 3.x line, which
+# jsx-a11y takes as a default import: 9.x and 10.x move to 11, whose named export they use,
 # and 3.x stays, for the patterns of this repository's own lint config alone.
 # glob >=14.0.2: GHSA-3g3m-2fjr-6pw4, reached by @vscode/test-cli, mocha and c8 only.
 # minimatch >=11.0.10 since 1.89.0: GHSA-cf2h-pxjq-68xw (quadratic compile, <=11.0.6)
@@ -63,7 +67,7 @@ allowBuilds:
 # their range. glob >=14.0.7 <15: GHSA-qxr8-q827-836c (ignore patterns without
 # the braceExpandMax limit, <=14.0.5); 15 is a major nothing here asks for.
 # cross-spawn >=7.1.2 <8: GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh, command
-# and argument injection on Windows batch files; dev only (eslint, execa, foreground-child).
+# and argument injection on Windows batch files; dev only (execa, foreground-child).
 # rollup >=4.59.0: sourcemap-injection in older 4.x. flatted >=3.4.2: prototype
 # pollution. picomatch, minimatch, rollup, flatted and lodash are devDep-only —
 # they don't ship in the marketplace VSIX. lodash used to: Recharts 2 depended
