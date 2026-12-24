@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
+import type { ForgeGraph, ForgeGraphNode, MaskingVerification } from '@sandforge/shared';
 import { canonicalRecordId } from '../../core/common/existingRecordMatch.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
@@ -259,6 +259,60 @@ async function clone(
   return { summary, copies, timeline, target };
 }
 
+/**
+ * What a verification of the values finds in the copies of a run of the mode everything.
+ *
+ * @param alter - What the target's automation wrote over since, by the source id of the copy.
+ */
+async function verified(
+  { summary, target }: Ran,
+  source: Org,
+  alter: Readonly<Record<string, Row>> = {},
+): Promise<MaskingVerification> {
+  const org = (rowsOf: (object: string) => Row[]): CloneOrg => {
+    const query = async (soql: string): Promise<{ totalSize: number; records: unknown[] }> => {
+      const statement = parseSoql(soql);
+      const records = selectFrom(rowsOf(statement.object), statement);
+      return { totalSize: records.length, records };
+    };
+    return {
+      describe: async (object: string) => ({ name: object, fields: source[object].fields }),
+      query,
+      queryAll: query,
+    } as CloneOrg;
+  };
+  const altered = new Map(
+    Object.entries(alter).map(([sourceId, row]) => [summary.remapTable[sourceId], row]),
+  );
+  return verifyCloneMasking(
+    {
+      source: org((object) => source[object].rows),
+      target: org((object) =>
+        [...(target.get(object) ?? [])].map(([rowId, row]) => ({
+          ...row,
+          ...altered.get(rowId),
+          Id: rowId,
+        })),
+      ),
+    },
+    {
+      runId: 'run',
+      records: summary.createdByObject.map(({ objectApiName, sourceIds }) => ({
+        objectApiName,
+        ids: sourceIds.map((sourceId) => summary.remapTable[sourceId]),
+      })),
+      remapTable: summary.remapTable,
+      anonymized: anonymizedOfRun({}, summary.anonymizedAsWritten),
+      shortTexts: Object.fromEntries(
+        (summary.shortTexts ?? []).map(({ objectApiName, fields }) => [objectApiName, fields]),
+      ),
+      mode: 'everything',
+      contactPointsNeutralized: true,
+    },
+    { verificationId: 'v', source: { name: 'src' }, target: { name: 'tgt' } },
+  );
+}
+
 /** The three ways a run goes: written as read, a page at a time, or read whole first. */
 const WAYS: Array<[string, ExecuteOptions]> = [
   ['object by object', {}],
@@ -297,43 +351,7 @@ describe('a clone in the mode everything, the names of its other records', () =>
   });
 
   it.each(WAYS)('finds no name of the run left in its copies, read %s', async (_way, how) => {
-    const { summary, target } = await clone('everything', how);
-    const org = (rowsOf: (object: string) => Row[]): CloneOrg => {
-      const query = async (soql: string): Promise<{ totalSize: number; records: unknown[] }> => {
-        const statement = parseSoql(soql);
-        const records = selectFrom(rowsOf(statement.object), statement);
-        return { totalSize: records.length, records };
-      };
-      return {
-        describe: async (object: string) => ({ name: object, fields: SOURCE[object].fields }),
-        query,
-        queryAll: query,
-      } as CloneOrg;
-    };
-
-    const verification = await verifyCloneMasking(
-      {
-        source: org((object) => SOURCE[object].rows),
-        target: org((object) =>
-          [...(target.get(object) ?? [])].map(([rowId, row]) => ({ ...row, Id: rowId })),
-        ),
-      },
-      {
-        runId: 'run',
-        records: summary.createdByObject.map(({ objectApiName, sourceIds }) => ({
-          objectApiName,
-          ids: sourceIds.map((sourceId) => summary.remapTable[sourceId]),
-        })),
-        remapTable: summary.remapTable,
-        anonymized: anonymizedOfRun({}, summary.anonymizedAsWritten),
-        shortTexts: Object.fromEntries(
-          (summary.shortTexts ?? []).map(({ objectApiName, fields }) => [objectApiName, fields]),
-        ),
-        mode: 'everything',
-        contactPointsNeutralized: true,
-      },
-      { verificationId: 'v', source: { name: 'src' }, target: { name: 'tgt' } },
-    );
+    const verification = await verified(await clone('everything', how), SOURCE);
 
     expect(verification.objects.flatMap((object) => object.elsewhere)).toEqual([]);
     expect(verification.verdict).toBe('clean');
@@ -432,6 +450,9 @@ describe('a clone in the mode everything, a one-line text that holds all it is r
     { Id: id(prefix, 1), Name: `${LUMIERE} - renouvellement`, AccountId: ACME },
     // Tied to no account: the words are nobody's.
     { Id: id(prefix, 2), Name: `${LUMIERE} - renouvellement`, AccountId: null },
+    // Without its legal form, as an account is named most often.
+    { Id: id(prefix, 3), Name: 'Lumiere Fictive - renouvellement', AccountId: ACME },
+    { Id: id(prefix, 4), Name: 'Lumiere Fictive - renouvellement', AccountId: null },
   ];
   const org: Org = {
     Account: {
@@ -441,6 +462,7 @@ describe('a clone in the mode everything, a one-line text that holds all it is r
         text('Website', 'url'),
         text('Reference__c'),
         text('Contract_Url__c', 'url'),
+        text('Description', 'textarea', 32000),
       ],
       rows: [
         {
@@ -449,7 +471,10 @@ describe('a clone in the mode everything, a one-line text that holds all it is r
           Website: SITE,
           Reference__c: `lumiere-fictive.example/, ${SITE}/contact, ${SITE}`,
           Contract_Url__c: 'https://files.example/42',
+          Description: 'Lumiere Fictive a signé.',
         },
+        { Id: ORANGE, Name: 'Orange SA' },
+        { Id: id('001', 3), Name: 'Total SE' },
       ],
     },
     Contact: {
@@ -475,9 +500,11 @@ describe('a clone in the mode everything, a one-line text that holds all it is r
           Subject:
             `DUPONT Marie (Tel 0612345678) and Rosalie Marchand, 06 12 34 56 79, for ${LUMIERE}: ` +
             'order 0498070615, Rose waters the garden, Marie Laforet lamp, Rosalie Marchandise, ' +
-            `Lumiere Fictive SASU, ${SITE}`,
+            `Lumiere Fictivement, Lumiere Fictive S.A.S.U., ${SITE}`,
           AccountId: ACME,
         },
+        { Id: id('500', 2), Subject: 'Orange box, an orange box, Orange SA', AccountId: ORANGE },
+        { Id: id('500', 3), Subject: 'Total 1 200 EUR, Total SE', AccountId: id('001', 3) },
       ],
     },
   };
@@ -499,13 +526,18 @@ describe('a clone in the mode everything, a one-line text that holds all it is r
         `${spouse}, ${phones[1]}, for ${company}: ` +
         'order 0498070615, Rose waters the garden, Marie Laforet lamp, Rosalie Marchandise, ' +
         // A link is left whole, but for the address its own record holds.
-        `Lumiere Fictive SASU, ${SITE}`,
+        `Lumiere Fictivement, ${company}, ${SITE}`,
     );
+    // A company named by a word of any text is found by its whole name alone.
+    const nameOf = (sourceId: string): string => String(of(sourceId)['Name']);
+    expect(of(id('500', 2))['Subject']).toBe(`Orange box, an orange box, ${nameOf(ORANGE)}`);
+    expect(of(id('500', 3))['Subject']).toBe(`Total 1 200 EUR, ${nameOf(id('001', 3))}`);
     // The site the run empties on the account goes from its own texts.
     expect(of(ACME)).toMatchObject({
       Website: null,
       Reference__c: `[REDACTED], ${SITE}/contact, [REDACTED]`,
       Contract_Url__c: 'https://files.example/42',
+      Description: `${company} a signé.`,
     });
   });
 
@@ -526,9 +558,28 @@ describe('a clone in the mode everything, a one-line text that holds all it is r
 
       expect(everything.copies.get(id(prefix, 1))?.['Name']).toBe(`${company} - renouvellement`);
       expect(everything.copies.get(id(prefix, 2))?.['Name']).toBe(`${LUMIERE} - renouvellement`);
+      expect(everything.copies.get(id(prefix, 3))?.['Name']).toBe(`${company} - renouvellement`);
+      expect(everything.copies.get(id(prefix, 4))?.['Name']).toBe(
+        'Lumiere Fictive - renouvellement',
+      );
 
       const standard = await clone('standard', {}, { source: org });
       expect(standard.copies.get(id(prefix, 1))?.['Name']).toBe(`${LUMIERE} - renouvellement`);
+      expect(standard.copies.get(id(prefix, 3))?.['Name']).toBe('Lumiere Fictive - renouvellement');
     },
   );
+
+  it('verifies to no company left, what it leaves on purpose uncounted, and counts the short name written back', async () => {
+    const ran = await clone('everything', {}, { source: org });
+    const companiesLeft = async (alter?: Record<string, Row>) =>
+      (await verified(ran, org, alter)).objects
+        .flatMap((object) => object.elsewhere)
+        .filter((found) => found.as === 'company');
+    expect(await companiesLeft()).toEqual([]);
+
+    const tied = id('006', 3);
+    expect(await companiesLeft({ [tied]: { Name: 'Lumiere Fictive - renouvellement' } })).toEqual([
+      { fieldApiName: 'Name', as: 'company', records: 1, ids: [ran.summary.remapTable[tied]] },
+    ]);
+  });
 });

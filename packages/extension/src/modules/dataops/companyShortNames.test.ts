@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest';
+import { shortNameOf, shortNamesIn } from './companyShortNames.js';
+
+/** A text with each short name of the company written "X". */
+function without(text: string, name: string): string {
+  const short = shortNameOf(name);
+  let written = '';
+  let at = 0;
+  for (const [start, end] of short === undefined ? [] : shortNamesIn(text, short)) {
+    written += `${text.slice(at, start)}X`;
+    at = end;
+  }
+  return written + text.slice(at);
+}
+
+describe('shortNameOf', () => {
+  it.each([
+    'SA SAS SASU SARL EURL SCI SNC Inc LLC Ltd PLC Corp Co GmbH AG KG SE SL SpA Srl BV NV Ltda KK AB AS A/S ApS Oy'.split(
+      ' ',
+    ),
+    [
+      'S.A.',
+      'S.A.S.',
+      'S.A.S',
+      'S. A. S.',
+      'S.p.A.',
+      'S.r.l.',
+      'S.à r.l.',
+      'B.V.',
+      'K.K.',
+      'Sp. z o.o.',
+    ],
+    [
+      'Inc.',
+      'Ltd.',
+      'Corp.',
+      'Co.',
+      'Limited',
+      'Incorporated',
+      'Corporation',
+      'inc',
+      'gmbh',
+      'Sarl',
+    ],
+    [
+      '& Co',
+      '& Co.',
+      '& Cie',
+      'et Cie',
+      'and Company',
+      'GmbH & Co. KG',
+      'Co., Ltd.',
+      'S.A. de C.V.',
+      'Pty Ltd',
+    ],
+  ])('takes a known legal form from the end of a name: %s…', (...forms) => {
+    for (const form of forms) {
+      for (const name of [
+        `Lumiere Fictive ${form}`,
+        `Lumiere Fictive, ${form}`,
+        `Lumiere Fictive (${form})`,
+      ]) {
+        expect(shortNameOf(name), name).toBe('Lumiere Fictive');
+      }
+    }
+  });
+
+  it.each([
+    ['Quenneville SAS', 'Quenneville'],
+    ['ACME S.A.', 'ACME'],
+    ['Procter & Gamble Co', 'Procter & Gamble'],
+    ['Air France SA', 'Air France'],
+    ['eBay Inc.', 'eBay'],
+  ])('keeps what is left as the name writes it: %s', (name, short) => {
+    expect(shortNameOf(name)).toBe(short);
+  });
+
+  it.each([
+    // No legal form at its end.
+    'Lumiere Fictive',
+    'Lumieresas',
+    'SAS Lumiere Fictive',
+    'Lumiere SAS Fictive',
+    'Marcel Se',
+    'Zen Garden Spa',
+    'SAS',
+    '',
+    // What is left is a word of any text, or too short to say who.
+    'Orange SA',
+    'ORANGE S.A.',
+    'Total SE',
+    'Air SAS',
+    '3M Co',
+    'Énergie SARL',
+    'Paris SAS',
+    'Marie SARL',
+    'New Order Ltd',
+    'Service Client SARL',
+    'The Company Inc.',
+    // Nothing in it tells it from a word.
+    'quenneville sas',
+    '2000 SARL',
+  ])('looks for nothing less than the whole name: "%s"', (name) => {
+    expect(shortNameOf(name)).toBeUndefined();
+  });
+});
+
+describe('shortNamesIn', () => {
+  it.each([
+    ['Lumiere Fictive - renouvellement', 'X - renouvellement'],
+    ["Contrat Lumiere Fictive, l'avis de Lumiere Fictive", "Contrat X, l'avis de X"],
+    ['Lumiere\nFictive a signé', 'X a signé'],
+    ['Lumiere Fictive-Vertrag', 'X-Vertrag'],
+    // Its legal form goes with it, whichever it is and however it is written.
+    ['Lumiere Fictive SAS', 'X'],
+    ['Lumiere Fictive S.A.S. - 2026', 'X - 2026'],
+    ['Lumiere Fictive (SASU), Paris', 'X, Paris'],
+    ['Lumiere Fictive, Inc. called', 'X. called'],
+    ['Lumiere Fictive GmbH & Co. KG', 'X'],
+    ['Lumiere Fictive SA renewal', 'X renewal'],
+  ])('finds the name with its capitals, and the legal form after it: %s', (text, expected) => {
+    expect(without(text, 'Lumiere Fictive SAS')).toBe(expected);
+  });
+
+  it.each([
+    'une lumiere fictive',
+    'LUMIERE FICTIVE',
+    'Lumiere fictive',
+    'Lumiere Fictivement',
+    'Fictive Lumiere',
+    'Lumiere, Fictive',
+    'SAS',
+  ])('leaves what is written otherwise: %s', (text) => {
+    expect(without(text, 'Lumiere Fictive SAS')).toBe(text);
+  });
+
+  it('takes with it no word that only begins as a legal form', () => {
+    for (const [text, expected] of [
+      ['Acme co-signed', 'X co-signed'],
+      ['Acme Co-owner', 'X Co-owner'],
+      ['Acme se retire', 'X se retire'],
+      ['Acme incident', 'X incident'],
+      ['Acme (SAS, Paris)', 'X (SAS, Paris)'],
+    ]) {
+      expect(without(text, 'Acme Ltd'), text).toBe(expected);
+    }
+    expect(without('ACME AS SOON AS POSSIBLE', 'ACME LTD')).toBe('X AS SOON AS POSSIBLE');
+  });
+
+  it('leaves a word alone after a title, a person of that name', () => {
+    for (const text of ['M. Quenneville called', 'Mrs Quenneville', 'Dr. Quenneville']) {
+      expect(without(text, 'Quenneville SA')).toBe(text);
+    }
+    expect(without('Quenneville called', 'Quenneville SA')).toBe('X called');
+    expect(without('Dear Quenneville team', 'Quenneville SA')).toBe('Dear X team');
+  });
+
+  it('leaves the words of a text that a company is named by', () => {
+    for (const [name, text] of [
+      ['Orange SA', 'an orange box, Orange box'],
+      ['Total SE', 'Total 1 200 EUR'],
+      ['Air SAS', 'Air filter'],
+    ]) {
+      expect(without(text, name)).toBe(text);
+    }
+  });
+});

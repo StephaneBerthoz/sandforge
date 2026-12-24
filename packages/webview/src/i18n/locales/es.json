@@ -2983,7 +2983,8 @@
       "as": {
         "email": "una dirección de correo electrónico",
         "phone": "un número de teléfono (sus 8 últimos dígitos)",
-        "name": "un nombre completo"
+        "name": "un nombre completo",
+        "company": "el nombre de una empresa"
       },
       "ids": "Registros:",
       "idsFirst": "Primeros registros:",

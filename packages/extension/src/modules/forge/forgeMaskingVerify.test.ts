@@ -853,6 +853,109 @@ describe('verifyCloneMasking', () => {
     expect(verified.verdict).toBe('left');
   });
 
+  describe('the name of a company of the run, in the texts of the copies tied to it', () => {
+    const ACCOUNT = { source: '001S00000000001AAA', target: '001T00000000001AAA' };
+    const TIED = { source: '500S00000000001AAA', target: '500T00000000001AAA' };
+    const UNTIED = { source: '500S00000000002AAA', target: '500T00000000002AAA' };
+    const fields: Record<string, Array<Record<string, unknown>>> = {
+      Account: [
+        { name: 'Id', type: 'id' },
+        { name: 'Name', type: 'string' },
+        { name: 'Description', type: 'textarea' },
+      ],
+      Case: [
+        { name: 'Id', type: 'id' },
+        { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
+        { name: 'OwnerId', type: 'reference', referenceTo: ['User'] },
+        { name: 'Subject', type: 'string' },
+        { name: 'Team__c', type: 'string' },
+      ],
+    };
+    /** What verifies the copies, their texts read in clear where the copy holds `text`. */
+    async function verify(text: string, change: Partial<CloneToVerify> = {}, team = text) {
+      const org = (rows: Record<string, Record<string, unknown>>): ReturnType<typeof orgOf> => ({
+        ...orgOf(rows),
+        describe: async (object: string) => ({ name: object, fields: fields[object] }),
+      });
+      const row = (Id: string, AccountId: string | null): Record<string, unknown> => ({
+        Id,
+        AccountId,
+        Subject: text,
+        Team__c: team,
+        LastModifiedDate: BEFORE_RUN,
+      });
+      const Name = 'Lumiere Fictive SAS';
+      const source = org({
+        [ACCOUNT.source]: { Id: ACCOUNT.source, Name, Description: text },
+        [TIED.source]: row(TIED.source, ACCOUNT.source),
+        [UNTIED.source]: row(UNTIED.source, null),
+      });
+      const target = org({
+        [ACCOUNT.target]: { Id: ACCOUNT.target, Name: 'Summit Group', Description: text },
+        [TIED.target]: row(TIED.target, ACCOUNT.target),
+        [UNTIED.target]: row(UNTIED.target, null),
+      });
+      const verified = await verifyCloneMasking(
+        { source, target },
+        cloneOf({
+          mode: 'everything',
+          records: [
+            { objectApiName: 'Case', ids: [TIED.target, UNTIED.target] },
+            { objectApiName: 'Account', ids: [ACCOUNT.target] },
+          ],
+          remapTable: Object.fromEntries(
+            [ACCOUNT, TIED, UNTIED].map((of) => [of.source, of.target]),
+          ),
+          anonymized: { Account: ['Name', 'Description'] },
+          shortTexts: { Case: ['Subject'] },
+          ...change,
+        }),
+        OPTIONS,
+      );
+      const elsewhere = Object.fromEntries(
+        verified.objects.map((object) => [object.objectApiName, object.elsewhere]),
+      );
+      return { elsewhere, verdict: verified.verdict, source: source.soql };
+    }
+
+    it.each(['Lumiere Fictive - renewal', 'LUMIERE FICTIVE SAS - renewal'])(
+      'counts it with its legal form or without, the field and the copies named: %s',
+      async (text) => {
+        const { elsewhere, verdict, source } = await verify(text);
+
+        const left = (fieldApiName: string, id: string) => [
+          { fieldApiName, as: 'company', records: 1, ids: [id] },
+        ];
+        // Neither the case tied to none, nor the text the run copied as read.
+        expect(elsewhere).toEqual({
+          Case: left('Subject', TIED.target),
+          Account: left('Description', ACCOUNT.target),
+        });
+        expect(verdict).toBe('left');
+        // The accounts first, then each object's comparison: the lookup at an object of the run alone.
+        expect(source).toHaveLength(3);
+        expect(source[0]).toMatch(/^SELECT Id, Name FROM Account /);
+        expect(source[1]).toMatch(/^SELECT Id, Subject, AccountId FROM Case /);
+      },
+    );
+
+    it.each([
+      'https://files.example/Lumiere-Fictive/42',
+      'une lumiere fictive',
+      'Summit Group - renewal',
+    ])('counts nothing the run leaves on purpose or writes: %s', async (text) => {
+      const { elsewhere, verdict } = await verify(text);
+      expect(elsewhere).toEqual({ Case: [], Account: [] });
+      expect(verdict).toBe('clean');
+    });
+
+    it('looks for none in the mode standard, which leaves it in a text', async () => {
+      const { elsewhere, source } = await verify('Lumiere Fictive - renewal', { mode: 'standard' });
+      expect(elsewhere.Case).toEqual([]);
+      expect(source.join(' ')).not.toContain('AccountId');
+    });
+  });
+
   describe('a source SandForge anonymized before, its names drawn from the names the copies take', () => {
     /** Contact's standard fields as a real org describes them, its composed Name among them. */
     const realContact = (): typeof CONTACT_FIELDS => {

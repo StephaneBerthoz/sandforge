@@ -403,6 +403,42 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(standard.written.Opportunity[0].Name).toBe('Orange Bleue - renouvellement');
   });
 
+  it('writes it too where a text names the account without its legal form, and not in a word like it', async () => {
+    const source = SOURCE();
+    source.Account = [
+      {
+        Id: fakeId('001', 1),
+        Name: 'Lumiere Fictive SAS',
+        Description: 'Lumiere Fictive a signé.',
+        SystemModstamp: NEW,
+        Ext_Id__c: 'X-1',
+      },
+      { Id: fakeId('001', 2), Name: 'Orange SA', SystemModstamp: NEW, Ext_Id__c: 'X-2' },
+    ];
+    source.Opportunity = [
+      ['Lumiere Fictive - renouvellement', fakeId('001', 1)],
+      ['Lumiere Fictive - renouvellement', null],
+      ['Orange box, an orange box', fakeId('001', 2)],
+    ].map(([Name, AccountId], n) => ({
+      Id: fakeId('006', n + 1),
+      Name,
+      AccountId,
+      Ext_Id__c: `X-${n + 1}`,
+    }));
+    const { deps, written } = orgs({ source });
+    await new SyncOrchestrator(deps).execute(
+      config([objectConfig('Account'), objectConfig('Opportunity')]),
+    );
+
+    const lumiere = as('companyName', 'Lumiere Fictive SAS');
+    expect(written.Account[0].Description).toBe(`${lumiere} a signé.`);
+    expect(written.Opportunity.map(({ Name }) => Name)).toEqual([
+      `${lumiere} - renouvellement`,
+      'Lumiere Fictive - renouvellement',
+      'Orange box, an orange box',
+    ]);
+  });
+
   it('writes the name the mapping writes, of the field it reads, and leaves out an object it deletes', async () => {
     const source = SOURCE();
     source.Contact = [

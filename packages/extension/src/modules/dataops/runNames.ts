@@ -11,9 +11,11 @@
  *   "Marie Dupont", "DUPONT Marie", "Dupont, Marie", whatever the case and the
  *   accents, a middle name of the record or an initial between them. Each part
  *   becomes what the run writes for it, what stands between them kept.
- * - A company is looked for only in the texts of the records tied to it: those
- *   that point at it, and those that point at one of them, a comment on its
- *   case. "Orange" or "Total" is a word everywhere else.
+ * - A company is looked for only in the texts of the records tied to it: its
+ *   own, those that point at it, and those that point at one of them, a
+ *   comment on its case. "Orange" or "Total" is a word everywhere else. It is
+ *   found by its whole name, or without its legal form where the rest says
+ *   the company and nothing else (`shortNameOf`).
  *
  * What stays: a first or a last name alone — "Rose", "Martin", "Paris" are
  * words —, a name written otherwise than its record holds it, someone the run
@@ -25,6 +27,7 @@
  * ({@link RunNames.past}), and never written, said nor logged.
  */
 
+import { shortNameOf } from './companyShortNames.js';
 import {
   isPlaceholder,
   withPlainSeparators,
@@ -324,7 +327,9 @@ export class RunNames {
       return;
     }
     const masked = written();
-    if (masked !== name) this.companies.set(key, { original: name, masked });
+    if (masked === name) return;
+    const short = shortNameOf(name);
+    this.companies.set(key, { original: name, masked, ...(short ? { short } : {}) });
   }
 
   /** Whether it holds nothing to look for. */
@@ -353,7 +358,7 @@ export class RunNames {
   /**
    * What the texts of one record are read for: the people of the run, those
    * it is about first where two have one name, and the companies it is tied
-   * to.
+   * to, itself among them.
    *
    * @param record - The record as the source holds it, its lookups by the
    *   source's ids.
@@ -366,10 +371,9 @@ export class RunNames {
       if (!mayBeAnId(value)) continue;
       const key = idKey(value);
       about.add(key);
-      // Its own name is its own value, looked for as such.
-      if (field === 'Id') continue;
       const company = this.companies.get(key);
       if (company) direct.add(company);
+      if (field === 'Id') continue;
       for (const tied of this.ties.get(key) ?? []) through.add(tied);
     }
     return {

@@ -24,7 +24,10 @@
  *   the source did not hold in a text the run redacted, and a field nobody writes is not read — a
  *   source anonymized before holds names drawn from the same names, and a
  *   contact's composed `Name` read as another copy's. The name of someone
- *   the run did not copy is found by nothing;
+ *   the run did not copy is found by nothing. In the mode `everything`, so is
+ *   the name of a company the run anonymized, with its legal form or without
+ *   it, in a text the run redacted of a copy whose record is tied to it, as
+ *   the run looks for one (`CompaniesOfTheRun`);
  * - a contact point that still reaches someone: an address under no domain
  *   kept from resolving, a number out of the range kept for fiction, in an
  *   email or a phone field the run anonymized — in every one when it
@@ -76,6 +79,7 @@ import {
 } from '../dataops/maskingVerification.js';
 import { RECORDS_PER_CALL, isRecordId, readRecordsById } from '../dataops/RecordRemoval.js';
 import { RunFullNames, fieldsSomeoneWrites, fullNameOf } from '../dataops/runFullNames.js';
+import { CompaniesOfTheRun } from './companiesOfTheRun.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
@@ -237,6 +241,8 @@ interface VerifiedField {
   type: string;
   /** The compound it is a part of, as the describe gives it. */
   compoundFieldName?: string;
+  /** Of a lookup, the objects it points at. */
+  referenceTo?: string[];
 }
 
 /** The fields of a describe, as far as they are read here. */
@@ -244,7 +250,7 @@ function fieldsOf(described: unknown): VerifiedField[] {
   const fields = (described as { fields?: unknown } | null)?.fields;
   if (!Array.isArray(fields)) return [];
   return fields.flatMap((field: unknown) => {
-    const { name, type, compoundFieldName } = (field ?? {}) as Partial<
+    const { name, type, compoundFieldName, referenceTo } = (field ?? {}) as Partial<
       Record<keyof VerifiedField, unknown>
     >;
     return typeof name === 'string'
@@ -253,6 +259,9 @@ function fieldsOf(described: unknown): VerifiedField[] {
             name,
             type: typeof type === 'string' ? type : '',
             ...(typeof compoundFieldName === 'string' ? { compoundFieldName } : {}),
+            ...(Array.isArray(referenceTo) && referenceTo.length > 0
+              ? { referenceTo: referenceTo.map(String) }
+              : {}),
           },
         ]
       : [];
@@ -283,6 +292,10 @@ interface ObjectPlan {
   pairs: Array<{ target: string; source?: string }>;
   /** Source field names to read, and the target names they are compared under. */
   columns: Array<{ source: string; target: string }>;
+  /** The source field that holds the name of the company a record is, in the mode `everything`. */
+  company?: string;
+  /** The source's lookups, and what each points at; those read besides `columns` by their name alone. */
+  lookups: Array<{ name: string; to: string[] }>;
   /** The anonymized fields the source does not show, by their target names. */
   unseen: string[];
   /** Whether the source keeps when its records were last modified, and under which field. */
@@ -306,7 +319,7 @@ interface ObjectPlan {
    * redacted where it stands is read.
    */
   searched: Map<string, string>;
-  /** Per text field, the copies holding a full name of another record of the run. */
+  /** Per text field and what was found, the copies holding a name of another record of the run. */
   namesFound: Map<string, { found: MaskingFoundElsewhere; ids: Set<string> }>;
 }
 
@@ -320,6 +333,17 @@ const TEXT_TYPES: ReadonlySet<string> = new Set([
   'combobox',
   'encryptedstring',
 ]);
+
+/** The source fields a plan's records are read by, each once. */
+function fieldsReadOf({ columns, lookups, modifiedField }: ObjectPlan): string[] {
+  return [
+    ...new Set([
+      ...columns.map((c) => c.source),
+      ...lookups.map(({ name }) => name),
+      ...(modifiedField ? [modifiedField] : []),
+    ]),
+  ];
+}
 
 /** The texts of a source record the run redacted where they stand, by their target names lower-cased. */
 function redactedTextsOf(
@@ -425,6 +449,7 @@ export async function verifyCloneMasking(
       objectApiName,
       pairs: ids.map((target) => ({ target, source: sourceOf.get(keyOf(target)) })),
       columns: [],
+      lookups: [],
       unseen: [],
       targetPerBatch: 1,
       changed: 0,
@@ -462,6 +487,10 @@ export async function verifyCloneMasking(
         clone.mode === 'everything'
           ? everythingKindOf(objectApiName, { ...field, name: sourceName, type })
           : undefined;
+      // An account's own name, before the one it trades under.
+      if (kind === 'company_name' && (sourceName === 'Name' || plan.company === undefined)) {
+        plan.company = sourceName;
+      }
       const method =
         kind === 'free_text'
           ? 'redact'
@@ -498,6 +527,9 @@ export async function verifyCloneMasking(
       plan.writtenAs.set(target.toLowerCase(), 'redacted');
       rules.push({ objectApiName, fieldApiName: target, method: 'redact' });
     }
+    plan.lookups = (described ?? []).flatMap(({ name, referenceTo }) =>
+      referenceTo ? [{ name, to: referenceTo }] : [],
+    );
     plan.modifiedField = ['LastModifiedDate', 'SystemModstamp'].find((f) =>
       byName.has(f.toLowerCase()),
     );
@@ -519,6 +551,15 @@ export async function verifyCloneMasking(
     plans.set(objectApiName, plan);
   }
 
+  // What a record points at says which companies its texts are read for: the
+  // lookups at the run's objects, where the run anonymized a company.
+  const anyCompany = [...plans.values()].some((plan) => plan.company !== undefined);
+  for (const plan of plans.values()) {
+    plan.lookups = plan.lookups.filter(
+      ({ to }) => anyCompany && to.some((name) => plans.has(name)),
+    );
+  }
+
   /** The source's reads by Id of an object, each counted. */
   const sourceReads = (objectApiName: string): Pick<CloneOrg, 'query'> =>
     byIdReads((soql, ask) => {
@@ -532,12 +573,8 @@ export async function verifyCloneMasking(
     sourceIds: string[],
   ): Promise<Map<string, Record<string, unknown>>> => {
     const read = new Map<string, Record<string, unknown>>();
-    const fields = [
-      ...plan.columns.map((c) => c.source),
-      ...(plan.modifiedField ? [plan.modifiedField] : []),
-    ];
     const counted = sourceReads(plan.objectApiName);
-    for (const group of readGroups([...new Set(fields)])) {
+    for (const group of readGroups(fieldsReadOf(plan))) {
       for (const row of await readRecordsById(counted, plan.objectApiName, group, sourceIds)) {
         if (typeof row.Id !== 'string') continue;
         read.set(keyOf(row.Id), { ...read.get(keyOf(row.Id)), ...row });
@@ -591,11 +628,17 @@ export async function verifyCloneMasking(
   // of an object read after it, is looked for in them all the same. One
   // object read first, in one batch, gives every name before its copies are.
   const first = plans.values().next().value;
-  const late =
-    named.length > 1 ||
-    (named.length === 1 && (named[0] !== first || named[0].pairs.length > RECORDS_PER_CALL));
-  for (const plan of late ? named : []) {
+  const inOneBatch = (plan: ObjectPlan): boolean =>
+    plan === first && plan.pairs.length <= RECORDS_PER_CALL;
+  const late = named.length > 1 || (named.length === 1 && !inOneBatch(named[0]));
+  // The companies, looked for in the texts of the copies tied to them.
+  const companies = new CompaniesOfTheRun(keyOf);
+  for (const plan of plans.values()) {
+    if (plan.refused !== undefined) continue;
     const { pair, whole } = nameColumnsOf(plan);
+    const company = plan.company !== undefined && !inOneBatch(plan) ? [plan.company] : [];
+    const wanted = [...(late ? [...pair, ...whole] : []), ...company];
+    if (wanted.length === 0) continue;
     const ids = plan.pairs.flatMap((p) =>
       p.source !== undefined && isRecordId(p.source) ? [p.source] : [],
     );
@@ -607,10 +650,9 @@ export async function verifyCloneMasking(
       try {
         const chunk = ids.slice(at, at + RECORDS_PER_CALL);
         const counted = sourceReads(plan.objectApiName);
-        takeNames(
-          plan,
-          await readRecordsById(counted, plan.objectApiName, [...pair, ...whole], chunk),
-        );
+        const rows = await readRecordsById(counted, plan.objectApiName, wanted, chunk);
+        if (late) takeNames(plan, rows);
+        if (plan.company !== undefined) companies.take(plan.objectApiName, rows, plan.company);
       } catch {
         // Refused here, refused to the comparison too, which says its code.
         break;
@@ -624,6 +666,19 @@ export async function verifyCloneMasking(
    * there is one the run wrote. None for a record changed since the run.
    */
   let textsRead = new Map<string, Map<string, string>>();
+  /** Count a copy's text that holds a name of the run, once for each kind of name. */
+  const countName = (plan: ObjectPlan, id: string, field: string, as: 'name' | 'company'): void => {
+    const key = `${as}\u0000${field}`;
+    const counted = plan.namesFound.get(key) ?? {
+      found: { fieldApiName: field, as, records: 0 },
+      ids: new Set<string>(),
+    };
+    if (counted.ids.has(keyOf(id))) return;
+    counted.ids.add(keyOf(id));
+    counted.found.records += 1;
+    if ((counted.found.ids ??= []).length < idsShown) counted.found.ids.push(id);
+    plan.namesFound.set(key, counted);
+  };
   /** Per copy, by its first fifteen characters, the full name it holds in the target. */
   const pseudonymOf = new Map<string, string>();
   /**
@@ -633,7 +688,8 @@ export async function verifyCloneMasking(
    * name the copy holds now is no other's: a source anonymized before holds
    * names drawn from the same names as the copies' (`holdsAnotherThan`). Nor
    * is one the source did not hold in that text: the run wrote it there, the
-   * name it gave the copy of whoever the text named.
+   * name it gave the copy of whoever the text named. A company its record is
+   * tied to is looked for in the texts the run redacted alone.
    */
   const namesIn = (plan: ObjectPlan, id: string, row: Record<string, unknown>): void => {
     const own = ownName.get(keyOf(id));
@@ -645,23 +701,21 @@ export async function verifyCloneMasking(
     for (const [key, value] of Object.entries(row)) {
       const field = plan.searched.get(key.toLowerCase());
       if (field === undefined || typeof value !== 'string' || value === '') continue;
+      const read = textsRead.get(keyOf(id))?.get(field.toLowerCase());
+      if (
+        plan.writtenAs.get(field.toLowerCase()) === 'redacted' &&
+        companies.leftIn(id, value, read)
+      ) {
+        countName(plan, id, field, 'company');
+      }
       const found = names.foundIn(value);
       if (pseudonym !== undefined) found.delete(pseudonym);
-      const read = found.size > 0 ? textsRead.get(keyOf(id))?.get(field.toLowerCase()) : undefined;
-      if (read !== undefined) {
+      if (found.size > 0 && read !== undefined) {
         const held = names.foundIn(read);
         for (const name of found) if (!held.has(name)) found.delete(name);
       }
       if (found.size === 0 || (own !== undefined && found.has(own))) continue;
-      const counted = plan.namesFound.get(field) ?? {
-        found: { fieldApiName: field, as: 'name' as const, records: 0 },
-        ids: new Set<string>(),
-      };
-      if (counted.ids.has(keyOf(id))) continue;
-      counted.ids.add(keyOf(id));
-      counted.found.records += 1;
-      if ((counted.found.ids ??= []).length < idsShown) counted.found.ids.push(id);
-      plan.namesFound.set(field, counted);
+      countName(plan, id, field, 'name');
     }
   };
 
@@ -679,7 +733,7 @@ export async function verifyCloneMasking(
             const lower = field.name.toLowerCase();
             // Read for a name of the run: a text someone writes, the run not whole.
             if (
-              named.length > 0 &&
+              (named.length > 0 || anyCompany) &&
               TEXT_TYPES.has(type) &&
               written.has(lower) &&
               (!anonymized.has(lower) || plan.writtenAs.get(lower) === 'redacted')
@@ -720,10 +774,16 @@ export async function verifyCloneMasking(
           }
         }
         if (plan && plan.searched.size > 0) {
-          for (const record of answer.records) {
+          const rows = answer.records.flatMap((record) => {
             const row = (record ?? {}) as Record<string, unknown>;
-            if (isRecordId(row.Id)) namesIn(plan, row.Id, row);
+            return isRecordId(row.Id) ? [{ id: row.Id, row }] : [];
+          });
+          const company = plan.columns.find((c) => c.source === plan.company)?.target;
+          // Before the first text is read: an account's names its parent's.
+          if (company !== undefined) {
+            for (const { id, row } of rows) companies.written(id, row[company]);
           }
+          for (const { id, row } of rows) namesIn(plan, id, row);
         }
         return answer;
       },
@@ -734,10 +794,7 @@ export async function verifyCloneMasking(
           async *[Symbol.asyncIterator]() {
             for (let at = 0; at < plan.pairs.length; at += size) {
               const batch = plan.pairs.slice(at, at + size);
-              const groups = readGroups([
-                ...plan.columns.map((c) => c.source),
-                ...(plan.modifiedField ? [plan.modifiedField] : []),
-              ]).length;
+              const groups = readGroups(fieldsReadOf(plan)).length;
               const pastBound =
                 sourceRequests + groups > sourceBound ||
                 targetRequests + plan.targetPerBatch > targetBound;
@@ -765,6 +822,14 @@ export async function verifyCloneMasking(
                 continue;
               }
               if (named.includes(plan)) takeNames(plan, rows.values());
+              if (plan.company !== undefined)
+                companies.take(plan.objectApiName, rows.values(), plan.company);
+              companies.tie(
+                batch.flatMap(({ target, source }) => {
+                  const row = source !== undefined ? rows.get(keyOf(source)) : undefined;
+                  return row ? [{ target, row }] : [];
+                }),
+              );
               textsRead = new Map();
               const kept = batch.map((pair) => {
                 if (pair.source === undefined) return notReadRow();
@@ -836,13 +901,14 @@ export async function verifyCloneMasking(
     const plan = plans.get(object.objectApiName);
     if (!plan) return object;
     const reached = [...plan.reached.values()];
-    // A full name of another record of the run, beside what the masking
-    // verification found in the copy's own: under the same field, as a name.
+    // A name of another record of the run, beside what the masking
+    // verification found in the copy's own: under the same field, as the same.
     const elsewhere = object.elsewhere.map((found) => ({ ...found }));
     for (const { found } of plan.namesFound.values()) {
       namesElsewhere += found.records;
       const same = elsewhere.find(
-        (e) => e.as === 'name' && e.fieldApiName.toLowerCase() === found.fieldApiName.toLowerCase(),
+        (e) =>
+          e.as === found.as && e.fieldApiName.toLowerCase() === found.fieldApiName.toLowerCase(),
       );
       if (!same) {
         elsewhere.push(found);

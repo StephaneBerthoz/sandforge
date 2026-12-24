@@ -243,6 +243,54 @@ describe('RunNames, the companies a record is tied to', () => {
     expect(read(names, 'Acme called', { ParentId: CASE })).toBe('fake_ab12 called');
   });
 
+  it('finds it without its legal form, in the texts of the records tied to it and its own', () => {
+    const names = acme('Lumiere Fictive SAS');
+    names.tie({ Id: CASE, AccountId: ACCOUNT });
+    const text = 'Lumiere Fictive - renewal, Lumiere Fictive SAS, Lumiere Fictive (S.A.S.)';
+    for (const record of [{ AccountId: ACCOUNT }, { ParentId: CASE }, { Id: ACCOUNT }]) {
+      expect(read(names, text, record)).toBe('fake_ab12 - renewal, fake_ab12, fake_ab12');
+    }
+    expect(read(names, text)).toBe(text);
+    // Its capitals say it is the name.
+    const lower = 'une lumiere fictive, LUMIERE FICTIVE';
+    expect(read(names, lower, { AccountId: ACCOUNT })).toBe(lower);
+  });
+
+  it.each([
+    ['Orange SA', 'an orange box, Orange box'],
+    ['Total SE', 'Total 1 200 EUR'],
+    ['Air SAS', 'Air filter'],
+    ['New Order Ltd', 'New Order 4521'],
+  ])('leaves a word any text says though %s is named by it', (name, text) => {
+    const names = acme(name);
+    expect(read(names, text, { AccountId: ACCOUNT })).toBe(text);
+    expect(read(names, `For ${name}`, { AccountId: ACCOUNT })).toBe('For fake_ab12');
+  });
+
+  it('takes the longest name of two companies that begin alike, and no part of a person', () => {
+    const names = acme('Quenneville SA');
+    names.addCompany(OTHER, 'Quenneville Marine SAS', () => 'fake_cd34');
+    names.addPerson({ id: CONTACT, first: 'Marie', last: 'Quenneville' }, () => ({
+      first: 'Alex',
+      last: 'Ashbury',
+    }));
+    expect(
+      read(names, 'Quenneville Marine; Quenneville; Marie Quenneville; M. Quenneville', {
+        AccountId: ACCOUNT,
+        ParentId: OTHER,
+      }),
+    ).toBe('fake_cd34; fake_ab12; Alex Ashbury; M. Quenneville');
+  });
+
+  it('leaves a link and an address that hold it without its legal form', () => {
+    const names = acme('Quenneville SA');
+    const text = 'https://files.example/Quenneville/42';
+    expect(read(names, text, { AccountId: ACCOUNT })).toBe(text);
+    expect(read(names, 'Quenneville@quenneville.example', { AccountId: ACCOUNT })).toBe(
+      `redacted-${'a'.repeat(8)}@example.invalid`,
+    );
+  });
+
   it('leaves the word that only holds it, and an address', () => {
     const text = 'Acmesoft, https://acme.example.com/Acme';
     expect(redactShortText(text, { names: acme().around({ AccountId: ACCOUNT }), digest })).toBe(

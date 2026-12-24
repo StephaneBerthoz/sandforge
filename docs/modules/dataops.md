@@ -738,8 +738,12 @@ mask:
   field the org computes, and a field you took out of a clone's selection.
   In a clone and in a Sync, every text is read too for the first and last
   names together of the people of the run's other records, and for the
-  companies its record is tied to, each replaced by what the run writes on
-  their own record; a first or a last name alone stays as written, and so
+  companies its record is tied to, itself among them, each replaced by what
+  the run writes on their own record. A company is found by its whole name,
+  or, with its capitals, without the legal form at its end: "Lumiere Fictive"
+  for an account "Lumiere Fictive SAS", a legal form written after it going
+  with it; by its whole name alone where the rest is short or any text says
+  it, "Orange SA", "Total SE" or "Air SAS". A first or a last name alone stays as written, and so
   do a last name that reads as a verb, "Rose waters the garden", any other
   link of a one-line text and the name of someone the run does not copy: the verification of a
   clone's values looks for the full names of the run in the copies ([Verify the values of a run that

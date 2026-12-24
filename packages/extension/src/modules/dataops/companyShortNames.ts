@@ -1,0 +1,299 @@
+/**
+ * The name of a company without its legal form: "Lumiere Fictive" for an
+ * account "Lumiere Fictive SAS". An opportunity, a subject or a note names a
+ * company so more often than by its whole name, which was the only one looked
+ * for: "Lumiere Fictive - renewal" kept the name of the account.
+ *
+ * What is left of a name is one a text is read for only where it says the
+ * company and nothing else:
+ * - the legal form is a known one, at the end of the name, with or without its
+ *   dots, after a space or a comma or in brackets. Several go one after the
+ *   other: "GmbH & Co. KG";
+ * - a word alone has four letters or more and is no common one: "Air",
+ *   "Orange", "Total", "Paris" and "Marie" are words of any text. Several
+ *   words are not all words a sales or a support team writes: "New Order",
+ *   "Service Client";
+ * - it is written with its capitals as in the name, one at least: "acme" is
+ *   no "Acme". A word alone after a title, "M. Dupont", is a person.
+ *
+ * A legal form written after it in a text goes with it, whichever it is:
+ * "Lumiere Fictive S.A.S." leaves no "S.A.S." behind the name written there.
+ *
+ * Pure: a name and a text in, where it stands out.
+ */
+
+/** The letters of a legal form, each with its dot or without: "SAS", "S.A.S.", "S. A. S.". */
+const lettersOf = (forms: string): string[] =>
+  forms.split(' ').map((form) => [...form].join(String.raw`(?:\.\s?)?`));
+
+/** Legal forms no other word is, read whatever their case. */
+const ANY_CASE = [
+  // The longest first: "SASU" is no "SAS".
+  ...lettersOf(
+    'selarl selas sarlu sarl sasu sas eurl eirl srls srl sprl bvba gmbh kgaa ltda llc llp plc pty pte',
+  ),
+  String.raw`s\.?\s?[àa]\.?\s?r\.?\s?l`,
+  String.raw`sp\.?\s?z\.?\s?o\.?\s?o`,
+  'incorporated',
+  'inc',
+  'limited',
+  'ltd',
+  'corporation',
+  'corp',
+  String.raw`(?:&|and|et|und)\s+(?:company|compagnie|cie|co)`,
+  'cie',
+];
+
+/** Legal forms that are a word, an abbreviation or a name as well, read with their capitals. */
+const WITH_CAPITALS = [
+  String.raw`S\.?\s?A\.?\s?de\s?C\.?\s?V`,
+  ...lettersOf(
+    'SAU SA SEM SE SCOP SCI SCA SCS SCP SNC GIE EARL GAEC AG KG OHG UG SLU SLL SL NV BV CV VOF AB ASA AS KK LP',
+  ),
+  String.raw`S\.?\s?p\.?\s?A`,
+  'SPA',
+  'A/S',
+  'ApS',
+  'O[Yy]j?',
+  'C[Oo]',
+];
+
+/** A legal form at the end of a name, what stands before it apart. */
+const AT_THE_END = [
+  new RegExp(
+    String.raw`^(.*?\S)(?:\s*,\s*|\s+|(?=[(\[]))[(\[]?(?:${ANY_CASE.join('|')})\.?[)\]]?$`,
+    'iu',
+  ),
+  new RegExp(
+    String.raw`^(.*?\S)(?:\s*,\s*|\s+|(?=[(\[]))[(\[]?(?:${WITH_CAPITALS.join('|')})\.?[)\]]?$`,
+    'u',
+  ),
+];
+
+/** A legal form just after a name in a text, in brackets closed after it or in none. */
+const justAfter = (forms: readonly string[], past: string, flags: string): RegExp => {
+  const form = `(?:${forms.join('|')})`;
+  const ends = String.raw`(?![\p{L}\p{N}]|[-'’&/][\p{L}\p{N}]${past})`;
+  return new RegExp(String.raw`(?:(?:\s*,\s*|\s+)(${form})${ends}|\s*[(\[]${form}\.?[)\]])`, flags);
+};
+const JUST_AFTER = [
+  justAfter(ANY_CASE, '', 'iuy'),
+  // Not a word of a text in capitals: "ACME AS SOON AS POSSIBLE".
+  justAfter(WITH_CAPITALS, String.raw`|\s+\p{Lu}{2}`, 'uy'),
+];
+
+/** A name its legal form is taken from, without what joined the two. */
+const bare = (name: string): string =>
+  name
+    .replace(/[\s,;&+([-]+$/u, '')
+    .replace(/[\s([](?:and|et|und)$/iu, '')
+    .replace(/[\s,;&+([-]+$/u, '');
+
+/** A title: the word after it is someone's name. */
+const AFTER_A_TITLE =
+  /(?<![\p{L}'’])(?:m|mr|mrs|ms|mme|mlle|monsieur|madame|mademoiselle|dr|ma[iî]tre|herrn?|frau|sr|sra|se[nñ]ora?|sig|signora?|dhr|mevr)\.?\s+$/iu;
+
+/** Words a sales or a support team writes in any text, and those that join words. */
+const WORDS_OF_A_TEXT = `
+  a an and the of for to in on at by with from or as is no not new old my our your all any one two
+  first second third last next main other more best great good big small early late open closed
+  le la les l un une des du de d et ou en au aux par pour sur avec sans chez son sa ses mon notre
+  votre nos vos ce cette nouveau nouvelle nouvel ancien premier premiere second seconde grand grande
+  petit petite bon bonne autre principal principale general generale
+  der die das den dem ein eine und oder von zu zum zur mit fur bei im am neu neue neuer alt alte
+  erste erster letzte gross klein haupt
+  el los las lo unos y o del al con sin por para nuevo nueva primer primera gran
+  il i gli uno e di da per nuovo nuova primo prima os um uma dos das do na novo
+  het een van voor met en nieuw nieuwe eerste
+  account accounts admin administration agreement amount annual appointment approval april assistance
+  asset assets august balance bank billing board bonus book box branch brand budget building bill
+  business buyer call campaign cancel cancelled case cases cash center central centre certificate
+  change channel check city claim client clients code commercial common company concept confirmation
+  consulting contact contacts contract contracts copy cost counter country credit customer customers
+  data date day deal december default delivery demo department deposit design detail details direct
+  direction director discount distribution document documents domain draft due edition education
+  email employee energy engineering enterprise error estimate event events exchange express external
+  factory february file final finance financial follow form forward freight friday full global goods
+  group groupe growth health help holding home hotel house human immediate import important industry
+  info information initial insurance intern internal international internet invoice invoices issue
+  item items january job july june key lead leads learning legal level license line link list loan
+  local logistics maintenance management manager march market marketing material may media medical
+  meeting member message mobile model monday money month monthly move name national network news note
+  notice november number october offer office offices online operation operations opportunity option
+  order orders original package paid parking part partner partners parts payment payments pending
+  phone pilot plan planning plus point policy position post power premier premium presentation price
+  pricing priority private process product production products professional profile program project
+  projects promo property proposal prospect public purchase quality quarter question quick quote
+  quotes rate ready receipt record recovery reference refund region regional registration regular
+  release reminder renewal rent repair replacement reply report request research reservation reserve
+  response result retail return returns review risk sale sales sample saturday schedule school
+  security select seller september service services session set setup shipment shipping shop short
+  signature simple site smart software solution solutions special standard start state status stock
+  storage store strategy street student studio subject subscription summary sunday supplier supply
+  support survey system systems task team tech technical technology test testing thursday ticket time
+  today tomorrow total trade training transfer transit transport travel trial tuesday unit universal
+  update upgrade urgent user users value vendor version video view visit voice volume wednesday web
+  week weekly welcome work workshop world year yearly yes zone
+  accueil achat achats acompte action actif activite adresse affaire affaires agence agent aide
+  annee annulation annuel aout appel assurance atelier attente attestation avenant avis avoir banque
+  bilan bonjour bureau cadre caisse carte catalogue chantier cheque choix commande commandes
+  commerce compte comptes comptabilite conseil conseils contrat contrats controle courrier decembre
+  demande demandes depannage depart depot devis distribution donnees dossier dossiers droit ecole
+  energie entreprise entreprises entretien envoi equipe equipement essai etude etudes fabrique
+  facture factures fevrier fiche fin formation formations fournisseur frais garantie gestion
+  habitat hiver immobilier industrie industrielle installation janvier jeudi jour juillet juin
+  licence lieu livraison logement logistique lundi magasin mai mairie maison mardi marche mars
+  materiel mensuel merci mercredi mise mobilier mois montant nettoyage novembre objet octobre offre
+  offres operation opportunite paiement papier partenaire pause permis personnel piece pieces poste
+  prestation prestations prix prochain production produit produits projet projets proposition
+  protection qualite rachat rappel reception reclamation reduction reglement relance remise
+  rendez renouvellement renovation reparation reponse reprise reseau reservation restaurant retour
+  reunion salle samedi sante secteur securite semaine septembre services siege signature societe
+  solde solution sortie suivi tarif tarifs technique telephone terrain titre transport travaux travail
+  urgence usine utilisateur vacances validation vendredi vente ventes ville visite vous
+  abteilung angebot anfrage anruf anzahlung arbeit auftrag ausbildung bauer beratung bericht
+  bestellung betrag betrieb bezahlung brief buro dienst dienstag donnerstag einkauf energie erinnerung
+  ersatz fabrik firma frage freitag garten gesamt gesellschaft gesprach geschaft handel haus kauf
+  konto kunde kunden lager lieferung mittwoch mitarbeiter montag nachricht personal preis problem
+  produkt projekt rechnung reise reparatur samstag schule sonntag stadt termin umsatz unternehmen
+  verkauf versand vertrag vertrieb verwaltung wartung werbung werk woche zahlung
+  cliente clientes compra compras contrato cuenta empresa entrega factura gracias hola obra oferta
+  pago pedido precio presupuesto producto proyecto renovacion reunion servicio servicios soporte
+  tienda venta ventas acquisto assistenza azienda conto contratto cliente clienti consegna fattura
+  lavoro ordine offerta pagamento prezzo prodotto progetto rinnovo riunione servizi servizio
+  vendita conta contrato fatura pagamento pedido projeto proposta renovacao reuniao servico venda
+  aanbieding afspraak bedrijf bestelling contract dienst factuur klant levering offerte onderhoud
+  opdracht prijs verkoop verlenging vraag
+`;
+
+/** Words a line begins with or a proper noun says, a company named by one all the same: goods, colours, places, first names. */
+const WORDS_OF_ANY_LINE = `
+  black white blue green yellow orange pink brown gold silver grey gray purple noir noire blanc
+  blanche bleu bleue vert verte jaune rouge rose schwarz weiss blau grun gelb braun rojo azul verde
+  negro blanco bianco nero rosso
+  apple cherry lemon olive peach plum banana coco cacao cafe coffee tea sugar salt pepper honey
+  bread milk butter water wine beer pomme cerise citron fraise peche raisin miel pain beurre lait
+  sucre biere vanille apfel brot wasser wein bier milch
+  sun moon star earth fire wind rain snow storm cloud light spring summer autumn winter river lake
+  garden field beach bridge tower stone rock sand steel iron metal glass soleil lune etoile terre
+  ciel feu vent pluie neige orage lumiere printemps automne mer lac jardin champ plage pont tour
+  chateau pierre roche sable acier bois verre stein stahl eisen holz glas garten
+  target shell square block visa boss focus trust union source summit bright clear fresh pure safe
+  fast active alive life love hope happy play game sport body beauty style fashion mode look art
+  music sound radio cinema theatre library paper print press digital access control captain master
+  expert foundation association club auto moto velo avion train bateau voiture camion route rail car
+  cars truck boat ship plane bike wheel motor engine fuel solar electric vie monde univers plaisir
+  avenir horizon relais voyage
+  europe europa africa afrique asia asie america amerique france francia frankreich germany
+  deutschland allemagne spain espagne espana italy italie italia belgium belgique belgien suisse
+  schweiz switzerland austria autriche england britain ireland irlande scotland portugal poland
+  pologne canada mexico mexique brazil bresil brasil argentina china chine japan japon india inde
+  australia maroc morocco tunisie algerie senegal turkey turquie greece grece
+  paris lyon marseille toulouse nice nantes lille bordeaux rennes strasbourg montpellier grenoble
+  tours dijon angers reims brest metz nancy rouen caen orleans limoges cannes calais london londres
+  manchester birmingham liverpool bristol oxford cambridge edinburgh glasgow dublin berlin hamburg
+  munich munchen koln cologne frankfurt stuttgart dresden leipzig hannover essen dortmund bonn
+  madrid barcelona barcelone sevilla valencia bilbao lisboa lisbon porto rome roma milano milan
+  torino napoli venezia firenze bologna genova bruxelles brussels anvers liege geneve geneva zurich
+  bern basel lausanne wien vienna amsterdam rotterdam utrecht luxembourg monaco york washington
+  boston chicago houston dallas denver seattle miami atlanta california texas florida toronto
+  montreal quebec vancouver sydney melbourne tokyo singapore dubai casablanca tunis dakar istanbul
+  prague budapest warsaw stockholm oslo copenhagen helsinki normandie bretagne provence bourgogne
+  alsace lorraine savoie corse loire rhone bayern
+  adam alain albert alex alexandre alice andre anna anne antoine arnaud arthur barbara benjamin
+  bernard camille carlos caroline catherine cecile celine charles charlotte chloe christian
+  christine christophe claire claude clara clement daniel david denis diane dominique edouard elena
+  emily emma eric eva fabrice felix florian francis francois frederic gabriel george georges gerard
+  gilles guillaume hans helene henri henry hugo isabelle jack jacques james jane jean jeanne
+  jennifer jerome john jose joseph juan julia julie julien karin karl kate kevin laura laurent leon
+  linda lisa louis louise lucas lucie luis manuel marc marcel margaret maria marie marina mario
+  martin mary mathieu maurice michael michel michelle nathalie nicolas nicole nina oliver olivier
+  oscar otto pascal patricia patrick paul pauline pedro peter philippe pierre raphael raymond rene
+  richard robert roger romain sandra sarah sebastien simon sofia sophie stefan stephane stephanie
+  steve sylvie thomas valerie veronique victor victoria vincent virginie walter william xavier yves
+`;
+
+const setOf = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
+const OF_A_TEXT = setOf(WORDS_OF_A_TEXT);
+const OF_ANY_LINE = setOf(WORDS_OF_ANY_LINE);
+
+/** The fewest letters and digits of what is left of a name: "Air", "SAP" and "3M" are too short to say who. */
+const FEWEST = 4;
+
+/** The words of a name, without their case nor their accents. */
+function wordsOf(name: string): string[] {
+  const plain = name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  return plain.match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+/** Whether what is left of a name says the company, and nothing any text says. */
+function saysWho(rest: string): boolean {
+  if (!/\p{Lu}/u.test(rest)) return false;
+  const words = wordsOf(rest);
+  if (words.join('').length < FEWEST) return false;
+  if (words.length === 1) return !OF_A_TEXT.has(words[0]) && !OF_ANY_LINE.has(words[0]);
+  return !words.every((word) => OF_A_TEXT.has(word));
+}
+
+/**
+ * The name of a company without its legal form, as a text is read for it;
+ * undefined for a name that ends with none, or whose rest any text may say.
+ *
+ * @param name - The name, as its record holds it.
+ */
+export function shortNameOf(name: string): string | undefined {
+  let rest = name.trim();
+  for (;;) {
+    const before = AT_THE_END.map((form) => form.exec(rest)?.[1]).find(
+      (each) => each !== undefined,
+    );
+    const left = before === undefined ? '' : bare(before);
+    if (!left) break;
+    rest = left;
+  }
+  return rest !== name.trim() && saysWho(rest) ? rest : undefined;
+}
+
+/** Where a legal form written just after a name ends, or where the name does. */
+function pastItsLegalForm(text: string, end: number): number {
+  let past = end;
+  for (;;) {
+    // The dot of one is no end of a sentence before another: "Co. KG".
+    const from = past > end && text.charAt(past) === '.' ? past + 1 : past;
+    const found = JUST_AFTER.map((form) => {
+      form.lastIndex = from;
+      return form.exec(text);
+    }).find((each) => each !== null);
+    // A word in lower case after it is the sentence's: "Acme co-signed".
+    if (!found || !/^[^\p{L}]*(?:\p{Lu}|(?:and|et|und)\s+\p{Lu})/u.test(found[0])) return past;
+    past = from + found[0].length;
+    // The last dot of "S.A.S." is its own; that of "Inc." may end the sentence.
+    if (found[1]?.includes('.') && text.charAt(past) === '.') past++;
+  }
+}
+
+/**
+ * Where a text names a company by its short name, start and end, a legal form
+ * written after it included, in order.
+ *
+ * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
+ * @param short - The company's, by {@link shortNameOf}.
+ */
+export function shortNamesIn(text: string, short: string): Array<[number, number]> {
+  const [head, ...others] = short.split(/\s+/);
+  // Its capitals are its own: most texts are told without it by their letters alone.
+  if (!text.includes(head)) return [];
+  const words = [head, ...others].map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const pattern = new RegExp(
+    String.raw`(?<![\p{L}\p{M}\p{N}])${words.join(String.raw`\s+`)}(?![\p{L}\p{M}\p{N}])`,
+    'gu',
+  );
+  const found: Array<[number, number]> = [];
+  for (const { index, 0: name } of text.matchAll(pattern)) {
+    if (others.length === 0 && AFTER_A_TITLE.test(text.slice(Math.max(0, index - 16), index))) {
+      continue;
+    }
+    found.push([index, pastItsLegalForm(text, index + name.length)]);
+  }
+  return found;
+}

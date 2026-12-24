@@ -1,0 +1,81 @@
+/**
+ * The companies a clone in the mode `everything` anonymized, looked for in the
+ * texts of the copies as the run looked for them (`RunNames`): in those of
+ * the records tied to each alone, by its whole name or without its legal
+ * form where the rest says the company and nothing else. What the run leaves
+ * on purpose — a word of any text, "an orange box" for Orange SA, a link, the
+ * text of a record tied to none — is no name left.
+ *
+ * The names and what each record points at come from the source's rows, held
+ * for the time of the verification and never said.
+ */
+
+import { RunNames } from '../dataops/runNames.js';
+import { namesCompany, type KnownValue } from '../dataops/textRedaction.js';
+
+type SourceRow = Readonly<Record<string, unknown>>;
+
+/** The companies of a run: see the module's comment. */
+export class CompaniesOfTheRun {
+  private readonly names = new RunNames();
+
+  /** The companies each record of the batch read is tied to, by its copy. */
+  private tied = new Map<string, readonly KnownValue[]>();
+
+  /** The company each record of the batch read is, by its copy. */
+  private own = new Map<string, KnownValue>();
+
+  /** @param keyOf - A record by its id, of either length. */
+  constructor(private readonly keyOf: (id: string) => string) {}
+
+  /** Take the companies the rows of an object are, by the field that holds their name. */
+  take(objectApiName: string, rows: Iterable<SourceRow>, field: string): void {
+    for (const row of rows) {
+      // A person account's `Name` is the person's, which the org composes.
+      if (typeof row.Id !== 'string' || (objectApiName === 'Account' && row.LastName)) continue;
+      this.names.addCompany(row.Id, row[field], () => null);
+    }
+  }
+
+  /** Note what the rows of a batch point at, each with its copy, for {@link leftIn}. */
+  tie(pairs: ReadonlyArray<{ target: string; row: SourceRow }>): void {
+    for (const { row } of pairs) this.names.tie(row);
+    this.tied = new Map(
+      pairs.map(({ target, row }) => [this.keyOf(target), this.names.around(row).companies]),
+    );
+    this.own = new Map(
+      pairs.flatMap(({ target, row }) => {
+        const [own] = this.names.around({ Id: row.Id }).companies;
+        return own ? [[this.keyOf(target), own] as const] : [];
+      }),
+    );
+  }
+
+  /**
+   * Note the name the copy of a company holds: made up, it is no name left. A
+   * source anonymized before holds names drawn from the same, "Summit Inc"
+   * become "Summit Group".
+   */
+  written(target: string, name: unknown): void {
+    const own = this.own.get(this.keyOf(target));
+    if (own && typeof name === 'string' && name !== own.original) own.masked = name;
+  }
+
+  /**
+   * Whether a text of a copy names a company its record is tied to.
+   *
+   * @param held - What the source holds in that text, when known: a name it
+   *   did not hold there is one the run wrote.
+   */
+  leftIn(target: string, text: string, held: string | undefined): boolean {
+    const companies = this.tied.get(this.keyOf(target)) ?? [];
+    const rest = companies.reduce(
+      (left, { masked }) => (masked ? left.split(masked).join(' ') : left),
+      text,
+    );
+    return companies.some(
+      (company) =>
+        namesCompany(rest, company) && (held === undefined || namesCompany(held, company)),
+    );
+  }
+}

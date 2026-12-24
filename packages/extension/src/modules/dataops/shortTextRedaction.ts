@@ -24,7 +24,9 @@
  *   a phone in any layout by its last eight digits;
  * - the web address of a field the run empties, its website or a profile,
  *   whatever its protocol, `www.` and its final slash (`addressesIn`). Any
- *   other link stays whole, what it holds with it.
+ *   other link stays whole, what it holds with it;
+ * - the name of a company the record is tied to, without its legal form where
+ *   the rest says no other thing (`shortNameOf`).
  * A no-break, a narrow or a thin space is read as a space, a no-break hyphen
  * as a hyphen: a card pasted from a page stayed in clear. An identifier takes
  * the token of what proved it — a card `[CARD NUMBER]`, never `[SSN]` for a
@@ -55,6 +57,7 @@
  */
 
 import { cardNumbersIn } from './cardNumbersInText.js';
+import { shortNamesIn } from './companyShortNames.js';
 import { nationalPhonesIn } from './nationalPhones.js';
 import {
   AROUND,
@@ -397,14 +400,14 @@ function lookedFor(values: readonly KnownValue[]): KnownValue[] {
  *
  * @param names - The record's names a first name is looked for beside ({@link namesBeside}).
  * @param field - The API name of the text's field, where the caller gives it.
- * @param run - The names of the run's other people, each written as found.
+ * @param run - The names of the run's other records, each written as found.
  * @param addresses - What the record holds in the fields the run empties, its web addresses among it.
  */
 function provenSpans(
   text: string,
   known: readonly KnownValue[],
   names: readonly NameBeside[],
-  field?: string,
+  field: string | undefined,
   run: NamesAround | undefined,
   addresses: readonly KnownValue[],
 ): Span[] {
@@ -486,6 +489,11 @@ function provenSpans(
       if (alone || beside.some(([from, to]) => besideName(text, start, end, from, to))) {
         add(start, end - start);
       }
+    }
+  }
+  for (const company of known) {
+    for (const [start, end] of company.short ? shortNamesIn(text, company.short) : []) {
+      add(start, end - start, replacementOf(company));
     }
   }
   spans.sort((a, b) => a.start - b.start || b.end - a.end);

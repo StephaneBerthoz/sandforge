@@ -40,8 +40,11 @@ export const FIELDS_NOT_RECORDED = 'FIELDS_NOT_RECORDED';
  */
 export type MaskingVerdict = 'clean' | 'left' | 'incomplete';
 
-/** How a value kept from a masked field was found elsewhere in its record. */
-export type MaskingFoundAs = 'email' | 'phone' | 'name';
+/**
+ * How a value kept from a masked field was found elsewhere in its record; of
+ * a clone, `company`, the name of a company the record is tied to.
+ */
+export type MaskingFoundAs = 'email' | 'phone' | 'name' | 'company';
 
 /** A rule of the masking, as the attestation names it: the field and the method. */
 export interface MaskingVerifiedRule {
@@ -76,7 +79,7 @@ export interface MaskingVerifiedField {
 /** A text field of an object in which records still hold a value kept from a masked field. */
 export interface MaskingFoundElsewhere {
   fieldApiName: string;
-  /** What was found: an address, a number by its last digits, a full name. */
+  /** What was found: an address, a number by its last digits, a full name, a company's name. */
   as: MaskingFoundAs;
   /** Records it was found on. */
   records: number;

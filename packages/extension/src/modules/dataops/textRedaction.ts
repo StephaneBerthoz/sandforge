@@ -20,8 +20,8 @@
  *   the text still speaks of the record's made-up person; the web address it
  *   empties, in the mode `everything`, however it is written (`addressesIn`);
  * - the full name of someone else the run copies, and the name of a company
- *   the record is tied to, become what the run writes on their own records,
- *   where the run holds them (`RunNames`).
+ *   the record is tied to, with its legal form or without it, become what the
+ *   run writes on their own records, where the run holds them (`RunNames`).
  *
  * It finds what the personal data detector's content patterns find
  * (`PIIDetector.getPatterns()`, {@link REDACTED_DETECTOR_PATTERNS}), read
@@ -44,6 +44,7 @@ import {
   passesLuhn,
 } from '../../core/precheck/paymentIdentifiers.js';
 import { NUMBER_IN_TEXT, US_SSN_AMONG, cardNumbersIn } from './cardNumbersInText.js';
+import { shortNamesIn } from './companyShortNames.js';
 import { addressesIn } from './webAddresses.js';
 
 /** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
@@ -106,6 +107,11 @@ export interface KnownValue {
    * (`redactShortText`). A long text looks for every value alone.
    */
   field?: string;
+  /**
+   * Of a company of the run, its name without its legal form, where a text is
+   * read for it too, with its capitals (`shortNameOf`).
+   */
+  short?: string;
 }
 
 /** A full name found in a text: where it stands, and what takes its place. */
@@ -406,6 +412,8 @@ interface Known {
   words: Array<{ pattern: RegExp; replacement: string }>;
   /** The names of the run's other records. */
   names?: NamesAround;
+  /** The companies among them that a text may name without their legal form. */
+  shorts: Array<{ short: string; replacement: string }>;
   /** What the record holds in the fields the run empties, its web addresses among it. */
   addresses: readonly KnownValue[];
 }
@@ -600,6 +608,11 @@ function knownOf({ known: own = [], names, addresses = [] }: RedactionOptions): 
     phones: new Map(),
     words: [],
     addresses,
+    shorts: (names?.companies ?? []).flatMap((company) =>
+      company.short === undefined
+        ? []
+        : [{ short: company.short, replacement: replacementOf(company) }],
+    ),
     ...(names ? { names } : {}),
   };
   for (const value of names ? [...own, ...names.companies] : own) {
@@ -618,6 +631,25 @@ function knownOf({ known: own = [], names, addresses = [] }: RedactionOptions): 
     }
   }
   return known;
+}
+
+/**
+ * Whether a text names a company as redact finds one tied to its record: by
+ * its whole name, or without its legal form where it has a short one. None in
+ * an address or a link, which a one-line text keeps.
+ */
+export function namesCompany(written: string, { original, short }: KnownValue): boolean {
+  const whole = original.trim();
+  const { text } = readable(written);
+  const apart = [...linksOf(text)];
+  for (const { index, found } of matchesOf(EMAIL_IN_TEXT, text)) {
+    apart.push([index, index + found.length]);
+  }
+  const stands = (at: number): boolean => !apart.some(([start, end]) => at >= start && at < end);
+  if (whole.length >= 3 && !isPlaceholder(whole)) {
+    for (const { index } of matchesOf(wordsPattern(whole), text)) if (stands(index)) return true;
+  }
+  return short !== undefined && shortNamesIn(text, short).some(([start]) => stands(start));
 }
 
 /** Every match of a global pattern in a text, with where it starts. */
@@ -983,6 +1015,11 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
   for (const { pattern, replacement } of known.words) {
     for (const { index, found: value } of matchesOf(pattern, text)) {
       add(index, value.length, 1, replacement);
+    }
+  }
+  for (const { short, replacement } of known.shorts) {
+    for (const [start, end] of shortNamesIn(text, short)) {
+      if (!inLink(start)) add(start, end - start, 1, replacement);
     }
   }
   for (const value of known.addresses) {

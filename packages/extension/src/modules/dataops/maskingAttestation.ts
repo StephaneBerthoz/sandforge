@@ -204,6 +204,7 @@ const FOUND_AS_WORDS: Readonly<Record<MaskingFoundAs, string>> = {
   email: 'email address',
   phone: 'phone number (last 8 digits)',
   name: 'full name',
+  company: 'company name',
 };
 
 /** What a contact point that still reaches someone was found as. */

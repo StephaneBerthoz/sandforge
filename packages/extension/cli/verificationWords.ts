@@ -23,6 +23,7 @@ const FOUND_AS: Readonly<Record<string, string>> = {
   email: 'email address',
   phone: 'phone number',
   name: 'full name',
+  company: 'company name',
 };
 
 /** The Ids a line shows, the first ones: the page shows them to open, the line to find. */
