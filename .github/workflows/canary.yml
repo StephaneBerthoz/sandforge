@@ -2,7 +2,8 @@ name: Canary
 
 # SandForge's own commands, run end to end once a week against the two
 # Developer Editions made for SandForge alone (test/fixtures/trap-org/README.md):
-# the trap probes, a Forge dry run, rehearsal, clone, verification and removal,
+# the trap probes, a comparison of the two orgs, which only reads,
+# a Forge dry run, rehearsal, clone, verification and removal,
 # a Frozen Dataset selected, extracted, loaded, verified and removed, an
 # Autopilot plan and run, a Seed dry run and run, each removed, an environment
 # planned, applied and destroyed by the npm package as a CI job runs it, a DataOps

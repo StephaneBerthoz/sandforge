@@ -39,6 +39,8 @@ import { moduleTable } from './canary-report.mjs';
 import {
   autopilotCreated,
   changedRows,
+  compareArgs,
+  compareReading,
   envPlanned,
   fieldsChecksum,
   frozenCreated,
@@ -69,6 +71,7 @@ const CLONE_CLI = 'packages/extension/cli/sandforge-clone.ts';
 /** Trap 9's bypass: the permission its flow checks, and the set that grants it. */
 const BYPASS_PERMISSION = 'Trap_Bypass_Flow';
 const BYPASS_SET = 'Trap_Bypass';
+const COMPARE_CLI = 'packages/extension/cli/sandforge-compare.ts';
 const BACKUP_CLI = 'packages/extension/cli/sandforge-backup.ts';
 const SYNC_CLI = 'packages/extension/cli/sandforge-sync.ts';
 /** The REST API version the canary's own record writes go through. */
@@ -218,6 +221,23 @@ function probes() {
       ? 'every probe answered as expected'
       : `${unexpected.length} unexpected: ${unexpected.map((line) => line.trim()).join(' | ') || why(stderr)}`,
   );
+}
+
+/**
+ * The two orgs compared, as a user does before a deployment: the diff of a
+ * few types by content, then the permissions, the objects and the settings
+ * the Compare page reads as it opens. It writes to neither org. What the
+ * command says of a run names components, so none of it is printed: a run that
+ * broke says its exit code, and its output is kept in the work directory.
+ */
+function compareOrgs() {
+  const { status, stdout } = tsx(
+    'compare',
+    COMPARE_CLI,
+    compareArgs(SOURCE, TARGET, join(work, 'compare')),
+  );
+  const { ok, detail, counts: found } = compareReading(jsonOf(stdout), status);
+  return record('compare', ok, detail, found);
 }
 
 function rootAccount() {
@@ -1750,6 +1770,7 @@ function baselineDrift() {
 const syncSeeded = syncSeed();
 try {
   probes();
+  guarded('compare', compareOrgs);
   forge();
   const user = targetUser();
   if (!user) {

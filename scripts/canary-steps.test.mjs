@@ -1,8 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   autopilotCreated,
   changedRows,
+  COMPARE_TYPES,
+  compareArgs,
+  compareReading,
   envPlanned,
   fieldsChecksum,
   frozenCreated,
@@ -295,4 +299,157 @@ test('widens a window around dates to whole seconds, as SOQL takes them', () => 
   assert.equal(windowAround([], 1_000, 1_000), undefined);
   assert.equal(windowAround([undefined, 'never'], 1_000, 1_000), undefined);
   assert.equal(soqlDate(Date.parse('2026-10-17T09:20:36.742Z')), '2026-10-17T09:20:36Z');
+});
+
+/** What `sandforge compare --json` prints: `diffs` as `[type, name, status]`, a request per `outcomes`. */
+const compared = (diffs, content = {}, outcomes = {}) => ({
+  tool: 'sandforge-compare',
+  results: ['execute', 'permissions', 'snapshots', 'drift'].map((op) => {
+    const outcome = outcomes[op] ?? 'answered';
+    return {
+      op,
+      answer: {
+        outcome,
+        elapsedMs: 24_300,
+        ...(op === 'execute' && outcome === 'answered'
+          ? {
+              message: {
+                payload: {
+                  diffs: diffs.map(([componentType, fullName, status]) => ({
+                    componentType,
+                    fullName,
+                    status,
+                  })),
+                  content: {
+                    compared: 292,
+                    notCompared: { over_budget: 0, unreadable: 0, read_failed: 13 },
+                    ...content,
+                  },
+                },
+              },
+            }
+          : { message: { payload: { message: 'Trap_Item__c: org words' } } }),
+      },
+    };
+  }),
+});
+
+/** The trap pair in small: each kind of difference its fixture holds, among standard components. */
+const TRAP_DIFFS = [
+  ['CustomField', 'Case.Trap_Record_Type_Label__c', 'removed'],
+  ['CustomField', 'Account.Trap_Target_Only__c', 'added'],
+  ['Flow', 'Trap_Contact_Welcome_Email', 'added'],
+  ['CustomField', 'Account.Trap_Ext_Id__c', 'modified'],
+  ['CustomField', 'Trap_Item__c.Trap_Account__c', 'unchanged'],
+  // A release brings and changes these: none is the pair's own.
+  ['CustomObject', 'ContractLineItem', 'not_compared'],
+  ['CustomObject', 'WorkOrder', 'modified'],
+  ['CustomObject', 'NewInThisRelease', 'added'],
+];
+
+test("reads a comparison by its verdicts on the pair's own components, and names none", () => {
+  const { ok, detail, counts } = compareReading(compared(TRAP_DIFFS), 0);
+
+  assert.equal(ok, true);
+  assert.deepEqual(counts, {
+    answered: 4,
+    onlyInSource: 1,
+    onlyInTarget: 2,
+    modified: 1,
+    unchanged: 1,
+    notCompared: 0,
+    mostCompared: true,
+  });
+  assert.match(detail, /292 of 305 components both orgs hold compared by content/);
+  assert.match(detail, /13 read failed, 0 over the budget/);
+  assert.match(detail, /in 24 s/);
+  assert.doesNotMatch(detail, /Trap_|ContractLineItem|WorkOrder|NewInThisRelease/);
+});
+
+test('fails a comparison that left unread one of the components of the pair, or more than one in ten of all', () => {
+  const unread = TRAP_DIFFS.map(([type, name, status]) => [
+    type,
+    name,
+    name === 'Account.Trap_Ext_Id__c' ? 'not_compared' : status,
+  ]);
+  const own = compareReading(
+    compared([...unread, ['RecordType', 'Case.Trap_Main', 'modified']]),
+    0,
+  );
+  assert.equal(own.ok, false);
+  assert.equal(own.counts.notCompared, 1);
+
+  for (const notCompared of [
+    { over_budget: 0, unreadable: 0, read_failed: 60 },
+    { over_budget: 60, unreadable: 0, read_failed: 0 },
+  ]) {
+    const most = compareReading(compared(TRAP_DIFFS, { compared: 245, notCompared }), 0);
+    assert.equal(most.ok, false);
+    assert.equal(most.counts.mostCompared, false);
+  }
+  const nothing = { over_budget: 0, unreadable: 0, read_failed: 0 };
+  const none = compareReading(compared([], { compared: 0, notCompared: nothing }), 0);
+  assert.equal(none.ok, false);
+  assert.equal(none.counts.mostCompared, false);
+});
+
+test('fails a comparison that lost a difference the pair is built with', () => {
+  for (const lost of ['removed', 'added', 'modified']) {
+    // Read as the same in both orgs, as a comparison that reads nothing of them would.
+    const diffs = TRAP_DIFFS.map(([type, name, status]) => [
+      type,
+      name,
+      status === lost ? 'unchanged' : status,
+    ]);
+    assert.equal(compareReading(compared(diffs), 0).ok, false, lost);
+  }
+});
+
+test("says which request of a comparison was not answered, never in the org's words", () => {
+  const drift = compareReading(compared(TRAP_DIFFS, {}, { drift: 'failed' }), 1);
+  assert.equal(drift.ok, false);
+  assert.equal(drift.counts.answered, 3);
+  assert.match(drift.detail, /drift failed/);
+
+  const diff = compareReading(compared([], {}, { execute: 'unanswered' }), 1);
+  assert.equal(diff.ok, false);
+  assert.match(diff.detail, /execute unanswered/);
+  assert.doesNotMatch(`${drift.detail} ${diff.detail}`, /Trap_|org words/);
+
+  // It broke before it printed its answer: its lines name components, so none is quoted.
+  const broke = compareReading(undefined, 1);
+  assert.equal(broke.ok, false);
+  assert.equal(broke.counts, undefined);
+  assert.match(broke.detail, /exit 1/);
+});
+
+test('fails a comparison whose command did not exit 0', () => {
+  assert.equal(compareReading(compared(TRAP_DIFFS), 3).ok, false);
+});
+
+test('compares with a line that only reads, on types the command takes', () => {
+  const line = compareArgs('SRC', 'TGT', '/tmp/store');
+  assert.deepEqual([...new Set(line.filter((arg) => arg.startsWith('--')))].sort(), [
+    '--json',
+    '--source',
+    '--store',
+    '--target',
+    '--type',
+  ]);
+  const cli = readFileSync(
+    new URL('../packages/extension/cli/sandforge-compare.ts', import.meta.url),
+    'utf8',
+  );
+  const offered = /PAGE_COMPONENT_TYPES[^=]*= \[([^\]]+)\]/.exec(cli)?.[1] ?? '';
+  for (const type of COMPARE_TYPES) assert.ok(offered.includes(`'${type}'`), type);
+  assert.equal(line.filter((arg) => arg === '--type').length, COMPARE_TYPES.length);
+});
+
+test('the canary compares its two orgs, and prints none of what the command says of them', () => {
+  const canary = readFileSync(new URL('./canary.mjs', import.meta.url), 'utf8');
+  const step = /\nfunction compareOrgs\(\) \{\n([\s\S]+?)\n\}\n/.exec(canary)?.[1] ?? '';
+  assert.match(step, /compareArgs\(SOURCE, TARGET, join\(work, /);
+  assert.match(step, /record\(\s*'compare'/);
+  assert.doesNotMatch(step, /why\(|stderr/);
+  assert.match(canary, /\n {2}guarded\('compare', compareOrgs\);\n/);
 });

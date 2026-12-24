@@ -228,3 +228,97 @@ export function windowAround(dates, leadMs, trailMs) {
     to: soqlDate(Math.ceil((Math.max(...epochs) + trailMs) / 1000) * 1000),
   };
 }
+
+/**
+ * What the canary compares: the standard and custom objects, whose XML is
+ * the longest Compare reads, and each type the trap pair holds a component
+ * of its own in. Some three hundred components in both orgs, under the five
+ * hundred a comparison reads by content; the layouts alone would pass it.
+ */
+export const COMPARE_TYPES = [
+  'CustomObject',
+  'CustomField',
+  'RecordType',
+  'ValidationRule',
+  'WorkflowRule',
+  'Flow',
+  'ApexClass',
+  'ApexTrigger',
+  'PermissionSet',
+];
+
+/** The line that compares two orgs: it only reads, and keeps its store in `store`. */
+export const compareArgs = (source, target, store) => [
+  '--source',
+  source,
+  '--target',
+  target,
+  ...COMPARE_TYPES.flatMap((type) => ['--type', type]),
+  '--store',
+  store,
+  '--json',
+];
+
+/** A component `test/fixtures/trap-org` deploys: named `Trap_`, or held by an object under such a name. */
+const ofThePair = ({ fullName }) => /(?:^|\.)Trap_/.test(String(fullName));
+
+/** The least share of the components both orgs hold that a comparison has to read. */
+const COMPARED_SHARE = 0.9;
+
+/**
+ * What a comparison of the trap pair found, in counts alone: the log is
+ * public, and neither a component's name nor the org's own words go in it.
+ *
+ * It holds when every request was answered and each kind of difference the
+ * fixture is built with was found. The counts are the verdicts on the pair's
+ * own components: a Salesforce release adds standard ones to one org before
+ * the other, which is no defect. Of the rest, nine in ten have to be read:
+ * two scratch orgs left 13 of 549 unread on every run, ten standard objects
+ * and three standard record types.
+ *
+ * @param doc - What `sandforge compare --json` printed; undefined when it printed none.
+ * @param {number | null} status - The code the command exited with.
+ */
+export function compareReading(doc, status) {
+  const results = doc?.results ?? [];
+  const unanswered = results.filter(({ answer }) => answer?.outcome !== 'answered');
+  const diff = results.find(({ op }) => op === 'execute' && !unanswered.some((r) => r.op === op));
+  const said = unanswered.map(({ op, answer }) => `${op} ${answer?.outcome ?? 'unanswered'}`);
+  if (!diff) return { ok: false, detail: said.join(', ') || `exit ${status}, no comparison` };
+
+  const { diffs = [], content = {} } = diff.answer.message?.payload ?? {};
+  const { over_budget = 0, unreadable = 0, read_failed = 0 } = content.notCompared ?? {};
+  const compared = content.compared ?? 0;
+  const inBoth = compared + over_budget + unreadable + read_failed;
+  const own = diffs.filter(ofThePair);
+  const verdicts = (code) => own.filter((item) => item.status === code).length;
+  const counts = {
+    answered: results.length - unanswered.length,
+    // The command's codes: `removed` is in the source alone, `added` in the target alone.
+    onlyInSource: verdicts('removed'),
+    onlyInTarget: verdicts('added'),
+    modified: verdicts('modified'),
+    unchanged: verdicts('unchanged'),
+    notCompared: verdicts('not_compared'),
+    mostCompared: compared > 0 && compared >= inBoth * COMPARED_SHARE,
+  };
+  return {
+    ok:
+      status === 0 &&
+      unanswered.length === 0 &&
+      counts.onlyInSource > 0 &&
+      counts.onlyInTarget > 0 &&
+      counts.modified > 0 &&
+      counts.notCompared === 0 &&
+      counts.mostCompared,
+    detail:
+      `${compared} of ${inBoth} components both orgs hold compared by content in ` +
+      `${Math.round((diff.answer.elapsedMs ?? 0) / 1000)} s (${read_failed} read failed, ` +
+      `${over_budget} over the budget, ${unreadable} unreadable); of the pair's own, ` +
+      `${counts.onlyInSource} only in the source, ${counts.onlyInTarget} only in the target, ` +
+      `${counts.modified} modified, ${counts.unchanged} the same, ${counts.notCompared} not compared` +
+      (said.length > 0 ? `; ${said.join(', ')}` : '') +
+      (status === 0 ? '' : `; exit ${status}`),
+    counts,
+  };
+}

@@ -157,8 +157,8 @@ is empty.
 ## The canary
 
 `pnpm canary` (`scripts/canary.mjs`) runs SandForge's own commands against the pair: the probes
-above, then a Forge clone from the seeded account `Trap Account 01` (dry run, rehearsal, clone,
-verification, removal), a Frozen Dataset of `Trap Account 15` (selection, extraction, dry run,
+above, a comparison of the two orgs, then a Forge clone from the seeded account `Trap Account 01`
+(dry run, rehearsal, clone, verification, removal), a Frozen Dataset of `Trap Account 15` (selection, extraction, dry run,
 load, verification, removal with the sweep), an Autopilot copy of the source's leads (plan, run,
 removal), a Seed run (dry run, run with the same draws, removal), an environment of three accounts
 (`env plan`, `apply` and `destroy` of the `sandforge` package npm serves), then a DataOps backup of
@@ -166,6 +166,13 @@ every contact, a DataOps masking of contacts of its own (dry run, masking, resto
 saved delta configuration (simulation, first run, delta run, removal). It removes what it wrote
 however the run ends, and prints counts and verdicts, never an id. `--skip-probes` leaves out the
 probes (about six minutes, and probe 17 takes one of the day's fifteen emails).
+
+- The comparison (`sandforge compare`) only reads: nine metadata types by content, about three
+  hundred components in both orgs, then the permission sets, the objects and the settings. It
+  holds when the four requests are answered, when nine in ten of those components were read, and
+  when it finds what the pair is built with: a field in the source alone, components in the target
+  alone, a field that differs. The counts kept in the baseline are those of the components named
+  `Trap_`: the standard ones move with Salesforce's releases. The log says counts, never a name.
 
 - The Sync runs on records of its own, never the seeded ones: four accounts, two files on them and
   a marker account, created in the source with a tag of the run in their key and title, and
