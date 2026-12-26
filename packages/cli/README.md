@@ -95,6 +95,8 @@ The package's manifest names the server for the MCP registry, `mcpName`, and the
 
 `sandforge <command> --help` gives its options and its exit codes; `-h` prints the same, but for `seed`, `clone`, `sync`, `autopilot` and `dataops`, whose `-h` gives their examples and first options on one screen. `-o` or `--target-org`, typed after the command, stands for its one org flag, as under sf (below). Every command refuses a flag it does not read with exit code `2`, before any org is reached; every command that writes to an org refuses a production one before it writes anything. What each one does, its flags, the exit codes and the pipelines that run them: [Command line & CI](https://github.com/StephaneBerthoz/sandforge/blob/master/ci-examples/README.md).
 
+On GitHub Actions, the [SandForge scratch org](https://github.com/marketplace/actions/sandforge-scratch-org) action gives each pull request a scratch org of its own: your metadata, the data of your `sandforge.yaml`, and the org deleted at the end.
+
 ## As an sf plugin
 
 The same package installs into the Salesforce CLI:
