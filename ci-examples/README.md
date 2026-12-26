@@ -8,6 +8,8 @@ Three recipes to copy, and what a step exits with. Your project commits a `sandf
 
 ### A scratch org for each pull request
 
+On GitHub Actions, one step does all of it: the [SandForge scratch org](https://github.com/marketplace/actions/sandforge-scratch-org) action creates the org, deploys your metadata, gives your permission sets, applies your `sandforge.yaml`, and deletes the org when the job ends, a cancelled one too. Its page has the workflow to copy and how to prepare the Dev Hub. To write the steps yourself, or on another platform:
+
 Nothing to keep from one run to the next: the data goes with the org. Log in to your Dev Hub first, and keep its JWT key file until the org is deleted: `sf` reads it again to sign in to the new org. A pull request from a fork, or from Dependabot, is skipped: GitHub gives it none of the secrets. A custom field you deploy is hidden from the org's own admin until a permission set shows it: give it with `sf org assign permset` before the data, or the records go in without it, and only the log of the apply says so, which exits 0. The whole file, for GitHub Actions: [`scratch-org.yml`](scratch-org.yml).
 
 ```bash
