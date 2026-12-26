@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs as checkpointArgs } from '../packages/extension/cli/sandforge-checkpoint.js';
 import { parseArgs as envArgs } from '../packages/extension/cli/sandforge-env.js';
+import { githubActionsWorkflow } from '../packages/extension/src/modules/automation/pipelineRunners.js';
 
 /*
  * The pipelines a Salesforce project copies: each runs the sandforge npm
@@ -350,5 +351,46 @@ describe('the pipelines a Salesforce project copies', () => {
     expect(guide).not.toMatch(/Every pipeline implements the same four stages|pnpm validate/);
     // How the first refresh, which no state of before proves, is let through.
     expect(guide).toContain("-F 'client_payload[accept_no_state]=true'");
+  });
+
+  it('name each GitHub action at one version, the one the workflow of an exported pipeline names too', () => {
+    // `actions/cache/restore` and `actions/cache/save` are parts of one action.
+    const versions = (source: string): Map<string, Set<string>> => {
+      const found = new Map<string, Set<string>>();
+      for (const [, action, version] of source.matchAll(
+        /^ *- uses: ([\w-]+\/[\w-]+)[\w/-]*@(\S+)$/gm,
+      )) {
+        found.set(
+          action as string,
+          (found.get(action as string) ?? new Set()).add(version as string),
+        );
+      }
+      return found;
+    };
+    const examples = versions(read('github-actions.yml') + read('scratch-org.yml'));
+    for (const [action, named] of examples) expect([...named], action).toHaveLength(1);
+
+    const exported = versions(
+      githubActionsWorkflow({
+        pipelineId: 'pipe-nightly',
+        pipelineName: 'Nightly',
+        fileName: 'nightly.sandforge-pipeline.json',
+        sandforgeVersion: VERSION,
+        exportedAt: '2026-12-26T10:00:00.000Z',
+        schedule: null,
+        machineTimezone: 'UTC',
+        now: Date.parse('2026-12-26T10:00:00.000Z'),
+        orgs: [{ key: 'org-dev', alias: 'DEV', label: 'DEV' }],
+        variables: [],
+        approvals: [],
+        rewinds: [],
+      }).text,
+    );
+    expect([...exported.keys()]).toEqual([
+      'actions/checkout',
+      'actions/setup-node',
+      'actions/cache',
+    ]);
+    for (const [action, named] of exported) expect(named, action).toEqual(examples.get(action));
   });
 });

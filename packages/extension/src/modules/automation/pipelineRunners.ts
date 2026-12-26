@@ -696,10 +696,13 @@ export function githubActionsWorkflow(raw: LauncherInput): PipelineLauncher {
     '  run:',
     '    runs-on: ubuntu-latest',
     '    steps:',
-    '      - uses: actions/checkout@v4',
-    '      - uses: actions/setup-node@v4',
+    '      - uses: actions/checkout@v7',
+    '      - uses: actions/setup-node@v7',
     '        with:',
     '          node-version: 22',
+    '          # Else a package.json that names npm as its `packageManager` turns a',
+    '          # cache on, which stops the job where there is no lockfile.',
+    '          package-manager-cache: false',
     '      - name: Install the Salesforce CLI',
     '        run: npm install -g @salesforce/cli',
   );
@@ -721,7 +724,7 @@ export function githubActionsWorkflow(raw: LauncherInput): PipelineLauncher {
   }
   lines.push(
     '      # The Sync watermarks, the confirmations and the history of earlier runs.',
-    '      - uses: actions/cache@v4',
+    '      - uses: actions/cache@v6',
     '        with:',
     '          path: .sandforge',
     `          key: ${yamlQuote(`sandforge-pipeline-${folder}-\${{ github.run_id }}`)}`,

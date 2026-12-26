@@ -473,6 +473,14 @@ describe('the GitHub Actions workflow of a pipeline', () => {
     expect(logins[1]).toMatch(/^sf org login sfdx-url --sfdx-url-file "\$auth_dir\/org-2\.txt" /);
     expect(signIn?.run).not.toContain('sfdxurl');
   });
+
+  it('turns off the cache setup-node starts by itself, which stops the job where there is no lockfile', () => {
+    const workflow = parse(githubActionsWorkflow(launcherInput()).text) as {
+      jobs: { run: { steps: Array<{ uses?: string; with?: Record<string, unknown> }> } };
+    };
+    const node = workflow.jobs.run.steps.find((s) => s.uses?.startsWith('actions/setup-node@'));
+    expect(node?.with).toEqual({ 'node-version': 22, 'package-manager-cache': false });
+  });
 });
 
 describe('the launchers of an export', () => {
