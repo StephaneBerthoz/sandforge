@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **CI examples**: the GitHub Actions they name move to the versions that run on Node 24, where the ones before ran on Node 20. A self-hosted runner has to be recent enough for them.
+- **CI examples, Automation**: the GitHub Actions they name, and those of the workflow an exported pipeline writes, move to the versions that run on Node 24, where the ones before ran on Node 20. A self-hosted runner has to be recent enough for them. A workflow exported before keeps its own until you export it again.
 - **AI**: the Anthropic SDK moves to 1.25, on the same API version.
 
 ## [1.95.0] - 2026-12-24
