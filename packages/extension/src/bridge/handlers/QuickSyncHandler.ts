@@ -21,6 +21,7 @@ import {
   type QuickSyncFieldMap,
 } from '../../modules/sync/quickSyncFields.js';
 import { describeCached } from '../../core/connection/describeCache.js';
+import { inPool } from '../../modules/dataops/RecordRemoval.js';
 import { syncReadCapOf } from '../../modules/sync/syncReadCap.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 
@@ -31,6 +32,13 @@ const QUICKSYNC_TYPES = new Set([
   'quicksync:preview',
   'quicksync:execute',
 ]);
+
+/**
+ * The objects read at once, their count and their fields: the page waits
+ * thirty seconds for all of them, and one after the other, twenty-five
+ * objects of a slow org took them.
+ */
+const OBJECTS_READ_AT_ONCE = 5;
 
 /** Smart defaults for Quick Sync execution. */
 const QUICK_SYNC_DEFAULTS = {
@@ -240,7 +248,6 @@ export class QuickSyncHandler implements DomainHandler {
       const allObjects = [
         ...new Set([...payload.selectedObjects, ...(payload.parentObjects ?? [])]),
       ];
-      const recordCounts: RecordCountResult[] = [];
       // The run reads each object to the setting's bound, as the Sync tab's
       // run does: counted past it, the preview said every record and its
       // calls, and the run copied the bound's worth.
@@ -248,7 +255,7 @@ export class QuickSyncHandler implements DomainHandler {
         this.deps.services?.getSandforgeSetting?.<unknown>('sync.maxRecordsPerObject', undefined),
       );
 
-      for (const objectApiName of allObjects) {
+      const counted = async (objectApiName: string): Promise<RecordCountResult> => {
         const [result, fields] = await Promise.all([
           conn.query<{ expr0: number }>(`SELECT COUNT() FROM ${objectApiName}`),
           // Beside the count, not after it: the page waits 30 seconds for all.
@@ -257,13 +264,18 @@ export class QuickSyncHandler implements DomainHandler {
             : {},
         ]);
         const held = result.totalSize ?? 0;
-        recordCounts.push({
+        return {
           objectApiName,
           count: Math.min(held, readCap),
           ...(held > readCap ? { heldInSource: held } : {}),
           ...fields,
-        });
-      }
+        };
+      };
+      // In the order asked, whichever answers first.
+      const recordCounts = await inPool(
+        allObjects.map((objectApiName) => () => counted(objectApiName)),
+        OBJECTS_READ_AT_ONCE,
+      );
 
       const parentSet = new Set(payload.parentObjects ?? []);
       const preview = { ...this.previewEstimator.estimate(recordCounts, parentSet), readCap };
@@ -346,6 +358,13 @@ export class QuickSyncHandler implements DomainHandler {
       const allObjects = [
         ...new Set([...validatedConfig.selectedObjects, ...validatedConfig.parentObjects]),
       ];
+      const fieldMaps = await inPool(
+        allObjects.map(
+          (objectApiName) => () =>
+            this.fieldsOf(validatedConfig.sourceOrgId, validatedConfig.targetOrgId, objectApiName),
+        ),
+        OBJECTS_READ_AT_ONCE,
+      );
       const objectConfigs: Array<{
         objectApiName: string;
         operation: string;
@@ -360,11 +379,7 @@ export class QuickSyncHandler implements DomainHandler {
         const objectApiName = allObjects[i];
         const isParent = validatedConfig.parentObjects.includes(objectApiName);
 
-        const { fieldMappings } = await this.fieldsOf(
-          validatedConfig.sourceOrgId,
-          validatedConfig.targetOrgId,
-          objectApiName,
-        );
+        const { fieldMappings } = fieldMaps[i];
 
         objectConfigs.push({
           objectApiName,

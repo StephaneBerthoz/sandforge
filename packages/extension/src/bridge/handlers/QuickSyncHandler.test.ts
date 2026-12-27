@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { QuickSyncHandler } from './QuickSyncHandler.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import type { BaseMessage, FieldMapping, QuickSyncPreview } from '@sandforge/shared';
@@ -331,6 +331,74 @@ describe('QuickSyncHandler', () => {
       'fields asked of org-beside-tgt',
       'count read',
     ]);
+  });
+
+  describe('twenty-five objects of an org that takes a second a request', () => {
+    // One after the other, they took twenty-five seconds of the thirty the
+    // page waits: a request a little slower, and it waited no longer.
+    const objects = Array.from({ length: 25 }, (_, n) => `Slow_${25 - n}__c`);
+    const numberOf = (soql: string) => Number(/Slow_(\d+)__c/.exec(soql)?.[1]);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      const takes = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+      mockGetConn.mockImplementation(
+        async () =>
+          ({
+            query: async (soql: string) => {
+              // Not all as long: the first to answer is not the first asked.
+              await takes(1_000 - numberOf(soql));
+              return { totalSize: numberOf(soql) };
+            },
+            describe: async () => {
+              await takes(1_000);
+              return { fields: [] };
+            },
+          }) as never,
+      );
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** What the page has six seconds after it asked `type`. */
+    const answered = async <T>(type: string, payload: unknown): Promise<T | undefined> => {
+      void handler.handle(inboundRequest({ id: type, type, timestamp: Date.now(), payload }));
+      await vi.advanceTimersByTimeAsync(6_000);
+      return vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map(([message]) => message as BaseMessage & { payload: T })
+        .find((message) => message.type === `${type}:response`)?.payload;
+    };
+
+    it('are estimated within six seconds, in the order asked', async () => {
+      const answer = await answered<{ preview: QuickSyncPreview }>('quicksync:preview', {
+        sourceOrgId: 'org-slow-src',
+        targetOrgId: 'org-slow-tgt',
+        selectedObjects: objects,
+        parentObjects: [],
+      });
+
+      expect(answer?.preview.objects.map((o) => [o.objectApiName, o.recordCount])).toEqual(
+        objects.map((name) => [name, numberOf(name)]),
+      );
+    });
+
+    it('are given their fields within six seconds as the sync begins, in the order asked', async () => {
+      const answer = await answered<{
+        syncConfig: { objects: Array<{ objectApiName: string }> };
+      }>('quicksync:execute', {
+        config: {
+          sourceOrgId: 'org-slow-begin-src',
+          targetOrgId: 'org-slow-begin-tgt',
+          selectedObjects: objects,
+          parentObjects: [],
+        },
+      });
+
+      expect(answer?.syncConfig.objects.map((o) => o.objectApiName)).toEqual(objects);
+    });
   });
 
   it('handles quicksync:execute with valid config and returns sync config', async () => {
