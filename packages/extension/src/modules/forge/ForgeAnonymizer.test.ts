@@ -1687,6 +1687,22 @@ describe('ForgeAnonymizer', () => {
       ]);
     });
 
+    it("gives a country or a state picklist of an admin's, emptied when everything is anonymized, a value of its list where the org requires it", () => {
+      const [row] = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [{ Home_Country__c: 'France', Home_State__c: 'Lorraine' }],
+        sourceIds: ['003000000000001AAA'],
+        fields: [
+          { name: 'Home_Country__c', type: 'picklist', required: true },
+          { name: 'Home_State__c', type: 'picklist' },
+        ],
+        methods: {},
+        everything: true,
+        choiceOf: () => 'Spain',
+      });
+      expect(row).toEqual({ Home_Country__c: 'Spain', Home_State__c: null });
+    });
+
     it('replaces in the texts of a record the web address it empties there, and no other link', () => {
       const request = {
         objectApiName: 'Account',
