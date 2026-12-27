@@ -218,7 +218,7 @@ describe('DataOpsPage once another org is picked', () => {
     });
     await answerAll();
     expect(screen.getByTestId('anonymize-created-during')).toHaveTextContent('Contact 2');
-    expect(screen.getByTestId('anonymize-created-untold')).toHaveTextContent('(Lead)');
+    expect(screen.getByTestId('anonymize-created-untold')).toHaveTextContent('created in Lead while');
 
     await pick('org-2');
     expect(screen.queryByTestId('anonymize-created-during')).not.toBeInTheDocument();

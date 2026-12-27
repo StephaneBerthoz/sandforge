@@ -1,6 +1,6 @@
 /**
- * The records created while a masking of whole objects went, once it had read
- * past where they stand.
+ * The records created while a masking of whole objects was under way, too late
+ * for it to mask them.
  *
  * A run reads each object once, page after page by Id. A record created after
  * the page it would have been in kept its real values, and nothing said so:
@@ -221,7 +221,7 @@ export class CreatedMeanwhile<T extends MaskedWork> {
       if (came.records > 0 && !this.notAllKept.has(objectApiName)) this.leave(of, came);
     }
     return came.records > 0 && this.notAllKept.has(objectApiName)
-      ? { why: 'more were created during the run it resumes than it keeps by Id' }
+      ? { why: 'the run it resumes read more recent records than it keeps by Id' }
       : undefined;
   }
 
@@ -305,13 +305,13 @@ export function createdMeanwhileSentence(
   const named = left.map(({ tally }) => `${tally.objectApiName} ${tally.createdDuring}`).join(', ');
   return (
     (records > 0
-      ? ` ${records} record(s) were created during the run, once it had read past where they ` +
-        `stand (${named}): they keep their values.${resumable ? '' : ' Run it again to mask them.'}`
+      ? ` ${records} record(s) were created while the run was under way, too late for it to mask ` +
+        `them (${named}): they keep their values.${resumable ? '' : ' Run it again to mask them.'}`
       : '') +
     (not.length > 0
-      ? ' Whether records were created during the run once it had read past where they stand could ' +
-        `not be told for ${not.map((o) => `${o.objectApiName} (${o.why})`).join(', ')}: any such ` +
-        'record keeps its values.' +
+      ? ' The run could not check whether records were created in ' +
+        `${not.map((o) => `${o.objectApiName} (${o.why})`).join(', ')} while it was under way. ` +
+        'Any that were keep their values.' +
         (not.some((o) => !o.undated)
           ? ' Run it again to know: a new run goes over every record.'
           : '') +

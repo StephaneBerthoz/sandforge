@@ -18,8 +18,8 @@ describe('CreatedDuringRun', () => {
     render(<CreatedDuringRun said={said} />);
 
     const line = screen.getByTestId('anonymize-created-during').textContent;
-    expect(line).toContain('1,201 records were created during the run');
-    expect(line).toContain('keep their values (Contact 1,200, Lead 1)');
+    expect(line).toContain('1,201 records were created while the run was under way');
+    expect(line).toContain('to mask them (Contact 1,200, Lead 1): they keep their values');
     expect(line).toContain('Resume, when offered, masks them alone');
     expect(screen.queryByTestId('anonymize-created-untold')).toBeNull();
   });
@@ -30,8 +30,7 @@ describe('CreatedDuringRun', () => {
     );
 
     const line = screen.getByTestId('anonymize-created-untold').textContent;
-    expect(line).toContain('could not tell whether records were created');
-    expect(line).toContain('(Contact, Lead)');
+    expect(line).toContain('could not check whether records were created in Contact, Lead');
     expect(line).toContain('Apply again while nothing else writes to the org');
     expect(screen.queryByTestId('anonymize-created-during')).toBeNull();
   });

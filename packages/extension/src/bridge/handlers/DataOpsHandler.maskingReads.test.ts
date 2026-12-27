@@ -843,8 +843,7 @@ describe('DataOpsHandler — what a masking reads', () => {
           objects: [{ notMasked: 1, createdDuring: 1, createdDuringIds: [LATE] }],
         });
         expect(answer).not.toHaveProperty('recordsNotInSnapshot');
-        expect(answer?.message).toContain('created during the run');
-        expect(answer?.message).toContain('(Contact 1)');
+        expect(answer?.message).toContain('too late for it to mask them (Contact 1)');
         expect(answer?.message).toContain('Resume masks only what this run left');
 
         const before = org.journal.length;
@@ -942,7 +941,9 @@ describe('DataOpsHandler — what a masking reads', () => {
           lateNotCounted: ['Contact'],
         });
         expect(answer).not.toHaveProperty('recordsNotInSnapshot');
-        expect(answer?.message).toContain('could not be told for Contact (QUERY_TIMEOUT');
+        expect(answer?.message).toContain(
+          'could not check whether records were created in Contact (QUERY_TIMEOUT',
+        );
         const found = await verified();
         expect(found).toMatchObject({ verdict: 'incomplete', leftUnsaid: true });
         expect(attestationMarkdown(found)).not.toContain('No value left');

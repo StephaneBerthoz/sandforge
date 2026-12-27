@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../../utils/formatters';
 
-/** What a masking says of the records created while it went, once it had read past where they stand. */
+/** What a masking says of the records created while it was under way, too late for it to mask them. */
 export interface CreatedDuringRunSaid {
   /** Per object, those a run that kept no value left as they are. */
   objects: ReadonlyArray<{ objectApiName: string; records: number }>;
@@ -29,9 +29,9 @@ export function readCreatedDuringRun(answer: Record<string, unknown> | null): Cr
 }
 
 /**
- * The records created while the last masking went that it had read past,
- * counted by object, and what masks them; then the objects of which it could
- * not tell. The run ends partial for both. Those of a run that kept the values
+ * The records created while the last masking was under way, too late for it to
+ * mask them, counted by object, and what masks them; then the objects of which
+ * it could not tell. The run ends partial for both. Those of a run that kept the values
  * first are said with its backup, which holds no copy of them.
  */
 export const CreatedDuringRun: React.FC<{ said: CreatedDuringRunSaid }> = ({ said }) => {

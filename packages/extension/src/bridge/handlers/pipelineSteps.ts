@@ -1507,9 +1507,9 @@ const MASKING_REASONS_SAID = 3;
  * org's API requests. On the trap org, a validation rule the mute does not
  * lift refused every contact, and the step said only that they held their
  * values, where the page's answer gave the rule's message. Beside a refusal,
- * the rows left because the snapshot holds no copy of them, or created once
- * the run had read past where they stand, are counted apart: the org refused
- * nothing of those.
+ * the rows left because the snapshot holds no copy of them, or created too
+ * late for the run to mask them, are counted apart: the org refused nothing
+ * of those.
  */
 function maskingLeftWhy(
   result: Pick<
@@ -1531,8 +1531,8 @@ function maskingLeftWhy(
         'left as they are until the step runs again'
       : '') +
     (during > 0
-      ? `; ${during} of them created during the run, once it had read past where they stand, ` +
-        'left as they are until the step runs again'
+      ? `; ${during} of them created while the step ran, too late for it to mask them: they ` +
+        'keep their values until it runs again'
       : '') +
     (result.lateNotCounted ? `; ${maskingUntold(result.lateNotCounted)}` : '')
   );
@@ -1541,8 +1541,8 @@ function maskingLeftWhy(
 /** What a step says of the objects of which it cannot tell whether records came while it ran. */
 function maskingUntold(objects: readonly string[]): string {
   return (
-    `whether ${objects.join(', ')} records were created during the run, once it had read past ` +
-    'them, is not known, and any keeps its values: run the step again'
+    `it could not check whether records were created in ${objects.join(', ')} while it ran. ` +
+    'Any that were keep their values: run it again while nothing else writes to the org'
   );
 }
 

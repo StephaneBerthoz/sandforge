@@ -1509,7 +1509,9 @@ describe('sandforge-dataops', () => {
         recordsNotMasked: 0,
         lateNotCounted: ['Contact'],
       });
-      expect(stderr).toContain('could not be told for Contact (QUERY_TIMEOUT)');
+      expect(stderr).toContain(
+        'could not check whether records were created in Contact (QUERY_TIMEOUT)',
+      );
       expect(stderr).toContain('Run it again to know');
       // Nothing is left for a resume, nor is there an Id to name.
       expect(stderr).not.toContain('--resume');

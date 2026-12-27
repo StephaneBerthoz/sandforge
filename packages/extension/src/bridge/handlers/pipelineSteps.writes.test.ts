@@ -547,8 +547,8 @@ describe('the Anonymize step', () => {
     expect(result.status).toBe('failed');
     expect(result.error).toContain(
       '2 of Contact still hold their values, refused by the org: Contact: Phone is required.; 1 ' +
-        'of them created during the run, once it had read past where they stand, left as they ' +
-        'are until the step runs again; whether Lead records were created during the run',
+        'of them created while the step ran, too late for it to mask them: they keep their ' +
+        'values until it runs again; it could not check whether records were created in Lead',
     );
     expect(result.output).toMatchObject({
       lateNotCounted: ['Lead'],
@@ -569,8 +569,8 @@ describe('the Anonymize step', () => {
 
     expect(result.status).toBe('failed');
     expect(result.error).toContain(
-      'Yet whether Contact, Lead records were created during the run, once it had read past ' +
-        'them, is not known, and any keeps its values: run the step again.',
+      'Yet it could not check whether records were created in Contact, Lead while it ran. Any ' +
+        'that were keep their values: run it again while nothing else writes to the org.',
     );
     expect(result.output).toMatchObject({ lateNotCounted: ['Contact', 'Lead'] });
   });

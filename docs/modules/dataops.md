@@ -409,12 +409,12 @@ mask:
   its backup says incomplete. What a flow or a trigger creates in an object the
   run masks, as the run writes, counts among them: with one that adds a record
   to such an object at each update, every masking ends so, unless it mutes the
-  automation. A run stopped before its end leaves that
-  read to its resume, which looks from when the first run began. When the org
-  refuses that read, or the object shows the user no `CreatedDate`, the run
-  **cannot tell**: it says so, names the object (`lateNotCounted`) and ends
-  partial, never in success. So does the resume of a run that kept no value,
-  when that run had read more than 2,000 records created since that hour. Three
+  automation. A run stopped before its end leaves that read to its resume, which
+  looks from an hour before the first run began. When the org refuses that read,
+  or the object shows the user no `CreatedDate`, the run says it **could not
+  check**, names the object (`lateNotCounted`) and ends partial, never in
+  success. So does the resume of a run that kept no value, when that run had
+  read more than 2,000 records created since that hour. Three
   kinds it does not find: a record loaded meanwhile with a creation date set in
   the past, an older one an edit brought under the filter once the run had read
   past it, and one whose transaction had been open for more than an hour as the

@@ -235,7 +235,7 @@ describe('CreatedMeanwhile', () => {
       expect(await run.count([work], false)).toEqual([
         {
           objectApiName: 'Contact',
-          why: 'more were created during the run it resumes than it keeps by Id',
+          why: 'the run it resumes read more recent records than it keeps by Id',
         },
       ]);
       expect(work.tally).not.toHaveProperty('createdDuring');
@@ -378,7 +378,7 @@ describe('createdMeanwhileSentence', () => {
 
   it('counts those left per object, and says to run again where no resume masks them', () => {
     expect(createdMeanwhileSentence([left, workOf('Lead')], [], true)).toBe(
-      ' 2 record(s) were created during the run, once it had read past where they stand ' +
+      ' 2 record(s) were created while the run was under way, too late for it to mask them ' +
         '(Contact 2): they keep their values.',
     );
     expect(createdMeanwhileSentence([left], [], false)).toContain('Run it again to mask them.');
@@ -389,8 +389,10 @@ describe('createdMeanwhileSentence', () => {
     const undated = { objectApiName: 'Event__x', why: 'no date', undated: true as const };
 
     const both = createdMeanwhileSentence([], [refused, undated], true);
-    expect(both).toContain('could not be told for Lead (QUERY_TIMEOUT), Event__x (no date)');
-    expect(both).toContain('Run it again to know');
+    expect(both).toContain(
+      'could not check whether records were created in Lead (QUERY_TIMEOUT), Event__x (no date) ' +
+        'while it was under way. Any that were keep their values. Run it again to know',
+    );
     expect(both).toContain('while nothing else writes to the org');
     // A new run would tell no more of an object that dates no record.
     expect(createdMeanwhileSentence([], [undated], true)).not.toContain('Run it again');

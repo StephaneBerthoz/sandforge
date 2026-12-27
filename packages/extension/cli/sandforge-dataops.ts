@@ -330,15 +330,16 @@ run keeps its values, as no restore could give them back: it is counted, named
 by its Id under --json (notInSnapshotIds), the run exits 3, and says the line
 that masks it. So does a --resume for those the runs before it left, but for one
 deleted since, or that holds only what a masking writes. As the run ends, it
-reads each object once more, by the date its records were created, for those it
-had read past; when the org refuses that read, or dates no record of the object,
-the run says it cannot tell, names the object under --json (lateNotCounted) and
-exits 3. Records loaded meanwhile with a creation date set in the past are not
-found that way: stop such a load first. An object that held no record when the
-run counted it is read again as the run ends: what came meanwhile is left and
-said the same way, and when the org refuses that read the run exits 1
-(COUNT_FAILED), every record it had counted masked. A snapshot whose file was
-lost or cut short since stops the run before it writes that object
+reads each object once more, by the date its records were created, for those
+that came too late for it to mask them; when the org refuses that read, or dates
+no record of the object, the run says it could not check, names the object under
+--json (lateNotCounted) and exits 3. Records loaded meanwhile with a creation
+date set in the past are not found that way, nor those of a transaction open for
+more than an hour as the run began: stop such a load first. An object that held
+no record when the run counted it is read again as the run ends: what came
+meanwhile is left and said the same way, and when the org refuses that read the
+run exits 1 (COUNT_FAILED), every record it had counted masked. A snapshot whose
+file was lost or cut short since stops the run before it writes that object
 (SNAPSHOT_DAMAGED, exit 1), and a --resume that has it left to mask before it
 writes at all: the same line without --resume masks every record again. A
 production org is refused before anything is read (PRODUCTION_TARGET); a dry run

@@ -1664,9 +1664,9 @@ function maskEnd(
   }
   if (masking?.createdUntold) {
     shorts.push(
-      `whether ${masking.createdUntold.join(', ')} records were created during the run, once it ` +
-        'had read past them, is not known, and any keeps its values: the next apply masks again, ' +
-        'with a snapshot of its own',
+      `it could not check whether records were created in ${masking.createdUntold.join(', ')} ` +
+        'while it was under way, and any that were keep their values: the next apply masks ' +
+        'again, with a snapshot of its own',
     );
   }
   if (masking?.lateNotCounted) {
