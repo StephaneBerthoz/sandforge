@@ -1,0 +1,162 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ForgeExecutionResult } from '@sandforge/shared';
+
+import { laterPartsReader, type RunsKnown } from './laterPartsOfRun.js';
+
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+const at = (time: string): string => `2026-10-01T${time}.000Z`;
+const TARGET_ORG = 'tgt-org';
+const JOURNAL = 'run-cut';
+
+/** A part of the history that took `run-cut` up, as `more` says it. */
+const resumed = (more: Partial<ForgeExecutionResult> = {}): ForgeExecutionResult => ({
+  forgeId: 'run-resumed',
+  status: 'success',
+  graph: {
+    nodes: [],
+    edges: [],
+    totalRecords: 0,
+    estimatedSizeMB: 0,
+    estimatedDurationSeconds: 0,
+  },
+  duration: 3_000,
+  timestamp: at('10:02:03'),
+  idRemapCount: 2,
+  idRemapTable: { [id('00K', 1)]: id('00K', 901) },
+  idRemapExisting: [id('00K', 1)],
+  idRemapCreated: [],
+  targetOrgId: TARGET_ORG,
+  writtenBetween: { first: at('10:02:01'), last: at('10:02:03') },
+  retryOf: JOURNAL,
+  resumed: true,
+  ...more,
+});
+
+/** The journal of the run, whose second part linked a role and filled a lookup of the first's opportunity. */
+const LINES = [
+  { run: { journalId: JOURNAL, targetOrgId: '00D000000000002AAA', startedAt: at('10:00:00') } },
+  { part: { n: 0, startedAt: at('10:00:00') } },
+  ['c', id('006', 1), id('006', 901), 'Opportunity'],
+  { part: { n: 1, startedAt: at('10:02:00') } },
+  ['x', '1.1', 'Quote', at('10:02:02'), ['Name'], [[id('0Q0', 1), 'f']], []],
+  ['e', id('00K', 1), id('00K', 901), 'OpportunityContactRole'],
+  ['p', id('006', 901), 'SyncedQuoteId'],
+].map((line) => JSON.stringify(line));
+
+/** The journals there are, and how often their lines were read. */
+function journals(present: readonly string[] = [JOURNAL]) {
+  const linesAt = vi.fn(async function* (): AsyncGenerator<string> {
+    yield* LINES;
+  });
+  const journal: RunsKnown['journal'] = {
+    present: async (ids) => new Set(ids.filter((journalId) => present.includes(journalId))),
+    pathOf: (journalId) => `/runs/${journalId}.ndjson`,
+    linesAt,
+  };
+  return { journal, linesAt };
+}
+
+const known = (history: ForgeExecutionResult[], journal?: RunsKnown['journal']): RunsKnown => ({
+  history,
+  plans: [],
+  targetOrgId: TARGET_ORG,
+  ...(journal ? { journal } : {}),
+});
+
+describe('laterPartsReader', () => {
+  it('reads a part from its history entry, where that holds it, and opens no journal', async () => {
+    const { journal, linesAt } = journals();
+    const entry = resumed({
+      wroteToEarlierParts: [id('006', 901)],
+      journalId: JOURNAL,
+      journalPart: 1,
+    });
+
+    expect(await laterPartsReader(known([entry], journal), vi.fn())(JOURNAL)).toEqual([
+      {
+        span: { runStartedAt: new Date(at('10:02:01')), runEndedAt: new Date(at('10:02:03')) },
+        wrote: [id('006', 901)],
+        linked: [id('00K', 901)],
+      },
+    ]);
+    expect(linesAt).not.toHaveBeenCalled();
+  });
+
+  /** Past the bound of ids the history keeps, an entry keeps its counts alone. */
+  const inJournal = (more: Partial<ForgeExecutionResult> = {}): ForgeExecutionResult =>
+    resumed({
+      idRemapTable: {},
+      idRemapExisting: [],
+      remapInJournal: true,
+      journalId: JOURNAL,
+      journalPart: 1,
+      ...more,
+    });
+
+  it('reads one whose ids are in its journal from there, once whatever the runs asked of', async () => {
+    const { journal, linesAt } = journals();
+    const laterOf = laterPartsReader(known([inJournal()], journal), vi.fn());
+
+    const later = {
+      span: { runStartedAt: new Date(at('10:02:01')), runEndedAt: new Date(at('10:02:03')) },
+      wrote: [id('006', 901)],
+      linked: [id('00K', 901)],
+    };
+    expect(await laterOf(JOURNAL)).toEqual([later]);
+    expect(await laterOf(JOURNAL)).toEqual([later]);
+    expect(await laterOf('run-resumed')).toEqual([]);
+    expect(linesAt).toHaveBeenCalledTimes(1);
+  });
+
+  it('dates by its journal one a closed window stopped, whose entry is recorded as of when it began', async () => {
+    const { journal } = journals();
+    const entry = resumed({
+      interrupted: true,
+      status: 'partial',
+      duration: 0,
+      timestamp: at('10:02:00'),
+      writtenBetween: undefined,
+      journalId: JOURNAL,
+      journalPart: 1,
+    });
+
+    expect(await laterPartsReader(known([entry], journal), vi.fn())(JOURNAL)).toMatchObject([
+      { span: { runRecordedAt: new Date(at('10:02:02')), runDurationMs: 2_000 } },
+    ]);
+  });
+
+  it('leaves out one whose ids are in a journal that is gone, or that cannot be read, which it says', async () => {
+    const gone = journals([]);
+    expect(await laterPartsReader(known([inJournal()], gone.journal), vi.fn())(JOURNAL)).toEqual(
+      [],
+    );
+    expect(gone.linesAt).not.toHaveBeenCalled();
+
+    const { journal } = journals();
+    const unread = new Error('EACCES');
+    const onUnread = vi.fn();
+    const shut: RunsKnown['journal'] = {
+      ...(journal as NonNullable<RunsKnown['journal']>),
+      present: () => Promise.reject(unread),
+    };
+    expect(await laterPartsReader(known([inJournal()], shut), onUnread)(JOURNAL)).toEqual([]);
+    expect(onUnread).toHaveBeenCalledExactlyOnceWith(unread);
+  });
+
+  it('follows a resume of a resume, through the plan of a part the history dropped, and none of another org', async () => {
+    const third = resumed({
+      forgeId: 'run-3',
+      retryOf: 'run-2',
+      wroteToEarlierParts: [id('006', 901)],
+    });
+    const elsewhere = resumed({ forgeId: 'run-4', targetOrgId: 'other-org' });
+
+    const later = await laterPartsReader(
+      { ...known([third, elsewhere]), plans: [{ forgeId: 'run-2', retryOf: JOURNAL }] },
+      vi.fn(),
+    )(JOURNAL);
+
+    expect(later).toHaveLength(1);
+    expect(later[0]?.wrote).toEqual([id('006', 901)]);
+  });
+});

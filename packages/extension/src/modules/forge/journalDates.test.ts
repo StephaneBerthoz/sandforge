@@ -162,4 +162,60 @@ describe('datedByTarget', () => {
 
     expect(await datedByTarget(BOUNDS, target, 'run')).toBeUndefined();
   });
+
+  it('ends one part before the next began, at the last of its writes that part did not write over', async () => {
+    const other = '001000000000102AAA';
+    const { target } = holding(
+      {
+        [ACCOUNT]: {
+          CreatedDate: '2026-10-13T10:00:02.000+0000',
+          // The part that took the run up filled in another lookup of it.
+          LastModifiedDate: '2026-10-13T10:06:00.000+0000',
+        },
+        [CONTACT]: { CreatedDate: '2026-10-13T10:02:01.000+0000' },
+        [other]: { LastModifiedDate: '2026-10-13T10:02:20.000+0000' },
+      },
+      0,
+    );
+    const updated = [ACCOUNT, other].map((id) => ({ objectApiName: 'Account', id }));
+
+    expect(
+      await datedByTarget(
+        { ...BOUNDS, lastUpdated: updated, nextAt: '2026-10-13T10:05:00.000Z' },
+        target,
+        'run',
+      ),
+    ).toMatchObject({ last: '2026-10-13T10:02:20.000Z' });
+    // What it created alone, for a verification to count in.
+    expect(await datedByTarget({ ...BOUNDS, lastUpdated: updated }, target, 'part')).toEqual({
+      first: '2026-10-13T10:00:02.000Z',
+      last: '2026-10-13T10:02:01.000Z',
+    });
+  });
+
+  it('goes as far as the articles it sent to be published that no answer came of, but in the span of what it created', async () => {
+    const [published, landed, editedSince] = [1, 2, 3].map((n) => `ka000000000000${n}AAA`);
+    const { target } = holding({
+      [ACCOUNT]: { CreatedDate: '2026-10-13T10:00:02.000+0000' },
+      [CONTACT]: { CreatedDate: '2026-10-13T10:00:30.000+0000' },
+      [published]: { LastModifiedDate: '2026-10-13T10:01:00.000+0000' },
+      [landed]: { LastModifiedDate: '2026-10-13T10:01:40.000+0000' },
+      // Someone wrote to it the day after: no date of the run.
+      [editedSince]: { LastModifiedDate: '2026-10-14T09:00:00.000+0000' },
+    });
+    const article = (id: string) => ({ objectApiName: 'Knowledge__kav', id });
+    const bounds: JournalWriteBounds = {
+      ...BOUNDS,
+      lastUpdated: [article(published)],
+      publishing: [article(landed), article(editedSince)],
+    };
+
+    expect(await datedByTarget(bounds, target, 'run')).toMatchObject({
+      last: '2026-10-13T10:01:40.000Z',
+    });
+    expect(await datedByTarget(bounds, target, 'part')).toEqual({
+      first: '2026-10-13T10:00:02.000Z',
+      last: '2026-10-13T10:00:30.000Z',
+    });
+  });
 });

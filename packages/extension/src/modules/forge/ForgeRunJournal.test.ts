@@ -851,7 +851,7 @@ describe("a run's journal", () => {
     expect(journal.writeBoundsAt(journal.pathOf('run-1'))).toEqual({
       first: { objectApiName: 'Account', id: NEW_ACCOUNT_A, since: STARTED.toISOString() },
       lastCreated: { objectApiName: 'Contact', id: NEW_CONTACT_A, since: STARTED.toISOString() },
-      lastUpdated: { objectApiName: 'Account', id: NEW_ACCOUNT_A },
+      lastUpdated: [{ objectApiName: 'Account', id: NEW_ACCOUNT_A }],
       lastAt: '2026-10-13T10:05:00.000Z',
       stoppedAt: '2026-10-13T10:05:00.000Z',
       calls: { at: '2026-10-13T10:05:00.000Z', lastAt: '2026-10-13T10:05:00.000Z' },
@@ -876,7 +876,7 @@ describe("a run's journal", () => {
     store.close();
 
     expect(journal.writeBoundsAt(journal.pathOf('articles'))).toEqual({
-      lastUpdated: { objectApiName: 'Knowledge__kav', id: article(1) },
+      lastUpdated: [{ objectApiName: 'Knowledge__kav', id: article(1) }],
       publishing: [
         { objectApiName: 'Knowledge__kav', id: article(3) },
         { objectApiName: 'Knowledge__kav', id: article(4) },
@@ -884,6 +884,32 @@ describe("a run's journal", () => {
       lastAt: '2026-10-13T10:30:00.000Z',
       stoppedAt: '2026-10-13T10:30:00.000Z',
       calls: { at: '2026-10-13T10:01:00.000Z', lastAt: '2026-10-13T10:30:00.000Z' },
+    });
+  });
+
+  it('names of a part the articles it sent to be published itself, not those of the part that took the run up', async () => {
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    await journal.begin('published', 'tgt-org', STARTED);
+    const store = journal.open('published');
+    const article = (n: number) => ({
+      objectApiName: 'Knowledge__kav',
+      id: `ka000000000000${n}AAA`,
+    });
+    store.beginPart(STARTED);
+    store.publishing('Knowledge__kav', article(1).id, new Date('2026-10-13T10:02:00.000Z'));
+    store.beginPart(new Date('2026-10-13T11:00:00.000Z'));
+    store.publishing('Knowledge__kav', article(2).id, new Date('2026-10-13T11:02:00.000Z'));
+    store.close();
+    const file = journal.pathOf('published');
+
+    expect(journal.writeBoundsAt(file, 0)).toMatchObject({
+      publishing: [article(1)],
+      stoppedAt: '2026-10-13T10:02:00.000Z',
+    });
+    expect(journal.writeBoundsAt(file, 1)).toMatchObject({
+      publishing: [article(2)],
+      stoppedAt: '2026-10-13T11:02:00.000Z',
     });
   });
 
@@ -1015,6 +1041,32 @@ describe("a run's journal", () => {
       expect(await journal.writtenBetween('run-3', target as never, 0)).toEqual({
         first: '2026-10-13T10:00:02.000Z',
         last: '2026-10-13T10:00:09.000Z',
+      });
+    });
+
+    it('of a part, never until what a later part of the run wrote', async () => {
+      const journal = new ForgeRunJournal(memoryDisk().deps);
+      await takenUp(journal);
+      const store = journal.open('run-3');
+      // The second part fills in a lookup the first part's account owed.
+      store.patched(NEW_ACCOUNT_A, 'ParentId');
+      store.close();
+      const target = holdingFields({
+        [NEW_ACCOUNT_A]: {
+          CreatedDate: '2026-10-13T10:00:02.000+0000',
+          LastModifiedDate: '2026-10-13T11:00:05.000+0000',
+        },
+        [NEW_CONTACT_A]: { CreatedDate: '2026-10-13T10:00:09.000+0000' },
+        [LATER_CONTACT]: { CreatedDate: '2026-10-13T11:00:03.000+0000' },
+      });
+
+      expect(await journal.writtenBetween('run-3', target as never, 0)).toEqual({
+        first: '2026-10-13T10:00:02.000Z',
+        last: '2026-10-13T10:00:09.000Z',
+      });
+      expect(await journal.writtenBetween('run-3', target as never, 1)).toEqual({
+        first: '2026-10-13T11:00:03.000Z',
+        last: '2026-10-13T11:00:05.000Z',
       });
     });
 

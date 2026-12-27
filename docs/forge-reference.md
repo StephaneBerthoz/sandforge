@@ -517,12 +517,8 @@ run, what another user than the run's was the last to change before the call or
 the job ended stays, a record of the run or one made under it. The removals of
 every part read when each of the others ran: the tracked change one part's
 removal had the org write on another part's opportunity holds nothing back. A
-record someone else changed, or made between two parts, stays, but in one case:
-a clone of more than 2,000 records keeps its ids in its journal, not in the
-history, and one a closed window stopped is then read until the last write of
-the whole run, not of its own part. What another user was the last to change
-between the parts stays; what the run's own user changed or made by hand then
-goes, and so does a record the resume dated anew after someone changed it. Each
+record someone changed, or made between two parts, stays, the run's own user
+included, however many records the clone wrote. Each
 part's removal takes that part's records alone, as its confirmation counts them.
 When what it keeps is held by the records of another part no removal took yet —
 the quote and lines a resume wrote under the opportunity the cut part wrote —

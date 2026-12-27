@@ -389,6 +389,7 @@ import {
   type ForgeRunResumeHead,
 } from '../../modules/forge/ForgeRunJournal.js';
 import type { JournalDatesTarget } from '../../modules/forge/journalDates.js';
+import { laterPartsReader } from '../../modules/forge/laterPartsOfRun.js';
 import type { ForgeRunStore, StoredRoots } from '../../modules/forge/ForgeRunStore.js';
 import {
   inFlightLines,
@@ -1469,7 +1470,7 @@ interface OtherParts {
    * that removal's doing for the next one too.
    */
   spans: ForgeRemovalSpan[];
-  /** The parts that took up the run removed: see {@link laterPartsOfRun}. */
+  /** The parts that took up the run removed: see `laterPartsReader`. */
   laterParts: RunLaterPart[];
   close: () => void;
 }
@@ -1524,66 +1525,6 @@ function runsInItsLine(
     }
   }
   return { inLine, journals };
-}
-
-/**
- * The parts that took the run `forgeId` up where it stopped, and those that
- * took them up in turn, as a removal of it, or of what another removal left
- * of it, reads what they wrote beyond their own records
- * (`RunRemovalOptions.laterParts`): each history entry of a resume on the
- * same org whose `retryOf` leads back to it, through the plans kept of runs
- * the history dropped too, with its span, the records of the parts before it
- * it wrote to (`wroteToEarlierParts`) and those it linked to. Removed part by
- * part, the cut part's removal kept its opportunity as changed since the run
- * for the quote the resume had synced it to, and its contact for the contact
- * role the resume linked to, which it took for the target's automation's. A
- * resume is newer than the part it took up, and the history drops the oldest
- * runs first: one it dropped took up a part it dropped too. A part whose ids
- * are in its journal, or whose entry names neither, is left out: what it
- * wrote then reads as a change since, as before.
- */
-function laterPartsOfRun(
-  forgeId: string,
-  history: readonly ForgeExecutionResult[],
-  plans: ReadonlyArray<Pick<ForgeRemovalPlan, 'forgeId' | 'retryOf'>>,
-  targetOrgId: string,
-): RunLaterPart[] {
-  const resumedFrom = new Map<string, string>();
-  for (const run of [...history, ...plans]) {
-    if (run.retryOf !== undefined && !resumedFrom.has(run.forgeId)) {
-      resumedFrom.set(run.forgeId, run.retryOf);
-    }
-  }
-  const takesUp = (later: string): boolean => {
-    const seen = new Set<string>();
-    for (let at = resumedFrom.get(later); at !== undefined; at = resumedFrom.get(at)) {
-      if (at === forgeId) return true;
-      if (seen.has(at)) return false;
-      seen.add(at);
-    }
-    return false;
-  };
-  return history.flatMap((entry): RunLaterPart[] => {
-    if (!entry.resumed || entry.remapInJournal || entry.targetOrgId !== targetOrgId) return [];
-    if (!takesUp(entry.forgeId)) return [];
-    const table = entry.idRemapTable ?? {};
-    const linked = (entry.idRemapExisting ?? []).flatMap((sourceId) => {
-      const target = table[sourceId];
-      return target !== undefined ? [target] : [];
-    });
-    const wrote = entry.wroteToEarlierParts ?? [];
-    const { foundAtResume: found, stampedAtResume: stamped } = entry;
-    if (wrote.length === 0 && linked.length === 0 && !found && !stamped) return [];
-    return [
-      {
-        span: runSpanOf(entry.writtenBetween, entry),
-        ...(wrote.length > 0 ? { wrote } : {}),
-        ...(linked.length > 0 ? { linked } : {}),
-        ...(found ? { found } : {}),
-        ...(stamped ? { stamped } : {}),
-      },
-    ];
-  });
 }
 
 /**
@@ -8344,8 +8285,11 @@ export class ForgeHandler implements DomainHandler {
     const history = this.loadHistory();
     const listed = new Set(history.map((entry) => entry.forgeId));
     const plans = (await this.keptRemovalPlans()).filter((plan) => !listed.has(plan.forgeId));
-    const laterOf = (run: string): RunLaterPart[] =>
-      laterPartsOfRun(run, history, plans, targetOrgId);
+    const laterOf = laterPartsReader(
+      { history, plans, targetOrgId, ...(this.runJournal ? { journal: this.runJournal } : {}) },
+      (err) =>
+        logger.warn(`Forge run journal not read for a later part: ${extractErrorMessage(err)}`),
+    );
     const spans: ForgeRemovalSpan[][] = [];
     for (const other of await this.runLineOf(forgeId, history, plans)) {
       const entry = history.find((e) => e.forgeId === other);
@@ -8354,8 +8298,8 @@ export class ForgeHandler implements DomainHandler {
       if ((entry ?? plan)?.targetOrgId === targetOrgId)
         spans.push((entry ?? plan)?.removalSpans ?? []);
       const part = entry
-        ? await this.otherPartFromEntry(entry, targetOrgId, conn, laterOf(other))
-        : await this.otherPartFromPlan(plan, targetOrgId, conn, laterOf(other));
+        ? await this.otherPartFromEntry(entry, targetOrgId, conn, await laterOf(other))
+        : await this.otherPartFromPlan(plan, targetOrgId, conn, await laterOf(other));
       if (!part) continue;
       if (part.close) closes.push(part.close);
       parts.push(part.part);
@@ -8363,7 +8307,7 @@ export class ForgeHandler implements DomainHandler {
     return {
       parts,
       spans: spansOf(...spans),
-      laterParts: laterOf(forgeId),
+      laterParts: await laterOf(forgeId),
       close: () => closes.forEach((close) => close()),
     };
   }

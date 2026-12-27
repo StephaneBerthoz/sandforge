@@ -38,44 +38,43 @@ export interface JournalCreated extends JournalRecord {
   since?: string;
 }
 
-/** What a journal's lines say of when its run wrote: see `ForgeRunJournal.writeBoundsAt`. */
+/**
+ * What a journal's lines say of when its run wrote, or of one of its parts
+ * alone when asked of one: see `ForgeRunJournal.writeBoundsAt`.
+ */
 export interface JournalWriteBounds {
   first?: JournalCreated;
   lastCreated?: JournalCreated;
-  /** Of the part `part`, when asked of one, the first record it created. */
-  firstInPart?: JournalCreated;
-  /** Of the part `part`, when asked of one, the last record it created. */
-  lastCreatedInPart?: JournalCreated;
-  lastUpdated?: JournalRecord;
-  /** The last articles sent to be published after that one, whose answer no line says. */
+  /** The last records it wrote to since they were created, the last first. */
+  lastUpdated?: JournalRecord[];
+  /** The last articles it sent to be published after those, whose answer no line says. */
   publishing?: JournalRecord[];
   /** The user the run wrote as, where its head names one. */
   runUserId?: string;
-  /** The latest time a line of the journal holds, on the clock of the machine that wrote it. */
+  /** The latest time its lines hold, on the clock of the machine that wrote them. */
   lastAt?: string;
+  /** Of a part, when the part after it began, on that clock. */
+  nextAt?: string;
   /**
-   * When the run stopped writing, or its part `part` when asked of one, on
-   * that clock: when it ended, or its last call went. The end a window
-   * writes for a run it finds interrupted is not the run's.
+   * When it stopped writing, on that clock: when it ended, or its last call
+   * went. The end a window writes for a run it finds interrupted is not the
+   * run's.
    */
   stoppedAt?: string;
   /**
-   * When the last Bulk API job of the run that wrote after its sender had
-   * stopped ended, as the org dated it (`jobEndedLine`); of the part `part`,
-   * when asked of one, `jobEndedInPart`.
+   * When the last Bulk API job of it that wrote after its sender had stopped
+   * ended, as the org dated it (`jobEndedLine`).
    */
   jobEnded?: string;
-  jobEndedInPart?: string;
   /**
-   * When the calls that write records went, on the clock of the machine
-   * that wrote the journal: the first, and the latest time a line holds
-   * since. Of the part `part` alone, when asked of one. What dates a run
-   * that created no record.
+   * When the calls that write records went, on the clock of the machine that
+   * wrote the journal: the first, and the latest time a line holds since.
+   * What dates a run that created no record.
    */
   calls?: { at: string; lastAt: string };
   /**
    * Who was the last to modify the records of each part as it ended, where
-   * it kept that (`changedWhileWriting`); of the part `part`, when asked of one.
+   * it kept that (`changedWhileWriting`).
    */
   lastModified?: ForgeLastModified[];
 }
@@ -89,51 +88,35 @@ interface CreatedOn {
 /**
  * The span of the writes the bounds name, as the target dates them: from when
  * the first record was created to when the last was, or the last one written
- * to since was, an article sent to be published among them. None when it holds neither the first nor the last.
+ * to since was, an article sent to be published among them. None when it does
+ * not hold both.
  *
- * @param scope - `'part'`: the asked part's own span, its first record to its
- *   last, nothing else's.
+ * @param scope - `'part'`: the span of what was created alone, which a
+ *   verification counts the run's user's records in.
  */
 export async function datedByTarget(
   bounds: JournalWriteBounds,
   target: JournalDatesTarget,
   scope: 'run' | 'part',
 ): Promise<ForgeWrittenBetween | undefined> {
-  const { firstInPart, lastCreatedInPart } = bounds;
-  const [first, lastCreated] =
-    scope === 'part' ? [firstInPart, lastCreatedInPart] : [bounds.first, bounds.lastCreated];
+  const { first, lastCreated } = bounds;
   if (!first || !lastCreated) return undefined;
   const dates = new DatesRead(target, bounds);
-  const begun =
-    (await dates.createdOn(first)) ??
-    (firstInPart && firstInPart.id !== first.id ? await dates.createdOn(firstInPart) : undefined);
-  if (!begun) return undefined;
-  const ends: number[] = [];
-  const inPart = lastCreatedInPart?.id !== lastCreated.id ? lastCreatedInPart : undefined;
-  for (const last of [lastCreated, inPart]) {
-    const ended = last ? await dates.createdOn(last, begun) : undefined;
-    if (ended) ends.push(ended.at);
-  }
-  if (ends.length === 0) return undefined;
-  let to = Math.max(...ends);
+  const begun = await dates.createdOn(first);
+  const ended = begun && (await dates.createdOn(lastCreated, begun));
+  if (!begun || !ended) return undefined;
+  let to = ended.at;
   // A stamp is of the last save of a record, the second pass's among them: the
   // run began no later than its first call went, nor than its last record.
   const from = begun.byStamp ? Math.min(begun.at, to, (await dates.firstCallAt()) ?? to) : begun.at;
   if (to < from) return undefined;
-  const writtenSince =
-    scope === 'part'
-      ? []
-      : [...(bounds.lastUpdated ? [bounds.lastUpdated] : []), ...(bounds.publishing ?? [])];
-  for (const record of writtenSince) {
-    const updated = await dates.dateOf(record, 'LastModifiedDate');
-    if (updated !== undefined && updated > to && updated <= dates.bound) to = updated;
-  }
+  if (scope === 'run') to = Math.max(to, await dates.lastUpdate());
   // A Bulk API job the run closed went on to its end after the run had
   // stopped, its records dated as it wrote them: the run's writes end with
   // the job, as the org dated its end (`jobEndedLine`). Ended at its last
   // line, a removal kept as changed since the run the 2 520 cases such a
   // job wrote, live.
-  const jobEnded = epochOf(scope === 'part' ? bounds.jobEndedInPart : bounds.jobEnded);
+  const jobEnded = epochOf(bounds.jobEnded);
   if (jobEnded > to) to = jobEnded;
   return {
     first: new Date(from).toISOString(),
@@ -153,16 +136,45 @@ class DatesRead {
     private readonly bounds: JournalWriteBounds,
   ) {}
 
-  /** The latest a write of the run may be dated; none when no line of the journal says a time. */
-  get bound(): number {
+  /**
+   * Whether a write of the run may be dated so: no later than its journal's
+   * last line allows, nor than when the next part began, for one part.
+   */
+  private async mayBeItsWrite(at: number): Promise<boolean> {
     const lastAt = epochOf(this.bounds.lastAt);
-    return Number.isFinite(lastAt)
-      ? lastAt + JOURNAL_LAST_WRITE_SLACK_MS
-      : Number.POSITIVE_INFINITY;
+    const nextAt = epochOf(this.bounds.nextAt);
+    if (nextAt <= lastAt + JOURNAL_LAST_WRITE_SLACK_MS) return at <= nextAt + (await this.ahead());
+    if (!(at > lastAt + JOURNAL_LAST_WRITE_SLACK_MS)) return true;
+    return at <= lastAt + JOURNAL_LAST_WRITE_SLACK_MS + Math.max(0, await this.ahead());
+  }
+
+  /**
+   * When the run last wrote to a record since it created it, as the target
+   * dates that record; before all time when none tells it. A record written
+   * to after that dates no write of the run: the one it wrote to before does.
+   * An article whose publication was never answered may not have been written
+   * to: each of those is read, and the latest stands.
+   */
+  async lastUpdate(): Promise<number> {
+    let last = Number.NEGATIVE_INFINITY;
+    for (const record of this.bounds.lastUpdated ?? []) {
+      last = await this.updateOf(record);
+      if (Number.isFinite(last)) break;
+    }
+    for (const record of this.bounds.publishing ?? []) {
+      last = Math.max(last, await this.updateOf(record));
+    }
+    return last;
+  }
+
+  /** When a record was last written to, where the run may have; before all time otherwise. */
+  private async updateOf(record: JournalRecord): Promise<number> {
+    const at = await this.dateOf(record, 'LastModifiedDate');
+    return at !== undefined && (await this.mayBeItsWrite(at)) ? at : Number.NEGATIVE_INFINITY;
   }
 
   /** A date of a record, or undefined when the target does not answer one. */
-  async dateOf(
+  private async dateOf(
     record: JournalRecord,
     field: 'CreatedDate' | 'LastModifiedDate' | 'SystemModstamp',
   ): Promise<number | undefined> {
@@ -196,7 +208,7 @@ class DatesRead {
     if (!(created < since) && created >= after) return { at: created, byStamp: false };
     const stamp = await this.dateOf(record, 'SystemModstamp');
     if (stamp === undefined || stamp < Math.max(created, after)) return undefined;
-    if (stamp > this.bound + Math.max(0, await this.ahead())) return undefined;
+    if (!(await this.mayBeItsWrite(stamp))) return undefined;
     if (first && (await this.changedByAnother(record, since))) return undefined;
     return { at: stamp, byStamp: true };
   }

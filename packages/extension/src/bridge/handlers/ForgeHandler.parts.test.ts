@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   BaseMessage,
+  ForgeConfig,
   ForgeExecutionResult,
   ForgeGraph,
   ForgeUndoObjectResult,
@@ -30,7 +34,17 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import {
+  foundBeforeLine,
+  leftAfterLine,
+  stampsKeptLine,
+} from '../../modules/forge/changedAtResume.js';
 import { removalOrg, type RemovalOrg } from '../../modules/forge/ForgeRunRemoval.js';
+import {
+  HISTORY_IDS_BOUND,
+  nodeRunJournal,
+  type ForgeRunJournal,
+} from '../../modules/forge/ForgeRunJournal.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import {
   MEMORY_ORG_USER,
@@ -437,6 +451,8 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
       version: '66.0',
       request: async (request: MemoryOrgRequest) =>
         request.url.includes('/tooling/') ? { compositeResponse: [] } : await org.request(request),
+      query: async (soql: string) => await org.query(soql),
+      soap: { getServerTimestamp: async () => ({ timestamp: await org.serverTime() }) },
     } as never);
     // The org with its methods its own, as a sweep copies them.
     vi.mocked(removalOrg).mockImplementation(() => withOwnMethods(org) as unknown as RemovalOrg);
@@ -705,6 +721,165 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
 
       expect(kept(cut?.objects)).toContainEqual(['Opportunity', 1, 0]);
       expect(left()).toMatchObject({ Opportunity: 1, Account: 1 });
+    });
+  });
+
+  describe('past the bound of ids the history keeps, which its journal keeps instead', () => {
+    const JOURNAL = 'run-journal';
+    const CONFIG: ForgeConfig = {
+      inputMode: 'soql',
+      soqlQuery: 'SELECT Id FROM Account',
+      depth: 'direct',
+      sourceOrgId: 'src-org',
+      targetOrgId: TARGET_ORG,
+      anonymizePII: false,
+      skipEmpty: false,
+      batchSize: 'auto',
+    };
+    /** The contacts of the cut part, past the bound with nothing else. */
+    const contact = (n: number) => ({ source: SRC('003', n), target: TGT('003', n) });
+    const CONTACTS = Array.from({ length: HISTORY_IDS_BOUND + 1 }, (_, n) => contact(n + 1));
+    let dir: string;
+    let journal: ForgeRunJournal;
+
+    beforeEach(() => {
+      dir = mkdtempSync(path.join(tmpdir(), 'sandforge-parts-journal-'));
+      journal = nodeRunJournal(dir);
+      handler.setForgeOrchestrator({ on: vi.fn() } as never, { runJournal: journal } as never);
+    });
+
+    afterEach(() => {
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    /**
+     * The part a closed window stopped: the account, its contacts and the
+     * opportunity, from 10:00:01 to 10:00:03, listed as interrupted by the
+     * window opened after.
+     */
+    async function cutPart(): Promise<void> {
+      setClock(at('10:00:00'));
+      await journal.begin(
+        JOURNAL,
+        TARGET_ORG,
+        new Date(),
+        {
+          sourceOrgId: 'src-org',
+          fingerprint: 'a'.repeat(64),
+          startedWith: { graph: GRAPH, config: CONFIG },
+        },
+        MEMORY_ORG_USER,
+      );
+      const store = journal.open(JOURNAL);
+      store.beginPart(new Date());
+      const wrote = (object: string, rows: ReadonlyArray<typeof ACCOUNT>, time: string): void => {
+        store.answered(store.sent(object, [], [], new Date(at(time))));
+        for (const { source, target } of rows) store.setMapping('created', source, target, object);
+      };
+      wrote('Account', [ACCOUNT], '10:00:01');
+      org.add('Account', { Id: ACCOUNT.target, ...byTheRun(at('10:00:01')) });
+      wrote('Contact', CONTACTS, '10:00:02');
+      for (const { target } of CONTACTS) {
+        org.add('Contact', {
+          Id: target,
+          AccountId: ACCOUNT.target,
+          ...byTheRun(at('10:00:02')),
+        });
+      }
+      wrote('Opportunity', [OPPORTUNITY], '10:00:03');
+      org.add('Opportunity', {
+        Id: OPPORTUNITY.target,
+        AccountId: ACCOUNT.target,
+        ContactId: null,
+        SyncedQuoteId: null,
+        ...byTheRun(at('10:00:03')),
+      });
+      store.close();
+      setClock(at('10:00:30'));
+      await handler.handle(buildMsg('forge:history:list'));
+      expect(history()).toEqual([
+        expect.objectContaining({ forgeId: JOURNAL, interrupted: true, remapInJournal: true }),
+      ]);
+    }
+
+    /** The part that took it up, from 10:02:01 to 10:02:03: the quote its opportunity syncs, and its line. */
+    async function resumedPart(): Promise<void> {
+      setClock(at('10:02:00'));
+      const run = journal.open(JOURNAL);
+      run.beginPart(new Date());
+      run.keepStamps(stampsKeptLine(MEMORY_ORG_USER));
+      const stamp = (time: string) => ({
+        id: OPPORTUNITY.target,
+        at: at(time),
+        by: MEMORY_ORG_USER,
+      });
+      run.keepStamps(foundBeforeLine(1, [stamp('10:00:03')], new Date(at('10:02:01'))));
+      run.answered(run.sent('Quote', [], [], new Date(at('10:02:01'))));
+      run.setMapping('created', QUOTE.source, QUOTE.target, 'Quote');
+      setClock(at('10:02:01'));
+      org.add('Quote', {
+        Id: QUOTE.target,
+        OpportunityId: OPPORTUNITY.target,
+        ...byTheRun(at('10:02:01')),
+      });
+      run.keepStamps(leftAfterLine(1, []));
+      run.keepStamps(foundBeforeLine(2, [stamp('10:00:03')], new Date(at('10:02:02'))));
+      setClock(at('10:02:02'));
+      org.edit('Opportunity', OPPORTUNITY.target, { SyncedQuoteId: QUOTE.target });
+      run.patched(OPPORTUNITY.target, 'SyncedQuoteId');
+      run.keepStamps(leftAfterLine(2, [stamp('10:02:02')]));
+      run.close();
+      await journal.stop(JOURNAL, 'success', 'run-resumed');
+      const resumed: ForgeExecutionResult = {
+        forgeId: 'run-resumed',
+        status: 'success',
+        graph: GRAPH,
+        duration: 3_000,
+        timestamp: at('10:02:03'),
+        idRemapCount: CONTACTS.length + 3,
+        idRemapTable: {},
+        idRemapExisting: [],
+        idRemapCreated: [],
+        idRemapByObject: [{ objectApiName: 'Quote', created: 1, linked: 0 }],
+        remapInJournal: true,
+        createdCount: 1,
+        targetOrgId: TARGET_ORG,
+        writtenBetween: { first: at('10:02:01'), last: at('10:02:01') },
+        retryOf: JOURNAL,
+        resumed: true,
+        journalId: JOURNAL,
+        journalPart: 1,
+        runUserId: MEMORY_ORG_USER,
+      };
+      store.set('forge:history', [resumed, ...history()], 'forge');
+    }
+
+    it('nothing of the run is left, its opportunity the resume wrote to included', async () => {
+      await cutPart();
+      await resumedPart();
+
+      await remove('run-resumed', at('10:05:00'));
+      const cut = await remove(JOURNAL, at('10:08:00'));
+
+      expect(kept(cut?.objects)).toEqual([]);
+      expect(left()).toEqual({});
+    });
+
+    it("keeps, and counts, a contact the run's own user changed by hand between the parts", async () => {
+      await cutPart();
+      setClock(at('10:01:00'));
+      org.edit('Contact', CONTACTS[5].target, { Title: 'Buyer' }, MEMORY_ORG_USER);
+      await resumedPart();
+
+      await remove('run-resumed', at('10:05:00'));
+      const cut = await remove(JOURNAL, at('10:08:00'));
+
+      // Read until the last write of the whole run, the contact went, without a word.
+      expect(kept(cut?.objects)).toEqual([
+        ['Contact', 1, 0],
+        ['Account', 0, 1],
+      ]);
+      expect(left()).toEqual({ Account: 1, Contact: 1 });
     });
   });
 });

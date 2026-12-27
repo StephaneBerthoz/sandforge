@@ -1,0 +1,285 @@
+/**
+ * What the lines of a run's journal say of each of its parts, beside the
+ * records it created: when it ran, what it linked to, and what it wrote to the
+ * records of the parts before it. A removal of one part, from the panel or
+ * from the command line, reads what the later parts did as the run's doing.
+ */
+import type {
+  ForgeFoundAtResume,
+  ForgeLastModified,
+  ForgeRunObjectRecords,
+  ForgeStampedAtResume,
+} from '@sandforge/shared';
+
+import { foundAtResumeOf, StampsRead, WroteToRead } from './changedAtResume.js';
+import { lastModifiedOf } from './changedWhileWriting.js';
+import type { RunLaterPart, RunPartAlongside } from './ForgeRunRemoval.js';
+import { jobEndedTimesOf, publicationOf } from './ForgeRunStore.js';
+
+/** A Salesforce id, as a journal writes one. */
+const ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
+
+/** One part of a run, as the lines of its journal say it. */
+export interface RunPartSaid {
+  /** Its place in the journal, from 0. */
+  part: number;
+  /** The target ids of the records it linked to: the target held them, or the org made them as the run wrote. */
+  linked: string[];
+  /**
+   * The target ids of the records it wrote to beyond those it created: a
+   * lookup an earlier part's record owed, filled in, a status given back, or
+   * one whose call was never answered.
+   */
+  wrote: string[];
+  /** What it found changed as it began, of the records earlier parts created: a part of 1.93.0. */
+  found?: ForgeFoundAtResume[];
+  /** How its writes found and left those records: see `changedAtResume`. */
+  stamped?: ForgeStampedAtResume[];
+  /** When it began, on the clock of the machine that ran it. */
+  startedAt?: string;
+  /** When it ended, or its last call, on that clock. */
+  endedAt?: string;
+  /**
+   * When the last write it kept the dates of went, on that clock: after its
+   * last call where its second pass goes on. It tells what that write left on
+   * the records of the parts before it, never when its own were last written:
+   * an order it had made, changed by a colleague minutes before that write,
+   * went with the run.
+   */
+  lastSentAt?: string;
+  /**
+   * When the last Bulk API job it closed ended, as the org dated it, read
+   * back since (`jobEndedLine`): it wrote until then.
+   */
+  jobEndedAt?: string;
+  /**
+   * When it ended, or its last call, whatever a job of it did since: what
+   * someone changed while that job went on is theirs.
+   */
+  stoppedAt?: string;
+  /**
+   * The records of the calls it was killed during, found in the target since
+   * (`FOUND_AFTER_STOP`): the org created them after its last line.
+   */
+  foundSince?: ForgeRunObjectRecords[];
+  /** Who was the last to modify its records as it ended, where it kept that. */
+  lastModified?: ForgeLastModified[];
+}
+
+/** What the lines read so far say of a part: see {@link RunPartSaid}. */
+interface PartLines {
+  startedAt?: string;
+  endedAt?: string;
+  jobEndedAt?: string;
+  stoppedAt?: string;
+  /** By source id, the target ids it linked to: the last word on each. */
+  linked: Map<string, string>;
+  wrote: WroteToRead;
+  found?: ForgeFoundAtResume[];
+  stamps: StampsRead;
+  lastModified?: ForgeLastModified[];
+  /** By object, the records a line names as found since. */
+  foundSince: Map<string, string[]>;
+}
+
+/** A part whose line was read, nothing known of it yet. */
+const partBegun = (startedAt?: string): PartLines => ({
+  ...(startedAt ? { startedAt } : {}),
+  linked: new Map(),
+  wrote: new WroteToRead(),
+  stamps: new StampsRead(),
+  foundSince: new Map(),
+});
+
+/**
+ * Read, line by line, what a journal says of each part of its run: when it
+ * began and ended — its end, its last call, or the end of a Bulk API job it
+ * had under way, read back since (`jobEndedLine`) —, what it linked to, what
+ * its second pass wrote to (`WroteToRead`), and how its writes found and left
+ * the records of the parts before it (`StampsRead`). What the first part
+ * linked to is not read: it takes up no other. A line that does not read is
+ * passed over, as the journal's own reader passes it.
+ */
+export async function runPartsSaid(lines: AsyncIterable<string>): Promise<RunPartSaid[]> {
+  const parts: PartLines[] = [];
+  const later = (part: PartLines, time: unknown): void => {
+    if (typeof time !== 'string' || !Number.isFinite(Date.parse(time))) return;
+    if (part.endedAt === undefined || Date.parse(time) > Date.parse(part.endedAt)) {
+      part.endedAt = time;
+    }
+  };
+  for await (const line of lines) {
+    const current = parts.at(-1);
+    if (line.startsWith('{"part":')) {
+      try {
+        const { part } = JSON.parse(line) as { part?: { startedAt?: unknown } };
+        const startedAt = typeof part?.startedAt === 'string' ? part.startedAt : undefined;
+        parts.push(partBegun(startedAt));
+      } catch {
+        parts.push(partBegun());
+      }
+      continue;
+    }
+    if (!current) continue;
+    if (line.startsWith('{"end":')) {
+      try {
+        const { end } = JSON.parse(line) as { end?: { status?: unknown; at?: unknown } };
+        // The end a window gives a part it finds interrupted is when it found it.
+        if (end?.status !== 'interrupted') later(current, end?.at);
+      } catch {
+        // The last line of a run killed as it wrote: the others stand.
+      }
+      continue;
+    }
+    // A Bulk API job the part closed went on to its end after it stopped:
+    // read back since, the part ends no earlier than the job, on this
+    // machine's clock. Ended at its last line, a removal kept as changed
+    // since the run the 2 520 cases such a job wrote, live.
+    const jobEnded = jobEndedTimesOf(line);
+    if (jobEnded) {
+      current.stoppedAt ??= current.endedAt;
+      later(current, jobEnded.at);
+      if (
+        current.jobEndedAt === undefined ||
+        Date.parse(jobEnded.orgAt) > Date.parse(current.jobEndedAt)
+      ) {
+        current.jobEndedAt = jobEnded.orgAt;
+      }
+      continue;
+    }
+    // An article sent to be published is the last call of the part so far.
+    later(current, publicationOf(line)?.at);
+    if (current.stamps.take(line) || current.wrote.take(line)) continue;
+    const found = foundAtResumeOf(line);
+    if (found) {
+      (current.found ??= []).push(found);
+      continue;
+    }
+    const lastModified = lastModifiedOf(line);
+    if (lastModified) {
+      current.lastModified = lastModified;
+      continue;
+    }
+    const mapped = parts.length > 1 && /^\["[ceu]"/.test(line);
+    if (!mapped && !/^\["x"|^\["c".*"found(?:-owed)?"\]\s*$/.test(line)) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(value)) continue;
+    const [tag, a, b, c, how] = value as unknown[];
+    if (tag === 'x') {
+      later(current, c);
+      continue;
+    }
+    if (typeof a !== 'string' || typeof b !== 'string' || !ID.test(b)) continue;
+    if (tag === 'c') current.linked.delete(a);
+    // The standard price book, matched, names no object: no record a removal reads.
+    else if (c !== '') current.linked.set(a, b);
+    if (
+      tag === 'c' &&
+      typeof how === 'string' &&
+      how.startsWith('found') &&
+      typeof c === 'string'
+    ) {
+      const ids = current.foundSince.get(c);
+      if (ids) ids.push(b);
+      else current.foundSince.set(c, [b]);
+    }
+  }
+  return parts.map((said, part) => ({
+    part,
+    linked: [...said.linked.values()],
+    wrote: said.wrote.ids,
+    ...(said.found ? { found: said.found } : {}),
+    ...(said.stamps.stamps ? { stamped: said.stamps.stamps } : {}),
+    ...(said.startedAt ? { startedAt: said.startedAt } : {}),
+    ...(said.endedAt ? { endedAt: said.endedAt } : {}),
+    ...(said.stamps.lastSentAt ? { lastSentAt: said.stamps.lastSentAt } : {}),
+    ...(said.jobEndedAt ? { jobEndedAt: said.jobEndedAt } : {}),
+    ...(said.jobEndedAt && said.stoppedAt ? { stoppedAt: said.stoppedAt } : {}),
+    ...(said.lastModified ? { lastModified: said.lastModified } : {}),
+    // Those of a Bulk API job are dated by when it ended.
+    ...(said.foundSince.size > 0 && !said.jobEndedAt
+      ? {
+          foundSince: [...said.foundSince].map(([objectApiName, ids]) => ({
+            objectApiName,
+            ids,
+          })),
+        }
+      : {}),
+  }));
+}
+
+/**
+ * A part's span as this machine's clock dated it, for a removal to read on
+ * the org's (`runRecordedAt`, `runDurationMs`): its end, right after its last
+ * write, and how long it ran. Undefined when its lines say no end.
+ *
+ * The removal of the part's records ends it with its last write as the org
+ * dated it (`endedByItsWrites`), read in what it reads of them: ten seconds
+ * of leeway after the end its lines say took a contact role made by hand
+ * eight seconds after a cut part ended for the run's.
+ *
+ * A part whose Bulk API job ended after it stopped ends no earlier than the
+ * job, as the org dated it (`writtenUntil`): ended with its last write, the
+ * job's last batch, the feed items the platform made a second later under
+ * those 120 cases read as added since the run, live, and kept them.
+ *
+ * One killed during another call goes with what that call wrote, found in the
+ * target since (`foundSince`), for its removal to read when it landed.
+ */
+export function machineSpanOf(part: RunPartSaid): RunPartAlongside['span'] | undefined {
+  const ended = Date.parse(part.endedAt ?? '');
+  if (!Number.isFinite(ended)) return undefined;
+  const began = Date.parse(part.startedAt ?? '');
+  const jobEnded = Date.parse(part.jobEndedAt ?? '');
+  const stopped = Date.parse(part.stoppedAt ?? '');
+  return {
+    runRecordedAt: new Date(ended),
+    runDurationMs: Number.isFinite(began) && began <= ended ? ended - began : 0,
+    endedByItsWrites: true,
+    ...(Number.isFinite(jobEnded) ? { writtenUntil: new Date(jobEnded) } : {}),
+    ...(Number.isFinite(stopped) ? { runStoppedAt: new Date(stopped) } : {}),
+    ...(part.foundSince ? { foundSince: part.foundSince } : {}),
+    ...(part.lastModified ? { lastModified: part.lastModified } : {}),
+  };
+}
+
+/**
+ * A part that took the run up, with what it wrote to and linked to, and how
+ * its writes found and left the records before it, for the removal of a part
+ * before it to read as the run's doing (`RunRemovalOptions.laterParts`). One
+ * whose end its lines do not say is read for what the writes it kept the
+ * dates of left, and for nothing else; with none, it is left out: what it
+ * wrote then reads as a change.
+ */
+export function laterPartOf(part: RunPartSaid): RunLaterPart | undefined {
+  const { wrote, linked, found, stamped } = part;
+  if (wrote.length === 0 && linked.length === 0 && !found && !stamped) return undefined;
+  const own = machineSpanOf(part);
+  const sent = Date.parse(part.lastSentAt ?? '');
+  const lastSentAt = Number.isFinite(sent) ? new Date(sent) : undefined;
+  const span = own ?? (lastSentAt && { runRecordedAt: lastSentAt, runDurationMs: 0 });
+  if (!span) return undefined;
+  return {
+    // Read against its recorded end: see `RunLaterPart.span`.
+    span: { runRecordedAt: span.runRecordedAt, runDurationMs: span.runDurationMs },
+    ...(lastSentAt ? { lastSentAt } : {}),
+    wrote,
+    // Read against when it ended, which such a part does not say.
+    linked: own ? linked : [],
+    ...(found ? { found } : {}),
+    ...(stamped ? { stamped } : {}),
+  };
+}
+
+/** The parts of `parts` after `part`, as {@link laterPartOf} gives each. */
+export function laterPartsOf(parts: readonly RunPartSaid[], part: number): RunLaterPart[] {
+  return parts.flatMap((later) => {
+    const read = later.part > part ? laterPartOf(later) : undefined;
+    return read ? [read] : [];
+  });
+}

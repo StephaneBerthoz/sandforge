@@ -152,6 +152,9 @@ export const SUMMARY_IDS_BOUND = 50_000;
  */
 export const HISTORY_IDS_BOUND = 2_000;
 
+/** The last records a run wrote to since it created them that date its end: see `writeBoundsAt`. */
+const LAST_UPDATED_KEPT = 3;
+
 /** A Salesforce id, as every id a journal holds is: they end up in deletes. */
 const idSchema = z.string().regex(/^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/);
 const objectSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
@@ -576,72 +579,85 @@ export class ForgeRunJournal {
 
   /**
    * The records the first and the last writes of the journal at `filePath`
-   * name, every part of it: the first record it created, the last it
-   * created, and the last it wrote to since — a lookup the second pass filled
-   * in, a status given back — with the journal's last time on this machine's
-   * clock, and the articles it sent to be published since that no answer came
-   * of. What a run taken back from its journal alone is dated by, its
-   * summary saying no window (`writtenBetween`), read from the target. None
-   * for a journal that names no record it created.
+   * name, of every part, or of its part `part` alone when asked of one: the
+   * first record it created, the last it created, and the last it wrote to
+   * since — a lookup the second pass filled in, a status given back — with
+   * the journal's last time on this machine's clock, and the articles it sent
+   * to be published since that no answer came of. What a run taken back from
+   * its journal alone is dated by, its summary saying no window
+   * (`writtenBetween`), read from the target. None for a journal that names
+   * no record it created.
    */
   writeBoundsAt(filePath: string, part?: number): JournalWriteBounds {
     const file = this.deps.openRunFile(filePath);
     try {
       let first: JournalCreated | undefined;
       let lastCreated: JournalCreated | undefined;
-      let firstInPart: JournalCreated | undefined;
-      let lastCreatedInPart: JournalCreated | undefined;
-      /** The part the lines read belong to: -1 before the first begins. */
-      let current = -1;
+      /** The part the lines read belong to: the first, before a line begins one. */
+      let current = 0;
+      let begun = false;
       /** When it began, or the run before the first says. */
       let since: string | undefined;
+      /** When the part after the one asked of began. */
+      let nextAt: string | undefined;
       let runUserId: string | undefined;
-      let lastUpdated: JournalRecord | undefined;
-      /** The last record the second pass filled a lookup of, told by its id alone. */
-      let lastFilled: string | undefined;
+      /** The last records written to since they were created, the last first; one the second pass filled a lookup of is told by its id alone. */
+      let updated: Array<{ objectApiName?: string; id: string }> = [];
+      const wroteTo = (id: string, objectApiName?: string): void => {
+        updated = [
+          { id, ...(objectApiName ? { objectApiName } : {}) },
+          ...updated.filter((record) => record.id !== id),
+        ].slice(0, LAST_UPDATED_KEPT);
+      };
       /** The articles sent to be published since the last write kept, no line saying what came of it. */
-      const publishing = new Map<string, { objectApiName: string; id: string }>();
+      const publishing = new Map<string, JournalRecord>();
       let lastAt = Number.NEGATIVE_INFINITY;
       let stoppedAt = Number.NEGATIVE_INFINITY;
       let jobEnded = Number.NEGATIVE_INFINITY;
-      let jobEndedInPart = Number.NEGATIVE_INFINITY;
       let calls: { at: number; lastAt: number } | undefined;
       const lastModified: ForgeLastModified[] = [];
       /** Each object the journal created records of, by the key prefix of their ids. */
       const objectOfPrefix = new Map<string, string>();
       for (const line of journalLines(file)) {
         const at = /"(?:startedAt|at)":"([^"]{10,40})"/.exec(line.text)?.[1];
+        if (line.text.startsWith('{"run":')) {
+          since = at;
+          runUserId = runUserOf(/"runUserId":"([^"]*)"/.exec(line.text)?.[1]);
+        } else if (line.text.startsWith('{"part":')) {
+          if (begun) current++;
+          begun = true;
+          since = at ?? since;
+          if (part !== undefined && current === part + 1) nextAt = at;
+        }
+        const asked = part === undefined || current === part;
         const publication = publicationOf(line.text);
         const sentAt = line.text.startsWith('["x"')
           ? /^\["x","[^"]*","[^"]*","([^"]+)"/.exec(line.text)?.[1]
           : publication?.at;
         // A job that ended after its sender stopped: by the org, and on this machine's clock.
         const ended = jobEndedTimesOf(line.text);
-        for (const time of [at, sentAt, ended?.at]) {
+        for (const time of asked ? [at, sentAt, ended?.at] : []) {
           const epoch = time === undefined ? Number.NaN : Date.parse(time);
           if (!Number.isFinite(epoch)) continue;
           lastAt = Math.max(lastAt, epoch);
-          if (part !== undefined && current !== part) continue;
           if (
             time === sentAt ||
             (time === at && /^\{"end":(?!.*"status":"interrupted")/.test(line.text))
           ) {
             stoppedAt = Math.max(stoppedAt, epoch);
           }
-          // A line that begins a part is of the part after the one read.
+          // A line that begins a part says no write of it.
           if (calls && !line.text.startsWith('{"part":')) {
             calls.lastAt = Math.max(calls.lastAt, epoch);
           } else if (!calls && time === sentAt) calls = { at: epoch, lastAt: epoch };
         }
         if (ended) {
           const epoch = Date.parse(ended.orgAt);
-          if (Number.isFinite(epoch)) {
-            jobEnded = Math.max(jobEnded, epoch);
-            if (current === part) jobEndedInPart = Math.max(jobEndedInPart, epoch);
-          }
+          if (asked && Number.isFinite(epoch)) jobEnded = Math.max(jobEnded, epoch);
           continue;
         }
         if (publication) {
+          if (!asked) continue;
           const { objectApiName, id, at: sent } = publication;
           publishing.delete(id);
           if (
@@ -653,24 +669,9 @@ export class ForgeRunJournal {
           }
           continue;
         }
-        if (line.text.startsWith('{"run":')) {
-          since = at;
-          runUserId = runUserOf(/"runUserId":"([^"]*)"/.exec(line.text)?.[1]);
-        }
-        if (line.text.startsWith('{"part":')) {
-          current++;
-          since = at ?? since;
-        }
-        if (part === undefined || current === part) {
-          lastModified.push(...(lastModifiedOf(line.text) ?? []));
-        }
-        if (
-          !line.text.startsWith('["c"') &&
-          !line.text.startsWith('["p"') &&
-          !line.text.startsWith('["g"')
-        ) {
-          continue;
-        }
+        if (asked) lastModified.push(...(lastModifiedOf(line.text) ?? []));
+        // What an earlier part created tells the object of a record this one filled a lookup of.
+        if (!line.text.startsWith('["c"') && !(asked && /^\["[pg]"/.test(line.text))) continue;
         let value: unknown;
         try {
           value = JSON.parse(line.text);
@@ -681,41 +682,35 @@ export class ForgeRunJournal {
         const [tag, a, b, c] = value as unknown[];
         if (tag === 'c') {
           if (!idSchema.safeParse(b).success || !objectSchema.safeParse(c).success) continue;
+          objectOfPrefix.set(String(b).slice(0, 3), String(c));
+          if (!asked) continue;
           const created = { objectApiName: String(c), id: String(b), ...(since ? { since } : {}) };
           first ??= created;
           lastCreated = created;
-          if (current === part) {
-            firstInPart ??= created;
-            lastCreatedInPart = created;
-          }
-          objectOfPrefix.set(String(b).slice(0, 3), String(c));
         } else if (tag === 'g') {
           if (!idSchema.safeParse(b).success || !objectSchema.safeParse(a).success) continue;
-          lastUpdated = { objectApiName: String(a), id: String(b) };
-          lastFilled = undefined;
+          wroteTo(String(b), String(a));
           publishing.clear();
         } else if (idSchema.safeParse(a).success) {
-          lastFilled = String(a);
+          wroteTo(String(a));
         }
       }
-      const filledOf = lastFilled ? objectOfPrefix.get(lastFilled.slice(0, 3)) : undefined;
-      if (lastFilled && filledOf) lastUpdated = { objectApiName: filledOf, id: lastFilled };
+      const lastUpdated = updated.flatMap(({ id, objectApiName }) => {
+        const object = objectApiName ?? objectOfPrefix.get(id.slice(0, 3));
+        return object ? [{ objectApiName: object, id }] : [];
+      });
       return {
         ...(first ? { first } : {}),
         ...(lastCreated ? { lastCreated } : {}),
-        ...(firstInPart ? { firstInPart } : {}),
-        ...(lastCreatedInPart ? { lastCreatedInPart } : {}),
-        ...(lastUpdated ? { lastUpdated } : {}),
+        ...(lastUpdated.length > 0 ? { lastUpdated } : {}),
         ...(publishing.size > 0
           ? { publishing: [...publishing.values()].slice(-PUBLICATIONS_READ) }
           : {}),
         ...(runUserId ? { runUserId } : {}),
         ...(Number.isFinite(lastAt) ? { lastAt: new Date(lastAt).toISOString() } : {}),
+        ...(nextAt ? { nextAt } : {}),
         ...(Number.isFinite(stoppedAt) ? { stoppedAt: new Date(stoppedAt).toISOString() } : {}),
         ...(Number.isFinite(jobEnded) ? { jobEnded: new Date(jobEnded).toISOString() } : {}),
-        ...(Number.isFinite(jobEndedInPart)
-          ? { jobEndedInPart: new Date(jobEndedInPart).toISOString() }
-          : {}),
         ...(calls
           ? {
               calls: {
@@ -745,15 +740,15 @@ export class ForgeRunJournal {
    * part began, with no length, a run killed a minute in had every record
    * written past its tenth second kept by its removal as changed since.
    *
-   * Asked for a part (`part`), it ends no earlier than the last record that
-   * part created, and begins with the first one it created when the
-   * journal's first is gone: the first and last records of the journal may
-   * be another part's, removed already. That is what a removal of the part
-   * reads a change since the run against: a part taking the run up filled in
-   * the lookups its rows owed, and those records were the run's to write.
-   * A verification counts the records the run's user created in the span
-   * against what the part wrote: it asks for the part's own (`scope` of
-   * `'part'`), from the first record the part created to the last.
+   * Asked for a part (`part`), it is that part's own: from the first record it
+   * created to its last write, never past when the next part began. What a
+   * removal of the part reads a change since against: the lookups a part
+   * taking the run up filled in for it are told by what that part's lines
+   * say of them (`laterPartsReader`). Read until the last write of the whole
+   * run, what the run's user changed by hand between two parts went with the
+   * first. A verification counts the records the run's user created in the
+   * span against what the part wrote: it asks for the span of what the part
+   * created alone (`scope` of `'part'`).
    *
    * A Bulk API job the run had closed when it stopped, read back since, ends
    * it no earlier than the job, as the org dated the job's end.
