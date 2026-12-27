@@ -187,6 +187,7 @@ import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/a
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
 import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callLines.js';
 import { endStoppedRun } from './stoppedRunEnd.js';
+import { aiSentence, noAssistantSentence } from './ai/aiSentences.js';
 import { isUncopyableObject } from '@sandforge/shared';
 import type { ToolingQueries } from '../../modules/seed/scenario/scenarioOrg.js';
 import type { KnowledgeOrg } from '../../modules/seed/seedKnowledge.js';
@@ -705,7 +706,9 @@ export class SeedOpsHandler implements DomainHandler {
       () => new Date().toISOString(),
       this.seedTemplateStore,
     );
-    this.personaManager = new AIPersonaManager();
+    this.personaManager = new AIPersonaManager({
+      unreadableMessage: () => aiSentence(deps, 'unreadable'),
+    });
   }
 
   /**
@@ -1464,7 +1467,7 @@ export class SeedOpsHandler implements DomainHandler {
             dataPatterns: {},
           },
           success: false,
-          error: 'Description is required to create a custom persona',
+          error: aiSentence(this.deps, 'persona-not-described'),
         });
         this.deps.broker.postToWebview(response);
         return;
@@ -1472,10 +1475,7 @@ export class SeedOpsHandler implements DomainHandler {
 
       const services = this.deps.services;
       if (!services?.isAIEnabled()) {
-        throw new Error(
-          'AI is disabled. Enable sandforge.ai.enabled and add your Anthropic API key in ' +
-            'SandForge Settings > AI > API key to create custom personas.',
-        );
+        throw new Error(await noAssistantSentence(this.deps));
       }
       // Route through the unified AI client (breaker + budget + redaction).
       // A missing key surfaces AnthropicAdapter's explicit "not configured" error.

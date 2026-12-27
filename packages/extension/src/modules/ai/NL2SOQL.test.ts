@@ -137,7 +137,20 @@ describe('NL2SOQL', () => {
     it('should throw on invalid JSON response', async () => {
       mockProvider.mockResolvedValue('not valid json');
 
-      await expect(converter.generateSOQL('Get accounts', MOCK_SCHEMA)).rejects.toThrow();
+      await expect(converter.generateSOQL('Get accounts', MOCK_SCHEMA)).rejects.toThrow(
+        'The AI did not answer in the form SandForge asked for, so there is nothing to use.',
+      );
+    });
+
+    it('says an answer it cannot read in the words the host gives it', async () => {
+      mockProvider.mockResolvedValue('Voici votre requête.');
+      const worded = new NL2SOQL(mockProvider, {
+        unreadableMessage: () => "L'IA n'a pas répondu dans la forme demandée.",
+      });
+
+      await expect(worded.generateSOQL('Les comptes', MOCK_SCHEMA)).rejects.toThrow(
+        "L'IA n'a pas répondu dans la forme demandée.",
+      );
     });
 
     it('should handle missing fields in AI response gracefully', async () => {

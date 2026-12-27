@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { AI_CONFIG, AI_PROVIDER, resolveAIModel } from '@sandforge/shared';
 import type { BaseMessage, TokenBudgetState } from '@sandforge/shared';
+import { aiErrorMessage } from './aiErrorMessage.js';
 import type { Services } from '../services.js';
 import type { SecretVault } from '../core/storage/SecretVault';
 import type { ExtensionHandlers } from '../bridge/ExtensionHandlers';
@@ -191,6 +192,7 @@ export async function initAIComposition(deps: AICompositionDeps): Promise<void> 
         vscode.l10n.t(
           'An earlier question in this conversation is still waiting for its answer. Open the conversation again once it has come, then ask this one.',
         ),
+      conversationGoneMessage: () => aiErrorMessage('conversation-gone'),
     },
   );
 
@@ -226,7 +228,7 @@ export async function initAIComposition(deps: AICompositionDeps): Promise<void> 
   handlers.setAIAssistant(aiAssistant);
   log('AI Assistant initialized (unified adapter stack).');
   handlers.setAIModules({
-    nl2soql: new NL2SOQL(aiProvider),
+    nl2soql: new NL2SOQL(aiProvider, { unreadableMessage: () => aiErrorMessage('unreadable') }),
     // The display language travels from here: the resolver builds the prompt,
     // and nothing under `modules/` reads the host.
     ...(resolveFailures

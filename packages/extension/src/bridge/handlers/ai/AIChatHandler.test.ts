@@ -5,6 +5,7 @@ import type { BaseMessage } from '@sandforge/shared';
 import { inboundRequest } from '../../../test/mockFactories.js';
 import { AIAssistant, type AICallFn, type AIModelConfig } from '../../../modules/ai/AIAssistant.js';
 import { SessionBudget } from '../../../adapters/ai/tokenBudget/SessionBudget.js';
+import { englishErrorMessage } from '../../../adapters/ai/errorMessages.js';
 
 vi.mock('../../../core/common/extractErrorMessage.js', () => ({
   extractErrorMessage: (err: unknown) => (err instanceof Error ? err.message : String(err)),
@@ -669,7 +670,9 @@ describe('AIChatHandler', () => {
 
       await handler.handle(createMsg('ai:chat', { conversationId: 'ghost', message: 'hi' }));
 
-      expect(errorMessages()).toEqual(['Conversation ghost not found']);
+      // What the page asked for by an id it does not show is named in the log.
+      expect(errorMessages()).toEqual([englishErrorMessage('conversation-gone')]);
+      expect(vi.mocked(deps.log).mock.calls.flat().join('\n')).toContain('ghost');
     });
 
     it('drops a restored conversation from memory and store on delete', async () => {

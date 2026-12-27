@@ -291,7 +291,17 @@ describe('AIAssistant', () => {
 
   it('should throw for unknown conversation ID', async () => {
     await expect(assistant.chat('invalid-id', 'Hello')).rejects.toThrow(
-      'Conversation invalid-id not found',
+      'This conversation is no longer on this machine.',
+    );
+  });
+
+  it('says a conversation is gone in the words the host gives it', async () => {
+    const worded = new AIAssistant(mockCallFn, mockConfig, {
+      conversationGoneMessage: () => "Cette conversation n'est plus sur cette machine.",
+    });
+
+    await expect(worded.chat('invalid-id', 'Bonjour')).rejects.toThrow(
+      "Cette conversation n'est plus sur cette machine.",
     );
   });
 

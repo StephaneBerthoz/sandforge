@@ -33,6 +33,7 @@ import type { StorageAdapter } from '../adapters/storage/StorageAdapter.js';
 import type { AIAssistant } from '../modules/ai/AIAssistant.js';
 import type { AIModules } from '../bridge/handlers/AIHandler.js';
 import { SessionBudget } from '../adapters/ai/tokenBudget/index.js';
+import { AI_ERROR_MESSAGES } from '../adapters/ai/errorMessages.js';
 import { RETAIL_ORDERS_PACK } from '@sandforge/shared';
 
 /**
@@ -244,6 +245,29 @@ describe('a question asked in a conversation while another waits there', () => {
       expect(sdk.create).toHaveBeenCalledTimes(1);
     },
   );
+});
+
+describe('what the AI pages say with no answer to show, in the language of the editor', () => {
+  // The chat, Forge's query draft and a Seed persona show these as they are.
+  it.each(['fr', 'de', 'es', 'ja', 'pt-br'])('is written in %s', async (locale) => {
+    displayLanguage.bundle = JSON.parse(
+      readFileSync(join(__dirname, '..', '..', `l10n/bundle.l10n.${locale}.json`), 'utf8'),
+    ) as Record<string, string>;
+    const { assistant, modules } = await wiredStack();
+    sdk.create.mockResolvedValue(reply('end_turn', 'SELECT Id FROM Account'));
+    const said = (asked: Promise<unknown>) =>
+      asked.then(() => 'answered').catch((err: Error) => err.message);
+
+    const gone = await said(assistant.chat('conv-old', 'how do I seed accounts?'));
+    const unreadable = await said(
+      modules.nl2soql.generateSOQL('all accounts', { objects: [] }) as Promise<unknown>,
+    );
+
+    expect(gone).toBe(displayLanguage.bundle[AI_ERROR_MESSAGES['conversation-gone']]);
+    expect(unreadable).toBe(displayLanguage.bundle[AI_ERROR_MESSAGES.unreadable]);
+    expect([gone, unreadable]).not.toContain(AI_ERROR_MESSAGES['conversation-gone']);
+    expect([gone, unreadable]).not.toContain(AI_ERROR_MESSAGES.unreadable);
+  });
 });
 
 describe('a scenario pack draft, through the adapter every AI feature calls', () => {

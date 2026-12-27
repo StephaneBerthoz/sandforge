@@ -28,3 +28,13 @@ export interface AIProviderOptions {
    */
   signal?: AbortSignal;
 }
+
+/** What the host gives a module that reads the model's answer as an object. */
+export interface AIAnswerOptions {
+  /**
+   * What is said of an answer that is not the object asked for, in the user's
+   * language: the page that asked shows it as it is. Left undefined, the text
+   * is English.
+   */
+  unreadableMessage?: () => string;
+}

@@ -214,7 +214,20 @@ describe('AIPersonaManager', () => {
     it('should throw on invalid JSON response', async () => {
       mockProvider.mockResolvedValue('not valid json at all');
 
-      await expect(manager.createCustomPersona('Vet clinic', mockProvider)).rejects.toThrow();
+      await expect(manager.createCustomPersona('Vet clinic', mockProvider)).rejects.toThrow(
+        'The AI did not answer in the form SandForge asked for, so there is nothing to use.',
+      );
+    });
+
+    it('says an answer it cannot read in the words the host gives it', async () => {
+      mockProvider.mockResolvedValue('Voici votre profil.');
+      const worded = new AIPersonaManager({
+        unreadableMessage: () => "L'IA n'a pas répondu dans la forme demandée.",
+      });
+
+      await expect(worded.createCustomPersona('Vétérinaire', mockProvider)).rejects.toThrow(
+        "L'IA n'a pas répondu dans la forme demandée.",
+      );
     });
 
     it('names the params of every generator and the faker methods Seed generates in the prompt', async () => {

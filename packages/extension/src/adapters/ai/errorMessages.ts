@@ -3,13 +3,16 @@ import type { AIErrorKind } from './errorClassifier.js';
 /**
  * What the AI handlers say of a request they answer with no call to the model
  * in cause: AI is off though a key is stored, the conversation asked for is
- * gone, a setting was not written, the pipeline drafted holds no step.
+ * gone, a setting was not written, the pipeline drafted holds no step, the
+ * answer is not in the form asked for, a persona was asked for undescribed.
  */
 export const AI_NOTICES = [
   'off',
   'conversation-gone',
   'setting-not-written',
   'empty-pipeline',
+  'unreadable',
+  'persona-not-described',
 ] as const;
 
 /** What a sentence of the AI features is about: a failed call, or a notice of a handler's own. */
@@ -55,6 +58,10 @@ export const AI_ERROR_MESSAGES: Record<AIMessageKind, string> = {
     'SandForge could not write this setting. The SandForge output channel says why.',
   'empty-pipeline':
     'The AI returned a pipeline with no steps, so there is nothing to load. Name the operations it should run, for example: back up Account daily, then compare dev with uat.',
+  unreadable:
+    'The AI did not answer in the form SandForge asked for, so there is nothing to use. Try again, or word your request differently.',
+  'persona-not-described':
+    'Describe the persona first: its industry, its country and what its records hold.',
 };
 
 /**

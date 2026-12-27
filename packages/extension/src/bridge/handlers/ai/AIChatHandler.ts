@@ -417,7 +417,7 @@ export class AIChatHandler implements DomainHandler {
       const message = extractErrorMessage(err);
       const errResponse = buildResponse(this.deps, msg, 'ai:error', { message });
       this.deps.broker.postToWebview(errResponse);
-      this.deps.log(`[TX] ai:error: ${message}`);
+      this.deps.log(`[TX] ai:error for ${payload.conversationId}: ${message}`);
     } finally {
       call.end();
     }

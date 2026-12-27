@@ -88,5 +88,13 @@ export function aiErrorMessage(kind: AIMessageKind, retryAt = new Date()): strin
       return vscode.l10n.t(
         'The AI returned a pipeline with no steps, so there is nothing to load. Name the operations it should run, for example: back up Account daily, then compare dev with uat.',
       );
+    case 'unreadable':
+      return vscode.l10n.t(
+        'The AI did not answer in the form SandForge asked for, so there is nothing to use. Try again, or word your request differently.',
+      );
+    case 'persona-not-described':
+      return vscode.l10n.t(
+        'Describe the persona first: its industry, its country and what its records hold.',
+      );
   }
 }

@@ -37,6 +37,7 @@ vi.mock('@anthropic-ai/sdk', () => ({
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { createAIClientFactory } from '../../adapters/ai/AIClientFactory.js';
+import { englishErrorMessage } from '../../adapters/ai/errorMessages.js';
 import type { StorageAdapter } from '../../adapters/storage/StorageAdapter.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { OfflineManager } from '../../core/connection/OfflineManager.js';
@@ -696,6 +697,13 @@ describe('SeedOpsHandler', () => {
   });
 
   describe('seed:create-persona', () => {
+    /** A vault that holds an Anthropic key, or none. */
+    function vaultWithKey(stored: boolean): HandlerDeps['secretVault'] {
+      return {
+        hasSecret: vi.fn().mockResolvedValue(stored),
+      } as unknown as HandlerDeps['secretVault'];
+    }
+
     it('returns error when description is empty', async () => {
       const msg: InboundRequest & { payload: { description: string } } = inboundRequest({
         id: 'req-create-1',
@@ -715,7 +723,7 @@ describe('SeedOpsHandler', () => {
       };
       expect(response.type).toBe('seed:create-persona:response');
       expect(response.payload.success).toBe(false);
-      expect(response.payload.error).toContain('Description is required');
+      expect(response.payload.error).toBe(englishErrorMessage('persona-not-described'));
     });
 
     it('returns error when description is whitespace only', async () => {
@@ -741,6 +749,7 @@ describe('SeedOpsHandler', () => {
 
     it('sends an explicit error when AI is disabled (no services injected)', async () => {
       // Default mock deps have no `services` — isAIEnabled() cannot be true.
+      deps.secretVault = vaultWithKey(true);
       const msg: InboundRequest & { payload: { description: string } } = inboundRequest({
         id: 'req-create-3',
         type: 'seed:create-persona',
@@ -756,14 +765,16 @@ describe('SeedOpsHandler', () => {
         payload: { message: string };
       };
       expect(response.type).toBe('seed:error');
-      expect(response.payload.message).toContain('AI is disabled');
+      expect(response.payload.message).toBe(englishErrorMessage('off'));
     });
 
     it('sends an explicit error when sandforge.ai.enabled is false', async () => {
       deps.services = {
         isAIEnabled: () => false,
         aiClient: vi.fn(),
+        aiErrorMessage: (kind: string) => `in the editor's language: ${kind}`,
       } as unknown as HandlerDeps['services'];
+      deps.secretVault = vaultWithKey(false);
       handler = new SeedOpsHandler(deps);
 
       const msg: InboundRequest & { payload: { description: string } } = inboundRequest({
@@ -781,7 +792,8 @@ describe('SeedOpsHandler', () => {
         payload: { message: string };
       };
       expect(response.type).toBe('seed:error');
-      expect(response.payload.message).toContain('AI is disabled');
+      // No key is stored either: turning AI on is not all there is to do.
+      expect(response.payload.message).toBe("in the editor's language: no-key");
     });
 
     it('creates a persona through the unified AI client when AI is enabled', async () => {
@@ -909,9 +921,39 @@ describe('SeedOpsHandler', () => {
         expect(sdk.create).toHaveBeenCalledTimes(1);
         expect(response.type).toBe('seed:error');
         expect(response.payload.message).toContain(expected);
-        expect(response.payload.message).not.toContain('not a valid JSON object');
+        expect(response.payload.message).not.toBe(englishErrorMessage('unreadable'));
       },
     );
+
+    // Both were written in English whatever the editor's language, and the
+    // second named a provider configuration with nothing wrong with it.
+    it.each([
+      ['a persona nobody described', '   ', 'persona-not-described'],
+      ['an answer in another form', 'A veterinary clinic in Texas', 'unreadable'],
+    ])("words %s in the editor's language", async (_what, description, kind) => {
+      deps.services = {
+        isAIEnabled: () => true,
+        aiClient: aiClientAnswering('end_turn', 'Here is your persona: a clinic.'),
+        aiErrorMessage: (asked: string) => `in the editor's language: ${asked}`,
+      } as unknown as HandlerDeps['services'];
+      handler = new SeedOpsHandler(deps);
+
+      await handler.handle(
+        inboundRequest({
+          id: 'req-create-8',
+          type: 'seed:create-persona',
+          timestamp: Date.now(),
+          payload: { description },
+        }),
+      );
+
+      const response = vi.mocked(deps.broker.postToWebview).mock.calls[0][0] as BaseMessage & {
+        payload: { message?: string; error?: string };
+      };
+      expect(response.payload.message ?? response.payload.error).toBe(
+        `in the editor's language: ${kind}`,
+      );
+    });
   });
 
   describe('background operation registry', () => {

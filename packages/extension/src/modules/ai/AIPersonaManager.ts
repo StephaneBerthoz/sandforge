@@ -9,7 +9,8 @@ import {
 
 /** Re-exported from the central AI types module (single source of truth). */
 export type { AIProvider } from './types.js';
-import type { AIProvider } from './types.js';
+import type { AIAnswerOptions, AIProvider } from './types.js';
+import { englishErrorMessage } from '../../adapters/ai/errorMessages.js';
 
 /** Describes how a specific field should be generated for a persona. */
 export interface PersonaFieldPattern {
@@ -525,7 +526,12 @@ const BUILT_IN_PERSONAS: AIPersona[] = [
  */
 export class AIPersonaManager {
   private readonly customPersonas: Map<string, AIPersona> = new Map();
+  private readonly unreadableMessage: () => string;
   private customCounter = 0;
+
+  constructor(options: AIAnswerOptions = {}) {
+    this.unreadableMessage = options.unreadableMessage ?? (() => englishErrorMessage('unreadable'));
+  }
 
   /**
    * Get all built-in personas.
@@ -556,7 +562,7 @@ export class AIPersonaManager {
   async createCustomPersona(description: string, provider: AIProvider): Promise<AIPersona> {
     const prompt = buildCustomPersonaPrompt(description);
     const raw = await provider(prompt);
-    const parsed = parsePersonaResponse(raw);
+    const parsed = parsePersonaResponse(raw, this.unreadableMessage);
 
     this.customCounter += 1;
     const id = `custom-${Date.now()}-${this.customCounter}`;
@@ -709,15 +715,15 @@ function normalisePattern(raw: Record<string, unknown>): PersonaFieldPattern | n
 /**
  * Parse the AI response into a partial AIPersona structure.
  * Handles responses wrapped in markdown code blocks.
+ *
+ * @throws An error that says `unreadable()` when it is not the object asked for.
  */
-function parsePersonaResponse(response: string): Omit<AIPersona, 'id'> {
+function parsePersonaResponse(response: string, unreadable: () => string): Omit<AIPersona, 'id'> {
   let reply: z.output<typeof PersonaReplySchema>;
   try {
     reply = parseModelJson(PersonaReplySchema, response);
   } catch {
-    throw new Error(
-      'AI response is not a valid JSON object. The AI model returned an unexpected format — try again or check the AI provider configuration.',
-    );
+    throw new Error(unreadable());
   }
 
   const dataPatterns: Record<string, PersonaFieldPattern> = {};

@@ -51,6 +51,8 @@
   "This conversation is no longer on this machine. Open another one, or start a new one.": "この会話は、もうこのマシンにありません。別の会話を開くか、新しい会話を始めてください。",
   "SandForge could not write this setting. The SandForge output channel says why.": "SandForge はこの設定を書き込めませんでした。理由は SandForge の出力チャネルに表示されます。",
   "The AI returned a pipeline with no steps, so there is nothing to load. Name the operations it should run, for example: back up Account daily, then compare dev with uat.": "AI がステップのないパイプラインを返したため、読み込むものがありません。実行する操作を具体的に書いてください。例: Account を毎日バックアップし、その後 dev と uat を比較する。",
+  "The AI did not answer in the form SandForge asked for, so there is nothing to use. Try again, or word your request differently.": "AI の回答が SandForge の求めた形式ではなかったため、使える内容がありません。もう一度試すか、依頼の書き方を変えてください。",
+  "Describe the persona first: its industry, its country and what its records hold.": "まずペルソナを説明してください。業種、国、レコードに入る内容を書いてください。",
   "An earlier question in this conversation is still waiting for its answer. Open the conversation again once it has come, then ask this one.": "この会話では、前の質問がまだ回答を待っています。回答が届いたら会話を開き直してから、この質問をしてください。",
   "SandForge: fix suggested by the AI model — {0}": "SandForge: AI モデルが提案した修正 — {0}",
   "SandForge: suggested fix for a known Salesforce error — {0}": "SandForge: 既知の Salesforce エラーに対する修正案 — {0}",

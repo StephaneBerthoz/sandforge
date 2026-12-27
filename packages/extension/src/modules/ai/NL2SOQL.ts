@@ -1,8 +1,9 @@
 /** Re-exported from the central AI types module (single source of truth). */
 export type { AIProvider } from './types.js';
-import type { AIProvider, AIProviderOptions } from './types.js';
+import type { AIAnswerOptions, AIProvider, AIProviderOptions } from './types.js';
 import type { z } from 'zod';
 import { NL2SOQLReplySchema, parseModelJson } from '@sandforge/shared';
+import { englishErrorMessage } from '../../adapters/ai/errorMessages.js';
 import { wrapAsUserData } from '../../adapters/ai/safety/index.js';
 import { NL2SOQL_SYSTEM_PROMPT } from '../../adapters/ai/systemPrompts/index.js';
 
@@ -50,11 +51,13 @@ export interface SOQLFavorite {
  */
 export class NL2SOQL {
   private readonly provider: AIProvider;
+  private readonly unreadableMessage: () => string;
   private readonly history: NL2SOQLResult[] = [];
   private readonly favorites: SOQLFavorite[] = [];
 
-  constructor(provider: AIProvider) {
+  constructor(provider: AIProvider, options: AIAnswerOptions = {}) {
     this.provider = provider;
+    this.unreadableMessage = options.unreadableMessage ?? (() => englishErrorMessage('unreadable'));
   }
 
   /**
@@ -73,7 +76,7 @@ export class NL2SOQL {
   ): Promise<NL2SOQLResult> {
     const prompt = buildPrompt(naturalLanguage, schema);
     const raw = await this.provider(prompt, NL2SOQL_SYSTEM_PROMPT, options);
-    const result = parseAIResponse(raw);
+    const result = parseAIResponse(raw, this.unreadableMessage);
 
     this.history.push(result);
     return result;
@@ -170,15 +173,15 @@ function buildPrompt(naturalLanguage: string, schema: SchemaContext): string {
 /**
  * Parse the AI response string into an NL2SOQLResult.
  * Handles responses wrapped in markdown code blocks.
+ *
+ * @throws An error that says `unreadable()` when it is not the object asked for.
  */
-function parseAIResponse(response: string): NL2SOQLResult {
+function parseAIResponse(response: string, unreadable: () => string): NL2SOQLResult {
   let reply: z.output<typeof NL2SOQLReplySchema>;
   try {
     reply = parseModelJson(NL2SOQLReplySchema, response);
   } catch {
-    throw new Error(
-      'AI response is not a valid JSON object. The AI model returned an unexpected format — try rephrasing your query or check the AI provider configuration.',
-    );
+    throw new Error(unreadable());
   }
 
   const result: NL2SOQLResult = {

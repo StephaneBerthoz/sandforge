@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { englishErrorMessage } from '../../adapters/ai/errorMessages.js';
 
 /** AI provider type. */
 export type AIProviderType = 'anthropic' | 'openai' | 'custom' | 'none';
@@ -78,6 +79,12 @@ export interface AIAssistantOptions {
    * host supplies it; left undefined, the text is English.
    */
   questionPendingMessage?: () => string;
+  /**
+   * What a question says of a conversation that is neither in memory nor
+   * stored any more, in the user's language too. Left undefined, the text is
+   * English.
+   */
+  conversationGoneMessage?: () => string;
 }
 
 /** English text of the refusal of a second question, when the host supplies none. */
@@ -182,6 +189,7 @@ export class AIAssistant {
   private readonly callFn: AICallFn;
   private readonly config: AIModelConfig;
   private readonly questionPendingMessage?: () => string;
+  private readonly conversationGoneMessage: () => string;
   private conversationCounter = 0;
 
   /**
@@ -196,6 +204,8 @@ export class AIAssistant {
     this.callFn = callFn;
     this.config = config;
     this.questionPendingMessage = options.questionPendingMessage;
+    this.conversationGoneMessage =
+      options.conversationGoneMessage ?? (() => englishErrorMessage('conversation-gone'));
   }
 
   /**
@@ -268,7 +278,7 @@ export class AIAssistant {
   ): Promise<ChatMessage> {
     const conversation = this.conversations.get(conversationId);
     if (!conversation) {
-      throw new Error(`Conversation ${conversationId} not found`);
+      throw new Error(this.conversationGoneMessage());
     }
     if (this.asking.has(conversationId)) {
       throw new Error(this.questionPendingMessage?.() ?? QUESTION_PENDING_MESSAGE);
