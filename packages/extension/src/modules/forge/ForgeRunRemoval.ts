@@ -24,6 +24,7 @@ import { isArticleVersionObject } from '../../core/common/articleReads.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { limitSplitting, type LimitSplitting } from '../../core/common/governorLimit.js';
 import {
+  ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
   CONTACT,
   LOCKED_PAST_DRAFT,
@@ -58,7 +59,11 @@ import {
   type BulkDeleteAnswer,
   type DeleteOutcome,
 } from '../../core/removal/deleteRecords.js';
-import { deleteRelationsToOthers } from '../../core/removal/contactRelations.js';
+import {
+  freeAccounts,
+  relationsToOthers,
+  type HoldingRelation,
+} from '../../core/removal/contactRelations.js';
 import { backToDraft, putBackStatuses, type Drafted } from '../../core/removal/recordsToDraft.js';
 import { recycleBinOf } from '../../core/removal/recycleBin.js';
 import { OTHER_VERSIONS_KEPT, versionsKeptOf, withArticleRemoval } from '../seed/articleRemoval.js';
@@ -117,6 +122,9 @@ export { setBackToDraftOf } from '../../core/removal/recordsToDraft.js';
 
 /** Reasons kept per object: an org repeats the same few. */
 const REASON_LIMIT = 5;
+
+/** Relations of accounts that stay a reason names: enough to make them again, or to know which contacts to look at. */
+const RELATION_NAME_LIMIT = 10;
 
 /**
  * Reads of an object's dependents sent at once. Each answers in a quarter of a
@@ -1529,6 +1537,11 @@ class ObjectRemoval {
    */
   readonly cameAlong = new Map<string, string>();
   /**
+   * The relations of contacts to other accounts the removal deleted for the
+   * org to let their own account go (`freeAccounts`), by that account's key.
+   */
+  readonly relationsDeleted = new Map<string, HoldingRelation[]>();
+  /**
    * What is said of the calls a limit of the target's automation refused,
    * once the object's turn is over (`deleteLimitNotes`): placed before the
    * org's refusals.
@@ -1627,6 +1640,41 @@ class ObjectRemoval {
     return [`${SECOND_TRY_WORDS}: ${parts.join(', ')}.`];
   }
 
+  /** Note the relations of contacts deleted for their account to go. */
+  deletedRelations(relations: readonly HoldingRelation[]): void {
+    for (const relation of relations) {
+      const key = recordKey(relation.own);
+      this.relationsDeleted.set(key, [...(this.relationsDeleted.get(key) ?? []), relation]);
+    }
+  }
+
+  /**
+   * What is said of the relations deleted for accounts to go: how many, that
+   * no one brings them back, and those of accounts that stay all the same,
+   * refused for another record or not reached, which a person makes again.
+   */
+  private relationNotes(): string[] {
+    const every = [...this.relationsDeleted.values()].flat().length;
+    if (every === 0) return [];
+    const staying = [...this.relationsDeleted]
+      .filter(([account]) => !this.goneLater.has(account))
+      .flatMap(([, relations]) => relations);
+    const named = staying
+      .slice(0, RELATION_NAME_LIMIT)
+      .map(({ contact, account }) => `contact ${contact} to account ${account}`);
+    if (staying.length > named.length) named.push(`and ${staying.length - named.length} more`);
+    return [
+      `${every} relation(s) of its contacts to other accounts were deleted first: Salesforce ` +
+        'refuses an account while one is there, and never brings one back from the recycle bin.',
+      ...(staying.length > 0
+        ? [
+            `${staying.length} of them are of accounts that stay. Make them again in the org: ` +
+              `${named.join(', ')}.`,
+          ]
+        : []),
+    ];
+  }
+
   /** Of the records held that `among` takes, what is said of those the automation alone holds. */
   automationHeldAmong(among: (key: string) => boolean): AutomationHeld {
     const keys = this.held
@@ -1661,6 +1709,7 @@ class ObjectRemoval {
     );
     const reasons = [
       ...(this.notVisibleNote ? [this.notVisibleNote] : []),
+      ...this.relationNotes(),
       ...this.notes,
       ...this.limitNotes,
       ...lockResendNote(this.lockResent.values()),
@@ -2943,6 +2992,14 @@ async function previewOf(
         object.tookAlong = { count: took.size, objects: [...new Set(took.values())] };
       }
       if (verdict.reason !== undefined) object.reasons.push(verdict.reason);
+      const relations = await relationsInTheWay(
+        org,
+        reading.held,
+        objectApiName,
+        sent.filter((id) => !verdict.held.has(recordKey(id)) && !inPlace.has(recordKey(id))),
+        reading.stopped,
+      );
+      if (relations !== undefined) object.reasons.push(relations);
       if (verdict.unchecked.size > 0) {
         object.reasons.push(
           `Not checked: what hangs from them through ${[...verdict.unchecked].join(', ')}, ` +
@@ -2997,6 +3054,37 @@ async function previewOf(
     }
   }
   return { objects, userNames: await userNamesOf(org, modifiers) };
+}
+
+/**
+ * What a preview says of the relations, to accounts that stay, of the
+ * contacts that go along with the accounts `ids`: the removal deletes them
+ * when the org refuses the account for them, for good. Undefined when there
+ * is none.
+ */
+async function relationsInTheWay(
+  org: RemovalOrg,
+  held: Pick<NonNullable<PreviewReading['held']>, 'check' | 'notSent'>,
+  objectApiName: string,
+  ids: readonly string[],
+  stopped: () => boolean,
+): Promise<string | undefined> {
+  if (!held.check.relatesContactsOf(objectApiName)) return undefined;
+  const contacts = held.check.contactsAlong(ids);
+  if (contacts.length === 0) return undefined;
+  try {
+    const relations = (await relationsToOthers(org, contacts, stopped)) ?? [];
+    const toStaying = relations.filter(
+      ({ account }) => !held.check.removes(account) || held.notSent.has(recordKey(account)),
+    ).length;
+    return toStaying === 0
+      ? undefined
+      : `${toStaying} relation(s) to accounts that stay, of contacts that go with them: where ` +
+          'Salesforce refuses an account for one, they are deleted first, and it never brings ' +
+          'one back from the recycle bin.';
+  } catch (err: unknown) {
+    return `Relations of its contacts to other accounts could not be read: ${extractErrorMessage(err)}`;
+  }
 }
 
 /**
@@ -3382,23 +3470,32 @@ async function removeCandidates(
   hooks.onHeld?.(heldNow.length);
 
   const toDelete = candidates.filter((id) => !verdict.held.has(recordKey(id)));
-  const contacts = dependents.contactsAlong(toDelete);
-  let relationsDeleted = 0;
-  if (contacts.length > 0) {
-    const relations = await deleteRelationsToOthers(org, contacts, {
+  /** Of `toDelete`, those the org refused for records that hold them, with its words. */
+  const refusedNow = (): Map<string, string> =>
+    new Map(
+      toDelete.flatMap((id) => {
+        const refusal = removal.refused.get(id);
+        return refusal?.dependency === true && refusal.sent ? [[id, refusal.reason]] : [];
+      }),
+    );
+  // An account refused for a relation of one of its contacts to another
+  // account goes once that relation has, in the second try alone: at its
+  // turn, the org says what it refuses it for.
+  const frees = !hooks.placeOf && dependents.relatesContactsOf(objectApiName);
+  const free = async (left?: (account: string) => boolean) => {
+    const refused = refusedNow();
+    if (!frees || refused.size === 0) return { freed: [], stopped: false };
+    return freeAccounts(org, refused, {
       stopped: hooks.stopped,
       splitting: hooks.splitting,
-      // One to another account of the removal goes with that account, which an
-      // undelete brings it back with: the second try takes this one then. It
-      // is deleted there when it stays, as when each account waits for the other.
-      ...(hooks.placeOf ? { kept: (account: string) => dependents.removes(account) } : {}),
+      ...(left ? { left } : {}),
+      onDeleted: (relations) => removal.deletedRelations(relations),
+      say: (reason) => removal.note(reason),
     });
-    relationsDeleted = relations.deleted;
-    for (const reason of relations.reasons) {
-      removal.note(`Relations of its contacts to other accounts, deleted first: ${reason}`);
-    }
-    if (relations.stopped) return true;
-  }
+  };
+  // One to another account of the removal goes with that account, which an
+  // undelete brings it back with: left to it while that one may go.
+  if ((await free((account) => dependents.removes(account))).stopped) return true;
   /** The files attached to the records of the delete under way that the run did not create. */
   let files = new Map<string, AttachedFile[]>();
   const settle = (sent: readonly string[], outcomes: readonly DeleteOutcome[]): void => {
@@ -3438,24 +3535,26 @@ async function removeCandidates(
     hooks.onSent?.(sent);
     hooks.onDeleted?.(sent.length);
   };
-  const { stopped } = await sendDeletes(org, objectApiName, toDelete, {
-    stopped: hooks.stopped,
-    splitting: hooks.splitting,
-    // Named before the delete: a file seen through its record may be out of
-    // the session's reach once the record is gone.
-    prepare: async (batch) => {
-      files = await dependents.filesOn(batch);
-    },
-    settle,
-  });
-  // They go with their contact when its account does; said when one stays.
-  if (relationsDeleted > 0 && toDelete.some((id) => removal.refused.has(id))) {
-    removal.note(
-      `${relationsDeleted} relation(s) of its contacts to other accounts were deleted first: ` +
-        'Salesforce refuses an account while one is there.',
-    );
-  }
-  return stopped;
+  const send = (ids: string[]) =>
+    sendDeletes(org, objectApiName, ids, {
+      stopped: hooks.stopped,
+      splitting: hooks.splitting,
+      // Named before the delete: a file seen through its record may be out of
+      // the session's reach once the record is gone.
+      prepare: async (batch) => {
+        files = await dependents.filesOn(batch);
+      },
+      settle,
+    });
+  const goneBefore = removal.goneLater.size;
+  const { stopped } = await send(toDelete);
+  // None went, and no other round follows: accounts that wait for each other,
+  // or for one that stays, and one first sent here, are freed of every
+  // relation, and go again.
+  if (stopped || !frees || removal.goneLater.size > goneBefore) return stopped;
+  const { freed, stopped: stoppedFreeing } = await free();
+  if (stoppedFreeing || freed.length === 0) return stoppedFreeing;
+  return (await send(freed)).stopped;
 }
 
 /**
@@ -4655,16 +4754,25 @@ class DependentsCheck {
   }
 
   /**
-   * The ids of the contacts that go along with the accounts `ids`, as
-   * {@link heldAmong} read them, in an org that keeps relations between
-   * contacts and accounts: it refuses an account while one of them is related
-   * to another. None once what goes along was accepted before
-   * (`alongAccepted`): a rewind's plan deletes those relations itself, and
-   * says which Undo could not bring back.
+   * Whether the org may refuse records of `objectApiName` for the relations of
+   * their contacts, and the removal deletes them: accounts, in an org that
+   * keeps such relations, once {@link heldAmong} read some. Not once what goes
+   * along was accepted before (`alongAccepted`): a rewind's plan deletes those
+   * relations itself, and says which Undo could not bring back.
+   */
+  relatesContactsOf(objectApiName: string): boolean {
+    return objectApiName === ACCOUNT && this.relatesContacts && this.context.alongAccepted !== true;
+  }
+
+  /**
+   * The ids of the contacts the removal does not send that go along with the
+   * accounts `ids`, as {@link heldAmong} read them: the relations of those to
+   * other accounts may have the org refuse the accounts.
    */
   contactsAlong(ids: readonly string[]): string[] {
-    if (!this.relatesContacts || this.context.alongAccepted === true) return [];
-    return ids.flatMap((id) => [...(this.contactsUnder.get(recordKey(id)) ?? [])]);
+    return ids
+      .flatMap((id) => [...(this.contactsUnder.get(recordKey(id)) ?? [])])
+      .filter((contact) => !this.removes(contact));
   }
 
   /** Whether the record `id` is one of those the removal was handed. */

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { MemoryRemovalOrg, type MemoryRow } from '../../test/memoryRemovalOrg.js';
+import {
+  MemoryRemovalOrg,
+  relatedElsewhereWords,
+  type MemoryChild,
+  type MemoryRow,
+} from '../../test/memoryRemovalOrg.js';
 import { removeRunRecords, type RunRemovalOptions } from './ForgeRunRemoval.js';
 
 vi.mock('../../logger.js', () => ({
@@ -28,13 +33,19 @@ const SINCE = '2026-12-02T11:00:00.000Z';
 /**
  * An account a run made with its contact, and a contact a colleague added to
  * it since; each contact related to an account older than the run.
+ *
+ * @param under - What else hangs from an account.
  */
-function related(more: (org: MemoryRemovalOrg) => void = () => undefined): MemoryRemovalOrg {
+function related(
+  more: (org: MemoryRemovalOrg) => void = () => undefined,
+  under: readonly MemoryChild[] = [],
+): MemoryRemovalOrg {
   const org = new MemoryRemovalOrg(
     {
       Account: [
         { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
         { childSObject: RELATION, field: 'AccountId', cascadeDelete: true },
+        ...under,
       ],
       Contact: [{ childSObject: RELATION, field: 'ContactId', cascadeDelete: true }],
     },
@@ -88,13 +99,22 @@ describe('removing accounts whose contacts are related to other accounts', () =>
     expect(org.all(RELATION).map((row) => row.Id)).toContain(id('07k', 4));
   });
 
-  it('deletes first the relation to another account of a contact it takes along, sending nothing for the run’s own contacts, whose relations went with them', async () => {
+  /** What a removal says of the relations it deleted for accounts to go. */
+  const deletedFirst = (count: number): string =>
+    `${count} relation(s) of its contacts to other accounts were deleted first: Salesforce ` +
+    'refuses an account while one is there, and never brings one back from the recycle bin.';
+
+  it('deletes the relation to another account of a contact it takes along once the org refused the account for it, sending nothing for the run’s own contacts, whose relations went with them', async () => {
     const org = related();
 
     const outcome = await removeRunRecords(org, PLAN, options({ includeChanged: true }));
 
-    expect(org.deletes.map(({ ids }) => ids)).toEqual([[OWN], [id('07k', 4)], [MADE]]);
-    expect(outcome.objects[1]).toMatchObject({ deleted: 1, refused: 0, reasons: [] });
+    expect(org.deletes.map(({ ids }) => ids)).toEqual([[OWN], [MADE], [id('07k', 4)], [MADE]]);
+    expect(outcome.objects[1]).toMatchObject({ deleted: 1, refused: 0 });
+    expect(outcome.objects[1].reasons).toEqual([
+      deletedFirst(1),
+      'Refused at first, sent again once the rest had gone: 1 deleted.',
+    ]);
     expect(org.all('Account').map((row) => row.Id)).toEqual([OLDER]);
     expect(org.all('Contact')).toEqual([]);
     // Named once each, as what goes along with an account is.
@@ -126,49 +146,163 @@ describe('removing accounts whose contacts are related to other accounts', () =>
     const one = await removeRunRecords(oneWay, plan, options({ includeChanged: true }));
     const both = await removeRunRecords(bothWays, plan, options({ includeChanged: true }));
 
+    // The relation to the other account went with it: one alone was deleted.
     expect(oneWay.deletes.map(({ ids }) => ids)).toEqual([
       [OWN],
-      [id('07k', 4)],
       [MADE, OTHER],
+      [id('07k', 4)],
       [MADE],
     ]);
     expect(one.objects[1]).toMatchObject({ deleted: 2, refused: 0 });
+    expect(one.objects[1].reasons[0]).toBe(deletedFirst(1));
     expect(bothWays.deletes.map(({ ids }) => ids)).toEqual([
       [OWN],
+      [MADE, OTHER],
       [id('07k', 4)],
       [MADE, OTHER],
       [id('07k', 5), id('07k', 7)],
       [MADE, OTHER],
     ]);
     expect(both.objects[1]).toMatchObject({ deleted: 2, refused: 0 });
+    // Counted over every round, not the last one's alone.
+    expect(both.objects[1].reasons[0]).toBe(deletedFirst(3));
   });
 
-  it('says why such a relation could not be deleted, and the org’s words for the account it then refuses', async () => {
+  it('frees an account first sent once what held it had gone, and refused then for a relation', async () => {
+    const CASE = id('500', 1);
+    const org = related(
+      (made) => {
+        made.add('Case', { Id: CASE, AccountId: MADE }, DURING);
+        made.refuse.set(CASE, 'Not yet.');
+        made.beforeDelete = () => {
+          // The case the org refused at its turn goes at its second try.
+          if (made.deletes.length >= 2) made.refuse.delete(CASE);
+        };
+      },
+      [{ childSObject: 'Case', field: 'AccountId', cascadeDelete: true }],
+    );
+
+    const outcome = await removeRunRecords(
+      org,
+      [{ objectApiName: 'Case', ids: [CASE] }, ...PLAN],
+      options({ includeChanged: true }),
+    );
+
+    expect(org.deletes.map(({ ids }) => ids).slice(-3)).toEqual([[MADE], [id('07k', 4)], [MADE]]);
+    expect(outcome.objects.at(-1)).toMatchObject({ deleted: 1, refused: 0, keptDependents: 0 });
+  });
+
+  it('leaves every relation of an account the org refuses for another reason', async () => {
+    for (const reason of [
+      'Not this one.',
+      'Your attempt to delete Made could not be completed because some opportunities of this account were closed won.',
+    ]) {
+      const org = related((made) => {
+        made.refuse.set(MADE, reason);
+      });
+
+      const outcome = await removeRunRecords(org, PLAN, options({ includeChanged: true }));
+
+      expect(outcome.objects[1]).toMatchObject({ deleted: 0, refused: 1 });
+      expect(outcome.objects[1].reasons.join(' ')).not.toContain('relation');
+      expect(org.all(RELATION).map((row) => row.Id)).toContain(id('07k', 4));
+      expect(org.deletes.filter(({ objectApiName }) => objectApiName === RELATION)).toEqual([]);
+    }
+  });
+
+  it('names the relations it deleted of an account that stays all the same, to make again', async () => {
     const org = related((made) => {
-      made.refuse.set(id('07k', 4), 'No.');
+      made.refuse.set(MADE, relatedElsewhereWords([{ Id: ADDED, LastName: 'Added' }]));
     });
 
     const outcome = await removeRunRecords(org, PLAN, options({ includeChanged: true }));
 
     expect(outcome.objects[1]).toMatchObject({ deleted: 0, refused: 1 });
-    expect(outcome.objects[1].reasons).toEqual([
-      'Relations of its contacts to other accounts, deleted first: DELETE_FAILED: No.',
-      'Refused at first, sent again once the rest had gone: 1 refused again.',
-      expect.stringContaining('Remove the indirect relationships'),
+    expect(outcome.objects[1].reasons.slice(0, 2)).toEqual([
+      deletedFirst(1),
+      `1 of them are of accounts that stay. Make them again in the org: contact ${ADDED} to ` +
+        `account ${OLDER}.`,
     ]);
   });
 
-  it('says the relations it deleted when the org refuses the account all the same', async () => {
-    const org = related((made) => {
-      made.refuse.set(MADE, 'Not this one.');
+  it('names them too when it is stopped before the account goes', async () => {
+    const stop = new AbortController();
+    const org = related();
+    const destroy = org.destroy.bind(org);
+    vi.spyOn(org, 'destroy').mockImplementation(async (objectApiName, ids) => {
+      const answer = await destroy(objectApiName, ids);
+      if (objectApiName === RELATION) stop.abort();
+      return answer;
     });
 
-    const outcome = await removeRunRecords(org, PLAN, options({ includeChanged: true }));
-
-    expect(outcome.objects[1].reasons).toContain(
-      '1 relation(s) of its contacts to other accounts were deleted first: Salesforce refuses ' +
-        'an account while one is there.',
+    const outcome = await removeRunRecords(
+      org,
+      PLAN,
+      options({ includeChanged: true, signal: stop.signal }),
     );
+
+    expect(outcome.cancelled).toBe(true);
+    expect(org.deletes.map(({ ids }) => ids)).toEqual([[OWN], [MADE], [id('07k', 4)]]);
+    expect(outcome.objects[1].reasons).toContainEqual(
+      expect.stringContaining(`Make them again in the org: contact ${ADDED} to account ${OLDER}.`),
+    );
+  });
+
+  it('says why such a relation could not be deleted, or read, and the org’s words for the account it then refuses', async () => {
+    const undeleted = related((made) => {
+      made.refuse.set(id('07k', 4), 'No.');
+    });
+    const unread = related();
+    const query = unread.query.bind(unread);
+    vi.spyOn(unread, 'query').mockImplementation((soql: string) =>
+      soql.includes(`FROM ${RELATION}`) && soql.includes('IsDirect')
+        ? Promise.reject(new Error('REQUEST_TIMEOUT: Your request timed out.'))
+        : query(soql),
+    );
+
+    for (const [org, said] of [
+      [undeleted, 'could not be deleted: DELETE_FAILED: No.'],
+      [unread, 'could not be read: REQUEST_TIMEOUT: Your request timed out.'],
+    ] as const) {
+      const outcome = await removeRunRecords(org, PLAN, options({ includeChanged: true }));
+
+      expect(outcome.objects[1]).toMatchObject({ deleted: 0, refused: 1 });
+      expect(outcome.objects[1].reasons).toEqual([
+        `Relations of its contacts to other accounts ${said}`,
+        'Refused at first, sent again once the rest had gone: 1 refused again.',
+        expect.stringContaining('Remove the indirect relationships'),
+      ]);
+      expect(org.all(RELATION).map((row) => row.Id)).toContain(id('07k', 4));
+    }
+  });
+
+  it('says in its preview the relations it may delete for good, those of contacts that go along to accounts that stay alone', async () => {
+    const OTHER = id('001', 3);
+    const org = related((made) => {
+      made.add('Account', { Id: OTHER, Name: 'Made too' }, DURING);
+      made.add(RELATION, relation(5, OTHER, ADDED, false), SINCE);
+    });
+    const plan = [
+      { objectApiName: 'Contact', ids: [OWN] },
+      { objectApiName: 'Account', ids: [MADE, OTHER] },
+    ];
+    const previewed = async (includeChanged: boolean) => {
+      const outcome = await removeRunRecords(
+        org,
+        plan,
+        options({ includeChanged, previewOnly: true, previewHeld: true }),
+      );
+      return outcome.preview?.objects.find((object) => object.objectApiName === 'Account')?.reasons;
+    };
+
+    expect(await previewed(true)).toEqual([
+      '1 relation(s) to accounts that stay, of contacts that go with them: where Salesforce ' +
+        'refuses an account for one, they are deleted first, and it never brings one back from ' +
+        'the recycle bin.',
+    ]);
+    // Kept for the contact added since, the account loses none.
+    expect(await previewed(false)).toEqual([]);
+    expect(org.deletes).toEqual([]);
   });
 
   it('asks the org nothing about relations where an account’s describe lists none', async () => {
