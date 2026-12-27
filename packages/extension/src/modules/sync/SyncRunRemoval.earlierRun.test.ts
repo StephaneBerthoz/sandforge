@@ -285,6 +285,52 @@ describe('the removal of the later of two runs over the same records, then of th
     expect(counts(await remove(unnamed()))).toMatchObject({ status: 'partial', back: 23, left: 1 });
   });
 
+  describe.each([
+    ['behind', 3_600_000],
+    ['ahead of', -3_600_000],
+  ])('when this machine’s clock stood an hour %s the org’s as it wrote', (_, ahead) => {
+    /** The earlier run, dated by that clock, which was set right before the later one. */
+    const misdated = (): SyncRunKept => {
+      const said = (second: number): string =>
+        new Date(Date.parse(sec(second)) - ahead).toISOString();
+      return earlier({
+        startedAt: said(0),
+        firstWrittenAt: said(2),
+        lastWriteAt: said(60),
+        lastWrittenAt: said(60),
+        end: { at: said(61), status: 'success' },
+        clock: [{ at: said(2), ahead }],
+      });
+    };
+
+    it('keeps what a colleague changed during it, and between the two', async () => {
+      for (const [n, at] of [40, 300].entries()) {
+        changed('Account', ACCOUNTS[n], at, COLLEAGUE);
+        changed('Case', CASES[n], at, COLLEAGUE);
+      }
+      wroteAgain();
+
+      await remove(later(), [misdated()]);
+
+      expect(counts(await remove(misdated()))).toEqual({
+        status: 'partial',
+        back: 22,
+        left: 2,
+        deleted: 3,
+        kept: 2,
+      });
+    });
+
+    it('gives everything back in an org whose integration writes to each record it is given', async () => {
+      integrated();
+      wroteAgain();
+
+      await remove(later(), [misdated()]);
+
+      expect(counts(await remove(misdated()))).toMatchObject({ status: 'success', back: 24 });
+    });
+  });
+
   it('takes a record whose creation the org does not say for the colleague’s', async () => {
     for (const id of CASES) changed('Case', id, WRITTEN.Case + 5, COLLEAGUE);
     wroteAgain();

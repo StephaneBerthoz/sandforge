@@ -508,6 +508,14 @@ export interface RunRemovalOptions {
    */
   runRecordedAt?: Date;
   /**
+   * How far the org's clock stood ahead of this machine's then, in
+   * milliseconds, when the run kept it: measured as the removal starts
+   * otherwise, which moves the run by whatever this machine's clock was set
+   * by since. A record a colleague changed after a run dated an hour late by
+   * it read as unchanged, and was deleted.
+   */
+  runRecordedAheadMs?: number;
+  /**
    * For a run dated by `runRecordedAt` alone: end it with its last write as
    * the org dated it — the latest `CreatedDate` or `LastModifiedDate` of its
    * records, as the removal reads them, that falls within the run as this
@@ -928,6 +936,7 @@ export interface RunPartAlongside {
     | 'runStoppedAt'
     | 'runDurationMs'
     | 'runRecordedAt'
+    | 'runRecordedAheadMs'
     | 'endedByItsWrites'
     | 'writtenUntil'
     | 'foundSince'
@@ -3875,8 +3884,9 @@ export function spanDatedOf(
  * was recorded.
  *
  * Recorded right after its last write, on this machine's clock, the run is
- * read on the org's with the gap between the two measured as the removal
- * starts, give or take {@link CLOCK_LEEWAY_MS}: it ended when it was recorded,
+ * read on the org's with the gap between the two it kept
+ * (`runRecordedAheadMs`), or else measured as the removal starts, give or
+ * take {@link CLOCK_LEEWAY_MS}: it ended when it was recorded,
  * and began as long before as it took, or with its first record's
  * `CreatedDate` if that came later. Timed from that first record for as long
  * as the run took, the end fell after the run's last write by the whole of
@@ -3909,6 +3919,7 @@ function runSpan(
     | 'runStoppedAt'
     | 'runDurationMs'
     | 'runRecordedAt'
+    | 'runRecordedAheadMs'
     | 'endedByItsWrites'
     | 'writtenUntil'
   >,
@@ -3926,7 +3937,12 @@ function runSpan(
 function spanOfItsDates(
   options: Pick<
     RunRemovalOptions,
-    'runStartedAt' | 'runEndedAt' | 'runDurationMs' | 'runRecordedAt' | 'endedByItsWrites'
+    | 'runStartedAt'
+    | 'runEndedAt'
+    | 'runDurationMs'
+    | 'runRecordedAt'
+    | 'runRecordedAheadMs'
+    | 'endedByItsWrites'
   >,
   snapshots: Iterable<ObjectSnapshot>,
   orgAheadMs: number,
@@ -3935,7 +3951,8 @@ function spanOfItsDates(
   let firstCreated = Number.NaN;
   for (const snapshot of read) firstCreated = earliest(firstCreated, snapshot.firstCreated);
   const duration = options.runDurationMs ?? 0;
-  const recordedOnOrg = (options.runRecordedAt?.getTime() ?? Number.NaN) + orgAheadMs;
+  const recordedOnOrg =
+    (options.runRecordedAt?.getTime() ?? Number.NaN) + (options.runRecordedAheadMs ?? orgAheadMs);
   if (options.runEndedAt === undefined && Number.isFinite(recordedOnOrg)) {
     const began = recordedOnOrg - duration - CLOCK_LEEWAY_MS;
     const recordedEnd = recordedOnOrg + CLOCK_LEEWAY_MS;

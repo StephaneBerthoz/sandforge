@@ -69,10 +69,12 @@ import {
   type SyncUndeleteOutcome,
   type UndeleteCall,
 } from './SyncRunUndelete.js';
+import { aheadAt } from './clockReadings.js';
 import {
   changedAsEarlierRunWrote,
   changesOfOverwritten,
   WHO_CHANGED_COLUMNS,
+  wroteOnOrgClock,
   type RunWrittenOver,
   type WrittenOverChanges,
 } from './writtenOverChanges.js';
@@ -325,16 +327,35 @@ async function unchangedSinceTheRun(
 /**
  * When the run wrote, by this machine's clock, as its removal reads the org's
  * dates against them: from its start to its last write — or its end, for a run
- * kept before its writes were dated.
+ * kept before its writes were dated; with how far the org's clock then stood
+ * ahead, for a run that kept it.
  */
-function runTimes(run: SyncRunKept): { runRecordedAt?: Date; runDurationMs?: number } {
+function runTimes(
+  run: SyncRunKept,
+): Pick<RunRemovalOptions, 'runRecordedAt' | 'runRecordedAheadMs' | 'runDurationMs'> {
   const started = Date.parse(run.startedAt);
   const last = Date.parse(run.lastWrittenAt ?? run.end?.at ?? '');
   if (!Number.isFinite(last)) return {};
+  const ahead = aheadAt(run.clock, last);
+  // The clock may have been set while the run wrote: each end by its own reading.
+  const drifted = ahead === undefined ? 0 : ahead - (aheadAt(run.clock, started) ?? ahead);
   return {
     runRecordedAt: new Date(last),
-    ...(Number.isFinite(started) ? { runDurationMs: Math.max(0, last - started) } : {}),
+    ...(ahead !== undefined ? { runRecordedAheadMs: ahead } : {}),
+    ...(Number.isFinite(started) ? { runDurationMs: Math.max(0, last - started + drifted) } : {}),
   };
+}
+
+/**
+ * When the run last wrote ({@link writtenUntil}), on the org's clock: by the
+ * reading the run kept of it, or the clock now for one that kept none.
+ */
+async function endOnOrgClock(
+  org: Pick<RemovalOrg, 'serverTime'>,
+  run: Pick<SyncRunKept, 'clock' | 'lastWriteAt' | 'lastWrittenAt' | 'end'>,
+): Promise<number> {
+  const lastWriteAt = writtenUntil(run);
+  return runEndOnOrgClock(org, lastWriteAt, aheadAt(run.clock, lastWriteAt ?? ''));
 }
 
 /**
@@ -444,7 +465,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
                 ? await unchangedSinceTheRun(
                     input.org,
                     back,
-                    await runEndOnOrgClock(input.org, writtenUntil(run)),
+                    await endOnOrgClock(input.org, run),
                     run.removal?.removalStamps ?? {},
                     includeChanged ? undefined : wroteOver,
                   )
@@ -473,11 +494,14 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
           }
           if (back.length > 0 && backups) {
             const stamps = { ...run.removal?.removalStamps, ...restamped };
+            const lastWriteAt = writtenUntil(run);
+            const orgAheadMs = aheadAt(run.clock, lastWriteAt ?? '');
             restored = await restoreOverwrites({
               org: input.org,
               plan: back,
               backups,
-              ...(writtenUntil(run) !== undefined ? { lastWriteAt: writtenUntil(run) } : {}),
+              ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
+              ...(orgAheadMs !== undefined ? { orgAheadMs } : {}),
               includeChanged,
               ...(wroteOver ? { meanwhile: wroteOver } : {}),
               ...(Object.keys(stamps).length > 0 ? { stamps } : {}),
@@ -848,7 +872,7 @@ async function previewGivenBack(
   wroteOver: WrittenOverChanges | undefined,
 ): Promise<GivenBackPreview[] | undefined> {
   const objects = new Map<string, GivenBackPreview>();
-  const runEnd = await runEndOnOrgClock(org, writtenUntil(run));
+  const runEnd = await endOnOrgClock(org, run);
   const stamps = run.removal?.removalStamps ?? {};
   const reads = readOverwritten(org, givesBack, runEnd, stamps, wroteOver);
   for (;;) {
@@ -916,7 +940,7 @@ function givenBackFirst(
     const given = byObject.get(objectApiName);
     const mine = ids.filter((id) => given?.has(id.slice(0, 15)));
     if (mine.length === 0 || includeChanged) return new Set(mine.map((id) => id.slice(0, 15)));
-    runEnd ??= runEndOnOrgClock(org, writtenUntil(run));
+    runEnd ??= endOnOrgClock(org, run);
     return unchangedSinceTheRun(
       org,
       [{ objectApiName, ids: mine }],
@@ -939,7 +963,8 @@ export interface ChangedBetween {
  * Of the records a run wrote over, per earlier run of the same target, those
  * someone changed since that run or as it still wrote, before this one: the
  * org dated each modified after the earlier run's last write — on the org's
- * clock, with the leeway a removal reads it with — and before this run first
+ * clock, by the reading that run kept of it, with the leeway a removal reads
+ * it with — and before this run first
  * wrote it (`SyncRunKept.heldBefore`), as someone other than the user the
  * removal writes as; or before that last write, by someone the earlier run's
  * own removal would keep it for (`changedAsEarlierRunWrote`). Where people
@@ -951,7 +976,10 @@ export async function changedBetweenRuns(
   run: Pick<SyncRunKept, 'heldBefore'>,
   earlierRuns: ReadonlyArray<
     RunWrittenOver &
-      Pick<SyncRunKept, 'startedAt' | 'firstWrittenAt' | 'lastWriteAt' | 'lastWrittenAt' | 'end'>
+      Pick<
+        SyncRunKept,
+        'startedAt' | 'firstWrittenAt' | 'lastWriteAt' | 'lastWrittenAt' | 'end' | 'clock'
+      >
   >,
 ): Promise<Map<string, ChangedBetween>> {
   const between = new Map<string, ChangedBetween>();
@@ -960,22 +988,20 @@ export async function changedBetweenRuns(
   if (held.length === 0 || earlierRuns.length === 0) return between;
   const writerOf = writerOnce(org);
   const writer = await writerOf();
-  const ahead = await orgAheadOf(org);
+  let now: Promise<number> | undefined;
   for (const other of earlierRuns) {
-    const lastWrite = Date.parse(writtenUntil(other) ?? '');
     // An earlier run whose last write is unknown: every record reads as
     // changed since it, as its own removal reads them.
-    const end = Number.isFinite(lastWrite)
-      ? lastWrite + ahead + CLOCK_LEEWAY_MS
-      : Number.NEGATIVE_INFINITY;
+    const wrote = await wroteOnOrgClock(other, writtenUntil(other), () => {
+      now ??= orgAheadOf(org);
+      return now;
+    });
     const theirs = new Set<string>();
     for (const [key, { at, by }] of held) {
-      if (!(Date.parse(at) > end)) continue;
+      if (!(Date.parse(at) > wrote.end)) continue;
       if (writer !== undefined && by !== undefined && by.slice(0, 15) === writer) continue;
       theirs.add(key);
     }
-    const start = Date.parse(other.firstWrittenAt ?? other.startedAt) + ahead - CLOCK_LEEWAY_MS;
-    const wrote = { start, end };
     const asItWrote = await changedAsEarlierRunWrote(org, other, found, wrote, writerOf);
     for (const [key] of asItWrote ? held : []) {
       if (asItWrote?.whose(key)?.by === 'someone') theirs.add(key);

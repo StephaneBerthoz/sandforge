@@ -38,8 +38,9 @@ import {
 } from '../forge/changedWhileWriting.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
+import { aheadAt, type ClockReading } from './clockReadings.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
-import { orgAheadOf, runEndOnOrgClock, writerOnce } from './SyncRunRestore.js';
+import { orgAheadOf, writerOnce } from './SyncRunRestore.js';
 
 /** What the last change of a record is read from. */
 export const WHO_CHANGED_COLUMNS: readonly string[] = ['LastModifiedDate', 'LastModifiedById'];
@@ -251,6 +252,28 @@ export interface OverwritingRun {
   firstWrittenAt?: string;
   overwritten?: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>;
   removal?: { removalSpans?: readonly ForgeRemovalSpan[] };
+  clock?: readonly ClockReading[];
+}
+
+/**
+ * When a run wrote, on the org's clock, give or take the leeway: each end of
+ * it by the reading the run kept nearest to it (`SyncRunKept.clock`), or, for
+ * a run that kept none, by how far that clock stands ahead `now`. Its end is
+ * minus infinity when its last write is unknown.
+ */
+export async function wroteOnOrgClock(
+  run: Pick<OverwritingRun, 'startedAt' | 'firstWrittenAt' | 'clock'>,
+  lastWriteAt: string | undefined,
+  now: () => Promise<number>,
+): Promise<Wrote> {
+  const first = run.firstWrittenAt ?? run.startedAt;
+  const last = Date.parse(lastWriteAt ?? '');
+  return {
+    start: Date.parse(first) + (aheadAt(run.clock, first) ?? (await now())) - CLOCK_LEEWAY_MS,
+    end: Number.isFinite(last)
+      ? last + (aheadAt(run.clock, last) ?? (await now())) + CLOCK_LEEWAY_MS
+      : Number.NEGATIVE_INFINITY,
+  };
 }
 
 /**
@@ -279,11 +302,8 @@ export function changesOfOverwritten(
       yield* overwritten;
     },
     wrote: async () => {
-      const ahead = await orgAheadOf(org);
-      return {
-        start: Date.parse(run.firstWrittenAt ?? run.startedAt) + ahead - CLOCK_LEEWAY_MS,
-        end: await runEndOnOrgClock(org, of.lastWriteAt, ahead),
-      };
+      let ahead: Promise<number> | undefined;
+      return wroteOnOrgClock(run, of.lastWriteAt, () => (ahead ??= orgAheadOf(org)));
     },
     users: of.runUserId ? [of.runUserId] : [],
     writer: writerOnce(org),
