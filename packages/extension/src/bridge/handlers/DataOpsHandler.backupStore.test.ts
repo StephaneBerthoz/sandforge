@@ -7,6 +7,7 @@ import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import type { BaseMessage } from '@sandforge/shared';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { forgetRefusedSessions, noteRefusedSession } from '../../core/connection/refusedSession.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -494,6 +495,36 @@ describe('DataOpsHandler backup record storage', () => {
       );
       expect(postedOf(deps, 'backup:list:result')[0]?.payload).toMatchObject({
         backups: [{ status: 'failed', partial: true }],
+      });
+    });
+
+    it('says what it kept, then whose session it was, when the org ends the session part way', async () => {
+      const { handler, deps } = createHarness();
+      pagedOrg(contactsOf(1_234), {
+        onPage: (page) => {
+          if (page !== 3) return;
+          noteRefusedSession({ org: 'org-1', alias: 'DEV', renewal: 'Reconnect it.' });
+          throw Object.assign(new Error('Session expired or invalid'), {
+            name: 'INVALID_SESSION_ID',
+            errorCode: 'INVALID_SESSION_ID',
+          });
+        },
+      });
+
+      try {
+        await handler.handle(backupMsg('bk-session', ['Contact']));
+      } finally {
+        forgetRefusedSessions();
+      }
+
+      expect(postedOf(deps, 'dataops:error')[0]?.payload).toMatchObject({
+        code: 'UNKNOWN',
+        orgId: 'org-1',
+        sessionEnded: true,
+        message:
+          'INVALID_SESSION_ID: Session expired or invalid — the backup keeps the 1000 record(s) ' +
+          'read before it stopped, listed as partial: Contact 1000 of 1234 (the read failed). ' +
+          'The session with "DEV" expired while it was used. Reconnect it.',
       });
     });
 

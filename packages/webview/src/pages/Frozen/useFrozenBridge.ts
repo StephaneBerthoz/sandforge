@@ -8,6 +8,7 @@ import type {
   FrozenVerifyVerdict,
 } from '@sandforge/shared';
 
+import { offerReconnect } from '../../bridge/offerReconnect';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import type { BridgeMutationState } from '../../hooks/useBridgeMutation';
 import { useMessageListener } from '../../hooks/useMessageBus';
@@ -15,6 +16,7 @@ import type { BaseMessage } from '@sandforge/shared';
 import { useFrozenStore } from '../../stores/useFrozenStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { muteRefusalWords } from '../../utils/muteRefusal';
+import { panelRefusalWords } from '../../utils/runCheckpoint';
 import { frozenErrorWords } from './frozenErrorWords';
 import type { FrozenErrorPayload } from './frozenErrorWords';
 import { orgDisplayName } from '@sandforge/shared';
@@ -22,8 +24,9 @@ import { orgDisplayName } from '@sandforge/shared';
 /**
  * Words a `frozen:*:error` payload in the interface language, or `undefined`
  * to show the host's English: the host words its refusals for its log and the
- * command line. A load asked to mute that could not be, and every refusal
- * {@link frozenErrorWords} knows, each naming an org as the panel does.
+ * command line. A load asked to mute that could not be, every refusal
+ * {@link frozenErrorWords} knows, each naming an org as the panel does, and
+ * those every page words alike, an org's session that ended among them.
  */
 export function useFrozenErrorWords(): (
   payload: FrozenErrorPayload | undefined,
@@ -40,7 +43,8 @@ export function useFrozenErrorWords(): (
       );
     return (
       muteRefusalWords(payload?.code, payload?.message, translate) ??
-      frozenErrorWords(payload, translate, aliasOf)
+      frozenErrorWords(payload, translate, aliasOf) ??
+      panelRefusalWords(payload?.code, { ...payload }, translate)
     );
   };
 }
@@ -110,6 +114,7 @@ export function useFrozenMutation<T>(
       code: payload?.code ?? 'UNKNOWN',
       retryable: payload?.retryable ?? false,
     });
+    offerReconnect({ ...payload });
     mutation.reset();
   });
 

@@ -47,3 +47,22 @@ export function isAuthError(err: unknown): boolean {
   // could not be parsed into a Salesforce error).
   return /\b401\b/.test(message) && /unauthorized/i.test(message);
 }
+
+/** The words an org, or its transport, refuses a session in, with nothing said beside them. */
+const REFUSAL_ALONE =
+  /^(?:(?:INVALID_SESSION_ID|INVALID_AUTH_HEADER|SESSION_EXPIRED)\b[:\s]*)*(?:Session expired or invalid|(?:HTTP\s)?401[:\s]*Unauthorized)?\.?$/;
+
+/**
+ * Whether an error is the refusal of the session itself, as jsforce throws it
+ * or in its bare words, and says nothing more: neither what the run had done
+ * by then, nor what it was doing, which whoever words the refusal keeps.
+ */
+export function isRefusalAlone(err: unknown): boolean {
+  if (!isAuthError(err)) return false;
+  // jsforce names its error after the org's code, a SOAP fault's with its prefix.
+  const { errorCode, name } = Object(err) as { errorCode?: unknown; name?: unknown };
+  if (typeof errorCode === 'string' && errorCode === name) {
+    return AUTH_ERROR_CODES.includes(errorCode.replace(/^\w+:/, ''));
+  }
+  return REFUSAL_ALONE.test(extractErrorMessage(err).trim());
+}

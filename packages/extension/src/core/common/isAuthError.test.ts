@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isAuthError } from './isAuthError.js';
+import { isAuthError, isRefusalAlone } from './isAuthError.js';
 
 describe('isAuthError', () => {
   it('detects Salesforce auth error codes inside the message', () => {
@@ -49,5 +49,43 @@ describe('isAuthError', () => {
     expect(isAuthError(undefined)).toBe(false);
     expect(isAuthError(null)).toBe(false);
     expect(isAuthError(42)).toBe(false);
+  });
+});
+
+describe('isRefusalAlone', () => {
+  const RAW = 'Session expired or invalid';
+
+  it.each([
+    ['its message', new Error(RAW)],
+    ['its code and its message', new Error(`INVALID_SESSION_ID: ${RAW}`)],
+    ['its code alone', new Error('INVALID_AUTH_HEADER')],
+    ['a string', `INVALID_SESSION_ID: ${RAW}.`],
+    ['an HTTP answer with no body to read', new Error('401 Unauthorized')],
+    [
+      'the error jsforce gives a REST call',
+      Object.assign(new Error('This session is not valid for use with the REST API'), {
+        name: 'INVALID_SESSION_ID',
+        errorCode: 'INVALID_SESSION_ID',
+      }),
+    ],
+    [
+      'the fault of a SOAP call',
+      Object.assign(
+        new Error('INVALID_SESSION_ID: Invalid Session ID found in SessionHeader: Illegal Session'),
+        { name: 'sf:INVALID_SESSION_ID', errorCode: 'sf:INVALID_SESSION_ID' },
+      ),
+    ],
+  ])('holds for the refusal as the org gave it: %s', (_case, err) => {
+    expect(isRefusalAlone(err)).toBe(true);
+  });
+
+  it.each([
+    ['what a run did', new Error(`INVALID_SESSION_ID: ${RAW} — 12 masked before it stopped`)],
+    ['what a load left', new Error(`INVALID_SESSION_ID: ${RAW}\nThe load failed after it wrote`)],
+    ['what was being read', new Error(`Account could not be described: ${RAW}`)],
+    ['nothing of a session', new Error('No such column')],
+    ['nothing at all', undefined],
+  ])('does not for an error that says %s', (_case, err) => {
+    expect(isRefusalAlone(err)).toBe(false);
   });
 });

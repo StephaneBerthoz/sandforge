@@ -210,6 +210,37 @@ describe('sendHandlerError', () => {
       expect(sent(refusal(), 'RUN_STOPPED')).toMatchObject({
         code: 'RUN_STOPPED',
         orgId: 'org-2',
+        sessionEnded: true,
+      });
+    });
+
+    it.each([
+      [
+        'what the run did',
+        new Error('INVALID_SESSION_ID: Session expired or invalid — 12 records were written'),
+        'INVALID_SESSION_ID: Session expired or invalid — 12 records were written. The session ' +
+          'with "DEV" expired while it was used. Reconnect it.',
+      ],
+      [
+        'what it was reading',
+        new Error('Account could not be described: INVALID_SESSION_ID: Session expired or invalid'),
+        'Account could not be described: INVALID_SESSION_ID: Session expired or invalid. The ' +
+          'session with "DEV" expired while it was used. Reconnect it.',
+      ],
+      [
+        'how it is renewed',
+        new Error(
+          'DEV refused the session (Session expired or invalid): reconnect it, then retry.',
+        ),
+        'DEV refused the session (Session expired or invalid): reconnect it, then retry.',
+      ],
+    ])('keeps the words of an error that says %s', (_case, err, message) => {
+      // Under ORG_AUTH_EXPIRED the panel says its own words, and those were lost.
+      expect(sent(err, 'LOAD_ERROR')).toMatchObject({
+        code: 'LOAD_ERROR',
+        orgId: 'org-2',
+        sessionEnded: true,
+        message,
       });
     });
 

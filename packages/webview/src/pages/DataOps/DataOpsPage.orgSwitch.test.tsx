@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
 import { sandboxOrg, settle, type SentMessage } from '../../hooks/testing/hostDouble';
+import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { DataOpsPage } from './DataOpsPage';
 
@@ -236,5 +237,40 @@ describe('DataOpsPage once another org is picked', () => {
     expect(screen.queryByTestId('backup-bk-of-uat')).not.toBeInTheDocument();
     await answerAll();
     expect(screen.queryByTestId('backup-bk-of-uat')).not.toBeInTheDocument();
+  });
+});
+
+describe('DataOpsPage as the org ends the session of a masking part way', () => {
+  beforeEach(() => {
+    host.clear();
+    answered.clear();
+    useNotificationStore.setState({ notifications: [] });
+    useOrgStore.setState({ orgs: [sandboxOrg('org-1', 'uat')], selectedOrgId: 'org-1' });
+  });
+  afterEach(cleanup);
+
+  it('says how many records still hold their original values, and offers Reconnect', async () => {
+    await maskUat();
+    host.answerLast('dataops:anonymize', 'dataops:error', {
+      message:
+        'INVALID_SESSION_ID: Session expired or invalid — 200 masked before it stopped; 400 ' +
+        'still hold their original values (Contact 400). The session with "uat" expired while ' +
+        'it was used.',
+      code: 'UNKNOWN',
+      retryable: false,
+      orgId: 'org-1',
+      sessionEnded: true,
+      recordsNotMasked: 400,
+    });
+    await answerAll();
+
+    expect(screen.getByTestId('dataops-error')).toHaveTextContent(
+      '200 masked before it stopped; 400 still hold their original values (Contact 400).',
+    );
+    const offered = useNotificationStore
+      .getState()
+      .notifications.flatMap((toast) => toast.actions ?? [])
+      .map((action) => action.command);
+    expect(offered).toEqual(['org-reconnect']);
   });
 });

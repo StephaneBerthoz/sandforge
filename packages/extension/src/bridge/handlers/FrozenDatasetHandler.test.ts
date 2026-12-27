@@ -42,6 +42,7 @@ import type {
 } from '@sandforge/shared';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { forgetRefusedSessions, noteRefusedSession } from '../../core/connection/refusedSession.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
@@ -1774,6 +1775,52 @@ describe('FrozenDatasetHandler', () => {
         expect(String(error.payload.message)).toContain(
           'The load failed after it had created 2 record(s) (Account: 2).',
         );
+      });
+
+      it('says what a load left unnamed in the target, then whose session it was, when the org ends the session part way', async () => {
+        const { config } = writeDataset();
+        wire(config);
+        loaderLoad.mockImplementation(async () => {
+          noteRefusedSession({ org: 'org-2', alias: 'DEV', renewal: 'Reconnect it.' });
+          throw new FrozenLoadFailedError(
+            Object.assign(new Error('Session expired or invalid'), {
+              name: 'INVALID_SESSION_ID',
+              errorCode: 'INVALID_SESSION_ID',
+            }),
+            {
+              perObject: [
+                {
+                  objectApiName: 'Account',
+                  fromFiles: 2,
+                  inserted: 2,
+                  reused: 0,
+                  skippedDuplicates: [],
+                  failed: [],
+                },
+              ],
+              placeholders: [],
+              purge: { deleted: {}, deactivated: {}, failures: [] },
+            },
+            'ENOSPC: no space left on device',
+          );
+        });
+
+        try {
+          await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-2' }));
+        } finally {
+          forgetRefusedSessions();
+        }
+
+        expect(posted(deps, 'frozen:load:error')[0]?.payload).toMatchObject({
+          code: 'LOAD_ERROR',
+          orgId: 'org-2',
+          sessionEnded: true,
+          message:
+            'INVALID_SESSION_ID: Session expired or invalid\nThe load failed after it had ' +
+            'created 2 record(s) (Account: 2). The mapping could not be written, and nothing ' +
+            'names what it created — no removal or reload will find it: ENOSPC: no space left ' +
+            'on device. The session with "DEV" expired while it was used. Reconnect it.',
+        });
       });
 
       it('ends a load the cancel stopped as aborted, recorded with what it wrote', async () => {

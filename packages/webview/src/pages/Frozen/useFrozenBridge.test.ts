@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
-import '../../i18n';
+import i18n from '../../i18n';
 import { useFrozenStore } from '../../stores/useFrozenStore';
+import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useFrozenMutation, useFrozenPushChannels } from './useFrozenBridge';
 import type { BridgeMutationState } from '../../hooks/useBridgeMutation';
@@ -202,6 +203,45 @@ describe('useFrozenMutation, the refusals a first run meets', () => {
       code: 'GUARD_REFUSED',
       message:
         'UAT is the org this dataset was extracted from: a load never goes back into its source, and nothing was written. Pick another sandbox as the target.',
+    });
+  });
+
+  describe('of a session the org ended', () => {
+    const offered = () =>
+      useNotificationStore
+        .getState()
+        .notifications.flatMap((toast) => toast.actions ?? [])
+        .map((action) => action.command);
+
+    beforeEach(() => useNotificationStore.setState({ notifications: [] }));
+
+    it('keeps what the load left in the target, and offers Reconnect', () => {
+      const message =
+        'INVALID_SESSION_ID: Session expired or invalid\nThe load failed after it had created 2 ' +
+        'record(s) (Account: 2). The mapping could not be written, and nothing names what it created';
+      refused('frozen:load', {
+        message,
+        code: 'LOAD_ERROR',
+        orgId: 'org-uat',
+        sessionEnded: true,
+      });
+
+      expect(useFrozenStore.getState().lastError).toMatchObject({ code: 'LOAD_ERROR', message });
+      expect(offered()).toEqual(['org-reconnect']);
+    });
+
+    it('says it in the interface language when the error says nothing more, and offers Reconnect', () => {
+      refused('frozen:select', {
+        message: 'ORG_AUTH_EXPIRED: The session with "UAT" expired while it was used.',
+        code: 'ORG_AUTH_EXPIRED',
+        orgId: 'org-uat',
+        sessionEnded: true,
+      });
+
+      expect(useFrozenStore.getState().lastError?.message).toBe(
+        `${i18n.t('errors.orgAuthExpired.explanation')} ${i18n.t('errors.orgAuthExpired.action')}`,
+      );
+      expect(offered()).toEqual(['org-reconnect']);
     });
   });
 

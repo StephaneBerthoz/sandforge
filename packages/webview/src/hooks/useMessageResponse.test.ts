@@ -695,6 +695,33 @@ describe('useMessageResponse', () => {
       });
     });
 
+    it('keeps what a run did before its session ended, and offers Reconnect on its org', () => {
+      useNotificationStore.setState({ notifications: [] });
+      useOrgStore.setState({
+        orgs: [{ id: 'org-7', alias: 'my-dev-org', username: 'u@example.com' }] as never,
+      });
+      const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+      act(() => {
+        result.current.setLoading(true);
+        result.current.listen('req-1');
+      });
+      const message =
+        'INVALID_SESSION_ID: Session expired or invalid — 200 masked before it stopped; 400 ' +
+        'still hold their original values (Contact 400).';
+      act(() => {
+        simulateResponse(
+          'org:error',
+          { message, code: 'UNKNOWN', orgId: 'org-7', sessionEnded: true },
+          'req-1',
+        );
+      });
+
+      expect(result.current.error).toBe(message);
+      expect(useNotificationStore.getState().notifications.map((toast) => toast.message)).toEqual([
+        i18n.t('bridge.sessionExpired.message', { org: 'my-dev-org' }),
+      ]);
+    });
+
     it('says an import that found no org in the CLI by the catalogue, with no terminal command', () => {
       const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
       act(() => {

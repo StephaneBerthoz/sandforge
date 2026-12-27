@@ -17,6 +17,7 @@ import type { BaseMessage, ForgeTargetAutomation } from '@sandforge/shared';
 import { DataOpsHandler } from './DataOpsHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { forgetRefusedSessions, noteRefusedSession } from '../../core/connection/refusedSession.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
@@ -1240,6 +1241,41 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
           'still hold their original values (Contact 200). 200 of the 200 record(s) read back ' +
           'by Id already held what the call had sent, and were not written again.',
       });
+    });
+
+    it('says, as the org ends its session part way, how many records still hold their values, then whose session it was', async () => {
+      const org = contactsOrg(600);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      const inner = org.connection.sobject;
+      let calls = 0;
+      org.connection.sobject = () => ({
+        update: async (batch) => {
+          calls += 1;
+          if (calls === 1) return inner().update(batch);
+          // Heard on the connection before the call fails, as the pool's is.
+          noteRefusedSession({ org: 'org-1', alias: 'ORG', renewal: 'Reconnect it.' });
+          throw orgError('INVALID_SESSION_ID', 'Session expired or invalid');
+        },
+      });
+      const run = processOver();
+      try {
+        await run.send('dataops:anonymize', MASK, 'run-1');
+      } finally {
+        forgetRefusedSessions();
+      }
+
+      expect(unmasked(org.rows)).toBe(400);
+      expect(run.last('dataops:error')?.payload).toMatchObject({
+        recordsNotMasked: 400,
+        orgId: 'org-1',
+        sessionEnded: true,
+        message:
+          'INVALID_SESSION_ID: Session expired or invalid — 200 masked before it stopped; 400 ' +
+          'still hold their original values (Contact 400). The session with "ORG" expired while ' +
+          'it was used. Reconnect it.',
+      });
+      // A code the panel has words of its own for would hide what the run did.
+      expect(run.last('dataops:error')?.payload.code).toBe('UNKNOWN');
     });
 
     it('leaves the run before resumable when the run after it sent no call', async () => {

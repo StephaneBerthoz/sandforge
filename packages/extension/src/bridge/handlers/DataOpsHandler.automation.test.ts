@@ -8,6 +8,7 @@ import type { BaseMessage, ForgeTargetAutomation, ForgeTargetFlow } from '@sandf
 import { DataOpsHandler } from './DataOpsHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { forgetRefusedSessions, noteRefusedSession } from '../../core/connection/refusedSession.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -814,6 +815,49 @@ describe('DataOpsHandler — the automation a masking and a restore fire, asked 
         level: 'warning',
         message: expect.stringContaining('during the restore, for records it put back'),
       });
+    });
+
+    it('says what they wrote, then whose session it was, when the org ends the session before the restore ends', async () => {
+      read.mockResolvedValue(runs([]));
+      const rows = contactsOf(201);
+      orgOf(rows);
+      await send(
+        'dataops:anonymize',
+        { ...masking, snapshot: true, acceptAutomation: true },
+        'snap',
+      );
+      const snapshot = last('dataops:anonymize:response')?.payload.snapshot as {
+        operationId: string;
+      };
+      read.mockResolvedValue(ruled);
+      const { upsert } = orgOf(rows, undefined, { sets: [], items: [] });
+      const answered = upsert.getMockImplementation();
+      if (!answered) throw new Error('the org answers no upsert');
+      upsert.mockImplementationOnce(answered).mockImplementationOnce(async () => {
+        noteRefusedSession({ org: 'org-1', alias: 'ORG', renewal: 'Reconnect it.' });
+        throw Object.assign(new Error('Session expired or invalid'), {
+          name: 'INVALID_SESSION_ID',
+          errorCode: 'INVALID_SESSION_ID',
+        });
+      });
+
+      try {
+        await send(
+          'dataops:rollback',
+          { orgId: 'org-1', operationId: snapshot.operationId, acceptAutomation: true },
+          'restore-session',
+        );
+      } finally {
+        forgetRefusedSessions();
+      }
+
+      expect(upsert).toHaveBeenCalledTimes(2);
+      const failed = last('dataops:error')?.payload;
+      expect(failed).toMatchObject({ orgId: 'org-1', sessionEnded: true });
+      expect(failed?.code).not.toBe('ORG_AUTH_EXPIRED');
+      expect(String(failed?.message)).toMatch(
+        /^INVALID_SESSION_ID: Session expired or invalid The duplicate rules of ORG on Contact .* wrote 1 duplicate record set\(s\) and 200 item\(s\) during the restore.* The session with "ORG" expired while it was used\. Reconnect it\.$/,
+      );
     });
   });
 

@@ -571,9 +571,7 @@ export function useMessageResponse<T>(
           setError(words);
           setLoading(false);
           setTimedOut(false);
-          if (code === 'ORG_AUTH_EXPIRED') {
-            offerReconnect(eventData.payload as Record<string, unknown> | undefined);
-          }
+          offerReconnect(eventData.payload as Record<string, unknown> | undefined);
         };
         window.addEventListener('message', errorListener);
         removeErrorListener = () => window.removeEventListener('message', errorListener);

@@ -16,7 +16,7 @@ import {
   orgDisplayName,
 } from '@sandforge/shared';
 import { extractErrorMessage, extractErrorCode } from '../../core/common/extractErrorMessage.js';
-import { isAuthError } from '../../core/common/isAuthError.js';
+import { isAuthError, isRefusalAlone } from '../../core/common/isAuthError.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { refusedSession } from '../../core/connection/refusedSession.js';
 import { ForgeTargetLostError } from '../../modules/forge/targetWatch.js';
@@ -577,25 +577,53 @@ export interface HandlerErrorOptions {
   extraPayload?: Record<string, unknown>;
 }
 
+/** What the page is told of a connection that failed the request: see {@link connectionFailureOf}. */
+interface ConnectionFailure {
+  /** The org it failed on. */
+  orgId: string;
+  /** The code the panel words it by; none when the error's own words are kept. */
+  code?: OrgConnectionError['code'];
+  message: string;
+  /** Whether the org takes the session no longer, which its Reconnect renews. */
+  sessionEnded: boolean;
+}
+
+/** An error that already says how the session is renewed. */
+const SAYS_HOW_TO_RENEW = /\breconnect\b|\bsf org login\b/i;
+
 /**
  * The connection failure `err` is, or stands for: one of a connection asked
  * for, or a session an org refused part way through the operation, whose raw
  * words — "Session expired or invalid" — name neither the org nor Reconnect.
  * Of an operation on two orgs, the org is the one whose call was refused.
- * A clone whose target went says itself what it wrote and how it is resumed.
+ *
+ * The panel says its own words for an ended session's code, and nothing of
+ * the message beside it: an error that says more than the refusal — how many
+ * records a masking left with their original values — keeps its words and
+ * its handler's code, the org and what renews its session said after them.
+ * A clone whose target went says that itself.
  */
-function connectionFailureOf(err: unknown): OrgConnectionError | undefined {
-  if (err instanceof OrgConnectionError) return err;
-  if (err instanceof ForgeTargetLostError || !isAuthError(err)) return undefined;
-  const refused = refusedSession();
-  return refused === undefined
-    ? undefined
-    : new OrgConnectionError(
-        'ORG_AUTH_EXPIRED',
-        refused.org,
-        `The session with "${refused.alias}" expired while it was used. ${refused.renewal} ` +
-          `(cause: ${extractErrorMessage(err)})`,
-      );
+function connectionFailureOf(err: unknown): ConnectionFailure | undefined {
+  if (err instanceof OrgConnectionError) {
+    const { orgId, code } = err;
+    const message = extractErrorMessage(err);
+    return { orgId, code, message, sessionEnded: code === 'ORG_AUTH_EXPIRED' };
+  }
+  const refused = isAuthError(err) ? refusedSession() : undefined;
+  if (refused === undefined) return undefined;
+  const said = extractErrorMessage(err);
+  const ended = `The session with "${refused.alias}" expired while it was used. ${refused.renewal}`;
+  if (isRefusalAlone(err)) {
+    const known = new OrgConnectionError(
+      'ORG_AUTH_EXPIRED',
+      refused.org,
+      `${ended} (cause: ${said})`,
+    );
+    return connectionFailureOf(known);
+  }
+  const saysIt = err instanceof ForgeTargetLostError || SAYS_HOW_TO_RENEW.test(said);
+  const message = saysIt ? said : `${said}${/[.!?]$/.test(said) ? '' : '.'} ${ended}`;
+  return { orgId: refused.org, message, sessionEnded: true };
 }
 
 /** A handler's code for whatever failed it, which says less than why the connection did. */
@@ -635,18 +663,15 @@ export function sendHandlerError(
   // error names them without each handler having to: the panel words the
   // code and offers Reconnect on the org where the run failed.
   const connection = connectionFailureOf(err);
-  const message = extractErrorMessage(connection ?? err);
+  const said = extractErrorMessage(err);
+  const message = connection?.message ?? said;
   const orphan = UNCORRELATED in origin;
-  const code =
-    connection && CATCH_ALL_CODE.test(options.code ?? 'UNKNOWN')
-      ? connection.code
-      : (options.code ?? 'UNKNOWN');
+  const given = options.code ?? 'UNKNOWN';
+  const code = CATCH_ALL_CODE.test(given) ? (connection?.code ?? given) : given;
   if (!orphan) {
     noteHintShownInPanel(deps.broker, message, code);
     // What `operation:failed` says of the same failure keeps the org's words.
-    if (connection !== undefined && connection !== err) {
-      noteHintShownInPanel(deps.broker, extractErrorMessage(err), options.code ?? 'UNKNOWN');
-    }
+    if (message !== said) noteHintShownInPanel(deps.broker, said, given);
   }
   deps.log(
     `[ERR] ${context}: ${message}${orphan ? ` (uncorrelated: ${String(origin.reason)})` : ''}`,
@@ -665,6 +690,8 @@ export function sendHandlerError(
       code,
       retryable: options.retryable ?? false,
       ...(connection ? { orgId: connection.orgId } : {}),
+      // Offers Reconnect on that org, under whatever code the error came.
+      ...(connection?.sessionEnded ? { sessionEnded: true } : {}),
       ...options.extraPayload,
     },
   };

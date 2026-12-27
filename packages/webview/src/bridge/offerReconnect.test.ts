@@ -31,8 +31,16 @@ describe('offerReconnect', () => {
     });
   });
 
-  it('offers nothing when the error names no org', () => {
+  it('offers it beside an error that keeps its own words, said to be of an ended session', () => {
+    offerReconnect({ code: 'UNKNOWN', orgId: 'org-1', sessionEnded: true });
+
+    expect(useNotificationStore.getState().notifications).toHaveLength(1);
+  });
+
+  it('offers nothing when the error names no org, or is of another failure', () => {
     offerReconnect({ code: 'ORG_AUTH_EXPIRED' });
+    offerReconnect({ sessionEnded: true });
+    offerReconnect({ code: 'SCRATCH_ORG_EXPIRED', orgId: 'org-1' });
     offerReconnect(undefined);
 
     expect(useNotificationStore.getState().notifications).toHaveLength(0);
