@@ -163,7 +163,12 @@ import {
   keptForThoseThatStay,
   keptLines,
 } from '../removal/keptWords.js';
-import { previewObjectLines } from '../removal/previewWords.js';
+import {
+  heldByAutomationNotes,
+  heldCounted,
+  PREVIEW_UNREAD,
+  previewObjectLines,
+} from '../removal/previewWords.js';
 import { namedIn } from '../removal/redatedByAutomation.js';
 import { callWritesOf } from '../removal/writtenOver.js';
 import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
@@ -2205,17 +2210,6 @@ export interface CloneRemovalPreview {
   alreadyHeld?: number;
 }
 
-/**
- * What a preview cannot tell, said with each: what the target's automation
- * does as the records go. What hangs from them is read as the removal reads
- * it: unread, a preview counted to delete the items, prices, products and
- * account of an order changed by hand, which the removal then kept.
- */
-export const CLONE_PREVIEW_UNREAD =
-  "not read by a preview: what the target's automation does as the records go — a trigger " +
-  'or a flow that deletes, keeps or creates other records — and what the org then refuses to ' +
-  'delete for a reason of its own';
-
 /** What `--remove --preview --json` prints: one JSON document, alone on stdout. Exported so it can be tested. */
 export function clonePreviewJson(answer: {
   summary: string;
@@ -2313,7 +2307,7 @@ async function previewRemoval(
     /** Whether a removal has anything to do: its notes say why otherwise. */
     left = true,
   ) => {
-    notes.push(CLONE_PREVIEW_UNREAD);
+    notes.push(PREVIEW_UNREAD);
     if (args.json) {
       process.stdout.write(
         clonePreviewJson({
@@ -2680,14 +2674,7 @@ async function previewRemoval(
         '--leave-undeletable, which removes the rest and leaves those.',
     });
   }
-  const byAutomation = preview.objects.reduce((sum, o) => sum + (o.heldByAutomation ?? 0), 0);
-  if (byAutomation > 0 && !args.sweep) {
-    notes.push(
-      `${byAutomation} record(s) of the run would be kept for records made under them as it ran, ` +
-        `likely by the target's automation: ${sweepOptionWords('--sweep-list')} shows them, and ` +
-        `what ${sweepOptionWords('--sweep')} would take`,
-    );
-  }
+  notes.push(...heldByAutomationNotes(preview.objects, { sweep: args.sweep }));
   // As the removal says it with its plan: run for real, the removal said
   // what stays, and the preview read first to know what it takes did not.
   const withPlan = plan.length > 0 || leftByOtherParts.length > 0;
@@ -2695,7 +2682,7 @@ async function previewRemoval(
   answer(
     {
       planned: preview.objects.reduce((sum, object) => sum + object.planned, 0),
-      objects: preview.objects,
+      objects: heldCounted(preview.objects),
       ...(undeletable.length > 0 ? { undeletable } : {}),
       userNames: preview.userNames,
       ...(withPlan ? { alreadyHeld: heldRecordsStaying(summary) } : {}),

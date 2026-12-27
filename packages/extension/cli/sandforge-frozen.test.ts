@@ -9,7 +9,6 @@ import {
   discoveryLine,
   frozenInterruptedLine,
   frozenRecordTypeLines,
-  FROZEN_PREVIEW_UNREAD,
   goneFirstIdsOf,
   messageLines,
   parseArgs,
@@ -19,6 +18,7 @@ import {
   removalPreviewLines,
   typeOrg,
 } from './sandforge-frozen.js';
+import { PREVIEW_UNREAD } from './removal/previewWords.js';
 
 /** A command line, as `process.argv` hands it over. */
 function argv(...args: string[]): string[] {
@@ -400,7 +400,7 @@ describe('removalPreviewLines', () => {
       'kept: the platform does not delete them — BusinessHours (1)',
       'a removal would be refused (GUARD_BLOCKED): Operation blocked by Production Guard: ' +
         'delete is not allowed',
-      FROZEN_PREVIEW_UNREAD,
+      PREVIEW_UNREAD,
     ]);
   });
 
@@ -431,8 +431,21 @@ describe('removalPreviewLines', () => {
     expect(removalPreviewLines(preview).at(-1)).toBe(
       'the same command without --preview takes the load back',
     );
+    // What only the target's flow made holds a contact, until the sweep is asked for too.
+    const held = {
+      ...preview,
+      objects: [
+        { ...contact, toDelete: 0, keptDependents: 1, heldBy: ['Task'], heldByAutomation: 1 },
+      ],
+    };
+    const said = removalPreviewLines(held);
+    expect(said).toContain('  Contact: 1 kept for records that stay (Task) of 1');
+    expect(said.some((line) => line.includes('1 record(s) of the load would be kept'))).toBe(true);
+    expect(
+      removalPreviewLines(held, DATASET_WORDS, true).some((line) => line.includes('--sweep')),
+    ).toBe(false);
     expect(removalPreviewLines({ ...preview, planned: 0, objects: [] }).at(-1)).toBe(
-      FROZEN_PREVIEW_UNREAD,
+      PREVIEW_UNREAD,
     );
   });
 });

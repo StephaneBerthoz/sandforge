@@ -21,7 +21,6 @@ vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
 import { loadOrg, makeConn } from './sfSession.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import {
-  CLONE_PREVIEW_UNREAD,
   clonePreviewLines,
   main,
   parseRemoveArgs,
@@ -29,6 +28,7 @@ import {
   runKey,
   type CloneRemovalPreview,
 } from './sandforge-clone.js';
+import { PREVIEW_UNREAD } from './removal/previewWords.js';
 
 /*
  * `--remove … --preview`: what a removal of a clone's run would do, said and
@@ -258,7 +258,7 @@ describe('sandforge-clone --remove --preview', () => {
         ],
       },
     });
-    expect((answer['notes'] as string[]).at(-1)).toBe(CLONE_PREVIEW_UNREAD);
+    expect((answer['notes'] as string[]).at(-1)).toBe(PREVIEW_UNREAD);
     expect(writes.destroy).not.toHaveBeenCalled();
     expect(writes.update).not.toHaveBeenCalled();
     expect(org.all('Contact')).toHaveLength(2);

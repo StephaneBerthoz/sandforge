@@ -1741,6 +1741,9 @@ export const frozenRemovePreviewPayloadSchema = z.object({
   targetOrgId: orgIdSchema,
   loadedAt: z.string().min(1).max(64),
   includeChanged: z.boolean().optional(),
+  // Of a removal asked with its sweep: what that takes holds no record of the load.
+  sweep: z.boolean().optional(),
+  ...sweepClassesShape,
   replay: frozenReplayRefSchema.optional(),
 });
 

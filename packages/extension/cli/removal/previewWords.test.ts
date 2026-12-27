@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RemovalPreviewObject } from '../../src/modules/forge/ForgeRunRemoval.js';
-import { previewObjectLines } from './previewWords.js';
+import { heldByAutomationNotes, heldCounted, previewObjectLines } from './previewWords.js';
 
 const COLLEAGUE = '005000000000002AAA';
 const INTEGRATION = '005000000000003AAA';
@@ -65,6 +65,41 @@ describe('what a preview says of each object, whatever wrote the records', () =>
 
     expect(lines.filter((line) => line.includes('by Data Integration'))).toHaveLength(2);
     expect(lines.filter((line) => line.startsWith('to keep a record'))).toEqual([lines.at(-1)]);
+  });
+
+  it('says what it keeps for records that stay, and which these are', () => {
+    expect(
+      previewObjectLines(
+        [previewed({ toDelete: 3, keptDependents: 2, heldBy: ['Task', 'Case'] })],
+        {
+          includeChanged: false,
+          userNames: {},
+        },
+      ),
+    ).toEqual(['  Account: 3 to delete, 2 kept for records that stay (Task, Case) of 5']);
+  });
+
+  it('counts none kept for those that stay as none, and an object it could not read as not read', () => {
+    const [free, held, unread] = heldCounted([
+      previewed({ toDelete: 5 }),
+      previewed({ toDelete: 3, keptDependents: 2 }),
+      previewed({ unread: 5 }),
+    ]);
+
+    expect(free?.keptDependents).toBe(0);
+    expect(held?.keptDependents).toBe(2);
+    expect(unread).not.toHaveProperty('keptDependents');
+  });
+
+  it('names the sweep that takes what only the automation holds, unless it is asked for or none is', () => {
+    const objects = [{ heldByAutomation: 2 }, {}, { heldByAutomation: 1 }];
+
+    const [note, ...more] = heldByAutomationNotes(objects, { sweep: false, of: 'load' });
+    expect(more).toEqual([]);
+    expect(note).toContain('3 record(s) of the load would be kept for records made under them');
+    expect(note).toContain('--sweep-list shows them, and what --sweep would take');
+    expect(heldByAutomationNotes(objects, { sweep: true })).toEqual([]);
+    expect(heldByAutomationNotes([{}], { sweep: false })).toEqual([]);
   });
 
   it('says "nothing" of an object it would neither take nor leave any of', () => {

@@ -17,6 +17,7 @@ A removal, and the undo of a rewind, keep what a colleague changed while the run
 | `sync --remove`, `seed --remove`, `frozen remove`, `checkpoint replay --remove` and `env destroy`, and their `--sweep`, of a record someone else changed while the run was still writing: deleted it, exit 0 | keep it, exit 3, counted under `keptChangedDuring`; `--include-changed` takes it |
 | `sync --remove` of a record the run wrote over and someone else changed while it was still writing: gave it back its values from before, over that change, exit 0                                            | leaves it as it is, exit 3; `--include-changed` gives them back                  |
 | `checkpoint undo` of what someone else changed while the rewind was still writing: undid it with the rest, exit 0                                                                                            | leaves it as it is, and exits 3                                                  |
+| the previews of `sync --remove`, `seed --remove`, `frozen remove` and `checkpoint replay --remove`: counted under `toDelete` a record the removal keeps for a record that stays and hangs from it            | count it under `keptDependents`, read as the removal reads it                    |
 
 ### Exit codes and refusals
 

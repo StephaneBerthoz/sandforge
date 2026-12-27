@@ -105,6 +105,7 @@ import {
   sweepAuditDetails,
   sweepAuditObjects,
   sweepAutomationOf,
+  sweepParts,
   type SweepInput,
   type SweepTies,
 } from '../../modules/forge/ForgeRunSweep.js';
@@ -6259,7 +6260,8 @@ export class FrozenDatasetHandler implements DomainHandler {
    * per object. Nothing is asked: Production Guard is not consulted for a
    * confirmation, and what it would refuse is said among the refusals, with a
    * target refreshed since the load, which a removal refuses too. No run is
-   * started, the sweep is not read, and nothing goes into the audit trail.
+   * started, and nothing goes into the audit trail. Asked with its sweep, what
+   * that sweep takes holds none of the load's records, as in the removal.
    */
   private async handleRemovePreview(msg: InboundRequest): Promise<void> {
     const parsed = validatePayload(
@@ -6308,7 +6310,15 @@ export class FrozenDatasetHandler implements DomainHandler {
           this.deps.orgRegistry,
           this.deps.orgManager,
         );
-        preview = await this.previewRemovalOf(conn, load, parsed.includeChanged === true);
+        const wouldTake = parsed.sweep
+          ? await this.sweepWouldTake(conn, load, store, parsed, removalAuditOf(source).sasMark)
+          : undefined;
+        preview = await this.previewRemovalOf(
+          conn,
+          load,
+          parsed.includeChanged === true,
+          wouldTake,
+        );
       }
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'frozen:remove:preview:response', {
@@ -6374,18 +6384,25 @@ export class FrozenDatasetHandler implements DomainHandler {
    * What a removal of `load` would do, read before its first write and
    * nothing written: Forge's removal of the records the mapping says the load
    * created and no removal took yet, stopped before its first write, dated as
-   * the removal dates the load (`removalSpanOf`).
+   * the removal dates the load (`removalSpanOf`), what hangs from them read as
+   * it reads it.
+   *
+   * @param automationMade - What the sweep asked with the removal would take.
    */
   private async previewRemovalOf(
     conn: Awaited<ReturnType<typeof getJsforceConnection>>,
     load: RecordedLoad,
     includeChanged: boolean,
+    automationMade?: ReadonlySet<string>,
   ): Promise<Omit<FrozenRemovalPreview, 'refusals'>> {
     const plan = loadRecordsLeft(load);
     const outcome = await removeRunRecords(removalOrg(conn, 'frozen:remove:preview'), plan, {
       ...removalSpanOf(load),
       includeChanged,
+      ...(automationMade ? { automationMade } : {}),
       previewOnly: true,
+      previewHeld: true,
+      sayTakenUnderKept: true,
     });
     if (!outcome.preview) throw new Error('The removal preview stopped before it was through.');
     return {
@@ -6394,6 +6411,32 @@ export class FrozenDatasetHandler implements DomainHandler {
       objects: previewedObjects(outcome.preview.objects),
       userNames: outcome.preview.userNames,
     };
+  }
+
+  /** What the sweep asked with the load's removal would take, read as that sweep reads it, nothing deleted. */
+  private async sweepWouldTake(
+    conn: Awaited<ReturnType<typeof getJsforceConnection>>,
+    load: RecordedLoad,
+    store: SasReferenceIdMappingStore,
+    asked: { includeChanged?: boolean; sweepLate?: boolean; sweepUntied?: boolean },
+    sasMark: string | undefined,
+  ): Promise<ReadonlySet<string>> {
+    const org = sweepOrgOf(conn, 'frozen:remove:preview sweep');
+    const sweptWith = new Set(
+      [load, ...loadsSweptWith(await store.recordedLoads(), load)].map(({ endedAt }) => endedAt),
+    );
+    const parts = sweepParts(
+      org,
+      await this.sweepInputOfLoad(org, load, undefined, store, sweptWith, sasMark),
+      {
+        includeChanged: asked.includeChanged === true,
+        removalSpans: load.removalSpans ?? [],
+        sweepLate: asked.sweepLate === true,
+        sweepUntied: asked.sweepUntied === true,
+      },
+    );
+    await parts.ask();
+    return parts.wouldTake;
   }
 
   /** A preview of the load's removal with nothing read of the org: its load, and what stays. */
@@ -6872,6 +6915,7 @@ export class FrozenDatasetHandler implements DomainHandler {
               onUndeletable: undeletableAsker(this.deps, orgId, 'frozen:remove'),
               beforeFirstWrite: takeLease,
               includeChanged,
+              sayTakenUnderKept: true,
               signal: abortController.signal,
               onProgress: (settled, of, objectApiName) => {
                 const percent = Math.min(100, Math.round((settled / Math.max(of, 1)) * 100));

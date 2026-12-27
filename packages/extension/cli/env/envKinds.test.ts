@@ -925,10 +925,11 @@ describe('a replay resource', () => {
           {
             objectApiName: 'Contact',
             planned: 212,
-            toDelete: 210,
+            toDelete: 208,
             alreadyGone: 1,
             changedSince: 1,
             keptChanged: 1,
+            keptDependents: 2,
             undeletable: 0,
             notVisible: 0,
             unread: 0,
@@ -937,7 +938,10 @@ describe('a replay resource', () => {
       }),
     );
     expect(preview).toMatchObject({
-      preview: { planned: 212, objects: [{ objectApiName: 'Contact', toDelete: 210 }] },
+      preview: {
+        planned: 212,
+        objects: [{ objectApiName: 'Contact', toDelete: 208, keptDependents: 2 }],
+      },
       refusals: [],
     });
     const removed = readRemovalOf(

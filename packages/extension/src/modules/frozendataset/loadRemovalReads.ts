@@ -82,7 +82,11 @@ export function removalSpanOf(
   };
 }
 
-/** What a preview read of each object of a load, as `frozen:remove:preview` answers it. */
+/**
+ * What a preview read of each object of a load, as `frozen:remove:preview`
+ * answers it: those it would keep for records that stay counted where it read
+ * what hangs from them, none included, since left out they read as not read.
+ */
 export function previewedObjects(
   objects: readonly RemovalPreviewObject[],
 ): FrozenRemovalPreviewObject[] {
@@ -96,6 +100,12 @@ export function previewedObjects(
     ...(object.keptChangedDuring ? { keptChangedDuring: object.keptChangedDuring } : {}),
     ...(object.keptRedated ? { keptRedated: object.keptRedated } : {}),
     ...(object.redatedByAutomation ? { redatedByAutomation: object.redatedByAutomation } : {}),
+    ...(object.unread > 0 ? {} : { keptDependents: object.keptDependents ?? 0 }),
+    ...(object.heldBy ? { heldBy: object.heldBy } : {}),
+    ...(object.heldByAutomation ? { heldByAutomation: object.heldByAutomation } : {}),
+    ...(object.cameAlong ? { cameAlong: object.cameAlong } : {}),
+    ...(object.tookAlong ? { tookAlong: object.tookAlong } : {}),
+    ...(object.takenUnderKept ? { takenUnderKept: object.takenUnderKept } : {}),
     changedBy: object.changedBy,
     undeletable: object.undeletable,
     notVisible: object.notVisible,

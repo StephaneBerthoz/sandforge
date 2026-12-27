@@ -83,9 +83,39 @@ describe('previewedObjects', () => {
     };
     const redated = { count: 2, users: [fakeId('005', 6)] };
 
-    expect(previewedObjects([read])).toEqual([read]);
+    expect(previewedObjects([read])).toEqual([{ ...read, keptDependents: 0 }]);
     expect(
       previewedObjects([{ ...read, keptChangedDuring: 1, redatedByAutomation: redated }]),
-    ).toEqual([{ ...read, keptChangedDuring: 1, redatedByAutomation: redated }]);
+    ).toEqual([{ ...read, keptDependents: 0, keptChangedDuring: 1, redatedByAutomation: redated }]);
+  });
+
+  it('says what hangs from the records it keeps and sends, and nothing of an object it could not read', () => {
+    const hung = {
+      keptDependents: 2,
+      heldBy: ['Task'],
+      heldByAutomation: 1,
+      cameAlong: { count: 3, objects: ['FeedItem'] },
+      tookAlong: { count: 1, objects: ['Note'] },
+      takenUnderKept: { count: 4, objects: ['Contact'] },
+    };
+    const read: RemovalPreviewObject = {
+      objectApiName: 'Account',
+      planned: 6,
+      toDelete: 3,
+      alreadyGone: 0,
+      changedSince: 1,
+      keptChanged: 1,
+      changedBy: { [fakeId('005', 6)]: 1 },
+      undeletable: 0,
+      notVisible: 0,
+      unread: 0,
+      reasons: [],
+      ...hung,
+    };
+
+    expect(previewedObjects([read])).toEqual([read]);
+    expect(
+      previewedObjects([{ ...read, unread: 6, toDelete: 0, keptDependents: undefined }])[0],
+    ).not.toHaveProperty('keptDependents');
   });
 });

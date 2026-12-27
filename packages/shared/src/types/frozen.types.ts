@@ -1516,14 +1516,14 @@ export interface FrozenRemovalResult {
 /**
  * What a removal would do with one object's records, read before its first
  * write: Forge's removal preview (`RunRemovalOptions.previewOnly`). `toDelete`,
- * `alreadyGone`, `keptChanged`, `undeletable`, `notVisible` and `unread` add up
- * to `planned`.
+ * `alreadyGone`, `keptChanged`, `keptDependents`, `undeletable`, `notVisible`
+ * and `unread` add up to `planned`.
  */
 export interface FrozenRemovalPreviewObject {
   objectApiName: string;
   /** The load's records of the object a removal sets out to take. */
   planned: number;
-  /** In the org, and sent: the org may still refuse some, or a removal keep some for records that stay. */
+  /** In the org, and sent: the org may still refuse some. */
   toDelete: number;
   /** Found deleted: gone, as a removal counts them. */
   alreadyGone: number;
@@ -1537,6 +1537,17 @@ export interface FrozenRemovalPreviewObject {
   keptRedated?: number;
   /** As the removal counts them: see `ForgeUndoObjectResult.redatedByAutomation`. Absent when none. */
   redatedByAutomation?: ForgeRedatedByAutomation;
+  /**
+   * Kept for records that stay and hang from them, and what else a removal
+   * says of those it sends and keeps: see `ForgeUndoObjectResult`. Each
+   * absent when none.
+   */
+  keptDependents?: number;
+  heldBy?: string[];
+  heldByAutomation?: number;
+  cameAlong?: { count: number; objects: string[] };
+  tookAlong?: { count: number; objects: string[] };
+  takenUnderKept?: { count: number; objects: string[] };
   /** Who last modified the records changed since, by user Id: how many each. */
   changedBy: Record<string, number>;
   /** Of an object the user the removal runs as may not delete: left, never sent. */

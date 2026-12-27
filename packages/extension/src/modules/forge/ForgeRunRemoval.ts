@@ -748,6 +748,14 @@ export interface RunRemovalOptions {
    */
   keptInPlace?: ReadonlySet<string>;
   /**
+   * With `previewHeld`: of the records `ids` of an object, found hanging from
+   * the run's, those a removal gives their values from before back ahead of
+   * its first delete, by their first fifteen characters. By then they hang
+   * where they did before the run, and hold none of its records: a contact a
+   * Sync run moved under an account it created.
+   */
+  givenBackFirst?: (objectApiName: string, ids: readonly string[]) => Promise<ReadonlySet<string>>;
+  /**
    * Say what goes from under the run's records it keeps as changed: what the
    * run wrote under one goes all the same (`ForgeUndoObjectResult.takenUnderKept`).
    * Costs, for each object it keeps some of, its describe and a read per 200
@@ -1282,7 +1290,8 @@ export interface RunRemovalOutcome {
   /**
    * Set with {@link preview}: the run's records it would keep, by key, though
    * their object's other records go — changed since the run, changed records
-   * not included, or an article version kept for its article. The pass after
+   * not included, an article version kept for its article, or, when it reads
+   * what hangs from them, kept for a record that stays. The pass after
    * a removal's deletes takes a duplicate record set once every record it
    * names went: judged by object, a set naming a record the removal sends
    * was one it "may" take, beside one it keeps. Absent when it keeps none so.
@@ -2143,6 +2152,7 @@ export async function removeRunRecords(
         includeChanged: options.includeChanged,
         preview: previewed,
         inPlace,
+        ...(options.givenBackFirst ? { givenBackFirst: options.givenBackFirst } : {}),
         ...(options.goesWithParent ? { goesWithParent: options.goesWithParent } : {}),
         ...(options.goesWithParentReadBelow ? { goesWithParentReadBelow: true } : {}),
         ...(options.alongAccepted ? { alongAccepted: options.alongAccepted } : {}),
@@ -2774,7 +2784,10 @@ async function previewOf(
         object.toDelete -= kept.length;
         object.keptDependents = kept.length;
         object.heldBy = [...verdict.holders];
-        for (const id of kept) reading.held.notSent.add(recordKey(id));
+        for (const key of kept.map(recordKey)) {
+          reading.held.notSent.add(key);
+          reading.kept?.add(key);
+        }
         const byAutomation = kept.filter((id) => verdict.byAutomation.has(recordKey(id)));
         if (byAutomation.length > 0) object.heldByAutomation = byAutomation.length;
       }
@@ -2787,6 +2800,7 @@ async function previewOf(
       if (staying.length > 0) {
         object.toDelete -= staying.length;
         object.keptInPlace = staying.length;
+        for (const key of staying) reading.kept?.add(key);
       }
       const came = new Map<string, string>();
       const took = new Map<string, string>();
@@ -4010,6 +4024,8 @@ interface DependentsContext {
    * of the run that stays with one, before it reads what that one hangs from.
    */
   inPlace?: ReadonlySet<string>;
+  /** Given in a preview alone: see {@link RunRemovalOptions.givenBackFirst}. */
+  givenBackFirst?: RunRemovalOptions['givenBackFirst'];
 }
 
 /** What a removal has done by the time it reads what a preview reads before its first write. */
@@ -4824,6 +4840,7 @@ class DependentsCheck {
         };
       }
       await this.readWhoAdded(answer.records, child, relationship.field);
+      const givenBack = await this.givenBackAmong(child, answer.records);
       const holding = new Set<string>();
       const automation: AutomationHolder[] = [];
       const along: Array<{ parent: string; key: string }> = [];
@@ -4845,6 +4862,7 @@ class DependentsCheck {
           inPlace.push(recordKey(parent));
           continue;
         }
+        if (givenBack?.has(recordKey(row.Id))) continue;
         if (child === FILE_LINK && field === 'LinkedEntityId') this.noteFile(row);
         // Locked under this very record, the row stays because the record does.
         if (this.lockedUnder.get(recordKey(row.Id)) === recordKey(parent)) continue;
@@ -4936,17 +4954,31 @@ class DependentsCheck {
       } catch {
         return undefined;
       }
+      const givenBack = await this.givenBackAmong(child, page);
       let last: unknown;
       for (const row of page) {
         last = (row as { Id?: unknown } | null)?.Id;
         if (typeof last !== 'string') return undefined;
-        if (!goneByThen(recordKey(last))) left.push(row);
+        const key = recordKey(last);
+        if (!goneByThen(key) && !givenBack?.has(key)) left.push(row);
       }
       if (left.length >= DEPENDENTS_READ_LIMIT) return undefined;
       if (page.length < DEPENDENTS_READ_LIMIT) return left;
       after = ` AND Id > '${String(last)}'`;
     }
     return undefined;
+  }
+
+  /** Of `rows` found under the run's records, those a removal gives back first: {@link RunRemovalOptions.givenBackFirst}. */
+  private async givenBackAmong(
+    object: string,
+    rows: readonly unknown[],
+  ): Promise<ReadonlySet<string> | undefined> {
+    const ids = rows.flatMap((row) => {
+      const id = (row as { Id?: unknown } | null)?.Id;
+      return typeof id === 'string' ? [id] : [];
+    });
+    return this.context.givenBackFirst?.(object, ids);
   }
 
   /**
@@ -5510,10 +5542,13 @@ class DependentsCheck {
     } = this.context;
     const { start: runStart, end: runEnd, stoppedAt, linkedLater } = span;
     if (runRecords.has(key)) return reached.has(key) || this.context.stays(key);
-    if (restricted) return true;
+    const swept = this.context.automationMade?.has(key) === true;
+    // A sweep deletes first one the org refuses the parent's delete over: still
+    // there once the removal reads, it holds; in a preview, it has not gone yet.
+    if (restricted) return !(swept && this.context.preview !== undefined);
     // What a granted sweep found made for the run goes with the record it
     // hangs from, whatever its dates: the sweep deletes it anyway.
-    if (this.context.automationMade?.has(key) === true) return false;
+    if (swept) return false;
     if (this.toldToGo(row, object, span)) return false;
     // Set to Draft by this removal, it holds that write's date, not a change.
     if (this.context.alongToDraft?.has(key) === true) return false;

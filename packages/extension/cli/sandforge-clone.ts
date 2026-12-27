@@ -626,7 +626,6 @@ export {
   writeWhole,
   removeMain,
   type CloneRemovalPreview,
-  CLONE_PREVIEW_UNREAD,
   clonePreviewJson,
   clonePreviewLines,
   datedFromItsJournal,

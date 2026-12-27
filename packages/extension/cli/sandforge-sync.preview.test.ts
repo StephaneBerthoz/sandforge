@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { SyncConfig, SyncExecutionResult } from '@sandforge/shared';
 import type { SyncOrchestratorDeps } from '../src/modules/sync/SyncOrchestrator.js';
+import { MEMORY_ORG_USER } from '../src/test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../src/test/memoryRestoreOrg.js';
 import { SYNC_RUNS_DIR } from '../src/modules/sync/SyncRunCreations.js';
 
@@ -250,6 +251,32 @@ describe('sandforge-sync --remove --preview', () => {
     const lines = stdout.trimEnd().split('\n');
     expect(lines.at(-1)).toMatch(/^done in \d+ms$/);
     expect(lines.at(-3)).toBe('the same command without --preview takes the run back');
+  });
+
+  it('counts to delete an account only a record the removal gives back first names, and keeps it once a colleague changed that one', async () => {
+    // The org refuses to delete an account another names as its main one.
+    target = new MemoryRestoreOrg({
+      Account: [{ childSObject: 'Account', field: 'Main__c', restrictedDelete: true }],
+    });
+    vi.mocked(removalOrg).mockReturnValue(target);
+    const runId = await runThatWroteOver();
+    target.edit('Account', HELD, { Main__c: MADE }, MEMORY_ORG_USER);
+    target.touch('Account', HELD, new Date(Date.now() - 60_000).toISOString());
+    const account = async () => {
+      stdout = '';
+      await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+      return (JSON.parse(stdout) as { preview: { objects: unknown[] } }).preview.objects[0];
+    };
+
+    expect(await account()).toMatchObject({ toDelete: 1, keptDependents: 0 });
+
+    target.edit('Account', HELD, { Name: 'Theirs' }, fakeId('005', 77));
+    target.touch('Account', HELD, new Date(Date.now() + 60_000).toISOString());
+    expect(await account()).toMatchObject({
+      toDelete: 0,
+      keptDependents: 1,
+      heldBy: ['Account'],
+    });
   });
 
   it('names no command that takes the run back in a production org, which refuses it', async () => {

@@ -25,7 +25,11 @@ import {
   type RemovalPreviewObject,
   type UndeletableObject,
 } from '../../src/modules/forge/ForgeRunRemoval.js';
-import { listSweep, type SweepInput } from '../../src/modules/forge/ForgeRunSweep.js';
+import {
+  sweepParts,
+  type SweepInput,
+  type SweepParts,
+} from '../../src/modules/forge/ForgeRunSweep.js';
 import {
   bypassesToAssign,
   removalStepsAutomationLines,
@@ -52,8 +56,14 @@ import {
   objectsRemovedWithSets,
   setsTakenAfterPreviewed,
 } from '../../src/modules/seed/seedRunSweep.js';
-import { previewObjectLines } from './previewWords.js';
 import {
+  heldByAutomationNotes,
+  heldCounted,
+  PREVIEW_UNREAD,
+  previewObjectLines,
+} from './previewWords.js';
+import {
+  sweepClassOptions,
   sweepListingLines,
   sweepOptionWords,
   sweepOrgOf,
@@ -76,6 +86,8 @@ import {
   type RunRefusal,
 } from '../runRefused.js';
 import { UNDELETABLE_NOT_LEFT } from '../undeletableAnswer.js';
+
+export { PREVIEW_UNREAD } from './previewWords.js';
 
 /** What `--remove --preview` says a removal of the run would do. */
 export interface RunRemovalPreview {
@@ -106,17 +118,6 @@ export interface RunRemovalPreview {
    */
   bringBack?: Array<{ objectApiName: string; upTo: number }>;
 }
-
-/**
- * What a preview never reads, said with each: what the target's automation
- * does as the records go, and what hangs from them, which a removal reads
- * record by record at each object's turn.
- */
-export const PREVIEW_UNREAD =
-  "not read by a preview: what the target's automation does as the records go — a trigger " +
-  'or a flow that deletes, keeps or creates other records — and what hangs from them, which a ' +
-  'removal reads at each object’s turn: a record kept for records that stay is counted with ' +
-  'those to delete';
 
 /**
  * What a Sync run's preview does not read of what its removal gives back and
@@ -410,14 +411,24 @@ export async function previewRemoval(
   const refusals: RunRefusal[] = [];
   const production = command.productionRefusal(args.target, org);
   if (production) refusals.push({ code: 'PRODUCTION_TARGET', message: production });
-  // With --sweep, what it would take, listed as the removal lists it before
-  // its first delete; nothing is deleted.
+  // With --sweep, what it would take, found and listed as the removal's own
+  // finds it before its first delete; nothing is deleted. What it takes holds
+  // no record of the run back.
+  let wouldTake: SweepParts['wouldTake'] | undefined;
   if (args.sweep) {
-    sweepListing = await listSweep(
+    const parts = sweepParts(
       sweepOrgOf(conn, `${command.name} --remove --preview --sweep`),
       await command.sweepInput(conn, org.id, orgClock()),
-      subject.earlier?.removalSpans ?? [],
+      {
+        includeChanged: args.includeChanged,
+        removalSpans: subject.earlier?.removalSpans ?? [],
+        ...sweepClassOptions(args),
+      },
     );
+    await parts.ask();
+    ({ listing: sweepListing, wouldTake } = parts);
+  }
+  if (sweepListing) {
     say('');
     for (const line of sweepListingLines(sweepListing, args.target, args, true)) say(line);
   }
@@ -486,6 +497,8 @@ export async function previewRemoval(
       // what it would delete. The preview said "Lead: 2 to delete of 2", and
       // the removal that followed deleted the set too.
       ...(subject.runUserId ? { runUserId: subject.runUserId } : {}),
+      ...(wouldTake ? { automationMade: wouldTake } : {}),
+      ...(back ? { givesBack: back.giveBack } : {}),
       signal: stop.signal,
     });
   } finally {
@@ -521,7 +534,9 @@ export async function previewRemoval(
     ...(read.outcome.duplicateSets ? { taken: read.outcome.duplicateSets } : {}),
   });
   if (takenAfter.note) notes.push(takenAfter.note);
-  const objects = takenAfter.object ? [...preview.objects, takenAfter.object] : preview.objects;
+  notes.push(...heldByAutomationNotes(preview.objects, { sweep: args.sweep }));
+  const ofTheRun = heldCounted(preview.objects);
+  const objects = takenAfter.object ? [...ofTheRun, takenAfter.object] : ofTheRun;
   answer(
     {
       // The sum of its lines, the duplicate record sets the removal takes

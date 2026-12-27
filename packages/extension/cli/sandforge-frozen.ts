@@ -126,7 +126,11 @@ import {
   keptForThoseThatStay,
   keptLines,
 } from './removal/keptWords.js';
-import { previewObjectLines } from './removal/previewWords.js';
+import {
+  heldByAutomationNotes,
+  PREVIEW_UNREAD,
+  previewObjectLines,
+} from './removal/previewWords.js';
 import { namedIn } from './removal/redatedByAutomation.js';
 import { relayTakes, relayedBy } from './relayWords.js';
 import { sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
@@ -492,9 +496,11 @@ ${checkpointFirstHelp({
                          would be refused for, that automation without
                          --accept-automation included. It deletes nothing, writes
                          nothing to the sas and asks nothing; it exits 0 once it has
-                         said it. It cannot know what hangs from the records, which a
-                         removal reads at each object's turn. With --sweep, it lists
-                         what the sweep would take, and reads what fires on it with
+                         said it. It reads what hangs from the records too, as the
+                         removal does, and counts apart those it would keep for
+                         records that stay; not what the target's automation does as
+                         they go. With --sweep, it lists what the sweep would take,
+                         which holds none of them, and reads what fires on it with
                          the load's own. Not with --sweep-list
   --yes                  do not ask before a load writes or a removal deletes: a
                          removal asks last, once what it deletes and what the
@@ -1813,11 +1819,12 @@ function writtenBeforeStopLines(
  * @param take - What the sweep asked with a reload takes beside what it ties
  *   to the loads it replaces (`--sweep-late`, `--sweep-untied`): its dry run's
  *   list counted none of it as going, and named the option given as the one
- *   that would take it; and the source by the name the line was given it under.
+ *   that would take it; whether a removal's preview was asked with its sweep;
+ *   and the source by the name the line was given it under.
  */
 export function messageLines(
   message: Posted,
-  take: SweepClassArgs & { source?: string } = {},
+  take: SweepClassArgs & { source?: string; sweep?: boolean } = {},
   words: FrozenWords = DATASET_WORDS,
 ): string[] {
   const type = String(message.type ?? '');
@@ -2586,7 +2593,7 @@ export function messageLines(
       return sweepListingLines(p.listing as ForgeSweepListing, 'the target org', take, true);
     }
     case 'frozen:remove:preview:response':
-      return removalPreviewLines(p.preview as FrozenRemovalPreview, words);
+      return removalPreviewLines(p.preview as FrozenRemovalPreview, words, take.sweep);
     case 'frozen:status:response':
       return [JSON.stringify(p.status, null, 2)];
     case 'frozen:rules:draft:response':
@@ -2602,19 +2609,14 @@ export function messageLines(
 }
 
 /**
- * What a removal's preview never reads, said with it: what hangs from the
- * records, which a removal reads at each object's turn, record by record, and
- * what the target's automation does as they go.
+ * What `remove --preview` prints without --json. Exported so it can be tested.
+ *
+ * @param sweep - Whether the preview was asked with its sweep.
  */
-export const FROZEN_PREVIEW_UNREAD =
-  "not read by a preview: what hangs from the records, which a removal reads at each object's " +
-  'turn — a record kept for records that stay is counted with those to delete — nor what the ' +
-  "target's automation does as they go";
-
-/** What `remove --preview` prints without --json. Exported so it can be tested. */
 export function removalPreviewLines(
   preview: FrozenRemovalPreview,
   words: FrozenWords = DATASET_WORDS,
+  sweep = false,
 ): string[] {
   const lines = [
     'preview: what a removal would do; nothing was deleted' +
@@ -2637,7 +2639,7 @@ export function removalPreviewLines(
         : `a removal would be refused: ${message}`,
     );
   });
-  lines.push(FROZEN_PREVIEW_UNREAD);
+  lines.push(...heldByAutomationNotes(preview.objects, { sweep, of: words.run }), PREVIEW_UNREAD);
   const next = previewNextLine(
     (codes ?? []).map((code) => ({ code, message: '' })),
     words.run,
@@ -2950,10 +2952,13 @@ export async function frozenAnswer(
           alreadyGone: o.alreadyGone,
           changedSince: o.changedSince,
           keptChanged: o.keptChanged,
+          ...(o.keptDependents !== undefined ? { keptDependents: o.keptDependents } : {}),
           undeletable: o.undeletable,
           notVisible: o.notVisible,
           unread: o.unread,
           ...keptApartJson(o),
+          ...(o.tookAlong ? { tookAlong: o.tookAlong } : {}),
+          ...(o.cameAlong ? { cameAlong: o.cameAlong } : {}),
         }));
         if (Object.keys(preview.userNames).length > 0) answer.userNames = preview.userNames;
         refusals.push(...preview.refusals);
@@ -4410,7 +4415,7 @@ export async function runFrozen(
           await send('frozen:remove:preview', {
             targetOrgId,
             loadedAt: records.loadedAt,
-            ...(args.includeChanged ? { includeChanged: true } : {}),
+            ...removalAsked({ ...args, muteAutomation: false }),
             ...sourceOf('removal'),
           });
           // What the preview reads nothing of: the call the load stopped during.

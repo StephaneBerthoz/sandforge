@@ -204,6 +204,7 @@ const previewAnswer = z
           alreadyGone: count,
           changedSince: count,
           keptChanged: count,
+          keptDependents: count.optional(),
           undeletable: count,
           notVisible: count,
           unread: count,
@@ -830,8 +831,8 @@ describe('sandforge-frozen remove --preview', () => {
     expect(process.exitCode ?? 0).toBe(0);
     const read = previewAnswer.parse(JSON.parse(printed.join('')));
     expect(read.objects).toEqual([
-      expect.objectContaining({ objectApiName: 'Contact', planned: 1, toDelete: 1 }),
-      expect.objectContaining({ objectApiName: 'Account', planned: 1, toDelete: 1 }),
+      expect.objectContaining({ objectApiName: 'Contact', toDelete: 1, keptDependents: 0 }),
+      expect.objectContaining({ objectApiName: 'Account', toDelete: 1, keptDependents: 0 }),
     ]);
     expect(read.mapping).toBe(join(sasDir, `referenceid-mapping.${ORG_ID}.json`));
     expect(read.refusals).toBeUndefined();

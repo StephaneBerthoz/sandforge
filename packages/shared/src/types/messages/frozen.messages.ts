@@ -427,6 +427,11 @@ export interface FrozenRemovePreviewRequest extends BaseMessage {
     loadedAt: string;
     /** Count the records modified since the load among those a removal deletes. */
     includeChanged?: boolean;
+    /** Of a removal asked with its sweep: what that sweep takes holds no record of the load back. */
+    sweep?: boolean;
+    /** With `sweep`, what it is asked to take too: see `FrozenRemoveRequest`. */
+    sweepLate?: boolean;
+    sweepUntied?: boolean;
     /** A replay's load, read from the mapping of the checkpoint's replays. */
     replay?: FrozenReplayRef;
   };

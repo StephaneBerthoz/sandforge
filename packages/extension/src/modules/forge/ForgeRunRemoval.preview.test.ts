@@ -327,6 +327,8 @@ describe('a removal asked for a preview, with what hangs from the records', () =
       keptDependents: 1,
       heldBy: ['Contact'],
     });
+    // A duplicate set naming the account it holds is not one its deletes leave empty.
+    expect([...(held.previewKept ?? [])]).toEqual([ACCOUNTS[0].slice(0, 15)]);
     expect(byObject(held.preview?.objects ?? []).Contact).toMatchObject({ toDelete: 2 });
     expect(byObject(held.preview?.objects ?? []).Contact).not.toHaveProperty('keptDependents');
     // Unasked, what hangs from them is not read: the account counts to delete.

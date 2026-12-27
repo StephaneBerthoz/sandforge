@@ -823,6 +823,7 @@ const previewCountsSchema = z
     alreadyGone: countSchema,
     changedSince: countSchema,
     keptChanged: countSchema,
+    keptDependents: countSchema.optional(),
     undeletable: countSchema,
     notVisible: countSchema,
     unread: countSchema,
@@ -876,6 +877,7 @@ export const replayPreviewAnswerSchema = replayRemovalBaseSchema.transform(
       alreadyGone: object.alreadyGone,
       changedSince: object.changedSince,
       keptChanged: object.keptChanged,
+      ...(object.keptDependents !== undefined ? { keptDependents: object.keptDependents } : {}),
       // Who changed a record since is said by the replay's own lines, not by
       // its answer: none named here.
       changedBy: {},

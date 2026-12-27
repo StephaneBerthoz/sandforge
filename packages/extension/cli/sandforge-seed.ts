@@ -544,13 +544,13 @@ Remove what a run created:
                          under "refusalCodes", in the order of "refusals".
                          It writes nothing, to the org or beside the summary,
                          and asks nothing; it exits 0 once it has said it.
-                         It cannot know what the target's automation does as
-                         the records go (a trigger or a flow that deletes,
-                         keeps or creates other records), nor what hangs from
-                         them, which a removal reads at each object's turn: a
-                         record kept for records that stay is counted with
-                         those to delete. With --sweep, it lists what the
-                         sweep would take, and reads what fires on it with
+                         It reads what hangs from the records, as the removal
+                         does, and counts apart those it would keep for
+                         records that stay; it cannot know what the target's
+                         automation does as they go (a trigger or a flow that
+                         deletes, keeps or creates other records). With
+                         --sweep, it lists what the sweep would take, which
+                         holds none of them, and reads what fires on it with
                          the run's own. Not with --sweep-list.
                          --dry-run is refused on a removal: one that did not
                          read it would delete for real

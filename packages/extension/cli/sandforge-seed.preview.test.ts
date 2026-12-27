@@ -21,7 +21,7 @@ vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
 // The sweep's listing is Forge's, tested with it: here, what the preview does with it.
 vi.mock('../src/modules/forge/ForgeRunSweep.js', async (original) => ({
   ...(await original<typeof import('../src/modules/forge/ForgeRunSweep.js')>()),
-  listSweep: vi.fn(),
+  sweepParts: vi.fn(),
 }));
 /** What the target runs as the removal writes, as it reads it: nothing, unless a test says what. */
 const automationRead = vi.fn(async (..._args: unknown[]): Promise<ForgeTargetAutomation> => ({
@@ -39,7 +39,7 @@ vi.mock('./sandforge-clone.js', async (original) => ({
 
 import { makeConn } from './sfSession.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
-import { listSweep } from '../src/modules/forge/ForgeRunSweep.js';
+import { sweepParts, type SweepParts } from '../src/modules/forge/ForgeRunSweep.js';
 import { SETS_TAKEN_AFTER } from '../src/modules/seed/seedRunSweep.js';
 import {
   PREVIEW_UNREAD,
@@ -120,6 +120,28 @@ function readOnly(org: MemoryRemovalOrg) {
     ...writes,
   };
   return { session, writes };
+}
+
+/** A sweep that finds the tasks `ids`, and would take them. */
+function wouldSweep(ids: string[]): void {
+  vi.mocked(sweepParts).mockReturnValue({
+    ask: async () => {},
+    listing: {
+      window: { from: '2026-10-01T09:59:59Z', to: '2026-10-01T10:01:05Z' },
+      looked: ['Account', 'Contact', 'Task'],
+      found: [
+        {
+          objectApiName: 'Task',
+          count: ids.length,
+          names: ['Welcome call'],
+          classes: { made: ids.length, madeOver: 0, late: 0, untied: 0 },
+        },
+      ],
+      unread: [],
+      handWork: [],
+    },
+    wouldTake: new Set(ids),
+  } as unknown as SweepParts);
 }
 
 afterEach(() => {
@@ -483,20 +505,7 @@ describe('sandforge-seed --remove --preview', () => {
 
   it('lists with --sweep what the sweep would take, and reads what fires on its objects with the run’s', async () => {
     vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
-    vi.mocked(listSweep).mockResolvedValue({
-      window: { from: '2026-10-01T09:59:59Z', to: '2026-10-01T10:01:05Z' },
-      looked: ['Account', 'Contact', 'Task'],
-      found: [
-        {
-          objectApiName: 'Task',
-          count: 2,
-          names: ['Welcome call'],
-          classes: { made: 2, madeOver: 0, late: 0, untied: 0 },
-        },
-      ],
-      unread: [],
-      handWork: [],
-    });
+    wouldSweep([fakeId('00T', 1), fakeId('00T', 2)]);
     // A trigger on the tasks the sweep deletes, read only when asked for them.
     automationRead.mockImplementation(async (...args: unknown[]) => ({
       objectsRead: [],
@@ -535,6 +544,52 @@ describe('sandforge-seed --remove --preview', () => {
     expect(org.deletes).toEqual([]);
     automationRead.mockReset();
     vi.unstubAllEnvs();
+  });
+
+  it('counts a record kept for one the automation made, and to delete once a sweep takes that one', async () => {
+    const task = fakeId('00T', 1);
+    org = new MemoryRemovalOrg({
+      Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: false }],
+      Contact: [{ childSObject: 'Task', field: 'WhoId', cascadeDelete: true }],
+    });
+    const at = new Date(Date.now() - 10 * 60_000 - 30_000).toISOString();
+    for (const Id of [A1, A2]) org.add('Account', { Id }, at);
+    for (const [Id, AccountId] of [
+      [C1, A1],
+      [C2, A2],
+    ]) {
+      org.add('Contact', { Id, AccountId }, at);
+    }
+    // Made as the run wrote its contact, then changed: a removal without a sweep leaves it.
+    const made = { CreatedById: MEMORY_ORG_USER, CreatedDate: at };
+    org.add('Task', { Id: task, WhoId: C1, ...made }, new Date(Date.now() - 60_000).toISOString());
+    vi.mocked(removalOrg).mockReturnValue(org);
+    const { result } = summary() as { result: Record<string, unknown> };
+    writeFileSync(
+      file,
+      JSON.stringify(summary({ result: { ...result, runUserId: MEMORY_ORG_USER } })),
+    );
+    const contacts = async (...more: string[]) => {
+      stdout = '';
+      vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      await main(argv('--remove', file, '--target', 'TGT', '--preview', '--json', ...more));
+      const answer = JSON.parse(stdout) as {
+        preview: { objects: Array<{ objectApiName: string }> };
+        notes: string[];
+      };
+      const line = answer.preview.objects.find((o) => o.objectApiName === 'Contact');
+      return { line, notes: answer.notes };
+    };
+
+    const alone = await contacts();
+    expect(alone.line).toMatchObject({ toDelete: 1, keptDependents: 1, heldBy: ['Task'] });
+    expect(alone.notes[0]).toContain('--sweep would take');
+
+    wouldSweep([task]);
+    const swept = await contacts('--sweep');
+    expect(swept.line).toMatchObject({ toDelete: 2, keptDependents: 0 });
+    expect(swept.notes).toEqual([PREVIEW_UNREAD]);
+    expect(org.deletes).toEqual([]);
   });
 
   it('says what a removal would be refused for, asks nothing, and exits 0', async () => {

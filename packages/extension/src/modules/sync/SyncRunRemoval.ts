@@ -450,6 +450,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
     ...(run.removal?.removalStamps ? { removalStamps: run.removal.removalStamps } : {}),
     ...(run.removal?.removalSpans ? { removalSpans: run.removal.removalSpans } : {}),
     includeChanged,
+    sayTakenUnderKept: true,
     ...(beforeDeletes ? { sweep: beforeDeletes } : {}),
     ...(input.afterRemoval ? { afterRemoval: input.afterRemoval } : {}),
     ...(input.automationMade ? { automationMade: input.automationMade } : {}),
@@ -695,25 +696,78 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
  * of those it deleted, is not read here: a Sync run's preview counts them
  * from its plan, as the most a removal would write (`previewRemoval`).
  *
+ * What hangs from the records is read too, as the removal reads it at each
+ * object's turn (`RunRemovalOptions.previewHeld`): an account someone had
+ * added a contact to since was counted to delete, and the removal kept it.
+ *
+ * @param input - With `automationMade`, the ids of what the sweep asked with
+ *   the removal would take, which holds nothing; and `givesBack`, the records
+ *   the run wrote over whose values from before are still kept: those the
+ *   removal gives back before its first delete hold nothing either.
  * @returns The removal's outcome, its `preview` set unless it was stopped,
  *   and how many records it sets out to take.
  */
 export async function previewSyncRun(
-  input: Pick<SyncRunRemovalInput, 'run' | 'org' | 'includeChanged' | 'signal' | 'runUserId'>,
+  input: Pick<
+    SyncRunRemovalInput,
+    'run' | 'org' | 'includeChanged' | 'signal' | 'runUserId' | 'automationMade'
+  > & {
+    givesBack?: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>;
+  },
 ): Promise<{ outcome: RunRemovalOutcome; planned: number }> {
   const { run } = input;
   const plan = syncRemovalPlan(run);
+  const { options: readingWho, wroteOver } = whoChanged(run, input.org, input.runUserId);
   const outcome = await removeRunRecords(input.org, plan, {
     ...runTimes(run),
-    ...whoChanged(run, input.org, input.runUserId).options,
+    ...readingWho,
     ...(run.removal?.removalStamps ? { removalStamps: run.removal.removalStamps } : {}),
     ...(run.removal?.removalSpans ? { removalSpans: run.removal.removalSpans } : {}),
     includeChanged: input.includeChanged,
     ...(input.runUserId ? { runUserId: input.runUserId } : {}),
     previewOnly: true,
+    previewHeld: true,
+    sayTakenUnderKept: true,
+    ...(input.automationMade ? { automationMade: input.automationMade } : {}),
+    ...((input.givesBack ?? []).length > 0
+      ? { givenBackFirst: givenBackFirst(input, input.givesBack ?? [], wroteOver) }
+      : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   });
   return { outcome, planned: plan.reduce((sum, object) => sum + object.ids.length, 0) };
+}
+
+/**
+ * Of records found hanging from what the run created, those its removal gives
+ * their values from before back first (`RunRemovalOptions.givenBackFirst`),
+ * told as the removal tells them: `givesBack`, less those changed since the
+ * run, or by someone else as it wrote, unless the request includes them.
+ */
+function givenBackFirst(
+  { run, org, includeChanged }: Pick<SyncRunRemovalInput, 'run' | 'org' | 'includeChanged'>,
+  givesBack: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>,
+  wroteOver: WrittenOverChanges | undefined,
+): NonNullable<RunRemovalOptions['givenBackFirst']> {
+  const byObject = new Map(
+    givesBack.map(({ objectApiName, ids }) => [
+      objectApiName,
+      new Set(ids.map((id) => id.slice(0, 15))),
+    ]),
+  );
+  let runEnd: Promise<number> | undefined;
+  return async (objectApiName, ids) => {
+    const given = byObject.get(objectApiName);
+    const mine = ids.filter((id) => given?.has(id.slice(0, 15)));
+    if (mine.length === 0 || includeChanged) return new Set(mine.map((id) => id.slice(0, 15)));
+    runEnd ??= runEndOnOrgClock(org, writtenUntil(run));
+    return unchangedSinceTheRun(
+      org,
+      [{ objectApiName, ids: mine }],
+      await runEnd,
+      run.removal?.removalStamps ?? {},
+      wroteOver,
+    );
+  };
 }
 
 /**

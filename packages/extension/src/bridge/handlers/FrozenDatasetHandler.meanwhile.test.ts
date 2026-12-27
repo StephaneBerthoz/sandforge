@@ -11,6 +11,7 @@ import type {
   FrozenProjectConfig,
   FrozenRemovalPreview,
   FrozenRemovalResult,
+  ForgeTargetAutomation,
 } from '@sandforge/shared';
 
 import { FrozenDatasetHandler } from './FrozenDatasetHandler.js';
@@ -20,7 +21,11 @@ import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { SasReferenceIdMappingStore } from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
-import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
+import {
+  MEMORY_ORG_USER,
+  MemoryRemovalOrg,
+  type MemoryOrgRequest,
+} from '../../test/memoryRemovalOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 
 vi.mock('../../logger.js', () => ({
@@ -51,6 +56,38 @@ const CONTACTS = [1, 2, 3, 4, 5, 6].map((n) => id('003', n));
 const LOAD_STARTED = '2026-09-20T10:00:00.000Z';
 const LOAD_ENDED = '2026-09-20T10:05:00.000Z';
 const at = (time: string): string => `2026-09-20T${time}.000Z`;
+
+const AUDIT_FIELDS = [
+  'Id',
+  'CreatedById',
+  'CreatedDate',
+  'LastModifiedDate',
+  'LastModifiedById',
+  'SystemModstamp',
+];
+
+/** The flow of the target that opens a follow-up on each contact created. */
+const OPENS_A_FOLLOW_UP = {
+  objectsRead: ['Account', 'Contact'],
+  objects: [
+    {
+      objectApiName: 'Contact',
+      flows: [
+        {
+          apiName: 'Open_Follow_Up',
+          label: 'Open follow-up',
+          timing: 'afterSave',
+          startsOn: 'create',
+          condition: 'read',
+          permissions: [],
+          creates: ['Follow_Up__c'],
+        },
+      ],
+      triggers: [],
+    },
+  ],
+  unread: [],
+} as unknown as ForgeTargetAutomation;
 
 describe('frozen:remove, of a load whose records someone changed while it wrote', () => {
   let sasDir: string;
@@ -121,6 +158,8 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
 
     org = new MemoryRemovalOrg({
       Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+      // The org refuses to delete a contact a follow-up names.
+      Contact: [{ childSObject: 'Follow_Up__c', field: 'Contact__c', restrictedDelete: true }],
     });
     const by = { CreatedById: MEMORY_ORG_USER, LastModifiedById: MEMORY_ORG_USER };
     for (const Id of ACCOUNTS) org.add('Account', { Id, ...by }, at('10:01:00'));
@@ -137,9 +176,27 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
     }
     mockGetConn.mockResolvedValue({
       limitInfo: undefined,
+      version: '66.0',
+      request: (asked: MemoryOrgRequest) => org.request(asked),
       query: (soql: string, options?: { scanAll?: boolean }) =>
         options?.scanAll ? org.queryAll(soql) : org.query(soql),
-      describe: (name: string) => org.describe(name),
+      describe: async (name: string) => ({
+        ...((await org.describe(name)) as object),
+        deletable: true,
+        fields: [
+          ...AUDIT_FIELDS.map((field) => ({ name: field, label: field, type: 'string' })),
+          ...(name === 'Follow_Up__c'
+            ? [
+                {
+                  name: 'Contact__c',
+                  label: 'Contact',
+                  type: 'reference',
+                  referenceTo: ['Contact'],
+                },
+              ]
+            : []),
+        ],
+      }),
       describeGlobal: () => org.describeGlobal(),
       soap: {
         getServerTimestamp: async () => ({ timestamp: await org.serverTime() }),
@@ -246,18 +303,61 @@ describe('frozen:remove, of a load whose records someone changed while it wrote'
     expect(org.all('Contact')).toHaveLength(6);
   });
 
-  it('says in the preview what the removal then keeps', async () => {
+  const preview = async (payload: Record<string, unknown> = {}): Promise<FrozenRemovalPreview> => {
+    vi.mocked(deps.broker.postToWebview).mockClear();
+    await handler.handle(buildMsg('frozen:remove:preview', { ...named, ...payload }));
+    const answer = lastOf<{ preview: FrozenRemovalPreview }>('frozen:remove:preview:response');
+    if (!answer) throw new Error(JSON.stringify(lastOf('frozen:remove:preview:error')));
+    return answer.preview;
+  };
+
+  it('says in the preview what the removal then keeps, and what it keeps for it', async () => {
     changed('Contact', CONTACTS[0], '10:04:00', COLLEAGUE);
 
-    await handler.handle(buildMsg('frozen:remove:preview', named));
+    const read = await preview();
 
-    const preview = lastOf<{ preview: FrozenRemovalPreview }>(
-      'frozen:remove:preview:response',
-    )?.preview;
-    expect(preview && of(preview, 'Contact')).toMatchObject({
+    expect(of(read, 'Contact')).toMatchObject({
       toDelete: 5,
       keptChanged: 1,
       keptChangedDuring: 1,
+      keptDependents: 0,
     });
+    expect(of(read, 'Account')).toMatchObject({
+      toDelete: 2,
+      keptDependents: 1,
+      heldBy: ['Contact'],
+    });
+  });
+
+  it('counts in the preview what the load wrote under a record that stays, as the removal says it', async () => {
+    changed('Account', ACCOUNTS[0], '10:04:00', COLLEAGUE);
+    const taken = { takenUnderKept: { count: 2, objects: ['Contact'] } };
+
+    expect(of(await preview(), 'Account')).toMatchObject({ toDelete: 2, keptChanged: 1, ...taken });
+    expect(of(await remove(), 'Account')).toMatchObject({ deleted: 2, keptChanged: 1, ...taken });
+  });
+
+  it('counts a contact kept for what the target’s flow made under it, and to delete once its sweep takes that', async () => {
+    handler.setTargetAutomation({ read: vi.fn(async () => OPENS_A_FOLLOW_UP) });
+    const made = { CreatedById: MEMORY_ORG_USER, LastModifiedById: MEMORY_ORG_USER };
+    org.add('Follow_Up__c', { Id: id('a0F', 1), Contact__c: CONTACTS[0], ...made }, at('10:03:01'));
+
+    const alone = await preview();
+    expect(of(alone, 'Contact')).toMatchObject({
+      toDelete: 5,
+      keptDependents: 1,
+      heldBy: ['Follow_Up__c'],
+      heldByAutomation: 1,
+    });
+    expect(of(alone, 'Account')).toMatchObject({ toDelete: 2, keptDependents: 1 });
+
+    const swept = await preview({ sweep: true });
+    expect(of(swept, 'Contact')).toMatchObject({ toDelete: 6, keptDependents: 0 });
+    expect(of(swept, 'Account')).toMatchObject({ toDelete: 3, keptDependents: 0 });
+    expect(org.deletes).toEqual([]);
+
+    await remove({ sweep: true });
+    for (const object of ['Follow_Up__c', 'Contact', 'Account'])
+      expect(org.all(object)).toEqual([]);
   });
 });

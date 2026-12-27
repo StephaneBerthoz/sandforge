@@ -617,8 +617,9 @@ Remove what a run created:
                          what the run wrote over, at most — which of those
                          were changed since, or left the bin, is not read —,
                          per object the records it would delete, keep as
-                         changed since and who changed them, find gone, or
-                         leave for the user may not delete them, what the
+                         changed since and who changed them, keep for records
+                         that stay and hang from them, find gone, or leave
+                         for the user may not delete them, what the
                          target runs as it writes, and what a removal would
                          be refused for (refusalCodes with --json). It writes
                          nothing and asks nothing; exit 0 once it has said it

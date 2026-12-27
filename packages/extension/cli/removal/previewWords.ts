@@ -1,4 +1,4 @@
-import type { FrozenRemovalPreviewObject } from '@sandforge/shared';
+import type { ForgeUndoObjectResult, FrozenRemovalPreviewObject } from '@sandforge/shared';
 import type { RemovalPreviewObject } from '../../src/modules/forge/ForgeRunRemoval.js';
 import {
   keepAutomationsLines,
@@ -7,7 +7,7 @@ import {
   keptLines,
 } from './keptWords.js';
 import { namedIn } from './redatedByAutomation.js';
-import { platformCopiesWords, tookAlongLines } from './sweepCli.js';
+import { platformCopiesWords, sweepOptionWords, tookAlongLines } from './sweepCli.js';
 
 /**
  * What a removal's preview says per object, in the same words whatever wrote
@@ -17,6 +17,47 @@ import { platformCopiesWords, tookAlongLines } from './sweepCli.js';
 
 /** One object of a preview, as its lines read it. */
 type PreviewedObject = RemovalPreviewObject | FrozenRemovalPreviewObject;
+
+/**
+ * What a preview cannot tell, said with each: what the target's automation
+ * does as the records go. What hangs from them is read as the removal reads
+ * it: unread, a preview counted to delete the items, prices, products and
+ * account of an order changed by hand, which the removal then kept.
+ */
+export const PREVIEW_UNREAD =
+  "not read by a preview: what the target's automation does as the records go — a trigger " +
+  'or a flow that deletes, keeps or creates other records — and what the org then refuses to ' +
+  'delete for a reason of its own';
+
+/**
+ * The objects of a preview that read what hangs from the records, each
+ * saying how many it would keep for records that stay, none included: left
+ * out, a reader of `--json` takes it for not read, as an environment's plan does.
+ */
+export function heldCounted<T extends { unread: number; keptDependents?: number }>(
+  objects: readonly T[],
+): T[] {
+  return objects.map((object) =>
+    object.unread > 0 ? object : { ...object, keptDependents: object.keptDependents ?? 0 },
+  );
+}
+
+/**
+ * Of a preview read without a sweep, the records only the target's automation
+ * likely holds, and what would take what holds them: nothing when there are none.
+ */
+export function heldByAutomationNotes(
+  objects: ReadonlyArray<Pick<ForgeUndoObjectResult, 'heldByAutomation'>>,
+  { sweep, of = 'run' }: { sweep: boolean; of?: string },
+): string[] {
+  const held = objects.reduce((sum, o) => sum + (o.heldByAutomation ?? 0), 0);
+  if (held === 0 || sweep) return [];
+  return [
+    `${held} record(s) of the ${of} would be kept for records made under them as it ran, ` +
+      `likely by the target's automation: ${sweepOptionWords('--sweep-list')} shows them, and ` +
+      `what ${sweepOptionWords('--sweep')} would take`,
+  ];
+}
 
 /** The lines a preview says of each object, and what keeps a record it reads as the automation's. */
 export function previewObjectLines(
