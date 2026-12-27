@@ -142,6 +142,23 @@ const runRemovalsSchema = z.object({
       keptChanged: z.number().int().positive(),
     })
     .optional(),
+  /**
+   * The records of the run found neither in the org nor in its recycle bin
+   * that a person said are gone, and when: `removalLeft` names them no more at
+   * their word alone, not because the org said so.
+   */
+  acceptedGone: z
+    .array(
+      z.object({
+        at: summaryDateSchema,
+        objects: z.array(
+          z.object({ objectApiName: z.string(), count: z.number().int().positive() }),
+        ),
+      }),
+    )
+    // One that does not read tells nothing, and refuses no removal.
+    .optional()
+    .catch(undefined),
 });
 
 /** What a removal keeps beside the summary for the next one. */
@@ -158,7 +175,31 @@ export type EarlierRemovals = Pick<
   | 'late'
   | 'partsRemoved'
   | 'lastRemoval'
+  | 'acceptedGone'
 >;
+
+/** What one removal took for gone at a person's word. */
+export type AcceptedGone = NonNullable<RunRemovals['acceptedGone']>[number];
+
+/** What a removal that ended at `at` took for gone at a person's word; nothing when it took none so. */
+export function acceptedGoneOf(
+  objects: ReadonlyArray<{ objectApiName: string; acceptedGone?: number }>,
+  at: Date,
+): AcceptedGone | undefined {
+  const accepted = objects.flatMap(({ objectApiName, acceptedGone }) =>
+    acceptedGone ? [{ objectApiName, count: acceptedGone }] : [],
+  );
+  return accepted.length > 0 ? { at: at.toISOString(), objects: accepted } : undefined;
+}
+
+/** That, with what the removals before it took so, as a removals file keeps both. */
+export function acceptedGoneKept(
+  earlier: Pick<EarlierRemovals, 'acceptedGone'> | undefined,
+  accepted: AcceptedGone | undefined,
+): Pick<RunRemovals, 'acceptedGone'> {
+  const all = [...(earlier?.acceptedGone ?? []), ...(accepted ? [accepted] : [])];
+  return all.length > 0 ? { acceptedGone: all } : {};
+}
 
 /** What a removal with `--include-changed` does, as its plan says it and the line that takes a run back. */
 export const INCLUDE_CHANGED_WORDS =
@@ -216,8 +257,17 @@ export function readEarlierRemovals(
       .map((issue) => `${issue.path.map(String).join('.') || 'the file'}: ${issue.message}`);
     return { refusal: `is not a record of removals a removal can read: ${issues.join('; ')}.` };
   }
-  const { removalStamps, removalSpans, removalLeft, sweep, made, late, partsRemoved, lastRemoval } =
-    parsed.data;
+  const {
+    removalStamps,
+    removalSpans,
+    removalLeft,
+    sweep,
+    made,
+    late,
+    partsRemoved,
+    lastRemoval,
+    acceptedGone,
+  } = parsed.data;
   return {
     earlier: {
       removalStamps,
@@ -228,6 +278,7 @@ export function readEarlierRemovals(
       ...(late ? { late } : {}),
       ...(partsRemoved ? { partsRemoved } : {}),
       ...(lastRemoval ? { lastRemoval } : {}),
+      ...(acceptedGone ? { acceptedGone } : {}),
     },
   };
 }
@@ -263,6 +314,10 @@ export function journalRemovalsAfter(
     span?: ForgeRemovalSpan;
     gone: readonly string[];
     lastRemoval: RunRemovals['lastRemoval'];
+    /** Of `gone`, what it took for gone at a person's word. */
+    accepted?: AcceptedGone;
+    /** Of a run cut and taken up, the parts it was asked for. */
+    parts?: readonly number[];
   },
 ): RunRemovals | undefined {
   const earlier = journal.earlier;
@@ -288,8 +343,11 @@ export function journalRemovalsAfter(
     ...(earlier?.sweep ? { sweep: earlier.sweep } : {}),
     ...(earlier?.made ? { made: earlier.made } : {}),
     ...(earlier?.late ? { late: earlier.late } : {}),
-    ...(earlier?.partsRemoved ? { partsRemoved: earlier.partsRemoved } : {}),
+    ...(earlier?.partsRemoved || taken.parts
+      ? { partsRemoved: [...new Set([...(earlier?.partsRemoved ?? []), ...(taken.parts ?? [])])] }
+      : {}),
     ...(taken.lastRemoval ? { lastRemoval: taken.lastRemoval } : {}),
+    ...acceptedGoneKept(earlier, taken.accepted),
   };
 }
 

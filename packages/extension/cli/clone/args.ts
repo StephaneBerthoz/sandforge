@@ -323,7 +323,7 @@ Usage:
       [--custom-depth <n>] [--max <n>] [--json]
   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
     --remove <summary.json> --target <alias> [--include-changed] [--accept-automation]
-      [--mute-automation] [--leave-undeletable] [--json]
+      [--mute-automation] [--leave-undeletable] [--accept-not-visible] [--json]
       [--preview] [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--sweep-user <id>]
       [--audit <file>]
   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
@@ -1015,6 +1015,16 @@ Remove what a run created:
                          run, leaving those with what they hang from; without
                          it the removal stops before its first delete and
                          names them                             (default: off)
+  --accept-not-visible   settle as gone, at your word, the records of the run
+                         found neither in the org nor in its recycle bin: they
+                         count as left otherwise, exit 3 at each removal, and
+                         sandforge audit goes on naming them. Give it once you
+                         are sure they are: deleted for good, or of an object
+                         whose records skip the bin. Refused, nothing
+                         deleted, to a user without View All Data, who may not
+                         see a record that is there (NOT_VISIBLE_UNPROVEN);
+                         without effect while the bin cannot be read. Not with
+                         --preview or --sweep-list             (default: off)
   --preview              say what the removal would do, and do nothing: per
                          object the records it would delete, those gone
                          already, those changed since the run, or by someone
@@ -2943,6 +2953,12 @@ export interface RemoveArgs {
    * delete and names them.
    */
   leaveUndeletable: boolean;
+  /**
+   * Settle as gone the records of the run found neither in the org nor in its
+   * recycle bin (`--accept-not-visible`), at the word of who gives it. Absent
+   * unless given.
+   */
+  acceptNotVisible?: true;
   /** Before the run's records go, sweep what the target's automation created during the run. */
   sweep: boolean;
   /** List what a sweep would delete, and delete nothing. */
@@ -2966,6 +2982,9 @@ export interface RemoveArgs {
   sweepUser?: string;
 }
 
+/** The flag that settles as gone the records of the run found nowhere. */
+export const ACCEPT_NOT_VISIBLE = '--accept-not-visible';
+
 /** The flags a removal reads. */
 const REMOVE_FLAGS: ReadonlySet<string> = new Set([
   '--remove',
@@ -2975,6 +2994,7 @@ const REMOVE_FLAGS: ReadonlySet<string> = new Set([
   '--json',
   '--accept-automation',
   '--leave-undeletable',
+  ACCEPT_NOT_VISIBLE,
   '--sweep',
   '--sweep-list',
   // Named here, not through SWEEP_CLASS_FLAGS, which is set further down.
@@ -3030,7 +3050,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     }
     if (!REMOVE_FLAGS.has(arg)) {
       process.stderr.write(
-        `--remove takes --target, --preview, --include-changed, --accept-automation, --mute-automation, --leave-undeletable, --sweep, --sweep-late, --sweep-untied, --sweep-list, --sweep-user, --json and --audit, not "${arg}". ` +
+        `--remove takes --target, --preview, --include-changed, --accept-automation, --mute-automation, --leave-undeletable, --accept-not-visible, --sweep, --sweep-late, --sweep-untied, --sweep-list, --sweep-user, --json and --audit, not "${arg}". ` +
           'Run with --help for usage.\n',
       );
       process.exit(2);
@@ -3065,6 +3085,16 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     );
     process.exit(2);
   }
+  // Both only read: settled before they are, the records would be named by neither.
+  const reads = ['--preview', '--sweep-list'].find((flag) => has(flag));
+  if (has(ACCEPT_NOT_VISIBLE) && reads !== undefined) {
+    process.stderr.write(
+      `${reads} settles nothing, and ${ACCEPT_NOT_VISIBLE} settles as gone the records of the ` +
+        `run found nowhere: read first, then give ${ACCEPT_NOT_VISIBLE} to the removal. Run ` +
+        'with --help for usage.\n',
+    );
+    process.exit(2);
+  }
   const classes = sweepClassArgsOf(args);
   if ('refusal' in classes) {
     process.stderr.write(`${classes.refusal} Run with --help for usage.\n`);
@@ -3081,6 +3111,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     acceptAutomation: has('--accept-automation'),
     muteAutomation: has('--mute-automation'),
     leaveUndeletable: has('--leave-undeletable'),
+    ...(has(ACCEPT_NOT_VISIBLE) ? { acceptNotVisible: true as const } : {}),
     sweep: has('--sweep'),
     sweepList: has('--sweep-list'),
     ...classes,

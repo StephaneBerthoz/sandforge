@@ -30,7 +30,7 @@
  *     --source <alias> --target <alias> [--dry-run] [--resume <journal>]
  *   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
  *     --remove <summary.json> --target <alias> [--include-changed] [--accept-automation]
- *       [--leave-undeletable] [--json]
+ *       [--leave-undeletable] [--accept-not-visible] [--json]
  *       [--preview] [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--sweep-user <id>]
  *       [--audit <file>]
  *   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \

@@ -82,12 +82,15 @@ import {
 } from '../../src/modules/forge/ForgeRunSweep.js';
 import { madeKept } from '../../src/modules/forge/sweepTies.js';
 import {
+  acceptedGoneKept,
+  acceptedGoneOf,
   journalRemovalPlan,
   journalRemovalsAfter,
   lastRemovalOf,
   readEarlierRemovals,
   removalsPath,
   runKey,
+  type AcceptedGone,
   type EarlierRemovals,
   type RunRemovals,
 } from '../../src/modules/forge/cloneRunRemovals.js';
@@ -174,8 +177,11 @@ import { namedIn } from '../removal/redatedByAutomation.js';
 import { callWritesOf, windowOfItsJournal, withItsBin } from '../removal/writtenOver.js';
 import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
 import { savedText, textNamedBy } from '../savedText.js';
-import { type RemoveArgs, parseRemoveArgs } from './args.js';
+import { ACCEPT_NOT_VISIBLE, type RemoveArgs, parseRemoveArgs } from './args.js';
 import { saidLine, saidThrown } from '../saidLine.js';
+import { ownOptionWords } from '../relayWords.js';
+import { unseenIn } from '../../src/core/metadata/readAs.js';
+import { journalCopiedFrom } from './copiedJournal.js';
 
 /** What a removal, and its preview, say of a run that created nothing. */
 const NOTHING_CREATED = 'The run created no record: there is nothing of it to remove.';
@@ -500,6 +506,9 @@ function removalCounts(object: ForgeUndoObjectResult): string {
     (object.notVisible ?? 0) > 0
       ? `${object.notVisible} not visible to this user (neither found nor in the recycle bin)`
       : '',
+    (object.acceptedGone ?? 0) > 0
+      ? `${object.acceptedGone} found nowhere, settled as gone at your word (${ACCEPT_NOT_VISIBLE})`
+      : '',
     ...keptAsChangedWords(object),
     keptForThoseThatStay(object),
     object.refused > 0 ? `${object.refused} refused` : '',
@@ -507,6 +516,22 @@ function removalCounts(object: ForgeUndoObjectResult): string {
   ]
     .filter(Boolean)
     .join(', ');
+}
+
+/**
+ * What settles the records of the run a removal found neither in the org nor
+ * in its recycle bin, which count as left until then: an object that skips
+ * the bin, or a bin emptied since, left a run nothing was left of to be
+ * removed for ever, exit 3 each time.
+ */
+function notVisibleLines(objects: readonly ForgeUndoObjectResult[], target: string): string[] {
+  const count = objects.reduce((sum, object) => sum + (object.notVisible ?? 0), 0);
+  if (count === 0) return [];
+  return [
+    `${count} record(s) of the run found neither in ${target} nor in its recycle bin count as ` +
+      'left: once you are sure they are gone, ' +
+      `${ownOptionWords(ACCEPT_NOT_VISIBLE, 'removal')} settles them`,
+  ];
 }
 
 /**
@@ -621,7 +646,10 @@ const RECORDS_LEFT_EXIT = 3;
 export function removalsAfter(
   run: string,
   earlier: EarlierRemovals | undefined,
-  outcome: Pick<RunRemovalOutcome, 'stamps' | 'span'> & { gone?: readonly string[] },
+  outcome: Pick<RunRemovalOutcome, 'stamps' | 'span'> & {
+    gone?: readonly string[];
+    accepted?: AcceptedGone;
+  },
   plan: readonly ForgeRunObjectRecords[] = [],
   sweep?: ForgeSweepMark,
   made: Iterable<string> = [],
@@ -664,6 +692,7 @@ export function removalsAfter(
     ...(keptLate.length > 0 ? { late: keptLate } : {}),
     ...(earlier?.partsRemoved ? { partsRemoved: earlier.partsRemoved } : {}),
     ...(last ? { lastRemoval: last } : {}),
+    ...acceptedGoneKept(earlier, outcome.accepted),
   };
 }
 
@@ -985,6 +1014,8 @@ export function runRemovalsAfter(
     spans: readonly ForgeRemovalSpan[];
     gone: readonly string[];
     parts: readonly number[];
+    /** Of `gone`, what it took for gone at a person's word. */
+    accepted?: AcceptedGone;
   },
 ): RunRemovals | undefined {
   const earlier = run.earlier;
@@ -1014,6 +1045,7 @@ export function runRemovalsAfter(
     ...(earlier?.made ? { made: earlier.made } : {}),
     ...(earlier?.late ? { late: earlier.late } : {}),
     partsRemoved: asked,
+    ...acceptedGoneKept(earlier, taken.accepted),
   };
 }
 
@@ -1044,6 +1076,23 @@ interface KeptBesideItsJournal {
 }
 
 /**
+ * The journal what a removal took is kept beside too, when it keeps it in
+ * `removalsFile` first: the one its summary names, or, given a journal, the
+ * one of this machine's folder it is a copy of (`journalCopiedFrom`).
+ * Undefined when there is none, or it is that file's own.
+ */
+async function journalKeptBeside(
+  journal: string | undefined,
+  removalsFile: string,
+  journals: Pick<ForgeRunJournal, 'headAt' | 'pathOf'>,
+): Promise<string | undefined> {
+  if (journal === undefined || !existsSync(journal)) return undefined;
+  return resolvePath(removalsPath(journal)) === resolvePath(removalsFile)
+    ? journalCopiedFrom(journal, journals)
+    : journal;
+}
+
+/**
  * What the removals of a run of one part keep beside its journal, for the
  * removal of a summary saved elsewhere: the journal's own removal keeps there
  * alone what it did. Unread, the removal of the summary planned the records
@@ -1057,10 +1106,10 @@ async function keptBesideItsJournal(
   journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
   held: ReadonlyMap<string, string> = new Map(),
 ): Promise<KeptBesideItsJournal | undefined> {
-  const journal = summary.journal;
-  if (journal === undefined || !existsSync(journal)) return undefined;
+  const journal = await journalKeptBeside(summary.journal, removalsFile, journals);
+  if (journal === undefined) return undefined;
   const file = removalsPath(journal);
-  if (resolvePath(file) === resolvePath(removalsFile) || !existsSync(file)) return undefined;
+  if (!existsSync(file)) return undefined;
   const read = await journals.readAt(journal, 'all');
   if (!read) return undefined;
   let text: string;
@@ -1245,8 +1294,9 @@ function keptOnWithMoreRecords(
  * journals and the file beside each (`sandforge audit --left`, Reports), and
  * the run, taken back from a summary saved anywhere, read as left. Nothing
  * for a summary that names no journal, or one not on this machine, nor for
- * the journal's own removal, whose file it is. Says why it could not, or
- * nothing once it is kept. Exported so it can be tested.
+ * the journal's own removal, whose file it is; for that of a copy of it,
+ * beside the one of the journals folder. Says why it could not, or nothing
+ * once it is kept. Exported so it can be tested.
  *
  * @param journal - The journal the summary names.
  * @param removalsFile - The file the removal kept what it did in, beside what it was given.
@@ -1256,17 +1306,17 @@ export async function keepBesideItsJournal(
   journal: string | undefined,
   removalsFile: string,
   taken: Parameters<typeof journalRemovalsAfter>[1],
-  journals: Pick<ForgeRunJournal, 'readAt'> = nodeRunJournal(journalDirOf()),
+  journals: Pick<ForgeRunJournal, 'readAt' | 'headAt' | 'pathOf'> = nodeRunJournal(journalDirOf()),
 ): Promise<string | undefined> {
-  if (journal === undefined || !existsSync(journal)) return undefined;
-  const file = removalsPath(journal);
-  if (resolvePath(file) === resolvePath(removalsFile)) return undefined;
+  const own = await journalKeptBeside(journal, removalsFile, journals);
+  if (own === undefined) return undefined;
+  const file = removalsPath(own);
   const notKept = (why: string): string =>
     `What this removal took could not be kept beside the run's journal, in ${file} (${why}): ` +
     `${nameOf('sandforge-audit')} --left and a --remove of the journal read the run's records ` +
     'as still there.';
   try {
-    const read = await journals.readAt(journal, 'all');
+    const read = await journals.readAt(own, 'all');
     if (!read) return notKept('the journal does not read');
     const created = journalRemovalPlan(read);
     const key = runKey(created);
@@ -1528,6 +1578,7 @@ async function removeUnderItsLock(
         ) + '\n',
       );
       for (const line of heldLines(objects)) console.error(saidLine(line));
+      for (const line of notVisibleLines(objects, args.target)) console.error(saidLine(line));
       for (const line of heldByOtherPartsLines(keptForParts)) console.error(saidLine(line));
       return;
     }
@@ -1538,6 +1589,7 @@ async function removeUnderItsLock(
     }
     if (sweep) for (const line of sweepLines(sweep, userNames)) console.log(saidLine(line));
     for (const line of heldLines(objects)) console.log(saidLine(line));
+    for (const line of notVisibleLines(objects, args.target)) console.log(saidLine(line));
     for (const line of heldByOtherPartsLines(keptForParts)) console.log(saidLine(line));
     if (removalsFile) {
       console.log(
@@ -1593,8 +1645,8 @@ async function removeUnderItsLock(
   const itsParts: RunInParts | undefined = inParts;
   const ofTheRun =
     inParts && resolvePath(removalsFile) !== resolvePath(inParts.file) ? inParts : undefined;
-  // Of a run of one part, what the removals of its journal did.
-  const beside = inParts ? undefined : await keptBesideItsJournal(summary, removalsFile);
+  // Of a run of one part, or of a copy of its journal, what the removals of its journal did.
+  const beside = ofTheRun ? undefined : await keptBesideItsJournal(summary, removalsFile);
   const earlier = ofTheRun
     ? earlierOfTheRun(ownEarlier, ofTheRun.earlier)
     : earlierOfOnePart(ownEarlier, beside?.earlier);
@@ -1667,6 +1719,18 @@ async function removeUnderItsLock(
   if (refusal) endRefused({ code: 'PRODUCTION_TARGET', message: refusal });
   if (summary.targetOrgId !== undefined && !sameRecord(summary.targetOrgId, org.id)) {
     refuseBeforeAnyRead(otherOrgRefusal(summary.targetOrgId));
+  }
+  if (args.acceptNotVisible) {
+    // A record sharing hides from the user is found nowhere too, and is there.
+    const unseen = await unseenIn(removalOrg(conn, 'sandforge clone --remove'), args.target);
+    if (unseen !== undefined) {
+      endRefused({
+        code: 'NOT_VISIBLE_UNPROVEN',
+        message:
+          `${ACCEPT_NOT_VISIBLE}: ${unseen}: a record of the run it cannot see may still be in ` +
+          'the org. Run the same command as a user who has View All Data. Nothing was deleted.',
+      });
+    }
   }
   /** The summary as given, when it said no window of its own: dated from its journal, if at all. */
   const undated = summary.result.writtenBetween === undefined ? summary : undefined;
@@ -2066,6 +2130,7 @@ async function removeUnderItsLock(
         includeChanged: args.includeChanged,
         sayTakenUnderKept: true,
         readWhoChanged: true,
+        ...(args.acceptNotVisible ? { acceptNotVisible: true } : {}),
         onUndeletable: undeletableAnswer(args.leaveUndeletable, args.target, (refused) => {
           undeletableRefused = refused;
         }),
@@ -2108,10 +2173,11 @@ async function removeUnderItsLock(
     sweep && sweepMarkOf(sweep, new Date().toISOString(), earlier?.sweep, parts?.counted);
   const objects = outcome?.objects ?? [];
   const cancelled = outcome?.cancelled === true;
+  const accepted = acceptedGoneOf(objects, new Date());
   const removals = removalsAfter(
     run,
     earlier,
-    outcome ?? { stamps: {} },
+    outcome ? { ...outcome, ...(accepted ? { accepted } : {}) } : { stamps: {} },
     plan,
     swept,
     parts?.made ?? [],
@@ -2144,6 +2210,7 @@ async function removeUnderItsLock(
       spans: outcome.span ? [outcome.span] : [],
       gone: outcome.gone,
       parts: [ofTheRun.part, ...leftByOtherParts.map((left) => left.part.part)],
+      ...(accepted ? { accepted } : {}),
     });
     const notKept = ofTheRunNow ? writeWhole(ofTheRun.file, ofTheRunNow, true) : undefined;
     if (notKept) {
@@ -2155,14 +2222,17 @@ async function removeUnderItsLock(
       );
     }
   }
-  // Of a run of one part, what it took is kept beside the run's journal too,
-  // where what this machine left in the org is read from.
-  if (!inParts && outcome && !outcome.stoppedForUndeletable) {
+  // Of a run of one part, or taken back by a copy of its journal, what it took
+  // is kept beside the run's journal too, where what this machine left in the
+  // org is read from.
+  if (!ofTheRun && outcome && !outcome.stoppedForUndeletable) {
     const notKept = await keepBesideItsJournal(summary.journal, removalsFile, {
       stamps: outcome.stamps,
       ...(outcome.span ? { span: outcome.span } : {}),
       gone: outcome.gone,
       lastRemoval: lastRemovalOf(removalStatus(objects, cancelled), objects),
+      ...(accepted ? { accepted } : {}),
+      ...(inParts ? { parts: inParts.parts.map((part) => part.part) } : {}),
     });
     if (notKept !== undefined) process.stderr.write(`${saidLine(notKept)}\n`);
   }
@@ -2471,7 +2541,7 @@ async function previewRemoval(
   }
   const ofTheRun =
     inParts && resolvePath(removalsFile) !== resolvePath(inParts.file) ? inParts : undefined;
-  const beside = inParts
+  const beside = ofTheRun
     ? undefined
     : await keptBesideItsJournal(summary, removalsFile, journals, held);
   if (beside?.unread !== undefined) notes.push(`${beside.file} ${beside.unread}`);

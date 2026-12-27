@@ -674,6 +674,19 @@ describe('sandforge-clone, its refusals and what they name', () => {
     });
   });
 
+  it('takes --accept-not-visible with a removal, and with none that only reads', () => {
+    const remove = ['node', 'sandforge-clone.ts', '--remove', 's.json', '--target', 'TGT'];
+    expect(parseRemoveArgs(remove)).not.toHaveProperty('acceptNotVisible');
+    expect(parseRemoveArgs([...remove, '--sweep', '--accept-not-visible'])).toMatchObject({
+      acceptNotVisible: true,
+    });
+    for (const reads of ['--preview', '--sweep-list']) {
+      stderr = '';
+      expect(() => parseRemoveArgs([...remove, reads, '--accept-not-visible'])).toThrow(ExitCalled);
+      expect(stderr).toContain(`${reads} settles nothing`);
+    }
+  });
+
   describe('a sweep that cannot tell the user the run wrote as', () => {
     it('takes --sweep-user with a sweep, a user’s id', () => {
       expect(

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -35,6 +36,7 @@ import {
 import { ResumeStamps } from '../src/modules/forge/resumeStamps.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { readOrgInventory } from '../src/modules/audit/orgInventory.js';
+import { removalsPath } from '../src/modules/forge/cloneRunRemovals.js';
 import {
   callsInFlight,
   fingerprintFields,
@@ -103,6 +105,7 @@ const at = (time: string): string => `2026-12-22T${time}.000Z`;
 
 const CHILDREN: Record<string, MemoryChild[]> = {
   Account: [
+    { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
     { childSObject: 'Case', field: 'AccountId', cascadeDelete: true },
     { childSObject: 'Task', field: 'AccountId', cascadeDelete: true },
     { childSObject: 'Order', field: 'AccountId', cascadeDelete: true },
@@ -1676,6 +1679,176 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       expect(again.status).toBe('success');
       expect(again.exit).toBeUndefined();
       expect(await inventoried()).toEqual({});
+    });
+  });
+
+  /*
+   * `sandforge audit --left` went on naming four prices of a run nothing was
+   * left of: its removal had been given a copy of its journal, and the one of
+   * the journals folder said nothing of it; asked of that one, it found the
+   * prices nowhere and exited 3, each time.
+   */
+  describe('what the journals folder says is left of a run', () => {
+    const ACCOUNT = copied('001', 1);
+    const CONTACTS = [1, 2].map((n) => copied('003', n));
+    const contacts: Rows = CONTACTS.map((contact) => [contact, { AccountId: ACCOUNT.target }]);
+
+    /** An account and its two contacts, written in one part or two, and a copy of their journal elsewhere. */
+    async function aRun(inParts: boolean): Promise<string> {
+      await begin('10:00:00');
+      await wrote('Account', '10:00:01', [[ACCOUNT, { Name: 'A' }]]);
+      if (inParts) {
+        end('cancelled', '10:00:02');
+        await begin('10:02:00');
+      }
+      await wrote('Contact', '10:02:01', contacts);
+      end('success', '10:02:05');
+      keepJournal();
+      const copy = join(dir, 'copy of the run.ndjson');
+      copyFileSync(journal, copy);
+      return copy;
+    }
+
+    it.each([
+      ['written in one go', false],
+      ['cut and taken up', true],
+    ])('is nothing once a copy of its journal took it back, the run %s', async (_what, inParts) => {
+      given = await aRun(inParts);
+      expect(await inventoried()).toEqual({ Account: 1, Contact: 2 });
+
+      expect((await remove('10:05:00')).status).toBe('success');
+
+      expect(await inventoried()).toEqual({});
+      given = journal;
+      expect((await remove('10:06:00')).objects).toEqual([]);
+    });
+
+    it.each([
+      ['written in one go', false],
+      ['cut and taken up', true],
+    ])('is what that copy left, which either then takes, the run %s', async (_what, inParts) => {
+      const copy = await aRun(inParts);
+      given = copy;
+      edited('Contact', CONTACTS[0], '10:04:00', { Phone: '1' }, COLLEAGUE);
+
+      expect((await remove('10:05:00')).exit).toBe(3);
+      expect(await inventoried()).toEqual({ Account: 1, Contact: 1 });
+
+      // By the journal itself, what that removal deleted is planned no more.
+      given = journal;
+      const rest = await remove('10:06:00', '--include-changed');
+      expect(rest.objects.map((o) => o.planned)).toEqual([1, 1]);
+      expect(rest.status).toBe('success');
+      expect(await inventoried()).toEqual({});
+      // And by the copy, what the journal's removal took.
+      given = copy;
+      expect((await remove('10:07:00')).objects).toEqual([]);
+    });
+
+    it('is left to the journal of another run that has the name of the copy’s', async () => {
+      given = await aRun(false);
+      writeFileSync(
+        journal,
+        readFileSync(journal, 'utf8').replace(
+          `"targetOrgId":"${TARGET_ORG}"`,
+          '"targetOrgId":"00D000000000009AAA"',
+        ),
+        'utf8',
+      );
+
+      expect((await remove('10:05:00')).status).toBe('success');
+
+      expect(existsSync(removalsPath(journal))).toBe(false);
+    });
+
+    describe('one contact of it found nowhere', () => {
+      const REMOVE = () => ['--remove', given, '--target', 'TGT'];
+      const settle = (...more: string[]) => run([...REMOVE(), '--accept-not-visible', ...more]);
+      beforeEach(async () => {
+        await aRun(false);
+        await org.destroy('Contact', [CONTACTS[1].target]);
+        org.purge(CONTACTS[1].target);
+        setClock(at('10:05:00'));
+      });
+
+      it('names what settles it, and stays left until it is given', async () => {
+        for (const time of ['10:05:00', '10:06:00']) {
+          said = [];
+          setClock(at(time));
+          expect(await run(REMOVE())).toBe(3);
+          expect(said).toContainEqual(expect.stringMatching(/--accept-not-visible/));
+          expect(await inventoried()).toEqual({ Contact: 1 });
+        }
+        expect(left()).toEqual({});
+      });
+
+      it('is settled as gone at the word of who removes the run, noted so, and left no more', async () => {
+        expect(await run(REMOVE())).toBe(3);
+        stdout = [];
+        setClock(at('10:06:00'));
+
+        expect(await settle('--json')).toBeUndefined();
+
+        const { result } = JSON.parse(stdout.join('')) as {
+          result: { status: string; objects: ForgeUndoObjectResult[] };
+        };
+        expect(result.status).toBe('success');
+        expect(result.objects).toEqual([
+          expect.objectContaining({
+            objectApiName: 'Contact',
+            planned: 1,
+            deleted: 0,
+            acceptedGone: 1,
+          }),
+        ]);
+        expect(result.objects[0]).not.toHaveProperty('notVisible');
+        expect(JSON.parse(readFileSync(removalsPath(journal), 'utf8'))).toMatchObject({
+          removalLeft: [],
+          acceptedGone: [{ at: at('10:06:00'), objects: [{ objectApiName: 'Contact', count: 1 }] }],
+        });
+        expect(await inventoried()).toEqual({});
+
+        // Said by the next removal no more, and still noted after it.
+        said = [];
+        expect(await run(REMOVE())).toBeUndefined();
+        expect(said).toContain('nothing left of the run to remove');
+      });
+
+      it('is settled by the removal that takes the rest, which says it apart', async () => {
+        expect(await settle()).toBeUndefined();
+
+        expect(said).toContainEqual(
+          expect.stringContaining(
+            'Contact: 1 deleted, 1 found nowhere, settled as gone at your word (--accept-not-visible) of 2',
+          ),
+        );
+        expect(left()).toEqual({});
+        expect(await inventoried()).toEqual({});
+      });
+
+      it('is not settled for a user who may not see it: nothing is deleted', async () => {
+        org.add('UserPermissionAccess', { Id: '', PermissionsViewAllData: false });
+
+        expect(await settle('--json')).toBe(1);
+
+        expect(stderr.join('\n')).toContain('refused (NOT_VISIBLE_UNPROVEN)');
+        expect(stderr.join('\n')).toContain('no View All Data');
+        expect(JSON.parse(stdout.join(''))).toMatchObject({
+          refused: { code: 'NOT_VISIBLE_UNPROVEN' },
+        });
+        expect(org.deletes.length).toBe(1);
+        expect(await inventoried()).toEqual({ Account: 1, Contact: 2 });
+      });
+
+      it('is not settled while the recycle bin cannot be read', async () => {
+        vi.spyOn(org, 'queryDeleted').mockRejectedValue(new Error('the bin does not answer'));
+
+        expect(await settle()).toBe(3);
+
+        expect(said.join('\n')).toContain('Not visible: 1 record(s)');
+        expect(said.join('\n')).toContain('the bin does not answer');
+        expect(await inventoried()).toEqual({ Contact: 1 });
+      });
     });
   });
 

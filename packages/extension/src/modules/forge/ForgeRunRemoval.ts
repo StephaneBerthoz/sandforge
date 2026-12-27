@@ -670,6 +670,12 @@ export interface RunRemovalOptions {
    */
   onUndeletable?: (objects: readonly UndeletableObject[]) => Promise<boolean>;
   /**
+   * Take the records found neither in the org nor in its recycle bin for gone,
+   * at the word of who runs the removal (`acceptedGone`); as not visible all
+   * the same while the bin could not be read.
+   */
+  acceptNotVisible?: boolean;
+  /**
    * Called once, right before the removal's first write — its sweep's
    * included —, once `onUndeletable` has been answered and all it reads first
    * is read: where a removal that mutes the target's automation takes its
@@ -1253,7 +1259,8 @@ function withNotReached(
       object.keptChanged +
       object.keptDependents +
       object.refused +
-      (object.notVisible ?? 0);
+      (object.notVisible ?? 0) +
+      (object.acceptedGone ?? 0);
     if (object.planned > settled) object.notReached = object.planned - settled;
   }
   const named = new Set(objects.map((object) => object.objectApiName));
@@ -1516,7 +1523,7 @@ class ObjectRemoval {
   readonly goneLater = new Set<string>();
   /** Keys of the records among those that this removal deleted. */
   readonly deletedLater = new Set<string>();
-  /** Records found neither in the org nor in its recycle bin: never taken for gone. */
+  /** Records found neither in the org nor in its recycle bin: never taken for gone, but at someone's word. */
   notVisible = 0;
   /** What is said of the records not visible, once the object's turn is over. */
   notVisibleNote?: string;
@@ -1696,6 +1703,16 @@ class ObjectRemoval {
           ]
         : []),
     ];
+  }
+
+  /** Count a record found nowhere, the one at `place`: gone when `accepted`, not visible otherwise. */
+  foundNowhere(place: number, accepted: boolean): void {
+    if (!accepted) {
+      this.notVisible++;
+      return;
+    }
+    this.result.acceptedGone = (this.result.acceptedGone ?? 0) + 1;
+    this.goneAt.add(place);
   }
 
   /** Of the records held that `among` takes, what is said of those the automation alone holds. */
@@ -2525,6 +2542,7 @@ export async function removeRunRecords(
     removals.push(removal);
     reachedObjects.add(objectApiName);
     const snapshot = snapshots.get(objectApiName);
+    const nowhereIsGone = options.acceptNotVisible === true && snapshot?.binError === undefined;
 
     if (!snapshot || snapshot.error !== undefined) {
       removal.unread = { reason: snapshot?.error ?? 'The org gave no reason.', count };
@@ -2548,7 +2566,7 @@ export async function removeRunRecords(
           else if (snapshot.binned.has(key)) {
             removal.result.alreadyGone++;
             removal.goneAt.add(place);
-          } else removal.notVisible++;
+          } else removal.foundNowhere(place, nowhereIsGone);
         }
       }
       if (removal.notVisible > 0) {
@@ -2615,7 +2633,7 @@ export async function removeRunRecords(
           if (snapshot.binned.has(key)) {
             removal.result.alreadyGone++;
             removal.goneAt.add(place);
-          } else removal.notVisible++;
+          } else removal.foundNowhere(place, nowhereIsGone);
         } else if (keptAsChanged(key)) {
           removal.result.keptChanged++;
           if (redated.has(key)) {
