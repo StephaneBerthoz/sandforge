@@ -81,17 +81,24 @@ function replaceWays(drifted: readonly EnvAction[]): string[] {
  * environment as the file says — unless it drifted from it, which an apply
  * leaves as it is: then what moved, and the way to apply it again or to take
  * the whole org back to the checkpoint after the last apply.
+ *
+ * @param opening - Who says it: the plan, of the apply it announces, or the
+ *   apply itself, once it wrote nothing.
  */
-function nothingToDoLines(plan: EnvPlan, target: string): string[] {
+export function nothingToDoLines(
+  plan: EnvPlan,
+  target: string,
+  opening = 'An apply would change nothing',
+): string[] {
   if (!planDrifts(plan)) {
-    return [`An apply would change nothing: ${target} holds the environment as the file says.`];
+    return [`${opening}: ${target} holds the environment as the file says.`];
   }
   const actions = plan.actions.filter((action) => action.action === 'drifted');
   const drifted = actions.map(({ resource }) => resource);
   const { drift } = plan;
   if (drifted.length === 0 && drift?.unread !== undefined) {
     return [
-      `An apply would change nothing, but whether ${target} still holds the environment as ` +
+      `${opening}, but whether ${target} still holds the environment as ` +
         'applied is not known: the whole org could not be compared with the checkpoint after ' +
         'the last apply.',
     ];
@@ -127,7 +134,7 @@ function nothingToDoLines(plan: EnvPlan, target: string): string[] {
   if (moved.length === 0) moved.push('records of it are gone or changed, as said above');
   const last = moved.pop() ?? '';
   return [
-    `An apply would change nothing, but ${target} no longer holds the environment as applied: ` +
+    `${opening}, but ${target} no longer holds the environment as applied: ` +
       `${moved.length > 0 ? `${moved.join(', ')}, and ${last}` : last}.`,
     ...(ways.length > 0 ? [ways.join(' ')] : []),
   ];

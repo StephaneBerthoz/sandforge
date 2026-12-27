@@ -132,10 +132,12 @@ import { leftByApply, modesOfRuns, runsInLess, wholeDestroyLine } from './envMod
 import {
   dryRunTotalOf,
   liveResources,
+  planDrifts,
   refusalsOfRun,
   removalOrder,
   type EnvDryRun,
 } from './envPlan.js';
+import { nothingToDoLines } from './envPlanVerdict.js';
 import { refusedLine } from '../runRefused.js';
 import { CHECKPOINT_REFUSED } from '../../src/modules/forge/ForgeRunGate.js';
 import {
@@ -1906,7 +1908,11 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
         exitCode: PARTIAL_EXIT,
       };
     }
-    deps.say('nothing to do: the org holds the environment as the file describes it');
+    // An apply leaves what drifted as it is, and says so as its plan does.
+    const lines = planDrifts(plan)
+      ? nothingToDoLines(plan, target.alias, 'nothing was written')
+      : ['nothing to do: the org holds the environment as the file describes it'];
+    for (const line of lines) deps.say(line);
     return {
       result: { plan, steps: [], status: 'success', state: { serial: input.state?.serial ?? 0 } },
       exitCode: DONE_EXIT,

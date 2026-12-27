@@ -1072,9 +1072,27 @@ An apply would change nothing, but pool-1 no longer holds the environment as app
 To apply it again: env apply with --replace contacts or --replace-drifted.
 $ echo $?
 3
+$ sandforge env apply --file ../case-flow/sandforge.yaml --org pool-1 --yes
+contacts: reading what the org holds of run 1
+accounts: reading what the org holds of run 1
+plan of case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY)
+state: kept on this machine, serial 4
+  keep     accounts  Account 3 in the org
+           applied, and the org holds its 3 record(s) as written
+  drifted  contacts  Contact 5 in the org, 1 gone
+           its records changed since it was applied: Contact 1 gone. Left as they are: --replace contacts or --replace-drifted replaces it
+totals: 0 to create, 0 to replace, 0 to delete, 1 kept, 1 drifted, 0 blocked
+API requests: about 0, 14000 left
+data storage: about 0 MB, 5 MB left
+nothing was written, but pool-1 no longer holds the environment as applied: 1 resource drifted (contacts), which an apply leaves as it is.
+To apply it again: env apply with --replace contacts or --replace-drifted.
+
+apply: success; state serial 4
+$ echo $?
+0
 ```
 
-`--fail-on-drift` exits `3` when the org no longer holds the environment as applied: a record deleted or changed since. It exits `3` too when what the org holds of a resource applied could not be read -- the plan blocks it, `heldUnread` on its action with `--json` --: whether it is as applied is not known. `--fail-on-change` exits `3` when `apply` would write or delete anything. Without them, a plan exits `0` whatever it found.
+`--fail-on-drift` exits `3` when the org no longer holds the environment as applied: a record deleted or changed since. It exits `3` too when what the org holds of a resource applied could not be read -- the plan blocks it, `heldUnread` on its action with `--json` --: whether it is as applied is not known. `--fail-on-change` exits `3` when `apply` would write or delete anything. Without them, a plan exits `0` whatever it found. An `apply` with nothing else to write leaves what drifted as it is, exit `0`, and ends on what drifted and what replaces it.
 
 A drifted resource whose runs could not be taken back now -- the org runs automation on what would be deleted, not accepted --, or those of a resource that depends on it and runs again with it, is offered no `--replace`. Its line says what would refuse it and the way out, the plan ends on `env apply with --replace contacts would be refused now (AUTOMATION_NOT_ACCEPTED)`, and its action holds the codes under `replaceRefusalCodes` with `--json`.
 
@@ -1167,9 +1185,9 @@ destroy: success; state serial 22
 $ echo $?
 0
 $ sandforge env state
-case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY): serial 22, written 2026-10-25T09:14:00.000Z, expires 2026-11-24T09:14:00.000Z; accounts destroyed, contacts destroyed
+case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY): serial 22, written 2026-10-25T09:15:00.000Z, expires 2026-11-24T09:15:00.000Z; accounts destroyed, contacts destroyed
 $ sandforge env output --file ../case-flow/sandforge.yaml --org pool-1
-case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY): state serial 22, written 2026-10-25T09:14:00.000Z
+case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY): state serial 22, written 2026-10-25T09:15:00.000Z
   accounts  seed, destroyed, run 2
     taken back by a destroy: none of the org's records is its
   contacts  seed, destroyed, run 2

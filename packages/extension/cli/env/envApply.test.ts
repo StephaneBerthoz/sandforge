@@ -353,6 +353,28 @@ describe('applying a plan', () => {
     expect(said).toContain('nothing to do: the org holds the environment as the file describes it');
   });
 
+  it('names what drifted when it writes nothing, and what replaces it, and never says the org holds the environment', async () => {
+    await apply();
+    const [account] = world.records('Account');
+    world.org.edit('Account', String(account?.['Id']), { Name: 'Renamed' }, OTHER_USER);
+
+    const again = await apply();
+
+    expect(again.exitCode).toBe(0);
+    expect(again.result.steps).toEqual([]);
+    expect(said).toContain(
+      'nothing was written, but TGT no longer holds the environment as applied: 1 resource ' +
+        'drifted (accounts), which an apply leaves as it is.',
+    );
+    expect(said).toContain(
+      'To apply it again: env apply with --replace accounts or --replace-drifted.',
+    );
+    expect(said.join('\n')).not.toContain('nothing to do');
+    // The line it names is the line that works.
+    const replaced = await apply(resolvedOf(), { replaceDrifted: true });
+    expect(replaced.result.steps.length).toBeGreaterThan(0);
+  });
+
   it('gives each record type of a resource to the seed through --record-type, by DeveloperName', async () => {
     const outcome = await apply(resolvedOf(document({ assets: { recordTypes: ['Hardware'] } })));
 
