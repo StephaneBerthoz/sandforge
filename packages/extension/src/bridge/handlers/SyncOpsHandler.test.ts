@@ -3622,16 +3622,69 @@ describe('SyncOpsHandler', () => {
       );
     }
 
+    /** Why a run its own file stopped did, as the orchestrator says it. */
+    const fileRefused =
+      "The run's file could not take the line of a call (ENOSPC: no space left on device): " +
+      'the call was not sent, nor any after it, and the run stopped there. Stopped before ' +
+      'Contact was synced.';
+
+    /** What a run its own file stopped answers when Account came to nothing but `did`. */
+    function stoppedByItsFile(did: Record<string, unknown> = {}): Record<string, unknown> {
+      return {
+        ...stoppedAfterAccount,
+        cancelled: undefined,
+        stoppedByFile: true,
+        error: fileRefused,
+        objectResults: [
+          { ...stoppedAfterAccount.objectResults[0], processed: 0, success: 0, ...did },
+        ],
+        totalProcessed: 0,
+        totalSuccess: 0,
+      };
+    }
+
     it.each([
-      ['partial once it wrote', 2, 'partial', 'partial'],
-      ['failed when it wrote nothing', 0, 'failure', 'failed'],
-    ] as const)(
-      'lists a sync its own file stopped as %s, with why, and draws no bar at 100%%',
-      async (_as, totalSuccess, status, listed) => {
-        const why =
-          "The run's file could not take the line of a call (ENOSPC: no space left on device): " +
-          'the call was not sent, nor any after it, and the run stopped there. Stopped before ' +
-          'Contact was synced.';
+      {
+        as: 'partial once it wrote records',
+        ran: {
+          ...stoppedByItsFile(),
+          objectResults: stoppedAfterAccount.objectResults,
+          totalSuccess: 2,
+        },
+        status: 'partial',
+        listed: 'partial',
+      },
+      {
+        as: 'partial once it deleted what the source had, its records all unchanged',
+        ran: stoppedByItsFile({
+          delta: {
+            read: 'delta',
+            changed: 0,
+            deletionsChecked: true,
+            deleted: 3,
+            deleteFailed: 0,
+          },
+        }),
+        status: 'partial',
+        listed: 'partial',
+      },
+      {
+        as: 'partial once it gave earlier runs their lookups',
+        ran: stoppedByItsFile({
+          lookupsFromEarlierRuns: { set: 2, held: 0, kept: [], fields: ['ParentId'] },
+        }),
+        status: 'partial',
+        listed: 'partial',
+      },
+      {
+        as: 'failed when it wrote nothing',
+        ran: stoppedByItsFile(),
+        status: 'failure',
+        listed: 'failed',
+      },
+    ])(
+      'lists a sync its own file stopped as $as, with why, and draws no bar at 100%',
+      async ({ ran, status, listed }) => {
         const registry = new BackgroundOperationRegistry();
         const registryEvents: string[] = [];
         registry.onEvent((_id, type) => registryEvents.push(type));
@@ -3640,15 +3693,7 @@ describe('SyncOpsHandler', () => {
         handler.setLiveOperationTracker(tracker);
         deps.services = {
           getSandforgeSetting: vi.fn(() => 200),
-          syncOrchestrator: vi.fn(() => ({
-            execute: vi.fn(async () => ({
-              ...stoppedAfterAccount,
-              cancelled: undefined,
-              totalSuccess,
-              stoppedByFile: true,
-              error: why,
-            })),
-          })),
+          syncOrchestrator: vi.fn(() => ({ execute: vi.fn(async () => ran) })),
         } as unknown as HandlerDeps['services'];
         mockWorkingConnection();
 
@@ -3659,7 +3704,10 @@ describe('SyncOpsHandler', () => {
           type: 'operation:completed',
           payload: { operationId: 'sync-file-refused', result: { status } },
         });
-        expect(tracker.get('sync-file-refused')).toMatchObject({ status: listed, error: why });
+        expect(tracker.get('sync-file-refused')).toMatchObject({
+          status: listed,
+          error: fileRefused,
+        });
         expect(tracker.get('sync-file-refused')?.percentage).toBeLessThan(100);
         const steps = vi
           .mocked(deps.broker.postToWebview)

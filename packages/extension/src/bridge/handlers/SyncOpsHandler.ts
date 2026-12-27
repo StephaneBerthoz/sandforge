@@ -111,6 +111,7 @@ import type { OperationRequest } from '../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { syncAuditObjects, syncAuditOutcome } from '../../modules/sync/syncAudit.js';
+import { syncRunWrote } from '../../modules/sync/syncRunWrote.js';
 import {
   NO_APEX_IN_PRODUCTION,
   readEmailDeliverability,
@@ -3121,7 +3122,7 @@ export class SyncOpsHandler implements DomainHandler {
           operationId,
           {
             why: result.error ?? runFileStoppedWords('no reason given'),
-            wrote: result.totalSuccess > 0,
+            wrote: syncRunWrote(result),
           },
         );
       } else {
