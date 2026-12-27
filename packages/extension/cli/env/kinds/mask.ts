@@ -51,6 +51,8 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import {
   BACKUP_MAX_RECORDS_PER_OBJECT,
+  MAX_SLICES_PER_SET,
+  SLICE_REFUSAL,
   isSavedTemplateMethod,
   type EnvDocumentPath,
   type EnvMaskResource,
@@ -65,9 +67,11 @@ import {
   type MaskingVerification,
 } from '@sandforge/shared';
 import { anonymizationTemplateSavePayloadSchema } from '../../../src/bridge/validatePayload.js';
-import { SNAPSHOT_NOT_TAKEN } from '../../../src/bridge/handlers/DataOpsHandler.js';
+import { COUNT_FAILED, SNAPSHOT_NOT_TAKEN } from '../../../src/bridge/handlers/DataOpsHandler.js';
+import { PIPELINE_MASKING_REFUSAL } from '../../../src/bridge/handlers/anonymizePipeline.js';
 import { ANONYMIZATION_TEMPLATES } from '../../../src/bridge/templates/anonymizationTemplates.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../../src/core/common/soqlValidator.js';
+import { CRUD_FLS_DENIED } from '../../../src/core/metadata/CrudFlsGuard.js';
 import { idLists } from '../../../src/modules/dataops/RecordRemoval.js';
 import { fileConfigStore } from '../../fileConfigStore.js';
 import {
@@ -85,6 +89,7 @@ import {
   notReachedWords,
   type SetShort,
 } from '../../../src/modules/dataops/slices/setReach.js';
+import { bytesWords, diskNeeded } from '../../../src/modules/dataops/slices/slicePlan.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import { isMaskingVerification } from '../../verificationWords.js';
 import { commandOf, typedWord } from '../../invocation.js';
@@ -447,6 +452,15 @@ function postedError(posted: ReadonlyArray<z.infer<typeof postedSchema>>): strin
   return typeof error['message'] === 'string' ? error['message'] : 'refused';
 }
 
+/** A code as an answer of the environment carries one. */
+const REFUSAL_CODE = /^[A-Z][A-Z_]{1,40}$/;
+
+/** The code the handler refused under; none when it gave none of its own (`UNKNOWN`). */
+function postedErrorCode(posted: ReadonlyArray<z.infer<typeof postedSchema>>): string {
+  const code = postedOf(posted, 'dataops:error')?.['code'];
+  return typeof code === 'string' && code !== 'UNKNOWN' && REFUSAL_CODE.test(code) ? code : '';
+}
+
 const coverageSchema = z.object({
   objects: z.array(
     z
@@ -464,6 +478,8 @@ const coverageSchema = z.object({
       })
       .loose(),
   ),
+  // Of a run in slices: the disk its snapshots take, against what the store's disk has free.
+  plan: z.object({ diskBytes: countSchema, diskFree: countSchema.optional() }).loose().optional(),
   // A set of slices of its rules left open in its store, which a new run is refused for.
   sliceSet: z
     .object({
@@ -515,7 +531,7 @@ const previewSchema = z.object({
 export interface MaskDryRead {
   objects: Array<{ object: string; count: number | null }>;
   refusals: string[];
-  /** The code of each of `refusals` the masking gave one, in their order; empty for those it gave none. */
+  /** The code of each of `refusals`, the one its run is refused with, in their order; empty for those with none. */
   refusalCodes: string[];
   /** The emails a run makes the org send as it writes the records over, per daily limit. */
   emails: Array<{ limit: 'SingleEmail' | 'DailyWorkflowEmails'; emails: number }>;
@@ -542,15 +558,21 @@ const automationSchema = z
 
 /**
  * What a dry run says: per object, the records its condition selects; and
- * what refuses a run now, in the script's words — the handler's refusal, an
- * object the org would not count or read, a field the rules name that the
- * org does not show the user, an object of which they mask no field, what the
- * user may not edit.
+ * what refuses a run now, in the script's words and under the code the run
+ * itself is refused with — the handler's refusal, an object the org would not
+ * count or read, one past what a snapshot or a set of slices holds, a disk
+ * short of the slices, a field the rules name that the org does not show the
+ * user, an object of which they mask no field, what the user may not edit.
  */
 export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
   const refusals: string[] = [];
+  const refusalCodes: string[] = [];
+  const refuse = (code: string, message: string): void => {
+    refusals.push(message);
+    refusalCodes.push(code);
+  };
   const error = postedError(answer.posted);
-  if (error !== undefined) refusals.push(error);
+  if (error !== undefined) refuse(postedErrorCode(answer.posted), error);
   const coverage = coverageSchema.safeParse(
     postedOf(answer.posted, 'dataops:anonymize:coverage:response'),
   );
@@ -559,12 +581,13 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
   );
   if (!coverage.success || !preview.success) {
     if (error === undefined) {
-      refusals.push(
+      refuse(
+        '',
         'the masking never came to say what it would mask, and a run nobody counted is masked ' +
           'blind',
       );
     }
-    return { objects: [], refusals, refusalCodes: refusals.map(() => ''), emails: [], notes: [] };
+    return { objects: [], refusals, refusalCodes, emails: [], notes: [] };
   }
   const automation = automationSchema.safeParse(
     postedOf(answer.posted, 'dataops:automation:response'),
@@ -577,21 +600,48 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
     const plan = object.slicePlan;
     // Planned in slices on the org's own figure, a run counts no more.
     if (object.count === null && !(answer.slices === true && plan !== undefined)) {
-      refusals.push(`${object.objectApiName}: the org did not count the records it would mask`);
+      refuse(
+        COUNT_FAILED,
+        `${object.objectApiName}: the org did not count the records it would mask`,
+      );
     }
     // Refused before its first write, in the script's run: the plan said it would go.
     if (answer.slices !== true && plan !== undefined && (object.count ?? 0) > plan.size) {
-      refusals.push(
+      refuse(
+        SNAPSHOT_NOT_TAKEN,
         `${object.objectApiName} holds ${object.count ?? 0} record(s), more than the ` +
           `${plan.size} a snapshot holds of one object: a run is refused and masks nothing ` +
           `(slices: true masks it in ${plan.slices} slices, each backed up just before it is ` +
           `masked, or maxRecords takes up to ${BACKUP_MAX_RECORDS_PER_OBJECT})`,
       );
     }
+    if (answer.slices === true && plan !== undefined && plan.slices > MAX_SLICES_PER_SET) {
+      refuse(
+        SLICE_REFUSAL.tooMany,
+        `${object.objectApiName} would take ${plan.slices} slices of ${plan.size} record(s), more ` +
+          `than the ${MAX_SLICES_PER_SET} a set holds: a run is refused and masks nothing ` +
+          `(maxRecords takes up to ${BACKUP_MAX_RECORDS_PER_OBJECT} a slice, and object with ` +
+          'where masks fewer)',
+      );
+    }
+  }
+  const disk = coverage.data.plan;
+  if (
+    answer.slices === true &&
+    disk?.diskFree !== undefined &&
+    diskNeeded(disk.diskBytes) > disk.diskFree
+  ) {
+    refuse(
+      SLICE_REFUSAL.diskShort,
+      `the slices' snapshots take about ${bytesWords(diskNeeded(disk.diskBytes))}, and the disk of ` +
+        `the resource's store has ${bytesWords(disk.diskFree)} free: a run is refused and masks ` +
+        'nothing (free some of it, or mask fewer records with object and where)',
+    );
   }
   const open = coverage.data.sliceSet;
   if (open !== undefined && open.state === 'open') {
-    refusals.push(
+    refuse(
+      SLICE_REFUSAL.runOpen,
       `a masking in slices of its rules stopped part way and is still open in its store (set ` +
         `${open.setId}, ${open.done} of ${open.total} slice(s) masked, last moved ` +
         `${open.savedAt}): a run is refused until it is resumed or given up, with ` +
@@ -600,39 +650,38 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
   }
   for (const object of preview.data.objects) {
     if (object.error !== undefined) {
-      refusals.push(`${object.objectApiName}: not read: ${object.error}`);
+      // Counted and not read: no snapshot of it can be taken.
+      refuse(SNAPSHOT_NOT_TAKEN, `${object.objectApiName}: not read: ${object.error}`);
     } else if (object.notCovered === true) {
       // As the preview marks it: an object with records whose rules mask no
       // field. One with no record holds nothing to mask, and its run refuses
       // nothing: read from its empty list of fields, it blocked the plan.
-      refusals.push(
+      refuse(
+        PIPELINE_MASKING_REFUSAL.masksNothing,
         `${object.objectApiName}: its rules mask no field the org shows this user: a run would ` +
           'mask nothing there',
       );
     }
     const denied = object.writeDenied?.deniedFields;
-    if (denied?.length === 0) refusals.push(notWritableLine(object.objectApiName));
-    for (const field of denied ?? []) refusals.push(notWritableLine(object.objectApiName, field));
+    if (denied?.length === 0) refuse(CRUD_FLS_DENIED, notWritableLine(object.objectApiName));
+    for (const field of denied ?? []) {
+      refuse(CRUD_FLS_DENIED, notWritableLine(object.objectApiName, field));
+    }
   }
   for (const missing of preview.data.fieldsNotFound) {
-    refusals.push(missingFieldLine(missing.objectApiName, missing.fieldApiName));
+    refuse(
+      PIPELINE_MASKING_REFUSAL.fieldsUnseen,
+      missingFieldLine(missing.objectApiName, missing.fieldApiName),
+    );
   }
-  const coded = new Map<string, string>();
   const encrypted = coverage.data.encryptedNotKept?.message;
-  if (encrypted !== undefined) {
-    refusals.push(encrypted);
-    coded.set(encrypted, SNAPSHOT_NOT_TAKEN);
-  }
+  if (encrypted !== undefined) refuse(SNAPSHOT_NOT_TAKEN, encrypted);
   // A run asked to delete the field history of what it masks, where the user
   // may not: refused before it writes, under the masking's own code.
   const historyRefused = historyRefusedLine(coverage.data.history, answer.purgeHistory === true);
-  if (historyRefused !== undefined) {
-    refusals.push(historyRefused);
-    coded.set(historyRefused, HISTORY_NOT_DELETABLE);
-  }
+  if (historyRefused !== undefined) refuse(HISTORY_NOT_DELETABLE, historyRefused);
   for (const refusal of automation.success ? automation.data.refusals : []) {
-    refusals.push(refusal.message);
-    coded.set(refusal.message, refusal.code);
+    refuse(refusal.code, refusal.message);
   }
   const emails = automation.success
     ? automation.data.emails.map(({ limit, emails: n }) => ({ limit, emails: n }))
@@ -640,7 +689,7 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
   return {
     objects,
     refusals,
-    refusalCodes: refusals.map((refusal) => coded.get(refusal) ?? ''),
+    refusalCodes,
     emails,
     notes: [
       ...coverage.data.objects.flatMap((object) => {

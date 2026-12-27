@@ -611,7 +611,7 @@ uat-masked on uat (sandbox, 00Dxx0000001gPLEAY): state serial 8, written 2026-10
     taken back by a destroy, which deleted its store and left its records masked: a masking creates no record
 ```
 
-The records stay masked. A set naming a field the org lacks blocks the resource in the script's own words:
+The records stay masked. A set naming a field the org lacks blocks the resource in the script's own words, under the code its run is refused with (`MASKING_FIELDS_UNSEEN`):
 
 <!-- replay: then; the set names a field the org lacks -->
 
@@ -628,10 +628,10 @@ state: kept on this machine, serial 8
 totals: 0 to create, 0 to replace, 0 to delete, 0 kept, 0 drifted, 1 blocked
 API requests: about 0, 14000 left; not counted: the requests of the run of customers, which its script does not estimate
 data storage: about 0 MB, 5 MB left
-an apply now would be refused (RESOURCE_BLOCKED): A resource is blocked, and the apply refuses before its first write: customers (its own dry run says a real run would be refused: Contact.Nickname__c: the org has no such field, or field-level security hides it from this user — a run is refused and masks nothing (give the user read and edit access to it, or take it out of the template))
+an apply now would be refused (MASKING_FIELDS_UNSEEN): A resource is blocked, and the apply refuses before its first write: customers (its own dry run says a real run would be refused: Contact.Nickname__c: the org has no such field, or field-level security hides it from this user — a run is refused and masks nothing (give the user read and edit access to it, or take it out of the template))
 
 Plan: nothing was written to uat.
-A real run would be refused, 1 reason, said above: RESOURCE_BLOCKED.
+A real run would be refused, 1 reason, said above: MASKING_FIELDS_UNSEEN.
 ```
 
 ### A users resource
@@ -2288,7 +2288,7 @@ And:
 - **a replay resource's checkpoint this machine does not keep** (`REPLAY_CHECKPOINT_NOT_FOUND`), with the line that takes one before the next refresh, exit `1`; one whose org DataOps masked or erased since (`REWIND_PREDATES_ERASURE`), with the keys of the file that accept it, exit `1`; and what the replay itself refuses, in its words ([A replay resource](#a-replay-resource));
 - **the handoff note inside the repository that holds the file**, `--handoff` without `--out-in-repository`, exit `2`, before any org is reached.
 
-Each refusal of a plan is said on its line, its code named -- `an apply now would be refused (RESOURCE_BLOCKED): …` --, and so is each refusal of an `apply` or a `destroy` refused at its plan or by its own guard, and of any command stopped before it: `refused (LOCKED): …`, `refused (PRODUCTION): …`. A resource the plan blocks is said under the code its script gave, or `RESOURCE_BLOCKED` when it gave none -- its source or what the org holds of it not read, its dry run that did not answer --; the sums of the day come after the resources blocked on their own, each under its `ENV_` code and in its own sentence. With `--json`, every answer that refuses carries `refused: { code, message }`, the first of its refusals, the others under `alsoRefused`, as every other script's does, and a plan, the dry run of the apply, also `wouldBeRefused` and `wouldBeRefusedCodes`. `refusal` and `refusalCodes` stay as they were: `refusal` is an object of a command its guard stopped (`STORE_IN_REPOSITORY`) and a sentence of a plan (`NO_STATE`), and `jq -r '(.refused // .refusal).code'` reads a code from either.
+Each refusal of a plan is said on its line, its code named -- `an apply now would be refused (RESOURCE_BLOCKED): …` --, and so is each refusal of an `apply` or a `destroy` refused at its plan or by its own guard, and of any command stopped before it: `refused (LOCKED): …`, `refused (PRODUCTION): …`. A resource the plan blocks is said under the code its script gave -- a mask resource, under the one its masking is refused with, as [DataOps](modules/dataops.md) names them --, or `RESOURCE_BLOCKED` when it gave none -- its source or what the org holds of it not read, its dry run that did not answer --; the sums of the day come after the resources blocked on their own, each under its `ENV_` code and in its own sentence. With `--json`, every answer that refuses carries `refused: { code, message }`, the first of its refusals, the others under `alsoRefused`, as every other script's does, and a plan, the dry run of the apply, also `wouldBeRefused` and `wouldBeRefusedCodes`. `refusal` and `refusalCodes` stay as they were: `refusal` is an object of a command its guard stopped (`STORE_IN_REPOSITORY`) and a sentence of a plan (`NO_STATE`), and `jq -r '(.refused // .refusal).code'` reads a code from either.
 
 ## The state
 

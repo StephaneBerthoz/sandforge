@@ -1188,6 +1188,9 @@ describe('what refuses a mask resource', () => {
     expect(planned.actions[0]?.refusal).toBe(
       `its own dry run says a real run would be refused: ${missingFieldLine('Contact', 'Nickname__c')}`,
     );
+    // Under the code the masking itself is refused with, read by a job.
+    expect(planned.actions[0]?.refusalCodes).toEqual(['MASKING_FIELDS_UNSEEN']);
+    expect(planned.refusalCodes).toEqual(['MASKING_FIELDS_UNSEEN']);
     expect(applied.code).toBe(1);
     expect(maskings()).toEqual([]);
     expect(JSON.stringify(world.records('Contact'))).toBe(before);

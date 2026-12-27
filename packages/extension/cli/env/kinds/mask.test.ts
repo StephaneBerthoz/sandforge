@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type {
-  EnvMaskResource,
-  EnvResourceState,
-  EnvState,
-  MaskingVerification,
+import {
+  MAX_SLICES_PER_SET,
+  type EnvMaskResource,
+  type EnvResourceState,
+  type EnvState,
+  type MaskingVerification,
 } from '@sandforge/shared';
 import { typedWord } from '../../invocation.js';
 import { missingFieldLine, notWritableLine } from '../../sandforge-dataops.js';
@@ -133,6 +134,7 @@ function dryAnswer(over: {
   }>;
   fieldsNotFound?: Array<{ objectApiName: string; fieldApiName: string }>;
   error?: string;
+  code?: string;
 }): MaskDryRunAnswer {
   return {
     tool: 'sandforge-dataops',
@@ -140,7 +142,15 @@ function dryAnswer(over: {
     org: 'TGT',
     posted: [
       ...(over.error !== undefined
-        ? [{ type: 'dataops:error', payload: { message: over.error } }]
+        ? [
+            {
+              type: 'dataops:error',
+              payload: {
+                message: over.error,
+                ...(over.code !== undefined ? { code: over.code } : {}),
+              },
+            },
+          ]
         : [
             {
               type: 'dataops:anonymize:coverage:response',
@@ -392,6 +402,41 @@ describe('what the script answers', () => {
     );
   });
 
+  it('gives each cause the code its run is refused with, and none to one the script gave none', () => {
+    const codesOf = (over: Parameters<typeof dryAnswer>[0]) =>
+      maskDryRunCount(dryAnswer(over)).refusalCodes;
+
+    expect(
+      codesOf({ fieldsNotFound: [{ objectApiName: 'Contact', fieldApiName: 'Nickname__c' }] }),
+    ).toEqual(['MASKING_FIELDS_UNSEEN']);
+    expect(codesOf({ objects: [{ objectApiName: 'Contact', count: null }] })).toEqual([
+      'COUNT_FAILED',
+    ]);
+    expect(codesOf({ preview: [{ objectApiName: 'Contact', fields: [], error: 'no' }] })).toEqual([
+      'SNAPSHOT_NOT_TAKEN',
+    ]);
+    expect(
+      codesOf({ preview: [{ objectApiName: 'Contact', fields: [], notCovered: true }] }),
+    ).toEqual(['MASKING_MASKS_NOTHING']);
+    expect(
+      codesOf({
+        preview: [
+          {
+            objectApiName: 'Contact',
+            fields: ['Email', 'Phone'],
+            writeDenied: { deniedFields: ['Email', 'Phone'] },
+          },
+        ],
+      }),
+    ).toEqual(['CRUD_FLS_DENIED']);
+    // The handler's own refusal: its code, but for the one that says it has none.
+    expect(codesOf({ error: 'No such rules.', code: 'TEMPLATE_NOT_FOUND' })).toEqual([
+      'TEMPLATE_NOT_FOUND',
+    ]);
+    expect(codesOf({ error: 'It broke.', code: 'UNKNOWN' })).toBeUndefined();
+    expect(codesOf({ error: 'It broke.' })).toBeUndefined();
+  });
+
   it('refuses a masking whose values no snapshot can keep, as the run is refused, under its code', () => {
     const answer = dryAnswer({});
     const [coverage] = answer.posted;
@@ -578,6 +623,7 @@ describe('what the script answers', () => {
       };
     };
 
+    expect(maskDryRead(past()).refusalCodes).toEqual(['SNAPSHOT_NOT_TAKEN']);
     expect(maskDryRead(past()).refusals).toEqual([
       'Contact holds 120000 record(s), more than the 50000 a snapshot holds of one object: a run ' +
         'is refused and masks nothing (slices: true masks it in 3 slices, each backed up just ' +
@@ -606,6 +652,7 @@ describe('what the script answers', () => {
       },
       ...(preview ? [preview] : []),
     ];
+    expect(maskDryRead(open).refusalCodes).toEqual(['SLICE_RUN_OPEN']);
     expect(maskDryRead(open).refusals).toEqual([
       'a masking in slices of its rules stopped part way and is still open in its store (set ' +
         'set-1, 1 of 3 slice(s) masked, last moved 2026-11-14T08:00:00.000Z): a run is refused ' +
@@ -613,6 +660,43 @@ describe('what the script answers', () => {
         "packages/extension/cli/sandforge-dataops.ts anonymize and the resource's store, " +
         '--resume or --abandon',
     ]);
+  });
+
+  it('blocks a masking in slices that takes more of them than a set holds, or more disk than its store has free, as its run is refused', () => {
+    const GB = 1024 ** 3;
+    const sliced = (slices: number, diskFree?: number): MaskDryRunAnswer => {
+      const answer = dryAnswer({});
+      const [coverage] = answer.posted;
+      coverage.payload = {
+        objects: [
+          {
+            objectApiName: 'Contact',
+            count: 300_000,
+            slicePlan: { objectApiName: 'Contact', size: 100, slices },
+          },
+        ],
+        plan: { diskBytes: GB, ...(diskFree !== undefined ? { diskFree } : {}) },
+      };
+      return { ...answer, slices: true };
+    };
+
+    const tooMany = maskDryRead(sliced(MAX_SLICES_PER_SET + 1, 2 * GB));
+    expect(tooMany.refusalCodes).toEqual(['SLICES_EXCEEDED']);
+    expect(tooMany.refusals[0]).toContain(
+      `Contact would take ${MAX_SLICES_PER_SET + 1} slices of 100 record(s), more than the ` +
+        `${MAX_SLICES_PER_SET} a set holds`,
+    );
+    const short = maskDryRead(sliced(2, GB));
+    expect(short.refusalCodes).toEqual(['SLICE_DISK_SHORT']);
+    expect(short.refusals[0]).toBe(
+      "the slices' snapshots take about 1.1 GB, and the disk of the resource's store has 1.0 GB " +
+        'free: a run is refused and masks nothing (free some of it, or mask fewer records with ' +
+        'object and where)',
+    );
+    // A set full and no more, a disk with room or that did not say: it goes.
+    for (const goes of [sliced(MAX_SLICES_PER_SET, 2 * GB), sliced(2)]) {
+      expect(maskDryRead(goes).refusals).toEqual([]);
+    }
   });
 
   it('reads the verification a run asked with --verify as its attestation: its verdict and counts, no value and no record Id', () => {
