@@ -10,7 +10,9 @@
  * `--audit <file>`; Frozen, DataOps and Checkpoints left theirs in a store of
  * each command's own that Reports never read. Each run now adds its line
  * here, and Reports lists those lines beside the panel's entries, each marked
- * by where the run was started.
+ * by where the run was started. A run its org goes on with whatever becomes of
+ * SandForge adds two of the same id, as left running and then as it ended
+ * (`recordRunUnderWay`): the last one is read.
  *
  * A line is added whole, by one append, so two runs ending at once never cut
  * into each other's line. Past {@link DISK_TRAIL_MAX_BYTES} the file is set
@@ -253,9 +255,13 @@ export function diskAuditTrail(folder: string, log: (line: string) => void): Dis
             'are not listed.',
         );
       }
-      // Two runs may end in either order of their lines: read as they ended.
+      // The last line of an id is how its run stands: a deployment left
+      // running, then as it ended. Two runs may end in either order of their
+      // lines: read as they ended.
+      const last = new Map(entries.map((entry, at) => [entry.id, at]));
       kept = entries
         .map((entry, at) => ({ entry, at, time: Date.parse(entry.timestamp) }))
+        .filter(({ entry, at }) => last.get(entry.id) === at)
         .sort((a, b) => a.time - b.time || a.at - b.at)
         .map(({ entry }) => entry);
       return kept;

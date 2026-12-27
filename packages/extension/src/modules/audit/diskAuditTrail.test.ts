@@ -146,6 +146,20 @@ describe('diskAuditTrail', () => {
     ).toEqual(['first', 'later']);
   });
 
+  it('reads the last line of an entry written twice, as left running and then as it ended', () => {
+    const dir = folder();
+    appendDiskAuditEntry(dir, entry({ id: 'deploy', outcome: 'unsettled' }), 'cli');
+    appendDiskAuditEntry(dir, entry({ id: 'seed' }), 'cli');
+    appendDiskAuditEntry(dir, entry({ id: 'deploy', outcome: 'success' }), 'cli');
+
+    const read = diskAuditTrail(dir, () => undefined).read();
+
+    expect(read.map((e) => [e.id, e.outcome])).toEqual([
+      ['seed', 'success'],
+      ['deploy', 'success'],
+    ]);
+  });
+
   it('passes over a line that does not read as an entry, and says so once until the file changes', () => {
     const dir = folder();
     appendDiskAuditEntry(dir, entry({ id: 'kept' }), 'pipeline');

@@ -79,7 +79,10 @@ export interface AuditPage {
 /**
  * The runs that wrote to an org, one entry each, kept across restarts.
  *
- * Append-only: an entry is added once, when its run ends, and never edited.
+ * An entry is added once, when its run ends, and never edited. One kind is
+ * added twice, under the same id: a run its org goes on with whatever becomes
+ * of SandForge, first as left running (`recordRunUnderWay`), then as it ended,
+ * which takes the first one's place.
  * Bounded at {@link AUDIT_TRAIL_LIMIT}, the oldest dropped first, because
  * ConfigStore is one blob that VS Code serializes whole on every write — an
  * unbounded trail would grow the cost of every unrelated setting saved. An
@@ -95,9 +98,9 @@ export class AuditTrailStore {
     private readonly limit: number = AUDIT_TRAIL_LIMIT,
   ) {}
 
-  /** Add one entry after the others. */
+  /** Add one entry after the others, in place of the one of the same id, if there is one. */
   append(entry: AuditLogEntry): void {
-    const entries = this.read();
+    const entries = this.read().filter(({ id }) => id !== entry.id);
     entries.push(entry);
     this.configStore.set(AUDIT_TRAIL_KEY, entries.slice(-this.limit), AUDIT_TRAIL_CATEGORY);
   }
@@ -251,6 +254,8 @@ export interface WriteRun {
   fit?: AuditFit;
   /** What the target's automation did because of the run, read as it ended: counts only. */
   orgReaction?: AuditOrgReaction;
+  /** The entry that had it as left running ({@link recordRunUnderWay}), which this one replaces. */
+  replaces?: string;
 }
 
 /**
@@ -462,7 +467,7 @@ export function auditEntryOf(
   const sourceOrg = sourceOrgId !== undefined ? deps.orgManager.getOrg(sourceOrgId) : undefined;
   const sourceOrgAlias = sourceOrg ? orgDisplayName(sourceOrg) : undefined;
   return {
-    id: crypto.randomUUID(),
+    id: run.replaces ?? crypto.randomUUID(),
     action: run.action,
     module: run.module,
     orgId: run.orgId,
@@ -509,7 +514,8 @@ export function onRunRecorded(listener: RunRecordedListener): () => void {
  * Record one write run: its entry in the audit trail, and its lineage.
  *
  * The one call every path that writes to an org makes, once per run, when
- * the run ends — or when it is stopped before it starts: by Production
+ * the run ends — or, for one the org goes on with, after
+ * {@link recordRunUnderWay} — or when it is stopped before it starts: by Production
  * Guard, or by a check of the path's own, which names itself by `code`. What
  * the entry holds is {@link auditEntryOf}'s.
  *
@@ -533,9 +539,7 @@ export function recordWriteRun(deps: AuditDeps, run: WriteRun, now: Date = new D
     noteRunWritten(run, now);
     if (!entry) return;
 
-    new AuditTrailStore(deps.configStore).append(entry);
-    const surface = sharedSurfaceOf(deps.configStore);
-    if (surface !== undefined) shareOnDisk(deps, entry, surface);
+    keepEntry(deps, entry);
     for (const listener of recordedListeners) {
       try {
         listener(entry);
@@ -563,10 +567,54 @@ export function recordWriteRun(deps: AuditDeps, run: WriteRun, now: Date = new D
     });
     if (graph) new LineageStore(deps.configStore).save(graph);
   } catch (err: unknown) {
-    deps.log(
-      `[WARN] audit trail: run ${run.operationId} was not recorded — ${extractErrorMessage(err)}`,
-    );
+    notRecorded(deps, run, err);
   }
+}
+
+/**
+ * Record a run its org goes on with whatever becomes of SandForge — a
+ * metadata deployment — as left running there, as soon as the org took it:
+ * a window closed, reloaded or killed in its middle left no entry of it at
+ * all. Its end replaces the entry ({@link WriteRun.replaces}); until then no
+ * one listening is told and no lineage is kept, as the run has not ended.
+ *
+ * Never throws, as {@link recordWriteRun} never does.
+ *
+ * @returns The entry's id, or undefined when it could not be kept: the end is
+ *   then recorded on its own.
+ */
+export function recordRunUnderWay(
+  deps: AuditDeps,
+  run: Omit<WriteRun, 'outcome' | 'replaces'>,
+  now: Date = new Date(),
+): string | undefined {
+  try {
+    const entry = auditEntryOf(deps, { ...run, outcome: 'unsettled' }, now);
+    if (!entry) return undefined;
+    keepEntry(deps, entry);
+    return entry.id;
+  } catch (err: unknown) {
+    notRecorded(deps, run, err);
+    return undefined;
+  }
+}
+
+/** Keep an entry in the store, and in this machine's trail on disk for a command line's store. */
+function keepEntry(deps: Pick<AuditDeps, 'configStore' | 'log'>, entry: AuditLogEntry): void {
+  new AuditTrailStore(deps.configStore).append(entry);
+  const surface = sharedSurfaceOf(deps.configStore);
+  if (surface !== undefined) shareOnDisk(deps, entry, surface);
+}
+
+/** Say in the log a run that could not be recorded, and why. */
+function notRecorded(
+  deps: Pick<AuditDeps, 'log'>,
+  run: Pick<WriteRun, 'operationId'>,
+  err: unknown,
+): void {
+  deps.log(
+    `[WARN] audit trail: run ${run.operationId} was not recorded — ${extractErrorMessage(err)}`,
+  );
 }
 
 /**

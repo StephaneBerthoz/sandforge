@@ -15,6 +15,7 @@ import {
   noteRunBegun,
   onRunRecorded,
   pageOf,
+  recordRunUnderWay,
   recordWriteRun,
   wroteToOrg,
 } from './auditTrail.js';
@@ -668,6 +669,90 @@ describe('recordWriteRun', () => {
     recordWriteRun(makeDeps(), run());
 
     expect(told.map((e) => [e.action, e.outcome])).toEqual([['seed_execute', 'success']]);
+  });
+});
+
+describe('recordRunUnderWay', () => {
+  const deployment = (over: Partial<WriteRun> = {}): WriteRun =>
+    run({ action: 'metadata_deploy', module: 'compare', objects: [], ...over });
+
+  it('keeps a run the org goes on with as left running, until its end takes its place', () => {
+    const deps = makeDeps();
+    const store = new AuditTrailStore(deps.configStore);
+
+    const underWay = recordRunUnderWay(
+      deps,
+      deployment({ details: { deployId: '0Af000000000002' } }),
+      new Date('2026-12-01T10:00:00.000Z'),
+    );
+    recordWriteRun(deps, run({ operationId: 'op-2' }), new Date('2026-12-01T10:01:00.000Z'));
+
+    expect(store.list().entries.map((e) => [e.operationId, e.outcome])).toEqual([
+      ['op-2', 'success'],
+      ['op-1', 'unsettled'],
+    ]);
+
+    recordWriteRun(
+      deps,
+      deployment({ outcome: 'failure', ...(underWay !== undefined ? { replaces: underWay } : {}) }),
+      new Date('2026-12-01T10:02:00.000Z'),
+    );
+
+    // Listed once, where it ended.
+    expect(store.list().entries.map((e) => [e.id === underWay, e.operationId, e.outcome])).toEqual([
+      [true, 'op-1', 'failure'],
+      [false, 'op-2', 'success'],
+    ]);
+  });
+
+  it('tells no one listening and keeps no lineage: the run has not ended', () => {
+    const deps = makeDeps();
+    const told = vi.fn();
+    const stop = onRunRecorded(told);
+
+    recordRunUnderWay(deps, deployment());
+    stop();
+
+    expect(told).not.toHaveBeenCalled();
+    expect(new LineageStore(deps.configStore).runs()).toEqual([]);
+  });
+
+  it("puts both in a command line's trail on disk, which reads as the end alone", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-audit-'));
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
+    try {
+      const deps = makeDeps();
+      shareRunsOnDisk(deps.configStore, () => 'cli');
+      const read = () =>
+        diskAuditTrail(join(dir, 'audit'), () => undefined)
+          .read()
+          .map((e) => e.outcome);
+
+      const underWay = recordRunUnderWay(deps, deployment());
+      expect(read()).toEqual(['unsettled']);
+
+      recordWriteRun(
+        deps,
+        deployment({ ...(underWay !== undefined ? { replaces: underWay } : {}) }),
+      );
+      expect(read()).toEqual(['success']);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('logs a store that cannot be written instead of failing the run, whose end is then recorded on its own', () => {
+    const deps = makeDeps();
+    vi.spyOn(deps.configStore, 'set').mockImplementationOnce(() => {
+      throw new Error('disk full');
+    });
+
+    expect(recordRunUnderWay(deps, deployment())).toBeUndefined();
+    expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('disk full'));
+
+    recordWriteRun(deps, deployment());
+    expect(new AuditTrailStore(deps.configStore).list().entries).toHaveLength(1);
   });
 });
 

@@ -113,10 +113,12 @@ comparison finds.
 Each report gives the deployment's id, under which the target lists it in
 Setup › Deployment Status, validations included.
 
-Reports → Audit trail records each deployment as it ends. One still running
-after the 30 minutes SandForge follows it goes on in the target: the tab says
-so, as no failure, it is recorded as **Left running**, with that id, and
-Setup › Deployment Status says how it ended. A status the target could not be
+Reports → Audit trail has each deployment as **Left running**, with that id,
+from the moment the target takes it, then as it ended. A window closed,
+reloaded or killed in the middle leaves the first: the deployment goes on in
+the target, and Setup › Deployment Status says how it ended. One still running
+after the 30 minutes SandForge follows it goes on there too: the tab says so,
+as no failure, and it stays recorded as **Left running**. A status the target could not be
 asked for, a dropped connection, is asked again at the next check; after five
 in a row, the deployment is left running the same way, as one that may go on.
 
@@ -303,7 +305,7 @@ org is reached.
   Status follows, and exits `130`, `143` or `129`. Stopped before the
   deployment was sent, it deployed nothing. A deployment it let go of is in
   the store's audit trail, left running, with its id once the target gave
-  one.
+  one; so is one whose command was killed outright.
 - **It deletes nothing** from the target: a component it created stays there
   until it is deleted in the target itself.
 

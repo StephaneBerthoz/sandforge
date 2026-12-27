@@ -22,7 +22,11 @@ import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import type { OperationRequest } from '../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
-import { ABORTED_BEFORE_START, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import {
+  ABORTED_BEFORE_START,
+  recordRunUnderWay,
+  recordWriteRun,
+} from '../../modules/audit/auditTrail.js';
 import type { DeployProgress, Waiting } from '../../modules/compare/MetadataDeployer.js';
 import type { WriteRun } from '../../modules/audit/auditTrail.js';
 import { readBudgetOf } from '../../modules/compare/readBudget.js';
@@ -286,11 +290,11 @@ export class CompareHandler implements DomainHandler {
    * Production Guard is asked again, with the target's type as it stands now,
    * and asks for the confirmation it requires.
    *
-   * The audit trail records it once, as it ends, or as it is left running in
-   * the org: past its wait, or let go of by whoever waited on it
-   * (`deploymentsLetGo`). A command line stopped in its middle ended with no
-   * entry, and one that outlasted its wait was recorded as failed, while the
-   * org went on with it.
+   * The audit trail has it as left running in the org from the moment the org
+   * gives its id, then as it ended, or as left running still: past its wait,
+   * or let go of by whoever waited on it (`deploymentsLetGo`). Written at its
+   * end alone, a deployment whose window was closed, reloaded or killed had
+   * no entry, while the org went on with it.
    */
   private async handleDeploy(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
@@ -327,6 +331,16 @@ export class CompareHandler implements DomainHandler {
     }
 
     let decision: GuardDecision | undefined;
+    /** What every entry of the deployment says of it, whatever its end. */
+    const recorded = {
+      action: 'metadata_deploy' as const,
+      module: 'compare',
+      operationId: msg.id,
+      orgId: validation.targetOrgId,
+      source: { origin: 'org' as const, orgId: validation.sourceOrgId },
+    };
+    let underWay: string | undefined;
+    const replaced = () => (underWay !== undefined ? { replaces: underWay } : {});
     try {
       decision = await this.passGuard(msg, validation.targetOrgId, validation.components, false);
       if (!decision) return;
@@ -347,6 +361,13 @@ export class CompareHandler implements DomainHandler {
         {
           waiting: this.options.waiting ?? deployer.DEFAULT_WAITING,
           onProgress: this.progressTo(msg),
+          onSent: (deployId) => {
+            underWay = recordRunUnderWay(this.deps, {
+              ...recorded,
+              ...(decision ? { guard: decision } : {}),
+              details: { deployId },
+            });
+          },
           ...(this.deps.infraServices?.deploymentsLetGo
             ? { letGo: this.deps.infraServices.deploymentsLetGo }
             : {}),
@@ -368,28 +389,17 @@ export class CompareHandler implements DomainHandler {
       };
       // A deployment is all or nothing: the org rolls back a failed one.
       recordWriteRun(this.deps, {
-        action: 'metadata_deploy',
-        module: 'compare',
-        operationId: msg.id,
-        orgId: validation.targetOrgId,
+        ...recorded,
+        ...replaced(),
         outcome: report.success ? 'success' : 'failure',
         guard: decision,
         objects: deployedComponentCounts(report),
-        source: { origin: 'org', orgId: validation.sourceOrgId },
       });
       this.post(buildResponse(this.deps, msg, 'compare:deploy:response', { report }), report);
     } catch (err: unknown) {
       const ended = await this.endOfFollowing(err);
       if (decision) {
-        recordWriteRun(this.deps, {
-          action: 'metadata_deploy',
-          module: 'compare',
-          operationId: msg.id,
-          orgId: validation.targetOrgId,
-          guard: decision,
-          ...ended,
-          source: { origin: 'org', orgId: validation.sourceOrgId },
-        });
+        recordWriteRun(this.deps, { ...recorded, ...replaced(), guard: decision, ...ended });
       }
       if (ended.outcome === 'unsettled') {
         this.answerLeftRunning(msg, err, ended.details?.deployId);

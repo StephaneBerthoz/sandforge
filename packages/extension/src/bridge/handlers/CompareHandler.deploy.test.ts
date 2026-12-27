@@ -645,6 +645,61 @@ describe('CompareHandler deployments', () => {
         ]);
       });
 
+      it('has a deployment as left running, with its id, from the moment the org gives it, and its end in its place', async () => {
+        const store = trail();
+        const validationId = await validated();
+        const during: Array<[unknown, unknown]> = [];
+        const answers = target.metadata.checkDeployStatus.getMockImplementation() as (
+          id: string,
+        ) => Promise<never>;
+        target.metadata.checkDeployStatus.mockImplementation((id: string) => {
+          during.push(
+            ...new AuditTrailStore(store)
+              .list()
+              .entries.map((e): [unknown, unknown] => [e.outcome, e.details]),
+          );
+          return answers(id);
+        });
+
+        await handler.handle(deployRequest({ validationId, targetOrgId: 'tgt' }));
+
+        expect(during[0]).toEqual(['unsettled', { deployId: '0Af000000000002' }]);
+        const { entries } = new AuditTrailStore(store).list();
+        expect(entries.map((e) => [e.outcome, e.details])).toEqual([['success', {}]]);
+      });
+
+      it('leaves that entry behind when VS Code is closed, reloaded or killed in the middle, which ended with none', async () => {
+        const backend = new InMemoryConfigStoreBackend();
+        const store = new ConfigStore(backend);
+        store.initialize();
+        deps.configStore = store;
+        const validationId = await validated();
+        // The window goes while the org works: nothing after this answer runs.
+        const asked = new Promise<void>((resolve) => {
+          target.metadata.checkDeployStatus.mockImplementation(() => {
+            resolve();
+            return new Promise(() => undefined);
+          });
+        });
+
+        void handler.handle(deployRequest({ validationId, targetOrgId: 'tgt' }));
+        await asked;
+
+        const reopened = new ConfigStore(backend);
+        reopened.initialize();
+        expect(new AuditTrailStore(reopened).list().entries).toEqual([
+          expect.objectContaining({
+            action: 'metadata_deploy',
+            operationId: 'req-deploy',
+            orgId: 'tgt',
+            sourceOrgId: 'src',
+            outcome: 'unsettled',
+            guard: 'allowed',
+            details: { deployId: '0Af000000000002' },
+          }),
+        ]);
+      });
+
       it('answers a deployment whose status it could no longer read as left running, with its id, where one dropped request answered it as failed', async () => {
         const store = trail();
         const validationId = await validated();

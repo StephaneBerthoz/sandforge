@@ -495,6 +495,8 @@ export async function deployPackage(
   hooks: {
     waiting?: Waiting;
     onProgress?: (progress: DeployProgress) => void;
+    /** Told the id the org runs it under, as soon as it gives one: it goes on there from then on. */
+    onSent?: (deployId: string) => void;
     letGo?: AbortSignal;
   } = {},
 ): Promise<DeployStatus> {
@@ -506,6 +508,7 @@ export async function deployPackage(
   const following = <T>(work: Promise<T>): Promise<T> => unlessLetGo(work, letGo, () => sent.id);
   const { id: deployId } = await following(api.deploy(zipFile, options));
   sent.id = deployId;
+  hooks.onSent?.(deployId);
   const startedAt = waiting.now();
   const read = (details: boolean): Promise<DeployStatus> =>
     readFollowing(

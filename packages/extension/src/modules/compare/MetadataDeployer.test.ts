@@ -413,6 +413,22 @@ describe('deployPackage', () => {
     );
   });
 
+  it('gives the id of the deployment as soon as the org does, before it reads its status', async () => {
+    const api = fakeApi([], [running({ done: true })]);
+    const said: string[] = [];
+    api.checkDeployStatus.mockImplementation((id: string) => {
+      said.push(`status of ${id}`);
+      return Promise.resolve(running({ done: true }));
+    });
+
+    await deployPackage(api, 'UEsDBA==', deployOptions(false, 'NoTestRun', []), {
+      waiting: fakeWaiting(),
+      onSent: (deployId) => said.push(`sent as ${deployId}`),
+    });
+
+    expect(said.slice(0, 2)).toEqual(['sent as 0Af000000000001', 'status of 0Af000000000001']);
+  });
+
   it('reads the status again at the next tick when one read of it fails, where one dropped request called the deployment failed', async () => {
     const finished = running({ done: true, status: 'Succeeded', success: true });
     const api = fakeApi([], [running({}), running({ done: true }), finished]);
