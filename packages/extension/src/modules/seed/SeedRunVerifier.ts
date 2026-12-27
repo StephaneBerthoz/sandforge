@@ -63,7 +63,7 @@ import {
 import { contactPointsInText } from '../forge/stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf } from '../forge/stages/contactPointForms.js';
 import type { SyncRunKept } from '../sync/SyncRunCreations.js';
-import { orgAhead, syncRunWrites } from '../sync/SyncRunVerifier.js';
+import { runAhead, syncRunWrites } from '../sync/SyncRunVerifier.js';
 import { ARTICLE_VERSION_OBJECT } from './seedKnowledge.js';
 import { OPPORTUNITY } from './seedPlatformRoles.js';
 
@@ -172,7 +172,7 @@ export class SeedRunVerifier {
 
     // The run's window, from its file's dates on this machine's clock, read
     // on the org's: its first write, and its last.
-    const ahead = await orgAhead(target);
+    const ahead = await runAhead(target, run.clock);
     const firstWrite = Date.parse(run.firstWrittenAt ?? run.startedAt);
     const lastWrite = Date.parse(run.lastWriteAt ?? run.lastWrittenAt ?? run.end?.at ?? '');
 
@@ -188,8 +188,12 @@ export class SeedRunVerifier {
       records,
       remapTable: Object.fromEntries(platformRoles.map((id) => [id, id])),
       ...(platformRoles.length > 0 ? { withTheirRecord: platformRoles } : {}),
-      ...(Number.isFinite(firstWrite) ? { runStartedAt: new Date(firstWrite + ahead) } : {}),
-      ...(Number.isFinite(lastWrite) ? { runRecordedAt: new Date(lastWrite) } : {}),
+      ...(Number.isFinite(firstWrite)
+        ? { runStartedAt: new Date(firstWrite + ahead(firstWrite)) }
+        : {}),
+      ...(Number.isFinite(lastWrite)
+        ? { runRecordedAt: new Date(lastWrite), runRecordedAheadMs: ahead(lastWrite) }
+        : {}),
       ...(run.removal?.removalStamps ? { removalStamps: run.removal.removalStamps } : {}),
       ...(run.runUserId ? { runUserId: run.runUserId } : {}),
       linksByMembership,

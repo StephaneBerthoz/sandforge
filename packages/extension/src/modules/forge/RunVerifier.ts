@@ -127,6 +127,12 @@ export interface RunToVerify {
    */
   runRecordedAt?: Date;
   /**
+   * How far the org's clock stood ahead of this machine's then, in
+   * milliseconds, when the run kept it: read now otherwise, which moves the
+   * run's end by whatever this machine's clock was set by since.
+   */
+  runRecordedAheadMs?: number;
+  /**
    * What removals of the run left on records they did not delete, by record
    * id: a record last modified no later than that was not changed since.
    */
@@ -527,9 +533,9 @@ export class RunVerifier {
   private async runEnd(run: RunToVerify): Promise<number> {
     if (run.runEndedAt) return run.runEndedAt.getTime();
     if (!run.runRecordedAt) return Number.NaN;
-    let aheadMs = 0;
+    let aheadMs = run.runRecordedAheadMs ?? 0;
     const clock = this.deps.target.serverTime;
-    if (clock) {
+    if (clock && run.runRecordedAheadMs === undefined) {
       const before = Date.now();
       try {
         const orgNow = epochOf(await clock.call(this.deps.target));

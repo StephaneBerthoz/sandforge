@@ -267,6 +267,28 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     expect(verification.contactPoints).toEqual({ records: 3, reachable: 0, fields: [] });
   });
 
+  it('dates the run by the clocks as it wrote: a machine five minutes behind then and right since takes none of its records for changed', async () => {
+    const behind = (at: string): string => new Date(Date.parse(at) - 5 * 60_000).toISOString();
+    const file: Partial<SyncRunKept> = {
+      startedAt: behind(STARTED),
+      firstWrittenAt: behind(FIRST_WRITE),
+      lastWriteAt: behind(LAST_WRITE),
+      end: { at: behind(LAST_WRITE), status: 'success' },
+    };
+    const changedOf = (verification: SyncRunVerification): number[] =>
+      verification.objects.map((object) => object.changed);
+
+    const kept = await verify({
+      run: { ...file, clock: [{ at: behind(FIRST_WRITE), ahead: 5 * 60_000 }] },
+    });
+    expect(kept.verdict).toBe('verified');
+    expect(changedOf(kept)).toEqual([0, 0]);
+    expect(kept.rewritten.map((object) => object.compared)).toEqual([1, 3]);
+
+    // A file that says none is dated by the two clocks as they stand now.
+    expect(changedOf(await verify({ run: file }))).toEqual([1, 3]);
+  });
+
   it('says a record the run wrote is in the recycle bin, and is partial', async () => {
     const { source, targetRows } = orgs();
     const target = fakeOrg(targetRows, new Set([C2.t]));

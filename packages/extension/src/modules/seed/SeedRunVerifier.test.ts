@@ -190,6 +190,25 @@ describe('SeedRunVerifier', () => {
     expect(verification.knowledge).toBeUndefined();
   });
 
+  it('takes no record for changed since a run whose machine stood five minutes behind the org then, and is right now', async () => {
+    const behind = (at: string): string => new Date(Date.parse(at) - 5 * 60_000).toISOString();
+    const file: Partial<SyncRunKept> = {
+      startedAt: behind(STARTED),
+      firstWrittenAt: behind(STARTED),
+      lastWriteAt: behind(ENDED),
+      end: { at: behind(ENDED), status: 'success' },
+      clock: [{ at: behind(STARTED), ahead: 5 * 60_000 }],
+    };
+
+    const verification = await new SeedRunVerifier({ target: fakeOrg(targetOf()) }).verify(
+      { run: seed(file) },
+      NO_WAIT,
+    );
+
+    expect(verification.verdict).toBe('verified');
+    expect(verification.objects.map((object) => object.changed)).toEqual([0, 0]);
+  });
+
   it('names a lookup the target rewrote outside the run, and is partial', async () => {
     const verification = await new SeedRunVerifier({
       target: fakeOrg(targetOf([{ Id: id('003', 2), AccountId: id('001', 8) }])),

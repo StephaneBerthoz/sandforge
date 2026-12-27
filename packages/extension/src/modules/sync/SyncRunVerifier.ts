@@ -69,6 +69,7 @@ import {
 } from '../forge/RunVerifier.js';
 import { contactPointsInText } from '../forge/stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf } from '../forge/stages/contactPointForms.js';
+import { aheadAt } from './clockReadings.js';
 import { FieldMappingService, MOVES_ITS_SOURCE } from './FieldMapping.js';
 import {
   SYNC_FILE_OBJECTS,
@@ -293,7 +294,7 @@ function linkMapping(objectConfig: SyncObjectConfig | undefined): {
  * when it will not say. The run's file dates its writes on this machine's
  * clock, the org dates its records on its own.
  */
-export async function orgAhead(target: VerifiedOrg): Promise<number> {
+async function orgAhead(target: VerifiedOrg): Promise<number> {
   const clock = target.serverTime;
   if (!clock) return 0;
   const before = Date.now();
@@ -303,6 +304,20 @@ export async function orgAhead(target: VerifiedOrg): Promise<number> {
   } catch {
     return 0;
   }
+}
+
+/**
+ * How far the org's clock stood ahead of this machine's at a date of a run's
+ * file: as the file kept it as the run wrote, or, of a file that says none, as
+ * the two stand apart now.
+ */
+export async function runAhead(
+  target: VerifiedOrg,
+  clock: SyncRunKept['clock'],
+): Promise<(at: number) => number> {
+  if (aheadAt(clock, 0) !== undefined) return (at) => aheadAt(clock, at) ?? 0;
+  const now = await orgAhead(target);
+  return () => now;
 }
 
 /** A value the run wrote nothing in: none, or an empty text. */
@@ -413,10 +428,10 @@ export class SyncRunVerifier {
     const remapTable = syncRemapTable(run, writes, input.earlierCopies);
     const configOf = await this.asWritten(input.objects ?? [], writes);
 
-    // The run's window, from its file's dates on this machine's clock: its
-    // first write read on the org's clock, its last write read so by the
-    // verifier itself, give or take its leeway.
-    const ahead = await orgAhead(this.deps.target);
+    // The run's window, from its file's dates on this machine's clock, read
+    // on the org's as the run wrote: its first write, and its last, give or
+    // take the verifier's leeway.
+    const ahead = await runAhead(this.deps.target, run.clock);
     const firstWrite = Date.parse(run.firstWrittenAt ?? '');
     const lastWrite = Date.parse(run.lastWriteAt ?? run.lastWrittenAt ?? run.end?.at ?? '');
     const runUserId = run.runUserId;
@@ -444,9 +459,11 @@ export class SyncRunVerifier {
       records,
       remapTable,
       ...(Number.isFinite(firstWrite) && userKnown
-        ? { runStartedAt: new Date(firstWrite + ahead) }
+        ? { runStartedAt: new Date(firstWrite + ahead(firstWrite)) }
         : {}),
-      ...(Number.isFinite(lastWrite) ? { runRecordedAt: new Date(lastWrite) } : {}),
+      ...(Number.isFinite(lastWrite)
+        ? { runRecordedAt: new Date(lastWrite), runRecordedAheadMs: ahead(lastWrite) }
+        : {}),
       ...(run.removal?.removalStamps ? { removalStamps: run.removal.removalStamps } : {}),
       ...(Object.keys(fieldMappings).length > 0 ? { fieldMappings } : {}),
       ...(Object.keys(fieldExclusions).length > 0 ? { fieldExclusions } : {}),
@@ -460,7 +477,9 @@ export class SyncRunVerifier {
 
     // Once the target has settled: the sample compared, and the contact
     // points read, each once.
-    const runEnd = Number.isFinite(lastWrite) ? lastWrite + ahead + CLOCK_LEEWAY_MS : Number.NaN;
+    const runEnd = Number.isFinite(lastWrite)
+      ? lastWrite + ahead(lastWrite) + CLOCK_LEEWAY_MS
+      : Number.NaN;
     const runBegan = Date.parse(run.startedAt) - CLOCK_LEEWAY_MS;
     const source = this.deps.source;
     const sourceOrg = 'unavailable' in source ? undefined : source;
