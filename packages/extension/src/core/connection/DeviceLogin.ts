@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { SF_DEVICE_CODE_LIFETIME_MS, isSalesforceLoginHost } from '@sandforge/shared';
 import { parseHttpsUrl } from '../common/parseHttpsUrl.js';
+import { PanelWordedError } from './orgFailure.js';
 
 /**
  * The OAuth 2.0 device flow, spoken to Salesforce directly.
@@ -99,11 +100,19 @@ export class DeviceLoginCancelledError extends Error {
  * The host answered, but not with OAuth JSON. Unlike a request lost in
  * transit, asking again at the next interval would get the same page.
  */
-class RefusedByHostError extends Error {
-  constructor(message: string) {
-    super(message);
+class RefusedByHostError extends PanelWordedError {
+  /** @param status - The HTTP status it answered with. */
+  constructor(status: number) {
+    super(`Salesforce answered HTTP ${status} with a page instead of JSON. Check the login URL.`, {
+      failure: { code: 'deviceAnsweredPage', params: { status } },
+    });
     this.name = 'RefusedByHostError';
   }
+}
+
+/** An answer of Salesforce's that no sign-in can go on from; the log keeps what was wrong with it. */
+function unusableAnswer(message: string): PanelWordedError {
+  return new PanelWordedError(message, { failure: { code: 'deviceAnswerUnusable' } });
 }
 
 /** Wait `ms`, or stop at once when `signal` aborts. */
@@ -139,11 +148,13 @@ function salesforceUrl(raw: string): URL | undefined {
 }
 
 /** Salesforce's refusal, in its own words. */
-function describeRefusal(refusal: z.infer<typeof oauthErrorSchema>): string {
+function refusedSignIn(refusal: z.infer<typeof oauthErrorSchema>): PanelWordedError {
   const detail = refusal.error_description
     ? `${refusal.error_description} (${refusal.error})`
     : refusal.error;
-  return `Salesforce refused the device sign-in: ${detail}`;
+  return new PanelWordedError(`Salesforce refused the device sign-in: ${detail}`, {
+    failure: { code: 'deviceRefused', params: { detail } },
+  });
 }
 
 /**
@@ -180,15 +191,15 @@ export class DeviceLogin {
     );
 
     const refusal = oauthErrorSchema.safeParse(body);
-    if (refusal.success) throw new Error(describeRefusal(refusal.data));
+    if (refusal.success) throw refusedSignIn(refusal.data);
 
     const parsed = deviceAuthorizationSchema.safeParse(body);
     if (!parsed.success) {
-      throw new Error('Salesforce answered the device sign-in without a usable code.');
+      throw unusableAnswer('Salesforce answered the device sign-in without a usable code.');
     }
     const verification = salesforceUrl(parsed.data.verification_uri);
     if (!verification) {
-      throw new Error('Salesforce sent a verification page that is not on a Salesforce host.');
+      throw unusableAnswer('Salesforce sent a verification page that is not on a Salesforce host.');
     }
 
     // Never past the documented ten minutes: the Org Manager stops waiting on
@@ -253,12 +264,13 @@ export class DeviceLogin {
           intervalMs += SLOW_DOWN_STEP_MS;
           continue;
         }
-        throw new Error(describeRefusal(refusal.data));
+        throw refusedSignIn(refusal.data);
       }
       return toApproval(body);
     }
-    throw new Error(
+    throw new PanelWordedError(
       'The code expired before it was approved. Start the sign-in again for a new one.',
+      { failure: { code: 'deviceCodeExpired' } },
     );
   }
 
@@ -294,9 +306,7 @@ export class DeviceLogin {
     } catch {
       // An HTML page instead of JSON: a login host that is down, behind a
       // proxy's page, or not serving OAuth at all.
-      throw new RefusedByHostError(
-        `Salesforce answered HTTP ${response.status} with a page instead of JSON. Check the login URL.`,
-      );
+      throw new RefusedByHostError(response.status);
     }
   }
 }
@@ -305,17 +315,20 @@ export class DeviceLogin {
 function toApproval(body: unknown): DeviceApproval {
   const parsed = tokenAnswerSchema.safeParse(body);
   if (!parsed.success) {
-    throw new Error('Salesforce approved the sign-in without an access token and an instance URL.');
+    throw unusableAnswer(
+      'Salesforce approved the sign-in without an access token and an instance URL.',
+    );
   }
   if (!parsed.data.refresh_token) {
-    throw new Error(
+    throw new PanelWordedError(
       'Salesforce signed you in without a refresh token, so the Salesforce CLI could not keep the session. ' +
         'Give the external client app the "Perform requests at any time (refresh_token, offline_access)" scope, then sign in again.',
+      { failure: { code: 'deviceNoRefreshToken' } },
     );
   }
   const instance = salesforceUrl(parsed.data.instance_url);
   if (!instance || instance.pathname !== '/' || instance.search !== '' || instance.hash !== '') {
-    throw new Error(
+    throw unusableAnswer(
       'Salesforce approved the sign-in for an instance that is not a Salesforce host.',
     );
   }

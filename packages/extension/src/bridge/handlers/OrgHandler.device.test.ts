@@ -354,7 +354,16 @@ describe('org:connect with the device flow', () => {
         code: 'OAUTH_DEVICE_FAILED',
         message:
           'Salesforce refused the device sign-in: client identifier invalid (invalid_client_id)',
+        // The page says it in its language, Salesforce's words kept.
+        failure: {
+          code: 'deviceRefused',
+          params: { detail: 'client identifier invalid (invalid_client_id)' },
+        },
       },
+    });
+    expect(posted(deps).find((m) => m.type === 'notification')?.payload).toMatchObject({
+      code: 'ORG_SIGN_IN_FAILED',
+      failure: { code: 'deviceRefused' },
     });
   });
 

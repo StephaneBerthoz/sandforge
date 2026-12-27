@@ -134,9 +134,16 @@ describe('DeviceLogin.authorize', () => {
       },
     ]);
 
-    await expect(login.authorize(LOGIN, CLIENT_ID)).rejects.toThrow(
-      'Salesforce refused the device sign-in: device flow is not enabled for this app (invalid_grant)',
-    );
+    await expect(login.authorize(LOGIN, CLIENT_ID)).rejects.toMatchObject({
+      message:
+        'Salesforce refused the device sign-in: device flow is not enabled for this app (invalid_grant)',
+      words: {
+        failure: {
+          code: 'deviceRefused',
+          params: { detail: 'device flow is not enabled for this app (invalid_grant)' },
+        },
+      },
+    });
   });
 
   it('refuses a verification page that is not on a Salesforce host, so it is never opened', async () => {
@@ -158,15 +165,19 @@ describe('DeviceLogin.authorize', () => {
   it('refuses an answer carrying no usable code', async () => {
     const { login } = harness([{ json: { ...CODE_ANSWER, user_code: 'AB 12<script>' } }]);
 
-    await expect(login.authorize(LOGIN, CLIENT_ID)).rejects.toThrow(/without a usable code/);
+    await expect(login.authorize(LOGIN, CLIENT_ID)).rejects.toMatchObject({
+      message: expect.stringMatching(/without a usable code/) as unknown,
+      words: { failure: { code: 'deviceAnswerUnusable' } },
+    });
   });
 
   it('says so when the host answers with a page instead of JSON', async () => {
     const { login } = harness([{ status: 503, page: '<html>Down for maintenance</html>' }]);
 
-    await expect(login.authorize(LOGIN, CLIENT_ID)).rejects.toThrow(
-      'Salesforce answered HTTP 503 with a page instead of JSON. Check the login URL.',
-    );
+    await expect(login.authorize(LOGIN, CLIENT_ID)).rejects.toMatchObject({
+      message: 'Salesforce answered HTTP 503 with a page instead of JSON. Check the login URL.',
+      words: { failure: { code: 'deviceAnsweredPage', params: { status: 503 } } },
+    });
   });
 
   it('sends nothing once the sign-in is already cancelled', async () => {
@@ -229,9 +240,10 @@ describe('DeviceLogin.awaitApproval', () => {
 
     await expect(
       login.awaitApproval(LOGIN, CLIENT_ID, authorization({ expiresAt: START + 12_000 })),
-    ).rejects.toThrow(
-      'The code expired before it was approved. Start the sign-in again for a new one.',
-    );
+    ).rejects.toMatchObject({
+      message: 'The code expired before it was approved. Start the sign-in again for a new one.',
+      words: { failure: { code: 'deviceCodeExpired' } },
+    });
 
     // Polls at +5 s and +10 s; the last wait is cut to the 2 s left, and no
     // request is sent once the code has expired.
@@ -276,9 +288,12 @@ describe('DeviceLogin.awaitApproval', () => {
     };
     const { login } = harness([{ json: withoutRefresh }]);
 
-    await expect(login.awaitApproval(LOGIN, CLIENT_ID, authorization())).rejects.toThrow(
-      /without a refresh token.*refresh_token, offline_access/,
-    );
+    await expect(login.awaitApproval(LOGIN, CLIENT_ID, authorization())).rejects.toMatchObject({
+      message: expect.stringMatching(
+        /without a refresh token.*refresh_token, offline_access/,
+      ) as unknown,
+      words: { failure: { code: 'deviceNoRefreshToken' } },
+    });
   });
 
   it('refuses an approval for an instance that is not a Salesforce host', async () => {
