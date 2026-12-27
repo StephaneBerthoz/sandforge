@@ -132,6 +132,13 @@ export interface SyncRunCreationsDeps {
    * any more.
    */
   onDropped?: (run: SyncRunKept) => void;
+  /**
+   * The folder every run recorded here keeps its saved configuration in, as
+   * an absolute path, when they all keep it in one: a pipeline's runs from
+   * the command line, in its store. Named in the head of each
+   * (`SyncRunHead.configStore`).
+   */
+  configStore?: string;
 }
 
 /**
@@ -146,11 +153,13 @@ export interface SyncRunCreationsDeps {
  * and is never shut: only the files written there are their owner's alone.
  *
  * @param onDropped - See {@link SyncRunCreationsDeps.onDropped}.
+ * @param configStore - See {@link SyncRunCreationsDeps.configStore}.
  */
 export function nodeSyncRunCreations(
   storagePath: string,
   runsDir?: string,
   onDropped?: (run: SyncRunKept) => void,
+  configStore?: string,
 ): SyncRunCreations {
   const ownFolder = (dirPath: string): boolean =>
     path.resolve(dirPath) !== path.resolve(storagePath);
@@ -158,6 +167,7 @@ export function nodeSyncRunCreations(
     storagePath,
     ...(runsDir !== undefined ? { runsDir } : {}),
     ...(onDropped ? { onDropped } : {}),
+    ...(configStore !== undefined ? { configStore } : {}),
     readFile: (filePath) => readFile(filePath, 'utf8'),
     writeFile: (filePath, content) =>
       writeFile(filePath, content, { encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE }),
@@ -235,8 +245,8 @@ const headSchema = z.object({
     targetAlias: z.string().min(1).max(200).optional(),
     /**
      * The folder a run of the command line kept its saved configuration in
-     * (`sandforge sync --config-file … --store <dir>`), as an absolute path:
-     * what its removal is given as `--store`, for the configuration to be
+     * (`sandforge sync --config-file … --store <dir>`, or the store of the
+     * pipeline whose step ran it), as an absolute path: what its removal is given as `--store`, for the configuration to be
      * told what it took. `audit --left` named the run's removal without it,
      * and that line, run as it was, left the links of the records it deleted
      * in the store. Absent from a run of objects named on the line, from the
@@ -1835,6 +1845,7 @@ export class SyncRunCreations {
     const file = this.runPath(start.runId);
     const host = this.deps.host ?? THIS_HOST;
     const head: SyncRunHead = {
+      ...(this.deps.configStore !== undefined ? { configStore: this.deps.configStore } : {}),
       ...start,
       startedAt: start.startedAt ?? new Date().toISOString(),
       answersNameJobs: true,

@@ -24,6 +24,9 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
   getJsforceConnection: vi.fn(),
 }));
 
+import { readOrgInventory } from '../src/modules/audit/orgInventory.js';
+import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
+import { typedWord } from './invocation.js';
 import { main as syncMain } from './sandforge-sync.js';
 import { runInProcess } from './testing/envWorld.js';
 import { PipelineWorld, WORLD_TARGET_ID, step } from './testing/pipelineWorld.js';
@@ -153,6 +156,31 @@ describe('sandforge pipeline, a Sync step', () => {
     expect(run.code).toBe(0);
     expect(world.env.records('Account')).toHaveLength(4);
     expect(answer.steps[0]?.takeBack).toMatch(/--remove \S+ --target UAT --store /);
+
+    // Its file names the folder too: `audit --left` gives the same line, where
+    // it said that the run's configuration was in a folder nobody had named.
+    const [kept] = await nodeSyncRunCreations(join(dir, 'journal')).list();
+    expect(kept?.configId).toBe(ACCOUNTS_SYNC.id);
+    const store = kept?.configStore ?? '';
+    expect(answer.steps[0]?.takeBack?.endsWith(` --store ${typedWord(store)}`)).toBe(true);
+    const { rows } = await readOrgInventory(
+      {
+        panelIds: [],
+        organizationId: WORLD_TARGET_ID,
+        formerOrganizationIds: [],
+        names: ['UAT'],
+        lineAlias: 'UAT',
+      },
+      {
+        journalRoot: join(dir, 'journal'),
+        sasDirs: [],
+        muteLeasesDir: join(dir, 'mute-leases'),
+        trail: [],
+      },
+    );
+    const row = rows.find(({ module }) => module === 'sync');
+    expect(row?.takeBack.command?.words).toEqual(expect.arrayContaining(['--store', store]));
+    expect(row).not.toHaveProperty('configurationUntold');
   });
 
   it('is taken back by the lines it prints after an Anonymize of what it wrote: the restore, then its removal, as printed', async () => {

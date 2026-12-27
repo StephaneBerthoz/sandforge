@@ -27,7 +27,7 @@
  */
 
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type {
   PipelineFileOrg,
   PipelineFileOrgKind,
@@ -190,7 +190,11 @@ export function createPipelineHost(options: PipelineHostOptions): PipelineHost {
         listSnapshotsAsTaken(wiring.configStore, backupDir, options.aliasOf);
         wiring.handlers.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(backupDir)));
       }
-      wiring.handlers.setSyncRunCreations(nodeSyncRunCreations(journalDir));
+      // The configurations its Sync steps run are saved in the host's store:
+      // named in the file of each run, for its removal to tell them what it took.
+      wiring.handlers.setSyncRunCreations(
+        nodeSyncRunCreations(journalDir, undefined, undefined, resolve(options.storeDir)),
+      );
       wiring.handlers.setSeedRunCreations(nodeSeedRunCreations(journalDir));
       wired = { configStore: wiring.configStore, orgRegistry: wiring.orgRegistry };
     },
