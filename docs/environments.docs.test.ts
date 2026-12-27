@@ -59,6 +59,7 @@ import {
   type FakeAuditOrgInit,
 } from '../packages/extension/cli/env/audit/auditFakeOrg.js';
 import { checkEnvFile, documentOf, readEnvFile } from '../packages/extension/cli/env/envFile.js';
+import { frozenUnderEverythingNotes } from '../packages/extension/cli/env/envEverything.js';
 import { INIT_TEMPLATE, initFileText } from '../packages/extension/cli/env/envInit.js';
 import { main as checkpointMain } from '../packages/extension/cli/sandforge-checkpoint.js';
 import { main, type EnvCliDeps } from '../packages/extension/cli/sandforge-env.js';
@@ -2197,6 +2198,9 @@ describe('docs/environments.md: checkpoints, reset, destroy --rewind and real da
       'A value other than `everything` and `standard` is refused, exit `2`, before any org is reached',
     );
     expect(CLI).toContain('refuseUnknownSetting();');
+    // What a frozen resource's plan says under it, word for word.
+    for (const note of frozenUnderEverythingNotes('file')) expect(mode).toContain(`\`${note}\``);
+    expect(frozenUnderEverythingNotes('file')).toHaveLength(1);
   });
 
   it('says what a production source needs, the way out in the refusal’s words, and what the clone does to contact points', () => {

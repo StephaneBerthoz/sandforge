@@ -18,7 +18,7 @@ import type {
   EnvResourceKind,
   EnvSeedRun,
 } from '@sandforge/shared';
-import { maskUnderEverythingNotes } from './envEverything.js';
+import { frozenUnderEverythingNotes, maskUnderEverythingNotes } from './envEverything.js';
 import type { EnvFileResource } from './envFile.js';
 import {
   type EnvDryRunCount,
@@ -1001,7 +1001,8 @@ export function removalObjectsOf(answer: EnvRemovalAnswer | undefined): EnvRemov
  * contact points; a mask resource, that masking is one-way, and who puts the
  * values back, how, and whether each run is verified; where the file or the
  * variable asks for the mode everything, the mode of each that copies an
- * org's records. Nothing for a kind that does none of it.
+ * org's records, and that a frozen dataset goes in as it was frozen. Nothing
+ * for a kind that does none of it.
  *
  * @param place - The org the environment is applied to, by its alias, and,
  *   for a mask resource, its store.
@@ -1018,6 +1019,8 @@ export function notesOf(resource: EnvFileResource, place: MaskPlace): string[] {
       return realDataNotes(resource.run, resource.source, everything, resource.written);
     case 'replay':
       return replayModeNotes(resource.run, everything);
+    case 'frozen':
+      return frozenUnderEverythingNotes(everything);
     default:
       return [];
   }

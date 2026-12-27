@@ -267,6 +267,46 @@ describe('validate a frozen resource', () => {
   });
 });
 
+describe('a frozen resource under the mode everything', () => {
+  const noteWhich = (who: string): string =>
+    'personal data: its records go in as its dataset was frozen, under the dataset’s own rules: ' +
+    `the mode everything, which ${who}, does not change them`;
+  const notesOfClaims = (planned: EnvPlan): string[] =>
+    planned.actions.find((each) => each.resource === 'claims')?.notes ?? [];
+
+  it('is said to go in as it was frozen, by the file’s key, and its load is given the same line', async () => {
+    await plan();
+    const before = linesOf('sandforge-frozen');
+    world.calls.length = 0;
+    writeFile(file({ anonymize: { everything: true } }));
+
+    const { code, plan: planned } = await plan();
+
+    expect(code).toBe(0);
+    expect(notesOfClaims(planned)).toContain(
+      noteWhich('the file’s anonymize: { everything: true } asks'),
+    );
+    expect(linesOf('sandforge-frozen').map((line) => line.slice(0, 2))).toEqual(
+      before.map((line) => line.slice(0, 2)),
+    );
+  });
+
+  it('is said it by the variable too, on the terminal, and nothing of it when nobody asks', async () => {
+    vi.stubEnv('SANDFORGE_ANONYMIZATION', 'everything');
+    try {
+      const { said } = await run(['plan', '--org', 'TGT']);
+      expect(stdout.join('') + said).toContain(
+        noteWhich('SANDFORGE_ANONYMIZATION=everything asks'),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    const { plan: planned } = await plan();
+    expect(notesOfClaims(planned).join(' ')).not.toContain('the mode everything');
+  });
+});
+
 describe('plan and apply a frozen resource', () => {
   it('plans what its dry run counts, the drawing resource at most as the file gives it until the dataset is loaded, and writes nothing', async () => {
     const { code, plan: planned } = await plan();

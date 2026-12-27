@@ -204,7 +204,7 @@ The plan says the mode of each resource it runs, who asks it and what stays: `pe
 
 **A mode that went up leaves what people changed.** The replace takes back the records of the earlier runs, but keeps one someone changed since, and one that holds what someone added: both stay with the personal data they were written with. The plan counts them before anything is written -- `1 record(s) of its earlier runs would stay in uat with the personal data they were written with (Account 1)` --, and the apply counts what its removal kept. While any stay, the resource is `drifted`, each `apply` says it and ends in exit `3`, and `--json` names them under `personalDataLeft`. A replace would leave them again. `destroy --include-changed` takes them back with the rest of the environment, and with what people changed or added under it since: on a shared sandbox, ask them first. `apply` then writes everything in the mode the file goes in now. An environment whose mode never went up sees none of this.
 
-A [mask resource](#a-mask-resource) keeps the rules it names, which its plan says.
+A [mask resource](#a-mask-resource) keeps the rules it names, which its plan says. A [frozen resource](#a-frozen-resource) keeps its dataset's own: its records were replaced as it was frozen, under the rules set then, and a load reads no mode. Its plan says so: `personal data: its records go in as its dataset was frozen, under the dataset’s own rules: the mode everything, which the file’s anonymize: { everything: true } asks, does not change them`. To replace more, change those rules and freeze the dataset again.
 
 ### A frozen resource
 

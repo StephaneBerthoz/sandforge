@@ -11,8 +11,9 @@
  *
  * It reaches the `forge` and the `replay` resources, which copy what people
  * wrote in an org. A mask resource masks with the rules it names, as
- * `sandforge dataops` does whatever the variable says; the other kinds copy
- * no org's records.
+ * `sandforge dataops` does whatever the variable says, and a frozen resource
+ * loads its dataset as it was frozen: its plan says so. A seed and a users
+ * resource copy no org's records.
  */
 
 import { ANONYMIZATION_ENV, type EnvFile, type EnvForgeRun } from '@sandforge/shared';
@@ -194,5 +195,14 @@ export function maskUnderEverythingNotes(by: EverythingBy | undefined): string[]
   return [
     `it masks with the rules it names: the mode everything, which ${askerWords(by, EVERYTHING_KEY)}, ` +
       'reaches the forge and replay resources alone',
+  ];
+}
+
+/** What the plan says of a frozen resource under a file or a variable that asks for everything. */
+export function frozenUnderEverythingNotes(by: EverythingBy | undefined): string[] {
+  if (!askedAbove(by)) return [];
+  return [
+    `personal data: its records go in as its dataset was frozen, under the dataset’s own rules: ` +
+      `the mode everything, which ${askerWords(by, EVERYTHING_KEY)}, does not change them`,
   ];
 }
