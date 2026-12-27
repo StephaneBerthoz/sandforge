@@ -463,8 +463,8 @@ describe('checkpoint.after, and reset', () => {
       const answer = envRewindResultSchema.parse(refused.answer) as EnvRewindResult;
       expect(answer.refusalCodes).toEqual(['REWIND_PREDATES_ERASURE']);
       expect(answer.refusal).toContain(
-        'reset refused: an environment brings back no one erased. Apply again with --replace and ' +
-          'one of its resources, and once more if that ends in exit 3, then reset: an apply that ' +
+        'reset refused: it may bring back the person erased. Apply again with --replace and one ' +
+          'of its resources, and once more if that ends in exit 3, then reset: an apply that ' +
           'writes takes a checkpoint after the erasure, one that writes nothing keeps the one ' +
           'from before. To rewind it all the same, rewind by hand (',
       );
@@ -523,7 +523,7 @@ describe('checkpoint.after, and reset', () => {
       expect(asked).toEqual([]);
       const said = stdout.join('') + refused.said;
       expect(said).toContain('refused (REWIND_PREDATES_ERASURE)');
-      expect(said).toContain('reset refused: an environment brings back no one erased.');
+      expect(said).toContain('reset refused: it may bring back the person erased.');
       expect(said).not.toContain('Checkpoint panel');
     });
 
@@ -534,7 +534,7 @@ describe('checkpoint.after, and reset', () => {
 
       expect(refused.code, refused.said).toBe(1);
       expect((envRewindResultSchema.parse(refused.answer) as EnvRewindResult).refusal).toContain(
-        'destroy --rewind refused: an environment brings back no one erased. destroy without ' +
+        'destroy --rewind refused: it may bring back the person erased. destroy without ' +
           '--rewind takes back what the environment wrote and brings back no one.',
       );
       const destroyed = await run(line('destroy', '--yes', '--include-changed'));

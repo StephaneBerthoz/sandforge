@@ -6,6 +6,7 @@ import {
   envOutputSchema,
   envPlanSchema,
   envRefusalAnswerSchema,
+  envRewindResultSchema,
   envRunResultSchema,
   envValidationSchema,
   type EnvPlan,
@@ -31,7 +32,12 @@ vi.mock('../src/modules/forge/RunVerifier.js', async (original) => ({
   ...(await original<typeof import('../src/modules/forge/RunVerifier.js')>()),
   verifiedOrg: vi.fn(),
 }));
+vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
+  ...(await original<typeof import('../src/core/connection/ConnectionHelper.js')>()),
+  getJsforceConnection: vi.fn(),
+}));
 
+import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
 import { commandOf, typedWord } from './invocation.js';
 import type { CommandRunner } from './scriptRunner.js';
 import { refusedLine, refusedSummary } from './runRefused.js';
@@ -39,6 +45,7 @@ import { ORG_UNKNOWN } from './jsonFailure.js';
 import { SfSessionError, doctorSentence } from './sfFailure.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { EnvWorld } from './testing/envWorld.js';
+import { runnerWithCheckpoints } from './testing/envCheckpointWorld.js';
 import { openEnvStore } from './env/envState.js';
 import { main, type EnvCliDeps } from './sandforge-env.js';
 
@@ -218,6 +225,60 @@ describe('validate a forge resource', () => {
     expect(stdout.join('')).toContain(
       `  cloned: cloned from the uat org: tables Account WHERE Name = '${MARK}', Contact WHERE LastName = '${MARK}'`,
     );
+  });
+});
+
+describe('reset once DataOps erased a person the clone wrote', () => {
+  it('says that replacing the clone copies them again while its source holds them, and goes once it does not', async () => {
+    writeFileSync(fileOf, JSON.stringify(file({ checkpoint: { after: 'baseline' } })));
+    const over = {
+      runner: runnerWithCheckpoints(world, {
+        locksDir,
+        tick: () => vi.setSystemTime(Date.now() + 30_000),
+      }),
+    };
+    const applied = await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state'], over);
+    expect(applied.code, applied.said).toBe(0);
+    vi.setSystemTime(Date.now() + 60_000);
+    await world.org.destroy('Contact', [String(marked('Contact')[0]?.['Id'])]);
+    await markDataChange(
+      ORG_ID,
+      { kind: 'erased', objects: ['Contact'] },
+      { root: join(journalDir, 'checkpoints'), now: new Date() },
+    );
+    vi.setSystemTime(Date.now() + 60_000);
+
+    const refused = await run(['reset', '--org', 'TGT', '--yes', '--json'], over);
+
+    expect(refused.code, refused.said).toBe(1);
+    const { refusal, refusalCodes } = envRewindResultSchema.parse(refused.answer);
+    expect(refusalCodes).toEqual(['REWIND_PREDATES_ERASURE']);
+    expect(refusal).toContain(
+      'reset refused: it may bring back the person erased. Apply again with --replace and one of ' +
+        'its resources, and once more if that ends in exit 3, then reset',
+    );
+    expect(refusal).toContain(
+      'Replacing a resource copies again what it is filled from: the source of cloned (forge). ' +
+        'Take the person out there first, or leave them out of the resource, or they come back.',
+    );
+    expect(refusal).not.toContain('brings back no one');
+
+    // The source still holds the person: the replace writes their record in again.
+    expect(marked('Contact')).toHaveLength(1);
+    const replace = ['apply', '--org', 'TGT', '--yes', '--replace', 'cloned'];
+    const again = await run(replace, over);
+    expect(again.code, again.said).toBe(0);
+    expect(marked('Contact')).toHaveLength(2);
+
+    // Out of the source, they stay out, and the reset goes without them.
+    const [person] = world.source?.all('Contact') ?? [];
+    await world.source?.destroy('Contact', [String(person?.Id)]);
+    const without = await run(replace, over);
+    expect(without.code, without.said).toBe(0);
+    expect(marked('Contact')).toHaveLength(1);
+    const reset = await run(['reset', '--org', 'TGT', '--yes'], over);
+    expect(reset.code, reset.said).toBe(0);
+    expect(marked('Contact')).toHaveLength(1);
   });
 });
 

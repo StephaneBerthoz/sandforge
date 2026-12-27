@@ -555,7 +555,7 @@ describe('a rewind of the environment', () => {
         '--max-records that holds it. No record was written.',
     };
 
-    const at = { target: TARGET, checkpoint: AFTER, journalDir };
+    const at = { ...input('reset', undefined), checkpoint: AFTER, journalDir };
     expect(
       envRewindRefusal('reset', refusal, { refuseWhenActive: true, maxRecords: 4 }, at).message,
     ).toBe(
@@ -578,6 +578,42 @@ describe('a rewind of the environment', () => {
     // Any other refusal as it came.
     const other = { code: 'EMAILS_DELIVERED', message: 'pool-1 delivers every email.' };
     expect(envRewindRefusal('reset', other, { refuseWhenActive: true }, at)).toEqual(other);
+  });
+
+  it('names, of a reset refused after an erasure, what each resource a replace copies again is filled from', () => {
+    const refusal = erasedSinceRefusal(
+      'pool-1',
+      { objects: ['Contact'], at: '2026-10-25T09:40:00.000Z' },
+      'No record was written.',
+    );
+    const said = (verb: 'reset' | 'destroy', resources: Record<string, unknown>): string => {
+      const given = input(verb, undefined);
+      const { checked } = given.resolved;
+      const resolved = {
+        ...given.resolved,
+        checked: { ...checked, file: { ...checked.file, resources } },
+      } as EnvRewindInput['resolved'];
+      const at = { target: TARGET, resolved, checkpoint: AFTER, journalDir };
+      return envRewindRefusal(verb, refusal, { refuseWhenActive: true }, at).message;
+    };
+    const copying = {
+      accounts: { kind: 'seed' },
+      cloned: { kind: 'forge' },
+      cases: { kind: 'forge' },
+      claims: { kind: 'frozen' },
+    };
+
+    expect(said('reset', copying)).toContain(
+      'the one from before. Replacing a resource copies again what it is filled from: the source ' +
+        'of cloned, cases (forge), the dataset of claims (frozen). Take the person out there ' +
+        'first, or leave them out of the resource, or they come back. To rewind it all the same',
+    );
+    // A seed invents its records, and a destroy copies nothing.
+    expect(said('reset', { accounts: { kind: 'seed' } })).not.toContain('copies again');
+    expect(said('destroy', copying)).not.toContain('copies again');
+    for (const verb of ['reset', 'destroy'] as const) {
+      expect(said(verb, copying)).toContain('refused: it may bring back the person erased. ');
+    }
   });
 
   it('names no flag it does not take: what the preview says of an erasure, a masking and records outside, each by the command that lifts it', () => {

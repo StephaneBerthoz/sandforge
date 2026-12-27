@@ -171,19 +171,36 @@ export function rewindRelayLine(line: string): string | undefined {
     .replace(CHECKPOINT_FLAGS, `${commandOf('checkpoint')} rewind $1`);
 }
 
-/** The checkpoint a verb rewinds to, and where: what the line that rewinds it by hand names. */
-export type RewindPlace = Pick<EnvRewindInput, 'target'> & {
+/** The checkpoint a verb rewinds to, where, and the file whose environment it is of. */
+export type RewindPlace = Pick<EnvRewindInput, 'target' | 'resolved'> & {
   checkpoint: string;
   journalDir: string;
 };
 
 /**
+ * What a replace writes in again of a person erased from the org alone, and
+ * the way out: a clone copies what its source still holds, a load what its
+ * dataset does. Nothing of a file that has neither.
+ */
+function copiedAgainWords(resources: Readonly<Record<string, { kind: string }>>): string {
+  const from = (kind: string, what: string): string[] => {
+    const names = Object.keys(resources).filter((name) => resources[name]?.kind === kind);
+    return names.length > 0 ? [`${what} of ${names.join(', ')} (${kind})`] : [];
+  };
+  const all = [...from('forge', 'the source'), ...from('frozen', 'the dataset')];
+  return all.length === 0
+    ? ''
+    : `. Replacing a resource copies again what it is filled from: ${all.join(', ')}. Take the ` +
+        'person out there first, or leave them out of the resource, or they come back';
+}
+
+/**
  * A refusal of the rewind in the environment's words: the line's flag and the
  * file's key lift its bounds, where the checkpoint script names its own
- * flags. One whose checkpoint predates an erasure is lifted by none here, an
- * environment bringing back no one erased: an apply that writes takes a
- * checkpoint after the erasure, a destroy without `--rewind` needs none, and
- * who means it rewinds by hand. Any other refusal as it came.
+ * flags. One whose checkpoint predates an erasure is lifted by none here: an
+ * apply that writes takes a checkpoint after the erasure, a destroy without
+ * `--rewind` needs none, and who means it rewinds by hand. Any other refusal
+ * as it came.
  */
 export function envRewindRefusal(
   verb: EnvRewindInput['verb'],
@@ -200,13 +217,14 @@ export function envRewindRefusal(
       verb === 'reset'
         ? 'Apply again with --replace and one of its resources, and once more if that ends in ' +
           'exit 3, then reset: an apply that writes takes a checkpoint after the erasure, one ' +
-          'that writes nothing keeps the one from before'
+          'that writes nothing keeps the one from before' +
+          copiedAgainWords(at.resolved.checked.file.resources)
         : 'destroy without --rewind takes back what the environment wrote and brings back no one';
     return {
       ...refusal,
       message: refusal.message.replace(
         ERASED_WORDS,
-        `${name} refused: an environment brings back no one erased. ${way}. To rewind it all the ` +
+        `${name} refused: it may bring back the person erased. ${way}. To rewind it all the ` +
           `same, rewind by hand (${byHand}).`,
       ),
     };
@@ -363,7 +381,7 @@ export async function previewEnvRewind(
   const preview = rewindPreviewOf(ran);
   if (!('differs' in preview)) return preview;
   // Its own refusal and its bounds' are said before the question, in the file's words.
-  const at = { target: input.target, checkpoint: to.checkpoint, journalDir: deps.journalDir };
+  const at = { ...input, checkpoint: to.checkpoint, journalDir: deps.journalDir };
   const { refusal, bounded } = preview;
   return {
     ...preview,
@@ -677,6 +695,7 @@ export async function rewindEnvironment(
             'sandforge checkpoint itself, then apply again.'
           : envRewindRefusal(verb, ran.refusal, bounds, {
               target,
+              resolved,
               checkpoint: to.checkpoint,
               journalDir: deps.journalDir,
             }).message;
