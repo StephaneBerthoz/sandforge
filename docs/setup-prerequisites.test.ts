@@ -61,6 +61,19 @@ describe('docs/forge-quickstart.md', () => {
     expect(QUICKSTART).not.toMatch(/Enable upsert mode/i);
   });
 
+  it('signs in again to a sandbox at its own login host, not at the one of production', () => {
+    const row = QUICKSTART.split('\n').find((line) => line.startsWith('| `INVALID_SESSION_ID`'));
+
+    expect(row).toBeDefined();
+    // Without an instance URL, `sf org login web` opens login.salesforce.com,
+    // where a sandbox's user cannot log in.
+    expect(row).toContain(
+      '`sf org login web --alias <alias> --instance-url https://test.salesforce.com`',
+    );
+    expect(row).toMatch(/for a Developer Edition[^|]*without `--instance-url`/);
+    expect(row).not.toContain('`sf org login web`');
+  });
+
   it('describes the cleanup by what it matches and narrows the real delete', () => {
     expect(QUICKSTART).not.toMatch(/delete what you cloned/i);
     expect(QUICKSTART).toMatch(/every record[^\n]*created/);
