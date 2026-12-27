@@ -104,6 +104,8 @@ export class NamesHeld {
   private readonly held = new Map<string, Row>();
   /** Why the last read of a record's name failed, by its id. */
   private readonly unread = new Map<string, string>();
+  /** The records whose name was asked for, by id. */
+  private readonly asked = new Set<string>();
 
   /** @param query - Asks the target; absent, no name can be read and no row is linked. */
   constructor(private readonly query?: (soql: string) => Promise<readonly Row[]>) {}
@@ -117,6 +119,7 @@ export class NamesHeld {
     for (const { id, row } of rows) {
       const fields = nameFieldsOf(row).join(', ');
       if (fields === '' || this.held.has(id)) continue;
+      this.asked.add(id);
       byFields.set(fields, (byFields.get(fields) ?? new Set()).add(id));
     }
     for (const [fields, ids] of byFields) {
@@ -148,7 +151,7 @@ export class NamesHeld {
     if (fields.length === 0) return 'nameless';
     const record = this.held.get(id);
     if (!record) {
-      const why = this.unread.get(id);
+      const why = this.unread.get(id) ?? (this.asked.has(id) ? undefined : 'it was not asked for');
       return why === undefined ? 'other' : { unread: why };
     }
     const versions = [row.payload, row.read, ...(row.source ? [row.source] : [])];

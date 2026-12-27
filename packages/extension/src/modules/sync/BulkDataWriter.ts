@@ -342,6 +342,19 @@ export interface WriterCalls {
     answer: OperationOutcome,
     query: (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>,
   ): Promise<void>;
+  /**
+   * Awaited once a call answered, before {@link answered} is told, when the
+   * target named the record that holds a value of a row it refused: the
+   * outcomes as the write takes them, each such row linked still, or not. It
+   * may read the target, and never throws.
+   *
+   * @param at - The place of each outcome's row among the write's records.
+   */
+  linksTaken?(
+    at: readonly number[],
+    outcomes: readonly OperationOutcome[],
+    query: (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>,
+  ): Promise<OperationOutcome[]>;
 }
 
 /**
@@ -400,6 +413,7 @@ function bothCalls(
     // The one insert's own: a run's recorder links nothing.
     ...(more.ruledAlone ? { ruledAlone: more.ruledAlone.bind(more) } : {}),
     ...(more.readNamed ? { readNamed: more.readNamed.bind(more) } : {}),
+    ...(more.linksTaken ? { linksTaken: more.linksTaken.bind(more) } : {}),
   };
 }
 
@@ -1038,7 +1052,7 @@ export class BulkDataWriter {
       throw new WriteCancelledError(objectName);
     }
     this.logUnmatched(`Streaming ${operation} ${objectName}`, streamResult.unmatchedIds);
-    const outcomes = (streamResult.outcomes ?? []).map((outcome) =>
+    const answers = (streamResult.outcomes ?? []).map((outcome) =>
       this.withExistingRecord(objectName, {
         id: outcome.id,
         success: outcome.success,
@@ -1047,6 +1061,7 @@ export class BulkDataWriter {
         ...(outcome.success ? {} : bulkDetailsOf(outcome.error)),
       }),
     );
+    const outcomes = await this.linksTaken(calls, answers);
     calls?.answered(objectName, operation, outcomes);
     return outcomes;
   }
@@ -1111,7 +1126,7 @@ export class BulkDataWriter {
     // Real per-record outcomes: input-aligned, real Salesforce IDs (the old
     // code fabricated `bulk-${i}` IDs and assumed the first successCount
     // records had succeeded).
-    const outcomes = bulkResult.outcomes.map((outcome) =>
+    const answers = bulkResult.outcomes.map((outcome) =>
       this.withExistingRecord(objectName, {
         id: outcome.id,
         success: outcome.success,
@@ -1120,6 +1135,7 @@ export class BulkDataWriter {
         ...(outcome.success ? {} : bulkDetailsOf(outcome.error)),
       }),
     );
+    const outcomes = await this.linksTaken(calls, answers);
     calls?.answered(objectName, operation, outcomes);
     return outcomes;
   }
@@ -1384,14 +1400,12 @@ export class BulkDataWriter {
     let threw: unknown;
     /** The place of the row being sent. */
     let sending = 0;
-    const queryNamed = async (soql: string): Promise<ReadonlyArray<Record<string, unknown>>> =>
-      (await this.deps.connection.query<Record<string, unknown>>(soql)).records;
     const create = async ([row]: Record<string, unknown>[]): Promise<JsforceResult[]> => {
       threw = undefined;
       try {
         const answer = await createAlone(conn, objectName, row, { applyAssignmentRules: false });
         const read = this.restOutcome(objectName, answer as JsforceResult);
-        await calls.readNamed?.(sending, read, queryNamed);
+        await calls.readNamed?.(sending, read, this.queryNamed);
         return [answer as JsforceResult];
       } catch (err: unknown) {
         threw = err;
@@ -1507,6 +1521,30 @@ export class BulkDataWriter {
         `[WARN] ${job}: the job wrote ${ids.length} record(s) no row was matched to: ${ids.join(', ')}`,
       );
     }
+  }
+
+  /** Asks the target what a refused row needs of the record its refusal names. */
+  private readonly queryNamed = async (
+    soql: string,
+  ): Promise<ReadonlyArray<Record<string, unknown>>> =>
+    (await this.deps.connection.query<Record<string, unknown>>(soql)).records;
+
+  /**
+   * The outcomes of a call as the write takes them (`WriterCalls.linksTaken`):
+   * asked when a row of it was refused for a value the target holds unique,
+   * the record that holds it named.
+   *
+   * @param at - The place of each row among the write's records; absent, in their order.
+   */
+  private async linksTaken(
+    calls: WriterCalls | undefined,
+    outcomes: OperationOutcome[],
+    at: readonly number[] = outcomes.map((_, index) => index),
+  ): Promise<OperationOutcome[]> {
+    const named = (outcome: OperationOutcome): boolean =>
+      !outcome.success && outcome.existingId !== undefined && !outcome.duplicateMatch;
+    if (!calls?.linksTaken || !outcomes.some(named)) return outcomes;
+    return calls.linksTaken(at, outcomes, this.queryNamed);
   }
 
   /**
@@ -1661,8 +1699,13 @@ export class BulkDataWriter {
           })),
         );
       }
-      calls?.answered(objectName, operation, answered, placesOf(part));
-      return { answers: answered };
+      const taken = await this.linksTaken(
+        calls,
+        answered,
+        part.map((index) => at?.[index] ?? index),
+      );
+      calls?.answered(objectName, operation, taken, placesOf(part));
+      return { answers: taken };
     };
     if (once) return this.sendOnce(objectName, items.length, send);
     if (this.deps.splitOnLimits !== true) {

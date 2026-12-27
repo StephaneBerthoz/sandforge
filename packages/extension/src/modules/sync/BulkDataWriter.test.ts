@@ -964,6 +964,38 @@ describe('BulkDataWriter', () => {
       expect(outcomes[1].existingId).toBeUndefined();
     });
 
+    it('has a job’s row refused for a value the target holds taken before the job’s answer is told', async () => {
+      const h = createHarness({ useBulkApi: true });
+      h.deps.keyPrefixOf = () => '001';
+      h.executeBulk.mockResolvedValue({
+        outcomes: [
+          { recordIndex: 0, success: true, id: '001Fk00000Zz1' },
+          {
+            recordIndex: 1,
+            success: false,
+            error:
+              'DUPLICATE_VALUE:duplicate value found: Code__c duplicates value on record with id: 001Fk00000AbCdE:--',
+          },
+        ],
+      });
+      const told: Array<string | undefined> = [];
+      const linksTaken = vi.fn(
+        async (_at: readonly number[], answers: readonly OperationOutcome[]) =>
+          answers.map((answer) => ({ ...answer, existingId: undefined })),
+      );
+
+      const outcomes = await h.writer.insert('Account', makeRecords(2), 200, {
+        sending: () => undefined,
+        answered: (_object, _operation, answers) => told.push(...answers.map((a) => a.existingId)),
+        linksTaken,
+      });
+
+      expect(linksTaken.mock.calls[0][0]).toEqual([0, 1]);
+      expect(linksTaken.mock.calls[0][1][1].existingId).toBe('001Fk00000AbCdEIAV');
+      expect(told).toEqual([undefined, undefined]);
+      expect(outcomes[1].existingId).toBeUndefined();
+    });
+
     it('reads the fields a bulk refusal named out of its sf__Error', async () => {
       // As a real target wrote it: the fields after the message's last colon,
       // separated by spaces, before the closing dashes.

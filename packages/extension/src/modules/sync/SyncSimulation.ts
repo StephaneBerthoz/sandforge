@@ -36,6 +36,7 @@ import { leftToThePlatformNote, type RowsLeftOut } from '../../core/common/platf
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { queryAllPages, type PagedQuerySource } from '../forge/queryAllPages.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
+import { isFictionalNumber } from '../forge/stages/ContactPointNeutralizer.js';
 import { SimulationGaps, rowGapsOf } from '../forge/stages/SimulationGaps.js';
 import { conflictsOnWritten } from './syncConflicts.js';
 
@@ -607,10 +608,12 @@ export function refusedOnTheirFields(
  *
  * A value one record of the target holds has the row linked to that record,
  * as the run links it: the target names the record it refuses the row for,
- * and what hangs from the row follows it there. One a record sent before it
- * holds is refused: the target names no record of its own write. So is one
- * whose value is the run's own, a pseudonym or a constant: the record that
- * holds it may be another one (`uniqueRowLink`).
+ * and what hangs from the row follows it there; one on a phone number kept
+ * for fiction only when that record carries its name, which is not read here
+ * and is said (`linkedByTheirNumber`). One a record sent before it holds is
+ * refused: the target names no record of its own write. So is one whose value
+ * is the run's own, a pseudonym or a constant: the record that holds it may be
+ * another one (`uniqueRowLink`).
  *
  * @param rows - The payloads the write would create, in the order sent.
  * @param heldByField - Per unique field, how many target records hold each
@@ -639,6 +642,8 @@ export function refusedOnUniqueValues(
   for (const [field, held] of heldByField) {
     const seen = new Set<string>();
     let linkedHere = 0;
+    /** Of these, those on a number kept for fiction, which another person may hold. */
+    let onANumber = 0;
     let ofTheRun = 0;
     let inTarget = 0;
     let twice = 0;
@@ -651,6 +656,8 @@ export function refusedOnUniqueValues(
         refused.add(position);
       } else if (holding === 1) {
         linkedHere++;
+        const value = payload[field];
+        if (typeof value === 'string' && isFictionalNumber(value)) onANumber++;
         linked.add(position);
       } else if (holding > 1) {
         inTarget++;
@@ -666,7 +673,12 @@ export function refusedOnUniqueValues(
         `LINKED_TO_EXISTING: ${linkedHere} record(s) hold a ${field} the target keeps unique, ` +
           `which a record of the target holds already: it refuses them as duplicates ` +
           `(DUPLICATE_VALUE) and names that record, which the run links them to — what it ` +
-          `writes under them points at that record.`,
+          `writes under them points at that record.` +
+          (onANumber > 0
+            ? ` ${onANumber} of them on a phone number of the range kept for fiction, which two ` +
+              `people may share: the run links such a record only when the one named carries its ` +
+              `name, and refuses it otherwise.`
+            : ''),
       );
     }
     if (ofTheRun > 0) {

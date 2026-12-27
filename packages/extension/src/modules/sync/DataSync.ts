@@ -61,13 +61,8 @@ import { WriteCancelledError } from './WriteCancelledError.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import { callsAtPlaces } from './callPlaces.js';
 import type { LookupsNotHeld } from './lookupsNotHeld.js';
-import { NamesHeld } from '../forge/fictionalNumberLink.js';
-import {
-  onAFictionalNumber,
-  ruledRowLink,
-  uniqueRowLink,
-  type RuledSyncRow,
-} from './ruledRowLink.js';
+import { uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
+import { rowLinksOf } from './uniqueNumberLinks.js';
 import { CONTACT_FIELD } from '../../core/common/platformRecords.js';
 
 /**
@@ -640,7 +635,7 @@ export class DataSync {
     const waiting = new Set(
       [...prepared.deferred, ...prepared.deferredAcross].map(({ index }) => index),
     );
-    const callsOf = (places: readonly number[], creates = false): WriterCalls | undefined => {
+    const toldOf = (places: readonly number[], creates: boolean): WriterCalls | undefined => {
       const answered = run?.answered;
       if (!answered) return undefined;
       return callsAtPlaces(
@@ -658,38 +653,36 @@ export class DataSync {
         },
       );
     };
+    const described = target?.fields
+      ? new Set(target.fields.map(({ name }) => name.toLowerCase()))
+      : undefined;
+    /** A row the target refused, sent as `sent`, `place` its own among `prepared.payloads`. */
+    const refusedRow = (place: number, sent: Record<string, unknown>): RuledSyncRow => ({
+      ...rowAt(prepared.sentAt[place], sent),
+      ...(described ? { described } : {}),
+    });
     /**
-     * An insert's calls, a row a duplicate rule refused going again on its
-     * own, which names the record the target holds: linked to it when the
-     * rule matched the row on what the source holds alone (`ruledRowLink`).
-     * An insert alone: a row an upsert's key finds no record for is, by that
-     * key, another record than the one the rule matched.
+     * The calls of a write of `payloads`, told to the run ({@link toldOf}). A
+     * row the target refuses is linked to the record the refusal names when
+     * that one is its own (`rowLinksOf`). An insert alone sends again on its
+     * own a row a duplicate rule refused, which names that record: a row an
+     * upsert's key finds no record for is, by that key, another record than
+     * the one the rule matched.
      */
-    const insertCallsOf = (
+    const callsOf = (
       payloads: readonly Record<string, unknown>[],
       places: readonly number[],
+      creates = false,
     ): WriterCalls | undefined => {
-      const calls = callsOf(places);
-      if (!run || config.operation !== 'insert') return calls;
-      const described = target?.fields
-        ? new Set(target.fields.map(({ name }) => name.toLowerCase()))
-        : undefined;
-      const refusedRow = (at: number): RuledSyncRow => ({
-        ...rowAt(prepared.sentAt[places[at]], payloads[at]),
-        ...(described ? { described } : {}),
-      });
-      /** The names of the records refusals on a fictional number named, by the place of the row. */
-      const names = new Map<number, NamesHeld>();
+      const told = toldOf(places, creates);
+      if (!run) return told;
+      const { linksTaken, ...ruled } = rowLinksOf(config.objectApiName, (at) =>
+        refusedRow(places[at], payloads[at]),
+      );
       return {
-        ...(calls ?? { sending: () => undefined, answered: () => undefined }),
-        readNamed: async (at, answer, query) => {
-          const number = onAFictionalNumber(refusedRow(at), answer);
-          if (!number) return;
-          const held = new NamesHeld(query);
-          await held.read(config.objectApiName, [number]);
-          names.set(at, held);
-        },
-        ruledAlone: (at, answer) => ruledRowLink(refusedRow(at), answer, names.get(at)),
+        ...(told ?? { sending: () => undefined, answered: () => undefined }),
+        linksTaken,
+        ...(config.operation === 'insert' ? ruled : {}),
       };
     };
     const send = (
@@ -704,7 +697,7 @@ export class DataSync {
             payloads,
             config.batchSize,
             config.externalIdField,
-            insertCallsOf(payloads, places),
+            callsOf(payloads, places),
           );
     const everyPlace = prepared.payloads.map((_, at) => at);
     try {
@@ -853,7 +846,11 @@ export class DataSync {
     rows: Record<string, unknown>[],
     refused: ReadonlyMap<Record<string, unknown>, OperationOutcome>,
     places: readonly number[],
-    callsOf: (places: readonly number[], creates?: boolean) => WriterCalls | undefined,
+    callsOf: (
+      payloads: readonly Record<string, unknown>[],
+      places: readonly number[],
+      creates?: boolean,
+    ) => WriterCalls | undefined,
   ): Promise<OperationOutcome[]> {
     const outcomes: Array<OperationOutcome | undefined> = rows.map((row) => refused.get(row));
     const updates: number[] = [];
@@ -893,6 +890,7 @@ export class DataSync {
           // An update creates nothing of the run's, and tells nothing as it goes.
           operation === 'insert'
             ? callsOf(
+                positions.map((at) => rows[at]),
                 positions.map((at) => places[at]),
                 upsert,
               )

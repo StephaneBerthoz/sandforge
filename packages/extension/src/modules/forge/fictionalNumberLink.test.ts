@@ -125,6 +125,8 @@ describe('NamesHeld', () => {
     await refused.read('Contact', [{ id: HELD, row: jane }]);
 
     expect(refused.verdict(HELD, jane)).toEqual({ unread: 'No such column' });
+    // Of a record nothing asked for, no name is said to differ.
+    expect(new NamesHeld().verdict(HELD, jane)).toEqual({ unread: 'it was not asked for' });
   });
 
   it('asks once for the records of a call, a request per kind of name', async () => {

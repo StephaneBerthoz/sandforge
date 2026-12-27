@@ -104,7 +104,7 @@ function readOf(row: RuledSyncRow): {
 
 /**
  * The fictional numbers its source held that a duplicate rule matched the row
- * on alone, with the record the answer names: another person may hold the
+ * on alone, or that alone a unique field refused it on, with the record the answer names: another person may hold the
  * same, and the record is the row's own only when it carries its name
  * (`fictionalNumberLink.ts`). Undefined for any other answer.
  */
@@ -113,12 +113,15 @@ export function onAFictionalNumber(
   answer: OperationOutcome,
 ): { id: string; fields: string[]; row: RowOfANumber } | undefined {
   if (answer.success || !answer.existingId) return undefined;
-  const matchedOn = fieldsMatchedOn(answer.duplicateMatch);
-  if (!matchedOn) return undefined;
+  const matchedOn = answer.duplicateMatch && fieldsMatchedOn(answer.duplicateMatch);
+  if (answer.duplicateMatch && !matchedOn) return undefined;
   const { read, written, drawn } = readOf(row);
   const own = new Set([...written, ...drawn]);
   const held: RowOfANumber = { payload: row.sent, read, source: { ...row.source, ...row.made } };
-  const fields = fictionalNumbersNamed({ errors: answer.errors, matchedOn, own }, held);
+  const fields = fictionalNumbersNamed(
+    { errors: answer.errors, ...(matchedOn ? { matchedOn } : {}), own },
+    held,
+  );
   return fields && { id: answer.existingId, fields, row: held };
 }
 

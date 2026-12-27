@@ -416,6 +416,25 @@ describe('refusedOnUniqueValues', () => {
     ]);
   });
 
+  it('says of a row linked on a number kept for fiction that the run looks at the name first', () => {
+    const rows = [
+      { Name: 'Doe', Phone__c: '+33 6 39 98 12 34' },
+      { Name: 'Roe', Phone__c: '+33 1 40 20 50 50' },
+    ];
+    const held = new Map([
+      ['Phone__c', new Map(rows.map(({ Phone__c }) => [simulationKey(Phone__c) ?? '', 1]))],
+    ]);
+
+    const { linked, notes } = refusedOnUniqueValues(rows, held);
+
+    expect([...linked]).toEqual([0, 1]);
+    expect(notes[0]).toContain('LINKED_TO_EXISTING: 2 record(s)');
+    expect(notes[0]).toContain(
+      '1 of them on a phone number of the range kept for fiction, which two people may share',
+    );
+    expect(notes[0]).toContain('refuses it otherwise');
+  });
+
   it('links no row another unique field refuses', () => {
     const rows = [{ Ext_Id__c: 'A', Code__c: 'X' }];
     const held = new Map([
