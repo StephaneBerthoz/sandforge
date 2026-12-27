@@ -18,8 +18,8 @@ export interface NamesInTextsProps {
  * What a run that anonymizes everything read its texts for besides the values
  * of their own record: how many people and companies of the run, and, as
  * warnings, the names it does not hold — past those it keeps, or refused by
- * the org — which a text may still name, and the texts a bidirectional run
- * left as the target has them for that.
+ * the org — which a text may still name, and the texts a sync did not write
+ * for that, with what writes them.
  */
 export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({
   report,
@@ -32,6 +32,8 @@ export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({
     companies: t('runResults.namesInTexts.companies', { count: report.companies }),
   };
   const unread = report.unread ?? [];
+  // Set by a sync alone, which writes no text that may say one of the names not read.
+  const { textsLeft } = report;
   return (
     <>
       <p data-testid="names-in-texts-read">
@@ -54,18 +56,34 @@ export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({
       )}
       {unread.length > 0 && (
         <p className="text-status-warning" data-testid="names-in-texts-unread">
-          {t('runResults.namesInTexts.unread', {
-            objects: unread
-              .map(({ objectApiName, code }) => `${objectApiName} (${code})`)
-              .join(', '),
-          })}
+          {t(
+            textsLeft === undefined
+              ? 'runResults.namesInTexts.unread'
+              : 'runResults.namesInTexts.unreadNotWritten',
+            {
+              objects: unread
+                .map(({ objectApiName, code }) => `${objectApiName} (${code})`)
+                .join(', '),
+            },
+          )}
         </p>
       )}
-      {report.textsLeft !== undefined && report.textsLeft > 0 && (
+      {textsLeft !== undefined && textsLeft > 0 && (
         <p className="text-status-warning" data-testid="names-in-texts-left">
-          {t('runResults.namesInTexts.textsLeft', { count: report.textsLeft })}
+          {t(
+            simulation
+              ? 'runResults.namesInTexts.textsLeftSimulated'
+              : 'runResults.namesInTexts.textsLeft',
+            { count: textsLeft },
+          )}
         </p>
       )}
+      {textsLeft !== undefined &&
+        textsLeft > 0 &&
+        !simulation &&
+        !unread.some(({ next }) => next !== undefined) && (
+          <p data-testid="names-in-texts-next">{t('runResults.namesInTexts.textsLeftNext')}</p>
+        )}
     </>
   );
 };

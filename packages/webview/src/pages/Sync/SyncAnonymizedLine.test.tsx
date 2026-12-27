@@ -124,9 +124,9 @@ describe('SyncAnonymizedLine', () => {
     const said = screen.getByTestId('line').textContent ?? '';
     expect(said).toContain('12 people by first and last name, and 3 companies');
     expect(said).toContain('Reading these names takes 4 requests to the source');
-    expect(said).toContain('Lead (INVALID_FIELD)');
-    expect(said).toContain('so the run is partial');
-    expect(said).toContain('3 texts were left as the target has them');
+    expect(said).toContain('Lead (INVALID_FIELD). The run is partial');
+    expect(said).toContain('3 texts were not written, as they may say one of these names');
+    expect(said).toContain('then run the configuration again');
     // Sync's verification compares fields, and looks for no name in a text.
     expect(said).not.toContain('Verify the values');
   });

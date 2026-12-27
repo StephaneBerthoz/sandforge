@@ -14,6 +14,12 @@ What a script, a CI job or an agent that runs SandForge may have to change, vers
 | `users remove --run`, and `users plan` or `apply` with `--replaces`, of a run still writing on this machine: went on, and left in the org the accesses it gave after | `USERS_RUN_AT_WORK`, exit 1, nothing written: run it again once that run has ended                                   |
 | `checkpoint rewind --accept-erased`: refused all the same, `REWIND_PREDATES_ERASURE`, exit 1                                                                         | goes                                                                                                                 |
 
+### What a run writes, reads or deletes
+
+| Before (1.95.0)                                                                                                                                                                               | From 1.96.0                                                                                                                                                                                                                                                                                                            |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a one-way Sync that anonymizes everything, whose source refuses some names: wrote the texts that may say them as the source holds them, a real name over the made-up one an earlier run wrote | does not write these texts: a record the target holds keeps its own, a new one goes without, or with `[REDACTED]` where the target requires the field. `partial`, exit 3 under `--fail-on-partial`, as before; `namesInTexts.textsLeft` counts them. Give the user read access to the objects named, then run it whole |
+
 ### Names, output and files
 
 | Change                                                                                                                                                                                                 |

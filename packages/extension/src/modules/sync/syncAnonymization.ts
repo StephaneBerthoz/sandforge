@@ -63,7 +63,6 @@ import { createHmac } from 'node:crypto';
 
 import { syncMatchKeyOf } from '@sandforge/shared';
 import type {
-  ConflictRecord,
   FieldMapping,
   PiiClassification,
   RunAnonymizationMode,
@@ -104,6 +103,7 @@ import {
 import { MOVES_ITS_SOURCE, notSentAsRead } from './FieldMapping.js';
 import { SyncNames, type SyncNamesSource } from './syncNames.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
+import { textsThatMaySayAName } from './textsLeftOut.js';
 
 /**
  * Whether a run of the configuration anonymizes: as it says, or, when it says
@@ -678,8 +678,8 @@ export class SyncRunAnonymizer {
   private readonly objects = new Map<string, SyncObjectAnonymization>();
   private values = 0;
   private readonly names: SyncNames;
-  /** The texts of records the target holds left as they are: see {@link leaveTexts}. */
-  private textsLeft = 0;
+  /** The texts left out of the write, by object: see {@link noteTextsLeft}. */
+  private readonly textsLeft = new Map<string, number>();
 
   private constructor(
     salt: string,
@@ -816,53 +816,16 @@ export class SyncRunAnonymizer {
   }
 
   /**
-   * Of the records of an object a bidirectional run settles with the
-   * target's, the texts that differ, taken out of the write and of the
-   * conflicts when the source did not give all its names: the target may hold
-   * there the made-up name of someone this run could not look for, and the
-   * run wrote the real one over it. A later run writes them.
-   *
-   * @param records - The rows as the run would write them.
-   * @param keyField - The field a conflict names its record by.
+   * Note the texts of an object's rows left out of the write, since they may
+   * say a name the source did not give (`leaveTextsOut`): said with the run.
    */
-  leaveTexts(
-    objectApiName: string,
-    conflicts: ConflictRecord[],
-    records: Record<string, unknown>[],
-    keyField: string,
-  ): { conflicts: ConflictRecord[]; records: Record<string, unknown>[] } {
-    const selected = this.objects.get(objectApiName);
-    if (!this.names.missing || !selected) return { conflicts, records };
-    const texts = textFieldsOf(selected);
-    const isText = (field: string): boolean => texts.has(field.toLowerCase());
-    const without = (values: Record<string, unknown>, left: ReadonlySet<string>) =>
-      Object.fromEntries(Object.entries(values).filter(([field]) => !left.has(field)));
-    const leftOf = new Map<string, ReadonlySet<string>>();
-    const kept = conflicts.flatMap((conflict) => {
-      const left = new Set(conflict.conflictFields.filter(isText));
-      if (left.size === 0) return [conflict];
-      leftOf.set(conflict.recordId, left);
-      const conflictFields = conflict.conflictFields.filter((field) => !left.has(field));
-      return conflictFields.length === 0
-        ? []
-        : [
-            {
-              ...conflict,
-              conflictFields,
-              sourceValues: without(conflict.sourceValues, left),
-              targetValues: without(conflict.targetValues, left),
-            },
-          ];
-    });
-    return {
-      conflicts: kept,
-      records: records.map((record) => {
-        const left = leftOf.get(String(record[keyField] ?? ''));
-        if (!left) return record;
-        this.textsLeft += left.size;
-        return without(record, left);
-      }),
-    };
+  noteTextsLeft(objectApiName: string, left: number): void {
+    if (left > 0) this.textsLeft.set(objectApiName, left);
+  }
+
+  /** The objects of the run whose names left texts of `objectApiName` out of the write; none for none. */
+  namesTextsLeftFor(objectApiName: string): string[] {
+    return this.textsLeft.has(objectApiName) ? this.names.unreadObjects : [];
   }
 
   /**
@@ -875,6 +838,8 @@ export class SyncRunAnonymizer {
    *   key, left as read.
    * @param sources - The rows as the source holds them, in the same order:
    *   what the names of each are, and the records it points at.
+   * @returns Per row, its texts that may say a name the source did not give
+   *   the run; nothing when it gave them all.
    * @throws When the target would not describe the object: which of its
    *   fields hold personal data cannot be told, and nothing of it is written.
    */
@@ -884,9 +849,17 @@ export class SyncRunAnonymizer {
     matchField: string | readonly string[],
     rows: Record<string, unknown>[],
     sources: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
-  ): void {
+  ): ReadonlyArray<ReadonlySet<string> | undefined> | undefined {
     const selected = this.selectionOf(objectConfig, target, matchField);
     const names = this.names.of(objectConfig, selected.fields, sources);
+    // Told from the texts as the source holds them, before they are redacted.
+    const texts = textFieldsOf(selected);
+    const unsure = this.names.missing
+      ? rows.map((row, at) => {
+          const lacking = this.names.lackedBy(objectConfig, sources[at] ?? {});
+          return lacking && textsThatMaySayAName(row, texts, lacking);
+        })
+      : undefined;
     for (const [at, row] of rows.entries()) {
       this.values += anonymizeSyncRow(
         row,
@@ -897,6 +870,7 @@ export class SyncRunAnonymizer {
         names(at),
       );
     }
+    return unsure;
   }
 
   /**
@@ -990,6 +964,7 @@ export class SyncRunAnonymizer {
     }
     const noRows = this.objectApiNames.filter((name) => !this.objects.has(name));
     const { namesInTexts } = this.names.report(next);
+    const textsLeft = [...this.textsLeft.values()].reduce((sum, left) => sum + left, 0);
     return {
       fields,
       ...(Object.keys(matchedAsRead).length > 0 ? { matchedAsRead } : {}),
@@ -1000,7 +975,7 @@ export class SyncRunAnonymizer {
         ? {
             namesInTexts: {
               ...namesInTexts,
-              ...(this.textsLeft > 0 ? { textsLeft: this.textsLeft } : {}),
+              ...(this.names.missing ? { textsLeft } : {}),
             },
           }
         : {}),

@@ -2056,7 +2056,7 @@
       "matchedAsRead": "{{object}}.{{field}} ist personenbezogen und wird wie gelesen geschrieben: Der Schreibvorgang findet darüber die Datensätze des Ziels.",
       "externalIds": "Mit den anderen anonymisierte externe IDs: {{fields}}. Ein späterer Schreibvorgang, der über eine von ihnen abgleicht, findet mit dem Wert der Quelle keinen Datensatz.",
       "namesAgain": "Die nächste Ausführung liest dieselben Datensätze noch einmal, um ihre Texte mit den Namen aus {{objects}} zu schreiben: Der Grund, aus dem sie nicht gelesen wurden, kann vorübergehen.",
-      "namesRefused": "Die nächste Ausführung liest nur, was sich seit dieser geändert hat. Geben Sie dem Benutzer Lesezugriff auf {{objects}}, deren Felder und deren Datensätze und verwenden Sie dann Nächstes Mal vollständig ausführen, damit die Texte neu geschrieben werden.",
+      "namesRefused": "Die nächste Ausführung liest nur, was sich seit dieser geändert hat. Geben Sie dem Benutzer Lesezugriff auf {{objects}}, deren Felder und deren Datensätze und verwenden Sie dann Nächstes Mal vollständig ausführen, damit die Texte geschrieben werden.",
       "classificationUnread": "Die Klassifizierung der Quelle wurde für {{objects}} nicht gelesen: Ihre Felder sind die, die der Detektor nennt."
     },
     "files": {
@@ -8270,8 +8270,12 @@
       "requests_other": "Das Lesen dieser Namen braucht {{count}} Anfragen an die Quell-Org, zusätzlich zu denen der Datensätze.",
       "past": "Der Lauf behält die Namen von {{formatted}} Personen und ebenso vielen Unternehmen und kopiert mehr: Ein Text kann noch einen der übrigen nennen.",
       "unread": "Namen, die nicht gelesen werden konnten: {{objects}}. Ein Text kann noch einen davon nennen, der Lauf ist daher nur teilweise erfolgreich.",
-      "textsLeft_one": "{{count}} Text blieb, wie ihn das Ziel hat: Er weicht von dem der Quelle ab, und ein nicht gelesener Name hätte dort einen erfundenen ersetzen können.",
-      "textsLeft_other": "{{count}} Texte blieben, wie sie das Ziel hat: Sie weichen von denen der Quelle ab, und ein nicht gelesener Name hätte dort einen erfundenen ersetzen können.",
+      "unreadNotWritten": "Namen, die nicht gelesen werden konnten: {{objects}}. Der Lauf ist nur teilweise erfolgreich.",
+      "textsLeft_one": "{{count}} Text wurde nicht geschrieben, weil er einen dieser Namen nennen kann. Ein Datensatz, den das Ziel schon hat, behält seinen Text; ein neuer hat keinen oder enthält [REDACTED], wo das Ziel ihn verlangt.",
+      "textsLeft_other": "{{count}} Texte wurden nicht geschrieben, weil sie einen dieser Namen nennen können. Ein Datensatz, den das Ziel schon hat, behält seinen Text; ein neuer hat keinen oder enthält [REDACTED], wo das Ziel ihn verlangt.",
+      "textsLeftSimulated_one": "{{count}} Text würde nicht geschrieben, weil er einen dieser Namen nennen kann, es sei denn, Sie geben dem Benutzer vorher Lesezugriff auf diese Objekte, deren Felder und deren Datensätze.",
+      "textsLeftSimulated_other": "{{count}} Texte würden nicht geschrieben, weil sie einen dieser Namen nennen können, es sei denn, Sie geben dem Benutzer vorher Lesezugriff auf diese Objekte, deren Felder und deren Datensätze.",
+      "textsLeftNext": "Damit diese Texte geschrieben werden, geben Sie dem Benutzer Lesezugriff auf diese Objekte, deren Felder und deren Datensätze und führen Sie die Konfiguration dann noch einmal aus. Ein Einfügen schreibt einen Datensatz kein zweites Mal: Löschen Sie zuerst die Datensätze, die dieser Lauf erstellt hat.",
       "verify": "„Werte prüfen“ findet die vollständigen Namen, die in den Kopien geblieben sind."
     },
     "owners": {

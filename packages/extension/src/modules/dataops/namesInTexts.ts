@@ -51,8 +51,8 @@ export function pastWords({ people, companies }: NonNullable<Report['past']>): s
 const unreadWords = (unread: NonNullable<Report['unread']>): string =>
   unread.map(({ objectApiName, code }) => `${objectApiName} (${code})`).join(', ');
 
-/** What a delta run's next one does of the texts written without a name, and what is left to do. */
-function nextRunWords(unread: NonNullable<Report['unread']>): string[] {
+/** What a delta run's next one does of the texts not written for a name, and what is left to do. */
+function nextRunWords({ unread = [], textsLeft }: Pick<Report, 'unread' | 'textsLeft'>): string[] {
   const named = (next: 'again' | 'changed'): string =>
     unread
       .filter((each) => each.next === next)
@@ -66,12 +66,11 @@ function nextRunWords(unread: NonNullable<Report['unread']>): string[] {
             'for their texts to be written with these names',
         ]
       : []),
-    ...(changed
+    ...(changed && textsLeft !== 0
       ? [
           `${changed}: the next run reads only what changed since this one. Give the user read ` +
             'access to the object, to its fields and to its records, then have the texts written ' +
-            'again by a full run: "Run full next time" beside the configuration, or its mode set ' +
-            'to full',
+            'by a full run: "Run full next time" beside the configuration, or its mode set to full',
         ]
       : []),
   ];
@@ -88,12 +87,38 @@ function nextRunWords(unread: NonNullable<Report['unread']>): string[] {
 export function namesNotReadSaid(result: {
   anonymization?: { namesInTexts?: Report };
 }): string | undefined {
-  const unread = result.anonymization?.namesInTexts?.unread ?? [];
+  const { unread = [], textsLeft } = result.anonymization?.namesInTexts ?? {};
   if (unread.length === 0) return undefined;
   return [
-    `the names of ${unreadWords(unread)} could not be read, and a text may still say one of them`,
-    ...nextRunWords(unread),
+    `the names of ${unreadWords(unread)} could not be read` +
+      (textsLeft ? `, and ${textsLeft} text(s) that may say one of them were not written` : ''),
+    ...nextRunWords({ unread, textsLeft }),
   ].join('; ');
+}
+
+/** What a Sync run did of the texts that may say a name it could not read, and what writes them. */
+function textsLeftLines(report: Pick<Report, 'unread' | 'textsLeft'>, dryRun: boolean): string[] {
+  const { textsLeft } = report;
+  const next = nextRunWords(report).map((said) => `  ${said}`);
+  if (!textsLeft) return next;
+  const access = 'read access to these objects, to their fields and to their records';
+  if (dryRun) {
+    return [
+      `  ${textsLeft} text(s) it would not write, as each may say one of these names, unless the ` +
+        `user is given ${access} first`,
+    ];
+  }
+  return [
+    `  ${textsLeft} text(s) not written, as each may say one of these names: a record the target ` +
+      'holds keeps the text it has, a new one goes without it, or with [REDACTED] where the ' +
+      'target requires it',
+    ...(next.length > 0
+      ? next
+      : [
+          `  to have them written, give the user ${access}, then run it again; an insert does not ` +
+            'write a record a second time: remove the records this run created first',
+        ]),
+  ];
 }
 
 /**
@@ -127,16 +152,12 @@ export function namesInTextsLines(
   }
   if (report.unread && report.unread.length > 0) {
     lines.push(
-      '  names not read: ' +
-        `${unreadWords(report.unread)}: ` +
-        `a text may still name one of them, so the run is partial${finds}`,
-    );
-    lines.push(...nextRunWords(report.unread).map((said) => `  ${said}`));
-  }
-  if (report.textsLeft) {
-    lines.push(
-      `  ${report.textsLeft} text(s) left as the target has them: they differ from the source's, ` +
-        'and a name not read could have gone over a made-up one',
+      `  names not read: ${unreadWords(report.unread)}: ` +
+        (report.textsLeft === undefined
+          ? 'a text may still name one of them, so the run'
+          : 'the run') +
+        ` is partial${finds}`,
+      ...textsLeftLines(report, dryRun),
     );
   }
   return lines;

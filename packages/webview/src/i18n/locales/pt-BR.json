@@ -2056,7 +2056,7 @@
       "matchedAsRead": "{{object}}.{{field}} é pessoal e gravado como foi lido: a gravação encontra por ele os registros do destino.",
       "externalIds": "IDs externos anonimizados com os demais: {{fields}}. Uma gravação posterior que corresponda por um deles não encontra nenhum registro com o valor da origem.",
       "namesAgain": "A próxima execução lê os mesmos registros de novo, uma vez, para gravar seus textos com os nomes de {{objects}}: o que impediu a leitura pode passar.",
-      "namesRefused": "A próxima execução lê apenas o que mudou desde esta. Dê ao usuário acesso de leitura a {{objects}}, aos seus campos e aos seus registros e use Executar completo na próxima vez para que os textos sejam gravados de novo.",
+      "namesRefused": "A próxima execução lê apenas o que mudou desde esta. Dê ao usuário acesso de leitura a {{objects}}, aos seus campos e aos seus registros e use Executar completo na próxima vez para que os textos sejam gravados.",
       "classificationUnread": "A classificação da origem não foi lida para {{objects}}: seus campos são os que o detector nomeia."
     },
     "files": {
@@ -8270,8 +8270,12 @@
       "requests_other": "Ler esses nomes exige {{count}} requisições à org de origem, além das dos registros.",
       "past": "A execução guarda os nomes de {{formatted}} pessoas e de outras tantas empresas, e copia mais: um texto ainda pode citar uma das demais.",
       "unread": "Nomes que não puderam ser lidos: {{objects}}. Um texto ainda pode citar um deles; por isso, a execução é parcial.",
-      "textsLeft_one": "{{count}} texto ficou como o destino o tem: difere do da origem, e um nome que não pôde ser lido poderia ter substituído ali um nome fictício.",
-      "textsLeft_other": "{{count}} textos ficaram como o destino os tem: diferem dos da origem, e um nome que não pôde ser lido poderia ter substituído ali um nome fictício.",
+      "unreadNotWritten": "Nomes que não puderam ser lidos: {{objects}}. A execução é parcial.",
+      "textsLeft_one": "{{count}} texto não foi gravado, pois pode citar um desses nomes. Um registro que o destino já tem mantém o texto que possui; um novo vai sem ele, ou com [REDACTED] onde o destino o exige.",
+      "textsLeft_other": "{{count}} textos não foram gravados, pois podem citar um desses nomes. Um registro que o destino já tem mantém o texto que possui; um novo vai sem ele, ou com [REDACTED] onde o destino o exige.",
+      "textsLeftSimulated_one": "{{count}} texto não seria gravado, pois pode citar um desses nomes, a menos que você antes dê ao usuário acesso de leitura a esses objetos, aos seus campos e aos seus registros.",
+      "textsLeftSimulated_other": "{{count}} textos não seriam gravados, pois podem citar um desses nomes, a menos que você antes dê ao usuário acesso de leitura a esses objetos, aos seus campos e aos seus registros.",
+      "textsLeftNext": "Para que esses textos sejam gravados, dê ao usuário acesso de leitura a esses objetos, aos seus campos e aos seus registros e execute a configuração de novo. Uma inserção não grava um registro pela segunda vez: remova antes os registros que esta execução criou.",
       "verify": "Verificar os valores encontra os nomes completos que ficaram nas cópias."
     },
     "owners": {

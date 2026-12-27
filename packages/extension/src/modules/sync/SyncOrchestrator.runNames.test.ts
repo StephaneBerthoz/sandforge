@@ -132,6 +132,21 @@ const TARGET: Record<string, TargetWriteFields> = Object.fromEntries(
   ]),
 );
 
+/** An object's describe with more texts of one line, and some of its fields described otherwise. */
+const withTexts = (
+  name: string,
+  more: readonly string[],
+  over: Record<string, { nillable?: boolean }> = {},
+): TargetWriteFields =>
+  targetWriteFieldsOf({
+    name,
+    fields: [...(TARGET[name].fields ?? []), ...more.map((each) => text(each))].map((field) => ({
+      ...field,
+      ...(field.name === 'Ext_Id__c' ? { externalId: true, idLookup: true } : {}),
+      ...over[field.name],
+    })),
+  });
+
 const objectConfig = (
   objectApiName: string,
   overrides?: Partial<SyncObjectConfig>,
@@ -812,14 +827,15 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     const result = await new SyncOrchestrator(deps).execute(both);
 
     const [kept, added] = written.Account;
-    // Its other fields go in, by the strategy; the record it adds goes in whole.
+    // Its other fields go in, by the strategy; so does the record it adds.
     expect(kept).toMatchObject({ Name: ORANGE });
     expect(kept).not.toHaveProperty('Description');
-    expect(added.Description).toContain('DUPONT Marie');
+    expect(added.Name).toBe(as('companyName', 'Pomme Verte'));
+    expect(added).not.toHaveProperty('Description');
     expect(result.status).toBe('partial');
-    expect(result.anonymization?.namesInTexts?.textsLeft).toBe(1);
+    expect(result.anonymization?.namesInTexts?.textsLeft).toBe(2);
     expect(syncAnonymizationLines(result.anonymization!).join('\n')).toContain(
-      '1 text(s) left as the target has them',
+      '2 text(s) not written',
     );
 
     // Every name read, the same run settles the text as any field.
@@ -830,21 +846,145 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(settled.anonymization?.namesInTexts).not.toHaveProperty('textsLeft');
   });
 
-  it('goes on without the names the source refuses, says so, and ends partial', async () => {
-    const { deps, written } = orgs({ refuse: 'Contact' });
+  it('leaves out of a one-way run the texts that may say a name the source refused, says how many, and ends partial', async () => {
+    const source = SOURCE();
+    source.Case[0].Reference__c = 'REF-2026-0042';
+    source.Case[0].Tier__c = 'Gold';
+    const { deps, written } = orgs({ source, refuse: 'Contact' });
+    deps.describeTargetFields = vi.fn(async (name: string) =>
+      name === 'Case' ? withTexts('Case', ['Reference__c', 'Tier__c']) : TARGET[name],
+    );
 
     const result = await new SyncOrchestrator(deps).execute(config());
 
-    // Written before the contact was read; those after it know its name.
-    expect(written.Account[0].Description).toContain('DUPONT Marie');
-    expect(written.Case[0].Subject).toBe(`${MARIE.first} ${MARIE.last} called`);
-    expect(result.anonymization?.namesInTexts?.unread).toEqual([
-      { objectApiName: 'Contact', code: 'INVALID_FIELD' },
-    ]);
-    expect(syncAnonymizationLines(result.anonymization!).join('\n')).toContain(
-      'names not read: Contact (INVALID_FIELD)',
-    );
+    // The rest of each record goes in: the target keeps the text it has, or a new record has none.
+    expect(written.Account[0]).toMatchObject({ Name: ORANGE });
+    expect(written.Account[0]).not.toHaveProperty('Description');
+    expect(written.Case[0]).not.toHaveProperty('Subject');
+    expect(written.CaseComment[0]).not.toHaveProperty('CommentBody');
+    // One word is no first and last name: a code and a tier stay whole.
+    expect(written.Case[0]).toMatchObject({ Reference__c: 'REF-2026-0042', Tier__c: 'Gold' });
+    expect(result.anonymization?.namesInTexts).toMatchObject({
+      unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
+      textsLeft: 3,
+    });
+    const said = syncAnonymizationLines(result.anonymization!).join('\n');
+    expect(said).toContain('names not read: Contact (INVALID_FIELD)');
+    expect(said).toContain('3 text(s) not written');
     expect(result.status).toBe('partial');
+  });
+
+  it('writes a token in a text the target requires on a record the run creates alone, and asks the target which it holds', async () => {
+    for (const { operation, inTarget, subject } of [
+      { operation: 'insert', inTarget: new Map(), subject: '[REDACTED]' },
+      { operation: 'upsert', inTarget: new Map(), subject: '[REDACTED]' },
+      { operation: 'upsert', inTarget: new Map([['x-1', 1]]), subject: undefined },
+      { operation: 'update', inTarget: new Map(), subject: undefined },
+    ] as const) {
+      const { deps, written } = orgs({ refuse: 'Contact' });
+      deps.describeTargetFields = vi.fn(async (name: string) =>
+        name === 'Case' ? withTexts('Case', [], { Subject: { nillable: false } }) : TARGET[name],
+      );
+      deps.findInTarget = vi.fn(async () => inTarget);
+      const creates = deps.dataSync;
+      vi.spyOn(creates, 'write').mockImplementation(async (object, records) => {
+        written[object.objectApiName] = records;
+        return {
+          outcomes: records.map(() => ({ success: true, errors: [] })),
+          notes: [],
+          currencies: [],
+          lookupsLeftOut: [],
+        };
+      });
+      vi.spyOn(creates, 'sync').mockImplementation(async (object, records) => {
+        written[object.objectApiName] = records;
+        return {
+          objectApiName: object.objectApiName,
+          operation: object.operation,
+          processed: records.length,
+          success: records.length,
+          failed: 0,
+          skipped: 0,
+          conflictCount: 0,
+          errors: [],
+        };
+      });
+
+      await new SyncOrchestrator(deps).execute(
+        config([objectConfig('Contact'), objectConfig('Case', { operation })]),
+      );
+
+      expect(written.Case[0].Subject, `${operation} ${inTarget.size}`).toBe(subject);
+      expect(deps.findInTarget).toHaveBeenCalledTimes(operation === 'upsert' ? 1 : 0);
+    }
+  });
+
+  it('gives the token to the records a match on fields does not find, in the run as in its simulation', async () => {
+    const source = SOURCE();
+    source.Case[0].Reference__c = 'first';
+    source.Case.push({ ...source.Case[0], Id: fakeId('500', 2), Reference__c: 'second' });
+    const run = config([
+      objectConfig('Contact'),
+      objectConfig('Case', { externalIdField: undefined, matchKey: ['Reference__c'] }),
+    ]);
+    const { deps } = orgs({ source, refuse: 'Contact' });
+    const described = withTexts('Case', ['Reference__c'], { Subject: { nillable: false } });
+    const describeTargetFields = vi.fn(async (name: string) =>
+      name === 'Case' ? described : TARGET[name],
+    );
+    const written: Record<string, Row[]> = {};
+    const write = (operation: string) => async (_object: string, records: Row[]) => {
+      written[operation] = records.map((record) => ({ ...record }));
+      return records.map((_, at) => ({ id: fakeId('0tg', at), success: true, errors: [] }));
+    };
+    deps.describeTargetFields = describeTargetFields;
+    deps.queryTargetRows = async (soql) =>
+      / FROM Case WHERE /.test(soql) ? [{ Id: fakeId('500', 77), Reference__c: 'first' }] : [];
+    deps.dataSync = new DataSync({
+      insert: write('insert'),
+      update: write('update'),
+      upsert: async (object, _key, records) => write('upsert')(object, records),
+      delete: async () => [],
+      describeTargetFields,
+    });
+
+    const orchestrator = new SyncOrchestrator(deps);
+    const simulated = await orchestrator.simulate(run);
+    await orchestrator.execute(run);
+
+    expect(simulated.objects.find((each) => each.objectApiName === 'Case')).toMatchObject({
+      insert: 1,
+      update: 1,
+      refused: 0,
+    });
+    expect(written.update[0]).toMatchObject({ Id: fakeId('500', 77) });
+    expect(written.update[0]).not.toHaveProperty('Subject');
+    expect(written.insert[0]).toMatchObject({ Reference__c: 'second', Subject: '[REDACTED]' });
+  });
+
+  it('leaves out the texts about a record the user does not see alone, and those of a comment on it', async () => {
+    const source = SOURCE();
+    source.Case.push({ ...source.Case[0], Id: fakeId('500', 2), Ext_Id__c: 'X-2' });
+    source.CaseComment = [
+      { ...source.CaseComment[0], ParentId: fakeId('500', 9) },
+      { ...source.CaseComment[0], Id: fakeId('00a', 2), Ext_Id__c: 'X-2' },
+    ];
+    const { deps, written } = orgs({ source });
+
+    const result = await new SyncOrchestrator(deps).execute(config());
+
+    expect(result.anonymization?.namesInTexts).toMatchObject({
+      unread: [{ objectApiName: 'Case', code: 'RECORD_NOT_VISIBLE' }],
+      textsLeft: 1,
+    });
+    expect(written.Case.map((row) => row.Subject)).toEqual([
+      `${MARIE.first} ${MARIE.last} called`,
+      `${MARIE.first} ${MARIE.last} called`,
+    ]);
+    expect(written.CaseComment[0]).not.toHaveProperty('CommentBody');
+    expect(written.CaseComment[1].CommentBody).toBe(
+      `${ORANGE} pays, says ${MARIE.first} ${MARIE.last}.`,
+    );
   });
 
   it('asks the source for no field it does not show, and looks for no name it cannot read whole', async () => {

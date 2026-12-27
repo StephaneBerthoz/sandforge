@@ -2056,7 +2056,7 @@
       "matchedAsRead": "{{object}}.{{field}} es personal y se escribe tal como se leyó: la escritura encuentra por él los registros del destino.",
       "externalIds": "ID externos anonimizados con los demás: {{fields}}. Una escritura posterior que empareje por uno de ellos no encuentra ningún registro con el valor del origen.",
       "namesAgain": "La próxima ejecución vuelve a leer los mismos registros, una vez, para escribir sus textos con los nombres de {{objects}}: lo que impidió leerlos puede pasar.",
-      "namesRefused": "La próxima ejecución solo lee lo que cambió desde esta. Dé al usuario acceso de lectura a {{objects}}, a sus campos y a sus registros y use Ejecutar completo la próxima vez para que los textos se vuelvan a escribir.",
+      "namesRefused": "La próxima ejecución solo lee lo que cambió desde esta. Dé al usuario acceso de lectura a {{objects}}, a sus campos y a sus registros y use Ejecutar completo la próxima vez para que los textos se escriban.",
       "classificationUnread": "No se leyó la clasificación del origen para {{objects}}: sus campos son los que nombra el detector."
     },
     "files": {
@@ -8270,8 +8270,12 @@
       "requests_other": "Leer estos nombres requiere {{count}} solicitudes a la org de origen, además de las de los registros.",
       "past": "La ejecución guarda los nombres de {{formatted}} personas y de otras tantas empresas, y copia más: un texto aún puede nombrar a una de las demás.",
       "unread": "Nombres que no se pudieron leer: {{objects}}. Un texto aún puede nombrar uno, por lo que la ejecución es parcial.",
-      "textsLeft_one": "{{count}} texto se dejó como lo tiene el destino: difiere del de origen, y un nombre que no se pudo leer podría haber sustituido allí a uno ficticio.",
-      "textsLeft_other": "{{count}} textos se dejaron como los tiene el destino: difieren de los de origen, y un nombre que no se pudo leer podría haber sustituido allí a uno ficticio.",
+      "unreadNotWritten": "Nombres que no se pudieron leer: {{objects}}. La ejecución es parcial.",
+      "textsLeft_one": "{{count}} texto no se escribió, porque puede citar uno de estos nombres. Un registro que el destino ya tiene conserva su texto; uno nuevo va sin él, o con [REDACTED] donde el destino lo exige.",
+      "textsLeft_other": "{{count}} textos no se escribieron, porque pueden citar uno de estos nombres. Un registro que el destino ya tiene conserva su texto; uno nuevo va sin él, o con [REDACTED] donde el destino lo exige.",
+      "textsLeftSimulated_one": "{{count}} texto no se escribiría, porque puede citar uno de estos nombres, salvo que antes dé al usuario acceso de lectura a estos objetos, a sus campos y a sus registros.",
+      "textsLeftSimulated_other": "{{count}} textos no se escribirían, porque pueden citar uno de estos nombres, salvo que antes dé al usuario acceso de lectura a estos objetos, a sus campos y a sus registros.",
+      "textsLeftNext": "Para que estos textos se escriban, dé al usuario acceso de lectura a estos objetos, a sus campos y a sus registros y vuelva a ejecutar la configuración. Una inserción no escribe un registro por segunda vez: elimine antes los registros que creó esta ejecución.",
       "verify": "Verificar los valores encuentra los nombres completos que quedaron en las copias."
     },
     "owners": {

@@ -765,6 +765,7 @@ describe('SyncScheduleExecutor', () => {
             people: 0,
             companies: 0,
             unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD', next: 'changed' }],
+            textsLeft: 2,
           },
         },
       };
@@ -788,11 +789,11 @@ describe('SyncScheduleExecutor', () => {
         [
           'warning',
           'Sync schedule did not read every name',
-          'Daily Account Sync: the names of Contact (INVALID_FIELD) could not be read, and a text ' +
-            'may still say one of them; Contact: the next run reads only what changed since this ' +
-            'one. Give the user read access to the object, to its fields and to its records, then ' +
-            'have the texts written again by a full run: "Run full next time" beside the ' +
-            'configuration, or its mode set to full',
+          'Daily Account Sync: the names of Contact (INVALID_FIELD) could not be read, and 2 ' +
+            'text(s) that may say one of them were not written; Contact: the next run reads only ' +
+            'what changed since this one. Give the user read access to the object, to its fields ' +
+            'and to its records, then have the texts written by a full run: "Run full next time" ' +
+            'beside the configuration, or its mode set to full',
         ],
       ]);
     });

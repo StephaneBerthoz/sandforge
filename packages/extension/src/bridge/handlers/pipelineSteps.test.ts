@@ -893,6 +893,7 @@ describe('registerPipelineSteps', () => {
         unread: [
           { objectApiName: 'Contact', code: 'REQUEST_LIMIT_EXCEEDED', next: 'again' as const },
         ],
+        textsLeft: 2,
       };
       const own = withSync(
         syncFlows(
@@ -917,9 +918,9 @@ describe('registerPipelineSteps', () => {
 
       expect(result.status).toBe('failed');
       expect(result.error).toContain(
-        '; the names of Contact (REQUEST_LIMIT_EXCEEDED) could not be read, and a text may still ' +
-          'say one of them; Contact: the failure may pass, so the next run reads the same records ' +
-          'again, once',
+        '; the names of Contact (REQUEST_LIMIT_EXCEEDED) could not be read, and 2 text(s) that may ' +
+          'say one of them were not written; Contact: the failure may pass, so the next run reads ' +
+          'the same records again, once',
       );
     });
 

@@ -2507,16 +2507,18 @@ export interface NamesInTexts {
   /**
    * The objects whose names it could not read, with why, as a code: a text
    * may still name one of them, and the run is partial. Of a delta Sync,
-   * `next` says what the next run does of the texts written meanwhile: it
+   * `next` says what the next run does of the texts not written meanwhile: it
    * reads their records again (`again`), the failure being one that may
    * pass, or it reads only what changed since (`changed`), and a full run
-   * alone writes them again.
+   * alone writes them.
    */
   unread?: Array<{ objectApiName: string; code: string; next?: 'again' | 'changed' }>;
   /**
-   * Of a bidirectional Sync that could not read them all, the texts it left
-   * as the target has them, a value each: the name of someone it could not
-   * look for would have gone over the made-up one there.
+   * Of a Sync that could not read them all, the texts it did not write, a
+   * value each, none counted too: each may say a name it could not look for.
+   * A record the target holds keeps the text it has, a new one goes without
+   * it, or with a token where the target requires the field. Absent from a
+   * Forge run, which writes them.
    */
   textsLeft?: number;
   /**

@@ -61,6 +61,10 @@ export class ParentsOfTexts {
   /** How each object is read, once asked; undefined for one nothing of which serves a text. */
   private readonly objects = new Map<string, ParentObject | undefined>();
 
+  /** The objects the source refused, and the records a row points at it did not give the names of. */
+  private readonly refusedObjects = new Set<string>();
+  private readonly notGiven = new Set<string>();
+
   /**
    * @param names - The names of the run, what the records point at noted there.
    * @param open - How an object of the run is read, when its records name
@@ -86,6 +90,16 @@ export class ParentsOfTexts {
       if (this.asks(id)) this.known.add(idKey(id));
       this.names.tie(row);
     }
+  }
+
+  /** Whether a record was asked for, and the source did not give what it names and points at. */
+  lacks(id: unknown): boolean {
+    return mayBeAnId(id) && this.notGiven.has(idKey(id));
+  }
+
+  /** Take a record as one it was not given: what it points at was not. */
+  missedBy(id: unknown): void {
+    if (mayBeAnId(id)) this.notGiven.add(idKey(id));
   }
 
   /** Read the records `rows` point at that the run does not know. */
@@ -118,9 +132,11 @@ export class ParentsOfTexts {
     // Of an id whose prefix says no object, asked of each a lookup may point
     // at, one answers for all.
     for (const [objectApiName, ids] of wanted) {
-      if (!this.objects.get(objectApiName)) continue;
-      if ([...ids.keys()].some((key) => !given.has(key)))
-        this.refused(objectApiName, RECORD_NOT_VISIBLE);
+      const refused = this.refusedObjects.has(objectApiName);
+      if (!refused && !this.objects.get(objectApiName)) continue;
+      const missed = [...ids.keys()].filter((key) => !given.has(key));
+      for (const key of missed) this.notGiven.add(key);
+      if (!refused && missed.length > 0) this.refused(objectApiName, RECORD_NOT_VISIBLE);
     }
   }
 
@@ -131,6 +147,7 @@ export class ParentsOfTexts {
         const opened = await askedAgain(() => this.open(objectApiName), this.stopped);
         this.objects.set(objectApiName, opened);
       } catch (err: unknown) {
+        this.refusedObjects.add(objectApiName);
         this.refused(objectApiName, err);
       }
     }
@@ -156,6 +173,7 @@ export class ParentsOfTexts {
       }
     } catch (err: unknown) {
       this.objects.set(objectApiName, undefined);
+      this.refusedObjects.add(objectApiName);
       this.refused(objectApiName, err);
     }
   }

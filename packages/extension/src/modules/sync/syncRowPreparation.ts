@@ -286,6 +286,12 @@ export interface SyncWriteRun {
     rows: readonly Record<string, unknown>[];
   }) => Promise<MatchKeyResolution>;
   /**
+   * Of an object matched on fields, by source id, the texts left out of a
+   * record that it must hold to be created (`textsLeftOut`): given to a row
+   * the key finds no record for, and to no other.
+   */
+  textsIfCreated?: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
+  /**
    * Told each call of the write that can create a record — an insert, an
    * upsert, a key's creates — as it answers, before the write goes on: the
    * places of its rows among the records handed over, and their outcomes, an

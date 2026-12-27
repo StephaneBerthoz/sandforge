@@ -559,6 +559,9 @@ export class DataSync {
             success: false,
             errors: [matchKeyNotFoundMessage(config.objectApiName, key)],
           });
+        } else {
+          const id = run.sources[prepared.sentAt[k]]?.['Id'];
+          if (typeof id === 'string') Object.assign(payload, run.textsIfCreated?.get(id));
         }
       });
       matchKey = {

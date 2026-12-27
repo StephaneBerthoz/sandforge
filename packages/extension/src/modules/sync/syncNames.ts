@@ -43,6 +43,7 @@ import { cursorPages, type PagedQuerySource } from '../forge/queryAllPages.js';
 import { fieldReadFor, mapFields, valueReadFor } from './FieldMapping.js';
 import type { SyncAnonymizedField } from './syncAnonymization.js';
 import { sourceReadWhere } from './SyncDelta.js';
+import type { NamesLacking } from './textsLeftOut.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -137,6 +138,16 @@ export class SyncNames {
    * records ({@link parentsOf}).
    */
   private readonly undescribed = new Map<string, unknown>();
+
+  /** The names every text is read for that were not read ahead. */
+  private lackedByAll: NamesLacking | undefined;
+
+  /**
+   * The objects whose records the source gave without what they point at, or
+   * that an org did not describe: whom a text about one of them is about is
+   * not known.
+   */
+  private readonly untold = new Set<string>();
 
   /** The requests that read them, none before {@link readAhead}. */
   private requests: number | undefined;
@@ -269,8 +280,10 @@ export class SyncNames {
         named = this.fieldsOf(config, await askedAgain(fields, stopped));
         this.objects.set(objectApiName, { config, named, lookups: (await lookups?.()) ?? [] });
       } catch (err: unknown) {
-        if (await this.namesPeople(objectApiName, counted)) this.miss(objectApiName, err);
-        else this.undescribed.set(objectApiName, err);
+        if (await this.namesPeople(objectApiName, counted)) {
+          this.miss(objectApiName, err);
+          this.lackedByAll = 'companies';
+        } else this.undescribed.set(objectApiName, err);
         continue;
       }
       try {
@@ -309,6 +322,8 @@ export class SyncNames {
         }
       } catch (err: unknown) {
         this.miss(objectApiName, err);
+        if (named.company !== undefined) this.lackedByAll = 'companies';
+        else this.lackedByAll ??= 'people';
       }
     }
   }
@@ -391,6 +406,7 @@ export class SyncNames {
     const columns = wanted.map(from).filter((name) => name !== undefined);
     if (links.some(({ field }) => LINKS_OF_EVERY_ORG.has(field) && from(field) === undefined)) {
       this.miss(objectApiName, LOOKUP_NOT_VISIBLE);
+      this.untold.add(objectApiName);
     }
     if (columns.length === 0) return undefined;
     const select = [...new Set(['Id', ...columns])].join(', ');
@@ -425,7 +441,10 @@ export class SyncNames {
         objects.some((name) => this.objects.has(name)) &&
         !((fieldReadFor(fieldMappings, field) ?? field) in sources[0]),
     );
-    if (hidden) this.miss(objectApiName, LOOKUP_NOT_VISIBLE);
+    if (hidden) {
+      this.miss(objectApiName, LOOKUP_NOT_VISIBLE);
+      this.untold.add(objectApiName);
+    }
     await this.missPointedAt(opened, sources);
     await this.parents.readFor(
       sources,
@@ -454,6 +473,7 @@ export class SyncNames {
         if (prefix && !ids.some((id) => id.startsWith(prefix))) continue;
         this.undescribed.delete(objectApiName);
         this.miss(objectApiName, err);
+        this.untold.add(objectApiName);
       }
     }
   }
@@ -482,6 +502,40 @@ export class SyncNames {
   /** Whether the source did not give all the names asked of it: a text may still name one of the others. */
   get missing(): boolean {
     return this.unread.length > 0;
+  }
+
+  /**
+   * The names the texts of a row lack, once the records it points at were
+   * read ({@link parentsOf}): those of an object whose names were not read
+   * ahead, which any text may say; or whom the row is about, where one of the
+   * records it points at was not given, or not what that one points at. The
+   * texts about such a row lack them too, a comment on its case. Undefined
+   * where the source gave them all.
+   */
+  lackedBy({ objectApiName }: SyncObjectConfig, source: Row): NamesLacking | undefined {
+    if (!this.missing || this.lackedByAll === 'companies') return this.lackedByAll;
+    if (this.untold.has(objectApiName)) return 'companies';
+    const opened = this.objects.get(objectApiName);
+    const aboutOneNotGiven = opened?.lookups.some(({ field, objects }) => {
+      const id = source[fieldReadFor(opened.config.fieldMappings, field) ?? field];
+      if (!mayBeAnId(id)) return false;
+      return this.parents?.lacks(id) === true || objects.some((name) => this.isUntold(name, id));
+    });
+    if (aboutOneNotGiven !== true) return this.lackedByAll;
+    this.parents?.missedBy(source['Id']);
+    return 'companies';
+  }
+
+  /** Whether an id is of a record of an object whose records do not say what they point at. */
+  private isUntold(objectApiName: string, id: string): boolean {
+    if (!this.untold.has(objectApiName)) return false;
+    const prefix = this.shown.get(objectApiName)?.keyPrefix;
+    return !prefix || id.startsWith(prefix);
+  }
+
+  /** The objects the source did not give the names of. */
+  get unreadObjects(): string[] {
+    return this.unread.map(({ objectApiName }) => objectApiName);
   }
 
   /** Of the objects it did not give the names of, those the next run may be given: see {@link mayPassByTheNextRun}. */

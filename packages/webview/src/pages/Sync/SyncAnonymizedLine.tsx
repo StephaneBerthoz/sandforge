@@ -21,7 +21,7 @@ export interface SyncAnonymizedLineProps {
  * alone —, the field the write matched on written as read, the External IDs
  * anonymized, which a later write may match on, how many people and companies
  * of the source its texts were read for, what a delta run's next one does of
- * the texts written without a name that could not be read, and the objects
+ * the texts not written for a name that could not be read, and the objects
  * whose classification was not read. Names of fields and counts alone: no value.
  *
  * An object no row of which reached the anonymization — a delta read that
@@ -96,7 +96,7 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
           {unreadUntil('again') && (
             <p>{t('sync.anonymize.namesAgain', { objects: unreadUntil('again') })}</p>
           )}
-          {unreadUntil('changed') && (
+          {report.namesInTexts.textsLeft !== 0 && unreadUntil('changed') && (
             <p className="text-status-warning">
               {t('sync.anonymize.namesRefused', { objects: unreadUntil('changed') })}
             </p>

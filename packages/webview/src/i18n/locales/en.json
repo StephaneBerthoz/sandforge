@@ -2056,7 +2056,7 @@
       "matchedAsRead": "{{object}}.{{field}} is personal and written as read: the write matches the target's records on it.",
       "externalIds": "External IDs anonymized with the others: {{fields}}. A later write that matches on one of them finds no record by the source's value.",
       "namesAgain": "The next run reads the same records again, once, to write their texts with the names of {{objects}}: what kept them from being read may pass.",
-      "namesRefused": "The next run reads only what changed since this one. Give the user read access to {{objects}}, to their fields and to their records, then use Run full next time to have the texts written again.",
+      "namesRefused": "The next run reads only what changed since this one. Give the user read access to {{objects}}, to their fields and to their records, then use Run full next time to have the texts written.",
       "classificationUnread": "The source's classification was not read for {{objects}}: their fields are those the detector names."
     },
     "files": {
@@ -8270,8 +8270,12 @@
       "requests_other": "Reading these names takes {{count}} requests to the source, besides those of the records.",
       "past": "The run keeps the names of {{formatted}} people and as many companies, and it copies more: a text may still name one of the others.",
       "unread": "Names that could not be read: {{objects}}. A text may still name one of them, so the run is partial.",
-      "textsLeft_one": "{{count}} text was left as the target has it: it differs from the source's, and a name that could not be read could have gone over a made-up one.",
-      "textsLeft_other": "{{count}} texts were left as the target has them: they differ from the source's, and a name that could not be read could have gone over a made-up one.",
+      "unreadNotWritten": "Names that could not be read: {{objects}}. The run is partial.",
+      "textsLeft_one": "{{count}} text was not written, as it may say one of these names. A record the target already holds keeps the text it has; a new one goes without it, or with [REDACTED] where the target requires it.",
+      "textsLeft_other": "{{count}} texts were not written, as they may say one of these names. A record the target already holds keeps the text it has; a new one goes without it, or with [REDACTED] where the target requires it.",
+      "textsLeftSimulated_one": "{{count}} text would not be written, as it may say one of these names, unless you first give the user read access to these objects, to their fields and to their records.",
+      "textsLeftSimulated_other": "{{count}} texts would not be written, as they may say one of these names, unless you first give the user read access to these objects, to their fields and to their records.",
+      "textsLeftNext": "To have these texts written, give the user read access to these objects, to their fields and to their records, then run the configuration again. An insert does not write a record a second time: remove the records this run created first.",
       "verify": "Verify the values finds the full names left in the copies."
     },
     "owners": {

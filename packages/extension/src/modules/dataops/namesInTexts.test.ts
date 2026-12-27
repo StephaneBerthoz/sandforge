@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namesInTextsLines } from './namesInTexts.js';
+import { namesInTextsLines, namesNotReadSaid } from './namesInTexts.js';
 
 describe('namesInTextsLines', () => {
   it('says how many names the texts were read for, and what stays', () => {
@@ -14,17 +14,12 @@ describe('namesInTextsLines', () => {
   });
 
   it('says the names it does not hold, past its bound or refused by the org, and what finds one left', () => {
-    const [, past, unread, left] = namesInTextsLines(
-      {
-        people: 200_000,
-        companies: 9,
-        past: { most: 200_000, people: true },
-        unread: [
-          { objectApiName: 'Lead', code: 'INVALID_FIELD' },
-          { objectApiName: 'Contact', code: 'REQUEST_LIMIT_EXCEEDED' },
-        ],
-        textsLeft: 3,
-      },
+    const unread = [
+      { objectApiName: 'Lead', code: 'INVALID_FIELD' },
+      { objectApiName: 'Contact', code: 'REQUEST_LIMIT_EXCEEDED' },
+    ];
+    const [, past, said] = namesInTextsLines(
+      { people: 200_000, companies: 9, past: { most: 200_000, people: true }, unread },
       false,
       '--verify --values',
     );
@@ -32,15 +27,50 @@ describe('namesInTextsLines', () => {
       '  more people than the 200000 a run keeps the names of: a text may still name one of the ' +
         'others; --verify --values finds those left in a copy',
     );
-    expect(unread).toBe(
+    expect(said).toBe(
       '  names not read: Lead (INVALID_FIELD), Contact (REQUEST_LIMIT_EXCEEDED): ' +
         'a text may still name one of them, so the run is partial; ' +
         '--verify --values finds those left in a copy',
     );
-    expect(left).toBe(
-      "  3 text(s) left as the target has them: they differ from the source's, and a name not read " +
-        'could have gone over a made-up one',
+  });
+
+  it('says the texts a sync did not write for a name not read, and what has them written', () => {
+    const unread = [{ objectApiName: 'Lead', code: 'INVALID_FIELD' }];
+    const report = { people: 1, companies: 0, unread, textsLeft: 3 };
+    const [, ran, left, next] = namesInTextsLines(report, false);
+    expect(ran).toBe('  names not read: Lead (INVALID_FIELD): the run is partial');
+    expect(left).toMatch(
+      /^ {2}3 text\(s\) not written, .*\[REDACTED\] where the target requires it$/,
     );
+    expect(next).toContain('give the user read access to these objects');
+    expect(next).toContain('remove the records this run created first');
+
+    const simulated = namesInTextsLines(report, true);
+    expect(simulated).toHaveLength(3);
+    expect(simulated[2]).toMatch(/^ {2}3 text\(s\) it would not write, /);
+
+    // None of its texts could say one: nothing is left to write.
+    const none = { ...report, textsLeft: 0, unread: [{ ...unread[0], next: 'changed' as const }] };
+    expect(namesInTextsLines(none, false)).toHaveLength(2);
+    expect(namesNotReadSaid({ anonymization: { namesInTexts: none } })).toBe(
+      'the names of Lead (INVALID_FIELD) could not be read',
+    );
+  });
+
+  it('says them where no page shows the run, with what a full run is needed for', () => {
+    const said = namesNotReadSaid({
+      anonymization: {
+        namesInTexts: {
+          people: 1,
+          companies: 0,
+          unread: [{ objectApiName: 'Lead', code: 'INVALID_FIELD', next: 'changed' }],
+          textsLeft: 2,
+        },
+      },
+    });
+    expect(said).toContain('2 text(s) that may say one of them were not written');
+    expect(said).toContain('Lead: the next run reads only what changed since this one');
+    expect(said).toContain('"Run full next time"');
   });
 
   it('names both people and companies past the bound', () => {

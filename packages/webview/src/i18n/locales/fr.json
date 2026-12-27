@@ -2056,7 +2056,7 @@
       "matchedAsRead": "{{object}}.{{field}} est personnel et écrit tel quel : l'écriture retrouve par lui les enregistrements de la cible.",
       "externalIds": "ID externes anonymisés avec les autres : {{fields}}. Une écriture ultérieure qui apparie sur l'un d'eux ne retrouve aucun enregistrement par la valeur de la source.",
       "namesAgain": "La prochaine exécution relit les mêmes enregistrements, une fois, pour écrire leurs textes avec les noms de {{objects}} : ce qui a empêché de les lire peut passer.",
-      "namesRefused": "La prochaine exécution ne lit que ce qui a changé depuis celle-ci. Donnez à l'utilisateur la lecture de {{objects}}, de leurs champs et de leurs enregistrements, puis cliquez sur Tout relire la prochaine fois pour que les textes soient réécrits.",
+      "namesRefused": "La prochaine exécution ne lit que ce qui a changé depuis celle-ci. Donnez à l'utilisateur la lecture de {{objects}}, de leurs champs et de leurs enregistrements, puis cliquez sur Tout relire la prochaine fois pour que les textes soient écrits.",
       "classificationUnread": "La classification de la source n'a pas été lue pour {{objects}} : leurs champs sont ceux que le détecteur nomme."
     },
     "files": {
@@ -8270,8 +8270,12 @@
       "requests_other": "Lire ces noms prend {{count}} requêtes à l'org source, en plus de celles des enregistrements.",
       "past": "L'exécution garde les noms de {{formatted}} personnes et d'autant de sociétés, et elle en copie davantage : un texte peut encore nommer l'une des autres.",
       "unread": "Noms qui n'ont pas pu être lus : {{objects}}. Un texte peut encore en nommer un : l'exécution est partielle.",
-      "textsLeft_one": "{{count}} texte est resté tel que la cible l'a : il diffère de celui de la source, et un nom qui n'a pas pu être lu aurait pu y remplacer un nom fictif.",
-      "textsLeft_other": "{{count}} textes sont restés tels que la cible les a : ils diffèrent de ceux de la source, et un nom qui n'a pas pu être lu aurait pu y remplacer un nom fictif.",
+      "unreadNotWritten": "Noms qui n'ont pas pu être lus : {{objects}}. L'exécution est partielle.",
+      "textsLeft_one": "{{count}} texte n'a pas été écrit, car il peut citer un de ces noms. Un enregistrement déjà présent dans la cible garde le texte qu'il a ; un nouveau n'en a pas, ou contient [REDACTED] là où la cible l'exige.",
+      "textsLeft_other": "{{count}} textes n'ont pas été écrits, car ils peuvent citer un de ces noms. Un enregistrement déjà présent dans la cible garde le texte qu'il a ; un nouveau n'en a pas, ou contient [REDACTED] là où la cible l'exige.",
+      "textsLeftSimulated_one": "{{count}} texte ne serait pas écrit, car il peut citer un de ces noms, sauf si vous donnez d'abord à l'utilisateur la lecture de ces objets, de leurs champs et de leurs enregistrements.",
+      "textsLeftSimulated_other": "{{count}} textes ne seraient pas écrits, car ils peuvent citer un de ces noms, sauf si vous donnez d'abord à l'utilisateur la lecture de ces objets, de leurs champs et de leurs enregistrements.",
+      "textsLeftNext": "Pour que ces textes soient écrits, donnez à l'utilisateur la lecture de ces objets, de leurs champs et de leurs enregistrements, puis relancez la configuration. Une insertion n'écrit pas un enregistrement une seconde fois : supprimez d'abord les enregistrements créés par cette exécution.",
       "verify": "Vérifier les valeurs trouve les noms complets restés dans les copies."
     },
     "owners": {

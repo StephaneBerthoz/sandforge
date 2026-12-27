@@ -134,6 +134,7 @@ import {
   type SyncAnonymizationDeps,
 } from './syncAnonymization.js';
 import { NamesAwaited } from './namesAwaited.js';
+import { leaveTextsOut, requiredTextsOf, type TextsLeftOut } from './textsLeftOut.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import type { SyncRecordTypes } from './syncRecordTypes.js';
 import {
@@ -823,6 +824,8 @@ interface PreparedObject {
   alreadyLinked: number;
   /** The encrypted fields the source's user reads masked, taken out of every record read. */
   encryptedLeftOut?: string[];
+  /** Of an object matched on fields, by source id, the texts a record takes if the run creates it. */
+  textsIfCreated?: SyncWriteRun['textsIfCreated'];
 }
 
 /**
@@ -4149,6 +4152,11 @@ export class SyncOrchestrator {
       );
     }
     const keyRows = keyRead?.resolution.rows;
+    keyRows?.forEach((found, k) => {
+      const id = prepared.sources[rows.sentAt[k]]?.['Id'];
+      if ('found' in found || typeof id !== 'string') return;
+      Object.assign(rows.payloads[k], prepared.textsIfCreated?.get(id));
+    });
     const keyRefused = keyRead
       ? matchKeySimulatedRefusals(
           objectConfig.objectApiName,
@@ -4612,6 +4620,7 @@ export class SyncOrchestrator {
       // The write is handed the rows once mapped, without their mappings.
       mappings: objectConfig.fieldMappings,
       ...(settled.standardFirst > 0 ? { standardFirst: settled.standardFirst } : {}),
+      ...(prepared.textsIfCreated ? { textsIfCreated: prepared.textsIfCreated } : {}),
       ...(noteLinksOfCall
         ? {
             answered: (places: readonly number[], outcomes: readonly OperationOutcome[]) =>
@@ -4996,12 +5005,14 @@ export class SyncOrchestrator {
     // and the add-ons, whose values are the configuration's own; and before a
     // bidirectional run compares them with the target's, which holds the
     // pseudonyms an earlier run wrote.
+    /** Per row, its texts that may say a name the source did not give: see `textsLeftOut`. */
+    let unsure: ReadonlyArray<ReadonlySet<string> | undefined> | undefined;
     if (anonymizer) {
       const target = this.deps.describeTargetFields
         ? await this.deps.describeTargetFields(objectConfig.objectApiName).catch(() => null)
         : null;
       await anonymizer.namesFor(objectConfig, target, mapped, sourceRecords);
-      anonymizer.anonymize(
+      unsure = anonymizer.anonymize(
         objectConfig,
         target,
         syncMatchedOn(objectConfig),
@@ -5027,6 +5038,7 @@ export class SyncOrchestrator {
     let conflicts: ConflictRecord[] = [];
     let finalRecords = recordsWithAddOns;
     let writable: ReadonlySet<string> | null = null;
+    const textsIfCreated = new Map<string, Record<string, unknown>>();
 
     // The strategy settles what a write puts over a record the target holds,
     // which an upsert finds by its key and an update by its id. An insert
@@ -5056,16 +5068,18 @@ export class SyncOrchestrator {
         addressedField,
         described?.fields?.find((field) => field.name === addressedField)?.caseSensitive === true,
       );
-      // A text whose names the source did not all give goes over none the
-      // target holds: see `leaveTexts`.
-      if (anonymizer) {
-        ({ conflicts, records: recordsWithAddOns } = anonymizer.leaveTexts(
-          objectConfig.objectApiName,
-          conflicts,
+      if (anonymizer && unsure) {
+        const left = await this.textsLeftOutOf(
+          config,
+          objectConfig,
           recordsWithAddOns,
+          unsure,
           addressedField,
-        ));
-        finalRecords = recordsWithAddOns;
+          { conflicts, held: targetRecords },
+        );
+        conflicts = left.conflicts;
+        finalRecords = recordsWithAddOns = left.records;
+        anonymizer.noteTextsLeft(objectConfig.objectApiName, left.left);
       }
       writable = described?.creatable ?? null;
 
@@ -5087,6 +5101,20 @@ export class SyncOrchestrator {
           return Object.fromEntries(Object.entries(record).filter(([field]) => !kept.has(field)));
         });
       }
+    } else if (anonymizer && unsure && objectConfig.operation !== 'delete') {
+      const left = await this.textsLeftOutOf(
+        config,
+        objectConfig,
+        recordsWithAddOns,
+        unsure,
+        addressedField,
+      );
+      finalRecords = recordsWithAddOns = left.records;
+      anonymizer.noteTextsLeft(objectConfig.objectApiName, left.left);
+      for (const [at, texts] of left.ifCreated) {
+        const { Id } = sourceRecords[at];
+        if (typeof Id === 'string') textsIfCreated.set(Id, texts);
+      }
     }
 
     return {
@@ -5100,10 +5128,69 @@ export class SyncOrchestrator {
       unsettled: recordsWithAddOns,
       matchField: addressedField,
       ...(conflicts.length > 0 ? { writable } : {}),
+      ...(textsIfCreated.size > 0 ? { textsIfCreated } : {}),
       alreadyCopied,
       alreadyLinked,
       ...leftOutNamed,
     };
+  }
+
+  /**
+   * The rows of an object without the texts that may say a name the source
+   * did not give the run (`leaveTextsOut`). Which rows the target holds is
+   * asked of it only where a text it requires is left out of one: that text
+   * is made up on a record the run creates, never written over one the target
+   * holds. Where that cannot be told, it is left out alone, and the target
+   * refuses the record it would have created.
+   *
+   * @param compared - Of a bidirectional run: what differs from the target's
+   *   records, and these records.
+   */
+  private async textsLeftOutOf(
+    config: SyncConfig,
+    objectConfig: SyncObjectConfig,
+    records: readonly Record<string, unknown>[],
+    unsure: ReadonlyArray<ReadonlySet<string> | undefined>,
+    keyField: string,
+    compared?: { conflicts: ConflictRecord[]; held: readonly Record<string, unknown>[] },
+  ): Promise<TextsLeftOut> {
+    const described = await this.deps
+      .describeTargetFields?.(objectConfig.objectApiName)
+      .catch(() => undefined);
+    const required = requiredTextsOf(described?.fields ?? []);
+    const { operation } = objectConfig;
+    const keyOf = (record: Record<string, unknown>): string | null =>
+      simulationKey(record[keyField]);
+    let heldKeys: ReadonlySet<string> | undefined;
+    if (compared) {
+      heldKeys = new Set(compared.held.flatMap((record) => keyOf(record) ?? []));
+    } else if (operation === 'upsert' && syncMatchKeyOf(objectConfig) === undefined) {
+      const asked = records.filter((_, at) =>
+        [...(unsure[at] ?? [])].some((field) => required.has(field.toLowerCase())),
+      );
+      const keys = keysCarried(asked, keyField);
+      if (keys.length > 0) {
+        heldKeys = await this.deps
+          .findInTarget?.(config.targetOrgId, objectConfig, keyField, keys)
+          .then(
+            (held) => new Set(held.keys()),
+            () => undefined,
+          );
+      }
+    }
+    return leaveTextsOut({
+      objectConfig,
+      records,
+      unsure,
+      ...(compared ? { conflicts: compared.conflicts } : {}),
+      keyField,
+      held: (at) => {
+        if (operation === 'insert') return false;
+        if (operation === 'update') return true;
+        return heldKeys?.has(keyOf(records[at]) ?? '');
+      },
+      required,
+    });
   }
 
   /**
