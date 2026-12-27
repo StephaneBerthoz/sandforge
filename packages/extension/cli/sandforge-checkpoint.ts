@@ -513,8 +513,9 @@ A record someone changes while rewind or undo gives values back is left as they 
 before each update, of 200 records at most, the org is asked again who last changed them, and
 when. A change made between that read and the update, a second or so, is written over: Salesforce
 takes no condition on an update. Where the org keeps the field history of the field, rewind names
-who made it, and exits 4; elsewhere, and of an undo, nothing tells it. Ask people to stop first
-where a change of theirs must not be lost.
+who made it, and exits 4, unless it is stopped part way: it then does not read that history, and
+says so, as does the rewind that takes it up. Elsewhere, and of an undo, nothing tells it. Ask
+people to stop first where a change of theirs must not be lost.
 
 A record deleted since that the recycle bin no longer gives back is made again from the
 checkpoint, with a new Id, once --accept-recreate says so: the lookups the checkpoint holds that
@@ -634,8 +635,9 @@ JSON (--json), one value on stdout:
                       count, ids}], undo?: {until, cannot: [{object, count, reason?}]}, verify:
                       {differences, stable, passes, notCompared}, residual: [{object, reason,
                       by?, byName?, count, message?}], writtenOver?: [{object, by, byName?,
-                      count, ids}], unread: [{object, reason}], objects: [{object, deleted,
-                      givenBack, broughtBack, refused}], apiRequests: {used, leftToday}, result}:
+                      count, ids}], historyUnread?: [object], unread: [{object, reason}],
+                      objects: [{object, deleted, givenBack, broughtBack, refused}],
+                      apiRequests: {used, leftToday}, result}:
                      status success, partial, unstable, failure or cancelled; result as the
                      extension answers it; undo.cannot's reason deletedBeforeParent: deleted
                      before a record they point at, which the rewind deleted next; carriers, of
@@ -643,7 +645,9 @@ JSON (--json), one value on stdout:
                      draftsLeft, of a rewind stopped part way, the orders and contracts it made
                      again as drafts and had not given their status back yet, by their new Ids;
                      writtenOver, what someone changed in the second before the rewind wrote the
-                     record, as its field history tells;
+                     record, as its field history tells; historyUnread, the objects whose field
+                     history was not read, or not for every record updated: the rewind was
+                     stopped first, takes up one that was, or the org refused the read;
                      files?: {unlinked, relinked, linksUpdated, linksRefused}, the links between
                      files and records it wrote, when it wrote one; with --object, limitedTo,
                      the objects named, and notRewound, {objects, records}, the objects not
@@ -3857,6 +3861,7 @@ export function resultJson(
           })),
         }
       : {}),
+    ...((result.historyUnread ?? []).length > 0 ? { historyUnread: result.historyUnread } : {}),
     unread,
     objects: [...objects.values()],
     apiRequests: result.apiRequests,

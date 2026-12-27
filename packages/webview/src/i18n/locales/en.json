@@ -9890,6 +9890,7 @@
       "unstable": "Someone kept writing to {{org}} during the rewind: {{people}}, left as they made them. Rewind again once they have stopped.",
       "unstableUnnamed": "Someone kept writing to {{org}} during the rewind: what they changed is left as they made it. Rewind again once they have stopped.",
       "unstableWrittenOver": "Someone changed records of {{org}} just as the rewind wrote them: what they changed may have been written over, as listed below.",
+      "historyUnread": "The field history of the {{objects}} records the rewind updated was not read, or not for all of them: a change someone made in the second before an update would not be named here. Where such a change must not be lost, look for it in the field history of these records in {{org}}.",
       "writtenOver": {
         "title": "Maybe written over",
         "line_one": "{{object}}: {{formatted}} record changed by {{user}} in the second before the rewind wrote it ({{ids}})",

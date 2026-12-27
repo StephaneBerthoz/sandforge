@@ -9890,6 +9890,7 @@
       "unstable": "Alguém continuou gravando em {{org}} durante o retrocesso: {{people}}, deixados como ficaram. Retroceda de novo quando tiverem parado.",
       "unstableUnnamed": "Alguém continuou gravando em {{org}} durante o retrocesso: o que foi alterado fica como está. Retroceda de novo quando tiverem parado.",
       "unstableWrittenOver": "Alguém alterou registros de {{org}} bem quando o retrocesso os gravava: essas alterações podem ter sido sobrescritas, como listado abaixo.",
+      "historyUnread": "O histórico de campos dos registros ({{objects}}) que o retrocesso gravou não foi lido, ou não o de todos: uma alteração feita por alguém no segundo antes de uma gravação não seria indicada aqui. Se uma alteração assim não pode ser perdida, procure-a no histórico de campos desses registros em {{org}}.",
       "writtenOver": {
         "title": "Talvez sobrescritos",
         "line_one": "{{object}}: {{formatted}} registro alterado por {{user}} no segundo antes de o retrocesso gravá-lo ({{ids}})",

@@ -9890,6 +9890,7 @@
       "unstable": "Jemand hat während des Zurücksetzens weiter in {{org}} geschrieben: {{people}}, belassen, wie sie es gemacht haben. Setzen Sie erneut zurück, sobald damit aufgehört wurde.",
       "unstableUnnamed": "Jemand hat während des Zurücksetzens weiter in {{org}} geschrieben: Was geändert wurde, bleibt, wie es ist. Setzen Sie erneut zurück, sobald damit aufgehört wurde.",
       "unstableWrittenOver": "Jemand hat Datensätze von {{org}} genau dann geändert, als das Zurücksetzen sie schrieb: Diese Änderungen wurden möglicherweise überschrieben, wie unten aufgeführt.",
+      "historyUnread": "Der Feldverlauf der Datensätze ({{objects}}), die das Zurücksetzen geschrieben hat, wurde nicht oder nicht für alle gelesen: Eine Änderung, die jemand in der Sekunde vor einem Schreibvorgang gemacht hat, würde hier nicht genannt. Wenn eine solche Änderung nicht verloren gehen darf, suchen Sie sie im Feldverlauf dieser Datensätze in {{org}}.",
       "writtenOver": {
         "title": "Möglicherweise überschrieben",
         "line_one": "{{object}}: {{formatted}} Datensatz, von {{user}} in der Sekunde geändert, bevor das Zurücksetzen ihn schrieb ({{ids}})",

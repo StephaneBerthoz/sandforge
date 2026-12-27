@@ -482,6 +482,14 @@ export const RewindResult: React.FC<RewindResultProps> = ({
           userNames={userNames}
         />
       )}
+      {rewinding && (result.historyUnread?.length ?? 0) > 0 && (
+        <p data-testid="checkpoint-result-history-unread">
+          {t('checkpoint.result.historyUnread', {
+            objects: listWords(result.historyUnread ?? [], t),
+            org: orgName,
+          })}
+        </p>
+      )}
       {stopped.length > 0 && (
         <p role="status" data-testid="checkpoint-result-stopped-comparing">
           {t('checkpoint.result.stoppedComparing', {

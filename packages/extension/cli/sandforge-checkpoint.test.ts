@@ -486,7 +486,8 @@ describe('parseArgs', () => {
       // What is left as someone made it, and the second in which it is not.
       'before each update, of 200 records at most, the org is asked again who last changed them',
       'A change made between that read and the update, a second or so, is written over',
-      'elsewhere, and of an undo, nothing tells it',
+      'unless it is stopped part way: it then does not read that history, and\nsays so',
+      'Elsewhere, and of an undo, nothing tells it',
       '130, 143, 129 Ctrl-C, SIGTERM or\nSIGHUP stopped it — run rewind again: it takes up from what still differs',
       // What a checkpoint holds of files, and what it answers of them.
       'A checkpoint holds the files attached to its records, Salesforce Files and classic attachments:',
@@ -2788,9 +2789,11 @@ describe('rewindLines, undoLines and resultJson', () => {
               ids: ['500000000000001AAA'],
             },
           ],
+          historyUnread: ['Contact'],
         }),
       ),
     ).toMatchObject({
+      historyUnread: ['Contact'],
       residual: [
         {
           object: 'Account',
@@ -2813,6 +2816,7 @@ describe('rewindLines, undoLines and resultJson', () => {
     const undone = resultJson('undo', 'DEV-SB', checkpoint, resultOf());
     expect(undone).not.toHaveProperty('cannotUndo');
     expect(undone).not.toHaveProperty('writtenOver');
+    expect(undone).not.toHaveProperty('historyUnread');
     expect(undone).not.toHaveProperty('undo');
     expect(undone).not.toHaveProperty('recreated');
   });

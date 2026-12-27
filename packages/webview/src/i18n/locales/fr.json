@@ -9890,6 +9890,7 @@
       "unstable": "Quelqu'un a continué d'écrire dans {{org}} pendant le retour arrière : {{people}}, laissés tels qu'ils les ont faits. Faites revenir l'org à ce point de nouveau quand cela aura cessé.",
       "unstableUnnamed": "Quelqu'un a continué d'écrire dans {{org}} pendant le retour arrière : ce qui a été changé reste tel quel. Faites revenir l'org à ce point de nouveau quand cela aura cessé.",
       "unstableWrittenOver": "Quelqu'un a modifié des enregistrements de {{org}} juste au moment où le retour arrière les écrivait : ses modifications ont peut-être été écrasées, comme indiqué ci-dessous.",
+      "historyUnread": "L'historique des champs des enregistrements {{objects}} que le retour arrière a écrits n'a pas été lu, ou pas pour tous : une modification faite par quelqu'un dans la seconde avant une écriture ne serait pas signalée ici. Si une telle modification ne doit pas être perdue, cherchez-la dans l'historique des champs de ces enregistrements dans {{org}}.",
       "writtenOver": {
         "title": "Peut-être écrasés",
         "line_one": "{{object}} : {{formatted}} enregistrement modifié par {{user}} dans la seconde avant que le retour arrière ne l'écrive ({{ids}})",

@@ -2577,6 +2577,7 @@ class Rewind {
     const prior = await journal.read();
     this.addStamps(prior.rewind.removalStamps ?? {});
     this.spans.push(...(prior.rewind.removalSpans ?? []));
+    this.underWrites.takesUp(prior.did.givenBack.map(({ objectApiName }) => objectApiName));
     // A rewind taken up after a stop between its passes deletes the carriers
     // its first pass brought back: what came back with them goes with them.
     for (const { ids } of prior.did.carried ?? []) for (const id of ids) this.carried.add(id);
@@ -2778,6 +2779,7 @@ class Rewind {
         tally,
         residual,
         writtenOver,
+        historyUnread: under.unread,
         unread,
         passes: second ? 2 : 1,
         leftToday: remaining,
@@ -2911,6 +2913,7 @@ class Rewind {
     tally: Awaited<ReturnType<typeof passesTally>>;
     residual: RewindResidual[];
     writtenOver?: RewindResult['writtenOver'];
+    historyUnread?: string[];
     unread: RewindDiff['unread'];
     passes: number;
     /** The requests the org had left today when the rewind began. */
@@ -2945,6 +2948,7 @@ class Rewind {
       ...((parts.draftsLeft ?? []).length > 0 ? { draftsLeft: parts.draftsLeft } : {}),
       residual: parts.residual,
       ...((parts.writtenOver ?? []).length > 0 ? { writtenOver: parts.writtenOver } : {}),
+      ...((parts.historyUnread ?? []).length > 0 ? { historyUnread: parts.historyUnread } : {}),
       ...(parts.unread.length > 0 ? { unread: [...parts.unread] } : {}),
       passes: parts.passes,
       ...(parts.undo ? { undo: parts.undo } : {}),
@@ -4538,7 +4542,7 @@ class Rewind {
             ...(this.signal ? { signal: this.signal } : {}),
           });
           stamp(outcome.stamps);
-          this.underWrites.gaveBack(objectApiName, outcome.stamps);
+          this.underWrites.gaveBack(objectApiName, outcome);
           if (outcome.wrote) {
             tally.wrote = true;
             await journal.wrote(this.clock.aheadMs());

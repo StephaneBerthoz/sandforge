@@ -14,7 +14,10 @@
  * than its own write of them, are changes it may have written over.
  *
  * A field the org keeps no history of leaves none, and nothing tells of it:
- * the help and the page say so.
+ * the help and the page say so. Nor is the history read once the rewind is
+ * stopped, which stops it before its next call to the org: the changes it
+ * wrote over until then are named by no one, and it says that. The rewind
+ * that takes it up reads the history of its own writes alone, and says it too.
  */
 
 import type { RewindWrittenOver } from '@sandforge/shared';
@@ -23,6 +26,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import { orgDateTime } from '../sync/SyncDelta.js';
+import type { SyncRestoreOutcome } from '../sync/SyncRunRestore.js';
 import { OrgReadStopped } from './compositeQueries.js';
 import type { KeptDescribes } from './keptDescribes.js';
 import { readStreams, soqlInstant, type ObjectRead } from './orgStreams.js';
@@ -107,13 +111,34 @@ export interface UnderWritesRead {
   signal?: AbortSignal;
 }
 
+/** What the reads of a rewind's end came to. */
+export interface UnderWritesFound {
+  over: RewindWrittenOver[];
+  /** The objects it updated records of whose field history was not read for them all. */
+  unread: string[];
+  /** Why each was not, and what it leaves untold. */
+  notes: string[];
+}
+
 /** See the module's comment. */
 export class ChangesUnderWrites {
   /** Per object, the records given their values back. */
   private readonly givenBack = new Map<string, RecordKeySet>();
+  /** The objects it sent an update of, and those the rewind it takes up had. */
+  private readonly updated = new Set<string>();
+  private readonly updatedBefore = new Set<string>();
 
-  /** Note what a call gave back, by the dates its writes left (`SyncRestoreOutcome.stamps`). */
-  gaveBack(objectApiName: string, stamps: Readonly<Record<string, string>>): void {
+  /** Note the objects the rewind this one takes up had updated records of, before it was stopped. */
+  takesUp(objects: Iterable<string>): void {
+    for (const objectApiName of objects) this.updatedBefore.add(objectApiName);
+  }
+
+  /** Note what a call gave back: whether it sent an update, and the dates its writes left. */
+  gaveBack(
+    objectApiName: string,
+    { wrote, stamps }: Pick<SyncRestoreOutcome, 'wrote' | 'stamps'>,
+  ): void {
+    if (wrote) this.updated.add(objectApiName);
     const ids = Object.keys(stamps);
     if (ids.length === 0) return;
     const held = this.givenBack.get(objectApiName) ?? new RecordKeySet();
@@ -123,17 +148,38 @@ export class ChangesUnderWrites {
 
   /**
    * The changes of others the rewind may have written over, per object and
-   * user, and what could not be read of them, said. Neither when it is
-   * stopped: a rewind stopped says so.
+   * user, and what could not be read of them, said.
    */
-  async read(from: UnderWritesRead): Promise<{ over: RewindWrittenOver[]; notes: string[] }> {
+  async read(from: UnderWritesRead): Promise<UnderWritesFound> {
     const notes: string[] = [];
+    const unreadObjects = new Set<string>();
     const unread = (objectApiName: string, why: string): void => {
+      unreadObjects.add(objectApiName);
       notes.push(
         `The field history of the ${objectApiName} records given back could not be read (${why}): ` +
           'a change someone made in the moment before the rewind wrote over it would not be named.',
       );
     };
+    const notRead = (objects: ReadonlySet<string>, words: (named: string) => string): void => {
+      // An object known to keep no history had none to read.
+      const kept = [...objects].filter((objectApiName) => {
+        const describe = from.kept.bodies.get(objectApiName);
+        return describe === undefined || fieldHistoryOf(describe) !== undefined;
+      });
+      if (kept.length === 0) return;
+      for (const objectApiName of kept) unreadObjects.add(objectApiName);
+      notes.push(
+        `${words(kept.join(', '))} would not be named. Where such a change must not be lost, ` +
+          'look for it in the field history Salesforce keeps of these records.',
+      );
+    };
+    notRead(
+      this.updatedBefore,
+      (named) =>
+        'This rewind takes up one stopped part way, and reads the field history of its own ' +
+        'updates alone: a change someone made in the second before one of the earlier updates ' +
+        `of ${named} records`,
+    );
     try {
       const found = await Promise.all(
         [...this.givenBack.keys()].map(async (objectApiName) => {
@@ -197,11 +243,18 @@ export class ChangesUnderWrites {
             ids: [...ids.values()].slice(0, IDS_NAMED),
           })),
         ),
+        unread: [...unreadObjects],
         notes,
       };
     } catch (err: unknown) {
-      if (err instanceof OrgReadStopped || from.signal?.aborted) return { over: [], notes: [] };
-      throw err;
+      if (!(err instanceof OrgReadStopped) && !from.signal?.aborted) throw err;
+      notRead(
+        this.updated,
+        (named) =>
+          `The rewind was stopped before it read the field history of the ${named} records it ` +
+          'had updated: a change someone made in the second before an update',
+      );
+      return { over: [], unread: [...unreadObjects], notes };
     }
   }
 }

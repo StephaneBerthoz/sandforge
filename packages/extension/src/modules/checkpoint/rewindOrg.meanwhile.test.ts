@@ -244,6 +244,38 @@ describe('a rewind, once it wrote over what someone changed in the moment before
     expect(await ledgerSaysLeft(t)).toEqual([false]);
   });
 
+  it('says, stopped before it read that history, that a change it wrote over would not be named, and so does the rewind that takes it up', async () => {
+    const t = await taken(undefined, withHistory());
+    clock.now = SINCE;
+    t.org.edit('Account', account(1), { Name: 'Renamed', Industry: 'Retail' });
+    const diff = await previewed(t);
+    const controller = new AbortController();
+    asUpdate(t.org, 1, () => {
+      t.org.edit('Account', account(1), { Industry: 'Mining' }, COLLEAGUE);
+      historyLine(t.org, 1, 'Industry', COLLEAGUE);
+      controller.abort();
+    });
+
+    const stopped = await rewound(t, diff.previewId, { deps: { signal: controller.signal } });
+
+    expect(resultOf(stopped)).toMatchObject({ status: 'cancelled', historyUnread: ['Account'] });
+    expect(resultOf(stopped).writtenOver).toBeUndefined();
+    expect(stopped.rewound && stopped.notes).toEqual([
+      expect.stringMatching(
+        /^The rewind was stopped before it read the field history of the Account records .* would not be named\./,
+      ),
+    ]);
+
+    clock.now += 60_000;
+    const again = await rewound(t, (await previewed(t)).previewId);
+
+    expect(industryOf(t, 1)).toBe('Energy');
+    expect(resultOf(again)).toMatchObject({ status: 'success', historyUnread: ['Account'] });
+    expect(again.rewound && again.notes).toEqual([
+      expect.stringMatching(/^This rewind takes up one stopped part way, .* would not be named\./),
+    ]);
+  });
+
   it('names no one for a field it does not give back', async () => {
     const { result } = await overwritten('Rating');
 

@@ -55,7 +55,10 @@ function read(
   const under = new ChangesUnderWrites();
   const stampOf = new Map<string, number>();
   for (const [objectApiName, ids] of Object.entries(records)) {
-    under.gaveBack(objectApiName, Object.fromEntries(ids.map((id) => [id, at(10)])));
+    under.gaveBack(objectApiName, {
+      wrote: ids.length > 0,
+      stamps: Object.fromEntries(ids.map((id) => [id, at(10)])),
+    });
     for (const id of ids) stampOf.set(id.slice(0, 15), Date.parse(at(10)));
   }
   return under.read({
@@ -67,6 +70,9 @@ function read(
     ...extra,
   });
 }
+
+/** Every history read, and no one's change under a write. */
+const NOTHING = { over: [], unread: [], notes: [] };
 
 describe('fieldHistoryOf', () => {
   const of = (name: string, ...children: Array<[string, string]>): unknown =>
@@ -130,7 +136,7 @@ describe('ChangesUnderWrites', () => {
     changed(org, accountId(1), 'Rating', 10);
     changed(org, accountId(1), 'created', 10);
 
-    expect(await read(org, { Account: [accountId(1)] })).toEqual({ over: [], notes: [] });
+    expect(await read(org, { Account: [accountId(1)] })).toEqual(NOTHING);
   });
 
   it('knows a lookup, an address and a person’s name by the names a history gives them', async () => {
@@ -146,12 +152,12 @@ describe('ChangesUnderWrites', () => {
   it('sends one read for five objects, and none for an object with no history or that gave nothing back', async () => {
     const org = orgOf([]);
     const before = org.requests;
-    expect(await read(org, { Account: [accountId(1)] })).toEqual({ over: [], notes: [] });
+    expect(await read(org, { Account: [accountId(1)] })).toEqual(NOTHING);
     // Its describe alone.
     expect(org.requests - before).toBe(1);
 
     const quiet = org.requests;
-    expect(await read(org, { Account: [] })).toEqual({ over: [], notes: [] });
+    expect(await read(org, { Account: [] })).toEqual(NOTHING);
     expect(org.requests).toBe(quiet);
   });
 
@@ -162,9 +168,10 @@ describe('ChangesUnderWrites', () => {
       message: "sObject type 'AccountHistory' is not supported.",
     });
 
-    const { over, notes } = await read(org, { Account: [accountId(1)] });
+    const { over, unread, notes } = await read(org, { Account: [accountId(1)] });
 
     expect(over).toEqual([]);
+    expect(unread).toEqual(['Account']);
     expect(notes).toEqual([
       expect.stringMatching(
         /^The field history of the Account records given back could not be read \(.*not supported.*\): a change someone made in the moment before the rewind wrote over it would not be named\.$/,
@@ -172,18 +179,65 @@ describe('ChangesUnderWrites', () => {
     ]);
   });
 
-  it('reads nothing and says nothing once the rewind is stopped', async () => {
-    const org = orgOf();
-    changed(org, accountId(1), 'Name', 10);
+  /** What is read once the rewind is stopped, after it updated `records`. */
+  function stoppedAfter(
+    org: MemoryRestoreOrg,
+    records: Record<string, string[]>,
+    describes?: UnderWritesRead['kept']['bodies'],
+  ): ReturnType<typeof read> {
     const controller = new AbortController();
     controller.abort();
     const { signal } = controller;
+    const kept = keepingDescribes(compositeReader(org, signal));
+    describes?.forEach((body, name) => kept.bodies.set(name, body));
+    return read(org, records, undefined, { kept, signal });
+  }
 
+  it('reads nothing once the rewind is stopped, and says that a change it wrote over would not be named', async () => {
+    const org = orgOf();
+    changed(org, accountId(1), 'Name', 10);
+    const before = org.requests;
+
+    const { over, unread, notes } = await stoppedAfter(org, { Account: [accountId(1)] });
+
+    expect(org.requests).toBe(before);
+    expect(over).toEqual([]);
+    expect(unread).toEqual(['Account']);
+    expect(notes).toEqual([
+      'The rewind was stopped before it read the field history of the Account records it had ' +
+        'updated: a change someone made in the second before an update would not be named. ' +
+        'Where such a change must not be lost, look for it in the field history Salesforce ' +
+        'keeps of these records.',
+    ]);
+  });
+
+  it('says nothing of it once stopped when it had updated nothing, or only records whose history the org does not keep', async () => {
+    const none = { name: 'Account', childRelationships: [] };
+
+    expect(await stoppedAfter(orgOf(), { Account: [] })).toEqual(NOTHING);
     expect(
-      await read(org, { Account: [accountId(1)] }, undefined, {
-        kept: keepingDescribes(compositeReader(org, signal)),
-        signal,
-      }),
-    ).toEqual({ over: [], notes: [] });
+      await stoppedAfter(orgOf([]), { Account: [accountId(1)] }, new Map([['Account', none]])),
+    ).toEqual(NOTHING);
+  });
+
+  it('says of a rewind that takes up one stopped part way that the history of the earlier updates was not read', async () => {
+    const under = new ChangesUnderWrites();
+    under.takesUp(['Account']);
+
+    const { unread, notes } = await under.read({
+      kept: keepingDescribes(compositeReader(orgOf())),
+      since: TR,
+      own: [MEMORY_ORG_USER],
+      stampOf: new Map(),
+      fieldsOf: () => ['Name'],
+    });
+
+    expect(unread).toEqual(['Account']);
+    expect(notes).toEqual([
+      'This rewind takes up one stopped part way, and reads the field history of its own ' +
+        'updates alone: a change someone made in the second before one of the earlier updates ' +
+        'of Account records would not be named. Where such a change must not be lost, look for ' +
+        'it in the field history Salesforce keeps of these records.',
+    ]);
   });
 });

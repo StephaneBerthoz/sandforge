@@ -2014,6 +2014,13 @@ export interface RewindResult {
    */
   writtenOver?: RewindWrittenOver[];
   /**
+   * A rewind's alone: the objects it updated records of whose field history
+   * was not read for all of them — it was stopped first, it takes up one that
+   * was, or the org refused the read —, so a change it may have written over
+   * is not among {@link writtenOver}. Absent when there is none.
+   */
+  historyUnread?: string[];
+  /**
    * Objects the last read of the org could not read, with the reason: never
    * taken for objects that match the checkpoint, so a rewind that names one
    * is partial. Absent when every object was read.

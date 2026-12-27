@@ -744,6 +744,16 @@ describe('RewindResult', () => {
     expect(screen.getByRole('button', { name: 'Rewind again' })).toBeInTheDocument();
   });
 
+  it('says the field history a stopped rewind did not read, and where to look for a change it may have written over', () => {
+    renderResult(rewindResult({ status: 'cancelled', historyUnread: ['Account', 'Contact'] }));
+    expect(screen.getByTestId('checkpoint-result-history-unread').textContent).toBe(
+      'The field history of the Account and Contact records the rewind updated was not read, or not for all of them: a change someone made in the second before an update would not be named here. Where such a change must not be lost, look for it in the field history of these records in DEV-SB.',
+    );
+    cleanup();
+    renderResult(rewindResult({ status: 'cancelled' }));
+    expect(screen.queryByTestId('checkpoint-result-history-unread')).toBeNull();
+  });
+
   it('says a rewind stopped before it wrote, without an Undo to offer, left the org as it was before it: not between the checkpoint and now (w50f)', () => {
     renderResult(withoutUndo(rewindResult({ status: 'cancelled' })));
     expect(headline()).toBe(
