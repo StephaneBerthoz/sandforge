@@ -193,9 +193,13 @@ const CONFIG: SyncConfig = {
   updatedAt: '2026-01-01T00:00:00Z',
 };
 
-function orchestrator(target: ReturnType<typeof targetOrg>, rows = sourceRows()) {
+function orchestrator(
+  target: ReturnType<typeof targetOrg>,
+  rows = sourceRows(),
+  describes = DESCRIBES,
+) {
   const unused = async (): Promise<OperationOutcome[]> => [];
-  const describeTargetFields = async (object: string) => DESCRIBES[object];
+  const describeTargetFields = async (object: string) => describes[object];
   return new SyncOrchestrator({
     dataSync: new DataSync({
       insert: (object, records) => target.insert(object, records),
@@ -228,6 +232,41 @@ describe('SyncOrchestrator — an opportunity written with its primary contact, 
     expect(roles).toMatchObject({ success: 0, failed: 0, skipped: 1 });
     expect(roles?.writtenByThePlatform).toEqual({ records: 1, given: 1 });
     expect(result.status).toBe('success');
+  });
+
+  it('gives the role the platform wrote no address that reaches anyone, unless the run keeps them', async () => {
+    const describes = {
+      ...DESCRIBES,
+      OpportunityContactRole: targetWriteFieldsOf({
+        name: 'OpportunityContactRole',
+        fields: [
+          { name: 'OpportunityId', createable: true, type: 'reference', nillable: false },
+          { name: 'ContactId', createable: true, type: 'reference', nillable: false },
+          { name: 'Role', createable: true, type: 'picklist', nillable: true },
+          { name: 'IsPrimary', createable: true, type: 'boolean', nillable: false },
+          { name: 'Desk_Email__c', createable: true, type: 'email', nillable: true },
+        ],
+      }),
+    };
+    const rows = sourceRows();
+    rows['OpportunityContactRole'][0]['Desk_Email__c'] = 'buyer@acme.example';
+    const given = async (config: SyncConfig): Promise<Record<string, unknown>> => {
+      const target = targetOrg();
+      const result = await orchestrator(target, rows, describes).execute(config);
+      expect(result.status).toBe('success');
+      return target.rolesOf(target.deal())[0];
+    };
+
+    expect(await given(CONFIG)).toMatchObject({
+      Role: 'Decision Maker',
+      Desk_Email__c: expect.stringMatching(/\.invalid$/),
+    });
+    expect(await given({ ...CONFIG, keepContactPoints: true })).toMatchObject({
+      Role: 'Decision Maker',
+      Desk_Email__c: 'buyer@acme.example',
+    });
+    // What was read of the source stays as read.
+    expect(rows['OpportunityContactRole'][0]['Desk_Email__c']).toBe('buyer@acme.example');
   });
 
   it('writes the role of another contact as read beside it', async () => {

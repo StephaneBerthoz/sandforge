@@ -156,7 +156,11 @@ import {
   type StandardPricebooks,
 } from './syncPrices.js';
 import { describeSettledPrices } from '../forge/stages/PriceCurrencies.js';
-import { contactPointsOfResult, contactPointsOfRun } from './syncContactPoints.js';
+import {
+  contactPointsOfResult,
+  contactPointsOfRun,
+  neutralizeSyncRows,
+} from './syncContactPoints.js';
 import {
   SyncRunAnonymizer,
   syncAnonymizes,
@@ -5201,9 +5205,18 @@ export class SyncOrchestrator {
         : { prepared };
     }
 
+    // Their emails and phone numbers made unreachable first, as the write
+    // makes those of the rows it sends: given as read, an address of the
+    // source went into the sandbox on a role the platform had written.
+    const asGiven = new Map([...found.keys()].map((at) => [at, { ...prepared.records[at] }]));
+    if (run.contactPoints && describe?.fields) {
+      neutralizeSyncRows(run.contactPoints, OPPORTUNITY_CONTACT_ROLE, describe.fields, [
+        ...asGiven.values(),
+      ]);
+    }
     const updates: Array<Record<string, unknown>> = [];
     for (const [at, record] of found) {
-      const lacks = Object.entries(prepared.records[at] ?? {}).filter(
+      const lacks = Object.entries(asGiven.get(at) ?? {}).filter(
         ([field, value]) =>
           given(field) &&
           value !== null &&
