@@ -33,11 +33,14 @@ jobs:
   # than the repository's: each leg builds it on the repository's Node, which the
   # toolchain needs, then runs the checks of what was built on its own. It runs
   # under sf as well, `sf sandforge …`, on sf's Node: each leg installs a
-  # pinned sf and checks the package as its plugin.
+  # pinned sf and checks the package as its plugin, on Linux, macOS and
+  # Windows, where sf starts a plugin by other ways.
   bin:
-    name: bin (Node ${{ matrix.bin-node }}, sf ${{ matrix.sf }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    name: bin (${{ matrix.os }}, Node ${{ matrix.bin-node }}, sf ${{ matrix.sf }})
+    runs-on: ${{ matrix.os }}
+    # Windows takes some four minutes to install sf, and starts it in seconds
+    # where Linux takes one.
+    timeout-minutes: 40
     permissions:
       contents: read
     strategy:
@@ -50,9 +53,12 @@ jobs:
         # floor, under sf. sf 2.150.5 and later ask for Node 22; 2.158.7 is on
         # oclif 5.
         include:
-          - { bin-node: '20.19', sf: '2.140.6' }
-          - { bin-node: '22', sf: '2.158.7' }
-          - { bin-node: '24', sf: '2.158.7' }
+          - { os: ubuntu-latest, bin-node: '20.19', sf: '2.140.6' }
+          - { os: ubuntu-latest, bin-node: '22', sf: '2.158.7' }
+          - { os: ubuntu-latest, bin-node: '24', sf: '2.158.7' }
+          - { os: macos-latest, bin-node: '22', sf: '2.158.7' }
+          - { os: windows-latest, bin-node: '20.19', sf: '2.140.6' }
+          - { os: windows-latest, bin-node: '22', sf: '2.158.7' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

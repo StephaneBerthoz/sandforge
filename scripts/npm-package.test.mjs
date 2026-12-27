@@ -45,6 +45,7 @@ import {
   scratchFolder,
   sfOnPath,
   sfWorld,
+  tarballUrl,
   toolNames,
 } from './npm-package.mjs';
 
@@ -98,6 +99,14 @@ for (const check of SF_CHECKS) {
     await check.run({ out: built.out, node, world });
   });
 }
+
+test('sf is given the tarball by an address it reads as one on every system, never as the name of a package', () => {
+  assert.equal(tarballUrl('/tmp/x/sandforge-1.2.3.tgz'), 'file:/tmp/x/sandforge-1.2.3.tgz');
+  assert.equal(
+    tarballUrl('C:\\Users\\me\\Temp\\sandforge-1.2.3.tgz'),
+    'file:C:/Users/me/Temp/sandforge-1.2.3.tgz',
+  );
+});
 
 for (const check of REDIRECT_CHECKS) {
   test(`the redirects: ${check.name}`, async () => {
@@ -282,11 +291,16 @@ test('the build empties no folder that holds something other than a build of the
   assert.equal(readFileSync(join(other, 'notes.txt'), 'utf8'), 'kept');
 });
 
+/** The legs the publishing workflow checks the package on: each its system, its Node and its sf. */
+function publishLegs(workflow) {
+  return [
+    ...workflow.matchAll(/^\s+- \{ os: ([\w-]+), bin-node: '([^']+)', sf: '([^']+)' \}/gm),
+  ].map(([, os, binNode, sfVersion]) => ({ os, binNode, sfVersion }));
+}
+
 test('the publish workflow checks the package on its Node floor, and publishes with no token', () => {
   const workflow = readFileSync(join(root, '.github', 'workflows', 'npm-publish.yml'), 'utf8');
-  const legs = [...workflow.matchAll(/^\s+- \{ bin-node: '([^']+)', sf: '([^']+)' \}/gm)].map(
-    ([, binNode, sfVersion]) => ({ binNode, sfVersion }),
-  );
+  const legs = publishLegs(workflow);
   assert.ok(legs.length > 0, 'the workflow has no bin-node legs');
   const nodes = legs.map((leg) => leg.binNode);
   const [floorMajor, floorMinor] = NODE_FLOOR.split('.');
@@ -455,9 +469,7 @@ test(
 
 test('the publish workflow checks the package as an sf plugin on each leg, with a pinned sf, the oldest one on the Node floor', () => {
   const workflow = readFileSync(join(root, '.github', 'workflows', 'npm-publish.yml'), 'utf8');
-  const legs = [...workflow.matchAll(/^\s+- \{ bin-node: '([^']+)', sf: '([^']+)' \}/gm)].map(
-    ([, binNode, sfVersion]) => ({ binNode, sfVersion }),
-  );
+  const legs = publishLegs(workflow);
   for (const { binNode, sfVersion } of legs) {
     assert.match(sfVersion, /^\d+\.\d+\.\d+$/, `the leg on Node ${binNode} does not pin its sf`);
   }
@@ -474,9 +486,18 @@ test('the publish workflow checks the package as an sf plugin on each leg, with 
       `no leg runs the plugin on Node ${binNode}`,
     );
   }
+  // sf starts a plugin by other ways on Windows, `sf.cmd` and its shell, and
+  // reads the address of a tarball otherwise: each system runs the check.
+  for (const os of ['ubuntu-latest', 'macos-latest', 'windows-latest']) {
+    assert.ok(
+      legs.some((leg) => leg.os === os),
+      `no leg runs the plugin on ${os}`,
+    );
+  }
   const job = workflow.slice(workflow.indexOf('\n  bin:'), workflow.indexOf('\n  publish:'));
   const installs = job.indexOf('npm install --global @salesforce/cli@${{ matrix.sf }}');
   const checks = job.indexOf('node scripts/npm-package.mjs check-sf packages/cli/dist');
+  assert.match(job, /^ {4}runs-on: \$\{\{ matrix\.os \}\}$/m, 'the bin legs share one system');
   assert.ok(installs !== -1, 'the bin legs do not install the pinned sf');
   assert.ok(checks > installs, 'the bin legs do not check the package as an sf plugin');
   assert.ok(

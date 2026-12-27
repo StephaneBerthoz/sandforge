@@ -911,10 +911,13 @@ export function talkToMcp(out, messages, options = {}) {
   // `options.line`: another way in to the same server, `sf sandforge mcp`.
   const [command, ...args] = options.line ?? [node, join(out, 'bin', 'sandforge.mjs'), 'mcp'];
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(command, args, {
+    // Windows starts a `.cmd` through cmd.exe alone.
+    const batch = process.platform === 'win32' && /\.cmd$/i.test(command);
+    const child = spawn(batch ? `"${command}"` : command, args, {
       env: options.env ?? process.env,
       cwd: options.cwd ?? tmpdir(),
       stdio: ['pipe', 'pipe', 'pipe'],
+      shell: batch,
     });
     const answers = [];
     let pending = '';
@@ -1028,6 +1031,13 @@ function packInto(out, folder) {
   return join(folder, packed.filename);
 }
 
+/**
+ * The address `sf plugins install` takes a tarball by. sf reads a name with no
+ * `/` in it as a package of npm, and refuses `file:C:\\…` as one: on Windows,
+ * the path is given with the slashes npm reads there too.
+ */
+export const tarballUrl = (tarball) => `file:${tarball.replaceAll('\\', '/')}`;
+
 /** The `sf` on a PATH, or null when there is none. */
 export function sfOnPath(path = process.env.PATH ?? '') {
   const names = process.platform === 'win32' ? ['sf.cmd', 'sf.exe'] : ['sf'];
@@ -1080,6 +1090,32 @@ export function userSfFingerprint(home = homedir()) {
   });
 }
 
+/**
+ * What the PATH of an sf holds beside its Node: the system's own commands. On
+ * Windows, sf runs `powershell.exe`, and npm the scripts of a package by cmd.
+ */
+function systemFolders() {
+  if (process.platform !== 'win32') return ['/usr/bin', '/bin'];
+  const system = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
+  return [system, join(system, 'WindowsPowerShell', 'v1.0')];
+}
+
+/**
+ * Where PowerShell keeps the list of the modules of this machine, which names
+ * nothing of sf. sf asks PowerShell, at each start on Windows, which shell
+ * started it; without that list, PowerShell opens every module there is
+ * first, for half a minute on a machine that holds many.
+ */
+function powershellModuleList() {
+  return (
+    process.env.PSModuleAnalysisCachePath ??
+    join(
+      process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'),
+      ...['Microsoft', 'Windows', 'PowerShell', 'ModuleAnalysisCache'],
+    )
+  );
+}
+
 /** A path in single quotes, for a line of `sh`. */
 const shQuoted = (text) => `'${String(text).replaceAll("'", "'\\''")}'`;
 
@@ -1107,7 +1143,7 @@ export function sfWorld(out, node, sf) {
   writeFileSync(join(bin, 'sf.cmd'), `@${line.map((part) => `"${part}"`).join(' ')} %*\r\n`);
   const env = {
     ...sealedEnv(home),
-    PATH: [bin, dirname(node), ...(windows ? [] : ['/usr/bin', '/bin'])].join(delimiter),
+    PATH: [bin, dirname(node), ...systemFolders()].join(delimiter),
     XDG_CONFIG_HOME: join(home, '.config'),
     XDG_DATA_HOME: join(home, '.local', 'share'),
     XDG_CACHE_HOME: join(home, '.cache'),
@@ -1115,13 +1151,17 @@ export function sfWorld(out, node, sf) {
     SF_DATA_DIR: join(at, 'sf-data'),
     SF_CACHE_DIR: join(at, 'sf-cache'),
     SF_DISABLE_TELEMETRY: 'true',
+    // Both: with the first alone, an sf installed by npm no longer sets the
+    // second itself, the one its updates are held by, and starts one.
     SF_AUTOUPDATE_DISABLE: 'true',
+    SF_DISABLE_AUTOUPDATE: 'true',
     SF_SKIP_NEW_VERSION_CHECK: 'true',
     SF_USE_GENERIC_UNIX_KEYCHAIN: 'true',
     npm_config_cache: join(at, 'npm-cache'),
     npm_config_userconfig: join(at, 'npmrc'),
     npm_config_offline: 'true',
     npm_config_update_notifier: 'false',
+    ...(windows ? { PSModuleAnalysisCachePath: powershellModuleList() } : {}),
   };
   const sfFile = join(bin, windows ? 'sf.cmd' : 'sf');
   return {
@@ -2590,7 +2630,7 @@ export const SF_CHECKS = [
     name: 'sf installs the package from its tarball, allow-listed, without a question, and lists it at its version',
     run: ({ out, world }) => {
       // A plugin installed from an archive is allow-listed by its exact URL.
-      const url = `file:${world.tarball}`;
+      const url = tarballUrl(world.tarball);
       const allowed = world.sf(['plugins', 'trust', 'allowlist', 'add', '--name', url]);
       if (allowed.code !== 0) {
         throw new Error(
@@ -2768,6 +2808,16 @@ export const SF_CHECKS = [
         throw new Error(
           `sf help sandforge clone ended on ${helped.code}: ${helped.stdout}${helped.stderr}`,
         );
+      }
+    },
+  },
+  {
+    name: 'sf started no update of itself while the package was checked',
+    // An update outlives the command that starts it, and the check. sf writes
+    // the time of each in its cache folder before it starts it.
+    run: ({ world }) => {
+      if (existsSync(join(world.env.SF_CACHE_DIR, 'autoupdate'))) {
+        throw new Error('an sf of the check started `sf update --autoupdate`');
       }
     },
   },

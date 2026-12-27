@@ -141,7 +141,12 @@ From that panel, a click installs the plugin, or updates it, with `echo y|sf plu
 
 ### Where it is proven
 
-On Linux, with sf 2.154 on Node 22. An sf before 2.151, which runs on oclif 4, is not yet proven, and neither is Node 20.19 under sf. macOS and Windows are not yet proven.
+Before each release, the package is installed as a plugin, and its commands started, under:
+
+- sf 2.140.6 on Node 20.19, on Linux and Windows
+- sf 2.158.7 on Node 22 on Linux, macOS and Windows, and on Node 24 on Linux
+
+These checks reach no org. Against one, the plugin has run on Linux, with sf 2.154 and 2.159 on Node 22. A run against an org with an sf before 2.151, which is on oclif 4, or on macOS or Windows, is not yet proven.
 
 ## Versions and license
 

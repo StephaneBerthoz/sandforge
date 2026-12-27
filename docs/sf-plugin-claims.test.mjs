@@ -336,18 +336,34 @@ test("no command under sf takes sf's default org, and the plugin runs in sf's pr
   assert.match(pages.adr(), /`init` hook/);
 });
 
-test('what no gate runs yet is said to be not yet proven', () => {
-  // The sf gate of the publishing workflow runs on the runners it names.
-  const runners = [...read(...WORKFLOW).matchAll(/runs-on: (\S+)/g)].map((m) => m[1]);
-  assert.ok(runners.length > 0, 'positive control: the workflow names its runners');
+test('the page says on which sf, Node and system the plugin is started before a release, and that a run against an org is proven on fewer', () => {
+  // The legs of the publishing workflow, each of which installs and starts it.
+  const legs = [
+    ...read(...WORKFLOW).matchAll(/- \{ os: (\w+)-latest, bin-node: '([^']+)', sf: '([^']+)' \}/g),
+  ].map(([, os, node, sf]) => ({ os, node, sf }));
+  assert.ok(legs.length > 0, 'positive control: the workflow names its legs');
   const proven = section(PACKAGE_README, '### Where it is proven');
-  if (!runners.some((runner) => /windows/.test(runner))) {
-    assert.match(proven, /Windows[^.]*not yet proven/, 'Windows is said to be proven');
+  const systems = { ubuntu: 'Linux', macos: 'macOS', windows: 'Windows' };
+  // One line of the list for each sf: the Node it runs on, then the systems.
+  const line = (sf) => proven.split('\n').find((one) => one.startsWith(`- sf ${sf} `)) ?? '';
+  for (const { os, node, sf } of legs) {
+    const said = line(sf);
+    assert.ok(said.includes(`Node ${node}`), `sf ${sf} on Node ${node} is started, and not said`);
+    assert.ok(said.includes(systems[os]), `sf ${sf} is started on ${systems[os]}, and not said`);
   }
-  if (!runners.some((runner) => /macos/.test(runner))) {
-    assert.match(proven, /macOS[^.]*not yet proven/, 'macOS is said to be proven');
+  // Nothing more is said to be started than what is.
+  const started = new Set(legs.map((leg) => leg.sf));
+  for (const [, sf] of proven.matchAll(/^- sf (\S+) /gm)) {
+    assert.ok(started.has(sf), `sf ${sf} is said to be started, and no leg starts it`);
   }
-  assert.match(proven, /2\.151[^.]*not yet proven/, 'an sf on oclif 4 is said to be proven');
+  // A leg reaches no org: what was run against one is said apart.
+  assert.match(
+    proven,
+    /2\.151[^.]*not yet proven/,
+    'an sf on oclif 4 is said to be proven on an org',
+  );
+  assert.match(proven, /macOS[^.]*not yet proven/, 'macOS is said to be proven on an org');
+  assert.match(proven, /Windows[^.]*not yet proven/, 'Windows is said to be proven on an org');
   assert.match(pages.faq(), /not yet proven/);
   assert.match(pages.adr(), /not yet proven/);
 });

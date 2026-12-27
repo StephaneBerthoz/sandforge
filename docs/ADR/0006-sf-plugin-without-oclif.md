@@ -77,5 +77,8 @@ Three things stood in the way, each measured against sf 2.154.4
 - sf's telemetry records the command, the plugin and its version, the exit
   code and the time it took; of the flags, only those a command declares, and
   the plugin declares none.
-- Proven with sf 2.154 on Node 22, on Linux. oclif 4 (an sf before 2.151),
-  Node 20.19 under sf, macOS and Windows are not yet proven.
+- The publishing workflow installs the plugin and starts it, reaching no org,
+  under sf 2.140.6 (oclif 4) on Node 20.19 and sf 2.158.7 (oclif 5) on
+  Node 22, on Linux and Windows, and the second on macOS too. Runs against an
+  org were made on Linux, with sf 2.154 and 2.159 on Node 22: with oclif 4, on
+  macOS and on Windows, they are not yet proven.
