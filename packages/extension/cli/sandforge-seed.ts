@@ -3567,7 +3567,12 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
           ofCommand: (read) => read.configId === 'sandforge-seed',
           organizationIdOf: (run) => run.targetOrganizationId,
         })
-      : subjectOfSummary({ args, read: seedSummaryOfRun, runFileConfig: 'sandforge-seed', say });
+      : await subjectOfSummary({
+          args,
+          read: seedSummaryOfRun,
+          runFileConfig: 'sandforge-seed',
+          say,
+        });
   const { earlier } = subject;
   let run = subject.run;
   refuseUnnamed(args, run, subject.runs !== undefined);

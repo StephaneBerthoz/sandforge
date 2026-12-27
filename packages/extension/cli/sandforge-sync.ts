@@ -120,6 +120,7 @@ import { runGoingOnLine, syncRunLockIn } from '../src/modules/sync/syncRunLock.j
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { previewRemoval } from './removal/previewRemoval.js';
+import { earlierRunsBeside, notToldApartLines } from './removal/runsBeside.js';
 import {
   subjectOfRunFile,
   subjectOfSummary,
@@ -152,7 +153,6 @@ import { keepRunUser, RUN_USER_REQUESTS } from '../src/modules/sync/runUser.js';
 import { countRequests } from '../src/core/precheck/orgKindLive.js';
 import { readAsLine, readAsOnce } from '../src/core/metadata/readAs.js';
 import {
-  earlierRunsOf,
   nodeSyncRunCreations,
   backupIdSchema,
   LINE_RUN,
@@ -4259,7 +4259,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
               : undefined),
           configIdOf: (run) => (run.configId !== LINE_RUN ? run.configId : undefined),
         })
-      : subjectOfSummary({ args, read: syncSummaryOfRun, say });
+      : await subjectOfSummary({ args, read: syncSummaryOfRun, say });
   const { earlier } = subject;
 
   // The store of the configuration the run was of, which the removal tells
@@ -4717,6 +4717,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   /** Why it stopped for objects its user may not delete, once it did. */
   let undeletableRefused: RunRefusal | undefined;
   try {
+    const around = await earlierRunsBeside(subject);
     outcome = await removeSyncRun({
       run,
       org: removalTarget,
@@ -4742,13 +4743,13 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       undelete: (ids) => conn.soap.undelete(ids),
       // The earlier runs of the target kept beside the run's file: what this
       // removal gives back of the records they wrote too is theirs again.
-      ...(subject.runs ? { earlierRuns: earlierRunsOf(run, await subject.runs.list()) } : {}),
+      ...(around.earlierRuns ? { earlierRuns: around.earlierRuns } : {}),
       store: {
         // Kept beside the summary, or beside the run's file, whatever the
         // removal ended on; an earlier run's, beside its own file.
         updateRemoval: (runId, change) =>
-          runId !== run.runId && subject.runs
-            ? subject.runs.updateRemoval(runId, change)
+          runId !== run.runId && around.runs
+            ? around.runs.updateRemoval(runId, change)
             : subject.updateRemoval((kept) => {
                 state = change(kept);
                 return state;
@@ -4795,7 +4796,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     if (undeletableRefused) refuseTheRemoval(undeletableRefused);
     process.exit(1);
   }
-  for (const note of [...outcome.notes, ...(emptied.note ? [emptied.note] : [])]) {
+  const untold = notToldApartLines(subject, outcome.result, args, argv.slice(2));
+  for (const note of [...outcome.notes, ...untold, ...(emptied.note ? [emptied.note] : [])]) {
     process.stderr.write(`${note}\n`);
   }
   const took = outcome.result.objects.some((o) => o.deleted + o.alreadyGone > 0);

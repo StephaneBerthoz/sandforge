@@ -21,17 +21,17 @@
  * removal's outcome does not change.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { ForgeRemovalSpan } from '@sandforge/shared';
 import {
   nodeSyncRunCreations,
-  readRunFile,
   type SyncRunCreations,
   type SyncRunKept,
   type SyncRunRemovalState,
 } from '../src/modules/sync/SyncRunCreations.js';
 import { nameOf } from './invocation.js';
+import { ownRunFile } from './removal/runsBeside.js';
 import { saidLine } from './saidLine.js';
 
 /** Keep beside the run's file what a removal from its summary did, now `state`. */
@@ -103,22 +103,10 @@ function whyNot(
   configId: string | undefined,
   runs: Pick<SyncRunCreations, 'pathOf'>,
 ): string | undefined {
-  let read: ReturnType<typeof readRunFile>;
-  try {
-    read = readRunFile(readFileSync(file, 'utf8'));
-  } catch (err: unknown) {
-    return `it cannot be read (${err instanceof Error ? err.message : String(err)})`;
-  }
-  if (!read) return "it does not read as a run's file";
-  if (read.runId !== run.runId) return `it is the file of another run, ${read.runId}`;
-  if (configId !== undefined && read.configId !== configId) {
-    return `it is not the file of a run of ${nameOf(configId)}`;
-  }
-  if (resolve(runs.pathOf(read.runId)) !== resolve(file)) {
-    return `it is the run's file under another name, where nothing reads what is beside it`;
-  }
+  const own = ownRunFile(file, run.runId, configId, runs);
+  if ('why' in own) return own.why;
   const summarized = new Set(recordsOf(run).map(key));
-  const beyond = recordsOf(read).filter((id) => !summarized.has(key(id)));
+  const beyond = recordsOf(own.run).filter((id) => !summarized.has(key(id)));
   if (beyond.length > 0) {
     return `it names ${beyond.length} record(s) the summary does not, which this removal never read`;
   }

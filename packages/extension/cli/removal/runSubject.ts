@@ -23,6 +23,12 @@ import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../../src/core/storage/
 import { runFileRemovalMark } from '../runFileRemovalMark.js';
 import { savedText, textNamedBy } from '../savedText.js';
 import { withBrokenCallsOfRunFile } from '../summaryBrokenCalls.js';
+import {
+  runsBesideSummary,
+  withRemovalsBeside,
+  type RunsBeside,
+  type RunsNotRead,
+} from './runsBeside.js';
 import { runMuteSchema, runUserIdOf } from './sweepCli.js';
 
 /** What a removal takes a run back from: the summary it printed, or its file. */
@@ -39,6 +45,8 @@ export interface RemovalSubject {
   updateRemoval: (change: (state: SyncRunRemovalState) => SyncRunRemovalState) => Promise<void>;
   /** Its file's store, when it is taken back from its file: its jobs are read back into it. */
   runs?: SyncRunCreations;
+  /** Taken back from its summary: the runs kept beside the file it names, or why they are not read. */
+  beside?: RunsBeside | RunsNotRead;
   /** The store of the file its summary names, which settles a call that broke once out. */
   callStore?: Pick<SyncRunCreations, 'settleInFlight'>;
   /** The user it wrote as, when its summary or its file keeps it. */
@@ -119,18 +127,19 @@ export interface SummaryOfRun {
 
 /**
  * The run a summary names, and where what its removals did is kept: beside
- * the summary, and beside the run's file it names (`runFileRemovalMark`).
+ * the summary, and beside the run's file it names (`runFileRemovalMark`),
+ * where what the removals of later runs gave back of its records is read too.
  *
  * @param read - The command's reading of the summary's text, or why it refuses it.
  * @param runFileConfig - The configuration a run file of the command names,
  *   when it names one: a Seed run's file names `sandforge-seed`.
  */
-export function subjectOfSummary(input: {
+export async function subjectOfSummary(input: {
   args: { summaryPath: string; target: string };
   read: (text: string) => { summary: SummaryOfRun } | { refusal: string };
   runFileConfig?: string;
   say: (line: string) => void;
-}): RemovalSubject {
+}): Promise<RemovalSubject> {
   const { args, say } = input;
   const read = input.read(textNamedBy('--remove', args.summaryPath));
   if ('refusal' in read) return badLine(`--remove ${args.summaryPath} ${read.refusal}`);
@@ -172,7 +181,14 @@ export function subjectOfSummary(input: {
       badLine(`${removalsFile} does not read as what earlier removals did.`);
     }
   }
-  const { run, callStore } = withBrokenCallsOfRunFile(summary.run(earlier), summary.runFile);
+  const runId = summary.run(earlier).runId;
+  const beside = await runsBesideSummary(summary.runFile, runId, input.runFileConfig);
+  const file = 'runs' in beside ? beside.run : undefined;
+  earlier = withRemovalsBeside(earlier, file?.removal);
+  const { run: named, callStore } = withBrokenCallsOfRunFile(summary.run(earlier), summary.runFile);
+  // Who last changed what it wrote over, which its summary does not say: a
+  // change made between two runs is told by it from the runs' own.
+  const run = file?.heldBefore ? { ...named, heldBefore: file.heldBefore } : named;
   let state: SyncRunRemovalState = earlier ?? {};
   const swept = sweptOfSummary(summary.result);
   const runUserId =
@@ -185,6 +201,7 @@ export function subjectOfSummary(input: {
     ...(earlier ? { earlier } : {}),
     ...swept,
     ...(runUserId !== undefined ? { runUserId } : {}),
+    beside,
     ...(callStore ? { callStore } : {}),
     // Kept beside the summary, and beside the run's file it names, whatever
     // the removal ended on, written whole through a file renamed over it,

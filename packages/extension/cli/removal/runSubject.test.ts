@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { SyncRunKept } from '../../src/modules/sync/SyncRunCreations.js';
+import { nodeSyncRunCreations, type SyncRunKept } from '../../src/modules/sync/SyncRunCreations.js';
 import {
   removalsPathOf,
   subjectOfRunFile,
@@ -67,23 +67,25 @@ describe('the run a removal takes back', () => {
     const args = { summaryPath, target: 'TGT' };
     const read = () => ({ summary: summaryOf() });
 
-    const first = subjectOfSummary({ args, read, say: vi.fn() });
+    const first = await subjectOfSummary({ args, read, say: vi.fn() });
     expect(first.runUserId).toBe(USER);
     await first.updateRemoval((state) => ({ ...state, removalSpans: [] }));
 
     const file = removalsPathOf(summaryPath);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ version: 1, runId: 'run-1' });
     if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
-    expect(subjectOfSummary({ args, read, say: vi.fn() }).earlier).toEqual({ removalSpans: [] });
+    expect((await subjectOfSummary({ args, read, say: vi.fn() })).earlier).toEqual({
+      removalSpans: [],
+    });
   });
 
-  it('reads no removals of another run, and says so', () => {
+  it('reads no removals of another run, and says so', async () => {
     const summaryPath = join(dir, 'run.json');
     writeFileSync(summaryPath, '{}');
     writeFileSync(removalsPathOf(summaryPath), JSON.stringify({ version: 1, runId: 'other' }));
     const say = vi.fn();
 
-    const subject = subjectOfSummary({
+    const subject = await subjectOfSummary({
       args: { summaryPath, target: 'TGT' },
       read: () => ({ summary: summaryOf() }),
       say,
@@ -95,26 +97,60 @@ describe('the run a removal takes back', () => {
     );
   });
 
-  it('refuses before any org a summary of another target, and one its command refuses', () => {
+  it("reads what the removals kept beside the run's file wrote to its records", async () => {
+    // A later run's removal, from its own file, noted here what it gave back.
+    const runs = nodeSyncRunCreations(dir, '');
+    const stamps = { '001000000000001AAA': '2026-12-01T12:00:00.000Z' };
+    const lines = [
+      {
+        run: {
+          runId: 'run-1',
+          configId: 'cfg',
+          configName: 'cfg',
+          sourceOrgId: 'SRC',
+          targetOrgId: 'TGT',
+          startedAt: '2026-12-01T10:00:00.000Z',
+        },
+      },
+      { object: 'Account', created: ['001000000000001AAA'], at: '2026-12-01T10:00:01.000Z' },
+    ];
+    const runFile = runs.pathOf('run-1');
+    writeFileSync(runFile, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+    await runs.updateRemoval('run-1', () => ({ removalStamps: stamps, removalLeft: [] }));
+    const summaryPath = join(dir, 'run.json');
+    writeFileSync(summaryPath, '{}');
+
+    const subject = await subjectOfSummary({
+      args: { summaryPath, target: 'TGT' },
+      read: () => ({ summary: summaryOf({ runFile }) }),
+      say: vi.fn(),
+    });
+
+    expect(subject.earlier).toEqual({ removalStamps: stamps });
+    expect(subject.run.removal).toEqual({ removalStamps: stamps });
+    expect(subject.beside).toMatchObject({ run: { runId: 'run-1' } });
+  });
+
+  it('refuses before any org a summary of another target, and one its command refuses', async () => {
     const summaryPath = join(dir, 'run.json');
     writeFileSync(summaryPath, '{}');
     const exit = stubExit();
 
-    expect(() =>
+    await expect(
       subjectOfSummary({
         args: { summaryPath, target: 'OTHER' },
         read: () => ({ summary: summaryOf() }),
         say: vi.fn(),
       }),
-    ).toThrow('exit 2');
+    ).rejects.toThrow('exit 2');
     expect(exit.stderr()).toContain('The run wrote to TGT, and what it created is removed from');
-    expect(() =>
+    await expect(
       subjectOfSummary({
         args: { summaryPath, target: 'TGT' },
         read: () => ({ refusal: 'is the summary of a dry run.' }),
         say: vi.fn(),
       }),
-    ).toThrow('exit 2');
+    ).rejects.toThrow('exit 2');
     expect(exit.stderr()).toContain(`--remove ${summaryPath} is the summary of a dry run.`);
   });
 
