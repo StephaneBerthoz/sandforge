@@ -90,7 +90,13 @@ function fieldOf(
   field: ObjectDescribeResult['fields'][number],
 ): Pick<
   PIIFieldDetection,
-  'objectApiName' | 'fieldApiName' | 'fieldLabel' | 'fieldType' | 'fieldLength' | 'required'
+  | 'objectApiName'
+  | 'fieldApiName'
+  | 'fieldLabel'
+  | 'fieldType'
+  | 'fieldLength'
+  | 'required'
+  | 'unique'
 > {
   return {
     objectApiName,
@@ -100,6 +106,7 @@ function fieldOf(
     // A describe gives a number a length of 0.
     ...(field.length !== undefined && field.length > 0 ? { fieldLength: field.length } : {}),
     ...(field.nillable ? {} : { required: true as const }),
+    ...(field.unique === true ? { unique: true as const } : {}),
   };
 }
 

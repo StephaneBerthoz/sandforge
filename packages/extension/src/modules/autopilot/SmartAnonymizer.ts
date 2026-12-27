@@ -555,14 +555,15 @@ export class SmartAnonymizer {
    * A field the persona has no value for but whose name says a part of a
    * person's name — a middle name, a `Prenom__c` — takes that part of the
    * persona's (`namePartOf`): the token was read as a name, and written into
-   * the texts that name the person.
+   * the texts that name the person. One the org holds unique keeps the token:
+   * the names are a hundred, and a second record given one would be refused.
    *
    * A text field shorter than the token takes its digits alone, as many as it
    * holds: cut, `fake_` and the few digits left were soon one value for two
    * records.
    */
   private applyFake(
-    { objectApiName, fieldApiName, fieldType, fieldLength }: AnonymizationRule,
+    { objectApiName, fieldApiName, fieldType, fieldLength, unique }: AnonymizationRule,
     recordId: string,
   ): string {
     const persona = this.personaRegistry.getPersona(recordId);
@@ -573,7 +574,7 @@ export class SmartAnonymizer {
     // Fallback: a fixed-width token keyed with the salt, so it cannot be
     // matched back to a record id by recomputing it.
     const token = this.tokenOf(fieldApiName, recordId);
-    switch (namePartOf(objectApiName, fieldApiName, fieldType)) {
+    switch (unique === true ? undefined : namePartOf(objectApiName, fieldApiName, fieldType)) {
       case 'first':
         return persona.firstName;
       case 'middle':

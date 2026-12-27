@@ -546,6 +546,49 @@ describe('every personal field, the mode everything', () => {
   });
 });
 
+describe('a person’s name in a field of the org’s own', () => {
+  it('takes a made-up name under a framework, or a token where the org holds the field unique', () => {
+    const describes = new Map<string, ObjectDescribeResult>([
+      [
+        'Contact',
+        {
+          ...CONTACT,
+          fields: [
+            field('Id', 'id', { createable: false, updateable: false }),
+            field('MiddleName', 'string'),
+            field('Prenom__c', 'string'),
+            field('Nom_de_famille__c', 'string', { unique: true }),
+          ],
+        },
+      ],
+    ]);
+    const engine = new ComplianceEngine();
+    const rules = engine.generateRules(
+      engine.buildProfile('gdpr', detectPersonalFields(new PIIDetector(), describes)),
+    );
+    const [row] = new SmartAnonymizer(undefined, 'name-salt').anonymize(
+      [
+        {
+          Id: '003xx000001',
+          MiddleName: 'Odile',
+          Prenom__c: 'Jeanne',
+          Nom_de_famille__c: 'Martin',
+        },
+      ],
+      rules,
+      'Contact',
+    );
+
+    expect(row).toMatchObject({
+      MiddleName: expect.stringMatching(/^[A-Z][a-z]+$/),
+      Prenom__c: expect.stringMatching(/^[A-Z][a-z]+$/),
+      Nom_de_famille__c: expect.stringMatching(/^fake_[0-9a-f]{8}$/),
+    });
+    expect(row).not.toMatchObject({ MiddleName: 'Odile' });
+    expect(row).not.toMatchObject({ Prenom__c: 'Jeanne' });
+  });
+});
+
 describe('a personal field the org requires', () => {
   const REQUIRED = { nillable: false };
   const CONTACT_THERE: ObjectDescribeResult = {

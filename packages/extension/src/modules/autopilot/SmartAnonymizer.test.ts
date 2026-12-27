@@ -412,6 +412,29 @@ describe('SmartAnonymizer', () => {
       expect(new Set(records.map((r) => r.MiddleName)).size).toBeGreaterThan(50);
     });
 
+    it('leaves the token in a name the org holds unique, which a hundred names would give twice', () => {
+      const records = Array.from({ length: 300 }, (_, i) => ({
+        Id: `003xx0000${String(i).padStart(4, '0')}`,
+        Nom_de_famille__c: `Martin ${i}`,
+      }));
+
+      anonymizer.anonymize(
+        records,
+        [
+          makeRule({
+            fieldApiName: 'Nom_de_famille__c',
+            method: 'fake',
+            fieldType: 'string',
+            unique: true,
+          }),
+        ],
+        'Contact' as ApiName,
+      );
+
+      expect(new Set(records.map((r) => r.Nom_de_famille__c)).size).toBe(300);
+      expect(records[0].Nom_de_famille__c).toMatch(/^fake_[0-9a-f]{8}$/);
+    });
+
     it('draws the same middle name under the same salt, and leaves the token of a rule without a type', () => {
       const middle = (salt: string, fieldType?: string) => {
         const records = [{ Id: '003xx000001', MiddleName: 'Odile' }];

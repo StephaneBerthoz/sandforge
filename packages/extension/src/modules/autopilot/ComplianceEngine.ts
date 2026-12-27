@@ -43,11 +43,14 @@ const ALL_METHODS: readonly AnonymizationMethod[] = [
   'generalize',
 ] as const;
 
-/** What a detection says its field holds, for its rule: a length a written value is held to, a requirement. */
-function heldTo(detection: PIIFieldDetection): Pick<AnonymizationRule, 'fieldLength' | 'required'> {
+/** What a detection says its field holds, for its rule: a length a written value is held to, a requirement, a value per record. */
+function heldTo(
+  detection: PIIFieldDetection,
+): Pick<AnonymizationRule, 'fieldLength' | 'required' | 'unique'> {
   return {
     ...(detection.fieldLength !== undefined ? { fieldLength: detection.fieldLength } : {}),
     ...(detection.required === true ? { required: true as const } : {}),
+    ...(detection.unique === true ? { unique: true as const } : {}),
   };
 }
 

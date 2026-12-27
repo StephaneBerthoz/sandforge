@@ -801,6 +801,8 @@ export interface AutopilotAnonymizationRule extends BaseAnonymizationRule {
   readonly fieldLength?: number;
   /** Set when the org requires the field: it takes a made-up value where the method empties it. */
   readonly required?: true;
+  /** Set when the org holds the field unique: a made-up name, drawn from a list, would be given twice. */
+  readonly unique?: true;
   /** Set when only the source org's classification of the field named it, not the detector. */
   readonly orgClassified?: true;
 }
@@ -832,6 +834,8 @@ export interface PIIFieldDetection {
   readonly fieldLength?: number;
   /** Set when the org requires the field, by the describe. */
   readonly required?: true;
+  /** Set when the org holds the field unique, by the describe. */
+  readonly unique?: true;
   /** PII category detected */
   readonly piiCategory: PIICategory;
   /**
