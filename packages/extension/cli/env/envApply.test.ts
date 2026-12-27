@@ -1035,6 +1035,25 @@ describe('replacing', () => {
     ).toEqual(['Renamed', 'SFENV account', 'SFENV account']);
   });
 
+  it('gives back records of it gone by the flag its last line names, after which the org holds the environment', async () => {
+    await apply();
+    const [account] = world.records('Account');
+    world.org.trash('Account', String(account?.['Id']), OTHER_USER);
+    said = [];
+    expect((await apply()).exitCode).toBe(0);
+    expect(said.join('\n')).toMatch(
+      /^To apply (?:it|them) again: env apply with .*--replace-drifted/m,
+    );
+
+    const replaced = await apply(resolvedOf(), { replaceDrifted: true });
+
+    expect(replaced.exitCode).toBe(0);
+    expect(world.records('Account')).toHaveLength(2);
+    said = [];
+    expect((await apply()).result.plan.totals.drifted).toBe(0);
+    expect(said).toContain('nothing to do: the org holds the environment as the file describes it');
+  });
+
   it('takes back what the file no longer names, and keeps the rest', async () => {
     await apply();
     const doc = document();
