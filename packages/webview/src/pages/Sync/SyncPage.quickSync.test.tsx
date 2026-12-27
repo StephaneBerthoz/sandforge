@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
 import { sandboxOrg, settle } from '../../hooks/testing/hostDouble';
@@ -19,6 +19,18 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
   useVSCodeApi: () => host.api,
   getVscodeApi: () => host.api,
 }));
+
+/** The question Stop asks, which breaks as it is drawn when set. */
+const stopQuestion = vi.hoisted(() => ({ breaks: false }));
+vi.mock('../../components/ui/DangerConfirm', async (original) => {
+  const { DangerConfirm } = await original<typeof import('../../components/ui/DangerConfirm')>();
+  return {
+    DangerConfirm: (props: React.ComponentProps<typeof DangerConfirm>) => {
+      if (stopQuestion.breaks) throw new Error('The question stopped on an error');
+      return <DangerConfirm {...props} />;
+    },
+  };
+});
 
 const PREVIEW = {
   objects: [
@@ -93,6 +105,41 @@ describe('SyncPage with a Quick Sync run under way', () => {
   });
   afterEach(() => {
     cleanup();
+  });
+
+  it('says where the question of Stop broke that the run waits for Production Guard, then that it goes on once begun', async () => {
+    const reportedError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    stopQuestion.breaks = true;
+    try {
+      await openOnPreview();
+      startRun();
+      fireEvent.click(screen.getByTestId('sync-cancel'));
+      const failed = await screen.findByTestId('sync-stop-failed');
+      expect(failed.textContent).toContain('has not started: it waits for Production Guard');
+
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: 'started',
+              type: 'operation:started',
+              timestamp: 1,
+              payload: {
+                operationId: host.sent('sync:execute')[0].id,
+                module: 'sync',
+                description: 'Sync 1 object(s)',
+              },
+            },
+          }),
+        );
+      });
+      expect(screen.getByTestId('sync-stop-failed').textContent).toContain(
+        'The run goes on in the extension',
+      );
+    } finally {
+      stopQuestion.breaks = false;
+      reportedError.mockRestore();
+    }
   });
 
   it('finds the run again, and its result, after another tab was opened', async () => {

@@ -189,6 +189,17 @@ const quickSyncPreloaded = vi.hoisted(() => ({ count: 0 }));
  * breaks when its button is pressed; null draws the real flow.
  */
 const quickSyncBreaks = vi.hoisted(() => ({ running: null as boolean | null }));
+/** The controls of the wizard's run, as the page last gave them; the real ones are drawn. */
+const runControlsGiven = vi.hoisted(() => ({ began: undefined as boolean | undefined }));
+vi.mock('./SyncRunControls', async (original) => {
+  const { SyncRunControls } = await original<typeof import('./SyncRunControls')>();
+  return {
+    SyncRunControls: (props: React.ComponentProps<typeof SyncRunControls>) => {
+      runControlsGiven.began = props.began;
+      return <SyncRunControls {...props} />;
+    },
+  };
+});
 vi.mock('./syncPanels', async () => {
   const { SyncSchedulePanel } = await import('./SyncSchedulePanel');
   const { SyncHistoryPanel } = await import('./SyncHistoryPanel');
@@ -2704,6 +2715,30 @@ describe('SyncPage simulation, pause and cancel', () => {
     // No second run while this one goes.
     expect(screen.queryByTestId('sync-run')).toBeNull();
     expect(screen.queryByTestId('sync-simulate')).toBeNull();
+  });
+
+  it('tells the controls of the run once the extension has begun it, and not when it begins another', () => {
+    mockExecuteMutationState = { ...idleExecute, loading: true, requestId: 'sync-run-1' } as never;
+    const began = (operationId: string) =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: `started-${operationId}`,
+              type: 'operation:started',
+              timestamp: 1,
+              payload: { operationId, module: 'sync', description: 'Sync 1 object(s)' },
+            },
+          }),
+        );
+      });
+    render(<SyncPage />);
+    expect(runControlsGiven.began).toBe(false);
+
+    began('sync-run-other');
+    expect(runControlsGiven.began).toBe(false);
+    began('sync-run-1');
+    expect(runControlsGiven.began).toBe(true);
   });
 
   it('keeps the run’s own configuration on screen while it writes: Back waits for it', () => {

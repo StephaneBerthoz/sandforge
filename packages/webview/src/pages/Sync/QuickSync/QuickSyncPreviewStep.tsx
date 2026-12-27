@@ -38,6 +38,8 @@ export interface QuickSyncPreviewStepProps {
   isExecuting: boolean;
   /** The id the extension runs the sync under, once sent: what Pause and Cancel name. */
   runOperationId?: string | null;
+  /** Whether the extension has begun it: see `SyncRunControls`. */
+  runBegan?: boolean;
   /** Callback to execute the sync. */
   onExecute: () => void;
   /** Callback to reset and start a new Quick Sync. */
@@ -70,6 +72,7 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
   result,
   isExecuting,
   runOperationId = null,
+  runBegan,
   onExecute,
   onReset,
   onBack,
@@ -93,7 +96,7 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
         {/* Quick Sync hears no figure until the run ends: the bar says it is
             busy, not a percentage. */}
         <ProgressBar indeterminate label={t('quickSync.executing')} variant="default" />
-        <SyncRunControls operationId={runOperationId} kind="run" />
+        <SyncRunControls operationId={runOperationId} kind="run" began={runBegan} />
       </div>
     );
   }

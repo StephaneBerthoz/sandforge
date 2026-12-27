@@ -45,6 +45,8 @@ export interface QuickSyncFlowProps {
    * run sent, the request its answer names, which the page hears without the flow.
    */
   onRunChange?: (phase: QuickSyncRunPhase, operationId?: string) => void;
+  /** Whether the extension has begun the run the flow sent, as the page heard it. */
+  runBegan?: boolean;
 }
 
 /**
@@ -59,6 +61,7 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
   onPairChange,
   onOpenInWizard,
   onRunChange,
+  runBegan,
 }) => {
   const { t } = useTranslation();
   const flow = useQuickSyncFlow();
@@ -232,6 +235,7 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
             result={state.result}
             isExecuting={state.isExecuting}
             runOperationId={state.runOperationId}
+            runBegan={runBegan}
             onExecute={flow.execute}
             onReset={flow.reset}
             onBack={() => flow.goToObjects()}

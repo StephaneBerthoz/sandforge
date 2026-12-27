@@ -372,6 +372,11 @@ export const SyncPage: React.FC = () => {
     overallPercent,
     elapsedMs,
   } = useSyncPageData();
+  /** The wizard's run the extension has begun, by its id: sent alone, it waits as Quick Sync's does. */
+  const [wizardRunBegun, setWizardRunBegun] = React.useState<string | null>(null);
+  useMessageListener<OperationStarted>('operation:started', ({ payload }) => {
+    if (payload.operationId === runOperationId) setWizardRunBegun(payload.operationId);
+  });
   // What a run anonymizes when its configuration says nothing: every personal
   // field in the mode everything, which the setting says.
   const everythingSet = useAnonymizationModeStore((st) => st.setting === 'everything');
@@ -613,6 +618,7 @@ export const SyncPage: React.FC = () => {
               <PartSuspense fallback={<Skeleton variant="rect" height="140px" />}>
                 <QuickSyncFlow
                   onBack={() => setQuickSyncActive(false)}
+                  runBegan={quickSyncBegan}
                   onRunChange={(phase, operationId) => {
                     if (operationId !== quickSyncRunId.current) setQuickSyncBegan(false);
                     quickSyncRunId.current = operationId;
@@ -1411,6 +1417,7 @@ export const SyncPage: React.FC = () => {
                   <SyncRunControls
                     operationId={runOperationId}
                     kind={isSimulating ? 'simulation' : 'run'}
+                    began={wizardRunBegun === runOperationId}
                   />
                 )}
                 <SyncGrappePanel />

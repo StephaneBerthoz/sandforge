@@ -30,6 +30,12 @@ export interface SyncRunControlsProps {
    * simulation writes nothing, so it is only stopped, without a question.
    */
   kind: 'run' | 'simulation';
+  /**
+   * Whether the extension has begun the run. False, it waits for Production
+   * Guard: a question on Stop that breaks then says so, not that the run goes
+   * on. Absent, it has.
+   */
+  began?: boolean;
 }
 
 /**
@@ -41,7 +47,11 @@ export interface SyncRunControlsProps {
  * its end. Cancel stops the run as Live Operations' does, and what it wrote
  * stays in the target org.
  */
-export const SyncRunControls: React.FC<SyncRunControlsProps> = ({ operationId, kind }) => {
+export const SyncRunControls: React.FC<SyncRunControlsProps> = ({
+  operationId,
+  kind,
+  began = true,
+}) => {
   const { t } = useTranslation();
   const { paused, cancelRequested, pending, pause, resume, cancel } = useSyncRunControls(
     operationId,
@@ -122,7 +132,10 @@ export const SyncRunControls: React.FC<SyncRunControlsProps> = ({ operationId, k
         {state}
       </p>
       {asked && (
-        <PartBoundary note={t('errorBoundary.runGoesOn')} data-testid="sync-stop-failed">
+        <PartBoundary
+          note={t(began ? 'errorBoundary.runGoesOn' : 'errorBoundary.runNotBegun')}
+          data-testid="sync-stop-failed"
+        >
           <PartSuspense fallback={null}>
             <StopQuestion
               open={confirming}

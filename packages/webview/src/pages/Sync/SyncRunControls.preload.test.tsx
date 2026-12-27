@@ -58,4 +58,16 @@ describe('SyncRunControls, the question Stop asks', () => {
     expect(screen.getByTestId('sync-pause')).toBeDefined();
     reportedError.mockRestore();
   });
+
+  it('says the run waits for Production Guard when the question fails before the extension has begun it', async () => {
+    const reportedError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    question.fails = true;
+    render(<SyncRunControls operationId="wv-run-1" kind="run" began={false} />);
+
+    fireEvent.click(screen.getByTestId('sync-cancel'));
+    const failed = await screen.findByTestId('sync-stop-failed');
+    expect(failed.textContent).toContain('has not started: it waits for Production Guard');
+    expect(failed.textContent).not.toContain('The run goes on');
+    reportedError.mockRestore();
+  });
 });
