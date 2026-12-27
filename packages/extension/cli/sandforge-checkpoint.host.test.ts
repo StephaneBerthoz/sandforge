@@ -1553,6 +1553,38 @@ describe('sandforge-checkpoint rewind', () => {
     expect(stateOf(h.org)).toEqual(before);
   });
 
+  it('is refused once DataOps erased a person, in its dry run too, and goes with --accept-erased, which both take', async () => {
+    const h = harness();
+    await taken(h, '--name', 'Before UAT');
+    clock += 30_000;
+    await markDataChange(
+      ORG_ID,
+      { kind: 'erased', objects: ['Lead'] },
+      { root: h.store.root, now: new Date(clock) },
+    );
+    demo(h);
+    const before = stateOf(h.org);
+    const line = ['--org', 'DEV-SB', '--checkpoint', 'Before UAT', '--accept-automation'];
+
+    const refused = await h.run('rewind', ...line, '--yes', '--json');
+    expect(refused.code).toBe(1);
+    expect(JSON.parse(refused.stdout)).toMatchObject({
+      refusal: { code: 'REWIND_PREDATES_ERASURE' },
+    });
+    expect(stateOf(h.org)).toEqual(before);
+
+    const dry = await h.run('rewind', ...line, '--accept-erased', '--dry-run', '--json');
+    expect(dry.code, dry.stderr).toBe(0);
+    expect(JSON.parse(dry.stdout)).not.toHaveProperty('refusal');
+    expect(JSON.parse(dry.stdout)).not.toHaveProperty('wouldBeRefusedCodes');
+
+    // The flag its refusal names was refused as if it had not been given.
+    const accepted = await h.run('rewind', ...line, '--accept-erased', '--yes', '--json');
+    expect(accepted.code, accepted.stderr).toBe(0);
+    expect(JSON.parse(accepted.stdout)).toMatchObject({ status: 'success' });
+    expect(h.org.all('Account').map((row) => row.Name)).not.toContain('Renamed');
+  });
+
   describe('on an org that delivers the emails of what still runs', () => {
     /** What an org on All email answers the read with. */
     const ALL_EMAIL = { compiled: true, success: true };

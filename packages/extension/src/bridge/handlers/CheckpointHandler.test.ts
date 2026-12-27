@@ -2194,6 +2194,12 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     expect(set.diff.maskedSince).toMatchObject({ fields: ['Account.Name'] });
     expect(set.diff.erasedSince).toMatchObject({ objects: ['Case'] });
     expect(set.refusal?.code).toBe('REWIND_PREDATES_ERASURE');
+    // Accepted, the preview of the rewind says no refusal it would no longer meet.
+    await h.send('wv-preview-1b', 'checkpoint:preview', { checkpointId, acceptErased: true });
+    expect(answerOf(h, 'wv-preview-1b').payload).toMatchObject({
+      diff: { erasedSince: { objects: ['Case'] } },
+    });
+    expect(answerOf(h, 'wv-preview-1b').payload).not.toHaveProperty('refusal');
 
     await h.send('wv-preview-2', 'checkpoint:preview', { checkpointId, acceptUnmask: true });
     const unmasked = answerOf(h, 'wv-preview-2').payload as {

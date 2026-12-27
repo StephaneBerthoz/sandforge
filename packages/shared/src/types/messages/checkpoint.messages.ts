@@ -140,6 +140,12 @@ export interface CheckpointPreviewRequest extends BaseMessage {
      * and counts what giving them back writes. Absent, they are set aside.
      */
     acceptUnmask?: boolean;
+    /**
+     * Whether the rewind is to run although DataOps erased a person since the
+     * checkpoint (`RewindDiff.erasedSince`), as `checkpoint:rewind`'s
+     * `acceptErased`. Absent, the refusal it would meet is that one.
+     */
+    acceptErased?: boolean;
   };
 }
 

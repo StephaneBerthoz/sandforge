@@ -1848,6 +1848,8 @@ export const checkpointPreviewPayloadSchema = z.object({
   acceptOutside: z.boolean().optional(),
   // Said: the fields masked since are compared too, as the rewind then gives them back.
   acceptUnmask: z.boolean().optional(),
+  // Said: an erasure since the checkpoint is no refusal the rewind would meet.
+  acceptErased: z.boolean().optional(),
 });
 // Each acceptance is said, never assumed: a rewind that deletes what Undo
 // couldn't bring back, makes records again with new Ids, fires the org's
