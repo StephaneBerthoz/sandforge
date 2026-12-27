@@ -6,11 +6,11 @@ name: Canary
 # a Forge dry run, rehearsal, clone, verification and removal,
 # a Frozen Dataset selected, extracted, loaded, verified and removed, an
 # Autopilot plan and run, a Seed dry run and run, each removed, an environment
-# planned, applied and destroyed by the npm package as a CI job runs it, a DataOps
-# backup read, a masking of the canary's own contacts and its restore, and a
-# Sync of the canary's own records in full, then in delta, then removed. The
-# run says how long it took: it has to stay within the timeout below. Every
-# other suite runs against mocks, and every
+# planned, applied and destroyed by the npm package as a CI job runs it, then by
+# the package this code builds, a DataOps backup read, a masking of the canary's
+# own contacts and its restore, and a Sync of the canary's own records in full,
+# then in delta, then removed. The run says how long it took: it has to stay
+# within the timeout below. Every other suite runs against mocks, and every
 # serious defect of the 1.4x series came out of a real run instead; this one
 # sees a Salesforce release or a dependency that breaks a run before a user does.
 #

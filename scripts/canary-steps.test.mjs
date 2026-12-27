@@ -8,6 +8,7 @@ import {
   compareArgs,
   compareReading,
   envPlanned,
+  environmentSteps,
   fieldsChecksum,
   frozenCreated,
   frozenLoadCounts,
@@ -285,6 +286,110 @@ test("adds up what an environment's plan would write, per object over its resour
   // A refusal's answer holds no plan: nothing planned, never a crash of the run.
   assert.deepEqual(envPlanned({ refusal: { code: 'NO_STATE' } }), {});
   assert.deepEqual(envPlanned(undefined), {});
+});
+
+/**
+ * An org that holds one account of an earlier run, and a SandForge that plans
+ * three, writes `applies` of them and takes back all but `leaves`.
+ */
+function environmentOf({ plans = 3, applies = 3, leaves = 0, read = true } = {}) {
+  const org = ['old'];
+  const calls = [];
+  const recorded = [];
+  return {
+    org,
+    calls,
+    recorded,
+    ran: (names = { plan: 'plan', apply: 'apply', destroy: 'destroy' }) =>
+      environmentSteps(
+        { names, records: 3, object: 'Account', by: 'a build (1.2.3)' },
+        {
+          env: (verb, ...flags) => {
+            calls.push([verb, ...flags].join(' '));
+            if (verb === 'plan') {
+              const objects = [{ object: 'Account', wouldCreate: plans }];
+              return { status: 0, doc: { actions: [{ objects }] }, stderr: '' };
+            }
+            if (verb === 'apply') {
+              for (let i = 0; i < applies; i += 1) org.push(`new ${i}`);
+              const status = applies === 3 ? 'success' : 'partial';
+              return { status: applies === 3 ? 0 : 3, doc: { status }, stderr: '' };
+            }
+            org.splice(1 + leaves);
+            return { status: 0, doc: { status: 'success' }, stderr: '' };
+          },
+          held: () => (read ? org.map((Id) => ({ Id })) : undefined),
+          destroy: (ids) => calls.push(`delete ${ids.join(' ')}`),
+          record: (name, ok, detail, counts) => recorded.push({ name, ok, detail, counts }),
+          why: (stderr) => stderr,
+        },
+      ),
+  };
+}
+
+test('plans an environment, applies it and takes it back, each step under the name it is given', () => {
+  const run = environmentOf();
+  const names = { plan: 'env plan, x', apply: 'env apply, x', destroy: 'env destroy, x' };
+  assert.equal(run.ran(names), true);
+  assert.deepEqual(run.calls.slice(0, 3), [
+    'plan --accept-no-state',
+    'apply --accept-no-state --yes',
+    'destroy --accept-automation --yes',
+  ]);
+  assert.deepEqual(
+    run.recorded.map(({ name, ok, counts }) => [name, ok, counts]),
+    [
+      ['env plan, x', true, { toWrite: 3 }],
+      ['env apply, x', true, { written: 3 }],
+      // The account of the earlier run is no record of this one.
+      ['env destroy, x', true, { left: 0 }],
+    ],
+  );
+  assert.match(run.recorded[0].detail, /planned by a build \(1\.2\.3\)/);
+});
+
+test('applies nothing of an environment planned otherwise than its file asks, or in an org that did not answer', () => {
+  for (const wrong of [{ plans: 2 }, { read: false }]) {
+    const run = environmentOf(wrong);
+    assert.equal(run.ran(), false);
+    assert.deepEqual(run.calls, ['plan --accept-no-state']);
+    assert.deepEqual(
+      run.recorded.map(({ name, ok }) => [name, ok]),
+      [['plan', false]],
+    );
+  }
+});
+
+test('takes an environment back when its apply came short, and says what the destroy left', () => {
+  const run = environmentOf({ applies: 2, leaves: 1 });
+  run.ran();
+  assert.deepEqual(
+    run.recorded.map(({ name, ok, counts }) => [name, ok, counts]),
+    [
+      ['plan', true, { toWrite: 3 }],
+      ['apply', false, { written: 2 }],
+      ['destroy', false, { left: 1 }],
+    ],
+  );
+  // What was left goes all the same, for the run that follows on the same org.
+  assert.match(run.calls.at(-1), /^delete .*new 0/);
+});
+
+test('the canary plays the environment with the package npm serves, then with the one its checkout builds, from the work folder both', () => {
+  const canary = readFileSync(new URL('./canary.mjs', import.meta.url), 'utf8');
+  const body = (name) => canary.split(name)[1]?.split('\n}\n')[0] ?? '';
+  assert.match(
+    body('function environmentBy('),
+    /\[\.\.\.words, 'env', verb, [^\]]+\],\n[^\n]+\n\s+work,/,
+  );
+  const own = body('function envFromThisCode(');
+  assert.match(own, /\['scripts\/npm-package\.mjs', 'build', folder\]/);
+  assert.match(own, /command: \['node', join\(folder, 'bin', 'sandforge\.mjs'\)\]/);
+  // One after the other: both count the accounts that carry the same value.
+  assert.match(
+    canary,
+    /guarded\('env', envFromNpm\);\n[^\n]*\n\s+guarded\('env, this code', envFromThisCode\);/,
+  );
 });
 
 test('widens a window around dates to whole seconds, as SOQL takes them', () => {

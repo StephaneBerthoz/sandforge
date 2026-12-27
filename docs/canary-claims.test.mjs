@@ -49,19 +49,24 @@ test('both READMEs say what the weekly run does, each word of it a step the run 
   }
 });
 
-test('the CI guide says the environment commands run every Monday from npm, as the run does, and that no file of its own has', () => {
+test('the CI guide says the environment commands run every Monday from npm, then from this code, as the run does, and that no file of its own has', () => {
   const guide = read('ci-examples/README.md');
   assert.ok(
     guide.includes(
       '[Every Monday](https://github.com/StephaneBerthoz/sandforge/actions/workflows/canary.yml), ' +
-        '`env plan`, `apply` and `destroy` run from the npm package on a Developer Edition, logged in with a JWT.',
+        '`env plan`, `apply` and `destroy` run on a Developer Edition, logged in with a JWT: from the npm package, then from the code of `master`.',
     ),
   );
   assert.ok(guide.includes('No file here has run on its platform yet'));
-  for (const step of ['env plan', 'env apply', 'env destroy']) assert.ok(records(step), step);
-  // From npm, outside the checkout: a run of this repository's code proves nothing of the package.
+  // The package npm serves, then the one this checkout builds, by one body: a
+  // run of this code proves nothing of the package, nor the package of it.
+  const names = (code) =>
+    ['plan', 'apply', 'destroy'].map((verb) => `${verb}: 'env ${verb}${code}'`);
+  for (const name of [...names(''), ...names(', this code')])
+    assert.ok(CANARY.includes(name), name);
   assert.match(CANARY, /const NPM_PACKAGE = 'sandforge@latest';/);
-  assert.match(CANARY, /\['-y', NPM_PACKAGE, 'env', [^\]]+\],\n[^\n]+\n\s+work,/);
+  assert.match(CANARY, /command: \['npx', '-y', NPM_PACKAGE\]/);
+  assert.match(CANARY, /command: \['node', join\(folder, 'bin', 'sandforge\.mjs'\)\]/);
   assert.match(WORKFLOW, /sf org login jwt/);
 });
 

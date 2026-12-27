@@ -150,6 +150,78 @@ export function envPlanned(plan) {
 }
 
 /**
+ * An environment planned, applied and destroyed by one build of SandForge:
+ * the plan writes nothing, the apply writes the file's records, and the
+ * destroy leaves none, whatever the apply came to. Each step is recorded
+ * under its name; a plan that does not hold applies nothing.
+ *
+ * @param way.names - The names its three steps are recorded under.
+ * @param way.records - How many records the file asks for, all of one object.
+ * @param way.object - That object.
+ * @param way.by - What runs the commands, as the plan's step says it.
+ * @param org.env - Runs `env <words>` and answers its exit code, its `--json`
+ *   document and its error output.
+ * @param org.held - The records of the environment the target holds, or
+ *   undefined when the read failed. Asked under a label of the step.
+ * @param org.destroy - Deletes records by Id.
+ * @param org.record - Records a step: its name, whether it held, what it
+ *   counted, in words then in numbers.
+ * @param org.why - What a command's error output says of its failure.
+ * @returns Whether anything was applied.
+ */
+export function environmentSteps(
+  { names, records, object, by },
+  { env, held, destroy, record, why },
+) {
+  const before = held('before')?.length;
+  const planned = env('plan', '--accept-no-state');
+  const toWrite = envPlanned(planned.doc)[object] ?? 0;
+  const planOk =
+    planned.status === 0 &&
+    before !== undefined &&
+    toWrite === records &&
+    held('after-plan')?.length === before;
+  record(
+    names.plan,
+    planOk,
+    planned.doc?.actions
+      ? `${toWrite} ${object} record(s) to write, planned by ${by}; nothing written`
+      : why(planned.stderr),
+    planned.doc?.actions ? { toWrite } : undefined,
+  );
+  if (!planOk) return false;
+
+  try {
+    const applied = env('apply', '--accept-no-state', '--yes');
+    const now = held('applied')?.length;
+    record(
+      names.apply,
+      applied.status === 0 && applied.doc?.status === 'success' && now === before + records,
+      applied.doc?.status
+        ? `${applied.doc.status}, ${now ?? 'unknown'} of them in the target, ${before} before it`
+        : why(applied.stderr),
+      { written: now === undefined ? null : now - before },
+    );
+  } finally {
+    // What was applied goes, whatever the apply came to.
+    const destroyed = env('destroy', '--accept-automation', '--yes');
+    const strays = held('strays');
+    if ((strays?.length ?? 0) > 0) destroy(strays.map((row) => row.Id));
+    const left = strays === undefined ? undefined : strays.length - before;
+    record(
+      names.destroy,
+      destroyed.status === 0 && destroyed.doc?.status === 'success' && left === 0,
+      destroyed.doc?.status
+        ? `${destroyed.doc.status}, ${left ?? 'unknown'} of the environment's record(s) left` +
+            ((left ?? 0) > 0 ? ' (deleted after it)' : '')
+        : why(destroyed.stderr),
+      { left: left ?? null },
+    );
+  }
+  return true;
+}
+
+/**
  * The records an Autopilot run created, per object, from the ids its
  * `--json` summary prints: nothing else tells them from the target's own.
  */

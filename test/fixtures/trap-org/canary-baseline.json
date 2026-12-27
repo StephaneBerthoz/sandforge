@@ -102,6 +102,15 @@
   "env destroy": {
     "left": 0
   },
+  "env plan, this code": {
+    "toWrite": 3
+  },
+  "env apply, this code": {
+    "written": 3
+  },
+  "env destroy, this code": {
+    "left": 0
+  },
   "dataops backup": {
     "held": 1200,
     "orgCount": 1200

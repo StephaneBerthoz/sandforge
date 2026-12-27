@@ -73,7 +73,7 @@ test("says a removal was the weekly run's own where the module has none, and rea
 test('reads its counts from steps the canary records under those names', () => {
   const canary = read('scripts', 'canary.mjs');
   const baseline = JSON.parse(read('test', 'fixtures', 'trap-org', 'canary-baseline.json'));
-  assert.equal(MODULES.length, 7);
+  assert.equal(MODULES.length, 8);
   for (const { module, wrote, left } of MODULES) {
     for (const [step, count] of [wrote, ...left]) {
       assert.ok(canary.includes(`'${step}'`), `${module}: the canary records no step ${step}`);

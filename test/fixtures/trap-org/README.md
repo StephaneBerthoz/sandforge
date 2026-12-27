@@ -161,8 +161,8 @@ above, a comparison of the two orgs, then a Forge clone from the seeded account 
 (dry run, rehearsal, clone, verification, removal), a Frozen Dataset of `Trap Account 15` (selection, extraction, dry run,
 load, verification, removal with the sweep), an Autopilot copy of the source's leads (plan, run,
 removal), a Seed run (dry run, run with the same draws, removal), an environment of three accounts
-(`env plan`, `apply` and `destroy` of the `sandforge` package npm serves), then a DataOps backup of
-every contact, a DataOps masking of contacts of its own (dry run, masking, restore), and a Sync of a
+(`env plan`, `apply` and `destroy`, by the `sandforge` package npm serves, then by the one this
+checkout builds), then a DataOps backup of every contact, a DataOps masking of contacts of its own (dry run, masking, restore), and a Sync of a
 saved delta configuration (simulation, first run, delta run, removal). It removes what it wrote
 however the run ends, and prints counts and verdicts, never an id. `--skip-probes` leaves out the
 probes (about six minutes, and probe 17 takes one of the day's fifteen emails).
@@ -214,7 +214,9 @@ probes (about six minutes, and probe 17 takes one of the day's fifteen emails).
 - The environment (`canary-env.yaml`) runs from npm, `npx -y sandforge@latest env …`, outside the
   checkout: it proves the commands `ci-examples/` gives, at the release users get, not the platform
   that runs them. Its accounts are told by the value they carry in `Trap_Target_Only__c`, counted
-  before the plan, after the apply and after the destroy.
+  before the plan, after the apply and after the destroy. The same three steps then run with the
+  package this checkout builds (`node scripts/npm-package.mjs build`), under names that end in
+  `this code`: the environment commands of the next release, before anyone gets them.
 - The DataOps masking runs on three contacts the canary creates in the source, tagged in
   `Department`, which the GDPR template leaves alone: their masked fields read back changed, then,
   once the snapshot is restored, with the checksum they had before. They are deleted at the end.

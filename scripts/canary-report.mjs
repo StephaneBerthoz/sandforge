@@ -49,6 +49,11 @@ export const MODULES = [
     left: [['env destroy', 'left']],
   },
   {
+    module: 'An environment, from this code',
+    wrote: ['env apply, this code', 'written'],
+    left: [['env destroy, this code', 'left']],
+  },
+  {
     module: 'DataOps masking',
     wrote: ['dataops anonymize', 'masked'],
     // Taken back by the restore: the contacts the canary then deletes are its
