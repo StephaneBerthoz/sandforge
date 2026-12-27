@@ -82,7 +82,7 @@ export function anonymizedAs(
   selected: readonly string[],
   described: readonly FieldInfo[],
   rename: Readonly<Record<string, string>>,
-  write: Pick<AnonymizedWrite, 'targetFields'> = {},
+  write: Pick<AnonymizedWrite, 'targetFields' | 'shown'> = {},
 ): AnonymizedAs {
   const byName = new Map(described.map((field) => [field.name, field]));
   const chosen = new Set(selected);
@@ -101,7 +101,7 @@ export function anonymizedAs(
         type: field?.type ?? '',
         ...(field?.length !== undefined ? { length: field.length } : {}),
         ...(classification !== undefined ? { classification } : {}),
-        ...writtenFieldFacts(field, rename[name] ?? name, write.targetFields),
+        ...writtenFieldFacts(field, rename[name] ?? name, write.targetFields, write.shown),
       };
     }),
     methods,

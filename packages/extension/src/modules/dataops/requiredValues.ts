@@ -1,8 +1,8 @@
 /**
- * What a field the org requires is written with where the mode `everything`
- * would write it empty: a birthdate, a website, a country. Written empty, the
- * org refused the whole record for it (`REQUIRED_FIELD_MISSING`), and the
- * copy lacked a contact to be rid of a date.
+ * What a field the org requires is written with where an anonymization would
+ * write it empty: a birthdate, a website, a country. Written empty, the org
+ * refused the whole record for it (`REQUIRED_FIELD_MISSING`), and the copy
+ * lacked a contact to be rid of a date.
  *
  * Pure: a type in, a value out.
  */
@@ -45,4 +45,27 @@ export function madeUpWhereRequired(
   if (lower === 'url') return fits(`${NO_PAGE}/${drawn}`) ? `${NO_PAGE}/${drawn}` : NO_PAGE;
   if (!TEXT_TYPES.has(lower)) return undefined;
   return fits(`fake_${drawn}`) ? `fake_${drawn}` : drawn.slice(0, length);
+}
+
+/** Types whose value is one of a list the org holds. */
+const LISTED_TYPES: ReadonlySet<string> = new Set(['picklist', 'multipicklist']);
+
+/** Whether a field of the type takes a value of the org's own list, no made-up one. */
+export function takesOneOfItsList(type: string): boolean {
+  return LISTED_TYPES.has(type.toLowerCase());
+}
+
+/**
+ * Whether a run that empties a required field of the type may have written
+ * the very value read there: the one date, the one number it makes up, or a
+ * value of the list, the same for every record, which some of them held.
+ */
+export function mayBeWhatIsMadeUp(type: string, read: unknown): boolean {
+  if (takesOneOfItsList(type)) return typeof read === 'string' && read !== '';
+  const madeUp = madeUpWhereRequired(type, '00000000');
+  if (type.toLowerCase() === 'datetime') {
+    return typeof read === 'string' && Date.parse(read) === Date.parse(String(madeUp));
+  }
+  // A text and a web address are drawn from the value: never the one read.
+  return (typeof madeUp === 'number' || type.toLowerCase() === 'date') && read === madeUp;
 }

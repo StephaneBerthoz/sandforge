@@ -1554,7 +1554,7 @@ describe('ForgeAnonymizer', () => {
       expect(rows[0]).toMatchObject({
         Birth_Date__c: '1970-01-01',
         Born_At__c: '1970-01-01T00:00:00.000Z',
-        // Held to the org's own list: no made-up one is on it.
+        // Held to the org's own list, which nothing said here: no made-up one is on it.
         MailingStateCode: null,
       });
       expect(String(rows[0].Website)).toMatch(/^https:\/\/example\.invalid\/[0-9a-f]{8}$/);
@@ -1562,10 +1562,41 @@ describe('ForgeAnonymizer', () => {
       expect(rows[1].Website).not.toBe(rows[0].Website);
       // What the source holds empty stays so.
       expect(rows[1].Birth_Date__c).toBeNull();
-      // The mode standard empties what it did.
-      expect(
-        new ForgeAnonymizer(undefined, 'run-key').anonymize(request)[0].Birth_Date__c,
-      ).toBeNull();
+    });
+
+    it('makes up in the mode standard too what the org requires, a picklist from its own list, and empties the rest', () => {
+      const fields = [
+        { name: 'Birthdate', type: 'date', required: true as const },
+        { name: 'Gender__c', type: 'picklist', required: true as const },
+        { name: 'Marital_Status__c', type: 'picklist' },
+        { name: 'Wedding_Date__c', type: 'date' },
+      ];
+      const held = {
+        Birthdate: '1984-02-09',
+        Gender__c: 'Male',
+        Marital_Status__c: 'Married',
+        Wedding_Date__c: '2010-06-12',
+      };
+
+      const rows = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+        objectApiName: 'Contact',
+        records: [held, { ...held, Birthdate: null, Gender__c: null }],
+        sourceIds: ['003000000000001AAA', '003000000000002AAA'],
+        fields,
+        methods: {},
+        choiceOf: (_row, field) => (field === 'Gender__c' ? 'Undisclosed' : undefined),
+      });
+
+      expect(rows).toEqual([
+        {
+          Birthdate: '1970-01-01',
+          Gender__c: 'Undisclosed',
+          Marital_Status__c: null,
+          Wedding_Date__c: null,
+        },
+        // What the source holds empty stays so.
+        { Birthdate: null, Gender__c: null, Marital_Status__c: null, Wedding_Date__c: null },
+      ]);
     });
 
     it('replaces in the texts of a record the web address it empties there, and no other link', () => {

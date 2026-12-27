@@ -64,9 +64,13 @@ describe('writtenMethodOf', () => {
   it('says a long text redacted, and made up what the source requires', () => {
     expect(said('Case', 'Description', { type: 'textarea' })).toBe('redact');
     expect(said('Contact', 'Geboren_am__c', { type: 'date', required: true })).toBe('fake');
-    // The org holds a picklist to its own list, which is not known here.
+    // One value of the org's own list, the same for every record.
     const listed = { type: 'picklist', required: true } as const;
-    expect(said('Contact', 'Home__CountryCode__s', listed)).toBe('nullify');
+    expect(said('Contact', 'Home__CountryCode__s', listed)).toBe('fake');
+    for (const type of ['date', 'picklist']) {
+      const required = { type, required: true } as const;
+      expect(said('Contact', 'Gender__c', required, { everything: false }), type).toBe('fake');
+    }
   });
 
   it('says emptied a date, a number or a picked value in either mode: none takes the text of a method', () => {

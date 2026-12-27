@@ -31,10 +31,11 @@ import {
   shortTextsOf,
   type EveryPersonalFieldKind,
 } from '../dataops/everyPersonalField.js';
-import { madeUpWhereRequired } from '../dataops/requiredValues.js';
+import { madeUpWhereRequired, takesOneOfItsList } from '../dataops/requiredValues.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import { redactText } from '../dataops/textRedaction.js';
 import { redactShortTexts, valuesOfTheRow } from '../dataops/valuesOfTheRow.js';
+import type { RequiredChoice } from './stages/requiredPicklists.js';
 import { DistinctPseudonyms, keyedFieldOf } from './uniquePersonalFields.js';
 
 /** PII field info for anonymization. */
@@ -58,7 +59,7 @@ export interface PIIFieldInfo {
    */
   externalId?: boolean;
   unique?: boolean;
-  /** The target may not leave the field empty: the mode `everything` makes a value up there. */
+  /** The target may not leave the field empty: emptied, it takes a made-up value instead. */
   required?: true;
   /** The compound the field is a part of: what the mode `everything` tells an address's part by. */
   compoundFieldName?: string;
@@ -188,6 +189,11 @@ export interface ForgeAnonymizeRequest {
   texts?: readonly PIIFieldInfo[];
   /** The names of the run's other records a row's texts are read for (`NamesOfTheRun`). */
   names?: (row: number) => NamesAround | undefined;
+  /**
+   * The value a row takes in a picklist the target requires, no made-up one
+   * being on its list (`requiredChoices`). Absent, it is left empty.
+   */
+  choiceOf?: RequiredChoice;
 }
 
 /**
@@ -599,9 +605,7 @@ export class ForgeAnonymizer {
           field,
         );
       }
-      if (request.everything === true || redact.length > 0 || texts.length > 0) {
-        this.everythingOverrides(request, original, written, index);
-      }
+      this.pastTheMethods(request, original, written, index);
       if ('Id' in original) written['Id'] = original['Id'];
       // The fields asked are those of the source: one the row does not hold,
       // because the target lacks it or it was left out, stays out of it. The
@@ -612,14 +616,16 @@ export class ForgeAnonymizer {
   }
 
   /**
-   * What the mode `everything` writes whatever the category's method: an
-   * empty birthdate — a date no method but emptying replaces —, an empty
-   * state or country, which an org with state and country picklists holds to
-   * its list, an empty website or company number (`everythingEmpties`) — or,
-   * where the target requires the field, a made-up value of its type —, and a
-   * long text redacted where it stands: the emails, numbers and identifiers it
-   * holds replaced, and the values the row's other fields held replaced by what
-   * the run wrote there, then held to the length `fields` gives it, cut at a
+   * What a run writes past the category's method. In any mode, a made-up
+   * value of its type — of its list, for a picklist (`choiceOf`) — in a field
+   * the target requires and the run empties: left empty, a birthdate or a
+   * gender had the whole record refused. In the mode `everything`, an empty
+   * birthdate — a date no method but emptying replaces —, an empty state or
+   * country, which an org with state and country picklists holds to its list,
+   * an empty website or company number (`everythingEmpties`), and a long text
+   * redacted where it stands: the emails, numbers and identifiers it holds
+   * replaced, and the values the row's other fields held replaced by what the
+   * run wrote there, then held to the length `fields` gives it, cut at a
    * word. The texts a request names to redact are redacted so in any mode, and
    * nothing else is. The short texts it names (`texts`) have replaced what
    * proves to be personal data alone (`redactShortText`), the name, email and
@@ -628,7 +634,7 @@ export class ForgeAnonymizer {
    * @param row - The row's place among the records asked, to read what the
    *   source holds of it.
    */
-  private everythingOverrides(
+  private pastTheMethods(
     request: ForgeAnonymizeRequest,
     original: Record<string, unknown>,
     written: Record<string, unknown>,
@@ -639,18 +645,22 @@ export class ForgeAnonymizer {
     const texts: string[] = [...(request.redact ?? [])];
     /** The fields the mode empties, a made-up value where the target requires one. */
     const emptied = new Set<string>();
-    for (const field of request.everything === true ? request.fields : []) {
-      const kind = this.everythingKind(request.objectApiName, field);
-      if (everythingEmpties(kind, field.name)) written[field.name] = null;
-      if (written[field.name] === null) emptied.add(field.name);
+    for (const field of request.fields) {
+      if (request.everything === true) {
+        const kind = this.everythingKind(request.objectApiName, field);
+        if (everythingEmpties(kind, field.name)) written[field.name] = null;
+        if (written[field.name] === null) emptied.add(field.name);
+        if (kind === 'free_text' && !texts.includes(field.name)) texts.push(field.name);
+      }
       // Emptied, by the mode or by its category's method, a field the org
       // requires had the whole record refused.
       const held = original[field.name];
       if (field.required === true && written[field.name] === null && isHeld(held)) {
         written[field.name] =
-          madeUpWhereRequired(field.type, digest(String(held)), field.length) ?? null;
+          (takesOneOfItsList(field.type)
+            ? request.choiceOf?.(row, field.name, written)
+            : madeUpWhereRequired(field.type, digest(String(held)), field.length)) ?? null;
       }
-      if (kind === 'free_text' && !texts.includes(field.name)) texts.push(field.name);
     }
     const short = (request.texts ?? []).filter(
       (field) => !texts.includes(field.name) && typeof original[field.name] === 'string',

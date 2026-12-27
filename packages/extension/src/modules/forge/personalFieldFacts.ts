@@ -12,7 +12,7 @@ import type { AnonymizationMethod, ForgeGraphNode, ForgePiiFieldFacts } from '@s
 
 import { takesNoText } from '../autopilot/SmartAnonymizer.js';
 import { everythingEmpties, everythingKindOf } from '../dataops/everyPersonalField.js';
-import { madeUpWhereRequired } from '../dataops/requiredValues.js';
+import { madeUpWhereRequired, takesOneOfItsList } from '../dataops/requiredValues.js';
 import type {
   ForgeAnonymizationMethods,
   ForgeAnonymizer,
@@ -48,7 +48,7 @@ export function personalFieldFactsOf(
  * that of its category, but `nullify` where the run empties the field
  * whatever the method, `redact` for a long text the mode `everything`
  * redacts where it stands, and `fake` where a field the source requires
- * takes a made-up value for being emptied.
+ * takes a made-up value, or one value of its list, for being emptied.
  *
  * A graph that kept no type is read by the names alone: a long text it does
  * not tell is said by its category.
@@ -81,9 +81,8 @@ export function writtenMethodOf(
     chosen === 'nullify' || takesNoText(field.type) || everythingEmpties(kind, fieldName);
   if (!emptied) return { method: chosen, userOverridden: chosen !== usual };
   const madeUp =
-    everything &&
     facts?.required === true &&
-    madeUpWhereRequired(field.type, '00000000') !== undefined;
+    (takesOneOfItsList(field.type) || madeUpWhereRequired(field.type, '00000000') !== undefined);
   return {
     method: madeUp ? 'fake' : 'nullify',
     userOverridden: !madeUp && chosen === 'nullify' && usual !== 'nullify',

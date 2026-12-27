@@ -1161,6 +1161,38 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
     });
   });
 
+  it('gives a field the org classified, which the other org requires, one date or the first value of its list', async () => {
+    const spec = partialCopy({
+      objects: [{ objectApiName: 'Contact', fields: { Birthdate: GDPR, Gender__c: GDPR } }],
+      refused: [],
+    });
+    Object.assign(spec.objects[1]!.rows[0]!, { Birthdate: '1984-02-09', Gender__c: 'Female' });
+    const required = { createable: true, nillable: false, defaultedOnCreate: false };
+    const target = scratchTarget().withObject('Contact', [
+      ...describedFields({ personAccounts: true, multiCurrency: true }).Contact.filter(
+        ({ name }) => name !== 'Birthdate',
+      ),
+      { ...required, name: 'Birthdate', type: 'date' },
+      {
+        ...required,
+        name: 'Gender__c',
+        type: 'picklist',
+        picklistValues: [
+          { value: 'Unknown', active: false },
+          { value: 'Undisclosed', active: true },
+          { value: 'Female', active: true },
+        ],
+      },
+    ]);
+
+    const { conversion } = await converted(spec, target, { mask: true });
+
+    expect(contactOf(conversion)).toMatchObject({
+      Birthdate: '1970-01-01',
+      Gender__c: 'Undisclosed',
+    });
+  });
+
   it('asks no org the classification of a replay that does not mask, and masks nothing', async () => {
     const readClassification = vi.fn();
     const { conversion } = await converted(

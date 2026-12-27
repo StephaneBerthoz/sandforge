@@ -1450,6 +1450,12 @@ export async function checkpointToDataset(
       ...(mode === 'everything' ? { everything: true } : {}),
       ...(redact.length > 0 ? { redact } : {}),
       ...(names ? { names } : {}),
+      // A picklist the other org requires takes the first value of its list.
+      choiceOf: (_row, name) =>
+        target.describes
+          .get(objectApiName)
+          ?.fields.find((field) => field.name === name)
+          ?.picklistValues?.find(({ active }) => active)?.value,
     });
     list.forEach((record, index) => {
       record.fields = anonymized?.[index] ?? record.fields;

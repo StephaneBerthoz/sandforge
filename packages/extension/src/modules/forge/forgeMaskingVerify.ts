@@ -79,6 +79,7 @@ import {
   type MaskingRuleKept,
 } from '../dataops/maskingVerification.js';
 import { RECORDS_PER_CALL, isRecordId, readRecordsById } from '../dataops/RecordRemoval.js';
+import { mayBeWhatIsMadeUp } from '../dataops/requiredValues.js';
 import { fieldsSomeoneWrites, holdsFullName } from '../dataops/runFullNames.js';
 import { CompaniesOfTheRun } from './companiesOfTheRun.js';
 import { PeopleOfTheRun } from './peopleOfTheRun.js';
@@ -247,6 +248,8 @@ function ofObject<T>(map: Readonly<Record<string, T>> | undefined, object: strin
 interface VerifiedField {
   name: string;
   type: string;
+  /** The org may not leave it empty: emptied, the run wrote a value of its own there. */
+  required?: true;
   /** The compound it is a part of, as the describe gives it. */
   compoundFieldName?: string;
   /** Of a lookup, the objects it points at. */
@@ -258,14 +261,15 @@ function fieldsOf(described: unknown): VerifiedField[] {
   const fields = (described as { fields?: unknown } | null)?.fields;
   if (!Array.isArray(fields)) return [];
   return fields.flatMap((field: unknown) => {
-    const { name, type, compoundFieldName, referenceTo } = (field ?? {}) as Partial<
-      Record<keyof VerifiedField, unknown>
+    const { name, type, compoundFieldName, referenceTo, nillable } = (field ?? {}) as Partial<
+      Record<keyof VerifiedField | 'nillable', unknown>
     >;
     return typeof name === 'string'
       ? [
           {
             name,
             type: typeof type === 'string' ? type : '',
+            ...(nillable === false ? { required: true as const } : {}),
             ...(typeof compoundFieldName === 'string' ? { compoundFieldName } : {}),
             ...(Array.isArray(referenceTo) && referenceTo.length > 0
               ? { referenceTo: referenceTo.map(String) }
@@ -318,6 +322,12 @@ interface ObjectPlan {
   sourceGone: number;
   /** How the run wrote each field, by its target name lower-cased. */
   writtenAs: Map<string, WrittenAs>;
+  /**
+   * The type of each anonymized field the target requires, by its name there
+   * lower-cased: a value the run writes in place of nothing — one date, one
+   * value of a picklist — may be the one read (`mayBeWhatIsMadeUp`).
+   */
+  required: Map<string, string>;
   /** The email and phone fields of the copies read for a contact point, by target name. */
   reach: Map<string, MaskingReachableAs>;
   reached: Map<string, MaskingReachable>;
@@ -466,6 +476,7 @@ export async function verifyCloneMasking(
       changed: 0,
       sourceGone: 0,
       writtenAs: new Map(),
+      required: new Map(),
       reach: new Map(),
       reached: new Map(),
       searched: new Map(),
@@ -806,6 +817,7 @@ export async function verifyCloneMasking(
           for (const field of fieldsOf(described)) {
             const type = field.type.toLowerCase();
             const lower = field.name.toLowerCase();
+            if (field.required && anonymized.has(lower)) plan.required.set(lower, type);
             // Read for a name of the run: a text someone writes, the run not whole.
             if (
               (named.length > 0 || anyCompany) &&
@@ -957,7 +969,10 @@ export async function verifyCloneMasking(
       ...(options.signal ? { signal: options.signal } : {}),
       now,
       asItsRuleWrites: (rule, kept) => {
-        const as = plans.get(rule.objectApiName)?.writtenAs.get(rule.fieldApiName.toLowerCase());
+        const plan = plans.get(rule.objectApiName);
+        const as = plan?.writtenAs.get(rule.fieldApiName.toLowerCase());
+        const required = plan?.required.get(rule.fieldApiName.toLowerCase());
+        if (required !== undefined && mayBeWhatIsMadeUp(required, kept)) return true;
         if (as === 'redacted') return true;
         if (as === 'unticked') return kept === false;
         if (typeof kept !== 'string') return false;

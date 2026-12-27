@@ -187,6 +187,7 @@ import {
   type RecordTypeReadNote,
   type RecordTypeValues,
 } from './stages/RecordTypePicklists.js';
+import { requiredChoicesOf } from './stages/requiredPicklists.js';
 import type { RecordTypePicklists } from '../../core/metadata/recordTypePicklists.js';
 import {
   CurrencyReplacementTally,
@@ -5753,6 +5754,7 @@ export class ForgeExecutor {
       ...(anonymization.everything ? { everything: true } : {}),
       ...(texts.length > 0 ? { texts } : {}),
       ...(names ? { names } : {}),
+      choiceOf: requiredChoicesOf(write, fieldInfos, sources),
     });
   }
 
@@ -19662,8 +19664,8 @@ export class ForgeExecutor {
         enabled: config.expandOrphanParents,
         maxExpansions: config.maxOrphanParentExpansions,
         anonymize: state.anonymize
-          ? (name, payload, source, fields, map, shown) =>
-              this.anonymizeRows(state, name, [payload], [source], fields, map, { shown })[0]
+          ? (name, payload, source, fields, map, write) =>
+              this.anonymizeRows(state, name, [payload], [source], fields, map, write)[0]
           : undefined,
         writtenByTheRun: (objectApiName) => state.anonymizedAsWritten.fieldsOf(objectApiName),
         contactPoints: state.contactPoints ?? undefined,
@@ -19981,7 +19983,7 @@ export class ForgeExecutor {
         sources,
         fieldInfos,
         config.fieldMappings[node.objectApiName] ?? {},
-        { upsert, targetFields },
+        { upsert, targetFields, recordTypes: recordTypes?.byRecordType },
       );
 
       // The texts the user chose to cut, cut to the target's length: last, on

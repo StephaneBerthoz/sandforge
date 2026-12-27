@@ -20,6 +20,7 @@
 import type { ForgeFieldsAnonymized } from '@sandforge/shared';
 
 import type { FieldInfo } from './ForgeExecutor.js';
+import type { RecordTypeValues } from './stages/RecordTypePicklists.js';
 import type { UpsertOfThePage } from './uniquePersonalFields.js';
 
 /** Add names to an object's set, none when there are none: no entry is empty. */
@@ -47,9 +48,11 @@ export interface AnonymizedWrite {
   targetFields?: readonly FieldInfo[];
   /**
    * The same describe for a parent from outside the scope, read for what the
-   * target shows alone (`notInTarget`).
+   * target shows alone (`notInTarget`) and for what it requires.
    */
   shown?: readonly FieldInfo[];
+  /** What the record type of each row allows of the target's picklists, when it was read. */
+  recordTypes?: ReadonlyMap<string, RecordTypeValues>;
 }
 
 /** A row about to be written. */

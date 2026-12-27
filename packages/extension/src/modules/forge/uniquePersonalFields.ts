@@ -581,17 +581,23 @@ export class DistinctPseudonyms {
  * the name the field is written by, is the one that refuses a value twice —,
  * that the target may not leave it empty, by its word or, where it is not
  * read, by the source's, and the compound it is a part of.
+ *
+ * @param shown - The target's fields for a parent from outside the scope,
+ *   read for what it requires alone.
  */
 export function writtenFieldFacts(
   source: { unique?: boolean; nillable?: boolean; compoundFieldName?: string } | undefined,
   written: string,
   target?: ReadonlyArray<{ name: string; unique?: boolean; nillable?: boolean }>,
+  shown: ReadonlyArray<{ name: string; nillable?: boolean }> | undefined = target,
 ): { unique?: true; required?: true; compoundFieldName?: string } {
   const inTarget = target?.find((field) => field.name === written);
   const unique = source?.unique === true || inTarget?.unique === true;
   return {
     ...(unique ? { unique: true } : {}),
-    ...((inTarget ?? source)?.nillable === false ? { required: true } : {}),
+    ...((shown?.find((field) => field.name === written) ?? source)?.nillable === false
+      ? { required: true }
+      : {}),
     ...(source?.compoundFieldName ? { compoundFieldName: source.compoundFieldName } : {}),
   };
 }

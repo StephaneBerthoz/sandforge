@@ -67,7 +67,9 @@ import {
   type PicklistChangeTally,
   type RecordTypePicklistReads,
   type RecordTypeReadNote,
+  type RecordTypeValues,
 } from './RecordTypePicklists.js';
+import type { AnonymizedWrite } from '../anonymizedAsWritten.js';
 import {
   fieldsToLeaveOut,
   sentAgainNote,
@@ -140,9 +142,10 @@ export interface OrphanExpansionInput {
    * map: a field `--map` renames is in the payload under the target's name,
    * where a method looking for the source's found nothing to anonymize. And
    * with the fields the target shows of the object, when it described it:
-   * the run names apart those it could write to none (`notInTarget`). The
-   * parent goes as the source holds it too: its texts name the phone it has
-   * there, not the fictional one in the payload.
+   * the run names apart those it could write to none (`notInTarget`), and
+   * leaves none it requires empty, a picklist among what its record type
+   * allows. The parent goes as the source holds it too: its texts name the
+   * phone it has there, not the fictional one in the payload.
    */
   anonymize?: (
     objectApiName: string,
@@ -150,7 +153,7 @@ export interface OrphanExpansionInput {
     source: Readonly<Record<string, unknown>>,
     fields: FieldInfo[],
     rename: Readonly<Record<string, string>>,
-    shown?: readonly FieldInfo[],
+    write: Pick<AnonymizedWrite, 'shown' | 'recordTypes'>,
   ) => Record<string, unknown>;
   /**
    * The fields of an object whose value the run writes itself on a parent,
@@ -724,11 +727,20 @@ export class OrphanExpander {
     }
     // Checked while `RecordTypeId` is still the source's, as the run's rows
     // are: what the record types allow is read by it.
+    let recordTypes: ReadonlyMap<string, RecordTypeValues> | undefined;
     if (targetSets) {
       const asRead = new Set(
         [...effectiveCreatable].filter((name) => !excluded.has(name) && !rename[name]),
       );
-      await this.checkPicklists(input, objectName, r, cleaned, targetSets, asRead, renamed);
+      recordTypes = await this.checkPicklists(
+        input,
+        objectName,
+        r,
+        cleaned,
+        targetSets,
+        asRead,
+        renamed,
+      );
     }
     const mapped =
       recordTypeMapper && recordTypeMappings
@@ -746,14 +758,10 @@ export class OrphanExpander {
     if (typeof typed === 'string' && typed !== '') asRead['RecordTypeId'] = typed;
     else if (namesMasterRecordType(asRead['RecordTypeId'])) delete asRead['RecordTypeId'];
     const payload = anonymize
-      ? anonymize(
-          objectName,
-          mapped,
-          { ...r, Id: sourceRecordId },
-          fields,
-          rename,
-          targetSets?.fields,
-        )
+      ? anonymize(objectName, mapped, { ...r, Id: sourceRecordId }, fields, rename, {
+          shown: targetSets?.fields,
+          recordTypes,
+        })
       : mapped;
     // Copied as read, an activated order or contract was refused — "choose
     // Draft" — and the child that needed it with it. It goes in as a draft,
@@ -958,6 +966,7 @@ export class OrphanExpander {
    *   read with: createable in both orgs, neither excluded nor renamed.
    * @param renamed - The fields written under a rename, which the field map
    *   answers for: not checked, as a row's are not.
+   * @returns What the parent's record type allows, when it was read.
    */
   private async checkPicklists(
     input: OrphanExpansionInput,
@@ -967,7 +976,7 @@ export class OrphanExpander {
     sets: TargetFieldSets,
     written: ReadonlySet<string>,
     renamed: ReadonlySet<string>,
-  ): Promise<void> {
+  ): Promise<ReadonlyMap<string, RecordTypeValues> | undefined> {
     const reads = input.recordTypePicklists
       ? await input.recordTypePicklists.forRows({
           objectApiName: objectName,
@@ -1012,5 +1021,6 @@ export class OrphanExpander {
       renamed,
     );
     input.picklistChanges?.add(objectName, changes);
+    return reads?.byRecordType;
   }
 }

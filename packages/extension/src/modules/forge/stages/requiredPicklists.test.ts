@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+
+import type { RecordTypePicklist } from '../../../core/metadata/recordTypePicklists.js';
+import type { FieldInfo } from '../ForgeExecutor.js';
+import type { RecordTypeValues } from './RecordTypePicklists.js';
+import { requiredChoices } from './requiredPicklists.js';
+
+const picklist = (name: string, values: string[], over: Partial<FieldInfo> = {}): FieldInfo => ({
+  name,
+  type: 'picklist',
+  queryable: true,
+  createable: true,
+  isReference: false,
+  nillable: false,
+  restrictedPicklist: true,
+  picklistValues: values,
+  ...over,
+});
+
+const PATIENT = '012000000000001AAA';
+const DOCTOR = '012000000000002AAA';
+
+const recordTypes = (
+  byType: Record<string, Record<string, RecordTypePicklist>>,
+): Map<string, RecordTypeValues> =>
+  new Map(
+    Object.entries(byType).map(([id, picklists]) => [
+      id,
+      { recordType: id, picklists: new Map(Object.entries(picklists)) },
+    ]),
+  );
+
+describe('requiredChoices', () => {
+  it('gives every row the first active value of the list, whatever each held', () => {
+    const choose = requiredChoices([picklist('Gender__c', ['X', 'F', 'M'])], [{}, {}]);
+
+    expect(choose(0, 'Gender__c', { Gender__c: null })).toBe('X');
+    expect(choose(1, 'Gender__c', { Gender__c: null })).toBe('X');
+  });
+
+  it('keeps to what the record type of the row allows, its default first', () => {
+    const choose = requiredChoices(
+      [picklist('Gender__c', ['X', 'F', 'M'])],
+      [{ RecordTypeId: PATIENT }, { RecordTypeId: DOCTOR }],
+      recordTypes({
+        [PATIENT]: { Gender__c: { values: ['F', 'M'], defaultValue: null } },
+        [DOCTOR]: { Gender__c: { values: ['F', 'M'], defaultValue: 'M' } },
+      }),
+    );
+
+    expect(choose(0, 'Gender__c', { Gender__c: null })).toBe('F');
+    expect(choose(1, 'Gender__c', { Gender__c: null })).toBe('M');
+  });
+
+  it('gives a dependent picklist a value its controlling field allows, emptied with it or not', () => {
+    const state: RecordTypePicklist = {
+      values: ['CA', 'BC', 'QC'],
+      defaultValue: 'CA',
+      allowedByControllingValue: new Map([
+        ['US', new Set(['CA'])],
+        ['CN', new Set(['BC', 'QC'])],
+      ]),
+    };
+    const choose = requiredChoices(
+      [
+        picklist('State__c', ['CA', 'BC', 'QC'], { controllerName: 'Country__c' }),
+        picklist('Country__c', ['CN', 'US']),
+      ],
+      [{ RecordTypeId: PATIENT }],
+      recordTypes({
+        [PATIENT]: {
+          State__c: state,
+          Country__c: { values: ['CN', 'US'], defaultValue: null },
+        },
+      }),
+    );
+
+    // Read as it is written, and before it is: the same country, a state of it.
+    expect(choose(0, 'State__c', { State__c: null, Country__c: null })).toBe('BC');
+    expect(choose(0, 'Country__c', { State__c: 'BC', Country__c: null })).toBe('CN');
+    expect(choose(0, 'State__c', { State__c: null, Country__c: 'US' })).toBe('CA');
+  });
+
+  it('gives nothing where no value of the field is known', () => {
+    const choose = requiredChoices([picklist('Gender__c', [])], [{}]);
+
+    expect(choose(0, 'Gender__c', { Gender__c: null })).toBeUndefined();
+    expect(choose(0, 'Elsewhere__c', { Elsewhere__c: null })).toBeUndefined();
+  });
+
+  it('ends on two picklists each said to depend on the other', () => {
+    const choose = requiredChoices(
+      [
+        picklist('A__c', ['a'], { controllerName: 'B__c' }),
+        picklist('B__c', ['b'], { controllerName: 'A__c' }),
+      ],
+      [{}],
+    );
+
+    expect(choose(0, 'A__c', { A__c: null, B__c: null })).toBe('a');
+  });
+});

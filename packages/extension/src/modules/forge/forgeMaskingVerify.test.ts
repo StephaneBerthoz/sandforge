@@ -584,6 +584,49 @@ describe('verifyCloneMasking', () => {
     expect(ticked.verdict).toBe('left');
   });
 
+  it('counts no value left where the target requires a field the run writes the same on every copy', async () => {
+    const fields = [
+      ...CONTACT_FIELDS,
+      { name: 'Birthdate', type: 'date', nillable: false },
+      { name: 'Gender__c', type: 'picklist', nillable: false },
+      { name: 'Marital_Status__c', type: 'picklist', nillable: true },
+    ];
+    const source = sourceRows();
+    Object.assign(source[SOURCE_1]!, {
+      Birthdate: '1984-02-09',
+      Gender__c: 'Female',
+      Marital_Status__c: 'Married',
+    });
+    // A source anonymized before holds the date the run writes.
+    Object.assign(source[SOURCE_2]!, {
+      Birthdate: '1970-01-01',
+      Gender__c: 'Male',
+      Marital_Status__c: 'Single',
+    });
+    const target = targetRows();
+    for (const row of Object.values(target)) {
+      Object.assign(row, {
+        Birthdate: '1970-01-01',
+        Gender__c: 'Female',
+        Marital_Status__c: 'Married',
+      });
+    }
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(source, { fields }), target: orgOf(target, { fields }) },
+      cloneOf({
+        anonymized: { Contact: ['LastName', 'Birthdate', 'Gender__c', 'Marital_Status__c'] },
+      }),
+      OPTIONS,
+    );
+
+    const said = (name: string) => verified.objects[0]!.fields.find((f) => f.fieldApiName === name);
+    expect(said('Birthdate')).toMatchObject({ compared: 2, left: 0, asItsRuleWrites: 1 });
+    expect(said('Gender__c')).toMatchObject({ compared: 2, left: 0, asItsRuleWrites: 1 });
+    // One it may leave empty is emptied: the value read there was left.
+    expect(said('Marital_Status__c')).toMatchObject({ left: 1, leftIds: [TARGET_1] });
+  });
+
   it('reads a field the run wrote under another name by that name in the target', async () => {
     const target = targetRows();
     for (const row of Object.values(target)) {

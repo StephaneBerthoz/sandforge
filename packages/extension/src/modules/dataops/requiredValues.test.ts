@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { madeUpWhereRequired } from './requiredValues.js';
+import { madeUpWhereRequired, mayBeWhatIsMadeUp } from './requiredValues.js';
 
 describe('madeUpWhereRequired', () => {
   it('makes up a value of the field’s type, one that is no one’s', () => {
@@ -30,5 +30,23 @@ describe('madeUpWhereRequired', () => {
     ]) {
       expect(madeUpWhereRequired(type, '1f0c9a2b'), type).toBeUndefined();
     }
+  });
+});
+
+describe('mayBeWhatIsMadeUp', () => {
+  it('says so of the one date and the one number made up, and of any value of a list', () => {
+    expect(mayBeWhatIsMadeUp('date', '1970-01-01')).toBe(true);
+    expect(mayBeWhatIsMadeUp('datetime', '1970-01-01T00:00:00.000+0000')).toBe(true);
+    expect(mayBeWhatIsMadeUp('double', 0)).toBe(true);
+    expect(mayBeWhatIsMadeUp('picklist', 'Female')).toBe(true);
+  });
+
+  it('says no of what the run writes otherwise on each record, and of an empty value', () => {
+    expect(mayBeWhatIsMadeUp('date', '1984-02-09')).toBe(false);
+    expect(mayBeWhatIsMadeUp('datetime', '1984-02-09T00:00:00.000+0000')).toBe(false);
+    expect(mayBeWhatIsMadeUp('double', 12)).toBe(false);
+    expect(mayBeWhatIsMadeUp('string', 'fake_00000000')).toBe(false);
+    expect(mayBeWhatIsMadeUp('email', 'jane@corp-sample.example')).toBe(false);
+    expect(mayBeWhatIsMadeUp('picklist', null)).toBe(false);
   });
 });

@@ -704,6 +704,11 @@ describe('writtenFieldFacts', () => {
       required: true,
     });
     expect(writtenFieldFacts({}, 'Born__c', [{ name: 'Born__c' }])).toEqual({});
+    // Of a parent from outside the scope, the target is read for that alone.
+    const shown = [{ name: 'Born__c', nillable: false, unique: true }];
+    expect(writtenFieldFacts({ nillable: true }, 'Born__c', undefined, shown)).toEqual({
+      required: true,
+    });
   });
 
   it('says the compound the source gives the field, whatever name it is written by', () => {
