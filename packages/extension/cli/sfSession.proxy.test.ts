@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { orgNotReachedOf } from '../src/core/common/orgNotReached.js';
+import { resetSfReading } from '../src/core/connection/sfRun.js';
 import {
   closedPort,
   companyProxy,
@@ -6,7 +11,9 @@ import {
   orgOverTls,
   refusalPage,
 } from '../src/test/companyProxy.js';
-import { makeConn } from './sfSession.js';
+import { stubSf, type StubSf } from '../src/test/stubSf.js';
+import { SfSessionError } from './sfFailure.js';
+import { loadOrg, makeConn } from './sfSession.js';
 
 /*
  * The connections of the command lines, which are made apart from the panel's
@@ -64,5 +71,166 @@ describe('makeConn', () => {
       code: 'ECONNREFUSED',
       said: expect.stringContaining('did not answer') as unknown,
     });
+  });
+});
+
+/*
+ * sf waits half a minute for a network that is down, for each of its commands,
+ * then gives the session it had stored with a warning, or says of a scratch
+ * org that its Dev Hub holds no information about it.
+ */
+describe('loadOrg, where sf could not reach Salesforce', () => {
+  let folder: string;
+
+  beforeEach(() => {
+    resetSfReading();
+    folder = mkdtempSync(join(tmpdir(), 'sandforge-not-reached-'));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  /** An `sf` that answers as `body` says, behind the proxy at `port`; `noProxy` in NO_PROXY. */
+  function behind(port: number, body: string, noProxy = ''): StubSf {
+    const stub = stubSf(join(folder, 'bin'), body);
+    vi.stubEnv('PATH', stub.path);
+    for (const name of ['http_proxy', 'HTTP_PROXY', 'https_proxy', 'no_proxy']) {
+      vi.stubEnv(name, undefined);
+    }
+    vi.stubEnv('HTTPS_PROXY', `http://jane:s3cret@127.0.0.1:${port}`);
+    vi.stubEnv('NO_PROXY', noProxy);
+    return stub;
+  }
+
+  /** What sf answers of an org whose session it could not renew, and for what reason. */
+  const notRenewed = (connectedStatus: string): string => `
+    print(line.startsWith('org auth')
+      ? { status: 0, result: { accessToken: 'stored-token' },
+          warnings: ['Unable to refresh auth for org. Access token may be stale.'] }
+      : { status: 0, result: { username: 'dev@example.test',
+            instanceUrl: 'https://${ORG_HOST}', connectedStatus: '${connectedStatus}' },
+          warnings: ['unable to refresh auth for org'] });
+  `;
+
+  /** What sf answers of a scratch org whose Dev Hub it could not ask. */
+  const NO_SCRATCH_INFO = `
+    print({ status: 1, name: 'NoScratchInfo', exitCode: 1,
+      message: 'No information for scratch org with ID 00D000000000001 found in Dev Hub hub@example.test.' });
+    process.exitCode = 1;
+  `;
+
+  const refusalOf = (): Promise<SfSessionError> =>
+    loadOrg('DEV').then(
+      () => expect.fail('the org was loaded'),
+      (err: unknown) => err as SfSessionError,
+    );
+
+  it('says the proxy that refuses, and asks sf for no token it would wait as long for', async () => {
+    const proxy = await companyProxy([refusalPage('407 Proxy Authentication Required', PAGE)]);
+    try {
+      const sf = behind(proxy.port, notRenewed('fetch failed'));
+
+      const refusal = await refusalOf();
+
+      expect(refusal).toBeInstanceOf(SfSessionError);
+      expect(refusal.code).toBe('PROXY_REFUSED');
+      expect(refusal.message).toBe(
+        `DEV was not reached. The proxy HTTPS_PROXY names, http://127.0.0.1:${proxy.port}, ` +
+          `refused the call to ${ORG_HOST}: it did not take the user and the password it was ` +
+          'given (HTTP 407 Proxy Authentication Required). Check the user and the password in ' +
+          'HTTPS_PROXY, each special character as its %XX code, or name a proxy there that takes ' +
+          'this machine without them. Then try again. Nothing was read from DEV.',
+      );
+      // What doctor says it from, the org named its own way.
+      expect(orgNotReachedOf(refusal)?.said).toMatch(/^The proxy HTTPS_PROXY names/);
+      expect(sf.starts()).toEqual(['org display --target-org DEV --json']);
+    } finally {
+      proxy.close();
+    }
+  });
+
+  it('says the proxy that is down, under the code of an org not reached', async () => {
+    behind(await closedPort(), notRenewed('fetch failed'));
+
+    const refusal = await refusalOf();
+
+    expect(refusal.code).toBe('ORG_TEMPORARILY_UNREACHABLE');
+    expect(refusal.message).toMatch(
+      /^DEV was not reached\. The proxy HTTPS_PROXY names, .* did not answer \(connect ECONNREFUSED/,
+    );
+  });
+
+  it('leaves a login that ended to the sign-in, whatever the network does', async () => {
+    const org = await orgOverTls((_request, response) => {
+      response.writeHead(401, { 'content-type': 'application/json' });
+      response.end('[{"message":"Session expired","errorCode":"INVALID_SESSION_ID"}]');
+    });
+    const proxy = await companyProxy([], { tunnelTo: org.port });
+    try {
+      const sf = behind(proxy.port, notRenewed('expired access/refresh token'));
+
+      const refusal = await refusalOf();
+
+      expect(refusal.code).toBe('SESSION_REFUSED');
+      expect(refusal.message).toContain('Sign in to it again');
+      expect(sf.starts()).toHaveLength(2);
+      expect(proxy.asked).toEqual([`${ORG_HOST}:443`]);
+    } finally {
+      proxy.close();
+      org.close();
+    }
+  });
+
+  it('goes on with the stored session where the org answers and sf alone could not reach it', async () => {
+    const org = await orgOverTls((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end('[]');
+    });
+    const proxy = await companyProxy([], { tunnelTo: org.port });
+    try {
+      behind(proxy.port, notRenewed('fetch failed'));
+
+      expect((await loadOrg('DEV')).accessToken).toBe('stored-token');
+    } finally {
+      proxy.close();
+      org.close();
+    }
+  });
+
+  it('says why a scratch org has no information, through the proxy sf takes whatever NO_PROXY names', async () => {
+    const proxy = await companyProxy([refusalPage('403 Forbidden', PAGE)]);
+    try {
+      behind(proxy.port, NO_SCRATCH_INFO, 'salesforce.com');
+
+      const refusal = await refusalOf();
+
+      expect(refusal.code).toBe('PROXY_REFUSED');
+      expect(refusal.message).toMatch(
+        /^DEV was not reached\. The proxy .* refused the call to login\.salesforce\.com \(HTTP 403/,
+      );
+      expect(proxy.asked).toEqual(['login.salesforce.com:443']);
+    } finally {
+      proxy.close();
+    }
+  });
+
+  it("keeps sf's own words of a scratch org where the network answers", async () => {
+    const salesforce = await orgOverTls((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end('[]');
+    });
+    const proxy = await companyProxy([], { tunnelTo: salesforce.port });
+    try {
+      behind(proxy.port, NO_SCRATCH_INFO);
+
+      expect((await refusalOf()).message).toMatch(
+        /^sf could not show DEV: No information for scratch org with ID/,
+      );
+    } finally {
+      proxy.close();
+      salesforce.close();
+    }
   });
 });

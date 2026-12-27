@@ -49,8 +49,11 @@ import { stopProcessTree } from './stopProcessTree.js';
 /** How long `sf --version` may take before the CLI is said to be missing. */
 const CLI_VERSION_TIMEOUT_MS = 30_000;
 
-/** Longest `sf org list` may run: a CLI start and a call to every org it holds. */
-const ORG_LIST_TIMEOUT_MS = 30_000;
+/**
+ * Longest `sf org list` may run: a CLI start and a call to every org it holds,
+ * all at once, each given up on after 32 s where the network is down.
+ */
+const ORG_LIST_TIMEOUT_MS = SF_READ_TIMEOUT_MS;
 
 /**
  * Longest `sf org login jwt` or `sf org login sfdx-url` may run: a CLI start,

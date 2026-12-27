@@ -27,11 +27,14 @@ import {
   refreshTokenViaCli,
   type CliCredentials,
 } from '../src/core/connection/ConnectionHelper.js';
-import { sfDocumentOf } from '../src/core/connection/sfDocument.js';
+import { cliLoginEnded } from '../src/core/connection/cliLoginEnded.js';
+import { sessionNotRenewed, sfDocumentOf } from '../src/core/connection/sfDocument.js';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import { askSf, quoted, type SfAnswer } from '../src/core/connection/sfRun.js';
 import { SF_ALIAS_RE } from './commandLine.js';
 import {
+  mayBeTheNetwork,
+  notReachedRefusal,
   sessionRefusal,
   sessionRenewedWords,
   sfDisplayFailure,
@@ -42,6 +45,8 @@ import { hearRefusedSession, noteRefusedSession } from '../src/core/connection/r
 import { kindShown, signInLine } from '../src/core/connection/signInLine.js';
 import { withTokenFreeIdentity } from '../src/core/connection/tokenFreeIdentity.js';
 import { sayingWhoAnswered } from '../src/core/connection/whoAnswered.js';
+import { whyNotReached } from '../src/core/connection/whyNotReached.js';
+import { orgNotReachedOf } from '../src/core/common/orgNotReached.js';
 import { startFirstCountAt } from '../src/core/precheck/orgKindLive.js';
 
 /** The version of the API every connection of the command lines speaks. */
@@ -119,23 +124,60 @@ const shownSchema = z
 /** What `sf org display` showed of an org. */
 type ShownSession = z.infer<typeof shownSchema>;
 
+/** Where every org signs in, a Dev Hub `sf` does not name among them. */
+const SIGN_IN_HOST = 'https://login.salesforce.com';
+
+/** The environment as `sf` reads its proxy from it: NO_PROXY unread. */
+function withoutNoProxy(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const name of ['no_proxy', 'NO_PROXY']) delete env[name];
+  return env;
+}
+
 /**
- * What `sf org display` shows of `alias`, and how many times it ran to show
- * it: twice where its first answer came through no pipe ({@link askSf}).
+ * Refuse `alias` with why nothing at `url` is reached from here, when nothing
+ * is: asked where `sf` failed as it does with no network, or behind a proxy
+ * that refuses it, whose own words say neither.
+ *
+ * @throws {SfSessionError} When the call reached no one at `url`.
+ */
+async function refuseNotReached(
+  alias: string,
+  url: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<void> {
+  const nobody = { alias, username: '', instanceUrl: url, accessToken: '' };
+  // Not heard: it has no session, and an org that says so has ended none.
+  const why = await whyNotReached(connectionOf(nobody, env));
+  if (why !== undefined) throw notReachedRefusal(alias, why);
+}
+
+/** The refusal of an org `sf org display` did not show, for the network where it is to blame. */
+async function refuseDisplay(alias: string, err: unknown): Promise<never> {
+  if (mayBeTheNetwork(err)) await refuseNotReached(alias, SIGN_IN_HOST, withoutNoProxy());
+  throw sfDisplayFailure(alias, err);
+}
+
+/**
+ * What `sf org display` shows of `alias`, whether it said that it could not
+ * renew the session, and how many times it ran to show it: twice where its
+ * first answer came through no pipe ({@link askSf}).
  *
  * @throws {SfSessionError} When `sf` is missing, gives no answer, or answers
  *   with an error or with no JSON.
  */
-async function displayOf(alias: string): Promise<{ shown: ShownSession; runs: number }> {
+async function displayOf(
+  alias: string,
+): Promise<{ shown: ShownSession; notRenewed: boolean; runs: number }> {
   let answer: SfAnswer;
   try {
     answer = await askSf(['org', 'display', '--target-org', alias, '--json']);
   } catch (err: unknown) {
-    throw sfDisplayFailure(alias, err);
+    return refuseDisplay(alias, err);
   }
   const { stdout, stderr, runs, failure } = answer;
   if (failure) {
-    throw sfDisplayFailure(alias, Object.assign(new Error(failure.message), { stdout, stderr }));
+    return refuseDisplay(alias, Object.assign(new Error(failure.message), { stdout, stderr }));
   }
   const document = sfDocumentOf(stdout);
   if (document === undefined) {
@@ -147,7 +189,11 @@ async function displayOf(alias: string): Promise<{ shown: ShownSession; runs: nu
     );
   }
   const shown = shownSchema.safeParse(document.result ?? {});
-  return { shown: shown.success ? shown.data : {}, runs };
+  return {
+    shown: shown.success ? shown.data : {},
+    notRenewed: sessionNotRenewed(document),
+    runs,
+  };
 }
 
 /**
@@ -163,6 +209,7 @@ async function tokenOf(
   try {
     return await readToken(alias, { instanceUrl });
   } catch (err: unknown) {
+    if (mayBeTheNetwork(err)) await refuseNotReached(alias, instanceUrl);
     if (err instanceof SfNoAnswerError) throw sfDisplayFailure(alias, err);
     const said = err instanceof NoSfTokenError ? err.said : extractErrorMessage(err);
     throw sessionRefusal(
@@ -182,9 +229,10 @@ const SESSION_CHECK_TIMEOUT_MS = 20_000;
  * stored: an expired session went on to the command's first read, and a clone
  * ended on the stack of its INVALID_SESSION_ID, with neither the org nor the
  * sign-in named. A login that ended may leave a token that still works, and
- * any failure but a refused session is left to the command's own first read.
+ * any failure but a refused session, or an org not reached, is left to the
+ * command's own first read.
  *
- * @throws {SfSessionError} When the org refuses the session.
+ * @throws {SfSessionError} When the org refuses the session, or is not reached.
  */
 async function refuseEndedSession(org: SfOrg, shown: ShownSession): Promise<void> {
   try {
@@ -194,6 +242,8 @@ async function refuseEndedSession(org: SfOrg, shown: ShownSession): Promise<void
       timeout: SESSION_CHECK_TIMEOUT_MS,
     });
   } catch (err: unknown) {
+    const notReached = orgNotReachedOf(err);
+    if (notReached !== undefined) throw notReachedRefusal(org.alias, notReached);
     if (!isAuthError(err)) return;
     const status = typeof shown.connectedStatus === 'string' ? shown.connectedStatus : '';
     const why = status === '' || status === 'Connected' ? '' : ` (${quoted(status) ?? ''})`;
@@ -237,7 +287,7 @@ export async function loadOrg(
   // it whenever show-access-token did not answer, sending that sentence as the
   // token. The extension's read tries show-access-token first and takes
   // display's token only where it is a real one.
-  const { shown, runs } = await displayOf(alias);
+  const { shown, notRenewed, runs } = await displayOf(alias);
   // A scratch org past its expiration date is gone: Salesforce deletes it. Its
   // stored token still reads as one, and the first call came back HTTP 420
   // with an HTML page on an expired one (2026-11-13), the display saying
@@ -264,6 +314,11 @@ export async function loadOrg(
       alias,
       `sf org display did not return a usable session for alias '${alias}'`,
     );
+  }
+  // Asked for the token next, sf would wait for a network that is down as long
+  // as it just did.
+  if (notRenewed && !cliLoginEnded(String(shown.connectedStatus))) {
+    await refuseNotReached(alias, shown.instanceUrl);
   }
   const live = await tokenOf(alias, shown, shown.instanceUrl, readToken);
   if (!isUsableAccessToken(live.accessToken)) {

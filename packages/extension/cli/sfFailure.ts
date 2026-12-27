@@ -9,15 +9,18 @@
 
 import { SF_CLI_INSTALL_URL, SF_CLI_MISSING_MESSAGE } from '@sandforge/shared';
 import { isNetworkError } from '../src/core/common/isNetworkError.js';
+import { ProxyRefusedError, type OrgNotReachedError } from '../src/core/common/orgNotReached.js';
 import { withoutWebPage } from '../src/core/common/webPage.js';
 import { cliLoginEnded } from '../src/core/connection/cliLoginEnded.js';
-import { sfDocumentOf } from '../src/core/connection/sfDocument.js';
+import { sfDocumentOf, type SfDocument } from '../src/core/connection/sfDocument.js';
 import { SfNoAnswerError, sfIsMissing } from '../src/core/connection/SfNoAnswerError.js';
 import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
 import { doctorCommand } from './invocation.js';
 import {
   noteRefusal,
+  ORG_TEMPORARILY_UNREACHABLE,
   ORG_UNKNOWN,
+  PROXY_REFUSED,
   SESSION_REFUSED,
   SF_MISSING,
   SF_SILENT,
@@ -30,7 +33,13 @@ export { sfIsMissing };
 /** What `sf` could not do for an alias, as `--json` codes it. */
 export type SfSessionCode = Extract<
   NotedCode,
-  'SF_MISSING' | 'SF_SILENT' | 'SF_TIMEOUT' | 'ORG_UNKNOWN' | 'SESSION_REFUSED'
+  | 'SF_MISSING'
+  | 'SF_SILENT'
+  | 'SF_TIMEOUT'
+  | 'ORG_UNKNOWN'
+  | 'SESSION_REFUSED'
+  | 'PROXY_REFUSED'
+  | 'ORG_TEMPORARILY_UNREACHABLE'
 >;
 
 /**
@@ -49,8 +58,9 @@ export class SfSessionError extends Error {
     readonly alias: string,
     readonly reason: string,
     readonly code: SfSessionCode = SESSION_REFUSED,
+    options?: ErrorOptions,
   ) {
-    super(`${reason} Nothing was read from ${alias}.`);
+    super(`${reason} Nothing was read from ${alias}.`, options);
     this.name = 'SfSessionError';
     // A refusal, not a fault: the clone and the cleanup print a fault's stack
     // after FATAL, and the frames of this one would bury what to do.
@@ -116,12 +126,48 @@ export function sessionRenewedWords(alias: string, kind?: string): string {
  */
 export function sessionRefusal(alias: string, why: string, kind?: string): SfSessionError {
   const said = why.replace(/[.\s]+$/, '');
+  return isNetworkError(why)
+    ? new SfSessionError(
+        alias,
+        `${said}. Run again once the network answers.`,
+        ORG_TEMPORARILY_UNREACHABLE,
+      )
+    : new SfSessionError(alias, `${said}. ${signInAgain(alias, kind)}`);
+}
+
+/**
+ * The refusal of an org nothing on this machine reaches, `why` kept as its
+ * cause: `sandforge doctor` says it from there, the org named its own way.
+ */
+export function notReachedRefusal(alias: string, why: OrgNotReachedError): SfSessionError {
   return new SfSessionError(
     alias,
-    isNetworkError(why)
-      ? `${said}. Run again once the network answers.`
-      : `${said}. ${signInAgain(alias, kind)}`,
+    `${alias} was not reached. ${why.said} ${why.fix}`,
+    why instanceof ProxyRefusedError ? PROXY_REFUSED : ORG_TEMPORARILY_UNREACHABLE,
+    { cause: why },
   );
+}
+
+/**
+ * Whether what `sf` failed with may come of a network that is down or a proxy
+ * that refuses: it ran past its limit, it says so, or it found no information
+ * about a scratch org, which is all it says when the Dev Hub did not answer.
+ *
+ * @param err - As {@link sfDisplayFailure} takes it.
+ */
+export function mayBeTheNetwork(err: unknown): boolean {
+  if (err instanceof SfNoAnswerError) return err.why === 'timeout';
+  const document = documentSaid(err);
+  return document?.name === 'NoScratchInfo' || isNetworkError(document?.message ?? err);
+}
+
+/** The document `sf` printed as it failed. */
+function documentSaid(err: unknown): SfDocument | undefined {
+  const { stdout, stderr } = (typeof err === 'object' && err !== null ? err : {}) as {
+    stdout?: unknown;
+    stderr?: unknown;
+  };
+  return sfDocumentOf(stdout) ?? sfDocumentOf(stderr);
 }
 
 /**
@@ -165,11 +211,8 @@ export function sfDisplayFailure(
       SF_MISSING,
     );
   }
-  const failed = (typeof err === 'object' && err !== null ? err : {}) as {
-    stdout?: unknown;
-    stderr?: unknown;
-  };
-  const document = sfDocumentOf(failed.stdout) ?? sfDocumentOf(failed.stderr);
+  const failed = (typeof err === 'object' && err !== null ? err : {}) as { stderr?: unknown };
+  const document = documentSaid(failed);
   if (
     document?.name === 'NamedOrgNotFoundError' ||
     /^No authorization information found for /.test(document?.message ?? '')

@@ -987,6 +987,32 @@ describe('OrgHandler', () => {
     });
   });
 
+  it('sends the orgs an import found no way to back to the network, which a login goes through too', async () => {
+    deps.sfdxBridge = {
+      isCliAvailable: vi.fn().mockResolvedValue(true),
+      listOrgs: vi.fn(async (onUnreadable?: (org: SfdxUnreadableOrg) => void) => {
+        const left = { username: 'dev@acme.example', orgId: '', why: 'notConnected' } as const;
+        onUnreadable?.({ ...left, alias: 'dev', reason: 'the CLI reports fetch failed' });
+        onUnreadable?.({ ...left, alias: 'old', reason: 'the CLI reports RefreshTokenAuthError' });
+        return [];
+      }),
+    } as unknown as HandlerDeps['sfdxBridge'];
+
+    await handler.handle(createMsg('org:connect', { orgId: '', authMethod: 'sfdx_import' }));
+
+    const error = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls
+      .map(([m]) => m as BaseMessage & { payload: Record<string, unknown> })
+      .find((m) => m.type === 'org:error');
+    expect(error?.payload['message']).toBe(
+      'The Salesforce CLI found no way to these orgs, so they were not imported: dev (the CLI ' +
+        'reports fetch failed). Check the network of this machine, or the proxy HTTPS_PROXY ' +
+        'names, then import them again. The Salesforce CLI cannot reach these orgs, so they were ' +
+        'not imported: old (the CLI reports RefreshTokenAuthError). Log in to each again with ' +
+        'the CLI, or use Log in with your browser; a scratch org past its date is gone, create ' +
+        'a new one.',
+    );
+  });
+
   describe('the Reconnect of one org whose login the CLI can no longer renew', () => {
     /** The CLI leaves the org asked for out, for `reason`. */
     const reconnect = async (

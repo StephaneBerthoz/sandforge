@@ -29,13 +29,19 @@ import { stopProcessTree } from './stopProcessTree.js';
 /** The most one `sf` run may print. */
 export const MAX_BUFFER = 10 * 1024 * 1024; // 10 MB
 
+/** Longest an `sf` that reaches no org may run, as `sf --version`: a CLI start with its plugins. */
+export const SF_START_TIMEOUT_MS = 30_000;
+
 /**
  * Longest a read of one org through `sf` may run: a CLI start with its
  * plugins, a session refreshed over the network and one call to the org. Past
  * it the process is hung, and without a bound one stuck org held its caller,
  * and the startup sweep behind it, forever.
+ *
+ * Where the network is down `sf` tries again for 32 s before it says so: at 30
+ * it was stopped two seconds short of naming what failed.
  */
-export const SF_READ_TIMEOUT_MS = 30_000;
+export const SF_READ_TIMEOUT_MS = 45_000;
 
 /**
  * How long past its limit a run may keep its caller waiting. The limit of
@@ -422,8 +428,8 @@ async function silenceSaid(
     locateSf(),
     // Read as the command was: a pipe that brings nothing has no version either.
     piped === undefined
-      ? readThroughFiles(sfLine(['--version']), SF_READ_TIMEOUT_MS)
-      : runThroughPipes(['--version'], SF_READ_TIMEOUT_MS),
+      ? readThroughFiles(sfLine(['--version']), SF_START_TIMEOUT_MS)
+      : runThroughPipes(['--version'], SF_START_TIMEOUT_MS),
   ]);
   const said = quoted(version.stdout);
   const folders = sfInstallsIn(location);

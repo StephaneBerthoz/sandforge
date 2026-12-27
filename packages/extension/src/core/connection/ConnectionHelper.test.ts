@@ -1123,14 +1123,14 @@ describe('ConnectionHelper', () => {
         );
         await vi.waitFor(() => expect(mockExec).toHaveBeenCalledTimes(1));
 
-        await vi.advanceTimersByTimeAsync(31_000);
+        await vi.advanceTimersByTimeAsync(46_000);
         expect(outcome).toBe('pending');
         expect(mockExecFile).not.toHaveBeenCalled();
 
         await vi.advanceTimersByTimeAsync(1_000);
         expect(outcome).toBeInstanceOf(Error);
         expect((outcome as Error).message).toMatch(
-          /^ORG_AUTH_EXPIRED: The session with "test-org".*sf did not answer within 30 s — check the Salesforce CLI/,
+          /^ORG_AUTH_EXPIRED: The session with "test-org".*sf did not answer within 45 s — check the Salesforce CLI/,
         );
         // A hung sf is not run again for the two remaining reads.
         expect(mockExec).toHaveBeenCalledTimes(1);

@@ -8,7 +8,7 @@ import { stubSf, type StubSf } from '../../test/stubSf.js';
 import { refreshTokenViaCli } from './ConnectionHelper.js';
 import { SfdxBridge } from './SfdxBridge.js';
 import { SfNoAnswerError } from './SfNoAnswerError.js';
-import { askSf, resetSfReading } from './sfRun.js';
+import { askSf, resetSfReading, SF_READ_TIMEOUT_MS } from './sfRun.js';
 
 /**
  * `sf` as a process of its own, started and read as the extension and the
@@ -169,6 +169,30 @@ describe('askSf', () => {
     expect(stub.starts()).toHaveLength(1);
   });
 
+  it('hears an sf out that gives up on a dead network after 32 s, where it was stopped at 30', async () => {
+    const givenUp = join(folder, 'given-up');
+    const stub = sf(`${ANSWERS}
+      const { existsSync } = require('node:fs');
+      const waiting = setInterval(() => {
+        if (!existsSync(${JSON.stringify(givenUp)})) return;
+        clearInterval(waiting);
+        print({ ...answer, warnings: ['unable to refresh auth for org'] });
+      }, 20);
+    `);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const asked = askSf(DISPLAY);
+      await vi.waitFor(() => expect(stub.starts()).toHaveLength(1), { timeout: paced(8_000) });
+      // What sf took behind a proxy that is down: two calls, each tried six times.
+      await vi.advanceTimersByTimeAsync(32_300);
+      writeFileSync(givenUp, '');
+
+      expect((await asked).stdout).toContain('unable to refresh auth');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('stops an sf that hangs once its pipe brought nothing, as slow, and leaves no file behind', async () => {
     const stub = sf(`if (!piped) setTimeout(() => undefined, 60_000);`);
 
@@ -308,7 +332,7 @@ describe('askSf', () => {
           },
           { timeout: paced(8_000) },
         );
-        await vi.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(SF_READ_TIMEOUT_MS);
 
         expect((await found).map(({ org }) => org.username)).toEqual([
           'one@example.com',
@@ -321,8 +345,8 @@ describe('askSf', () => {
         [
           expect.objectContaining({
             username: 'slow@example.com',
-            reason: 'sf did not answer within 30 s — check the Salesforce CLI',
-            said: expect.objectContaining({ code: 'cliTimedOut', params: { seconds: 30 } }),
+            reason: 'sf did not answer within 45 s — check the Salesforce CLI',
+            said: expect.objectContaining({ code: 'cliTimedOut', params: { seconds: 45 } }),
             // It says nothing of the login, which may stand.
             why: 'noToken',
           }),

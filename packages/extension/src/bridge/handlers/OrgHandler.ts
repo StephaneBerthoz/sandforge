@@ -33,6 +33,7 @@ import {
   orgUpdatePayloadSchema,
 } from '../validatePayload.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { isNetworkError } from '../../core/common/isNetworkError.js';
 import {
   getConnectionPool,
   getJsforceConnection,
@@ -111,7 +112,7 @@ const TYPE_ON_IMPORT_TIMEOUT_MS = 15_000;
 
 /**
  * Longest the launcher's import of one org waits for the CLI to give it: its
- * display and its token read, each process of the CLI bounded at 30 s, and the
+ * display and its token read, each process of the CLI bounded at 45 s, and the
  * org's own answer, at 15 s. Past it the line says so, and nothing is saved.
  */
 const CLI_IMPORT_ONE_TIMEOUT_MS = 120_000;
@@ -678,8 +679,18 @@ export class OrgHandler implements DomainHandler {
     const named = (orgs: readonly SfdxUnreadableOrg[]): string =>
       orgs.map((org) => `${orgDisplayName(org)} (${org.reason})`).join('; ');
     const noToken = unreadable.filter((org) => org.why !== 'notConnected');
-    const notConnected = unreadable.filter((org) => org.why === 'notConnected');
+    const left = unreadable.filter((org) => org.why === 'notConnected');
+    // A login goes through the network that failed: none is asked for.
+    const noWay = left.filter((org) => isNetworkError(org.reason));
+    const notConnected = left.filter((org) => !noWay.includes(org));
     const message = [
+      ...(noWay.length > 0
+        ? [
+            `The Salesforce CLI found no way to these orgs, so they were not imported: ` +
+              `${named(noWay)}. Check the network of this machine, or the proxy HTTPS_PROXY ` +
+              'names, then import them again.',
+          ]
+        : []),
       ...(notConnected.length > 0
         ? [
             `The Salesforce CLI cannot reach these orgs, so they were not imported: ` +
@@ -691,7 +702,7 @@ export class OrgHandler implements DomainHandler {
         ? [`No access token from the Salesforce CLI, so not imported: ${named(noToken)}`]
         : []),
     ].join(' ');
-    const leftOut = [...notConnected, ...noToken].map((org) => ({
+    const leftOut = [...noWay, ...notConnected, ...noToken].map((org) => ({
       org: orgDisplayName(org),
       reason: org.said ?? { text: org.reason },
       next: nextOf(org.reason, org.said, org.why === 'notConnected'),

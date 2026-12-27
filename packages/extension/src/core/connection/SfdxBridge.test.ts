@@ -248,7 +248,8 @@ describe('SfdxBridge', () => {
       expect(mockExec).toHaveBeenCalledWith(
         'sf org list --json',
         expect.objectContaining({
-          timeout: 30_000,
+          // Behind a proxy that is down, sf says so of each org after 32 s.
+          timeout: 45_000,
           maxBuffer: 10 * 1024 * 1024,
           windowsHide: true,
         }),
@@ -663,7 +664,7 @@ describe('SfdxBridge', () => {
       const logged = output.join('\n');
       expect(logged).toContain('sf org list --json printed nothing, on its pipe or to a file.');
       expect(logged).toMatch(
-        /first run: \d+\.\d s of the 30 s allowed, exit code 0, stdout 0 chars, stderr 0 chars;/,
+        /first run: \d+\.\d s of the 45 s allowed, exit code 0, stdout 0 chars, stderr 0 chars;/,
       );
       expect(logged).toMatch(
         /run with its output sent to files: ended with exit code 0 after \d+\.\d s, with 0 chars in its stdout file and 0 in its stderr file;/,
@@ -676,21 +677,21 @@ describe('SfdxBridge', () => {
       expect(logged).not.toContain(home);
     });
 
-    it('says the run reached its limit when it lasted the 30 s it was allowed', async () => {
+    it('says the run reached its limit when it lasted the 45 s it was allowed', async () => {
       Object.defineProperty(process, 'platform', { value: 'linux' });
       vi.useFakeTimers({ toFake: ['Date'] });
       try {
         scriptSf({
           pipe: { stdout: '', stderr: '' },
-          pipeTakesMs: 30_000,
+          pipeTakesMs: 45_000,
           file: { stdout: '', stderr: '' },
         });
 
         await expect(bridge.listOrgs()).rejects.toThrow(
-          'It ran 30.0 s, its 30 s limit, and exited with code 0.',
+          'It ran 45.0 s, its 45 s limit, and exited with code 0.',
         );
         expect(output.join('\n')).toContain(
-          'first run: 30.0 s of the 30 s allowed (it reached the limit), exit code 0',
+          'first run: 45.0 s of the 45 s allowed (it reached the limit), exit code 0',
         );
       } finally {
         vi.useRealTimers();
@@ -985,7 +986,7 @@ describe('SfdxBridge', () => {
         expect(mockExecFile).toHaveBeenCalledWith(
           'sf',
           ['org', 'auth', 'show-access-token', '-o', 'admin@uat.example', '--json'],
-          expect.objectContaining({ timeout: 30_000 }),
+          expect.objectContaining({ timeout: 45_000 }),
           expect.any(Function),
         );
         expect(imported.credentials.accessToken).toBe('00D000000000001AAA!live-session');

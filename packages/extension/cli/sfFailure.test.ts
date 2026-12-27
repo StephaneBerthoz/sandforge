@@ -116,7 +116,7 @@ describe('what sf said when it could not show an org', () => {
       'sandbox',
     );
 
-    expect(refusal.code).toBe('SESSION_REFUSED');
+    expect(refusal.code).toBe('ORG_TEMPORARILY_UNREACHABLE');
     expect(refusal.message).toBe(
       'sf gave no session for DEV: request failed, reason: getaddrinfo ENOTFOUND ' +
         'example.invalid. Run again once the network answers. Nothing was read from DEV.',

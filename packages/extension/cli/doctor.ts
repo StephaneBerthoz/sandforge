@@ -37,7 +37,7 @@ import {
 } from '../src/core/connection/sfEnvironment.js';
 import { signInLine } from '../src/core/connection/signInLine.js';
 import {
-  SF_READ_TIMEOUT_MS,
+  SF_START_TIMEOUT_MS,
   askSf,
   quoted,
   seconds,
@@ -860,7 +860,7 @@ function processDeps(asked: DoctorAsked): Omit<DoctorDeps, 'version'> {
     ask: askSf,
     listOrgs: sfOrgListReader(),
     readOrg: readOrgKind,
-    sfTimeoutMs: SF_READ_TIMEOUT_MS,
+    sfTimeoutMs: SF_START_TIMEOUT_MS,
     clock: () => Date.now(),
     say: (line) => {
       (asked.json ? process.stderr : process.stdout).write(`${line}\n`);

@@ -9,11 +9,16 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => 
   refreshTokenViaCli: vi.fn(),
 }));
 
+// Asked where sf fails as it does with no network: no test calls Salesforce.
+vi.mock('../src/core/connection/whyNotReached.js', () => ({ whyNotReached: vi.fn() }));
+
 import { createServer, type IncomingMessage } from 'node:http';
 import { connect, createServer as createTcpServer, type AddressInfo, type Socket } from 'node:net';
 import { NoSfTokenError, refreshTokenViaCli } from '../src/core/connection/ConnectionHelper.js';
 import { SfNoAnswerError } from '../src/core/connection/SfNoAnswerError.js';
 import { askSf, type SfAnswer } from '../src/core/connection/sfRun.js';
+import { whyNotReached } from '../src/core/connection/whyNotReached.js';
+import { OrgNotReachedError } from '../src/core/common/orgNotReached.js';
 import * as live from '../src/core/precheck/orgKindLive.js';
 import { SfSessionError } from './sfFailure.js';
 import { setDefaults as setRequestDefaults } from 'jsforce/lib/request';
@@ -311,6 +316,27 @@ describe('loadOrg', () => {
       expect(readToken).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('says why Salesforce is not reached, where sf ran past its limit without a word of it', async () => {
+    const why = new OrgNotReachedError('The proxy hung up.', 'Check it.', { code: 'ECONNREFUSED' });
+    const slow = new SfNoAnswerError('timeout', 'sf did not answer within 45 s');
+    const readToken = vi.fn().mockRejectedValue(slow);
+    for (const which of ['the token', 'the display']) {
+      if (which === 'the display') mockAskSf.mockRejectedValue(slow);
+      vi.mocked(whyNotReached).mockResolvedValueOnce(why);
+
+      const refusal = await loadOrg('DEV', readToken).catch((err: unknown) => err);
+
+      expect(refusal, which).toMatchObject({
+        code: 'ORG_TEMPORARILY_UNREACHABLE',
+        message: 'DEV was not reached. The proxy hung up. Check it. Nothing was read from DEV.',
+        cause: why,
+      });
+    }
+    expect(readToken).toHaveBeenCalledTimes(1);
+    const asked = vi.mocked(whyNotReached).mock.calls.map(([conn]) => conn.instanceUrl);
+    expect(asked).toEqual(['https://example.my.salesforce.com', 'https://login.salesforce.com']);
+  });
 
   it('reads the org past a warning sf printed before its JSON', async () => {
     mockAskSf.mockResolvedValue(

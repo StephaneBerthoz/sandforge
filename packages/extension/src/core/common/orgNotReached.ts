@@ -164,6 +164,11 @@ function wasTheProxys(reason: string, target: URL): boolean {
   return port === undefined || port !== (target.port || '443');
 }
 
+/** What to do about a host nothing reached, no proxy being to blame. */
+export const CHECK_NETWORK =
+  'Check the network of this machine, then try again. Where it goes out through a proxy, ' +
+  'HTTPS_PROXY names it.';
+
 /** What to do about a proxy that gave no answer at all. */
 function noAnswerFix(proxy: NamedProxy): string {
   return `Check that address, or empty ${proxy.namedBy} where this machine needs no proxy. Then try again.`;
@@ -219,8 +224,7 @@ export function notReached(
   }
   return new OrgNotReachedError(
     `${target.host} could not be reached (${why}).`,
-    'Check the network of this machine, then try again. Where it goes out through a proxy, ' +
-      'HTTPS_PROXY names it.',
+    CHECK_NETWORK,
     options,
   );
 }
