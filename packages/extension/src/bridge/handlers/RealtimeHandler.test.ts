@@ -1044,7 +1044,10 @@ describe('RealtimeHandler', () => {
 
     await handler.handle(start());
 
-    expect(access.writer).toHaveBeenCalledWith('org-target');
+    expect(access.writer).toHaveBeenCalledTimes(1);
+    const handed = vi.mocked(access.writer).mock.calls[0];
+    expect(handed[0]).toBe('org-target');
+    expect(handed.some((each: unknown) => each instanceof AbortSignal)).toBe(false);
   });
 
   it('forgets where an org’s channels were read to', async () => {

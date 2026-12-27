@@ -43,6 +43,7 @@ import { targetWriteFieldsOf } from '../../modules/sync/targetWriteFields.js';
 import { applyPlanFor } from '../../modules/realtime/applyPlan.js';
 import { REALTIME_CLIENT_ID, changeEventChannel } from '../../modules/realtime/changeEvent.js';
 import { fayeTransport, type CometdTransport } from '../../modules/realtime/cometdTransport.js';
+import { readApiBudget } from '../../modules/forge/ForgeRunGate.js';
 import {
   CHANNEL_MEMBERS_QUERY,
   channelMembersOf,
@@ -62,6 +63,7 @@ import {
 } from '../../modules/realtime/RealtimeSession.js';
 import { ReplayStore } from '../../modules/realtime/ReplayStore.js';
 import { openSessionRun, sessionStatusOf } from '../../modules/realtime/sessionRun.js';
+import { sessionSplitting } from '../../modules/realtime/sessionSplitting.js';
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import type { BackupRecordFiles } from '../../modules/sync/syncOverwrites.js';
 import type { HeldChange } from '../../modules/realtime/RealtimeApplier.js';
@@ -103,8 +105,14 @@ export interface RealtimeOrgAccess {
    * @param calls - Told of each call the write sends, as a Sync run's writer
    *   tells its run (`BulkDataWriterDeps.calls`): what the session keeps of
    *   what it writes.
+   * @param onLimits - Told, after a write, what the limits of the target's
+   *   automation have cost the session, once one refused a call.
    */
-  writer(orgId: string, calls?: WriterCalls): TargetWrite;
+  writer(
+    orgId: string,
+    calls?: WriterCalls,
+    onLimits?: (notes: readonly string[]) => void,
+  ): TargetWrite;
   /** A Tooling API query on an org, every record of it. */
   tooling(orgId: string, soql: string): Promise<Record<string, unknown>[]>;
 }
@@ -154,7 +162,13 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
         },
       };
     },
-    writer(orgId, calls) {
+    writer(orgId, calls, onLimits) {
+      // One for the session, its writer being made again for each write: the
+      // size a limit called for is learned once (`sessionSplitting`).
+      const splittingNow = sessionSplitting({
+        requestsLeft: async () => (await readApiBudget(await connect(orgId))).remaining,
+        log: (message) => deps.log(message),
+      });
       return async (config, records, contactPoints) => {
         const pooled = await connect(orgId);
         // The same session, announcing itself: the org writes the client id
@@ -176,6 +190,10 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           // record: the writer is made again for each write, the record lives
           // as long as the session.
           ...(calls ? { calls } : {}),
+          // A burst whose call passes a limit of the target's automation goes
+          // again smaller, as a Sync run's records do.
+          splitOnLimits: true,
+          splitting: await splittingNow(),
         });
         const dataSync = new DataSync({
           upsert: (objectName, externalIdField, rows, batchSize) =>
@@ -189,7 +207,14 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
             ),
           ...(contactPoints ? { contactPoints } : {}),
         });
-        return dataSync.write(config, records);
+        try {
+          return await dataSync.write(config, records);
+        } finally {
+          const notes = writer
+            .limitReports()
+            .flatMap((report) => report.notes.map((note) => `${report.objectApiName}: ${note}`));
+          if (notes.length > 0) onLimits?.(notes);
+        }
       };
     },
     async tooling(orgId, soql) {
@@ -623,9 +648,10 @@ export class RealtimeHandler implements DomainHandler {
               log: (message) => this.deps.log(message),
             })
           : undefined;
-      const write = run
-        ? run.write(this.access.writer(parsed.targetOrgId, run.calls))
-        : this.access.writer(parsed.targetOrgId);
+      const inner = this.access.writer(parsed.targetOrgId, run?.calls, (notes) =>
+        session.sayLimits(notes),
+      );
+      const write = run ? run.write(inner) : inner;
       // The emails and phone numbers of every change written neutralized, as
       // a Sync run's are, unless the session keeps them for the objects found
       // by Id or an external id, or the saved configuration an object is
@@ -795,7 +821,8 @@ export class RealtimeHandler implements DomainHandler {
           sessionId: session.sessionId,
           watchedObjects: outcome.subscribed,
           refused: outcome.refused,
-          notes: outcome.notes,
+          // Read as the answer goes: a first batch may have been written since.
+          notes: session.snapshot().notes,
           ...(encryptedLeftOut.length > 0 ? { encryptedLeftOut } : {}),
           ...(snapshot.error ? { error: snapshot.error } : {}),
         }),

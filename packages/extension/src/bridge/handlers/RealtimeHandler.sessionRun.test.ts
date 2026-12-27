@@ -162,7 +162,15 @@ function leadChange(replayId: number, changeType: string, values: Record<string,
  * that takes every row: what reaches the target is what the jsforce calls
  * were given.
  */
-function setup(options: { targetRows?: Array<Record<string, unknown>> } = {}) {
+function setup(
+  options: {
+    targetRows?: Array<Record<string, unknown>>;
+    /** Most records a call may hold before a trigger of the target passes a limit on it. */
+    automationTakes?: number;
+    /** The API requests the target has left today; not told when absent. */
+    requestsLeft?: number;
+  } = {},
+) {
   const broker = createMockBroker();
   const configStore = memoryConfigStore();
   let n = 0;
@@ -191,6 +199,10 @@ function setup(options: { targetRows?: Array<Record<string, unknown>> } = {}) {
   const sobject = {
     upsert: vi.fn(async (rows: Array<Record<string, unknown>>) => {
       sent.push(`upsert ${rows.map((row) => String(row.Ext__c)).join(',')}`);
+      if (rows.length > (options.automationTakes ?? Infinity)) {
+        // Rolled back whole, each row refused with the limit, as the org answers.
+        return rows.map(() => ({ success: false, errors: [LIMIT_REFUSAL] }));
+      }
       return rows.map((row) =>
         row.Ext__c === 'K1'
           ? { id: TARGET_LEAD, success: true, created: false }
@@ -202,8 +214,14 @@ function setup(options: { targetRows?: Array<Record<string, unknown>> } = {}) {
       return ids.map((id) => ({ id, success: true }));
     }),
   };
+  const limits = vi.fn(async () =>
+    options.requestsLeft === undefined
+      ? {}
+      : { DailyApiRequests: { Max: 100_000, Remaining: options.requestsLeft } },
+  );
   vi.mocked(getJsforceConnection).mockResolvedValue({
     instanceUrl: 'https://target.example.invalid',
+    request: limits,
     describe: async () => ({
       name: 'Lead',
       createable: true,
@@ -237,8 +255,15 @@ function setup(options: { targetRows?: Array<Record<string, unknown>> } = {}) {
       ([message]) => message as BaseMessage & { payload: Record<string, unknown> },
     );
   const ofType = (type: string) => posted().filter((m) => m.type === type);
-  return { handler, access, transport, runs, backups, sent, ofType, broker };
+  return { handler, access, transport, runs, backups, sent, ofType, broker, limits };
 }
+
+/** A trigger that runs a query per record, on a call of more than it can take. */
+const LIMIT_REFUSAL = {
+  statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+  message: 'Lead_Trigger: System.LimitException: Too many SOQL queries: 101',
+  fields: [],
+};
 
 let requestCounter = 0;
 function request(type: string, payload?: Record<string, unknown>): InboundRequest {
@@ -452,5 +477,79 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     expect(started.payload).toMatchObject({ success: false });
     expect(handler.isRunning(String(started.payload.sessionId))).toBe(false);
     expect(await runs.list()).toEqual([]);
+  });
+});
+
+describe('RealtimeHandler — a call the target’s automation refuses for a Salesforce limit', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    clearDescribeCache();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A burst of `count` leads created in the source, sent as the org sends them, one an event. */
+  const burst = (transport: ReturnType<typeof fakeTransport>, from: number, count: number) => {
+    for (let n = from; n < from + count; n++) {
+      const change = leadChange(n, 'CREATE', { Ext__c: `B${n}`, Title: 'New' });
+      change.payload.ChangeEventHeader.recordIds = [fakeId('00Q', 1_000 + n)];
+      transport.send('/data/LeadChangeEvent', change);
+    }
+  };
+  /** The records each call sent carried. */
+  const callSizes = (sent: readonly string[]) => sent.map((call) => call.split(',').length);
+
+  it('goes again in smaller calls, and the next write goes at the size the first one found', async () => {
+    const { handler, transport, sent, ofType, limits } = setup({
+      targetRows: [],
+      automationTakes: 50,
+      requestsLeft: 10_000,
+    });
+    await handler.handle(start());
+
+    burst(transport, 1, 100);
+    await vi.advanceTimersByTimeAsync(150);
+    // Refused whole, a record on its own, then the rest in halves.
+    expect(callSizes(sent)).toEqual([100, 1, 50, 49]);
+
+    sent.length = 0;
+    burst(transport, 101, 100);
+    await vi.advanceTimersByTimeAsync(150);
+    // The size is the session's: nothing is refused, nor searched for, again.
+    expect(callSizes(sent)).toEqual([50, 50]);
+
+    const outcomes = ofType('realtime:events-batch').flatMap(
+      (m) => m.payload.events as Array<{ outcome: string }>,
+    );
+    expect(outcomes).toHaveLength(200);
+    expect(outcomes.every((event) => event.outcome === 'applied')).toBe(true);
+    // Read once for the session's day.
+    expect(limits).toHaveBeenCalledTimes(1);
+    // The page says which trigger, and what it cost.
+    const notes = ofType('realtime:status:response').at(-1)?.payload.notes as string[];
+    expect(notes.join('\n')).toContain(
+      'Lead: Lead_Trigger hit Too many SOQL queries on a call of 100: sent 50 at a time, 4 calls more.',
+    );
+  });
+
+  it('spends none of the last requests the target has, and says why the changes stay refused', async () => {
+    const { handler, transport, sent, ofType } = setup({
+      targetRows: [],
+      automationTakes: 50,
+      requestsLeft: 1,
+    });
+    await handler.handle(start());
+
+    burst(transport, 1, 100);
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(callSizes(sent)).toEqual([100]);
+    const [batch] = ofType('realtime:events-batch');
+    const events = batch.payload.events as Array<{ outcome: string; error?: string }>;
+    expect(events.every((event) => event.outcome === 'failed')).toBe(true);
+    expect(events[0].error).toContain('Too many SOQL queries');
+    const notes = ofType('realtime:status:response').at(-1)?.payload.notes as string[];
+    expect(notes.join('\n')).toContain('100 not sent in smaller calls');
   });
 });

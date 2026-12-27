@@ -106,6 +106,8 @@ export class RealtimeSession {
   private watched: string[] = [];
   private refused: Array<{ objectApiName: string; reason: string }> = [];
   private notes: string[] = [];
+  /** What the limits of the target's automation cost its writes: see {@link sayLimits}. */
+  private limitNotes: string[] = [];
   private error: string | undefined;
   private stopped = false;
 
@@ -208,9 +210,22 @@ export class RealtimeSession {
       sessionId: this.config.sessionId,
       watchedObjects: this.watched,
       refused: this.refused,
-      notes: this.notes,
+      notes: [...this.notes, ...this.limitNotes],
       ...(this.error ? { error: this.error } : {}),
     };
+  }
+
+  /**
+   * What the limits of the target's automation have cost the session's writes:
+   * which trigger hit which limit, and the size its calls go at since. Among
+   * the session's notes, in place of what was said before, and the page told
+   * when it changed. The feed alone said the changes a limit refused.
+   */
+  sayLimits(notes: readonly string[]): void {
+    if (notes.length === this.limitNotes.length && notes.every((n, i) => n === this.limitNotes[i]))
+      return;
+    this.limitNotes = [...notes];
+    if (this.running) this.deps.sink.status(this.snapshot());
   }
 
   /** The changes held for a decision, in the order they were held. */

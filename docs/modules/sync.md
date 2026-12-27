@@ -388,6 +388,14 @@ Before execution, the Review step shows:
   Sync page instead.
 - An update of a record the target does not have yet copies the whole source
   record, not the one field that changed.
+- **A burst the target's automation cannot take in one call** -- refused for a
+  Salesforce limit, such as too many queries, it goes again smaller as a Sync
+  run's records do (see [Execution and Results](#execution-and-results)), and the size found is
+  kept for the next changes of the session. A session has no known size: its
+  smaller calls are taken from half of what the target's daily API requests
+  leave when it first writes, 2,000 at most and 500 an object, read again each
+  day. The tab says which trigger hit which limit, the size the calls go at
+  and what they cost; a change refused all the same is shown as not written.
 - **Deletions** -- only for an object whose _Apply deletions_ box is ticked.
   The deleted record is read back from the source's recycle bin to find its
   key; one no longer there is reported as not written, with that reason.

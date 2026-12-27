@@ -32,8 +32,8 @@ import ts from 'typescript';
  * BulkDataWriter, which Sync, Frozen, the CSV import, the clone from another
  * org and Realtime write through, splits only once built with
  * `splitOnLimits`: a writer that splits needs a gate that bounds the calls it
- * may cost and a result that says them, which a Sync run's, a CSV import's
- * and a Frozen load's have. The files that build one so are listed too
+ * may cost and a result that says them, which a Sync run's, a CSV import's,
+ * a Frozen load's and a Realtime session's have. The files that build one so are listed too
  * (`SPLITTING_CONSTRUCTORS`), and held
  * to the code. Any other file that names `splitOnLimits` is wrong, however
  * it is written: a first gate read `splitOnLimits: true` in the call alone,
@@ -131,8 +131,8 @@ export const WRITERS = [
     writes:
       'the REST calls of Sync, Frozen, the CSV import, the clone and Realtime, and the rows a ' +
       'Bulk API job of theirs was refused for a limit, sent again by REST: split only for the ' +
-      'writers built with `splitOnLimits` (`SPLITTING_CONSTRUCTORS`): Sync’s, the CSV import’s ' +
-      'and Frozen’s',
+      'writers built with `splitOnLimits` (`SPLITTING_CONSTRUCTORS`): Sync’s, the CSV import’s, ' +
+      'Frozen’s and Realtime’s',
   },
   {
     module: 'Sync',
@@ -184,15 +184,18 @@ export const WRITERS = [
  * (`splitOnLimits`): a Sync run's, the panel's and the command line's, a CSV
  * import's and a Frozen load's, a checkpoint's replay among them, whose gate
  * bounds the smaller calls by what the target has left and whose result says
- * what they cost. The clone from another org and Realtime build theirs
- * without it: the clone may give way to Forge's, and Realtime builds a writer
- * for each write, which would pay the refused call, the record on its own and
- * the halves every time.
+ * what they cost. A Realtime session builds a writer for each write, and
+ * hands each the sizes and the allowance of the session (`sessionSplitting`),
+ * bounded by what the target has left today: the first write alone pays for
+ * the size a limit calls for, and the session's notes say what it cost. The
+ * clone from another org builds its own without it: it may give way to
+ * Forge's.
  */
 export const SPLITTING_CONSTRUCTORS = [
   'packages/extension/cli/sandforge-sync.ts',
   'packages/extension/src/bridge/handlers/SyncOpsHandler.ts',
   'packages/extension/src/bridge/handlers/SeedCsvHandler.ts',
+  'packages/extension/src/bridge/handlers/RealtimeHandler.ts',
   'packages/extension/src/modules/frozendataset/loadWriters.ts',
 ];
 

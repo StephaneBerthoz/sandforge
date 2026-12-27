@@ -225,11 +225,11 @@ export interface BulkDataWriterDeps {
    * and the command line's, of a CSV import and of a Frozen load
    * (`loadWriters`), whose gate bounds the calls it may cost
    * (`limitSmallerCallsBy`, `splitAllowance`) and whose result says them
-   * (`limitNotes`, `limitReports`). Absent, a write goes in calls of its batch
-   * size and a refusal for a limit stays as the org gave it: a clone from
-   * another org and a Realtime session hand their writers no such bound, and
-   * a Realtime session builds one for each write, which would pay the refused
-   * call, the record on its own and the halves again every time.
+   * (`limitNotes`, `limitReports`), and by those of a Realtime session, which
+   * share the session's own sizes and allowance (`sessionSplitting`). Absent,
+   * a write goes in calls of its batch size and a refusal for a limit stays
+   * as the org gave it: a clone from another org hands its writer no such
+   * bound.
    */
   splitOnLimits?: boolean;
   /**
