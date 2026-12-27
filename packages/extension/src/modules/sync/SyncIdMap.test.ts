@@ -358,6 +358,45 @@ describe('SyncIdMap', () => {
       expect(Date.now() - started).toBeLessThan(10_000);
     });
 
+    it('writes again whole once, not at every slice paid, a file whose content is itself past its size', async () => {
+      // Forty records and their debts: some four times the size it is held to.
+      const count = 40;
+      const deps = memoryDeps({ compactBytes: 1024 });
+      const map = new SyncIdMap(deps);
+      const pairs = Array.from(
+        { length: count },
+        (_, n) => [fakeId('001', n), fakeId('001', 900 + n)] as const,
+      );
+      await map.record(
+        'cfg-1',
+        ORGS,
+        'Account',
+        pairs,
+        false,
+        pairs.map((_, n) => owedOf(n)),
+      );
+      expect(deps.rename).toHaveBeenCalledTimes(1);
+
+      for (let n = 0; n < 10; n++) {
+        await map.settleOwed('cfg-1', ORGS, 'Account', [owedOf(n)], 'run-2');
+      }
+
+      expect(deps.rename).toHaveBeenCalledTimes(1);
+      expect((await map.load('cfg-1', ORGS)).size).toBe(count);
+      expect([...(await map.owed('cfg-1', ORGS))]).toEqual([
+        ['Account', pairs.slice(10).map((_, n) => readOf(n + 10))],
+      ]);
+
+      // Twice as large since, it goes again; and another process reads the same.
+      const later = Array.from(
+        { length: count + 10 },
+        (_, n) => [fakeId('001', 500 + n), fakeId('001', 1400 + n)] as const,
+      );
+      for (const pair of later) await map.record('cfg-1', ORGS, 'Account', [pair]);
+      expect(deps.rename).toHaveBeenCalledTimes(2);
+      expect((await new SyncIdMap(deps).load('cfg-1', ORGS)).size).toBe(count + later.length);
+    });
+
     it('writes a hundred thousand of them again whole, in linear time, once the file is past its size', async () => {
       const count = 100_000;
       // Past its size at once: the one write is compacted, with its debts.

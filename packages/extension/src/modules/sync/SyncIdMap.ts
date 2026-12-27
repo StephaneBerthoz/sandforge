@@ -29,9 +29,10 @@
  * in one line, a line cut short loses both, and the next run is refused for a
  * record no pair names. A line says the debts paid.
  *
- * Bounded: past {@link SYNC_LINKS_COMPACT_BYTES} the file is written again
- * whole with what it still says, and past {@link SYNC_LINKS_MAX_PAIRS} pairs the
- * oldest go first, with what they were owed.
+ * Bounded: past {@link SYNC_LINKS_COMPACT_BYTES}, and past twice what it still
+ * said the last time, the file is written again whole with what it still says,
+ * and past {@link SYNC_LINKS_MAX_PAIRS} pairs the oldest go first, with what
+ * they were owed.
  */
 
 import { appendFile, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -403,6 +404,8 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
   private readonly dir: string;
   private readonly maxPairs: number;
   private readonly compactBytes: number;
+  /** The size its last rewrite left each file at, for those left past {@link compactBytes}. */
+  private readonly leftAt = new Map<string, number>();
   /** Changes to the files one after the other: two at once would lose one. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -629,7 +632,10 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
 
   /** Forget everything a configuration kept: it is no longer saved. */
   delete(configId: string): Promise<void> {
-    return this.inTurn(() => this.deps.rm(this.fileOf(configId)));
+    return this.inTurn(async () => {
+      await this.deps.rm(this.fileOf(configId));
+      this.leftAt.delete(this.fileOf(configId));
+    });
   }
 
   /**
@@ -637,12 +643,16 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
    * it is past its size: the oldest pairs past the most it keeps go, with
    * what they were owed. Written beside it and renamed over it, so a window
    * that stops mid-write leaves the file as it was.
+   *
+   * A file whose content is itself past that size waits until it is twice as
+   * large as it was left: read and written whole at each change, a file of a
+   * hundred thousand pairs held the run up to two seconds a slice.
    */
   private async keepWithinBounds(configId: string): Promise<void> {
     const file = this.fileOf(configId);
     const name = path.basename(file);
     const size = (await this.deps.listFiles(this.dir)).find((f) => f.name === name)?.size ?? 0;
-    if (size <= this.compactBytes) return;
+    if (size <= Math.max(this.compactBytes, 2 * (this.leftAt.get(file) ?? 0))) return;
     const read = await this.read(configId);
     const kept = [...read.pairs.values()].slice(-this.maxPairs);
     /** The debts not paid, by the orgs and record of each, which go in the line of its pair. */
@@ -692,11 +702,12 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
       });
     }
     const written = `${file}.${process.pid}.tmp`;
-    await this.deps.writeFile(
-      written,
-      [...lines, ...paidBy.values()].map((line) => `${JSON.stringify(line)}\n`).join(''),
-    );
+    const content = [...lines, ...paidBy.values()]
+      .map((line) => `${JSON.stringify(line)}\n`)
+      .join('');
+    await this.deps.writeFile(written, content);
     await this.deps.rename(written, file);
+    this.leftAt.set(file, Buffer.byteLength(content));
   }
 }
 
