@@ -396,7 +396,7 @@ import {
   settleCommandCheckpoint,
   type CommandCheckpointAsk,
 } from './beforeRunCheckpoint.js';
-import { saidLine, saidThrown } from './saidLine.js';
+import { saidLine, saidLines, saidThrown } from './saidLine.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import {
   FILES_AS_IS_FLAG,
@@ -1085,7 +1085,7 @@ export function parseArgs(
   const matches = collect(MATCH_FLAG);
   const sfdmu = sfdmuOfLine({ paths: collect(SFDMU_FLAG), match: matches, source, target, has });
   if (sfdmu && 'refusal' in sfdmu) {
-    process.stderr.write(`${sfdmu.refusal}\n`);
+    process.stderr.write(`${saidLine(sfdmu.refusal)}\n`);
     process.exit(2);
   }
   if (has('--store')) {
@@ -1112,7 +1112,7 @@ export function parseArgs(
     // The panel's boundary: the command took User, a history or a file
     // object as it took any other.
     if (syncCannotCopy(objectApiName)) {
-      process.stderr.write(`${cannotCopyMessage(objectApiName, 'give --files')}\n`);
+      process.stderr.write(`${saidLine(cannotCopyMessage(objectApiName, 'give --files'))}\n`);
       process.exit(2);
     }
     if (externalIdField !== undefined && !API_NAME_RE.test(externalIdField)) {
@@ -1130,7 +1130,7 @@ export function parseArgs(
   // The fields an object is matched on in the target: see `matchKeysOfLine`.
   const matched = matchKeysOfLine(sfdmu ? [] : matches, objects, operationRaw);
   if ('refusal' in matched) {
-    process.stderr.write(`${matched.refusal}\n`);
+    process.stderr.write(`${saidLine(matched.refusal)}\n`);
     process.exit(2);
   }
   for (const spec of objects) {
@@ -2423,16 +2423,14 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     try {
       text = readFileSync(args.configFile, 'utf8');
     } catch (err: unknown) {
-      process.stderr.write(
-        `--config-file ${args.configFile} cannot be read: ${err instanceof Error ? err.message : String(err)}\n`,
-      );
+      process.stderr.write(`--config-file ${args.configFile} cannot be read: ${saidThrown(err)}\n`);
       process.exit(2);
     }
     // A file that does not hold is a bad line, as a seed's template file is:
     // exit 2, before any org is reached, as the help says.
     const read = readSavedConfig(text, args);
     if ('refusal' in read) {
-      process.stderr.write(`--config-file ${args.configFile} ${read.refusal}\n`);
+      process.stderr.write(`--config-file ${args.configFile} ${saidLine(read.refusal)}\n`);
       process.exit(2);
     }
     // A configuration the panel reads, and refuses to run: a transform rule
@@ -2440,7 +2438,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const fieldless = fieldlessTransformRules(read.config.objects);
     if (fieldless.length > 0) {
       process.stderr.write(
-        `--config-file ${args.configFile}: ${fieldlessTransformRefusal(fieldless)} ` +
+        `--config-file ${args.configFile}: ${saidLine(fieldlessTransformRefusal(fieldless))} ` +
           'Nothing was read or written.\n',
       );
       process.exit(1);
@@ -2452,7 +2450,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // Read before any org is contacted too, what Sync does otherwise said first.
     const read = await readSfdmuExport(args.sfdmu, args);
     if ('refusal' in read) {
-      process.stderr.write(`${read.refusal}\n`);
+      process.stderr.write(`${saidLines(read.refusal)}\n`);
       process.exit(2);
     }
     exported = read;
@@ -2472,7 +2470,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const anonymizes = syncAnonymizes(config, args.anonymizationMode);
   const salt = anonymizes ? await readSyncSalt(process.env, args.saltFile) : {};
   if ('refused' in salt) {
-    process.stderr.write(`${salt.refused}\n`);
+    process.stderr.write(`${saidLine(salt.refused)}\n`);
     process.exit(2);
   }
   const anonymizeSaid = syncAnonymizeLine(
@@ -2631,7 +2629,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const refused = openBackupStore(backupDir);
     if (refused !== undefined) {
       process.stderr.write(
-        `${refused} What the run would write over could not be kept, so nothing was written.\n`,
+        `${saidLine(refused)} What the run would write over could not be kept, so nothing was written.\n`,
       );
       process.exit(1);
     }
@@ -3063,7 +3061,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   /** Said on stderr, a line each, whatever the output: a pipeline's log keeps stderr. */
   const sayReadCuts = (): void => {
     const lines = readCutLines([...readCuts.values()], args);
-    if (lines.length > 0) process.stderr.write(`${lines.join('\n')}\n`);
+    if (lines.length > 0) process.stderr.write(`${lines.map(saidLine).join('\n')}\n`);
   };
   const readCutJson = (): { readCut?: ReadCut[] } =>
     readCuts.size > 0 ? { readCut: [...readCuts.values()] } : {};
@@ -3452,7 +3450,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   if (unkept !== undefined) {
     process.stderr.write(
       `what the run created could not all be written to ${runFilePath ?? 'its file'} ` +
-        `(${unkept}): --remove takes it back from the --json summary\n`,
+        `(${saidLine(unkept)}): --remove takes it back from the --json summary\n`,
     );
   }
   const elapsedMs = elapsedSince(t0);
@@ -4779,7 +4777,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
         )
         .catch((err: unknown) => {
           process.stderr.write(
-            `What the sweep found made for the run could not be kept (${err instanceof Error ? err.message : String(err)}): ` +
+            `What the sweep found made for the run could not be kept (${saidThrown(err)}): ` +
               'a later --sweep may list it as tied to nothing.\n',
           );
         });
@@ -4798,7 +4796,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   }
   const untold = notToldApartLines(subject, outcome.result, args, argv.slice(2));
   for (const note of [...outcome.notes, ...untold, ...(emptied.note ? [emptied.note] : [])]) {
-    process.stderr.write(`${note}\n`);
+    process.stderr.write(`${saidLine(note)}\n`);
   }
   const took = outcome.result.objects.some((o) => o.deleted + o.alreadyGone > 0);
   if (subject.configId !== undefined && !configs && took) {

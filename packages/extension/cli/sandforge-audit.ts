@@ -715,7 +715,7 @@ export async function leftMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS): Promi
       organizationId = await deps.organizationIdOf(named);
     } catch (err: unknown) {
       process.stderr.write(
-        `sf could not give the Organization Id of ${alias} (${err instanceof Error ? err.message.split('\n')[0] : String(err)}).\n`,
+        `sf could not give the Organization Id of ${alias} (${saidThrown(err)}).\n`,
       );
     }
   }
@@ -1046,7 +1046,7 @@ export async function main(argv: string[] = process.argv, deps?: LeftDeps): Prom
   const unread = reader.unread();
   for (const warning of warnings) {
     if (unread === undefined || !warning.includes(unread.file))
-      process.stderr.write(`${warning}\n`);
+      process.stderr.write(`${saidLine(warning)}\n`);
   }
   if (unread !== undefined) {
     // Refused to this user: written by another one, often under sudo.
@@ -1099,7 +1099,7 @@ export async function main(argv: string[] = process.argv, deps?: LeftDeps): Prom
   process.stdout.write(
     `${page.entries.length} of the ${page.total} run(s) recorded${of}, as ${trail} keeps them, newest first:\n`,
   );
-  for (const entry of page.entries) process.stdout.write(`${runLine(entry)}\n`);
+  for (const entry of page.entries) process.stdout.write(`${saidLine(runLine(entry))}\n`);
   if (page.total > page.entries.length) {
     process.stdout.write(`--limit ${page.total} lists them all.\n`);
   }

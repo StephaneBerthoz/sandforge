@@ -1126,7 +1126,7 @@ export async function main(
   // jobs there wrote over each other's store.
   const refused = openBackupStore(args.storeDir);
   if (refused !== undefined) {
-    process.stderr.write(`${refused}\n`);
+    process.stderr.write(`${saidLine(refused)}\n`);
     process.exitCode = FAILED_EXIT;
     return;
   }
@@ -1225,7 +1225,7 @@ async function runFromLine(
     'a comparison takes two',
   );
   if (oneOrg !== undefined) {
-    process.stderr.write(`${oneOrg}\n`);
+    process.stderr.write(`${saidLine(oneOrg)}\n`);
     process.exitCode = ONE_ORG_EXIT;
     return;
   }
@@ -1525,7 +1525,7 @@ async function deployFromLine(run: DeployRun): Promise<void> {
       `${args.target} is taken for a production org: ${nameOf('sandforge-compare')} deploys to ` +
         `sandboxes, scratch orgs and Developer Edition orgs only. Nothing was written; ` +
         `${READ_ONLY_RUN}, which only reads, runs against it.`;
-    process.stderr.write(`${refusal}\n`);
+    process.stderr.write(`${saidLine(refusal)}\n`);
     process.exitCode = FAILED_EXIT;
     return;
   }

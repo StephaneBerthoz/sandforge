@@ -457,7 +457,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
 
   const refused = openBackupStore(args.storeDir);
   if (refused !== undefined) {
-    process.stderr.write(`${refused}\n`);
+    process.stderr.write(`${saidLine(refused)}\n`);
     process.exitCode = 1;
     return;
   }
@@ -778,7 +778,7 @@ async function handlerOf(
       // --yes could not tell why, nor that only a terminal answers it.
       confirmRestoreIntoReplacedOrg: (question: ReplacedOrgRestoreQuestion): Promise<boolean> => {
         if (args.yes) {
-          process.stderr.write(`${replacedOrgYesWords(question)}\n`);
+          process.stderr.write(`${saidLine(replacedOrgYesWords(question))}\n`);
           return Promise.resolve(false);
         }
         return confirm(
@@ -795,7 +795,9 @@ async function handlerOf(
   // Every snapshot the retention removes is said on stderr, the one a Sync
   // run kept named: a nightly snapshot removed the values a run had written
   // over, which its removal then could not put back, with one log line.
-  handler.setExpiryListener((expired) => process.stderr.write(`${expiredLine(expired)}\n`));
+  handler.setExpiryListener((expired) =>
+    process.stderr.write(`${saidLine(expiredLine(expired))}\n`),
+  );
   // The keys of the masking runs in slices `sandforge dataops` left in this
   // store go with their sets, deleted or removed by the retention.
   handler.setRunKeyStore(fileRunKeys(args.storeDir));

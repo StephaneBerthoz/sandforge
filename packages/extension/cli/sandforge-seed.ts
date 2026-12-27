@@ -1967,7 +1967,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   if (args.scenario !== undefined) {
     const named = scenarioPackOf(args.scenario);
     if ('refusal' in named) {
-      process.stderr.write(`${named.refusal}\n`);
+      process.stderr.write(`${saidLines(named.refusal)}\n`);
       process.exit(2);
     }
     scenarioPack = named.pack;
@@ -1978,13 +1978,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   if (args.templateFile !== undefined) {
     const read = readTemplateFile(args.templateFile, args.batchSize);
     if ('refusal' in read) {
-      process.stderr.write(`${read.refusal}\n`);
+      process.stderr.write(`${saidLines(read.refusal)}\n`);
       process.exit(2);
     }
     fileTemplate = read.template;
     const refusal = templateRecordTypesRefusal(fileTemplate, args.recordTypes);
     if (refusal !== undefined) {
-      process.stderr.write(`${refusal}\n`);
+      process.stderr.write(`${saidLine(refusal)}\n`);
       process.exit(2);
     }
   }
@@ -1993,7 +1993,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const takenRunId =
     args.runId !== undefined ? runIdRefusal(args.runId, journalDirOf()) : undefined;
   if (takenRunId !== undefined) {
-    process.stderr.write(`${takenRunId}\n`);
+    process.stderr.write(`${saidLine(takenRunId)}\n`);
     process.exit(2);
   }
   // On stderr with --json, where stdout carries the summary alone: dropped
@@ -2072,7 +2072,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       args.scenarioSeed,
     );
     if ('issues' in compiled) {
-      process.stderr.write(`The scenario cannot be compiled: ${compiled.issues.join('; ')}\n`);
+      process.stderr.write(
+        `The scenario cannot be compiled: ${saidLine(compiled.issues.join('; '))}\n`,
+      );
       process.exit(2);
     }
     scenario = compiled;
@@ -2113,7 +2115,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       const described = await describeBeforeGate(object.objectApiName);
       const typed = recordTypeRule(object.objectApiName, chosen, described.recordTypeInfos);
       if ('refusal' in typed) {
-        process.stderr.write(`${typed.refusal}\n`);
+        process.stderr.write(`${saidLine(typed.refusal)}\n`);
         process.exit(2);
       }
       objects.push({ ...object, fieldRules: [...object.fieldRules, typed.rule] });
@@ -2127,7 +2129,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   if (fileTemplate?.objects.some((object) => object.objectApiName === ACCOUNT)) {
     const kinds = templateForAccountKinds(fileTemplate, await personRecordTypes(conn));
     if ('refusal' in kinds) {
-      process.stderr.write(`${kinds.refusal}\n`);
+      process.stderr.write(`${saidLine(kinds.refusal)}\n`);
       process.exit(2);
     }
     template = kinds.template;
@@ -2154,7 +2156,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       if (chosen && spec.objectApiName === ACCOUNT) {
         const decided = accountKindOfRecordTypes(chosen, await personRecordTypeNames(conn));
         if ('refusal' in decided) {
-          process.stderr.write(`${decided.refusal}\n`);
+          process.stderr.write(`${saidLine(decided.refusal)}\n`);
           process.exit(2);
         }
         accountKind = decided.kind;
@@ -2178,7 +2180,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       if (chosen) {
         const typed = recordTypeRule(spec.objectApiName, chosen, described.recordTypeInfos);
         if ('refusal' in typed) {
-          process.stderr.write(`${typed.refusal}\n`);
+          process.stderr.write(`${saidLine(typed.refusal)}\n`);
           process.exit(2);
         }
         rules.push(typed.rule);
@@ -2192,7 +2194,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         rules.length === 0 && !relationFor(spec.objectApiName, args.relations) && !chosen;
       if (noneRequired) rules.push(...optionalRules(fields, spec.objectApiName));
       if (noneRequired && rules.length === 0) {
-        process.stderr.write(`${nothingToFill(fields, spec.objectApiName)}\n`);
+        process.stderr.write(`${saidLine(nothingToFill(fields, spec.objectApiName))}\n`);
         process.exit(2);
       }
       log(
@@ -2931,7 +2933,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   if (unkept !== undefined) {
     process.stderr.write(
       `what the run created could not all be written to ${runFilePath ?? 'its file'} ` +
-        `(${unkept}): --remove takes it back from the --json summary\n`,
+        `(${saidLine(unkept)}): --remove takes it back from the --json summary\n`,
     );
   }
   // A line its file refused stopped the seed before the call it named, not a cancel (`runFileStopOf`).
@@ -3124,7 +3126,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     for (const line of orgReactionSaid(orgReaction, 'seed', keptInFile, args.target)) {
       process.stderr.write(`${saidLine(line)}\n`);
     }
-    if (interrupted) process.stderr.write(`${seedInterruptedLine(keptInFile)}\n`);
+    if (interrupted) process.stderr.write(`${saidLine(seedInterruptedLine(keptInFile))}\n`);
     if (verdict) sayDryRunVerdict(verdict, log);
     return;
   }
@@ -3153,7 +3155,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }
   for (const line of orgReactionSaid(orgReaction, 'seed', keptInFile, args.target)) log(line);
   if (interrupted) {
-    process.stderr.write(`${seedInterruptedLine(keptInFile)}\n`);
+    process.stderr.write(`${saidLine(seedInterruptedLine(keptInFile))}\n`);
     return;
   }
   log(`\ndone in ${elapsedMs}ms`);
@@ -3983,7 +3985,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
         )
         .catch((err: unknown) => {
           process.stderr.write(
-            `What the sweep found made for the run could not be kept (${err instanceof Error ? err.message : String(err)}): ` +
+            `What the sweep found made for the run could not be kept (${saidThrown(err)}): ` +
               'a later --sweep may list it as tied to nothing.\n',
           );
         });
@@ -4001,7 +4003,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     process.exit(1);
   }
   for (const note of [...outcome.notes, ...(emptied.note ? [emptied.note] : [])]) {
-    process.stderr.write(`${note}\n`);
+    process.stderr.write(`${saidLine(note)}\n`);
   }
   const sweep = parts?.result();
   if (parts) {

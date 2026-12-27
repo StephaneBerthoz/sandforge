@@ -12,6 +12,8 @@
  * In a module of its own so that the clone only calls it.
  */
 
+import { saidLine } from '../saidLine.js';
+
 /** The orgs a clone's line names. */
 export interface CloneOrgsGiven {
   source: string;
@@ -36,6 +38,6 @@ export function sameAliasRefusal({ source, target }: CloneOrgsGiven): string | u
 export function refuseOneOrgBothWays(orgs: CloneOrgsGiven): void {
   const refusal = sameAliasRefusal(orgs);
   if (refusal === undefined) return;
-  process.stderr.write(`${refusal}\n`);
+  process.stderr.write(`${saidLine(refusal)}\n`);
   process.exit(2);
 }

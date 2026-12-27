@@ -545,7 +545,7 @@ async function reachOrg(alias: string): Promise<Reached> {
     process.exit(FAILED_EXIT);
   }
   if (reached.kind === 'production') {
-    process.stderr.write(`${usersProductionRefusal(alias, reached.typed)}\n`);
+    process.stderr.write(`${saidLine(usersProductionRefusal(alias, reached.typed))}\n`);
     process.exit(FAILED_EXIT);
   }
   if (reached.kind === 'otherSession') {

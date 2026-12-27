@@ -472,6 +472,26 @@ describe('sandforge-seed --remove', () => {
     });
   });
 
+  it('says on one line why the org would not say what its duplicate rules reported, none a command to a CI job', async () => {
+    const reads = org.query.bind(org);
+    vi.spyOn(org, 'query').mockImplementation(async (soql) => {
+      if (soql.includes('FROM DuplicateRecordItem')) {
+        throw new Error(
+          'INVALID_TYPE: No such column\n::error::from the org\n\tDuplicateRecordItem',
+        );
+      }
+      return reads(soql);
+    });
+    const { stderr } = stubExit();
+
+    await main(argv('--remove', file, '--target', 'TGT', '--json')).catch(() => undefined);
+
+    expect(stderr()).toContain(
+      '(INVALID_TYPE: No such column ::error::from the org DuplicateRecordItem): the empty ',
+    );
+    expect(stderr().split('\n')).not.toContain('::error::from the org');
+  });
+
   it('ends partial, exit 3, when the org refuses the duplicate record set its deletes left empty, and names the set and the org’s answer', async () => {
     // Run for real: a flow before the sets' delete refused it, "DuplicateRecordSet
     // planned 1 deleted 0 refused 1", and the removal said success and exited 0,

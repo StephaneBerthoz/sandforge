@@ -408,7 +408,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // temp directory was every user's of a shared runner to make first.
   const refused = openBackupStore(args.storeDir);
   if (refused !== undefined) {
-    process.stderr.write(`${refused}\n`);
+    process.stderr.write(`${saidLine(refused)}\n`);
     process.exitCode = FAILED_EXIT;
     return;
   }

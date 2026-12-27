@@ -187,7 +187,7 @@ export async function refuseProductionTarget(
   const refusal = productionTargetRefusal(alias, org, command);
   if (refusal !== undefined) {
     noteRefusal(PRODUCTION_TARGET, refusal);
-    process.stderr.write(`${refusal}\n`);
+    process.stderr.write(`${saidLine(refusal)}\n`);
     process.exit(REFUSED_EXIT);
   }
   return org;

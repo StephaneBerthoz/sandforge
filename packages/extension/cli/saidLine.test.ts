@@ -77,20 +77,133 @@ function sources(dir: string): string[] {
   });
 }
 
+/** Where the bracket `close` ends what starts at `from`, past the strings, comments and brackets in it. */
+function endOf(text: string, from: number, close: string): number {
+  const open: string[] = [];
+  for (let at = from; at < text.length; at++) {
+    const char = text[at];
+    if (open.at(-1) === '`') {
+      if (char === '\\') at++;
+      else if (char === '`') open.pop();
+      else if (text.startsWith('${', at)) open.push(text[++at]);
+    } else if (char === "'" || char === '"') {
+      for (at++; text[at] !== char; at++) if (text[at] === '\\') at++;
+    } else if (text.startsWith('//', at)) at = text.indexOf('\n', at);
+    else if (open.length === 0 && char === close) return at;
+    else if ('([{`'.includes(char)) open.push(char);
+    else if (')]}'.includes(char)) open.pop();
+  }
+  throw new Error(`No ${close} ends what starts at ${from}.`);
+}
+
+/** The expressions a printed `argument` puts between its own words, or itself when it has none. */
+function expressionsOf(argument: string): string[] {
+  const inserted: string[] = [];
+  let template = false;
+  for (let at = 0; at < argument.length; at++) {
+    const char = argument[at];
+    if (char === '\\') at++;
+    else if (char === '`') template = !template;
+    else if (template && argument.startsWith('${', at)) {
+      const end = endOf(argument, at + 2, '}');
+      inserted.push(argument.slice(at + 2, end));
+      at = end;
+    } else if (!template && (char === "'" || char === '"')) at = argument.indexOf(char, at + 1);
+  }
+  return /^\s*['"`]/.test(argument) || inserted.length > 0 ? inserted : [argument];
+}
+
+/** What writes a line, or a whole output, on stdout or stderr. */
+const PRINTS =
+  /(?:\bprocess\.std(?:err|out)\)?|\bprocess\[[^\]]*\]|\boutput)\.write\(|\bconsole\.(?:log|error|warn|info)\)?\(/g;
+
+/** What a line goes through before it is printed, and what `--json` prints, which keeps every line. */
+const THROUGH =
+  /\b(?:saidLines?|saidThrown|refusedLines?|wouldBeRefusedLine|stopLine|JSON\.stringify)\(|\.map\((?:saidLine|refusedLine)\)/;
+
+/** A name, or a call, that stands for words written elsewhere: a refusal, a reason, an error's. */
+const WORDS =
+  /(?:refusal|refused|refusals|reason|why|notes?|warnings?|unavailable|words|lines?|text|said|failure|kept|message|issues|instead|wayOut)(?:\((?!s\))|(?![\w.(]))|\bString\(err|\berr(?:or)?\b(?![\w.])(?! instanceof)/i;
+
+/** What is printed as it is, each with why no org's words are in it. */
+const AS_IT_IS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^(?:askedHelp|helpText|agentsGuide|shortHelp|missingWords|versionOf)\(/, 'the help'],
+  [/(?:Summary|Json|withSettledJobs)\(/, 'what --json prints, whose messages keep their lines'],
+  [/^text$/, 'an output another file wrote, or a script this one runs, said line by line there'],
+  [/^question$|^instead$/, 'a question to a person, of counts and names'],
+  [/^(?:secondStopWords|ownOptionWords|envWords)\(/, 'the name of a signal, or of a flag'],
+];
+
+/** `expression` without the words written in it, nor the test that chooses between two such texts. */
+function withoutItsWords(expression: string): string {
+  return expression
+    .replace(/'[^']*'/g, "''")
+    .replace(/`[^`]*`/g, (template) => (template.match(/\$\{[^}]*\}/g) ?? ["''"]).join(' '))
+    .replace(/^[^?]*\? '' : ''$/, "''");
+}
+
+/** What `text` prints that may hold an org's words and goes through nothing: its line, and the words. */
+function printedRaw(text: string): string[] {
+  return [...text.matchAll(PRINTS)].flatMap((match) => {
+    const from = match.index + match[0].length;
+    const argument = text.slice(from, endOf(text, from, ')')).trim();
+    // The line a person typed, refused before any org is reached.
+    if (/Run with --help(?: for usage)?\.\\n[`']/.test(argument)) return [];
+    const whole =
+      /^`(?:\\n)?\$\{(?:(?!\$\{)[\s\S])*\}\\n`$/.test(argument) || !/['"`]/.test(argument);
+    return expressionsOf(argument)
+      .map((expression) => expression.trim().replace(/\s+/g, ' '))
+      .filter((expression) => {
+        if (THROUGH.test(expression) || /^[A-Z_]+$/.test(expression)) return false;
+        if (AS_IT_IS.some(([shape]) => shape.test(expression))) return false;
+        return whole || WORDS.test(withoutItsWords(expression));
+      })
+      .map((expression) => `${text.slice(0, match.index).split('\n').length} ${expression}`);
+  });
+}
+
 describe('every command', () => {
   const cli = resolve(__dirname);
 
-  it('says a line it is handed, and the error it ends on, through them', () => {
-    // A line handed to a writer may hold an org's words, whoever wrote it.
-    const asItCame =
-      /(?:\.write\(`\$\{(?:line|text|message|untyped|err(?:or)? instanceof Error[^}]*)\}\\n`\)|console\.(?:log|error)\((?:line|text)\)|console\.error\('FATAL:', )/g;
-    const found = sources(cli).flatMap((path) => {
-      const text = readFileSync(path, 'utf8');
-      return [...text.matchAll(asItCame)].map(
-        (match) =>
-          `${relative(cli, path)}:${text.slice(0, match.index).split('\n').length} ${match[0]}`,
-      );
-    });
+  it('says what it did not write itself through them: a line it is handed, a reason, an error', () => {
+    const found = sources(cli).flatMap((path) =>
+      printedRaw(readFileSync(path, 'utf8')).map((raw) => `${relative(cli, path)}:${raw}`),
+    );
     expect(found).toEqual([]);
+  });
+
+  it.each([
+    ['a line it is handed, whatever its name', 'process.stderr.write(`${whatever}\\n`);'],
+    ['a note', 'for (const note of notes) process.stderr.write(`${note}\\n`);'],
+    ['a warning, on the console', 'console.error(`${read.warning}\\n`);'],
+    ['a text handed whole', 'console.log(line);'],
+    ['a refusal after its flag', 'process.stderr.write(`--remove ${path} ${read.refusal}\\n`);'],
+    [
+      'a reason in the middle of a sentence',
+      'process.stderr.write(\n  `--values reads ${it}, and ${run.source.unavailable}: ` +\n    "none.\\n",\n);',
+    ],
+    ['an error', 'process.stderr.write(`Not kept (${extractErrorMessage(err)}).\\n`);'],
+    ['an error’s message', 'process.stderr.write(`Not kept (${err.message}).\\n`);'],
+    ['a writer chosen on the spot', "process[json ? 'stderr' : 'stdout'].write(`${line}\\n`);"],
+    ['the same on the console', '(json ? console.error : console.log)(line);'],
+  ])('would be found printing %s', (_what, source) => {
+    expect(printedRaw(source)).toHaveLength(1);
+  });
+
+  it('is left to print its own words, counts, names and flags, and what went through them', () => {
+    for (const source of [
+      "process.stderr.write('Nothing was written.\\n');",
+      'process.stderr.write(`Not a number of days: "${value}"\\n`);',
+      'process.stderr.write(`${why} Run with --help.\\n`);',
+      'process.stderr.write(`${saidLine(note)}\\n`);',
+      'process.stderr.write(`Not kept (${saidLine(extractErrorMessage(err))}).\\n`);',
+      'process.stdout.write(`${JSON.stringify(answer, null, 2)}\\n`);',
+      'process.stdout.write(HELP);',
+      "process.stderr.write(`Not read.${refused ? ' This user may not.' : ''}\\n`);",
+      "console.log(`done${failed > 0 ? `, ${failed} refused` : ''} in ${ms}ms`);",
+      "process.stderr.write(`${[err, ...also].map(refusedLine).join('\\n')}\\n`);",
+    ]) {
+      expect(printedRaw(source)).toEqual([]);
+    }
   });
 });

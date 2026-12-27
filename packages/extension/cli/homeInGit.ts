@@ -16,6 +16,7 @@ import {
 import { isIn } from '../src/modules/frozendataset/sasFolder.js';
 import { journalDirOf } from './journalDir.js';
 import { relayedByAnEnvironment } from './relayWords.js';
+import { saidLine } from './saidLine.js';
 
 /** The folders this process has spoken of. */
 const said = new Set<string>();
@@ -39,7 +40,7 @@ export function sayCommittedWithHome(kept: string = journalDirOf()): string | un
   if (note === undefined) return undefined;
   if (!said.has(note.folder)) {
     said.add(note.folder);
-    process.stderr.write(`warning: ${note.message}\n`);
+    process.stderr.write(`warning: ${saidLine(note.message)}\n`);
   }
   return note.message;
 }

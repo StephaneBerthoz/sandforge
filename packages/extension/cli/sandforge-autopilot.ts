@@ -1681,7 +1681,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     process.stdout.write(
       `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(rulesOnWritten ? { duplicateRules: rulesOnWritten } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
     );
-    if (interrupted) process.stderr.write(`${autopilotInterruptedLine(result)}\n`);
+    if (interrupted) process.stderr.write(`${saidLine(autopilotInterruptedLine(result))}\n`);
     return;
   }
 
@@ -1702,7 +1702,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   for (const line of outcomeLines(result, validationRules)) log(line);
   for (const line of duplicateRuleLines(rulesOnWritten, args.target, 'run')) log(`  ${line}`);
   if (interrupted) {
-    process.stderr.write(`${autopilotInterruptedLine(result)}\n`);
+    process.stderr.write(`${saidLine(autopilotInterruptedLine(result))}\n`);
     return;
   }
   log(`\ndone in ${elapsedMs}ms`);

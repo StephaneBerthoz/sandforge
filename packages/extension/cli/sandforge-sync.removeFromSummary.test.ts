@@ -241,4 +241,25 @@ describe('sandforge-sync --remove, two runs taken back from their summaries', ()
     expect((await remove(first, '--include-changed')).result).toMatchObject({ status: 'success' });
     expect(target.all('Account')).toEqual([]);
   });
+
+  it('says on one line why the org would not say what its duplicate rules reported, none a command to a CI job', async () => {
+    const summary = await run('First');
+    minutesOn(10);
+    const reads = target.query.bind(target);
+    vi.spyOn(target, 'query').mockImplementation(async (soql) => {
+      if (soql.includes('FROM DuplicateRecordItem')) {
+        throw new Error(
+          'INVALID_TYPE: No such column\n::error::from the org\n\tDuplicateRecordItem',
+        );
+      }
+      return reads(soql);
+    });
+
+    const { said } = await remove(summary);
+
+    expect(said).toContain(
+      '(INVALID_TYPE: No such column ::error::from the org DuplicateRecordItem): the empty ',
+    );
+    expect(said.split('\n')).not.toContain('::error::from the org');
+  });
 });

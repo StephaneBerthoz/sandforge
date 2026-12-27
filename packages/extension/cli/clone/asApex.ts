@@ -378,7 +378,7 @@ export async function asApexMain(argv: string[]): Promise<void> {
   if (!result.ok) {
     process.stderr.write(`${refusedLine(result)}\n`);
     const onThisLine = onThisLineOf(result, args.depth);
-    if (onThisLine !== undefined) process.stderr.write(`On this line: ${onThisLine}.\n`);
+    if (onThisLine !== undefined) process.stderr.write(`On this line: ${saidLine(onThisLine)}.\n`);
     return end(result.code === 'APEX_TOO_MANY_RECORDS' ? 2 : 1, result);
   }
   const files = writeApexFiles(dir, result);

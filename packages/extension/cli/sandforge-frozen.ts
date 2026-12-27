@@ -767,7 +767,7 @@ export function goneFirstIdsOf(file: string): string[] {
   try {
     read = JSON.parse(readFileSync(file, 'utf8'));
   } catch (err: unknown) {
-    process.stderr.write(`--gone-first: ${file} does not read: ${String(err)}\n`);
+    process.stderr.write(`--gone-first: ${file} does not read: ${saidLine(String(err))}\n`);
     process.exit(2);
   }
   if (
@@ -3306,7 +3306,9 @@ export async function runFrozen(
     // ended first, and the step ends there.
     if (asking) {
       const ended = endQuestionLine();
-      process.stderr.write(`${ended ? '' : '\n'}${stoppedAtItsQuestionLine(args.step, words)}\n`);
+      process.stderr.write(
+        `${ended ? '' : '\n'}${saidLine(stoppedAtItsQuestionLine(args.step, words))}\n`,
+      );
       process.exit(stopExitCode(signal));
     }
     // Over, the load is recorded before the command ends. Ended at once, it
@@ -3520,7 +3522,7 @@ export async function runFrozen(
           : true;
     const through = posted.some((m) => m.type === 'frozen:load:response');
     process.stderr.write(
-      `${stoppedTaking ? CHECKPOINT_STOPPED_WORDS : frozenInterruptedLine(step, wrote, words, through)}\n`,
+      `${stoppedTaking ? CHECKPOINT_STOPPED_WORDS : saidLine(frozenInterruptedLine(step, wrote, words, through))}\n`,
     );
     process.exitCode = stopExitCode(interrupted);
     return;

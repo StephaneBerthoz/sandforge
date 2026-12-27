@@ -1771,7 +1771,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const templateHandler = new DataOpsTemplateHandler(handlerDeps);
   // Every snapshot the retention removes is said on stderr, the one a Sync
   // run kept named, and the retention runs to its end before anything else.
-  handler.setExpiryListener((expired) => process.stderr.write(`${expiredLine(expired)}\n`));
+  handler.setExpiryListener((expired) =>
+    process.stderr.write(`${saidLine(expiredLine(expired))}\n`),
+  );
   // The key of a run in slices, kept in the store until its set ends, and
   // gone with a set the retention removes as the store is opened: without
   // it, a resume by another command was refused, its key lost with the
@@ -1965,7 +1967,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     log(String(answer.payload?.message ?? ''));
     for (const line of restoredSliceLines(answer.payload ?? {})) log(line);
     if (restoreInterrupted) {
-      process.stderr.write(`${restoreInterruptedLine(restoreLine(restoreId))}\n`);
+      process.stderr.write(`${saidLine(restoreInterruptedLine(restoreLine(restoreId)))}\n`);
       process.exitCode = stopExitCode(restoreInterrupted);
       return;
     }
@@ -2469,7 +2471,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const set = answer.payload?.slices as SliceSetResult | undefined;
   if (interrupted) {
     if (args.verify) emit(args.mode);
-    process.stderr.write(`${maskingInterruptedLine(set?.setId)}\n`);
+    process.stderr.write(`${saidLine(maskingInterruptedLine(set?.setId))}\n`);
     process.exitCode = stopExitCode(interrupted);
     return;
   }

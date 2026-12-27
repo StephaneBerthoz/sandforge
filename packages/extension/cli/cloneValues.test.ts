@@ -606,4 +606,19 @@ describe('sandforge clone --verify --values', () => {
     expect(stderr.join('')).toContain("--values reads each copy's source record, and the org");
     expect(stderr.join('')).toContain('no value was compared');
   });
+
+  it('says on one line why that org cannot be reached, none a command to a CI job', async () => {
+    const known = vi.mocked(loadOrg).getMockImplementation()!;
+    vi.mocked(loadOrg).mockImplementation(async (alias) => {
+      if (alias === 'SRC') throw new Error('expired access/refresh token\n::error::from the org');
+      return known(alias);
+    });
+
+    expect(await run(['--verify', file(runSummary()), '--target', 'TGT', '--values'])).toBe(1);
+
+    expect(stderr.join('')).toContain(
+      'SRC, could not be reached: expired access/refresh token ::error::from the org: no value ' +
+        'was compared.\n',
+    );
+  });
 });

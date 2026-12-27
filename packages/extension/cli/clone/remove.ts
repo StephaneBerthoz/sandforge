@@ -175,7 +175,7 @@ import { callWritesOf } from '../removal/writtenOver.js';
 import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
 import { savedText, textNamedBy } from '../savedText.js';
 import { type RemoveArgs, parseRemoveArgs } from './args.js';
-import { saidLine } from '../saidLine.js';
+import { saidLine, saidThrown } from '../saidLine.js';
 
 /** What a removal, and its preview, say of a run that created nothing. */
 const NOTHING_CREATED = 'The run created no record: there is nothing of it to remove.';
@@ -269,7 +269,7 @@ function recordCliRun(
     recordWriteRun(auditDepsOf(path, orgs), run);
   } catch (err: unknown) {
     process.stderr.write(
-      `The run's entry could not be added to the audit trail in ${path} (${extractErrorMessage(err)}).\n`,
+      `The run's entry could not be added to the audit trail in ${path} (${saidLine(extractErrorMessage(err))}).\n`,
     );
   }
 }
@@ -1331,7 +1331,7 @@ async function removeUnderItsLock(
   const text = textNamedBy('--remove', args.summaryPath);
   let read = await runSummaryOfFile(args.summaryPath, text, args.target);
   if ('refusal' in read) {
-    process.stderr.write(`--remove ${args.summaryPath} ${read.refusal}\n`);
+    process.stderr.write(`--remove ${args.summaryPath} ${saidLine(read.refusal)}\n`);
     process.exit(2);
   }
   // A run still writing its journal is no run to take back: its records would
@@ -1417,12 +1417,12 @@ async function removeUnderItsLock(
     }
     read = await runSummaryOfFile(args.summaryPath, savedText(args.summaryPath), args.target);
     if ('refusal' in read) {
-      process.stderr.write(`--remove ${args.summaryPath} ${read.refusal}\n`);
+      process.stderr.write(`--remove ${args.summaryPath} ${saidLine(read.refusal)}\n`);
       process.exit(2);
     }
     for (const [file, has] of await recordsOf(read.summary)) {
       const notKept = keptOnWithMoreRecords(file, had.get(file) ?? [], has);
-      if (notKept !== undefined) process.stderr.write(`${notKept}\n`);
+      if (notKept !== undefined) process.stderr.write(`${saidLine(notKept)}\n`);
     }
   }
   let { summary } = read;
@@ -1571,15 +1571,13 @@ async function removeUnderItsLock(
     removalsText = savedText(removalsFile);
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') {
-      process.stderr.write(
-        `${removalsFile} cannot be read: ${err instanceof Error ? err.message : String(err)}\n`,
-      );
+      process.stderr.write(`${removalsFile} cannot be read: ${saidThrown(err)}\n`);
       process.exit(2);
     }
   }
   const before = readEarlierRemovals(removalsText, run);
   if ('refusal' in before) {
-    process.stderr.write(`${removalsFile} ${before.refusal}\n`);
+    process.stderr.write(`${removalsFile} ${saidLine(before.refusal)}\n`);
     process.exit(2);
   }
   const { otherRun, earlier: ownEarlier } = before;
@@ -1587,7 +1585,7 @@ async function removeUnderItsLock(
   // journal, left on its records is read too, kept beside its journal.
   const inParts = await runInPartsOf(summary);
   if (inParts && 'refusal' in inParts) {
-    process.stderr.write(`${inParts.refusal}\n`);
+    process.stderr.write(`${saidLine(inParts.refusal)}\n`);
     process.exit(2);
   }
   ranInParts = inParts !== undefined;
@@ -2129,7 +2127,7 @@ async function removeUnderItsLock(
   if (failure) {
     process.stderr.write(
       `What this removal left on the run's records could not be kept in ${removalsFile} ` +
-        `(${failure}): a later --remove of this summary may keep a record this removal wrote ` +
+        `(${saidLine(failure)}): a later --remove of this summary may keep a record this removal wrote ` +
         'to as changed since the run, which --include-changed then takes.\n',
     );
   }
@@ -2151,7 +2149,7 @@ async function removeUnderItsLock(
     if (notKept) {
       process.stderr.write(
         `What this removal left on the run's records could not be kept in ${ofTheRun.file} ` +
-          `(${notKept}): a later --remove of the run's other part or of its journal may keep a ` +
+          `(${saidLine(notKept)}): a later --remove of the run's other part or of its journal may keep a ` +
           'record this removal wrote to as changed since the run, which --include-changed then ' +
           'takes.\n',
       );
@@ -2166,7 +2164,7 @@ async function removeUnderItsLock(
       gone: outcome.gone,
       lastRemoval: lastRemovalOf(removalStatus(objects, cancelled), objects),
     });
-    if (notKept !== undefined) process.stderr.write(`${notKept}\n`);
+    if (notKept !== undefined) process.stderr.write(`${saidLine(notKept)}\n`);
   }
   const status = removalStatusWithSweep(
     outcome ? removalStatus(objects, cancelled) : 'success',
@@ -2423,7 +2421,7 @@ async function previewRemoval(
       journals,
     );
     if ('refusal' in again) {
-      process.stderr.write(`--remove ${args.summaryPath} ${again.refusal}\n`);
+      process.stderr.write(`--remove ${args.summaryPath} ${saidLine(again.refusal)}\n`);
       process.exit(2);
     }
     ({ summary } = again);
@@ -2453,22 +2451,20 @@ async function previewRemoval(
     removalsText = held.get(resolvePath(removalsFile)) ?? savedText(removalsFile);
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') {
-      process.stderr.write(
-        `${removalsFile} cannot be read: ${err instanceof Error ? err.message : String(err)}\n`,
-      );
+      process.stderr.write(`${removalsFile} cannot be read: ${saidThrown(err)}\n`);
       process.exit(2);
     }
   }
   const before = readEarlierRemovals(removalsText, runKey(created));
   if ('refusal' in before) {
-    process.stderr.write(`${removalsFile} ${before.refusal}\n`);
+    process.stderr.write(`${removalsFile} ${saidLine(before.refusal)}\n`);
     process.exit(2);
   }
   // A run cut and taken up: what the removals of its other parts, and of its
   // journal, left is read as the removal reads it.
   const inParts = await runInPartsOf(summary, journals, held);
   if (inParts && 'refusal' in inParts) {
-    process.stderr.write(`${inParts.refusal}\n`);
+    process.stderr.write(`${saidLine(inParts.refusal)}\n`);
     process.exit(2);
   }
   const ofTheRun =

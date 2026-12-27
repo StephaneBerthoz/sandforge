@@ -1317,7 +1317,7 @@ export async function main(argv: string[] = process.argv, deps: PipelineDeps = {
     const refusals = fileRefusals(read.refusal, args.verb, args.file);
     for (const refusal of refusals) {
       process.stderr.write(
-        `${saidLine(refusal.message)}${refusal.wayOut ? ` Run it with: ${refusal.wayOut}` : ''}\n`,
+        `${saidLine(refusal.message)}${refusal.wayOut ? ` Run it with: ${saidLine(refusal.wayOut)}` : ''}\n`,
       );
     }
     say.json({ tool: 'sandforge-pipeline', refusals, exit: REFUSED_EXIT });
@@ -1670,7 +1670,7 @@ function historyVerb(file: SandforgePipelineFile, root: string, say: Say): void 
   const runs = cliRunHistory(root, (line) => warnings.push(line))
     .read()
     .filter((entry) => entry.pipelineId === file.pipeline.id);
-  for (const warning of warnings) process.stderr.write(`${warning}\n`);
+  for (const warning of warnings) process.stderr.write(`${saidLine(warning)}\n`);
   say.line(
     `Pipeline "${file.pipeline.name}": ${runs.length} ${runs.length === 1 ? 'run' : 'runs'} from the command line on this machine (${cliHistoryFileOf(root, file.pipeline.id)}).`,
   );
@@ -1715,7 +1715,9 @@ async function confirmVerb(
   const aliases = aliasesOf(file, args.orgs);
   if (aliases.refusals.length > 0) {
     for (const refusal of aliases.refusals)
-      process.stderr.write(`${saidLine(refusal.message)} ${capitalized(refusal.wayOut ?? '')}\n`);
+      process.stderr.write(
+        `${saidLine(refusal.message)} ${saidLine(capitalized(refusal.wayOut ?? ''))}\n`,
+      );
     endWith(REFUSED_EXIT);
     return;
   }
@@ -1754,7 +1756,9 @@ async function confirmVerb(
     );
     if (blocking.length > 0) {
       for (const refusal of blocking)
-        process.stderr.write(`${saidLine(refusal.message)} ${capitalized(refusal.wayOut ?? '')}\n`);
+        process.stderr.write(
+          `${saidLine(refusal.message)} ${saidLine(capitalized(refusal.wayOut ?? ''))}\n`,
+        );
       endWith(REFUSED_EXIT);
       return;
     }

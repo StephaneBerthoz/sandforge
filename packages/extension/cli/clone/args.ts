@@ -69,7 +69,7 @@ import { FORGE_CHOICES_FILE_KEYS } from '@sandforge/shared';
 import type { RunCheckpointRequest } from '@sandforge/shared';
 import { refusedLine } from '../runRefused.js';
 import { commandOf } from '../invocation.js';
-import { saidLines } from '../saidLine.js';
+import { saidLine, saidLines } from '../saidLine.js';
 import { SF_ID_RE, API_NAME_RE, SWEEP_CLASS_FLAGS, sweepClassArgsOf } from '../removal/sweepCli.js';
 
 export interface CliArgs {
@@ -1426,7 +1426,7 @@ function oneValueEach(): (key: string, value: string, refusal: string) => void {
   return (key, value, refusal) => {
     const first = given.get(key);
     if (first !== undefined && first !== value) {
-      process.stderr.write(`${refusal}\n`);
+      process.stderr.write(`${saidLine(refusal)}\n`);
       process.exit(2);
     }
     given.set(key, value);
@@ -1653,7 +1653,7 @@ function wholeOrgArgs(has: (flag: string) => boolean, wholeOrg: boolean): void {
   if (refused.length === 0) return;
   for (const [flag, why] of refused) {
     process.stderr.write(
-      `--depth all clones the whole org, and does not go with ${flag}: ${why}.\n`,
+      `--depth all clones the whole org, and does not go with ${flag}: ${saidLine(why)}.\n`,
     );
   }
   process.exit(2);
@@ -2245,7 +2245,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       text = readFileSync(choicesPath, 'utf8');
     } catch (err: unknown) {
       process.stderr.write(
-        `${choicesFlag}: cannot read ${choicesPath}: ${extractErrorMessage(err)}\n`,
+        `${choicesFlag}: cannot read ${choicesPath}: ${saidLine(extractErrorMessage(err))}\n`,
       );
       process.exit(2);
     }
@@ -2316,7 +2316,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     template?.config.inputMode === 'record' ? template.config.recordId : undefined;
   if (template && !tables && !roots?.query && !has('--record') && !templateRecord) {
     process.stderr.write(
-      `${templateWithoutInputWords(template.config.inputMode, queryRoot, queryWhere)}\n`,
+      `${saidLine(templateWithoutInputWords(template.config.inputMode, queryRoot, queryWhere))}\n`,
     );
     process.exit(2);
   }
@@ -2334,7 +2334,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     const said = missingFlagsWords(missing);
     process.stderr.write(
       has('--json')
-        ? `${said}\n`
+        ? `${saidLine(said)}\n`
         : `${said.replace(/ Run with --help for usage\.$/, '')}\n\n${shortHelp(HELP, 'clone')}`,
     );
     process.exit(2);
@@ -2680,7 +2680,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         FLAG_OF_FIELD[field ?? ''] ??
         (choicesFlag && field ? `${choicesFlag} ${field}` : (field ?? 'arguments'));
       const at = rest.length > 0 ? ` (${rest.join('.')})` : '';
-      process.stderr.write(`Invalid ${flag}${at}: ${issue.message}\n`);
+      process.stderr.write(`Invalid ${flag}${at}: ${saidLine(issue.message)}\n`);
     }
     process.exit(2);
   }
@@ -2794,7 +2794,7 @@ function auditArg(args: readonly string[]): string | undefined {
     fileConfigStore(path);
   } catch (err: unknown) {
     process.stderr.write(
-      `--audit ${path} is not an audit trail the command can add to (${extractErrorMessage(err)}): ` +
+      `--audit ${path} is not an audit trail the command can add to (${saidLine(extractErrorMessage(err))}): ` +
         'give another file, or move it.\n',
     );
     process.exit(2);

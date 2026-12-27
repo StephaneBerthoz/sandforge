@@ -1354,7 +1354,7 @@ function copyAudit(
     for (const entry of [...entries].reverse()) kept.append(entry);
   } catch (err: unknown) {
     process.stderr.write(
-      `The entry could not be added to the audit trail in ${path} (${err instanceof Error ? err.message : String(err)}).\n`,
+      `The entry could not be added to the audit trail in ${path} (${saidThrown(err)}).\n`,
     );
   }
 }

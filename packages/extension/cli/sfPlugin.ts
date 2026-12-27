@@ -19,6 +19,7 @@
 
 import { extname, join } from 'node:path';
 import { orgLine, type OrgLine } from './orgFlags.js';
+import { saidLine } from './saidLine.js';
 import { main, type Tool } from './sandforge.js';
 
 /** How the line reaches the dispatcher: `main` of `sandforge.ts` by default. */
@@ -68,7 +69,7 @@ export async function runTool(
 ): Promise<void> {
   const line = sfLine(tool, argv);
   if ('refused' in line) {
-    process.stderr.write(`${line.refused}\n`);
+    process.stderr.write(`${saidLine(line.refused)}\n`);
     process.exitCode = 2;
     return;
   }

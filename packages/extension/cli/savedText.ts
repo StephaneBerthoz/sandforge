@@ -5,6 +5,7 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { saidThrown } from './saidLine.js';
 
 /** The text of `path`, whatever its byte order mark says it is written in; throws as `readFileSync` does. */
 export function savedText(path: string): string {
@@ -19,9 +20,7 @@ export function textNamedBy(flag: string, path: string): string {
   try {
     return savedText(path);
   } catch (err: unknown) {
-    process.stderr.write(
-      `${flag} ${path} cannot be read: ${err instanceof Error ? err.message : String(err)}\n`,
-    );
+    process.stderr.write(`${flag} ${path} cannot be read: ${saidThrown(err)}\n`);
     return process.exit(2);
   }
 }

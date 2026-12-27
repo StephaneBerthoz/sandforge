@@ -29,7 +29,7 @@ import { pathToFileURL } from 'node:url';
 import { commandOf, doctorCommand } from './invocation.js';
 import { answerFailuresInJson } from './jsonFailure.js';
 import { ORG_WORDS, orgLine } from './orgFlags.js';
-import { saidThrown } from './saidLine.js';
+import { saidLine, saidThrown } from './saidLine.js';
 
 /** Every script of this folder, by the name `sandforge` takes, with what it does. */
 export const TOOLS = {
@@ -280,7 +280,7 @@ export async function main(
       return;
     }
     case 'lineRefused':
-      process.stderr.write(`${asked.reason}\n`);
+      process.stderr.write(`${saidLine(asked.reason)}\n`);
       process.exitCode = 2;
       return;
     case 'refused':

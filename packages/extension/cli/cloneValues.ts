@@ -24,6 +24,7 @@ import { randomUUID } from 'node:crypto';
 
 import { verificationExitCode, verificationLines, writeAttestation } from './dataopsVerify.js';
 import { FAILED_EXIT } from './exitCodes.js';
+import { saidLine } from './saidLine.js';
 import { VERIFY_MAX_REQUESTS } from '../src/modules/dataops/maskingVerification.js';
 import {
   anonymizedOfRun,
@@ -238,7 +239,7 @@ export async function verifyValuesOfRun(
 ): Promise<{ code: number; verification?: MaskingVerification }> {
   if ('unavailable' in run.source) {
     process.stderr.write(
-      `--values reads each copy's source record, and ${run.source.unavailable}: no value was ` +
+      `--values reads each copy's source record, and ${saidLine(run.source.unavailable)}: no value was ` +
         'compared.\n',
     );
     return { code: FAILED_EXIT };

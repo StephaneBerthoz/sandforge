@@ -37,6 +37,7 @@ import { syncAuditObjects, syncAuditOutcome } from '../src/modules/sync/syncAudi
 import { RUN_CANCELLED } from '../src/modules/forge/forgeAudit.js';
 import { sayCommittedWithHome } from './homeInGit.js';
 import { relayedBy } from './relayWords.js';
+import { saidLine } from './saidLine.js';
 
 /** Where a run of a command line is started, as its entry says. */
 export type CommandLineSurface = Exclude<AuditSurface, 'panel'>;
@@ -128,7 +129,7 @@ export function auditCliRun(run: WriteRun, orgs: AuditedOrgs = {}, now: Date = n
   } catch (err: unknown) {
     process.stderr.write(
       `The run's entry could not be added to this machine's audit trail in ` +
-        `${auditTrailFileOf(folder)} (${extractErrorMessage(err)}).\n`,
+        `${auditTrailFileOf(folder)} (${saidLine(extractErrorMessage(err))}).\n`,
     );
   }
 }

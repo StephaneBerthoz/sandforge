@@ -21,6 +21,7 @@ import {
 } from '../../src/modules/sync/SyncRunCreations.js';
 import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../../src/core/storage/ownerOnlyFiles.js';
 import { runFileRemovalMark } from '../runFileRemovalMark.js';
+import { saidLine } from '../saidLine.js';
 import { savedText, textNamedBy } from '../savedText.js';
 import { withBrokenCallsOfRunFile } from '../summaryBrokenCalls.js';
 import {
@@ -106,7 +107,7 @@ export function sweptOfSummary(
 
 /** A line refused before any org is contacted: said on stderr, exit 2. */
 function badLine(words: string): never {
-  process.stderr.write(`${words}\n`);
+  process.stderr.write(`${saidLine(words)}\n`);
   return process.exit(2);
 }
 

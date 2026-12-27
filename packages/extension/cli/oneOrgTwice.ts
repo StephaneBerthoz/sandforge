@@ -8,6 +8,7 @@
  * Told by the ids `sf` shows of the two orgs, before either is asked
  * anything: a dry run is refused too.
  */
+import { saidLine } from './saidLine.js';
 import type { SfOrg } from './sfSession.js';
 
 /** What is read of an org to tell it from another. */
@@ -45,6 +46,6 @@ export function oneOrgTwiceRefusal(
 export function refuseOneOrgTwice(source: OrgNamed, target: OrgNamed, why: string): void {
   const refusal = oneOrgTwiceRefusal(source, target, why);
   if (refusal === undefined) return;
-  process.stderr.write(`${refusal}\n`);
+  process.stderr.write(`${saidLine(refusal)}\n`);
   process.exit(ONE_ORG_EXIT);
 }

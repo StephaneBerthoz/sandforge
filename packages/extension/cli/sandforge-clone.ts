@@ -546,7 +546,7 @@ import { cloneDryRunVerdict } from './clone/verdict.js';
 import { zeroObjectsFold } from './clone/zeroObjects.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
-import { saidLine, saidThrown } from './saidLine.js';
+import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
 // The reading of the command line, the removal and what every removal says of
 // its sweep are modules of their own, given on from here as they were: the
@@ -4944,19 +4944,19 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
   const refused = refusalOfSummary(raw, 'sandforge-clone');
   if (refused) {
     process.stderr.write(
-      `--verify ${args.summaryPath} ${refusedSummaryWords(refused, 'verify')}\n`,
+      `--verify ${args.summaryPath} ${saidLine(refusedSummaryWords(refused, 'verify'))}\n`,
     );
     process.exit(2);
   }
   const read = await runSummaryOfFile(args.summaryPath, text, args.target);
   if ('refusal' in read) {
-    process.stderr.write(`--verify ${args.summaryPath} ${read.refusal}\n`);
+    process.stderr.write(`--verify ${args.summaryPath} ${saidLine(read.refusal)}\n`);
     process.exit(2);
   }
   // What the run anonymized, for --values, read before any org is contacted.
   const anonymized = args.values ? valuesOfSummary(raw, args.summaryPath) : undefined;
   if (anonymized && 'refusal' in anonymized) {
-    process.stderr.write(`--values: ${args.summaryPath} ${anonymized.refusal}\n`);
+    process.stderr.write(`--values: ${args.summaryPath} ${saidLine(anonymized.refusal)}\n`);
     process.exit(2);
   }
   let { summary } = read;
@@ -5519,7 +5519,7 @@ async function sweepSamplePlansPastTheirDay(): Promise<void> {
   } catch (err: unknown) {
     process.stderr.write(
       'The plans of samples drawn a day ago or more could not all be removed from ' +
-        `${joinPath(storagePath, 'forge-samples')} (${extractErrorMessage(err)}).\n`,
+        `${joinPath(storagePath, 'forge-samples')} (${saidLine(extractErrorMessage(err))}).\n`,
     );
   }
 }
@@ -5756,7 +5756,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       recordClone({ outcome: 'stopped', code: 'PRODUCTION_TARGET', context: runAudit().context() });
       // Under --json, the answer of its exit says PRODUCTION_TARGET, as Seed's and Sync's.
       noteRefusal(PRODUCTION_TARGET, refusal);
-      process.stderr.write(`${refusal}\n`);
+      process.stderr.write(`${saidLine(refusal)}\n`);
       process.exit(1);
     }
   }
@@ -5813,7 +5813,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // are read. Every clone says what it anonymizes, and why.
   const anonymizes = await sourceAnonymizationOf(args, wholeOrg, typeSource);
   if (anonymizes.rule.filesRefusal) {
-    process.stderr.write(`${anonymizes.rule.filesRefusal}\n`);
+    process.stderr.write(`${saidLine(anonymizes.rule.filesRefusal)}\n`);
     process.exit(2);
   }
   args = { ...args, anonymize: anonymizes.rule.anonymize };
@@ -6099,15 +6099,17 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   const notReached = args.tables ? tablesNotReached(discovered, args.tables) : [];
   if (notReached.length > 0) {
     process.stderr.write(
-      `${tablesNotReachedWords(notReached, {
-        root: root ?? args.tables?.[0]?.objectApiName ?? '',
-        objects: discovered.nodes.length,
-        depth: args.depth,
-        customDepth: args.customDepth,
-        truncated: discovered.truncated === true,
-        // An environment names its tables, depth and maxNodes in its file.
-        env: relayedByAnEnvironment(),
-      })}\n`,
+      `${saidLines(
+        tablesNotReachedWords(notReached, {
+          root: root ?? args.tables?.[0]?.objectApiName ?? '',
+          objects: discovered.nodes.length,
+          depth: args.depth,
+          customDepth: args.customDepth,
+          truncated: discovered.truncated === true,
+          // An environment names its tables, depth and maxNodes in its file.
+          env: relayedByAnEnvironment(),
+        }),
+      )}\n`,
     );
     process.exit(2);
   }
@@ -8183,7 +8185,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       } else await journals.stopAt(path, status, `${journalId ?? 'run'}#${journalPart() ?? 0}`);
     } catch (err: unknown) {
       process.stderr.write(
-        `The journal ${path} could not be ended (${extractErrorMessage(err)}).\n`,
+        `The journal ${path} could not be ended (${saidLine(extractErrorMessage(err))}).\n`,
       );
     } finally {
       // Its part ended, the run writes the journal no more: a removal may
@@ -8206,7 +8208,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         await endJournal('failure', false);
         process.stderr.write(
           `The plan of --fit-plan ${replayed.dir} could not be moved beside the run's journal ` +
-            `(${extractErrorMessage(err)}): keep it in ${joinPath(storagePath, 'forge-samples')}, ` +
+            `(${saidLine(extractErrorMessage(err))}): keep it in ${joinPath(storagePath, 'forge-samples')}, ` +
             'where its dry run put it. Nothing was written.\n',
         );
         process.exit(1);
@@ -8295,7 +8297,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     const failure = writeWhole(args.summary, document);
     if (failure && !summaryUnwritable) {
       summaryUnwritable = true;
-      process.stderr.write(`The summary could not be written to ${args.summary} (${failure}).\n`);
+      process.stderr.write(
+        `The summary could not be written to ${args.summary} (${saidLine(failure)}).\n`,
+      );
     }
   };
   let rowsKept = -1;
@@ -8700,7 +8704,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     sayDryRunVerdict(cloneDryRunVerdict({ ...verdictOf, ...verdictAt }), say);
   }
   if (remapRefused !== undefined) {
-    process.stderr.write(`${remapRefused}: the summary names what the run created.\n`);
+    process.stderr.write(`${saidLine(remapRefused)}: the summary names what the run created.\n`);
     process.exit(1);
   }
   // Of the run, as Sync's and Seed's: 1 when it produced only failures, 0 when
@@ -8721,7 +8725,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
 export function endOfAThrow(err: unknown): { line: string; exitCode: number } {
   if (err instanceof SfSessionError) return { line: saidThrown(err), exitCode: 1 };
   if (err instanceof Error && err.message.startsWith('Invalid SF org alias:')) {
-    return { line: err.message, exitCode: 2 };
+    return { line: saidLine(err.message), exitCode: 2 };
   }
   return {
     line: `FATAL: ${saidThrown(err, { stack: true })}`,
@@ -8734,7 +8738,7 @@ if (/sandforge-clone\.[cm]?[jt]s$/.test(process.argv[1] ?? '')) {
   holdOutputWhole();
   main().catch((err: unknown) => {
     const end = endOfAThrow(err);
-    process.stderr.write(`${end.line}\n`);
+    process.stderr.write(`${saidLines(end.line)}\n`);
     process.exit(end.exitCode);
   });
 }
