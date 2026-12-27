@@ -334,6 +334,48 @@ describe('the Seed step', () => {
     expect(result.error).toContain('Nothing was written.');
   });
 
+  it('fails, saying why and what it created, on a seed its own file stopped, which nobody cancelled', async () => {
+    const why =
+      "The run's file could not take the line of a call of Contact (ENOSPC: no space left on " +
+      'device, write): the call was not sent, nor any after it, and the run stopped there.';
+    const stoppedAfter = (
+      totalRecordsCreated: number,
+      status: SeedExecutionResult['status'] = 'partial',
+    ) =>
+      executorWith(
+        runners({
+          seed: vi.fn(async () => ({
+            operationId: 'op',
+            runId: 'run-4',
+            result: seedResult({
+              status,
+              cancelled: true,
+              stoppedByFile: why,
+              totalRecordsCreated,
+            }),
+            automation: [],
+            warnings: [],
+          })),
+        }),
+      ).execute(step('seed', SEED), context());
+
+    const result = await stoppedAfter(3);
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(
+      `stopped before its end: ${why} It had created 3 records in dev`,
+    );
+    expect(result.error).toContain("take them back from Seed's History");
+    expect(result.output).toMatchObject({ runId: 'run-4', totalRecordsCreated: 3 });
+    // Nothing to take back from a seed stopped before its first record.
+    expect((await stoppedAfter(0, 'failure')).error).toContain(
+      'Nothing was created in dev. Free some disk',
+    );
+    // Partial with nothing counted: a call broke once it was out.
+    expect((await stoppedAfter(0)).error).toContain(
+      'A call it sent was never answered, so dev may hold records of it: look in Seed',
+    );
+  });
+
   it('ends cancelled, naming what stays, when a cancel stops the seed', async () => {
     const flows = runners({
       seed: vi.fn(async () => ({

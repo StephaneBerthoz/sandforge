@@ -9,6 +9,7 @@ import type { BaseMessage, SeedExecutionResult, SeedTemplate } from '@sandforge/
 import { DEFAULT_ROBUSTNESS_CONFIG } from '@sandforge/shared';
 import { SeedOpsHandler } from './SeedOpsHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
+import { withTheWayOut } from './stoppedRunEnd.js';
 import {
   SeedOrchestrator,
   type SeedOrchestratorDependencies,
@@ -25,6 +26,7 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { SEED_RUNS_DIR, SeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
 import { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
+import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 
@@ -147,6 +149,8 @@ async function seeded(refused: string, onCreate?: (registry: BackgroundOperation
   } as unknown as HandlerDeps;
   const handler = new SeedOpsHandler(deps);
   handler.setRegistry(registry);
+  const tracker = new LiveOperationTracker();
+  handler.setLiveOperationTracker(tracker);
   handler.setRunCreations(runsOnADiskRefusing(refused));
   await handler.handle(
     inboundRequest({
@@ -163,7 +167,25 @@ async function seeded(refused: string, onCreate?: (registry: BackgroundOperation
     if (!found) throw new Error('the seed never answered');
     return found.payload;
   });
-  return { answer, created, audited: new AuditTrailStore(store).list().entries };
+  const listed = await vi.waitFor(() => {
+    const status = registry.get(OPERATION_ID)?.status;
+    if (status === 'running') throw new Error('the seed never ended');
+    return status;
+  });
+  const live = tracker.get(OPERATION_ID);
+  tracker.dispose();
+  const ends = postToWebview.mock.calls
+    .map(([message]) => message as BaseMessage & { payload: { result?: unknown } })
+    .filter((message) => message.type === 'operation:completed')
+    .map((message) => message.payload.result);
+  return {
+    answer,
+    created,
+    audited: new AuditTrailStore(store).list().entries,
+    listed,
+    live,
+    ends,
+  };
 }
 
 describe('SeedOpsHandler — a seed its own file stopped', () => {
@@ -188,10 +210,32 @@ describe('SeedOpsHandler — a seed its own file stopped', () => {
     ]);
   });
 
-  it('names no file for a seed the person stopped', async () => {
-    const { answer } = await seeded('"Contact"', (registry) => registry.abort(OPERATION_ID));
+  it('is listed partial once it wrote, failed when it wrote nothing, and never cancelled', async () => {
+    const partly = await seeded('"Contact"');
+    expect(partly.ends).toEqual([{ status: 'partial', totalRecords: 2 }]);
+    expect(partly.live?.status).toBe('partial');
+    expect(partly.listed).toBe('completed');
+
+    const nothing = await seeded('"Account"');
+    expect(nothing.created).toEqual([]);
+    expect(nothing.ends).toEqual([{ status: 'failure', totalRecords: 0 }]);
+    expect(nothing.answer.status).toBe('failure');
+    expect(nothing.live).toMatchObject({
+      status: 'failed',
+      error: withTheWayOut(nothing.answer.stoppedByFile ?? ''),
+    });
+    expect(nothing.live?.error).toContain(DISK_FULL);
+    expect(nothing.listed).toBe('failed');
+  });
+
+  it('names no file for a seed the person stopped, listed cancelled', async () => {
+    const { answer, listed, live } = await seeded('"Contact"', (registry) =>
+      registry.abort(OPERATION_ID),
+    );
 
     expect(answer).toMatchObject({ cancelled: true, totalRecordsCreated: 2 });
     expect(answer).not.toHaveProperty('stoppedByFile');
+    expect(listed).toBe('aborted');
+    expect(live?.status).toBe('cancelled');
   });
 });

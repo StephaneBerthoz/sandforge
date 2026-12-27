@@ -1361,6 +1361,26 @@ function seedHandler(runners: PipelineStepRunners): StepHandler {
     // What a seed wrote stays in the org until someone takes it back, a seed
     // stopped part way included: the step says from where.
     const takeBack = "take them back from Seed's History";
+    // Nobody asked for this stop: the step failed, as a Sync step whose run's
+    // file stopped it.
+    if (result.stoppedByFile !== undefined) {
+      // Partial with nothing counted: a call broke once it was out.
+      const wrote =
+        result.totalRecordsCreated > 0
+          ? `It had created ${created} in ${org}; ${takeBack}. `
+          : result.status === 'failure'
+            ? `Nothing was created in ${org}. `
+            : `A call it sent was never answered, so ${org} may hold records of it: look in ` +
+              "Seed's History. ";
+      return failed(
+        step,
+        startTime,
+        output,
+        `${who} stopped before its end: ${result.stoppedByFile} ${wrote}` +
+          "Free some disk space, or restore the right to write in the extension's storage " +
+          'folder, before running it again.',
+      );
+    }
     if (result.cancelled) {
       throw new StepCancelledError(
         `${who} was cancelled: it had created ${created} in ${org}, which stay there; ${takeBack}.`,

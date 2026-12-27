@@ -2980,7 +2980,8 @@ export class SeedOpsHandler implements DomainHandler {
       // is.
       const stoppedByFile = result.cancelled === true && !abortController.signal.aborted;
       const stoppedWhy = stoppedByFile
-        ? runFileStoppedWords((await kept?.unwritten?.()) ?? 'no reason given')
+        ? (result.stoppedByFile ??
+          runFileStoppedWords((await kept?.unwritten?.()) ?? 'no reason given'))
         : undefined;
       if (stoppedByFile) {
         const status = endedByItsFile(result.totalRecordsCreated > 0, kept?.callBroke?.());
