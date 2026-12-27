@@ -32,9 +32,9 @@ import {
   type EveryPersonalFieldKind,
 } from '../dataops/everyPersonalField.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
-import { redactShortText } from '../dataops/shortTextRedaction.js';
-import type { KnownValue, NamesAround } from '../dataops/textRedaction.js';
+import type { NamesAround } from '../dataops/textRedaction.js';
 import { redactText } from '../dataops/textRedaction.js';
+import { redactShortTexts, valuesOfTheRow } from '../dataops/valuesOfTheRow.js';
 import { DistinctPseudonyms, keyedFieldOf } from './uniquePersonalFields.js';
 
 /** PII field info for anonymization. */
@@ -305,13 +305,6 @@ function shortTextsOfRun(
 
 /** Whether a field held a value: an empty one stays empty. */
 const isHeld = (value: unknown): boolean => value !== null && value !== undefined && value !== '';
-
-/** The categories whose values a short text is read for: what the run writes a value over. */
-const SHORT_TEXT_KNOWN: ReadonlySet<ForgeAnonymizationCategory> = new Set([
-  'name',
-  'email',
-  'phone',
-]);
 
 /** What Salesforce takes as an address in an email field. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -663,35 +656,16 @@ export class ForgeAnonymizer {
       (field) => !texts.includes(field.name) && typeof original[field.name] === 'string',
     );
     if (texts.length === 0 && short.length === 0) return;
-    const redacted = new Set([...texts, ...short.map((field) => field.name)]);
-    // Every value a field had, the row's own included: what the source holds
-    // for it may be empty where a mapping filled it from another field.
-    const knownOf = (fields: readonly PIIFieldInfo[]): KnownValue[] =>
-      [...new Set(fields.map((field) => field.name))]
-        .filter((name) => !redacted.has(name))
-        .flatMap((name) => {
-          const now = written[name];
-          const values = new Set([...(request.asRead?.(row, name) ?? []), original[name]]);
-          return [...values]
-            .filter((held): held is string => typeof held === 'string' && held.trim() !== '')
-            .map((held) => ({
-              original: held,
-              masked: typeof now === 'string' ? now : null,
-              // Its field said: a short text looks for a first name beside another of its names alone.
-              field: name,
-            }));
-        });
-    const known = knownOf(request.fields);
-    // Its website emptied, a text that gives the address gave the record back.
-    const addresses = known.filter(({ field }) => field !== undefined && emptied.has(field));
-    // A short text is read for the name, the email and the phone the run
-    // wrote over, and for no part of the address: the city "Nice" took
-    // "Nice to meet you" for the record's, and a code a word of any text.
-    const knownToShort = knownOf(
-      request.fields.filter((field) =>
-        SHORT_TEXT_KNOWN.has(this.categoryOf(request.objectApiName, field, request.everything)),
-      ),
-    );
+    const values = valuesOfTheRow({
+      original,
+      written,
+      fields: request.fields,
+      texts: new Set([...texts, ...short.map((field) => field.name)]),
+      emptied,
+      ...(request.asRead ? { asRead: (field: string) => request.asRead?.(row, field) ?? [] } : {}),
+      categoryOf: (field) => this.categoryOf(request.objectApiName, field, request.everything),
+    });
+    const { known, addresses } = values;
     const names = request.names?.(row);
     for (const name of texts) {
       const held = original[name];
@@ -706,18 +680,7 @@ export class ForgeAnonymizer {
           ? redactText(held, { known, addresses, names, digest, length })
           : held;
     }
-    // A short text the row holds, read for the personal data it holds; one it
-    // does not hold stays out of the row, which writes no field it lacks.
-    for (const field of short) {
-      written[field.name] = redactShortText(original[field.name] as string, {
-        known: knownToShort,
-        addresses,
-        names,
-        digest,
-        length: field.length,
-        field: field.name,
-      });
-    }
+    redactShortTexts(short, original, written, { values, names, digest });
   }
 
   /**
