@@ -210,6 +210,8 @@ export class ExtensionHandlers {
   /** Told of each `panel:reload`: see {@link setPanelReloadListener}. */
   private panelReloadListener: ((msg: BaseMessage) => void) | undefined;
   private idCounter = 0;
+  /** This window's own part of the ids it gives. */
+  private readonly idPrefix = `ext-${crypto.randomUUID()}`;
 
   // Domain handlers
   private readonly orgHandler: OrgHandler;
@@ -1687,7 +1689,12 @@ export class ExtensionHandlers {
     });
   }
 
+  /**
+   * The next id of a message, or of a run named by one, given by no other
+   * window: the runs of every window are noted by it in one file per org
+   * (`storageWritten`), where two of one id read as one run.
+   */
   private nextId(): string {
-    return `ext-${++this.idCounter}`;
+    return `${this.idPrefix}-${++this.idCounter}`;
   }
 }

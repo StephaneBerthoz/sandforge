@@ -25,7 +25,7 @@ import {
   noteRunWritten,
   recordWriteRun,
 } from '../modules/audit/auditTrail';
-import { noteRunsAs } from '../modules/forge/storageWritten';
+import { noteRunsAs, runsNotedIn } from '../modules/forge/storageWritten';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -249,6 +249,26 @@ describe('ExtensionHandlers', () => {
     it('gives every handler the same retry, timeout and bulk settings', () => {
       expect(injected().robustness).toEqual(DEFAULT_ROBUSTNESS_CONFIG);
     });
+  });
+
+  it('names a clone as no other window, or the same one reloaded, names one of its own', () => {
+    // Counted from one in each, two clones into an org had one id: noted
+    // under it, the second was taken for the first, already ended, while it
+    // wrote.
+    const org = '00D000000000072AAA';
+    const clones = [handlers, new ExtensionHandlers(deps)].map((window) => {
+      const { nextId } = (window as unknown as { handlerDeps: HandlerDeps }).handlerDeps;
+      return {
+        action: 'forge_execute',
+        orgId: org,
+        operationId: `forge-execute-${nextId()}`,
+      } as const;
+    });
+    noteRunBegun(clones[0], 0, new Date('2026-09-20T10:00:00.000Z'));
+    noteRunWritten({ ...clones[0], objects: [] }, new Date('2026-09-20T10:01:00.000Z'));
+    noteRunBegun(clones[1], 0, new Date('2026-09-20T11:00:00.000Z'));
+
+    expect(runsNotedIn(org).map((run) => run.ended === true)).toEqual([true, false]);
   });
 
   describe("a pipeline's dry run", () => {
