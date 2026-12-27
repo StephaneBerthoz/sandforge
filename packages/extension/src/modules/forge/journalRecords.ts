@@ -94,10 +94,14 @@ function keyOf(id: string): string {
   return id.slice(0, 15);
 }
 
-/** Where lines of a journal are, in the order kept: an offset and a length each. */
+/**
+ * Where lines of a journal are, in the order kept: an offset and a length
+ * each. The line that names what a job of 10 000 rows alike wrote is past
+ * what sixteen bits hold: read back cut, its records stayed in the target.
+ */
 class LinePlaces {
   private offsets = new Float64Array(64);
-  private lengths = new Uint16Array(64);
+  private lengths = new Uint32Array(64);
   size = 0;
 
   push(offset: number, length: number): void {
@@ -105,7 +109,7 @@ class LinePlaces {
       const offsets = new Float64Array(this.size * 2);
       offsets.set(this.offsets);
       this.offsets = offsets;
-      const lengths = new Uint16Array(this.size * 2);
+      const lengths = new Uint32Array(this.size * 2);
       lengths.set(this.lengths);
       this.lengths = lengths;
     }

@@ -220,6 +220,18 @@ describe('JournalPart', () => {
     expect(await collected(left)).toEqual([{ objectApiName: 'Account', ids: [tgt('001', 51)] }]);
   });
 
+  it('hands over every record a job of 10 000 rows alike wrote, which one line of the journal names', async () => {
+    const ids = Array.from({ length: 10_000 }, (_, n) => tgt('500', n));
+    const text = [...LINES.slice(0, 3), ['n', 'Case', ids]]
+      .map((line) => `${JSON.stringify(line)}\n`)
+      .join('');
+    const records = JournalPart.read(memoryRunFile(text), 0)?.runRecords();
+    if (!records) throw new Error('not read');
+
+    expect(records.objects).toContainEqual({ objectApiName: 'Case', count: 10_000 });
+    expect((await collected(records))[0]).toEqual({ objectApiName: 'Case', ids });
+  });
+
   it('reads no journal of 1.50, whose records are in lines of a page each, and no file that is not a journal', () => {
     const fifty = `${JSON.stringify(HEAD)}\n${JSON.stringify({ object: 'Account', created: [[src('001', 1), tgt('001', 1)]] })}\n`;
     expect(JournalPart.read(memoryRunFile(fifty), 0)).toBeUndefined();
