@@ -178,7 +178,7 @@ describe('SyncWrittenLines', () => {
       <SyncWrittenLines result={{ directRelations: { records: 1, given: 1 } }} testId="lines" />,
     );
 
-    expect(screen.getByTestId('lines-directRelations')).toBeInTheDocument();
+    expect(screen.getByTestId('lines-directRelations').textContent).toMatch(/^1 relation linked/);
     expect(screen.queryByTestId('lines-directRelationsKept')).toBeNull();
   });
 
