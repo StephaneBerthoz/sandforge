@@ -19,6 +19,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import type { ConfigEntry, ConfigStoreBackend } from '../src/core/storage/ConfigStoreBackend.js';
 import { shareCommandLineRuns } from './auditTrail.js';
+import { sayCommittedFile } from './homeInGit.js';
 
 export function fileConfigStore(path: string): ConfigStore {
   const backend: ConfigStoreBackend = {
@@ -41,5 +42,6 @@ export function fileConfigStore(path: string): ConfigStore {
   const store = new ConfigStore(backend);
   store.initialize();
   shareCommandLineRuns(store);
+  sayCommittedFile(path);
   return store;
 }

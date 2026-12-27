@@ -1065,6 +1065,8 @@ export interface EnvRunResult {
   state: { serial: number };
   /** The audits the file asks, read once the apply wrote. */
   audits?: EnvAuditResult;
+  /** What the apply says beside what it did: that git may commit the folder its files are kept in. */
+  notes?: string[];
   /**
    * The handoff note the apply wrote, and beside it the attestation of each
    * masking it verified, in JSON and in Markdown, with the SHA-256 of its JSON.

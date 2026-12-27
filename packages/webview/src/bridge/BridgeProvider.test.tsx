@@ -280,6 +280,30 @@ describe('BridgeProvider', () => {
     });
   });
 
+  it('words the warning that git may commit the folder of the runs in the language of the page', () => {
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+    fireMessage({
+      id: 'n-home',
+      type: 'notification',
+      timestamp: Date.now(),
+      payload: {
+        level: 'warning',
+        title: 'Folder of the runs (host)',
+        message: 'Git may commit what SandForge keeps in /home/dev/.sandforge (host)',
+        code: 'HOME_IN_REPOSITORY',
+      },
+    });
+
+    expect(useNotificationStore.getState().notifications[0]).toMatchObject({
+      title: i18n.t('common.homeInGit.title'),
+      message: expect.stringContaining('Add /.sandforge/ to the .gitignore of your home folder'),
+    });
+  });
+
   it('words the toast of an import that found no org in the language of the page', async () => {
     render(
       <BridgeProvider>

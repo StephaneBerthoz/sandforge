@@ -113,6 +113,10 @@
       "homeVersioned": "Su carpeta personal está versionada con git, y el dataset congelado guarda en ella, en ~/.sandforge-sas, los Ids de los registros del origen. Añada .sandforge-sas/ al .gitignore de su carpeta personal para que nunca entren en un commit, o indique en sasDir, en la configuración, una carpeta fuera de todo repositorio.",
       "homeVersionedTitle": "Carpeta del dataset congelado"
     },
+    "homeInGit": {
+      "message": "Su carpeta personal está versionada con git, y SandForge guarda en ella, en ~/.sandforge, sus ejecuciones, checkpoints y copias de seguridad, con los Ids y los valores de los registros de sus orgs. Añada /.sandforge/ al .gitignore de su carpeta personal para que nunca entren en un commit.",
+      "title": "Carpeta de SandForge"
+    },
     "emailLimit": {
       "single": "Correos individuales",
       "workflow": "Correos de flujo de trabajo"

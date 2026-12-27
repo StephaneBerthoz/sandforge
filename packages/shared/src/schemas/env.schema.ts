@@ -2350,6 +2350,8 @@ export const envRunResultSchema = z.strictObject({
   state: z.strictObject({ serial: countSchema }),
   /** The audits the file asks, read once the apply wrote. */
   audits: envAuditResultSchema.optional(),
+  /** What the apply says beside what it did: that git may commit the folder its files are kept in. */
+  notes: z.array(z.string().min(1).max(10_000)).max(10).optional(),
   /** The handoff note the apply wrote. */
   handoff: z
     .strictObject({

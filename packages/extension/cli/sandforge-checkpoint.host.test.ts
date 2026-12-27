@@ -1,6 +1,15 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ForgeTargetAutomation, OrgCheckpoint } from '@sandforge/shared';
@@ -493,6 +502,29 @@ describe('sandforge-checkpoint take', () => {
     expect(stderr).toContain(
       "  it holds the records' values unencrypted, in files only you can read: ",
     );
+  });
+
+  it('says, on stderr and under notes, that git may commit the store in a home folder kept in git, until the line it gives is added', async () => {
+    const h = harness();
+    const home = realpathSync(dirname(h.storeDir));
+    mkdirSync(join(home, '.git'));
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    try {
+      const first = await h.run('take', '--org', 'DEV-SB', '--json');
+      expect(first.code).toBe(0);
+      const { notes } = JSON.parse(first.stdout) as { notes?: string[] };
+      expect(notes?.[0]).toContain(`Add /store/ to ${join(home, '.gitignore')}`);
+      expect(first.stderr).toContain(`warning: ${notes?.[0]}\n`);
+
+      writeFileSync(join(home, '.gitignore'), '/store/\n');
+      const next = await h.run('take', '--org', 'DEV-SB', '--json');
+      expect(next.code).toBe(0);
+      expect(JSON.parse(next.stdout)).not.toHaveProperty('notes');
+      expect(next.stderr).not.toContain('git may commit');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('answers with the requests the take sent the org, phase by phase, beside what it estimated before reading a record', async () => {

@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { journalRootOf } from '../dataops/localCopies.js';
-import { leftOutByGit } from './gitIgnored.js';
+import { committedWithHome } from './committedWithHome.js';
 import {
   followed,
   InsideRepoPathError,
@@ -68,12 +68,10 @@ function isTheDefaultSas(sasDir: string, root: string): boolean {
 /**
  * The repository that would commit `sasDir` with the rest of the home folder:
  * the default sas, in a home folder kept in git that does not leave it out
- * (`leftOutByGit`). It is used all the same, and said.
+ * (`committedWithHome`). It is used all the same, and said.
  */
 export function sasCommittedWithHome(sasDir: string): string | undefined {
   if (!isIn(sasDir, join(homedir(), DEFAULT_SAS_FOLDER_NAME))) return undefined;
-  const target = followed(sasDir);
-  const root = repositoryAbove(target);
-  if (root === undefined || !isTheDefaultSas(sasDir, root)) return undefined;
-  return leftOutByGit(root, target) ? undefined : root;
+  const root = committedWithHome(sasDir);
+  return root !== undefined && isTheDefaultSas(sasDir, root) ? root : undefined;
 }

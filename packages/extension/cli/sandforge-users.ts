@@ -89,6 +89,7 @@ import {
 import { auditCliRun } from './auditTrail.js';
 import { SF_ALIAS_RE, unreadArgument, type CommandFlags } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, endWith } from './exitCodes.js';
+import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, nameOf } from './invocation.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { usersVerdict } from './moduleVerdicts.js';
@@ -244,7 +245,9 @@ USERS_RUN_REPLACED, a run to replace that another run replaced already.
 Each run is kept in <SANDFORGE_JOURNAL_DIR, or ~/.sandforge>/users/<Organization
 Id>/run-<n>.json, its owner's alone and never inside a repository: ids,
 usernames, booleans and the names of profiles, permission sets, their licenses
-and groups; never an address, never a person's name.
+and groups; never an address, never a person's name. In a home folder kept in git
+that does not leave ~/.sandforge out, the run says so, with the line to add to
+its .gitignore, on stderr and under notes with --json.
 
 Exit codes:
   0  plan: a run would go; apply: every user set up, an address awaiting its
@@ -922,6 +925,7 @@ async function planOrApply(
     }
   }
 
+  const kept = sayCommittedWithHome(store.root);
   const stop = stopAfterStep();
   let outcome: Awaited<ReturnType<typeof applyUsers>>;
   try {
@@ -954,6 +958,7 @@ async function planOrApply(
   const applied: UsersApplyAnswer = {
     ...outcome.answer,
     apiRequests: sentSoFar(gated.outsideRequests),
+    ...(kept !== undefined ? { notes: [kept] } : {}),
   };
   auditUsersRun(reached, args.org, {
     action: 'users_apply',

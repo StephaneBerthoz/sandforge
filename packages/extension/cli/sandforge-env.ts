@@ -276,6 +276,7 @@ import {
   type EnvStore,
 } from './env/envState.js';
 import { holdOutputWhole } from './wholeOutput.js';
+import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, typedWord } from './invocation.js';
 
 const HELP = `sandforge env — apply a sandforge.yaml to an org: the data an environment needs, declared in
@@ -2943,6 +2944,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
             FAILED_EXIT,
           );
         }
+        const kept = writes ? sayCommittedWithHome(prepared.journalDir) : undefined;
         const outcome = await applyPlan(stepDeps(prepared, deps, say), {
           plan,
           resolved: prepared.resolved,
@@ -2965,7 +2967,11 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           : { result: outcome.result, before: [], after: [] };
         for (const line of runResultLines(after.result, 'apply', after.before)) say(line);
         for (const line of after.after) say(line);
-        answerJson({ ...after.result, ...refusedJson(refusalsOfRun(after.result)) });
+        answerJson({
+          ...after.result,
+          ...(kept !== undefined ? { notes: [kept] } : {}),
+          ...refusedJson(refusalsOfRun(after.result)),
+        });
         endWith(outcome.exitCode);
         return;
       }

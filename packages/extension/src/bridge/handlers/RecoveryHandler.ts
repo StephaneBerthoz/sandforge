@@ -49,6 +49,7 @@ import {
   type HandlerDeps,
   type InboundRequest,
 } from './HandlerTypes.js';
+import { tellCommittedWithHome } from './homeInGit.js';
 
 /** The modules the page's requests run through, loaded on the first request, off the activation path. */
 async function loadRecoveryModules() {
@@ -567,6 +568,7 @@ export class RecoveryHandler implements DomainHandler {
       const store = new m.ObservedUsersRunStore({ root: this.users(m).root }, (record) =>
         progress(m.usersDoneOf(record, answer)),
       );
+      tellCommittedWithHome(this.deps, store.root);
       let outcome: Awaited<ReturnType<RecoveryModules['applyUsers']>>;
       try {
         outcome = await m.applyUsers({

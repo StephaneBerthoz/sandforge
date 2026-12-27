@@ -55,6 +55,10 @@ const NOTIFICATION_CODE_KEYS: Readonly<Record<string, { message: string; title?:
     message: 'common.frozenSas.homeVersioned',
     title: 'common.frozenSas.homeVersionedTitle',
   },
+  HOME_IN_REPOSITORY: {
+    message: 'common.homeInGit.message',
+    title: 'common.homeInGit.title',
+  },
   NO_CLI_ORGS: { message: 'common.noCliOrgs.message', title: 'common.noCliOrgs.title' },
 };
 

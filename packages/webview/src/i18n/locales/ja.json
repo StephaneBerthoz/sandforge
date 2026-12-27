@@ -103,6 +103,10 @@
       "homeVersioned": "ホームフォルダーが git で管理されており、凍結データセットはその中の ~/.sandforge-sas にソースのレコードの Id を保存します。コミットされないように、ホームフォルダーの .gitignore に .sandforge-sas/ を追加するか、設定の sasDir にどのリポジトリにも含まれないフォルダーを指定してください。",
       "homeVersionedTitle": "凍結データセットのフォルダー"
     },
+    "homeInGit": {
+      "message": "ホームフォルダーが git で管理されており、SandForge はその中の ~/.sandforge に、実行、チェックポイント、バックアップを組織のレコードの Id や値とともに保存します。コミットされないように、ホームフォルダーの .gitignore に /.sandforge/ を追加してください。",
+      "title": "SandForge のフォルダー"
+    },
     "emailLimit": {
       "single": "単一メール",
       "workflow": "ワークフローメール"

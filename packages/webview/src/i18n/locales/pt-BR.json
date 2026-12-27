@@ -113,6 +113,10 @@
       "homeVersioned": "Sua pasta pessoal é versionada com git, e o dataset congelado guarda nela, em ~/.sandforge-sas, os Ids dos registros da origem. Adicione .sandforge-sas/ ao .gitignore da sua pasta pessoal para que nunca entrem em um commit, ou aponte sasDir, na configuração, para uma pasta fora de qualquer repositório.",
       "homeVersionedTitle": "Pasta do dataset congelado"
     },
+    "homeInGit": {
+      "message": "Sua pasta pessoal é versionada com git, e o SandForge guarda nela, em ~/.sandforge, suas execuções, checkpoints e backups, com os Ids e os valores dos registros das suas orgs. Adicione /.sandforge/ ao .gitignore da sua pasta pessoal para que nunca entrem em um commit.",
+      "title": "Pasta do SandForge"
+    },
     "emailLimit": {
       "single": "E-mails individuais",
       "workflow": "E-mails de fluxo de trabalho"

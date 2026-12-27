@@ -113,6 +113,10 @@
       "homeVersioned": "Your home folder is kept in git, and Frozen Dataset keeps the Ids of the source's records in it, in ~/.sandforge-sas. Add .sandforge-sas/ to the .gitignore of your home folder, so that they are never committed, or set sasDir in the Frozen configuration to a folder outside any repository.",
       "homeVersionedTitle": "Frozen Dataset folder"
     },
+    "homeInGit": {
+      "message": "Your home folder is kept in git, and SandForge keeps its runs, checkpoints and backups in it, in ~/.sandforge, with the Ids and values of your orgs' records. Add /.sandforge/ to the .gitignore of your home folder, so that they are never committed.",
+      "title": "SandForge's folder"
+    },
     "emailLimit": {
       "single": "Single emails",
       "workflow": "Workflow emails"

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -687,6 +687,29 @@ describe('sandforge checkpoint replay', () => {
       'To take it back: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts replay ' +
         `--checkpoint ${world.checkpoint.checkpointId} --target DEV2 --remove`,
     );
+  });
+
+  it('says, on stderr and under notes, that git may commit the folder its replays are kept in, until the line it gives is added', async () => {
+    const world = await made();
+    // The folder the replays are kept in, in a home folder kept in git.
+    const home = realpathSync(world.dir);
+    const journal = join(home, 'state');
+    mkdirSync(join(home, '.git'));
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', journal);
+    const line = of(world, '--store', join(world.dir, 'checkpoints'), '--dry-run', '--json');
+
+    expect(await run(world, ...line)).toBe(0);
+    const { notes } = JSON.parse(stdout) as { notes?: string[] };
+    expect(notes).toEqual([expect.stringContaining('git may commit what SandForge keeps in ')]);
+    expect(notes?.[0]).toContain(`Add /checkpoints/ to ${join(home, '.gitignore')}`);
+    expect(stderr.split(`warning: ${notes?.[0]}`)).toHaveLength(2);
+
+    writeFileSync(join(home, '.gitignore'), '/checkpoints/\n');
+    expect(await run(world, ...line)).toBe(0);
+    expect(JSON.parse(stdout)).not.toHaveProperty('notes');
+    expect(stderr).not.toContain('git may commit');
   });
 
   it('writes the records it does not refuse and ends partial, exit 3, when it refused others of the checkpoint before anything was written, each said with its way out', async () => {

@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -147,6 +148,7 @@ beforeEach(() => {
 
 afterEach(() => {
   process.env['SANDFORGE_JOURNAL_DIR'] = journalBefore;
+  vi.unstubAllEnvs();
   process.exitCode = undefined;
   rmSync(dir, { recursive: true, force: true });
   vi.useRealTimers();
@@ -675,6 +677,27 @@ describe('plan, apply, plan again, destroy', () => {
     expect(said).toContain('  create   accounts  Account 2 to write');
     expect(said).toContain('  accounts run 1: exit 0, applied  Account 2 created');
     expect(said).toMatch(/apply: success; state serial \d+/);
+  });
+});
+
+describe('an apply whose files are in a home folder kept in git', () => {
+  it('says so once for every script it runs, on stderr and under notes, until the line it gives is added', async () => {
+    worldOf({ sandbox: true, scratch: true });
+    const home = realpathSync(dir);
+    mkdirSync(join(home, '.git'));
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    const line = ['apply', '--org', 'TGT', '--yes', '--json'];
+
+    const applied = await run(line);
+    const { notes } = envRunResultSchema.parse(applied.answer);
+    expect(notes).toEqual([
+      expect.stringContaining(`Add /journal/ to ${join(home, '.gitignore')}`),
+    ]);
+    expect(applied.said.split('git may commit')).toHaveLength(2);
+
+    // Nothing to do, nothing kept: nothing to say.
+    expect(envRunResultSchema.parse((await run(line)).answer)).not.toHaveProperty('notes');
   });
 });
 

@@ -17,6 +17,7 @@ import {
   sasCommittedWithHome,
 } from '../../modules/frozendataset/newSasPlace.js';
 import { sendNotification, type HandlerDeps } from './HandlerTypes.js';
+import { tellCommittedWithHome } from './homeInGit.js';
 
 /** The windows told already that git may commit their sas with the home folder. */
 const told = new WeakSet<HandlerDeps['broker']>();
@@ -65,7 +66,8 @@ export function sasRefusalDetail(err: InsideRepoPathError): Record<string, unkno
  * The sas a step adds to.
  *
  * @param replay - Set for a checkpoint replayed: its sas is the folder of its
- *   replays, which their store answers for, and is taken as it is.
+ *   replays, which their store answers for, and is taken as it is, the person
+ *   told when git may commit it.
  * @throws {InsideRepoPathError} When a repository holds it: the one SandForge
  *   was started from, or any other, then with the loads it keeps.
  */
@@ -74,7 +76,10 @@ export async function newSasDir(
   deps: HandlerDeps,
   { replay }: { replay?: unknown } = {},
 ): Promise<string> {
-  if (replay !== undefined) return sasDir;
+  if (replay !== undefined) {
+    tellCommittedWithHome(deps, sasDir);
+    return sasDir;
+  }
   const guard = new SasPathGuard();
   const dir = guard.assertOutsideRepo(sasDir);
   const refused = newSasRefusal(dir);

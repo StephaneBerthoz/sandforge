@@ -162,6 +162,7 @@ import { refusedLine } from './runRefused.js';
 import { removalStepsWrites } from '@sandforge/shared';
 import { holdOutputWhole } from './wholeOutput.js';
 import { SfSessionError } from './sfFailure.js';
+import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, typedWord } from './invocation.js';
 import { CHECKPOINT_FIRST_FLAGS } from './beforeRunCheckpoint.js';
 import {
@@ -4113,6 +4114,8 @@ export async function main(
           say,
           answerJson,
         };
+        // What it writes over is kept beside the checkpoint, to undo it.
+        sayCommittedWithHome(args.storeRoot);
         if (args.command === 'rewind') await rewind(args, context);
         else await undo(args, context);
         return;
@@ -4341,6 +4344,7 @@ async function importFrom(
   });
   if (!answer.imported) throw new Stop(answer.refusal);
   const { checkpoint } = answer;
+  const kept = sayCommittedWithHome(args.storeRoot);
   say(
     answer.outcome === 'imported'
       ? `imported '${checkpoint.name}' (${checkpoint.checkpointId}) of ${args.org}: ` +
@@ -4357,6 +4361,7 @@ async function importFrom(
     objects: checkpoint.objects.length,
     expiresAt: checkpoint.expiresAt,
     warnings: answer.warnings,
+    ...(kept !== undefined ? { notes: [kept] } : {}),
   });
 }
 
@@ -4438,6 +4443,7 @@ async function take(
     `taking a checkpoint of ${args.org}: it reads every record of its objects (Ctrl-C stops it, ` +
       'and nothing of it is kept)',
   );
+  const kept = sayCommittedWithHome(store.root);
   // Ctrl-C stops the take as Live Operations' Cancel does, between two reads,
   // and nothing of it is kept.
   const { answer, stoppedBy } = await stoppable(
@@ -4468,6 +4474,7 @@ async function take(
     checkpoint,
     ...(requests ? { requests } : {}),
     ...(estimate ? { estimate } : {}),
+    ...(kept !== undefined ? { notes: [kept] } : {}),
   });
 }
 

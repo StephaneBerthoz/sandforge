@@ -256,7 +256,10 @@ beforeEach(() => {
   orgRuns.objects = [];
   vi.mocked(getJsforceConnection).mockReset();
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(dir, { recursive: true, force: true });
+});
 
 describe('RecoveryHandler — where the sandbox stands', () => {
   it('answers its steps deduced from this machine, as the contract reads them, the org asked nothing', async () => {
@@ -583,6 +586,26 @@ describe('RecoveryHandler — the users', () => {
     // A second run needs a simulation of its own: the org is not what the first read.
     await handler.handle(request('recovery:users:apply', RESTORE_JANE));
     expect(errorOf(deps)?.code).toBe('ORG_CHANGED');
+  });
+
+  it('tells the window that git may commit the folder a run is kept in, in a home folder kept in git', async () => {
+    mkdirSync(join(dir, '.git'));
+    vi.stubEnv('HOME', dir);
+    vi.stubEnv('USERPROFILE', dir);
+    vi.mocked(getJsforceConnection).mockResolvedValue(connectionTo(usersTestOrg(acmeSetup())).conn);
+    const deps = depsOf();
+    const handler = handlerOf(deps);
+    const told = () =>
+      posted(deps).filter(
+        (message) =>
+          message.type === 'notification' &&
+          String((message.payload as { message?: unknown }).message).startsWith('Git may commit'),
+      );
+    await handler.handle(request('recovery:users:plan', RESTORE_JANE));
+    // A simulation keeps nothing.
+    expect(told()).toEqual([]);
+    await handler.handle(request('recovery:users:apply', RESTORE_JANE));
+    expect(told()).toHaveLength(1);
   });
 
   it('takes the users step back to do, and the launcher one step back, once the run is removed', async () => {

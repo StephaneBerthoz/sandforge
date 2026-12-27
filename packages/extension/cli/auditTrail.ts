@@ -35,6 +35,7 @@ import {
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { syncAuditObjects, syncAuditOutcome } from '../src/modules/sync/syncAudit.js';
 import { RUN_CANCELLED } from '../src/modules/forge/forgeAudit.js';
+import { sayCommittedWithHome } from './homeInGit.js';
 import { relayedBy } from './relayWords.js';
 
 /** Where a run of a command line is started, as its entry says. */
@@ -122,6 +123,8 @@ export function auditCliRun(run: WriteRun, orgs: AuditedOrgs = {}, now: Date = n
     };
     const entry = auditEntryOf(deps, run, now);
     if (entry) appendDiskAuditEntry(folder, entry, commandLineSurface());
+    // Every run that keeps no store of its own ends here, its files beside the trail.
+    sayCommittedWithHome(folder);
   } catch (err: unknown) {
     process.stderr.write(
       `The run's entry could not be added to this machine's audit trail in ` +

@@ -1,4 +1,13 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -764,6 +773,29 @@ describe('a run', () => {
     const kept = new UsersRunStore({ root: join(journal, 'users') }).fileOf(ACME.organizationId, 1);
     expect(existsSync(kept)).toBe(true);
     expect(readFileSync(kept, 'utf8')).not.toContain('jane.qa@acme.com.invalid');
+  });
+
+  it('says, on stderr and under notes, that git may commit the folder its run is kept in, until the line it gives is added', async () => {
+    reach(acmeSetup());
+    // A home folder kept in git, as one whose dotfiles are.
+    const home = realpathSync(folder('sandforge-users-home-'));
+    mkdirSync(join(home, '.git'));
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', '');
+    const line = ['apply', '--org', 'uat', '--config', configFile(), '--accept-user-emails'];
+
+    expect(await run(...line, '--yes', '--json')).toBe(0);
+    const { notes } = usersApplyAnswerSchema.parse(answer());
+    expect(notes).toEqual([
+      expect.stringContaining(`Add /.sandforge/ to ${join(home, '.gitignore')}`),
+    ]);
+    expect(stderr.split('\n').filter((said) => said === `warning: ${notes?.[0]}`)).toHaveLength(1);
+
+    appendFileSync(join(home, '.gitignore'), '/.sandforge/\n');
+    expect(await run(...line, '--yes', '--json')).toBe(0);
+    expect(answer()).not.toHaveProperty('notes');
+    expect(stderr).not.toContain('git may commit');
   });
 
   it('ends on 3 when the org refuses a write the plan took for possible, the user named in its words', async () => {

@@ -113,6 +113,10 @@
       "homeVersioned": "Ihr Benutzerordner wird mit git versioniert, und das eingefrorene Dataset bewahrt darin, in ~/.sandforge-sas, die Ids der Datensätze der Quelle auf. Nehmen Sie .sandforge-sas/ in die .gitignore Ihres Benutzerordners auf, damit sie nie committet werden, oder setzen Sie sasDir in der Konfiguration auf einen Ordner außerhalb jedes Repositorys.",
       "homeVersionedTitle": "Ordner des eingefrorenen Datasets"
     },
+    "homeInGit": {
+      "message": "Ihr Benutzerordner wird mit git versioniert, und SandForge bewahrt darin, in ~/.sandforge, seine Läufe, Checkpoints und Backups mit den Ids und Werten der Datensätze Ihrer Orgs auf. Nehmen Sie /.sandforge/ in die .gitignore Ihres Benutzerordners auf, damit sie nie committet werden.",
+      "title": "Ordner von SandForge"
+    },
     "emailLimit": {
       "single": "Einzel-E-Mails",
       "workflow": "Workflow-E-Mails"

@@ -113,6 +113,10 @@
       "homeVersioned": "Votre dossier personnel est versionné avec git, et le jeu de données figé y garde les Ids des enregistrements de la source, dans ~/.sandforge-sas. Ajoutez .sandforge-sas/ au .gitignore de votre dossier personnel pour qu'ils ne soient jamais commités, ou indiquez dans sasDir, dans la configuration, un dossier hors de tout dépôt.",
       "homeVersionedTitle": "Dossier du jeu de données figé"
     },
+    "homeInGit": {
+      "message": "Votre dossier personnel est versionné avec git, et SandForge y garde ses exécutions, ses checkpoints et ses sauvegardes, dans ~/.sandforge, avec les Ids et les valeurs des enregistrements de vos orgs. Ajoutez /.sandforge/ au .gitignore de votre dossier personnel pour qu'ils ne soient jamais commités.",
+      "title": "Dossier de SandForge"
+    },
     "emailLimit": {
       "single": "E-mails individuels",
       "workflow": "E-mails de workflow"

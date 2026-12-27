@@ -571,6 +571,8 @@ export const usersApplyAnswerSchema = z.strictObject({
    * write as the org answered it, and the next plan reads them.
    */
   notReadBack: z.string().min(1).max(4_000).optional(),
+  /** What the run says beside what it did: that git may commit the folder its file is kept in. */
+  notes: z.array(z.string().min(1).max(10_000)).max(10).optional(),
 });
 
 export type UsersAppliedUser = z.infer<typeof usersAppliedUserSchema>;

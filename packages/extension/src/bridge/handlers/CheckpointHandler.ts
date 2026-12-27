@@ -60,6 +60,7 @@ import {
   sendOperationStarted,
   undeletableAsker,
 } from './HandlerTypes.js';
+import { tellCommittedWithHome } from './homeInGit.js';
 import { listLive } from './liveRun.js';
 import {
   checkpointDeletePayloadSchema,
@@ -3011,6 +3012,7 @@ export class CheckpointHandler implements DomainHandler {
     options.signal?.addEventListener('abort', onAbort, { once: true });
     if (options.signal?.aborted) onAbort();
     try {
+      tellCommittedWithHome(this.deps, store.root);
       const outcome = await m.takeCheckpoint(
         {
           org: m.takeOrgOf(conn),

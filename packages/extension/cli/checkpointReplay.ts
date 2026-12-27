@@ -78,6 +78,7 @@ import { formatMB } from '../src/modules/forge/ForgeRunGate.js';
 import { EVERYTHING_ADDS } from './anonymizationWords.js';
 import { lineRunMode } from './anonymizationSetting.js';
 import { CHECKPOINT_FIRST_FLAGS, checkpointFirstArgs } from './beforeRunCheckpoint.js';
+import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, typedWord } from './invocation.js';
 import { hidden } from './prompt.js';
 import { relayedBy, relayedByAnEnvironment } from './relayWords.js';
@@ -1100,6 +1101,7 @@ export async function runReplay(asked: ReplayAsked, context: ReplayContext): Pro
   const folder = replays.folderOf(chosen.organizationId, chosen.checkpointId);
   // The audit trail of the replays, beside their folders, its owner's alone.
   await makePrivateDir(replays.root);
+  const kept = sayCommittedWithHome(context.storeNamed ? context.storeRoot : replays.root);
   const stores: FrozenReplayStores = {
     checkpoints: () => [
       context.store,
@@ -1136,7 +1138,10 @@ export async function runReplay(asked: ReplayAsked, context: ReplayContext): Pro
     // names its own way out, and the line typed as it stood met it again.
     dryRunEnd: (refused) =>
       refused.length > 0 ? [] : [`To replay it: ${again}${replayFlagsOf(asked)}`],
-    answer: (answer, ending) => replayAnswer(answer, ending, { asked, chosen, again }),
+    answer: (answer, ending) => ({
+      ...replayAnswer(answer, ending, { asked, chosen, again }),
+      ...(kept !== undefined ? { notes: [kept] } : {}),
+    }),
   };
   await runFrozen(frozenArgsOf(asked, context.json), run);
 }

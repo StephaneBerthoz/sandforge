@@ -14,10 +14,17 @@
  */
 const CLOSING_WORDS = /^Nothing(?: was)? (?:written|deleted)\.?$/i;
 
-/** Whether a line of stderr says something of why: not blank, and not the closing words alone. */
+/**
+ * The warning that git may commit the folder a command keeps its files in
+ * (`homeInGit.ts`): said as the run is recorded, which may be once it has
+ * said why it failed, and of that nothing.
+ */
+const HOME_IN_GIT = /^warning: git may commit what SandForge keeps in /;
+
+/** Whether a line of stderr says something of why: not blank, nor the closing words, nor the warning of git. */
 export function saysWhy(line: string): boolean {
   const said = line.trim();
-  return said !== '' && !CLOSING_WORDS.test(said);
+  return said !== '' && !CLOSING_WORDS.test(said) && !HOME_IN_GIT.test(said);
 }
 
 /**
