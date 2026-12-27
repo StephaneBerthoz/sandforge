@@ -173,9 +173,11 @@ import {
   cleanNodeRecords,
   describeTargetFieldSets,
   intersect,
+  settledTargetFieldSets,
   updatableInTarget,
   type CleanedRecord,
   type CleanNodeRecordsInput,
+  type SettledTargetFieldSets,
   type TargetFieldSets,
 } from './stages/RecordCleaner.js';
 import {
@@ -2187,9 +2189,7 @@ interface PrereadNode {
    * A target describe started alongside the source query, or null when the
    * write does not follow straight away.
    */
-  targetSetsPending: Promise<
-    { ok: true; sets: TargetFieldSets } | { ok: false; error: unknown }
-  > | null;
+  targetSetsPending: Promise<SettledTargetFieldSets> | null;
 }
 
 /**
@@ -6934,10 +6934,7 @@ export class ForgeExecutor {
       const capped = cappedObjectsOf(state).cappedObjects;
       const targetOf = (name: string): NonNullable<PrereadNode['targetSetsPending']> =>
         state.preread.get(name)?.targetSetsPending ??
-        describeTargetFieldSets(this.deps.describeFields, state.targetOrgId, name).then(
-          (sets) => ({ ok: true as const, sets }),
-          (error: unknown) => ({ ok: false as const, error }),
-        );
+        settledTargetFieldSets(this.deps.describeFields, state.targetOrgId, name);
       const counted = await this.withoutWhatTheTargetHoldsByValue(
         state,
         await this.withoutWhatThePlatformWrites(
@@ -13870,10 +13867,7 @@ export class ForgeExecutor {
       const writes = prefetchTargetDescribe && !config.referenceDataObjects.has(node.objectApiName);
       const targetSetsPending = writes
         ? (cursor?.targetSets ??
-          describeTargetFieldSets(this.deps.describeFields, targetOrgId, node.objectApiName).then(
-            (sets) => ({ ok: true as const, sets }),
-            (error: unknown) => ({ ok: false as const, error }),
-          ))
+          settledTargetFieldSets(this.deps.describeFields, targetOrgId, node.objectApiName))
         : null;
       if (cursor) cursor.targetSets = targetSetsPending;
 
@@ -17503,10 +17497,7 @@ export class ForgeExecutor {
         continue;
       }
       const sets = await (read.targetSetsPending ??
-        describeTargetFieldSets(this.deps.describeFields, state.targetOrgId, objectApiName).then(
-          (described) => ({ ok: true as const, sets: described }),
-          (error: unknown) => ({ ok: false as const, error }),
-        ));
+        settledTargetFieldSets(this.deps.describeFields, state.targetOrgId, objectApiName));
       if (!sets.ok) {
         out.push(object);
         continue;
@@ -17817,10 +17808,7 @@ export class ForgeExecutor {
     const read = state.preread.get(OPPORTUNITY_OBJECT);
     if (!read?.createableSet.has(CONTACT_FIELD)) return new Set();
     const sets = await (read.targetSetsPending ??
-      describeTargetFieldSets(this.deps.describeFields, state.targetOrgId, OPPORTUNITY_OBJECT).then(
-        (described) => ({ ok: true as const, sets: described }),
-        (error: unknown) => ({ ok: false as const, error }),
-      ));
+      settledTargetFieldSets(this.deps.describeFields, state.targetOrgId, OPPORTUNITY_OBJECT));
     if (!sets.ok || !sets.sets.creatable.has(CONTACT_FIELD)) return new Set();
     const key = (id: string): string => id.slice(0, 15);
     const written = new Set(contacts.map((row) => key(String(row['Id']))));
@@ -17938,10 +17926,7 @@ export class ForgeExecutor {
     const mapped = state.recordTypeMapper !== null && state.config.recordTypeMappings !== undefined;
     if (!mapped && !target.recordTypes.some((type) => !type.available && !type.master)) return [];
     const sets = await (read.targetSetsPending ??
-      describeTargetFieldSets(this.deps.describeFields, state.targetOrgId, objectApiName).then(
-        (described) => ({ ok: true as const, sets: described }),
-        (error: unknown) => ({ ok: false as const, error }),
-      ));
+      settledTargetFieldSets(this.deps.describeFields, state.targetOrgId, objectApiName));
     const creatable = sets.ok
       ? intersect(read.createableSet, sets.sets.creatable)
       : read.createableSet;
@@ -19196,10 +19181,7 @@ export class ForgeExecutor {
       let targetPicklistFields: Map<string, PicklistField> | undefined;
       let targetFields: readonly FieldInfo[] | undefined;
       const targetSets = await (targetSetsPending ??
-        describeTargetFieldSets(this.deps.describeFields, targetOrgId, node.objectApiName).then(
-          (sets) => ({ ok: true as const, sets }),
-          (error: unknown) => ({ ok: false as const, error }),
-        ));
+        settledTargetFieldSets(this.deps.describeFields, targetOrgId, node.objectApiName));
       if (targetSets.ok) {
         targetCreatableSet = targetSets.sets.creatable;
         targetUpdatableSet = targetSets.sets.updateable;

@@ -3,6 +3,7 @@ import {
   cleanNodeRecords,
   describeTargetFieldSets,
   intersect,
+  settledTargetFieldSets,
   targetFieldSetsOf,
   type CleanNodeRecordsInput,
 } from './RecordCleaner.js';
@@ -1332,6 +1333,23 @@ describe('describeTargetFieldSets', () => {
     expect(describeFields).toHaveBeenCalledWith('tgt', 'Case');
     expect(sets.creatable).toEqual(new Set(['Status']));
     expect(sets.picklistValuesByField?.get('Status')).toEqual(new Set(['Open']));
+  });
+
+  it('settles into the sets or into what the describe threw, for one started before what waits for it', async () => {
+    const refused = new Error('INVALID_TYPE: Case');
+    const describeFields = vi
+      .fn<ForgeExecutorDeps['describeFields']>()
+      .mockResolvedValueOnce([
+        { name: 'Status', queryable: true, createable: true, isReference: false },
+      ])
+      .mockRejectedValueOnce(refused);
+
+    const described = await settledTargetFieldSets(describeFields, 'tgt', 'Case');
+    expect(described.ok && described.sets.creatable).toEqual(new Set(['Status']));
+    expect(await settledTargetFieldSets(describeFields, 'tgt', 'Case')).toEqual({
+      ok: false,
+      error: refused,
+    });
   });
 
   it('says which fields an update can set in the target, an unsaid flag reading as one it can', () => {

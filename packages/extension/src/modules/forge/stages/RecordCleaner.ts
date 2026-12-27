@@ -267,6 +267,24 @@ export async function describeTargetFieldSets(
   return targetFieldSetsOf(await describeFields(targetOrgId, objectApiName), objectApiName);
 }
 
+/** What {@link describeTargetFieldSets} came to: the sets, or what it threw. */
+export type SettledTargetFieldSets =
+  | { ok: true; sets: TargetFieldSets }
+  | { ok: false; error: unknown };
+
+/**
+ * {@link describeTargetFieldSets} settled into a value, for a describe started
+ * before what waits for it: one that fails meanwhile is no unhandled rejection.
+ */
+export function settledTargetFieldSets(
+  ...of: Parameters<typeof describeTargetFieldSets>
+): Promise<SettledTargetFieldSets> {
+  return describeTargetFieldSets(...of).then(
+    (sets) => ({ ok: true as const, sets }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+}
+
 /**
  * Whether an update in the target can set a field: what the second pass may
  * fill in. Read from the target's describe where the run has it — the update
