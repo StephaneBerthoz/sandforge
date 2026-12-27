@@ -475,6 +475,63 @@ describe('a pipeline exported as a file', () => {
     expect(out.launchers.cron.schedule).toBeUndefined();
   });
 
+  it('notes, where the setting is everything, the Sync step whose run elsewhere copies personal data as the source holds it', () => {
+    const says = (
+      mode: string,
+      config: Record<string, unknown> = {},
+      more: Partial<PipelineExportInput> = {},
+    ): ReturnType<typeof exported> =>
+      exported(
+        buildPipelineExport(
+          input({
+            syncConfig: (id) => (id === SYNC_CONFIG.id ? { ...SYNC_CONFIG, ...config } : undefined),
+            setting: <T>(key: string, fallback: T): T =>
+              key === 'anonymization.mode' ? (mode as T) : fallback,
+            ...more,
+          }),
+        ),
+      );
+    const noted = (out: ReturnType<typeof exported>): string[] =>
+      out.notes.filter((n) => n.code === 'SYNC_COPIES_AS_HELD').map((n) => n.text);
+
+    const out = says('everything');
+    expect(out.notes.find((n) => n.code === 'SYNC_COPIES_AS_HELD')).toEqual({
+      code: 'SYNC_COPIES_AS_HELD',
+      step: 'Accounts',
+      text:
+        'Sync step "Accounts" copies personal data as the source holds it where this file runs, ' +
+        'but for emails and phone numbers unless kept: its configuration does not say whether it ' +
+        'anonymizes, and the file leaves out sandforge.anonymization.mode, everything in the VS ' +
+        'Code it was exported from. To anonymize there too, set SANDFORGE_ANONYMIZATION=everything ' +
+        'where it runs, and SANDFORGE_FROZEN_SALT for the same pseudonyms on every run.',
+    });
+    expect(out.steps.find((s) => s.type === 'sync')).toMatchObject({
+      fate: 'runs',
+      notes: ['SYNC_COPIES_AS_HELD'],
+    });
+    // Each launcher names the variable, commented out: a person chooses.
+    for (const launcher of Object.values(out.launchers)) {
+      expect(launcher.text).toMatch(/^\s*# .*SANDFORGE_ANONYMIZATION/m);
+      expect(launcher.text).not.toMatch(/^\s*[^#\s].*SANDFORGE_ANONYMIZATION/m);
+    }
+
+    // A configuration that says of itself whether it anonymizes goes the same everywhere.
+    expect(noted(says('everything', { anonymize: true }))).toEqual([]);
+    expect(noted(says('everything', { anonymize: false }))).toEqual([]);
+    // So does one the editor runs in the mode standard, its question not answered included.
+    for (const mode of ['standard', 'ask', 'nothing known']) {
+      const same = says(mode);
+      expect(noted(same)).toEqual([]);
+      expect(same.launchers.githubActions.text).not.toContain('SANDFORGE_ANONYMIZATION');
+    }
+    // A step refused writes nothing anywhere.
+    expect(
+      noted(
+        says('everything', {}, { stepRefusal: (s) => (s.type === 'sync' ? 'No.' : undefined) }),
+      ),
+    ).toEqual([]);
+  });
+
   it('reads an org id from a saved pipeline as data: one named constructor is no org it holds', () => {
     const pipeline = nightly({
       steps: [step('s-seed', 'Seed', 'seed', { orgId: 'constructor', templateId: 'prebuilt-x' })],

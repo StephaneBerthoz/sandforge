@@ -180,15 +180,40 @@ describe('the mode everything asked of a pipeline by the variable', () => {
     expect(names.filter((name) => name === 'Held one' || name === 'Held two')).toHaveLength(2);
   });
 
-  it('copies as before without it, and says nothing new', async () => {
+  it('copies as before without it, and its plan says so, with how to have it anonymized', async () => {
     const { world, file } = pipelineOf(accounts('one'));
+    const copied =
+      'Sync "Push one": personal data copied as the source holds it, but for emails and phone ' +
+      'numbers unless kept: its configuration does not say whether it anonymizes, and ' +
+      'SANDFORGE_ANONYMIZATION does not ask for it. To have it anonymized, set ' +
+      'SANDFORGE_ANONYMIZATION=everything where the run starts, and SANDFORGE_FROZEN_SALT for ' +
+      'the same pseudonyms on every run.';
+
+    for (const value of ['', 'standard']) {
+      vi.stubEnv(ANONYMIZATION_ENV, value);
+      const plan = await world.run(['plan', '--file', file, '--json']);
+      expect(plan.code).toBe(0);
+      expect((JSON.parse(plan.stdout) as Answer).notes).toEqual([copied]);
+      expect((await world.run(['plan', '--file', file])).stdout).toContain(`  ${copied}\n`);
+    }
 
     const run = await world.run(['run', '--file', file, '--json']);
 
     expect(run.code).toBe(0);
-    expect((JSON.parse(run.stdout) as Answer).notes).toEqual([]);
+    expect((JSON.parse(run.stdout) as Answer).notes).toEqual([copied]);
     const names = world.env.records('Account').map((row) => row['Name']);
     expect(names.sort()).toEqual(['Held one', 'Held one', 'Held two', 'Held two']);
+  });
+
+  it('says nothing of a configuration that says itself whether it anonymizes, without the variable', async () => {
+    const { world, file } = pipelineOf(
+      accounts('on', { anonymize: true }),
+      accounts('off', { anonymize: false }),
+    );
+
+    const plan = JSON.parse((await world.run(['plan', '--file', file, '--json'])).stdout) as Answer;
+
+    expect(plan.notes).toEqual([]);
   });
 
   it('says nothing of the salt when the environment holds one', async () => {

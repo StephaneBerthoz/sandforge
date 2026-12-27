@@ -25,8 +25,14 @@ import type {
   PipelineLauncherSchedule,
   PipelineOutsideRunner,
 } from '@sandforge/shared';
-import { PIPELINE_FILE_SUFFIX, convertCronZone, readCron } from '@sandforge/shared';
+import {
+  ANONYMIZATION_ENV,
+  PIPELINE_FILE_SUFFIX,
+  convertCronZone,
+  readCron,
+} from '@sandforge/shared';
 import type { CronInZone, CronZoneRefusal } from '@sandforge/shared';
+import { FROZEN_SALT_ENV_VAR } from '../frozendataset/DeterministicPseudonymizer.js';
 import { pipelineFolderName } from './PipelineRunLock.js';
 
 /** An org as a launcher names it: by its key in the file, and its alias when it has one of its own. */
@@ -64,6 +70,12 @@ export interface LauncherInput {
   approvals: ReadonlyArray<{ name: string; staging: boolean }>;
   /** The Rewind steps, by name, with the alias of the org each rewinds. */
   rewinds: ReadonlyArray<{ name: string; alias?: string }>;
+  /**
+   * The Sync steps, by name, that anonymize in the editor by its setting
+   * alone: a run of the file copies their personal data as the source holds
+   * it unless `SANDFORGE_ANONYMIZATION` is set.
+   */
+  copiedAsHeld: readonly string[];
 }
 
 /** The oldest Node.js the `sandforge` package runs on. */
@@ -202,6 +214,26 @@ function answeredAhead(
     }
   }
   return lines;
+}
+
+/**
+ * The comment that says which Sync steps copy personal data as the source
+ * holds it here, and how to have it anonymized; the lines that would are the
+ * launcher's own, after it and commented out as well: a person chooses.
+ *
+ * @param how - What to do with those lines, and where the salt is given.
+ */
+function copiedAsHeldLines(input: LauncherInput, how: readonly string[]): string[] {
+  if (input.copiedAsHeld.length === 0) return [];
+  return [
+    `# Sync ${input.copiedAsHeld.map((name) => `"${oneLine(name)}"`).join(', ')}:`,
+    '# personal data copied as the source holds it, but for emails and phone numbers unless kept.',
+    '# sandforge.anonymization.mode, everything in the VS Code this was exported from, is not',
+    '# read here. To anonymize here too what SandForge recognizes as personal:',
+    ...how.map((line) => `# ${line}`),
+    '# "SandForge: Copy Frozen Dataset Salt", in VS Code, copies the salt its own runs use: given',
+    '# the same, a run here gives the same values the same pseudonyms.',
+  ];
 }
 
 /**
@@ -353,13 +385,26 @@ export function bashLauncher(raw: LauncherInput): PipelineLauncher {
     'fi',
     '',
   ];
-  if (orgSlots.length > 0 || input.variables.length > 0) {
+  const asksValues = orgSlots.length > 0 || input.variables.length > 0;
+  if (asksValues || input.copiedAsHeld.length > 0) {
     lines.push(
       '# What the pipeline file does not hold, read from here or from the environment.',
       '# cron gives a script no environment of yours: set values in "$store/env",',
       "# one `export NAME='value'` a line, in a file only you can read (chmod 600).",
       'if [ -f "$store/env" ]; then . "$store/env"; fi',
     );
+  }
+  if (input.copiedAsHeld.length > 0) {
+    lines.push(
+      ...copiedAsHeldLines(input, [
+        'remove the "# " of the last line below, and set the salt of its pseudonyms,',
+        `${FROZEN_SALT_ENV_VAR}, in "$store/env".`,
+      ]),
+      `# export ${ANONYMIZATION_ENV}=everything`,
+      '',
+    );
+  }
+  if (asksValues) {
     for (const slot of orgSlots) {
       lines.push(
         `# The alias, on this machine, of org "${oneLine(slot.label)}", which has none of its own`,
@@ -549,6 +594,16 @@ export function pwshLauncher(raw: LauncherInput): PipelineLauncher {
     '}',
     '',
   ];
+  if (input.copiedAsHeld.length > 0) {
+    lines.push(
+      ...copiedAsHeldLines(input, [
+        'remove the "# " of the last line below, and set the salt of its pseudonyms,',
+        `${FROZEN_SALT_ENV_VAR}, in the environment.`,
+      ]),
+      `# $env:${ANONYMIZATION_ENV} = 'everything'`,
+      '',
+    );
+  }
   if (orgSlots.length > 0 || input.variables.length > 0) {
     lines.push('# What the pipeline file does not hold, set here or in the environment.');
     for (const slot of orgSlots) {
@@ -757,6 +812,16 @@ export function githubActionsWorkflow(raw: LauncherInput): PipelineLauncher {
     ...input.variables.map(
       (variable) => `          ${variable.env}: \${{ secrets.${variable.env} }}`,
     ),
+    ...copiedAsHeldLines(input, [
+      'remove the "# " of the last two lines below, and keep the salt of its pseudonyms in a',
+      `repository secret, ${FROZEN_SALT_ENV_VAR}.`,
+    ]).map((line) => `          ${line}`),
+    ...(input.copiedAsHeld.length > 0
+      ? [
+          `          # ${ANONYMIZATION_ENV}: everything`,
+          `          # ${FROZEN_SALT_ENV_VAR}: \${{ secrets.${FROZEN_SALT_ENV_VAR} }}`,
+        ]
+      : []),
     '        run: |',
     ...run.map((line) => `          ${line}`),
     '',

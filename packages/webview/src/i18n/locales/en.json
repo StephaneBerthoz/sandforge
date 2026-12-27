@@ -3710,6 +3710,7 @@
       "steps": {
         "heading": "Steps, with VS Code closed",
         "runs": "Runs as here",
+        "runsOtherwise": "Runs, not as here",
         "asks": "Asks something",
         "refused": "Refused",
         "refusedWhy": "The run refuses it before its first step:"
@@ -3719,7 +3720,8 @@
         "staging": "Stands before a write to a sandbox marked Staging: only a person at a terminal answers it, never --approve.",
         "rewindConfirm": "Runs once {{alias}} is confirmed on the machine of the run: sandforge pipeline confirm at a terminal, or --confirm-rewind {{alias}}.",
         "rewindCheckpoint": "Its checkpoint is kept on this machine: on another, import it first ({{command}}).",
-        "notification": "Prints its message in the run's output: there is no VS Code window to show it in."
+        "notification": "Prints its message in the run's output: there is no VS Code window to show it in.",
+        "syncAsHeld": "Where the file runs, copies personal data as the source holds it, but for emails and phone numbers unless kept: its configuration does not say whether it anonymizes, and the file leaves out {{setting}}, set to everything here. To anonymize there too, set {{variable}} where it runs, and {{salt}} for the same pseudonyms on every run."
       },
       "orgs": {
         "heading": "Orgs",

@@ -3428,6 +3428,7 @@
       "steps": {
         "heading": "VS Code を閉じているときのステップ",
         "runs": "ここと同じく実行",
+        "runsOtherwise": "実行しますが、ここと同じではありません",
         "asks": "確認が必要",
         "refused": "拒否",
         "refusedWhy": "実行は最初のステップの前にこれを拒否します："
@@ -3437,7 +3438,8 @@
         "staging": "Staging とマークされた Sandbox への書き込みの前にあります。回答できるのはターミナルにいる人だけで、--approve では回答できません。",
         "rewindConfirm": "実行するマシンで {{alias}} を確認すると実行します。ターミナルで sandforge pipeline confirm、または --confirm-rewind {{alias}} を使います。",
         "rewindCheckpoint": "このチェックポイントはこのマシンにあります。別のマシンでは、先にインポートしてください（{{command}}）。",
-        "notification": "メッセージを実行の出力に表示します。表示する VS Code ウィンドウはありません。"
+        "notification": "メッセージを実行の出力に表示します。表示する VS Code ウィンドウはありません。",
+        "syncAsHeld": "ファイルを実行する環境では、個人データをソースにあるままコピーします（保持の指定がないメールアドレスと電話番号を除く）。設定に匿名化するかどうかの指定がなく、ここで everything になっている {{setting}} はファイルに含まれないためです。そこでも匿名化するには、実行する環境で {{variable}} を設定し、毎回同じ仮名にするために {{salt}} も設定してください。"
       },
       "orgs": {
         "heading": "組織",

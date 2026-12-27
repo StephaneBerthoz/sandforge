@@ -37,14 +37,18 @@ import type {
   PipelineVariable,
 } from '@sandforge/shared';
 import {
+  ANONYMIZATION_ENV,
   PIPELINE_FILE_SETTINGS,
   PIPELINE_STEP_ORG_FIELDS,
+  anonymizationModeSettingOf,
   isOwnAlias,
   pipelineFileNameOf,
   registeredOrgType,
+  runModeOf,
   writePipelineFile,
 } from '@sandforge/shared';
 import { signInLine } from '../../core/connection/signInLine.js';
+import { FROZEN_SALT_ENV_VAR } from '../frozendataset/DeterministicPseudonymizer.js';
 import { pipelineLaunchers, type LauncherOrg, type LauncherVariable } from './pipelineRunners.js';
 import { grantRefusalWords } from './RewindGrants.js';
 
@@ -462,6 +466,27 @@ function confirmedWhereItRuns(
   );
 }
 
+/**
+ * Whether a Sync step anonymizes in this editor by its setting alone: its
+ * configuration says nothing of it, and the file leaves that setting out, so
+ * that a run of the file copies what a run here anonymizes.
+ */
+function anonymizesHereAlone(
+  input: PipelineExportInput,
+  gathered: Gathered,
+  step: PipelineStep,
+): boolean {
+  if (step.type !== 'sync') return false;
+  const configId = named(step.config['configId']);
+  const config =
+    configId !== undefined && hasOwn(gathered.syncConfigs, configId)
+      ? gathered.syncConfigs[configId]
+      : undefined;
+  if (config === undefined || typeof config['anonymize'] === 'boolean') return false;
+  const setting = anonymizationModeSettingOf(input.setting<unknown>('anonymization.mode', 'ask'));
+  return runModeOf(setting) === 'everything';
+}
+
 /** What the dialog and the notes say of each step, in order. */
 function stepsOf(
   input: PipelineExportInput,
@@ -537,6 +562,16 @@ function stepsOf(
         'NOTIFICATION_PRINTED',
         `Notification step "${step.name}" prints its message in the run's output: there is no ` +
           'VS Code window to show it in.',
+      );
+    } else if (anonymizesHereAlone(input, gathered, step)) {
+      add(
+        'SYNC_COPIES_AS_HELD',
+        `Sync step "${step.name}" copies personal data as the source holds it where this file ` +
+          'runs, but for emails and phone numbers unless kept: its configuration does not say ' +
+          'whether it anonymizes, and the file leaves out sandforge.anonymization.mode, ' +
+          'everything in the VS Code it was exported from. To anonymize there too, set ' +
+          `${ANONYMIZATION_ENV}=everything where it runs, and ${FROZEN_SALT_ENV_VAR} for the ` +
+          'same pseudonyms on every run.',
       );
     }
     steps.push({
@@ -733,6 +768,9 @@ export function buildPipelineExport(input: PipelineExportInput): PipelineExportO
           const alias = orgId !== undefined ? fileOrg(gathered.orgs, orgId)?.alias : undefined;
           return { name: step.name, ...(alias !== undefined ? { alias } : {}) };
         }),
+      copiedAsHeld: steps
+        .filter((step) => step.notes.includes('SYNC_COPIES_AS_HELD'))
+        .map((step) => step.name),
     }),
     notes,
     // What a run of the file refuses too: a Rewind confirmed on the run's machine is not.

@@ -226,6 +226,32 @@ describe('ExportPipelineDialog', () => {
     expect(purge).toContain('Step "Purge" is a Delete step, which a pipeline never runs.');
   });
 
+  it('says a Sync step the setting of this editor anonymizes copies personal data as held where the file runs, and how to have it anonymized there', () => {
+    openExported(
+      exported({
+        steps: [
+          { stepId: 's-cmp', name: 'Diff', type: 'compare', fate: 'runs', notes: [] },
+          {
+            stepId: 's-sync',
+            name: 'Accounts',
+            type: 'sync',
+            fate: 'runs',
+            notes: ['SYNC_COPIES_AS_HELD'],
+          },
+        ],
+      }),
+    );
+
+    const sync = screen.getByTestId('export-step-s-sync').textContent ?? '';
+    expect(sync).toContain('Runs, not as here');
+    expect(sync).not.toContain('Runs as here');
+    expect(sync).toContain('copies personal data as the source holds it');
+    expect(sync).toContain('sandforge.anonymization.mode');
+    expect(sync).toContain('SANDFORGE_ANONYMIZATION=everything');
+    expect(sync).toContain('SANDFORGE_FROZEN_SALT');
+    expect(screen.getByTestId('export-step-s-cmp').textContent).toContain('Runs as here');
+  });
+
   it('names each org with its kind, Staging, and the sign-in a machine of the run needs', () => {
     openExported();
 

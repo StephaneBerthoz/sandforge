@@ -86,6 +86,7 @@ export const PIPELINE_FILE_NOTE_CODES = [
   'NOTIFICATION_PRINTED',
   'STEP_REFUSED',
   'TRIGGER_NOT_EXPORTED',
+  'SYNC_COPIES_AS_HELD',
 ] as const satisfies readonly PipelineFileNoteCode[];
 
 /**

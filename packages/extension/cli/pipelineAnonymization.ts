@@ -3,7 +3,9 @@
  * read none of it: started with `everything` in its environment, as the other
  * commands of a job are, a Sync step whose configuration does not say whether
  * it anonymizes copied the personal data as the source holds it, and nothing
- * said so.
+ * said so. Without the variable such a step still goes that way, and the plan
+ * says it: the editor the file came from may anonymize it, by a setting the
+ * file does not carry.
  */
 
 import {
@@ -63,10 +65,26 @@ function named(type: string, steps: readonly string[]): string {
   return `${type} ${steps.map((name) => `"${name}"`).join(', ')}`;
 }
 
+/** What a plan says of the Sync steps that copy personal data for want of a word on it. */
+function copiedAsHeld(file: StepsAndSyncs): string[] {
+  const steps = file.pipeline.steps.flatMap(({ name, type, config }) => {
+    const sync = type === 'sync' ? file.syncConfigs[String(config['configId'] ?? '')] : undefined;
+    return sync !== undefined && anonymizeOf(sync) === undefined ? [name] : [];
+  });
+  if (steps.length === 0) return [];
+  return [
+    `${named('Sync', steps)}: personal data copied as the source holds it, but for emails and ` +
+      'phone numbers unless kept: its configuration does not say whether it anonymizes, and ' +
+      `${ANONYMIZATION_ENV} does not ask for it. To have it anonymized, set ` +
+      `${ANONYMIZATION_ENV}=everything where the run starts, and ${FROZEN_SALT_ENV_VAR} for ` +
+      'the same pseudonyms on every run.',
+  ];
+}
+
 /**
  * The file with each Sync configuration that does not say whether it
  * anonymizes set to, when the variable asks for everything; as it is
- * otherwise, with nothing said. What a configuration says of itself stays, as
+ * otherwise, those steps said. What a configuration says of itself stays, as
  * on the command line of Sync, and so do the rules of an Anonymize step's
  * template: each is said. A Sync that copies files nobody accepted as they
  * are is refused here, where its run would stop on it once the steps before
@@ -78,7 +96,9 @@ export function pipelineAsAsked<F extends StepsAndSyncs>(
   file: F,
   env: Environment,
 ): PipelineAsAsked<F> {
-  if (lineRunMode(false, env) !== 'everything') return { file, notes: [], refusals: [] };
+  if (lineRunMode(false, env) !== 'everything') {
+    return { file, notes: copiedAsHeld(file), refusals: [] };
+  }
   const asked: string[] = [];
   const own: string[] = [];
   const off: string[] = [];

@@ -150,6 +150,9 @@ export type PipelineFileSettingKey = keyof PipelineFileSettings;
  *   one SandForge no longer has.
  * - `TRIGGER_NOT_EXPORTED`: a trigger only the editor watches — a sandbox
  *   refresh, an event, a webhook — does not start the file's runs.
+ * - `SYNC_COPIES_AS_HELD`: a Sync step anonymizes in the editor by its setting
+ *   alone, which the file leaves out: a run of the file copies personal data
+ *   as the source holds it unless `SANDFORGE_ANONYMIZATION=everything` is set.
  */
 export type PipelineFileNoteCode =
   | 'APPROVAL_NEEDS_PERSON'
@@ -161,7 +164,8 @@ export type PipelineFileNoteCode =
   | 'SECRET_NOT_EXPORTED'
   | 'NOTIFICATION_PRINTED'
   | 'STEP_REFUSED'
-  | 'TRIGGER_NOT_EXPORTED';
+  | 'TRIGGER_NOT_EXPORTED'
+  | 'SYNC_COPIES_AS_HELD';
 
 /**
  * A note of the export, in English, with the code a page translates it by:

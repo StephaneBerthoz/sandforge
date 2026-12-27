@@ -3710,6 +3710,7 @@
       "steps": {
         "heading": "Schritte bei geschlossenem VS Code",
         "runs": "Läuft wie hier",
+        "runsOtherwise": "Läuft, aber nicht wie hier",
         "asks": "Fragt etwas",
         "refused": "Abgelehnt",
         "refusedWhy": "Der Lauf lehnt ihn vor seinem ersten Schritt ab:"
@@ -3719,7 +3720,8 @@
         "staging": "Steht vor einem Schreibvorgang in eine als Staging markierte Sandbox: Nur eine Person am Terminal beantwortet ihn, nie --approve.",
         "rewindConfirm": "Läuft, sobald {{alias}} auf dem Rechner des Laufs bestätigt ist: sandforge pipeline confirm in einem Terminal oder --confirm-rewind {{alias}}.",
         "rewindCheckpoint": "Sein Prüfpunkt liegt auf diesem Rechner: Importieren Sie ihn auf einem anderen zuerst ({{command}}).",
-        "notification": "Gibt seine Nachricht in der Ausgabe des Laufs aus: Es gibt kein VS Code-Fenster, um sie anzuzeigen."
+        "notification": "Gibt seine Nachricht in der Ausgabe des Laufs aus: Es gibt kein VS Code-Fenster, um sie anzuzeigen.",
+        "syncAsHeld": "Dort, wo die Datei läuft, kopiert der Schritt personenbezogene Daten so, wie die Quelle sie enthält, außer E-Mails und Telefonnummern, sofern sie nicht beibehalten werden: Seine Konfiguration sagt nicht, ob sie anonymisiert, und die Datei enthält {{setting}} nicht, das hier auf everything steht. Um auch dort zu anonymisieren, setzen Sie {{variable}} dort, wo sie läuft, und {{salt}} für dieselben Pseudonyme bei jedem Lauf."
       },
       "orgs": {
         "heading": "Orgs",

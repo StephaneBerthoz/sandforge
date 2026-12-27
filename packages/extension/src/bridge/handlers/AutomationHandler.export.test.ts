@@ -307,6 +307,8 @@ describe('AutomationHandler beside the command line', () => {
         syncGuard: () => ({ decision: 'allowed' }),
         syncMode: () => 'everything',
       } as unknown as PipelineStepRunners);
+      deps.services!.getSandforgeSetting = <T>(key: string, fallback: T): T =>
+        key === 'anonymization.mode' ? ('everything' as T) : fallback;
       await save(
         definition([{ type: 'sync', name: 'Copy accounts', config: { configId: 'cfg-1' } }]),
       );
@@ -315,7 +317,12 @@ describe('AutomationHandler beside the command line', () => {
 
       if (!outcome.exported) throw new Error(outcome.message);
       expect(outcome.steps).toEqual([
-        expect.objectContaining({ name: 'Copy accounts', fate: 'runs' }),
+        expect.objectContaining({
+          name: 'Copy accounts',
+          fate: 'runs',
+          // What it does there is not what it does here, and the export says it.
+          notes: ['SYNC_COPIES_AS_HELD'],
+        }),
       ]);
       expect(outcome.problems).toEqual([]);
     });

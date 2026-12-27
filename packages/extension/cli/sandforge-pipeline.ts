@@ -158,8 +158,9 @@ on this machine, which a run in VS Code takes too: one run of a pipeline at a ti
 is named by its sf CLI alias: the Salesforce CLI (sf) must be installed and logged in to it.
 
 ${ANONYMIZATION_ENV}=everything in the environment has each Sync step whose configuration
-does not say whether it anonymizes go in the mode everything, and the plan says so; what a
-configuration says of itself stays, and so do the rules of an Anonymize step's template. A
+does not say whether it anonymizes go in the mode everything, and the plan says so. Without
+it such a step copies personal data as the source holds it, and the plan says that too. What
+a configuration says of itself stays, and so do the rules of an Anonymize step's template. A
 value other than everything and standard is refused, exit 2, before any org is reached.
 
 Exit codes:

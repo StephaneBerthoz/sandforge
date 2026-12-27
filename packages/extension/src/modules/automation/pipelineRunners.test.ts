@@ -47,6 +47,7 @@ function launcherInput(overrides: Partial<LauncherInput> = {}): LauncherInput {
       { name: 'Staging gate', staging: true },
     ],
     rewinds: [{ name: 'Back', alias: 'UAT' }],
+    copiedAsHeld: [],
     ...overrides,
   };
 }
@@ -493,6 +494,77 @@ describe('the launchers of an export', () => {
       );
     }
   });
+
+  it('offer, commented out, the variable that anonymizes the Sync steps copied as the source holds them', () => {
+    const input = launcherInput({
+      orgs: [{ key: 'org-uat', alias: 'UAT', label: 'UAT' }],
+      variables: [],
+      copiedAsHeld: ['Accounts', 'Leads\nrm -rf ~'],
+    });
+    const { cron, taskScheduler, githubActions } = pipelineLaunchers(input);
+    for (const launcher of [cron, taskScheduler, githubActions]) {
+      expect(launcher.text).toMatch(/^ *# Sync "Accounts", "Leads rm -rf ~":$/m);
+      expect(launcher.text).toMatch(/^ *# personal data copied as the source holds it, but /m);
+      expect(launcher.text).not.toMatch(/^\s*rm -rf/m);
+    }
+    expect(cron.text).toContain('\n# export SANDFORGE_ANONYMIZATION=everything\n');
+    expect(taskScheduler.text).toContain("\n# $env:SANDFORGE_ANONYMIZATION = 'everything'\n");
+    const env = (text: string): Record<string, string> => {
+      const workflow = parse(text) as {
+        jobs: { run: { steps: Array<{ name?: string; env?: Record<string, string> }> } };
+      };
+      return workflow.jobs.run.steps.find((s) => s.name === 'Run the pipeline')?.env ?? {};
+    };
+    expect(env(githubActions.text)).not.toHaveProperty('SANDFORGE_ANONYMIZATION');
+    // Its "# " removed, each line is the variable the run reads.
+    expect(env(githubActions.text.replace(/^( *)# (?=SANDFORGE_)/gm, '$1'))).toMatchObject({
+      SANDFORGE_ANONYMIZATION: 'everything',
+      SANDFORGE_FROZEN_SALT: '${{ secrets.SANDFORGE_FROZEN_SALT }}',
+    });
+
+    for (const launcher of Object.values(pipelineLaunchers({ ...input, copiedAsHeld: [] }))) {
+      expect(launcher.text).not.toContain('SANDFORGE_ANONYMIZATION');
+    }
+  });
+
+  it.skipIf(NO_BASH)(
+    'hand the run, from the bash one, the variable once its line is uncommented, and the salt its env file holds',
+    () => {
+      const dir = scratch();
+      const bin = bareBin(dir);
+      fakeTools(bin, 0);
+      const told = join(dir, 'told.txt');
+      writeFileSync(
+        join(bin, 'npx'),
+        `#!/bin/bash\nprintf '%s|%s' "\${SANDFORGE_ANONYMIZATION:-}" "\${SANDFORGE_FROZEN_SALT:-}" > ${bashQuote(told)}\n`,
+      );
+      chmodSync(join(bin, 'npx'), 0o755);
+      const { text } = bashLauncher(
+        launcherInput({
+          orgs: [{ key: 'org-uat', alias: 'UAT', label: 'UAT' }],
+          variables: [],
+          copiedAsHeld: ['Accounts'],
+        }),
+      );
+      const store = join(dir, 'journal', 'pipelines', PIPELINE);
+      mkdirSync(store, { recursive: true });
+      writeFileSync(join(store, 'env'), "export SANDFORGE_FROZEN_SALT='the-salt'\n");
+      const script = join(dir, 'nightly-reset.sh');
+      const ran = (body: string): string => {
+        writeFileSync(script, body);
+        const run = runBash(script, join(dir, 'home'), bin, {
+          SANDFORGE_JOURNAL_DIR: join(dir, 'journal'),
+        });
+        expect(run.status).toBe(0);
+        return readFileSync(told, 'utf8');
+      };
+
+      expect(ran(text)).toBe('|the-salt');
+      expect(ran(text.replace('# export SANDFORGE_ANON', 'export SANDFORGE_ANON'))).toBe(
+        'everything|the-salt',
+      );
+    },
+  );
 
   it('keep a name that breaks a line on one line of a comment', () => {
     const text = bashLauncher(launcherInput({ pipelineName: 'Nightly\nrm -rf ~' })).text;

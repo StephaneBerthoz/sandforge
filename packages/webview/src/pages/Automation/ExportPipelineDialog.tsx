@@ -12,6 +12,7 @@ import type {
   PipelineLauncher,
   PipelineOutsideRunner,
 } from '@sandforge/shared';
+import { ANONYMIZATION_ENV } from '@sandforge/shared';
 import { Dialog } from '../../components/ui/Dialog';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -67,11 +68,18 @@ const FATE_VARIANT: Record<PipelineExportStep['fate'], BadgeVariant> = {
   refused: 'error',
 };
 
+/** Whether a step runs with VS Code closed, and does not do what it does here. */
+function runsOtherwise(step: PipelineExportStep): boolean {
+  return step.fate === 'runs' && step.notes.includes('SYNC_COPIES_AS_HELD');
+}
+
 /** What a step's fate is called. */
-function fateWords(fate: PipelineExportStep['fate'], t: TFunction): string {
-  switch (fate) {
+function fateWords(step: PipelineExportStep, t: TFunction): string {
+  switch (step.fate) {
     case 'runs':
-      return t('automation.export.steps.runs');
+      return runsOtherwise(step)
+        ? t('automation.export.steps.runsOtherwise')
+        : t('automation.export.steps.runs');
     case 'asks':
       return t('automation.export.steps.asks');
     case 'refused':
@@ -108,6 +116,12 @@ function stepNoteWords(
       });
     case 'NOTIFICATION_PRINTED':
       return t('automation.export.note.notification');
+    case 'SYNC_COPIES_AS_HELD':
+      return t('automation.export.note.syncAsHeld', {
+        setting: 'sandforge.anonymization.mode',
+        variable: `${ANONYMIZATION_ENV}=everything`,
+        salt: 'SANDFORGE_FROZEN_SALT',
+      });
     case 'STEP_REFUSED':
       return undefined;
     default:
@@ -358,7 +372,9 @@ const Exported: React.FC<{
               <span className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{step.name}</span>
                 <span className="text-text-secondary">({stepTypeLabel(step.type, t)})</span>
-                <Badge variant={FATE_VARIANT[step.fate]}>{fateWords(step.fate, t)}</Badge>
+                <Badge variant={runsOtherwise(step) ? 'warning' : FATE_VARIANT[step.fate]}>
+                  {fateWords(step, t)}
+                </Badge>
               </span>
               {step.fate === 'refused' && step.refusal && (
                 <span className="text-text-secondary">

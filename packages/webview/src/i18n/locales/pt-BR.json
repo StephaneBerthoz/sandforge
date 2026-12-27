@@ -3710,6 +3710,7 @@
       "steps": {
         "heading": "Etapas, com o VS Code fechado",
         "runs": "Executa como aqui",
+        "runsOtherwise": "Executa, mas não como aqui",
         "asks": "Pede algo",
         "refused": "Recusada",
         "refusedWhy": "A execução a recusa antes da primeira etapa:"
@@ -3719,7 +3720,8 @@
         "staging": "Vem antes de uma gravação em uma sandbox marcada como Staging: só uma pessoa em um terminal a responde, nunca --approve.",
         "rewindConfirm": "Executa depois que {{alias}} for confirmada na máquina da execução: sandforge pipeline confirm em um terminal, ou --confirm-rewind {{alias}}.",
         "rewindCheckpoint": "O ponto de verificação dela fica nesta máquina: em outra, importe-o primeiro ({{command}}).",
-        "notification": "Imprime a mensagem na saída da execução: não há janela do VS Code para mostrá-la."
+        "notification": "Imprime a mensagem na saída da execução: não há janela do VS Code para mostrá-la.",
+        "syncAsHeld": "Onde o arquivo é executado, copia os dados pessoais como a origem os contém, exceto e-mails e números de telefone que não sejam mantidos: a configuração não diz se anonimiza, e o arquivo não leva {{setting}}, definido como everything aqui. Para anonimizar lá também, defina {{variable}} onde ele é executado, e {{salt}} para ter os mesmos pseudônimos em cada execução."
       },
       "orgs": {
         "heading": "Orgs",
