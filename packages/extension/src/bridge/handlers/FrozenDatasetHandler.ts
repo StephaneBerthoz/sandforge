@@ -97,7 +97,6 @@ import {
   deactivatedHoldReads,
   deactivatedInPlace,
   deactivateWhatHoldsThem,
-  deleteTies,
   leftByRemovalOf,
 } from '../../modules/frozendataset/undeletableHold.js';
 import {
@@ -165,6 +164,7 @@ import {
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import { previewedObjects, removalSpanOf } from '../../modules/frozendataset/loadRemovalReads.js';
 import { keepLoadDates, loadWindowOf } from '../../modules/frozendataset/removalWindow.js';
+import { targetDescribeOf } from '../../modules/frozendataset/targetDescribe.js';
 import { callInfoOf, calledOf, removalCallOf } from '../../modules/frozendataset/loadCallSettle.js';
 import {
   removalAuditObjects,
@@ -2573,67 +2573,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       },
       describe: async (orgId, objectApiName) => {
         const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
-        const meta = await conn.describe(objectApiName);
-        return {
-          name: meta.name,
-          // What the load reads to leave out an object the target takes no
-          // insert of, instead of sending its records to be refused.
-          createable: meta.createable,
-          // What a reload's purge of one of its records takes along, or is refused over.
-          ...deleteTies(meta.childRelationships),
-          fields: meta.fields.map((f) => ({
-            name: f.name,
-            type: f.type,
-            createable: f.createable ?? false,
-            nillable: f.nillable ?? true,
-            defaultedOnCreate: f.defaultedOnCreate ?? false,
-            referenceTo: f.referenceTo ?? [],
-            restrictedPicklist: f.restrictedPicklist ?? false,
-            picklistValues: (f.picklistValues ?? []).map((p) => ({
-              value: p.value,
-              active: p.active ?? true,
-            })),
-            // What a flag given back to a relation the load linked to reads.
-            updateable: f.updateable !== false,
-            // What tells a default to give each record a value of its own.
-            unique: f.unique === true,
-            nameField: f.nameField === true,
-            ...(f.compoundFieldName ? { compoundFieldName: f.compoundFieldName } : {}),
-            // What a preview names and cannot check: the lookup's filter, read
-            // as Forge's pre-flight reads it (`TargetGapReader.lookupFilterOf`).
-            ...(typeof f.filteredLookupInfo === 'object' && f.filteredLookupInfo !== null
-              ? {
-                  lookupFilter: {
-                    optional:
-                      (f.filteredLookupInfo as { optionalFilter?: unknown }).optionalFilter ===
-                      true,
-                  },
-                }
-              : {}),
-          })),
-          // The REST describe carries each record type's developerName and
-          // whether it is active; jsforce's type for it leaves both out. The
-          // rest tells what the target gives a record sent without one.
-          recordTypeInfos: (meta.recordTypeInfos ?? []).flatMap((rt) => {
-            const { developerName, active } = rt as typeof rt & {
-              developerName?: string;
-              active?: boolean;
-            };
-            return developerName
-              ? [
-                  {
-                    developerName,
-                    recordTypeId: rt.recordTypeId,
-                    available: rt.available,
-                    name: rt.name,
-                    master: rt.master,
-                    defaultRecordTypeMapping: rt.defaultRecordTypeMapping,
-                    ...(active === undefined ? {} : { active }),
-                  },
-                ]
-              : [];
-          }),
-        };
+        return targetDescribeOf(await conn.describe(objectApiName));
       },
       // The read Forge's record type check makes too, narrowed to one field.
       picklistValues: async (orgId, objectApiName, recordTypeId, fieldApiName) => {

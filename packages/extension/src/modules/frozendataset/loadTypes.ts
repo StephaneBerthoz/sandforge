@@ -33,6 +33,11 @@ export type { SafetyTier };
 export interface TargetFieldDescribe {
   name: string;
   type: string;
+  /**
+   * The most characters the target takes of the field, as its describe says:
+   * what a value made up for it is held to. Absent for a field with none.
+   */
+  length?: number;
   /** Non-createable fields (formulas, system fields) are stripped at insert. */
   createable: boolean;
   nillable: boolean;

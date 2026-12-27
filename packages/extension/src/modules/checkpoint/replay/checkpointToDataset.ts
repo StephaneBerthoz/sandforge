@@ -898,12 +898,6 @@ function requiredLookup(objectApiName: string, field: TargetFieldDescribe): bool
   );
 }
 
-/** The length a describe gives a field, when it gives one. */
-function lengthOf(field: TargetFieldDescribe): number | undefined {
-  const length = (field as TargetFieldDescribe & { length?: unknown }).length;
-  return typeof length === 'number' && length > 0 ? length : undefined;
-}
-
 /**
  * Convert the checkpoint: see the module's comment. Refused when the owners
  * chosen are users the other org will not give records to.
@@ -1384,7 +1378,7 @@ export async function checkpointToDataset(
     const infos: FieldInfo[] = describe.fields
       .filter((field) => present.has(field.name))
       .map((field) => {
-        const length = lengthOf(field);
+        const { length } = field;
         return {
           name: field.name,
           queryable: true,
@@ -1410,7 +1404,7 @@ export async function checkpointToDataset(
       describe.fields
         .filter((field) => present.has(field.name))
         .map((field) => {
-          const length = lengthOf(field);
+          const { length } = field;
           return {
             name: field.name,
             type: field.type,

@@ -825,6 +825,40 @@ describe('frozen:load of a checkpoint replayed', () => {
     expect((verified.payload.verdict as { status: string }).status).toBe('passed');
   });
 
+  it('holds an address it makes up to the length the other org gives the field', async () => {
+    // The describe's length was not handed on: an address was made up to the
+    // 80 characters every email field takes, past what this one takes, and
+    // the org refused the contact.
+    const objects = accountsAndContacts().map((object) => ({
+      ...object,
+      rows: object.rows.map((row, n) =>
+        object.objectApiName === 'Contact'
+          ? { ...row, Email: `someone.with.a.longer.address.${n}@example.com` }
+          : row,
+      ),
+    }));
+    const world = await worldOf({ objects });
+    const describeOf = world.target.describeOf.bind(world.target);
+    vi.spyOn(world.target, 'describeOf').mockImplementation((objectApiName) => {
+      const own = describeOf(objectApiName);
+      return {
+        ...own,
+        fields: own.fields.map((field) =>
+          field.name === 'Email' ? { ...field, length: 40 } : field,
+        ),
+      };
+    });
+
+    await send(world, 'frozen:load', { replay: replayOf(), maxRecords: 6 });
+
+    const emails = world.target.org.all('Contact').map((row) => String(row.Email));
+    expect(emails).toHaveLength(4);
+    for (const email of emails) {
+      expect(email).toMatch(/@.+\.invalid$/);
+      expect(email.length).toBeLessThanOrEqual(40);
+    }
+  });
+
   it('writes nothing past the count its preview gave, and records the replay stopped', async () => {
     const world = await worldOf();
 
