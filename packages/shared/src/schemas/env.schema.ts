@@ -2557,6 +2557,8 @@ const envRecoveredResourceSchema = z.strictObject({
   takenBack: z.array(z.number().int().positive().max(999_999)).max(1_000),
   /** Whether the file still has it: one it no longer has, the next plan deletes. */
   inFile: z.boolean(),
+  /** What its last run's own verification left unchecked, in words. */
+  notChecked: z.string().min(1).max(2_000).optional(),
 });
 
 /**

@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -592,6 +600,44 @@ describe('plan and apply a frozen resource', () => {
     expect(claims?.action).toBe('drifted');
     expect(claims?.why).toContain('Contact 1 gone');
     expect(claims?.why).toContain('its verification: Contact FAILED (1 of 2 found)');
+  });
+
+  it('keeps a load whose dataset has moved since, and says what its verification could not check without it, as drift or a failure it is not', async () => {
+    writeFileSync(
+      join(project, 'frozen', 'claims.frozen.json'),
+      JSON.stringify({
+        rootObject: 'Account',
+        axes: [],
+        edgeCases: [],
+        presenceKeys: { Account: 'Name' },
+      }),
+    );
+    const applied = await apply();
+    expect(applied.code, applied.said).toBe(0);
+    const whole = await plan();
+    expect(whole.plan.actions[0]).toMatchObject({ action: 'keep' });
+    expect(whole.plan.actions[0]?.why).not.toContain('not fully checked');
+    const moved = join(dir, 'moved', 'claims');
+    cpSync(datasetDir, moved, { recursive: true });
+    rmSync(datasetDir, { recursive: true, force: true });
+    process.env['SANDFORGE_CLAIMS_DATASET'] = moved;
+
+    const planned = await plan('--fail-on-drift');
+
+    expect(planned.code, planned.said).toBe(0);
+    expect(planned.plan.actions[0]).toMatchObject({
+      action: 'keep',
+      why: expect.stringContaining(
+        'as written; not fully checked: its presence keys, as the dataset that load read is no ' +
+          'longer in its folder, or was extracted again since',
+      ),
+    });
+    // Loaded again from where it is now, everything is checked again.
+    const again = await apply('--replace', 'claims');
+    expect(again.code, again.said).toBe(0);
+    const after = await plan();
+    expect(after.plan.actions[0]).toMatchObject({ action: 'keep' });
+    expect(after.plan.actions[0]?.why).not.toContain('not fully checked');
   });
 
   it('replaces it when its dataset changed, in one run, a reload: the records of the load before purged, its run taken back', async () => {

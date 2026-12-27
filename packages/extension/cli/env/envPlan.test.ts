@@ -1660,6 +1660,16 @@ describe('the plan of a frozen resource', () => {
     });
     // Positive control: without a verification the preview alone keeps it.
     expect(planned()).toMatchObject({ action: 'keep' });
+    // A check not made fails nothing, and is said beside what was found.
+    const notChecked = 'not fully checked: its presence keys';
+    expect(planned({ failed: [], notChecked })).toMatchObject({
+      action: 'keep',
+      why: 'applied, and the org holds its 2 record(s) as written; ' + notChecked,
+    });
+    expect(planned({ failed: ['Account FAILED (1 of 2 found)'], notChecked })).toMatchObject({
+      action: 'drifted',
+      why: expect.stringMatching(/its verification: Account FAILED .*; not fully checked: /s),
+    });
   });
 
   it('counts in the org the records a removal would keep for records that stay under them', () => {

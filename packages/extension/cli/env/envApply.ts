@@ -166,6 +166,8 @@ import {
 } from './kinds/forge.js';
 import { forgeFieldLines } from './kinds/forgeFieldsLeftOut.js';
 import {
+  FROZEN_SCRIPT,
+  frozenNotCheckedLines,
   frozenRunCount,
   frozenSasOf,
   frozenVerdictShortOf,
@@ -2563,6 +2565,10 @@ export function runResultLines(
     // The fields a clone's records went without, which ends with 0.
     if (step.script === FORGE_SCRIPT && step.phase === 'run') {
       lines.push(...forgeFieldLines(step.answer));
+    }
+    // What a load's own verification left unchecked, its verdict PASSED.
+    if (step.script === FROZEN_SCRIPT && step.phase === 'run') {
+      lines.push(...frozenNotCheckedLines(step.answer));
     }
   }
   for (const skip of result.skipped ?? []) lines.push(`  ${skip.resource}: not run, ${skip.why}`);

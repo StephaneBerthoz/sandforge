@@ -37,6 +37,7 @@ import {
   frozenDryRunCount,
   frozenDryRunLine,
   frozenPreviewLine,
+  frozenNotCheckedLines,
   frozenRefreshOf,
   frozenRemoveLine,
   frozenRunCount,
@@ -598,6 +599,39 @@ describe('what a frozen dry run counts, as the plan reads it', () => {
     expect(frozenRefreshOf({ tool: 'sandforge-frozen', step: 'verify', posted: [] })).toEqual({
       unread: 'the verification gave no verdict',
     });
+  });
+
+  it('says what a verification left unchecked beside a verdict that PASSED, and nothing of one that checked it all', () => {
+    const verify = (notChecked?: string[]) =>
+      readFrozenVerify(
+        JSON.stringify({
+          tool: 'sandforge-frozen',
+          step: 'verify',
+          posted: [],
+          verdict: {
+            status: 'PASSED',
+            objects: [],
+            ...(notChecked !== undefined ? { notChecked } : {}),
+          },
+        }),
+      );
+    const since =
+      'as the dataset that load read is no longer in its folder, or was extracted again since';
+
+    expect(frozenRefreshOf(verify(['presence']))).toEqual({
+      failed: [],
+      notChecked: `not fully checked: its presence keys, ${since}`,
+    });
+    expect(frozenNotCheckedLines(verify(['presence', 'personcontact']))).toEqual([
+      `      not fully checked: its presence keys and its person accounts, ${since}`,
+    ]);
+    // A check this version does not know yet is named as the script names it.
+    expect(frozenNotCheckedLines(verify(['counts']))).toEqual([
+      `      not fully checked: its counts check, ${since}`,
+    ]);
+    expect(frozenRefreshOf(verify())).toEqual({ failed: [] });
+    expect(frozenNotCheckedLines(verify())).toEqual([]);
+    expect(frozenNotCheckedLines({ tool: 'sandforge-frozen', step: 'load' })).toEqual([]);
   });
 
   it('tells a frozen run’s sas from another run’s summary', () => {

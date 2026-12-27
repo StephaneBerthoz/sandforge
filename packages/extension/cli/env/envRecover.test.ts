@@ -797,6 +797,29 @@ describe('state recover: a frozen resource', () => {
     expect(after.resources['claims']).toMatchObject({ status: 'destroyed', takenBack: [1] });
   });
 
+  it('says of a load it puts back what the verification of its run left unchecked, its status as it was', async () => {
+    const applied = await run(line('apply', '--yes', '--json'));
+    expect(applied.code, applied.said).toBe(0);
+    await lose('claims-flow');
+    const file = join(folder('claims-flow'), 'runs', 'claims', '1.summary.json');
+    const summary = JSON.parse(readFileSync(file, 'utf8')) as { verdict: Record<string, unknown> };
+    expect(summary.verdict).toMatchObject({ status: 'PASSED' });
+    Object.assign(summary.verdict, { notChecked: ['presence'] });
+    writeFileSync(file, JSON.stringify(summary));
+
+    const said = await run(line('state', 'recover'));
+
+    expect(said.code, said.said).toBe(0);
+    expect(said.said).toMatch(
+      /claims +frozen, applied: run 1; not fully checked: its presence keys, as the dataset/,
+    );
+    await lose('claims-flow');
+    expect((await recovered()).resources['claims']).toMatchObject({
+      status: 'applied',
+      notChecked: expect.stringMatching(/^not fully checked: its presence keys, /),
+    });
+  });
+
   it('refuses a load whose payload is gone while the org holds what it created: its removal is run from it', async () => {
     const applied = await run(line('apply', '--yes', '--json'));
     expect(applied.code, applied.said).toBe(0);

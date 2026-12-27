@@ -921,7 +921,9 @@ export function refreshLineOf(
 }
 
 /** What a refresh found of a resource's last run: the objects it FAILED, named; or why it could not say. */
-export function readRefreshOf(stdout: string): { failed: string[] } | { unread: string } {
+export function readRefreshOf(
+  stdout: string,
+): { failed: string[]; notChecked?: string } | { unread: string } {
   return frozenRefreshOf(readFrozenVerify(stdout));
 }
 

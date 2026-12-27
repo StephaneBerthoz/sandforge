@@ -382,6 +382,8 @@ const answerBase = {
 /** A verdict as the script answers it, per object. */
 const verdictSchema = z.object({
   status: z.enum(['PASSED', 'PARTIAL', 'FAILED', 'UNSTABLE']),
+  /** The checks that were not made, by name: `PASSED` is then of the others alone. */
+  notChecked: z.array(z.string().min(1)).optional(),
   objects: z.array(
     z.object({
       objectApiName: z.string().min(1),
@@ -783,20 +785,55 @@ export function frozenVerdictShortOf(verdict: NonNullable<FrozenRunAnswer['verdi
   return { unstable: false };
 }
 
+/** What each check that reads the dataset is of, as a line names it. */
+const CHECKED_OF: Readonly<Record<string, string>> = {
+  presence: 'its presence keys',
+  personcontact: 'its person accounts',
+};
+
+/**
+ * What a verification left unchecked, in words; nothing when it made every
+ * check. The checks that read the dataset are not made once it is no longer
+ * the one the load read: a verdict that PASSED without them was read as whole.
+ */
+export function frozenNotCheckedOf(
+  verdict: Pick<NonNullable<FrozenRunAnswer['verdict']>, 'notChecked'> | undefined,
+): string | undefined {
+  const names = verdict?.notChecked ?? [];
+  if (names.length === 0) return undefined;
+  const what = names.map((name) => CHECKED_OF[name] ?? `its ${name} check`).join(' and ');
+  return (
+    `not fully checked: ${what}, as the dataset that load read is no longer in its folder, or ` +
+    'was extracted again since'
+  );
+}
+
+/** The line a step of a frozen resource's load says under it when its verification left some of it unchecked. */
+export function frozenNotCheckedLines(answer: unknown): string[] {
+  const read = z.object({ verdict: verdictSchema.pick({ notChecked: true }) }).safeParse(answer);
+  const said = read.success ? frozenNotCheckedOf(read.data.verdict) : undefined;
+  return said !== undefined ? [`      ${said}`] : [];
+}
+
 /**
  * What a plan's verification of a frozen resource's last load found: the
- * objects it FAILED, each named; or why it could not say.
+ * objects it FAILED, each named, and what it did not check; or why it could
+ * not say.
  */
 export function frozenRefreshOf(
   answer: FrozenVerifyAnswer,
-): { failed: string[] } | { unread: string } {
+): { failed: string[]; notChecked?: string } | { unread: string } {
   const error = postedError(answer.posted);
   if (answer.verdict === undefined) {
     return { unread: error?.message ?? 'the verification gave no verdict' };
   }
   const { short, unstable } = frozenVerdictShortOf(answer.verdict);
   if (unstable) return { unread: short ?? 'no two readings agreed' };
-  return { failed: short !== undefined ? [short] : [] };
+  const notChecked = frozenNotCheckedOf(answer.verdict);
+  return {
+    failed: short !== undefined ? [short] : [],
+    ...(notChecked !== undefined ? { notChecked } : {}),
+  };
 }
 
 /** The sas of a frozen resource, from the state's folder: `frozen/<resource>`. */

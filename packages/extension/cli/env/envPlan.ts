@@ -144,9 +144,9 @@ import { usersLicenseRefusals, usersMovedRefusals } from './envUsersTogether.js'
 /**
  * What a resource's own verification of its last run found, where its kind
  * has one a plan reads (a frozen resource's): the objects it FAILED, each
- * named; or why it could not say.
+ * named, and what it did not check, in words; or why it could not say.
  */
-export type EnvRefreshed = { failed: string[] } | { unread: string };
+export type EnvRefreshed = { failed: string[]; notChecked?: string } | { unread: string };
 
 /** What a removal preview of one run of a resource said, or why it said nothing. */
 export type EnvRunPreview =
@@ -366,6 +366,8 @@ interface Held {
   failed: string[];
   /** What its verification FAILED, each object named. */
   verified: string[];
+  /** What its verification did not check, in words: no drift, and not said held as written alone. */
+  notChecked: string[];
 }
 
 function heldOf(previews: readonly EnvRunPreview[]): Held {
@@ -377,6 +379,7 @@ function heldOf(previews: readonly EnvRunPreview[]): Held {
     codes: new Map(),
     failed: [],
     verified: [],
+    notChecked: [],
   };
   for (const run of previews) {
     if ('failed' in run) {
@@ -389,6 +392,10 @@ function heldOf(previews: readonly EnvRunPreview[]): Held {
       held.failed.push(`run ${run.n}: its verification did not say (${refreshed.unread})`);
     } else if (refreshed !== undefined) {
       held.verified.push(...refreshed.failed);
+      const { notChecked } = refreshed;
+      if (notChecked !== undefined && !held.notChecked.includes(notChecked)) {
+        held.notChecked.push(notChecked);
+      }
     }
     const { preview } = run.preview;
     for (const object of preview.objects) {
@@ -786,6 +793,7 @@ export function classifyResources(
       reasons.push(`its records drifted (${drift}), and --replace-drifted asks it`);
     }
     const objects = heldObjects(held);
+    const unchecked = own.notChecked.map((said) => `; ${said}`).join('');
     const heldUnread = held.failed.length > 0 ? { heldUnread: true as const } : {};
     const refusal =
       unread ??
@@ -861,7 +869,9 @@ export function classifyResources(
         resource: resource.name,
         kind,
         action: 'drifted',
-        why: drift !== undefined && stays !== '' ? `${drifted}. And ${stays}` : drifted + stays,
+        why:
+          (drift !== undefined && stays !== '' ? `${drifted}. And ${stays}` : drifted + stays) +
+          unchecked,
         objects,
         ...(refused.codes.length > 0 ? { replaceRefusalCodes: refused.codes } : {}),
         ...(left.present.length > 0 ? { personalDataLeft: left.present } : {}),
@@ -873,11 +883,12 @@ export function classifyResources(
         resource: resource.name,
         kind,
         action: 'keep',
-        why: given
-          ? `applied, and the org holds its ${records} record(s) as the checkpoint taken after ` +
-            `the apply holds them: ${since} written since hold their values again, as a reset ` +
-            'gives them back'
-          : `applied, and the org holds its ${records} record(s) as written`,
+        why:
+          (given
+            ? `applied, and the org holds its ${records} record(s) as the checkpoint taken after ` +
+              `the apply holds them: ${since} written since hold their values again, as a reset ` +
+              'gives them back'
+            : `applied, and the org holds its ${records} record(s) as written`) + unchecked,
         objects,
       });
     }
