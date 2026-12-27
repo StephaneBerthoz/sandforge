@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   statSync,
@@ -551,6 +552,34 @@ describe('how far a clone of the whole org is anonymized', () => {
     expect(written.isError, textOf(written)).toBe(false);
     expect(ran[1]?.args).toContain('--anonymize-everything');
     await c.close();
+  });
+
+  it('keeps the values its dry run was given with the plan, which its run is given too, in a file of its own', async () => {
+    const defaultValues = [{ object: 'Account', field: 'Region__c', value: 'Quokka' }];
+    const read: string[] = [];
+    const { ran, run } = cloneScript((args) => {
+      const file = valueAfter(args, '--config');
+      if (file !== undefined) read.push(readFileSync(file, 'utf8'));
+      return anonymizing(args);
+    });
+    const c = client(run);
+
+    const { id } = await planned(c, { defaultValues });
+    const scoped = await c.call('clone_org', { plan: id, confirm: 'TGT', defaultValues });
+    const written = await c.call('clone_org', { plan: id, confirm: 'TGT' });
+    await c.close();
+
+    expect(textOf(scoped)).toContain("defaultValues is clone_org_plan's to give");
+    expect(written.isError, textOf(written)).toBe(false);
+    expect(read.map((each) => JSON.parse(each) as unknown)).toEqual([
+      { defaultValues },
+      { defaultValues },
+    ]);
+    // The plan keeps the values, not the dry run's file, gone with it.
+    const files = ran.slice(0, 2).map((each) => valueAfter(each.args, '--config') ?? '');
+    expect(new Set(files).size).toBe(2);
+    expect(files.filter((file) => existsSync(file))).toEqual([]);
+    expect(ran[1]?.args.filter((word) => word === '--config')).toHaveLength(1);
   });
 
   it('plans with everything when this server is set to, and refuses a plan made before it was, until planned again', async () => {

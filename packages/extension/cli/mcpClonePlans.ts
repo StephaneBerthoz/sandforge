@@ -26,6 +26,7 @@
 import { existsSync } from 'node:fs';
 import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { forgeConfigSchema, type ForgeDefaultValue } from '@sandforge/shared';
 import * as z from 'zod';
 import { makePrivateDir } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import {
@@ -80,6 +81,11 @@ export interface ClonePlanReceipt {
   durationSeconds?: number;
   /** What its reader accepted for it: the parameters of the acceptances given. */
   accepted: string[];
+  /**
+   * The values its dry run was given for fields only the target requires,
+   * which each run of it is given in turn (`mcpRequiredValues.ts`).
+   */
+  defaultValues?: ForgeDefaultValue[];
   runs: ClonePlanRun[];
   /** Why it no longer holds, once a run of it was refused for a change since. */
   dead?: { code: string; at: string };
@@ -119,6 +125,7 @@ const receiptSchema = z.object({
   question: z.string().optional(),
   durationSeconds: z.number().nonnegative().optional(),
   accepted: z.array(z.string()),
+  defaultValues: forgeConfigSchema.shape.defaultValues,
   runs: z.array(runSchema),
   dead: z.object({ code: z.string().min(1), at: z.iso.datetime() }).optional(),
 }) satisfies z.ZodType<ClonePlanReceipt>;
@@ -210,10 +217,11 @@ export function runArgsOf(dryRunArgs: readonly string[]): string[] {
 export interface ClonePlanToKeep {
   source: string;
   target: string;
-  /** The line the dry run ran. */
+  /** The line the dry run ran, but for the file of `defaultValues`, which its end took away. */
   dryRunArgs: readonly string[];
   planned: DryRunPlan;
   accepted: readonly string[];
+  defaultValues?: readonly ForgeDefaultValue[] | undefined;
 }
 
 /**
@@ -263,6 +271,7 @@ export async function keepClonePlan(
       ? { durationSeconds: plan.planned.durationSeconds }
       : {}),
     accepted: [...plan.accepted],
+    ...(plan.defaultValues?.length ? { defaultValues: [...plan.defaultValues] } : {}),
     runs: [],
   };
   await saveReceipt(journalDir, receiptSchema.parse(receipt));

@@ -67,6 +67,7 @@ import {
   soqlRootIssueWords,
   soqlRootQueryIssue,
   soqlWhereFragmentSchema,
+  type ForgeDefaultValue,
 } from '@sandforge/shared';
 import { SF_ALIAS_RE } from './commandLine.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
@@ -130,6 +131,13 @@ import {
   type McpRun,
   type RunWriting,
 } from './mcpRuns.js';
+import {
+  CONFIG_WORDS,
+  defaultValuesOf,
+  objectsTheCloneWrites,
+  requiredFieldWords,
+  valuesKept,
+} from './mcpRequiredValues.js';
 import { offDiskResult, summaryWords } from './mcpRunOffDisk.js';
 import { readMessageLines } from './messageLines.js';
 import {
@@ -338,6 +346,8 @@ type Run =
       relayedBy?: string;
       /** What `run_status` follows it by, once it is handed back. */
       follow?: { plan?: string; summary?: string; expectedSeconds?: number };
+      /** The values its script reads from a file of its run alone (`mcpRequiredValues.ts`). */
+      defaultValues?: readonly ForgeDefaultValue[] | undefined;
     }
   | { local: (context: ToolContext) => Promise<ToolResult> };
 
@@ -1470,73 +1480,6 @@ export function cloneRecordsLine(args: CloneRecordsArgs): string[] {
   ];
 }
 
-/**
- * What a dry run of `clone_records` says of a field only the target
- * requires, which the clone does not write and no decision of its gives a
- * value (`targetGaps`, `required_field_missing` with no `answeredBy`): every
- * record of its object refused by a real run, and no parameter of this tool
- * that gives one. A Forge configuration's `defaultValues` gives it, read by
- * `--config` on a terminal: the file, and the dry run this call asked with
- * it. Run for real, a dry run of accounts said so, and the call could clone
- * leads only.
- *
- * Of the objects the clone writes alone (`objectsTheCloneWrites`): the gaps
- * are read of every object of the graph, those it reaches and writes nothing
- * of too. Run for real, a clone of three leads said a field of Account, an
- * object it wrote no record of, would have every account refused, and sent
- * the person to a terminal for a clone that went through. Exported so it can
- * be tested.
- */
-export function requiredFieldWords(args: CloneRecordsArgs, answer: unknown): string[] {
-  const gaps = objectOf(objectOf(answer).targetGaps).gaps;
-  if (!Array.isArray(gaps)) return [];
-  const written = objectsTheCloneWrites(answer);
-  const unanswered = gaps.map(objectOf).flatMap((gap) => {
-    const object = stringOf(gap.objectApiName);
-    const field = stringOf(gap.field);
-    return gap.kind === 'required_field_missing' &&
-      gap.answeredBy === undefined &&
-      object !== undefined &&
-      field !== undefined &&
-      written.has(object)
-      ? [{ object, field }]
-      : [];
-  });
-  if (unanswered.length === 0) return [];
-  const line = cloneRecordsLine({ ...args, dryRun: true }).filter((word) => word !== '--json');
-  const defaultValues = unanswered.map(({ object, field }) => ({ object, field, value: '…' }));
-  return [
-    ...unanswered.map(
-      ({ object, field }) =>
-        `${object}.${field} is a field ${args.target} requires that the clone does not write: ` +
-        `a real run sees every record of ${object} refused, and no parameter of this tool ` +
-        'gives it a value.',
-    ),
-    `The person using you gives ${unanswered.length === 1 ? 'it' : 'them'} in a Forge ` +
-      `configuration file, ${JSON.stringify({ defaultValues })}, and clones from a terminal, its ` +
-      `dry run first: ${commandOf('clone')} ${line.map((word) => typedWord(word)).join(' ')} --config <file.json>`,
-  ];
-}
-
-/**
- * The objects a clone's answer says it writes records of: of a dry run, those
- * its write plan holds rows of (`writePlan.objects`); of a run, those it read
- * rows of to clone (`result.readByObject`). None when it says neither.
- */
-function objectsTheCloneWrites(answer: unknown): Set<string> {
-  const said = objectOf(answer);
-  const planned = objectOf(said.writePlan).objects;
-  const listed = Array.isArray(planned)
-    ? planned.map(objectOf).filter((o) => (numberOf(o.rows) ?? 0) > 0)
-    : (() => {
-        const read = objectOf(said.result).readByObject;
-        return Array.isArray(read)
-          ? read.map(objectOf).filter((o) => (numberOf(o.read) ?? 0) > 0)
-          : [];
-      })();
-  return new Set(listed.flatMap((o) => stringOf(o.objectApiName) ?? []));
-}
-
 /** What `--query`, named by the clone's lines, is to `clone_records`. */
 const ROOTS_QUERY_WORDS =
   "is this tool's object, where, orderBy and limit: the query they make, SELECT Id FROM " +
@@ -1769,6 +1712,7 @@ interface CloneOrgPlanArgs {
   excludedObjects?: string[] | undefined;
   excludedFields?: string[] | undefined;
   filters?: Array<{ objectApiName: string; where: string }> | undefined;
+  defaultValues?: ForgeDefaultValue[] | undefined;
   anonymizeEverything?: true | undefined;
   acceptAutomation?: boolean | undefined;
   acceptEmails?: boolean | undefined;
@@ -2053,6 +1997,7 @@ async function keepThePlan(args: CloneOrgPlanArgs, settling: Settling): Promise<
         dryRunArgs: run.args,
         planned,
         accepted: acceptedOf(args),
+        defaultValues: args.defaultValues,
       },
       context.now(),
     );
@@ -2636,6 +2581,7 @@ export const TOOLS: readonly ServedTool[] = [
       checkpointFirst: checkpointFirst('the clone'),
       anonymize: z.boolean().optional().describe(ANONYMIZE_WORDS),
       anonymizeEverything: z.literal(true).optional().describe(ANONYMIZE_EVERYTHING_WORDS),
+      defaultValues: defaultValuesOf(),
     }),
     refuseFirst: (raw) =>
       realDataRefusalOf('clone_record', scopedRealDataWords('--record <id>'), raw),
@@ -2648,13 +2594,17 @@ export const TOOLS: readonly ServedTool[] = [
       '--mute-automation': 'muteAutomation',
     },
     named: {
+      '--config': CONFIG_WORDS,
       '--no-anonymize': `is no parameter of any tool. ${scopedRealDataWords('--record <id>')}`,
       '--anonymize-everything': `is this tool's ${EVERYTHING_PARAMETER}.`,
     },
-    after: (args, answer) =>
-      args.dryRun ? [] : [...removalHint('forge', answer), ...rewindHint(answer)],
+    after: (args, answer) => [
+      ...requiredFieldWords({ ...args, tool: 'clone_record' }, answer),
+      ...(args.dryRun ? [] : [...removalHint('forge', answer), ...rewindHint(answer)]),
+    ],
     run: (args) => ({
       script: 'sandforge-clone',
+      defaultValues: args.defaultValues,
       args: [
         '--record',
         args.recordId,
@@ -2787,6 +2737,7 @@ export const TOOLS: readonly ServedTool[] = [
         checkpointFirst: checkpointFirst('the clone'),
         anonymize: z.boolean().optional().describe(ANONYMIZE_WORDS),
         anonymizeEverything: z.literal(true).optional().describe(ANONYMIZE_EVERYTHING_WORDS),
+        defaultValues: defaultValuesOf(),
       })
       .superRefine(refuseCloneRecords),
     refuseFirst: (raw) =>
@@ -2803,6 +2754,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--query': rootsQueryWords,
       '--max-roots': `is this tool's limit, or the count of its recordIds: the records a run clones, 1 to ${FORGE_ROOTS_MAX}.`,
       '--max-read-total': "is this tool's maxReadTotal.",
+      '--config': CONFIG_WORDS,
       '--checkpoint-first': "is this tool's checkpointFirst: {} takes it with the defaults.",
       '--fit':
         'is clone_org_plan\'s fit: "share", a sample of the whole org, whose fitWhere draws ' +
@@ -2818,10 +2770,14 @@ export const TOOLS: readonly ServedTool[] = [
         'dryRun: true again; nothing was read or written',
     },
     after: (args, answer) => [
-      ...requiredFieldWords(args, answer),
+      ...requiredFieldWords({ ...args, tool: 'clone_records' }, answer),
       ...(args.dryRun ? [] : [...removalHint('forge', answer), ...rewindHint(answer)]),
     ],
-    run: (args) => ({ script: 'sandforge-clone', args: cloneRecordsLine(args) }),
+    run: (args) => ({
+      script: 'sandforge-clone',
+      args: cloneRecordsLine(args),
+      defaultValues: args.defaultValues,
+    }),
     settle: async (args, _prepared, settling) => withAnonymization(args, settling),
   }),
   tool({
@@ -2958,6 +2914,7 @@ export const TOOLS: readonly ServedTool[] = [
           .describe('Conditions that narrow an object, each added to what the clone reads of it.'),
         anonymize: z.literal(true).optional().describe(ANONYMIZE_ORG_WORDS),
         anonymizeEverything: z.literal(true).optional().describe(ANONYMIZE_EVERYTHING_WORDS),
+        defaultValues: defaultValuesOf(),
         acceptAutomation: acceptance(
           'Plan the run with --accept-automation: it writes although the target runs flows, ' +
             'Apex triggers, processes or workflow rules as the records go in. Only once the ' +
@@ -3022,6 +2979,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--exclude-object': "is this tool's excludedObjects, an object by API name.",
       '--exclude': "is this tool's excludedFields, as Object.Field.",
       '--filter': "is this tool's filters, an objectApiName and its where.",
+      '--config': CONFIG_WORDS,
       '--checkpoint-first': "is this tool's checkpointFirst: {} takes it with the defaults.",
       '--no-anonymize': `is no parameter of any tool. ${REAL_DATA_WORDS}`,
       '--anonymize-everything': `is this tool's ${EVERYTHING_PARAMETER}.`,
@@ -3038,9 +2996,12 @@ export const TOOLS: readonly ServedTool[] = [
         'of the roots or a stratum the source cannot take, or two parameters that do not go ' +
         'together, each said above with the parameter of its flag; no plan was kept',
     },
+    after: (args, answer) =>
+      requiredFieldWords({ ...args, tool: 'clone_org_plan', dryRun: true, kept: true }, answer),
     run: (args) => ({
       script: 'sandforge-clone',
       args: cloneOrgPlanLine(args),
+      defaultValues: args.defaultValues,
       relayedBy: CLONE_ORG_PLAN_RELAY,
     }),
     settle: (args, _prepared, settling) => keepThePlan(args, settling),
@@ -3102,6 +3063,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--max-total':
         "is no parameter of clone_org, which holds a run to the count its plan's dry run gave: " +
         'clone_org_plan again plans with the source as it is now.',
+      '--config': "is the file the server writes the plan's defaultValues to for the run.",
       '--no-anonymize': `is no parameter of any tool. ${REAL_DATA_WORDS}`,
       '--anonymize-everything': `is clone_org_plan's ${EVERYTHING_PARAMETER}: a plan made with it.`,
     },
@@ -3124,6 +3086,7 @@ export const TOOLS: readonly ServedTool[] = [
           ? { resume: prepared.journal }
           : {}),
       }),
+      defaultValues: prepared.receipt.defaultValues,
       relayedBy: CLONE_ORG_RELAY,
       follow: {
         plan: prepared.receipt.id,
@@ -5183,8 +5146,10 @@ export function serve(options: ServeOptions): Serving {
     launch: Launch,
   ): Promise<Outcome> => {
     const { handle } = launch;
-    const { script, args, relayedBy, follow } = run;
+    const { script, relayedBy, follow } = run;
     await call.beforeStart();
+    const values = await valuesKept(run.defaultValues, launch);
+    const args = [...run.args, ...values.line];
     log(`sandforge mcp: ${served.definition.name} runs ${commandText(script, args)}`);
     const started = runs.start(
       {
@@ -5211,7 +5176,8 @@ export function serve(options: ServeOptions): Serving {
     // gives it or run_status does, and made even when nobody asks.
     const final = held(
       started.settled(async (ran) => {
-        const parts = resultPartsOf(served, run, ran, call.after);
+        await values.remove();
+        const parts = resultPartsOf(served, { script, args }, ran, call.after);
         if (!call.settle) return assembled(parts);
         try {
           return assembled(await call.settle({ ran, run, launch, parts, context }));
@@ -5253,7 +5219,7 @@ export function serve(options: ServeOptions): Serving {
         );
       });
       log(`sandforge mcp: ${served.definition.name} handed back as ${handle}, still running`);
-      return { result: completed(era, { ...handedBack(started, run) }) };
+      return { result: completed(era, { ...handedBack(started, { script, args }) }) };
     } finally {
       running.delete(id);
     }

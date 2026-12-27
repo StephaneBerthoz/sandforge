@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,6 +13,7 @@ import {
   RUN_HANDLE,
   TAIL_LINES,
   answerPathOf,
+  configPathOf,
   holdMsOf,
   isRunHandle,
   keepAnswer,
@@ -530,6 +532,22 @@ describe('a run another server handed back', () => {
     await utimes(metaFile, longAgo, longAgo);
     await new Promise((done) => setTimeout(done, 30));
     expect((await stat(metaFile)).mtimeMs).toBeLessThan(longAgo.getTime() + 1_000);
+  });
+
+  it('forgets the choices of a run a day after a server that ended with it left them there', async () => {
+    const now = Date.now();
+    const runs = registry(10, () => new Date(now));
+    const dayAgo = new Date(now - 24 * 60 * 60_000 - 1_000);
+    const old = configPathOf(dir, runs.newHandle());
+    const young = configPathOf(dir, runs.newHandle());
+    await mkdir(dir, { recursive: true });
+    for (const file of [old, young]) await writeFile(file, '{"defaultValues":[]}');
+    await utimes(old, dayAgo, dayAgo);
+
+    expect(await runs.sweep()).toBe(0);
+    expect(existsSync(old)).toBe(false);
+    expect(existsSync(young)).toBe(true);
+    expect(() => configPathOf(dir, '../x')).toThrow(/Not the handle of a run/);
   });
 
   it('forgets a whole answer a day after it was kept, whatever the runs, and keeps a younger one', async () => {

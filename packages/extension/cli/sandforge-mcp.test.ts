@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUILT_IN_SCENARIO_PACKS, PREBUILT_SEED_TEMPLATES } from '@sandforge/shared';
 
 import { archiveKeyText } from '../src/modules/checkpoint/checkpointArchive.js';
@@ -51,7 +51,6 @@ import {
   planLines,
   resultOf,
   planSummaryOf,
-  requiredFieldWords,
   serve,
   toolRunner,
   type CommandRun,
@@ -107,7 +106,7 @@ function scripts(
  */
 function client(
   runCommand: CommandRunner = scripts().run,
-  options: { journalDir?: string; holdMs?: number } = {},
+  options: { journalDir?: string; holdMs?: number; log?: (line: string) => void } = {},
 ) {
   const input = new PassThrough();
   const lines: string[] = [];
@@ -126,7 +125,7 @@ function client(
       }
     },
     runCommand,
-    log: () => undefined,
+    log: options.log ?? (() => undefined),
     ...(options.journalDir !== undefined ? { journalDir: options.journalDir } : {}),
     ...(options.holdMs !== undefined ? { holdMs: options.holdMs } : {}),
   });
@@ -3734,110 +3733,123 @@ describe('sandforge-mcp: the records a query chooses (clone_records)', () => {
     await d.close();
   });
 
-  it('gives the terminal line that sets a field only the target requires, a value no parameter of this tool gives, as its dry run names it', async () => {
+  describe('a field only the target requires', () => {
     // Run for real, a dry run said every account would be refused for a
-    // field only the target requires, and the call had no way to give it.
-    const targetGaps = {
-      gaps: [
-        {
-          kind: 'required_field_missing',
-          severity: 'blocking',
-          objectApiName: 'Account',
-          field: 'Region__c',
-          detail: { type: 'string', reason: 'notInSource' },
-        },
-        {
-          kind: 'required_field_missing',
-          severity: 'blocking',
-          objectApiName: 'Contact',
-          field: 'Code__c',
-          answeredBy: 'default "C-1"',
-        },
-        { kind: 'validation_rule', severity: 'warning', objectApiName: 'Contact', field: 'Email' },
-      ],
-    };
-    const writePlan = {
-      objects: [
-        { objectApiName: 'Account', rows: 3, storageBytes: 6144 },
-        { objectApiName: 'Contact', rows: 6, storageBytes: 12288 },
-      ],
-      totalRows: 9,
-      storageBytes: 18432,
-    };
-    const { run } = scripts(() => ({
-      stdout: JSON.stringify({ dryRun: true, targetGaps, writePlan }),
-    }));
-    const c = client(run);
-    await c.initialized();
-
-    const result = await c.call('clone_records', {
-      ...clone,
-      object: 'Account',
-      limit: 3,
-      dryRun: true,
+    // field only the target requires, and no call could give it a value.
+    const defaultValues = [{ object: 'Account', field: 'Region__c', value: 'Quokka' }];
+    let journalDir: string;
+    beforeEach(() => {
+      journalDir = mkdtempSync(join(tmpdir(), 'sandforge-mcp-values-'));
     });
-    await c.close();
+    afterEach(() => {
+      rmSync(journalDir, { recursive: true, force: true });
+    });
 
-    const text = textOf(result);
-    expect(text).toContain(
-      'Account.Region__c is a field SB requires that the clone does not write: a real run sees ' +
-        'every record of Account refused, and no parameter of this tool gives it a value.',
-    );
-    expect(text).toContain(
-      '{"defaultValues":[{"object":"Account","field":"Region__c","value":"…"}]}',
-    );
-    // cmd.exe reads a word whole in double quotes, a POSIX shell in single quotes.
-    const query =
-      process.platform === 'win32'
-        ? '"SELECT Id FROM Account LIMIT 3"'
-        : "'SELECT Id FROM Account LIMIT 3'";
-    expect(text).toContain(
-      `${commandOf('clone')} --query ${query} --max-roots 3 --source ` +
-        'SRC --target SB --dry-run --config <file.json>',
-    );
-    // A field a decision answers needs nothing.
-    expect(text).not.toContain('Contact.Code__c');
-  });
-
-  it('says nothing of a field only the target requires on an object the clone writes no record of, dry run or run', () => {
-    // Run for real, a clone of three leads ended on the line of a field of
-    // Account, which the graph reached and the clone wrote nothing of, and
-    // sent the person to a terminal for a clone that went through.
-    const targetGaps = {
-      gaps: [
-        {
+    /** A clone that refuses every account whose required field its `--config` gives no value. */
+    const accounts = () => {
+      const read: string[] = [];
+      const { ran, run } = scripts((_script, args) => {
+        const at = args.indexOf('--config');
+        const config = at < 0 ? '{}' : readFileSync(args[at + 1] ?? '', 'utf8');
+        if (at >= 0) read.push(config);
+        const { defaultValues: given = [] } = JSON.parse(config) as {
+          defaultValues?: typeof defaultValues;
+        };
+        const gap = (field: string) => ({
           kind: 'required_field_missing',
           severity: 'blocking',
           objectApiName: 'Account',
-          field: 'Region__c',
-        },
-      ],
-    };
-    const leads = { ...clone, object: 'Lead', limit: 3, dryRun: true };
-    const dryRun = {
-      dryRun: true,
-      targetGaps,
-      writePlan: {
-        objects: [{ objectApiName: 'Lead', rows: 3, storageBytes: 6144 }],
-        totalRows: 3,
-        storageBytes: 6144,
-      },
-    };
-    const run = {
-      dryRun: false,
-      targetGaps,
-      result: { status: 'success', readByObject: [{ objectApiName: 'Lead', read: 3 }] },
+          field,
+          detail: { type: 'string', reason: 'notInSource' },
+          ...(given.some((each) => each.field === field) ? { answeredBy: 'default' } : {}),
+        });
+        const dryRun = args.includes('--dry-run');
+        return {
+          stdout: JSON.stringify({
+            dryRun,
+            targetGaps: {
+              gaps: [
+                gap('Region__c'),
+                { kind: 'validation_rule', severity: 'warning', objectApiName: 'Account' },
+              ],
+            },
+            ...(dryRun
+              ? { writePlan: { objects: [{ objectApiName: 'Account', rows: 3 }], totalRows: 3 } }
+              : { result: { successCount: given.length > 0 ? 3 : 0 } }),
+          }),
+        };
+      });
+      return { ran, run, read };
     };
 
-    expect(requiredFieldWords(leads, dryRun)).toEqual([]);
-    expect(requiredFieldWords({ ...leads, dryRun: false }, run)).toEqual([]);
-    // An account the run read to clone is one it writes: the lines are said.
-    const accounts = { ...run, result: { readByObject: [{ objectApiName: 'Account', read: 3 }] } };
-    expect(requiredFieldWords({ ...leads, object: 'Account', dryRun: false }, accounts)).toEqual([
-      'Account.Region__c is a field SB requires that the clone does not write: a real run sees ' +
-        'every record of Account refused, and no parameter of this tool gives it a value.',
-      expect.stringContaining('--config <file.json>'),
-    ]);
+    it.each([
+      ['clone_records', { ...clone, object: 'Account', limit: 3 }],
+      ['clone_record', { ...clone, recordId: '001000000000001AAA' }],
+    ])(
+      'is named by the dry run of %s, given its value by the next, and by the run that writes',
+      async (tool, args) => {
+        const { ran, run, read } = accounts();
+        const logged: string[] = [];
+        const c = client(run, { journalDir, log: (line) => logged.push(line) });
+        await c.initialized();
+
+        const without = await c.call(tool, { ...args, dryRun: true });
+        const dry = await c.call(tool, { ...args, dryRun: true, defaultValues });
+        const wrote = await c.call(tool, { ...args, dryRun: false, confirm: 'SB', defaultValues });
+        await c.close();
+
+        expect(textOf(without)).toContain(
+          'Account.Region__c is a field SB requires that the clone does not write: a real run ' +
+            'sees every record of Account refused, unless defaultValues gives it a value.',
+        );
+        expect(textOf(without)).toContain(
+          `Ask the person using you for the value, then call ${tool} again, its dry run first, ` +
+            'with defaultValues: [{"object":"Account","field":"Region__c","value":"…"}].',
+        );
+        expect(textOf(without)).not.toContain('terminal');
+        expect(ran[0]?.args).not.toContain('--config');
+
+        expect(textOf(dry)).not.toContain('Account.Region__c is a field');
+        expect(textOf(dry)).toContain(
+          'This dry run was given defaultValues for Account.Region__c: ' +
+            `give ${tool} the same with dryRun: false, or its run goes without them.`,
+        );
+        expect(wrote.isError, textOf(wrote)).toBe(false);
+        expect(read.map((each) => JSON.parse(each) as unknown)).toEqual([
+          { defaultValues },
+          { defaultValues },
+        ]);
+
+        // The line names the file, taken away with the run; no line says the value.
+        const files = ran.slice(1).map((each) => each.args.at(-1) ?? '');
+        expect(new Set(files).size).toBe(2);
+        for (const file of files) {
+          expect(file.endsWith('.config.json')).toBe(true);
+          expect(existsSync(file)).toBe(false);
+        }
+        expect(logged.join('\n')).toContain('--config');
+        expect(logged.join('\n')).not.toContain('Quokka');
+        expect([textOf(dry), textOf(wrote)].join('\n')).not.toContain('Quokka');
+      },
+    );
+
+    it('refuses a value of no field, before any script runs', async () => {
+      const { ran, run } = accounts();
+      const c = client(run, { journalDir });
+      await c.initialized();
+
+      const refused = await c.call('clone_record', {
+        ...clone,
+        recordId: '001000000000001AAA',
+        dryRun: true,
+        defaultValues: [{ object: 'Account', value: 'Quokka' }],
+      });
+      await c.close();
+
+      expect(refused.structuredContent.refusal).toMatchObject({ code: 'ARGUMENTS' });
+      expect(textOf(refused)).toContain('defaultValues.0.field');
+      expect(ran).toEqual([]);
+    });
   });
 });
 

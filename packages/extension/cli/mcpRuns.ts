@@ -116,6 +116,12 @@ export function summaryPathOf(dir: string, handle: string): string {
   return join(dir, `${handle}.json`);
 }
 
+/** The file a clone's script reads its choices from (`--config`), written for its run alone. */
+export function configPathOf(dir: string, handle: string): string {
+  if (!isRunHandle(handle)) throw new Error(`Not the handle of a run: ${handle}`);
+  return join(dir, `${handle}.config.json`);
+}
+
 /** The file that says what a run handed back was. */
 function metaPathOf(dir: string, handle: string): string {
   return join(dir, `${handle}.meta.json`);
@@ -153,8 +159,8 @@ const answerKeptSchema = z.object({
   given: z.array(z.string()).optional(),
 }) satisfies z.ZodType<AnswerKept>;
 
-/** The name of a whole answer's file, its handle first. */
-const ANSWER_FILE = /^(.+)\.answer\.json$/;
+/** The name of a file kept by its age alone, its handle first: a whole answer's, a run's choices'. */
+const AGED_FILE = /^(.+)\.(?:answer|config)\.json$/;
 
 /** The file the whole answer of the call `handle` is kept in. */
 export function answerPathOf(dir: string, handle: string): string {
@@ -695,11 +701,11 @@ export class McpRuns<Final = unknown> {
     const now = this.now().getTime();
     let removed = 0;
     for (const name of names) {
-      const answered = ANSWER_FILE.exec(name)?.[1];
-      if (answered !== undefined) {
+      const aged = AGED_FILE.exec(name)?.[1];
+      if (aged !== undefined) {
         const file = join(this.options.dir, name);
         const kept = await stat(file).catch(() => undefined);
-        if (isRunHandle(answered) && kept && now - kept.mtimeMs >= RUN_FILES_KEPT_MS) {
+        if (isRunHandle(aged) && kept && now - kept.mtimeMs >= RUN_FILES_KEPT_MS) {
           await rm(file, { force: true });
         }
         continue;
