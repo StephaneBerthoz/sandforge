@@ -156,11 +156,6 @@ export class CallSizes {
     return !entry || entry.spent ? FULL_CALL_SIZE : entry.size;
   }
 
-  /** Whether a limit has refused a call of the key yet. */
-  wasRefused(key: CallKey): boolean {
-    return this.entries.has(keyOf(key));
-  }
-
   /** Whether a limit cut the key's calls under 200, its allowance spent since or not. */
   wasCut(key: CallKey): boolean {
     const entry = this.entries.get(keyOf(key));
@@ -169,15 +164,20 @@ export class CallSizes {
 
   /**
    * A call of `sentIn` rows of the key was refused for a limit for the first
-   * time: its size, limit and trigger are kept for the notes. Its size does
-   * not change: nothing is cut before the key is probed.
+   * time: its size, limit and trigger are kept for the notes, and whether they
+   * were is answered. Those of a call of several take the place of those of a
+   * record sent on its own before it, which had nothing to split. Its size
+   * does not change: nothing is cut before the key is probed.
    */
-  firstRefusal(key: CallKey, sentIn: number, cause?: GovernorLimitCause): void {
-    if (this.entries.has(keyOf(key))) return;
+  firstRefusal(key: CallKey, sentIn: number, cause?: GovernorLimitCause): boolean {
+    const known = this.entries.get(keyOf(key));
+    if (known && (known.from > 1 || sentIn <= 1)) return false;
     const entry = this.entry(key, sentIn);
+    entry.from = sentIn;
     entry.limit = cause?.limit;
     entry.automation = cause?.automation;
     entry.event = cause?.event;
+    return true;
   }
 
   /**
@@ -482,10 +482,6 @@ function callsMore(calls: number): string {
   return `${calls} ${calls === 1 ? 'call' : 'calls'} more`;
 }
 
-function records(count: number): string {
-  return `${count} ${count === 1 ? 'record' : 'records'}`;
-}
-
 /** The automation a report names: its trigger and event, or the target's automation. */
 function whoOf(report: SmallerCalls): string {
   if (report.automation === undefined) return "The target's automation";
@@ -501,9 +497,11 @@ function whoOf(report: SmallerCalls): string {
 export function smallerCallsNote(report: SmallerCalls): string {
   const hit = `${whoOf(report)} hit ${report.limit ?? 'a Salesforce limit'} on a call of ${report.from}`;
   if (report.wholeAlone) {
+    // The probes, not every record sent on its own: a session may have sent
+    // one of them alone several times before.
     return (
-      `${hit}, and ${records(report.alone)} sent on ${report.alone === 1 ? 'its' : 'their'} own ` +
-      `were refused too: not sent in smaller calls, ${callsMore(report.extraCalls)}.`
+      `${hit}, and ${ALONE_PROBES} records sent on their own were refused too: ` +
+      `not sent in smaller calls, ${callsMore(report.extraCalls)}.`
     );
   }
   if (report.to < FULL_CALL_SIZE && report.rows > 0) {
@@ -617,7 +615,10 @@ export interface SplitRun<T, A> {
   ): void | Promise<void>;
   /** Hands on what was not settled when a call, its check or its settling threw; the error is thrown again. */
   onThrow?(unsettled: readonly T[], error: unknown): void;
-  /** Once, the first time a limit refuses a call of the key: a log line. */
+  /**
+   * The first time a limit refuses a call of the key, and the first time it
+   * refuses one of several when that was a record on its own: a log line.
+   */
   onFirstRefusal?(report: SmallerCalls): void;
 }
 
@@ -773,8 +774,7 @@ export async function sendSplittingOnLimits<T, A>(
     // left to cut. The first call this sends is not the caller's to check.
     cursor = items.length;
     first = false;
-    if (!sizes.wasRefused(key)) {
-      sizes.firstRefusal(key, refused.from, refused.cause);
+    if (sizes.firstRefusal(key, refused.from, refused.cause)) {
       const report = sizes.report(key);
       if (report) run.onFirstRefusal?.(report);
     }
@@ -850,28 +850,22 @@ export async function sendSplittingOnLimits<T, A>(
         then = halveHeld;
       }
     } else if (limited.length > 0) {
-      if (!sizes.wasRefused(key)) {
-        sizes.firstRefusal(key, sent.length, cause);
+      if (sizes.firstRefusal(key, sent.length, cause)) {
         const report = sizes.report(key);
         if (report) run.onFirstRefusal?.(report);
       }
-      // Probed until it is cut, kept whole, or out of probes.
-      const probing =
-        !sizes.wasCut(key) && !sizes.isKeptWhole(key) && sizes.probes(key) < ALONE_PROBES;
       if (sent.length === 1) {
+        // No probe of the key: the call had nothing to split, and says nothing
+        // of the other records. In a session, whose every change may go alone,
+        // one record changed twice left the bursts after it unsplit.
         notes.set(0, ALONE);
-        // Refused on its own before the key was cut: that was a probe of it.
-        if (probing && !sizes.isSpent(key)) {
-          sizes.probed(key);
-          if (sizes.probes(key) >= ALONE_PROBES) sizes.keepWhole(key);
-        }
       } else if (sizes.isSpent(key)) {
         for (const index of limited) notes.set(index, NOT_SPLIT);
       } else if (sizes.isKeptWhole(key)) {
         for (const index of limited) notes.set(index, KEPT_WHOLE);
-      } else if (probing) {
-        // A record goes on its own first, the others held with this call's
-        // answers until it is answered.
+      } else if (!sizes.wasCut(key) && sizes.probes(key) < ALONE_PROBES) {
+        // Not cut yet, nor out of probes: a record goes on its own first, the
+        // others held with this call's answers until it is answered.
         for (const index of limited) again.add(index);
         held = {
           items: limited.map((index) => sent[index]),

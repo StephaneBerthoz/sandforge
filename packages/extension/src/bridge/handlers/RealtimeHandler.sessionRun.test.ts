@@ -167,6 +167,8 @@ function setup(
     targetRows?: Array<Record<string, unknown>>;
     /** Most records a call may hold before a trigger of the target passes a limit on it. */
     automationTakes?: number;
+    /** The keys of records a trigger passes a limit on by themselves, whatever call holds them. */
+    heavy?: readonly string[];
     /** The API requests the target has left today; not told when absent. */
     requestsLeft?: number;
   } = {},
@@ -199,7 +201,10 @@ function setup(
   const sobject = {
     upsert: vi.fn(async (rows: Array<Record<string, unknown>>) => {
       sent.push(`upsert ${rows.map((row) => String(row.Ext__c)).join(',')}`);
-      if (rows.length > (options.automationTakes ?? Infinity)) {
+      if (
+        rows.length > (options.automationTakes ?? Infinity) ||
+        rows.some((row) => options.heavy?.includes(String(row.Ext__c)))
+      ) {
         // Rolled back whole, each row refused with the limit, as the org answers.
         return rows.map(() => ({ success: false, errors: [LIMIT_REFUSAL] }));
       }
@@ -531,6 +536,46 @@ describe('RealtimeHandler — a call the target’s automation refuses for a Sal
     expect(notes.join('\n')).toContain(
       'Lead: Lead_Trigger hit Too many SOQL queries on a call of 100: sent 50 at a time, 4 calls more.',
     );
+  });
+
+  /** The outcome of each change of the batches posted, in their order. */
+  const outcomesOf = (ofType: ReturnType<typeof setup>['ofType']) =>
+    ofType('realtime:events-batch').flatMap((m) =>
+      (m.payload.events as Array<{ outcome: string }>).map((event) => event.outcome),
+    );
+  /** What the tab says of the session, on its last status. */
+  const notesOf = (ofType: ReturnType<typeof setup>['ofType']) =>
+    ((ofType('realtime:status:response').at(-1)?.payload.notes ?? []) as string[]).join('\n');
+
+  it('still goes again in smaller calls after one record was refused alone, twice', async () => {
+    const { handler, transport, sent, ofType } = setup({
+      automationTakes: 50,
+      heavy: ['K1'],
+      requestsLeft: 10_000,
+    });
+    await handler.handle(start());
+
+    // The same record changed twice, each change the only one of its flush.
+    for (const replayId of [1, 2]) {
+      transport.send(
+        '/data/LeadChangeEvent',
+        leadChange(replayId, 'UPDATE', { Title: `Buyer ${replayId}` }),
+      );
+      await vi.advanceTimersByTimeAsync(150);
+    }
+    expect(sent).toEqual(['upsert K1', 'upsert K1']);
+    expect(notesOf(ofType)).not.toContain('Not sent in smaller calls');
+
+    sent.length = 0;
+    burst(transport, 3, 100);
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(callSizes(sent)).toEqual([100, 1, 50, 49]);
+    const outcomes = outcomesOf(ofType);
+    expect(outcomes.slice(0, 2)).toEqual(['failed', 'failed']);
+    expect(outcomes.slice(2)).toEqual(Array.from({ length: 100 }, () => 'applied'));
+    // The call the size was found on, not the record alone before it.
+    expect(notesOf(ofType)).toContain('on a call of 100: sent 50 at a time, 3 calls more.');
   });
 
   it('spends none of the last requests the target has, and says why the changes stay refused', async () => {

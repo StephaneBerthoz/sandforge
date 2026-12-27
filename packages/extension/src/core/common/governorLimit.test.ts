@@ -136,9 +136,8 @@ describe('CallSizes', () => {
   it('goes at 200 until a limit cuts it, then at half the call refused', () => {
     const sizes = new CallSizes();
     expect(sizes.of(LEDGER)).toBe(200);
-    expect(sizes.wasRefused(LEDGER)).toBe(false);
-    sizes.firstRefusal(LEDGER, 116);
-    expect(sizes.wasRefused(LEDGER)).toBe(true);
+    expect(sizes.firstRefusal(LEDGER, 116)).toBe(true);
+    expect(sizes.firstRefusal(LEDGER, 116)).toBe(false);
     expect(sizes.wasCut(LEDGER)).toBe(false);
     expect(sizes.of(LEDGER)).toBe(200);
     expect(sizes.refusedAt(LEDGER, 116)).toBe(58);
@@ -423,6 +422,44 @@ describe('sendSplittingOnLimits', () => {
     await sendSplittingOnLimits(ids(250, 'n'), next.run);
     expect(next.calls.map((call) => call.length)).toEqual([200, 50]);
     expect(next.settled.every((row) => row.note === KEPT_WHOLE)).toBe(true);
+  });
+
+  it('takes no record sent as the only one of its write for a probe: a longer call after it is split', async () => {
+    const heavy = new Set(['h1']);
+    const refuses = (id: string, call: readonly string[]) =>
+      call.length > 50 ? limitRefusal : cpuHeavy(heavy)(id, call);
+    const onFirstRefusal = vi.fn();
+    const first = harness(refuses, { onFirstRefusal });
+    const { sizes, allowance } = first.run;
+    for (let n = 0; n < ALONE_PROBES; n++) await sendSplittingOnLimits(['h1'], first.run);
+    expect(first.settled.map((row) => row.note)).toEqual([ALONE, ALONE]);
+    expect(sizes.isKeptWhole(LEDGER)).toBe(false);
+    expect(allowance.spent).toBe(0);
+
+    const next = harness(refuses, { sizes, allowance, onFirstRefusal });
+    await sendSplittingOnLimits(ids(100), next.run);
+
+    expect(next.calls.map((call) => call.length)).toEqual([100, 1, 50, 49]);
+    expect(next.settled.every((row) => row.answer?.success)).toBe(true);
+    // The notes name the call that was split, and the limit it hit.
+    expect(sizes.report(LEDGER)).toMatchObject({
+      from: 100,
+      to: 50,
+      limit: 'Too many SOQL queries',
+      alone: 2,
+    });
+    expect(onFirstRefusal.mock.calls.map(([report]) => report.from)).toEqual([1, 100]);
+  });
+
+  it('takes no record left over in the last call for a probe either', async () => {
+    const { settled, run } = harness(cpuHeavy(new Set(['r200'])));
+    await sendSplittingOnLimits(ids(201), run);
+    await sendSplittingOnLimits(ids(201), run);
+    expect(settled.filter((row) => row.note === ALONE).map((row) => row.id)).toEqual([
+      'r200',
+      'r200',
+    ]);
+    expect(run.sizes.isKeptWhole(LEDGER)).toBe(false);
   });
 
   it('settles the record refused on its own and writes the one sent beside it, as the CPU limit did live', async () => {
