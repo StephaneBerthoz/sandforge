@@ -39,7 +39,7 @@
     "sync:readme": "node scripts/sync-extension-readme.mjs",
     "check:links": "node scripts/check-public-links.mjs",
     "check:screenshots": "node scripts/check-screenshots.mjs",
-    "check:webview-assets": "node scripts/check-webview-assets.mjs",
+    "check:webview-assets": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-webview-assets.mjs",
     "check:webview-renders": "node scripts/check-webview-renders.mjs",
     "icons:render": "node scripts/render-icon.mjs",
     "test:correlation": "pnpm -r test:correlation"

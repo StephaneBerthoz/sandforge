@@ -29,6 +29,8 @@ import {
   collectRequested,
   englishLoaders,
   fileCountGaps,
+  localeCodes,
+  localeGaps,
   namespaceSentinels,
   namespacesHeld,
   panelRoutes,
@@ -41,6 +43,10 @@ import {
   zodGaps,
   zodJitlessVerdict,
 } from './check-webview-assets.mjs';
+import {
+  packCatalogue,
+  unpackCatalogue,
+} from '../packages/extension/src/core/i18n/packedCatalogue.ts';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROVIDERS = join(repoRoot, 'packages', 'extension', 'src', 'providers');
@@ -524,4 +530,71 @@ test("it finds where the build's preload list and its own reading of the build d
   assert.deepEqual(preloadGaps(['assets/index.js'], expected), [
     'assets/preload.json is not a list by route',
   ]);
+});
+
+/*
+ * The package check counted the locale files and read none: a build left over
+ * from another tree shipped a French whose values follow other keys, every
+ * panel fell back to English, and the check passed.
+ */
+test('it reads the languages a package carries, and refuses one that is missing, follows other keys or holds other texts', () => {
+  const english = { nav: { seed: 'Seed', forge: 'Forge' }, common: { cancel: 'Cancel' } };
+  const french = { nav: { seed: 'Semer', forge: 'Forger' }, common: { cancel: 'Annuler' } };
+  const sources = { en: english, fr: french };
+  const packageOf = (en, fr) => ({
+    'locales/en.json': JSON.stringify(en),
+    'locales/fr.json': JSON.stringify(packCatalogue(en, fr)),
+  });
+  const gapsOf = (files) =>
+    localeGaps('the package', ['en', 'fr'], {
+      packaged: (path) => files[path],
+      source: (code) => sources[code],
+      unpack: unpackCatalogue,
+    });
+
+  assert.deepEqual(gapsOf(packageOf(english, french)), []);
+
+  // The French of another build beside this one's English: other keys.
+  const olderEnglish = { nav: { seed: 'Seed' }, common: { cancel: 'Cancel' } };
+  const olderFrench = { nav: { seed: 'Semer' }, common: { cancel: 'Annuler' } };
+  const older = packageOf(olderEnglish, olderFrench);
+  const stale = gapsOf({
+    ...packageOf(english, french),
+    'locales/fr.json': older['locales/fr.json'],
+  });
+  assert.equal(stale.length, 1, stale.join('\n'));
+  assert.match(stale[0], /^the package holds a locales\/fr\.json .*does not follow the keys/);
+
+  // Both of another build: they go together, and hold none of the new texts.
+  const both = gapsOf(older);
+  assert.equal(both.length, 2, both.join('\n'));
+  assert.match(both[0], /locales\/en\.json .* first at nav\.forge/);
+  assert.match(both[1], /locales\/fr\.json .* first at nav\.forge/);
+
+  // Same keys, another word.
+  const reworded = gapsOf(
+    packageOf(english, { ...french, nav: { seed: 'Semer', forge: 'La forge' } }),
+  );
+  assert.deepEqual(reworded.length, 1);
+  assert.match(reworded[0], /locales\/fr\.json .* first at nav\.forge/);
+
+  const lost = gapsOf({ 'locales/en.json': JSON.stringify(english) });
+  assert.equal(lost.length, 1);
+  assert.match(lost[0], /^the package has no locales\/fr\.json/);
+  // Without English no other language has its keys: said once, for English.
+  assert.equal(gapsOf({}).length, 1);
+});
+
+test('it reads the languages of the whitelist the extension serves', () => {
+  const codes = localeCodes(
+    readFileSync(
+      join(repoRoot, 'packages', 'extension', 'src', 'core', 'i18n', 'localeBundles.ts'),
+      'utf8',
+    ),
+  );
+  const onDisk = readdirSync(join(repoRoot, 'packages', 'webview', 'src', 'i18n', 'locales'))
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => name.replace(/\.json$/, ''));
+  assert.deepEqual([...codes].sort(), onDisk.sort());
+  assert.throws(() => localeCodes('nothing here'), /SUPPORTED_LOCALE_CODES/);
 });

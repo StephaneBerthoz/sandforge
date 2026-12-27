@@ -58,7 +58,12 @@
  *    webview to fetch at once, names for each route exactly the files this
  *    reading of the build finds: a file it leaves out is fetched one round
  *    later, and one it names in excess is fetched for nothing;
- *  - with `--vsix`, every one of those paths is in `sandforge.vsix` too. The
+ *  - each language the extension serves is in the build, its values follow the
+ *    keys of the English beside them, and it is the catalogue of this tree. A
+ *    `webview-dist` left over from another tree gives a language whose values
+ *    follow other keys: every panel falls back to English, and no error shows;
+ *  - with `--vsix`, every one of those paths is in `sandforge.vsix` too, and
+ *    its languages are read as the build's are. The
  *    VSIX is what a user installs, and `.vscodeignore` can drop a file the
  *    build produced. It is a flag rather than "check it if it is there"
  *    because a VSIX left over from an earlier run says nothing about this
@@ -74,6 +79,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROVIDERS_DIR = join('packages', 'extension', 'src', 'providers');
@@ -588,6 +594,68 @@ export function preloadGaps(list, expected) {
   return gaps;
 }
 
+/** The languages the extension serves, read from the source of `localeBundles.ts`. */
+export function localeCodes(source) {
+  const list = /SUPPORTED_LOCALE_CODES = \[([^\]]+)\]/.exec(source);
+  if (!list) throw new Error('SUPPORTED_LOCALE_CODES not found in localeBundles.ts');
+  return [...list[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
+}
+
+/** The first key, by its path, two catalogues do not hold alike. */
+function firstKeyApart(one, other) {
+  const isGroup = (value) => typeof value === 'object' && value !== null;
+  for (const key of Object.keys({ ...one, ...other })) {
+    if (isDeepStrictEqual(one[key], other[key])) continue;
+    return isGroup(one[key]) && isGroup(other[key])
+      ? `${key}.${firstKeyApart(one[key], other[key])}`
+      : key;
+  }
+  return '';
+}
+
+/**
+ * What is wrong with the languages of a build or of a package, a line each.
+ *
+ * @param where - What holds them, as the line names it.
+ * @param codes - The languages the extension serves, English among them.
+ * @param read.packaged - The text of a path relative to `webview-dist`, or undefined.
+ * @param read.source - The catalogue of a language in this tree.
+ * @param read.unpack - `unpackCatalogue`, which gives a packed language its keys back.
+ */
+export function localeGaps(where, codes, { packaged, source, unpack }) {
+  const english = packaged('locales/en.json');
+  if (english === undefined) {
+    return [`${where} has no locales/en.json, whose keys every other language is read with`];
+  }
+  const gaps = [];
+  for (const code of codes) {
+    const file = `locales/${code}.json`;
+    const text = packaged(file);
+    if (text === undefined) {
+      gaps.push(`${where} has no ${file}: a panel in that language would stay in English`);
+      continue;
+    }
+    let held;
+    try {
+      held = code === 'en' ? JSON.parse(text) : unpack(english, text);
+    } catch (error) {
+      gaps.push(
+        `${where} holds a ${file} the extension cannot read: ${error.message} ` +
+          'A panel in that language would stay in English. Build again: pnpm build',
+      );
+      continue;
+    }
+    const wanted = source(code);
+    if (!isDeepStrictEqual(held, wanted)) {
+      gaps.push(
+        `${where} holds a ${file} that is not the catalogue of this tree, first at ` +
+          `${firstKeyApart(wanted, held)}. Build again: pnpm build`,
+      );
+    }
+  }
+  return gaps;
+}
+
 /** Paths the extension asks for, each with the files that ask for it. */
 export function collectRequested(sources) {
   const byPath = new Map();
@@ -606,7 +674,7 @@ function kiloBytes(bytes) {
 }
 
 /** Judges the build on disk, and the VSIX with `--vsix`; exits 1 on a gap. */
-function main() {
+async function main() {
   const fail = [];
   const note = (message) => fail.push(message);
   /** The page that parses the most before it paints, for the summary. */
@@ -831,7 +899,30 @@ function main() {
     }
   }
 
-  // 7. The VSIX carries them too, for a caller that just packaged one.
+  // 7. Every language the extension serves is this tree's, and is read as the
+  // extension reads it.
+  const codes = localeCodes(
+    readFileSync(
+      join(repoRoot, 'packages', 'extension', 'src', 'core', 'i18n', 'localeBundles.ts'),
+      'utf8',
+    ),
+  );
+  const source = (code) =>
+    JSON.parse(
+      readFileSync(
+        join(repoRoot, 'packages', 'webview', 'src', 'i18n', 'locales', `${code}.json`),
+        'utf8',
+      ),
+    );
+  // Imported by a run alone: Node says on stderr that it strips its types, and
+  // a test that imports this file reads its stderr.
+  const { unpackCatalogue: unpack } =
+    await import('../packages/extension/src/core/i18n/packedCatalogue.ts');
+  for (const gap of localeGaps(BUILT_DIR, codes, { packaged: readBuilt, source, unpack })) {
+    note(gap);
+  }
+
+  // 8. The VSIX carries them too, for a caller that just packaged one.
   const checkVsix = process.argv.includes('--vsix');
   if (checkVsix) {
     if (!existsSync(join(repoRoot, VSIX))) {
@@ -847,11 +938,20 @@ function main() {
           );
         }
       }
+      const packaged = (path) => {
+        const entry = `extension/webview-dist/${path}`;
+        if (!listing.includes(entry)) return undefined;
+        return execFileSync('unzip', ['-p', join(repoRoot, VSIX), entry], {
+          encoding: 'utf8',
+          maxBuffer: 64 * 1024 * 1024,
+        });
+      };
+      for (const gap of localeGaps(VSIX, codes, { packaged, source, unpack })) note(gap);
     }
   }
 
   if (fail.length > 0) {
-    console.error('FAIL: the webview shell links files the build does not produce\n');
+    console.error('FAIL: the webview build is not what the extension loads\n');
     for (const message of fail) console.error(`  - ${message}`);
     process.exit(1);
   }
@@ -876,4 +976,5 @@ function main() {
 // a build. Run on import, it judged whatever build was on disk from the test,
 // which `validate` runs before `pnpm build`: a tree never built failed there,
 // and a tree built earlier passed on its old build.
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
+  await main();

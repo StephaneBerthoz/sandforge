@@ -197,7 +197,9 @@ fi
 # stopped producing, so every panel and the sidebar rendered with no CSS —
 # and passed every check above, because none of them read the paths the
 # extension resolves. This one does, against the artifact just packaged.
-if node scripts/check-webview-assets.mjs --vsix; then
+# It reads the languages too, which 6d only counts: one built from another tree
+# follows other keys, and every panel in it falls back to English.
+if node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-webview-assets.mjs --vsix; then
   :
 else
   echo "FAIL: the webview shell links assets the build or the VSIX does not carry"
