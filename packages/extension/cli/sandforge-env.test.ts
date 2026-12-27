@@ -673,6 +673,25 @@ describe('plan, apply, plan again, destroy', () => {
     expect(world.records('Account')).toEqual([]);
   });
 
+  it('leaves a record brought back by hand after a destroy: the next apply creates its own beside it, and no destroy takes it', async () => {
+    worldOf({ sandbox: true, scratch: true });
+    await run(['apply', '--org', 'TGT', '--yes', '--json']);
+    const id = String(world.records('Account')[0]?.['Id']);
+    expect((await run(['destroy', '--org', 'TGT', '--yes', '--json'])).code).toBe(0);
+    expect(world.records('Account')).toEqual([]);
+
+    await world.org.undelete([id]);
+    const planned = envPlanSchema
+      .parse((await run(['plan', '--org', 'TGT', '--json'])).answer)
+      .actions.find((action) => action.resource === 'accounts');
+    expect(planned).toMatchObject({ action: 'create', objects: [{ wouldCreate: 2 }] });
+    expect((await run(['apply', '--org', 'TGT', '--yes', '--json'])).code).toBe(0);
+    expect(world.records('Account')).toHaveLength(3);
+    expect((await run(['destroy', '--org', 'TGT', '--yes', '--json'])).code).toBe(0);
+
+    expect(world.records('Account').map((row) => row['Id'])).toEqual([id]);
+  });
+
   it('prints the plan and each step without --json, nothing on stdout but what it says', async () => {
     worldOf({ sandbox: true, scratch: true });
 

@@ -2376,6 +2376,8 @@ A removal refused before it deletes stops the destroy there, before the resource
 
 A destroy is not undone as a whole: children deleted before their parent cannot come back with it from the recycle bin. It is undone by applying again.
 
+A record someone brings back by hand from the recycle bin after a destroy is no longer the environment's: the state holds its run as taken back, and no plan names it. The next apply creates its own records beside it, and no destroy takes it back. Delete it by hand before applying again.
+
 A mask resource is never unmasked: its store is deleted, the snapshots of the values it wrote over with it, and its records stay masked ([A mask resource](#a-mask-resource)).
 
 A users resource is taken back last, by `sandforge users`' own removal: the assignments and memberships the environment created deleted by their ids, each user put back as it was -- frozen, inactive, under its profile --, a user changed since kept unless `--include-changed`. An address asked back is never put under `.invalid` again, and no user is deleted. To keep a tester out after a destroy, freeze the user: `frozen: true` in the file, then apply. A replay resource is taken back by the replay's own removal, as any other resource by its script's.

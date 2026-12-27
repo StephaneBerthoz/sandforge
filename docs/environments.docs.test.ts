@@ -1799,6 +1799,10 @@ describe('docs/environments.md', () => {
 
   it('says what destroy leaves, as the removal and the destroy leave it', () => {
     const limits = section(DOC, '## What destroy takes back, and what it leaves');
+    // Played against an org in packages/extension/cli/sandforge-env.test.ts.
+    expect(limits).toContain(
+      'brings back by hand from the recycle bin after a destroy is no longer the environment',
+    );
     // Positive control: the destroy names what its removals leave, and the seed's sweep its refusal.
     expect(DESTROY).toContain(
       'records others changed since the apply, kept unless `--include-changed`,\n *   which takes them, and what was created under them since;',
