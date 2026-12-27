@@ -918,15 +918,19 @@ export class RealtimeHandler implements DomainHandler {
     if (!parsed) return;
     const failed: string[] = [];
     const inPart: Array<{ conflictId: string; overtaken: readonly string[] }> = [];
-    for (const conflictId of parsed.conflictIds) {
-      const result: Resolution = this.current
-        ? await this.current.session.resolveConflict(conflictId, parsed.resolution)
-        : {
-            success: false,
-            resolvedValues: {},
-            error:
-              'No real-time session is running: the change it held was dropped when it stopped.',
-          };
+    // Handed over together, each written in its turn: a page opened again
+    // before the last is not offered those still waiting for theirs.
+    const session = this.current?.session;
+    const decisions = parsed.conflictIds.map((conflictId) => ({
+      conflictId,
+      result: session?.resolveConflict(conflictId, parsed.resolution),
+    }));
+    for (const { conflictId, result: taken } of decisions) {
+      const result: Resolution = (await taken) ?? {
+        success: false,
+        resolvedValues: {},
+        error: 'No real-time session is running: the change it held was dropped when it stopped.',
+      };
       if (!result.success) failed.push(result.error ?? 'refused');
       else if (result.overtaken) inPart.push({ conflictId, overtaken: result.overtaken });
       this.post(

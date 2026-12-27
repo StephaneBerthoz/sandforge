@@ -414,8 +414,11 @@ Before execution, the Review step shows:
   names them; with no other field left, or the record deleted since, it can
   only be kept as the target holds it. A held change is decided while its
   session runs, from any panel: one closed and opened again lists those still
-  held, the latest 500, once its Real-Time tab is opened. Stopping the session
-  drops them, and a notification says how many were dropped.
+  held, the latest 500, once its Real-Time tab is opened. One whose decision is
+  being written is not listed again; when the target refuses it, it comes back
+  to be decided again, and a notification says why. Stopping the session waits
+  for the decision being written, drops the other held changes, and a
+  notification says how many were dropped.
 - **Its own writes** -- Every write of a session announces itself to the org
   as the `SandForgeRealtime` client, and the org records that in the change it
   causes. Such a change is shown as written by the session and never applied

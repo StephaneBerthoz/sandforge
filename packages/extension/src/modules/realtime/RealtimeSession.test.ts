@@ -12,6 +12,7 @@ import {
   RealtimeApplier,
   type HeldChange,
   type OrgReader,
+  type Resolution,
   type TargetWrite,
 } from './RealtimeApplier';
 import { ReplayStore } from './ReplayStore';
@@ -424,6 +425,157 @@ describe('RealtimeSession', () => {
     const again = await subject.resolveConflict(heldLead.conflictId, 'source_wins');
     expect(again.success).toBe(false);
     expect(again.error).toContain('no longer held');
+  });
+
+  describe('while a decision is on its way to the target', () => {
+    /** A session holding one change, whose decision the target answers when told to. */
+    async function deciding() {
+      const answers: Array<{
+        ok: (values?: Record<string, unknown>) => void;
+        refuse: (error: string) => void;
+        fail: (error: Error) => void;
+      }> = [];
+      const applier: ChangeApplier = {
+        apply: vi.fn(async () => ({
+          results: [{ outcome: 'held' as const }],
+          held: [heldLead],
+          written: [],
+        })),
+        resolve: vi.fn(
+          () =>
+            new Promise<Resolution>((resolve, reject) => {
+              answers.push({
+                ok: (values = { Title: 'Buyer' }) =>
+                  resolve({ success: true, resolvedValues: values }),
+                refuse: (error) => resolve({ success: false, resolvedValues: {}, error }),
+                fail: reject,
+              });
+            }),
+        ),
+      };
+      const made = session({ appliers: new Map([['Lead', applier]]) });
+      await made.subject.start();
+      made.transport.send('/data/LeadChangeEvent', wire(3));
+      await vi.advanceTimersByTimeAsync(150);
+      return { ...made, applier, answers };
+    }
+
+    it('shows its change no more among those to decide', async () => {
+      const { subject, answers } = await deciding();
+      expect(subject.heldChanges()).toEqual([heldLead]);
+
+      const decided = subject.resolveConflict(heldLead.conflictId, 'source_wins');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(subject.heldChanges()).toEqual([]);
+
+      answers[0].ok();
+      expect((await decided).success).toBe(true);
+      expect(subject.heldChanges()).toEqual([]);
+    });
+
+    it('writes the same decision taken twice once, and answers both as the write was', async () => {
+      const { subject, applier, answers } = await deciding();
+      const both = [
+        subject.resolveConflict(heldLead.conflictId, 'source_wins'),
+        subject.resolveConflict(heldLead.conflictId, 'source_wins'),
+      ];
+      await vi.advanceTimersByTimeAsync(0);
+      answers[0].ok();
+
+      expect((await Promise.all(both)).map((answer) => answer.success)).toEqual([true, true]);
+      expect(applier.resolve).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes another decision on it once the first is known: refused when it was written', async () => {
+      const { subject, applier, answers } = await deciding();
+      const first = subject.resolveConflict(heldLead.conflictId, 'source_wins');
+      const other = subject.resolveConflict(heldLead.conflictId, 'target_wins');
+      await vi.advanceTimersByTimeAsync(0);
+      answers[0].ok();
+
+      expect((await first).success).toBe(true);
+      expect(await other).toMatchObject({
+        success: false,
+        error: expect.stringContaining('already decided') as string,
+      });
+      expect(applier.resolve).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds the change for a decision again, and tells the page, when the target refuses it', async () => {
+      const { subject, out, answers } = await deciding();
+      const decided = subject.resolveConflict(heldLead.conflictId, 'source_wins');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(out.conflicts).toHaveLength(1);
+      answers[0].refuse('FIELD_INTEGRITY_EXCEPTION');
+
+      expect((await decided).success).toBe(false);
+      expect(subject.heldChanges()).toEqual([heldLead]);
+      expect(out.conflicts).toEqual([heldLead, heldLead]);
+    });
+
+    it('answers a write that broke as a decision not applied, the change held again', async () => {
+      const { subject, answers } = await deciding();
+      const decided = subject.resolveConflict(heldLead.conflictId, 'source_wins');
+      await vi.advanceTimersByTimeAsync(0);
+      answers[0].fail(new Error('socket hang up'));
+
+      expect(await decided).toEqual({
+        success: false,
+        resolvedValues: {},
+        error: 'socket hang up',
+      });
+      expect(subject.heldChanges()).toEqual([heldLead]);
+    });
+
+    it('waits for it as the session stops, and does not count its change among those dropped', async () => {
+      const { subject, answers } = await deciding();
+      const decided = subject.resolveConflict(heldLead.conflictId, 'source_wins');
+      await vi.advanceTimersByTimeAsync(0);
+      let dropped: number | undefined;
+      const stopped = subject.stop().then((count) => (dropped = count));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(dropped).toBeUndefined();
+
+      answers[0].ok();
+      await stopped;
+      expect((await decided).success).toBe(true);
+      expect(dropped).toBe(0);
+    });
+  });
+
+  it('refuses to write a held change decided while a batch was writing a later change of its record', async () => {
+    let written: (() => void) | undefined;
+    const applier: ChangeApplier = {
+      apply: vi.fn(async (events: readonly ChangeEvent[]) => {
+        if (events[0].replayId === 3) {
+          return { results: [{ outcome: 'held' as const }], held: [heldLead], written: [] };
+        }
+        await new Promise<void>((resolve) => (written = resolve));
+        return {
+          results: [{ outcome: 'applied' as const }],
+          held: [],
+          written: [{ recordId: heldLead.recordId, replayId: 4, fields: ['Title'] }],
+        };
+      }),
+      resolve: vi.fn(async () => ({ success: true, resolvedValues: {} })),
+    };
+    const { subject, transport } = session({ appliers: new Map([['Lead', applier]]) });
+    await subject.start();
+    transport.send('/data/LeadChangeEvent', wire(3, 'Lead', { recordIds: [heldLead.recordId] }));
+    await vi.advanceTimersByTimeAsync(150);
+    transport.send('/data/LeadChangeEvent', wire(4, 'Lead', { recordIds: [heldLead.recordId] }));
+    await vi.advanceTimersByTimeAsync(150);
+
+    // The later change is being written: decided now, the held one waits for it.
+    const decided = subject.resolveConflict(heldLead.conflictId, 'source_wins');
+    await vi.advanceTimersByTimeAsync(0);
+    written?.();
+
+    expect(await decided).toMatchObject({
+      success: false,
+      error: expect.stringMatching(/^A later change of this record was written/) as string,
+    });
+    expect(applier.resolve).not.toHaveBeenCalled();
   });
 
   it('refuses to write a held change once a later change of its record was written', async () => {

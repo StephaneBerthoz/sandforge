@@ -114,8 +114,12 @@ export class RealtimeSession {
   private buffer: ChangeEvent[] = [];
   private flushTimer: ReturnType<typeof setTimeout> | undefined;
   private flushing: Promise<void> = Promise.resolve();
+  /** The last batch or decision given its turn to write: see {@link inTurn}. */
+  private turn: Promise<unknown> = Promise.resolve();
 
   private readonly held = new Map<string, { change: HeldChange; applier: ChangeApplier }>();
+  /** The decisions taken and not answered yet, by the change each is on. */
+  private readonly deciding = new Map<string, { decision: string; answer: Promise<Resolution> }>();
   /** What was written since of the records a change is held for, by {@link recordOf}. */
   private readonly laterWrites = new LaterWrites();
 
@@ -184,8 +188,8 @@ export class RealtimeSession {
 
   /**
    * Close the subscription. A batch being written is finished and its resume
-   * point stored; what was received and not yet processed is replayed by the
-   * next session.
+   * point stored, and so is a decision being written; what was received and
+   * not yet processed is replayed by the next session.
    *
    * @returns How many held changes were dropped undecided.
    */
@@ -197,6 +201,9 @@ export class RealtimeSession {
     this.closeSubscription();
     this.buffer = [];
     await this.flushing;
+    // A decision being written is not one dropped, and what it writes is the
+    // session's: its end waits for it.
+    await this.turn;
     const dropped = this.held.size;
     this.held.clear();
     this.laterWrites.clear();
@@ -228,9 +235,33 @@ export class RealtimeSession {
     if (this.running) this.deps.sink.status(this.snapshot());
   }
 
-  /** The changes held for a decision, in the order they were held. */
+  /**
+   * The changes held for a decision, in the order they were held, without
+   * those whose decision is on its way to the target: a page opened again
+   * meanwhile was offered them once more. One its decision could not write is
+   * held for a decision again.
+   */
   heldChanges(): HeldChange[] {
-    return [...this.held.values()].map(({ change }) => change);
+    return [...this.held.values()]
+      .map(({ change }) => change)
+      .filter((change) => !this.deciding.has(change.conflictId));
+  }
+
+  /** The records a change is held for, one being decided included: its decision may fail. */
+  private heldRecords(): Set<string> {
+    return new Set([...this.held.values()].map(({ change }) => recordOf(change)));
+  }
+
+  /**
+   * Run `work` once the batches and the decisions asked before it are done,
+   * one at a time, each in its turn. Decided while a batch wrote a later
+   * change of its record, a held change was not known to be older, and was
+   * written over it.
+   */
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.turn.then(work);
+    this.turn = next.catch(() => undefined);
+    return next;
   }
 
   /** What the session has done so far. */
@@ -254,7 +285,9 @@ export class RealtimeSession {
   }
 
   /**
-   * Decide a change held for a decision.
+   * Decide a change held for a decision. The same decision asked again while
+   * the first is on its way is answered as the first is, and writes nothing;
+   * another one is taken after it, if the change is still held then.
    *
    * @param conflictId - The id the Conflicts tab knows it by.
    * @param resolution - The strategy picked, or `manual` with per-field picks.
@@ -265,7 +298,38 @@ export class RealtimeSession {
     resolution: ConflictStrategy,
     fieldResolutions?: Record<string, FieldResolution>,
   ): Promise<Resolution> {
-    const entry = this.held.get(conflictId);
+    const decision = JSON.stringify([resolution, fieldResolutions ?? null]);
+    let first = this.deciding.get(conflictId);
+    while (first) {
+      const answered = await first.answer;
+      if (first.decision === decision) return answered;
+      first = this.deciding.get(conflictId);
+    }
+    const answer = this.inTurn(() => this.decide(conflictId, resolution, fieldResolutions))
+      .catch((err: unknown): Resolution => ({
+        success: false,
+        resolvedValues: {},
+        error: extractErrorMessage(err),
+      }))
+      .then((result) => {
+        this.deciding.delete(conflictId);
+        // Not written, it is to be decided again: said to a page opened
+        // since, whose status left it out.
+        const still = this.held.get(conflictId);
+        if (!result.success && still && !this.stopped) this.deps.sink.conflict(still.change);
+        return result;
+      });
+    this.deciding.set(conflictId, { decision, answer });
+    return answer;
+  }
+
+  /** Write a decision on a held change: see {@link resolveConflict}. */
+  private async decide(
+    conflictId: string,
+    resolution: ConflictStrategy,
+    fieldResolutions?: Record<string, FieldResolution>,
+  ): Promise<Resolution> {
+    const entry = this.stopped ? undefined : this.held.get(conflictId);
     if (!entry) {
       return {
         success: false,
@@ -301,7 +365,7 @@ export class RealtimeSession {
     // carried, those the decision left alone and those the target refused too,
     // as an older value of one is no better.
     const wrote = Object.keys(result.resolvedValues).length > 0;
-    if (wrote && this.heldChanges().some((change) => recordOf(change) === record)) {
+    if (wrote && this.heldRecords().has(record)) {
       this.laterWrites.note(record, {
         replayId,
         ...(kind === 'delete' ? {} : { fields: Object.keys(entry.change.targetValues) }),
@@ -401,7 +465,7 @@ export class RealtimeSession {
     while (this.buffer.length > 0 && !this.stopped) {
       const batch = this.buffer.splice(0, this.config.maxBatchSize);
       try {
-        await this.process(batch);
+        await this.inTurn(() => this.process(batch));
       } catch (err: unknown) {
         this.deps.log(`[ERR] realtime batch: ${extractErrorMessage(err)}`);
       }
@@ -445,7 +509,7 @@ export class RealtimeSession {
 
     const processedAt = this.now();
     const positions = new Map<string, number>();
-    const heldRecords = new Set(this.heldChanges().map(recordOf));
+    const heldRecords = this.heldRecords();
     for (const write of writes) {
       if (heldRecords.has(recordOf(write))) this.laterWrites.note(recordOf(write), write);
     }

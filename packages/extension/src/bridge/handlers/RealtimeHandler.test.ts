@@ -796,6 +796,53 @@ describe('RealtimeHandler', () => {
     expect(ofType('realtime:status:response').at(-1)?.payload).not.toHaveProperty('held');
   });
 
+  it('gives a panel opened again none of the changes one decision on several is still writing', async () => {
+    const { handler, transport, ofType, access } = setup({
+      targetRows: [
+        {
+          Id: '00QTARGET0000001AA',
+          Ext__c: 'K1',
+          Title: 'Edited',
+          LastModifiedDate: '2026-09-23T11:00:00.000+0000',
+        },
+      ],
+    });
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const write = vi.mocked(access.writer).getMockImplementation();
+    vi.mocked(access.writer).mockImplementation((...args) => {
+      const inner = write?.(...args);
+      return async (...rows) => {
+        await gate;
+        if (!inner) throw new Error('no writer');
+        return inner(...rows);
+      };
+    });
+    await handler.handle(start({ conflictStrategy: 'manual' }));
+    transport.send('/data/LeadChangeEvent', leadUpdate(9, 'Buyer'));
+    await vi.advanceTimersByTimeAsync(150);
+    transport.send('/data/LeadChangeEvent', leadUpdate(10, 'Owner'));
+    await vi.advanceTimersByTimeAsync(150);
+
+    const decided = handler.handle(
+      request('realtime:resolve-conflicts', {
+        conflictIds: ['Lead:00QSOURCE0000001AA:9', 'Lead:00QSOURCE0000001AA:10'],
+        resolution: 'source_wins',
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    await handler.handle(request('realtime:status'));
+    // The first is being written, the second waits for its turn.
+    expect(ofType('realtime:status:response').at(-1)?.payload).not.toHaveProperty('held');
+
+    release();
+    await decided;
+    expect(ofType('realtime:conflict-resolved').map((m) => m.payload.success)).toEqual([
+      true,
+      true,
+    ]);
+  });
+
   it('settles a collision of each object by the strategy picked for it', async () => {
     const { handler, transport, writes, ofType } = setup({
       targetRows: [
