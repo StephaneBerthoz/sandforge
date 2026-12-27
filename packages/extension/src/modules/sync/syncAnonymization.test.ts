@@ -201,9 +201,11 @@ describe('syncTreatmentOf', () => {
     expect(syncTreatmentOf('Contact', { name: 'Home__PostalCode__s', type: 'string' })).toEqual({
       generator: 'postalCodeGeneralize',
     });
-    expect(syncTreatmentOf('Contact', { name: 'Home__Longitude__s', type: 'double' })).toEqual({
-      generator: 'geoRound1',
-    });
+    for (const name of ['Home__Longitude__s', 'Geo_Longitude__c']) {
+      expect(syncTreatmentOf('Contact', { name, type: 'double' }), name).toEqual({
+        generator: 'geoRound1',
+      });
+    }
     for (const [name, type] of [
       ['Home__Street__s', 'textarea'],
       ['Home__City__s', 'string'],

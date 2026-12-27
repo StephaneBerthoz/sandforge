@@ -234,9 +234,27 @@ export function isCustomAddressPart(fieldName: string): boolean {
   return CUSTOM_ADDRESS_PART.test(fieldName);
 }
 
-/** Words of a custom field's API name that give it to an address. */
+/** Words of a custom text field's API name that give it to an address. */
 const ADDRESS_WORDS =
   /(?:^|_)(?:address|street|city|zip|postal_?code|postcode|adresse|ville)(?:_|$)/i;
+
+/** The words before a state or a country that say someone's: alone, a state is a status, a country a market. */
+const WHOSE_PLACE =
+  '(?:home|billing|shipping|mailing|postal|delivery|residence|residential|permanent|address|domicile)';
+
+/**
+ * The name of a custom field whose last word is itself a part of an address,
+ * its number aside: `Billing_City__c`, `Home_Country__c`, `Geo_Latitude__c`,
+ * `Street_Number__c`. A list or a number is a part of one by it alone:
+ * `Address_Type__c` and `Street_Count__c` say something of an address, and
+ * nothing of where it is.
+ */
+const ADDRESS_LAST_WORD = new RegExp(
+  '(?:^|_)(?:address|adresse|street(?:_(?:number|no|nr))?|zip(?:_?code)?|postal_?code|postcode|' +
+    `(?:city|ville)(?:_(?:code|name))?|latitude|longitude|${WHOSE_PLACE}_(?:state|country)(?:_?code)?)` +
+    String.raw`(?:_?\d+)?$`,
+  'i',
+);
 
 /** Someone's birth, in a name, in English or in French; read on its words, `patient_dob`, too. */
 const BIRTH = /birth|(?:^|_)(?:dob|born|nee?_le)(?:_|$)|naissance|date_naiss(?:_|$)/i;
@@ -323,18 +341,27 @@ function isAddressPart(field: EverythingCandidate): boolean {
   }
   // Of another compound, or of none a describe says: an admin's address is
   // named as they named it, and a location's coordinates are its own.
-  return isAddressPartNamed(field.name);
+  return isAddressPartNamed(field.name, field.type);
 }
 
 /**
  * Whether a field's name gives it to an address, where no describe says
  * which compound it is a part of: a part of a standard address or of one an
- * admin added, or a custom field whose name says it. Read too by what a free text is redacted with
- * (`FrozenDatasetAnonymizer`), which has the records' fields and no describe.
+ * admin added, or a custom field whose name says it: by a word of it for a
+ * text, by its last one for a list or a number. Read too by what a free text
+ * is redacted with (`FrozenDatasetAnonymizer`), which has the records' fields
+ * and no describe.
+ *
+ * @param type - The field's type; left out, it reads as a text.
  */
-export function isAddressPartNamed(name: string): boolean {
+export function isAddressPartNamed(name: string, type = 'string'): boolean {
   if (ADDRESS_PART.test(name) || isCustomAddressPart(name) || name === WAY_TO_ADDRESS) return true;
-  return /__c$/i.test(name) && ADDRESS_WORDS.test(name.replace(/__c$/i, ''));
+  if (!/__c$/i.test(name)) return false;
+  const words = name.replace(/__c$/i, '');
+  return (
+    ADDRESS_LAST_WORD.test(words) ||
+    (TEXT_TYPES.has(type.toLowerCase()) && ADDRESS_WORDS.test(words))
+  );
 }
 
 /**

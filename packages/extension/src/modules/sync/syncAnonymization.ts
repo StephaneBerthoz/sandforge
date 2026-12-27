@@ -215,7 +215,7 @@ const NUMBER_TYPES: ReadonlySet<string> = new Set(['double', 'int', 'long', 'cur
 const POSTAL_CODE = /PostalCode(?:__s)?$|(?:^|_)(?:zip|postal_?code|postcode)(?:_|$)/i;
 
 /** An address's coordinates. */
-const COORDINATE = /(?:Latitude|Longitude)(?:__s)?$/i;
+const COORDINATE = /(?:Latitude|Longitude)(?:__[cs])?$/i;
 
 /** What a part of an address becomes. */
 function addressTreatment(name: string, type: string): SyncFieldTreatment {

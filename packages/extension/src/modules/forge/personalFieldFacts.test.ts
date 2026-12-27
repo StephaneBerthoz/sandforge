@@ -86,7 +86,13 @@ describe('writtenMethodOf', () => {
   });
 
   it('reads the name alone in a graph that kept no type', () => {
-    for (const name of ['MailingState', 'Home__CountryCode__s', 'Home__Latitude__s', 'Website']) {
+    for (const name of [
+      'MailingState',
+      'Home__CountryCode__s',
+      'Home__Latitude__s',
+      'Geo_Latitude__c',
+      'Website',
+    ]) {
       expect(said('Contact', name), name).toBe('nullify');
     }
     expect(said('Contact', 'Full_Name__c')).toBe('fake');

@@ -496,6 +496,42 @@ describe('isAddressPartNamed', () => {
       expect(isAddressPartNamed(name)).toBe(false);
     }
   });
+
+  it('gives a custom list or number to an address by the last word of its name alone', () => {
+    for (const [name, type] of [
+      ['Billing_City__c', 'picklist'],
+      ['Home_Country__c', 'picklist'],
+      ['Home_Country_Code__c', 'combobox'],
+      ['Geo_Latitude__c', 'double'],
+      ['Delivery_Postal_Code__c', 'double'],
+      ['Street_No__c', 'double'],
+      ['City_2__c', 'picklist'],
+      ['City_Name__c', 'picklist'],
+      ['MailingState', 'picklist'],
+      ['Home__Latitude__s', 'double'],
+      // A text is given to one by any word of its name, as it was.
+      ['Address_Type__c', 'string'],
+      ['Street_Count__c', 'textarea'],
+    ]) {
+      expect(isAddressPartNamed(name!, type), name).toBe(true);
+    }
+    for (const [name, type] of [
+      ['Street_Count__c', 'double'],
+      ['Address_Type__c', 'picklist'],
+      ['Address_Verified__c', 'picklist'],
+      ['City_Tax_Rate__c', 'double'],
+      ['Latitude_Precision__c', 'double'],
+      // A status, a market, a dialling code.
+      ['Order_State__c', 'picklist'],
+      ['State__c', 'picklist'],
+      ['Country__c', 'picklist'],
+      ['Country_of_Origin__c', 'picklist'],
+      ['Home_Phone_Country_Code__c', 'picklist'],
+      ['Velocity__c', 'double'],
+    ]) {
+      expect(isAddressPartNamed(name!, type), name).toBe(false);
+    }
+  });
 });
 
 describe('everythingEmpties', () => {
