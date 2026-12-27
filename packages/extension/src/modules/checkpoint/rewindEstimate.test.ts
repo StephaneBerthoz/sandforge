@@ -902,7 +902,7 @@ describe('rewindEstimate', () => {
     relationships: DESCRIBED,
   };
 
-  it('counts the guard and the day’s limits, the fresh diff, the automation, the user it writes as, pass 1 and the read after it, each brick as it sends', () => {
+  it('counts the guard and the day’s limits, the fresh diff, the automation, the user it writes as, what changed meanwhile, pass 1 and the read after it, each brick as it sends', () => {
     const estimate = rewindEstimate(input);
 
     // As the first diffEstimate case counts it.
@@ -932,7 +932,8 @@ describe('rewindEstimate', () => {
     // counts, and the values of the 15 accounts and 5 contacts given back or
     // brought back — what was deleted is in the bin, and nothing is left to do.
     const after = 1 + 1 + 1 + 1 + 1 + (1 + 1);
-    expect(estimate.apiRequests).toBe(4 + diff + 7 + 1 + passOne + after);
+    // The user, and the newest stamp of the 2 objects, asked just before it writes.
+    expect(estimate.apiRequests).toBe(4 + diff + 7 + (1 + 1) + passOne + after);
     // The preview's three numbers: 454 to delete, 10 to give back, 8 to bring back.
     expect(estimate.records).toBe(454 + 10 + 8);
     // The journal: the values of the 18 records given back, the ids of the 462 deleted or brought back.
@@ -1068,9 +1069,11 @@ describe('rewindEstimate', () => {
     // and who last changed them; after pass 2, the verify finds them in the bin.
     const afterOne = 1 + 1 + 1 + 1 + 1 + 1 + 1;
     const verify = 1 + 1 + 1 + 1 + 1;
-    // The guard and the limits, the fresh diff, the automation, the user,
-    // nothing in pass 1; pass 2's removal of the 3.
-    expect(later.apiRequests).toBe(4 + diff + 7 + 1 + afterOne + (3 + 1 + 1 + 0 + 1) + verify);
+    // The guard and the limits, the fresh diff, the automation, the user and
+    // what changed meanwhile, nothing in pass 1; pass 2's removal of the 3.
+    expect(later.apiRequests).toBe(
+      4 + diff + 7 + (1 + 1) + afterOne + (3 + 1 + 1 + 0 + 1) + verify,
+    );
   });
 
   it('sends a carrier to the undelete and deletes it again in pass 2, counting it in none of the act’s records: the read after pass 1 finds it to delete, and names who changed it; pass 2 removes it and the verify reads the org once more', () => {
@@ -1345,7 +1348,7 @@ describe('rewindEstimate', () => {
     });
   });
 
-  it('lands under the figures planned for a Developer Edition org: a take of about 250 requests, a preview of about 100, a rewind of at most about 500, about 100 fewer from the command line', () => {
+  it('lands under the figures planned for a Developer Edition org: a take of about 250 requests, a preview of about 100, a rewind of at most about 550, about 100 fewer from the command line', () => {
     // 300 objects, 40 holding 2,500 records; 10 moved since: 60 records to
     // give back, 12 to bring back, 140 to delete.
     const objects = Array.from({ length: 300 }, (_, n) =>
@@ -1392,7 +1395,8 @@ describe('rewindEstimate', () => {
     expect(preview).toBeGreaterThan(80);
     expect(preview).toBeLessThan(120);
     expect(rewind.apiRequests).toBeGreaterThan(300);
-    expect(rewind.apiRequests).toBeLessThan(550);
+    // Of them, 60 ask what changed since the read it acts on, just before it writes.
+    expect(rewind.apiRequests).toBeLessThan(560);
     expect(placed.apiRequests).toBeLessThan(rewind.apiRequests);
     // From the command line: no fresh diff, and the 3 objects it brings
     // records back to described as it brings them back.

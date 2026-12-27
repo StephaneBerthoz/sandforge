@@ -334,6 +334,7 @@ import {
   withMaskedAside,
   type MaskedAside,
 } from './dataChangeMarks.js';
+import { changedBeforeWriting, whoseChange, type ChangedBefore } from './changedBeforeWriting.js';
 import { deletedSpoolOf, liveSpoolOf, readStreams, spooledRows } from './orgStreams.js';
 import { outsideAlongOf } from './outsideAlong.js';
 import { ORG_ACCESS, actAccessOf, type ActAccess } from './rewindAccess.js';
@@ -2092,6 +2093,8 @@ class Rewind {
   private readonly comesBack = new RecordKeySet();
   /** Tr, in milliseconds, less the second the org dates to: what it dates no later was made before Tr. */
   private before = Number.NaN;
+  /** What was changed before its first write, asked just before it: never its own doing. */
+  private early: ChangedBefore | undefined;
   /**
    * The duplicate record sets its preview named, by key: those the org's
    * rules made since the checkpoint of the records it deletes, the only ones
@@ -2209,6 +2212,7 @@ class Rewind {
         : {}),
       ...(pass === 2 && this.spans.length > 0 ? { removalSpans: [...this.spans] } : {}),
       ...(pass === 2 ? { recreated: await Recreated.read(this.request.folder) } : {}),
+      ...(this.early !== undefined ? { changedBefore: this.early } : {}),
       ...(this.picked !== undefined
         ? {
             objects: this.picked,
@@ -2600,7 +2604,7 @@ class Rewind {
     journal: RewindJournal,
     tr: string,
     fresh: DiffRead,
-    first: PlanMade,
+    planned: PlanMade,
     remaining: number,
   ): Promise<RewindOutcome> {
     const { checkpoint } = this.request;
@@ -2621,8 +2625,18 @@ class Rewind {
       return { ...held, lastRewind: { rewindId: journal.rewindId, undoUntil } };
     });
 
-    const writing = writes(first.plan);
-    const one = writing ? await this.pass(journal, first.plan, fresh.diff, 1) : new PassTally();
+    const writing = writes(planned.plan);
+    let first = planned;
+    if (writing) {
+      const acted = { classes: ACTED, records: planned.acted };
+      const { reader } = this.kept;
+      this.early = await changedBeforeWriting(reader, this.request, fresh, acted, this.signal);
+      this.notes.push(...(this.early?.notes() ?? []));
+      const confirmedDir = previewDirOf(this.request.folder, this.request.previewId);
+      if (this.early?.found === true) first = await this.plan(1, confirmedDir, fresh, tr);
+    }
+    const acting = writes(first.plan);
+    const one = acting ? await this.pass(journal, first.plan, fresh.diff, 1) : new PassTally();
     const made: PlanMade[] = [first];
     let second: { tally: PassTally; plan: RewindPlan } | undefined;
     let verify: DiffRead | undefined;
@@ -4706,21 +4720,17 @@ class Rewind {
           continue;
         }
         const row = rows.get(keyOf(id));
-        const after = dateMs(row?.at) > this.before;
-        // Changed after Tr, and so already as the rewind first read the org,
-        // before its first write, and not since: nobody's doing but someone
-        // else's, whoever the org names. On an org whose people sign in as the
-        // user SandForge connects as, a relation changed as the rewind read
-        // the org was taken for its own, said kept in the words of the
-        // relations kept with their contacts, and the rewind said partial.
-        const read = firstRead.get(keyOf(id));
-        const beforeWriting =
-          after && dateMs(read?.at) > this.before && dateMs(row?.at) <= dateMs(read?.at);
-        const own = after && !beforeWriting && this.isOwn(id, row);
-        if (after && !own) {
-          add(name, 'changedDuringRewind', id, row?.by ? { by: row.by } : {});
+        const { whose, by } = whoseChange(id, row, firstRead.get(keyOf(id)), {
+          before: this.before,
+          early: this.early,
+          mine: this.isOwn(id, row),
+          owners: this.owners,
+        });
+        if (whose === 'another') {
+          add(name, 'changedDuringRewind', id, by ? { by } : {});
           continue;
         }
+        const own = whose === 'rewind';
         // Left, in whole or in part, for what an object not picked holds:
         // named with the object to add, in the words of the plan that left it.
         const limited = made
@@ -4732,7 +4742,8 @@ class Rewind {
         }
         const acted = made.some(({ acted: actedOn }) => actedOn.get(name)?.has(id) === true);
         if (!acted) {
-          add(name, own ? 'automation' : 'changedSincePreview', id);
+          const byItsOwn = own && this.early?.mayHold(name, id) !== true;
+          add(name, byItsOwn ? 'automation' : 'changedSincePreview', id);
           continue;
         }
         const keptFor = kept(id, cls);

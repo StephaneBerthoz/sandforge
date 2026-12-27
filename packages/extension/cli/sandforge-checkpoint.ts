@@ -485,7 +485,10 @@ checkpoint of a Partial Copy, a Full or a Staging sandbox replays masked only, b
 sandbox refreshed; delete names the replays a checkpoint leaves in place.
 rewind shows its preview and asks you to type the org's alias exactly as --org gives it before it
 writes, then rewinds from that preview as it read the org: a record someone changes after it read
-is left as they made it, and said. undo says what it takes back and asks the same before it
+is left as they made it, and said. Just before its first write it asks the org what changed
+since, so what the user it writes as changed while it waited for the alias is left too, and
+listed as changed since the preview, exit 3; what that user changes after that first write is
+taken for the rewind's own, and rewound. undo says what it takes back and asks the same before it
 writes. A take, a rewind or an undo of the org under way on this machine, in the editor or in
 another command line, refuses a rewind and an undo; other runs writing to the org are not seen
 here, and what one of them changes after the preview read the org is left and said the same way.

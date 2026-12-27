@@ -21,6 +21,8 @@
  * **The second pass** acts on what is left of the first one's plan, and on
  * what the rewind's own users — the one it writes as, the org's Automated
  * Process — created or changed after Tr: what its automation did in answer.
+ * Not on what those users created or changed before its first write, which
+ * its writes did not set off (`changedBefore`): it is left, whoever made it.
  * What anyone else changed after Tr is left as they made it, and named. A
  * record whose last change after Tr is no later than what an earlier removal
  * of the rewind left on it (`removalStamps`) is the rewind's own doing,
@@ -171,6 +173,7 @@ import { ACCOUNT_CONTACT_RELATION, CONTACT } from '../../core/common/platformRec
 import { setBackToDraftOf, type RunRemovalOptions } from '../forge/ForgeRunRemoval.js';
 import { orgDateTime } from '../sync/SyncDelta.js';
 import type { SyncRestoreInput } from '../sync/SyncRunRestore.js';
+import type { ChangedBefore } from './changedBeforeWriting.js';
 import { withRefusedParents } from './checkpointFields.js';
 import { OrgReadStopped, type OrgRow } from './compositeQueries.js';
 import {
@@ -278,7 +281,8 @@ const DELETED: ReadonlySet<ActedClass> = new Set(['createdSince', 'broughtBackSi
  *
  * - `changedSincePreview`: the fresh diff finds it where the user did not
  *   confirm it — new since the preview, or for the second pass not in the
- *   first one's plan: another rewind takes it;
+ *   first one's plan —, or it was changed after the read the rewind acts on
+ *   and before its first write: another rewind takes it;
  * - `changedDuringRewind`: another user changed it after Tr: left as they
  *   made it;
  * - `outsideNotAccepted`: records outside the checkpoint created since hang
@@ -456,6 +460,12 @@ export interface RewindPlanInput {
    * expected back with it.
    */
   recreated?: Pick<Recreated, 'originalOf'>;
+  /**
+   * What was changed before the rewind's first write (`changedBeforeWriting.ts`),
+   * once it was asked: no pass acts on a record changed since the read it acts
+   * on, and the second never takes for its own a change in one it names.
+   */
+  changedBefore?: Pick<ChangedBefore, 'has' | 'mayHold'>;
   /**
    * The objects of the checkpoint the rewind is limited to, by their API
    * names as the checkpoint holds them: see the module's comment. Absent,
@@ -1252,8 +1262,9 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
           carried.add(id);
         }
         const other = after?.other.flagsOf(id) ?? 0;
-        const ownSince = picked && after?.own.has(id) === true;
-        if (other > 0 || !(isConfirmed || ownSince)) {
+        const early = input.changedBefore;
+        const ownSince = picked && after?.own.has(id) === true && early?.mayHold(name, id) !== true;
+        if (other > 0 || early?.has(id) === true || !(isConfirmed || ownSince)) {
           const reason = other > 0 ? 'changedDuringRewind' : 'changedSincePreview';
           left.add(name, reason, id, other > 0 ? users[other - 1] : undefined);
           if (DELETED.has(cls)) kept.add(id, LEFT_FLAG[reason]);

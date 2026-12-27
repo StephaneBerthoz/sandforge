@@ -1326,6 +1326,61 @@ describe('a rewind’s plan: the second pass (M3)', () => {
     expect(world.live('Account', colleagues)).toBe(true);
   });
 
+  it('leaves and names, in either pass, a record changed before the first write, and takes for the rewind’s own none its users may have changed by then', async () => {
+    const [back, again, made1, made2, answer] = [1, 2, 3, 4, 5].map(accountId);
+    const world = await take({
+      objects: [ACCOUNT],
+      before: (org) => {
+        org.add('Account', { Id: back, Name: 'Changed', Industry: 'Energy' });
+        org.add('Account', { Id: again, Name: 'Changed again', Industry: 'Energy' });
+      },
+    });
+    world.at(SINCE, (org) => {
+      org.edit('Account', back, { Industry: 'Retail' });
+      org.edit('Account', again, { Industry: 'Retail' });
+      org.add('Account', { Id: made1, Name: 'Made since' });
+    });
+    const fresh = await world.diff(PV1, TR);
+    // Of those the first read found, one changed since; of those the second
+    // finds, one the first had found and nobody confirmed.
+    const changedBefore = {
+      has: (id: string) => id === again,
+      mayHold: (_: string, id: string) => id === again || id === made2,
+    };
+
+    const first = await world.plan({ freshDir: fresh.dir, changedBefore });
+
+    expect(await idsOf(first.giveBack.beforeDeletes)).toEqual({ Account: [back] });
+    expect(await idsOf(first.deletes)).toEqual({ Account: [made1] });
+    expect(first.left).toEqual([
+      { objectApiName: 'Account', reason: 'changedSincePreview', count: 1, ids: [again] },
+    ]);
+
+    world.at(WRITES + 5_000, (org) => {
+      for (const id of [made2, answer]) {
+        org.add('Account', { Id: id, Name: 'Made', LastModifiedById: AUTOMATED });
+      }
+    });
+    const read = await world.diff(PV2, PASS_TWO);
+
+    const second = await world.plan({
+      pass: 2,
+      confirmedDir: first.dir,
+      freshDir: read.dir,
+      ownWriters: [MEMORY_ORG_USER, AUTOMATED],
+      changedBefore,
+    });
+
+    expect(await idsOf(second.deletes)).toEqual({ Account: [made1, answer].sort() });
+    expect(second.left).toEqual([
+      expect.objectContaining({
+        reason: 'changedSincePreview',
+        count: 2,
+        ids: expect.arrayContaining([again, made2]) as unknown,
+      }),
+    ]);
+  });
+
   it('brings back in the first pass a carrier — an account made since that took a contact of the checkpoint along — and deletes it in the second with the contact made since under it, which the undelete dated and which goes with it, never sent on its own', async () => {
     const [own, carrier] = [1, 2].map(accountId);
     const [held, madeUnder] = [1, 2].map(contactId);
