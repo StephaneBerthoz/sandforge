@@ -54,6 +54,7 @@ const FIELDS = realColumns('Contact', [
   'MailingStreet',
   'MailingCity',
   'MailingPostalCode',
+  'CreatedDate',
 ]);
 
 /** The `n`-th contact, ordered by the org as by its number. */
@@ -111,6 +112,8 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
     MailingStreet: `${i + 1} rue Example`,
     MailingCity: 'Example City',
     MailingPostalCode: '75000',
+    // Long before any run.
+    CreatedDate: '2026-01-05T09:00:00.000+0000',
   })) as Array<Record<string, unknown> & { Id: string }>;
   const updates: string[][] = [];
   const reads: string[] = [];
@@ -161,8 +164,10 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
       const refused = readRefusal({ object: 'Contact', select: read.select }, {});
       if (refused) throw orgError(refused.errorCode, refused.message);
     }
+    const since = /\bCreatedDate >= (\S+)/.exec(soql)?.[1];
     const kept = rows.filter(
       (row) =>
+        (since === undefined || Date.parse(String(row.CreatedDate)) >= Date.parse(since)) &&
         (read.after === undefined || row.Id > read.after) &&
         (read.ids === undefined || read.ids.has(row.Id)),
     );
@@ -219,9 +224,9 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
       fields: FIELDS.map((name) => ({
         name,
         label: name,
-        type: name === 'Id' ? 'id' : 'string',
-        createable: name !== 'Id',
-        updateable: name !== 'Id',
+        type: name === 'Id' ? 'id' : name === 'CreatedDate' ? 'datetime' : 'string',
+        createable: name !== 'Id' && name !== 'CreatedDate',
+        updateable: name !== 'Id' && name !== 'CreatedDate',
       })),
       recordTypeInfos: [],
       childRelationships: [],

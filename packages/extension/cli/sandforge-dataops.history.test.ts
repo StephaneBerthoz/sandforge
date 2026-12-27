@@ -68,6 +68,7 @@ const CONTACT_FIELDS = [
   'MailingStreet',
   'MailingCity',
   'MailingPostalCode',
+  'CreatedDate',
 ];
 
 /** Two contacts whose history tracks Email, each with a line holding the address it had. */
@@ -81,6 +82,8 @@ function trackingOrg(deletable: boolean) {
     MailingStreet: `${n} rue Example`,
     MailingCity: 'Example City',
     MailingPostalCode: '75000',
+    // Long before any run.
+    CreatedDate: '2026-01-05T09:00:00.000+0000',
   }));
   const lines = rows.map((r, i) => ({
     Id: `017${String(i + 1).padStart(15, '0')}`,
@@ -101,7 +104,9 @@ function trackingOrg(deletable: boolean) {
     if (soql.startsWith('SELECT COUNT() '))
       return { records: [], done: true, totalSize: rows.length };
     const fields = /^SELECT (.+?) FROM /.exec(soql)?.[1].split(', ') ?? [];
-    const records = rows.map((r) =>
+    // None is created while a run goes.
+    const read = soql.includes('CreatedDate >= ') ? [] : rows;
+    const records = read.map((r) =>
       Object.fromEntries(fields.map((f) => [f, (r as Record<string, unknown>)[f]])),
     );
     return { records, done: true, totalSize: records.length };
@@ -133,9 +138,9 @@ function trackingOrg(deletable: boolean) {
               name: f,
               label: f,
               type: f === 'Id' ? 'id' : 'string',
-              createable: f !== 'Id',
-              updateable: f !== 'Id',
-              permissionable: f !== 'Id',
+              createable: f !== 'Id' && f !== 'CreatedDate',
+              updateable: f !== 'Id' && f !== 'CreatedDate',
+              permissionable: f !== 'Id' && f !== 'CreatedDate',
             })),
             recordTypeInfos: [],
             childRelationships: [

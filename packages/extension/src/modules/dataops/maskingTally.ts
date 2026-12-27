@@ -41,6 +41,16 @@ export interface MaskingTally extends ReadBackCount {
    */
   late?: number;
   /**
+   * Of a run of whole objects that keeps no value, rows created while it went
+   * that it had already read past (`createdMeanwhile.ts`): a resume masks them,
+   * by Id. Of one that keeps the values first, they are among `notInSnapshot`.
+   */
+  createdDuring?: number;
+  /** The Ids of those, the first of them. */
+  createdDuringIds?: string[];
+  /** Set when a run of whole objects could not tell whether any row was created while it went. */
+  createdUntold?: true;
+  /**
    * Of a run that keeps the values first, rows left as they are because its
    * snapshot holds no copy of them (`heldBySnapshot.ts`): a new run masks
    * them. Of a resume, those the runs it carries on left are among them.
@@ -89,7 +99,12 @@ export function notMasked(tally: MaskingTally): number {
 
 /** Of those, the rows a resume masks: not the ones its snapshot holds no copy of. */
 function leftToResume(tally: MaskingTally): number {
-  return tally.refused + tally.unanswered + notReached(tally) + (tally.late ?? 0);
+  return tally.refused + tally.unanswered + notReached(tally) + cameSince(tally);
+}
+
+/** Of those, the rows that came while the run went: the org refused none, and none was missed. */
+function cameSince(tally: MaskingTally): number {
+  return (tally.late ?? 0) + (tally.createdDuring ?? 0);
 }
 
 /** How many rows of every object a resume of the run would mask. */
@@ -129,9 +144,10 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
  * cancel that came before anything was written is still partial, as it always
  * was: the run was stopped, not refused. So is a run that left rows for want
  * of a copy alone, one that left none but could not keep it with its
- * snapshot, and one that counted no row and left only those that came since.
+ * snapshot or tell whether any came, and one that left only those that came
+ * while it went.
  *
- * @param unkept - What the run left could not be kept with its snapshot.
+ * @param unkept - What the run left could not be kept with its snapshot, or not told whole.
  */
 export function maskingStatus(
   tallies: readonly MaskingTally[],
@@ -140,8 +156,8 @@ export function maskingStatus(
 ): 'success' | 'partial' | 'failure' {
   const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
   if (recordsNotMasked === 0) return unkept ? 'partial' : 'success';
-  if (recordsProcessed > 0 || rowsToResume(tallies) === 0) return 'partial';
-  if (tallies.every((t) => t.total === 0)) return 'partial';
+  if (recordsProcessed > 0) return 'partial';
+  if (tallies.every((t) => leftToResume(t) === cameSince(t))) return 'partial';
   return cancelled && recordsFailed === 0 ? 'partial' : 'failure';
 }
 
@@ -178,7 +194,7 @@ export function leftByObject(tallies: readonly MaskingTally[]): string {
  * Per object, what the result of a masking run says: the rows counted, the
  * rows done with — masked, or holding nothing to mask — the rows the org
  * refused, and the rows still holding their original values, with those left
- * for want of a copy, named.
+ * for want of a copy, or created while a run that keeps none went, named.
  */
 export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   objectApiName: string;
@@ -189,6 +205,8 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   alreadyMasked?: number;
   notInSnapshot?: number;
   notInSnapshotIds?: string[];
+  createdDuring?: number;
+  createdDuringIds?: string[];
 }> {
   return tallies.map((t) => ({
     objectApiName: t.objectApiName,
@@ -199,6 +217,9 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
     ...(t.readBack ? { alreadyMasked: t.alreadyMasked ?? 0 } : {}),
     ...(t.notInSnapshot
       ? { notInSnapshot: t.notInSnapshot, notInSnapshotIds: t.notInSnapshotIds ?? [] }
+      : {}),
+    ...(t.createdDuring
+      ? { createdDuring: t.createdDuring, createdDuringIds: t.createdDuringIds ?? [] }
       : {}),
   }));
 }
@@ -214,7 +235,7 @@ export function maskingAuditCounts(tallies: readonly MaskingTally[]): AuditObjec
   return tallies
     .filter((t) => t.total > 0 || t.masked + notMasked(t) > 0)
     .map((t) => {
-      const left = notReached(t) + (t.notInSnapshot ?? 0) + (t.late ?? 0);
+      const left = notReached(t) + (t.notInSnapshot ?? 0) + cameSince(t);
       return {
         ...emptyCounts(t.objectApiName),
         updated: t.masked,

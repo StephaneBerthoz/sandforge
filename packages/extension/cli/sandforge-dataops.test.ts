@@ -90,6 +90,7 @@ const CONTACT_FIELDS = [
   'MailingCity',
   'MailingPostalCode',
   'Department',
+  'CreatedDate',
 ];
 
 /** `count` contacts, the first `scoped` of them under the last name the filter picks. */
@@ -104,6 +105,8 @@ function contactsOf(count: number, scoped: number): Array<Record<string, unknown
     MailingCity: 'Example City',
     MailingPostalCode: '75000',
     Department: 'Unmasked',
+    // Long before any run.
+    CreatedDate: '2026-01-05T09:00:00.000+0000',
   }));
 }
 
@@ -125,8 +128,10 @@ function orgOf(
     const after = /\bId > '(\w+)'/.exec(soql)?.[1];
     const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
     const ids = inList?.split(',').map((id) => id.trim().replace(/'/g, ''));
+    const since = /\bCreatedDate >= (\S+)/.exec(soql)?.[1];
     return rows.filter(
       (r) =>
+        (since === undefined || Date.parse(String(r.CreatedDate)) >= Date.parse(since)) &&
         (!like || String(r[like[1]]).startsWith(like[2])) &&
         (after === undefined || String(r.Id) > after) &&
         (ids === undefined || ids.includes(String(r.Id))),
@@ -167,9 +172,9 @@ function orgOf(
       name,
       label: name,
       type: name === 'Id' ? 'id' : 'string',
-      createable: name !== 'Id' && !readOnly.includes(name),
-      updateable: name !== 'Id' && !readOnly.includes(name),
-      permissionable: name !== 'Id',
+      createable: name !== 'Id' && name !== 'CreatedDate' && !readOnly.includes(name),
+      updateable: name !== 'Id' && name !== 'CreatedDate' && !readOnly.includes(name),
+      permissionable: name !== 'Id' && name !== 'CreatedDate',
     })),
     recordTypeInfos: [],
     childRelationships: [],
@@ -220,15 +225,17 @@ function personAccountOrg(hidden: readonly string[] = []) {
     Lead: [{ Id: '00Q000000000001AAA', Email: 'lead@example.com', Phone: '+33 1 00 00 99' }],
   };
   const fieldsOf: Record<string, string[]> = {
-    Account: ['Id', 'IsPersonAccount', 'Name', 'Phone', ...personFields],
+    Account: ['Id', 'IsPersonAccount', 'Name', 'Phone', 'CreatedDate', ...personFields],
     Contact: [...CONTACT_FIELDS, 'Birthdate'].filter((f) => !hidden.includes(f)),
-    Lead: ['Id', 'Email', 'Phone'],
+    Lead: ['Id', 'Email', 'Phone', 'CreatedDate'],
   };
   const query = vi.fn(async (soql: string) => {
     if (soql === 'SELECT Id FROM Organization') {
       return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
     }
     if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
+    // Every record was created long before any run.
+    if (soql.includes('CreatedDate >= ')) return { records: [], done: true, totalSize: 0 };
     const object = /\bFROM (\w+)/.exec(soql)?.[1] ?? '';
     const persons = soql.includes('(IsPersonAccount = true)');
     const kept = (rows[object] ?? []).filter((r) => !persons || r.IsPersonAccount === true);
@@ -262,9 +269,9 @@ function personAccountOrg(hidden: readonly string[] = []) {
         label: name,
         type: name === 'Id' ? 'id' : name === 'IsPersonAccount' ? 'boolean' : 'string',
         nillable: true,
-        createable: name !== 'Id' && name !== 'IsPersonAccount',
-        updateable: name !== 'Id' && name !== 'IsPersonAccount',
-        permissionable: name !== 'Id' && name !== 'IsPersonAccount',
+        createable: !['Id', 'IsPersonAccount', 'CreatedDate'].includes(name),
+        updateable: !['Id', 'IsPersonAccount', 'CreatedDate'].includes(name),
+        permissionable: !['Id', 'IsPersonAccount', 'CreatedDate'].includes(name),
       })),
       recordTypeInfos: [],
       childRelationships: [],
@@ -1458,6 +1465,62 @@ describe('sandforge-dataops', () => {
         late.Id,
       ]);
       expect(late.Email).not.toBe(before.Email);
+    });
+
+    it('exits 3 when a contact was created once the run had read past where it stands, and says the line that masks it alone', async () => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(3, 3);
+      const [late] = rows.splice(1, 1);
+      const before = { ...late };
+      const { update } = orgOf(rows);
+      const written = update.getMockImplementation()!;
+      update.mockImplementationOnce(async (batch) => {
+        rows.push(Object.assign(late, { CreatedDate: new Date().toISOString() }));
+        return written(batch);
+      });
+      const line = ['anonymize', '--org', 'ORG', '--template', 'tpl-gdpr-standard', '--yes'];
+
+      expect(await run(...line, '--object', 'Contact')).toBe(3);
+
+      expect(late.Email).toBe(before.Email);
+      expect(stdout).toContain('1 record(s) keep their values (Contact 1)');
+      const alone = ['--object', 'Contact', '--where', `Id IN ('${String(late.Id)}')`];
+      expect(stdout).toContain(alone.map((word) => typedWord(word)).join(' '));
+
+      process.exitCode = undefined;
+      expect((await run(...line, ...alone)) ?? 0).toBe(0);
+      expect(late.Email).not.toBe(before.Email);
+    });
+
+    it('exits 3, every contact masked, when the org refuses to say what was created during the run, and 0 once it answers', async () => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(3, 3);
+      let refuses = true;
+      orgOf(rows, (soql) =>
+        refuses && soql.includes('CreatedDate >= ') ? new Error('QUERY_TIMEOUT') : undefined,
+      );
+      const line = ['anonymize', '--org', 'ORG', '--object', 'Contact'];
+      const how = ['--template', 'tpl-gdpr-standard', '--yes'];
+
+      expect(await run(...line, ...how, '--json')).toBe(3);
+
+      const answered = (
+        JSON.parse(stdout) as { posted: Array<{ type: string; payload: unknown }> }
+      ).posted.find((m) => m.type === 'dataops:anonymize:response')?.payload;
+      expect(answered).toMatchObject({
+        status: 'partial',
+        recordsNotMasked: 0,
+        lateNotCounted: ['Contact'],
+      });
+      expect(stderr).toContain('could not be told for Contact (QUERY_TIMEOUT)');
+      expect(stderr).toContain('Run it again to know');
+      // Nothing is left for a resume, nor is there an Id to name.
+      expect(stderr).not.toContain('--resume');
+      expect(rows.filter((r) => String(r.Email).startsWith('person'))).toEqual([]);
+
+      refuses = false;
+      process.exitCode = undefined;
+      expect((await run(...line, ...how)) ?? 0).toBe(0);
     });
 
     it('exits 3 when a lead came into an org that held none as the run counted them, names it, and says the line that masks it alone', async () => {

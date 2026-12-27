@@ -1507,24 +1507,42 @@ const MASKING_REASONS_SAID = 3;
  * org's API requests. On the trap org, a validation rule the mute does not
  * lift refused every contact, and the step said only that they held their
  * values, where the page's answer gave the rule's message. Beside a refusal,
- * the rows left because the snapshot holds no copy of them are counted apart:
- * the org refused nothing of those.
+ * the rows left because the snapshot holds no copy of them, or created once
+ * the run had read past where they stand, are counted apart: the org refused
+ * nothing of those.
  */
 function maskingLeftWhy(
-  result: Pick<MaskingResult, 'errors' | 'message' | 'recordsNotInSnapshot'>,
+  result: Pick<
+    MaskingResult,
+    'errors' | 'message' | 'recordsNotInSnapshot' | 'objects' | 'lateNotCounted'
+  >,
 ): string {
   const reasons = [
     ...new Set(result.errors.map((error) => `${error.objectApiName}: ${error.message}`)),
   ];
   if (reasons.length === 0) return result.message ? ` (${result.message})` : '';
   const more = reasons.length - MASKING_REASONS_SAID;
+  const during = result.objects.reduce((sum, object) => sum + (object.createdDuring ?? 0), 0);
   return (
     `, refused by the org: ${reasons.slice(0, MASKING_REASONS_SAID).join('; ')}` +
     (more > 0 ? `; and ${counted(more, 'other reason')}` : '') +
     (result.recordsNotInSnapshot
       ? `; ${result.recordsNotInSnapshot} of them because the snapshot holds no copy of them, ` +
         'left as they are until the step runs again'
-      : '')
+      : '') +
+    (during > 0
+      ? `; ${during} of them created during the run, once it had read past where they stand, ` +
+        'left as they are until the step runs again'
+      : '') +
+    (result.lateNotCounted ? `; ${maskingUntold(result.lateNotCounted)}` : '')
+  );
+}
+
+/** What a step says of the objects of which it cannot tell whether records came while it ran. */
+function maskingUntold(objects: readonly string[]): string {
+  return (
+    `whether ${objects.join(', ')} records were created during the run, once it had read past ` +
+    'them, is not known, and any keeps its values: run the step again'
   );
 }
 
@@ -1619,8 +1637,11 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       recordsNotMasked: result.recordsNotMasked,
       ...(result.recordsNotInSnapshot ? { recordsNotInSnapshot: result.recordsNotInSnapshot } : {}),
       ...(result.leftNotKept ? { leftNotKept: true } : {}),
-      // Counts and names: the Ids stay with the snapshot, not in a pipeline's history.
-      objects: result.objects.map(({ notInSnapshotIds: _ids, ...counts }) => counts),
+      ...(result.lateNotCounted ? { lateNotCounted: result.lateNotCounted } : {}),
+      // Counts and names: the Ids stay with the run, not in a pipeline's history.
+      objects: result.objects.map(
+        ({ notInSnapshotIds: _ids, createdDuringIds: _late, ...counts }) => counts,
+      ),
       message: result.message,
       errors: result.errors,
       ...(result.snapshot ? { snapshot: result.snapshot } : {}),
@@ -1681,11 +1702,13 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
     const masked = `Masked ${counted(result.recordsProcessed, 'record')} in ${org}, ${scope}; ${kept}.`;
     // A value its history still holds, or one the verification found, is
     // personal data the steps after it would take for masked; a run that
-    // could not keep with its snapshot what it left ended partial.
-    const unsaid = result.leftNotKept
-      ? ' Yet that it left none could not be kept with its snapshot, whose verification says ' +
-        'incomplete: this machine took no more writes.'
-      : '';
+    // could not keep with its snapshot what it left, or tell whether records
+    // came while it went, ended partial.
+    const unsaid =
+      (result.leftNotKept
+        ? ' Yet that it left none could not be kept with its snapshot, whose verification says ' +
+          'incomplete: this machine took no more writes.'
+        : '') + (result.lateNotCounted ? ` Yet ${maskingUntold(result.lateNotCounted)}.` : '');
     const stillHeld = historyStillHeld(result.history);
     if (stillHeld !== undefined || verified?.fails === true || unsaid !== '') {
       return failed(

@@ -263,8 +263,9 @@ export interface MaskingVerification {
   runId?: string;
   /**
    * Of a snapshot whose run did not say, with it, every record it left as it
-   * was: stopped before its end, or its store took no more. Some may hold
-   * their values and be counted nowhere here: the verdict is never clean.
+   * was: stopped before its end, not able to look for those created while it
+   * went, or its store took no more. Some may hold their values and be counted
+   * nowhere here: the verdict is never clean.
    */
   leftUnsaid?: true;
   objects: MaskingVerifiedObject[];

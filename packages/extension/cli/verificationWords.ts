@@ -124,8 +124,9 @@ export function verificationLines(verification: MaskingVerification): string[] {
   if (verification.leftUnsaid) {
     lines.push(
       '  the run did not say, with this snapshot, every record it left as it was: it was stopped ' +
-        'before its end, or the snapshot could not be updated. A --resume that goes to the end ' +
-        'says it, or a new run, verified with a snapshot of its own',
+        'before its end, could not look for the records created while it went, or could not ' +
+        'update the snapshot. A --resume that goes to the end says it, or a new run, verified ' +
+        'with a snapshot of its own',
     );
   }
   if (verification.slices) {

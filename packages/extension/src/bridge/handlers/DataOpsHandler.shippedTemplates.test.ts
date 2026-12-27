@@ -358,6 +358,8 @@ function fakeOrg() {
     query: vi.fn(async (soql: string) => {
       const objectApiName = /\bFROM\s+(\w+)/.exec(soql)?.[1] ?? '';
       const rows = records[objectApiName] ?? [];
+      // Every record was created long before any run.
+      if (soql.includes('CreatedDate >= ')) return { totalSize: 0, records: [], done: true };
       // A count answers with the number of rows and none of them.
       if (soql.startsWith('SELECT COUNT() ')) {
         return { totalSize: rows.length, records: [], done: true };

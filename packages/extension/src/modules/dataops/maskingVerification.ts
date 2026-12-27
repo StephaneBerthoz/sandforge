@@ -145,9 +145,10 @@ export interface MaskingOfSnapshot {
   /**
    * Set before the run's first write, and taken off as it says, once it read
    * every object to its end, all it left so (`heldBySnapshot.ts`): while it is
-   * there, that list may fall short — the run was stopped, or the store took
-   * no more — and a verification calls nothing clean. Absent from a snapshot
-   * taken before it was kept.
+   * there, that list may fall short — the run was stopped, could not look for
+   * the records created while it went, or the store took no more — and a
+   * verification calls nothing clean. Absent from a snapshot taken before it
+   * was kept.
    */
   leftUnsaid?: true;
 }

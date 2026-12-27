@@ -1662,6 +1662,13 @@ function maskEnd(
         'this machine took no more writes: the next apply masks again, with a snapshot of its own',
     );
   }
+  if (masking?.createdUntold) {
+    shorts.push(
+      `whether ${masking.createdUntold.join(', ')} records were created during the run, once it ` +
+        'had read past them, is not known, and any keeps its values: the next apply masks again, ' +
+        'with a snapshot of its own',
+    );
+  }
   if (masking?.lateNotCounted) {
     shorts.push(
       `whether ${masking.lateNotCounted.join(', ')} records created during the run were left ` +

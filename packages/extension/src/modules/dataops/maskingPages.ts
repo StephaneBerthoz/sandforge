@@ -10,6 +10,9 @@ import {
 } from '../../core/common/soqlQueryHelper.js';
 import { assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { maskedRowsOf, throughArchive } from './archivedActivities.js';
+import { sliceStatement, type SliceBounds } from './slices/sliceStatement.js';
+
+type Rows = Array<Record<string, unknown>>;
 
 /** A record id, as the last row of a page hands it on: 15 or 18 letters and digits. */
 export const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
@@ -87,4 +90,34 @@ export function pageEnd(
     );
   }
   return lastId;
+}
+
+/** A page of the Ids of an object's records, and where the next one starts when one may follow. */
+export interface IdPage {
+  rows: Rows;
+  next?: string;
+}
+
+/**
+ * One page of the Ids of the records of an object a run holds to, within
+ * `bounds`: past a record, up to another, created since a moment.
+ *
+ * @param where - The run's filter, as {@link maskingPage} takes it.
+ */
+export async function idPage(
+  conn: PagedReads,
+  objectApiName: string,
+  where: string | undefined,
+  bounds: SliceBounds,
+  pageSize: number,
+): Promise<IdPage> {
+  const { records, truncated } = await queryAllBounded<Record<string, unknown>>(
+    throughArchive(conn, objectApiName),
+    sliceStatement(objectApiName, 'Id', maskedRowsOf(objectApiName, where), bounds, pageSize),
+    pageSize,
+  );
+  return {
+    rows: records,
+    ...(truncated ? { next: pageEnd(records, bounds.afterId, objectApiName) } : {}),
+  };
 }

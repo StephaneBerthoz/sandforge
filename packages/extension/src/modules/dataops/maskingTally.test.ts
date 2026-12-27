@@ -121,6 +121,33 @@ describe('the tally of a masking run', () => {
     ]);
   });
 
+  it('counts as left, for a resume to mask, those created while a run that keeps no value went', () => {
+    const ids = ['003000000000003AAA'];
+    const tally = tallyOf('Contact', {
+      total: 2,
+      masked: 2,
+      createdDuring: 1,
+      createdDuringIds: ids,
+    });
+
+    expect(maskingStatus([tally], false)).toBe('partial');
+    expect(maskingTotals([tally])).toEqual({
+      recordsProcessed: 2,
+      recordsFailed: 0,
+      recordsNotMasked: 1,
+    });
+    expect(rowsToResume([tally])).toBe(1);
+    expect(leftByObject([tally])).toBe('Contact 1');
+    expect(maskingResultObjects([tally])[0]).toMatchObject({
+      notMasked: 1,
+      createdDuring: 1,
+      createdDuringIds: ids,
+    });
+    expect(maskingAuditCounts([tally])[0]).toMatchObject({ updated: 2, notSent: 1 });
+    // The org refused none: a run that had nothing else to mask did not fail.
+    expect(maskingStatus([tallyOf('Contact', { createdDuring: 1 })], false)).toBe('partial');
+  });
+
   it('counts them once in a resume, whose own count of the rows holds them', () => {
     const stopped = tallyOf('Contact', {
       total: 10,

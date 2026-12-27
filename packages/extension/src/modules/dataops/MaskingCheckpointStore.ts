@@ -89,7 +89,11 @@ export const progressSchema = z.object({
   done: z.boolean(),
   /** The last row handled, in Id order: a resume reads after it. Absent before the first. */
   afterId: z.string().regex(RECORD_ID).optional(),
-  /** The rows the org refused: they hold their original values, and a resume tries them first. */
+  /**
+   * The rows the org refused, and, of a run that keeps no value, those created
+   * while it went that it had read past: they hold their original values, and
+   * a resume tries them first.
+   */
   refused: z.array(z.string().regex(RECORD_ID)).max(MAX_CHECKPOINT_REFUSED),
   /**
    * The rows of the update the run ended on, whose answer never came back:
@@ -116,6 +120,20 @@ export const progressSchema = z.object({
   notInSnapshot: z
     .object({
       records: z.number().int().positive(),
+      ids: z.array(z.string().regex(RECORD_ID)).max(MAX_NOT_IN_SNAPSHOT_NAMED),
+    })
+    .optional(),
+  /**
+   * What tells, as a run ends, the records created while it and the runs it
+   * carries on went, and that none of them read (`createdMeanwhile.ts`): the
+   * org's time as the first of them began, and, of a run that keeps no value,
+   * how many created since they read, with the Ids of the first. Absent from
+   * one kept before it was, and from a run in slices, whose set says it.
+   */
+  meanwhile: z
+    .object({
+      since: z.string().refine((at) => Number.isFinite(Date.parse(at))),
+      records: z.number().int().nonnegative(),
       ids: z.array(z.string().regex(RECORD_ID)).max(MAX_NOT_IN_SNAPSHOT_NAMED),
     })
     .optional(),

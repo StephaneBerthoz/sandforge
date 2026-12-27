@@ -829,6 +829,27 @@ describe('what the script answers', () => {
     expect(JSON.stringify(shown)).not.toContain(LEFT_ID);
   });
 
+  it('reads the objects whose records created during a masking could not be looked for, apart from those of slices', () => {
+    const answer = (payload: object): MaskRunAnswer => ({
+      tool: 'sandforge-dataops',
+      command: 'run',
+      org: 'TGT',
+      posted: [{ type: 'dataops:anonymize:response', payload: { objects: [], ...payload } }],
+    });
+
+    const whole = maskRunCount(answer({ status: 'partial', lateNotCounted: ['Contact'] }));
+    expect(whole).toMatchObject({ createdUntold: ['Contact'] });
+    expect(whole).not.toHaveProperty('lateNotCounted');
+    expect(maskRunCount(answer({ status: 'success' }))).not.toHaveProperty('createdUntold');
+    // Those a run that kept no value names are counted, never named.
+    const named = answer({
+      objects: [{ objectApiName: 'Contact', createdDuring: 1, createdDuringIds: [LEFT_ID] }],
+    });
+    expect(shownMaskAnswer(named).posted[0]?.payload?.['objects']).toEqual([
+      { objectApiName: 'Contact', createdDuring: 1 },
+    ]);
+  });
+
   it('reads that what a masking left could not be kept with its snapshot', () => {
     const answer = (payload: object): MaskRunAnswer => ({
       tool: 'sandforge-dataops',

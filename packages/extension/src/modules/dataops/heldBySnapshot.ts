@@ -50,6 +50,8 @@ export interface SnapshotRead {
   rows: SnapshotRows;
   /** Where what the run leaves is kept. */
   said: LeftSaid;
+  /** When it began to be read, by this machine's clock; undefined when it did not keep it. */
+  takenAt?: string;
 }
 
 /** What a snapshot keeps, in its metadata, of the records a masking left for want of a copy. */
@@ -148,6 +150,38 @@ export class HeldBySnapshot {
     return kept;
   }
 
+  /** When the snapshot of the run a resume carries on began to be read: undefined of any other run. */
+  get resumedAt(): string | undefined {
+    return this.snapshot.resumed ? this.snapshot.takenAt : undefined;
+  }
+
+  /** Of that object, whether a record is one it holds no copy of, and that is not named as left. */
+  notYetLeft({ progress }: MaskedWork): (id: string) => boolean {
+    const named = new Set((progress.notInSnapshot?.ids ?? []).map(idKey));
+    return (id) => !this.held.has(idKey(id)) && !named.has(idKey(id));
+  }
+
+  /**
+   * As the run ends, count, name and keep what was created while it went and
+   * that it had read past.
+   *
+   * @param came - The records {@link notYetLeft}: how many, and the first of them.
+   */
+  leftMeanwhile({ tally, progress }: MaskedWork, came: LeftOfObject): void {
+    const before = progress.notInSnapshot ?? { records: 0, ids: [] };
+    // One counted before, past those named, is among them: it is not counted twice.
+    const fresh = came.records - (before.records - before.ids.length);
+    if (fresh <= 0) return;
+    tally.notInSnapshot = (tally.notInSnapshot ?? 0) + fresh;
+    tally.notInSnapshotIds = firstNamed([...(tally.notInSnapshotIds ?? []), ...came.ids]);
+    const left = {
+      records: before.records + fresh,
+      ids: firstNamed([...before.ids, ...came.ids]),
+    };
+    progress.notInSnapshot = left;
+    this.snapshot.said.keep({ objectApiName: tally.objectApiName, ...left });
+  }
+
   /**
    * Once the run read that object to its end, count the records the snapshot
    * holds that it did not read. Not of a resume, which reads on from where the
@@ -163,19 +197,21 @@ export class HeldBySnapshot {
    * nothing stopped counts no more what the runs before it left and that holds
    * nothing to mask any more.
    *
+   * @param told - Whether every record created while it went was looked for.
    * @returns Why the store did not keep it, when it did not.
    */
   async end<T extends MaskedWork>(
     work: readonly T[],
     stopped: boolean,
     readsOf: (of: T) => LeftBeforeReads,
+    told = true,
   ): Promise<string | undefined> {
     if (!stopped) await this.readAgain(work, readsOf);
     return this.snapshot.said.close(
       work.flatMap(({ tally: { objectApiName }, progress: { notInSnapshot } }) =>
         notInSnapshot ? [{ objectApiName, ...notInSnapshot }] : [],
       ),
-      work.every(({ tally }) => tally.done),
+      told && work.every(({ tally }) => tally.done),
     );
   }
 
@@ -207,7 +243,7 @@ export class HeldBySnapshot {
 }
 
 /** Records left for want of a copy, as where a run stopped keeps them. */
-type LeftOfObject = NonNullable<MaskingProgress['notInSnapshot']>;
+export type LeftOfObject = NonNullable<MaskingProgress['notInSnapshot']>;
 
 /**
  * Two counts of the records left of an object, and those `ids` add to them:

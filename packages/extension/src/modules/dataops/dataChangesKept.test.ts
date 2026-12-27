@@ -235,12 +235,14 @@ describe('MaskingKept', () => {
     });
   });
 
-  it('says whole no object of which it left records its snapshot holds no copy of', async () => {
+  it.each([
+    ['of which it left records its snapshot holds no copy of', { notInSnapshot: 1 }],
+    ['records of which were created once it had read past them', { createdDuring: 1 }],
+    ['of which it could not tell whether any were', { createdUntold: true as const }],
+  ])('says whole no object %s', async (_what, left) => {
     const { mark, run } = keeping();
     await run.beforeWrite('Contact');
-    await run.ended([
-      { objectApiName: 'Contact', masked: 1, unanswered: 0, done: true, notInSnapshot: 1 },
-    ]);
+    await run.ended([{ objectApiName: 'Contact', masked: 1, unanswered: 0, done: true, ...left }]);
 
     expect(mark.mock.calls.at(-1)?.[1]).toEqual({
       kind: 'masked',

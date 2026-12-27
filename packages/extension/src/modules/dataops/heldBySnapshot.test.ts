@@ -191,6 +191,53 @@ describe('HeldBySnapshot', () => {
     expect(work.progress.notInSnapshot?.ids).toHaveLength(MAX_NOT_IN_SNAPSHOT_NAMED);
   });
 
+  describe('of what was created while the run went', () => {
+    it('tells apart those it holds no copy of and that are not named, and counts them with the others', async () => {
+      const { held, said } = snapshotOf([1, 2]);
+      const work = workOf();
+      await held.of(work.tally);
+      held.only(work, rowsOf(1, 2, 3));
+
+      const isNew = held.notYetLeft(work);
+      expect([1, 3, 4].map((n) => isNew(`${idOf(n)}AAA`))).toEqual([false, false, true]);
+      held.leftMeanwhile(work, { records: 1, ids: [`${idOf(4)}AAA`] });
+
+      const left = { records: 2, ids: [`${idOf(3)}AAA`, `${idOf(4)}AAA`] };
+      expect(work.tally).toMatchObject({ notInSnapshot: 2, notInSnapshotIds: left.ids });
+      expect(work.progress.notInSnapshot).toEqual(left);
+      expect(said.at(-1)).toEqual({ keep: { objectApiName: 'Contact', ...left } });
+    });
+
+    it('counts none twice of those it had counted past the ones it names', async () => {
+      const { held } = snapshotOf([]);
+      const work = workOf();
+      await held.of(work.tally);
+      const read = Array.from({ length: MAX_NOT_IN_SNAPSHOT_NAMED + 5 }, (_, i) => i + 1);
+      held.only(work, rowsOf(...read));
+
+      // The five it does not name are found again, and one more.
+      const isNew = held.notYetLeft(work);
+      const came = [...read, read.length + 1].map((n) => `${idOf(n)}AAA`).filter(isNew);
+      expect(came).toHaveLength(6);
+      held.leftMeanwhile(work, { records: 6, ids: came });
+      expect(work.tally.notInSnapshot).toBe(read.length + 1);
+
+      const again = work.tally.notInSnapshot;
+      held.leftMeanwhile(work, { records: 6, ids: came });
+      expect(work.tally.notInSnapshot).toBe(again);
+    });
+
+    it('leaves the snapshot saying that all is not said when it could not be looked for', async () => {
+      const { held, said } = snapshotOf([1]);
+      const work = workOf();
+      work.tally.done = true;
+
+      await held.end([work], false, () => readsOf(), false);
+
+      expect(said.at(-1)).toEqual({ close: [], whole: false });
+    });
+  });
+
   describe('of a resume', () => {
     it('counts and names what the runs before it left, as they stopped or as the snapshot says, each once', async () => {
       const { held, said } = snapshotOf([1, 2], true, [

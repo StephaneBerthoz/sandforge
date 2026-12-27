@@ -504,6 +504,53 @@ describe('a mask resource', () => {
     expect(fieldOf(late, 'Email')).not.toBe('late@example.com');
   });
 
+  it('leaves partial a masking behind which a contact was created, counts it, and masks it at the next apply', async () => {
+    // Created as the contacts are written, once the one page of them was read.
+    let late: string | undefined;
+    world.onUpdate = () => {
+      if (late !== undefined) return;
+      late = '003000000000900AAA';
+      world.org.add(
+        'Contact',
+        { Id: late, LastName: 'Copied', Email: 'late@example.com' },
+        new Date().toISOString(),
+      );
+    };
+
+    const applied = await apply();
+
+    expect(applied.code, applied.said).toBe(3);
+    expect(applied.result.steps[0]?.reason).toBe(
+      '1 record(s) keep their original values, as its snapshot holds no copy of them: the next ' +
+        'apply masks them',
+    );
+    expect(fieldOf(late, 'Email')).toBe('late@example.com');
+
+    expect((await apply()).code).toBe(0);
+    expect(fieldOf(late, 'Email')).not.toBe('late@example.com');
+  });
+
+  it('leaves partial a masking that could not look for the contacts created during it, and the next apply is whole', async () => {
+    let refuses = true;
+    const query = world.org.query.bind(world.org);
+    vi.spyOn(world.org, 'query').mockImplementation(async (soql) => {
+      if (refuses && soql.includes('CreatedDate >= ')) throw new Error('QUERY_TIMEOUT');
+      return query(soql);
+    });
+
+    const applied = await apply();
+
+    expect(applied.code, applied.said).toBe(3);
+    expect(applied.result.steps[0]).toMatchObject({ status: 'partial', exitCode: 3 });
+    expect(applied.result.steps[0]?.reason).toBe(
+      'whether Contact records were created during the run, once it had read past them, is not ' +
+        'known, and any keeps its values: the next apply masks again, with a snapshot of its own',
+    );
+
+    refuses = false;
+    expect((await apply()).code).toBe(0);
+  });
+
   it('leaves partial a masking in slices whose count of what came meanwhile the org refused, and names what ends its set', async () => {
     const runner: CommandRunner = async (script, args, signal) => {
       const ran = await world.runner(script, args, signal);

@@ -76,6 +76,7 @@ const CONTACT_FIELDS = [
   'AssistantName',
   'AssistantPhone',
   'Description',
+  'CreatedDate',
 ];
 
 /** The describe type of a field of the contacts above. */
@@ -83,6 +84,7 @@ function typeOf(name: string): string {
   if (name === 'Id') return 'id';
   if (name === 'Email') return 'email';
   if (name === 'Birthdate') return 'date';
+  if (name === 'CreatedDate') return 'datetime';
   if (name === 'Description') return 'textarea';
   if (/(?:Lat|Long)itude$/.test(name)) return 'double';
   return name.endsWith('Phone') || name === 'Fax' ? 'phone' : 'string';
@@ -99,9 +101,9 @@ const contactDescribe = {
     name,
     label: name,
     type: typeOf(name),
-    createable: name !== 'Id',
-    updateable: name !== 'Id',
-    permissionable: name !== 'Id',
+    createable: name !== 'Id' && name !== 'CreatedDate',
+    updateable: name !== 'Id' && name !== 'CreatedDate',
+    permissionable: name !== 'Id' && name !== 'CreatedDate',
   })),
   recordTypeInfos: [],
   childRelationships: [],
@@ -621,7 +623,7 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
     it('is a masking without an end still, when its resume stopped before it had counted what was left', async () => {
       const { query, describe: described, update } = orgOf(contactsOf(3));
       // The same people as leads, whose address goes by names of its own.
-      const [text] = contactDescribe.fields.slice(-1);
+      const text = contactDescribe.fields.find(({ name }) => name === 'Description');
       const address = ['Street', 'City', 'PostalCode'].map((name) => ({ ...text, name }));
       described.mockResolvedValue({
         ...contactDescribe,

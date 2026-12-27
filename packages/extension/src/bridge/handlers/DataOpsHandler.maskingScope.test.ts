@@ -62,6 +62,7 @@ const CONTACT_FIELDS = [
   'MailingCity',
   'MailingPostalCode',
   'Department',
+  'CreatedDate',
 ];
 
 /** A Contact any field of which the running user may write. */
@@ -75,10 +76,10 @@ const contactDescribe = {
   fields: CONTACT_FIELDS.map((name) => ({
     name,
     label: name,
-    type: name === 'Id' ? 'id' : 'string',
-    createable: name !== 'Id',
-    updateable: name !== 'Id',
-    permissionable: name !== 'Id',
+    type: name === 'Id' ? 'id' : name === 'CreatedDate' ? 'datetime' : 'string',
+    createable: name !== 'Id' && name !== 'CreatedDate',
+    updateable: name !== 'Id' && name !== 'CreatedDate',
+    permissionable: name !== 'Id' && name !== 'CreatedDate',
   })),
   recordTypeInfos: [],
   childRelationships: [],
@@ -96,6 +97,8 @@ function contactsOf(count: number, scoped: number): Array<Record<string, unknown
     MailingCity: 'Example City',
     MailingPostalCode: '75000',
     Department: 'Unmasked',
+    // Long before any run.
+    CreatedDate: '2026-01-05T09:00:00.000+0000',
   }));
 }
 
@@ -115,8 +118,10 @@ function orgOf(rows: Array<Record<string, unknown>>) {
     const after = /\bId > '(\w+)'/.exec(soql)?.[1];
     const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
     const ids = inList?.split(',').map((id) => id.trim().replace(/'/g, ''));
+    const since = /\bCreatedDate >= (\S+)/.exec(soql)?.[1];
     return rows.filter(
       (r) =>
+        (since === undefined || Date.parse(String(r.CreatedDate)) >= Date.parse(since)) &&
         (!like || String(r[like[1]]).startsWith(like[2])) &&
         (after === undefined || String(r.Id) > after) &&
         (ids === undefined || ids.includes(String(r.Id))),

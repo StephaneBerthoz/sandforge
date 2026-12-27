@@ -72,6 +72,7 @@ const CONTACT_FIELDS = [
   'MailingCity',
   'MailingPostalCode',
   'Description',
+  'CreatedDate',
 ];
 
 function contactsOf(count: number): Array<Record<string, unknown>> {
@@ -86,6 +87,8 @@ function contactsOf(count: number): Array<Record<string, unknown>> {
     // Not five digits: a run's id holds the time in milliseconds, and may hold them.
     MailingPostalCode: 'SW1A 1AA',
     Description: null,
+    // Long before any run.
+    CreatedDate: '2026-01-05T09:00:00.000+0000',
   }));
 }
 
@@ -99,8 +102,10 @@ function orgOf(rows: Array<Record<string, unknown>>, keeps: Record<string, strin
     const after = /\bId > '(\w+)'/.exec(soql)?.[1];
     const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
     const ids = inList?.split(',').map((id) => id.trim().replace(/'/g, ''));
+    const since = /\bCreatedDate >= (\S+)/.exec(soql)?.[1];
     return rows.filter(
       (r) =>
+        (since === undefined || Date.parse(String(r.CreatedDate)) >= Date.parse(since)) &&
         (after === undefined || String(r.Id) > after) &&
         (ids === undefined || ids.includes(String(r.Id))),
     );
@@ -152,9 +157,9 @@ function orgOf(rows: Array<Record<string, unknown>>, keeps: Record<string, strin
               : name === 'Description'
                 ? 'textarea'
                 : 'string',
-        createable: name !== 'Id',
-        updateable: name !== 'Id',
-        permissionable: name !== 'Id',
+        createable: name !== 'Id' && name !== 'CreatedDate',
+        updateable: name !== 'Id' && name !== 'CreatedDate',
+        permissionable: name !== 'Id' && name !== 'CreatedDate',
       })),
       recordTypeInfos: [],
       childRelationships: [],

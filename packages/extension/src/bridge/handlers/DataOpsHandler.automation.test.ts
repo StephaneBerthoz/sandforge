@@ -41,6 +41,7 @@ const CONTACT_FIELDS = [
   'MailingCity',
   'MailingPostalCode',
   'Department',
+  'CreatedDate',
 ];
 
 const contactDescribe = {
@@ -53,10 +54,10 @@ const contactDescribe = {
   fields: CONTACT_FIELDS.map((name) => ({
     name,
     label: name,
-    type: name === 'Id' ? 'id' : 'string',
-    createable: name !== 'Id',
-    updateable: name !== 'Id',
-    permissionable: name !== 'Id',
+    type: name === 'Id' ? 'id' : name === 'CreatedDate' ? 'datetime' : 'string',
+    createable: name !== 'Id' && name !== 'CreatedDate',
+    updateable: name !== 'Id' && name !== 'CreatedDate',
+    permissionable: name !== 'Id' && name !== 'CreatedDate',
   })),
   recordTypeInfos: [],
   childRelationships: [],
@@ -73,6 +74,8 @@ function contactsOf(count: number): Array<Record<string, unknown>> {
     MailingCity: 'Example City',
     MailingPostalCode: '75000',
     Department: 'Unmasked',
+    // Long before any run.
+    CreatedDate: '2026-01-05T09:00:00.000+0000',
   }));
 }
 
@@ -171,9 +174,11 @@ function orgOf(
     const after = /\bId > '(\w+)'/.exec(soql)?.[1];
     const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
     const ids = inList?.split(',').map((id) => id.trim().replace(/'/g, ''));
+    const since = /\bCreatedDate >= (\S+)/.exec(soql)?.[1];
     const records = rows
       .filter(
         (r) =>
+          (since === undefined || Date.parse(String(r.CreatedDate)) >= Date.parse(since)) &&
           (after === undefined || String(r.Id) > after) &&
           (ids === undefined || ids.includes(String(r.Id))),
       )
@@ -704,7 +709,7 @@ describe('DataOpsHandler — the automation a masking and a restore fire, asked 
       );
     });
 
-    it('reads nothing, asks the org nothing and waits for nothing when no record of the object was masked', async () => {
+    it('reads nothing of them, asks the org nothing more and waits for nothing when no record of the object was masked', async () => {
       // The org refuses every record: none was saved, so no rule reported one.
       const rows = contactsOf(2);
       const tables: DuplicateTables = { sets: [], items: [] };
@@ -725,7 +730,8 @@ describe('DataOpsHandler — the automation a masking and a restore fire, asked 
 
       expect(last('dataops:anonymize:response')?.payload).toMatchObject({ recordsFailed: 2 });
       expect(last('dataops:anonymize:response')?.payload.duplicates).toBeUndefined();
-      expect(conn.soap.getServerTimestamp).not.toHaveBeenCalled();
+      // Once, as every run asks it before it reads, for the records created while it goes.
+      expect(conn.soap.getServerTimestamp).toHaveBeenCalledTimes(1);
       expect(
         conn.query.mock.calls.filter(([soql]) => /FROM DuplicateRecord/.test(String(soql))),
       ).toEqual([]);

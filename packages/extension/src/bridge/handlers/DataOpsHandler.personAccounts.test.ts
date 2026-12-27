@@ -59,9 +59,17 @@ interface FakeField {
   personOnly?: true;
 }
 
+const CREATED_DATE: FakeField = {
+  name: 'CreatedDate',
+  label: 'Created Date',
+  type: 'datetime',
+  updateable: false,
+};
+
 const DESCRIBED: FakeField[] = [
   { name: 'Id', label: 'Account ID', type: 'id', updateable: false },
   { name: 'IsPersonAccount', label: 'Is Person Account', type: 'boolean', updateable: false },
+  CREATED_DATE,
   { name: 'Name', label: 'Account Name', type: 'string', updateable: true, nillable: false },
   { name: 'Phone', label: 'Account Phone', type: 'phone', updateable: true, nillable: true },
   { name: 'Fax', label: 'Account Fax', type: 'phone', updateable: true, nillable: true },
@@ -230,6 +238,8 @@ function orgOf(rows: Array<Record<string, unknown>>, described: readonly FakeFie
       return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
     }
     if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
+    // Every account was created long before any run.
+    if (soql.includes('CreatedDate >= ')) return { records: [], done: true, totalSize: 0 };
     const after = /\bId > '(\w+)'/.exec(soql)?.[1];
     const kept = rows.filter((r) => after === undefined || String(r.Id) > after);
     if (soql.startsWith('SELECT COUNT() '))
@@ -725,6 +735,7 @@ describe('DataOps masking asked for no object, on an org with person accounts or
   /** The fields of a contact the CCPA template masks, and its own. */
   const CONTACT_FIELDS: FakeField[] = [
     { name: 'Id', label: 'Contact ID', type: 'id', updateable: false },
+    CREATED_DATE,
     ...(
       [
         ['FirstName', 'First Name', 'string'],
@@ -740,6 +751,7 @@ describe('DataOps masking asked for no object, on an org with person accounts or
   ];
   const LEAD_FIELDS: FakeField[] = [
     { name: 'Id', label: 'Lead ID', type: 'id', updateable: false },
+    CREATED_DATE,
     { name: 'Email', label: 'Email', type: 'email', updateable: true },
     { name: 'Phone', label: 'Phone', type: 'phone', updateable: true },
   ];
@@ -780,6 +792,8 @@ describe('DataOps masking asked for no object, on an org with person accounts or
         return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
       }
       if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
+      // Every record was created long before any run.
+      if (soql.includes('CreatedDate >= ')) return { records: [], done: true, totalSize: 0 };
       const object = /\bFROM (\w+)/.exec(soql)?.[1] ?? '';
       const after = /\bId > '(\w+)'/.exec(soql)?.[1];
       const persons = soql.includes('(IsPersonAccount = true)');

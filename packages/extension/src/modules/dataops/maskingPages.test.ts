@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
-import { maskingPage, pageEnd, rowsOfTheRun } from './maskingPages.js';
+import { idPage, maskingPage, pageEnd, rowsOfTheRun } from './maskingPages.js';
 
 const idOf = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
 
@@ -45,6 +45,45 @@ describe('maskingPage', () => {
       'SELECT Id FROM Task WHERE (IsDeleted = false) ORDER BY Id LIMIT 2',
       expect.objectContaining({ scanAll: true }),
     );
+  });
+});
+
+describe('idPage', () => {
+  const since = '2026-11-04T12:00:00.900Z';
+
+  it('reads the Ids alone, under the filter, of what was created since a moment, past a record and up to another', async () => {
+    const { conn, query } = orgOf([]);
+
+    await idPage(conn, 'Contact', undefined, {}, 2);
+    await idPage(
+      conn,
+      'Contact',
+      "Email != null OR Name = 'A'",
+      { createdSince: since, afterId: idOf(1), untilId: idOf(9) },
+      2,
+    );
+
+    const [all, some] = query.mock.calls.map(([soql]: unknown[]) => String(soql));
+    expect(all).toBe('SELECT Id FROM Contact ORDER BY Id LIMIT 2');
+    expect(some).toMatch(/^SELECT Id FROM Contact WHERE \(Email != null OR Name = 'A'\) AND /);
+    for (const bound of [
+      // The org keeps no fraction of a second.
+      'CreatedDate >= 2026-11-04T12:00:00Z',
+      `Id > '${idOf(1)}'`,
+      `Id <= '${idOf(9)}'`,
+    ]) {
+      expect(some).toContain(bound);
+    }
+  });
+
+  it('says where the next page starts after a full one, and that a short one is the last', async () => {
+    const full = orgOf([{ Id: idOf(1) }, { Id: idOf(2) }]);
+    const short = orgOf([{ Id: idOf(1) }]);
+
+    expect((await idPage(full.conn, 'Contact', undefined, {}, 2)).next).toBe(idOf(2));
+    expect(await idPage(short.conn, 'Contact', undefined, {}, 2)).toEqual({
+      rows: [{ Id: idOf(1) }],
+    });
   });
 });
 

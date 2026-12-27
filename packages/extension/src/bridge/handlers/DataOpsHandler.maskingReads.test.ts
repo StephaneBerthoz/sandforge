@@ -526,7 +526,7 @@ describe('DataOpsHandler — what a masking reads', () => {
     });
     /** The read of the rows to mask: a page by Id, or rows by Id a resume tries again. */
     const readsRowsToMask = (soql: string): boolean =>
-      soql.startsWith('SELECT Id, Email FROM Contact') &&
+      /^SELECT Id, Email(?:, CreatedDate)? FROM Contact/.test(soql) &&
       (soql.includes(' ORDER BY Id LIMIT ') || soql.includes('Id IN ('));
     /** An org of `count` contacts where `meanwhile` happens once, between the snapshot and that read. */
     function meanwhileOrg(count: number, meanwhile: (org: SlicedOrg) => void): SlicedOrg {
@@ -602,25 +602,323 @@ describe('DataOpsHandler — what a masking reads', () => {
       expect(emails(org)).toEqual([MASKED, MASKED, MASKED]);
     });
 
-    it('does not count a contact created once the run had read the object, as the docs say; a new run masks it', async () => {
-      let created = false;
-      const org: SlicedOrg = orgOf([person(1), person(2)], {
-        afterUpdate: () => {
-          if (created) return;
-          created = true;
-          org.insert(person(3));
-        },
+    describe('created once the run had read past where it stands', () => {
+      /** The statements the org refuses from now on. */
+      let refuses: (soql: string) => boolean;
+      beforeEach(() => {
+        refuses = () => false;
+      });
+      const REAL = 'late@corp-sample.test';
+      /** A contact created now, whose Id sorts before those the org held: an org hands out no order. */
+      const LATE = '003000000000000AAA';
+      const late = (Id = LATE): SlicedRow =>
+        ({ Id, Email: REAL, SystemModstamp: '2020-01-01T00:00:00.000Z' }) as SlicedRow;
+      /** An org of `count` contacts where `then` happens once, as the first of them are written. */
+      function writtenThen(count: number, then: (org: SlicedOrg) => void): SlicedOrg {
+        let happened = false;
+        const org: SlicedOrg = orgOf(
+          Array.from({ length: count }, (_, i) => person(i + 1)),
+          {
+            beforeQuery: (soql) => {
+              if (refuses(soql)) {
+                throw new Error('QUERY_TIMEOUT: Your query request was running for too long.');
+              }
+            },
+            afterUpdate: () => {
+              if (happened) return;
+              happened = true;
+              then(org);
+            },
+          },
+        );
+        return org;
+      }
+      const verified = async (id = 'm1'): Promise<MaskingVerification> => {
+        await send('dataops:anonymize:verify', { backupId: `${id}-snapshot` }, 'v1', verifier);
+        return last('dataops:anonymize:verify:response') as unknown as MaskingVerification;
+      };
+      /** Take off where the run stopped when it began, as a version before it was kept left it. */
+      const forgetWhenItBegan = (templateId: string): void => {
+        const key = `anonymization:checkpoint:org-1:${templateId}`;
+        const kept = deps.configStore.get<{ objects: Array<Record<string, unknown>> }>(key)!;
+        const objects = kept.objects.map(({ meanwhile, ...object }) => {
+          expect(meanwhile).toBeDefined();
+          return object;
+        });
+        deps.configStore.set(key, { ...kept, objects }, 'anonymizationCheckpoints');
+      };
+      const readsOfCreated = (org: SlicedOrg): string[] =>
+        org.journal.flatMap(({ soql }) =>
+          soql?.startsWith('SELECT Id FROM Contact WHERE CreatedDate >= ') ? [soql] : [],
+        );
+
+      it('keeps its values, and the run counts it, names it and says to run again', async () => {
+        const org = writtenThen(2, (o) => o.insert(late()));
+
+        await run({ snapshot: true });
+
+        expect(org.row(LATE)?.Email).toBe(REAL);
+        const answer = last('dataops:anonymize:response');
+        expect(answer).toMatchObject({
+          status: 'partial',
+          recordsProcessed: 2,
+          recordsNotMasked: 1,
+          recordsNotInSnapshot: 1,
+          objects: [
+            {
+              objectApiName: 'Contact',
+              processed: 2,
+              notMasked: 1,
+              notInSnapshot: 1,
+              notInSnapshotIds: [LATE],
+            },
+          ],
+        });
+        expect(answer?.message).toContain('(Contact 1)');
+        expect(answer?.message).toContain('Run it again');
+        expect(answer?.message).not.toContain('Resume');
+        expect(readsOfCreated(org)).toHaveLength(1);
+
+        await run({ snapshot: true }, 'm2');
+        expect(new Set(emails(org))).toEqual(new Set([MASKED]));
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          status: 'success',
+          recordsNotMasked: 0,
+        });
       });
 
-      await run({ snapshot: true });
+      it('is counted by the verification of the run, whose verdict agrees with it', async () => {
+        writtenThen(2, (o) => o.insert(late()));
+        await run({ snapshot: true });
 
-      expect(emails(org)).toEqual([MASKED, MASKED, 'person3@corp-sample.test']);
-      const answer = last('dataops:anonymize:response');
-      expect(answer).toMatchObject({ status: 'success', recordsProcessed: 2 });
-      expect(answer).not.toHaveProperty('recordsNotInSnapshot');
+        const found = await verified();
 
-      await run({ snapshot: true }, 'm2');
-      expect(emails(org)).toEqual([MASKED, MASKED, MASKED]);
+        expect(found).toMatchObject({
+          verdict: 'incomplete',
+          totals: { kept: 2, verified: 2, valuesLeft: 0, notKept: 1 },
+        });
+        expect(attestationMarkdown(found)).not.toContain('No value left');
+      });
+
+      it('is told from one the run read, created during it too', async () => {
+        // 2,500 contacts are two pages: one comes past the first as it is written, one behind it.
+        const org = writtenThen(2_500, (o) => {
+          o.insert(late());
+          o.insert(late(idOf('003', 9_999)));
+        });
+
+        await run({ snapshot: true });
+
+        // The snapshot holds neither: the one it read was named already, and is counted once.
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          recordsNotInSnapshot: 2,
+          objects: [{ notInSnapshotIds: [idOf('003', 9_999), LATE] }],
+        });
+        expect(org.row(LATE)?.Email).toBe(REAL);
+        expect(org.row(idOf('003', 9_999))?.Email).toBe(REAL);
+      });
+
+      it('is not counted when it falls outside the filter of the run', async () => {
+        const org = writtenThen(2, (o) => o.insert(late()));
+
+        await run({ snapshot: true, where: "(Email LIKE 'person%')" });
+
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          status: 'success',
+          recordsNotMasked: 0,
+        });
+        expect(readsOfCreated(org)).toEqual([]);
+        expect(org.journal.some(({ soql }) => soql?.includes(' AND CreatedDate >= '))).toBe(true);
+      });
+
+      it('is masked, and it alone, by the resume of a run that kept no value', async () => {
+        const org = writtenThen(2_500, (o) => {
+          o.insert(late());
+          o.insert(late(idOf('003', 9_999)));
+        });
+        const templateId = await template(EMAIL);
+
+        await run({ templateId });
+
+        // The one past the page being written was read, and masked with the others.
+        expect(org.row(idOf('003', 9_999))?.Email).toBe(MASKED);
+        expect(org.row(LATE)?.Email).toBe(REAL);
+        const answer = last('dataops:anonymize:response');
+        expect(answer).toMatchObject({
+          status: 'partial',
+          recordsProcessed: 2_501,
+          recordsFailed: 0,
+          recordsNotMasked: 1,
+          objects: [{ notMasked: 1, createdDuring: 1, createdDuringIds: [LATE] }],
+        });
+        expect(answer).not.toHaveProperty('recordsNotInSnapshot');
+        expect(answer?.message).toContain('created during the run');
+        expect(answer?.message).toContain('(Contact 1)');
+        expect(answer?.message).toContain('Resume masks only what this run left');
+
+        const before = org.journal.length;
+        await run({ templateId, resumeFrom: 'm1' }, 'm2');
+
+        expect(org.row(LATE)?.Email).toBe(MASKED);
+        expect(
+          org.journal.slice(before).flatMap(({ kind, ids }) => (kind === 'update' ? ids : [])),
+        ).toEqual([LATE]);
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          status: 'success',
+          recordsProcessed: 1,
+          recordsNotMasked: 0,
+        });
+      });
+
+      it.each([
+        ['one that kept the values first', { snapshot: true }],
+        ['one that kept none', {}],
+      ])('is counted by the resume, not by the run it carries on, of %s', async (_what, keep) => {
+        // Created behind the first batch, as the run is cancelled.
+        const org = writtenThen(250, (o) => {
+          o.insert(late());
+          registry.abort('m1');
+        });
+        const templateId = await template(EMAIL);
+        await run({ templateId, ...keep });
+        const stopped = last('dataops:anonymize:response');
+        // It says what it did not reach, and claims nothing of what came meanwhile.
+        expect(stopped).toMatchObject({ cancelled: true, recordsNotMasked: 50 });
+        expect(stopped).not.toHaveProperty('lateNotCounted');
+        expect(readsOfCreated(org)).toEqual([]);
+
+        await run({ templateId, resumeFrom: 'm1' }, 'm2');
+
+        const answer = last('dataops:anonymize:response');
+        expect(answer).toMatchObject({
+          status: 'partial',
+          recordsProcessed: 50,
+          recordsNotMasked: 1,
+        });
+        expect(answer?.message).toContain('(Contact 1)');
+        expect(org.rows.filter((row) => row.Email !== MASKED).map((row) => row.Id)).toEqual([LATE]);
+        if ('snapshot' in keep) expect((await verified()).totals.notKept).toBe(1);
+      });
+
+      it('is looked for from when the snapshot was read, by the resume of a run that kept no date', async () => {
+        const org = writtenThen(250, (o) => {
+          o.insert(late());
+          registry.abort('m1');
+        });
+        const templateId = await template(EMAIL);
+        await run({ templateId, snapshot: true });
+        forgetWhenItBegan(templateId);
+
+        await run({ templateId, resumeFrom: 'm1' }, 'm2');
+
+        expect(last('dataops:anonymize:response')).toMatchObject({ recordsNotInSnapshot: 1 });
+        expect(org.row(LATE)?.Email).toBe(REAL);
+      });
+
+      it('is said not to be known, by the resume of a run that kept neither date nor value', async () => {
+        writtenThen(250, () => registry.abort('m1'));
+        const templateId = await template(EMAIL);
+        await run({ templateId });
+        forgetWhenItBegan(templateId);
+
+        await run({ templateId, resumeFrom: 'm1' }, 'm2');
+
+        const answer = last('dataops:anonymize:response');
+        expect(answer).toMatchObject({
+          status: 'partial',
+          recordsNotMasked: 0,
+          lateNotCounted: ['Contact'],
+        });
+        expect(answer?.message).toContain('did not keep when it began');
+        expect(answer?.message).toContain('Run it again');
+
+        // The way it names.
+        await run({ templateId }, 'm3');
+        expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+      });
+
+      it('is said not to be known when the org refuses that read, and the verification says incomplete', async () => {
+        const org = writtenThen(2, (o) => o.insert(late()));
+        refuses = (soql) => soql.includes('CreatedDate >= ');
+
+        await run({ snapshot: true });
+
+        const answer = last('dataops:anonymize:response');
+        expect(answer).toMatchObject({
+          status: 'partial',
+          recordsProcessed: 2,
+          recordsNotMasked: 0,
+          lateNotCounted: ['Contact'],
+        });
+        expect(answer).not.toHaveProperty('recordsNotInSnapshot');
+        expect(answer?.message).toContain('could not be told for Contact (QUERY_TIMEOUT');
+        const found = await verified();
+        expect(found).toMatchObject({ verdict: 'incomplete', leftUnsaid: true });
+        expect(attestationMarkdown(found)).not.toContain('No value left');
+
+        // The way it names, once the org answers.
+        refuses = () => false;
+        await run({ snapshot: true }, 'm2');
+        expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+        expect((await verified('m2')).verdict).toBe('clean');
+        expect(new Set(emails(org))).toEqual(new Set([MASKED]));
+      });
+
+      it.each([
+        ['keeps the values first', { snapshot: true }],
+        ['keeps none', {}],
+      ])(
+        'is said not to be known in an object that dates no record, of a run that %s',
+        async (_what, keep) => {
+          const org = orgOf([person(1), person(2)], { fields: ['Id', 'Email'] });
+
+          await run(keep);
+
+          expect(new Set(emails(org))).toEqual(new Set([MASKED]));
+          const answer = last('dataops:anonymize:response');
+          expect(answer).toMatchObject({ status: 'partial', lateNotCounted: ['Contact'] });
+          expect(answer?.message).toContain('the user reads no CreatedDate on it');
+          expect(answer?.message).toContain('while nothing else writes to the org');
+        },
+      );
+
+      it('is looked for in an object the run had finished long before its end', async () => {
+        const contacts = orgOf([person(1), person(2)]);
+        const leads = new SlicedOrg([lead(1)], {
+          objectApiName: 'Lead',
+          afterUpdate: () => contacts.insert(late()),
+        });
+        reach(contacts, leads);
+        const templateId = await template(CONTACTS_THEN_LEADS);
+
+        await run({ templateId, objects: ['Contact', 'Lead'], snapshot: true });
+
+        expect(last('dataops:anonymize:response')).toMatchObject({
+          status: 'partial',
+          recordsNotInSnapshot: 1,
+          objects: [
+            { objectApiName: 'Contact', notInSnapshotIds: [LATE] },
+            { objectApiName: 'Lead', notMasked: 0 },
+          ],
+        });
+      });
+
+      it('is looked for on a clock taken an hour back when the org does not say its own', async () => {
+        const org = writtenThen(2, (o) => o.insert(late()));
+        const { connection } = org;
+        vi.mocked(getJsforceConnection).mockResolvedValue({
+          ...connection,
+          soap: { getServerTimestamp: () => Promise.reject(new Error('ECONNRESET')) },
+        } as never);
+
+        await run({ snapshot: true });
+
+        expect(last('dataops:anonymize:response')).toMatchObject({ recordsNotInSnapshot: 1 });
+        const since = /CreatedDate >= (\S+)/.exec(readsOfCreated(org)[0])?.[1] ?? '';
+        const back = Date.now() - Date.parse(since);
+        expect(back).toBeGreaterThanOrEqual(3_600_000);
+        expect(back).toBeLessThan(3_700_000);
+      });
     });
 
     it('has its restore give back every value it wrote over', async () => {

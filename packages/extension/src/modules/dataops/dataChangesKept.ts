@@ -143,6 +143,10 @@ export interface MaskedObject {
   done: boolean;
   /** Rows it left because its snapshot holds no copy of them: it did not mask every record. */
   notInSnapshot?: number;
+  /** Of a run that keeps no value, rows created while it went that it had read past. */
+  createdDuring?: number;
+  /** Set when it could not tell whether any row was created while it went. */
+  createdUntold?: true;
 }
 
 /**
@@ -218,11 +222,14 @@ export class MaskingKept {
       const read = this.read.get(objectApiName);
       return set === undefined && done && read ? [[objectApiName, read.toString()]] : [];
     });
-    const whole = objects.flatMap(({ objectApiName, done, notInSnapshot }) =>
-      done && !notInSnapshot && this.selects.has(objectApiName) && !this.filtered.has(objectApiName)
+    const whole = objects.flatMap((object) => {
+      const { objectApiName, done } = object;
+      // A record that keeps its values, or may be there and keep them, takes it out.
+      const all = !object.notInSnapshot && !object.createdDuring && !object.createdUntold;
+      return done && all && this.selects.has(objectApiName) && !this.filtered.has(objectApiName)
         ? [objectApiName]
-        : [],
-    );
+        : [];
+    });
     await this.line(
       fields.length > 0
         ? {

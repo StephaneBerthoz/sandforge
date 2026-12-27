@@ -89,6 +89,14 @@ interface WorldField {
   picklistValues?: Array<{ value: string; label: string; active: boolean }>;
 }
 
+/** What an org dates every record of every object in, and nobody writes. */
+const CREATED_DATE: WorldField = {
+  name: 'CreatedDate',
+  type: 'datetime',
+  createable: false,
+  nillable: false,
+};
+
 /** The objects the world's orgs describe, and the fields each takes. */
 const OBJECTS: Readonly<Record<string, readonly WorldField[]>> = {
   Account: [
@@ -468,18 +476,20 @@ export class EnvWorld {
         relationshipName: `${child.childSObject}s`,
         cascadeDelete: child.cascadeDelete ?? false,
       })),
-      fields: fields.map((field) => ({
-        label: field.name,
-        referenceTo: [],
-        relationshipName: null,
-        defaultedOnCreate: false,
-        picklistValues: [],
-        updateable: field.createable,
-        // As an org describes its Id: no field-level security is set on it,
-        // which is what a restore by Id reads before it writes.
-        permissionable: field.type !== 'id',
-        ...field,
-      })),
+      fields: [...fields.filter(({ name }) => name !== CREATED_DATE.name), CREATED_DATE].map(
+        (field) => ({
+          label: field.name,
+          referenceTo: [],
+          relationshipName: null,
+          defaultedOnCreate: false,
+          picklistValues: [],
+          updateable: field.createable,
+          // As an org describes its Id: no field-level security is set on it,
+          // which is what a restore by Id reads before it writes.
+          permissionable: field.type !== 'id',
+          ...field,
+        }),
+      ),
     };
   }
 

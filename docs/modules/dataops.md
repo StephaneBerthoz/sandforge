@@ -388,17 +388,34 @@ mask:
   field, and the tab says it without the slices, refused as well: give that
   user the permission, or untick the box. When the org would not say whether
   the user holds it, the refusal says that instead, with the org's reason:
-  apply again once it answers. A record that backup holds no copy of -- created,
-  or come under the filter, between the backup and the run's own read of the
-  object -- is left as it is, since no restore could give its values back: the
-  run ends partial, exit code 3 on the command line, and says how many per
-  object (`notInSnapshot`, their first 2,000 Ids in `notInSnapshotIds`, in its
-  `--json`). Apply again to mask them: a new run takes a backup of its own.
-  **A record created once the run has read the object keeps its values too, and
-  nothing says so**: the run does not count it, may end in success, and its
-  verification reads the records kept alone. Stop what writes to the org while
-  a masking runs, or apply it again; a run in slices counts them as it ends
-  ([What a run in slices does](#what-a-run-in-slices-does)). An object that held no record when the
+  apply again once it answers. A record that backup holds no copy of -- created
+  between the backup and the end of the run, or come under the filter before the
+  run's own read of the object -- is left as it is, since no restore could give
+  its values back: the run ends partial, exit code 3 on the command line, and
+  says how many per object (`notInSnapshot`, their first 2,000 Ids in
+  `notInSnapshotIds`, in its `--json`). Apply again to mask them: a new run
+  takes a backup of its own.
+- **Records created while it runs.** A run reads each object once, a page at a
+  time in Id order, and does not go back. As it ends, it reads each object once
+  more, by Id alone and under its filter, for the records created since it
+  began, by the org's clock: one request for up to 2,000 of them. Those it did
+  not read keep their values, and are counted and named: among `notInSnapshot`
+  when it kept the values first, and as `createdDuring`, with their first 2,000
+  Ids in `createdDuringIds`, when it did not -- **Resume** then masks them
+  alone, up to 2,000. The run ends partial, exit code 3, and a verification of
+  its backup says incomplete. What a flow or a trigger creates in an object the
+  run masks, as the run writes, counts among them: with one that adds a record
+  to such an object at each update, every masking ends so, unless it mutes the
+  automation. A run stopped before its end leaves that
+  read to its resume, which looks from when the first run began. When the org
+  refuses that read, or the object shows the user no `CreatedDate`, the run
+  **cannot tell**: it says so, names the object (`lateNotCounted`) and ends
+  partial, never in success. Two kinds it does not find: a record loaded
+  meanwhile with a creation date set in the past, and an older one an edit
+  brought under the filter once the run had read past it. Stop what does either
+  while a masking runs, or apply it again. A run in slices counts them its own way
+  ([What a run in slices does](#what-a-run-in-slices-does))
+- **What it finds as it ends.** An object that held no record when the
   run counted it is read again as the run ends, by Id alone, one request when
   it is still empty: records that came into it meanwhile are left and said the
   same way, and a run that kept no value ends partial for them too, for its
@@ -1463,8 +1480,9 @@ those values. It writes nothing.
   object, the records its run left as they were because it holds no copy of
   them (`notKept`): this run did not mask them, and another does; and, of a
   snapshot too, that its run did not say every one of those (`leftUnsaid`): it
-  was stopped before its end, or the snapshot could not be updated. Resumed to
-  its end, the run says them; or a new run, verified with a snapshot of its own
+  was stopped before its end, could not look for the records created while it
+  went, or could not update the snapshot. Resumed to its end, the run says them;
+  or a new run, verified with a snapshot of its own
 - **The verdict**: no value left, every record kept read; values left, in a
   field, elsewhere in the record, or in the field history; or incomplete,
   nothing found left but records or the history not read, records no copy was

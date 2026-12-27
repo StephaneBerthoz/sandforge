@@ -349,8 +349,8 @@ export function attestationMarkdown(verification: MaskingVerification): string {
   if (attested.leftUnsaid) {
     lines.push(
       'The masking run did not say, with its snapshot, every record it left as it was: it was ' +
-        'stopped before its end, or the snapshot could not be updated. Records may hold their ' +
-        'values and not be counted here.',
+        'stopped before its end, could not look for the records created while it went, or could ' +
+        'not update the snapshot. Records may hold their values and not be counted here.',
       '',
     );
   }

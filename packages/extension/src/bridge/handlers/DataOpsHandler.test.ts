@@ -65,6 +65,15 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
 /**
  * Creates minimal mock deps for DataOpsHandler tests.
  */
+/** The creation date every object of an org has, which nobody writes. */
+const CREATED_DATE = {
+  name: 'CreatedDate',
+  label: 'Created Date',
+  type: 'datetime',
+  createable: false,
+  updateable: false,
+};
+
 function createMockDeps(): HandlerDeps {
   let idCounter = 0;
   return {
@@ -2575,9 +2584,13 @@ describe('DataOpsHandler', () => {
 
       // The Id each row is written back by, and the fields of the template
       // the object has: nothing else of the record crosses the wire.
+      const since = conn.query.mock.calls.map(([soql]) => /CreatedDate >= (\S+)/.exec(soql)?.[1]);
       expect(conn.query.mock.calls.map(([soql]) => soql)).toEqual([
         'SELECT COUNT() FROM Contact',
-        `SELECT Id, ${gdprFields('Contact').join(', ')} FROM Contact ORDER BY Id LIMIT 2000`,
+        // Its creation date tells the records created while the run goes.
+        `SELECT Id, ${gdprFields('Contact').join(', ')}, CreatedDate FROM Contact ORDER BY Id LIMIT 2000`,
+        // Those among them it had read past, by Id alone.
+        `SELECT Id FROM Contact WHERE CreatedDate >= ${since[2]} ORDER BY Id LIMIT 2000`,
       ]);
       expect(posted().filter((m) => m.type === 'dataops:error')).toHaveLength(0);
     });
@@ -2606,6 +2619,7 @@ describe('DataOpsHandler', () => {
           createable: false,
           updateable: false,
         },
+        CREATED_DATE,
         ...gdprFields().map((name) => ({
           name,
           label: name,
@@ -3281,6 +3295,7 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
     queryable: true,
     fields: [
       { name: 'Id', label: 'Id', type: 'id', createable: false, updateable: false },
+      CREATED_DATE,
       ...[
         'FirstName',
         'LastName',
@@ -3296,13 +3311,18 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
   };
 
   /** What a run of the GDPR template selects of a contact, as the describe lists it. */
-  const CONTACT_FIELDS = contactDescribe.fields.map((f) => f.name).join(', ');
+  const CONTACT_FIELDS = contactDescribe.fields
+    .map((f) => f.name)
+    .filter((name) => name !== 'CreatedDate')
+    .join(', ');
 
   /** `count` contacts, their Ids in the order the org sorts them. */
   function contactsOf(count: number): Array<Record<string, unknown>> {
     return Array.from({ length: count }, (_, i) => ({
       Id: `003${String(i + 1).padStart(12, '0')}`,
       FirstName: `Person ${i + 1}`,
+      // Long before any run.
+      CreatedDate: '2026-01-05T09:00:00.000+0000',
     }));
   }
 
@@ -3339,6 +3359,8 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
         const found = rows.filter((r) => ids.has(String(r.Id))).map((r) => ({ ...r }));
         return { totalSize: found.length, records: found, done: true };
       }
+      // Every contact was created long before any run.
+      if (soql.includes('CreatedDate >= ')) return { totalSize: 0, records: [], done: true };
       pagesRead += 1;
       if (pagesRead === quirks.failPage) {
         throw new Error('QUERY_TIMEOUT: Your query request was running for too long.');
@@ -3452,8 +3474,12 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
   function pagesAsked(query: ReturnType<typeof vi.fn>): string[] {
     return query.mock.calls
       .map(([soql]) => String(soql))
-      .filter((soql) => !soql.startsWith('SELECT COUNT() '));
+      .filter((soql) => !soql.startsWith('SELECT COUNT() ') && !createdSince(soql));
   }
+
+  /** Whether a statement reads, as a run ends, the contacts created since it began. */
+  const createdSince = (soql: string): boolean =>
+    /^SELECT Id FROM Contact WHERE CreatedDate >= \S+ ORDER BY Id LIMIT \d+$/.test(soql);
 
   /** How many rows still hold the first name they had before the run. */
   function unmasked(rows: Array<Record<string, unknown>>): number {
@@ -3492,9 +3518,11 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
     // Two pages of a sandbox's 2,000 rows, the second after the last row of
     // the first.
     expect(pagesAsked(query)).toEqual([
-      `SELECT ${CONTACT_FIELDS} FROM Contact ORDER BY Id LIMIT 2000`,
-      `SELECT ${CONTACT_FIELDS} FROM Contact WHERE Id > '${String(rows[1999].Id)}' ORDER BY Id LIMIT 2000`,
+      `SELECT ${CONTACT_FIELDS}, CreatedDate FROM Contact ORDER BY Id LIMIT 2000`,
+      `SELECT ${CONTACT_FIELDS}, CreatedDate FROM Contact WHERE Id > '${String(rows[1999].Id)}' ORDER BY Id LIMIT 2000`,
     ]);
+    // Then one read, by Id alone, of those created since it began.
+    expect(createdSince(String(query.mock.calls.at(-1)?.[0]))).toBe(true);
     // The first page written back, all ten batches of it, before the second
     // is read: the run holds one page, whatever the object holds.
     const secondPage = query.mock.calls.findIndex(([soql]) => String(soql).includes('WHERE Id >'));
@@ -3759,10 +3787,12 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
       expect(rows.slice(0, 2000)).toEqual(firstPage);
       expect(unmasked(rows)).toBe(0);
       // Counted and read from where the first run stopped.
-      expect(query.mock.calls.slice(queriesBefore).map(([soql]) => soql)).toEqual([
+      const asked = query.mock.calls.slice(queriesBefore).map(([soql]) => String(soql));
+      expect(asked.slice(0, -1)).toEqual([
         `SELECT COUNT() FROM Contact WHERE Id > '${String(rows[1999].Id)}'`,
-        `SELECT ${CONTACT_FIELDS} FROM Contact WHERE Id > '${String(rows[1999].Id)}' ORDER BY Id LIMIT 2000`,
+        `SELECT ${CONTACT_FIELDS}, CreatedDate FROM Contact WHERE Id > '${String(rows[1999].Id)}' ORDER BY Id LIMIT 2000`,
       ]);
+      expect(createdSince(asked.at(-1)!)).toBe(true);
       expect(last('dataops:anonymize:response')?.payload).toMatchObject({
         status: 'success',
         recordsProcessed: 500,
@@ -3849,9 +3879,11 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
       await maskContacts(conn, 'Sandbox', checkpointOf()?.id);
 
       expect(idsSent(update, callsBefore)).toEqual([String(rows[4].Id), String(rows[9].Id)]);
-      expect(query.mock.calls.slice(queriesBefore).map(([soql]) => soql)).toEqual([
+      const asked = query.mock.calls.slice(queriesBefore).map(([soql]) => String(soql));
+      expect(asked.slice(0, -1)).toEqual([
         `SELECT ${CONTACT_FIELDS} FROM Contact WHERE Id IN ('${String(rows[4].Id)}', '${String(rows[9].Id)}')`,
       ]);
+      expect(createdSince(asked.at(-1)!)).toBe(true);
       expect(rows[9].FirstName).not.toBe('Person 10');
       expect(rows[4].FirstName).toBe('Person 5');
       expect(last('dataops:anonymize:response')?.payload).toMatchObject({
@@ -3946,6 +3978,8 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
         done: false,
         afterId: String(rows[199].Id),
         refused: [],
+        // When the run began, for its resume to look from; no contact came since.
+        meanwhile: { since: expect.any(String), records: 0, ids: [] },
       });
       const callsBefore = update.mock.calls.length;
 
@@ -4302,6 +4336,7 @@ describe('DataOpsHandler — templates the user saves', () => {
         queryable: true,
         fields: [
           { name: 'Id', label: 'Id', type: 'id', createable: false, updateable: false },
+          CREATED_DATE,
           {
             name: 'FirstName',
             label: 'First Name',
@@ -4384,6 +4419,7 @@ describe('DataOpsHandler — templates the user saves', () => {
       queryable: true,
       fields: [
         { name: 'Id', label: 'Id', type: 'id', createable: false, updateable: false },
+        CREATED_DATE,
         ...fields.map((field) => ({
           name: field,
           label: field,
@@ -5089,6 +5125,8 @@ describe('DataOpsHandler — a preview of what Apply writes', () => {
       const object = /\bFROM (\w+)/.exec(soql)?.[1] ?? '';
       const held = objects[object];
       if (!held) throw new Error(`INVALID_TYPE: sObject type '${object}' is not supported.`);
+      // Every record was created long before any run.
+      if (soql.includes('CreatedDate >= ')) return { totalSize: 0, records: [], done: true };
       const after = /\bWHERE Id > '(\w+)'/.exec(soql)?.[1];
       const rows = held.rows.filter((r) => after === undefined || String(r.Id) > after);
       if (soql.startsWith('SELECT COUNT() ')) {
@@ -5113,6 +5151,7 @@ describe('DataOpsHandler — a preview of what Apply writes', () => {
       queryable: true,
       fields: [
         { name: 'Id', label: 'Id', type: 'id', createable: false, updateable: false },
+        CREATED_DATE,
         ...(objects[object]?.fields ?? []).map((name) => ({
           name,
           label: name,

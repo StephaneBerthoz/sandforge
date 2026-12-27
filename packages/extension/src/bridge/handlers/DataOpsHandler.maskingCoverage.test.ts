@@ -64,7 +64,8 @@ interface FakeObject {
 
 /** An object's describe, as the org gives it to the connected user. */
 function describeOf(name: string, object: FakeObject) {
-  const editable = (field: string) => field !== 'Id' && !(object.readOnly ?? []).includes(field);
+  const system = (field: string) => field === 'Id' || field === 'CreatedDate';
+  const editable = (field: string) => !system(field) && !(object.readOnly ?? []).includes(field);
   return {
     name,
     label: name,
@@ -72,13 +73,13 @@ function describeOf(name: string, object: FakeObject) {
     updateable: object.editable ?? true,
     deletable: true,
     queryable: true,
-    fields: ['Id', ...object.shown].map((field) => ({
+    fields: ['Id', 'CreatedDate', ...object.shown].map((field) => ({
       name: field,
       label: field,
-      type: field === 'Id' ? 'id' : 'string',
+      type: field === 'Id' ? 'id' : field === 'CreatedDate' ? 'datetime' : 'string',
       createable: editable(field),
       updateable: editable(field),
-      permissionable: field !== 'Id',
+      permissionable: !system(field),
     })),
     recordTypeInfos: [],
     childRelationships: [],
@@ -109,11 +110,14 @@ function orgOf(objects: Record<string, FakeObject>) {
     if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
     const fields = /^SELECT (.+?) FROM /.exec(soql)?.[1].split(', ') ?? [];
     for (const field of fields) {
-      if (field !== 'Id' && !object.shown.includes(field)) throw noSuchColumn(field, name);
+      if (!['Id', 'CreatedDate', ...object.shown].includes(field)) throw noSuchColumn(field, name);
     }
+    // Every record was created long before any run.
+    if (soql.includes('CreatedDate >= ')) return { records: [], done: true, totalSize: 0 };
     const after = /\bId > '(\w+)'/.exec(soql)?.[1];
     const records = object.rows
       .filter((row) => after === undefined || String(row.Id) > after)
+      .map((row) => ({ CreatedDate: '2026-01-05T09:00:00.000+0000', ...row }) as typeof row)
       .map((row) => Object.fromEntries(fields.map((f) => [f, row[f]])));
     return { records, done: true, totalSize: records.length };
   });

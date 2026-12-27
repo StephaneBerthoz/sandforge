@@ -84,6 +84,7 @@ const CONTACT_FIELDS = [
   'MailingCity',
   'MailingPostalCode',
   'Department',
+  'CreatedDate',
 ];
 
 /** An object's describe, each field of `fields` one the running user may write. */
@@ -98,10 +99,10 @@ function describeOf(name: string, fields: readonly string[]) {
     fields: fields.map((field) => ({
       name: field,
       label: field,
-      type: field === 'Id' ? 'id' : 'string',
-      createable: field !== 'Id',
-      updateable: field !== 'Id',
-      permissionable: field !== 'Id',
+      type: field === 'Id' ? 'id' : field === 'CreatedDate' ? 'datetime' : 'string',
+      createable: field !== 'Id' && field !== 'CreatedDate',
+      updateable: field !== 'Id' && field !== 'CreatedDate',
+      permissionable: field !== 'Id' && field !== 'CreatedDate',
     })),
     recordTypeInfos: [],
     childRelationships: [],
@@ -120,6 +121,8 @@ function contactsOf(count: number, scoped = count): Array<Record<string, unknown
     MailingCity: 'Example City',
     MailingPostalCode: '75000',
     Department: 'Unmasked',
+    // Long before any run.
+    CreatedDate: '2026-01-05T09:00:00.000+0000',
   }));
 }
 
@@ -155,8 +158,10 @@ function orgOf(rows: Array<Record<string, unknown>>, options: OrgOptions = {}) {
     const after = /\bId > '(\w+)'/.exec(soql)?.[1];
     const inList = /\bId IN \(([^)]*)\)/.exec(soql)?.[1];
     const ids = inList?.split(',').map((id) => id.trim().replace(/'/g, ''));
+    const since = /\bCreatedDate >= (\S+)/.exec(soql)?.[1];
     return rows.filter(
       (r) =>
+        (since === undefined || Date.parse(String(r.CreatedDate)) >= Date.parse(since)) &&
         (!like || String(r[like[1]]).startsWith(like[2])) &&
         (after === undefined || String(r.Id) > after) &&
         (ids === undefined || ids.includes(String(r.Id))),
@@ -589,7 +594,13 @@ describe('DataOpsHandler.anonymizeForPipeline', () => {
       });
       expect(update).not.toHaveBeenCalled();
 
-      const persons = describeOf('Account', ['Id', 'Name', 'IsPersonAccount', 'LastName']);
+      const persons = describeOf('Account', [
+        'Id',
+        'Name',
+        'IsPersonAccount',
+        'LastName',
+        'CreatedDate',
+      ]);
       orgOf(contactsOf(3), { describes: { Account: persons } });
       expect(
         (await mask({ templateId: 'tpl-saved-contacts', object: 'Account' })).result.status,

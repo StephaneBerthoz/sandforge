@@ -205,11 +205,18 @@ import {
   snapshotSentence,
 } from '../../modules/dataops/heldBySnapshot.js';
 import { filledSince, filledSinceSentence } from '../../modules/dataops/filledSince.js';
+import type { LeftBeforeReads } from '../../modules/dataops/leftBefore.js';
 import {
+  CreatedMeanwhile,
+  createdMeanwhileSentence,
+} from '../../modules/dataops/createdMeanwhile.js';
+import {
+  idPage,
   maskingPage,
   pageEnd,
   RECORD_ID,
   rowsOfTheRun,
+  type IdPage,
 } from '../../modules/dataops/maskingPages.js';
 import {
   damageOfLeft,
@@ -5041,11 +5048,13 @@ export class DataOpsHandler implements DomainHandler {
     if (own === undefined && carriesOn === undefined) return undefined;
     const snapshotId = own ?? `${carriesOn}-snapshot`;
     const { configStore, log } = this.deps;
-    if (own === undefined && !configStore.get(`backup:${snapshotId}`)) return undefined;
+    const kept = configStore.get<BackupMeta>(`backup:${snapshotId}`);
+    if (own === undefined && !kept) return undefined;
     return new HeldBySnapshot(snapshotId, {
       resumed: own === undefined,
       rows: this.snapshotRows(snapshotId),
       said: leftSaidWith(configStore, snapshotId, log),
+      takenAt: kept?.readFrom ?? kept?.timestamp,
     });
   }
 
@@ -6285,8 +6294,9 @@ export class DataOpsHandler implements DomainHandler {
         const objects = work.map((w) => w.progress);
         if (refusedCount(objects) > MAX_CHECKPOINT_REFUSED) {
           this.deps.log(
-            `[WARN] dataops:anonymize ${operationId}: the org refused ${refusedCount(objects)} ` +
-              `record(s), more than a resume retries (${MAX_CHECKPOINT_REFUSED}): only a full run masks them.`,
+            `[WARN] dataops:anonymize ${operationId}: ${refusedCount(objects)} record(s) the org ` +
+              'refused, or that were created during the run, are more than a resume retries ' +
+              `(${MAX_CHECKPOINT_REFUSED}): only a full run masks them.`,
           );
           checkpoints.clear(payload.orgId, payload.templateId);
           journal?.end();
@@ -6576,6 +6586,7 @@ export class DataOpsHandler implements DomainHandler {
           // Of a run in slices, the slice its position is in: the file read on past it.
           ...(from?.slice ? { slice: { ...from.slice } } : {}),
           ...(from?.notInSnapshot ? { notInSnapshot: { ...from.notInSnapshot } } : {}),
+          ...(from?.meanwhile ? { meanwhile: { ...from.meanwhile } } : {}),
         };
         let toRead = 0;
         /** Count the rows past `afterId`, or say why the run ends on a count the org gave up. */
@@ -7027,6 +7038,27 @@ export class DataOpsHandler implements DomainHandler {
       }
       copies = this.copiesOf(snapshot?.operationId, carriesOn);
       copies?.carryOn(work);
+      /** Whether the run is to make no call more: a cancel, or the org's day. */
+      const halted = (): boolean => stop.signal.aborted || usageAtStop() !== undefined;
+      /** A page of the Ids of an object the run holds to. */
+      const idsOf = async (w: MaskingWork, bounds: SliceBounds): Promise<IdPage> => {
+        const page = await idPage(conn, w.tally.objectApiName, w.where, bounds, pageSize);
+        noteApiUsage(`dataops:anonymize query ${w.tally.objectApiName}`);
+        return page;
+      };
+      // What is created from here on, told as the run ends: a run in slices counts it slice by slice.
+      const meanwhile = sliceSet
+        ? undefined
+        : await CreatedMeanwhile.of(
+            work,
+            {
+              serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
+              fields: async (name) => (await described.describe(name)).fields,
+              page: idsOf,
+              halted,
+            },
+            copies,
+          );
       // Its head written before the first call, in place of the journal the run's start adopted.
       const { orgId, templateId } = payload;
       const standing = (): MaskingStanding => ({
@@ -7056,9 +7088,6 @@ export class DataOpsHandler implements DomainHandler {
       const maskErrors: Array<{ objectApiName: string; message: string }> = [];
       /** Whether a cancel stopped the run before every record it was for was masked. */
       let cancelled = false;
-
-      /** Whether a delete of field history stops: a cancel, or the org's day. */
-      const historyStop = (): boolean => stop.signal.aborted || usageAtStop() !== undefined;
 
       /**
        * Rows of one object the run is done with: masked, refused, holding
@@ -7653,7 +7682,7 @@ export class DataOpsHandler implements DomainHandler {
           if (payloads.length === 0) reportProgress(objectName, tally);
           // The field history of what it masked, deleted after each page: a
           // stop keeps what it did not reach for a resume.
-          await purge?.flush(safeObj, historyStop);
+          await purge?.flush(safeObj, halted);
           return false;
         };
 
@@ -7757,14 +7786,16 @@ export class DataOpsHandler implements DomainHandler {
         // before the next page, and before each batch of this one. A resume
         // reads on from the last row the run it resumes handled.
         let afterId: string | undefined = progress.afterId;
+        const pageFields = (await meanwhile?.select(safeObj, fields)) ?? fields;
         for (;;) {
           if (stop.signal.aborted) {
             cancelled = true;
             break;
           }
           if (usageAtStop()) break;
-          const page = await maskingPage(conn, safeObj, fields, pageSize, afterId, objectWhere);
+          const page = await maskingPage(conn, safeObj, pageFields, pageSize, afterId, objectWhere);
           noteApiUsage(`dataops:anonymize query ${safeObj}`);
+          meanwhile?.pageRead(progress, page.records);
           if (page.records.length === 0) {
             tally.done = true;
             progress.done = true;
@@ -7815,25 +7846,21 @@ export class DataOpsHandler implements DomainHandler {
       }
 
       const stoppedShort = cancelled || usageAtStop() !== undefined;
+      const stopped = stoppedShort && rowsToResume(tallies) > 0;
+      const notLookedFor = (await meanwhile?.count(work, stopped)) ?? [];
+      for (const { objectApiName, why } of notLookedFor) {
+        this.deps.log(
+          `[WARN] dataops:anonymize ${operationId}: the ${objectApiName} records created during ` +
+            `it were not looked for: ${why}`,
+        );
+      }
       const unreadAgain = await filledSince(sliceSet ? [] : work, {
-        stopped: stoppedShort && rowsToResume(tallies) > 0,
+        stopped,
         copies,
         keeps: payload.snapshot === true,
-        page: async ({ tally: { objectApiName }, where }, afterId) => {
-          const { records, truncated } = await maskingPage(
-            conn,
-            objectApiName,
-            'Id',
-            pageSize,
-            afterId,
-            where,
-          );
-          noteApiUsage(`dataops:anonymize query ${objectApiName}`);
-          const next = truncated ? pageEnd(records, afterId, objectApiName) : undefined;
-          return { rows: records, ...(next !== undefined ? { next } : {}) };
-        },
+        page: (w, afterId) => idsOf(w, afterId !== undefined ? { afterId } : {}),
       });
-      const leftNotKept = await copies?.end(work, stoppedShort, (w) => ({
+      const readsOf = (w: MaskingWork): LeftBeforeReads => ({
         fields: () =>
           this.maskedFields(
             described,
@@ -7846,13 +7873,15 @@ export class DataOpsHandler implements DomainHandler {
           noteApiUsage(`dataops:anonymize query ${w.tally.objectApiName}`);
           return rows;
         },
-        stopped: () => stop.signal.aborted || usageAtStop() !== undefined,
+        stopped: halted,
         log: this.deps.log,
-      }));
+      });
+      const told = notLookedFor.length === 0;
+      const leftNotKept = await copies?.end(work, stoppedShort, readsOf, told);
 
       // What field history is still to delete — the resume's, of the run it
       // resumes — once every object was written, unless a stop came first.
-      await purge?.flushAll(historyStop);
+      await purge?.flushAll(halted);
       if (unreadAgain !== undefined) {
         throw Object.assign(new Error(unreadAgain), { code: COUNT_FAILED });
       }
@@ -7894,7 +7923,8 @@ export class DataOpsHandler implements DomainHandler {
       }
 
       const limitHit = usageAtStop();
-      const unkept = leftNotKept !== undefined || heldOpen(sliceSet);
+      const unkept = leftNotKept !== undefined || heldOpen(sliceSet) || !told;
+      const lateNotCounted = notLookedFor.map(({ objectApiName }) => objectApiName);
       const status = maskingStatus(tallies, cancelled, unkept);
       const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
       const left = leftByObject(tallies);
@@ -7925,6 +7955,7 @@ export class DataOpsHandler implements DomainHandler {
           ...historyCounts,
           ...notInSnapshotOf(tallies),
           ...(leftNotKept !== undefined ? { leftNotKept: true } : {}),
+          ...(told ? {} : { lateNotCounted: lateNotCounted.join(', ') }),
         },
       });
       const historyWords = historyEnd ? historyRunSentence(historyEnd) : '';
@@ -7998,6 +8029,7 @@ export class DataOpsHandler implements DomainHandler {
       const message =
         ranMessage +
         resumes.alreadyMaskedSentence(tallies) +
+        createdMeanwhileSentence(work, notLookedFor, resumable) +
         (slicesSaid ? ` ${slicesSaid}` : filledSinceSentence(work, resumable) + resumeHint) +
         snapshotSentence(tallies, copies?.snapshotId) +
         (copies ? leftNotKeptSentence(copies.snapshotId, leftNotKept) : '') +
@@ -8013,6 +8045,7 @@ export class DataOpsHandler implements DomainHandler {
         recordsNotMasked,
         ...notInSnapshotOf(tallies),
         ...(leftNotKept !== undefined ? { leftNotKept: true } : {}),
+        ...(told ? {} : { lateNotCounted }),
         ...resumes.alreadyMaskedOf(tallies),
         objects: maskingResultObjects(tallies),
         message,

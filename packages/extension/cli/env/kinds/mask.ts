@@ -766,6 +766,8 @@ const resultSchema = z
       .optional(),
     // What it left could not be kept with its snapshot: it ended partial for it.
     leftNotKept: z.literal(true).optional(),
+    // Of a run of whole objects, those whose records created while it went could not be looked for.
+    lateNotCounted: z.array(z.string().max(255)).optional(),
     message: z.string().optional(),
     errors: z.array(z.object({ objectApiName: z.string(), message: z.string() })).optional(),
   })
@@ -790,6 +792,8 @@ export interface MaskRunCount {
   leftNotKept?: true;
   /** Of a run in slices, the objects whose records created while it went were not counted. */
   lateNotCounted?: string[];
+  /** The same of a run of whole objects, which leaves no set open: a new run looks for them. */
+  createdUntold?: string[];
   /** What refused or stopped it, in the handler's words. */
   refusal?: string;
   /**
@@ -846,11 +850,15 @@ export function shownMaskAnswer(answer: MaskRunAnswer): MaskRunAnswer {
   };
 }
 
-/** A message's payload, its objects without the Ids of the records left for want of a copy. */
+/** A message's payload, its objects without the Ids of the records the run left. */
 function withoutLeftIds(payload: Record<string, unknown>): Record<string, unknown> {
   const objects = payload['objects'];
   if (!Array.isArray(objects)) return payload;
-  const counts = ({ notInSnapshotIds: _ids, ...rest }: Record<string, unknown>) => rest;
+  const counts = ({
+    notInSnapshotIds: _ids,
+    createdDuringIds: _late,
+    ...rest
+  }: Record<string, unknown>) => rest;
   return {
     ...payload,
     objects: objects.map((object: unknown) =>
@@ -890,6 +898,7 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
     ...(snapshotId !== undefined ? { snapshotId } : {}),
     ...(data.leftNotKept ? { leftNotKept: true as const } : {}),
     ...(data.slices?.lateNotCounted?.length ? { lateNotCounted: data.slices.lateNotCounted } : {}),
+    ...(data.lateNotCounted?.length ? { createdUntold: data.lateNotCounted } : {}),
     ...(error !== undefined ? { refusal: error } : {}),
     ...(missing.length > 0 ? { short: missing.join('; ') } : {}),
     ...(verification !== undefined ? { verification } : {}),

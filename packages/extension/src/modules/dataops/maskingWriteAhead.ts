@@ -297,6 +297,7 @@ function copyOf(progress: MaskingProgress): MaskingProgress {
     ...(progress.unconfirmed ? { unconfirmed: [...progress.unconfirmed] } : {}),
     ...(progress.slice ? { slice: { ...progress.slice } } : {}),
     ...(progress.notInSnapshot ? { notInSnapshot: { ...progress.notInSnapshot } } : {}),
+    ...(progress.meanwhile ? { meanwhile: { ...progress.meanwhile } } : {}),
   };
 }
 

@@ -516,6 +516,65 @@ describe('the Anonymize step', () => {
     expect(JSON.stringify(result.output)).not.toContain('003000000000001AAA');
   });
 
+  it('fails on records created during the run, counted apart from those the org refused, and names none', async () => {
+    const flows = runners({
+      anonymize: vi.fn(async () => ({
+        operationId: 'op',
+        result: maskingResult({
+          status: 'partial',
+          recordsProcessed: 4,
+          recordsFailed: 1,
+          recordsNotMasked: 2,
+          lateNotCounted: ['Lead'],
+          objects: [
+            {
+              objectApiName: 'Contact',
+              total: 5,
+              processed: 4,
+              failed: 1,
+              notMasked: 2,
+              createdDuring: 1,
+              createdDuringIds: ['003000000000001AAA'],
+            },
+          ],
+          errors: [{ objectApiName: 'Contact', message: 'Phone is required.' }],
+        }),
+      })),
+    });
+
+    const result = await executorWith(flows).execute(step('anonymize', MASK), context());
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(
+      '2 of Contact still hold their values, refused by the org: Contact: Phone is required.; 1 ' +
+        'of them created during the run, once it had read past where they stand, left as they ' +
+        'are until the step runs again; whether Lead records were created during the run',
+    );
+    expect(result.output).toMatchObject({
+      lateNotCounted: ['Lead'],
+      objects: [{ objectApiName: 'Contact', createdDuring: 1 }],
+    });
+    expect(JSON.stringify(result.output)).not.toContain('003000000000001AAA');
+  });
+
+  it('fails, every record masked, when it cannot tell whether records were created during the run', async () => {
+    const flows = runners({
+      anonymize: vi.fn(async () => ({
+        operationId: 'op',
+        result: maskingResult({ status: 'partial', lateNotCounted: ['Contact', 'Lead'] }),
+      })),
+    });
+
+    const result = await executorWith(flows).execute(step('anonymize', MASK), context());
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(
+      'Yet whether Contact, Lead records were created during the run, once it had read past ' +
+        'them, is not known, and any keeps its values: run the step again.',
+    );
+    expect(result.output).toMatchObject({ lateNotCounted: ['Contact', 'Lead'] });
+  });
+
   it('fails, every record masked, when that none was left could not be kept with its snapshot', async () => {
     const flows = runners({
       anonymize: vi.fn(async () => ({

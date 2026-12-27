@@ -326,13 +326,16 @@ copies are not counted.
 
 A run takes a snapshot of the records it masks, their masked fields as they are,
 before its first write, writes nothing unless it was read whole, and masks only
-the records it holds. A record created between the snapshot and the run's own
-read of the object keeps its values, as no restore could give them back: it is
-counted, named by its Id under --json (notInSnapshotIds), the run exits 3, and
-says the line that masks it. So does a --resume for those the runs before it
-left, but for one deleted since, or that holds only what a masking writes. One
-created after that read keeps its values too, and the run does not count it:
-stop what writes to the org meanwhile, or run it again. An object that held no record when the
+the records it holds. A record created between the snapshot and the end of the
+run keeps its values, as no restore could give them back: it is counted, named
+by its Id under --json (notInSnapshotIds), the run exits 3, and says the line
+that masks it. So does a --resume for those the runs before it left, but for one
+deleted since, or that holds only what a masking writes. As the run ends, it
+reads each object once more, by the date its records were created, for those it
+had read past; when the org refuses that read, or dates no record of the object,
+the run says it cannot tell, names the object under --json (lateNotCounted) and
+exits 3. Records loaded meanwhile with a creation date set in the past are not
+found that way: stop such a load first. An object that held no record when the
 run counted it is read again as the run ends: what came meanwhile is left and
 said the same way, and when the org refuses that read the run exits 1
 (COUNT_FAILED), every record it had counted masked. A snapshot whose file was
@@ -392,7 +395,8 @@ records unmasked, their personal data still in the org (--resume masks what
 it left, but the records its snapshot holds no copy of, created since it was
 read: a new run masks those) — of a run in slices, slices it did not reach, stopped by
 --max-requests or the org's day, or records created during it in a range a
-slice masked —, or could not keep with its snapshot what it left, or the
+slice masked —, or could not tell whether any were created during it, or keep
+with its snapshot what it left, or the
 restore left values as they are (rows the org refused, a
 snapshot that holds part of the records, or records of a Sync run's snapshot
 changed since the run, held back without --include-changed); 130 Ctrl-C
@@ -802,6 +806,8 @@ interface ResultObject {
   /** Those left because the snapshot of the run holds no copy of them, and their Ids. */
   notInSnapshot?: number;
   notInSnapshotIds?: string[];
+  /** Of a run whose snapshot is gone, those created while it went that it had read past. */
+  createdDuring?: number;
 }
 
 /** The most Ids a line to run again is given: past it, the same line is run whole. */
@@ -865,7 +871,8 @@ export function resultLines(
       `  ${o.objectApiName.padEnd(28)} counted ${o.total}  masked ${o.processed}  ` +
         `refused ${o.failed}  still original ${o.notMasked}` +
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +
-        (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : ''),
+        (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : '') +
+        (o.createdDuring ? `  created during the run ${o.createdDuring}` : ''),
     );
   }
   const errors = (payload.errors as Array<{ objectApiName: string; message: string }>) ?? [];
@@ -2509,11 +2516,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const left = Number(answer.payload?.recordsNotMasked ?? 0);
   // A set left open holds slices not reached, or rows created in a range a
   // slice masked: personal data the run did not mask, whatever it counted. A
-  // run whose store could not keep what it left says so, and is no success.
+  // run whose store could not keep what it left, or that could not look for
+  // the records created while it went, says so, and is no success.
   if (
     left > 0 ||
     set?.state === 'open' ||
     set?.lateNotCounted !== undefined ||
+    answer.payload?.lateNotCounted !== undefined ||
     answer.payload?.leftNotKept === true
   ) {
     // Of a set, the handler's own words say how the run goes on. A resume
