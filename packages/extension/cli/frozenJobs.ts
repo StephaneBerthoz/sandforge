@@ -25,6 +25,11 @@ export interface LoadJobWords {
   run: string;
   /** The removal, as its line names it (`removalLineOf`). */
   removal: string;
+  /**
+   * Set for a load that replaces none: it writes beside what the loads before
+   * it created, a job's records read back among them.
+   */
+  beside?: boolean;
   /** The org's clock as read, for the time a job may be settled from. */
   clock?: OrgNow;
 }
@@ -36,7 +41,12 @@ function loadOf(job: LoadJobRead, run: string): string {
     : `the ${run} begun at ${job.startedAt}`;
 }
 
-/** The lines of the jobs a step read back, in the order it read them. */
+/**
+ * The lines of the jobs a step read back, in the order it read them. What a
+ * job created is said with what takes it back, never as taken: a load that
+ * replaces none read its records back, and said they were "taken back" with
+ * the load they are now named with, which nothing had taken.
+ */
 export function loadJobLines(jobs: readonly LoadJobRead[], words: LoadJobWords): string[] {
   const { target, run, removal, clock } = words;
   return jobs.map((job) => {
@@ -47,11 +57,15 @@ export function loadJobLines(jobs: readonly LoadJobRead[], words: LoadJobWords):
         const created = job.read.created.length;
         const ended = `${of}: it ended in ${target} with ${created} record(s) created`;
         if (job.answered) {
-          return created > 0 ? `${ended}, now named with ${load}, and taken back with it` : ended;
+          return created > 0
+            ? `${ended}, now named with ${load}: a removal of that ${run} takes them back` +
+                (words.beside ? `, and this ${run} writes beside them` : '')
+            : ended;
         }
         return job.peeked
           ? created > 0
-            ? `${ended}: a real ${run} names them with ${load} before it writes`
+            ? `${ended}: a real ${run} names them with ${load} before it writes` +
+              (words.beside ? ', and writes beside them' : '')
             : ended
           : `${ended}, but the sas could not take them: they stay, and the next step reads it again`;
       }

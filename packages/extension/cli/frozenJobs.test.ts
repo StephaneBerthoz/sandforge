@@ -47,9 +47,10 @@ function orgWithJob(state: string | undefined): IngestJobReading {
 describe('loadJobLines', () => {
   it.each<[string, Partial<LoadJobRead>, string]>([
     [
-      'one that ended, its records taken back with the load',
+      'one that ended, and what takes its records back',
       { read: ENDED, answered: true },
-      `it ended in TGT with 1 record(s) created, now named with the load of ${AT}, and taken back with it`,
+      `it ended in TGT with 1 record(s) created, now named with the load of ${AT}: a removal of ` +
+        'that load takes them back',
     ],
     [
       'one a dry run only read',
@@ -79,6 +80,22 @@ describe('loadJobLines', () => {
     const [line] = loadJobLines([job(over)], WORDS);
     expect(line).toContain(`  Bulk API job ${JOB} (Contact): `);
     expect(line).toContain(words);
+  });
+
+  it('says a load that replaces none writes beside what an earlier load’s job created', () => {
+    const [named, planned, nothing] = loadJobLines(
+      [
+        job({ read: ENDED, answered: true }),
+        job({ read: ENDED, peeked: true }),
+        job({ read: { state: 'ended', created: [] }, answered: true }),
+      ],
+      { ...WORDS, beside: true },
+    );
+    expect(named).toMatch(
+      /: a removal of that load takes them back, and this load writes beside them$/,
+    );
+    expect(planned).toMatch(/ before it writes, and writes beside them$/);
+    expect(nothing).toMatch(/with 0 record\(s\) created$/);
   });
 
   it('says from when a job may be settled, while it is priced to run on', () => {

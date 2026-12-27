@@ -3864,7 +3864,12 @@ export async function runFrozen(
 
   /** How the lines of the loads' Bulk API jobs name the target, the load and its removal. */
   function jobWordsOf(): LoadJobWords {
-    return { target: args.target ?? 'the target', run: words.run, removal: removalLine() };
+    return {
+      target: args.target ?? 'the target',
+      run: words.run,
+      removal: removalLine(),
+      beside: args.step === 'load' && !args.reload,
+    };
   }
 
   /**

@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -39,6 +32,7 @@ import { MEMORY_ORG_USER, orgStamp } from '../src/test/memoryRemovalOrg.js';
 import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
 import { commandOf, typedWord } from './invocation.js';
 import { main } from './sandforge-frozen.js';
+import { makeConn } from './sfSession.js';
 import { EnvWorld } from './testing/envWorld.js';
 import { freezeDataset, referenceIdOf } from './testing/frozenDataset.js';
 
@@ -98,10 +92,10 @@ const namesOf = (objectApiName: string): string[] =>
     .map((record) => String(record.Name ?? record.LastName))
     .sort();
 
-/** The account ids the killed load created, as its journal names them. */
-const ACCOUNTS = ['001000000000001KLD', '001000000000002KLD'];
+/** The account ids the killed load created, as its journal names them, past those the org gives next. */
+const ACCOUNTS = ['001000000000901KLD', '001000000000902KLD'];
 /** The contacts its call of two created, whose ids never came back. */
-const CONTACTS = ['003000000000001KLD', '003000000000002KLD'];
+const CONTACTS = ['003000000000901KLD', '003000000000902KLD'];
 
 /**
  * The org and the sas as a load killed during its call of contacts left
@@ -109,9 +103,10 @@ const CONTACTS = ['003000000000001KLD', '003000000000002KLD'];
  * said and never answered, and the call's two contacts in the org, created
  * by the load's user two seconds after the accounts.
  *
+ * @param job - The Bulk API job the call was, which the journal then names.
  * @returns When the call went, as its journal says it.
  */
-function killedDuringTheContacts(): string {
+function killedDuringTheContacts(job?: string): string {
   const began = Date.now() - 600_000;
   const at = (ms: number): string => new Date(began + ms).toISOString();
   ACCOUNTS.forEach((Id, k) =>
@@ -152,7 +147,7 @@ function killedDuringTheContacts(): string {
       object: 'Account',
       created: ACCOUNTS.map((id, k) => [referenceIdOf('Account', k + 1), id]),
     },
-    { at: at(2_000), object: 'Contact', sending: 2 },
+    { at: at(2_000), object: 'Contact', sending: 2, ...(job ? { job } : {}) },
   ];
   writeFileSync(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
   return at(2_000);
@@ -247,6 +242,52 @@ describe('sandforge-frozen load, after a load of the sas killed during a call', 
     expect(stdout + stderr).toContain(
       `remove --config ${typedWord(config)} --sas-dir ${typedWord(sas)} --target TGT --sweep-list`,
     );
+  });
+});
+
+describe('sandforge-frozen load, after a load killed during a Bulk API job the org ended since', () => {
+  const JOB = '750000000000001AAA';
+
+  beforeEach(() => {
+    const conn = makeConn({} as never);
+    vi.mocked(makeConn).mockReturnValue({
+      ...conn,
+      bulk2: {
+        job: () => ({
+          check: async () => ({ state: 'JobComplete' }),
+          getSuccessfulResults: async () =>
+            CONTACTS.map((id) => ({ sf__Id: id, sf__Created: 'true' })),
+        }),
+      },
+    } as never);
+  });
+
+  it('says a load that replaces none writes beside what the job created, and never that it takes it back', async () => {
+    const callAt = killedDuringTheContacts(JOB);
+
+    expect(await frozen('load', '--yes')).toBe(DONE_EXIT);
+
+    expect(stderr + stdout).toContain(
+      `  Bulk API job ${JOB} (Contact): it ended in TGT with 2 record(s) created, now named with ` +
+        `the load of ${callAt}: a removal of that load takes them back, and this load writes ` +
+        'beside them\n',
+    );
+    // So it did: the killed load's contacts are in the org beside its own.
+    expect(namesOf('Contact')).toEqual([
+      'SFENV again 1',
+      'SFENV again 2',
+      'SFENV killed 1',
+      'SFENV killed 2',
+    ]);
+  });
+
+  it('says nothing of the kind of a reload, which takes them', async () => {
+    killedDuringTheContacts(JOB);
+
+    await frozen('load', '--reload', '--yes');
+
+    expect(stderr + stdout).toContain(': a removal of that load takes them back\n');
+    expect(stderr + stdout).not.toContain('writes beside them');
   });
 });
 

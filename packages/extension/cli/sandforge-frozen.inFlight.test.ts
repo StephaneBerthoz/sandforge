@@ -846,7 +846,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
 
         expect(stderr).toContain(
           `  Bulk API job ${JOB} (Contact): it ended in TGT with 3 record(s) created, now named ` +
-            `with the load of ${QUICK_AT}, and taken back with it\n`,
+            `with the load of ${QUICK_AT}: a removal of that load takes them back\n`,
         );
         expect(JSON.parse(stdout)).not.toHaveProperty('jobsUnanswered');
         expect(org.deletes.flatMap(({ ids }) => ids).sort()).toEqual(
