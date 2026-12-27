@@ -528,9 +528,15 @@ export interface CsvValidationError {
     | 'length_exceeded'
     | 'duplicate_external_id'
     | 'invalid_picklist';
+  /** What is wrong, in the extension's English: the page has words of its own for each type. */
   message: string;
   /** Of a type mismatch, the form the field takes, which the page says in its language. */
   expected?: CsvCellForm;
+  /** Of a length exceeded, the characters the field takes at most, and those of the value. */
+  maxLength?: number;
+  length?: number;
+  /** Of a value given twice to a unique field, the first row that gives it. */
+  firstRow?: number;
   value: string;
 }
 

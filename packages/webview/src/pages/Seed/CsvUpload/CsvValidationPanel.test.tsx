@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import '../../../i18n/index';
+import { act, render, screen, fireEvent } from '@testing-library/react';
+import i18n from '../../../i18n/index';
+import fr from '../../../i18n/locales/fr.json';
 import { CsvValidationPanel } from './CsvValidationPanel';
-import type { CsvCellForm, CsvValidationResult } from '@sandforge/shared';
+import type { CsvCellForm, CsvValidationError, CsvValidationResult } from '@sandforge/shared';
 
 describe('CsvValidationPanel', () => {
   const onBack = vi.fn();
@@ -106,6 +107,66 @@ describe('CsvValidationPanel', () => {
     expect(screen.getByText('Write the number with a dot and no spaces: 1234.56')).toBeDefined();
     expect(screen.getByText('Write the date as year-month-day: 2026-12-31')).toBeDefined();
     expect(screen.queryByText('The words of the extension')).toBeNull();
+  });
+
+  it.each([
+    [
+      'en',
+      [
+        'Family__c needs a value, and this cell gives none',
+        'Code__c takes 1,300 characters at most, and this value has 1,302',
+        'Not in the list of Industry, which takes no other value',
+        'Badge__c takes each value once, and row 12 already gives it this one',
+      ],
+    ],
+    [
+      'fr',
+      [
+        "Family__c demande une valeur, et cette cellule n'en donne aucune",
+        'Code__c accepte 1 300 caractères au plus, et cette valeur en compte 1 302',
+        "Absente de la liste du champ Industry, qui n'accepte aucune autre valeur",
+        "Badge__c n'accepte chaque valeur qu'une fois, et la ligne 12 lui donne déjà celle-ci",
+      ],
+    ],
+  ])('says in the page’s language, %s, what is wrong with each cell', async (language, said) => {
+    // Under a translated title, each line was in English whatever the language.
+    const errors: CsvValidationError[] = [
+      { errorType: 'missing_required', field: 'Family__c', value: '' },
+      {
+        errorType: 'length_exceeded',
+        field: 'Code__c',
+        value: 'long',
+        maxLength: 1300,
+        length: 1302,
+      },
+      { errorType: 'invalid_picklist', field: 'Industry', value: 'Nope' },
+      { errorType: 'duplicate_external_id', field: 'Badge__c', value: '7', firstRow: 12 },
+    ].map((error, i) => ({
+      ...error,
+      row: 20 + i,
+      column: `Column ${i}`,
+      message: 'The words of the extension',
+    })) as CsvValidationError[];
+    if (language === 'fr') i18n.addResourceBundle('fr', 'translation', fr);
+    await act(async () => {
+      await i18n.changeLanguage(language);
+    });
+    try {
+      render(
+        <CsvValidationPanel
+          validationResult={{ ...errorResult, errors, errorCount: 4, errorRowCount: 4 }}
+          totalRows={30}
+          onBack={onBack}
+          onProceed={onProceed}
+        />,
+      );
+      for (const words of said) expect(screen.getByText(words)).toBeDefined();
+      expect(screen.queryByText('The words of the extension')).toBeNull();
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
   });
 
   /** One error on each of `rows` rows, the first 100 of them listed. */

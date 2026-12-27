@@ -169,6 +169,8 @@ export class CsvValidator {
             ...at,
             errorType: 'length_exceeded',
             message: `Value exceeds max length ${field.length} for field "${mapping.sfFieldApiName}" (got ${value.length})`,
+            maxLength: field.length,
+            length: value.length,
             value,
           });
         }
@@ -199,6 +201,7 @@ export class CsvValidator {
               ...at,
               errorType: 'duplicate_external_id',
               message: `Field "${mapping.sfFieldApiName}" takes a value once, and row ${firstRow} gives it this one too`,
+              firstRow,
               value,
             });
           }

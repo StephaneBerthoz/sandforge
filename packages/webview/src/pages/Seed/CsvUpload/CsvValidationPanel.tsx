@@ -1,11 +1,13 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Check, AlertTriangle } from 'lucide-react';
 import type { CsvCellForm, CsvValidationResult, CsvValidationError } from '@sandforge/shared';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Accordion } from '../../../components/ui/Accordion';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
+import { formatNumber } from '../../../utils/formatters';
 
 /** Props for the CsvValidationPanel component. */
 export interface CsvValidationPanelProps {
@@ -38,6 +40,31 @@ const EXPECTED_KEYS: Record<CsvCellForm, string> = {
   datetime: 'seed.csv.validation.expected.datetime',
   checkbox: 'seed.csv.validation.expected.checkbox',
 };
+
+/**
+ * What is wrong with a cell, in the page's language. The extension's words,
+ * which are English, stand in for it when its answer lacks a figure the
+ * sentence needs.
+ */
+function problemOf(t: TFunction, error: CsvValidationError): string {
+  const { field, errorType, expected, maxLength, length, firstRow } = error;
+  if (expected) return t(EXPECTED_KEYS[expected]);
+  if (errorType === 'missing_required') return t('seed.csv.validation.problem.empty', { field });
+  if (errorType === 'invalid_picklist') {
+    return t('seed.csv.validation.problem.notListed', { field });
+  }
+  if (errorType === 'length_exceeded' && maxLength !== undefined && length !== undefined) {
+    return t('seed.csv.validation.problem.tooLong', {
+      field,
+      max: formatNumber(maxLength),
+      length: formatNumber(length),
+    });
+  }
+  if (errorType === 'duplicate_external_id' && firstRow !== undefined) {
+    return t('seed.csv.validation.problem.repeated', { field, row: firstRow });
+  }
+  return error.message;
+}
 
 /**
  * Displays CSV validation results. When all rows are valid, shows a
@@ -106,9 +133,7 @@ export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
             >
               <Badge variant="default">{t('seed.csv.validation.row', { row: error.row })}</Badge>
               <span className="font-medium text-(--sf-text-primary)">{error.column}</span>
-              <span className="text-(--sf-text-secondary) truncate">
-                {error.expected ? t(EXPECTED_KEYS[error.expected]) : error.message}
-              </span>
+              <span className="text-(--sf-text-secondary) truncate">{problemOf(t, error)}</span>
               {/* bg-transparent: VS Code paints every <code> with textPreformat.background. */}
               {error.value && (
                 <code className="bg-transparent text-status-error text-[10px]">{error.value}</code>

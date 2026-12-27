@@ -1008,6 +1008,12 @@
           "datetime": "Écrivez la date et l’heure comme dans 2026-12-31T14:30:00Z",
           "checkbox": "Écrivez true ou false"
         },
+        "problem": {
+          "empty": "{{field}} demande une valeur, et cette cellule n'en donne aucune",
+          "tooLong": "{{field}} accepte {{max}} caractères au plus, et cette valeur en compte {{length}}",
+          "notListed": "Absente de la liste du champ {{field}}, qui n'accepte aucune autre valeur",
+          "repeated": "{{field}} n'accepte chaque valeur qu'une fois, et la ligne {{row}} lui donne déjà celle-ci"
+        },
         "listed": "Les {{shown}} premières sont listées ci-dessous."
       },
       "wizard": {

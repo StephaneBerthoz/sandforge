@@ -1008,6 +1008,12 @@
           "datetime": "Write the date and time as in 2026-12-31T14:30:00Z",
           "checkbox": "Write true or false"
         },
+        "problem": {
+          "empty": "{{field}} needs a value, and this cell gives none",
+          "tooLong": "{{field}} takes {{max}} characters at most, and this value has {{length}}",
+          "notListed": "Not in the list of {{field}}, which takes no other value",
+          "repeated": "{{field}} takes each value once, and row {{row}} already gives it this one"
+        },
         "listed": "The first {{shown}} are listed below."
       },
       "wizard": {

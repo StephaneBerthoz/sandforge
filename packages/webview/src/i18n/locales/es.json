@@ -1008,6 +1008,12 @@
           "datetime": "Escriba la fecha y la hora como en 2026-12-31T14:30:00Z",
           "checkbox": "Escriba true o false"
         },
+        "problem": {
+          "empty": "{{field}} necesita un valor, y esta celda no da ninguno",
+          "tooLong": "{{field}} admite {{max}} caracteres como máximo, y este valor tiene {{length}}",
+          "notListed": "No está en la lista de {{field}}, que no admite ningún otro valor",
+          "repeated": "{{field}} admite cada valor una sola vez, y la fila {{row}} ya le da este"
+        },
         "listed": "Los primeros {{shown}} se muestran a continuación."
       },
       "wizard": {

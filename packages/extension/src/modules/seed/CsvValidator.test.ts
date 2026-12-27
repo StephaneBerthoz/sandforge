@@ -130,7 +130,12 @@ describe('CsvValidator', () => {
 
     const result = validator.validate(records, mappings, fields);
     expect(result.valid).toBe(false);
-    expect(result.errors[0].errorType).toBe('length_exceeded');
+    // The figures too, which the page says in its language.
+    expect(result.errors[0]).toMatchObject({
+      errorType: 'length_exceeded',
+      maxLength: 5,
+      length: 7,
+    });
   });
 
   it('detects invalid picklist values', () => {
@@ -325,6 +330,7 @@ describe('CsvValidator', () => {
       [2, 'Ext__c', 'duplicate_external_id'],
       [3, 'Badge__c', 'duplicate_external_id'],
     ]);
+    expect(result.errors.map((e) => e.firstRow)).toEqual([1, 1]);
     expect(result.errors[0].message).toContain('row 1');
   });
 

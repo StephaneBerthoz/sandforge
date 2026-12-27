@@ -1008,6 +1008,12 @@
           "datetime": "Schreiben Sie Datum und Uhrzeit wie in 2026-12-31T14:30:00Z",
           "checkbox": "Schreiben Sie true oder false"
         },
+        "problem": {
+          "empty": "{{field}} braucht einen Wert, und diese Zelle enthält keinen",
+          "tooLong": "{{field}} nimmt höchstens {{max}} Zeichen auf, und dieser Wert hat {{length}}",
+          "notListed": "Nicht in der Liste von {{field}}, das keinen anderen Wert annimmt",
+          "repeated": "{{field}} nimmt jeden Wert nur einmal an, und Zeile {{row}} enthält diesen bereits"
+        },
         "listed": "Die ersten {{shown}} sind unten aufgelistet."
       },
       "wizard": {
