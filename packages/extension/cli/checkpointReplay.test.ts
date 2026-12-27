@@ -292,6 +292,28 @@ afterEach(() => {
 });
 
 describe('sandforge checkpoint replay, its line', () => {
+  it('hands the words that settle a call, or a job, of a replay to its removal, and to it alone', () => {
+    // The refusal of the next replay names them: read by no line of a replay,
+    // the way out it gave was refused, exit 2.
+    const given = [
+      '--accept-unread-call',
+      'Contact@2026-10-01T10:00:09.000Z',
+      '--accept-unread-job',
+      '750000000000001AAA',
+    ];
+    const line = ['replay', '--checkpoint', 'ck-20261110-091400-a1b2', '--target', 'DEV2'];
+
+    expect(parseArgs(argv(...line, '--remove', ...given))).toMatchObject({
+      replay: {
+        action: 'remove',
+        acceptUnreadCalls: ['Contact@2026-10-01T10:00:09.000Z'],
+        acceptUnreadJobs: ['750000000000001AAA'],
+      },
+    });
+    expect(() => parseArgs(argv(...line, ...given))).toThrow();
+    expect(stderr).toContain('--accept-unread-job, --accept-unread-call goes with --remove.');
+  });
+
   it('reads what a replay is asked, each choice with its default otherwise', () => {
     const args = parseArgs(
       argv(

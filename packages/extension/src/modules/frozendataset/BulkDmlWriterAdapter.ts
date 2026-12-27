@@ -23,9 +23,14 @@ export function createBulkDmlWriter(
   batchSize: number = DEFAULT_FROZEN_LOAD_BATCH_SIZE,
 ): FrozenDmlWriter {
   return {
-    insert: (_orgId, objectApiName, records, onAnswered, onSending) =>
+    insert: (_orgId, objectApiName, records, onAnswered, onSending, onUnanswered) =>
       writtenBeforeTheCancel(
-        writer.insert(objectApiName, records, batchSize, callsOf(onAnswered, onSending)),
+        writer.insert(
+          objectApiName,
+          records,
+          batchSize,
+          callsOf(onAnswered, onSending, onUnanswered),
+        ),
       ),
     update: (_orgId, objectApiName, records) =>
       writtenBeforeTheCancel(writer.update(objectApiName, records, batchSize)),
@@ -40,13 +45,17 @@ export function createBulkDmlWriter(
  * hands back: the promise of the call's line in the load's journal
  * (`journalCallsOf`), which the writer waits on before the call goes. Dropped
  * here, the call went while its line was still on its way to the disk, and a
- * load killed then left a call no journal named. Undefined with neither hook.
+ * load killed then left a call no journal named. The id of a Bulk API job, and
+ * a REST call that broke once it was out, go to the load too: kept here, a job
+ * was named by nothing once its load stopped, and a call that broke read as
+ * one that had created nothing. Undefined with no hook.
  */
 function callsOf(
   onAnswered: Parameters<FrozenDmlWriter['insert']>[3],
   onSending: Parameters<FrozenDmlWriter['insert']>[4],
+  onUnanswered: Parameters<FrozenDmlWriter['insert']>[5],
 ): WriterCalls | undefined {
-  if (!onAnswered && !onSending) return undefined;
+  if (!onAnswered && !onSending && !onUnanswered) return undefined;
   const inOrder = answeredInOrder(onAnswered);
   return {
     ...inOrder,
@@ -54,6 +63,12 @@ function callsOf(
       inOrder.sending(objectName, operation, rows);
       return onSending?.(rows);
     },
+    ...(onUnanswered
+      ? {
+          opened: (_objectName, _operation, rows, jobId) => onUnanswered.opened(rows, jobId),
+          broken: (_objectName, _operation, rows) => onUnanswered.broken(rows),
+        }
+      : {}),
   };
 }
 

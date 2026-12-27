@@ -1,7 +1,9 @@
 /**
- * The calls the earlier loads of a sas into an org stopped during, that no
- * sweep and no word of the person settled: each may have left in the org
- * records whose ids never came back, which no file names.
+ * The calls of the earlier loads of a sas into an org no answer came for —
+ * the one a load was killed during, one that broke once it was out, a Bulk
+ * API job whose state could not be read —, that no sweep and no word of the
+ * person settled: each may have left in the org records whose ids never came
+ * back, which no file names.
  *
  * A load writes each call down before it goes (`LoadJournal.sending`).
  * Killed during one, it left up to that many records in the target that its
@@ -26,7 +28,8 @@
  */
 
 import { ACCEPT_UNREAD_CALL, callWord } from '../sync/inFlightCall.js';
-import { jobWords, mayBeAJob } from './loadCallSettle.js';
+import { jobReadBackWords, jobWords, mayBeAJob } from './loadCallSettle.js';
+import { jobIsOver, joinedWords, recordsJoined, type LoadJobRead } from './loadJobs.js';
 import type { LoadElsewhere, OpenCalls, StoppedCall } from './SasReferenceIdMappingStore.js';
 
 /** The code a load is refused with while an earlier load of its sas into its org holds a call open. */
@@ -40,21 +43,71 @@ export interface EarlierLoadCalls {
   openCalls(): Promise<OpenCalls>;
 }
 
+/** The calls open, by what settles each: see {@link byWayOut}. */
+export interface CallsByWayOut {
+  /** Bulk API jobs the journal names by their id: read back by it. */
+  jobs: StoppedCall[];
+  /** Calls that may have gone as a job no id names (`mayBeAJob`): the person's word. */
+  maybeJobs: StoppedCall[];
+  /** REST calls of a load whose records date their window: a sweep. */
+  dated: StoppedCall[];
+  /** REST calls of a load nothing of which dates it any more: the person's word. */
+  undated: StoppedCall[];
+}
+
+/** The calls open, by what settles each. */
+export function byWayOut(open: readonly StoppedCall[]): CallsByWayOut {
+  const rest = open.filter(({ call }) => call.job === undefined && !mayBeAJob(call));
+  return {
+    jobs: open.filter(({ call }) => call.job !== undefined),
+    maybeJobs: open.filter(({ call }) => mayBeAJob(call)),
+    dated: rest.filter((stopped) => stopped.namesRecords === true),
+    undated: rest.filter((stopped) => stopped.namesRecords !== true),
+  };
+}
+
 /** The calls open and the loads under way elsewhere, or why they could not be read. */
 export type EarlierLoadsRead =
-  | { open: StoppedCall[]; elsewhere?: LoadElsewhere[] }
+  | {
+      open: StoppedCall[];
+      elsewhere?: LoadElsewhere[];
+      /** The Bulk API jobs read back on the way, those that ended included. */
+      jobs?: LoadJobRead[];
+    }
   | { unread: string };
 
+/** Reads back by their ids the Bulk API jobs among the calls open (`readLoadJobs`). */
+export type JobsOfLoads = (jobs: readonly StoppedCall[]) => Promise<LoadJobRead[]>;
+
 /**
- * The calls the earlier loads of the store's sas into its org stopped
- * during that nothing settled, the newest first, and the loads of it another
+ * The calls of the earlier loads of the store's sas into its org no answer
+ * came for that nothing settled, the newest first, and the loads of it another
  * process writes now; or why they could not be read. A read that fails is no
  * read that found none.
+ *
+ * @param readJobs - Asks the org about the Bulk API jobs among them: one that
+ *   ended holds nothing open any more, what it created named with its load.
+ *   Without it, each stays open.
  */
-export async function earlierLoadsOpen(store: EarlierLoadCalls): Promise<EarlierLoadsRead> {
+export async function earlierLoadsOpen(
+  store: EarlierLoadCalls,
+  readJobs?: JobsOfLoads,
+): Promise<EarlierLoadsRead> {
   try {
-    const { stopped, elsewhere } = await store.openCalls();
-    return { open: stopped, elsewhere };
+    let { stopped, elsewhere } = await store.openCalls();
+    const named = stopped.filter(({ call }) => call.job !== undefined);
+    if (!readJobs || named.length === 0) return { open: stopped, elsewhere };
+    const jobs = await readJobs(named);
+    // What a job answered is in the sas now: its load names records, which
+    // date the window of its other calls.
+    if (jobs.some((job) => job.answered)) ({ stopped, elsewhere } = await store.openCalls());
+    const read = new Map(jobs.map((job) => [job.job, job]));
+    const open = stopped.flatMap((call): StoppedCall[] => {
+      const job = call.call.job === undefined ? undefined : read.get(call.call.job);
+      if (!job) return [call];
+      return jobIsOver(job) ? [] : [{ ...call, jobRead: job.read }];
+    });
+    return { open, elsewhere, jobs };
   } catch (err: unknown) {
     return { unread: err instanceof Error ? err.message : String(err) };
   }
@@ -75,32 +128,59 @@ export type EarlierLoadWayOut = (open: readonly StoppedCall[]) => string;
  * call against (`removalWindow`), and for one that may have gone as a Bulk
  * API job, which no sweep can tell has ended (`mayBeAJob`).
  */
-export const COMMAND_WAY_OUT: EarlierLoadWayOut = (open) =>
-  [
-    ...open
-      .filter((stopped) => mayBeAJob(stopped.call))
-      .map(({ call }) => jobWords(call, '`sandforge frozen remove …`')),
-    ...open
-      .filter((stopped) => stopped.namesRecords === true && !mayBeAJob(stopped.call))
-      .map(
-        ({ call }) =>
-          'list what that load left with `sandforge frozen remove … --sweep-list`, then take it ' +
-          'with `--sweep`: the call is settled once the sweep finds nothing of it left in the ' +
-          "call's window, which reaches a minute past the call while the load's records date " +
-          "it; a window the org's clock could not be read for stops a minute past the load's " +
-          'last record: take the load back whole (`remove`, with `--include-changed` if it keeps ' +
-          'records changed since), then `sandforge frozen remove … ' +
-          `${ACCEPT_UNREAD_CALL} ${callWord(call)}\` settles it at your word, deleting nothing`,
-      ),
-    ...open
-      .filter((stopped) => stopped.namesRecords !== true && !mayBeAJob(stopped.call))
-      .map(
-        ({ call }) =>
-          `nothing of the load that stopped during the call of ${callWord(call)} is left in the ` +
-          'org to set the call in its window by, and no sweep settles it: `sandforge frozen remove … ' +
-          `${ACCEPT_UNREAD_CALL} ${callWord(call)}\` settles it at your word, deleting nothing`,
-      ),
+export const COMMAND_WAY_OUT: EarlierLoadWayOut = (open) => {
+  const { jobs, maybeJobs, dated, undated } = byWayOut(open);
+  return [
+    ...jobs.map((stopped) => namedJobWords(stopped, '`sandforge frozen remove …`')),
+    ...maybeJobs.map(({ call }) => jobWords(call, '`sandforge frozen remove …`')),
+    ...dated.map(
+      ({ call }) =>
+        'list what that load left with `sandforge frozen remove … --sweep-list`, then take it ' +
+        'with `--sweep`: the call is settled once the sweep finds nothing of it left in the ' +
+        "call's window, which reaches a minute past the call while the load's records date " +
+        "it; a window the org's clock could not be read for stops a minute past the load's " +
+        'last record: take the load back whole (`remove`, with `--include-changed` if it keeps ' +
+        'records changed since), then `sandforge frozen remove … ' +
+        `${ACCEPT_UNREAD_CALL} ${callWord(call)}\` settles it at your word, deleting nothing`,
+    ),
+    ...undated.map(
+      ({ call }) =>
+        `nothing of the load that sent the call of ${callWord(call)} is left in the ` +
+        'org to set the call in its window by, and no sweep settles it: `sandforge frozen remove … ' +
+        `${ACCEPT_UNREAD_CALL} ${callWord(call)}\` settles it at your word, deleting nothing`,
+    ),
   ].join('; ');
+};
+
+/**
+ * What answers a Bulk API job of an earlier load, as the refusal words it:
+ * read back by its id at the next load or removal.
+ *
+ * @param removal - The removal, as the command line types it.
+ */
+export function namedJobWords(stopped: StoppedCall, removal: string): string {
+  const { call, jobRead } = stopped;
+  const job = `Bulk API job ${call.job ?? ''}`;
+  switch (jobRead?.state) {
+    case 'running':
+      return jobRead.openUntil !== undefined
+        ? `${job} is open, never closed: it writes nothing unless it is closed; from ` +
+            `${jobRead.openUntil}, the org's clock, the next load ends it and goes on`
+        : `${job} is still running in the org: load again once it has ended, and what it ` +
+            'created is named with its load';
+    case 'unread':
+      return (
+        `${job} could not be read back (${jobRead.reason}): load again later; an org keeps a ` +
+        'job seven days, and past them, once you are sure nothing it wrote is left, ' +
+        `${removal} --accept-unread-job ${call.job ?? ''} settles it at your word, deleting nothing`
+      );
+    case 'ended':
+    case 'never-closed':
+      return `${job} has ended, but the sas could not take what it answered: load again`;
+    default:
+      return jobReadBackWords({ ...call, job: call.job ?? '' }, removal);
+  }
+}
 
 /** One call open, as the refusal names it: the load, the object, the rows, when it went. */
 function callWords(stopped: StoppedCall): string {
@@ -109,7 +189,11 @@ function callWords(stopped: StoppedCall): string {
     stopped.loadedAt !== undefined
       ? `the load of ${stopped.loadedAt}`
       : `a load begun at ${stopped.startedAt}, before it named a record it created,`;
-  return `${load} stopped during a call of ${call.rows} ${call.objectApiName} row(s), sent at ${call.at}`;
+  const rows = `${call.rows} ${call.objectApiName} row(s), sent at ${call.at}`;
+  if (call.job !== undefined) return `${load} sent Bulk API job ${call.job} of ${rows}`;
+  return call.broke
+    ? `${load} sent a call that broke once it was out, of ${rows}`
+    : `${load} stopped during a call of ${rows}`;
 }
 
 /**
@@ -137,9 +221,10 @@ export function earlierLoadOpenRefusal(
   const calls = read.open.map(callWords).join('; ');
   const stopped =
     read.open.length > 0
-      ? `An earlier load of this sas into ${target} stopped during a call: ${calls}. ${target} ` +
-        'may hold records of it whose ids never came back, in no file: this load would write ' +
-        'them a second time.'
+      ? `An earlier load of this sas into ${target} ` +
+        `${read.open.every(({ call }) => !call.broke && call.job === undefined) ? 'stopped during a call' : 'left a call no answer came back for'}: ` +
+        `${calls}. ${target} may hold records of it whose ids never came back, in no file: this ` +
+        'load would write them a second time.'
       : '';
   const underWay =
     elsewhere.length > 0
@@ -226,19 +311,38 @@ export interface EarlierLoadOpenRefused {
  * before the check, its error left the panel's handler, and the panel was
  * answered nothing.
  *
+ * A reload deletes what the loads before it created: of a job it has just
+ * read back, that is more than whoever asked for it was shown. It is refused
+ * once, the job's records said, and goes on when asked again.
+ *
  * @param storeOf - Makes the store of the sas into the target.
  * @param target - The org, as the refusal names it.
+ * @param jobs - Asks the org about the earlier loads' Bulk API jobs, and
+ *   whether the load purges those loads first.
  */
 export async function earlierLoadOpenBefore(
   storeOf: () => EarlierLoadCalls,
   target: string,
+  jobs?: { read: JobsOfLoads; reload: boolean },
 ): Promise<EarlierLoadOpenRefused | undefined> {
+  const refused = (message: string, open: readonly StoppedCall[]): EarlierLoadOpenRefused => ({
+    error: new FrozenEarlierLoadOpenError(message, open),
+    code: FROZEN_EARLIER_LOAD_OPEN,
+    retryable: false,
+  });
+  let store: EarlierLoadCalls;
   try {
-    await refuseOnEarlierLoadOpen(storeOf(), target);
+    store = storeOf();
+  } catch {
     return undefined;
-  } catch (err: unknown) {
-    return err instanceof FrozenEarlierLoadOpenError
-      ? { error: err, code: FROZEN_EARLIER_LOAD_OPEN, retryable: false }
-      : undefined;
   }
+  const read = await earlierLoadsOpen(store, jobs?.read);
+  const refusal = earlierLoadOpenRefusal(read, target);
+  if (refusal !== undefined) return refused(refusal, 'open' in read ? read.open : []);
+  if (!jobs?.reload || !('open' in read) || recordsJoined(read.jobs ?? []) === 0) return undefined;
+  return refused(
+    `${joinedWords(read.jobs ?? [])}, which this reload deletes with the rest. Nothing was ` +
+      'written: load again to go on.',
+    [],
+  );
 }

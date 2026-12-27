@@ -148,6 +148,33 @@ describe('--left: a Frozen load stopped during a call', () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it('names a Bulk API job of the load by its id, with what reads it back and the word that settles it', async () => {
+    killedLoad([
+      { at: '2026-12-01T10:01:00.000Z', object: 'Account', sending: 1 },
+      { at: '2026-12-01T10:01:01.000Z', object: 'Account', created: [['A-1', fakeId('001', 1)]] },
+      {
+        at: '2026-12-01T10:02:00.000Z',
+        object: 'Contact',
+        sending: 900,
+        job: '750000000000001AAA',
+      },
+    ]);
+
+    await main(['node', 'sandforge-audit.ts', '--org', 'TGT', '--left'], deps()).catch(
+      (err: unknown) => {
+        if (!(err instanceof Exited)) throw err;
+      },
+    );
+
+    expect(out).toContain(
+      'Bulk API job 750000000000001AAA of 900 Contact row(s), 2026-12-01 10:02, not read back: ' +
+        'what it wrote is in no file; its removal reads it back by its id first, and takes what ' +
+        'it created; one the org can no longer be asked about is settled by --accept-unread-job ' +
+        '750000000000001AAA of the removal, once you are sure nothing of it is left\n',
+    );
+    expect(out).not.toContain('stopped during a call');
+  });
+
   it('names no call of a load whose every call answered', async () => {
     killedLoad([
       { at: '2026-12-01T10:01:00.000Z', object: 'Account', sending: 1 },

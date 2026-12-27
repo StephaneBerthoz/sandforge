@@ -1823,6 +1823,79 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
     );
   });
 
+  it('names each call of a load that left several, one that broke said so, and a job by its id', () => {
+    render(
+      <FrozenLoadRemoval
+        records={{
+          ...CALLED,
+          otherCalls: [
+            { ...CALL, rows: 200, at: '2026-09-24T10:03:00.000Z', broke: true, datable: true },
+            { ...CALL, rows: 900, jobId: '750000000000001AAA', datable: false },
+          ],
+        }}
+        onAnswered={vi.fn()}
+      />,
+    );
+
+    const [stopped, broke, job] = screen.getAllByTestId('frozen-removal-call');
+    expect(stopped?.textContent).toContain('this load stopped during');
+    expect(broke?.textContent).toContain(
+      'The call of 200 Contact rows of this load whose answer never came back: what DEV-SANDBOX ' +
+        'took of it is in no file, and stays.',
+    );
+    expect(job?.textContent).toContain(
+      'Bulk API job 750000000000001AAA of Contact: DEV-SANDBOX runs it on to its end, whatever ' +
+        'became of the load. Removing the load, or loading the same data again, reads it back by ' +
+        'its id first, and what it created goes with this load.',
+    );
+    expect(job?.textContent).toContain('--accept-unread-job 750000000000001AAA');
+    expect(job?.textContent).not.toContain('--accept-unread-call');
+  });
+
+  it('says what the sweep made of each call of the load', () => {
+    render(<FrozenLoadRemoval records={CALLED} onAnswered={vi.fn()} />);
+    confirmWithItsSweep();
+
+    answerRemoval('frozen:remove:response', {
+      operationId: 'op-1',
+      result: {
+        ...TOOK_ALL,
+        inFlightCall: { ...CALL, datable: true, settled: false, said: 'why' },
+        otherCalls: [
+          {
+            ...CALL,
+            at: '2026-09-24T10:03:00.000Z',
+            broke: true,
+            datable: true,
+            settled: true,
+            said: '',
+          },
+        ],
+      },
+    });
+
+    const [left, settled] = screen.getAllByTestId('frozen-removal-call-result');
+    expect(left?.textContent).toContain('stays named');
+    expect(settled?.textContent).toContain('whose answer never came back is settled');
+  });
+
+  it('says a Bulk API job of the load ended since, and to look again before confirming', () => {
+    render(<FrozenLoadRemoval records={CALLED} onAnswered={vi.fn()} />);
+    confirmWithItsSweep();
+
+    answerRemoval('frozen:remove:error', {
+      code: 'LOAD_JOB_ENDED',
+      message: 'host words',
+      retryable: false,
+    });
+
+    expect(screen.getByTestId('frozen-removal-error').textContent).toContain(
+      'A Bulk API job of this load had not answered: read back now, it has ended, and what it ' +
+        'created is named with this load. Nothing was removed. Check what a removal takes now, ' +
+        'then confirm it again.',
+    );
+  });
+
   it('says the call settled once the removal’s sweep left nothing of it in its window', () => {
     render(<FrozenLoadRemoval records={CALLED} onAnswered={vi.fn()} />);
     confirmWithItsSweep();

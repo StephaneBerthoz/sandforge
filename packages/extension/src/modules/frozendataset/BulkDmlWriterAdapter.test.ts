@@ -273,6 +273,63 @@ describe('createBulkDmlWriter', () => {
     expect(handed[0]).toBe(line);
   });
 
+  it('tells the loader of a call whose connection dropped once it was out, before its answer of refused rows', async () => {
+    // Kept in the adapter, the call reached the load as one that had created
+    // nothing: no file named it, and the next load wrote its rows again.
+    const connection = {
+      sobject: () => ({
+        create: () =>
+          Promise.reject(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })),
+      }),
+    };
+    const writer = new BulkDataWriter({
+      connection: connection as unknown as Connection,
+      bulkExecutor: new BulkApiExecutor(200),
+      bulkManager: new BulkApiManager(5),
+      retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+      onProgress: () => {},
+      log: () => {},
+    });
+    const told: string[] = [];
+
+    await createBulkDmlWriter(writer).insert(
+      '00D-any',
+      'Contact',
+      [{ LastName: 'Doe' }, { LastName: 'Roe' }],
+      (offset, outcomes) =>
+        told.push(`answered ${offset} ${outcomes.filter((each) => each.success).length}`),
+      undefined,
+      { opened: () => undefined, broken: (rows) => told.push(`broken ${rows}`) },
+    );
+
+    expect(told).toEqual(['broken 2', 'answered 0 0']);
+  });
+
+  it('hands the writer the line that names a Bulk API job by its id, for it to wait on before the job is closed', async () => {
+    const handed: unknown[] = [];
+    const writer = {
+      insert: vi.fn(
+        async (_object: string, _records: unknown[], _batch: number, calls?: WriterCalls) => {
+          handed.push(calls?.opened?.('Contact', 'insert', 900, '750000000000001AAA'));
+          return [];
+        },
+      ),
+    } as unknown as BulkDataWriter;
+    const line = Promise.resolve();
+    const told: unknown[] = [];
+
+    await createBulkDmlWriter(writer).insert('00D-any', 'Contact', [{}], undefined, undefined, {
+      opened: (rows, jobId) => {
+        told.push([rows, jobId]);
+        return line;
+      },
+      broken: () => undefined,
+    });
+
+    expect(told).toEqual([[900, '750000000000001AAA']]);
+    expect(handed[0]).toBe(line);
+  });
+
   it("hands the writer the line of the load's own journal, on the disk once the promise resolves", async () => {
     const dir = mkdtempSync(join(tmpdir(), 'sandforge-adapter-journal-'));
     try {

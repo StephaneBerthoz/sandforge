@@ -7576,10 +7576,15 @@
       "keptByThePlatform": "Mantidos em {{org}} por qualquer remoção — a plataforma não exclui estes registros criados pela carga: {{objects}}",
       "callStopped_one": "A chamada de {{formatted}} linha de {{object}} durante a qual esta carga parou",
       "callStopped_other": "A chamada de {{formatted}} linhas de {{object}} durante a qual esta carga parou",
+      "callBroke_one": "A chamada de {{formatted}} linha de {{object}} desta carga cuja resposta nunca voltou",
+      "callBroke_other": "A chamada de {{formatted}} linhas de {{object}} desta carga cuja resposta nunca voltou",
+      "callJobName": "O job da Bulk API {{job}} de {{object}}",
       "callNamed": "{{call}}: o que {{org}} recebeu dela não está em nenhum arquivo, e permanece. Toda carga dos mesmos dados em {{org}} é recusada enquanto a chamada continuar nomeada, recarga incluída.",
       "callSweep": "Remova-a com “Varrer primeiro” marcado: a varredura leva o que o usuário da carga criou na janela da chamada, e resolve a chamada assim que nada dela restar.",
       "callWord": "Nada do que a carga criou resta em {{org}} para situar a chamada em sua janela, e nenhuma varredura a resolve. Quando tiver certeza de que nada dela resta, a linha de comando a resolve sob sua palavra, sem excluir nada:",
       "callJob": "Pode ter ido como um job da Bulk API, que {{org}} leva até o fim seja o que for que parou a carga, e que nada nomeia pelo seu Id: nenhuma varredura a resolve. Depois de tratar o que ele deixou, remova a carga inteira; então a linha de comando a resolve sob sua palavra, sem excluir nada:",
+      "callJobNamed": "{{call}}: {{org}} o leva até o fim, seja o que for que aconteceu com a carga. Remover a carga, ou carregar de novo os mesmos dados, relê primeiro o job pelo seu Id, e o que ele criou vai embora com esta carga.",
+      "callJobWord": "Quando não for mais possível consultar {{org}} sobre o job, e você tiver certeza de que nada do que ele gravou resta, a linha de comando o resolve sob sua palavra, sem excluir nada:",
       "callSettled": "{{call}} está resolvida: a varredura não encontrou nada dela em sua janela, e nenhuma carga em {{org}} é mais recusada por ela.",
       "callStillNamed": "{{call}} continua nomeada, e toda carga dos mesmos dados em {{org}} continua recusada por ela. A linha abaixo diz por quê, e o que a leva."
     },
@@ -7739,6 +7744,10 @@
         "explanation": "Outra carga foi registrada desde que esta foi mostrada, e nada foi removido.",
         "action": "Confira o que uma remoção leva agora e confirme de novo."
       },
+      "loadJobEnded": {
+        "explanation": "Um job da Bulk API desta carga não tinha respondido: relido agora, ele terminou, e o que ele criou está nomeado com esta carga. Nada foi removido.",
+        "action": "Confira o que uma remoção leva agora e confirme de novo."
+      },
       "targetRefreshed": {
         "explanation": "A org de destino foi atualizada depois da carga: os registros que ela criou se foram com a atualização, e nada foi alterado.",
         "action": "Carregue o dataset de novo."
@@ -7893,6 +7902,8 @@
         "keptByThePlatform": "Mantidos em {{org}} por qualquer remoção — a plataforma não exclui estes registros criados pela reprodução: {{objects}}",
         "callStopped_one": "A chamada de {{formatted}} linha de {{object}} durante a qual esta reprodução parou",
         "callStopped_other": "A chamada de {{formatted}} linhas de {{object}} durante a qual esta reprodução parou",
+        "callBroke_one": "A chamada de {{formatted}} linha de {{object}} desta reprodução cuja resposta nunca voltou",
+        "callBroke_other": "A chamada de {{formatted}} linhas de {{object}} desta reprodução cuja resposta nunca voltou",
         "automationTitle": "O que {{org}} executa quando esta reprodução é retirada",
         "automationLoading": "Lendo o que {{org}} executa quando esta reprodução é retirada…",
         "automationIntro": "Quando esta reprodução é retirada, {{org}} executa:",
@@ -7911,6 +7922,7 @@
         "maxRecords": "A reprodução criaria mais registros do que a simulação dela contou: a org ou o ponto de verificação mudou desde então, e nada foi gravado. Simule de novo.",
         "noLoad": "Nenhuma reprodução deste ponto de verificação nesta org está registrada nesta máquina, e nada foi alterado. Reproduza-o lá primeiro.",
         "loadChanged": "Outra reprodução nesta org foi registrada desde que esta foi mostrada, e nada foi removido. Confira o que uma remoção pega agora e confirme-a de novo.",
+        "loadJobEnded": "Um job da Bulk API desta reprodução não tinha respondido: relido agora, ele terminou, e o que ele criou está nomeado com esta reprodução. Nada foi removido. Confira o que uma remoção pega agora e confirme-a de novo.",
         "targetRefreshed": "A org foi atualizada depois da reprodução: os registros que ela criou foram embora com a atualização, e nada foi alterado. Reproduza o ponto de verificação de novo.",
         "loadStopped": "A última reprodução parou no meio do caminho sem gravar contrato de contagem, e nada foi verificado. Remova-a, depois reproduza de novo e verifique.",
         "loadRemoved": "Os registros que a última reprodução criou foram removidos: não há nada a verificar. Reproduza de novo e depois verifique.",

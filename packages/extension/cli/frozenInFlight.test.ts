@@ -5,6 +5,7 @@ import type { ForgeSweepListing } from '@sandforge/shared';
 import type { StoppedCall } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { jobWords } from '../src/modules/frozendataset/loadCallSettle.js';
 import {
+  acceptLoadCalls,
   earlierLoadOpenOf,
   earlierLoadWayOut,
   loadCallJson,
@@ -12,6 +13,7 @@ import {
   loadCallsOf,
   pastTheWindowWords,
   settleLoadCall,
+  type OwnCall,
 } from './frozenInFlight.js';
 import { inFlightCallLine } from './inFlightCall.js';
 import { commandOf, typedWord } from './invocation.js';
@@ -35,6 +37,34 @@ const UNNAMED: StoppedCall = {
   journal: JOURNAL,
 };
 
+/** A call that broke once it was out, the load going on after it. */
+const BROKE: StoppedCall = {
+  ...OWN,
+  call: {
+    objectApiName: 'Case',
+    rows: 200,
+    at: '2026-10-01T10:00:02.000Z',
+    broke: true,
+    jobsNamed: true,
+  },
+};
+
+const JOB = '750000000000001AAA';
+/** A Bulk API job of the load whose state could not be read. */
+const IN_A_JOB: StoppedCall = {
+  ...OWN,
+  call: { ...OWN.call, rows: 900, job: JOB, jobsNamed: true },
+};
+
+/** A call of the load the step reads, as `loadCallsOf` names it. */
+const ownOf = (stopped: StoppedCall): OwnCall => ({
+  objectApiName: stopped.call.objectApiName,
+  rows: stopped.call.rows,
+  at: stopped.call.at,
+  ...(stopped.call.broke ? { broke: true as const } : {}),
+  stopped,
+});
+
 const storeOf = (calls: StoppedCall[]) => () => ({ stoppedCalls: async () => calls });
 
 /** The store as a load reads it before it writes: the calls open, and no load under way elsewhere. */
@@ -55,19 +85,27 @@ const listingOf = (looked: string[], extra: Partial<ForgeSweepListing> = {}): Fo
 describe('loadCallsOf', () => {
   it('takes the call of the load the step reads, and apart those of loads that named no record', async () => {
     await expect(loadCallsOf(storeOf([UNNAMED, OWN]), LOADED_AT)).resolves.toEqual({
-      own: OWN.call,
-      ownStopped: OWN,
+      own: [ownOf(OWN)],
       unnamed: [UNNAMED],
+    });
+  });
+
+  it('takes every call of the load the step reads, one that broke while it went on included', async () => {
+    await expect(loadCallsOf(storeOf([OWN, BROKE]), LOADED_AT)).resolves.toEqual({
+      own: [ownOf(OWN), ownOf(BROKE)],
+      unnamed: [],
     });
   });
 
   it('takes no call of another load as the load’s own, and keeps it apart', async () => {
     const other = { ...OWN, loadedAt: '2026-09-30T08:00:00.000Z' };
     await expect(loadCallsOf(storeOf([other]), LOADED_AT)).resolves.toEqual({
+      own: [],
       unnamed: [],
       others: [other],
     });
     await expect(loadCallsOf(storeOf([OWN]), undefined)).resolves.toEqual({
+      own: [],
       unnamed: [],
       others: [OWN],
     });
@@ -82,7 +120,7 @@ describe('loadCallsOf', () => {
 
     const calls = await loadCallsOf(store, LOADED_AT);
 
-    expect(calls).toEqual({ unnamed: [], unread: 'EACCES: permission denied' });
+    expect(calls).toEqual({ own: [], unnamed: [], unread: 'EACCES: permission denied' });
     expect(loadCallLines(calls, 'TGT', 'load')).toEqual([
       '  warning: the journals of the sas could not be read (EACCES: permission denied): a load ' +
         'stopped during a call is not named here',
@@ -97,6 +135,7 @@ describe('loadCallsOf', () => {
     };
 
     await expect(loadCallsOf(store, LOADED_AT)).resolves.toEqual({
+      own: [],
       unnamed: [],
       unread: 'No repository root found above /outside',
     });
@@ -106,8 +145,7 @@ describe('loadCallsOf', () => {
     const removed = { ...OWN, removedAt: '2026-10-02T08:00:00.000Z' };
 
     await expect(loadCallsOf(storeOf([removed]), LOADED_AT)).resolves.toEqual({
-      own: { ...OWN.call, removedAt: '2026-10-02T08:00:00.000Z' },
-      ownStopped: removed,
+      own: [ownOf(removed)],
       unnamed: [],
     });
   });
@@ -115,9 +153,35 @@ describe('loadCallsOf', () => {
 
 describe('loadCallLines', () => {
   it('names the load’s call with the words of Seed and Sync', () => {
-    expect(loadCallLines({ own: OWN.call, unnamed: [] }, 'TGT', 'load')).toEqual([
+    expect(loadCallLines({ own: [ownOf(OWN)], unnamed: [] }, 'TGT', 'load')).toEqual([
       inFlightCallLine(OWN.call, 'TGT', '--sweep-list'),
     ]);
+  });
+
+  it('names each call of a load that left several, and a Bulk API job by its id until it is read', () => {
+    const calls = { own: [OWN, BROKE, IN_A_JOB].map(ownOf), unnamed: [] };
+
+    const lines = loadCallLines(calls, 'TGT', 'load');
+    expect(lines[0]).toBe(inFlightCallLine(OWN.call, 'TGT', '--sweep-list'));
+    expect(lines[1]).toContain(
+      'a call of 200 Case row(s) broke once it was out, its answer never back',
+    );
+    expect(lines[2]).toContain(`Bulk API job ${JOB} of 900 Contact row(s) runs on to its end`);
+    // Read back by the step, which said what the org answered.
+    expect(loadCallLines(calls, 'TGT', 'load', undefined, new Set([JOB]))).toEqual(
+      lines.slice(0, 2),
+    );
+  });
+
+  it('says how a call of another load went: broken once it was out, or the load stopped during it', () => {
+    const lines = loadCallLines({ own: [], others: [BROKE, OWN], unnamed: [] }, 'TGT', 'load');
+
+    expect(lines[0]).toContain(
+      `the load of ${LOADED_AT} sent a call that broke once it was out, of 200 Case row(s)`,
+    );
+    expect(lines[1]).toContain(
+      `the load of ${LOADED_AT} stopped during a call of 150 Contact row(s)`,
+    );
   });
 
   it('says up to when the listing looked, and that what the call created after then is not in it', () => {
@@ -125,7 +189,7 @@ describe('loadCallLines', () => {
     // records date it; dated otherwise, it ends a minute past the last record
     // its journal names: held to reach a minute past the call, a listing that
     // showed the call's records said it did not cover it.
-    const own = { own: OWN.call, ownStopped: { ...OWN, namesRecords: true as const }, unnamed: [] };
+    const own = { own: [ownOf(OWN)], unnamed: [] };
     const cover = (listing: ForgeSweepListing, ahead: number | undefined) =>
       loadCallLines(own, 'TGT', 'load', { listing, ahead }).slice(1);
     const to = '2026-10-01T10:01:03.000Z';
@@ -138,7 +202,7 @@ describe('loadCallLines', () => {
     // whatever the org's clock now sets it at: never said to reach it.
     expect(
       loadCallLines(
-        { own: OWN.call, ownStopped: { ...OWN, namesRecords: undefined }, unnamed: [] },
+        { own: [ownOf({ ...OWN, namesRecords: undefined })], unnamed: [] },
         'TGT',
         'load',
         { listing: listingOf(['Contact'], window), ahead: 0 },
@@ -174,7 +238,7 @@ describe('loadCallLines', () => {
 
   it('no longer says the call’s records stay once a removal of the load ran', () => {
     const lines = loadCallLines(
-      { own: { ...OWN.call, removedAt: '2026-10-02T08:00:00.000Z' }, unnamed: [] },
+      { own: [ownOf({ ...OWN, removedAt: '2026-10-02T08:00:00.000Z' })], unnamed: [] },
       'TGT',
       'load',
     );
@@ -192,27 +256,17 @@ describe('loadCallLines', () => {
     // Taken back whole: its mapping names none of the records it created.
     const whole = { ...removed, namesRecords: undefined };
 
-    expect(
-      loadCallLines(
-        { own: { ...OWN.call, removedAt: removed.removedAt }, ownStopped: whole, unnamed: [] },
-        'TGT',
-        'load',
-      ).join('\n'),
-    ).toContain(
+    expect(loadCallLines({ own: [ownOf(whole)], unnamed: [] }, 'TGT', 'load').join('\n')).toContain(
       '; nothing of the load is left to set the call in that window by now: ' +
         `--accept-unread-call Contact@${LOADED_AT} settles the call at your word, deleting nothing`,
     );
     expect(
-      loadCallLines(
-        { own: { ...OWN.call, removedAt: removed.removedAt }, ownStopped: removed, unnamed: [] },
-        'TGT',
-        'load',
-      ).join('\n'),
+      loadCallLines({ own: [ownOf(removed)], unnamed: [] }, 'TGT', 'load').join('\n'),
     ).not.toContain('--accept-unread-call');
   });
 
   it('says the call of a load that named no record, where to look, and the journal that names it', () => {
-    expect(loadCallLines({ unnamed: [UNNAMED] }, 'TGT', 'replay')).toEqual([
+    expect(loadCallLines({ own: [], unnamed: [UNNAMED] }, 'TGT', 'replay')).toEqual([
       '  a replay stopped during a call of 1 Account row(s), sent at 2026-10-02T09:00:01.000Z, ' +
         'before it named a record it created: those TGT took are named nowhere, and stay; no ' +
         'removal or sweep reads them',
@@ -222,12 +276,12 @@ describe('loadCallLines', () => {
   });
 
   it('says nothing when no call was under way', () => {
-    expect(loadCallLines({ unnamed: [] }, 'TGT', 'load')).toEqual([]);
+    expect(loadCallLines({ own: [], unnamed: [] }, 'TGT', 'load')).toEqual([]);
   });
 });
 
 describe('loadCallLines, with the listing of --sweep-list', () => {
-  const own = { own: OWN.call, ownStopped: OWN, unnamed: [] };
+  const own = { own: [ownOf(OWN)], unnamed: [] };
 
   it('says the listing does not cover the call when it could not read the call’s object', () => {
     const lines = loadCallLines(own, 'TGT', 'load', {
@@ -258,17 +312,42 @@ describe('loadCallLines, with the listing of --sweep-list', () => {
 
 describe('loadCallJson', () => {
   it('gives the load’s call under inFlightCall, and every call of a load that named no record under unrecordedCalls', () => {
-    expect(loadCallJson({ own: OWN.call, unnamed: [UNNAMED] }, true)).toEqual({
+    expect(loadCallJson({ own: [ownOf(OWN)], unnamed: [UNNAMED] }, true)).toEqual({
       inFlightCall: OWN.call,
       unrecordedCalls: [UNNAMED.call],
     });
-    expect(loadCallJson({ unnamed: [UNNAMED] }, false)).toEqual({
+    expect(loadCallJson({ own: [], unnamed: [UNNAMED] }, false)).toEqual({
       inFlightCall: UNNAMED.call,
       unrecordedCalls: [UNNAMED.call],
     });
     // Beside another load's removal, inFlightCall names no other load's call.
-    expect(loadCallJson({ unnamed: [UNNAMED] }, true)).toEqual({ unrecordedCalls: [UNNAMED.call] });
-    expect(loadCallJson({ own: OWN.call, unnamed: [] }, true)).toEqual({ inFlightCall: OWN.call });
+    expect(loadCallJson({ own: [], unnamed: [UNNAMED] }, true)).toEqual({
+      unrecordedCalls: [UNNAMED.call],
+    });
+    expect(loadCallJson({ own: [ownOf(OWN)], unnamed: [] }, true)).toEqual({
+      inFlightCall: OWN.call,
+    });
+  });
+
+  it('gives a load’s other calls under otherCalls, one still open first, and its jobs apart, by their ids', () => {
+    const settled = { ...ownOf(OWN), settled: true as const, by: 'sweep' as const };
+    const broke = {
+      objectApiName: 'Case',
+      rows: 200,
+      at: '2026-10-01T10:00:02.000Z',
+      broke: true,
+    };
+    const calls = { own: [settled, ownOf(BROKE), ownOf(IN_A_JOB)], unnamed: [] };
+
+    expect(loadCallJson(calls, true)).toEqual({
+      inFlightCall: broke,
+      otherCalls: [{ ...OWN.call, settled: true, by: 'sweep' }],
+      jobsUnanswered: [
+        { job: JOB, objectApiName: 'Contact', rows: 900, at: LOADED_AT, loadedAt: LOADED_AT },
+      ],
+    });
+    // Read back by the step, whose own state of the job stands there.
+    expect(loadCallJson(calls, true, new Set([JOB]))).not.toHaveProperty('jobsUnanswered');
   });
 });
 
@@ -315,19 +394,45 @@ describe('earlierLoadOpenOf', () => {
     const removal = `${commandOf('frozen')} remove --config ${typedWord(LINE.configPath)} --target TGT`;
 
     expect(earlierLoadWayOut(LINE, '`remove`')([job])).toBe(jobWords(job.call, removal));
-    expect(loadCallLines({ others: [job], unnamed: [] }, 'TGT', 'load').join('\n')).toContain(
-      jobWords(job.call, 'its removal'),
-    );
+    expect(
+      loadCallLines({ own: [], others: [job], unnamed: [] }, 'TGT', 'load').join('\n'),
+    ).toContain(jobWords(job.call, 'its removal'));
   });
 
   it('names the word that settles a call no sweep can check, with the call as its line names it', () => {
     expect(earlierLoadWayOut(LINE, '`remove`')([UNNAMED])).toBe(
-      'nothing of the load that stopped during the call of Account@2026-10-02T09:00:01.000Z is ' +
+      'nothing of the load that sent the call of Account@2026-10-02T09:00:01.000Z is ' +
         'left in TGT to set the call in its window by, and no sweep settles it: run ' +
         `${commandOf('frozen')} remove --config ${typedWord(LINE.configPath)} --target TGT ` +
         '--accept-unread-call Account@2026-10-02T09:00:01.000Z to settle it at your word, ' +
         'deleting nothing',
     );
+  });
+
+  it('reads a Bulk API job back before it refuses for it, and names the job while it runs', async () => {
+    let answered = false;
+    const store = () => ({
+      openCalls: async () => ({ stopped: answered ? [] : [IN_A_JOB], elsewhere: [] }),
+    });
+    const read = (state: 'ended' | 'running') => () => async (open: readonly StoppedCall[]) => {
+      answered = state === 'ended';
+      return open.map(({ call }) => ({
+        job: call.job ?? '',
+        objectApiName: call.objectApiName,
+        rows: call.rows,
+        at: call.at,
+        startedAt: OWN.startedAt,
+        answered,
+        read: state === 'ended' ? { state, created: ['003000000000001AAA'] } : { state },
+      }));
+    };
+    const way = earlierLoadWayOut(LINE, '`remove`');
+
+    const running = await earlierLoadOpenOf(store, 'TGT', way, read('running'));
+    expect(running?.message).toContain(
+      `Bulk API job ${JOB} is still running in the org: load again once it has ended`,
+    );
+    await expect(earlierLoadOpenOf(store, 'TGT', way, read('ended'))).resolves.toBeUndefined();
   });
 
   it('lets a load go when no call is open', async () => {
@@ -356,6 +461,30 @@ describe('earlierLoadOpenOf', () => {
     expect(unread?.message).toContain('could not be read (EACCES: permission denied)');
     expect(unmade).toMatchObject({ code: 'FROZEN_EARLIER_LOAD_OPEN' });
     expect(unmade?.message).toContain('could not be read (Not an org id');
+  });
+});
+
+describe('acceptLoadCalls', () => {
+  it('names the word of a job for a call that is one, which the removal reads back', async () => {
+    const said: string[] = [];
+    await expect(
+      acceptLoadCalls({
+        accepted: [`Contact@${LOADED_AT}`],
+        open: [IN_A_JOB],
+        createdOf: () => [],
+        store: { settleCall: async () => true },
+        removal: {
+          query: async () => ({ totalSize: 0, records: [] }),
+          queryDeleted: async () => ({ records: [] }),
+        },
+        target: 'TGT',
+        badLine: (why) => {
+          said.push(why);
+          throw new Error('exit 2');
+        },
+      }),
+    ).rejects.toThrow('exit 2');
+    expect(said[0]).toContain(`--accept-unread-job ${JOB} settles it once the org can no longer`);
   });
 });
 

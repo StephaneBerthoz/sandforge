@@ -168,6 +168,7 @@ import {
   namedIn,
   redatedByAutomationLines,
 } from './removal/redatedByAutomation.js';
+import { ACCEPT_FLAGS } from './unreadCalls.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { SfSessionError } from './sfFailure.js';
 import { sayCommittedWithHome } from './homeInGit.js';
@@ -446,6 +447,12 @@ replay:
   --sweep-untied                 with --sweep: take too what it lists as tied to nothing of the
                                  replay, refused when another run of this machine wrote to the
                                  other org meanwhile; with --sweep-list, say what it would take
+  --accept-unread-call <Object>@<date>, --accept-unread-job <id>
+                                 with --remove: settle at your word, deleting nothing, a call of
+                                 a replay no sweep can check any more, or a Bulk API job the
+                                 other org can no longer be asked about, as the removal of
+                                 "sandforge frozen" does. Until then a replay of the checkpoint
+                                 into that org is refused. The command ends there
 replays:
   --target <alias|00D…>          the replays into this org alone
 Options:
@@ -845,6 +852,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--link',
       '--replay-config',
       '--max-records',
+      ...ACCEPT_FLAGS,
       ...CHECKPOINT_FIRST_FLAGS.values,
     ],
   },

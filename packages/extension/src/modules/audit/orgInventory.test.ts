@@ -861,6 +861,26 @@ describe('readOrgInventory: the replays of a checkpoint', () => {
     expect((await read()).rows).toEqual([]);
   });
 
+  it('offers the removal of a replay that left a Bulk API job alone, which it reads back', async () => {
+    const folder = replayed(journal, OTHER, CHECKPOINT, ORG, {});
+    rmSync(join(folder, `referenceid-mapping.${organizationKey(ORG)}.json`));
+    killedLoadJournal(folder, ORG, '2026-12-03T10:00:00.000Z', [
+      {
+        at: '2026-12-03T10:01:00.000Z',
+        object: 'Contact',
+        sending: 900,
+        job: '750000000000001AAA',
+      },
+    ]);
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).not.toHaveProperty('inFlightCall');
+    expect(rows[0]?.jobsUnanswered).toHaveLength(1);
+    expect(rows[0]?.takeBack.command?.words).toContain('--remove');
+  });
+
   it('names no journal for the call of a replay taken back whole, which the mapping of the org holds', async () => {
     const folder = replayed(journal, OTHER, CHECKPOINT, ORG, {});
     const call = { objectApiName: 'Contact', rows: 150, at: '2026-12-03T08:00:00.000Z' };
@@ -1043,6 +1063,33 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
     // call, where to look, and the journal to delete once that is done.
     expect(call?.takeBack).toEqual(rows.find((row) => row !== call)?.takeBack);
     expect(call?.takeBack.command?.words.at(-1)).toBe('--preview');
+  });
+
+  it('names the first call a load left open, one that broke said so, and each Bulk API job by its id', async () => {
+    const JOB = '750000000000001AAA';
+    killedLoadJournal(sas, ORG, '2026-12-04T10:00:00.000Z', [
+      { at: '2026-12-04T10:01:00.000Z', object: 'Contact', sending: 150 },
+      { at: '2026-12-04T10:01:00.000Z', object: 'Contact', broken: 150 },
+      { at: '2026-12-04T10:02:00.000Z', object: 'Case', sending: 900, job: JOB },
+    ]);
+
+    const { rows } = await read();
+
+    // One row: its load's.
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      state: 'unfinished',
+      objects: [],
+      inFlightCall: {
+        objectApiName: 'Contact',
+        rows: 150,
+        at: '2026-12-04T10:01:00.000Z',
+        broke: true,
+      },
+      jobsUnanswered: [
+        { job: JOB, objectApiName: 'Case', rows: 900, at: '2026-12-04T10:02:00.000Z' },
+      ],
+    });
   });
 
   it('lists the call of a load killed during its first into the org before its refresh as gone with it', async () => {

@@ -7576,10 +7576,15 @@
       "keptByThePlatform": "In {{org}} von jeder Entfernung behalten — die Plattform löscht diese vom Ladevorgang erstellten Datensätze nicht: {{objects}}",
       "callStopped_one": "Der Aufruf mit {{formatted}} {{object}}-Zeile, während dessen dieser Ladevorgang anhielt",
       "callStopped_other": "Der Aufruf mit {{formatted}} {{object}}-Zeilen, während dessen dieser Ladevorgang anhielt",
+      "callBroke_one": "Der Aufruf mit {{formatted}} {{object}}-Zeile dieses Ladevorgangs, dessen Antwort nie zurückkam",
+      "callBroke_other": "Der Aufruf mit {{formatted}} {{object}}-Zeilen dieses Ladevorgangs, dessen Antwort nie zurückkam",
+      "callJobName": "Der Bulk-API-Job {{job}} von {{object}}",
       "callNamed": "{{call}}: Was {{org}} davon übernommen hat, steht in keiner Datei und bleibt. Jeder Ladevorgang derselben Daten in {{org}} wird abgelehnt, solange der Aufruf genannt bleibt, ein erneuter Ladevorgang eingeschlossen.",
       "callSweep": "Entfernen Sie es mit angehaktem „Zuerst aufräumen“: Das Aufräumen nimmt, was der Benutzer des Ladevorgangs im Fenster des Aufrufs erstellt hat, und erledigt den Aufruf, sobald nichts mehr davon übrig ist.",
       "callWord": "Nichts, was der Ladevorgang erstellt hat, ist in {{org}} übrig, um den Aufruf in seinem Fenster zu verorten, und kein Aufräumen erledigt ihn. Sobald Sie sicher sind, dass nichts davon übrig ist, erledigt ihn die Befehlszeile auf Ihr Wort, ohne etwas zu löschen:",
       "callJob": "Er kann als Bulk-API-Job gelaufen sein, den {{org}} bis zu seinem Ende ausführt, was auch immer den Ladevorgang angehalten hat, und den nichts mit seiner Id nennt: Kein Aufräumen erledigt ihn. Sobald Sie sich um das gekümmert haben, was er hinterlassen hat, entfernen Sie den Ladevorgang ganz; dann erledigt ihn die Befehlszeile auf Ihr Wort, ohne etwas zu löschen:",
+      "callJobNamed": "{{call}}: {{org}} führt ihn bis zu seinem Ende aus, was auch immer aus dem Ladevorgang wurde. Das Entfernen des Ladevorgangs oder ein erneutes Laden derselben Daten liest ihn zuerst über seine Id zurück, und was er erstellt hat, geht mit diesem Ladevorgang.",
+      "callJobWord": "Wenn {{org}} zu dem Job nicht mehr befragt werden kann und Sie sicher sind, dass nichts von ihm übrig ist, erledigt ihn die Befehlszeile auf Ihr Wort, ohne etwas zu löschen:",
       "callSettled": "{{call}} ist erledigt: Das Aufräumen hat in seinem Fenster nichts mehr davon gefunden, und kein Ladevorgang in {{org}} wird mehr seinetwegen abgelehnt.",
       "callStillNamed": "{{call}} bleibt genannt, und jeder Ladevorgang derselben Daten in {{org}} bleibt seinetwegen abgelehnt. Die Zeile unten sagt, warum, und was ihn nimmt."
     },
@@ -7739,6 +7744,10 @@
         "explanation": "Seit der Anzeige dieses Ladevorgangs wurde ein anderer verzeichnet, und nichts wurde entfernt.",
         "action": "Prüfen Sie, was eine Entfernung jetzt nimmt, und bestätigen Sie dann erneut."
       },
+      "loadJobEnded": {
+        "explanation": "Ein Bulk-API-Job dieses Ladevorgangs hatte nicht geantwortet: Jetzt zurückgelesen, ist er beendet, und was er erstellt hat, wird mit diesem Ladevorgang genannt. Nichts wurde entfernt.",
+        "action": "Prüfen Sie, was eine Entfernung jetzt nimmt, und bestätigen Sie dann erneut."
+      },
       "targetRefreshed": {
         "explanation": "Die Ziel-Org wurde nach dem Ladevorgang aktualisiert: Die von ihm erstellten Datensätze sind mit der Aktualisierung verschwunden, und nichts wurde geändert.",
         "action": "Laden Sie das Dataset erneut."
@@ -7893,6 +7902,8 @@
         "keptByThePlatform": "In {{org}} von jedem Entfernen behalten — die Plattform löscht diese von der Wiedergabe angelegten Datensätze nicht: {{objects}}",
         "callStopped_one": "Der Aufruf mit {{formatted}} {{object}}-Zeile, während dessen diese Wiedergabe anhielt",
         "callStopped_other": "Der Aufruf mit {{formatted}} {{object}}-Zeilen, während dessen diese Wiedergabe anhielt",
+        "callBroke_one": "Der Aufruf mit {{formatted}} {{object}}-Zeile dieser Wiedergabe, dessen Antwort nie zurückkam",
+        "callBroke_other": "Der Aufruf mit {{formatted}} {{object}}-Zeilen dieser Wiedergabe, dessen Antwort nie zurückkam",
         "automationTitle": "Was {{org}} ausführt, wenn diese Wiedergabe zurückgenommen wird",
         "automationLoading": "Wird gelesen, was {{org}} ausführt, wenn diese Wiedergabe zurückgenommen wird…",
         "automationIntro": "Wenn diese Wiedergabe zurückgenommen wird, führt {{org}} aus:",
@@ -7911,6 +7922,7 @@
         "maxRecords": "Die Wiedergabe würde mehr Datensätze anlegen, als ihre Simulation gezählt hat: Die Org oder der Prüfpunkt hat sich seitdem geändert, und nichts wurde geschrieben. Simulieren Sie erneut.",
         "noLoad": "Keine Wiedergabe dieses Prüfpunkts in diese Org ist auf diesem Rechner verzeichnet, und nichts wurde geändert. Geben Sie ihn zuerst dort wieder.",
         "loadChanged": "Seit diese Wiedergabe angezeigt wurde, wurde eine andere in diese Org verzeichnet, und nichts wurde entfernt. Prüfen Sie, was ein Entfernen jetzt nimmt, und bestätigen Sie es erneut.",
+        "loadJobEnded": "Ein Bulk-API-Job dieser Wiedergabe hatte nicht geantwortet: Jetzt zurückgelesen, ist er beendet, und was er erstellt hat, wird mit dieser Wiedergabe genannt. Nichts wurde entfernt. Prüfen Sie, was ein Entfernen jetzt nimmt, und bestätigen Sie es erneut.",
         "targetRefreshed": "Die Org wurde nach der Wiedergabe aktualisiert: Die angelegten Datensätze sind mit der Aktualisierung verschwunden, und nichts wurde geändert. Geben Sie den Prüfpunkt erneut wieder.",
         "loadStopped": "Die letzte Wiedergabe hat mittendrin angehalten und keinen Zählvertrag geschrieben, und nichts wurde geprüft. Entfernen Sie sie, geben Sie dann erneut wieder und prüfen Sie.",
         "loadRemoved": "Die von der letzten Wiedergabe angelegten Datensätze wurden entfernt: Es gibt nichts zu prüfen. Geben Sie erneut wieder und prüfen Sie dann.",

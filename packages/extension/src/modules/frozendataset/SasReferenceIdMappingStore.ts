@@ -40,6 +40,17 @@ import type {
 } from '@sandforge/shared';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
+import type { JobCreatedRead } from '../sync/inFlightJob.js';
+import {
+  LoadCallsTold,
+  callsOpenOf,
+  callsUnansweredOf,
+  isCall,
+  withCallSettled,
+  type CallsUnanswered,
+  type JournalCall,
+  type LoadCallSettledBy,
+} from './loadOpenCalls.js';
 import { SasPathGuard, orgFileKey } from './SasPathGuard.js';
 import { SAS_FILE_WRITE, makeSasFolder } from './sasFolder.js';
 import type {
@@ -98,22 +109,37 @@ const journalBatchSchema = z.object({
   at: z.string().min(1).max(40),
   object: z.string().regex(OBJECT_NAME),
   created: z.array(z.tuple([z.string().min(1).max(400), z.string().regex(RECORD_ID)])).max(10_000),
+  /**
+   * Of records read back from a Bulk API job since: the job, when the org
+   * dated its end, and `more` on every line of them but the last — cut short
+   * between two, the job is read back again.
+   */
+  job: z.string().regex(RECORD_ID).optional(),
+  jobEndedAt: z.string().min(1).max(40).optional(),
+  more: z.literal(true).optional(),
 });
 
-/** One line of a journal: a call about to go, of so many rows of an object. */
+/**
+ * One line of a journal: a call about to go, of so many rows of an object;
+ * with `job`, that call said again as the Bulk API job the org opened for it,
+ * before the job is closed.
+ */
 const journalSendingSchema = z.object({
   at: z.string().min(1).max(40),
   object: z.string().regex(OBJECT_NAME),
   sending: z.number().int().positive().max(100_000_000),
+  job: z.string().regex(RECORD_ID).optional(),
 });
 
-/**
- * What settled a call a load stopped during: a sweep, or its listing, that
- * looked through the call's window on its object and found nothing of it
- * there; or the person, who accepted it when nothing of the load was left in
- * the org to date that window (`--accept-unread-call`).
- */
-export type LoadCallSettledBy = 'sweep' | 'sweep-list' | 'accepted';
+/** One line of a journal: the REST call of `at` broke once it was out, its answer never back. */
+const journalBrokenSchema = z.object({
+  at: z.string().min(1).max(40),
+  object: z.string().regex(OBJECT_NAME),
+  broken: z.number().int().positive().max(100_000_000),
+});
+
+/** What settled a call, as the lines of a journal and the file name it. */
+const settledBySchema = z.enum(['sweep', 'sweep-list', 'accepted', 'job']);
 
 /**
  * A line a removal adds to the journal of a load that stopped during a call,
@@ -125,7 +151,7 @@ const journalCallSettledSchema = z.object({
     object: z.string().regex(OBJECT_NAME),
     /** The date of the call it settles, as the call's own line gives it. */
     at: z.string().min(1).max(40),
-    by: z.enum(['sweep', 'sweep-list', 'accepted']),
+    by: settledBySchema,
     /** When, on this machine's clock. */
     settledAt: z.string().min(1).max(40),
   }),
@@ -139,45 +165,23 @@ const journalHeadSchema = z.object({
     runUserId: z.string().regex(RECORD_ID).optional(),
     /** The Organization Id the target answered with; absent from journals written before it was kept. */
     organizationId: z.string().regex(RECORD_ID).optional(),
+    /**
+     * Set by a journal that names each Bulk API job by its id before the job
+     * is closed: a call with no job after it is a REST call, or a job the org
+     * never processed.
+     */
+    jobsNamed: z.literal(true).optional(),
   }),
 });
 
-/**
- * The call a load's journal names under way: written down before it went,
- * and no answer after it. The target took up to `rows` records of it, whose
- * ids never came back.
- */
-export interface JournalCall {
-  objectApiName: string;
-  rows: number;
-  /** When it went, on this machine's clock: a call tried again, the last time it was said. */
-  at: string;
-  /**
-   * Once a sweep, its listing or the person settled it: what did, and when.
-   * A call settled is no call {@link SasReferenceIdMappingStore.stoppedCalls}
-   * names; it stays with its load, which it dates.
-   */
-  settlement?: { by: LoadCallSettledBy; settledAt: string };
-}
-
-/** Whether `call` is the call a line names: its object, and the same instant. */
-function isCall(
-  call: Pick<JournalCall, 'objectApiName' | 'at'>,
-  object: string,
-  at: string,
-): boolean {
-  return call.objectApiName === object && Date.parse(call.at) === Date.parse(at);
-}
-
-/** A journal read back: its load, and the call it names under way. */
-interface JournalRead {
+/** A journal read back: its load, and the calls it names with no answer. */
+interface JournalRead extends CallsUnanswered {
   startedAt: string;
   pid: number;
   /** The org the load wrote to, when its journal says it. */
   organizationId?: string;
   /** Absent for a journal that names no record the load created. */
   load?: LoadPayload;
-  inFlight?: JournalCall;
 }
 
 /**
@@ -201,8 +205,9 @@ function laterOf(a: string | undefined, b: string | undefined): string | undefin
 
 /**
  * A journal read back: its records by key, what it created per object in the
- * order it wrote them, and the call under way when it stopped — the last one
- * said with no answer after it. Undefined for a journal that names no load.
+ * order it wrote them, the call under way when it stopped — the last one said
+ * with no answer after it —, and every other call no answer came for
+ * (`LoadCallsTold`). Undefined for a journal that names no load.
  */
 function readJournal(text: string): JournalRead | undefined {
   let head: z.infer<typeof journalHeadSchema>['journal'] | undefined;
@@ -213,7 +218,8 @@ function readJournal(text: string): JournalRead | undefined {
   let firstSent: string | undefined;
   /** Whether a batch answered before any call was said: a journal written before calls were. */
   let answeredUnsaid = false;
-  let inFlight: JournalCall | undefined;
+  let calls = new LoadCallsTold(false);
+  let jobEndedAt: string | undefined;
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     let value: unknown;
@@ -225,49 +231,65 @@ function readJournal(text: string): JournalRead | undefined {
     }
     if (!head) {
       const parsed = journalHeadSchema.safeParse(value);
-      if (parsed.success) head = parsed.data.journal;
+      if (parsed.success) {
+        head = parsed.data.journal;
+        calls = new LoadCallsTold(head.jobsNamed === true);
+      }
       continue;
     }
     const sending = journalSendingSchema.safeParse(value);
     if (sending.success) {
-      const { object, sending: rows, at } = sending.data;
-      inFlight = { objectApiName: object, rows, at };
+      const { object, sending: rows, at, job } = sending.data;
+      calls.sending(object, rows, at, job);
       if (!answeredUnsaid) firstSent ??= at;
+      continue;
+    }
+    const broken = journalBrokenSchema.safeParse(value);
+    if (broken.success) {
+      calls.broke(broken.data.object, broken.data.broken, broken.data.at);
       continue;
     }
     // Settled since: the call stays, and dates the load, but is no longer under way.
     const settled = journalCallSettledSchema.safeParse(value);
     if (settled.success) {
       const { object, at, by, settledAt } = settled.data.callSettled;
-      if (inFlight && isCall(inFlight, object, at))
-        inFlight = { ...inFlight, settlement: { by, settledAt } };
+      calls.settled(object, at, { by, settledAt });
       continue;
     }
     const batch = journalBatchSchema.safeParse(value);
     if (!batch.success) continue;
     if (firstSent === undefined) answeredUnsaid = true;
-    // Answered: the call said before it is no longer under way.
-    inFlight = undefined;
+    // Answered: the call said before it is no longer under way. Read back
+    // from its job since, that job is, whatever was said after it.
+    if (batch.data.job === undefined) calls.answered();
+    else if (!batch.data.more) calls.jobAnswered(batch.data.job);
     if (batch.data.created.length === 0) continue;
+    jobEndedAt = laterOf(jobEndedAt, batch.data.jobEndedAt);
     const keys = byObject.get(batch.data.object) ?? [];
     for (const [key, id] of batch.data.created) {
       if (!Object.prototype.hasOwnProperty.call(mapping, key)) keys.push(key);
       mapping[key] = id;
     }
     byObject.set(batch.data.object, keys);
-    last = batch.data.at;
+    // The records of a job read back since are dated when it went: the load
+    // is named by its last write, which reading a job back does not move.
+    last = laterOf(last, batch.data.at);
   }
   if (!head) return undefined;
+  const unanswered = calls.ofAStoppedLoad();
   const read: JournalRead = {
     startedAt: head.startedAt,
     pid: head.pid,
     ...(head.organizationId ? { organizationId: head.organizationId } : {}),
-    ...(inFlight ? { inFlight } : {}),
+    ...unanswered,
   };
   if (last === undefined || Object.keys(mapping).length === 0) return read;
-  // Its last write is the call under way, when one is: what the target took
-  // of it, it took after the call went.
-  const endedAt = laterOf(last, inFlight?.at) ?? last;
+  // Its last write is the last call no answer came for, when one is: what
+  // the target took of it, it took after the call went.
+  const endedAt = callsUnansweredOf(unanswered).reduce(
+    (latest, call) => laterOf(latest, call.at) ?? latest,
+    last,
+  );
   return {
     ...read,
     load: {
@@ -284,7 +306,8 @@ function readJournal(text: string): JournalRead | undefined {
       ...(head.runUserId ? { runUserId: head.runUserId } : {}),
       // Kept with the load once a mapping holds it: its journal then goes,
       // and the call with it, which a removal or a reload never named again.
-      ...(inFlight ? { inFlight } : {}),
+      ...unanswered,
+      ...(jobEndedAt !== undefined ? { jobEndedAt } : {}),
     },
   };
 }
@@ -327,6 +350,8 @@ export interface StoppedCall {
   loadedAt?: string;
   /** When a removal of the load last ran, once one did: what it took of the call is recorded nowhere. */
   removedAt?: string;
+  /** Of a Bulk API job just asked about that stays open: what the org said of it (`readLoadJobs`). */
+  jobRead?: JobCreatedRead;
   /**
    * When the load's first call went and its last that created records
    * answered ({@link LoadCallsSpan}); absent for a load that named no record,
@@ -523,8 +548,22 @@ interface LoadPayload {
    * stopped between two calls.
    */
   inFlight?: JournalCall;
-  /** Of a load read from its journal, when its calls went and answered ({@link LoadCallsSpan}). */
+  /**
+   * Every other call of the load no answer came for, the load ended or not:
+   * one that broke once it was out, or a Bulk API job whose state could not
+   * be read, each with what settled it once something did.
+   */
+  unanswered?: JournalCall[];
+  /**
+   * When its calls went and answered ({@link LoadCallsSpan}): of a load read
+   * from its journal, or that ended with a call no answer came for.
+   */
   calls?: LoadCallsSpan;
+  /**
+   * Once a Bulk API job of the load was read back by its id: when the org
+   * dated its end. The load wrote until then, whatever stopped it before.
+   */
+  jobEndedAt?: string;
 }
 
 /** On-disk shape of the persisted mapping: the last load, and the ones it kept. */
@@ -584,9 +623,12 @@ const journalCallSchema = z.object({
   objectApiName: z.string().regex(OBJECT_NAME),
   rows: z.number().int().positive(),
   at: z.string().min(1).max(40),
+  job: z.string().regex(RECORD_ID).optional(),
+  broke: z.literal(true).optional(),
+  jobsNamed: z.literal(true).optional(),
   settlement: z
     .object({
-      by: z.enum(['sweep', 'sweep-list', 'accepted']),
+      by: settledBySchema,
       settledAt: z.string().min(1).max(40),
     })
     .optional(),
@@ -631,7 +673,9 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
   const lateEarlier = readAs(z.array(recordIdSchema), raw.lateEarlier);
   const countedEarlier = readAs(lastModifiedSchema, raw.countedEarlier);
   const inFlight = readAs(journalCallSchema, raw.inFlight);
+  const unanswered = readAs(z.array(journalCallSchema).nonempty(), raw.unanswered);
   const calls = readAs(callsSpanSchema, raw.calls);
+  const jobEndedAt = readAs(z.string().min(1).max(40), raw.jobEndedAt);
   return {
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
     mapping,
@@ -649,7 +693,9 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
     ...(lateEarlier ? { lateEarlier } : {}),
     ...(countedEarlier ? { countedEarlier } : {}),
     ...(inFlight ? { inFlight } : {}),
+    ...(unanswered ? { unanswered } : {}),
     ...(calls ? { calls } : {}),
+    ...(jobEndedAt !== undefined ? { jobEndedAt } : {}),
   };
 }
 
@@ -700,8 +746,12 @@ export interface RecordedLoad {
    * object. Absent for a load that ended, or stopped between two calls.
    */
   inFlight?: JournalCall;
+  /** Every other call of the load no answer came for, settled or not: see `LoadPayload.unanswered`. */
+  unanswered?: JournalCall[];
   /** When its calls went and answered, as its journal dated them ({@link LoadCallsSpan}). */
   calls?: LoadCallsSpan;
+  /** When the org dated the end of a Bulk API job of the load read back since: it wrote until then. */
+  jobEndedAt?: string;
   /**
    * Set once a removal of the records the load created deleted some, or found
    * some gone, cancelled or not. The load is still to remove while its
@@ -860,13 +910,13 @@ function stillNamesSome(load: LoadPayload): boolean {
 }
 
 /**
- * Whether a load holds a call it stopped during that nothing settled: kept
- * with it, whatever is left of its records, until a sweep or the person
- * settles it. Let go with a load whose records all went, the call left the
- * sas unsettled, and no load was refused for it any more.
+ * Whether a load holds a call no answer came for that nothing settled: kept
+ * with it, whatever is left of its records, until its job, a sweep or the
+ * person settles it. Let go with a load whose records all went, the call left
+ * the sas unsettled, and no load was refused for it any more.
  */
 function holdsACallOpen(load: LoadPayload): boolean {
-  return load.inFlight !== undefined && load.inFlight.settlement === undefined;
+  return callsOpenOf(load).length > 0;
 }
 
 /**
@@ -934,6 +984,12 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   /** The journals being retired once their load's mapping was written, by path. */
   private readonly retiring = new Map<string, () => Promise<void>>();
 
+  /** What the load of each journal being written leaves unanswered, by path, for its mapping to keep. */
+  private readonly leftUnanswered = new Map<
+    string,
+    () => CallsUnanswered & { calls?: LoadCallsSpan }
+  >();
+
   /**
    * The journal of the load that begins at `startedAt`: see {@link LoadJournal}.
    * Its file is begun with the load's first call, and goes once the load's
@@ -945,8 +1001,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     let begun = false;
     let retired = false;
     let createdSome = false;
-    /** Whether a call was said and not answered yet: its answer is written, even with nothing. */
-    let awaiting = false;
+    /** Its calls as they go and answer: one waiting has its answer written, even with nothing. */
+    const calls = new LoadCallsTold(true);
+    let lastCreatedAt: string | undefined;
     let runUserId: string | undefined;
     let writes: Promise<void> = Promise.resolve();
     let failure: string | undefined;
@@ -970,6 +1027,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
                 pid: process.pid,
                 ...(runUserId ? { runUserId } : {}),
                 ...(organizationId ? { organizationId } : {}),
+                jobsNamed: true,
               },
             };
             await fs.appendFile(file, `${JSON.stringify(head)}\n`, SAS_FILE_WRITE);
@@ -990,21 +1048,31 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       await fs.rm(file, { force: true });
     };
     this.retiring.set(file, retire);
+    this.leftUnanswered.set(file, () => {
+      const left = calls.ofAnEndedLoad();
+      if (!left.unanswered) return {};
+      const first = calls.firstSentAt ?? startedAt.toISOString();
+      return { ...left, calls: { first, last: lastCreatedAt ?? first } };
+    });
     return {
       writtenAs: (userId) => {
         if (RECORD_ID.test(userId)) runUserId = userId;
       },
-      sending: (objectApiName, rows) => {
+      sending: (objectApiName, rows, jobId) => {
         if (!OBJECT_NAME.test(objectApiName) || !Number.isInteger(rows) || rows <= 0) {
           return Promise.resolve();
         }
-        awaiting = true;
+        const at = this.now().toISOString();
+        const job = jobId !== undefined && RECORD_ID.test(jobId) ? jobId : undefined;
+        calls.sending(objectApiName, rows, at, job);
         const line = append({
-          at: this.now().toISOString(),
+          at,
           object: objectApiName,
           sending: rows,
+          ...(job !== undefined ? { job } : {}),
         }).then((notKept) => {
           if (notKept !== undefined) {
+            calls.notSent();
             throw new Error(
               `The load's journal could not take the line of a call of ${rows} ` +
                 `${objectApiName} row(s): ${notKept}`,
@@ -1016,10 +1084,16 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         line.catch(() => undefined);
         return line;
       },
+      broken: (objectApiName, rows) => {
+        if (!OBJECT_NAME.test(objectApiName) || !Number.isInteger(rows) || rows <= 0) return;
+        const at = calls.last?.at ?? this.now().toISOString();
+        calls.broke(objectApiName, rows, at);
+        void append({ at, object: objectApiName, broken: rows });
+      },
       created: (objectApiName, records) => {
         const valid = records.filter(([key, id]) => key !== '' && RECORD_ID.test(id));
-        const answering = awaiting;
-        awaiting = false;
+        const answering = calls.awaiting;
+        calls.answered();
         if (valid.length === 0) {
           // The call said before it answered, with nothing created: without
           // its line, it would be read as the call a killed load had under way.
@@ -1029,9 +1103,10 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
           return;
         }
         createdSome = true;
+        lastCreatedAt = this.now().toISOString();
         for (let from = 0; from < valid.length; from += 10_000) {
           void append({
-            at: this.now().toISOString(),
+            at: lastCreatedAt,
             object: objectApiName,
             created: valid.slice(from, from + 10_000),
           });
@@ -1044,8 +1119,11 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       close: async () => {
         await writes;
         this.retiring.delete(file);
-        // Kept when it names records no mapping holds: a load that stopped.
-        if (retired || !createdSome) await fs.rm(file, { force: true });
+        this.leftUnanswered.delete(file);
+        // Kept when it names records, or a call no answer came for, that no
+        // mapping holds: a load that stopped.
+        const named = createdSome || calls.ofAnEndedLoad().unanswered !== undefined;
+        if (retired || !named) await fs.rm(file, { force: true });
         retired = true;
         JOURNALS_WRITING.delete(file);
       },
@@ -1112,29 +1190,28 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       recorded.some((load) => holdsACallOpen(load) && saysItsOrg(load)) &&
       (await this.writtenToAnotherOrg(payload));
     const held = recorded.flatMap((load): StoppedCall[] => {
-      if (!holdsACallOpen(load) || !load.inFlight) return [];
+      const open = callsOpenOf(load);
+      if (open.length === 0) return [];
       const loadedAt = endedAtOf(load);
       const journal = journalOf.get(loadedAt)?.file;
       if (ofAnotherOrg && saysItsOrg(load)) return [];
-      return [
-        {
-          call: load.inFlight,
-          startedAt: load.load?.startedAt ?? loadedAt,
-          ...(journal !== undefined ? { journal } : {}),
-          loadedAt,
-          ...(load.removal ? { removedAt: load.removal.removedAt } : {}),
-          ...(load.calls ? { calls: load.calls } : {}),
-          ...(load.created?.some((object) => object.referenceIds.length > 0)
-            ? { namesRecords: true as const }
-            : {}),
-        },
-      ];
+      return open.map((call) => ({
+        call,
+        startedAt: load.load?.startedAt ?? loadedAt,
+        ...(journal !== undefined ? { journal } : {}),
+        loadedAt,
+        ...(load.removal ? { removedAt: load.removal.removedAt } : {}),
+        ...(load.calls ? { calls: load.calls } : {}),
+        ...(load.created?.some((object) => object.referenceIds.length > 0)
+          ? { namesRecords: true as const }
+          : {}),
+      }));
     });
     const unnamed: StoppedCall[] = [];
     for (const { file, read } of scanned) {
-      if (!read.inFlight || read.inFlight.settlement || read.load) continue;
-      if (await this.writtenToAnotherOrg(read)) continue;
-      unnamed.push({ call: read.inFlight, startedAt: read.startedAt, journal: file });
+      const open = read.load ? [] : callsOpenOf(read);
+      if (open.length === 0 || (await this.writtenToAnotherOrg(read))) continue;
+      unnamed.push(...open.map((call) => ({ call, startedAt: read.startedAt, journal: file })));
     }
     return {
       stopped: [...held, ...unnamed].sort((a, b) => Date.parse(b.call.at) - Date.parse(a.call.at)),
@@ -1180,11 +1257,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     );
     if (!open) {
       if (loadedAt === undefined) return false;
-      const held = (await this.recordedLoads()).find((load) => load.endedAt === loadedAt)?.inFlight;
-      return (
-        held !== undefined &&
-        isCall(held, call.objectApiName, call.at) &&
-        held.settlement?.by === by
+      const load = (await this.recordedLoads()).find((one) => one.endedAt === loadedAt);
+      return callsUnansweredOf(load ?? {}).some(
+        (held) => isCall(held, call.objectApiName, call.at) && held.settlement?.by === by,
       );
     }
     if (open.journal !== undefined) {
@@ -1201,15 +1276,99 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const settlement = { by, settledAt };
     const mark = (entry: unknown): boolean => {
       const load = loadPartsOf(entry);
-      if (!load?.inFlight || load.inFlight.settlement || endedAtOf(load) !== open.loadedAt) {
-        return false;
-      }
-      if (!isCall(load.inFlight, call.objectApiName, call.at)) return false;
-      (entry as { inFlight: JournalCall }).inFlight = { ...load.inFlight, settlement };
+      if (!load || endedAtOf(load) !== open.loadedAt) return false;
+      const settled = withCallSettled(load, call, settlement);
+      if (!settled) return false;
+      const { inFlight, unanswered } = settled;
+      Object.assign(entry as CallsUnanswered, {
+        ...(inFlight ? { inFlight } : {}),
+        ...(unanswered ? { unanswered } : {}),
+      });
       return true;
     };
     const earlier: unknown[] = Array.isArray(payload.earlier) ? payload.earlier : [];
     if (!mark(payload) && !earlier.some(mark)) return false;
+    await this.write(payload);
+    return true;
+  }
+
+  /**
+   * Keep what a Bulk API job of a load of the store answered, read back by
+   * its id (`readLoadJobs`): the records it created named with the load that
+   * sent it, as its answer would have named them, and the call open no more.
+   * In the journal that names the job, or, once the file holds the load, in
+   * the file. The rows a job's results give back name no record of the
+   * dataset, so each record is keyed by the job and its place in them: a
+   * removal, a sweep and a reload's purge take it all the same. The load
+   * keeps the date it is named by; when the org dated the job's end is kept
+   * beside it, for its removal not to read what the job wrote as changed
+   * since.
+   *
+   * @param stopped - The call, as {@link stoppedCalls} names it.
+   * @param answer - The ids of the records it created, none for one that
+   *   wrote nothing, and when the org dated its end.
+   * @returns Whether the call was open, and its answer written.
+   */
+  async answerJob(
+    stopped: Pick<StoppedCall, 'call' | 'loadedAt'>,
+    answer: { ids: readonly string[]; endedAt?: string | undefined },
+  ): Promise<boolean> {
+    const { job, objectApiName, at } = stopped.call;
+    const ids = answer.ids.filter((id) => RECORD_ID.test(id));
+    if (job === undefined) return false;
+    if (ids.length === 0) {
+      return this.settleCall(stopped.call, stopped.loadedAt, 'job', this.now().toISOString());
+    }
+    const open = (await this.stoppedCalls()).find(
+      ({ call, loadedAt }) => call.job === job && loadedAt === stopped.loadedAt,
+    );
+    if (!open) return false;
+    const pairs = ids.map((id, index): [string, string] => [`job:${job}:${index + 1}`, id]);
+    if (open.journal !== undefined) {
+      const lines: string[] = [];
+      for (let from = 0; from < pairs.length; from += 10_000) {
+        lines.push(
+          JSON.stringify({
+            at,
+            object: objectApiName,
+            created: pairs.slice(from, from + 10_000),
+            job,
+            ...(answer.endedAt !== undefined ? { jobEndedAt: answer.endedAt } : {}),
+            ...(from + 10_000 < pairs.length ? { more: true } : {}),
+          }),
+        );
+      }
+      // On lines of their own: the process killed may have cut its last one short.
+      await fs.appendFile(
+        this.guard.assertOutsideRepo(open.journal),
+        `\n${lines.join('\n')}\n`,
+        SAS_FILE_WRITE,
+      );
+      return true;
+    }
+    const payload = await this.readFile();
+    if (payload === undefined) return false;
+    const settlement = { by: 'job' as const, settledAt: this.now().toISOString() };
+    const keep = (entry: unknown): boolean => {
+      const load = loadPartsOf(entry);
+      if (!load || endedAtOf(load) !== open.loadedAt) return false;
+      const settled = withCallSettled(load, open.call, settlement);
+      if (!settled) return false;
+      const jobEndedAt = laterOf(load.jobEndedAt, answer.endedAt);
+      Object.assign(entry as LoadPayload, {
+        mapping: { ...load.mapping, ...Object.fromEntries(pairs) },
+        created: [
+          ...(load.created ?? []),
+          { objectApiName, referenceIds: pairs.map(([key]) => key) },
+        ],
+        ...(settled.inFlight ? { inFlight: settled.inFlight } : {}),
+        ...(settled.unanswered ? { unanswered: settled.unanswered } : {}),
+        ...(jobEndedAt !== undefined ? { jobEndedAt } : {}),
+      });
+      return true;
+    };
+    const earlier: unknown[] = Array.isArray(payload.earlier) ? payload.earlier : [];
+    if (!keep(payload) && !earlier.some(keep)) return false;
     await this.write(payload);
     return true;
   }
@@ -1340,7 +1499,9 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...(load.writtenBetween ? { writtenBetween: load.writtenBetween } : {}),
       ...(load.sweepWindow ? { sweepWindow: load.sweepWindow } : {}),
       ...(load.inFlight ? { inFlight: load.inFlight } : {}),
+      ...(load.unanswered ? { unanswered: load.unanswered } : {}),
       ...(load.calls ? { calls: load.calls } : {}),
+      ...(load.jobEndedAt !== undefined ? { jobEndedAt: load.jobEndedAt } : {}),
       ...(load.removal ? { removal: load.removal } : {}),
       removalStamps: load.removalStamps ?? {},
       removalSpans: load.removalSpans ?? [],
@@ -1580,6 +1741,10 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
             ...(Object.keys(personContacts).length > 0 ? { personContacts } : {}),
             ...(Object.keys(withTheirRecord).length > 0 ? { withTheirRecord } : {}),
             ...(load.runUserId ? { runUserId: load.runUserId } : {}),
+            // The calls no answer came for go on with the load: let go with
+            // its journal, what the org took of them was named nowhere, and
+            // the next load wrote it a second time.
+            ...this.leftUnanswered.get(this.journalPath(load.startedAt))?.(),
           }
         : {}),
       ...(kept.length > 0 ? { earlier: kept } : {}),

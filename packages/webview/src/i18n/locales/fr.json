@@ -7576,10 +7576,15 @@
       "keptByThePlatform": "Conservés dans {{org}} par toute suppression — la plateforme ne supprime pas ces enregistrements créés par le chargement : {{objects}}",
       "callStopped_one": "L’appel de {{formatted}} ligne {{object}} pendant lequel ce chargement s’est arrêté",
       "callStopped_other": "L’appel de {{formatted}} lignes {{object}} pendant lequel ce chargement s’est arrêté",
+      "callBroke_one": "L’appel de {{formatted}} ligne {{object}} de ce chargement dont la réponse n’est jamais revenue",
+      "callBroke_other": "L’appel de {{formatted}} lignes {{object}} de ce chargement dont la réponse n’est jamais revenue",
+      "callJobName": "Le job Bulk API {{job}} de {{object}}",
       "callNamed": "{{call}} : ce que {{org}} en a pris n’est dans aucun fichier, et reste. Tout chargement des mêmes données dans {{org}} est refusé tant que l’appel reste nommé, rechargement compris.",
       "callSweep": "Supprimez-le avec « Balayer d’abord » coché : le balayage prend ce que l’utilisateur du chargement a créé dans la fenêtre de l’appel, et règle l’appel dès qu’il n’en reste rien.",
       "callWord": "Plus rien de ce que le chargement a créé ne reste dans {{org}} pour situer l’appel dans sa fenêtre, et aucun balayage ne le règle. Une fois sûr qu’il n’en reste rien, la ligne de commande le règle sur votre parole, sans rien supprimer :",
       "callJob": "Il a pu partir en job Bulk API, que {{org}} mène à son terme quoi qui ait arrêté le chargement, et que rien ne nomme par son Id : aucun balayage ne le règle. Une fois traité ce qu’il a laissé, retirez le chargement en entier, puis la ligne de commande le règle sur votre parole, sans rien supprimer :",
+      "callJobNamed": "{{call}} : {{org}} le mène à son terme, quoi qu’il soit arrivé au chargement. Retirer le chargement, ou charger de nouveau les mêmes données, le relit d’abord par son Id, et ce qu’il a créé part avec ce chargement.",
+      "callJobWord": "Quand {{org}} ne peut plus être interrogée sur ce job, et une fois sûr qu’il ne reste rien de ce qu’il a écrit, la ligne de commande le règle sur votre parole, sans rien supprimer :",
       "callSettled": "{{call}} est réglé : le balayage n’en a rien trouvé dans sa fenêtre, et plus aucun chargement dans {{org}} n’est refusé pour lui.",
       "callStillNamed": "{{call}} reste nommé, et tout chargement des mêmes données dans {{org}} reste refusé pour lui. La ligne ci-dessous dit pourquoi, et ce qui le prend."
     },
@@ -7739,6 +7744,10 @@
         "explanation": "Un autre chargement a été enregistré depuis l'affichage de celui-ci, et rien n'a été retiré.",
         "action": "Vérifiez ce qu'un retrait prend maintenant, puis confirmez de nouveau."
       },
+      "loadJobEnded": {
+        "explanation": "Un job Bulk API de ce chargement n'avait pas répondu : relu maintenant, il est terminé, et ce qu'il a créé est nommé avec ce chargement. Rien n'a été retiré.",
+        "action": "Vérifiez ce qu'un retrait prend maintenant, puis confirmez de nouveau."
+      },
       "targetRefreshed": {
         "explanation": "L'org cible a été rafraîchie après le chargement : les enregistrements qu'il a créés sont partis avec le rafraîchissement, et rien n'a été changé.",
         "action": "Chargez de nouveau le jeu de données."
@@ -7893,6 +7902,8 @@
         "keptByThePlatform": "Conservés dans {{org}} par tout retrait — la plateforme ne supprime pas ces enregistrements créés par le rejeu : {{objects}}",
         "callStopped_one": "L’appel de {{formatted}} ligne {{object}} pendant lequel ce rejeu s’est arrêté",
         "callStopped_other": "L’appel de {{formatted}} lignes {{object}} pendant lequel ce rejeu s’est arrêté",
+        "callBroke_one": "L’appel de {{formatted}} ligne {{object}} de ce rejeu dont la réponse n’est jamais revenue",
+        "callBroke_other": "L’appel de {{formatted}} lignes {{object}} de ce rejeu dont la réponse n’est jamais revenue",
         "automationTitle": "Ce que {{org}} exécute quand ce rejeu est retiré",
         "automationLoading": "Lecture de ce que {{org}} exécute quand ce rejeu est retiré…",
         "automationIntro": "Quand ce rejeu est retiré, {{org}} exécute :",
@@ -7911,6 +7922,7 @@
         "maxRecords": "Le rejeu créerait plus d'enregistrements que sa simulation n'en comptait : l'org ou le point de contrôle a changé depuis, et rien n'a été écrit. Simulez de nouveau.",
         "noLoad": "Aucun rejeu de ce point de contrôle dans cette org n'est enregistré sur cette machine, et rien n'a été modifié. Rejouez-le d'abord dans cette org.",
         "loadChanged": "Un autre rejeu dans cette org a été enregistré depuis l'affichage de celui-ci, et rien n'a été retiré. Vérifiez ce qu'un retrait prend maintenant, puis confirmez-le de nouveau.",
+        "loadJobEnded": "Un job Bulk API de ce rejeu n'avait pas répondu : relu maintenant, il est terminé, et ce qu'il a créé est nommé avec ce rejeu. Rien n'a été retiré. Vérifiez ce qu'un retrait prend maintenant, puis confirmez-le de nouveau.",
         "targetRefreshed": "L'org a été rafraîchie après le rejeu : les enregistrements qu'il a créés sont partis avec le rafraîchissement, et rien n'a été modifié. Rejouez le point de contrôle de nouveau.",
         "loadStopped": "Le dernier rejeu s'est arrêté en cours de route sans écrire de contrat de comptage, et rien n'a été vérifié. Retirez-le, puis rejouez et vérifiez.",
         "loadRemoved": "Les enregistrements créés par le dernier rejeu ont été retirés : il n'y a rien à vérifier. Rejouez, puis vérifiez.",

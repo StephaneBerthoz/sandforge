@@ -134,13 +134,18 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
   }
 
   /** The connection to the org, its read of `failing` failing, alone or in a composite request. */
-  function connecting(failing?: (soql: string) => boolean, clockFails = false): void {
+  function connecting(
+    failing?: (soql: string) => boolean,
+    clockFails = false,
+    more: Record<string, unknown> = {},
+  ): void {
     const query = async (soql: string, options?: { scanAll?: boolean }) => {
       if (failing?.(soql)) throw new Error('UNKNOWN_EXCEPTION: the read failed');
       return org.conn.query(soql, options);
     };
     const conn = {
       ...org.conn,
+      ...more,
       query,
       request: compositeOver(query).request,
       soap: {
@@ -204,14 +209,14 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
   }
 
   /** The journal a load killed during `call`, its account and its case written, left in the sas. */
-  function killedJournalWith(call: { at: string; object: string; sending: number }): void {
+  function killedJournalWith(...calls: Array<Record<string, unknown>>): void {
     const lines = [
       { journal: { startedAt: STARTED, pid: GONE, runUserId: USER } },
       { at: '2026-10-01T10:00:01.000Z', object: 'Account', sending: 1 },
       { at: '2026-10-01T10:00:01.500Z', object: 'Account', created: [['Account-000001', ACCOUNT]] },
       { at: '2026-10-01T10:00:02.000Z', object: 'Case', sending: 1 },
       { at: '2026-10-01T10:00:02.500Z', object: 'Case', created: [['Case-000001', CASE]] },
-      call,
+      ...calls,
     ];
     fs.writeFileSync(
       path.join(
@@ -377,6 +382,82 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
 
     expect(answer()?.inFlightCall).toMatchObject({ settled: false, job: true });
     await expect(openCalls()).resolves.toHaveLength(1);
+  });
+
+  it('names and settles each call of a load that left several, one that broke while it went on included', async () => {
+    const broke = { at: '2026-10-01T10:00:05.000Z', object: 'Contact' };
+    killedJournalWith(
+      { ...broke, sending: 2 },
+      { ...broke, broken: 2 },
+      { at: '2026-10-01T10:00:05.100Z', object: 'Contact', created: [] },
+      { at: CALL_AT, object: 'Contact', sending: 3 },
+    );
+    await handler.handle(buildMsg('frozen:status'));
+    const card = posted<BaseMessage & { payload: { status: FrozenStatusInfo } }>(
+      'frozen:status:response',
+    )[0]?.payload.status.loadRecords?.[0];
+    expect(card).toMatchObject({
+      inFlightCall: { ...CALL, datable: true },
+      otherCalls: [{ objectApiName: 'Contact', rows: 2, at: broke.at, broke: true, datable: true }],
+    });
+
+    await remove({ sweep: true });
+
+    expect(answer()?.inFlightCall).toMatchObject({ ...CALL, settled: true });
+    expect(answer()?.otherCalls).toEqual([
+      expect.objectContaining({ rows: 2, broke: true, settled: true }),
+    ]);
+    await expect(openCalls()).resolves.toEqual([]);
+  });
+
+  describe('of a Bulk API job the load named by its id', () => {
+    const JOB = '750000000000001AAA';
+    /** The org, its job in `state`: which wrote the call's contacts. */
+    function withTheJob(state: string): void {
+      killedJournalWith({ at: CALL_AT, object: 'Contact', sending: 900, job: JOB });
+      const job = {
+        check: async () => ({ state }),
+        getSuccessfulResults: async () =>
+          CONTACTS.map((id) => ({ sf__Id: id, sf__Created: 'true' })),
+        abort: async () => undefined,
+      };
+      connecting(undefined, false, { bulk2: { job: () => job } });
+    }
+    const refusal = () =>
+      posted<BaseMessage & { payload: { code: string; message: string } }>('frozen:remove:error')[0]
+        ?.payload;
+
+    it('stops the removal once at the records the job created, which the next one takes with the load', async () => {
+      withTheJob('JobComplete');
+
+      await remove();
+
+      // More than the person confirmed: nothing deleted, and the job said.
+      expect(refusal()).toMatchObject({ code: 'LOAD_JOB_ENDED' });
+      expect(refusal()?.message).toContain(
+        `Bulk API job ${JOB} ended in the org: the 3 Contact record(s) it created are now named ` +
+          `with the load of ${CALL_AT}, and nothing was removed`,
+      );
+      expect(org.deletes).toEqual([]);
+      await expect(openCalls()).resolves.toEqual([]);
+
+      await remove();
+
+      expect(answer()?.status).toBe('success');
+      expect(org.deletes.flatMap(({ ids }) => ids).sort()).toEqual(
+        [ACCOUNT, CASE, ...CONTACTS].sort(),
+      );
+    });
+
+    it('removes the load while the job runs on, the job named still', async () => {
+      withTheJob('InProgress');
+
+      await remove();
+
+      expect(refusal()).toBeUndefined();
+      expect(org.ids('Contact')).toEqual(CONTACTS);
+      await expect(openCalls()).resolves.toHaveLength(1);
+    });
   });
 
   it('settles nothing when the org’s clock cannot be read', async () => {

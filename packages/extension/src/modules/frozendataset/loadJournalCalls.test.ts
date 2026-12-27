@@ -7,10 +7,11 @@ function journalTold(): LoadJournal & { told: unknown[] } {
   const told: unknown[] = [];
   return {
     told,
-    sending: (objectApiName, rows) => {
-      told.push(['sending', objectApiName, rows]);
+    sending: (objectApiName, rows, jobId) => {
+      told.push(['sending', objectApiName, rows, ...(jobId !== undefined ? [jobId] : [])]);
       return Promise.resolve();
     },
+    broken: (objectApiName, rows) => void told.push(['broken', objectApiName, rows]),
     created: (objectApiName, records) => told.push(['created', objectApiName, records]),
     writtenAs: () => undefined,
     flush: async () => undefined,
@@ -101,11 +102,26 @@ describe('journalCallsOf', () => {
     await expect(said).resolves.toBeUndefined();
   });
 
+  it('names a Bulk API job by its id before it is closed, and a call that broke once it was out', async () => {
+    const journal = journalTold();
+    const [, , onUnanswered] = journalCallsOf(journal, 'Contact', ROWS);
+
+    await onUnanswered.opened(2, '750000000000001AAA');
+    onUnanswered.broken(1);
+
+    expect(journal.told).toEqual([
+      ['sending', 'Contact', 2, '750000000000001AAA'],
+      ['broken', 'Contact', 1],
+    ]);
+  });
+
   it('does nothing without a journal', () => {
-    const [onAnswered, onSending] = journalCallsOf(undefined, 'Contact', ROWS);
+    const [onAnswered, onSending, onUnanswered] = journalCallsOf(undefined, 'Contact', ROWS);
 
     expect(() => {
       void onSending(2);
+      void onUnanswered.opened(2, '750000000000001AAA');
+      onUnanswered.broken(2);
       onAnswered(0, []);
     }).not.toThrow();
   });

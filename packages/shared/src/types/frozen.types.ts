@@ -1435,12 +1435,16 @@ export interface FrozenLoadRecordsInfo {
    * load still names records it created, which date the call's window and
    * the org's clock: a removal with its sweep then settles it once nothing of
    * it is left there; otherwise only the person's word, on the command line,
-   * does. Absent when the load stopped during no call, or its call is settled.
+   * does. Or a call that broke once it was out, or a Bulk API job of the load
+   * no answer came for, the load ended or not. Absent when every call of the
+   * load answered, or is settled.
    */
   inFlightCall?: FrozenLoadCallInfo;
+  /** The load's other calls no answer came for that nothing settled yet, when it left several. */
+  otherCalls?: FrozenLoadCallInfo[];
 }
 
-/** A call a load was killed during, as the panel names it: see `FrozenLoadRecordsInfo.inFlightCall`. */
+/** A call of a load no answer came for, as the panel names it: see `FrozenLoadRecordsInfo.inFlightCall`. */
 export interface FrozenLoadCallInfo {
   objectApiName: string;
   rows: number;
@@ -1449,11 +1453,20 @@ export interface FrozenLoadCallInfo {
   /** Whether records of the load are left to date its window, and it went by REST: a sweep can settle it. */
   datable: boolean;
   /**
-   * Set for a call of more rows than a REST call carries: it may have gone as
-   * a Bulk API job, which the org runs on to its end and nothing names by its
-   * id, and which no sweep settles.
+   * Set for a call of more rows than a REST call carries, of a load that did
+   * not keep the ids of its Bulk API jobs: it may have gone as one, which the
+   * org runs on to its end and nothing names by its id, and which no sweep
+   * settles.
    */
   job?: true;
+  /**
+   * The Bulk API job the call is, by its id: read back by it as the load is
+   * removed, or as the data is loaded again, what it created then goes with
+   * the load.
+   */
+  jobId?: string;
+  /** Set for a call that broke once it was out: the load went on, or ended, after it. */
+  broke?: true;
 }
 
 /**
@@ -1507,10 +1520,12 @@ export interface FrozenRemovalResult {
    * made of the call: settled once it looked through the call's window on
    * its object and nothing of it is left there, the org's clock set against
    * the load's records; named still otherwise, `said` saying why and what
-   * takes it. Absent for a load that stopped during no call, or a removal
-   * asked without its sweep.
+   * takes it. Of several, one left named first. Absent for a load every call
+   * of which answered, or a removal asked without its sweep.
    */
   inFlightCall?: FrozenLoadCallInfo & { settled: boolean; said: string };
+  /** What that sweep made of the load's other calls no answer came for, when it left several. */
+  otherCalls?: Array<FrozenLoadCallInfo & { settled: boolean; said: string }>;
 }
 
 /**

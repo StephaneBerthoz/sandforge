@@ -85,6 +85,37 @@ describe('the window of a Frozen load the target did not date', () => {
     expect(last).toBeLessThanOrEqual(Date.parse(CALL.at) + 31_000);
   });
 
+  it('reaches the last of the calls no answer came for, of a load the target dated too', async () => {
+    const written = DATED;
+    const broke = { ...CALL, broke: true as const };
+    const later = { ...broke, objectApiName: 'Case', at: '2026-10-01T10:00:20.000Z' };
+
+    const window = await loadWindowOf(
+      {
+        endedAt: written.last,
+        writtenBetween: written,
+        calls: KILLED.calls!,
+        unanswered: [later, broke],
+      },
+      { org: orgOf(), created: CREATED },
+    );
+
+    expect(window?.first).toBe(written.first);
+    expect(window?.last).toBe(later.at);
+  });
+
+  it('reaches when the org dated the end of a job of the load read back since', async () => {
+    const written = DATED;
+    const jobEndedAt = '2026-10-01T10:03:00.000Z';
+
+    await expect(
+      loadWindowOf(
+        { endedAt: written.last, writtenBetween: written, jobEndedAt },
+        { org: orgOf(), created: CREATED },
+      ),
+    ).resolves.toEqual({ ...written, last: jobEndedAt });
+  });
+
   it('ends at the last record when the org’s clock cannot be read, and the call is past it', async () => {
     const org = orgOf();
     org.serverTime.mockRejectedValue(new Error('UNKNOWN_EXCEPTION'));

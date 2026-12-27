@@ -174,8 +174,8 @@ export interface InventoryRow {
     journal?: string;
   };
   /**
-   * Of a Seed or Sync run, or a clone: the Bulk API jobs the org opened for it that no
-   * line of its file answers, whether it ended or not — killed, or ended by
+   * Of a Seed or Sync run, a clone, or a Frozen load: the Bulk API jobs the org opened for it
+   * that no line of its file answers, whether it ended or not — killed, or ended by
    * an error, while one ran. A job runs on to its end on the org's side, and
    * what it wrote is in no file: its removal reads it back by its id first,
    * and takes what it created. Each by its id, its object, its rows and when

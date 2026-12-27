@@ -616,13 +616,15 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
           await import('../src/modules/frozendataset/SasReferenceIdMappingStore.js');
         const stopped = SasReferenceIdMappingStore.prototype.stoppedCalls;
         const recorded = SasReferenceIdMappingStore.prototype.recordedLoads;
+        // The calls are read twice: for the jobs among them, then to be said.
+        let reads = 0;
         let armed = false;
         const spyCalls = vi.spyOn(SasReferenceIdMappingStore.prototype, 'stoppedCalls');
         spyCalls.mockImplementation(async function (
           this: InstanceType<typeof SasReferenceIdMappingStore>,
         ) {
           const calls = await stopped.call(this);
-          armed = true;
+          armed = ++reads === 2;
           return calls;
         });
         const spyLoads = vi.spyOn(SasReferenceIdMappingStore.prototype, 'recordedLoads');
@@ -730,6 +732,127 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       ).resolves.toMatchObject([{ startedAt: '2026-10-02T10:00:00.000Z' }]);
     });
 
+    /**
+     * A call whose connection dropped once it was out: its rows refused, the
+     * load went on and ended, its mapping the only trace of the call. Kept as
+     * a call that created nothing, what the org took of it was named nowhere.
+     */
+    describe('a call that broke once it was out, of a load that ended', () => {
+      const BROKE = { objectApiName: 'Contact', rows: 3, at: QUICK_AT, broke: true };
+
+      beforeEach(() => {
+        writeFileSync(
+          join(dir, referenceIdMappingFileName(ORG_ID)),
+          JSON.stringify({
+            version: 1,
+            orgId: ORG_ID,
+            updatedAt: QUICK_AT,
+            mapping: { 'Account-000001': ACCOUNT, 'Case-000001': CASE },
+            created: [
+              { objectApiName: 'Account', referenceIds: ['Account-000001'] },
+              { objectApiName: 'Case', referenceIds: ['Case-000001'] },
+            ],
+            load: { startedAt: STARTED, endedAt: '2026-10-01T10:00:04.000Z' },
+            calls: { first: '2026-10-01T10:00:01.000Z', last: '2026-10-01T10:00:02.500Z' },
+            runUserId: USER,
+            unanswered: [{ ...BROKE, jobsNamed: true }],
+          }),
+        );
+      });
+
+      it('is named by the removal, and settled once its sweep took what it left', async () => {
+        expect(await remove('--preview', '--json')).toBe(0);
+        expect(JSON.parse(stdout)).toMatchObject({ inFlightCall: BROKE });
+        expect(stderr).toContain(
+          '  a call of 3 Contact row(s) broke once it was out, its answer never back: ',
+        );
+        await expect(openCalls()).resolves.toHaveLength(1);
+
+        expect(await remove('--sweep', '--yes', '--json')).toBe(0);
+
+        expect(JSON.parse(stdout)).toMatchObject({
+          inFlightCall: { ...BROKE, settled: true, by: 'sweep' },
+        });
+        expect(org.deletes.flatMap(({ ids }) => ids)).toEqual(
+          expect.arrayContaining([...CONTACTS, ACCOUNT, CASE]),
+        );
+        await expect(openCalls()).resolves.toEqual([]);
+      });
+    });
+
+    describe('a Bulk API job of the load', () => {
+      const JOB = '750000000000001AAA';
+      const JOB_LINES = [
+        ...WROTE_ACCOUNT_AND_CASE,
+        { at: QUICK_AT, object: 'Contact', sending: 900, job: JOB },
+      ];
+      const UNANSWERED = { job: JOB, objectApiName: 'Contact', rows: 900, at: QUICK_AT };
+
+      /** The org, its job in `state`, or gone: which wrote the call's contacts. */
+      function withTheJob(state: string | undefined): void {
+        const conn = makeConn({} as never);
+        const job = {
+          check: async () => {
+            if (state === undefined) throw new Error('NOT_FOUND');
+            return { state };
+          },
+          getSuccessfulResults: async () =>
+            CONTACTS.map((id) => ({ sf__Id: id, sf__Created: 'true' })),
+          abort: async () => undefined,
+        };
+        const withJob = { ...conn, bulk2: { job: () => job } };
+        vi.mocked(makeConn).mockReturnValue(withJob as unknown as Connection);
+        vi.mocked(getJsforceConnection).mockResolvedValue(withJob as never);
+      }
+
+      it('is read back by its id, what it created taken with the load, no word asked', async () => {
+        killedJournal(dir, JOB_LINES);
+        withTheJob('JobComplete');
+
+        // A preview names the job, and reads nothing of it.
+        expect(await remove('--preview', '--json')).toBe(0);
+        expect(JSON.parse(stdout)).toMatchObject({ jobsUnanswered: [UNANSWERED] });
+        expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+        expect(stderr).toContain(`  Bulk API job ${JOB} of 900 Contact row(s) runs on to its end`);
+
+        expect(await remove('--yes', '--json')).toBe(0);
+
+        expect(stderr).toContain(
+          `  Bulk API job ${JOB} (Contact): it ended in TGT with 3 record(s) created, now named ` +
+            `with the load of ${QUICK_AT}, and taken back with it\n`,
+        );
+        expect(JSON.parse(stdout)).not.toHaveProperty('jobsUnanswered');
+        expect(org.deletes.flatMap(({ ids }) => ids).sort()).toEqual(
+          [ACCOUNT, CASE, ...CONTACTS].sort(),
+        );
+        await expect(openCalls()).resolves.toEqual([]);
+      });
+
+      it('stays named while it runs on, the load’s own records taken', async () => {
+        killedJournal(dir, JOB_LINES);
+        withTheJob('InProgress');
+
+        await remove('--yes', '--json');
+
+        expect(JSON.parse(stdout)).toMatchObject({
+          jobsUnanswered: [{ ...UNANSWERED, state: 'running' }],
+        });
+        expect(stderr).toContain(`  Bulk API job ${JOB} (Contact): still running in TGT`);
+        await expect(openCalls()).resolves.toHaveLength(1);
+      });
+
+      it('is settled at the person’s word once the org no longer holds it, deleting nothing', async () => {
+        killedJournal(dir, JOB_LINES);
+        withTheJob(undefined);
+
+        expect(await remove('--accept-unread-job', JOB, '--json')).toBe(0);
+
+        expect(JSON.parse(stdout)).toMatchObject({ jobsSettled: [{ job: JOB }] });
+        expect(org.deletes).toEqual([]);
+        await expect(openCalls()).resolves.toEqual([]);
+      });
+    });
+
     describe('at your word', () => {
       it('refuses the word while the load’s records date the call’s window, nothing written', async () => {
         killedJournal(dir, QUICK_LINES);
@@ -824,7 +947,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
           expect(JSON.parse(stdout).refused).toEqual({
             code: 'UNREAD_CALL_READABLE',
             message:
-              '--accept-unread-call: the calls the loads of the sas stopped during could not be ' +
+              '--accept-unread-call: the calls the loads of the sas left open could not be ' +
               'read (EBUSY: resource busy or locked). Nothing was deleted.',
           });
           spy.mockRestore();
@@ -870,7 +993,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         ).rejects.toThrow('process.exit(2)');
         expect(stderr).toContain(
           `--accept-unread-call Contact@2026-10-01T10:00:09.000Z: no load of this sas into TGT ` +
-            `stopped during a call so that nothing settled (it names Contact@${QUICK_AT}).`,
+            `left such a call open (it names Contact@${QUICK_AT}).`,
         );
         await expect(
           remove('--accept-unread-call', `Contact@${QUICK_AT}`, '--sweep-list'),

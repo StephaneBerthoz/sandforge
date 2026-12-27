@@ -13,10 +13,11 @@ import type { OperationOutcome } from '../sync/DataSync.js';
 import type { LoadJournal } from './types.js';
 
 /**
- * The two hooks of an insert (`FrozenDmlWriter.insert`), in the order it
- * takes them. The second hands back the promise of the call's line in the
- * journal (`LoadJournal.sending`), which the writer waits on before the call
- * goes; nothing without a journal.
+ * The hooks of an insert (`FrozenDmlWriter.insert`), in the order it takes
+ * them. The second hands back the promise of the call's line in the journal
+ * (`LoadJournal.sending`), which the writer waits on before the call goes;
+ * so does the third of the line naming a Bulk API job, before the job is
+ * closed. Nothing without a journal.
  */
 export type InsertJournalCalls = [
   onAnswered: (
@@ -25,6 +26,10 @@ export type InsertJournalCalls = [
     at?: readonly number[],
   ) => void,
   onSending: (rows: number) => Promise<void> | undefined,
+  onUnanswered: {
+    opened: (rows: number, jobId: string) => Promise<void> | undefined;
+    broken: (rows: number) => void;
+  },
 ];
 
 /**
@@ -51,5 +56,9 @@ export function journalCallsOf(
         }),
       ),
     (count) => journal?.sending(objectApiName, count),
+    {
+      opened: (count, jobId) => journal?.sending(objectApiName, count, jobId),
+      broken: (count) => journal?.broken(objectApiName, count),
+    },
   ];
 }

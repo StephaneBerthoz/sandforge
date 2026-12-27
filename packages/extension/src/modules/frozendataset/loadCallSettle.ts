@@ -1,9 +1,11 @@
 /**
- * Settling the call a Frozen load was killed during, once the sweep of its
+ * Settling the REST calls of a Frozen load no answer came for — the one it was
+ * killed during, and each that broke once it was out —, once the sweep of its
  * removal, or that sweep's listing, looked through the call's window on its
  * object and nothing of it is left there: as a Seed or Sync removal settles
  * its own (`settleCoveredCall`), the mark written to the sas by its store,
- * which writes it only for a call it holds open.
+ * which writes it only for a call it holds open. A Bulk API job is settled by
+ * no sweep: it is read back by its id (`loadJobs`).
  *
  * Made by the command line after the removal it asked for, and by the
  * panel's removal itself: settled on the command line alone, the panel's
@@ -12,7 +14,12 @@
  */
 
 import { DEFAULT_ROBUSTNESS_CONFIG, SF_LIMITS } from '@sandforge/shared';
-import type { ForgeSweepListing, ForgeSweepResult, FrozenLoadCallInfo } from '@sandforge/shared';
+import type {
+  ForgeSweepListing,
+  ForgeSweepResult,
+  FrozenLoadCallInfo,
+  FrozenRemovalResult,
+} from '@sandforge/shared';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { createdRead } from '../seed/seedRunSweep.js';
 import {
@@ -22,6 +29,7 @@ import {
   settleCoveredCall,
   type CallSettled,
 } from '../sync/inFlightCall.js';
+import { callsOpenOf, type JournalCall } from './loadOpenCalls.js';
 import { loadCreatedRecords } from './loadRecords.js';
 import type {
   RecordedLoad,
@@ -36,19 +44,21 @@ const RECORDS_DATING_STATEMENTS = 2;
  * Whether a call a load stopped during may have been a Bulk API job rather
  * than a REST call: more rows than a REST call carries (`REST_API_BATCH_SIZE`),
  * or than the Bulk API threshold the writer sends one job of all its rows
- * past. Its journal names it as a call, without the job's id, which the org
- * runs on to its end whatever stopped the load: a sweep run before the job
- * ended found nothing of it, and settled the call, the job's rows written
- * after it in no file and no load refused for them. Such a call is settled at
- * the person's word alone, as Sync's jobs are (`acceptUnreadJobs`).
+ * past. The journals written before loads named their jobs name it as a call,
+ * without the job's id, which the org runs on to its end whatever stopped the
+ * load: a sweep run before the job ended found nothing of it, and settled the
+ * call, the job's rows written after it in no file and no load refused for
+ * them. Such a call is settled at the person's word alone. A journal that
+ * names its jobs leaves none to guess at (`JournalCall.jobsNamed`).
  *
  * @param bulkThreshold - The threshold the writer goes by: the default one,
  *   which the command line's loads go by, unless given.
  */
 export function mayBeAJob(
-  call: { rows: number },
+  call: Pick<JournalCall, 'rows' | 'job' | 'broke' | 'jobsNamed'>,
   bulkThreshold: number = DEFAULT_ROBUSTNESS_CONFIG.bulk.threshold,
 ): boolean {
+  if (call.jobsNamed || call.broke || call.job !== undefined) return false;
   return call.rows > Math.min(SF_LIMITS.REST_API_BATCH_SIZE, bulkThreshold);
 }
 
@@ -103,7 +113,9 @@ export interface LoadCallToSettle {
 export async function settleLoadCall(input: LoadCallToSettle): Promise<CallSettled> {
   const { stopped, removal, signal } = input;
   const { rows, objectApiName } = stopped.call;
-  const named = `  the call of ${rows} ${objectApiName} row(s) the run stopped during stays named: `;
+  const named =
+    `  the call of ${rows} ${objectApiName} row(s) ` +
+    `${stopped.call.broke ? 'that broke once it was out' : 'the run stopped during'} stays named: `;
   if ('unread' in input.created) {
     return {
       settled: false,
@@ -117,6 +129,12 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<CallSettl
   const accepting = (call: Pick<StoppedCall['call'], 'objectApiName' | 'at'>): string =>
     `${removalLine} ${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting ` +
     'nothing';
+  if (stopped.call.job !== undefined) {
+    return {
+      settled: false,
+      line: `  ${jobReadBackWords({ ...stopped.call, job: stopped.call.job }, removalLine)}`,
+    };
+  }
   if (mayBeAJob(stopped.call, input.bulkThreshold)) {
     return {
       settled: false,
@@ -162,7 +180,12 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<CallSettl
       firstWrittenAt: stopped.calls?.first ?? stopped.startedAt,
       lastWrittenAt: stopped.calls?.last ?? loadedAt,
     },
-    call: { objectApiName, rows, at: stopped.call.at },
+    call: {
+      objectApiName,
+      rows,
+      at: stopped.call.at,
+      ...(stopped.call.broke ? { broke: true as const } : {}),
+    },
     listing: input.listing,
     ...(input.sweep ? { sweep: input.sweep } : {}),
     // A Frozen removal given the word settles the call and stops there: it
@@ -196,117 +219,162 @@ export function jobWords(
   );
 }
 
-/** What of a load its call is read from. */
-type LoadWithCall = Pick<
+/**
+ * How a Bulk API job of a load the journal names by its id is answered: read
+ * back by that id, what it created going with its load (`loadJobs`).
+ *
+ * @param removal - The removal, as the command line types it.
+ */
+export function jobReadBackWords(
+  call: Pick<StoppedCall['call'], 'objectApiName' | 'rows'> & { job: string },
+  removal: string,
+): string {
+  return (
+    `Bulk API job ${call.job} of ${call.rows} ${call.objectApiName} row(s) runs on to its end in ` +
+    `the org whatever became of the load: ${removal} reads it back by its id, and what it ` +
+    'created goes with the load'
+  );
+}
+
+/** What of a load its calls are read from. */
+type LoadWithCalls = Pick<
   RecordedLoad,
-  'endedAt' | 'startedAt' | 'inFlight' | 'calls' | 'created' | 'mapping'
+  'endedAt' | 'startedAt' | 'inFlight' | 'unanswered' | 'calls' | 'created' | 'mapping'
 >;
 
 /**
- * The call a load was killed during that nothing settled, as the store names
- * it open (`stoppedCalls`): undefined for a load that stopped during none, or
- * whose call is settled.
+ * The calls of a load no answer came for that nothing settled, as the store
+ * names them open (`stoppedCalls`), the one it was killed during first: none
+ * for a load every call of which answered, or was settled.
  */
-export function openCallOfLoad(load: LoadWithCall): StoppedCall | undefined {
-  const call = load.inFlight;
-  if (!call || call.settlement) return undefined;
-  return {
-    call: { objectApiName: call.objectApiName, rows: call.rows, at: call.at },
+export function openCallsOfLoad(load: LoadWithCalls): StoppedCall[] {
+  const namesRecords = loadCreatedRecords(load).some(({ ids }) => ids.length > 0);
+  return callsOpenOf(load).map((call) => ({
+    call,
     startedAt: load.startedAt ?? load.endedAt,
     loadedAt: load.endedAt,
     ...(load.calls ? { calls: load.calls } : {}),
-    ...(loadCreatedRecords(load).some(({ ids }) => ids.length > 0)
-      ? { namesRecords: true as const }
-      : {}),
-  };
+    ...(namesRecords ? { namesRecords: true as const } : {}),
+  }));
 }
 
 /**
- * The call of the load the panel's card shows (`FrozenLoadRecordsInfo`):
- * nothing for a load that stopped during none, or whose call is settled.
+ * The calls of the load the panel's card shows (`FrozenLoadRecordsInfo`):
+ * nothing for a load with none open.
  */
 export function callInfoOf(
-  load: LoadWithCall,
+  load: LoadWithCalls,
   bulkThreshold?: number,
-): { inFlightCall?: FrozenLoadCallInfo } {
-  const open = openCallOfLoad(load);
-  return open ? { inFlightCall: callInfo(open, bulkThreshold) } : {};
+): { inFlightCall?: FrozenLoadCallInfo; otherCalls?: FrozenLoadCallInfo[] } {
+  return firstAndOthers(openCallsOfLoad(load).map((open) => callInfo(open, bulkThreshold)));
+}
+
+/** Calls as an answer names them: the first under the key it always had, the others beside it. */
+function firstAndOthers<T>(calls: readonly T[]): { inFlightCall?: T; otherCalls?: T[] } {
+  const [first, ...others] = calls;
+  return {
+    ...(first !== undefined ? { inFlightCall: first } : {}),
+    ...(others.length > 0 ? { otherCalls: others } : {}),
+  };
 }
 
 /** A call open as the panel names it: datable only while records date it and it went by REST. */
 function callInfo(open: StoppedCall, bulkThreshold: number | undefined): FrozenLoadCallInfo {
-  const job = mayBeAJob(open.call, bulkThreshold);
+  const { call } = open;
+  const job = mayBeAJob(call, bulkThreshold);
   return {
-    objectApiName: open.call.objectApiName,
-    rows: open.call.rows,
-    at: open.call.at,
-    datable: open.namesRecords === true && !job,
+    objectApiName: call.objectApiName,
+    rows: call.rows,
+    at: call.at,
+    datable: open.namesRecords === true && !job && call.job === undefined,
     ...(job ? { job: true as const } : {}),
+    ...(call.job !== undefined ? { jobId: call.job } : {}),
+    ...(call.broke ? { broke: true as const } : {}),
   };
 }
 
+/** What a removal leaves of its load's calls: see {@link removalCallsOf}. */
+export interface RemovalCalls {
+  /** For the removal's answer: nothing without its sweep, which settles nothing. */
+  said: Pick<FrozenRemovalResult, 'inFlightCall' | 'otherCalls'>;
+  /** The first call the removal leaves open; undefined once none is. */
+  left?: { objectApiName: string };
+}
+
 /**
- * What the panel's removal of a load says of the call the load was killed
- * during, once its sweep is through (`FrozenRemovalResult.inFlightCall`):
- * settled by {@link settleLoadCall}, by the listing the sweep read before
- * its first delete and what it left, the org's clock set against the
- * records the load named before the removal took them; named still, with
- * the line that says why, otherwise. Undefined for a load that stopped
- * during no call, or one settled, and for a removal asked without its sweep,
- * which looked through no window and settles nothing.
+ * What the panel's removal of a load says of the load's calls no answer came
+ * for, once its sweep is through (`FrozenRemovalResult.inFlightCall`), those
+ * left open first: each settled by {@link settleLoadCall}, by the listing the
+ * sweep read before its first delete and what it left, the org's clock set
+ * against the records the load named before the removal took them; named
+ * still, with the line that says why, otherwise. A removal asked without its
+ * sweep looked through no window: it settles nothing, and says nothing of
+ * them but that they are left.
  *
  * @param load - The load as the removal read it, before it took its records.
  */
-export async function removalCallOf(input: {
+export async function removalCallsOf(input: {
   store: Pick<SasReferenceIdMappingStore, 'settleCall'>;
-  load: LoadWithCall;
+  load: LoadWithCalls;
   removal: Pick<RemovalOrg, 'serverTime' | 'queryDeleted'>;
   sweeping: { readonly listing: ForgeSweepListing | undefined } | undefined;
   sweep: ForgeSweepResult | undefined;
   signal?: AbortSignal;
   /** The Bulk API threshold the writer goes by: see {@link mayBeAJob}. */
   bulkThreshold?: number;
-}): Promise<(FrozenLoadCallInfo & { settled: boolean; said: string }) | undefined> {
-  const stopped = openCallOfLoad(input.load);
-  if (!stopped || !input.sweeping || !input.sweep) return undefined;
+}): Promise<RemovalCalls> {
+  const open = openCallsOfLoad(input.load);
+  if (open.length === 0) return { said: {} };
+  const { sweeping, sweep } = input;
+  if (!sweeping || !sweep) return { said: {}, left: open[0].call };
   // Read before the removal keeps what it did in the mapping: whatever went
   // wrong here leaves the call named, and the removal recorded all the same.
-  const { sweeping, sweep } = input;
-  const settled = await (async () =>
-    settleLoadCall({
-      store: input.store,
-      stopped,
-      created: loadCreatedRecords(input.load),
-      removal: input.removal,
-      listing: sweeping.listing,
-      sweep,
-      by: 'sweep',
-      ...(input.signal ? { signal: input.signal } : {}),
-      ...(input.bulkThreshold !== undefined ? { bulkThreshold: input.bulkThreshold } : {}),
-    }))().catch((err: unknown) => ({
-    settled: false,
-    line:
-      `the call of ${stopped.call.rows} ${stopped.call.objectApiName} row(s) the run stopped ` +
-      `during stays named: ${err instanceof Error ? err.message : String(err)}`,
-  }));
+  const calls: Array<FrozenLoadCallInfo & { settled: boolean; said: string }> = [];
+  for (const stopped of open) {
+    const settled = await (async () =>
+      settleLoadCall({
+        store: input.store,
+        stopped,
+        created: loadCreatedRecords(input.load),
+        removal: input.removal,
+        listing: sweeping.listing,
+        sweep,
+        by: 'sweep',
+        ...(input.signal ? { signal: input.signal } : {}),
+        ...(input.bulkThreshold !== undefined ? { bulkThreshold: input.bulkThreshold } : {}),
+      }))().catch((err: unknown) => ({
+      settled: false,
+      line:
+        `the call of ${stopped.call.rows} ${stopped.call.objectApiName} row(s) ` +
+        `${stopped.call.broke ? 'that broke once it was out' : 'the run stopped during'} stays ` +
+        `named: ${err instanceof Error ? err.message : String(err)}`,
+    }));
+    calls.push({
+      ...callInfo(stopped, input.bulkThreshold),
+      settled: settled.settled,
+      said: settled.line.trim(),
+    });
+  }
+  const left = calls.filter((call) => !call.settled);
   return {
-    ...callInfo(stopped, input.bulkThreshold),
-    settled: settled.settled,
-    said: settled.line.trim(),
+    said: firstAndOthers([...left, ...calls.filter((call) => call.settled)]),
+    ...(left.length > 0 ? { left: left[0] } : {}),
   };
 }
 
 /**
- * The object of the call the load was killed during that nothing settled,
- * for its sweep to look at (`SweepInput.calledObjects`), as a Seed or Sync
- * run's sweep looks at the object of the call it stopped during: looked at
- * only when a record the load wrote reached it, or the target's automation
+ * The objects of the calls of the load no answer came for that nothing
+ * settled, for its sweep to look at (`SweepInput.calledObjects`), as a Seed or
+ * Sync run's sweep looks at the object of the call it stopped during: looked
+ * at only when a record the load wrote reached it, or the target's automation
  * creates it, the call's object was looked at by no sweep, and what the call
  * left there stayed, the call named for good. Its listing, which the
  * removal's confirmation shows, is read from the same input as the sweep: it
  * lists what the sweep then takes.
  */
-export function calledOf(load: Pick<RecordedLoad, 'inFlight'>): { calledObjects?: string[] } {
-  const call = load.inFlight;
-  return call && !call.settlement ? { calledObjects: [call.objectApiName] } : {};
+export function calledOf(load: Pick<RecordedLoad, 'inFlight' | 'unanswered'>): {
+  calledObjects?: string[];
+} {
+  const objects = [...new Set(callsOpenOf(load).map((call) => call.objectApiName))];
+  return objects.length > 0 ? { calledObjects: objects } : {};
 }

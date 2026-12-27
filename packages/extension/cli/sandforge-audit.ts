@@ -510,7 +510,10 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
                 'or be none,'
               : "in the run's window, from its first write to a minute after its last,") +
             ' and sees no record the job dated later, nor one created since a removal began'
-          : ''),
+          : row.module === 'frozen'
+            ? `; one the org can no longer be asked about is settled by ${ACCEPT_UNREAD_JOB} ` +
+              `${job.job} of the removal, once you are sure nothing of it is left`
+            : ''),
     );
   }
   if (row.resources) {

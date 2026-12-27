@@ -49,10 +49,20 @@ function minute(at: string): string {
  *   and the store of that checkpoint when `--store` named one.
  */
 export function undatedLoadCallWords(
-  call: { rows: number; objectApiName: string; at: string; journal?: string | undefined },
+  call: {
+    rows: number;
+    objectApiName: string;
+    at: string;
+    broke?: true | undefined;
+    journal?: string | undefined;
+  },
   named: boolean,
   replay?: { checkpoint: string; store?: string | undefined },
 ): string {
+  const rows = `${call.rows} ${call.objectApiName} row(s)`;
+  const what = call.broke
+    ? `sent a call of ${rows} that broke once it was out, ${minute(call.at)}`
+    : `stopped during a call of ${rows}, ${minute(call.at)}`;
   if (replay !== undefined) {
     // One file, told by its own name: every replay of the checkpoint, into
     // whatever org, keeps its files in that folder.
@@ -66,7 +76,7 @@ export function undatedLoadCallWords(
         ? `under .replays/ of the store ${replay.store}`
         : "under replays/ of this machine's SandForge folder";
     return (
-      `stopped during a call of ${call.rows} ${call.objectApiName} row(s), ${minute(call.at)}, ` +
+      `${what}, ` +
       'and no record it named is left in the org: what the org took of that call is named ' +
       `nowhere; look for it among the ${call.objectApiName} records the replay's user created ` +
       `from then, and once that is done, delete ${file} in the folder ${replay.checkpoint}, ` +
@@ -74,7 +84,7 @@ export function undatedLoadCallWords(
     );
   }
   return (
-    `stopped during a call of ${call.rows} ${call.objectApiName} row(s), ${minute(call.at)}, ` +
+    `${what}, ` +
     (named
       ? 'and no record the load named is left in the org since'
       : 'before it named a record it created') +

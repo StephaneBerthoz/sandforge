@@ -887,7 +887,25 @@ function loadTakeBack(sasDir: string, alias: string): Pick<InventoryTakeBack, 'c
 }
 
 /**
- * The call a load stopped during, as its row says it, with the end of the
+ * What the calls of a load no answer came for leave on its row: the first
+ * that went by REST — the next one named once it is settled, as of a Seed or a
+ * Sync run —, and each Bulk API job by its id, which its removal reads back.
+ */
+function loadCallsOnRow(
+  stopped: readonly StoppedCall[],
+): Pick<InventoryRow, 'inFlightCall' | 'jobsUnanswered'> {
+  const call = stopped.find((each) => each.call.job === undefined);
+  const jobs = stopped.flatMap(({ call: { job, objectApiName, rows, at } }) =>
+    job !== undefined ? [{ job, objectApiName, rows, at }] : [],
+  );
+  return {
+    ...(call ? { inFlightCall: loadCallOnRow(call) } : {}),
+    ...(jobs.length > 0 ? { jobsUnanswered: jobs } : {}),
+  };
+}
+
+/**
+ * The call a load left without an answer, as its row says it, with the end of the
  * name of the journal that names it: the call of a replay is settled by
  * deleting that file alone. Said as a pattern, it took the journals of the
  * replays into the other orgs, kept in the same folder. The name's start is
@@ -899,6 +917,7 @@ function loadCallOnRow({ call, journal }: StoppedCall): NonNullable<InventoryRow
     objectApiName: call.objectApiName,
     rows: call.rows,
     at: call.at,
+    ...(call.broke ? { broke: true as const } : {}),
     ...(journal !== undefined && at >= 0 ? { journal: journal.slice(at + 1) } : {}),
   };
 }
@@ -918,7 +937,7 @@ async function frozenRows(
       if (matched === undefined) continue;
       const store = new SasReferenceIdMappingStore(sasDir, { guard, orgId: key });
       const loads = await store.recordedLoads();
-      // The calls the loads killed part way had under way that nothing settled.
+      // The calls of the loads no answer came for that nothing settled.
       // A journal that does not read fails the read, as it fails a load: it may
       // name a call. Said unread, the loads of the sas are listed all the same;
       // read with the rest, it took them out of the inventory too.
@@ -928,13 +947,6 @@ async function frozenRows(
       } catch (err: unknown) {
         unread.push({ store: 'sas', folder: sasDir, reason: reasonOf(err) });
       }
-      // The call a load killed part way had under way, by the load: what the
-      // org took of it is in no file, as of a Seed or a Sync run killed so.
-      const calls = new Map(
-        stoppedCalls.flatMap((stopped) =>
-          stopped.loadedAt !== undefined ? [[stopped.loadedAt, stopped] as const] : [],
-        ),
-      );
       /** The line that takes a load of the sas back: its removal's preview, which names its calls too. */
       const takeBack = (state: InventoryRow['state']): InventoryTakeBack =>
         state === 'beforeRefresh'
@@ -952,12 +964,16 @@ async function frozenRows(
         }));
         const { objects, ids } = objectsOf(records);
         const state = matched === 'before' ? 'beforeRefresh' : 'ended';
-        const stopped = state === 'ended' ? calls.get(load.endedAt) : undefined;
-        // A load whose every record named was taken back keeps the call it
-        // stopped during until something settles it, and a load of the sas
-        // is refused for it: left out for leaving no record, the call went
-        // unsaid here while the refusal named it.
-        if (objects.length === 0 && stopped === undefined) continue;
+        // What the org took of these is in no file, as of a Seed or a Sync run
+        // killed during one. A load whose every record named was taken back
+        // keeps them until something settles them, and a load of the sas is
+        // refused for them: left out for leaving no record, a call went unsaid
+        // here while the refusal named it.
+        const calls =
+          state === 'ended'
+            ? stoppedCalls.filter((stopped) => stopped.loadedAt === load.endedAt)
+            : [];
+        if (objects.length === 0 && calls.length === 0) continue;
         rows.push({
           kind: 'frozen',
           module: 'frozen',
@@ -966,7 +982,7 @@ async function frozenRows(
           endedAt: load.endedAt,
           state,
           objects,
-          ...(stopped ? { inFlightCall: loadCallOnRow(stopped) } : {}),
+          ...loadCallsOnRow(calls),
           takeBack: takeBack(state),
           ids,
           until: load.writtenBetween
@@ -981,9 +997,12 @@ async function frozenRows(
       // as stopped as it wrote, with no end and no record: nothing of the load
       // dates the call's window, as of a load whose records all went, which is
       // how `audit --left` tells both from a load whose sweep looks through it
-      // (`undatedLoadCall.ts`). Its removal's preview names the call too.
-      for (const stopped of stoppedCalls) {
-        if (stopped.loadedAt !== undefined) continue;
+      // (`undatedLoadCall.ts`). Its removal's preview names the call too. A
+      // load whose first calls broke may hold several: one row, its load's.
+      const unnamed = stoppedCalls.filter((stopped) => stopped.loadedAt === undefined);
+      for (const stopped of unnamed) {
+        const calls = unnamed.filter((each) => each.startedAt === stopped.startedAt);
+        if (calls[0] !== stopped) continue;
         const state = matched === 'before' ? 'beforeRefresh' : 'unfinished';
         rows.push({
           kind: 'frozen',
@@ -992,7 +1011,7 @@ async function frozenRows(
           startedAt: stopped.startedAt,
           state,
           objects: [],
-          ...(state === 'unfinished' ? { inFlightCall: loadCallOnRow(stopped) } : {}),
+          ...(state === 'unfinished' ? loadCallsOnRow(calls) : {}),
           takeBack: takeBack(state),
           ids: new Map(),
           until: { at: stopped.call.at, clock: 'machine' },
@@ -1118,6 +1137,7 @@ function replayRow(
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
     .at(-1);
   const inFlightCall = loads.find((load) => load.inFlightCall)?.inFlightCall;
+  const jobsUnanswered = loads.flatMap((load) => load.jobsUnanswered ?? []);
   const state = loads.some((load) => load.state === 'beforeRefresh')
     ? 'beforeRefresh'
     : loads.some((load) => load.state === 'unfinished')
@@ -1132,13 +1152,15 @@ function replayRow(
     state,
     objects,
     ...(inFlightCall ? { inFlightCall } : {}),
+    ...(jobsUnanswered.length > 0 ? { jobsUnanswered } : {}),
     ...(store !== undefined ? { replayStore: store } : {}),
     // A replay of which nothing named is left has only its call to look for,
-    // by hand: its removal would say there is nothing to take back.
+    // by hand: its removal would say there is nothing to take back. A Bulk API
+    // job, that removal reads back.
     takeBack:
       state === 'beforeRefresh'
         ? { none: 'beforeRefresh' }
-        : objects.length === 0
+        : objects.length === 0 && jobsUnanswered.length === 0
           ? {}
           : {
               command: {
@@ -1378,10 +1400,11 @@ async function environmentRows(
               ...loads.map((row) => ({
                 ...row,
                 surface: 'env' as const,
-                // Of a load whose call alone is left, the removal that takes
-                // the word that settles it, as outside an environment.
+                // Of a load whose calls alone are left, the removal that takes
+                // the word that settles one, or reads its job back, as outside
+                // an environment.
                 takeBack:
-                  row.inFlightCall !== undefined && row.objects.length === 0
+                  (row.inFlightCall ?? row.jobsUnanswered) !== undefined && row.objects.length === 0
                     ? loadTakeBack(sas, org.lineAlias)
                     : {},
               })),

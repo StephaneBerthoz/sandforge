@@ -4,8 +4,9 @@ import {
   callInfoOf,
   calledOf,
   mayBeAJob,
-  openCallOfLoad,
-  removalCallOf,
+  jobReadBackWords,
+  openCallsOfLoad,
+  removalCallsOf,
   settleLoadCall,
   type LoadCallToSettle,
 } from './loadCallSettle.js';
@@ -115,6 +116,44 @@ describe('settleLoadCall', () => {
     expect(store.settleCall).not.toHaveBeenCalled();
   });
 
+  it('settles a call that broke once it was out as the one a load stopped during', async () => {
+    const broke = { ...CALL, broke: true as const };
+    const { store, settled } = settling({ stopped: { ...STOPPED, call: broke } });
+
+    await expect(settled).resolves.toMatchObject({ settled: true });
+    expect(store.settleCall).toHaveBeenCalledWith(
+      expect.objectContaining({ objectApiName: 'Contact', at: CALL.at }),
+      CALL.at,
+      'sweep',
+      expect.any(String),
+    );
+    const undated = settling({ stopped: { ...STOPPED, call: broke }, created: [] });
+    expect((await undated.settled).line).toContain(
+      'the call of 3 Contact row(s) that broke once it was out stays named: ',
+    );
+  });
+
+  it('settles a Bulk API job named by its id by no sweep: it is read back by that id', async () => {
+    const job = '750000000000001AAA';
+    const { store, settled } = settling({
+      stopped: { ...STOPPED, call: { ...CALL, rows: 5_000, job, jobsNamed: true } },
+      removalLine: 'remove --target TGT',
+    });
+
+    await expect(settled).resolves.toEqual({
+      settled: false,
+      line: `  ${jobReadBackWords({ ...CALL, rows: 5_000, job }, 'remove --target TGT')}`,
+    });
+    expect((await settled).line).toContain(`Bulk API job ${job} of 5000 Contact row(s)`);
+    expect(store.settleCall).not.toHaveBeenCalled();
+  });
+
+  it('guesses at no job in a journal that names its jobs, nor of a call that broke', () => {
+    expect(mayBeAJob({ rows: 150, jobsNamed: true }, 100)).toBe(false);
+    expect(mayBeAJob({ rows: 150, broke: true }, 100)).toBe(false);
+    expect(mayBeAJob({ rows: 5_000, job: '750000000000001AAA' })).toBe(false);
+  });
+
   it('tells a call that may have gone as a job by its rows and the Bulk API threshold', () => {
     expect(mayBeAJob({ rows: 200 })).toBe(false);
     expect(mayBeAJob({ rows: 201 })).toBe(true);
@@ -148,7 +187,7 @@ describe('settleLoadCall', () => {
 describe('the call of a load, as the panel names it', () => {
   const load: Pick<
     RecordedLoad,
-    'endedAt' | 'startedAt' | 'inFlight' | 'calls' | 'created' | 'mapping'
+    'endedAt' | 'startedAt' | 'inFlight' | 'unanswered' | 'calls' | 'created' | 'mapping'
   > = {
     endedAt: CALL.at,
     startedAt: STOPPED.startedAt,
@@ -159,11 +198,39 @@ describe('the call of a load, as the panel names it', () => {
   };
 
   it('names the call open, datable while the load names records', () => {
-    expect(openCallOfLoad(load)).toEqual(STOPPED);
+    expect(openCallsOfLoad(load)).toEqual([STOPPED]);
     expect(callInfoOf(load)).toEqual({ inFlightCall: { ...CALL, datable: true } });
     expect(callInfoOf({ ...load, created: [], mapping: new Map() })).toEqual({
       inFlightCall: { ...CALL, datable: false },
     });
+  });
+
+  it('names every call open of a load, those it went on after beside the one it stopped during', () => {
+    const broke = { ...CALL, rows: 2, at: '2026-10-01T10:00:05.000Z', broke: true as const };
+    const job = {
+      ...CALL,
+      rows: 900,
+      at: '2026-10-01T10:00:06.000Z',
+      job: '750000000000001AAA',
+      jobsNamed: true as const,
+    };
+
+    expect(callInfoOf({ ...load, unanswered: [broke, job] })).toEqual({
+      inFlightCall: { ...CALL, datable: true },
+      otherCalls: [
+        { ...broke, datable: true },
+        {
+          objectApiName: 'Contact',
+          rows: 900,
+          at: job.at,
+          datable: false,
+          jobId: '750000000000001AAA',
+        },
+      ],
+    });
+    expect(calledOf({ inFlight: CALL, unanswered: [{ ...broke, objectApiName: 'Case' }] })).toEqual(
+      { calledObjects: ['Contact', 'Case'] },
+    );
   });
 
   it('names a call that may have been a job not datable, a job', () => {
@@ -186,16 +253,16 @@ describe('the call of a load, as the panel names it', () => {
   it('names no call settled, nor one of a load that stopped between two calls', () => {
     const settled = { ...CALL, settlement: { by: 'sweep' as const, settledAt: CALL.at } };
 
-    expect(openCallOfLoad({ ...load, inFlight: settled })).toBeUndefined();
+    expect(openCallsOfLoad({ ...load, inFlight: settled })).toEqual([]);
     expect(callInfoOf({ ...load, inFlight: undefined })).toEqual({});
   });
 
-  it('says nothing of the call after a removal asked without its sweep, which looked through no window', async () => {
+  it('settles nothing after a removal asked without its sweep, which looked through no window, and says the call is left', async () => {
     const store = { settleCall: vi.fn(async () => true) };
 
     await expect(
-      removalCallOf({ store, load, removal: orgOf(), sweeping: undefined, sweep: undefined }),
-    ).resolves.toBeUndefined();
+      removalCallsOf({ store, load, removal: orgOf(), sweeping: undefined, sweep: undefined }),
+    ).resolves.toEqual({ said: {}, left: CALL });
     expect(store.settleCall).not.toHaveBeenCalled();
   });
 
@@ -208,10 +275,15 @@ describe('the call of a load, as the panel names it', () => {
     };
 
     await expect(
-      removalCallOf({ store, load, removal: orgOf(), sweeping, sweep: SWEPT }),
+      removalCallsOf({ store, load, removal: orgOf(), sweeping, sweep: SWEPT }),
     ).resolves.toMatchObject({
-      settled: false,
-      said: expect.stringContaining('stays named: the listing could not be read back'),
+      said: {
+        inFlightCall: {
+          settled: false,
+          said: expect.stringContaining('stays named: the listing could not be read back'),
+        },
+      },
+      left: { objectApiName: 'Contact' },
     });
     expect(store.settleCall).not.toHaveBeenCalled();
   });
@@ -220,13 +292,33 @@ describe('the call of a load, as the panel names it', () => {
     const store = { settleCall: vi.fn(async () => true) };
 
     await expect(
-      removalCallOf({
+      removalCallsOf({
         store,
         load,
         removal: orgOf(),
         sweeping: { listing: COVERING },
         sweep: SWEPT,
       }),
-    ).resolves.toMatchObject({ ...CALL, datable: true, settled: true });
+    ).resolves.toEqual({
+      said: { inFlightCall: { ...CALL, datable: true, settled: true, said: expect.any(String) } },
+    });
+  });
+
+  it('says first the call the sweep left open, of a load that left several', async () => {
+    const store = { settleCall: vi.fn(async () => true) };
+    // Past the window the sweep looked through.
+    const late = { ...CALL, rows: 2, at: '2026-10-01T10:09:00.000Z', broke: true as const };
+
+    const calls = await removalCallsOf({
+      store,
+      load: { ...load, unanswered: [late] },
+      removal: orgOf(),
+      sweeping: { listing: COVERING },
+      sweep: SWEPT,
+    });
+
+    expect(calls.said.inFlightCall).toMatchObject({ at: late.at, broke: true, settled: false });
+    expect(calls.said.otherCalls).toEqual([expect.objectContaining({ ...CALL, settled: true })]);
+    expect(calls.left).toMatchObject({ objectApiName: 'Contact', at: late.at });
   });
 });

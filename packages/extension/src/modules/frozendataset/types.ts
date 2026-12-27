@@ -374,10 +374,20 @@ export interface LoadJournal {
    * writer to wait on before the call goes. It resolves once the line is in
    * the journal's file, and rejects when the sas could not take it: the call
    * then has no line that names it, and is not to go. Said again before a
-   * call is tried again, the last one stands. Never throws; a promise nobody
-   * waits on raises nothing.
+   * call is tried again, the last one stands. Said again with `jobId` once the
+   * org opened the Bulk API job the call is, before that job is closed: read
+   * back by it, the job names what it created whatever became of the load.
+   * Never throws; a promise nobody waits on raises nothing.
    */
-  sending(objectApiName: string, rows: number): Promise<void>;
+  sending(objectApiName: string, rows: number, jobId?: string): Promise<void>;
+  /**
+   * The REST call of `rows` rows of `objectApiName` said last broke once it
+   * was out, its answer never back: the target may hold its rows, and the call
+   * stays named with the load, whatever the load does next, until something
+   * settles it. Told before the call is answered, its rows refused. Never
+   * throws, as {@link created}.
+   */
+  broken(objectApiName: string, rows: number): void;
   /**
    * The records a batch of the load created, each by its key with its id in
    * the target: appended at once. A call that answered and created nothing

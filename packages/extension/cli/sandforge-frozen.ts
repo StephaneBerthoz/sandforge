@@ -149,6 +149,11 @@ import {
   settleLoadCall,
   type LoadCalls,
 } from './frozenInFlight.js';
+import { acceptLoadJobs, loadJobLines, type LoadJobWords } from './frozenJobs.js';
+import { ACCEPT_UNREAD_JOB, jobsJson } from './jobLines.js';
+import { orgClockNow } from './unreadJobs.js';
+import { jsforceBulk } from '../src/core/engine/jsforceBulk.js';
+import { readLoadJobs, type LoadJobRead } from '../src/modules/frozendataset/loadJobs.js';
 import {
   ACCEPT_UNREAD_CALL,
   inFlightCallJson,
@@ -212,7 +217,7 @@ import { lockedRowsLine } from '../src/core/engine/lockedRows.js';
 import { readAsLine } from '../src/core/metadata/readAs.js';
 import { commandLineGuard } from './commandLineGuard.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
-import { acceptedCallArgsOf } from './unreadCalls.js';
+import { acceptedArgsOf } from './unreadCalls.js';
 import { confirm, endQuestionLine, typed } from './prompt.js';
 import {
   previewNextLine,
@@ -478,16 +483,28 @@ ${checkpointFirstHelp({
                          It, or --sweep, settles the call a load was killed during
                          once it looked through the call's window on its object
                          and nothing of it is left there: no step names it again,
-                         and loads of the sas are no longer refused for it
+                         and loads of the sas are no longer refused for it. So for a
+                         call that broke once it was out, its answer never back,
+                         while the load went on
   --accept-unread-call <Object>@<date>
                          with remove: settle at your word, deleting nothing, the
-                         call a load of the sas was killed during, named as its line
-                         names it, when nothing of that load is left in the target
-                         or its recycle bin to set the call in its window by — taken
-                         back whole, or killed before it named a record. Refused while
-                         its records still date it (UNREAD_CALL_READABLE, exit 1),
-                         --sweep-list then looking through it, or to a user without
-                         View All Data. The step ends there
+                         call a load of the sas was killed during, or one that broke
+                         once it was out, named as its line names it, when nothing of
+                         that load is left in the target or its recycle bin to set the
+                         call in its window by — taken back whole, or killed before it
+                         named a record. Refused while its records still date it
+                         (UNREAD_CALL_READABLE, exit 1), --sweep-list then looking
+                         through it, or to a user without View All Data. The step ends
+                         there. Repeated for each call
+  --accept-unread-job <id>
+                         with remove: settle at your word, deleting nothing, a Bulk
+                         API job of a load of the sas the org can no longer be asked
+                         about. Each job no answer came for is read back by its id
+                         as a load into the target begins and as remove runs, not
+                         with --preview: what it created is named with its load, and
+                         goes with it. Refused (UNREAD_JOB_NOT_ENDED, exit 1) before
+                         the time the job is priced to end. The step ends there.
+                         Repeated for each job
   --preview              with remove: say what the removal would do, per object — the
                          records it would delete, those it would keep as changed since
                          the load and who changed them, those gone already, those it
@@ -536,10 +553,15 @@ ${checkpointFirstHelp({
                          ("inFlightCall": {"objectApiName", "rows", "at"}), as its
                          line names it: the run stopped during a call of N <Object>
                          row(s) — with "settled": true and "by" once the step settled
-                         it —; the calls of loads killed before they named a
-                         record, which no removal reads ("unrecordedCalls"); and
+                         it, and "broke": true of a call that broke once it was out,
+                         the load going on —; the load's other calls no answer came
+                         for ("otherCalls"); the calls of loads killed before they
+                         named a record, which no removal reads ("unrecordedCalls");
                          the calls of the other loads of the sas the step does
-                         not read, each with its load ("otherLoadCalls")
+                         not read, each with its load ("otherLoadCalls"); and the
+                         loads' Bulk API jobs by their ids, those no answer came for
+                         ("jobsUnanswered") and those the step settled
+                         ("jobsSettled"). A load says them too of the calls it left
   --draft                with rules: draft the rules file from the source org — a rule
                          for each field a load writes of the objects the selection's
                          graph reaches, from how the org classifies it (Compliance
@@ -590,8 +612,9 @@ runs as it writes (AUTOMATION_NOT_ACCEPTED without --accept-automation), for its
 emails (EMAILS_NOT_ACCEPTED without --accept-emails, FROZEN_EMAILS_EXCEEDED) or for
 the data storage its records take past what the target has left
 (FROZEN_STORAGE_EXCEEDED: --pilot, or a smaller dataset), or while an
-earlier load of the sas into the target holds a call it stopped during that nothing
-settled (FROZEN_EARLIER_LOAD_OPEN: remove --sweep-list, then --sweep), or a removal
+earlier load of the sas into the target holds a call no answer came for that nothing
+settled (FROZEN_EARLIER_LOAD_OPEN: remove --sweep-list, then --sweep; a Bulk API job
+is read back by its id first, and refuses the load only while it runs on), or a removal
 stopped before its first delete at what the target runs, without
 --accept-automation; 2 a bad command line, or a question with
 no terminal to answer it (give --yes); 3 verify's verdict is PARTIAL, a load
@@ -664,6 +687,12 @@ interface CliArgs {
    * <Object>@<date>`), each named as its line names it. Absent unless given.
    */
   acceptUnreadCalls?: string[];
+  /**
+   * With remove: the Bulk API jobs of the loads of the sas the org can no
+   * longer be asked about, settled at the person's word
+   * (`--accept-unread-job <id>`). Absent unless given.
+   */
+  acceptUnreadJobs?: string[];
   /** With load: the most records it may insert. */
   maxTotal?: number;
   /**
@@ -713,6 +742,7 @@ const FLAGS: CommandFlags = {
     '--max-total',
     '--gone-first',
     ACCEPT_UNREAD_CALL,
+    ACCEPT_UNREAD_JOB,
     ...CHECKPOINT_FIRST_FLAGS.values,
   ],
 };
@@ -891,9 +921,13 @@ export function parseArgs(argv: string[]): CliArgs {
     process.exit(2);
   }
   // Read, and refused beside --preview and --sweep-list, as Seed and Sync read it.
-  const acceptedCalls = acceptedCallArgsOf(args);
-  if (acceptedCalls.acceptUnreadCalls !== undefined && step !== 'remove') {
-    process.stderr.write(`${ACCEPT_UNREAD_CALL} goes with remove. Run with --help.\n`);
+  const acceptedCalls = acceptedArgsOf(args);
+  for (const [flag, given] of [
+    [ACCEPT_UNREAD_CALL, acceptedCalls.acceptUnreadCalls],
+    [ACCEPT_UNREAD_JOB, acceptedCalls.acceptUnreadJobs],
+  ] as const) {
+    if (given === undefined || step === 'remove') continue;
+    process.stderr.write(`${flag} goes with remove. Run with --help.\n`);
     process.exit(2);
   }
   const classes = sweepClassArgsOf(args);
@@ -3362,16 +3396,25 @@ export async function runFrozen(
   let loadCalls: { calls: LoadCalls; readsALoad: boolean } | undefined;
   /** The calls this step settled at the person's word, which no step names again. */
   const settledNow: InFlightCall[] = [];
+  /** The Bulk API jobs of the loads this step read back by their ids, each said on its line. */
+  let jobsRead: LoadJobRead[] = [];
+  const jobsSaid = (): Set<string> => new Set(jobsRead.map((job) => job.job));
   /**
-   * The calls under `inFlightCall` and `unrecordedCalls`, as `remove` said
-   * them; a call this step settled at your word, under `inFlightCall` with
-   * `settled` and `by`, when it names no other.
+   * The calls under `inFlightCall`, `otherCalls` and `unrecordedCalls`, as
+   * `remove` said them; a call this step settled at your word, under
+   * `inFlightCall` with `settled` and `by`, when it names no other; and the
+   * Bulk API jobs still unanswered under `jobsUnanswered`, those settled under
+   * `jobsSettled`.
    */
-  const callsJson = (): ReturnType<typeof loadCallJson> => {
-    const said = loadCalls ? loadCallJson(loadCalls.calls, loadCalls.readsALoad) : {};
-    return said.inFlightCall === undefined && settledNow.length > 0
-      ? { ...said, ...inFlightCallJson(settledNow[0]) }
-      : said;
+  const callsJson = () => {
+    const said = loadCalls ? loadCallJson(loadCalls.calls, loadCalls.readsALoad, jobsSaid()) : {};
+    return {
+      ...said,
+      ...(said.inFlightCall === undefined && settledNow.length > 0
+        ? inFlightCallJson(settledNow[0])
+        : {}),
+      ...(jobsRead.length > 0 ? jobsJson(jobsRead) : {}),
+    };
   };
   /**
    * What a step prints on stdout with --json: what the panel would have
@@ -3805,12 +3848,41 @@ export async function runFrozen(
     return plan;
   }
 
+  /** How the lines of the loads' Bulk API jobs name the target, the load and its removal. */
+  function jobWordsOf(): LoadJobWords {
+    return { target: args.target ?? 'the target', run: words.run, removal: removalLine() };
+  }
+
   /**
-   * Say the calls the loads into the target had under way as they stopped,
-   * read from the sas: the one of the load `loadedAt` names, and those of
-   * loads that named no record. Given the listing of `--sweep-list`, said
-   * too when it does not cover the load's call: the call's date set in its
-   * window by how far the org's clock stands from this machine's, read now.
+   * Read back by their ids the Bulk API jobs among the calls open of the
+   * loads of `store`, and say each: what one created joins its load in the
+   * sas, before a removal or a reload counts what it takes.
+   *
+   * @param peek - Write nothing, and end no job left open: a dry run.
+   */
+  async function readTheJobs(
+    store: SasReferenceIdMappingStore,
+    open: readonly StoppedCall[],
+    peek = false,
+  ): Promise<LoadJobRead[]> {
+    if (!targetConn || !open.some(({ call }) => call.job !== undefined)) return [];
+    const org = removalOrg(targetConn, 'sandforge frozen');
+    jobsRead = await readLoadJobs(store, open, jsforceBulk(targetConn), { peek });
+    const clock = jobsRead.some((job) => job.read.state === 'unread')
+      ? await orgClockNow(() => org.serverTime())
+      : undefined;
+    for (const line of loadJobLines(jobsRead, { ...jobWordsOf(), ...(clock ? { clock } : {}) })) {
+      log(line);
+    }
+    return jobsRead;
+  }
+
+  /**
+   * Say the calls of the loads into the target no answer came for, read from
+   * the sas: those of the load `loadedAt` names, and those of loads that named
+   * no record. Given the listing of `--sweep-list`, said too when it does not
+   * cover a call of the load: the call's date set in its window by how far the
+   * org's clock stands from this machine's, read now.
    */
   async function sayLoadCalls(
     loadedAt: string | undefined,
@@ -3825,32 +3897,35 @@ export async function runFrozen(
     const calls = await loadCallsOf(() => storeOfTarget(orgId), loadedAt);
     loadCalls = { calls, readsALoad: loadedAt !== undefined };
     let ahead: number | undefined;
-    /** What the listing made of the load's own call: settled, or why it stays named. */
-    let said: string | undefined;
-    if (listing && calls.own && calls.ownStopped && targetConn) {
+    /** What the listing made of the load's own calls: settled, or why each stays named. */
+    const said: string[] = [];
+    const rest = calls.own.filter((call) => call.stopped.call.job === undefined);
+    if (listing && rest.length > 0 && targetConn) {
       const clock = orgClock();
       const removal = removalOrg(targetConn, 'sandforge frozen remove --sweep-list');
       await clock
         .of(() => removal.serverTime())()
         .catch(() => undefined);
       ahead = clock.ahead();
-      const settled = await settleLoadCall({
-        store: storeOfTarget(orgId),
-        stopped: calls.ownStopped,
-        created: await createdOfLoad(orgId, calls.ownStopped.loadedAt),
-        removal,
-        listing,
-        by: 'sweep-list',
-        removalLine: removalLine(),
-      });
-      said = [settled.line, ...pastTheWindow(settled, calls.ownStopped)].join('\n');
-      if (settled.settled) calls.own = { ...calls.own, settled: true, by: 'sweep-list' };
+      const created = await createdOfLoad(orgId, loadedAt);
+      for (const own of rest) {
+        const settled = await settleLoadCall({
+          store: storeOfTarget(orgId),
+          stopped: own.stopped,
+          created,
+          removal,
+          listing,
+          by: 'sweep-list',
+          removalLine: removalLine(),
+        });
+        said.push(settled.line, ...pastTheWindow(settled, own.stopped));
+        if (settled.settled) Object.assign(own, { settled: true, by: 'sweep-list' });
+      }
     }
     const listed = listing ? { listing, ahead } : undefined;
-    for (const line of loadCallLines(calls, args.target ?? 'the target', words.run, listed)) {
-      log(line);
-    }
-    if (said !== undefined) log(said);
+    const target = args.target ?? 'the target';
+    for (const line of loadCallLines(calls, target, words.run, listed, jobsSaid())) log(line);
+    for (const line of said) log(line);
   }
 
   /** This command's removal of the sas's loads into the target, as a line the person types. */
@@ -3888,6 +3963,13 @@ export async function runFrozen(
       : sasStoreOf(sasDir, orgId);
   }
 
+  /** The load of the sas into the target recorded last, as a removal names it. */
+  async function lastLoadInto(orgId: string | undefined): Promise<string | undefined> {
+    if (orgId === undefined) return undefined;
+    const load = await (async () => storeOfTarget(orgId).recorded())().catch(() => undefined);
+    return load?.endedAt;
+  }
+
   /** The records the load of `loadedAt` created, by object, as the mapping names them now. */
   async function createdOfLoad(
     orgId: string,
@@ -3910,13 +3992,18 @@ export async function runFrozen(
 
   /**
    * Settle, at the person's word, the calls `--accept-unread-call` names
-   * (`acceptLoadCalls`), before anything else is read or deleted: refused,
-   * nothing written, while the load's records still date their window. The
-   * step ends there, nothing deleted, whatever it came to.
+   * (`acceptLoadCalls`) and the Bulk API jobs `--accept-unread-job` names
+   * (`acceptLoadJobs`), before anything else is read or deleted: refused,
+   * nothing written, while the load's records still date a call's window, or
+   * before a job is priced to end. The step ends there, nothing deleted,
+   * whatever it came to.
    *
    * @returns Whether the removal goes on: never once a word was given.
    */
-  async function acceptTheCalls(accepted: readonly string[]): Promise<boolean> {
+  async function acceptTheCalls(
+    accepted: readonly string[],
+    acceptedJobs: readonly string[],
+  ): Promise<boolean> {
     if (targetOrgId === undefined || !targetConn) return false;
     const orgId = targetOrgId;
     const store = storeOfTarget(orgId);
@@ -3936,9 +4023,29 @@ export async function runFrozen(
       return refuse({
         code: UNREAD_CALL_READABLE,
         message:
-          `${ACCEPT_UNREAD_CALL}: the calls the loads of the sas stopped during could not be ` +
+          `${accepted.length > 0 ? ACCEPT_UNREAD_CALL : ACCEPT_UNREAD_JOB}: the calls the loads ` +
+          'of the sas left open could not be ' +
           `read (${err instanceof Error ? err.message : String(err)}). Nothing was deleted.`,
       });
+    }
+    const badLine = (why: string): never => {
+      process.stderr.write(`${why} Run with --help.\n`);
+      return process.exit(2);
+    };
+    if (acceptedJobs.length > 0) {
+      const org = removalOrg(targetConn, `sandforge frozen remove ${ACCEPT_UNREAD_JOB}`);
+      const settled = await acceptLoadJobs({
+        accepted: acceptedJobs,
+        open,
+        store,
+        conn: jsforceBulk(targetConn),
+        serverTime: () => org.serverTime(),
+        words: jobWordsOf(),
+        say: log,
+        badLine,
+      });
+      jobsRead = settled.jobs;
+      if (settled.refused) return refuse(settled.refused);
     }
     const result = await acceptLoadCalls({
       accepted,
@@ -3948,15 +4055,11 @@ export async function runFrozen(
         const load = loads.find((one) => one.endedAt === stopped.loadedAt);
         return load ? loadCreatedRecords(load) : undefined;
       },
-
       store,
       removal: removalOrg(targetConn, `sandforge frozen remove ${ACCEPT_UNREAD_CALL}`),
       target: args.target ?? 'the target',
       removalLine: removalLine(),
-      badLine: (why) => {
-        process.stderr.write(`${why} Run with --help.\n`);
-        return process.exit(2);
-      },
+      badLine,
     });
     if (result.refused) return refuse(result.refused);
     for (const line of result.lines) log(line);
@@ -3971,18 +4074,16 @@ export async function runFrozen(
   }
 
   /**
-   * Why a load into the target is refused for the calls the earlier loads of
-   * the sas into it stopped during, read from the sas (`earlierLoadOpenOf`):
-   * undefined when none is open, or no target is named.
+   * Why a load into the target is refused for the calls of the earlier loads
+   * of the sas into it no answer came for, read from the sas
+   * (`earlierLoadOpenOf`), their Bulk API jobs read back first: undefined when
+   * none is open, or no target is named.
    */
   async function earlierLoadOpenOfTarget(): Promise<RunRefusal | undefined> {
     if (targetOrgId === undefined) return undefined;
     const orgId = targetOrgId;
     return earlierLoadOpenOf(
-      () =>
-        replay
-          ? replay.stores.replays.mappingStoreOf(replay.folder, orgId)
-          : sasStoreOf(sasDir, orgId),
+      () => storeOfTarget(orgId),
       args.target ?? 'the target',
       earlierLoadWayOut(
         replay
@@ -3994,6 +4095,7 @@ export async function runFrozen(
             },
         words.remove,
       ),
+      (store) => (open) => readTheJobs(store, open, args.dryRun),
     );
   }
 
@@ -4019,14 +4121,14 @@ export async function runFrozen(
   }
 
   /**
-   * Settle the call the load stopped during once the removal's sweep ran
-   * (`settleLoadCall`): by what that sweep left, and by what it looked at as
+   * Settle the calls of the load no answer came for once the removal's sweep
+   * ran (`settleLoadCall`): by what that sweep left, and by what it looked at as
    * the listing read just before the removal says it. A removal that did not
    * answer, or ran no sweep, settles nothing.
    */
   async function settleAfterTheSweep(
     orgId: string,
-    stopped: StoppedCall,
+    calls: LoadCalls['own'],
     before: {
       listing: ForgeSweepListing | undefined;
       created: ForgeRunObjectRecords[] | { unread: string };
@@ -4038,21 +4140,20 @@ export async function runFrozen(
         | undefined
     )?.sweep;
     if (!sweep || !targetConn) return;
-    const settled = await settleLoadCall({
-      store: storeOfTarget(orgId),
-      stopped,
-      created: before.created,
-      removal: removalOrg(targetConn, 'sandforge frozen remove --sweep'),
-      listing: before.listing,
-      sweep,
-      by: 'sweep',
-      removalLine: removalLine(),
-    });
-    log(settled.line);
-    for (const line of pastTheWindow(settled, stopped)) log(line);
-    const own = loadCalls?.calls.own;
-    if (settled.settled && own) {
-      loadCalls!.calls.own = { ...own, settled: true, by: 'sweep' };
+    for (const own of calls) {
+      const settled = await settleLoadCall({
+        store: storeOfTarget(orgId),
+        stopped: own.stopped,
+        created: before.created,
+        removal: removalOrg(targetConn, 'sandforge frozen remove --sweep'),
+        listing: before.listing,
+        sweep,
+        by: 'sweep',
+        removalLine: removalLine(),
+      });
+      log(settled.line);
+      for (const line of pastTheWindow(settled, own.stopped)) log(line);
+      if (settled.settled) Object.assign(own, { settled: true, by: 'sweep' });
     }
   }
 
@@ -4380,6 +4481,9 @@ export async function runFrozen(
             });
           for (const line of checkpointSettledLines(checkpointAnswer)) log(line);
         }
+        // The calls this load left without an answer: its report counts their
+        // rows as refused, and the target may hold them.
+        await sayLoadCalls(await lastLoadInto(targetOrgId));
         break;
       }
       case 'verify':
@@ -4391,10 +4495,21 @@ export async function runFrozen(
         await send('frozen:verify', { targetOrgId, ...sourceOf('verify') });
         break;
       case 'remove': {
-        // The calls settled at your word first, before anything is read or
-        // deleted: refused while the load's records still date their window.
-        if (args.acceptUnreadCalls && !(await acceptTheCalls(args.acceptUnreadCalls))) {
+        // The calls and the jobs settled at your word first, before anything is
+        // read or deleted: refused while the load's records still date their window.
+        const { acceptUnreadCalls = [], acceptUnreadJobs = [] } = args;
+        if (
+          acceptUnreadCalls.length + acceptUnreadJobs.length > 0 &&
+          !(await acceptTheCalls(acceptUnreadCalls, acceptUnreadJobs))
+        ) {
           return 'ended';
+        }
+        // The Bulk API jobs of the loads no answer came for, read back by their
+        // ids: what each created is named with its load, and taken with it. A
+        // preview reads none, as Seed's and Sync's.
+        if (!args.preview && targetOrgId !== undefined) {
+          const store = storeOfTarget(targetOrgId);
+          await readTheJobs(store, await store.stoppedCalls().catch(() => []));
         }
         // What the page reads before it offers the removal, read the same way:
         // the loads into the target, which a load into another org leaves named.
@@ -4482,12 +4597,14 @@ export async function runFrozen(
         // Its sweep settles it once nothing of it is left in its window: what
         // that sweep looks at, and the load's records that date the window,
         // read before the removal takes them.
-        const ownCall = args.sweep ? loadCalls?.calls.ownStopped : undefined;
+        const ownCalls = (args.sweep ? (loadCalls?.calls.own ?? []) : []).filter(
+          (own) => own.stopped.call.job === undefined,
+        );
         const beforeTheSweep =
-          ownCall && targetOrgId !== undefined
+          ownCalls.length > 0 && targetOrgId !== undefined
             ? {
                 listing: await sweepListingOf(records.loadedAt),
-                created: await createdOfLoad(targetOrgId, ownCall.loadedAt),
+                created: await createdOfLoad(targetOrgId, records.loadedAt),
               }
             : undefined;
         // Asked by the removal once its sweep has read what it takes, before
@@ -4522,8 +4639,8 @@ export async function runFrozen(
           ...sourceOf('removal'),
         });
         if (declined) return 'ended';
-        if (ownCall && beforeTheSweep && targetConn && targetOrgId !== undefined) {
-          await settleAfterTheSweep(targetOrgId, ownCall, beforeTheSweep);
+        if (beforeTheSweep && targetConn && targetOrgId !== undefined) {
+          await settleAfterTheSweep(targetOrgId, ownCalls, beforeTheSweep);
         }
         // Refused before its first delete, with its code, as a refused
         // clone, seed or sync removal gives it: --json said it under

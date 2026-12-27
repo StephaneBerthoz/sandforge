@@ -93,6 +93,7 @@ import {
   type FrozenReplayRun,
   type FrozenWords,
 } from './sandforge-frozen.js';
+import { ACCEPT_FLAGS, acceptedArgsOf } from './unreadCalls.js';
 
 // ─── The line ────────────────────────────────────────────────────────────────
 
@@ -136,6 +137,7 @@ const REMOVAL_ALONE = [
   '--sweep-list',
   ...SWEEP_CLASS_FLAGS,
   '--include-changed',
+  ...ACCEPT_FLAGS,
 ] as const;
 
 /** What a replay's line asks: the replay, its dry run, its verification, or its removal. */
@@ -184,6 +186,9 @@ export interface ReplayAsked {
   sweepLate?: true;
   /** With the sweep: take too what it lists as tied to nothing of the replay (`--sweep-untied`). */
   sweepUntied?: true;
+  /** With `--remove`: the calls, and the Bulk API jobs, of the replays settled at your word. */
+  acceptUnreadCalls?: string[];
+  acceptUnreadJobs?: string[];
   includeChanged: boolean;
   yes: boolean;
 }
@@ -427,6 +432,7 @@ export function parseReplay(
     sweep: has('--sweep'),
     sweepList: has('--sweep-list'),
     ...classes,
+    ...acceptedArgsOf(args),
     includeChanged: has('--include-changed'),
     yes: has('--yes'),
   };
@@ -1173,6 +1179,8 @@ function frozenArgsOf(asked: ReplayAsked, json: boolean): FrozenCliArgs {
     sweepList: asked.sweepList,
     ...(asked.sweepLate ? { sweepLate: true } : {}),
     ...(asked.sweepUntied ? { sweepUntied: true } : {}),
+    ...(asked.acceptUnreadCalls ? { acceptUnreadCalls: asked.acceptUnreadCalls } : {}),
+    ...(asked.acceptUnreadJobs ? { acceptUnreadJobs: asked.acceptUnreadJobs } : {}),
     preview: asked.preview,
     ...(asked.maxRecords !== undefined ? { maxTotal: asked.maxRecords } : {}),
     yes: asked.yes,

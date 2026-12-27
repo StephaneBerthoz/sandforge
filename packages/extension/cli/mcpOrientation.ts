@@ -773,6 +773,7 @@ const leftRowSchema = z
         objectApiName: z.string(),
         rows: z.number(),
         at: z.string(),
+        broke: z.literal(true).optional(),
         journal: z.string().optional(),
       })
       .loose()
@@ -932,8 +933,11 @@ export function rowTakeBack(
       : call !== undefined && isCloneCall(row)
         ? `  It ${cloneCallWords(call)}.`
         : call !== undefined
-          ? `  It stopped during a call of ${call.rows} ${call.objectApiName} row(s), ` +
-            `${minute(call.at)}: what the org took of it is in no file; --sweep-list of its removal ` +
+          ? `  It ${
+              call.broke
+                ? `sent a call of ${call.rows} ${call.objectApiName} row(s) that broke once it was out`
+                : `stopped during a call of ${call.rows} ${call.objectApiName} row(s)`
+            }, ${minute(call.at)}: what the org took of it is in no file; --sweep-list of its removal ` +
             "shows what the run's user created then, and --sweep takes what it ties to the run, in " +
             'a terminal: no tool of this server sweeps.'
           : undefined;

@@ -7576,10 +7576,15 @@
       "keptByThePlatform": "Kept in {{org}} by any removal — the platform does not delete these records the load created: {{objects}}",
       "callStopped_one": "The call of {{formatted}} {{object}} row this load stopped during",
       "callStopped_other": "The call of {{formatted}} {{object}} rows this load stopped during",
+      "callBroke_one": "The call of {{formatted}} {{object}} row of this load whose answer never came back",
+      "callBroke_other": "The call of {{formatted}} {{object}} rows of this load whose answer never came back",
+      "callJobName": "Bulk API job {{job}} of {{object}}",
       "callNamed": "{{call}}: what {{org}} took of it is in no file, and stays. Every load of the same data into {{org}} is refused while the call stays named, a reload included.",
       "callSweep": "Remove it with “Sweep first” ticked: the sweep takes what the load’s user created in the call’s window, and settles the call once nothing of it is left there.",
       "callWord": "Nothing the load created is left in {{org}} to set the call in its window by, and no sweep settles it. Once you are sure nothing of it is left, the command line settles it at your word, deleting nothing:",
       "callJob": "It may have gone as a Bulk API job, which {{org}} runs on to its end whatever stopped the load, and which nothing names by its id: no sweep settles it. Once you have dealt with what it left, take the load back whole, then the command line settles it at your word, deleting nothing:",
+      "callJobNamed": "{{call}}: {{org}} runs it on to its end, whatever became of the load. Removing the load, or loading the same data again, reads it back by its id first, and what it created goes with this load.",
+      "callJobWord": "Once {{org}} can no longer be asked about the job, and you are sure nothing it wrote is left, the command line settles it at your word, deleting nothing:",
       "callSettled": "{{call}} is settled: the sweep found nothing of it left in its window, and no load into {{org}} is refused for it any more.",
       "callStillNamed": "{{call}} stays named, and every load of the same data into {{org}} stays refused for it. The line below says why, and what takes it."
     },
@@ -7739,6 +7744,10 @@
         "explanation": "Another load was recorded since this one was shown, and nothing was removed.",
         "action": "Check what a removal takes now, then confirm it again."
       },
+      "loadJobEnded": {
+        "explanation": "A Bulk API job of this load had not answered: read back now, it has ended, and what it created is named with this load. Nothing was removed.",
+        "action": "Check what a removal takes now, then confirm it again."
+      },
       "targetRefreshed": {
         "explanation": "The target org was refreshed after the load: the records it created went with the refresh, and nothing was changed.",
         "action": "Load the dataset again."
@@ -7893,6 +7902,8 @@
         "keptByThePlatform": "Kept in {{org}} by any removal — the platform does not delete these records the replay created: {{objects}}",
         "callStopped_one": "The call of {{formatted}} {{object}} row this replay stopped during",
         "callStopped_other": "The call of {{formatted}} {{object}} rows this replay stopped during",
+        "callBroke_one": "The call of {{formatted}} {{object}} row of this replay whose answer never came back",
+        "callBroke_other": "The call of {{formatted}} {{object}} rows of this replay whose answer never came back",
         "automationTitle": "What {{org}} runs as this replay is taken back",
         "automationLoading": "Reading what {{org}} runs as this replay is taken back…",
         "automationIntro": "As this replay is taken back, {{org}} runs:",
@@ -7911,6 +7922,7 @@
         "maxRecords": "The replay would create more records than its simulation counted: the org or the checkpoint changed since, and nothing was written. Simulate again.",
         "noLoad": "No replay of this checkpoint into this org is recorded on this machine, and nothing was changed. Replay it there first.",
         "loadChanged": "Another replay into this org was recorded since this one was shown, and nothing was removed. Check what a removal takes now, then confirm it again.",
+        "loadJobEnded": "A Bulk API job of this replay had not answered: read back now, it has ended, and what it created is named with this replay. Nothing was removed. Check what a removal takes now, then confirm it again.",
         "targetRefreshed": "The org was refreshed after the replay: the records it created went with the refresh, and nothing was changed. Replay the checkpoint again.",
         "loadStopped": "The last replay stopped part way and wrote no counting contract, and nothing was verified. Remove it, then replay again and verify.",
         "loadRemoved": "The records the last replay created were removed: there is nothing to verify. Replay again, then verify.",

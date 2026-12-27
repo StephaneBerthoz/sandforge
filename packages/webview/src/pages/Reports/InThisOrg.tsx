@@ -204,7 +204,7 @@ const RunRow: React.FC<{
             <span>
               {row.module === 'forge'
                 ? t('reports.inThisOrg.forgeCall')
-                : take.page
+                : take.page && row.module !== 'frozen'
                   ? t('reports.inThisOrg.jobPage')
                   : t('reports.inThisOrg.jobLine')}
             </span>

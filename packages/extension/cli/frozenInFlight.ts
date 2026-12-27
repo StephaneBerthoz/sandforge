@@ -1,6 +1,8 @@
 /**
- * The call a Frozen load had under way when its process stopped, as
- * `sandforge-frozen remove --preview` and `--sweep-list` say it.
+ * The calls of the Frozen loads no answer came for, as `sandforge-frozen
+ * remove --preview` and `--sweep-list` say them: the one a load had under way
+ * when its process stopped, one that broke once it was out, and a Bulk API job
+ * whose state could not be read.
  *
  * A load writes each call down in its journal before it goes
  * (`LoadJournal.sending`): killed during one, it left in the target up to that
@@ -20,9 +22,12 @@ import type { ForgeSweepListing } from '@sandforge/shared';
 import { unseenIn } from '../src/core/metadata/readAs.js';
 import {
   FROZEN_EARLIER_LOAD_OPEN,
+  byWayOut,
   earlierLoadOpenRefusal,
   earlierLoadsOpen,
+  namedJobWords,
   type EarlierLoadCalls,
+  type JobsOfLoads,
 } from '../src/modules/frozendataset/earlierLoadOpen.js';
 import {
   SasReferenceIdMappingStore,
@@ -30,7 +35,11 @@ import {
 } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import type { RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { SWEEP_TRAIL_MS } from '../src/modules/forge/ForgeRunSweep.js';
-import { jobWords, mayBeAJob } from '../src/modules/frozendataset/loadCallSettle.js';
+import {
+  jobReadBackWords,
+  jobWords,
+  mayBeAJob,
+} from '../src/modules/frozendataset/loadCallSettle.js';
 import { createdRead } from '../src/modules/seed/seedRunSweep.js';
 import {
   ACCEPT_UNREAD_CALL,
@@ -41,21 +50,20 @@ import {
   type InFlightCall,
 } from './inFlightCall.js';
 import { commandOf, typedWord } from './invocation.js';
+import { ACCEPT_UNREAD_JOB } from './jobLines.js';
 import { sweepOptionWords } from './removal/sweepCli.js';
 import type { RunRefusal } from './runRefused.js';
 
-/** The call the load a step reads stopped during, and when a removal of that load last ran. */
+/** A call of the load a step reads no answer came for, and what the step made of it. */
 export type OwnCall = InFlightCall & {
-  /** Set once a removal of the load ran (`ForgeUndoMark.removedAt`). */
-  removedAt?: string;
+  /** The call as the store named it open: what its sweep settles it by (`settleLoadCall`). */
+  stopped: StoppedCall;
 };
 
 /** The calls a removal of a load names, read from the sas. */
 export interface LoadCalls {
-  /** The call the load the step reads stopped during. */
-  own?: OwnCall;
-  /** That call, as the store named it open: what its sweep settles it by (`settleLoadCall`). */
-  ownStopped?: StoppedCall;
+  /** Those of the load the step reads, the newest first. */
+  own: OwnCall[];
   /** Of loads stopped during a call before they named a record they created, the newest first. */
   unnamed: StoppedCall[];
   /**
@@ -71,8 +79,8 @@ export interface LoadCalls {
 }
 
 /**
- * The calls the loads into the target had under way when they stopped: the
- * one of the load `loadedAt` names, and those of loads that named no record.
+ * The calls of the loads into the target no answer came for: those of the
+ * load `loadedAt` names, and those of loads that named no record.
  * The store is made in the read: one that cannot be made — no repository
  * above the folder the command runs from, for its guard to tell the sas
  * from — reads as journals unread, said, and the step goes on. Made before
@@ -90,22 +98,20 @@ export async function loadCallsOf(
   try {
     calls = await storeOf().stoppedCalls();
   } catch (err: unknown) {
-    return { unnamed: [], unread: err instanceof Error ? err.message : String(err) };
+    return { own: [], unnamed: [], unread: err instanceof Error ? err.message : String(err) };
   }
-  const own = calls.find((stopped) => loadedAt !== undefined && stopped.loadedAt === loadedAt);
-  const others = calls.filter((stopped) => stopped.loadedAt !== undefined && stopped !== own);
+  const own = calls.filter((stopped) => loadedAt !== undefined && stopped.loadedAt === loadedAt);
+  const others = calls.filter(
+    (stopped) => stopped.loadedAt !== undefined && stopped.loadedAt !== loadedAt,
+  );
   return {
-    ...(own
-      ? {
-          own: {
-            objectApiName: own.call.objectApiName,
-            rows: own.call.rows,
-            at: own.call.at,
-            ...(own.removedAt !== undefined ? { removedAt: own.removedAt } : {}),
-          },
-          ownStopped: own,
-        }
-      : {}),
+    own: own.map((stopped) => ({
+      objectApiName: stopped.call.objectApiName,
+      rows: stopped.call.rows,
+      at: stopped.call.at,
+      ...(stopped.call.broke ? { broke: true as const } : {}),
+      stopped,
+    })),
     unnamed: calls.filter((stopped) => stopped.loadedAt === undefined),
     ...(others.length > 0 ? { others } : {}),
   };
@@ -141,7 +147,9 @@ function removedLoadCallLine(
   undated: boolean,
 ): string {
   return (
-    `  the ${run} stopped during a call of ${call.rows} ${call.objectApiName} row(s), whose ` +
+    (call.broke
+      ? `  a call of ${call.rows} ${call.objectApiName} row(s) of the ${run} broke once it was out, whose `
+      : `  the ${run} stopped during a call of ${call.rows} ${call.objectApiName} row(s), whose `) +
     `records no file names; a removal of it ran on ${removedAt}, and what it took of them is ` +
     `not recorded: ${sweepOptionWords('--sweep-list')} shows what is left of what the ` +
     `${run}'s user created in its window` +
@@ -202,39 +210,48 @@ function coverLines(listed: CallListing, call: OwnCall, run: string, dated: bool
  * — of a load a removal ran on since, without saying its records stay —;
  * with the listing of `--sweep-list`, what it covers of the call: its object,
  * and up to when it looked; each call of a load that named no record, with
- * where to look.
+ * where to look. A Bulk API job is said by its id, unless the step read it
+ * back, which said what the org answered of it.
  *
  * @param run - What the command calls a load: `load`, or a replay's word.
+ * @param jobsSaid - The jobs the step read back and said, by id.
  */
 export function loadCallLines(
   calls: LoadCalls,
   target: string,
   run: string,
   listed?: CallListing,
+  jobsSaid: ReadonlySet<string> = new Set(),
 ): string[] {
   const lines: string[] = [];
-  const own = calls.own;
-  // Settled by this step: the line that settled it said it.
-  if (own && !own.settled) {
+  /** Whether the call is a job the org names: said here, unless it was already. */
+  const saysAJob = ({ call }: StoppedCall): boolean => {
+    if (call.job === undefined) return false;
+    if (!jobsSaid.has(call.job)) {
+      lines.push(`  ${jobReadBackWords({ ...call, job: call.job }, 'the removal')}`);
+    }
+    return true;
+  };
+  for (const own of calls.own) {
+    // Settled by this step: the line that settled it said it.
+    if (own.settled || saysAJob(own.stopped)) continue;
+    const { removedAt } = own.stopped;
+    const dated = own.stopped.namesRecords === true;
     lines.push(
-      own.removedAt === undefined
+      removedAt === undefined
         ? inFlightCallLine(own, target, sweepOptionWords('--sweep-list'))
-        : removedLoadCallLine(
-            own,
-            own.removedAt,
-            run,
-            calls.ownStopped !== undefined && calls.ownStopped.namesRecords !== true,
-          ),
+        : removedLoadCallLine(own, removedAt, run, !dated),
     );
     if (listed && listed.listing.refusal === undefined) {
-      lines.push(...coverLines(listed, own, run, calls.ownStopped?.namesRecords === true));
+      lines.push(...coverLines(listed, own, run, dated));
     }
   }
-  for (const { call, loadedAt, namesRecords } of calls.others ?? []) {
+  for (const stopped of calls.others ?? []) {
+    if (saysAJob(stopped)) continue;
+    const { call, loadedAt, namesRecords } = stopped;
     lines.push(
-      `  the load of ${loadedAt ?? ''} stopped during a call of ${call.rows} ` +
-        `${call.objectApiName} row(s), sent at ${call.at}: those ${target} took are in no file, ` +
-        'and stay; ' +
+      `  ${callOfLoadWords(call, `the load of ${loadedAt ?? ''}`)}: those ${target} took are in ` +
+        'no file, and stay; ' +
         (mayBeAJob(call)
           ? jobWords(call, 'its removal')
           : namesRecords === true
@@ -244,11 +261,12 @@ export function loadCallLines(
               `${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting nothing`),
     );
   }
-  for (const { call, journal } of calls.unnamed) {
+  for (const stopped of calls.unnamed) {
+    if (saysAJob(stopped)) continue;
+    const { call, journal } = stopped;
     lines.push(
-      `  a ${run} stopped during a call of ${call.rows} ${call.objectApiName} row(s), sent at ` +
-        `${call.at}, before it named a record it created: those ${target} took are named ` +
-        'nowhere, and stay; no removal or sweep reads them',
+      `  ${callOfLoadWords(call, `a ${run}`)}, before it named a record it created: those ` +
+        `${target} took are named nowhere, and stay; no removal or sweep reads them`,
       `    look for them in ${target} among the ${call.objectApiName} records the ${run}'s user ` +
         'created from then' +
         (journal !== undefined
@@ -265,37 +283,89 @@ export function loadCallLines(
   return lines;
 }
 
+/** A call of a load another step reads, or that named no record: how it went, and when. */
+function callOfLoadWords(call: StoppedCall['call'], load: string): string {
+  const rows = `${call.rows} ${call.objectApiName} row(s), sent at ${call.at}`;
+  return call.broke
+    ? `${load} sent a call that broke once it was out, of ${rows}`
+    : `${load} stopped during a call of ${rows}`;
+}
+
+/** A Bulk API job of the loads no answer came for, as a step that reads none back names it. */
+export interface JobNotRead {
+  job: string;
+  objectApiName: string;
+  rows: number;
+  at: string;
+  /** The load it is of; absent for one that named no record. */
+  loadedAt?: string;
+}
+
 /**
- * The calls, for the step's `--json`: under `inFlightCall`, the load's own —
- * of a step that reads no load, the newest call of a load that named no
- * record —; and under `unrecordedCalls`, every call of a load that named no
- * record, which no removal reads, beside the load a step reads too.
+ * The calls, for the step's `--json`: under `inFlightCall`, the load's own,
+ * one no sweep settled first — of a step that reads no load, the newest call
+ * of a load that named no record —, its others under `otherCalls`; and under
+ * `unrecordedCalls`, every call of a load that named no record, which no
+ * removal reads, beside the load a step reads too. The Bulk API jobs are
+ * apart, by their ids, under `jobsUnanswered`: those the step did not read
+ * back itself (`jobsSaid`), whose own state stands there.
  */
 export function loadCallJson(
   calls: LoadCalls,
   readsALoad: boolean,
+  jobsSaid: ReadonlySet<string> = new Set(),
 ): {
   inFlightCall?: InFlightCall;
+  otherCalls?: InFlightCall[];
   unrecordedCalls?: InFlightCall[];
   otherLoadCalls?: Array<InFlightCall & { loadedAt: string }>;
+  jobsUnanswered?: JobNotRead[];
 } {
-  const others = (calls.others ?? []).flatMap(({ call, loadedAt }) =>
-    loadedAt !== undefined
-      ? [{ objectApiName: call.objectApiName, rows: call.rows, at: call.at, loadedAt }]
-      : [],
-  );
-  return {
-    ...(others.length > 0 ? { otherLoadCalls: others } : {}),
-    ...inFlightCallJson(calls.own ?? (readsALoad ? undefined : calls.unnamed[0]?.call)),
-    ...(calls.unnamed.length > 0
-      ? {
-          unrecordedCalls: calls.unnamed.map(({ call }) => ({
+  const rest = ({ call }: StoppedCall): boolean => call.job === undefined;
+  const said = ({ call }: StoppedCall): InFlightCall => ({
+    objectApiName: call.objectApiName,
+    rows: call.rows,
+    at: call.at,
+    ...(call.broke ? { broke: true as const } : {}),
+  });
+  const own = calls.own.filter((call) => rest(call.stopped));
+  const [first, ...more] = [
+    ...own.filter((call) => !call.settled),
+    ...own.filter((call) => call.settled),
+  ];
+  const others = (calls.others ?? [])
+    .filter(rest)
+    .flatMap((stopped) =>
+      stopped.loadedAt !== undefined ? [{ ...said(stopped), loadedAt: stopped.loadedAt }] : [],
+    );
+  const unnamed = calls.unnamed.filter(rest);
+  const jobs = [
+    ...calls.own.map((call) => call.stopped),
+    ...(calls.others ?? []),
+    ...calls.unnamed,
+  ].flatMap(({ call, loadedAt }): JobNotRead[] =>
+    call.job === undefined || jobsSaid.has(call.job)
+      ? []
+      : [
+          {
+            job: call.job,
             objectApiName: call.objectApiName,
             rows: call.rows,
             at: call.at,
-          })),
-        }
+            ...(loadedAt !== undefined ? { loadedAt } : {}),
+          },
+        ],
+  );
+  return {
+    ...(others.length > 0 ? { otherLoadCalls: others } : {}),
+    ...inFlightCallJson(
+      first ?? (readsALoad || unnamed.length === 0 ? undefined : said(unnamed[0])),
+    ),
+    ...(more.length > 0
+      ? { otherCalls: more.flatMap((call) => inFlightCallJson(call).inFlightCall ?? []) }
       : {}),
+    ...(unnamed.length > 0 ? { unrecordedCalls: unnamed.map(said) } : {}),
+    ...(jobs.length > 0 ? { jobsUnanswered: jobs } : {}),
   };
 }
 
@@ -367,15 +437,10 @@ export function earlierLoadWayOut(
   const removal = removalLineOf(line, remove);
   const target = line?.target ?? 'the target';
   return (open) => {
-    const jobs = open.filter((stopped) => mayBeAJob(stopped.call));
-    const dated = open.filter(
-      (stopped) => stopped.namesRecords === true && !mayBeAJob(stopped.call),
-    );
-    const undated = open.filter(
-      (stopped) => stopped.namesRecords !== true && !mayBeAJob(stopped.call),
-    );
+    const { jobs, maybeJobs, dated, undated } = byWayOut(open);
     return [
-      ...jobs.map(({ call }) => jobWords(call, removal)),
+      ...jobs.map((stopped) => namedJobWords(stopped, removal)),
+      ...maybeJobs.map(({ call }) => jobWords(call, removal)),
       ...(dated.length > 0
         ? [
             `run ${removal} --sweep-list: it lists what the load's user created in its window; ` +
@@ -387,7 +452,7 @@ export function earlierLoadWayOut(
         : []),
       ...undated.map(
         ({ call }) =>
-          `nothing of the load that stopped during the call of ${callWord(call)} is left in ` +
+          `nothing of the load that sent the call of ${callWord(call)} is left in ` +
           `${target} to set the call in its window by, and no sweep settles it: run ${removal} ` +
           `${ACCEPT_UNREAD_CALL} ${callWord(call)} to settle it at your word, deleting nothing`,
       ),
@@ -406,13 +471,15 @@ export function earlierLoadWayOut(
  *
  * @param storeOf - The store of the sas, made when asked: one that cannot be
  *   made reads as calls unread.
+ * @param readJobs - Asks the org about the Bulk API jobs among the calls, and says each.
  */
-export async function earlierLoadOpenOf(
-  storeOf: () => EarlierLoadCalls,
+export async function earlierLoadOpenOf<S extends EarlierLoadCalls>(
+  storeOf: () => S,
   target: string,
   wayOut: (open: readonly StoppedCall[]) => string,
+  readJobs?: (store: S) => JobsOfLoads,
 ): Promise<RunRefusal | undefined> {
-  let store: EarlierLoadCalls;
+  let store: S;
   try {
     store = storeOf();
   } catch (err: unknown) {
@@ -420,7 +487,8 @@ export async function earlierLoadOpenOf(
     const message = earlierLoadOpenRefusal({ unread }, target) ?? unread;
     return { code: FROZEN_EARLIER_LOAD_OPEN, message };
   }
-  const message = earlierLoadOpenRefusal(await earlierLoadsOpen(store), target, wayOut);
+  const read = await earlierLoadsOpen(store, readJobs?.(store));
+  const message = earlierLoadOpenRefusal(read, target, wayOut);
   return message === undefined ? undefined : { code: FROZEN_EARLIER_LOAD_OPEN, message };
 }
 
@@ -497,7 +565,18 @@ export async function acceptLoadCalls(input: {
   badLine: (why: string) => never;
   now?: () => Date;
 }): Promise<AcceptedLoadCalls> {
-  const { accepted, open, target } = input;
+  const { accepted, target } = input;
+  const open = input.open.filter(({ call }) => call.job === undefined);
+  const job = input.open.find(
+    ({ call }) => call.job !== undefined && accepted.some((word) => namesCall(word, call)),
+  )?.call.job;
+  if (job !== undefined) {
+    input.badLine(
+      `${ACCEPT_UNREAD_CALL}: that call is Bulk API job ${job}, which the removal reads back by ` +
+        `its id; ${ACCEPT_UNREAD_JOB} ${job} settles it once the org can no longer be asked ` +
+        'about it.',
+    );
+  }
   const named = accepted.map((word) => ({
     word,
     stopped: open.find((stopped) => namesCall(word, stopped.call)),
@@ -505,8 +584,8 @@ export async function acceptLoadCalls(input: {
   const unknown = named.filter(({ stopped }) => stopped === undefined).map(({ word }) => word);
   if (unknown.length > 0) {
     input.badLine(
-      `${ACCEPT_UNREAD_CALL} ${unknown.join(', ')}: no load of this sas into ${target} stopped ` +
-        `during a call so that nothing settled (it names ` +
+      `${ACCEPT_UNREAD_CALL} ${unknown.join(', ')}: no load of this sas into ${target} left ` +
+        `such a call open (it names ` +
         `${open.length > 0 ? open.map(({ call }) => callWord(call)).join(', ') : 'none'}).`,
     );
   }

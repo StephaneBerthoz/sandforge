@@ -33,13 +33,14 @@
 import type { ForgeWrittenBetween } from '@sandforge/shared';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { createdRead, writtenSince } from '../seed/seedRunSweep.js';
+import { callsUnansweredOf } from './loadOpenCalls.js';
 import { loadCreatedRecords } from './loadRecords.js';
 import type { RecordedLoad, SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
 
 /** What of a load its window is read from. */
 export type LoadDated = Pick<
   RecordedLoad,
-  'endedAt' | 'writtenBetween' | 'sweepWindow' | 'inFlight' | 'calls'
+  'endedAt' | 'writtenBetween' | 'sweepWindow' | 'inFlight' | 'unanswered' | 'calls' | 'jobEndedAt'
 >;
 
 /** How the window of a load is read now, and kept. */
@@ -62,11 +63,13 @@ export interface LoadWindowReads {
  * The window a sweep of the load looks through: as the target dated it as it
  * ended; or from the dates of its records, read now and kept before — the
  * span of both, which no record of the load stands outside —, begun no later
- * than its first call and ended no earlier than the call it was killed
- * during, on the org's clock, while records read now date it. That clock
- * unread, or nothing read now, the records' dates alone end it: a call past
- * them is then said past the window, and not settled. Undefined when nothing
- * dates it.
+ * than its first call and ended no earlier than the last call no answer came
+ * for, on the org's clock, while records read now date it, or the target as
+ * the load ended. That clock unread, or nothing read now, the records' dates
+ * alone end it: a call past them is then said past the window, and not
+ * settled. A Bulk API job of the load read back since carries it to when the
+ * org dated the job's end, which came after the load's last record. Undefined
+ * when nothing dates it.
  *
  * The dates read now are kept, the first time, from a read that went through
  * all of the load's records (`LoadWindowReads.keepIn`): a window kept is never
@@ -76,7 +79,7 @@ export async function loadWindowOf(
   load: LoadDated,
   reads: LoadWindowReads,
 ): Promise<ForgeWrittenBetween | undefined> {
-  if (load.writtenBetween) return load.writtenBetween;
+  if (load.writtenBetween) return toItsCalls(load, load.writtenBetween, reads);
   const read = await createdRead(reads.org, reads.created, reads.signal, undefined, 'ends');
   const now = read.written;
   if (!now) return load.sweepWindow;
@@ -85,12 +88,26 @@ export async function loadWindowOf(
   if (!load.sweepWindow && read.complete) {
     await reads.keepIn?.recordWindow(load.endedAt, now).catch(() => false);
   }
-  const records = load.sweepWindow ? spanOf(load.sweepWindow, now) : now;
-  const call = load.inFlight;
-  if (!call) return records;
+  return toItsCalls(load, load.sweepWindow ? spanOf(load.sweepWindow, now) : now, reads);
+}
+
+/** The load's window as its records date it, carried to its last call no answer came for, and its last job. */
+async function toItsCalls(
+  load: LoadDated,
+  dated: ForgeWrittenBetween,
+  reads: LoadWindowReads,
+): Promise<ForgeWrittenBetween | undefined> {
+  const ended = load.jobEndedAt;
+  const records =
+    ended !== undefined && Date.parse(ended) > Date.parse(dated.last)
+      ? { ...dated, last: ended }
+      : dated;
+  const calls = callsUnansweredOf(load);
+  if (calls.length === 0) return records;
+  const last = calls.reduce((a, b) => (Date.parse(b.at) > Date.parse(a.at) ? b : a));
   return writtenSince(records, {
-    at: load.calls?.first ?? call.at,
-    lastAt: call.at,
+    at: load.calls?.first ?? last.at,
+    lastAt: last.at,
     serverTime: () => reads.org.serverTime(),
   });
 }

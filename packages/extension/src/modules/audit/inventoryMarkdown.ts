@@ -113,7 +113,10 @@ function tableLines(row: InventoryRow, under = false): string[] {
       : undefined,
     // What may be left that no file counts: said by count, never by an Id.
     row.inFlightCall
-      ? `stopped during a call of ${row.inFlightCall.rows} ${row.inFlightCall.objectApiName} row(s)`
+      ? (row.inFlightCall.broke
+          ? 'sent a call that broke once it was out, of '
+          : 'stopped during a call of ') +
+        `${row.inFlightCall.rows} ${row.inFlightCall.objectApiName} row(s)`
       : undefined,
     row.jobsUnanswered?.length
       ? `${row.jobsUnanswered.length} Bulk API job(s) not read back`

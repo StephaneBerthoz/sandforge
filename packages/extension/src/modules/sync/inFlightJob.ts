@@ -66,15 +66,18 @@ function createdFlag(value: unknown): boolean | undefined {
  *
  * @param upsert - Whether the job upserts.
  * @param now - This machine's clock, in epoch milliseconds.
+ * @param options - `leaveOpen` for a read that writes nothing: a job still
+ *   open is not aborted.
  */
 export async function readJobCreated(
   conn: IngestJobReading,
   jobId: string,
   upsert: boolean,
   now: () => number = () => Date.now(),
+  options: { leaveOpen?: true } = {},
 ): Promise<JobCreatedRead> {
   // Its successful results alone: every record it wrote is there.
-  const read = await readJobResults(conn, jobId, { now, successfulOnly: true });
+  const read = await readJobResults(conn, jobId, { now, successfulOnly: true, ...options });
   // Running, it is read again at the next listing: what the org said of it is
   // not kept, but for when a job still open stops being waited for. Dropped,
   // a seed killed as it opened its job said the job was "still running" an

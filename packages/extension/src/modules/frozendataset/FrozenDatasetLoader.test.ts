@@ -1911,7 +1911,7 @@ describe('FrozenDatasetLoader — what removing the load takes', () => {
 
       await expect(store.stoppedCalls()).resolves.toEqual([
         {
-          call: { objectApiName: 'Account', rows: 1, at: expect.any(String) },
+          call: { objectApiName: 'Account', rows: 1, at: expect.any(String), jobsNamed: true },
           startedAt: expect.any(String),
           journal: expect.stringMatching(/\.load-\d+\.ndjson$/),
         },

@@ -6,10 +6,14 @@
  * job does between a call's line and its answer. The `finally` a SIGKILL skips
  * never runs, nor does anything after the call.
  *
- *   node --import tsx frozenLoadKilled.ts <sas dir> <n>
+ *   node --import tsx frozenLoadKilled.ts <sas dir> <n>|create|close|break
  *
  * The dataset is an account and three contacts, two rows a call: the
- * account's call, then two of contacts. Nothing of an org is reached.
+ * account's call, then two of contacts. `create` and `close` load 201
+ * contacts, past the Bulk API threshold, and kill the process as their job is
+ * created, or once the org opened it, as it is closed. `break` kills nothing:
+ * the connection of the second call drops once it is out, and the load goes
+ * on to its end. Nothing of an org is reached.
  */
 
 import type { Connection } from 'jsforce';
@@ -27,11 +31,15 @@ import type { FrozenDataset } from '../../src/modules/frozendataset/types.js';
 /** The org the load writes to, as the sas names its files. */
 const KILLED_LOAD_ORG = 'org-dev';
 
+/** The id the org gives the job it opens, named by the test as here. */
+const KILLED_LOAD_JOB = '750000000000001AAA';
+
 const [sasDir, killAt] = process.argv.slice(2);
-if (sasDir === undefined || !/^\d+$/.test(killAt ?? '')) {
-  process.stderr.write('usage: frozenLoadKilled.ts <sas dir> <n>\n');
+if (sasDir === undefined || !/^(\d+|create|close|break)$/.test(killAt ?? '')) {
+  process.stderr.write('usage: frozenLoadKilled.ts <sas dir> <n>|create|close|break\n');
   process.exit(2);
 }
+const CONTACTS = killAt === 'create' || killAt === 'close' ? 201 : 3;
 
 const dataset: FrozenDataset = {
   datasetVersion: '1.0.0',
@@ -42,9 +50,9 @@ const dataset: FrozenDataset = {
     },
     {
       objectApiName: 'Contact',
-      records: [1, 2, 3].map((n) => ({
-        referenceId: `Contact-00000${n}`,
-        fields: { LastName: `Doe ${n}`, AccountId: 'Account-000001' },
+      records: Array.from({ length: CONTACTS }, (_, n) => ({
+        referenceId: `Contact-${String(n + 1).padStart(6, '0')}`,
+        fields: { LastName: `Doe ${n + 1}`, AccountId: 'Account-000001' },
       })),
     },
   ],
@@ -79,6 +87,9 @@ const connection = {
       calls++;
       // Killed as the call goes: whatever its line had not reached the disk by now never will.
       if (calls === Number(killAt)) process.kill(process.pid, 'SIGKILL');
+      if (killAt === 'break' && calls === 2) {
+        return Promise.reject(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }));
+      }
       const prefix = objectApiName === 'Account' ? '001' : '003';
       return Promise.resolve(
         rows.map((_, i) => ({
@@ -88,6 +99,27 @@ const connection = {
       );
     },
   }),
+  bulk2: {
+    createJob: () => {
+      if (killAt === 'create') process.kill(process.pid, 'SIGKILL');
+      let id: string | undefined;
+      return {
+        get id() {
+          return id;
+        },
+        open: () => {
+          id = KILLED_LOAD_JOB;
+          return Promise.resolve({ id });
+        },
+        uploadData: () => Promise.resolve(),
+        close: () => {
+          process.kill(process.pid, 'SIGKILL');
+          return Promise.resolve();
+        },
+        abort: () => Promise.resolve(),
+      };
+    },
+  },
 } as unknown as Connection;
 
 const writer = createBulkDmlWriter(

@@ -35,6 +35,15 @@ describe('the call of a Frozen load that nothing of the load dates', () => {
     for (const words of [first, gone]) expect(words).not.toContain('--sweep-list');
   });
 
+  it('says a call that broke once it was out as one the load sent, not one it stopped during', () => {
+    const words = undatedLoadCallWords({ ...CALL, broke: true }, true);
+    expect(words).toContain(
+      'sent a call of 150 Contact row(s) that broke once it was out, 2026-12-01 10:02, and no ' +
+        'record the load named is left',
+    );
+    expect(words).not.toContain('stopped during');
+  });
+
   it('says of a replay’s call where to look and the one file that names it, never a word its removal does not take', () => {
     expect(isUndatedLoadCall({ module: 'checkpoint', objects: [], inFlightCall: CALL })).toBe(true);
     const replay = { checkpoint: 'ck-20261110-091400-a1b2' };

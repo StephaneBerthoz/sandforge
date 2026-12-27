@@ -1405,7 +1405,12 @@ describe('SasReferenceIdMappingStore', () => {
 
         const file = path.join(dir, `referenceid-mapping.org-dev.load-${KILLED.getTime()}.ndjson`);
         expect(JSON.parse(fs.readFileSync(file, 'utf8').split('\n')[0])).toEqual({
-          journal: { startedAt: KILLED.toISOString(), pid: process.pid, organizationId: NOW },
+          journal: {
+            startedAt: KILLED.toISOString(),
+            pid: process.pid,
+            jobsNamed: true,
+            organizationId: NOW,
+          },
         });
       });
 
@@ -2168,6 +2173,179 @@ describe('SasReferenceIdMappingStore', () => {
         );
         // What reads the loads alone reads past it, as before.
         await expect(storeOf(dir).recordedLoads()).resolves.toEqual([]);
+      });
+    });
+
+    describe('a call that broke once it was out, and a Bulk API job', () => {
+      const JOB = '750000000000001AAA';
+      const AT = '2026-09-24T12:00:00.000Z';
+
+      /** The load's mapping written as it ends, its journal let go. */
+      async function ended(store: SasReferenceIdMappingStore): Promise<void> {
+        await store.persist(new Map([['Account-000002', ACCOUNT]]), {
+          created: [{ objectApiName: 'Account', referenceIds: ['Account-000002'] }],
+          startedAt: KILLED,
+          earlier: { settled: [] },
+        });
+      }
+
+      it('keeps the call that broke with the load, which went on after it and ended', async () => {
+        // Answered with its rows refused, it was written down as a call that
+        // had created nothing, and the next load wrote its records again.
+        const dir = makeTmpDir();
+        const store = storeOf(dir);
+        const journal = store.journal(KILLED);
+        await journal.sending('Contact', 200);
+        journal.broken('Contact', 200);
+        journal.created('Contact', []);
+        await journal.sending('Account', 1);
+        journal.created('Account', [['Account-000002', ACCOUNT]]);
+        await journal.flush();
+        await ended(store);
+        await journal.close();
+
+        const call = { objectApiName: 'Contact', rows: 200, at: AT, broke: true, jobsNamed: true };
+        expect(fs.readdirSync(dir)).toEqual([path.basename(store.filePath)]);
+        await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([
+          expect.objectContaining({ call, loadedAt: AT, namesRecords: true }),
+        ]);
+
+        // Settled in the file, it is named no more, by the load or the next.
+        await expect(
+          storeOf(dir).settleCall({ objectApiName: 'Contact', at: AT }, AT, 'sweep', AT),
+        ).resolves.toBe(true);
+        await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([]);
+      });
+
+      it('keeps the journal of a load whose one call broke, which no mapping holds', async () => {
+        const dir = makeTmpDir();
+        const journal = storeOf(dir).journal(KILLED);
+        await journal.sending('Contact', 200);
+        journal.broken('Contact', 200);
+        journal.created('Contact', []);
+        await journal.close();
+
+        await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([
+          expect.objectContaining({ call: expect.objectContaining({ rows: 200, broke: true }) }),
+        ]);
+      });
+
+      it('names each of two calls a killed load left, the one that broke and the one under way', async () => {
+        const dir = makeTmpDir();
+        writeJournal(dir, [
+          ACCOUNT_CREATED,
+          { at: '2026-09-24T11:00:06.000Z', object: 'Contact', sending: 200 },
+          { at: '2026-09-24T11:00:06.000Z', object: 'Contact', broken: 200 },
+          { at: '2026-09-24T11:00:06.100Z', object: 'Contact', created: [] },
+          { at: '2026-09-24T11:00:09.000Z', object: 'Case', sending: 10 },
+        ]);
+
+        const calls = await storeOf(dir).stoppedCalls();
+        expect(calls.map(({ call }) => [call.objectApiName, call.broke === true])).toEqual([
+          ['Case', false],
+          ['Contact', true],
+        ]);
+        // Both named by the load's last write, which settling one does not move.
+        const loadedAt = calls[0].loadedAt;
+        await storeOf(dir).settleCall(calls[1].call, loadedAt, 'sweep', AT);
+        await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([
+          expect.objectContaining({
+            loadedAt,
+            call: expect.objectContaining({ objectApiName: 'Case' }),
+          }),
+        ]);
+      });
+
+      it('names the job of a load killed once it was opened, and puts what it created with that load', async () => {
+        const dir = makeTmpDir();
+        await firstLoad(dir);
+        writeJournal(dir, [
+          { at: '2026-09-24T11:00:04.000Z', object: 'Account', sending: 1 },
+          ACCOUNT_CREATED,
+          { at: '2026-09-24T11:00:09.000Z', object: 'Contact', sending: 900 },
+          { at: '2026-09-24T11:00:09.200Z', object: 'Contact', sending: 900, job: JOB },
+        ]);
+
+        const [stopped, ...more] = await storeOf(dir).stoppedCalls();
+        expect(more).toEqual([]);
+        expect(stopped.call).toMatchObject({ objectApiName: 'Contact', rows: 900, job: JOB });
+
+        await expect(
+          storeOf(dir).answerJob(stopped, { ids: CONTACTS, endedAt: '2026-09-24T11:03:00.000Z' }),
+        ).resolves.toBe(true);
+
+        await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([]);
+        const [load] = await storeOf(dir).recordedLoads();
+        // Named as before by its last write: a removal confirmed on it finds it.
+        expect(load.endedAt).toBe(stopped.loadedAt);
+        expect(load.jobEndedAt).toBe('2026-09-24T11:03:00.000Z');
+        expect(load.created).toEqual([
+          { objectApiName: 'Account', referenceIds: ['Account-000002'] },
+          { objectApiName: 'Contact', referenceIds: [`job:${JOB}:1`, `job:${JOB}:2`] },
+        ]);
+        expect([...load.mapping.values()]).toEqual([ACCOUNT, ...CONTACTS]);
+        // Answered once.
+        await expect(storeOf(dir).answerJob(stopped, { ids: CONTACTS })).resolves.toBe(false);
+      });
+
+      it('keeps the job of a load that ended without reading its state, and its answer in the file', async () => {
+        const dir = makeTmpDir();
+        const store = storeOf(dir);
+        const journal = store.journal(KILLED);
+        await journal.sending('Account', 1);
+        journal.created('Account', [['Account-000002', ACCOUNT]]);
+        await journal.sending('Contact', 900);
+        await journal.sending('Contact', 900, JOB);
+        await ended(store);
+        await journal.close();
+
+        const [stopped] = await storeOf(dir).stoppedCalls();
+        expect(stopped.call.job).toBe(JOB);
+        expect(stopped.journal).toBeUndefined();
+
+        await expect(
+          storeOf(dir).answerJob(stopped, { ids: CONTACTS, endedAt: '2026-09-24T12:03:00.000Z' }),
+        ).resolves.toBe(true);
+        const [load] = await storeOf(dir).recordedLoads();
+        expect([...load.mapping.values()]).toEqual([ACCOUNT, ...CONTACTS]);
+        expect(load.jobEndedAt).toBe('2026-09-24T12:03:00.000Z');
+        await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([]);
+      });
+
+      it('settles a job that wrote nothing, no record put with its load', async () => {
+        const dir = makeTmpDir();
+        writeJournal(dir, [
+          ACCOUNT_CREATED,
+          { at: '2026-09-24T11:00:09.000Z', object: 'Contact', sending: 900, job: JOB },
+        ]);
+        const [stopped] = await storeOf(dir).stoppedCalls();
+
+        await expect(storeOf(dir).answerJob(stopped, { ids: [] })).resolves.toBe(true);
+
+        await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([]);
+        const [load] = await storeOf(dir).recordedLoads();
+        expect(load.created).toEqual([
+          { objectApiName: 'Account', referenceIds: ['Account-000002'] },
+        ]);
+      });
+
+      it('asks the job again when its answer was cut short between two lines', async () => {
+        const dir = makeTmpDir();
+        writeJournal(dir, [
+          ACCOUNT_CREATED,
+          { at: '2026-09-24T11:00:09.000Z', object: 'Contact', sending: 900, job: JOB },
+          {
+            at: '2026-09-24T11:00:09.000Z',
+            object: 'Contact',
+            created: [[`job:${JOB}:1`, CONTACTS[0]]],
+            job: JOB,
+            more: true,
+          },
+        ]);
+
+        await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([
+          expect.objectContaining({ call: expect.objectContaining({ job: JOB }) }),
+        ]);
       });
     });
 

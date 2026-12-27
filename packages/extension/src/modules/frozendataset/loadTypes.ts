@@ -171,6 +171,10 @@ export interface FrozenDmlWriter {
    *   again before it is tried again, with the rows it sends: what the load
    *   writes down first, for a load killed during the call to name it. The
    *   promise it hands back is waited on, and the call goes once it settled.
+   * @param onUnanswered - Told of a call whose answer may never come: the id
+   *   of the Bulk API job it is, once the org opened it and before the job is
+   *   closed, the promise handed back waited on; and of a REST call that broke
+   *   once it was out, before its rows are answered refused.
    */
   insert(
     orgId: string,
@@ -182,6 +186,10 @@ export interface FrozenDmlWriter {
       at?: readonly number[],
     ) => void,
     onSending?: (rows: number) => CallLine,
+    onUnanswered?: {
+      opened(rows: number, jobId: string): CallLine;
+      broken(rows: number): void;
+    },
   ): Promise<OperationOutcome[]>;
   update(
     orgId: string,

@@ -165,7 +165,20 @@ import {
 import { previewedObjects, removalSpanOf } from '../../modules/frozendataset/loadRemovalReads.js';
 import { keepLoadDates, loadWindowOf } from '../../modules/frozendataset/removalWindow.js';
 import { targetDescribeOf } from '../../modules/frozendataset/targetDescribe.js';
-import { callInfoOf, calledOf, removalCallOf } from '../../modules/frozendataset/loadCallSettle.js';
+import {
+  callInfoOf,
+  calledOf,
+  openCallsOfLoad,
+  removalCallsOf,
+} from '../../modules/frozendataset/loadCallSettle.js';
+import {
+  LOAD_JOB_ENDED,
+  joinedWords,
+  readLoadJobs,
+  recordsJoined,
+  type LoadJobRead,
+} from '../../modules/frozendataset/loadJobs.js';
+import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import {
   removalAuditObjects,
   removalAuditOutcome,
@@ -325,6 +338,7 @@ import {
   type NonReidentificationReport,
   type PostLoadVerdict,
   type RecordedLoad,
+  type StoppedCall,
   type RuleSchemaField,
   type SasReferenceIdMappingStoreOptions,
   type TargetOrgAccess,
@@ -4210,6 +4224,11 @@ export class FrozenDatasetHandler implements DomainHandler {
       (await earlierLoadOpenBefore(
         () => source.mappingStore(new SasPathGuard()),
         this.orgNameOf(parsed.targetOrgId),
+        {
+          read: (open) =>
+            this.readLoadJobs(source.mappingStore(new SasPathGuard()), parsed.targetOrgId, open),
+          reload: parsed.reload === true,
+        },
       )) ?? (await this.replaceRefusal(parsed, source));
     const notReplaced = replaced && 'error' in replaced ? replaced : undefined;
     /** What the purge takes along that came with the loads' records: said with it. */
@@ -6523,6 +6542,17 @@ export class FrozenDatasetHandler implements DomainHandler {
     return Object.keys(cameAlong).length > 0 ? { cameAlong } : undefined;
   }
 
+  /** The Bulk API jobs among the calls open of loads into `orgId`, read back by their ids. */
+  private async readLoadJobs(
+    store: SasReferenceIdMappingStore,
+    orgId: string,
+    open: readonly StoppedCall[],
+  ): Promise<LoadJobRead[]> {
+    if (!open.some(({ call }) => call.job !== undefined)) return [];
+    const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+    return readLoadJobs(store, open, jsforceBulk(conn));
+  }
+
   /** Answer a `frozen:remove` that removes nothing, on its error channel. */
   private refuseRemove(msg: InboundRequest, message: string, code: string): void {
     sendHandlerError(this.deps, 'frozen:remove', 'frozen:remove:error', msg, new Error(message), {
@@ -6560,7 +6590,8 @@ export class FrozenDatasetHandler implements DomainHandler {
       audit?: RemovalAudit;
     },
   ): Promise<void> {
-    const { store, load, plan, includeChanged, sweep, pending } = args;
+    const { store, plan, includeChanged, sweep, pending } = args;
+    let load = args.load;
     const audit: RemovalAudit = args.audit ?? { module: 'frozen' };
     const orgId = load.orgId;
     const total = plan.reduce((sum, object) => sum + object.ids.length, 0);
@@ -6689,6 +6720,29 @@ export class FrozenDatasetHandler implements DomainHandler {
         'TARGET_REFRESHED',
       );
       return;
+    }
+    // A Bulk API job of the load no answer came for: what it created joins the
+    // load, which is more than the removal confirmed was to take.
+    const jobs = await this.readLoadJobs(store, orgId, openCallsOfLoad(load)).catch(() => []);
+    if (recordsJoined(jobs) > 0) {
+      recordWriteRun(this.deps, {
+        action: 'cleanup_delete',
+        module: audit.module,
+        operationId: msg.id,
+        orgId,
+        outcome: 'stopped',
+        guard: decision,
+        code: LOAD_JOB_ENDED,
+      });
+      refuse(
+        `${joinedWords(jobs)}, and nothing was removed: check what a removal takes now, then confirm it again.`,
+        LOAD_JOB_ENDED,
+      );
+      return;
+    }
+    if (jobs.some((job) => job.answered)) {
+      const loads = await store.recordedLoads().catch(() => []);
+      load = loads.find((one) => one.endedAt === load.endedAt) ?? load;
     }
     if (cancelledBeforeStart()) return;
 
@@ -6873,9 +6927,9 @@ export class FrozenDatasetHandler implements DomainHandler {
       });
       // What the sweep did, in all its parts, recorded beside the removal.
       const sweepResult = await sweeping?.settle();
-      // The call the load was killed during, settled once that sweep left nothing of it there.
+      // The load's calls no answer came for, each settled once that sweep left nothing of it there.
       const removal = removalOrg(conn, 'frozen:remove');
-      const inFlightCall = await removalCallOf({
+      const calls = await removalCallsOf({
         store,
         load,
         removal,
@@ -6910,7 +6964,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         ...(await automationNames(removal, [...outcome.objects, ...(sweepResult?.objects ?? [])])),
         ...(keptByThePlatform.length > 0 ? { keptByThePlatform } : {}),
         ...(mutedAutomation ? { mutedAutomation } : {}),
-        ...(inFlightCall ? { inFlightCall } : {}),
+        ...calls.said,
       };
 
       // A sweep alone removed none of the load's records: its own entry says what it did.

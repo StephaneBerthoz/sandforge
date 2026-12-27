@@ -8,6 +8,7 @@ import {
   earlierLoadsOpen,
   refuseOnEarlierLoadOpen,
 } from './earlierLoadOpen.js';
+import type { LoadJobRead } from './loadJobs.js';
 import type { StoppedCall } from './SasReferenceIdMappingStore.js';
 
 /** A load killed during its call of 150 contacts, its account named. */
@@ -24,6 +25,41 @@ const UNNAMED: StoppedCall = {
   startedAt: '2026-12-12T09:00:00.000Z',
   journal: '/sas/referenceid-mapping.org.load-1.ndjson',
 };
+
+const JOB = '750000000000001AAA';
+
+/** A Bulk API job a load named before it closed it. */
+const IN_A_JOB: StoppedCall = {
+  ...NAMED,
+  call: { ...NAMED.call, rows: 900, job: JOB, jobsNamed: true },
+};
+
+/** What reading that job back came to. */
+const jobRead = (read: LoadJobRead['read'], over: Partial<LoadJobRead> = {}): LoadJobRead => ({
+  job: JOB,
+  objectApiName: 'Contact',
+  rows: 900,
+  at: IN_A_JOB.call.at,
+  startedAt: IN_A_JOB.startedAt,
+  loadedAt: IN_A_JOB.loadedAt!,
+  read,
+  answered: read.state === 'ended' || read.state === 'never-closed',
+  ...over,
+});
+
+/** The store holding the job open until it is answered, and the read of it. */
+function holdingTheJob(read: LoadJobRead) {
+  let answered = false;
+  return {
+    store: () => ({
+      openCalls: async () => ({ stopped: answered ? [] : [IN_A_JOB], elsewhere: [] }),
+    }),
+    read: async () => {
+      answered = read.answered;
+      return [read];
+    },
+  };
+}
 
 describe('earlierLoadOpen', () => {
   it('names each load, the object and the rows of its call, when it went, and the way out', () => {
@@ -70,12 +106,61 @@ describe('earlierLoadOpen', () => {
         'record: take the load back whole (`remove`, with `--include-changed` if it keeps ' +
         'records changed since), then `sandforge frozen remove … --accept-unread-call ' +
         'Contact@2026-12-13T10:00:09.000Z` settles it at your word, deleting nothing; nothing ' +
-        'of the load that stopped during the call of Account@2026-12-12T09:00:01.000Z is left ' +
+        'of the load that sent the call of Account@2026-12-12T09:00:01.000Z is left ' +
         'in the org to set the call in its window by, and no sweep settles it: `sandforge ' +
         'frozen remove … --accept-unread-call Account@2026-12-12T09:00:01.000Z` settles it at ' +
         'your word, deleting nothing',
     );
     expect(COMMAND_WAY_OUT([UNNAMED])).not.toContain('--sweep-list');
+  });
+
+  it('says a call that broke once it was out, which the load did not stop during', () => {
+    const broke = { ...NAMED, call: { ...NAMED.call, broke: true as const } };
+
+    expect(earlierLoadOpenRefusal({ open: [broke] }, 'TGT', () => 'do this')).toBe(
+      'An earlier load of this sas into TGT left a call no answer came back for: the load of ' +
+        '2026-12-13T10:00:09.000Z sent a call that broke once it was out, of 150 Contact ' +
+        'row(s), sent at 2026-12-13T10:00:09.000Z. TGT may hold records of it whose ids never ' +
+        'came back, in no file: this load would write them a second time. Nothing was written. ' +
+        'Do this.',
+    );
+  });
+
+  it.each<[string, LoadJobRead['read'], string]>([
+    ['runs on', { state: 'running' }, 'is still running in the org: load again once it has ended'],
+    [
+      'cannot be asked about',
+      { state: 'unread', reason: 'NOT_FOUND' },
+      `could not be read back (NOT_FOUND): load again later; an org keeps a job seven days, and ` +
+        'past them, once you are sure nothing it wrote is left, `sandforge frozen remove …` ' +
+        `--accept-unread-job ${JOB} settles it at your word, deleting nothing`,
+    ],
+  ])('refuses the load while a Bulk API job %s, naming the job', async (_name, read, words) => {
+    const { store, read: readJobs } = holdingTheJob(jobRead(read));
+    const refused = await earlierLoadOpenBefore(store, 'TGT', { read: readJobs, reload: false });
+
+    expect(refused?.error.message).toContain(`sent Bulk API job ${JOB} of 900 Contact row(s)`);
+    expect(refused?.error.message).toContain(`Bulk API job ${JOB} ${words}`);
+  });
+
+  it('lets a load go once its job is read back, and stops a reload once at the records it joined', async () => {
+    const joined = jobRead({ state: 'ended', created: ['003000000000001AAA'] });
+    const plain = holdingTheJob(joined);
+    await expect(
+      earlierLoadOpenBefore(plain.store, 'TGT', { read: plain.read, reload: false }),
+    ).resolves.toBeUndefined();
+
+    const purging = holdingTheJob(joined);
+    const jobs = { read: purging.read, reload: true };
+    const refused = await earlierLoadOpenBefore(purging.store, 'TGT', jobs);
+    expect(refused).toMatchObject({ code: FROZEN_EARLIER_LOAD_OPEN, retryable: false });
+    expect(refused?.error.message).toBe(
+      `Bulk API job ${JOB} ended in the org: the 1 Contact record(s) it created are now named ` +
+        'with the load of 2026-12-13T10:00:09.000Z, which this reload deletes with the rest. ' +
+        'Nothing was written: load again to go on.',
+    );
+    // Asked again, nothing is open any more.
+    await expect(earlierLoadOpenBefore(purging.store, 'TGT', jobs)).resolves.toBeUndefined();
   });
 
   it('refuses a load while another process writes a load of the sas, saying it may be one killed whose id was taken', () => {

@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SasReferenceIdMappingStore } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import {
   FROZEN_EARLIER_LOAD_OPEN,
+  earlierLoadOpenBefore,
   refuseOnEarlierLoadOpen,
 } from '../src/modules/frozendataset/earlierLoadOpen.js';
+import { readLoadJobs } from '../src/modules/frozendataset/loadJobs.js';
 
 /**
  * A Frozen load killed outright as one of its calls goes, in a process of its
@@ -30,14 +32,25 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** The child's load into a sas of its own, killed at its `n`-th call: how it ended, and the sas. */
-function killedAt(n: number): Promise<{ code: number | null; sasDir: string; stderr: string }> {
+/** The id the child's org gives the job it opens. */
+const JOB = '750000000000001AAA';
+
+/** The child's load into a sas of its own, killed at `gesture`, its `n`-th call: how it ended, and the sas. */
+function killedAt(
+  gesture: number | 'create' | 'close' | 'break',
+): Promise<{ code: number | null; sasDir: string; stderr: string }> {
   const sasDir = mkdtempSync(join(tmpdir(), 'sandforge-frozen-killed-'));
   dirs.push(sasDir);
   return new Promise((done, failed) => {
     const child = spawn(
       process.execPath,
-      ['--import', 'tsx', join(__dirname, 'testing', 'frozenLoadKilled.ts'), sasDir, String(n)],
+      [
+        '--import',
+        'tsx',
+        join(__dirname, 'testing', 'frozenLoadKilled.ts'),
+        sasDir,
+        String(gesture),
+      ],
       { cwd: EXTENSION, stdio: ['ignore', 'pipe', 'pipe'] },
     );
     let stderr = '';
@@ -72,4 +85,74 @@ describe('a Frozen load killed as a call goes', () => {
     },
     60_000,
   );
+
+  it('names a job the load closed as it was killed, which a removal or a reload reads back by its id', async () => {
+    const { code, sasDir, stderr } = await killedAt('close');
+
+    expect(code).not.toBe(0);
+    expect(stderr).not.toContain('Error');
+    const storeOf = () => new SasReferenceIdMappingStore(sasDir, { orgId: ORG });
+    const [stopped, ...more] = await storeOf().stoppedCalls();
+    expect(more).toEqual([]);
+    expect(stopped?.call).toMatchObject({ objectApiName: 'Contact', rows: 201, job: JOB });
+
+    // The org ran the job on to its end.
+    const ids = Array.from({ length: 201 }, (_, n) => `003${String(n + 1).padStart(12, '0')}AAA`);
+    const conn = {
+      bulk2: {
+        job: () => ({
+          check: async () => ({ state: 'JobComplete' }),
+          getSuccessfulResults: async () => ids.map((id) => ({ sf__Id: id, sf__Created: 'true' })),
+          abort: async () => undefined,
+        }),
+      },
+    };
+    const jobs = await readLoadJobs(storeOf(), await storeOf().stoppedCalls(), conn);
+    expect(jobs).toMatchObject([{ job: JOB, answered: true }]);
+
+    // Named with its load: the removal takes them, and no load is refused for the job.
+    const [load] = await storeOf().recordedLoads();
+    expect([...(load?.mapping.values() ?? [])]).toEqual(expect.arrayContaining(ids));
+    expect(load?.mapping.size).toBe(202);
+    await expect(storeOf().stoppedCalls()).resolves.toEqual([]);
+    await expect(earlierLoadOpenBefore(storeOf, 'TGT')).resolves.toBeUndefined();
+  }, 60_000);
+
+  it('names no call of a load killed as its job was created: the org writes nothing of a job never closed', async () => {
+    const { code, sasDir } = await killedAt('create');
+
+    expect(code).not.toBe(0);
+    const store = new SasReferenceIdMappingStore(sasDir, { orgId: ORG });
+    await expect(store.stoppedCalls()).resolves.toEqual([]);
+    // Its account is named all the same, for a removal to take.
+    const [load] = await store.recordedLoads();
+    expect(load?.created).toEqual([{ objectApiName: 'Account', referenceIds: ['Account-000001'] }]);
+  }, 60_000);
+});
+
+describe('a Frozen load whose connection dropped once a call was out', () => {
+  it('goes on to its end, the call named with it, and the next load of the sas is refused until it is settled', async () => {
+    const { code, sasDir, stderr } = await killedAt('break');
+
+    expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
+    const storeOf = () => new SasReferenceIdMappingStore(sasDir, { orgId: ORG });
+    const [stopped, ...more] = await storeOf().stoppedCalls();
+    expect(more).toEqual([]);
+    expect(stopped?.call).toMatchObject({ objectApiName: 'Contact', rows: 2, broke: true });
+    // Two rows of three went in the call; the third was created by the one after it.
+    const [load] = await storeOf().recordedLoads();
+    expect(load?.created).toEqual([
+      { objectApiName: 'Account', referenceIds: ['Account-000001'] },
+      { objectApiName: 'Contact', referenceIds: ['Contact-000003'] },
+    ]);
+
+    const refused = await earlierLoadOpenBefore(storeOf, 'TGT');
+    expect(refused).toMatchObject({ code: FROZEN_EARLIER_LOAD_OPEN });
+    expect(refused?.error.message).toContain(
+      'sent a call that broke once it was out, of 2 Contact',
+    );
+
+    await storeOf().settleCall(stopped.call, stopped.loadedAt, 'sweep', new Date().toISOString());
+    await expect(earlierLoadOpenBefore(storeOf, 'TGT')).resolves.toBeUndefined();
+  }, 60_000);
 });
