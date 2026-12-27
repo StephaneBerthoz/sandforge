@@ -40,6 +40,7 @@ import {
   type SalesforceOrg,
 } from '@sandforge/shared';
 
+import { refusedByProxy } from '../../core/common/orgNotReached.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -998,6 +999,27 @@ describe('RecoveryHandler — the audits and the note', () => {
       retryable: true,
     });
     expect(opened).toEqual([]);
+  });
+
+  it('sends an org the network or a proxy did not reach to what the failure says, not to a reconnection', async () => {
+    const ask = async (failure: Error): Promise<string> => {
+      vi.mocked(getJsforceConnection).mockRejectedValue(failure);
+      const deps = depsOf();
+      await handlerOf(deps).handle(
+        request('recovery:audit', {
+          orgId: 'entry-uat',
+          asked: { deliverability: true, schedules: false, endpoints: false },
+          save: false,
+        }),
+      );
+      return String((errorOf(deps) as { message?: unknown }).message);
+    };
+
+    const refused = refusedByProxy(403, 'acme.my.salesforce.com', undefined);
+    expect(await ask(new Error('Connection failed', { cause: refused }))).toBe(
+      `UAT was not reached. ${refused.said} ${refused.fix} Nothing was read or written.`,
+    );
+    expect(await ask(new Error('ORG_AUTH_EXPIRED: the session ended'))).toContain('reconnect it');
   });
 
   it('refuses an org it cannot reach as not connected, retryable', async () => {

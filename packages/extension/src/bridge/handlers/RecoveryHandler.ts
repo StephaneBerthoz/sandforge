@@ -27,6 +27,7 @@ import {
   type UsersPlanAnswer,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { orgNotReachedOf } from '../../core/common/orgNotReached.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import {
   consultProductionGuard,
@@ -1152,10 +1153,14 @@ export class RecoveryHandler implements DomainHandler {
     try {
       conn = await getJsforceConnection(entryId, this.deps.orgRegistry, this.deps.orgManager);
     } catch (err: unknown) {
+      // A reconnection goes through the network or the proxy that failed.
+      const why = orgNotReachedOf(err);
       throw new Refused(
         'NOT_CONNECTED',
-        `${orgName} could not be reached (${extractErrorMessage(err)}): reconnect it on the ` +
-          'Organizations page. Nothing was read or written.',
+        why === undefined
+          ? `${orgName} could not be reached (${extractErrorMessage(err)}): reconnect it on the ` +
+              'Organizations page. Nothing was read or written.'
+          : `${orgName} was not reached. ${why.said} ${why.fix} Nothing was read or written.`,
         true,
         step,
       );
