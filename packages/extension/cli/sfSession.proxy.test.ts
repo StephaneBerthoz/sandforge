@@ -10,6 +10,7 @@ import {
   ORG_HOST,
   orgOverTls,
   refusalPage,
+  type Served,
 } from '../src/test/companyProxy.js';
 import { stubSf, type StubSf } from '../src/test/stubSf.js';
 import { SfSessionError } from './sfFailure.js';
@@ -105,12 +106,12 @@ describe('loadOrg, where sf could not reach Salesforce', () => {
   }
 
   /** What sf answers of an org whose session it could not renew, and for what reason. */
-  const notRenewed = (connectedStatus: string): string => `
+  const notRenewed = (connectedStatus: string, instanceUrl = `https://${ORG_HOST}`): string => `
     print(line.startsWith('org auth')
       ? { status: 0, result: { accessToken: 'stored-token' },
           warnings: ['Unable to refresh auth for org. Access token may be stale.'] }
       : { status: 0, result: { username: 'dev@example.test',
-            instanceUrl: 'https://${ORG_HOST}', connectedStatus: '${connectedStatus}' },
+            instanceUrl: '${instanceUrl}', connectedStatus: '${connectedStatus}' },
           warnings: ['unable to refresh auth for org'] });
   `;
 
@@ -214,6 +215,113 @@ describe('loadOrg, where sf could not reach Salesforce', () => {
     }
   });
 
+  /** An org SandForge reaches past the proxy, NO_PROXY naming it, that answers `status` to its session. */
+  async function orgPastTheProxy(status: 200 | 401): Promise<Served & { url: string }> {
+    const org = await orgOverTls((_request, response) => {
+      response.writeHead(status, { 'content-type': 'application/json' });
+      response.end(
+        status === 200 ? '[]' : '[{"message":"Session expired","errorCode":"INVALID_SESSION_ID"}]',
+      );
+    });
+    return { ...org, url: `https://127.0.0.1:${org.port}` };
+  }
+
+  // What sf says of a session it could not renew: its own word for a page, or the network's.
+  it.each(['Bad Response', 'fetch failed'])(
+    'names the proxy that refuses sf alone, NO_PROXY naming an org that ended the session (%s)',
+    async (connectedStatus) => {
+      const org = await orgPastTheProxy(401);
+      const proxy = await companyProxy([refusalPage('407 Proxy Authentication Required', PAGE)]);
+      try {
+        behind(proxy.port, notRenewed(connectedStatus, org.url), '127.0.0.1');
+
+        const refusal = await refusalOf();
+
+        expect(refusal.code).toBe('PROXY_REFUSED');
+        expect(refusal.message).toBe(
+          'DEV refused the session sf holds for it (INVALID_SESSION_ID: Session expired), and sf ' +
+            `could not renew it. The proxy HTTPS_PROXY names, http://127.0.0.1:${proxy.port}, ` +
+            `refused the call to 127.0.0.1:${org.port}: it did not take the user and the password ` +
+            'it was given (HTTP 407 Proxy Authentication Required). sf goes through it whatever ' +
+            'NO_PROXY names. Check the user and the password in HTTPS_PROXY, each special ' +
+            'character as its %XX code, or name a proxy there that takes this machine without ' +
+            'them. Then try again. Nothing was read from DEV.',
+        );
+        expect(orgNotReachedOf(refusal)?.said).toContain('sf goes through it whatever NO_PROXY');
+        expect(proxy.asked).toEqual([`127.0.0.1:${org.port}`]);
+      } finally {
+        proxy.close();
+        org.close();
+      }
+    },
+  );
+
+  it('names the proxy that is down for sf alone, under the code of an org not reached', async () => {
+    const org = await orgPastTheProxy(401);
+    try {
+      behind(await closedPort(), notRenewed('ECONNREFUSED', org.url), '127.0.0.1');
+
+      const refusal = await refusalOf();
+
+      expect(refusal.code).toBe('ORG_TEMPORARILY_UNREACHABLE');
+      expect(refusal.message).toMatch(
+        /^DEV refused the session .* did not answer \(connect ECONNREFUSED .*\)\. sf goes through it whatever NO_PROXY names\. Check that address/,
+      );
+    } finally {
+      org.close();
+    }
+  });
+
+  it('names the proxy that refuses sf alone where sf gives no session at all', async () => {
+    const org = await orgPastTheProxy(200);
+    const proxy = await companyProxy([refusalPage('403 Forbidden', PAGE)]);
+    try {
+      behind(
+        proxy.port,
+        `if (line.startsWith('org auth')) {
+           print({ status: 1, name: 'FetchError', message: 'fetch failed' });
+           process.exitCode = 1;
+         } else {
+           print({ status: 0, result: { username: 'dev@example.test', instanceUrl: '${org.url}',
+             connectedStatus: 'Connected' } });
+         }`,
+        '127.0.0.1',
+      );
+
+      const refusal = await refusalOf();
+
+      expect(refusal.code).toBe('PROXY_REFUSED');
+      expect(refusal.message).toMatch(
+        /^DEV was not reached\. The proxy .* \(HTTP 403 Forbidden\)\. sf goes through it whatever NO_PROXY names\. Ask whoever runs/,
+      );
+    } finally {
+      proxy.close();
+      org.close();
+    }
+  });
+
+  it.each([
+    ['the login ended', 401, 'expired access/refresh token', 'SESSION_REFUSED'],
+    ['the org takes the session', 200, 'fetch failed', 'stored-token'],
+  ] as const)('asks nothing of that proxy where %s', async (_when, status, connected, ends) => {
+    const org = await orgPastTheProxy(status);
+    const proxy = await companyProxy([refusalPage('403 Forbidden', PAGE)]);
+    try {
+      behind(proxy.port, notRenewed(connected, org.url), '127.0.0.1');
+
+      const ended = await loadOrg('DEV').then(
+        (loaded) => loaded.accessToken,
+        (err: unknown) => (err as SfSessionError).code,
+      );
+
+      expect(ended).toBe(ends);
+      expect(proxy.asked).toEqual([]);
+    } finally {
+      proxy.close();
+      org.close();
+    }
+  });
+
   it('goes on with the stored session where the org answers and sf alone could not reach it', async () => {
     const org = await orgOverTls((_request, response) => {
       response.writeHead(200, { 'content-type': 'application/json' });
@@ -239,7 +347,7 @@ describe('loadOrg, where sf could not reach Salesforce', () => {
 
       expect(refusal.code).toBe('PROXY_REFUSED');
       expect(refusal.message).toMatch(
-        /^DEV was not reached\. The proxy .* refused the call to login\.salesforce\.com \(HTTP 403/,
+        /^DEV was not reached\. The proxy .* refused the call to login\.salesforce\.com \(HTTP 403 Forbidden\)\. sf goes through it whatever NO_PROXY names\. /,
       );
       expect(proxy.asked).toEqual(['login.salesforce.com:443']);
     } finally {

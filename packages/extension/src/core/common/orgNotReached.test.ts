@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { extractErrorCode, extractErrorMessage } from './extractErrorMessage.js';
 import { isNetworkError, networkFailureOf } from './isNetworkError.js';
 import {
+  alsoSaying,
   notReached,
   orgNotReachedOf,
   OrgNotReachedError,
@@ -196,6 +197,18 @@ describe('a call that found no way to its host', () => {
       expect(notReached(err, URL_OF_THE_CALL, PROXY)).toBeUndefined();
     }
     expect(notReached(failed('connect ECONNREFUSED ::1:443'), '/services', PROXY)).toBeUndefined();
+  });
+
+  it('takes one more sentence before what to do about it, and stays the failure it was', () => {
+    const refused = alsoSaying(refusedByProxy(403, HOST, PROXY), 'sf goes through it too.');
+    expect(refused.message).toMatch(
+      /^PROXY_REFUSED: .* \(HTTP 403 Forbidden\)\. sf goes through it too\. Ask whoever/,
+    );
+    expect(proxyRefusalOf(refused)).toBe(403);
+    const down = alsoSaying(proxyHungUp(PROXY), 'sf goes through it too.');
+    expect(down.said).toMatch(/hung up without an answer\. sf goes through it too\.$/);
+    expect(down.code).toBe('ECONNREFUSED');
+    expect(proxyRefusalOf(down)).toBeUndefined();
   });
 
   it('is found in an error made of it', () => {

@@ -69,7 +69,7 @@ export function proxyFor(url: string, env: NodeJS.ProcessEnv = process.env): str
 /** An address as a proxy's is written, less what comes before its last `@`: a host, and a port. */
 const HOST_AND_PORT = /^((?:[\w-]+\.)*[\w-]+|\[[\da-f:.]+\])(?::(\d+))?\/?$/i;
 
-/** What ends the host of an address, or stands for it, wherever it is written: `\\` is read as `/`. */
+/** What ends the part of an address its host is in, wherever it is written: `\` is read as `/`. */
 const ENDS_THE_HOST = /[/?#\\]/;
 
 /** Whether `text` holds a `%` that is no code of a character, which Node throws on. */

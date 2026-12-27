@@ -308,6 +308,8 @@ A company proxy answered in the place of Salesforce, and the org never received 
 
 A proxy that **was not called** has a user or a password in its address with a special character written as it is: `#`, `/`, `?`, `\` or `%`, as in `CORP\jane`. No call can be made with such an address. Write each one as its `%XX` code: `%23`, `%2F`, `%3F`, `%5C`, `%25`.
 
+`sf` goes through the proxy even for a host `NO_PROXY` names, and SandForge reads the session of each org from `sf`. A proxy that refuses Salesforce then stops a command once the session `sf` holds has ended, and the message says so.
+
 With no network, or a proxy that is down, the message says which host or which proxy did not answer, and `--json` gives the code `ORG_TEMPORARILY_UNREACHABLE`. `sf` tries for about half a minute before it gives up, and the command waits for it.
 
 `npx sandforge doctor --org <alias>` makes one call to the org and says which of them it is. A message that says "a web page where the API of Salesforce answers data" and names no proxy comes from Salesforce itself: `status.salesforce.com` says whether it is down.

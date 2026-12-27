@@ -46,7 +46,7 @@ import { kindShown, signInLine } from '../src/core/connection/signInLine.js';
 import { withTokenFreeIdentity } from '../src/core/connection/tokenFreeIdentity.js';
 import { sayingWhoAnswered } from '../src/core/connection/whoAnswered.js';
 import { whyNotReached } from '../src/core/connection/whyNotReached.js';
-import { orgNotReachedOf } from '../src/core/common/orgNotReached.js';
+import { alsoSaying, orgNotReachedOf } from '../src/core/common/orgNotReached.js';
 import { startFirstCountAt } from '../src/core/precheck/orgKindLive.js';
 
 /** The version of the API every connection of the command lines speaks. */
@@ -134,6 +134,11 @@ function withoutNoProxy(): NodeJS.ProcessEnv {
   return env;
 }
 
+/** Whether `sf` goes to `url` through a proxy SandForge's own calls go past, NO_PROXY naming its host. */
+function sfGoesAnotherWay(url: string): boolean {
+  return proxyFor(url) !== proxyFor(url, withoutNoProxy());
+}
+
 /**
  * Refuse `alias` with why nothing at `url` is reached from here, when nothing
  * is: asked where `sf` failed as it does with no network, or behind a proxy
@@ -145,16 +150,33 @@ async function refuseNotReached(
   alias: string,
   url: string,
   env: NodeJS.ProcessEnv = process.env,
+  before?: string,
 ): Promise<void> {
   const nobody = { alias, username: '', instanceUrl: url, accessToken: '' };
   // Not heard: it has no session, and an org that says so has ended none.
   const why = await whyNotReached(connectionOf(nobody, env));
-  if (why !== undefined) throw notReachedRefusal(alias, why);
+  if (why === undefined) return;
+  const alone = env !== process.env && sfGoesAnotherWay(url);
+  throw notReachedRefusal(
+    alias,
+    alone ? alsoSaying(why, 'sf goes through it whatever NO_PROXY names.') : why,
+    before,
+  );
+}
+
+/**
+ * {@link refuseNotReached}, by the way `sf` goes: what it could not do says
+ * nothing of a way it does not take.
+ *
+ * @param before - What `sf` did not do, for an org that answered SandForge.
+ */
+async function refuseSfNotReached(alias: string, url: string, before?: string): Promise<void> {
+  await refuseNotReached(alias, url, withoutNoProxy(), before);
 }
 
 /** The refusal of an org `sf org display` did not show, for the network where it is to blame. */
 async function refuseDisplay(alias: string, err: unknown): Promise<never> {
-  if (mayBeTheNetwork(err)) await refuseNotReached(alias, SIGN_IN_HOST, withoutNoProxy());
+  if (mayBeTheNetwork(err)) await refuseSfNotReached(alias, SIGN_IN_HOST);
   throw sfDisplayFailure(alias, err);
 }
 
@@ -209,7 +231,7 @@ async function tokenOf(
   try {
     return await readToken(alias, { instanceUrl });
   } catch (err: unknown) {
-    if (mayBeTheNetwork(err)) await refuseNotReached(alias, instanceUrl);
+    if (mayBeTheNetwork(err)) await refuseSfNotReached(alias, instanceUrl);
     if (err instanceof SfNoAnswerError) throw sfDisplayFailure(alias, err);
     const said = err instanceof NoSfTokenError ? err.said : extractErrorMessage(err);
     throw sessionRefusal(
@@ -232,7 +254,8 @@ const SESSION_CHECK_TIMEOUT_MS = 20_000;
  * any failure but a refused session, or an org not reached, is left to the
  * command's own first read.
  *
- * @throws {SfSessionError} When the org refuses the session, or is not reached.
+ * @throws {SfSessionError} When the org refuses the session, or is not
+ *   reached; for the proxy `sf` goes through, where it is what refused `sf`.
  */
 async function refuseEndedSession(org: SfOrg, shown: ShownSession): Promise<void> {
   try {
@@ -246,13 +269,15 @@ async function refuseEndedSession(org: SfOrg, shown: ShownSession): Promise<void
     if (notReached !== undefined) throw notReachedRefusal(org.alias, notReached);
     if (!isAuthError(err)) return;
     const status = typeof shown.connectedStatus === 'string' ? shown.connectedStatus : '';
-    const why = status === '' || status === 'Connected' ? '' : ` (${quoted(status) ?? ''})`;
-    throw sessionRefusal(
-      org.alias,
+    const refused =
       `${org.alias} refused the session sf holds for it (${extractErrorMessage(err)}), and sf ` +
-        `could not renew it${why}`,
-      kindShown(shown),
-    );
+      'could not renew it';
+    // The org answered this call: where sf goes another way, that way may be what failed it.
+    if (!cliLoginEnded(status) && sfGoesAnotherWay(org.instanceUrl)) {
+      await refuseSfNotReached(org.alias, org.instanceUrl, refused);
+    }
+    const why = status === '' || status === 'Connected' ? '' : ` (${quoted(status) ?? ''})`;
+    throw sessionRefusal(org.alias, `${refused}${why}`, kindShown(shown));
   }
 }
 

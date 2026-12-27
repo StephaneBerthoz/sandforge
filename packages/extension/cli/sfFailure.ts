@@ -138,11 +138,17 @@ export function sessionRefusal(alias: string, why: string, kind?: string): SfSes
 /**
  * The refusal of an org nothing on this machine reaches, `why` kept as its
  * cause: `sandforge doctor` says it from there, the org named its own way.
+ *
+ * @param before - What was not done for it, where the org itself answered.
  */
-export function notReachedRefusal(alias: string, why: OrgNotReachedError): SfSessionError {
+export function notReachedRefusal(
+  alias: string,
+  why: OrgNotReachedError,
+  before = `${alias} was not reached`,
+): SfSessionError {
   return new SfSessionError(
     alias,
-    `${alias} was not reached. ${why.said} ${why.fix}`,
+    `${before}. ${why.said} ${why.fix}`,
     why instanceof ProxyRefusedError ? PROXY_REFUSED : ORG_TEMPORARILY_UNREACHABLE,
     { cause: why },
   );

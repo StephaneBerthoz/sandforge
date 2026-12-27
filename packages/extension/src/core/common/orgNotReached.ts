@@ -87,6 +87,14 @@ export class ProxyRefusedError extends OrgNotReachedError {
   }
 }
 
+/** `err`, one more sentence said after what happened. */
+export function alsoSaying(err: OrgNotReachedError, sentence: string): OrgNotReachedError {
+  const said = `${err.said} ${sentence}`;
+  return err instanceof ProxyRefusedError
+    ? new ProxyRefusedError(said, err.fix, err.status)
+    : new OrgNotReachedError(said, err.fix, err.code === undefined ? {} : { code: err.code });
+}
+
 /** What to do about a proxy that asks who calls, by whether its address says it already. */
 function signInFix(proxy: NamedProxy | undefined): string {
   const where = proxy?.namedBy ?? 'the address of that proxy';
