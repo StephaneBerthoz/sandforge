@@ -3,10 +3,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { caseOrg } from './caseOrg.js';
+import { compositeOrg } from './compositeOrg.js';
+import { answeringDeliverability } from './deliverabilityOrg.js';
+import { duplicateRuleOrg } from './duplicateRuleOrg.js';
+import { EmptyFixtureOrg } from './emptyFixtureOrg.js';
+import { selectRows } from './fakeSoql.js';
+import { idField, keptTargetOrg, textField } from './keptTargetOrg.js';
+import { countingConnection, largeOrg } from './largeOrg.js';
+import { limitTriggerOrg } from './limitTriggerOrg.js';
+import { lockedParentOrg } from './lockedParentOrg.js';
 import { MemoryFileOrg } from './memoryFileOrg.js';
+import { MemoryKnowledgeOrg } from './memoryKnowledgeOrg.js';
+import { memoryPermissionOrg } from './memoryPermissionOrg.js';
 import { MemoryRemovalOrg } from './memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from './memoryRestoreOrg.js';
 import { parseSoql } from './memorySoql.js';
+import { QueryRootsOrg } from './queryRootsOrg.js';
 import {
   MODE_VARIABLE,
   REAL_DESCRIBES_MODE,
@@ -18,6 +31,9 @@ import {
   surveyed,
   writeRefusal,
 } from './realDescribes.js';
+import { SampleSourceOrg } from './sampleSourceOrg.js';
+import { SlicedOrg } from './slicedOrg.js';
+import { TeamSellingOrg } from './teamSellingOrg.js';
 import { tiedTargetOrg } from './tiedTargetOrg.js';
 
 const FEED_ITEM = '0D5000000000001AAA';
@@ -607,6 +623,348 @@ describe('the fake orgs, told to refuse as the org does', () => {
   });
 });
 
+/** The text sent in a field nobody writes: found in what a fake keeps, the record was written. */
+const SENT = '2026-02-03T04:05:06.000Z';
+const CASE = '500000000000001AAA';
+const PERMISSION_SET = '0PS000000000001AAA';
+const READ_FEED_ITEM = 'SELECT Id, LastModifiedById FROM FeedItem';
+
+/**
+ * A read of a column no org has, sent to each fake org that asks the
+ * catalogue of a statement, or hands it on to one that does. The fake is
+ * built as a test that says nothing of the catalogue builds it, and holds the
+ * column itself: its own refusals let the statement through.
+ */
+const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
+  'caseOrg.ts': () => caseOrg().queryRecords('dev', 'SELECT Id, LastName FROM Case LIMIT 1'),
+  'compositeOrg.ts': () =>
+    compositeOrg({
+      tables: { FeedItem: [{ Id: FEED_ITEM, SystemModstamp: AT, LastModifiedById: USER }] },
+    }).conn.query(READ_FEED_ITEM),
+  'deliverabilityOrg.ts': () => {
+    const soql = 'SELECT PermissionsEmailSingle, Name FROM UserPermissionAccess';
+    const { request } = answeringDeliverability('withheld', async () => undefined);
+    return request(`/query?${new URLSearchParams({ q: soql }).toString()}`);
+  },
+  'emptyFixtureOrg.ts': () =>
+    new EmptyFixtureOrg([{ name: 'FeedItem', fields: [{ name: 'LastModifiedById' }] }]).count(
+      `SELECT COUNT() FROM FeedItem WHERE LastModifiedById = '${USER}'`,
+    ),
+  'fakeSoql.ts': async () =>
+    selectRows(
+      { Case: [{ Id: CASE, Name: 'Late' }] },
+      `SELECT Id, Name FROM Case WHERE Id IN ('${CASE}')`,
+    ),
+  'keptTargetOrg.ts': () =>
+    keptTargetOrg({ Order: [idField, textField('Nickname')] }, {}).deps.queryRecords(
+      'tgt',
+      "SELECT Id, Nickname FROM Order WHERE Id IN ('801000000000001AAA')",
+    ),
+  'largeOrg.ts': () => countingConnection(largeOrg()).conn.query('SELECT Id, Name FROM Case'),
+  'memoryPermissionOrg.ts': () =>
+    memoryPermissionOrg().connection.query(
+      "SELECT Id, Subject FROM PermissionSet WHERE Name IN ('Sales')",
+    ) as unknown as Promise<unknown>,
+  'memoryRemovalOrg.ts': () => {
+    const org = new MemoryRemovalOrg();
+    org.add('FeedItem', { Id: FEED_ITEM, LastModifiedById: USER });
+    return org.query(READ_FEED_ITEM);
+  },
+  'queryRootsOrg.ts': () => {
+    const org = new QueryRootsOrg();
+    org.source.columns.set('FeedItem', ['Id', 'LastModifiedById']);
+    return org.deps().queryRecords('src', READ_FEED_ITEM);
+  },
+  'sampleSourceOrg.ts': () => {
+    const org = new SampleSourceOrg();
+    org.add('FeedItem', { Id: FEED_ITEM, LastModifiedById: USER });
+    return org.query(READ_FEED_ITEM);
+  },
+  'slicedOrg.ts': () => slicedFeedItems().query(READ_FEED_ITEM),
+  'slicedOrg.ts, a count': () =>
+    slicedFeedItems().query(`SELECT COUNT() FROM FeedItem WHERE LastModifiedById = '${USER}'`),
+  'teamSellingOrg.ts': async () =>
+    teamOrg().query(`SELECT Id, LastModifiedBy FROM Opportunity WHERE Id IN ('${ACCOUNT}')`),
+  'tiedTargetOrg.ts': () => {
+    const org = tiedTargetOrg(USER);
+    org.shape('FeedItem', { fields: ['Id', 'LastModifiedById'] });
+    return org.conn.query(READ_FEED_ITEM);
+  },
+};
+
+/** A write sent to a fake org, and what the org holds after it, where it keeps what it is sent. */
+interface SentWrite {
+  readonly send: () => Promise<unknown>;
+  readonly kept?: () => unknown;
+}
+
+/**
+ * A record with a field nobody writes, sent through each path of each fake
+ * org that asks the catalogue of a record. Built as the reads above.
+ */
+const WRITES_NOBODY_MAY: Readonly<Record<string, () => SentWrite>> = {
+  'duplicateRuleOrg.ts: create': () => {
+    const { connection } = duplicateRuleOrg();
+    return { send: () => connection.sobject('Account').create([DATED]) };
+  },
+  'duplicateRuleOrg.ts: create, a record on its own': () => {
+    const { connection } = duplicateRuleOrg();
+    return { send: () => connection.sobject('Account').create(DATED) };
+  },
+  'duplicateRuleOrg.ts: upsert': () => {
+    const { connection } = duplicateRuleOrg();
+    return { send: () => connection.sobject('Account').upsert([DATED], 'Ref__c') };
+  },
+  'duplicateRuleOrg.ts: update': () => {
+    const { connection } = duplicateRuleOrg();
+    return { send: () => connection.sobject('Account').update([{ Id: ACCOUNT, ...DATED }]) };
+  },
+  'duplicateRuleOrg.ts: a job': () => {
+    const { connection } = duplicateRuleOrg();
+    return { send: () => jobOf(connection.bulk2) };
+  },
+  'keptTargetOrg.ts: insertRecords': () => {
+    const { deps, rowsOf } = keptTargetOrg({}, {});
+    return {
+      send: () => deps.insertRecords('tgt', 'Account', [DATED]),
+      kept: () => rowsOf('Account'),
+    };
+  },
+  'keptTargetOrg.ts: updateRecords': () => {
+    const { deps, rowsOf } = keptTargetOrg({}, {});
+    rowsOf('Account').push({ Id: ACCOUNT });
+    return {
+      send: () => deps.updateRecords('tgt', 'Account', [{ Id: ACCOUNT, ...DATED }]),
+      kept: () => rowsOf('Account'),
+    };
+  },
+  'limitTriggerOrg.ts: create': () => {
+    const { connection, written } = limitTriggerOrg();
+    return { send: () => connection.sobject('Account').create([DATED]), kept: () => written };
+  },
+  'limitTriggerOrg.ts: upsert': () => {
+    const { connection, written } = limitTriggerOrg();
+    return {
+      send: () => connection.sobject('Account').upsert([DATED], 'Ref__c'),
+      kept: () => written,
+    };
+  },
+  'limitTriggerOrg.ts: update': () => {
+    const { connection, written } = limitTriggerOrg();
+    return {
+      send: () => connection.sobject('Account').update([{ Id: ACCOUNT, ...DATED }]),
+      kept: () => written,
+    };
+  },
+  'limitTriggerOrg.ts: a job': () => {
+    const { connection, written } = limitTriggerOrg();
+    return { send: () => jobOf(connection.bulk2), kept: () => written };
+  },
+  'lockedParentOrg.ts: create': () => {
+    const { connection, written } = lockedParentOrg(UNLOCKED);
+    return { send: () => connection.sobject('Account').create([DATED]), kept: () => written };
+  },
+  'lockedParentOrg.ts: upsert': () => {
+    const { connection, written } = lockedParentOrg(UNLOCKED);
+    return {
+      send: () => connection.sobject('Account').upsert([DATED], 'Ref__c'),
+      kept: () => written,
+    };
+  },
+  'lockedParentOrg.ts: update': () => {
+    const { connection, written } = lockedParentOrg(UNLOCKED);
+    return {
+      send: () => connection.sobject('Account').update([{ Id: ACCOUNT, ...DATED }]),
+      kept: () => written,
+    };
+  },
+  'lockedParentOrg.ts: a job': () => {
+    const { connection, written } = lockedParentOrg(UNLOCKED);
+    return { send: () => jobOf(connection.bulk2), kept: () => written };
+  },
+  'memoryFileOrg.ts: create': () => {
+    const org = new MemoryFileOrg();
+    org.add('Account', { Id: ACCOUNT });
+    org.add('Account', { Id: OTHER_ACCOUNT });
+    org.addFile({ documentId: FILE, title: 'Plan', links: [{ id: LINK, entityId: ACCOUNT }] });
+    const link = { ContentDocumentId: FILE, LinkedEntityId: OTHER_ACCOUNT, SystemModstamp: SENT };
+    return { send: () => org.create('ContentDocumentLink', [link]) };
+  },
+  'memoryFileOrg.ts: update': () => {
+    const org = new MemoryFileOrg();
+    org.add('Account', { Id: ACCOUNT });
+    org.addFile({ documentId: FILE, title: 'Plan', links: [{ id: LINK, entityId: ACCOUNT }] });
+    return {
+      send: () => org.update('ContentDocumentLink', [{ Id: LINK, SystemModstamp: SENT }]),
+    };
+  },
+  'memoryKnowledgeOrg.ts: create': () => {
+    const org = new MemoryKnowledgeOrg();
+    return {
+      send: () => org.sobject('Case').create([{ Subject: 'Late', CreatedDate: SENT }]),
+      kept: () => org.all('Case'),
+    };
+  },
+  'memoryPermissionOrg.ts: create': () => {
+    const org = memoryPermissionOrg({ sets: [{ id: PERMISSION_SET, name: 'Sales' }] });
+    const assignment = { AssigneeId: USER, PermissionSetId: PERMISSION_SET, SystemModstamp: SENT };
+    return {
+      send: () => org.connection.sobject('PermissionSetAssignment').create(assignment),
+    };
+  },
+  'memoryRemovalOrg.ts: update': () => {
+    const org = new MemoryRemovalOrg();
+    return { send: () => org.update('Account', [{ Id: ACCOUNT, ...DATED }]) };
+  },
+  'memoryRestoreOrg.ts: create': () => {
+    const org = new MemoryRestoreOrg();
+    return { send: () => org.create('Account', [DATED]), kept: () => org.all('Account') };
+  },
+  'memoryRestoreOrg.ts: update': () => {
+    const org = new MemoryRestoreOrg();
+    org.add('Account', { Id: ACCOUNT });
+    return {
+      send: () => org.update('Account', [{ Id: ACCOUNT, ...DATED }]),
+      kept: () => org.all('Account'),
+    };
+  },
+  'queryRootsOrg.ts: insertRecords': () => {
+    const org = new QueryRootsOrg();
+    return {
+      send: () => org.deps().insertRecords('tgt', 'Account', [DATED]),
+      kept: () => org.inserted.get('Account'),
+    };
+  },
+  'queryRootsOrg.ts: updateRecords': () => {
+    const org = new QueryRootsOrg();
+    return {
+      send: async () => org.deps().updateRecords?.('tgt', 'Account', [{ Id: ACCOUNT, ...DATED }]),
+    };
+  },
+  'slicedOrg.ts: update': () => {
+    const { org, sobject } = slicedAccounts();
+    return { send: () => sobject.update([{ Id: ACCOUNT, ...DATED }]), kept: () => org.rows };
+  },
+  'slicedOrg.ts: upsert': () => {
+    const { org, sobject } = slicedAccounts();
+    return { send: () => sobject.upsert([{ Id: ACCOUNT, ...DATED }]), kept: () => org.rows };
+  },
+  'teamSellingOrg.ts: insert': () => {
+    const org = teamOrg();
+    return { send: async () => org.insert('Account', [DATED]), kept: () => org.tables['Account'] };
+  },
+  'tiedTargetOrg.ts: update': () => {
+    const org = tiedTargetOrg(USER);
+    org.shape('Account', {});
+    org.add('Account', { Id: ACCOUNT });
+    return {
+      send: () => org.conn.sobject('Account').update([{ Id: ACCOUNT, ...DATED }]),
+      kept: () => org.row('Account', ACCOUNT),
+    };
+  },
+};
+
+/** An account sent with the date it was created. */
+const DATED = { Name: 'Acme', CreatedDate: SENT };
+
+/** An org whose record held is none a test sends. */
+const UNLOCKED = { parent: OTHER_ACCOUNT, heldFor: 0 };
+
+/** An org that sells in teams, with no split type. */
+function teamOrg(): TeamSellingOrg {
+  return new TeamSellingOrg({ runningUser: USER, splitTypes: [] });
+}
+
+/** The reads of an org of one feed item, which holds the last modifier no feed item keeps. */
+function slicedFeedItems(): { query: (soql: string) => Promise<unknown> } {
+  const rows = [{ Id: FEED_ITEM, LastModifiedById: USER }];
+  return new SlicedOrg(rows, { objectApiName: 'FeedItem' }).connection as {
+    query: (soql: string) => Promise<unknown>;
+  };
+}
+
+/** An org of one account read in slices, and what writes its accounts. */
+function slicedAccounts() {
+  const org = new SlicedOrg([{ Id: ACCOUNT }], { objectApiName: 'Account' });
+  type Write = (batch: Array<Record<string, unknown>>) => Promise<unknown>;
+  const { sobject } = org.connection as { sobject: () => { update: Write; upsert: Write } };
+  return { org, sobject: sobject() };
+}
+
+/** What a Bulk API job that inserts the dated account answers of it. */
+async function jobOf(bulk2: {
+  createJob: (options: { operation: string; object: string }) => unknown;
+}): Promise<unknown> {
+  const job = bulk2.createJob({ operation: 'insert', object: 'Account' }) as {
+    open: () => Promise<void>;
+    uploadData: (csv: string) => Promise<void>;
+    close: () => Promise<void>;
+    getAllResults: () => Promise<unknown>;
+  };
+  await job.open();
+  await job.uploadData(`Name,CreatedDate\n"${DATED.Name}","${SENT}"`);
+  await job.close();
+  return job.getAllResults();
+}
+
+/** What a write was answered, or the error it threw, as one text. */
+async function answered(send: () => Promise<unknown>): Promise<string> {
+  try {
+    return JSON.stringify(await send());
+  } catch (thrown: unknown) {
+    const { errorCode, message } = thrown as { errorCode?: string; message: string };
+    return `${String(errorCode)}: ${message}`;
+  }
+}
+
+describe('the fake orgs a test says nothing of the catalogue to', () => {
+  const variables = [MODE_VARIABLE, SURVEY_FILE_VARIABLE];
+  let before: Array<string | undefined>;
+
+  beforeEach(() => {
+    before = variables.map((name) => process.env[name]);
+    for (const name of variables) delete process.env[name];
+  });
+
+  afterEach(() => {
+    variables.forEach((name, at) => {
+      const value = before[at];
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    });
+  });
+
+  // Each is sent the same again in a run told to survey, and takes it: what
+  // refused it is the catalogue, and no refusal of the fake's own.
+  it.each(Object.entries(READS_OF_NO_COLUMN))(
+    '%s refuses a read of a column the object does not have',
+    async (_fake, read) => {
+      await expect(read()).rejects.toMatchObject({ errorCode: 'INVALID_FIELD' });
+
+      process.env[MODE_VARIABLE] = 'survey';
+      await expect(read()).resolves.toBeDefined();
+    },
+  );
+
+  it.each(Object.entries(WRITES_NOBODY_MAY))(
+    '%s refuses a field nobody writes, and keeps nothing of the record',
+    async (_path, sentTo) => {
+      const refusing = sentTo();
+
+      expect(await answered(refusing.send)).toMatch(
+        /INVALID_FIELD_FOR_INSERT_UPDATE\b.*Unable to create\/update fields: (?:CreatedDate|SystemModstamp)\./,
+      );
+      expect(JSON.stringify(refusing.kept?.() ?? null)).not.toContain(SENT);
+
+      process.env[MODE_VARIABLE] = 'survey';
+      const taking = sentTo();
+      // The base memory org answers the records it refuses alone: none here.
+      expect(await answered(taking.send)).toMatch(/"success":true|"successfulResults":\[\{|^\[\]$/);
+      if (taking.kept) expect(JSON.stringify(taking.kept())).toContain(SENT);
+    },
+  );
+});
+
 describe('the survey', () => {
   let dir: string;
   const held = new Map<string, string | undefined>();
@@ -801,6 +1159,9 @@ const NOT_A_MODULE_WRITE: ReadonlySet<string> = new Set(['slicedOrg.ts: SlicedOr
 /** The writes that carry fields, as a write path is named for one. */
 const WRITE_NAMES: ReadonlySet<string> = new Set(['create', 'update', 'upsert', 'insert']);
 
+/** A call that asks the catalogue of a read. */
+const READ_CONSULTATION = /\b(?:readAsTheOrg|asTheOrg)\(/;
+
 /** A call that asks the catalogue of a write. */
 const WRITE_CONSULTATION = /\b(?:realWriteRefusal|writeAsTheOrg)\(/;
 
@@ -917,8 +1278,8 @@ describe('the fake orgs, and the catalogue', () => {
    * to a path that does — its parent class's (`super.update(`), another of
    * its class's (`this.create(`), or that of the org it holds
    * (`this.org.create(`, the class its `org` is declared as). A path that
-   * asks is taken to ask on each of its branches: the tests of the fake orgs
-   * told to refuse prove those that matter.
+   * asks is taken to ask on each of its branches, and to do what it is
+   * answered: {@link WRITES_NOBODY_MAY} sends each a record to refuse.
    */
   const consultsWrite = (path: WritePath, seen: ReadonlySet<WritePath> = new Set()): boolean => {
     if (WRITE_CONSULTATION.test(path.body)) return true;
@@ -950,6 +1311,17 @@ describe('the fake orgs, and the catalogue', () => {
     expect(fakes.filter((name) => !consults(name)).sort()).toEqual(READS_NO_STATEMENT);
     // The folder was read, and each fake told apart.
     expect(consulting.length).toBeGreaterThan(20);
+  });
+
+  it('every fake org that asks it is sent a read and a record to refuse, and none is told to survey by its own code', () => {
+    const sent = (table: Readonly<Record<string, unknown>>): ReadonlySet<string> =>
+      new Set(Object.keys(table).map((label) => label.split(/[:,]/)[0]));
+    const unsent = (asks: RegExp, table: Readonly<Record<string, unknown>>): string[] =>
+      fakes.filter((name) => asks.test(source(name)) && !sent(table).has(name));
+
+    expect(unsent(READ_CONSULTATION, READS_OF_NO_COLUMN)).toEqual([]);
+    expect(unsent(WRITE_CONSULTATION, WRITES_NOBODY_MAY)).toEqual([]);
+    expect(fakes.filter((name) => /\bmode: 'survey'/.test(source(name)))).toEqual([]);
   });
 
   it('every write path asks it of each record, judged path by path: a fake that reads through the catalogue may write past it', () => {

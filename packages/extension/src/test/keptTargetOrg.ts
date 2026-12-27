@@ -22,13 +22,7 @@ import type {
   UpdateResult,
 } from '../modules/forge/ForgeExecutor.js';
 import { selectRows, type FakeRow } from './fakeSoql.js';
-import { namedIn, parseSoql } from './memorySoql.js';
-import {
-  asTheOrg,
-  readRefusal,
-  writeAsTheOrg,
-  type RealDescribesOptions,
-} from './realDescribes.js';
+import { writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
 
 /** The id field every object has. */
 export const idField: FieldInfo = {
@@ -175,13 +169,7 @@ export function keptTargetOrg(
       asked.push(soql);
       if (/ FROM (Order|Contract)Status\b/.test(soql)) return STATUSES.map((row) => ({ ...row }));
       if (!/ WHERE Id IN \(/.test(soql)) return [];
-      const refusal = asTheOrg(
-        readRefusal(namedIn(parseSoql(soql)), describes.functions),
-        describes,
-        ASKED_BY,
-      );
-      if (refusal) throw refusal;
-      return selectRows(target as Record<string, FakeRow[]>, soql);
+      return selectRows(target as Record<string, FakeRow[]>, soql, describes);
     },
     insertRecords: async (
       _org: string,

@@ -1,15 +1,15 @@
 /**
  * An org of one case, its account and its contact, for the tests of the Apex
  * test class of a record: what a clone of the case reads, and every personal
- * value it holds, none of which may reach the class. A read of a column the
- * real object lacks is refused as the org refuses it (`realDescribes.ts`).
+ * value it holds, none of which may reach the class. A read the real org's
+ * describes refuse is refused as the org refuses it (`realDescribes.ts`).
  */
 import { vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import type { FieldInfo, ForgeExecutorDeps } from '../modules/forge/ForgeExecutor.js';
 import { personalFieldsOfMode } from '../modules/dataops/everyPersonalField.js';
 import { PIIDetector, personalFieldsByApiName } from '../core/precheck/PIIDetector.js';
-import { asTheOrg, readRefusal } from './realDescribes.js';
+import { readAsTheOrg } from './realReads.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 export const id = (prefix: string, n: number): string =>
@@ -185,13 +185,8 @@ export function caseOrg(): ForgeExecutorDeps {
   return {
     describeFields: vi.fn(async (_org: string, object: string) => FIELDS[object] ?? []),
     queryRecords: vi.fn(async (_org: string, soql: string) => {
-      const [, columns = '', object = ''] = /SELECT\s+(.+?)\s+FROM\s+(\w+)/is.exec(soql) ?? [];
-      const select = columns.split(',').map((column) => column.trim());
-      const refused = asTheOrg(
-        readRefusal({ object, select }),
-        { mode: 'refuse' },
-        { fake: 'case' },
-      );
+      const object = /\bFROM\s+(\w+)/i.exec(soql)?.[1] ?? '';
+      const refused = readAsTheOrg(soql, {}, { fake: 'case' });
       if (refused) throw refused;
       const row = ROWS[object];
       return row && soql.includes(String(row['Id']).slice(0, 15)) ? [{ ...row }] : [];
