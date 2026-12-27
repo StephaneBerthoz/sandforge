@@ -81,6 +81,28 @@ describe('AIProviderStatusBanner', () => {
     expect(screen.getByTestId('ai-provider-status-banner-countdown').textContent).toContain('4:30');
   });
 
+  it('counts from the time it opens, not from the time it was last on screen', () => {
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const { rerender } = render(<AIProviderStatusBanner provider="anthropic" state="closed" />);
+    // The page stays open on a service that answers, then one call is refused.
+    vi.setSystemTime(new Date('2026-01-01T00:10:00Z'));
+
+    rerender(
+      <AIProviderStatusBanner
+        provider="anthropic"
+        state="open"
+        cooldownEndsAt={new Date('2026-01-01T00:15:00Z').toISOString()}
+        userMessageKey="ai.error.overloaded"
+      />,
+    );
+
+    // It read 15:00 until its first tick, a second later.
+    expect(screen.getByTestId('ai-provider-status-banner-countdown').textContent).toContain('5:00');
+    expect(screen.getByTestId('ai-provider-status-banner-countdown').textContent).not.toContain(
+      '15:00',
+    );
+  });
+
   it('NEVER contains literal "sk-ant-" or "Bearer " substrings (defense in depth)', () => {
     render(
       <AIProviderStatusBanner

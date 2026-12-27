@@ -33,6 +33,9 @@ export const AIProviderStatusBanner: React.FC<AIProviderStatusBannerProps> = ({
 
   useEffect(() => {
     if (state !== 'open' || !cooldownEndsAt) return;
+    // Counted from now, and not from the last tick of the time it was open
+    // before, or from when the page was: it read too long until its first.
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [state, cooldownEndsAt]);
