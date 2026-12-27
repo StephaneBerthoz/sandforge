@@ -369,10 +369,12 @@ describe('sandforge-cleanup', () => {
       );
     });
 
-    it('counts in a production org with --dry-run, which only reads', async () => {
+    it('counts in a production org with --dry-run, which only reads, and exits 1: a real run would be refused', async () => {
       const { destroyed } = org({ IsSandbox: false, OrganizationType: 'Enterprise Edition' });
 
       expect(await run(argv('--objects', 'Case', '--dry-run'))).toBeUndefined();
+      expect(process.exitCode).toBe(1);
+      process.exitCode = undefined;
 
       expect(destroyed).not.toHaveBeenCalled();
       expect(printed).toContain(`  ${'Case'.padEnd(40)} 2  [dry-run]`);
@@ -381,6 +383,21 @@ describe('sandforge-cleanup', () => {
       expect(verdict).toMatch(
         /A real run would be refused, 1 reason:\n {2}PRODUCTION_TARGET: TGT is a production org/,
       );
+    });
+
+    it('gives a job the code its real run would be refused under, in a production org too', async () => {
+      org({ IsSandbox: false, OrganizationType: 'Enterprise Edition' });
+
+      await run(argv('--objects', 'Case', '--dry-run', '--json'));
+      expect(process.exitCode).toBe(1);
+      process.exitCode = undefined;
+
+      expect(JSON.parse(stdout)).toMatchObject({
+        dryRun: true,
+        found: 2,
+        wouldBeRefusedCodes: ['PRODUCTION_TARGET'],
+        wouldBeRefused: [expect.stringMatching(/^TGT is a production org/)],
+      });
     });
 
     it('ends its dry run on the line that deletes, last on stderr under --json', async () => {

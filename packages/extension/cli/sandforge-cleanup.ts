@@ -157,8 +157,9 @@ machine's audit trail, which sandforge audit and Reports list: per object,
 the records deleted and refused, never an id.
 
 Exit codes: 0 every record found was deleted (or counted, with --dry-run);
-1 the cleanup could not start, the target is a production org, an object
-could not be read or deleted (one the target does not have is passed over),
+1 the cleanup could not start, the target is a production org
+(PRODUCTION_TARGET, --dry-run counting there all the same), an object could
+not be read or deleted (one the target does not have is passed over),
 or the cleanup was refused for what the target runs as it deletes, without
 --accept-automation (AUTOMATION_NOT_ACCEPTED), emails it delivers, without
 --accept-emails (EMAILS_NOT_ACCEPTED), more emails than it has left today
@@ -511,6 +512,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   });
   /** What the summary carries of it. */
   const automation: DataOpsAutomationAnswer = read.answer;
+  /** Why the real run would delete nothing, or this one does not: its org first, then what the org runs. */
+  const refusals = [...(orgRefused ? [orgRefused] : []), ...automation.refusals];
   say('');
   for (const line of automation.lines) say(line);
   // What the target deletes along with the records it deletes itself goes
@@ -526,11 +529,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   /** What it muted of the target's automation, given back. */
   let muted: MutedAutomation | undefined;
   if (args.dryRun) {
-    for (const line of wouldBeRefusedLines(automation)) say(line);
-    if (automation.refusals.length > 0) process.exitCode = FAILED_EXIT;
-  } else if (automation.refusals.length > 0) {
-    for (const refusal of automation.refusals) process.stderr.write(`${refusedLine(refusal)}\n`);
-    if (found.size > 0 && automation.refusals[0]) refused = { code: automation.refusals[0].code };
+    for (const line of wouldBeRefusedLines({ refusals })) say(line);
+    if (refusals.length > 0) process.exitCode = FAILED_EXIT;
+  } else if (refusals.length > 0) {
+    for (const refusal of refusals) process.stderr.write(`${refusedLine(refusal)}\n`);
+    if (found.size > 0 && refusals[0]) refused = { code: refusals[0].code };
     found.clear();
     process.exitCode = FAILED_EXIT;
   } else {
@@ -627,7 +630,6 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   /** What a dry run ends on, last on stderr under --json. */
   const sayVerdict = (): void => {
     if (!args.dryRun) return;
-    const refusals = [...(orgRefused ? [orgRefused] : []), ...automation.refusals];
     sayDryRunVerdict(cleanupVerdict(argv.slice(2), args.target, objects, refusals), say);
   };
   if (args.json) {
@@ -642,8 +644,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           objects,
           automation,
           // What a real run would be refused for, by code, as every dry run says it.
-          ...(args.dryRun ? wouldBeRefusedJson(automation.refusals) : {}),
-          ...(!args.dryRun && automation.refusals[0] ? { refused: automation.refusals[0] } : {}),
+          ...(args.dryRun ? wouldBeRefusedJson(refusals) : {}),
+          ...(!args.dryRun && refusals[0] ? { refused: refusals[0] } : {}),
           found: foundTotal,
           deleted,
           failed,
