@@ -2,8 +2,12 @@ import { createHmac } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { isFirstNameField, redactShortText, saysFirstName } from './shortTextRedaction.js';
-import { isFirstNameField, isOtherFirstNameField, redactShortText } from './shortTextRedaction.js';
+import {
+  isFirstNameField,
+  isOtherFirstNameField,
+  redactShortText,
+  saysFirstName,
+} from './shortTextRedaction.js';
 import { redactText, type KnownValue } from './textRedaction.js';
 
 const digest = (input: string): string => createHmac('sha256', 'k').update(input).digest('hex');
