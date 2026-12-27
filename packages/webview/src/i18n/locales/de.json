@@ -8554,6 +8554,7 @@
       "byInactiveOwner": "Inhaber von der Ziel-Org abgelehnt, da dort inaktiv"
     },
     "sentAgainForALock": {
+      "title": "Wegen einer Datensatzsperre erneut gesendet",
       "lead_one": "{{count}} Datensatz, den die Ziel-Org abgelehnt hat, weil sie einen für sein Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), ging allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} geschrieben.",
       "lead_other": "{{count}} Datensätze, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), gingen allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} geschrieben.",
       "stillLocked_one": "{{count}} weiterhin wegen der Sperre abgelehnt, unter den Ablehnungen.",

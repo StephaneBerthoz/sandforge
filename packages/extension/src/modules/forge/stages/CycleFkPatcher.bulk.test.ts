@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { patchCycleFkUpdates, type CycleFkPatchInput } from './CycleFkPatcher.js';
 import { IdRemapper } from '../IdRemapper.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
+import { LockedSends } from './lockedSends.js';
 import type { ForgeExecutorDeps, ForgeProgressEvent, UpdateResult } from '../ForgeExecutor.js';
 import { limitSplitting, type CallKey } from '../../../core/common/governorLimit.js';
 import { toSaveOutcome } from '../../../core/common/existingRecordMatch.js';
@@ -160,14 +161,26 @@ describe('patchCycleFkUpdates — updates sent as Bulk API jobs', () => {
         return records.map((r, i) => (i === 0 || (i === 1 && sends === 1) ? LOCK : taken(r)));
       });
     const wait = vi.fn<(ms: number) => Promise<void>>().mockResolvedValue(undefined);
+    const lockedSends = new LockedSends();
 
     const error = await patchCycleFkUpdates(
-      makeInput({ pendingFkUpdates: pending, remapper, updateRecords, bulkUpdate, wait }),
+      makeInput({
+        pendingFkUpdates: pending,
+        remapper,
+        updateRecords,
+        bulkUpdate,
+        wait,
+        lockedSends,
+      }),
     );
 
     expect(updateRecords.mock.calls.map((c) => c[2].length)).toEqual([3, 2, 1]);
     expect(wait).toHaveBeenCalledTimes(2);
     expect(error).toMatchObject({ objectApiName: '__pass2__', failedCount: 1 });
+    // The two the job refused for a lock, not the one it left unprocessed.
+    expect(lockedSends.summary().sentAgainForALock).toMatchObject([
+      { write: 'update', rows: 2, written: 1, stillLocked: 1, tries: 3 },
+    ]);
   });
 
   it("sends again by REST the updates a trigger's own update refused for the lock it met", async () => {

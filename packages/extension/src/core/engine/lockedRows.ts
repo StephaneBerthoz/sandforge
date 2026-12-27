@@ -18,7 +18,7 @@
  * retry of a call that failed whole is `RetryableOperation`'s.
  */
 
-import { LOCK_MET_BY_A_TRIGGER } from '@sandforge/shared';
+import { LOCK_MET_BY_A_TRIGGER, type SentAgainForALock } from '@sandforge/shared';
 import type { SaveErrorDetail } from '../common/existingRecordMatch.js';
 import { RetryStrategy } from './RetryStrategy.js';
 
@@ -242,4 +242,22 @@ export function lockedRowsLine(
     `needed (${LOCK_REFUSAL}), sent again up to ${RESENDS_OF_A_LOCKED_ROW} times, waiting ` +
     `longer each time: ${parts.join(', ')}`
   );
+}
+
+/**
+ * What a command prints of the rows of one object its result says were sent
+ * again for a lock (`sentAgainForALock`), in the words of the run's log:
+ * nothing when none were.
+ */
+export function lockAgainLines(what: string, again: SentAgainForALock | undefined): string[] {
+  if (!again) return [];
+  const { rows, written, stillLocked } = again;
+  const line = lockedRowsLine(what, {
+    refused: rows,
+    sentAgain: rows,
+    written,
+    stillLocked,
+    notSentAgain: 0,
+  });
+  return line === undefined ? [] : [`${line}.`];
 }

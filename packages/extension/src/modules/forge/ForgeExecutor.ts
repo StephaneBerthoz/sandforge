@@ -28,6 +28,7 @@ import type {
   ForgeRootsQuery,
   ForgeRunRoots,
   ForgeWrittenBetween,
+  ForgeSentAgainForALock,
   ForgeWrittenWithoutFields,
   RecordTypeGiven,
   WholeOrgSample,
@@ -1953,6 +1954,8 @@ export interface ExecutionSummary extends UnattributedSaid {
    * created or updated too. Absent when there were none.
    */
   writtenWithoutFields?: ForgeWrittenWithoutFields[];
+  /** What the run sent again for a record lock: see `ForgeExecutionResult.sentAgainForALock`. */
+  sentAgainForALock?: ForgeSentAgainForALock[];
   /**
    * The lookups a lookup filter of the target refused, which the run left
    * empty — the row written again without them, or the second pass refused —
@@ -5162,7 +5165,8 @@ const RUN_OPS: readonly CallOp[] = ['insert', 'upsert', 'update'];
  * What an object's line says of its rows sent in smaller calls since its
  * last line said them: ", 116 sent 58 at a time after the target's
  * automation hit a Salesforce limit"; nothing when none were. The run's
- * note (`smallerCallsReports`) names the limit and the trigger.
+ * note (`smallerCallsReports`) names the limit and the trigger. Then of its
+ * rows sent again for a record lock (`LockedSends.note`).
  */
 function sentSmallerNote(state: ExecutionState, objectApiName: string): string {
   let note = '';
@@ -5177,7 +5181,7 @@ function sentSmallerNote(state: ExecutionState, objectApiName: string): string {
       `, ${rows} sent ${report.to} at a time after the target's automation hit a ` +
       'Salesforce limit';
   }
-  return note;
+  return note + state.batchWriter.lockedSends.note(objectApiName);
 }
 
 /**
@@ -5563,15 +5567,18 @@ export class ForgeExecutor {
    * a run that sends jobs: from `FORGE_BULK_MIN_ROWS` of them, the run's own
    * limiter and cancel, by REST for the objects the run writes by REST alone,
    * and the objects the org said no job writes shared with the first pass.
-   * Nothing for a run that sends none.
+   * Nothing of it for a run that sends none, but where its updates sent
+   * again for a record lock are counted.
    */
   private bulkUpdatesOf(
     state: ExecutionState,
-  ): Pick<CycleFkPatchInput, 'bulkUpdate' | 'restOnly' | 'bulkUnsupported'> {
+  ): Pick<CycleFkPatchInput, 'bulkUpdate' | 'restOnly' | 'bulkUnsupported' | 'lockedSends'> {
     const { bulk } = state;
+    const { lockedSends } = state.batchWriter;
     const send = this.deps.bulkWriteRecords;
-    if (!bulk || !send) return {};
+    if (!bulk || !send) return { lockedSends };
     return {
+      lockedSends,
       bulkUpdate: (objectName, records) =>
         send(state.targetOrgId, objectName, 'update', records, {
           bulkManager: bulk.manager,
@@ -11167,6 +11174,7 @@ export class ForgeExecutor {
       update,
       targetOrgId: state.targetOrgId,
       splitting: state.splitting,
+      lockedSends: state.batchWriter.lockedSends,
       stopped: () => this.isAborted,
       targetGone: () => this.target.gone,
       ...(store
@@ -12197,6 +12205,7 @@ export class ForgeExecutor {
             ),
           }
         : {}),
+      ...state.batchWriter.lockedSends.summary(),
       contactPoints: state.contactPoints
         ? state.contactPoints.report()
         : { neutralized: false, fields: [], values: 0 },

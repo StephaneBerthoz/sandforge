@@ -3431,6 +3431,30 @@ describe('ForgeResults', () => {
     expect(screen.queryByTestId('forge-results-decisions')).toBeNull();
   });
 
+  it('says the records sent again for a record lock, which the run alone knew', () => {
+    mockResult = Object.assign(makeMockResult(), {
+      sentAgainForALock: [
+        {
+          objectApiName: 'FeedItem',
+          write: 'insert',
+          rows: 2006,
+          written: 2006,
+          stillLocked: 0,
+          tries: 2,
+        },
+      ],
+    });
+    const { unmount } = render(<ForgeResults />);
+    expect(screen.getByTestId('forge-results-sent-again').textContent).toContain(
+      'Sent again for a record lockFeedItem2,006 records the target org refused',
+    );
+    unmount();
+
+    mockResult = makeMockResult();
+    render(<ForgeResults />);
+    expect(screen.queryByTestId('forge-results-sent-again')).toBeNull();
+  });
+
   it('names each field records went in without, how many, what refused it and why', () => {
     mockResult = Object.assign(makeMockResult(), {
       writtenWithoutFields: [

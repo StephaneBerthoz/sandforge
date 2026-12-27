@@ -5,6 +5,7 @@ import type {
   AnonymizationMethod,
   CurrencyReplaced,
   RecordTypeGiven,
+  SentAgainForALock,
   UncountedWrites,
   UnreadCode,
 } from './common.types.js';
@@ -2693,6 +2694,19 @@ export interface ForgeRefusedField {
 }
 
 /**
+ * Of one object, the rows a clone sent again because the target could not
+ * lock a record their write needed, by the operation they went by: the rows
+ * it inserted or upserted, or the updates of rows it had written — the
+ * lookups of its second pass, the statuses it gave back.
+ */
+export interface ForgeSentAgainForALock extends SentAgainForALock {
+  objectApiName: string;
+  write: 'insert' | 'upsert' | 'update';
+  /** The most times one of them went again: three at most. */
+  tries: number;
+}
+
+/**
  * The rows of one object the target refused on fields it named — a validation
  * rule, a restricted picklist refusing their value, or the lookup filter of a
  * lookup the target lets be empty — written again without those fields and
@@ -3692,6 +3706,13 @@ export interface ForgeExecutionResult {
    * written again.
    */
   writtenWithoutFields?: ForgeWrittenWithoutFields[];
+  /**
+   * Per object and operation, the rows the target refused because it could
+   * not lock a record their write needed, sent again on their own, and what
+   * became of them; those still refused are among `errors`. Absent when none
+   * met the lock, and from runs recorded before it was kept.
+   */
+  sentAgainForALock?: ForgeSentAgainForALock[];
   /**
    * Whether the run neutralized the email addresses and phone numbers it
    * wrote, and how many fields and values. Absent from runs recorded before it

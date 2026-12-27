@@ -128,6 +128,7 @@ import {
   type FormsTried,
   type UnreachableField,
 } from './contactPointForms.js';
+import { LockedSends, type LockedRowAnswer } from './lockedSends.js';
 import type { OwedAtInsert } from '../ForgeRunStore.js';
 import {
   notLinkedNote,
@@ -1205,6 +1206,9 @@ export class BatchWriter {
 
   /** The rows the run sent again on their own, or is to, and what pays for them: see `rowsSentAlone.ts`. */
   readonly ruledRows: RuledRowsSent;
+
+  /** The rows the run sent again for a record lock, its second pass's and its statuses' included. */
+  readonly lockedSends = new LockedSends();
 
   /**
    * @param wait - Waits out the delay before a call, or a row, is sent again.
@@ -2452,7 +2456,16 @@ export class BatchWriter {
     const { tally, remapper, objectApiName } = write;
     const { built, before } = row;
     const payload = sentAs(row);
+    /** Count the answer of a row sent again for a lock, which its payload is known by throughout. */
+    const lockAnswer = (answer: LockedRowAnswer): void =>
+      this.lockedSends.answered(
+        objectApiName,
+        write.upsertField ? 'upsert' : 'insert',
+        row.payload,
+        answer,
+      );
     if (result.success) {
+      lockAnswer('written');
       const oldId = built?.source['Id'];
       // An upsert that matched a record by its external id wrote over one
       // the target already held. Its children point at it all the same,
@@ -2549,6 +2562,7 @@ export class BatchWriter {
       // record that is. The children link to it; nothing is written to
       // it — no update, and no pass-2 patch of its lookups, which would
       // overwrite a record this run did not create.
+      lockAnswer('refused');
       tally.linkedExistingCount++;
       // Asked before the row is linked: of the run's own, or the target's.
       if (remapper.createdTarget(existing.id)) countLinkedToCreated(tally);
@@ -2558,6 +2572,7 @@ export class BatchWriter {
     }
     if (existing.kind === 'unidentified' && NATURAL_KEYS[objectApiName]) {
       // Settled after the calls: the record may be found by its key.
+      lockAnswer('refused');
       write.byNaturalKey.push({ payload, sourceId: built?.source['Id'], errors: result.errors });
       return;
     }
@@ -2565,12 +2580,14 @@ export class BatchWriter {
     // call of several records has it: sent again on its own, which says it.
     const notAlone = this.goesOnItsOwn(write, row, result);
     if (notAlone === true) {
+      lockAnswer('goes-on');
       write.ruled.push({ row, errors: result.errors });
       return;
     }
     const locked = refusedForALock(result);
     if (locked && row.lockResends < RESENDS_OF_A_LOCKED_ROW) {
       // Not written: sent again once the call's answers are counted.
+      lockAnswer('again');
       write.locked.push({ row, errors: result.errors });
       return;
     }
@@ -2601,6 +2618,7 @@ export class BatchWriter {
         : undefined;
     if (step && Object.keys(step.forms).length > 0) {
       const leaving = new Set(step.leftOut.map(({ field }) => field));
+      lockAnswer('goes-on');
       write.refusedOnTheirFields.push({
         ...row,
         forms: {
@@ -2622,6 +2640,7 @@ export class BatchWriter {
       row.refusals.filter((refusal) => refusal.formed === undefined).length < ROUNDS_WITHOUT_FIELDS;
     if (leftOut && roundsLeft) {
       const leaving = new Set(leftOut.map(({ field }) => field));
+      lockAnswer('goes-on');
       write.refusedOnTheirFields.push({
         ...row,
         ...(row.forms
@@ -2635,6 +2654,7 @@ export class BatchWriter {
       });
       return;
     }
+    lockAnswer(locked ? 'locked' : 'refused');
     tally.failureCount++;
     if (existing.kind === 'unidentified') tally.unidentifiedExistingCount++;
     // Counted apart because it says something different from a failure:

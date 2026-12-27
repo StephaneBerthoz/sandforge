@@ -73,6 +73,7 @@ import { ForgeOwnersResult } from './ForgeOwnersResult';
 import { estimatedApiCallsOf } from './forgeApiCalls';
 import { ForgeResultsRemoval } from './ForgeResultsRemoval';
 import { ForgeResultsVerify } from './ForgeResultsVerify';
+import { ForgeSentAgainForALock, sentAgainReportLines } from './ForgeSentAgainForALock';
 import { ForgeRunGateNotice } from './ForgeRunGateNotice';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { NamesInTextsResult } from '../../components/ui/NamesInTextsResult';
@@ -751,6 +752,8 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
         }
       }
     }
+
+    lines.push(...sentAgainReportLines(result?.sentAgainForALock));
 
     // What the run anonymized, and what Verify found of its records and their values.
     if (result) lines.push(...verificationReportLines(result));
@@ -2059,6 +2062,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             </ul>
           </div>
         )}
+        <ForgeSentAgainForALock entries={result?.sentAgainForALock} />
       </RunOutcome>
 
       {/* Then what is kept of the run, and a new one: the five exports folded

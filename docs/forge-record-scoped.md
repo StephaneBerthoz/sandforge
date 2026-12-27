@@ -179,7 +179,7 @@ ForgeOrchestrator.execute(graph, config)
        └─ summary { successCount, failedCount, skippedCount, errors[],
                     readByObject[], failedReads[], files?,
                     fileContentFieldsLeftOut?, picklistValuesChanged?,
-                    writtenWithoutFields?, contactPoints,
+                    writtenWithoutFields?, sentAgainForALock?, contactPoints,
                     writtenBetween? }
 ```
 
@@ -985,7 +985,9 @@ a resume writes the rest once the target answers again.
 A row refused for a record the target could not lock (`UNABLE_TO_LOCK_ROW`)
 was not written either, a call committing each of its rows on its own: it goes
 again on the same waits, alone, three times at most, before the object's next
-call. A trigger of the target whose own update met such a lock refuses the row
+call. The object's line and the result (`sentAgainForALock`, the updates of the
+second pass and the statuses given back counted apart) say how many rows went
+again, how many times at most, and how many the target then took. A trigger of the target whose own update met such a lock refuses the row
 under the trigger's code, the lock in its message
 (`CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY … first error: UNABLE_TO_LOCK_ROW`): the
 trigger threw, so none of the rows it ran for was written, and the row goes

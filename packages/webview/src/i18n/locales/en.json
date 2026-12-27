@@ -8554,6 +8554,7 @@
       "byInactiveOwner": "the target refused its owner, inactive there"
     },
     "sentAgainForALock": {
+      "title": "Sent again for a record lock",
       "lead_one": "{{count}} record the target org refused because it could not lock a record its write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer each time: {{written}} written.",
       "lead_other": "{{count}} records the target org refused because it could not lock a record their write needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer each time: {{written}} written.",
       "stillLocked_one": "{{count}} still refused for the lock, among the refusals.",

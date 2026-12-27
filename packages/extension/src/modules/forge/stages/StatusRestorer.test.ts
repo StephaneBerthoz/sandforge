@@ -8,6 +8,7 @@ import type {
 import { GOVERNOR_LIMIT_ALONE, limitSplitting } from '../../../core/common/governorLimit.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import type { StatusOrg } from './DraftStatuses.js';
+import { LockedSends } from './lockedSends.js';
 import { giveBackTheJournals, StatusRestorer, type OwedStatus } from './StatusRestorer.js';
 
 vi.mock('../../../logger.js', () => ({
@@ -42,7 +43,11 @@ const HOW =
 async function restore(
   answer: (rows: Row[], call: number) => UpdateResult[],
   statuses: readonly OwedStatus[][],
-  more: { stopped?: () => boolean; wait?: (ms: number) => Promise<void> } = {},
+  more: {
+    stopped?: () => boolean;
+    wait?: (ms: number) => Promise<void>;
+    lockedSends?: LockedSends;
+  } = {},
 ) {
   const calls: Row[][] = [];
   const update = vi.fn<Update>(async (_org, _object, rows) => {
@@ -153,6 +158,25 @@ describe('StatusRestorer', () => {
     expect(wait).toHaveBeenCalledTimes(1);
     expect(given).toEqual([orderId(0), orderId(2), orderId(1)]);
     expect(errors).toEqual([]);
+  });
+
+  it('counts the statuses sent again for a lock, given or refused for it to the last', async () => {
+    const lockedSends = new LockedSends();
+
+    await restore(
+      (rows, call) =>
+        rows.map((row) =>
+          row['Id'] === orderId(0) || (call === 1 && row['Id'] === orderId(1))
+            ? refused(row, LOCKED)
+            : taken(row),
+        ),
+      [owed(3)],
+      { lockedSends },
+    );
+
+    expect(lockedSends.summary().sentAgainForALock).toEqual([
+      { objectApiName: ORDER, write: 'update', rows: 2, written: 1, stillLocked: 1, tries: 3 },
+    ]);
   });
 
   it('sends again a call that never reached the target', async () => {

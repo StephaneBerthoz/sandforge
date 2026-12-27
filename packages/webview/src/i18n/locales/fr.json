@@ -8554,6 +8554,7 @@
       "byInactiveOwner": "propriétaire refusé par l'org cible, où il est inactif"
     },
     "sentAgainForALock": {
+      "title": "Renvoyés pour un verrou d'enregistrement",
       "lead_one": "{{count}} enregistrement que l'org cible a refusé, faute de pouvoir verrouiller un enregistrement dont son écriture avait besoin (UNABLE_TO_LOCK_ROW), est reparti seul, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Écrits : {{written}}.",
       "lead_other": "{{count}} enregistrements que l'org cible a refusés, faute de pouvoir verrouiller un enregistrement dont leur écriture avait besoin (UNABLE_TO_LOCK_ROW), sont repartis seuls, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Écrits : {{written}}.",
       "stillLocked_one": "{{count}} encore refusé pour le verrou, parmi les refus.",

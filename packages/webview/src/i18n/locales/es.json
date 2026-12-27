@@ -8554,6 +8554,7 @@
       "byInactiveOwner": "propietario rechazado por la org de destino, donde está inactivo"
     },
     "sentAgainForALock": {
+      "title": "Enviados de nuevo por un bloqueo de registro",
       "lead_one": "{{count}} registro que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se envió de nuevo por sí solo, hasta 3 veces, con una espera más larga cada vez. Escritos: {{written}}.",
       "lead_other": "{{count}} registros que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se enviaron de nuevo por sí solos, hasta 3 veces, con una espera más larga cada vez. Escritos: {{written}}.",
       "stillLocked_one": "{{count}} sigue rechazado por el bloqueo, entre los rechazos.",

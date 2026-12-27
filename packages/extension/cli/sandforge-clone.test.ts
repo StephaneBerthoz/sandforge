@@ -1669,6 +1669,30 @@ describe('sandforge-clone summary', () => {
     expect(jsonResult(summary({}))).not.toHaveProperty('writtenWithoutFields');
   });
 
+  it('says the rows sent again for a record lock, and what became of them, printed and as JSON', () => {
+    const sentAgainForALock = [
+      {
+        objectApiName: 'FeedItem',
+        write: 'insert' as const,
+        rows: 2006,
+        written: 2006,
+        stillLocked: 0,
+        tries: 2,
+      },
+    ];
+
+    expect(summaryLines(summary({ sentAgainForALock }))).toEqual(
+      expect.arrayContaining([
+        'refused because the target could not lock a record their write needed ' +
+          '(UNABLE_TO_LOCK_ROW), and sent again (1 object(s)):',
+        '  FeedItem  2006 record(s), up to 2 times: 2006 written',
+      ]),
+    );
+    expect(jsonResult(summary({ sentAgainForALock })).sentAgainForALock).toEqual(sentAgainForALock);
+    expect(summaryLines(summary({})).join('\n')).not.toContain('UNABLE_TO_LOCK_ROW');
+    expect(jsonResult(summary({}))).not.toHaveProperty('sentAgainForALock');
+  });
+
   it('prints the reason an object was held back, from its error samples', () => {
     const lines = summaryLines(
       summary({

@@ -228,6 +228,9 @@ export function forgeRunResult(
     // without the fields it named: in the target, each short of a value the
     // source held.
     ...(summary.writtenWithoutFields ? { writtenWithoutFields: summary.writtenWithoutFields } : {}),
+    // The rows the target could not lock a record for, sent again: written,
+    // or among the failures.
+    ...(summary.sentAgainForALock ? { sentAgainForALock: summary.sentAgainForALock } : {}),
     // The lookups a lookup filter refused that the run left empty, by record:
     // a verification counts them as such, never as broken.
     ...(summary.lookupsLeftEmptyByFilter

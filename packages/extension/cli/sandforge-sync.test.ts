@@ -176,6 +176,16 @@ describe('what a run prints of an object', () => {
     ]);
   });
 
+  it('prints the records sent again for a record lock and what became of them', () => {
+    expect(
+      objectWrittenLines({ sentAgainForALock: { rows: 40, written: 38, stillLocked: 2 } }),
+    ).toEqual([
+      '40 record(s) refused because the target could not lock a record their write needed ' +
+        '(UNABLE_TO_LOCK_ROW), sent again up to 3 times, waiting longer each time: 38 written, ' +
+        '2 still refused for the lock.',
+    ]);
+  });
+
   it('prints the records written again without a field, given a lookup later or left without one, apart from its refusals', () => {
     expect(
       objectWrittenLines({

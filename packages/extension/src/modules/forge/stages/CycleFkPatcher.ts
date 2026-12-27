@@ -78,6 +78,7 @@ import {
   summarizeRecordForError,
   type PendingFkUpdate,
 } from './BatchWriter.js';
+import type { LockedRowAnswer, LockedSends } from './lockedSends.js';
 import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js';
 
 /** Inputs for {@link patchCycleFkUpdates}. */
@@ -170,6 +171,8 @@ export interface CycleFkPatchInput {
    * pass keeps its own. Read only with `bulkUpdate`.
    */
   bulkUnsupported?: Set<string>;
+  /** Where the updates sent again for a record lock are counted: the run's own. */
+  lockedSends?: LockedSends;
   /** Waits out the delay before updates the target could not take yet go again. */
   wait?: (ms: number) => Promise<void>;
   /** Whether no call of the run reaches the target any more: see {@link UpdateResends}. */
@@ -723,14 +726,29 @@ export class CycleFkPass {
             ],
           });
         }
-      } else if (r.success) input.onPatched?.(objectApiName, batch[i]);
-      else if (left.again && refusedForALock(r)) left.again.push(batch[i]);
-      else {
+      } else if (r.success) {
+        input.onPatched?.(objectApiName, batch[i]);
+        this.countLockAnswer(objectApiName, batch[i], 'written');
+      } else if (left.again && refusedForALock(r)) {
+        left.again.push(batch[i]);
+        this.countLockAnswer(objectApiName, batch[i], 'again');
+      } else {
         const split = left.without && !notes.has(i) ? splitOnTheNamed(batch[i], r) : undefined;
         if (split) left.without?.push(split.rest);
+        const locked = refusedForALock(r) ? 'locked' : 'refused';
+        this.countLockAnswer(objectApiName, batch[i], split ? 'goes-on' : locked);
         this.refused(objectApiName, split?.named ?? batch[i], r, notes.get(i));
       }
     }
+  }
+
+  /** Count the answer of an update sent again for a lock, known by its record throughout. */
+  private countLockAnswer(
+    objectApiName: string,
+    update: Readonly<Record<string, unknown>>,
+    answer: LockedRowAnswer,
+  ): void {
+    this.input.lockedSends?.answered(objectApiName, 'update', update['Id'], answer);
   }
 
   /**
@@ -921,6 +939,9 @@ export class CycleFkPass {
           }
         } else if (state !== 'answered' || !result || goesAgainByRest(result)) {
           again.push(record);
+          if (state === 'answered' && result && refusedForALock(result)) {
+            this.countLockAnswer(objectApiName, record, 'again');
+          }
         } else {
           const split = splitOnTheNamed(record, result);
           if (split) again.push(split.rest);

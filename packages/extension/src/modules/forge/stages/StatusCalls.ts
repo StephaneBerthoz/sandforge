@@ -24,6 +24,7 @@ import {
 } from '../../../core/common/governorLimit.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import { WRITE_API_MAX_BATCH } from './BatchWriter.js';
+import type { LockedRowAnswer, LockedSends } from './lockedSends.js';
 import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js';
 
 /** A record of the target, and the status to write on it. */
@@ -44,6 +45,8 @@ export interface StatusCallsInput {
   wait?: (ms: number) => Promise<void>;
   /** Whether no call of the run reaches the target any more: see {@link UpdateResends}. */
   targetGone?: () => boolean;
+  /** Where the statuses sent again for a record lock are counted: the run's own. */
+  lockedSends?: LockedSends;
 }
 
 /** Why a status was not written, as far as the run knows. */
@@ -175,11 +178,19 @@ export class StatusCalls {
           }
           if (again.has(index)) return;
           const result = answers[index];
+          const count = (answer: LockedRowAnswer): void =>
+            this.input.lockedSends?.answered(objectApiName, 'update', status, answer);
           if (result?.success) {
+            count('written');
             settle(status, undefined);
             return;
           }
-          if (result && refusedForALock(result) && later(status, result.errors, true)) return;
+          const locked = result !== undefined && refusedForALock(result);
+          if (locked && later(status, result.errors, true)) {
+            count('again');
+            return;
+          }
+          count(locked ? 'locked' : 'refused');
           settle(status, {
             errors: [
               ...(result?.errors ?? ['No result returned for the status update']),

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { translateError } from '@sandforge/shared';
 import {
+  lockAgainLines,
   lockedRowsLine,
   lockResendDelay,
   refusedForALock,
@@ -292,6 +293,20 @@ describe('lockedRowsLine', () => {
         '(UNABLE_TO_LOCK_ROW), sent again up to 3 times, waiting longer each time: 2 deleted, ' +
         '1 still refused for the lock',
     );
+  });
+
+  it('says the same of the count an object’s result carries, and nothing without one', () => {
+    const line = lockedRowsLine('record(s)', {
+      refused: 37,
+      sentAgain: 37,
+      written: 35,
+      stillLocked: 2,
+      notSentAgain: 0,
+    });
+    expect(lockAgainLines('record(s)', { rows: 37, written: 35, stillLocked: 2 })).toEqual([
+      `${line}.`,
+    ]);
+    expect(lockAgainLines('record(s)', undefined)).toEqual([]);
   });
 
   it('says "once" of a row sent again a single time, and the count of the others', () => {

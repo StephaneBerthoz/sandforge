@@ -522,6 +522,7 @@ import { objectNamesRead } from './clone/objectNames.js';
 import { linkWords, rehearsalLinks } from './clone/rehearsalLinks.js';
 import { ownerLines } from './clone/ownerLines.js';
 import { keepRemapCsv } from './clone/remapCsv.js';
+import { sentAgainForALockLines } from '../src/modules/forge/stages/lockedSends.js';
 import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
@@ -2171,6 +2172,7 @@ export function summaryLines(
       }
     }
   }
+  lines.push(...sentAgainForALockLines(summary.sentAgainForALock));
   if (summary.owners) lines.push('', ...ownerLines(summary.owners, dryRun));
   if (summary.contactPoints) lines.push('', ...contactPointLines(summary.contactPoints, dryRun));
   // A call whose answer never came back may have written its rows: the target
@@ -2662,6 +2664,8 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     // or a restricted picklist refused, each field with what refused it
     // (`refusedBy`) and the refusal; only when there were any.
     ...(summary.writtenWithoutFields ? { writtenWithoutFields: summary.writtenWithoutFields } : {}),
+    // Per object, the rows sent again for a record lock, and what became of them.
+    ...(summary.sentAgainForALock ? { sentAgainForALock: summary.sentAgainForALock } : {}),
     // Per object and field, the records whose lookup a lookup filter refused
     // and the run left empty: --verify tells them from a lookup that broke.
     ...(summary.lookupsLeftEmptyByFilter

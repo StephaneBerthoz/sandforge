@@ -366,6 +366,25 @@ describe('forgeRunResult', () => {
     expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('writtenWithoutFields');
   });
 
+  it('says what went again for a record lock, only for a run that met one', () => {
+    const sentAgainForALock = [
+      {
+        objectApiName: 'FeedItem',
+        write: 'insert' as const,
+        rows: 2006,
+        written: 2006,
+        stillLocked: 0,
+        tries: 2,
+      },
+    ];
+    const run = { startedAt: Date.now(), status: 'success' } as const;
+
+    expect(forgeRunResult(summary({ sentAgainForALock }), GRAPH, run).sentAgainForALock).toEqual(
+      sentAgainForALock,
+    );
+    expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('sentAgainForALock');
+  });
+
   it('keeps what a run of a sample wrote of its plan, for the results and the history', () => {
     // The page's line per object, "712 written of 712 in the sample", reads it
     // from the result alone: dropped here, a sample's run said nothing of it.

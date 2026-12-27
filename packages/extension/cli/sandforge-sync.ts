@@ -282,7 +282,7 @@ import {
 import { BulkDataWriter, syncWriterCalls } from '../src/modules/sync/BulkDataWriter.js';
 import { BulkApiExecutor } from '../src/core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../src/core/engine/BulkApiManager.js';
-import { LOCK_RESENDS_NOT_COUNTED_LINE } from '../src/core/engine/lockedRows.js';
+import { LOCK_RESENDS_NOT_COUNTED_LINE, lockAgainLines } from '../src/core/engine/lockedRows.js';
 import { queryAllPages } from '../src/modules/forge/queryAllPages.js';
 import {
   SYNC_READ_CAP_DEFAULT,
@@ -2188,8 +2188,8 @@ function linkedOfTheResult(
  * The lines the command prints of what an object's write did that no refusal
  * says: the records linked to one the target holds rather than written, those
  * written without lookups they held, with why, those given lookups at an
- * object written after them, and those written again without the fields the
- * target refused them on. Every one, however many refusals the object had.
+ * object written after them, those written again without the fields the target
+ * refused, and those sent again for a lock. Every one, whatever was refused.
  */
 export function objectWrittenLines(
   result: Pick<
@@ -2202,6 +2202,7 @@ export function objectWrittenLines(
     | 'lookupsSetAfter'
     | 'lookupsFromEarlierRuns'
     | 'writtenWithoutFields'
+    | 'sentAgainForALock'
     | 'encryptedLeftOut'
     | 'encryptedUnread'
     | 'matchKey'
@@ -2256,6 +2257,7 @@ export function objectWrittenLines(
       ),
     );
   }
+  lines.push(...lockAgainLines('record(s)', result.sentAgainForALock));
   return lines;
 }
 

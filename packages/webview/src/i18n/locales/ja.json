@@ -7899,6 +7899,7 @@
       "byInactiveOwner": "ターゲット組織が無効な所有者を拒否"
     },
     "sentAgainForALock": {
+      "title": "レコードロックのため再送",
       "lead_other": "書き込みに必要なレコードをターゲット組織がロックできずに拒否した {{count}} 件のレコード (UNABLE_TO_LOCK_ROW) を、それだけで最大 3 回、毎回待ち時間を延ばして再送しました: {{written}} 件を書き込みました。",
       "stillLocked_other": "{{count}} 件は引き続きロックのため拒否されています (拒否の一覧にあります)。",
       "otherwise_other": "{{count}} 件は別の理由で拒否されました (拒否の一覧にあります)。"
