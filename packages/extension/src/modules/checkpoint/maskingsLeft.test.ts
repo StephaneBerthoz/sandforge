@@ -415,6 +415,64 @@ describe('changesStanding', () => {
         ]);
       });
 
+      describe('and written back since by something else than that rewind', () => {
+        const undoneSince = [
+          restoring(33, 30, { objects: ['Contact'], to: at(31), undoes: RW }),
+          undoneWhole(34, RW),
+        ];
+        /** As a restore of a backup read at `from` writes it at 32. */
+        const again = (from: number) => restoring(32, from, { fields: ['Contact.Email'] });
+
+        it('stays once that rewind is undone, for the fields written, a backup read as it first held or as the rewind had it hold', () => {
+          for (const from of [15, 31]) {
+            expect(changesStanding([...brought, again(from), ...undoneSince])).toEqual([
+              {
+                kind: 'masked',
+                at: at(32),
+                fields: ['Contact.Email'],
+                heldBefore: [
+                  { from: at(11), to: at(18) },
+                  { from: at(30), to: at(32) },
+                ],
+              },
+            ]);
+          }
+          // Read once given back, the backup holds the values from before.
+          expect(changesStanding([...brought, again(25), ...undoneSince])).toEqual([]);
+        });
+
+        it('is counted against the undo of that rewind, and not against what was read while it held', () => {
+          const lines = [...brought, again(15)];
+          expect(countsFor(lines, { from: 29, rewindId: RW })).toBe(true);
+          expect(countsFor(lines, { from: 25 })).toBe(true);
+          expect(countsFor(lines, { from: 31 })).toBe(false);
+        });
+
+        it('counts once whatever writes it back after, and no more once its own snapshot is put back', () => {
+          const twice = [...brought, again(15), restoring(33, 15, { fields: FIELDS })];
+          expect(changesStanding([...twice, undoneWhole(34, RW)])).toMatchObject([
+            { at: at(32), fields: ['Contact.Email'] },
+            { at: at(33), fields: ['Contact.Phone'] },
+          ]);
+          expect(
+            changesStanding([...twice, restored(40, FIELDS, { run: 'run-1', rows: ROWS })]),
+          ).toEqual([]);
+        });
+
+        it('stays for one rewind when the other is undone, both having brought it back', () => {
+          const both = [...brought, restoring(32, 15, { objects: ['Contact'], rewind: 'rw-2' })];
+          for (const [undoes, left] of [
+            ['rw-2', RW],
+            [RW, 'rw-2'],
+          ] as const) {
+            const undoing = restoring(33, 30, { objects: ['Contact'], to: at(31), undoes });
+            expect(changesStanding([...both, undoing, undoneWhole(34, undoes)])).toMatchObject([
+              { fields: FIELDS, broughtBackBy: left },
+            ]);
+          }
+        });
+      });
+
       it('counts it anew once values read while that undo was still writing are written back', () => {
         const over = [
           ...brought,

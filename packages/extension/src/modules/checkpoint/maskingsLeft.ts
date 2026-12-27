@@ -26,7 +26,8 @@
  * masking brought back keeps when it had held: what was read of the org
  * meanwhile holds the masked values, and gives none back from before it
  * ({@link endedAfterRead}). One a rewind brought back goes with the undo of
- * that rewind, once the undo says it took back all of it.
+ * that rewind, once the undo says it took back all of it, unless something
+ * else wrote it back too since.
  */
 
 import type { DataChangeLine, DataChangeMark } from './dataChangeMarks.js';
@@ -158,6 +159,7 @@ export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMar
         return left.length > 0 ? [{ ...one, fields: left }] : [];
       });
       undone(line.undoes, line.at);
+      for (const one of [...standing]) standing.push(...broughtBackToo(one, line, standing));
     } else if (line.kind === 'undone') {
       // Read while the undo wrote, a record may hold the masked values still.
       undone(line.undoes, line.at);
@@ -309,6 +311,34 @@ function broughtBack(
     since: line.at,
     before: held,
   };
+}
+
+/**
+ * Of a masking a rewind brought back, what `line` brings back too, of values
+ * read while it held, before that rewind or since: kept beside, as the undo of
+ * that rewind takes back none of it, and in the records the rewind never wrote
+ * the values are masked still. Counted once, unless a rewind wrote it, whose
+ * own undo may take it back. The undo of another rewind puts back no more than
+ * the org held before that one.
+ */
+function broughtBackToo(
+  one: Standing,
+  line: Extract<DataChangeLine, { kind: 'restoring' }>,
+  standing: readonly Standing[],
+): Standing[] {
+  const by = one.mark.kind === 'masked' ? one.mark.broughtBackBy : undefined;
+  if (by === undefined || by === line.rewind || line.undoes !== undefined) return [];
+  const held = givenBackOf(one, line.at);
+  // The marks of one masking share the run they name.
+  const counted = standing.flatMap(({ of, mark }) =>
+    of === one.of &&
+    mark.kind === 'masked' &&
+    (mark.broughtBackBy === undefined || mark.broughtBackBy === line.rewind)
+      ? mark.fields
+      : [],
+  );
+  const fields = fieldsBroughtBack(held, line).filter((field) => !counted.includes(field));
+  return fields.length > 0 ? [broughtBack(held, fields, line)] : [];
 }
 
 function lowered(names: readonly string[]): Set<string> {

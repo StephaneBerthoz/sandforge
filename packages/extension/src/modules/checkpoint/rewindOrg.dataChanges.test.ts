@@ -558,14 +558,14 @@ describe('a rewind to a checkpoint taken while a masking held, given back since 
 
   describe('and undone', () => {
     /** The rewind undone once `then` was done since, beside a checkpoint of the real values taken before it. */
-    async function undoneOnce(then: (t: Taken) => void = () => undefined) {
+    async function undoneOnce(then: (t: Taken) => void | Promise<void> = () => undefined) {
       const t = await givenBack();
       clock.now += 60_000;
       const later = await takenBeside(t, 'Once restored');
       const { rewindId } = resultOf(await rewound(t, (await previewed(t)).previewId));
       clock.now += 60_000;
-      then(t);
-      const undo = async () => {
+      await then(t);
+      const undo = async (accepted: { acceptUnmask?: true } = {}) => {
         const read = await t.store.read(t.checkpoint.checkpointId);
         const outcome = await undoCheckpoint(
           { org: t.org, undelete: (ids) => t.org.undelete(ids), store: t.store },
@@ -574,6 +574,7 @@ describe('a rewind to a checkpoint taken while a masking held, given back since 
             checkpoint: read?.checkpoint ?? t.checkpoint,
             rewindId,
             acceptAutomation: false,
+            ...accepted,
           },
         );
         if (!outcome.undone) throw new Error(outcome.refusal.message);
@@ -601,6 +602,22 @@ describe('a rewind to a checkpoint taken while a masking held, given back since 
       await expect(undo()).resolves.toBe('partial');
 
       expect((await asked())?.fields).toEqual(FIELDS_MASKED);
+    });
+
+    it('still asks of the fields a backup kept while that masking held was restored to since, in a record the rewind had not written', async () => {
+      const { undo, asked } = await undoneOnce(async (t) => {
+        await markDataChange(
+          ORG_ID,
+          { kind: 'restoring', from: t.checkpoint.readFrom, fields: ['Contact.LastName'] },
+          { root: t.store.root, now: new Date(clock.now) },
+        );
+        t.org.edit('Contact', contact(2), { LastName: 'Masked too' }, COLLEAGUE);
+      });
+
+      await expect(undo()).rejects.toThrow('Contact.LastName');
+      await expect(undo({ acceptUnmask: true })).resolves.toBe('success');
+
+      expect((await asked())?.fields).toEqual(['Contact.LastName']);
     });
   });
 
