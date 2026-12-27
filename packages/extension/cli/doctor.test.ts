@@ -721,8 +721,8 @@ describe('sandforge doctor', () => {
       });
       expect((await orgFailing(down))?.said).toBe(
         'ERROR_HTTP_503: HTTP 503 Service Unavailable, with a web page where the API of ' +
-          'Salesforce answers data. Salesforce is not available for now: status.salesforce.com ' +
-          'says when it is. Try again then.',
+          'Salesforce answers data. Salesforce may be down: status.salesforce.com says so. If it ' +
+          'announces nothing, open the org in a browser on this machine to see whose page it is.',
       );
       expect((await orgFailing(new Error('<html><head><title>Denied</title>')))?.said).toBe(
         '[a web page]',

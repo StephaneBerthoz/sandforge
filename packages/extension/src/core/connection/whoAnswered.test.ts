@@ -131,8 +131,8 @@ describe('a call the org refuses', () => {
     for (const err of await refusedByTheOrg(503, 'text/html; charset=UTF-8', PAGE)) {
       expect(err.message).toBe(
         'HTTP 503 Service Unavailable, with a web page where the API of Salesforce answers data. ' +
-          'Salesforce is not available for now: status.salesforce.com says when it is. ' +
-          'Try again then.',
+          'Salesforce may be down: status.salesforce.com says so. If it announces nothing, open ' +
+          'the org in a browser on this machine to see whose page it is.',
       );
       expect(err['errorCode']).toBe('ERROR_HTTP_503');
     }

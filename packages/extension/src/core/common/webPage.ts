@@ -72,7 +72,13 @@ function adviceOf(status: number, page: boolean): string {
     return ' Check that the org still exists, at this address.';
   }
   if (status >= 500) {
-    return ' Salesforce is not available for now: status.salesforce.com says when it is. Try again then.';
+    // A proxy that opens TLS calls to inspect them answers over TLS too: only the page tells.
+    return (
+      ' Salesforce may be down: status.salesforce.com says so. If it announces nothing, ' +
+      (page
+        ? 'open the org in a browser on this machine to see whose page it is.'
+        : 'try again in a moment.')
+    );
   }
   return page ? ' Open the org in a browser on this machine to read that page.' : '';
 }

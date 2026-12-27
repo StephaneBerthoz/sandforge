@@ -62,7 +62,12 @@ describe('an answer that refuses a call and says nothing', () => {
   it('is one sentence and what to do, and names no proxy', () => {
     expect(refusedWithoutAnAnswer(503, PAGE)).toBe(
       'HTTP 503 Service Unavailable, with a web page where the API of Salesforce answers data. ' +
-        'Salesforce is not available for now: status.salesforce.com says when it is. Try again then.',
+        'Salesforce may be down: status.salesforce.com says so. If it announces nothing, open the ' +
+        'org in a browser on this machine to see whose page it is.',
+    );
+    expect(refusedWithoutAnAnswer(503, '')).toBe(
+      'HTTP 503 Service Unavailable, with nothing in the answer. Salesforce may be down: ' +
+        'status.salesforce.com says so. If it announces nothing, try again in a moment.',
     );
     expect(refusedWithoutAnAnswer(404, ' \n')).toBe(
       'HTTP 404 Not Found, with nothing in the answer. Check that the org still exists, at this address.',
