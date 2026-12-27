@@ -157,29 +157,35 @@ export async function readCsvContactPoints(input: {
         neutralizer,
         objectApiName: input.objectApiName,
         fieldOf,
+        request: 'seed:csv:execute',
         ...(input.matchField ? { matchField: input.matchField } : {}),
       }),
     report: (wrote) => contactPointsOfResult(neutralizer, wrote),
   };
 }
 
-/** What {@link sendInOtherForms} reads of the import's contact points. */
-interface Unreachable {
+/** What {@link sendInOtherForms} reads of a write's contact points. */
+export interface Unreachable {
   neutralizer: ContactPointNeutralizer;
   objectApiName: string;
   fieldOf: (field: string) => UnreachableField | undefined;
   matchField?: string;
+  /** The request a line of the log names. */
+  request: 'seed:csv:execute' | 'seed:clone:execute';
 }
 
 /**
- * See {@link CsvContactPoints.sendAgain}. A row goes again on its first
- * refusal, and again while its last send gave one of its fields another
- * form; once more without the fields every form of which was refused. What
- * each row the target took went in with is counted on the neutralizer, field
- * by field, for the import's result.
+ * See {@link CsvContactPoints.sendAgain}: an import's rows, and those of a
+ * copy of records from another org. A row goes again on its first refusal,
+ * and again while its last send gave one of its fields another form; once
+ * more without the fields every form of which was refused. What each row the
+ * target took went in with is counted on the neutralizer, field by field, for
+ * the result.
+ *
+ * @param send - The write, given the rows to send and the place of each among `rows`.
  */
-async function sendInOtherForms(
-  send: (rows: Record<string, unknown>[]) => Promise<OperationOutcome[]>,
+export async function sendInOtherForms(
+  send: (rows: Record<string, unknown>[], at: readonly number[]) => Promise<OperationOutcome[]>,
   rows: readonly Record<string, unknown>[],
   first: readonly OperationOutcome[],
   stopped: () => boolean,
@@ -229,13 +235,13 @@ async function sendInOtherForms(
 
     let answered: OperationOutcome[];
     try {
-      answered = await send(again);
+      answered = await send(again, at);
     } catch (err: unknown) {
       if (!(err instanceof WriteCancelledError)) {
         // Only rows already refused went again: they stay refused, and the
         // rows written stay written.
         log(
-          `[WARN] seed:csv:execute ${points.objectApiName}: ${at.length} row(s) refused on an ` +
+          `[WARN] ${points.request} ${points.objectApiName}: ${at.length} row(s) refused on an ` +
             `email or a phone could not be sent again in another form: ${extractErrorMessage(err)}`,
         );
         break;

@@ -284,12 +284,14 @@ const message = (type: string, payload: unknown) =>
  * Preview then run the clone of `objects` from `source` into `target`, and what it said and sent.
  *
  * @param rule - What the target's own rules refuse, before Salesforce's: a validation rule.
+ * @param keepContactPoints - Whether the copy keeps the emails and phone numbers as read.
  */
 async function clone(
   source: Org,
   target: Org,
   objects: string[],
   rule?: (objectApiName: string, row: Row) => SaveResult | null,
+  keepContactPoints = true,
 ) {
   const from = connectionTo(source);
   const takes = salesforceTakes(target);
@@ -303,7 +305,7 @@ async function clone(
     targetOrgId: 'tgt-org',
     objects: objects.map((objectApiName) => ({ objectApiName })),
     previewId: 'msg-seed:clone:preview',
-    keepContactPoints: true,
+    keepContactPoints,
   };
   await handler.handle(message('seed:clone:preview', payload));
   await handler.handle(message('seed:clone:execute', payload));
@@ -761,5 +763,57 @@ describe('SeedCloneHandler, what a target takes of a copy', () => {
         },
       ]);
     });
+  });
+});
+
+describe('a target whose validation rule takes no address under .invalid', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('takes the contact under .test, and what hangs from it, and the results say so', async () => {
+    const fields: Record<string, Field[]> = {
+      Contact: [
+        custom('LastName'),
+        { name: 'Id', type: 'id', createable: false },
+        { name: 'Email', type: 'email', createable: true },
+      ],
+      Case: [
+        custom('Subject'),
+        { name: 'Id', type: 'id', createable: false },
+        { name: 'ContactId', type: 'reference', createable: true, referenceTo: ['Contact'] },
+      ],
+    };
+    const source: Org = {
+      fields,
+      rows: {
+        Contact: [{ Id: '003S00000000001AAA', LastName: 'Doe', Email: 'jane@acme.com' }],
+        Case: [
+          { Id: '500S00000000001AAA', Subject: 'Late order', ContactId: '003S00000000001AAA' },
+        ],
+      },
+    };
+    const refusesInvalid = (_name: string, row: Row): SaveResult | null =>
+      String(row['Email'] ?? '').endsWith('.invalid')
+        ? refusal('FIELD_CUSTOM_VALIDATION_EXCEPTION', 'Enter an address that ends in .com', [
+            'Email',
+          ])
+        : null;
+
+    const run = await clone(
+      source,
+      { fields, rows: {} },
+      ['Contact', 'Case'],
+      refusesInvalid,
+      false,
+    );
+
+    expect(run.result).toMatchObject({ status: 'success', totalInserted: 2, totalFailed: 0 });
+    expect(run.created('Contact').map((row) => row['Email'])).toEqual([
+      'jane@acme.com.invalid',
+      'jane@acme.com.test',
+    ]);
+    expect(run.created('Case')[0]?.['ContactId']).toMatch(/^003T/);
+    expect(run.result.contactPoints?.refusedForms).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', field: 'Email', otherForm: 1 }),
+    ]);
   });
 });

@@ -47,13 +47,21 @@ const SENT = {
   Code__c: 'A-1',
 };
 
-const links = (over: { sent?: Record<string, unknown>; neutralized?: boolean } = {}) =>
-  cloneRowLinks({
-    sent: [over.sent ?? SENT],
-    read: [READ],
+/** The links of one record, and the calls the writer is given with it. */
+const links = (
+  over: {
+    sent?: Record<string, unknown>;
+    read?: Record<string, unknown>;
+    neutralized?: boolean;
+  } = {},
+) => {
+  const rows = cloneRowLinks({
+    read: [over.read ?? READ],
     fields: FIELDS,
     neutralized: over.neutralized ?? true,
   });
+  return { ...rows, calls: rows.calls([over.sent ?? SENT], [0]) };
+};
 
 /** What a unique index says, naming the record that holds the value and its field. */
 const indexed = (on: string): OperationOutcome => ({
@@ -121,12 +129,9 @@ describe('cloneRowLinks', () => {
     expect(drawn.existingId).toBeUndefined();
     expect(drawn.errors[0]).toContain('the refusal names no field, and the copy drew');
 
-    const noPhone = { Name: 'Acme', Email__c: 'jane@acme.com.invalid' };
-    const [asRead] = cloneRowLinks({
-      sent: [noPhone],
-      read: [{ Name: 'Acme', Email__c: 'jane@acme.com' }],
-      fields: FIELDS,
-      neutralized: true,
+    const [asRead] = links({
+      sent: { Name: 'Acme', Email__c: 'jane@acme.com.invalid' },
+      read: { Name: 'Acme', Email__c: 'jane@acme.com' },
     }).settled([indexed('<unknown>')]);
     expect(asRead.existingId).toBe(HELD);
   });
@@ -141,5 +146,20 @@ describe('cloneRowLinks', () => {
     const alone = rows.calls.ruledAlone?.(0, { ...ruled('Phone'), matchedSeveral: 2 });
     // Settled once: its reason is not said a second time.
     expect(rows.settled(alone ? [alone] : [])).toEqual([alone]);
+  });
+
+  it('reads a record sent again by the place it has among those read, and by its last values', () => {
+    const rows = cloneRowLinks({
+      read: [READ, { ...READ, Name: 'Globex' }],
+      fields: FIELDS,
+      neutralized: true,
+    });
+    rows.calls([SENT, { ...SENT, Name: 'Globex' }], [0, 1]);
+
+    // The second goes again on its own, in another form: linked by its name.
+    const again = rows.calls([{ ...SENT, Name: 'Globex', Email__c: 'jane@acme.com.test' }], [1]);
+
+    expect(again.ruledAlone?.(0, ruled('Name', 'Email__c')).existingId).toBe(HELD);
+    expect(again.ruledAlone?.(0, ruled('Phone')).existingId).toBeUndefined();
   });
 });

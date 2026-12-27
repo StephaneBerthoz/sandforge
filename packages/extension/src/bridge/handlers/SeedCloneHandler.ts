@@ -52,7 +52,7 @@ import { keepRunUser } from '../../modules/sync/runUser.js';
 import { CloneReferenceLinker } from '../../modules/seed/CloneReferenceLinker.js';
 import type { DescribeSObjectResultLike } from '../../modules/seed/CloneReferenceLinker.js';
 import { CloneDraftStatuses, startsAsDraft } from '../../modules/seed/cloneDraftStatuses.js';
-import { cloneRowLinks } from '../../modules/seed/cloneRuledRows.js';
+import { insertCopies } from '../../modules/seed/cloneInsert.js';
 import {
   mapCloneRecordTypes,
   mayHoldRowsBack,
@@ -1741,8 +1741,9 @@ export class SeedCloneHandler implements DomainHandler {
        * cancel stopped the write. An aborted upload wrote none of them, a REST
        * write stopped between two batches wrote the records before, which
        * stay in the org and are counted. Any other error is the clone's
-       * failure. A record the target refused because it holds it already is
-       * linked to that one, or says why it is not (`cloneRowLinks`).
+       * failure. A record refused on an email or a phone number the clone
+       * made unreachable goes again in another form, and one the target holds
+       * already is linked to it, or says why it is not (`insertCopies`).
        *
        * @param sourceRecords - The records as read, index-aligned with the rows.
        */
@@ -1766,25 +1767,18 @@ export class SeedCloneHandler implements DomainHandler {
           );
         }
         if (writeRecords.length > 0) wrote = true;
-        const links = cloneRowLinks({
-          sent: writeRecords,
+        const { outcomes, stoppedBy } = await insertCopies({
+          objectApiName,
+          rows: writeRecords,
           read: sourceRecords,
           fields: targetFields.get(objectApiName) ?? [],
-          neutralized: contactPoints !== undefined,
+          neutralizer: contactPoints,
+          insert: (rows, calls) => writer.insert(objectApiName, rows, defaultBatchSize, calls),
+          stopped: () => abortController.signal.aborted,
+          log: this.deps.log,
         });
-        try {
-          const outcomes = await writer.insert(
-            objectApiName,
-            writeRecords,
-            defaultBatchSize,
-            links.calls,
-          );
-          return { outcomes: links.settled(outcomes), stopped: false };
-        } catch (writeErr: unknown) {
-          if (!(writeErr instanceof WriteCancelledError)) throw writeErr;
-          stops.note(writeErr, objectApiName);
-          return { outcomes: links.settled(writeErr.written), stopped: true };
-        }
+        if (stoppedBy) stops.note(stoppedBy, objectApiName);
+        return { outcomes, stopped: stoppedBy !== undefined };
       };
 
       /**

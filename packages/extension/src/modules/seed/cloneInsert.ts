@@ -1,0 +1,76 @@
+/**
+ * The insert of one object's records in a copy from another org: written,
+ * sent again in other forms where a rule of the target refused an email or a
+ * phone number the copy made unreachable, and linked to the record the target
+ * holds where it refused one as a duplicate.
+ *
+ * Many orgs have a validation rule that takes no address under `.invalid`, or
+ * wants a phone number written their way. A CSV import, a Sync, Forge and
+ * Autopilot sent such a record again in another form that reaches no one; the
+ * copy left it refused, and everything under it with it.
+ */
+
+import type { FieldInfo } from '../forge/ForgeExecutor.js';
+import {
+  unreachableFieldsOf,
+  type ContactPointNeutralizer,
+} from '../forge/stages/ContactPointNeutralizer.js';
+import type { WriterCalls } from '../sync/BulkDataWriter.js';
+import type { OperationOutcome } from '../sync/DataSync.js';
+import { WriteCancelledError } from '../sync/WriteCancelledError.js';
+import { cloneRowLinks } from './cloneRuledRows.js';
+import { sendInOtherForms } from './csvContactPoints.js';
+
+/** The records of one object to insert, and what writes them. */
+export interface CloneInsert {
+  objectApiName: string;
+  /** The rows to send, their contact points already made unreachable. */
+  rows: Record<string, unknown>[];
+  /** The records as the source holds them, index-aligned with `rows`. */
+  read: readonly Record<string, unknown>[];
+  /** The target's fields of the object. */
+  fields: readonly FieldInfo[];
+  /** What made the emails and phone numbers unreachable; none when the copy keeps them. */
+  neutralizer: ContactPointNeutralizer | undefined;
+  /** The writer's insert of the object. */
+  insert: (rows: Record<string, unknown>[], calls: WriterCalls) => Promise<OperationOutcome[]>;
+  /** Whether the copy's cancel came: nothing is sent again after it. */
+  stopped: () => boolean;
+  log: (message: string) => void;
+}
+
+/** What became of the rows, and what stopped the write, when something did. */
+export interface CloneInserted {
+  /** One per row; of a write stopped, those of the rows sent before. */
+  outcomes: OperationOutcome[];
+  stoppedBy?: WriteCancelledError;
+}
+
+/** Insert the records of one object: see the module. */
+export async function insertCopies(input: CloneInsert): Promise<CloneInserted> {
+  const { objectApiName, rows, fields, neutralizer } = input;
+  const links = cloneRowLinks({ read: input.read, fields, neutralized: neutralizer !== undefined });
+  const send = (sent: Record<string, unknown>[], at: readonly number[]) =>
+    input.insert(sent, links.calls(sent, at));
+  let first: OperationOutcome[];
+  try {
+    first = await send(
+      rows,
+      rows.map((_, at) => at),
+    );
+  } catch (err: unknown) {
+    if (!(err instanceof WriteCancelledError)) throw err;
+    return { outcomes: links.settled(err.written), stoppedBy: err };
+  }
+  if (!neutralizer) return { outcomes: links.settled(first) };
+  const again = await sendInOtherForms(send, rows, first, input.stopped, input.log, {
+    neutralizer,
+    objectApiName,
+    fieldOf: unreachableFieldsOf(fields),
+    request: 'seed:clone:execute',
+  });
+  return {
+    outcomes: links.settled(again.outcomes),
+    ...(again.stoppedBy ? { stoppedBy: again.stoppedBy } : {}),
+  };
+}
