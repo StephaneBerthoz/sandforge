@@ -37,12 +37,13 @@ describe('the boxes of what DataOps masked or erased since', () => {
     expect(renderBoxes({}).container).toBeEmptyDOMElement();
     expect(sinceWaits({}, NOTHING_ACCEPTED)).toBe(false);
     // A box ticked for what is no longer shown is not sent.
-    expect(sinceAccepted({}, { unmask: true, erased: true })).toEqual({});
+    expect(sinceAccepted({}, { unmask: MASKED.at, erased: ERASED.at })).toEqual({});
   });
 
   it('name what each is about and are ticked one by one, neither standing for the other', () => {
     const since = { maskedSince: MASKED, erasedSince: ERASED };
-    const { onAccepted } = renderBoxes(since, { unmask: true, erased: false });
+    const [unmask, erased] = [MASKED.at, ERASED.at];
+    const { onAccepted } = renderBoxes(since, { unmask });
     expect(screen.getByTestId('run-masked-since')).toHaveTextContent(
       'masked Contact.Email and Contact.Phone on Oct 22, 2026',
     );
@@ -51,15 +52,42 @@ describe('the boxes of what DataOps masked or erased since', () => {
     );
     expect(screen.getByLabelText('accept the values')).toBeChecked();
     fireEvent.click(screen.getByLabelText('accept the person'));
-    expect(onAccepted).toHaveBeenCalledWith({ unmask: true, erased: true });
+    expect(onAccepted).toHaveBeenCalledWith({ unmask, erased });
+    fireEvent.click(screen.getByLabelText('accept the values'));
+    expect(onAccepted).toHaveBeenLastCalledWith({});
 
-    expect(sinceWaits(since, { unmask: true, erased: false })).toBe(true);
-    expect(sinceWaits(since, { unmask: false, erased: true })).toBe(true);
-    expect(sinceWaits(since, { unmask: true, erased: true })).toBe(false);
-    expect(sinceAccepted(since, { unmask: true, erased: false })).toEqual({ acceptUnmask: true });
-    expect(sinceAccepted(since, { unmask: true, erased: true })).toEqual({
+    expect(sinceWaits(since, { unmask })).toBe(true);
+    expect(sinceWaits(since, { erased })).toBe(true);
+    expect(sinceWaits(since, { unmask, erased })).toBe(false);
+    expect(sinceAccepted(since, { unmask })).toEqual({ acceptUnmask: true, maskedShownAt: unmask });
+    expect(sinceAccepted(since, { unmask, erased })).toEqual({
       acceptUnmask: true,
+      maskedShownAt: unmask,
       acceptErased: true,
+      erasedShownAt: erased,
+    });
+  });
+
+  it('find a box ticked under a list read again since unticked, and send nothing for it', () => {
+    const accepted = { unmask: MASKED.at, erased: ERASED.at };
+    const later = '2026-10-24T09:00:00.000Z';
+    const since = {
+      maskedSince: { fields: ['Contact.Email', 'Contact.Phone', 'Lead.Email'], at: later },
+      erasedSince: ERASED,
+      erasedInTarget: { objects: ['Lead'], at: later },
+    };
+
+    renderBoxes(since, accepted);
+
+    expect(screen.getByLabelText('accept the values')).not.toBeChecked();
+    expect(screen.getByLabelText('accept the person')).not.toBeChecked();
+    expect(sinceWaits(since, accepted)).toBe(true);
+    expect(sinceAccepted(since, accepted)).toEqual({});
+    expect(sinceAccepted(since, { unmask: later, erased: later })).toEqual({
+      acceptUnmask: true,
+      maskedShownAt: later,
+      acceptErased: true,
+      erasedShownAt: later,
     });
   });
 });

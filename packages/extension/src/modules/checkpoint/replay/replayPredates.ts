@@ -47,16 +47,11 @@ import {
 import { endedAfterRead } from '../maskingsLeft.js';
 import { organizationKey, type CheckpointFolder } from '../OrgCheckpointStore.js';
 import { maskedOnBoth } from '../personMaskings.js';
+import { erasedAccepted, unmaskAccepted, type SinceAccepted } from '../sinceAccepted.js';
 import { fieldsWrittenAs } from '../undoPredates.js';
 import type { ReplayConversion, ReplayTarget } from './checkpointToDataset.js';
 import { replayMaskingOf } from './replayMasking.js';
 import { sameSandboxRefreshed, type ReplayGuardTarget } from './replaySourceGuard.js';
-
-/** What was accepted of a replay that sets up what was masked, or a person who was erased. */
-export interface ReplayAccepted {
-  acceptUnmask?: boolean;
-  acceptErased?: boolean;
-}
 
 /** What {@link replayChangedSince} is given: a replay read whole, nothing of it written yet. */
 export interface ReplayPredatesInput {
@@ -73,7 +68,7 @@ export interface ReplayPredatesInput {
     };
     target: Pick<ReplayTarget, 'describes'>;
   };
-  accepted: ReplayAccepted;
+  accepted: SinceAccepted;
 }
 
 /**
@@ -118,7 +113,9 @@ export async function replayChangedSince(
           maskedSince: {
             fields: [...masked.values()].sort(),
             at: maskedAt,
-            ...(input.accepted.acceptUnmask === true ? { givenBack: true as const } : {}),
+            ...(unmaskAccepted(input.accepted, { at: maskedAt })
+              ? { givenBack: true as const }
+              : {}),
           },
         }
       : {}),
@@ -216,9 +213,10 @@ function refusalOf(
   written: ReadonlySet<string>,
 ): CheckpointReplayRefusal | undefined {
   const { checkpoint, target, accepted } = input;
-  const masked = accepted.acceptUnmask === true ? undefined : since.maskedSince;
-  const erased = accepted.acceptErased === true ? undefined : since.erasedSince;
-  const erasedThere = accepted.acceptErased === true ? undefined : since.erasedInTarget;
+  const { maskedSince, erasedSince, erasedInTarget } = since;
+  const masked = unmaskAccepted(accepted, maskedSince) ? undefined : maskedSince;
+  const erased = erasedAccepted(accepted, erasedSince) ? undefined : erasedSince;
+  const erasedThere = erasedAccepted(accepted, erasedInTarget) ? undefined : erasedInTarget;
   const person = erased !== undefined || erasedThere !== undefined;
   if (!masked && !person) return undefined;
   const org = checkpoint.org.alias ?? checkpoint.org.username;

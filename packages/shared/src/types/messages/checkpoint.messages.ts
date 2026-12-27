@@ -209,11 +209,20 @@ export interface CheckpointRewindRequest extends BaseMessage {
      */
     acceptUnmask?: boolean;
     /**
+     * With {@link acceptUnmask}, the `at` of the list the person accepted
+     * (`RewindMaskedSince.at`): a masking that ended later refuses the rewind,
+     * nothing written, for the new list to be read. Absent, every masking
+     * ended by the time it starts is accepted, as a command line's flag says.
+     */
+    maskedShownAt?: string;
+    /**
      * Rewind even though a subject erasure of DataOps ended after the
      * checkpoint (`RewindDiff.erasedSince`), bringing the person's records
      * back. Absent, such a rewind is refused (`REWIND_PREDATES_ERASURE`).
      */
     acceptErased?: boolean;
+    /** As {@link maskedShownAt}, of {@link acceptErased} and `RewindErasedSince.at`. */
+    erasedShownAt?: string;
     /**
      * Set by the page, whose way past a refusal for the emails is a box. The
      * command line replays this request, and a refusal then names its flags.
@@ -248,12 +257,16 @@ export interface CheckpointUndoRequest extends BaseMessage {
      * is refused (`REWIND_PREDATES_ERASURE`).
      */
     acceptUnmask?: boolean;
+    /** As `checkpoint:rewind`'s: the `at` of the maskings the person accepted. */
+    maskedShownAt?: string;
     /**
      * Undo even though DataOps erased a person's records since the rewind
      * (`CheckpointListEntry.undo.erasedSince`), whom it may bring back.
      * Absent, such an undo is refused (`REWIND_PREDATES_ERASURE`).
      */
     acceptErased?: boolean;
+    /** As `checkpoint:rewind`'s: the `at` of the erasures the person accepted. */
+    erasedShownAt?: string;
     /**
      * Mute the target's automation for the run: assign the user it writes as,
      * for its duration, the permission sets holding the bypasses the target's

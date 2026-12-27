@@ -384,6 +384,7 @@ import {
 } from './rewindPlan.js';
 import { platformRecordsOf, withPersonContacts } from './rewindPlatformRecords.js';
 import { saveAnswersOf } from './saveAnswers.js';
+import { erasedAccepted, maskedAfterListRefusal, type SinceAccepted } from './sinceAccepted.js';
 import {
   NotInBin,
   Recreated,
@@ -891,7 +892,7 @@ export async function heldWhile<T>(
 }
 
 /** What a rewind is asked. */
-export interface RewindRequest {
+export interface RewindRequest extends SinceAccepted {
   checkpoint: OrgCheckpoint;
   /** The checkpoint's folder: its snapshot, its previews, its rewinds' journals. */
   folder: CheckpointFolder;
@@ -941,18 +942,6 @@ export interface RewindRequest {
    * of objects the user is not proven to see whole (`RewindDiff.unseen`).
    */
   acceptUnseen: boolean;
-  /**
-   * Give back the fields a masking of DataOps wrote over since the
-   * checkpoint (`RewindDiff.maskedSince`). Not given, they are set aside:
-   * neither compared nor written back, as its owner's `ignoredFields` are.
-   */
-  acceptUnmask?: boolean;
-  /**
-   * Rewind even though a subject erasure of DataOps ended since the
-   * checkpoint (`RewindDiff.erasedSince`): not given, refused
-   * (`REWIND_PREDATES_ERASURE`) before anything is written.
-   */
-  acceptErased?: boolean;
 }
 
 /** How a rewind ended: what it did and what still differs, or the refusal it met before writing. */
@@ -1981,7 +1970,8 @@ export function counted(
 export async function rewindOrg(deps: RewindDeps, asked: RewindRequest): Promise<RewindOutcome> {
   // What DataOps masked and erased since: the fields masked set aside, unless
   // it was asked to give them back, for every read and write of the rewind.
-  const changed = changedSince(await dataChangesOf(asked.folder), asked.checkpoint);
+  const marks = await dataChangesOf(asked.folder);
+  const changed = changedSince(marks, asked.checkpoint);
   const request: RewindRequest = {
     ...asked,
     checkpoint: withMaskedAside(asked.checkpoint, changed.maskedSince, asked.acceptUnmask === true),
@@ -2007,12 +1997,14 @@ export async function rewindOrg(deps: RewindDeps, asked: RewindRequest): Promise
     { userId: async () => (userId = await count.org.userId()) },
   );
   if (!guard.allowed) return { rewound: false, refusal: guard.refusal };
-  if (changed.erasedSince !== undefined && request.acceptErased !== true) {
+  if (changed.erasedSince !== undefined && !erasedAccepted(asked, changed.erasedSince)) {
     return {
       rewound: false,
       refusal: erasedSinceRefusal(orgName, changed.erasedSince, NOTHING_WRITTEN),
     };
   }
+  const remasked = maskedAfterListRefusal(orgName, marks, asked.checkpoint, asked, NOTHING_WRITTEN);
+  if (remasked) return { rewound: false, refusal: remasked };
   const locked = deps.store.lock(checkpoint.org.organizationId, 'rewind', checkpoint.checkpointId);
   if ('busy' in locked) return { rewound: false, refusal: lockedRefusal(orgName, locked.busy) };
   const rewind = new Rewind(

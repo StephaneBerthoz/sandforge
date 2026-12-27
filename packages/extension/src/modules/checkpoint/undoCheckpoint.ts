@@ -106,6 +106,7 @@ import {
 } from './rewindOrg.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { rewindWriters } from './rewindPlan.js';
+import type { SinceAccepted } from './sinceAccepted.js';
 import { changedSinceRewind, objectsGivenBack, undoPredatesRefusal } from './undoPredates.js';
 import { undoRewind, type UndoResidual, type UndoRewindOutcome } from './undoRewind.js';
 
@@ -155,7 +156,7 @@ export interface UndoCheckpointDeps {
 }
 
 /** What an undo is asked. */
-export interface UndoCheckpointRequest {
+export interface UndoCheckpointRequest extends SinceAccepted {
   checkpoint: OrgCheckpoint;
   /** The checkpoint's folder: the rewind's journal is in it. */
   folder: CheckpointFolder;
@@ -176,17 +177,6 @@ export interface UndoCheckpointRequest {
    * `acceptAutomation`.
    */
   acceptEmails?: boolean;
-  /**
-   * Undo even though DataOps masked, since the rewind began, fields it brings
-   * back values of (`REWIND_PREDATES_ERASURE`). Not given, not accepted.
-   */
-  acceptUnmask?: boolean;
-  /**
-   * Undo even though DataOps erased a person's records since the rewind
-   * began, whom it may bring back (`REWIND_PREDATES_ERASURE`). Not given, not
-   * accepted; never lifted by `acceptUnmask`, nor it by this.
-   */
-  acceptErased?: boolean;
   /**
    * Whether the undo could have been asked to mute the org's automation, as
    * the page and the command line can: not muting, its refusal for the

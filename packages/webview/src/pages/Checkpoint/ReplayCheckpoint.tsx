@@ -189,6 +189,12 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
       setAcceptsSince(NOTHING_ACCEPTED);
     }
   }, [previewed]);
+  // Refused for what DataOps masked or erased after the simulation, whose list
+  // is then no longer whole: the next one says it, and asks.
+  const listOutdated = load.errorPayload?.code === 'REWIND_PREDATES_ERASURE';
+  useEffect(() => {
+    if (listOutdated) setSimulated(null);
+  }, [listOutdated]);
   const current = simulated !== null && simulated.key === askKey ? simulated : null;
   // What DataOps masked or erased since the checkpoint, as that simulation said it.
   const changedSince = current?.replay?.changedSince ?? {};

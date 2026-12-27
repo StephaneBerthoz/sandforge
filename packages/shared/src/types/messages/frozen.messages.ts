@@ -177,8 +177,16 @@ export interface FrozenReplayRequest extends FrozenReplayRef {
    * it says whether a replay would be refused.
    */
   acceptUnmask?: boolean;
+  /**
+   * With `acceptUnmask`, the `at` of the maskings the simulation listed as the
+   * person accepted them: one that ended later refuses the replay. Absent,
+   * every one ended by the time it starts is accepted.
+   */
+  maskedShownAt?: string;
   /** As `acceptUnmask`, of a person DataOps erased since (`--accept-erased`). */
   acceptErased?: boolean;
+  /** As `maskedShownAt`, of `acceptErased`: the later of the two erasures the simulation says. */
+  erasedShownAt?: string;
 }
 
 /**

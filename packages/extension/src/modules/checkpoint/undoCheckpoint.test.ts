@@ -909,6 +909,43 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
     expect(stateOf(r.org)).toEqual(r.beforeRewind);
   });
 
+  it('is refused for what ended after the list that was accepted, naming it all, and goes through on the new one', async () => {
+    const r = await rewound();
+    const LATER = MASKED_AT + 60_000;
+    const shownAt = (at: number): string => new Date(at).toISOString();
+    await kept(r, { kind: 'masked', fields: ['Contact.LastName'] });
+    await kept(r, { kind: 'erased', objects: ['Contact'] });
+    const listed = {
+      acceptUnmask: true,
+      maskedShownAt: shownAt(MASKED_AT),
+      acceptErased: true,
+      erasedShownAt: shownAt(MASKED_AT),
+    };
+    await kept(r, { kind: 'masked', fields: ['Account.Name'] }, LATER);
+    const before = stateOf(r.org);
+
+    const outcome = await undone(r, { request: listed });
+
+    if (outcome.undone) throw new Error('undone');
+    expect(outcome.refusal.code).toBe('REWIND_PREDATES_ERASURE');
+    expect(outcome.refusal.message).toContain('DataOps masked Account.Name, Contact.LastName');
+    expect(outcome.refusal.message).not.toContain('erased');
+    expect(stateOf(r.org)).toEqual(before);
+
+    await kept(r, { kind: 'erased', objects: ['Lead'] }, LATER);
+    const both = await undone(r, { request: { ...listed, maskedShownAt: shownAt(LATER) } });
+    if (both.undone) throw new Error('undone');
+    expect(both.refusal.message).toContain("DataOps erased a person's records");
+    expect(both.refusal.message).not.toContain('masked');
+
+    resultOf(
+      await undone(r, {
+        request: { ...listed, maskedShownAt: shownAt(LATER), erasedShownAt: shownAt(LATER) },
+      }),
+    );
+    expect(stateOf(r.org)).toEqual(r.beforeRewind);
+  });
+
   it('is refused after an erasure, whatever objects it found the person in: the recycle bin was not looked at', async () => {
     const r = await rewound();
     await kept(r, { kind: 'erased', objects: ['Lead'] });

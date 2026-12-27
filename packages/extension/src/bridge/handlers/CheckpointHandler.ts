@@ -124,6 +124,7 @@ import type {
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import type { ArchiveRead } from '../../modules/checkpoint/checkpointArchive.js';
 import type { ReplayStore } from '../../modules/checkpoint/replay/replayStore.js';
+import type { SinceAccepted } from '../../modules/checkpoint/sinceAccepted.js';
 
 /** Message types handled by CheckpointHandler. */
 const CHECKPOINT_TYPES = new Set([
@@ -636,6 +637,17 @@ async function tellingMaskings(
   const { maskedSince } = m.changedSince(await m.dataChangesOf(rewind.folder), rewind.checkpoint);
   const aside = m.maskedAsideOf(maskedSince, rewind.acceptUnmask === true);
   return tellingRuns(maskings, org, undelete, aside);
+}
+
+/** What a request accepts of what DataOps changed since, and the date of the list it was accepted on. */
+function sinceAcceptedOf(asked: SinceAccepted): SinceAccepted {
+  const { acceptUnmask, maskedShownAt, acceptErased, erasedShownAt } = asked;
+  return {
+    ...(acceptUnmask === true ? { acceptUnmask } : {}),
+    ...(maskedShownAt !== undefined ? { maskedShownAt } : {}),
+    ...(acceptErased === true ? { acceptErased } : {}),
+    ...(erasedShownAt !== undefined ? { erasedShownAt } : {}),
+  };
 }
 
 /** A refusal or a failure the error channel answers with. */
@@ -3290,8 +3302,7 @@ export class CheckpointHandler implements DomainHandler {
               acceptRecreate: parsed.acceptRecreate,
               acceptOutside: parsed.acceptOutside,
               acceptUnseen: parsed.acceptUnseen,
-              ...(parsed.acceptUnmask === true ? { acceptUnmask: true } : {}),
-              ...(parsed.acceptErased === true ? { acceptErased: true } : {}),
+              ...sinceAcceptedOf(parsed),
             },
           );
           if (outcome.rewound) return writtenOutcome(outcome);
@@ -3385,8 +3396,7 @@ export class CheckpointHandler implements DomainHandler {
               acceptAutomation: parsed.acceptAutomation,
               acceptEmails: parsed.acceptEmails === true,
               canMute: true,
-              ...(parsed.acceptUnmask === true ? { acceptUnmask: true } : {}),
-              ...(parsed.acceptErased === true ? { acceptErased: true } : {}),
+              ...sinceAcceptedOf(parsed),
             },
           );
           if (outcome.undone) return writtenOutcome(outcome);

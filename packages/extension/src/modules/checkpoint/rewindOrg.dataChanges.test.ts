@@ -209,6 +209,117 @@ describe('rewindOrg after a masking since the checkpoint', () => {
   });
 });
 
+/*
+ * A rewind accepts the list its preview showed: what DataOps masked or erased
+ * after it, the person confirming never read.
+ */
+describe('rewindOrg, asked with what the list accepted said', () => {
+  const LISTED = SINCE + 1_000;
+  const LATER = PREVIEWED + 60_000;
+
+  /** An account masked, and the preview read with its values given back: what was then listed. */
+  async function accepted(): Promise<{ t: Taken; previewId: string; shown: string }> {
+    const t = await taken();
+    clock.now = SINCE;
+    t.org.edit('Account', account(1), { Name: 'Masked one' }, COLLEAGUE);
+    await masking(t, ['Account.Name'], LISTED);
+    const diff = await previewed(t, { acceptUnmask: true });
+    return { t, previewId: diff.previewId, shown: diff.maskedSince?.at ?? '' };
+  }
+
+  it('is refused, nothing written, once a masking ended after that list, and goes through on the new one', async () => {
+    const { t, previewId, shown } = await accepted();
+    t.org.edit('Contact', contact(1), { LastName: 'Masked' }, COLLEAGUE);
+    await masking(t, ['Contact.LastName', 'Lead.Email'], LATER);
+    clock.now = LATER + 60_000;
+    const before = stateOf(t.org);
+
+    const outcome = await rewound(t, previewId, {
+      request: { acceptUnmask: true, maskedShownAt: shown },
+    });
+
+    if (outcome.rewound) throw new Error('rewound');
+    expect(outcome.refusal).toEqual({
+      code: 'REWIND_PREDATES_ERASURE',
+      message:
+        'DataOps masked Contact.LastName in DEV-ED on 2026-10-22 14:08 UTC, after the list you ' +
+        'accepted was read: this rewind would give back the values from before that masking too. ' +
+        'Rewind refused; preview it again, then accept what the new list says. No record was ' +
+        'written.',
+    });
+    expect(stateOf(t.org)).toEqual(before);
+
+    const next = await previewed(t, { acceptUnmask: true });
+    expect(next.maskedSince?.fields).toEqual(['Account.Name', 'Contact.LastName']);
+    resultOf(
+      await rewound(t, next.previewId, {
+        request: { acceptUnmask: true, maskedShownAt: next.maskedSince?.at ?? '' },
+      }),
+    );
+    expect(stateOf(t.org).live).toEqual(t.atCheckpoint.live);
+  });
+
+  it('goes through when nothing was masked after it, or nothing the checkpoint holds', async () => {
+    const { t, previewId, shown } = await accepted();
+    await masking(t, ['Lead.Email'], LATER);
+
+    resultOf(
+      await rewound(t, previewId, { request: { acceptUnmask: true, maskedShownAt: shown } }),
+    );
+
+    expect(stateOf(t.org).live).toEqual(t.atCheckpoint.live);
+  });
+
+  it('goes through after a masking killed on its way, which each read of the list dates anew', async () => {
+    const t = await taken();
+    clock.now = SINCE;
+    t.org.edit('Account', account(1), { Name: 'Masked one' }, COLLEAGUE);
+    await markDataChange(
+      ORG_ID,
+      { kind: 'masking', fields: ['Account.Name'], run: 'run-1' },
+      { root: t.store.root, now: new Date(LISTED) },
+    );
+    const diff = await previewed(t, { acceptUnmask: true });
+
+    resultOf(
+      await rewound(t, diff.previewId, {
+        request: { acceptUnmask: true, maskedShownAt: diff.maskedSince?.at ?? '' },
+      }),
+    );
+
+    expect(stateOf(t.org).live).toEqual(t.atCheckpoint.live);
+  });
+
+  it('is refused for an erasure ended after the one accepted, and goes through on that one alone', async () => {
+    const t = await taken();
+    maskedSince(t);
+    const erasing = (at: number): Promise<void> =>
+      markDataChange(
+        ORG_ID,
+        { kind: 'erased', objects: ['Contact'] },
+        { root: t.store.root, now: new Date(at) },
+      );
+    await erasing(LISTED);
+    const { previewId, erasedSince } = await previewed(t);
+    const asked = { request: { acceptErased: true, erasedShownAt: erasedSince?.at ?? '' } };
+    await erasing(LATER);
+    const before = stateOf(t.org);
+
+    const outcome = await rewound(t, previewId, asked);
+
+    if (outcome.rewound) throw new Error('rewound');
+    expect(outcome.refusal.code).toBe('REWIND_PREDATES_ERASURE');
+    expect(outcome.refusal.message).toContain('DataOps erased a person');
+    expect(stateOf(t.org)).toEqual(before);
+    const next = await previewed(t);
+    resultOf(
+      await rewound(t, next.previewId, {
+        request: { acceptErased: true, erasedShownAt: next.erasedSince?.at ?? '' },
+      }),
+    );
+  });
+});
+
 describe('a rewind to a checkpoint taken before a masking of a person account, one record under two objects', () => {
   const REAL = {
     FirstName: 'Ada',

@@ -10,36 +10,62 @@ export type ChangedSince = Pick<
   'maskedSince' | 'erasedSince' | 'erasedInTarget'
 >;
 
-/** What the person accepts of it, each on its own box. */
+/**
+ * What the person accepts of it, each on its own box: when the last masking,
+ * or erasure, of the list the box was ticked under ended. Another list, read
+ * since, finds its box unticked.
+ */
 export interface SinceAcceptances {
-  unmask: boolean;
-  erased: boolean;
+  unmask?: string;
+  erased?: string;
 }
 
 /** Nothing accepted: what an undo or a replay asks with until a box is ticked. */
-export const NOTHING_ACCEPTED: SinceAcceptances = { unmask: false, erased: false };
+export const NOTHING_ACCEPTED: SinceAcceptances = {};
 
-/** Whether it says a person was erased, in either org: one box answers for both. */
-function personErased(since: ChangedSince): boolean {
-  return since.erasedSince !== undefined || since.erasedInTarget !== undefined;
+/** When the last erasure it says ended, in either org: one box answers for both. */
+function erasedAt({ erasedSince, erasedInTarget }: ChangedSince): string | undefined {
+  const own = erasedSince?.at;
+  const there = erasedInTarget?.at;
+  if (own === undefined || there === undefined) return own ?? there;
+  return Date.parse(there) > Date.parse(own) ? there : own;
+}
+
+/** Whether the box about what ended `at` is ticked for that very list; false with no list. */
+function ticked(at: string | undefined, acceptedAt: string | undefined): boolean {
+  return at !== undefined && at === acceptedAt;
 }
 
 /** Whether a box the undo or the replay is refused without is still unticked. */
 export function sinceWaits(since: ChangedSince, accepted: SinceAcceptances): boolean {
+  const masked = since.maskedSince?.at;
+  const erased = erasedAt(since);
   return (
-    (since.maskedSince !== undefined && !accepted.unmask) ||
-    (personErased(since) && !accepted.erased)
+    (masked !== undefined && !ticked(masked, accepted.unmask)) ||
+    (erased !== undefined && !ticked(erased, accepted.erased))
   );
 }
 
-/** The acceptances as they are sent: of what was shown and ticked, nothing else. */
+/**
+ * The acceptances as they are sent: of what was shown and ticked, nothing
+ * else, each with the date of its list, past which the extension refuses.
+ */
 export function sinceAccepted(
   since: ChangedSince,
   accepted: SinceAcceptances,
-): { acceptUnmask?: true; acceptErased?: true } {
+): {
+  acceptUnmask?: true;
+  maskedShownAt?: string;
+  acceptErased?: true;
+  erasedShownAt?: string;
+} {
   return {
-    ...(since.maskedSince && accepted.unmask ? { acceptUnmask: true } : {}),
-    ...(personErased(since) && accepted.erased ? { acceptErased: true } : {}),
+    ...(ticked(since.maskedSince?.at, accepted.unmask)
+      ? { acceptUnmask: true, maskedShownAt: accepted.unmask }
+      : {}),
+    ...(ticked(erasedAt(since), accepted.erased)
+      ? { acceptErased: true, erasedShownAt: accepted.erased }
+      : {}),
   };
 }
 
@@ -79,6 +105,9 @@ export const ChangedSinceBoxes: React.FC<ChangedSinceBoxesProps> = ({
 }) => {
   const { t } = useTranslation();
   const { maskedSince, erasedSince, erasedInTarget } = since;
+  const personErasedAt = erasedAt(since);
+  const accept = (box: keyof SinceAcceptances, at: string, checked: boolean): void =>
+    onAccepted({ ...accepted, [box]: checked ? at : undefined });
   const may = maskedSince?.mayComeBack ?? [];
   const sure = (maskedSince?.fields ?? []).filter((field) => !may.includes(field));
   /** When the last masking of `fields` ended: each has its own when the undo says so. */
@@ -107,15 +136,15 @@ export const ChangedSinceBoxes: React.FC<ChangedSinceBoxesProps> = ({
           <label className="flex items-start gap-2">
             <input
               type="checkbox"
-              checked={accepted.unmask}
-              onChange={(event) => onAccepted({ ...accepted, unmask: event.target.checked })}
+              checked={ticked(maskedSince.at, accepted.unmask)}
+              onChange={(event) => accept('unmask', maskedSince.at, event.target.checked)}
               data-testid={`${testId}-accept-unmask`}
             />
             <span>{words.acceptUnmask}</span>
           </label>
         </div>
       )}
-      {personErased(since) && (
+      {personErasedAt !== undefined && (
         <div
           className={`flex flex-col gap-1.5 ${className}`}
           data-testid={`${testId}-erased-since`}
@@ -134,8 +163,8 @@ export const ChangedSinceBoxes: React.FC<ChangedSinceBoxesProps> = ({
           <label className="flex items-start gap-2">
             <input
               type="checkbox"
-              checked={accepted.erased}
-              onChange={(event) => onAccepted({ ...accepted, erased: event.target.checked })}
+              checked={ticked(personErasedAt, accepted.erased)}
+              onChange={(event) => accept('erased', personErasedAt, event.target.checked)}
               data-testid={`${testId}-accept-erased`}
             />
             <span>{words.acceptErased}</span>

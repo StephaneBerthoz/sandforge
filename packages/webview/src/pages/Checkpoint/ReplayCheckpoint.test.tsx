@@ -543,7 +543,13 @@ describe('ReplayCheckpoint', () => {
 
     fireEvent.click(run);
     expect(host.current?.lastPayload('frozen:load')).toMatchObject({
-      replay: { checkpointId: ID, acceptUnmask: true, acceptErased: true },
+      replay: {
+        checkpointId: ID,
+        acceptUnmask: true,
+        maskedShownAt: maskedSince.at,
+        acceptErased: true,
+        erasedShownAt: erasedSince.at,
+      },
       maxRecords: 2412,
     });
     const report = reportAnswer();
@@ -575,6 +581,13 @@ describe('ReplayCheckpoint', () => {
     expect(screen.getByTestId('checkpoint-replay-error').textContent).toContain(
       'the replay would set DEV-SB up with the values from before the masking. Nothing was written. Simulate again, then tick the box about it',
     );
+    // The simulation that did not list it is gone: Replay waits for the next.
+    expect(screen.queryByTestId('checkpoint-replay-plan')).toBeNull();
+    expect(screen.getByTestId('checkpoint-replay-run')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('checkpoint-replay-hint')).toHaveTextContent('Simulate');
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    answerPlan();
+    expect(screen.getByTestId('checkpoint-replay-plan')).toBeInTheDocument();
   });
 
   it('lets a sandbox’s checkpoint that does not say go unmasked on the person’s word, which it sends', () => {

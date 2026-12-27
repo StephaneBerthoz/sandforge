@@ -1623,6 +1623,8 @@ export const frozenExtractPayloadSchema = z.object({
   sourceOrgId: orgIdSchema,
   author: z.string().min(1).max(120).optional(),
 });
+// When the last masking or erasure ended of the list a person read and accepted.
+const shownAtSchema = z.iso.datetime({ offset: true });
 // A replay names its checkpoint, and is asked, in the words of the checkpoint's own schemas.
 import { checkpointOrganizationIdSchema, checkpointReplayChoicesSchema } from '@sandforge/shared';
 
@@ -1659,7 +1661,9 @@ const frozenReplayLoadSchema = frozenReplayRefSchema
     confirmStaging: z.string().min(1).max(255).optional(),
     // What DataOps masked, and whom it erased, since the checkpoint: accepted each on its own.
     acceptUnmask: z.boolean().optional(),
+    maskedShownAt: shownAtSchema.optional(),
     acceptErased: z.boolean().optional(),
+    erasedShownAt: shownAtSchema.optional(),
   })
   .strict();
 
@@ -1870,7 +1874,9 @@ export const checkpointRewindPayloadSchema = z.object({
   acceptUnseen: z.boolean(),
   // What a masking or an erasure of DataOps changed since: set aside, or refused, unless said.
   acceptUnmask: z.boolean().optional(),
+  maskedShownAt: shownAtSchema.optional(),
   acceptErased: z.boolean().optional(),
+  erasedShownAt: shownAtSchema.optional(),
   // Sent by the page alone: the command line replays this request and names its flags.
   fromPage: z.literal(true).optional(),
 });
@@ -1910,7 +1916,9 @@ export const checkpointUndoPayloadSchema = z.object({
   acceptEmails: z.boolean().optional(),
   // What a masking or an erasure of DataOps took away since the rewind: refused unless said.
   acceptUnmask: z.boolean().optional(),
+  maskedShownAt: shownAtSchema.optional(),
   acceptErased: z.boolean().optional(),
+  erasedShownAt: shownAtSchema.optional(),
   // Sent by the page alone: the command line replays this request and names its flags.
   fromPage: z.literal(true).optional(),
 });

@@ -655,6 +655,35 @@ describe('a checkpoint replayed that DataOps masked or erased its org after', ()
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
   });
 
+  it('is refused for a masking ended after the simulation the page read, and goes on the next one', async () => {
+    const world = await worldOf();
+    await since(world, MASKED);
+    const simulated = async () => {
+      const answers = await send(world, 'frozen:load:preview', { replay: replayOf() });
+      const [response] = answers('frozen:load:preview:response');
+      return (response.payload.replay as FrozenReplayInfo).changedSince?.maskedSince?.at;
+    };
+    const replay = (maskedShownAt: string | undefined) =>
+      send(world, 'frozen:load', {
+        replay: { ...replayOf(), acceptUnmask: true, maskedShownAt },
+        maxRecords: 6,
+      });
+    const first = await simulated();
+    await markDataChange(
+      SOURCE_ORG_ID,
+      { kind: 'masked', fields: ['Contact.LastName'] },
+      { root: join(world.dir, 'checkpoints'), now: new Date(Date.now() + 120_000) },
+    );
+
+    const [error] = (await replay(first))('frozen:load:error');
+
+    expect(error.payload.code).toBe(REFUSED);
+    expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
+    const answers = await replay(await simulated());
+    expect(answers('frozen:load:error').map(({ payload }) => payload.message)).toEqual([]);
+    expect(held(world)).toEqual({ accounts: 2, contacts: 4 });
+  });
+
   it('is refused when it goes again over an earlier one, of an org DataOps erased a person from in between', async () => {
     const world = await worldOf();
     const first = await send(world, 'frozen:load', { replay: replayOf(), maxRecords: 6 });

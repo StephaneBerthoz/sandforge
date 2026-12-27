@@ -227,6 +227,35 @@ describe('replayChangedSince', () => {
     });
   });
 
+  it('refuses again what ended after the simulation that was accepted, in either org', async () => {
+    const root = storeRoot();
+    await mark(root, masked('Contact.Email'));
+    await mark(root, { kind: 'erased', objects: ['Lead'] });
+    const accepted = {
+      acceptUnmask: true,
+      maskedShownAt: at(14).toISOString(),
+      acceptErased: true,
+      erasedShownAt: at(14).toISOString(),
+    };
+    expect((await replayChangedSince(replayOf(root, { accepted })))?.refusal).toBeUndefined();
+
+    await mark(root, masked('Contact.LastName'), 15);
+    const remasked = await replayChangedSince(replayOf(root, { accepted }));
+    expect(remasked?.maskedSince?.givenBack).toBeUndefined();
+    expect(remasked?.refusal?.params).toMatchObject({ fields: 'Contact.Email, Contact.LastName' });
+    expect(remasked?.refusal?.params).not.toHaveProperty('objects');
+    expect(replaySinceAudit(remasked)).toEqual({});
+
+    await mark(root, { kind: 'erased', objects: ['Contact'] }, 16, TARGET);
+    const both = { ...accepted, maskedShownAt: at(15).toISOString() };
+    const erasedThere = await replayChangedSince(replayOf(root, { accepted: both }));
+    expect(erasedThere?.refusal?.params).toMatchObject({ objectsThere: 'Contact' });
+    expect(erasedThere?.refusal?.params).not.toHaveProperty('fields');
+
+    const read = { ...both, erasedShownAt: at(16).toISOString() };
+    expect((await replayChangedSince(replayOf(root, { accepted: read })))?.refusal).toBeUndefined();
+  });
+
   it('judges each masking by its own date and its own objects: one of accounts since says nothing of contacts masked before', async () => {
     const root = storeRoot();
     await mark(root, masked('Contact.Email'), 9);

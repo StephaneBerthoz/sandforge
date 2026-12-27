@@ -53,9 +53,9 @@ describe('what a replay would set up from before a masking or an erasure', () =>
       'the replay would create them again in QA',
     );
     fireEvent.click(screen.getByLabelText('Replay the erased people into QA'));
-    expect(onAccepted).toHaveBeenCalledWith({ unmask: false, erased: true });
+    expect(onAccepted).toHaveBeenCalledWith({ erased: ERASED.at });
     fireEvent.click(screen.getByLabelText('Replay the values from before the masking into QA'));
-    expect(onAccepted).toHaveBeenLastCalledWith({ unmask: true, erased: false });
+    expect(onAccepted).toHaveBeenLastCalledWith({ unmask: MASKED.at });
     // Neither masking nor an object left out answers for the person erased.
     expect(screen.queryByTestId('checkpoint-replay-since-without')).toBeNull();
   });
@@ -67,7 +67,7 @@ describe('what a replay would set up from before a masking or an erasure', () =>
     expect(box).toHaveTextContent("a person's records from Lead in QA (last on");
     expect(screen.getAllByRole('checkbox')).toHaveLength(1);
     fireEvent.click(screen.getByLabelText('Replay the erased people into QA'));
-    expect(onAccepted).toHaveBeenCalledWith({ unmask: false, erased: true });
+    expect(onAccepted).toHaveBeenCalledWith({ erased: ERASED.at });
     unmount();
 
     const since = { erasedInTarget: THERE };
@@ -75,9 +75,12 @@ describe('what a replay would set up from before a masking or an erasure', () =>
     expect(screen.getByTestId('checkpoint-replay-erased-since')).not.toHaveTextContent('Contact');
     // Refused without its box, sent with it, and said once it went.
     expect(sinceWaits(since, NOTHING_ACCEPTED)).toBe(true);
-    const accepted = { unmask: false, erased: true };
+    const accepted = { erased: THERE.at };
     expect(sinceWaits(since, accepted)).toBe(false);
-    expect(sinceAccepted(since, accepted)).toEqual({ acceptErased: true });
+    expect(sinceAccepted(since, accepted)).toEqual({
+      acceptErased: true,
+      erasedShownAt: THERE.at,
+    });
     expect(replaySinceLines(since, 'QA', i18n.t)).toEqual([
       {
         id: 'erased-in-target',

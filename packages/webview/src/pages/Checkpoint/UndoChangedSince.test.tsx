@@ -26,7 +26,7 @@ describe('what an undo would bring back from before a masking or an erasure', ()
     const box = screen.getByTestId('checkpoint-undo-accept-unmask');
     expect(box).not.toBeChecked();
     fireEvent.click(box);
-    expect(onAccepted).toHaveBeenCalledWith({ unmask: true, erased: false });
+    expect(onAccepted).toHaveBeenCalledWith({ unmask: MASKED.at });
   });
 
   it('says apart, under the same box, the fields it may bring back and when they were masked', () => {
@@ -62,7 +62,7 @@ describe('what an undo would bring back from before a masking or an erasure', ()
     render(
       <UndoChangedSince
         since={{ maskedSince: MASKED, erasedSince: ERASED }}
-        accepted={{ unmask: true, erased: false }}
+        accepted={{ unmask: MASKED.at }}
         onAccepted={onAccepted}
       />,
     );
@@ -71,6 +71,6 @@ describe('what an undo would bring back from before a masking or an erasure', ()
     );
     expect(screen.getByTestId('checkpoint-undo-accept-unmask')).toBeChecked();
     fireEvent.click(screen.getByTestId('checkpoint-undo-accept-erased'));
-    expect(onAccepted).toHaveBeenCalledWith({ unmask: true, erased: true });
+    expect(onAccepted).toHaveBeenCalledWith({ unmask: MASKED.at, erased: ERASED.at });
   });
 });

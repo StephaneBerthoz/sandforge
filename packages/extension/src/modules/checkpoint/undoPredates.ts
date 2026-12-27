@@ -49,6 +49,7 @@ import {
   undoPlansOf,
   type SpooledUndoPlans,
 } from './rewindJournal.js';
+import { erasedAccepted, unmaskAccepted, type SinceAccepted } from './sinceAccepted.js';
 
 /** Of an undo's plans, what tells whether it brings back what was masked or erased since. */
 export type UndoWrites = Pick<
@@ -270,12 +271,6 @@ export function fieldsWrittenAs(field: string): string[] {
   return group ? group.fields.map((one) => one.toLowerCase()) : [name];
 }
 
-/** What was accepted of an undo that brings back what was masked, or a person who was erased. */
-export interface UndoAccepted {
-  acceptUnmask?: boolean;
-  acceptErased?: boolean;
-}
-
 /**
  * The refusal of an undo that would bring back what `since` says was masked
  * or erased, naming only what was not accepted; nothing when all of it was.
@@ -283,11 +278,12 @@ export interface UndoAccepted {
 export function undoPredatesRefusal(
   orgName: string,
   since: ChangedSince,
-  accepted: UndoAccepted,
+  accepted: SinceAccepted,
   nothingDone: string,
 ): CheckpointRefusal | undefined {
-  const masked = accepted.acceptUnmask === true ? undefined : since.maskedSince;
-  const erased = accepted.acceptErased === true ? undefined : since.erasedSince;
+  const { maskedSince, erasedSince } = since;
+  const masked = unmaskAccepted(accepted, maskedSince) ? undefined : maskedSince;
+  const erased = erasedAccepted(accepted, erasedSince) ? undefined : erasedSince;
   if (!masked && !erased) return undefined;
   const flags = [
     ...(masked ? ['--accept-unmask'] : []),

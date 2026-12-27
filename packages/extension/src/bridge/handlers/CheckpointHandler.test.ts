@@ -1643,7 +1643,7 @@ async function previewed(h: Harness, checkpointId: string, requestId: string): P
 }
 
 /** A rewind's request: nothing accepted unless said. */
-function rewindOf(checkpointId: string, previewId: string, accepted: Record<string, boolean> = {}) {
+function rewindOf(checkpointId: string, previewId: string, accepted: Record<string, unknown> = {}) {
   return {
     checkpointId,
     previewId,
@@ -1739,6 +1739,29 @@ describe('CheckpointHandler — the undo of a rewind DataOps masked or erased af
       acceptUnmask: true,
       acceptErased: true,
     });
+    expect(resultOf(h, 'wv-undo-2', 'checkpoint:undo:response').status).toBe('success');
+  });
+
+  it('refuses the undo for a masking ended after the list the page read, and undoes it on the new list', async () => {
+    const h = harness();
+    const undo = await rewoundOrg(h);
+    const listedAt = async (requestId: string): Promise<string | undefined> =>
+      ((await listedUndo(h, requestId)) as CheckpointListEntry['undo'])?.maskedSince?.at;
+    await kept(h, { kind: 'masked', fields: ['Case.Subject'] });
+    const asked = { ...undo, acceptAutomation: false, acceptUnmask: true, fromPage: true };
+    const first = await listedAt('wv-list-1');
+    clock += 60_000;
+    await kept(h, { kind: 'masked', fields: ['Case.Subject'] });
+    const before = stateOf(h.org);
+
+    await h.send('wv-undo-1', 'checkpoint:undo', { ...asked, maskedShownAt: first });
+
+    expect(answerOf(h, 'wv-undo-1').payload).toMatchObject({ code: 'REWIND_PREDATES_ERASURE' });
+    expect(stateOf(h.org)).toEqual(before);
+
+    const next = await listedAt('wv-list-2');
+    expect(next).not.toBe(first);
+    await h.send('wv-undo-2', 'checkpoint:undo', { ...asked, maskedShownAt: next });
     expect(resultOf(h, 'wv-undo-2', 'checkpoint:undo:response').status).toBe('success');
   });
 });
@@ -2224,6 +2247,52 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     );
     expect(resultOf(h, 'wv-rewind-2', 'checkpoint:rewind:response').status).toBe('success');
     expect(h.org.all('Account').find((row) => row.Id === id('001', 1))?.Name).not.toBe('Renamed');
+  });
+
+  it('refuses the rewind for a masking ended after the preview the page read, and rewinds on the new preview', async () => {
+    const h = harness();
+    noAutomation(h);
+    const checkpointId = await taken(h);
+    changedSince(h);
+    const maskedAt = (field: string, minutes: number): Promise<void> =>
+      markDataChange(
+        ORG_ID,
+        { kind: 'masked', fields: [field] },
+        { root: h.store.root, now: new Date(T0 + minutes * 60_000) },
+      );
+    await maskedAt('Account.Name', 1);
+    const listed = async (
+      requestId: string,
+    ): Promise<{ previewId: string; maskedShownAt: string | undefined }> => {
+      await h.send(requestId, 'checkpoint:preview', { checkpointId, acceptUnmask: true });
+      const { diff } = answerOf(h, requestId).payload as {
+        diff: { previewId: string; maskedSince?: { at: string } };
+      };
+      return { previewId: diff.previewId, maskedShownAt: diff.maskedSince?.at };
+    };
+    const rewind = (id: string, { previewId, ...shown }: Awaited<ReturnType<typeof listed>>) =>
+      h.send(
+        id,
+        'checkpoint:rewind',
+        rewindOf(checkpointId, previewId, { acceptUnmask: true, ...shown, fromPage: true }),
+      );
+    const first = await listed('wv-preview-1');
+    await maskedAt('Case.Subject', 2);
+    const before = stateOf(h.org);
+
+    await rewind('wv-rewind-1', first);
+
+    expect(answerOf(h, 'wv-rewind-1').payload).toMatchObject({
+      code: 'REWIND_PREDATES_ERASURE',
+      message: expect.stringMatching(
+        /^DataOps masked Case\.Subject in .* preview it again/,
+      ) as unknown,
+    });
+    expect(stateOf(h.org)).toEqual(before);
+
+    h.org.ticking = true;
+    await rewind('wv-rewind-2', await listed('wv-preview-2'));
+    expect(resultOf(h, 'wv-rewind-2', 'checkpoint:rewind:response').status).toBe('success');
   });
 
   /** A page whose DataOps left a masking in slices of `objectApiName` open, last moved at `activeAt`. */

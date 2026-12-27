@@ -667,7 +667,43 @@ describe('CheckpointPage', () => {
         rewindId,
         acceptAutomation: false,
         acceptUnmask: true,
+        maskedShownAt: since.maskedSince.at,
         acceptErased: true,
+        erasedShownAt: since.erasedSince.at,
+      });
+    });
+
+    it('asks again for a box ticked before the list was read again, a masking having ended since', () => {
+      const rewindId = 'rw-20261022-100000-beef';
+      const listed = (at: string, ...fields: string[]) => [
+        listEntry(
+          readyCheckpoint({
+            lastRewind: {
+              rewindId,
+              endedAt: '2026-10-22T12:05:00.000Z',
+              undoUntil: '2026-11-06T10:05:00.000Z',
+            },
+          }),
+          { undo: { rewindId, until: '2026-11-06T10:05:00.000Z', maskedSince: { fields, at } } },
+        ),
+      ];
+      render(<CheckpointPage />);
+      answerList(listed('2026-10-22T14:09:00.000Z', 'Contact.Email'));
+      fireEvent.click(screen.getByTestId(`checkpoint-undo-${ID}`));
+      fireEvent.click(screen.getByTestId('checkpoint-undo-accept-unmask'));
+      expect(screen.queryByTestId('danger-held')).toBeNull();
+
+      answerList(listed('2026-10-22T15:00:00.000Z', 'Contact.Email', 'Contact.Phone'));
+
+      expect(screen.getByTestId('checkpoint-undo-accept-unmask')).not.toBeChecked();
+      expect(screen.getByTestId('danger-held')).toBeInTheDocument();
+      confirmTyped();
+      expect(host.current?.sent('checkpoint:undo')).toEqual([]);
+      fireEvent.click(screen.getByTestId('checkpoint-undo-accept-unmask'));
+      confirmTyped();
+      expect(host.current?.lastPayload('checkpoint:undo')).toMatchObject({
+        acceptUnmask: true,
+        maskedShownAt: '2026-10-22T15:00:00.000Z',
       });
     });
 

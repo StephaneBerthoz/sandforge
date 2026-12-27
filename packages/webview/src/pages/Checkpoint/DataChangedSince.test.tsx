@@ -96,7 +96,11 @@ describe('a rewind preview after DataOps masked or erased since the checkpoint',
     );
     confirmRewind();
     expect(onRewind).toHaveBeenCalledWith(
-      expect.objectContaining({ previewId: 'pv-2', acceptUnmask: true }),
+      expect.objectContaining({
+        previewId: 'pv-2',
+        acceptUnmask: true,
+        maskedShownAt: MASKED.at,
+      }),
       expect.anything(),
     );
   });
@@ -193,7 +197,7 @@ describe('a rewind preview after DataOps masked or erased since the checkpoint',
     expect(rewind).toBeEnabled();
     confirmRewind();
     expect(onRewind).toHaveBeenCalledWith(
-      expect.objectContaining({ acceptErased: true }),
+      expect.objectContaining({ acceptErased: true, erasedShownAt: ERASED.at }),
       expect.anything(),
     );
   });

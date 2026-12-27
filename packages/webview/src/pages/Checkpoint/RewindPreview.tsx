@@ -264,11 +264,15 @@ export interface RewindAcceptances {
    * absent, they are left masked.
    */
   acceptUnmask?: true;
+  /** When the last masking that preview listed ended: one ended later refuses the rewind. */
+  maskedShownAt?: string;
   /**
    * Rewind although DataOps erased a person since the checkpoint, as its box
    * was ticked; absent, such a rewind is refused (`REWIND_PREDATES_ERASURE`).
    */
   acceptErased?: true;
+  /** As {@link maskedShownAt}, of the erasures. */
+  erasedShownAt?: string;
 }
 
 /** Props for {@link RewindPreview}. */
@@ -900,8 +904,12 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
       ...(emailsAsked && ticked.emails ? { acceptEmails: true as const } : {}),
       // What the preview read: the masked values compared, as their box was
       // ticked when it was read.
-      ...(diff.maskedSince?.givenBack === true ? { acceptUnmask: true as const } : {}),
-      ...(diff.erasedSince !== undefined && ticked.erased ? { acceptErased: true as const } : {}),
+      ...(diff.maskedSince?.givenBack === true
+        ? { acceptUnmask: true as const, maskedShownAt: diff.maskedSince.at }
+        : {}),
+      ...(diff.erasedSince !== undefined && ticked.erased
+        ? { acceptErased: true as const, erasedShownAt: diff.erasedSince.at }
+        : {}),
     });
   };
   const confirmed = (): void => {
