@@ -602,6 +602,31 @@ describe('RealtimeHandler — a call the target’s automation refuses for a Sal
     expect(notesOf(ofType)).toContain('on a call of 100: sent 50 at a time, 5 calls more.');
   });
 
+  it('no longer says a smaller call would not take the changes once a later burst went in smaller calls', async () => {
+    const { handler, transport, sent, ofType } = setup({
+      targetRows: [],
+      automationTakes: 50,
+      heavy: ['B1', 'B2', 'B3'],
+      requestsLeft: 10_000,
+    });
+    await handler.handle(start());
+
+    burst(transport, 1, 3);
+    await vi.advanceTimersByTimeAsync(150);
+    // Two refused on their own: the third is left as it was refused, and the tab says so.
+    expect(callSizes(sent)).toEqual([3, 1, 1]);
+    expect(notesOf(ofType)).toContain('a smaller call would not take it');
+
+    burst(transport, 4, 100);
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(callSizes(sent).slice(3)).toEqual([100, 1, 50, 49]);
+    expect(notesOf(ofType)).toContain('on a call of 100: sent 50 at a time');
+    expect(notesOf(ofType)).not.toContain('a smaller call would not take it');
+    // What to fix for the records refused alone is still said.
+    expect(notesOf(ofType)).toContain('Sent on its own, the record still made');
+  });
+
   it('spends none of the last requests the target has, and says why the changes stay refused', async () => {
     const { handler, transport, sent, ofType } = setup({
       targetRows: [],

@@ -594,7 +594,8 @@ export class BulkDataWriter {
         const { allowance, spender = 'run' } = this.splitting;
         notes.push(notSplitNote(report.notSplit, allowedFor(allowance, key), spender));
       }
-      if (report.keptWhole > 0) notes.push(GOVERNOR_LIMIT_KEPT_WHOLE);
+      // Not of rows a session left whole before a later write of it was split.
+      if (report.keptWhole > 0 && report.wholeAlone) notes.push(GOVERNOR_LIMIT_KEPT_WHOLE);
       else if (report.alone > 0) notes.push(GOVERNOR_LIMIT_ALONE);
     }
     return [...new Set(notes)];
