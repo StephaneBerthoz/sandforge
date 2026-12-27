@@ -527,8 +527,9 @@ export class RealtimeHandler implements DomainHandler {
     current.finish();
     // Its last batch written, what it wrote ends: removable from its tab.
     await current.endRun();
-    if (current.guard) {
-      // A session that wrote is one run of the trail, recorded when it ends.
+    if (current.guard && current.session.snapshot().watchedObjects.length > 0) {
+      // A session that wrote is one run of the trail, recorded when it ends;
+      // one that received nothing, its source having refused it, wrote nothing.
       recordWriteRun(this.deps, {
         action: 'realtime_sync',
         module: 'sync',
@@ -781,6 +782,10 @@ export class RealtimeHandler implements DomainHandler {
         detach: () => {},
         endRun,
       };
+      // One that gave up reconnecting is held until then, its changes still
+      // to decide: over now, it is recorded as one stopped is. Not waited
+      // for: its end may still be on its way to the disk.
+      void this.stopCurrent();
       this.current = current;
       this.lastMetrics = null;
       // Held open from here to its end: what it writes is not offered for

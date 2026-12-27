@@ -577,6 +577,53 @@ describe('RealtimeHandler', () => {
     ]);
   });
 
+  describe('one that ended before the next was started', () => {
+    const recorded = (configStore: unknown) =>
+      new AuditTrailStore(configStore as ConfigStore).list().entries;
+
+    it('is recorded once the next starts, when it had given up reconnecting', async () => {
+      // Recorded when it is stopped alone, one that lost its connection for
+      // good and was followed by another was in no list of what wrote.
+      const { handler, access, transport, configStore, ofType } = setup();
+      const first = start();
+      await handler.handle(first);
+      transport.send('/data/LeadChangeEvent', leadUpdate(7, 'Buyer'));
+      await vi.advanceTimersByTimeAsync(150);
+      const reached = vi.mocked(access.openTransport).getMockImplementation();
+      vi.mocked(access.openTransport).mockRejectedValue(new Error('401::Authentication invalid'));
+      transport.goDown('401::Authentication invalid');
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(ofType('realtime:status:response').at(-1)?.payload.status).toBe('error');
+      vi.mocked(access.openTransport).mockImplementation(
+        reached ?? (async () => transport.transport),
+      );
+
+      await handler.handle(start());
+
+      expect(ofType('realtime:started').at(-1)?.payload.success).toBe(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(recorded(configStore)).toEqual([
+        expect.objectContaining({ action: 'realtime_sync', operationId: first.id }),
+      ]);
+    });
+
+    it('is recorded nowhere when it never opened: it wrote nothing', async () => {
+      const { handler, access, configStore, ofType } = setup();
+      vi.mocked(access.openTransport).mockRejectedValueOnce(new Error('INVALID_SESSION_ID'));
+      await handler.handle(start());
+      expect(ofType('realtime:started')[0].payload.success).toBe(false);
+
+      await handler.dispose();
+      expect(recorded(configStore)).toEqual([]);
+
+      vi.mocked(access.openTransport).mockRejectedValueOnce(new Error('INVALID_SESSION_ID'));
+      await handler.handle(start());
+      await handler.handle(start());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(recorded(configStore)).toEqual([]);
+    });
+  });
+
   it('refuses a start whose saved mapping is gone', async () => {
     const { handler, ofType } = setup();
 
