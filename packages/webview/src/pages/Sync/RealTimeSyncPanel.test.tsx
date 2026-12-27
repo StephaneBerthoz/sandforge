@@ -309,6 +309,20 @@ describe('RealTimeSyncPanel', () => {
     );
   });
 
+  it('says why the session leaves them out when the org would not tell whether the source user views them', () => {
+    useCDCLiveStore.setState({
+      status: 'syncing',
+      encryptedLeftOut: [
+        { objectApiName: 'Contact', fields: ['SSN__c'], encryptedUnread: 'ECONNRESET' },
+      ],
+    });
+    render(<RealTimeSyncPanel {...orgs} />);
+
+    expect(screen.getByTestId('realtime-encrypted').textContent).toBe(
+      'Contact.SSN__c: encrypted fields. Whether the user SandForge reads the source org as has View Encrypted Data could not be read (ECONNRESET): left out of every record written, as they may be masks. Run it again once the org answers.',
+    );
+  });
+
   it('shows why a session stopped working, and what it settled for', () => {
     useCDCLiveStore.setState({
       status: 'error',

@@ -3146,6 +3146,19 @@ describe('ForgeResults', () => {
     );
   });
 
+  it('says why it left them out when the org would not tell whether the source user views them', () => {
+    mockResult = Object.assign(makeMockResult(), {
+      encryptedFieldsLeftOut: [
+        { objectApiName: 'Contact', fields: ['SSN__c'], encryptedUnread: 'ECONNRESET' },
+      ],
+    });
+    render(<ForgeResults />);
+
+    expect(screen.getByTestId('forge-results-encrypted').textContent).toBe(
+      'Contact.SSN__c: encrypted fields. Whether the user SandForge reads the source org as has View Encrypted Data could not be read (ECONNRESET): left out of every record written, as they may be masks. Run it again once the org answers.',
+    );
+  });
+
   it('names the fields the target took none of the values of, and why, as a simulation would leave them out', () => {
     // Deployed in a scratch org without the permission set that grants it, a
     // field was left out of every record, the run a success, without a word.

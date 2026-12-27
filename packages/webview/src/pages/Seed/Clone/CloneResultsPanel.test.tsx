@@ -583,6 +583,20 @@ describe('CloneResultsPanel', () => {
     );
   });
 
+  it('says why they went without them when the org would not tell whether the source user views them', () => {
+    const contact = {
+      ...mockSuccessResult.objectResults[1],
+      encryptedLeftOut: ['SSN__c'],
+      encryptedUnread: 'ECONNRESET',
+    };
+    const result: CloneExecutionResult = { ...mockSuccessResult, objectResults: [contact] };
+    render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
+
+    expect(screen.getByTestId('clone-results-encrypted').textContent).toBe(
+      'Contact.SSN__c: encrypted fields. Whether the user SandForge reads the source org as has View Encrypted Data could not be read (ECONNRESET): left out of every record written, as they may be masks. Run it again once the org answers.',
+    );
+  });
+
   describe('a clone a cancel stopped', () => {
     /** Cancelled once the accounts were in: the contacts were never read. */
     const cancelled: CloneExecutionResult = {

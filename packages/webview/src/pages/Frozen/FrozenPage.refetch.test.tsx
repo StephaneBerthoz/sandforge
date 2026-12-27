@@ -329,32 +329,47 @@ describe('FrozenPage — what an extraction kept in clear text with no rule', ()
     );
   });
 
-  it('names on the extraction result the encrypted fields the dataset did not keep, read masked', () => {
-    fireEvent.click(screen.getByTestId('frozen-extract-run'));
-    const extract = sentAll('frozen:extract').pop();
-    if (!extract) throw new Error("no 'frozen:extract' was sent");
-    answer(extract, 'frozen:extract:response', {
-      datasetDir: '/sas/dataset',
-      files: ['manifest.json'],
-      recordCount: 3,
-      manifest: {
-        ...STATUS.manifest,
-        coverage: {
-          objects: 2,
-          truncated: false,
-          maxNodes: 200,
-          unboundedObjects: [],
-          filesLeftOut: [],
-          encryptedNotKept: ['Opportunity.Code__c'],
+  describe('of the encrypted fields the dataset did not keep', () => {
+    /** The line of the extraction's result, its coverage saying `why`. */
+    const said = (why: { encryptedUnread?: string } = {}): string | null => {
+      fireEvent.click(screen.getByTestId('frozen-extract-run'));
+      const extract = sentAll('frozen:extract').pop();
+      if (!extract) throw new Error("no 'frozen:extract' was sent");
+      answer(extract, 'frozen:extract:response', {
+        datasetDir: '/sas/dataset',
+        files: ['manifest.json'],
+        recordCount: 3,
+        manifest: {
+          ...STATUS.manifest,
+          coverage: {
+            objects: 2,
+            truncated: false,
+            maxNodes: 200,
+            unboundedObjects: [],
+            filesLeftOut: [],
+            encryptedNotKept: ['Opportunity.Code__c'],
+            ...why,
+          },
         },
-      },
+      });
+      return screen.getByTestId('frozen-extract-encrypted').textContent;
+    };
+
+    it('names them, read masked', () => {
+      expect(said()).toBe(
+        'Opportunity.Code__c: encrypted fields the user SandForge reads the source org as sees ' +
+          'masked, lacking View Encrypted Data. Left out of every record written, rather than ' +
+          'copied as masks.',
+      );
     });
 
-    expect(screen.getByTestId('frozen-extract-encrypted').textContent).toBe(
-      'Opportunity.Code__c: encrypted fields the user SandForge reads the source org as sees ' +
-        'masked, lacking View Encrypted Data. Left out of every record written, rather than ' +
-        'copied as masks.',
-    );
+    it('says why when the org would not tell whether the source user views them', () => {
+      expect(said({ encryptedUnread: 'ECONNRESET' })).toBe(
+        'Opportunity.Code__c: encrypted fields. Whether the user SandForge reads the source org ' +
+          'as has View Encrypted Data could not be read (ECONNRESET): left out of every record ' +
+          'written, as they may be masks. Run it again once the org answers.',
+      );
+    });
   });
 });
 

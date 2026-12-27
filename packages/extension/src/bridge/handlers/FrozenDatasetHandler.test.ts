@@ -3377,6 +3377,29 @@ describe('FrozenDatasetHandler', () => {
       expect(manifest.coverage.keptWithoutARule ?? []).not.toContain('Opportunity.Code__c');
     });
 
+    it('records in the manifest why it left them out when the source would not tell whether its user views them', async () => {
+      vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
+      const org = fakeOrg(false, false, true).conn as {
+        query: (soql: string) => Promise<unknown>;
+      };
+      const query = async (soql: string): Promise<unknown> => {
+        if (soql.includes('PermissionsViewEncryptedData')) throw new Error('ECONNRESET');
+        return org.query(soql);
+      };
+      vi.mocked(getJsforceConnection).mockResolvedValue({ ...org, query } as never);
+      const config = realConfig();
+      await readyToExtract(config);
+      deps = createMockDeps(config);
+      handler = new FrozenDatasetHandler(deps);
+
+      await handler.handle(buildMsg('frozen:extract', { sourceOrgId: 'org-1' }));
+
+      expect(posted(deps, 'frozen:extract:error')).toEqual([]);
+      expect(posted(deps, 'frozen:extract:response')[0].payload.manifest).toMatchObject({
+        coverage: { encryptedNotKept: ['Opportunity.Code__c'], encryptedUnread: 'ECONNRESET' },
+      });
+    });
+
     it('records in the manifest that it left out no encrypted field when it left out none: a manifest without the list is one written before, which a load asks about', async () => {
       vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
       const { conn } = fakeOrg();

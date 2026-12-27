@@ -237,6 +237,26 @@ describe('SyncSimulationResults', () => {
     expect(screen.queryByTestId('sync-simulation-encrypted-Account')).toBeNull();
   });
 
+  it('says beside an object why a run would leave them out when the org would not tell whether the source user views them', () => {
+    const base = simulation();
+    const contact = {
+      ...base.objects[1]!,
+      encryptedLeftOut: ['Tax_Id__c'],
+      encryptedUnread: 'ECONNRESET',
+    };
+    render(
+      <SyncSimulationResults
+        targetOrg="TGT-DEV"
+        simulation={{ ...base, objects: [contact] }}
+        onRun={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-simulation-encrypted-Contact').textContent).toBe(
+      'Tax_Id__c: encrypted fields. Whether the user SandForge reads the source org as has View Encrypted Data could not be read (ECONNRESET): left out of every record written, as they may be masks. Run it again once the org answers.',
+    );
+  });
+
   it('says beside an object the record type the target would give the records a run would create without one, and nothing of an object whose records carry theirs', () => {
     const base = simulation();
     render(
