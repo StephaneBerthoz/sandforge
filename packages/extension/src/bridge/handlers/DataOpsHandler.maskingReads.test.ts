@@ -687,6 +687,63 @@ describe('DataOpsHandler — what a masking reads', () => {
         });
       });
 
+      describe('by a transaction that began before the run did', () => {
+        /** The org dates a record as it is inserted, and shows it once its transaction ends. */
+        const minutesAgo = (minutes: number): string =>
+          new Date(Date.now() - minutes * 60_000).toISOString();
+        const slow = (): SlicedRow => ({ ...late(), CreatedDate: minutesAgo(5) });
+
+        it('is counted and named by a run that keeps the values first, and by its verification', async () => {
+          const org = writtenThen(2, (o) => o.insert(slow()));
+
+          await run({ snapshot: true });
+
+          expect(org.row(LATE)?.Email).toBe(REAL);
+          expect(last('dataops:anonymize:response')).toMatchObject({
+            status: 'partial',
+            recordsNotMasked: 1,
+            recordsNotInSnapshot: 1,
+            objects: [{ notInSnapshotIds: [LATE] }],
+          });
+          expect(await verified()).toMatchObject({ verdict: 'incomplete', totals: { notKept: 1 } });
+        });
+
+        it('is masked by the resume of a run that keeps none, which counted it', async () => {
+          const org = writtenThen(2, (o) => o.insert(slow()));
+          const templateId = await template(EMAIL);
+
+          await run({ templateId });
+
+          expect(last('dataops:anonymize:response')).toMatchObject({
+            status: 'partial',
+            objects: [{ createdDuring: 1, createdDuringIds: [LATE] }],
+          });
+
+          await run({ templateId, resumeFrom: 'm1' }, 'm2');
+          expect(org.row(LATE)?.Email).toBe(MASKED);
+          expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+        });
+
+        it.each([
+          ['keeps the values first', { snapshot: true }],
+          ['keeps none', {}],
+        ])(
+          'is not told of a record created then that the run read, of one that %s',
+          async (_what, keep) => {
+            const org = orgOf([person(1), { ...person(2), CreatedDate: minutesAgo(5) }]);
+
+            await run(keep);
+
+            expect(last('dataops:anonymize:response')).toMatchObject({
+              status: 'success',
+              recordsProcessed: 2,
+              recordsNotMasked: 0,
+            });
+            expect(new Set(emails(org))).toEqual(new Set([MASKED]));
+          },
+        );
+      });
+
       it('is counted by the verification of the run, whose verdict agrees with it', async () => {
         writtenThen(2, (o) => o.insert(late()));
         await run({ snapshot: true });

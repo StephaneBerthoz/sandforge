@@ -150,9 +150,9 @@ export class HeldBySnapshot {
     return kept;
   }
 
-  /** When the snapshot of the run a resume carries on began to be read: undefined of any other run. */
-  get resumedAt(): string | undefined {
-    return this.snapshot.resumed ? this.snapshot.takenAt : undefined;
+  /** When it began to be read, by this machine's clock; undefined when it did not keep it. */
+  get takenAt(): string | undefined {
+    return this.snapshot.takenAt;
   }
 
   /** Of that object, whether a record is one it holds no copy of, and that is not named as left. */

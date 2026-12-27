@@ -6,22 +6,26 @@
  * the page it would have been in kept its real values, and nothing said so:
  * the run ended in success, and its verification reads the records kept alone.
  * As the run ends, each object is read once more, by Id alone, for the records
- * created since the run began, on the org's clock; those it did not read are
- * counted and named, and left as they are.
+ * created since an hour before the run began, on the org's clock; those it did
+ * not read are counted and named, and left as they are.
  *
  * What the run read is told apart by Id, never by the date: the date only
  * keeps that read short. Of a run that keeps the values first, its snapshot
  * says it, read again from its file, one object at a time, and only once a
  * record came. Of one that keeps none, the pages are read with their creation
- * date, and the Ids of the records created since the run began are held, those
+ * date, and the Ids of the records created since that hour are held, those
  * alone: a run over a million older records holds none of them.
  *
- * A resume looks from when the first run began, over the objects that run had
+ * The hour is for the records the org had not shown yet: it dates a record as
+ * it is inserted, and shows it once its transaction ends. One inserted minutes
+ * before the run began, and shown once the run had read past it, kept its
+ * values without a word when the run looked from when it began.
+ *
+ * A resume looks from where the first run did, over the objects that run had
  * finished too. What cannot be looked for is said so, never taken for none.
  */
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { CLOCK_LEEWAY_MS } from '../forge/ForgeRunRemoval.js';
 import { idKey } from '../forge/sample/sampleRank.js';
 import { soqlDateTimeOf } from '../sync/SyncDelta.js';
 import { firstNamed, type HeldBySnapshot, type MaskedWork } from './heldBySnapshot.js';
@@ -33,11 +37,12 @@ import type { SliceBounds } from './slices/sliceStatement.js';
 const CREATED_DATE = 'CreatedDate';
 
 /**
- * How far back this machine's clock is taken, where the org does not say its
- * own: it may be minutes ahead. Going back too far reads more, and counts
- * nothing more.
+ * How long before a run began it looks from: past the longest transaction that
+ * was open then, and the minutes this machine's clock may be ahead, where the
+ * org does not say its own. Going back too far reads more, and counts nothing
+ * more.
  */
-const MACHINE_CLOCK_MARGIN_MS = 60 * 60 * 1_000;
+const LOOKED_BACK_MS = 60 * 60 * 1_000;
 
 /** What is asked of the org. */
 export interface MeanwhileOrg<T extends MaskedWork> {
@@ -63,7 +68,7 @@ type Rows = ReadonlyArray<Record<string, unknown>>;
 
 /** See the module's comment. */
 export class CreatedMeanwhile<T extends MaskedWork> {
-  /** Of a run that keeps no value, per object, the records created since it began that a run read. */
+  /** Of a run that keeps no value, per object, the records created since where it looks from that a run read. */
   private readonly read = new Map<string, Set<string>>();
   /** The objects of which the run a resume carries on read more of them than it kept by Id. */
   private readonly notAllKept = new Set<string>();
@@ -77,8 +82,10 @@ export class CreatedMeanwhile<T extends MaskedWork> {
 
   /**
    * Before the first read of a run: note, beside where each object stands,
-   * when the run began. An object a resume carries on keeps the date of the
-   * first run; one stopped by a version that kept none takes its snapshot's.
+   * where its end looks from. Of a run that keeps the values first, its
+   * snapshot began it: what came since is what that snapshot may not hold. An
+   * object a resume carries on keeps what the first run noted; of one stopped
+   * by a version that noted nothing, its snapshot says it, if it took one.
    *
    * @param copies - The records its snapshot holds, of a run that keeps the values first.
    */
@@ -88,13 +95,15 @@ export class CreatedMeanwhile<T extends MaskedWork> {
     copies: HeldBySnapshot | undefined,
   ): Promise<CreatedMeanwhile<T>> {
     const meanwhile = new CreatedMeanwhile(org, copies);
-    let now: string | undefined;
+    const takenAt = Date.parse(copies?.takenAt ?? '');
+    let since: string | undefined;
     for (const { progress } of work) {
-      if (progress.meanwhile === undefined) {
-        const since = begunBefore(progress)
-          ? sinceMachineTime(copies?.resumedAt)
-          : (now ??= await orgTime(org));
-        if (since !== undefined) progress.meanwhile = { since, records: 0, ids: [] };
+      if (
+        progress.meanwhile === undefined &&
+        (Number.isFinite(takenAt) || !begunBefore(progress))
+      ) {
+        since ??= await lookedForFrom(org, Number.isFinite(takenAt) ? takenAt : Date.now());
+        progress.meanwhile = { since, records: 0, ids: [] };
       }
       meanwhile.takeUp(progress);
     }
@@ -116,7 +125,7 @@ export class CreatedMeanwhile<T extends MaskedWork> {
     return `${fields}, ${CREATED_DATE}`;
   }
 
-  /** Of a page read with {@link select}, hold the records created since the run began; take the date off. */
+  /** Of a page read with {@link select}, hold the records created since then; take the date off. */
   pageRead({ objectApiName, meanwhile }: MaskingProgress, rows: Rows): void {
     if (!meanwhile || !this.dated.has(objectApiName)) return;
     const since = Date.parse(soqlDateTimeOf(meanwhile.since));
@@ -259,22 +268,23 @@ function begunBefore(progress: MaskingProgress): boolean {
   );
 }
 
-/** The org's time now, a little before, as {@link CLOCK_LEEWAY_MS} gives any date read on it. */
-async function orgTime(org: Pick<MeanwhileOrg<MaskedWork>, 'serverTime'>): Promise<string> {
-  const machine = new Date();
+/**
+ * The org's time {@link LOOKED_BACK_MS} before a run began.
+ *
+ * @param began - When it began, on this machine's clock, which is put on the
+ *   org's by what the two say now; kept as it is where the org does not say.
+ */
+async function lookedForFrom(
+  org: Pick<MeanwhileOrg<MaskedWork>, 'serverTime'>,
+  began: number,
+): Promise<string> {
+  const machine = Date.now();
   const now = await org.serverTime().then(
     (time) => new Date(time as string).getTime(),
     () => Number.NaN,
   );
-  return Number.isFinite(now)
-    ? new Date(now - CLOCK_LEEWAY_MS).toISOString()
-    : new Date(machine.getTime() - MACHINE_CLOCK_MARGIN_MS).toISOString();
-}
-
-/** A date of this machine's, gone back far enough to stand before the org's. */
-function sinceMachineTime(at: string | undefined): string | undefined {
-  const time = Date.parse(at ?? '');
-  return Number.isFinite(time) ? new Date(time - MACHINE_CLOCK_MARGIN_MS).toISOString() : undefined;
+  const ahead = Number.isFinite(now) ? machine - now : 0;
+  return new Date(began - ahead - LOOKED_BACK_MS).toISOString();
 }
 
 /**

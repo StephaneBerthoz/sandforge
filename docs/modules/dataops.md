@@ -398,12 +398,14 @@ mask:
   takes a backup of its own.
 - **Records created while it runs.** A run reads each object once, a page at a
   time in Id order, and does not go back. As it ends, it reads each object once
-  more, by Id alone and under its filter, for the records created since it
-  began, by the org's clock: one request for up to 2,000 of them. Those it did
-  not read keep their values, and are counted and named: among `notInSnapshot`
-  when it kept the values first, and as `createdDuring`, with their first 2,000
-  Ids in `createdDuringIds`, when it did not -- **Resume** then masks them
-  alone, up to 2,000. The run ends partial, exit code 3, and a verification of
+  more, by Id alone and under its filter, for the records created since an hour
+  before it began, by the org's clock: one request for up to 2,000 of them,
+  those it read included. The hour is for a load or a trigger already at work
+  as the run began: the org dates a record as it is inserted, and shows it only
+  once that work is done. Those the run did not read keep their values, and are
+  counted and named: among `notInSnapshot` when it kept the values first, and
+  as `createdDuring`, with their first 2,000 Ids in `createdDuringIds`, when it
+  did not -- **Resume** then masks them alone, up to 2,000. The run ends partial, exit code 3, and a verification of
   its backup says incomplete. What a flow or a trigger creates in an object the
   run masks, as the run writes, counts among them: with one that adds a record
   to such an object at each update, every masking ends so, unless it mutes the
@@ -411,10 +413,13 @@ mask:
   read to its resume, which looks from when the first run began. When the org
   refuses that read, or the object shows the user no `CreatedDate`, the run
   **cannot tell**: it says so, names the object (`lateNotCounted`) and ends
-  partial, never in success. Two kinds it does not find: a record loaded
-  meanwhile with a creation date set in the past, and an older one an edit
-  brought under the filter once the run had read past it. Stop what does either
-  while a masking runs, or apply it again. A run in slices counts them its own way
+  partial, never in success. So does the resume of a run that kept no value,
+  when that run had read more than 2,000 records created since that hour. Three
+  kinds it does not find: a record loaded meanwhile with a creation date set in
+  the past, an older one an edit brought under the filter once the run had read
+  past it, and one whose transaction had been open for more than an hour as the
+  run began. Stop what does any of them while a masking runs, or apply it
+  again. A run in slices counts them its own way
   ([What a run in slices does](#what-a-run-in-slices-does))
 - **What it finds as it ends.** An object that held no record when the
   run counted it is read again as the run ends, by Id alone, one request when
@@ -1149,7 +1154,9 @@ sends no Bulk API batch.
   first. A count the org refuses is said with the object, as records that may
   have been left: the run ends partial, exit code 3 on the command line, its
   set open (`slices.lateNotCounted`), and Resume counts them again and masks
-  those it finds
+  those it finds. One a load or a trigger inserted before the run read its
+  range, and that the org showed only after, is not counted: mask while neither
+  is at work
 - **What it says at the end.** One row per slice -- the records its backup
   holds, masked, refused, deleted since, and its state -- then the records
   created during the run, and **Open the set in Backups**. A run that left

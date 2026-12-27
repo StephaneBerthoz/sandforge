@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   CreatedMeanwhile,
@@ -13,11 +13,11 @@ import type { SliceBounds } from './slices/sliceStatement.js';
 const idOf = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
 const idsOf = (...ns: number[]): string[] => ns.map(idOf);
 
-/** The org's clock as the runs below begin, an hour and more behind this machine's. */
-const NOW = '2026-11-04T12:00:10.900Z';
-/** The leeway before it, which no fraction of a second is kept of. */
-const SINCE = '2026-11-04T12:00:00.900Z';
-const BEFORE = '2026-11-04T11:59:59.000+0000';
+/** The org's clock as the runs below begin. */
+const NOW = '2026-11-04T12:00:00.900Z';
+/** The hour before it, from which a run looks. */
+const SINCE = '2026-11-04T11:00:00.900Z';
+const BEFORE = '2026-11-04T10:59:59.000+0000';
 const AFTER = '2026-11-04T12:00:30.000+0000';
 
 /** An object of a run, before its first read unless told. */
@@ -87,8 +87,15 @@ function copiesOf(
 }
 
 describe('CreatedMeanwhile', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Date.parse(NOW) });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   describe('before the first read', () => {
-    it('notes with each object the org’s time, a little before, asked once', async () => {
+    it('notes with each object the org’s time an hour before, asked once', async () => {
       const org = orgOf();
       const work = [workOf(), workOf('Lead')];
 
@@ -111,9 +118,31 @@ describe('CreatedMeanwhile', () => {
 
       await CreatedMeanwhile.of([work], orgOf([], { serverTime }), undefined);
 
-      const back = Date.now() - Date.parse(work.progress.meanwhile?.since ?? '');
-      expect(back).toBeGreaterThanOrEqual(3_600_000);
-      expect(back).toBeLessThan(3_660_000);
+      expect(work.progress.meanwhile?.since).toBe(SINCE);
+    });
+
+    it('looks from an hour before its snapshot began to be read, on the org’s clock', async () => {
+      // This machine is three hours ahead of the org: its snapshot began 40 minutes ago on both.
+      vi.setSystemTime(Date.parse('2026-11-04T15:00:00.900Z'));
+      const org = orgOf();
+      const work = [workOf(), workOf('Lead')];
+      const { copies } = copiesOf([1], { takenAt: '2026-11-04T14:20:00.900Z' });
+
+      await CreatedMeanwhile.of(work, org, copies);
+
+      expect(work.map(({ progress }) => progress.meanwhile?.since)).toEqual([
+        '2026-11-04T10:20:00.900Z',
+        '2026-11-04T10:20:00.900Z',
+      ]);
+      expect(org.serverTime).toHaveBeenCalledTimes(1);
+    });
+
+    it('looks from an hour before now, of a snapshot that did not keep when it began', async () => {
+      const work = workOf();
+
+      await CreatedMeanwhile.of([work], orgOf(), copiesOf([1]).copies);
+
+      expect(work.progress.meanwhile?.since).toBe(SINCE);
     });
 
     it('keeps, for a resume, when the first run began, without asking the org', async () => {
