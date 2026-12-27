@@ -225,6 +225,17 @@ function deltaConfig(overrides: Partial<SyncConfig> = {}): SyncConfig {
   };
 }
 
+/** The account as the target describes it, with no lookup at another. */
+const ACCOUNT_IN_TARGET = targetWriteFieldsOf({
+  name: 'Account',
+  fields: ['Ext_Id__c', 'Name', 'Type'].map((name) => ({
+    name,
+    type: 'string',
+    createable: true,
+    updateable: true,
+  })),
+});
+
 /** Source records stamped by the org at 09:00 on the day of the run. */
 function seed(orgs: OrgPair): void {
   orgs.source = [
@@ -270,6 +281,7 @@ describe('SyncOrchestrator — delta runs', () => {
       transformPipeline: new TransformPipeline(),
       querySource: orgs.querySource,
       queryTarget: vi.fn().mockResolvedValue([]),
+      describeTargetFields: async () => ACCOUNT_IN_TARGET,
       deltaStore: deltaStore(),
       deltaReads: orgs.deltaReads,
       ...extra,

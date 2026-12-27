@@ -80,6 +80,7 @@ import { overwriteKeyOf, type OverwriteKeyShape } from './syncOverwrites.js';
 import { deletionsKeptWords, type HangingUnder, type NotCarriedBecause } from './deletionsKept.js';
 import {
   DeletionsSimulated,
+  deletionOrder,
   keptKeys,
   stillHanging,
   type HangingInput,
@@ -2032,12 +2033,17 @@ export class SyncOrchestrator {
       }
     };
     /**
-     * Carry the deletions waiting, the objects written last first: a record
-     * under another goes before the one it hangs from. Answers whether a
-     * cancel cut them short: the run ends there (`stopHere`).
+     * Carry the deletions waiting, a record under another before the one it
+     * hangs from (`deletionOrder`). Answers whether a cancel cut them short:
+     * the run ends there (`stopHere`).
      */
     const carryWaitingDeletions = async (): Promise<boolean> => {
-      for (const [name, waiting] of [...deletionsWaiting].reverse()) {
+      for (const name of await deletionOrder(
+        [...deletionsWaiting.keys()],
+        this.deps.describeTargetFields,
+      )) {
+        const waiting = deletionsWaiting.get(name);
+        if (!waiting) continue;
         await this.deps.pauseGate?.whilePaused(this.deps.signal);
         if (this.deps.signal?.aborted) return true;
         let deletions: CarriedDeletions;
@@ -3205,8 +3211,8 @@ export class SyncOrchestrator {
    *   as the source holds them, that may still hang from one of these in the
    *   target ({@link leftHangingUnder}): none is then deleted, and said.
    * @param run - The objects of the run, and the records it kept so far:
-   *   those with a record the run does not carry under them are kept, the
-   *   others deleted, and said ({@link stillHanging}).
+   *   those with a record of one of these objects still under them are kept,
+   *   the others deleted, and said ({@link stillHanging}).
    */
   private async carryDeletions(
     objectConfig: SyncObjectConfig,
@@ -4578,9 +4584,12 @@ export class SyncOrchestrator {
         const without = new Set(lacking.get(k));
         return {
           key: found ? ('found' in found ? found.found : null) : rows.payloads[k][keyField ?? 'Id'],
-          fields: Object.keys(rows.payloads[k]).filter((field) => !without.has(field)),
+          row: Object.fromEntries(
+            Object.entries(rows.payloads[k]).filter(([field]) => !without.has(field)),
+          ),
         };
       }),
+      byCase,
     );
     if (lacking.size > 0) {
       run.deletions?.without.set(objectConfig.objectApiName, new Set([...lacking.values()].flat()));
@@ -4621,8 +4630,8 @@ export class SyncOrchestrator {
 
   /**
    * Take out of what each object would delete the records the run keeps for
-   * what hangs from them, as {@link carryDeletions} keeps them, the objects
-   * written last first, and say why.
+   * what hangs from them, as {@link carryDeletions} keeps them and in the
+   * same order, and say why.
    */
   private async simulateKept(
     objects: SyncObjectSimulation[],
@@ -4635,7 +4644,12 @@ export class SyncOrchestrator {
       failed: refused,
       lookupsLeftOut: [{ fields: [...(simulated.without.get(objectApiName) ?? [])] }],
     }));
-    for (const [name, ids] of [...simulated.named].reverse()) {
+    const inOrder = await deletionOrder(
+      [...simulated.named.keys()],
+      this.deps.describeTargetFields,
+    );
+    for (const name of inOrder) {
+      const ids = simulated.named.get(name) ?? [];
       if (ids.length === 0) continue;
       const hanging = await this.leftHangingUnder(name, results, simulated.cut);
       const all = deletionsKeptWords(ids.length, name, hanging);

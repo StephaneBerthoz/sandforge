@@ -39,6 +39,8 @@ import {
   tasksWrittenWithEmails,
   waitsForItsTask,
   withTheRelationItIs,
+  fieldsOfMadeWithItsParent,
+  madeWithItsParent,
   writtenByThePlatform,
   writtenWithWords,
   asMadeWithItsOpportunity,
@@ -78,6 +80,27 @@ describe('standardPriceIds', () => {
       Array.from({ length: 201 }, (_, i) => `01u${String(i).padStart(3, '0')}`),
     );
     expect(query).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('madeWithItsParent', () => {
+  it.each([
+    ['Contact', { IsPersonAccount: true }, { IsPersonAccount: false }],
+    ['AccountContactRelation', { IsDirect: true }, { IsDirect: false }],
+    ['FeedItem', { Type: 'CreateRecordEvent' }, { Type: 'TextPost' }],
+    ['FeedItem', { Type: 'TrackedChange' }, { Type: 'ContentPost' }],
+    ['TaskRelation', { IsWhat: true }, { IsWhat: false }],
+  ])('tells the %s the platform made from the one somebody did', (object, made, other) => {
+    expect(madeWithItsParent(object, made)).toBe(true);
+    expect(madeWithItsParent(object, other)).toBe(false);
+    // Read without the field that tells, it is taken for somebody's.
+    expect(madeWithItsParent(object, {})).toBe(false);
+    expect(fieldsOfMadeWithItsParent(object)).toEqual(expect.arrayContaining(Object.keys(made)));
+  });
+
+  it('reads no field of an object the platform makes no row of', () => {
+    expect(fieldsOfMadeWithItsParent('Opportunity')).toEqual([]);
+    expect(madeWithItsParent('Opportunity', { Id: '006A' })).toBe(false);
   });
 });
 

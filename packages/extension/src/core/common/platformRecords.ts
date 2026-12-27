@@ -162,6 +162,41 @@ export function writtenByThePlatform(
 }
 
 /**
+ * Rows the platform makes with the record they hang from, by the field that
+ * tells them, beside those of {@link PLATFORM_WRITTEN_ROWS}: a contact's
+ * direct relation to its account, the contact of a person account, the post
+ * that says a record was created. Nobody made them, and none stands without
+ * that record: `cannot reference person contact` is what deleting the contact
+ * of a person account answers.
+ */
+const MADE_WITH_THEIR_PARENT: Readonly<Record<string, Readonly<Record<string, string | true>>>> = {
+  AccountContactRelation: { IsDirect: true },
+  Contact: { IsPersonAccount: true },
+  FeedItem: { [RECORD_CREATED_POST.field]: RECORD_CREATED_POST.value },
+};
+
+/** The fields {@link madeWithItsParent} reads of a row of an object. */
+export function fieldsOfMadeWithItsParent(objectApiName: string): string[] {
+  const written = (PLATFORM_WRITTEN_ROWS[objectApiName] ?? []).flatMap(({ field }) => field ?? []);
+  return [...new Set([...written, ...Object.keys(MADE_WITH_THEIR_PARENT[objectApiName] ?? {})])];
+}
+
+/**
+ * Whether the platform made this row with the record it hangs from, and
+ * deletes it with that record: one it writes itself, or one of
+ * {@link MADE_WITH_THEIR_PARENT}. A row read without the fields that tell is
+ * taken for one a copy or a person made.
+ */
+export function madeWithItsParent(objectApiName: string, row: Record<string, unknown>): boolean {
+  return (
+    writtenByThePlatform(objectApiName, row) !== undefined ||
+    Object.entries(MADE_WITH_THEIR_PARENT[objectApiName] ?? {}).some(
+      ([field, value]) => String(row[field]) === String(value),
+    )
+  );
+}
+
+/**
  * Why a copy leaves a row it read to the platform: the row is one of the rows
  * the platform writes itself, or it cannot go in without one.
  */

@@ -55,6 +55,22 @@ const DESCRIBES = {
   }),
 };
 type Name = keyof typeof DESCRIBES;
+/** The same objects, an account naming its key contact: a cycle no order of the two breaks. */
+const IN_A_CYCLE = {
+  ...DESCRIBES,
+  Account: targetWriteFieldsOf({
+    name: 'Account',
+    createable: true,
+    updateable: true,
+    fields: [
+      field('Id', 'id'),
+      KEY,
+      field('Name'),
+      field('Key_Contact__c', 'reference', { referenceTo: ['Contact'] }),
+    ],
+    childRelationships: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+  }),
+};
 
 const [A, B, C] = [fakeId('001', 1), fakeId('001', 2), fakeId('003', 1)];
 const [AT, BT, CT] = [fakeId('001', 901), fakeId('001', 902), fakeId('003', 901)];
@@ -73,7 +89,18 @@ const object = (objectApiName: Name, insertOrder: number): SyncObjectConfig => (
   insertOrder,
 });
 
-const config = (contactsWhere?: string): SyncConfig => ({
+/** The contacts written before the accounts, which a cycle of the two alone allows. */
+const CONTACTS_FIRST = [object('Contact', 0), object('Account', 1)];
+
+/** What a test sets of the configuration, and of its contacts. */
+interface Set {
+  /** The filter of the contacts, of which the reads of the source return what it keeps. */
+  contactsWhere?: string;
+  contacts?: Partial<SyncObjectConfig>;
+  run?: Partial<SyncConfig>;
+}
+
+const config = ({ contactsWhere, contacts, run }: Set = {}): SyncConfig => ({
   id: 'cfg-deletes',
   name: 'Accounts and contacts',
   description: '',
@@ -84,25 +111,28 @@ const config = (contactsWhere?: string): SyncConfig => ({
   propagateDeletes: true,
   objects: [
     object('Account', 0),
-    { ...object('Contact', 1), ...(contactsWhere ? { where: contactsWhere } : {}) },
+    { ...object('Contact', 1), ...(contactsWhere ? { where: contactsWhere } : {}), ...contacts },
   ],
   conflictStrategy: 'source_wins',
   enableRollback: false,
   createdAt: '2026-10-01T00:00:00.000Z',
   updatedAt: '2026-10-01T00:00:00.000Z',
+  ...run,
 });
 
 /** The two orgs once the source moved the contact and deleted its first account, a run before. */
 function orgs(
-  given: {
+  given: Set & {
     refuse?: Name;
+    /** The object whose deletes the target refuses. */
+    refuseDelete?: Name;
     cut?: Name;
     /** Whether a higher bound would have the read cut short read more. */
     raisable?: boolean;
     cancelDeletes?: boolean;
     describes?: boolean;
-    /** The filter of the contacts, of which the reads of the source return what it keeps. */
-    contactsWhere?: string;
+    /** Whether an account names its key contact too. */
+    cycle?: boolean;
     /** Whether the target refuses the reads of its contacts. */
     refuseReads?: boolean;
     /** Where the run keeps its watermarks, in place of {@link orgs}' own. */
@@ -129,14 +159,14 @@ function orgs(
   const stop = new AbortController();
   /** Each object's watermark, as the run before recorded it. */
   const marks = new Map<string, SyncWatermark>(
-    config(given.contactsWhere).objects.map((one) => [
+    config(given).objects.map((one) => [
       one.objectApiName,
       {
         sourceOrgId: 'src-org',
         targetOrgId: 'tgt-org',
         objectApiName: one.objectApiName,
         watermark: FIRST,
-        fingerprint: scopeFingerprint(config(given.contactsWhere), one),
+        fingerprint: scopeFingerprint(config(given), one),
         recordedAt: FIRST,
       },
     ]),
@@ -161,13 +191,18 @@ function orgs(
         ]),
       ),
   };
-  const describeTargetFields = async (name: string) => DESCRIBES[name as Name];
+  const describeTargetFields = async (name: string) =>
+    (given.cycle ? IN_A_CYCLE : DESCRIBES)[name as Name];
   const dataSync = new DataSync({
     insert: async () => {
       throw new Error('a delta configuration never inserts');
     },
-    update: async () => {
-      throw new Error('not used');
+    update: async (name, rows) => {
+      calls.push(`update ${name}`);
+      return rows.map((row) => {
+        Object.assign(target.get(String(row.Id)) ?? {}, row);
+        return { id: String(row.Id), success: true, errors: [] };
+      });
     },
     upsert: async (name, key, rows) => {
       calls.push(`upsert ${name}`);
@@ -192,6 +227,10 @@ function orgs(
         throw new WriteCancelledError(name, []);
       }
       return ids.map((id) => {
+        if (given.refuseDelete === name) {
+          return { success: false, errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: No'] };
+        }
+        if (!target.has(id)) return { success: false, errors: ['ENTITY_IS_DELETED: gone'] };
         target.delete(id);
         // The platform deletes an account's contacts with it.
         for (const [child, row] of target) if (row.AccountId === id) target.delete(child);
@@ -224,7 +263,10 @@ function orgs(
         }
         return source[objectApiName as Name].map((row) => ({ ...row }));
       },
-      queryTarget: async () => [],
+      queryTarget: async (_org, { objectApiName }) =>
+        [...target.values()]
+          .filter((row) => row.type === objectApiName)
+          .map(({ type: _type, ...row }) => row),
       queryTargetRows,
       findInTarget: async (_org, { objectApiName }, key, keys) =>
         new Map(
@@ -245,9 +287,11 @@ function orgs(
       },
     });
   };
-  const run = async () => orchestrator().execute(config(given.contactsWhere));
-  const simulate = async () => orchestrator().simulate(config(given.contactsWhere));
-  return { source, deleted, target, calls, marks, run, simulate };
+  const run = async () => orchestrator().execute(config(given));
+  const simulate = async () => orchestrator().simulate(config(given));
+  /** What the last run wrote and deleted, in turn. */
+  const writes = () => calls.filter((call) => !call.startsWith('SELECT'));
+  return { source, deleted, target, calls, writes, marks, run, simulate };
 }
 
 describe('the deletions of a delta run', () => {
@@ -258,7 +302,7 @@ describe('the deletions of a delta run', () => {
 
     // The account went first: the target deleted the contact with it, and the
     // contact came back under another id, without what was typed in the target.
-    expect(pair.calls).toEqual(['upsert Account', 'upsert Contact', 'delete Account']);
+    expect(pair.writes()).toEqual(['upsert Account', 'upsert Contact', 'delete Account']);
     expect(pair.target.has(AT)).toBe(false);
     expect(pair.target.get(CT)).toMatchObject({ AccountId: BT, Kept__c: 'by hand' });
     expect(result.status).toBe('success');
@@ -275,7 +319,20 @@ describe('the deletions of a delta run', () => {
 
     const result = await pair.run();
 
-    expect(pair.calls).toEqual(['upsert Account', 'delete Contact', 'delete Account']);
+    expect(pair.writes()).toEqual(['upsert Account', 'delete Contact', 'delete Account']);
+    expect(result.objectResults.map((r) => r.delta?.deleted)).toEqual([1, 1]);
+  });
+
+  it('take a contact before its account when a cycle of lookups has the contacts written first', async () => {
+    const pair = orgs({ cycle: true, run: { objects: CONTACTS_FIRST } });
+    pair.source.Contact = [];
+    pair.deleted.Contact = [{ Id: C, Ext_Id__c: 'C' }];
+
+    expect((await pair.simulate()).objects.map((o) => o.delete)).toEqual([1, 1]);
+    const result = await pair.run();
+
+    expect(pair.writes()).toEqual(['upsert Account', 'delete Contact', 'delete Account']);
+    expect(result.status).toBe('success');
     expect(result.objectResults.map((r) => r.delta?.deleted)).toEqual([1, 1]);
   });
 
@@ -298,8 +355,8 @@ describe('the deletions of a delta run', () => {
       expect(accounts.delta?.recorded).toBeUndefined();
       expect(pair.marks.get('Account')?.watermark).toBe(FIRST);
 
-      // The contacts accepted, the next run carries them.
-      given.refuse = undefined;
+      // The contacts accepted, by a target that says what hangs from what, the next run carries them.
+      Object.assign(given, { refuse: undefined, describes: true });
       await pair.run();
       expect(pair.target.has(AT)).toBe(false);
       expect(pair.target.get(CT)).toMatchObject({ AccountId: BT, Kept__c: 'by hand' });
@@ -381,10 +438,12 @@ describe('the deletions of a delta run', () => {
       expect(accounts.delta).toMatchObject({ deleted: 1, deleteFailed: 0 });
       expect(accounts.delta?.deletionError).toBe(
         '1 record(s) of Account the source deleted are kept in the target: 1 record(s) of ' +
-          'Contact the run does not carry, which its filter leaves out or only the target holds, ' +
-          'still hang from them there and would be deleted with them. Delete those records of ' +
-          'Account there by hand, or widen the filter of Contact so that the run reads what ' +
-          'hangs from them: each run looks for them again until then.',
+          'Contact still hang from them there and would be deleted with them. The filter of ' +
+          'Contact leaves them out, only the target holds them, someone moved them there, or the ' +
+          'run does not write that lookup or leaves it to the target. Move or delete those ' +
+          'records of Contact there, or widen the filter of Contact so that the run reads them; ' +
+          'or delete those records of Account there by hand, with what hangs from them: each run ' +
+          'looks for them again until then.',
       );
       expect(accounts.errors).toContain(accounts.delta?.deletionError);
       // Looked for again from the same point.
@@ -466,6 +525,68 @@ describe('the deletions of a delta run', () => {
 
       expect((await pair.simulate()).objects.map((o) => o.delete)).toEqual([1, 1]);
       expect((await pair.run()).objectResults.map((r) => r.delta?.deleted)).toEqual([1, 1]);
+    });
+  });
+
+  describe('under an object without a filter', () => {
+    const LEFT_TO_THE_TARGET: Set = {
+      run: { direction: 'bidirectional', conflictStrategy: 'target_wins' },
+    };
+    const NOT_WRITTEN: Set = { contacts: { excludedFields: ['AccountId'] } };
+
+    it.each([
+      ['is left to the target', LEFT_TO_THE_TARGET],
+      ['is left out of the write', NOT_WRITTEN],
+    ])(
+      'keep the account of a contact the source moved, when that lookup %s',
+      async (_why, given) => {
+        const pair = orgs(given);
+
+        const [foreseen] = (await pair.simulate()).objects;
+        const result = await pair.run();
+
+        // The contact went with its old account, though the source holds it.
+        expect(pair.target.get(CT)).toMatchObject({ AccountId: AT, Kept__c: 'by hand' });
+        expect(pair.target.has(AT)).toBe(true);
+        expect(result.status).toBe('partial');
+        const [accounts] = result.objectResults;
+        expect(accounts.delta).toMatchObject({ deleted: 0, deleteFailed: 0 });
+        expect(accounts.delta?.deletionError).toBe(
+          '1 record(s) of Account the source deleted are kept in the target: 1 record(s) of ' +
+            'Contact still hang from them there and would be deleted with them. Only the target ' +
+            'holds them, someone moved them there, or the run does not write that lookup or ' +
+            'leaves it to the target. Move or delete those records of Contact there; or delete ' +
+            'those records of Account there by hand, with what hangs from them: each run looks ' +
+            'for them again until then.',
+        );
+        expect(pair.marks.get('Account')?.watermark).toBe(FIRST);
+        expect(foreseen).toMatchObject({ delete: 0, delta: { deleted: 0 } });
+        expect(foreseen.delta?.deletionError).toBe(accounts.delta?.deletionError);
+
+        // Moved there by hand, the contact holds nothing back.
+        Object.assign(pair.target.get(CT) ?? {}, { AccountId: BT });
+        expect((await pair.run()).status).toBe('success');
+        expect(pair.target.has(AT)).toBe(false);
+        expect(pair.target.has(CT)).toBe(true);
+      },
+    );
+
+    it('keep the account of a contact only the target holds, and delete the others', async () => {
+      const [A2, A2T, DT] = [fakeId('001', 3), fakeId('001', 903), fakeId('003', 902)];
+      const pair = orgs();
+      pair.deleted.Account.push({ Id: A2, Ext_Id__c: 'A2', Name: 'A2' });
+      pair.target.set(A2T, { Id: A2T, Ext_Id__c: 'A2', Name: 'A2', type: 'Account' });
+      pair.target.set(DT, { Id: DT, LastName: 'By hand', AccountId: A2T, type: 'Contact' });
+
+      const [foreseen] = (await pair.simulate()).objects;
+      const [accounts] = (await pair.run()).objectResults;
+
+      expect([AT, A2T, DT].map((id) => pair.target.has(id))).toEqual([false, true, true]);
+      expect(accounts.delta?.deleted).toBe(1);
+      expect(foreseen.delta).toMatchObject({
+        deleted: 1,
+        deletionError: accounts.delta?.deletionError,
+      });
     });
   });
 

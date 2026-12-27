@@ -2,18 +2,21 @@
  * What still hangs, in the target, from the records a delta run would delete
  * there because the source deleted them: the platform deletes it with them.
  *
- * Two kinds of records the run does not carry stay under a record it deletes.
- * Those a filter leaves out of an object of the run, or only the target holds
- * — the run never reads them, so it neither moves nor deletes them; and those
- * of an object the run was to delete and kept, for what hangs from them in
- * turn. Asked of the target by lookup, so that the records with none of them
- * under go, and the others stay and are said.
+ * A record of any object of the run may: one its filter leaves out or only the
+ * target holds, which the run never reads; one the source moved whose lookup
+ * the run does not write, or a conflict left to the target; one the run was to
+ * delete and kept, for what hangs from it in turn. The run asks the target,
+ * once it wrote everything, by lookup, so that the records with nothing under
+ * them go, and the others stay and are said. The records the platform makes
+ * with the one they hang from (`madeWithItsParent`) hold nothing back.
  */
 
 import type { SyncObjectConfig } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { fieldsOfMadeWithItsParent, madeWithItsParent } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
+import { FORGE_QUERY_MAX_RECORDS } from '../forge/queryAllPages.js';
 import { simulationKey } from './SyncSimulation.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 
@@ -31,11 +34,20 @@ const idKey = (id: string): string => id.slice(0, 15);
 export interface SettledBeforeDeletions {
   /** The field the run finds a record of the target by, or null when it finds it by its id. */
   keyField: string | null;
-  /** The lookups the run writes on each record, by its key (`simulationKey`) or its id. */
-  writes: Map<string, ReadonlySet<string>>;
+  /** Whether that field tells two keys apart by their case. */
+  byCase: boolean;
+  /** The row the run writes of each record, by its key (`simulationKey`) or its id. */
+  writes: Map<string, Readonly<Record<string, unknown>>>;
   /** The records of the target it deletes, by id. */
   deletes: Set<string>;
 }
+
+/** A key of {@link SettledBeforeDeletions.writes}: a value of the field, or an id. */
+const settledKey = (
+  { keyField, byCase }: Pick<SettledBeforeDeletions, 'keyField' | 'byCase'>,
+  value: unknown,
+): string | null =>
+  keyField === null && typeof value === 'string' ? idKey(value) : simulationKey(value, byCase);
 
 /**
  * What a dry run gathers of each object for the deletions the run would make,
@@ -58,29 +70,37 @@ export class DeletionsSimulated {
   }
 
   /**
-   * Note the records the run would write of an object, each with the fields
-   * it sends.
+   * Note the records the run would write of an object, each with the row it
+   * sends.
    *
    * @param keyField - The field they match on; null when `key` is the
    *   target's id.
+   * @param byCase - Whether that field tells two keys apart by their case.
    */
   writes(
     objectApiName: string,
     keyField: string | null,
-    rows: ReadonlyArray<{ key: unknown; fields: readonly string[] }>,
+    rows: ReadonlyArray<{ key: unknown; row: Readonly<Record<string, unknown>> }>,
+    byCase = false,
   ): void {
     const settled = this.of(objectApiName);
     settled.keyField = keyField;
-    for (const { key, fields } of rows) {
-      const as = keyField === null && typeof key === 'string' ? idKey(key) : simulationKey(key);
-      if (as !== null) settled.writes.set(as, new Set(fields));
+    settled.byCase = byCase;
+    for (const { key, row } of rows) {
+      const as = settledKey(settled, key);
+      if (as !== null) settled.writes.set(as, row);
     }
   }
 
   private of(objectApiName: string): SettledBeforeDeletions {
     const held = this.settled.get(objectApiName);
     if (held) return held;
-    const settled = { keyField: null, writes: new Map(), deletes: new Set<string>() };
+    const settled = {
+      keyField: null,
+      byCase: false,
+      writes: new Map(),
+      deletes: new Set<string>(),
+    };
     this.settled.set(objectApiName, settled);
     return settled;
   }
@@ -102,6 +122,43 @@ export interface HangingInput {
   signal?: AbortSignal;
 }
 
+/**
+ * The objects `names` in the order their deletions go: those whose records the
+ * platform deletes with another's before that one, the last written first
+ * otherwise. The order they were written in alone does not tell: in a cycle
+ * of lookups the contacts may be written before their accounts, whose
+ * deletions then found contacts still to delete under them.
+ *
+ * @param names - In the order the run writes them.
+ */
+export async function deletionOrder(
+  names: readonly string[],
+  describe: HangingInput['describe'],
+): Promise<string[]> {
+  const takes = new Map<string, readonly string[]>();
+  for (const name of names) {
+    const lookups = await describe?.(name).then(
+      ({ deletedWith }) => deletedWith,
+      () => undefined,
+    );
+    takes.set(
+      name,
+      [...(lookups ?? [])].map((lookup) => lookup.slice(0, lookup.indexOf('.'))),
+    );
+  }
+  const lastFirst = [...names].reverse();
+  const ordered: string[] = [];
+  const met = new Set<string>();
+  const place = (name: string): void => {
+    if (met.has(name)) return;
+    met.add(name);
+    lastFirst.filter((other) => takes.get(name)?.includes(other)).forEach(place);
+    ordered.push(name);
+  };
+  lastFirst.forEach(place);
+  return ordered;
+}
+
 /** The records a run keeps, and what it says of them. */
 export interface StillHanging {
   /** Whether the record is kept. */
@@ -114,57 +171,60 @@ export interface StillHanging {
 export const keptKeys = (ids: readonly string[]): ReadonlySet<string> => new Set(ids.map(idKey));
 
 /** Why an object keeps a parent, as the sentence says it. */
-type Because = 'filter' | 'kept' | 'unread';
+type Because = 'left' | 'kept' | 'unread';
 
 /** What an object of the run holds back, by why. */
 interface HeldBy {
   because: Because;
   objectApiName: string;
-  /** Of `filter` and `kept`, its records; of `unread`, why the target did not say. */
+  /** Of `left` and `kept`, its records; of `unread`, why the target did not say. */
   count: number;
   cause?: string;
+  /** Of `left`: whether the object has a filter, which may leave them out. */
+  filtered?: boolean;
 }
 
 /** What each reason says, and what gets the deletion through. */
 const SAID: Readonly<Record<Because, (held: HeldBy) => { found: string; wayOut: string }>> = {
-  filter: ({ objectApiName, count }) => ({
+  // What the target holds does not say which of them it is: a record the
+  // filter keeps may be one whose lookup a conflict left to the target.
+  left: ({ objectApiName, count, filtered }) => ({
     found:
-      `${count} record(s) of ${objectApiName} the run does not carry, which its filter leaves ` +
-      'out or only the target holds, still hang from them there and would be deleted with them',
-    wayOut: `or widen the filter of ${objectApiName} so that the run reads what hangs from them`,
+      `${count} record(s) of ${objectApiName} still hang from them there and would be deleted ` +
+      `with them. ${filtered ? `The filter of ${objectApiName} leaves them out, only` : 'Only'} ` +
+      'the target holds them, someone moved them there, or the run does not write that lookup ' +
+      'or leaves it to the target',
+    wayOut:
+      `move or delete those records of ${objectApiName} there` +
+      (filtered ? `, or widen the filter of ${objectApiName} so that the run reads them` : ''),
   }),
   kept: ({ objectApiName, count }) => ({
     found:
       `${count} record(s) of ${objectApiName} the run keeps in the target still hang from ` +
       'them there and would be deleted with them',
-    wayOut: `or settle what the lines of ${objectApiName} say of those it keeps`,
+    wayOut: `settle what the lines of ${objectApiName} say of those it keeps`,
   }),
   unread: ({ objectApiName, cause }) => ({
     found:
       `the target did not say which records of ${objectApiName} hang from them there` +
       (cause === undefined ? '' : ` (${cause})`),
-    wayOut: `or give the user the run writes as access to ${objectApiName} there`,
+    wayOut: `give the user the run writes as access to ${objectApiName} there`,
   }),
 };
-
-/** An object some records of which may hang from those to delete. */
-interface Child {
-  objectApiName: string;
-  /** Of an object looked at for the records kept in it alone, those records. */
-  only?: ReadonlySet<string>;
-}
 
 /**
  * The lookups of `child` whose record the platform deletes with one of
  * `parent`, or why they cannot be told: those the parent's describe marks so,
  * every one naming it where that describe does not say. A lookup the platform
  * empties instead holds nothing back: the source emptied it as well.
+ *
+ * @returns With them, the names of the fields of `child`.
  */
 async function lookupsTaken(
   child: string,
   parent: string,
   describe: NonNullable<HangingInput['describe']>,
-): Promise<{ lookups: string[] } | { cause: string }> {
+): Promise<{ lookups: string[]; named: ReadonlySet<string> } | { cause: string }> {
   let fields: TargetWriteFields['fields'];
   try {
     ({ fields } = await describe(child));
@@ -172,78 +232,115 @@ async function lookupsTaken(
     return { cause: extractErrorMessage(err) };
   }
   if (!fields) return { cause: 'its describe names no field' };
+  const named = new Set(fields.map((f) => f.name));
   const naming = fields.filter((field) => field.referenceTo?.includes(parent)).map((f) => f.name);
-  if (naming.length === 0) return { lookups: [] };
+  if (naming.length === 0) return { lookups: [], named };
   const taken = await describe(parent).then(
     (described) => described.deletedWith,
     () => undefined,
   );
-  return { lookups: taken ? naming.filter((f) => taken.has(`${child}.${f}`)) : naming };
+  return { lookups: taken ? naming.filter((f) => taken.has(`${child}.${f}`)) : naming, named };
 }
+
+/** Why the target did not say what hangs there, of a run given no way to ask it. */
+const NOT_ASKED = 'it was not asked';
 
 /**
  * Which of the target records `ids` the run keeps, and why: those a record of
- * the run's objects it does not carry still hangs from. A read the target
- * refuses keeps every record it was asked about.
+ * the run's objects still hangs from, itself not one to delete. A read the
+ * target refuses keeps every record it was asked about.
  */
 export async function stillHanging(input: HangingInput): Promise<StillHanging> {
   const { objectApiName, ids, objects, kept, describe, query, settled, signal } = input;
-  const children = new Map<string, Child>();
-  for (const { objectApiName: name, where } of objects) {
-    if (name === objectApiName) continue;
-    const only = kept.get(name);
-    if (where?.trim()) children.set(name, { objectApiName: name });
-    else if (only && only.size > 0) children.set(name, { objectApiName: name, only });
-  }
+  if (ids.length === 0) return { holds: () => false };
   const held = new Set<string>();
   const by: HeldBy[] = [];
-  if (ids.length === 0) return { holds: () => false };
+  const toDelete = new Set(ids.map(idKey));
+  /** Of the object deleted from, the records to delete that hang from another of them. */
+  const together: Array<{ id: string; parent: string }> = [];
 
-  for (const child of children.values()) {
-    const name = child.objectApiName;
-    const told =
-      describe && query
-        ? await lookupsTaken(name, objectApiName, describe)
-        : { cause: 'it was not asked' };
-    if ('cause' in told) {
+  // The object itself last: a record of it kept for what hangs from it keeps
+  // the one it hangs from in turn.
+  const children = [
+    ...objects.filter((object) => object.objectApiName !== objectApiName),
+    ...objects.filter((object) => object.objectApiName === objectApiName),
+  ];
+  for (const { objectApiName: name, where } of children) {
+    const told = describe
+      ? await lookupsTaken(name, objectApiName, describe)
+      : { cause: NOT_ASKED };
+    if ('cause' in told || (told.lookups.length > 0 && !query)) {
+      const cause = 'cause' in told ? told.cause : NOT_ASKED;
       ids.forEach((id) => held.add(idKey(id)));
-      by.push({ because: 'unread', objectApiName: name, count: 0, cause: told.cause });
+      by.push({ because: 'unread', objectApiName: name, count: 0, cause });
       continue;
     }
     const of = settled?.get(name);
-    const found = { filter: new Set<string>(), kept: new Set<string>() };
+    const own = fieldsOfMadeWithItsParent(name).filter((field) => told.named.has(field));
+    const found = { left: new Set<string>(), kept: new Set<string>() };
     let cause: string | undefined;
     for (const field of told.lookups) {
       const lookup = assertSoqlIdentifier(field);
-      const columns = [...new Set(['Id', lookup, ...(of?.keyField ? [of.keyField] : [])])];
-      for (const [at, list] of idLists(ids, PARENTS_PER_STATEMENT).entries()) {
+      const columns = [...new Set(['Id', lookup, ...(of?.keyField ? [of.keyField] : []), ...own])];
+      const asked = Array.from({ length: Math.ceil(ids.length / PARENTS_PER_STATEMENT) }, (_, at) =>
+        ids.slice(at * PARENTS_PER_STATEMENT, (at + 1) * PARENTS_PER_STATEMENT),
+      );
+      for (let parents = asked.shift(); parents; parents = asked.shift()) {
         if (signal?.aborted) return { holds: () => true };
         let rows: readonly unknown[];
         try {
           rows = await (query as NonNullable<HangingInput['query']>)(
             `SELECT ${columns.map((c) => assertSoqlIdentifier(c)).join(', ')} ` +
-              `FROM ${assertSoqlIdentifier(name)} WHERE ${lookup} IN (${list})`,
+              `FROM ${assertSoqlIdentifier(name)} WHERE ${lookup} IN (${idLists(parents, parents.length)[0]})`,
           );
         } catch (err: unknown) {
           cause = extractErrorMessage(err);
-          const from = at * PARENTS_PER_STATEMENT;
-          for (const id of ids.slice(from, from + PARENTS_PER_STATEMENT)) held.add(idKey(id));
+          for (const parent of parents) held.add(idKey(parent));
+          continue;
+        }
+        // At the most a read returns, those of some parents may be past it.
+        if (rows.length >= FORGE_QUERY_MAX_RECORDS && parents.length > 1) {
+          const half = Math.ceil(parents.length / 2);
+          asked.unshift(parents.slice(0, half), parents.slice(half));
           continue;
         }
         for (const row of rows as ReadonlyArray<Record<string, unknown>>) {
           const [id, parent] = [row['Id'], row[lookup]];
           if (typeof id !== 'string' || typeof parent !== 'string') continue;
+          if (name === objectApiName && toDelete.has(idKey(id))) {
+            together.push({ id, parent });
+            continue;
+          }
           const isKept = kept.get(name)?.has(idKey(id)) === true;
-          if (child.only && !isKept) continue;
+          if (!isKept && madeWithItsParent(name, row)) continue;
           if (!isKept && of && goesBefore(of, row, id, lookup)) continue;
           held.add(idKey(parent));
-          found[isKept ? 'kept' : 'filter'].add(id);
+          found[isKept ? 'kept' : 'left'].add(id);
         }
       }
     }
-    for (const because of ['filter', 'kept'] as const) {
-      const count = found[because].size;
-      if (count > 0) by.push({ because, objectApiName: name, count });
+    if (name === objectApiName) {
+      let grown = true;
+      while (grown) {
+        grown = false;
+        for (const { id, parent } of together) {
+          if (!held.has(idKey(id)) || found.kept.has(id)) continue;
+          held.add(idKey(parent));
+          found.kept.add(id);
+          grown = true;
+        }
+      }
+    }
+    if (found.left.size > 0) {
+      by.push({
+        because: 'left',
+        objectApiName: name,
+        count: found.left.size,
+        filtered: Boolean(where?.trim()),
+      });
+    }
+    if (found.kept.size > 0) {
+      by.push({ because: 'kept', objectApiName: name, count: found.kept.size });
     }
     if (cause !== undefined) by.push({ because: 'unread', objectApiName: name, count: 0, cause });
   }
@@ -254,7 +351,7 @@ export async function stillHanging(input: HangingInput): Promise<StillHanging> {
   };
 }
 
-/** Whether a dry run found the record deleted, or written with this lookup, before the deletions. */
+/** Whether a dry run found the record deleted, or moved off the one this lookup names, before the deletions. */
 function goesBefore(
   settled: SettledBeforeDeletions,
   row: Record<string, unknown>,
@@ -262,17 +359,22 @@ function goesBefore(
   lookup: string,
 ): boolean {
   if (settled.deletes.has(idKey(id))) return true;
-  const key = settled.keyField === null ? idKey(id) : simulationKey(row[settled.keyField]);
-  return key !== null && settled.writes.get(key)?.has(lookup) === true;
+  const key = settledKey(settled, settled.keyField === null ? id : row[settled.keyField]);
+  const written = key === null ? undefined : settled.writes.get(key);
+  if (!written || !(lookup in written)) return false;
+  const [to, from] = [written[lookup], row[lookup]];
+  return !(typeof to === 'string' && typeof from === 'string' && idKey(to) === idKey(from));
 }
 
 /** What a run says of `count` records of `objectApiName` it keeps for what `by` found. */
 function hangingWords(count: number, objectApiName: string, by: readonly HeldBy[]): string {
   const said = by.map((held) => SAID[held.because](held));
+  const wayOut = said.map((each) => each.wayOut).join('; ');
   return (
     `${count} record(s) of ${objectApiName} the source deleted are kept in the target: ` +
-    `${said.map(({ found }) => found).join('; ')}. Delete those records of ${objectApiName} ` +
-    `there by hand, ${said.map(({ wayOut }) => wayOut).join(', ')}: each run looks for them ` +
-    'again until then.'
+    `${said.map(({ found }) => found).join('; ')}. ` +
+    `${wayOut.charAt(0).toUpperCase()}${wayOut.slice(1)}; or delete those records of ` +
+    `${objectApiName} there by hand, with what hangs from them: each run looks for them again ` +
+    'until then.'
   );
 }
