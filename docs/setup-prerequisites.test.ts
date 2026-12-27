@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
+import { SANDBOX_HOST_WORDS } from '../packages/extension/src/core/connection/signInLine.js';
 
 /**
  * Documentation gate for what a reader needs before a command works.
@@ -61,16 +62,17 @@ describe('docs/forge-quickstart.md', () => {
     expect(QUICKSTART).not.toMatch(/Enable upsert mode/i);
   });
 
-  it('signs in again to a sandbox at its own login host, not at the one of production', () => {
+  it('signs in again to any org, a sandbox or a scratch org at its own login host, in the words of the product', () => {
     const row = QUICKSTART.split('\n').find((line) => line.startsWith('| `INVALID_SESSION_ID`'));
 
     expect(row).toBeDefined();
     // Without an instance URL, `sf org login web` opens login.salesforce.com,
-    // where a sandbox's user cannot log in.
+    // where a sandbox's user cannot log in; with that of a sandbox, neither can
+    // the user of a production source.
     expect(row).toContain(
-      '`sf org login web --alias <alias> --instance-url https://test.salesforce.com`',
+      `\`sf org login web --alias <alias>\`, ${SANDBOX_HOST_WORDS.replaceAll('"', '`')}`,
     );
-    expect(row).toMatch(/for a Developer Edition[^|]*without `--instance-url`/);
+    expect(row).toMatch(/for a sandbox or a scratch org/);
     expect(row).not.toContain('`sf org login web`');
   });
 
