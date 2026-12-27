@@ -38,6 +38,8 @@ import {
 } from '../src/modules/frozendataset/FrozenDatasetLoader.js';
 import { SasReferenceIdMappingStore } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { indexedLoadsOf, sasMarkOf } from '../src/modules/frozendataset/otherSasLoads.js';
+import { noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
+import { noteRunsAs } from '../src/modules/forge/storageWritten.js';
 import { memoryPermissionOrg } from '../src/test/memoryPermissionOrg.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
 import {
@@ -461,6 +463,32 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
       expect(org.ids('Task')).toEqual([LOOSE]);
     });
   });
+
+  it.each([
+    ['forge_execute', '2026-10-01T09:30:00.000Z', '2026-10-01T10:30:00.000Z'],
+    ['forge_execute', '2026-10-01T10:00:02.000Z', '2026-10-01T10:00:04.000Z'],
+    ['sync_execute', '2026-10-01T09:30:00.000Z', '2026-10-01T10:30:00.000Z'],
+  ] as const)(
+    'refuses --sweep-untied beside a run of the extension, exit 3 (%s, from %s)',
+    async (action, began, ended) => {
+      const loose = fakeId('00T', 9);
+      org.shape('Task', {});
+      org.add('Task', rec(loose, 'Loose task'));
+      const run = { action, orgId: ORG_ID, operationId: `beside-${action}` };
+      noteRunsAs('extension');
+      try {
+        noteRunBegun(run, 0, new Date(began));
+        noteRunWritten({ ...run, objects: [] }, new Date(ended));
+      } finally {
+        noteRunsAs('terminal');
+      }
+
+      expect(await remove('--sweep', '--sweep-untied', '--accept-automation', '--yes')).toBe(3);
+
+      expect(stdout).toContain('--sweep-untied is refused');
+      expect(org.ids('Task')).toEqual([loose]);
+    },
+  );
 
   describe('of a chain whose reload left what the load it replaced was to take', () => {
     const ACCOUNT_B = fakeId('001', 3);

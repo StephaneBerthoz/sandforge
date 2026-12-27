@@ -153,6 +153,7 @@ const noteSchema = z.union([
     action: z.string().min(1).max(60).optional(),
     side: z.enum(['extension', 'terminal']).optional(),
     sas: z.string().min(1).max(100).optional(),
+    keptAs: runKeySchema.optional(),
   }),
 ]);
 interface Said {
@@ -187,6 +188,8 @@ interface Begun {
   side?: RunSide;
   /** The mark of the sas it writes to, of a load (`sasMarkOf`). */
   sas?: string;
+  /** The id its journal or its file has, when it is not `run`. */
+  keptAs?: string;
 }
 type Note = Said | Wrote | Begun;
 
@@ -231,6 +234,7 @@ function notesOf(file: string): Note[] {
               ...(data.action !== undefined ? { action: data.action } : {}),
               ...(data.side !== undefined ? { side: data.side } : {}),
               ...(data.sas !== undefined ? { sas: data.sas } : {}),
+              ...(data.keptAs !== undefined ? { keptAs: data.keptAs } : {}),
             },
     );
   }
@@ -333,6 +337,7 @@ export function noteStorageBegun(
     rowBytes?: Readonly<Record<string, number>>;
     action?: string;
     sas?: string;
+    keptAs?: string;
   } = {},
 ): void {
   if (!Number.isFinite(mb) || mb < 0 || !runKeySchema.safeParse(run).success) return;
@@ -354,6 +359,7 @@ export function noteStorageBegun(
       ...(Object.keys(rowBytes).length > 0 ? { rowBytes } : {}),
       ...(options.action !== undefined ? { action: options.action, side: thisSide } : {}),
       ...(options.sas !== undefined ? { sas: options.sas } : {}),
+      ...(options.keptAs !== undefined ? { keptAs: options.keptAs } : {}),
     },
     options,
   );
@@ -361,6 +367,11 @@ export function noteStorageBegun(
 
 /** A run noted with what it does, and when it wrote ({@link runsNotedIn}). */
 export interface RunNoted {
+  /**
+   * The id it keeps what it writes under, which its removal knows it by: its
+   * journal's or its file's, else its operation's.
+   */
+  id: string;
   action: string;
   /** The mark of the sas it writes to, of a load. */
   sas?: string;
@@ -397,6 +408,7 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
     seen.add(note.run);
     return [
       {
+        id: note.keptAs ?? note.run,
         action: note.action,
         ...(note.side !== undefined ? { side: note.side } : {}),
         ...(note.sas !== undefined ? { sas: note.sas } : {}),

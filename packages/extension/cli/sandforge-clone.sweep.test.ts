@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { ForgeSweepListing, ForgeSweepResult, ForgeUndoObjectResult } from '@sandforge/shared';
 
+import { noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
+import { noteRunsAs } from '../src/modules/forge/storageWritten.js';
 import { compositeOrg } from '../src/test/compositeOrg.js';
 import { parseRemoveArgs as syncRemoveArgs } from './sandforge-sync.js';
 import { parseRemoveArgs as seedRemoveArgs } from './sandforge-seed.js';
@@ -451,6 +453,52 @@ describe('otherRunsOf', () => {
     expect(
       await otherRunsOf({ organizationId: ORG, span: SPAN, own: OWN, journalDir: dir }),
     ).toEqual([{ ids: [fakeId('001', 4)] }]);
+  });
+
+  describe('beside a clone of the extension, its journal in the editor’s storage', () => {
+    /** A clone of the extension, noted in the folder both sides read, from a minute before the run to a minute after. */
+    function extensionCloned(journalId: string): void {
+      vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
+      const clone = {
+        action: 'forge_execute',
+        orgId: ORG,
+        operationId: `forge-execute-${journalId}`,
+        keptAs: journalId,
+      } as const;
+      noteRunsAs('extension');
+      try {
+        noteRunBegun(clone, 0, new Date('2026-10-15T08:59:00Z'));
+        noteRunWritten({ ...clone, objects: [] }, new Date('2026-10-15T09:06:00Z'));
+      } finally {
+        noteRunsAs('terminal');
+        vi.unstubAllEnvs();
+      }
+    }
+    const besides = (own: { ids: string[]; journal?: string }) =>
+      otherRunsOf({ organizationId: ORG, span: SPAN, own, journalDir: dir });
+
+    it('counts it for a clone that names no journal, though it spans the whole run', async () => {
+      extensionCloned('forge-run-1');
+
+      expect(await besides(OWN)).toEqual([{ ids: [], idsUntold: true }]);
+    });
+
+    it('leaves it out when it is the run removed, by its journal, and counts another beside it', async () => {
+      const editor = mkdtempSync(join(tmpdir(), 'sandforge-editor-storage-'));
+      try {
+        const journals = nodeRunJournal(editor);
+        await journals.begin('forge-run-1', ORG, new Date(SPAN.from));
+        const own = { ...OWN, journal: journals.pathOf('forge-run-1') };
+        extensionCloned('forge-run-1');
+
+        expect(await besides(own)).toEqual([]);
+
+        extensionCloned('forge-run-2');
+        expect(await besides(own)).toEqual([{ ids: [], idsUntold: true }]);
+      } finally {
+        rmSync(editor, { recursive: true, force: true });
+      }
+    });
   });
 
   it('finds none in a folder that keeps no run', async () => {

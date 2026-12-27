@@ -23,6 +23,7 @@ import { ForgeAbortedError } from '../../modules/forge/ForgeExecutor.js';
 import type { ExecuteOptions, ExecutionSummary } from '../../modules/forge/ForgeExecutor.js';
 import { ForgeRunJournal, HISTORY_IDS_BOUND } from '../../modules/forge/ForgeRunJournal.js';
 import { memoryRunFile, type ForgeRunStore } from '../../modules/forge/ForgeRunStore.js';
+import { runsNotedIn } from '../../modules/forge/storageWritten.js';
 import {
   externalIdKey,
   fingerprintFields,
@@ -546,6 +547,35 @@ describe('a run whose ids are in its journal', () => {
     const { history } = await listed();
     expect(history[0]).not.toHaveProperty('journalGone');
     expect(history[0]).not.toHaveProperty('resumable');
+  });
+
+  it('notes, as it begins to write, the journal a removal from a terminal knows it by', async () => {
+    const target = '00D000000000061AAA';
+    vi.mocked(deps.orgManager.getOrg).mockImplementation(
+      (id) => ({ orgType: 'Sandbox', alias: id, orgId: id }) as never,
+    );
+    const ends = endsAfter(1);
+    execute.mockImplementationOnce(async (graph, config, options) => {
+      await options?.beforeWrite?.({
+        objects: [{ objectApiName: 'Account', rows: [{ Id: sourceOf('001', 1), Name: 'Acme' }] }],
+        dryRun: false,
+      });
+      return ends(graph, config, options);
+    });
+
+    await send('wv-noted', 'forge:execute', {
+      graph: GRAPH,
+      config: { ...CONFIG, targetOrgId: target },
+    });
+
+    const [, , options] = execute.mock.calls[0] as Parameters<Execute>;
+    expect(options?.stream?.store).toBeDefined();
+    expect(runsNotedIn(target)).toEqual([
+      expect.objectContaining({
+        action: 'forge_execute',
+        id: expect.stringMatching(/^forge-run-\d+$/) as string,
+      }),
+    ]);
   });
 
   it('keeps a run of 200 000 records in the history by its counts alone, and its removal still finds every record it created, read from the journal', async () => {

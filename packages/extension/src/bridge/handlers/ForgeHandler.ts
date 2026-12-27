@@ -3823,6 +3823,7 @@ export class ForgeHandler implements DomainHandler {
         guard,
         targetOrgId: config.targetOrgId,
         operationId,
+        journalId,
         org: targetName,
         source: orgDisplayName(this.deps.orgManager.getOrg(config.sourceOrgId), config.sourceOrgId),
         orgTier,
@@ -5496,6 +5497,8 @@ export class ForgeHandler implements DomainHandler {
      * is about to write is noted under it for a gate of the same target.
      */
     operationId: string;
+    /** The run's journal, which a removal from a terminal knows it by; absent when it keeps none. */
+    journalId: string | undefined;
     org: string;
     /** The source, as the user knows it: named by the question of a clone from records. */
     source: string;
@@ -5887,7 +5890,12 @@ export class ForgeHandler implements DomainHandler {
       // gate weighs each record, a person account at 4 KB.
       const begin = (): void =>
         noteRunBegun(
-          { action: 'forge_execute', orgId: run.targetOrgId, operationId: run.operationId },
+          {
+            action: 'forge_execute',
+            orgId: run.targetOrgId,
+            operationId: run.operationId,
+            keptAs: run.journalId,
+          },
           { mb: storage.estimateMB, rowBytes: rowBytesOf(plan) },
         );
       // The emails the target's flows send as these records go in, against

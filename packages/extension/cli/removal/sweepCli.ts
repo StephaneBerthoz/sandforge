@@ -1472,13 +1472,6 @@ export function syncRunSpanOf(
     : undefined;
 }
 
-/** The actions a run removed may have been noted with: a Sync's or a seed's by its run id, else a clone's. */
-function kindOf(own: OwnRun): readonly AuditAction[] {
-  return own.runId === undefined
-    ? ['forge_execute']
-    : ['sync_execute', 'seed_execute', 'seed_csv_import', 'seed_clone'];
-}
-
 /** Whether two org ids name the same org, an 18-character id and its first 15 alike. */
 function sameOrgId(a: string | undefined, b: string): boolean {
   return a !== undefined && a.length >= 15 && a.slice(0, 15) === b.slice(0, 15);
@@ -1533,9 +1526,6 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
     others.push({ ids, ...(outside(from, to) ? { outsideWindow: true } : {}) });
   };
 
-  /** Whether the run is one of this machine's command lines: its journal or its file is among theirs. */
-  let ownIsHere = false;
-
   // The clones, each by its journal.
   const forgeRuns = joinPath(dir, 'forge-runs');
   let names: string[] = [];
@@ -1548,7 +1538,6 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
   for (const name of names) {
     const path = joinPath(forgeRuns, name);
     if (input.own.journal !== undefined && resolvePath(input.own.journal) === resolvePath(path)) {
-      ownIsHere = true;
       continue;
     }
     try {
@@ -1588,10 +1577,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       continue;
     }
     for (const run of listed) {
-      if (input.own.runId !== undefined && run.runId === input.own.runId) {
-        ownIsHere = true;
-        continue;
-      }
+      if (input.own.runId !== undefined && run.runId === input.own.runId) continue;
       const toTheOrg =
         sameOrgId(run.targetOrganizationId, input.organizationId) ||
         (run.targetOrganizationId === undefined &&
@@ -1618,13 +1604,19 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
   const entries = diskAuditTrail(joinPath(dir, 'audit'), () => undefined)
     .read()
     .filter((entry) => sameOrgId(entry.orgId, input.organizationId));
+  // The run removed may be the extension's, given by its journal or its file.
+  const itself =
+    input.own.runId ??
+    (input.own.journal !== undefined
+      ? (await journals.headAt(input.own.journal).catch(() => undefined))?.journalId
+      : undefined);
   const unnamed = [
     ...auditedRunsOf(entries, input.own.actions),
     ...notedRunsOn(
       input.organizationId,
       {
         ...(input.own.actions ? { own: input.own.actions } : {}),
-        ...(span && !ownIsHere ? { itself: { actions: kindOf(input.own), ...span } } : {}),
+        ...(itself !== undefined ? { itself } : {}),
       },
       { dir: storageWrittenDirIn(dir) },
     ),

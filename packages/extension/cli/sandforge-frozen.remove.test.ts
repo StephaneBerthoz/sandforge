@@ -27,6 +27,8 @@ import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js
 import { SasReferenceIdMappingStore } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { otherRunsInSweep } from '../src/bridge/handlers/removalSweep.js';
 import { indexLoad } from '../src/modules/frozendataset/otherSasLoads.js';
+import { noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
+import { noteRunsAs } from '../src/modules/forge/storageWritten.js';
 import {
   DATASET_WORDS,
   commandLineOtherRuns,
@@ -763,6 +765,27 @@ describe('commandLineOtherRuns', () => {
     ]);
     expect(await commandLineOtherRuns('TGT', dir)(ORG, WRITTEN)).toEqual([]);
     expect(await commandLineOtherRuns('TGT', dir)(ORG, undefined)).toEqual([]);
+  });
+
+  it.each([
+    ['that spans the whole load', '2026-11-03T14:30:00.000Z', '2026-11-03T15:30:00.000Z'],
+    ['that ran inside it', '2026-11-03T15:01:00.000Z', '2026-11-03T15:04:00.000Z'],
+  ])('counts a clone of the extension %s', async (_when, began, ended) => {
+    // Its kind and its span were taken for the run removed: a load is none.
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
+    const clone = { action: 'forge_execute', orgId: ORG, operationId: 'forge-execute-1' } as const;
+    noteRunsAs('extension');
+    try {
+      noteRunBegun(clone, 0, new Date(began));
+      noteRunWritten({ ...clone, objects: [] }, new Date(ended));
+    } finally {
+      noteRunsAs('terminal');
+      vi.unstubAllEnvs();
+    }
+
+    const runs = await commandLineOtherRuns('TGT', dir, 'sha256:this')(ORG, WRITTEN);
+
+    expect(otherRunsInSweep(WRITTEN, runs)).toEqual([{ ids: [], idsUntold: true }]);
   });
 
   it('names a load this command ran from another sas into the org in the window, and none of its own sas', async () => {

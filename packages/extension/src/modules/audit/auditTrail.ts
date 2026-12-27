@@ -479,11 +479,12 @@ export interface RunEstimate {
  * beside tells by it that it did (`auditedRunsOf`). While no entry and no file
  * that sweep reads names it, it is told of it by this note (`notedRunsOn`):
  * with the sas it writes to, for a load (`sasMarkOf`), which tells its own
- * from another's.
+ * from another's, and with the id its journal or its file has, `keptAs`, for
+ * a run whose removal knows it by another than its operation's.
  * Never throws.
  */
 export function noteRunBegun(
-  run: Pick<WriteRun, 'action' | 'orgId' | 'operationId'> & { sas?: string },
+  run: Pick<WriteRun, 'action' | 'orgId' | 'operationId'> & { sas?: string; keptAs?: string },
   estimate: number | RunEstimate,
   now: Date = new Date(),
 ): void {
@@ -505,6 +506,7 @@ export function noteRunBegun(
       ? { action: run.action }
       : {}),
     ...(run.sas !== undefined ? { sas: run.sas } : {}),
+    ...(run.keptAs !== undefined ? { keptAs: run.keptAs } : {}),
   });
 }
 

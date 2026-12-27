@@ -422,11 +422,12 @@ export interface NotedBeside {
   /** The actions of the module the sweep is for, as {@link auditedRunsOf} is told them. */
   own?: readonly AuditAction[];
   /**
-   * The run removed, when the side that ran it is not known: a run of the
-   * other side that may be it, of its kind and of a span that holds its own,
-   * is taken for it.
+   * The id of the run removed, its journal's or its file's (`RunNoted.id`):
+   * the other side may have run it, a clone of the extension taken back by a
+   * terminal from its journal. Its kind and its span do not tell it from a run
+   * beside it that wrote all along.
    */
-  itself?: { actions: readonly AuditAction[]; from: number; to: number };
+  itself?: string;
 }
 
 /**
@@ -447,16 +448,9 @@ export function notedRunsOn(
   const isIn = (actions: Iterable<string>, action: string) => new Set(actions).has(action);
   return runsNotedIn(orgId, options)
     .filter((run) => {
-      if (isIn(own, run.action)) return false;
-      if (!isOfTheOtherSide(run)) {
-        return run.ended !== true && isIn(WRITES_WITH_NO_RUN_FILE, run.action);
-      }
-      return !(
-        itself !== undefined &&
-        isIn(itself.actions, run.action) &&
-        run.from <= itself.from + OTHER_RUN_LEEWAY_MS &&
-        run.to >= itself.to - OTHER_RUN_LEEWAY_MS
-      );
+      if (run.id === itself || isIn(own, run.action)) return false;
+      if (isOfTheOtherSide(run)) return true;
+      return run.ended !== true && isIn(WRITES_WITH_NO_RUN_FILE, run.action);
     })
     .map(({ action, from, to }) => ({
       ids: [],

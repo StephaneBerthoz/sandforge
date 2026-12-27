@@ -239,6 +239,24 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
     }
   }
 
+  /** A run noted as the extension, or as another terminal, runs it. */
+  function begunIn(
+    side: 'extension' | 'terminal',
+    action: AuditAction,
+    began: string,
+    ended?: string,
+    named: { operationId: string; keptAs?: string } = { operationId: `beside-${action}` },
+  ): void {
+    const run = { action, orgId: ORG_ID, ...named };
+    noteRunsAs(side);
+    try {
+      noteRunBegun(run, 0, new Date(began));
+      if (ended !== undefined) noteRunWritten({ ...run, objects: [] }, new Date(ended));
+    } finally {
+      noteRunsAs('terminal');
+    }
+  }
+
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'sandforge-sweep-automation-'));
     vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
@@ -843,22 +861,6 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
       expect(stdout).toContain('--sweep-late is refused: A run of this machine whose records');
     });
 
-    /** A run noted as the extension, or as another terminal, runs it. */
-    const begunIn = (
-      side: 'extension' | 'terminal',
-      action: AuditAction,
-      began: string,
-      ended?: string,
-    ): void => {
-      const run = { action, orgId: ORG_ID, operationId: `beside-${action}` };
-      noteRunsAs(side);
-      try {
-        noteRunBegun(run, 0, new Date(began));
-        if (ended !== undefined) noteRunWritten({ ...run, objects: [] }, new Date(ended));
-      } finally {
-        noteRunsAs('terminal');
-      }
-    };
     const lateToo = () => remove('--sweep', '--sweep-late', '--mute-automation');
 
     it.each(['autopilot_execute', 'backup_restore', 'checkpoint_rewind', 'frozen_load'] as const)(
@@ -902,23 +904,48 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
       expect(org.ids('Task')).toEqual([]);
     });
 
-    it('takes it beside the run removed itself, which the extension ran', async () => {
-      const action = {
-        clone: 'forge_execute',
-        seed: 'seed_execute',
-        sync: 'sync_execute',
-      } as const;
-      const kind = (['clone', 'seed', 'sync'] as const).find((one) => name.includes(one));
-      begunIn(
-        'extension',
-        action[kind ?? 'clone'],
-        '2026-10-01T09:59:50.000Z',
-        '2026-10-01T10:01:00.000Z',
-      );
+    describe('the run removed one the extension ran', () => {
+      const SPAN = ['2026-10-01T09:59:50.000Z', '2026-10-01T10:01:00.000Z'] as const;
+      let action: AuditAction;
 
-      expect(await lateToo()).toBeUndefined();
+      beforeEach(async () => {
+        if (name !== 'sandforge-clone') {
+          action = name === 'sandforge-sync' ? 'sync_execute' : 'seed_execute';
+          const operationId = name === 'sandforge-sync' ? 'sandforge-sync-1' : 'cli-run-1';
+          begunIn('extension', action, ...SPAN, { operationId });
+          return;
+        }
+        // A clone, by its journal in the editor's storage.
+        action = 'forge_execute';
+        const journals = nodeRunJournal(join(dir, 'editor'));
+        await journals.begin('forge-run-1', ORG_ID, new Date(WRITTEN), undefined, USER);
+        const store = journals.open('forge-run-1');
+        store.beginPart(new Date(WRITTEN));
+        store.setMapping('created', fakeId('001', 901), ACCOUNT, 'Account');
+        store.setMapping('created', fakeId('500', 901), CASE, 'Case');
+        store.close();
+        file = journals.pathOf('forge-run-1');
+        const end = { status: 'success', forgeId: 'forge-1', at: WRITTEN_OVER };
+        writeFileSync(file.replace(/\.ndjson$/, '.end.json'), `${JSON.stringify({ end })}\n`);
+        begunIn('extension', action, ...SPAN, {
+          operationId: 'forge-execute-1',
+          keptAs: 'forge-run-1',
+        });
+      });
 
-      expect(org.ids('Task')).toEqual([]);
+      it('takes it, the run beside itself being none', async () => {
+        expect(await lateToo()).toBeUndefined();
+
+        expect(org.ids('Task')).toEqual([]);
+      });
+
+      it('takes none beside another of its kind that wrote all along', async () => {
+        begunIn('extension', action, ...SPAN);
+
+        expect(await lateToo()).toBe(3);
+
+        expect(org.ids('Task')).toHaveLength(1);
+      });
     });
   });
 
@@ -949,6 +976,23 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
 
       expect(org.ids('Task')).toHaveLength(1);
     });
+
+    it.each([
+      ['forge_execute', '2026-10-01T09:30:00.000Z', '2026-10-01T10:30:00.000Z'],
+      ['forge_execute', '2026-10-01T10:00:02.000Z', '2026-10-01T10:00:04.000Z'],
+      ['sync_execute', '2026-10-01T09:30:00.000Z', '2026-10-01T10:30:00.000Z'],
+      ['seed_execute', '2026-10-01T09:30:00.000Z', '2026-10-01T10:30:00.000Z'],
+    ] as const)(
+      'takes none beside a run of the extension (%s, from %s)',
+      async (action, began, ended) => {
+        begunIn('extension', action, began, ended);
+
+        expect(await remove('--sweep', '--sweep-untied', '--mute-automation')).toBe(3);
+
+        expect(org.ids('Task')).toHaveLength(1);
+        expect(stdout).toContain('--sweep-untied is refused');
+      },
+    );
 
     it('takes none beside a run the audit trail alone names, an Autopilot run', async () => {
       auditCliRun(

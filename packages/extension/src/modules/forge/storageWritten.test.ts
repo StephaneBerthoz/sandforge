@@ -431,7 +431,7 @@ describe('what runs from this machine wrote to an org that its /limits has not c
   describe('told what a run does, for the sweep of another run', () => {
     it('says it from when it began to when it ended, or up to now while no end is noted, and which side ran it', () => {
       noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(0), action: 'backup_restore' });
-      const load = { action: 'frozen_load', sas: 'sha256:1' };
+      const load = { action: 'frozen_load', sas: 'sha256:1', keptAs: 'mapping-1' };
       noteRunsAs('extension');
       try {
         noteStorageBegun(ORG, 'run-l', 2, { dir, now: at(1), ...load });
@@ -442,8 +442,20 @@ describe('what runs from this machine wrote to an org that its /limits has not c
       noteStorageBegun(ORG, 'run-s', 2, { dir, now: at(1) });
 
       const time = (minutes: number): number => at(minutes).getTime();
-      const restored = { action: 'backup_restore', side: 'terminal', from: time(0) };
-      const loaded = { ...load, side: 'extension', from: time(1) };
+      const restored = {
+        id: 'run-r',
+        action: 'backup_restore',
+        side: 'terminal',
+        from: time(0),
+      };
+      // Known by the id it keeps what it writes under, when it gives one.
+      const loaded = {
+        id: 'mapping-1',
+        action: 'frozen_load',
+        sas: 'sha256:1',
+        side: 'extension',
+        from: time(1),
+      };
       expect(runsNotedIn(ORG.slice(0, 15), { dir, now: at(5) })).toEqual([
         { ...restored, to: time(5) },
         { ...loaded, to: time(5) },
@@ -464,6 +476,7 @@ describe('what runs from this machine wrote to an org that its /limits has not c
 
       expect(runsNotedIn(ORG, { dir, now: at(3 * day) })).toEqual([
         {
+          id: 'run-r',
           action: 'backup_restore',
           side: 'terminal',
           from: at(0).getTime(),
