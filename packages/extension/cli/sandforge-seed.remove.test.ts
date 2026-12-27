@@ -1627,7 +1627,8 @@ describe('sandforge-seed --remove', () => {
         "  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact record(s) the run's " +
           'user created in its window are still in the org — 1 tied to nothing, which ' +
           '--sweep-untied takes unless hand work is seen; 2 as hand work, which no sweep takes: ' +
-          'to delete by hand; --sweep-list lists them',
+          `to delete by hand, created from ${covering.window?.from} to ${covering.window?.to}; ` +
+          '--sweep-list lists them',
       );
       expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Contact', rows: 3, at });
       expect(readFileSync(runFile, 'utf8')).toBe(before);
@@ -1642,8 +1643,9 @@ describe('sandforge-seed --remove', () => {
         { object: 'Account', created: [A1], at },
         { sending: { object: 'Account', rows: 150, at } },
       );
+      const covering = listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000);
       vi.mocked(listSweep).mockResolvedValue({
-        ...listingOf(Date.parse(at) - 5_000, Date.parse(at) + 61_000),
+        ...covering,
         handWork: [{ objectApiName: 'Account', count: 150 }],
       });
       const exit = stubExit();
@@ -1654,7 +1656,8 @@ describe('sandforge-seed --remove', () => {
       expect(exit.stderr()).toContain(
         '  the call of 150 Account row(s) the run stopped during stays named: 150 Account record(s) the ' +
           "run's user created in its window are still in the org — 150 as hand work, which no " +
-          'sweep takes: to delete by hand; --sweep-list lists them',
+          `sweep takes: to delete by hand, created from ${covering.window?.from} to ` +
+          `${covering.window?.to}; --sweep-list lists them`,
       );
       expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Account', rows: 150, at });
       expect(readFileSync(runFile, 'utf8')).toBe(before);

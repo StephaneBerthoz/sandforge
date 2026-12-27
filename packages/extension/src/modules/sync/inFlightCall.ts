@@ -590,12 +590,20 @@ function callLeft(
   };
 }
 
-/** The words for what stays of the call's object, or undefined when nothing does. */
+/**
+ * The words for what stays of the call's object, or undefined when nothing
+ * does. What is to delete by hand is said with the span it was created in,
+ * as the listing says it, and with how many of it the call can have made when
+ * there are more: a person has to find those records in the org, among what
+ * people made there, and "in its window" gave no date to look by.
+ */
 function callLeftWords(
-  object: string,
+  call: Pick<InFlightCall, 'objectApiName' | 'rows'>,
   left: CallLeft,
+  window: ForgeSweepListing['window'],
   sweepOptionWords: OptionWords = asItIs,
 ): string | undefined {
+  const object = call.objectApiName;
   const total = left.tied + left.late + left.untied + left.handWork + left.kept;
   if (total === 0) return undefined;
   const parts = [
@@ -606,7 +614,9 @@ function callLeftWords(
         'unless hand work is seen'
       : '',
     left.handWork > 0
-      ? `${left.handWork} as hand work, which no sweep takes: to delete by hand`
+      ? `${left.handWork} as hand work, which no sweep takes: to delete by hand` +
+        (window ? `, created from ${window.from} to ${window.to}` : '') +
+        (left.handWork > call.rows ? `, at most ${call.rows} of them the call's` : '')
       : '',
     left.kept > 0 ? `${left.kept} the sweep kept or the org refused` : '',
   ].filter(Boolean);
@@ -742,8 +752,9 @@ export async function settleCoveredCall(input: {
     return stays(`the sweep could not read ${object}: what is left there is to check by hand`);
   }
   const left = callLeftWords(
-    call.objectApiName,
+    call,
     callLeft(call.objectApiName, listing, sweep),
+    listing.window,
     input.optionWords,
   );
   if (left !== undefined) return stays(left);

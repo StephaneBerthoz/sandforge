@@ -2218,7 +2218,7 @@ describe('sandforge-sync --remove', () => {
         expect(exit.stderr()).toContain(
           '  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact ' +
             "record(s) the run's user created in its window are still in the org — 3 as hand " +
-            'work, which no sweep takes: to delete by hand; --sweep-list lists them',
+            'work, which no sweep takes: to delete by hand, created from ',
         );
         expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Contact', rows: 3, at });
         expect(readFileSync(runFile, 'utf8')).toBe(before);

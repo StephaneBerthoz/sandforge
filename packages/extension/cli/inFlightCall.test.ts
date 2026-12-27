@@ -551,7 +551,8 @@ describe('settling the call once a sweep looked through its window', () => {
         "record(s) the run's user created in its window are still in the org — 2 tied to the " +
         'run, which --sweep takes; 1 made late, which --sweep-late takes; 1 tied to nothing, ' +
         'which --sweep-untied takes unless hand work is seen; 150 as hand work, which no sweep ' +
-        'takes: to delete by hand; --sweep-list lists them',
+        `takes: to delete by hand, created from ${covering.window?.from} to ` +
+        `${covering.window?.to}, at most 3 of them the call's; --sweep-list lists them`,
     });
   });
 
@@ -587,8 +588,9 @@ describe('settling the call once a sweep looked through its window', () => {
     expect(settled.line).toBe(
       '  the call of 3 Contact row(s) the run stopped during stays named: 5 Contact record(s) ' +
         "the run's user created in its window are still in the org — 1 made late, which " +
-        '--sweep-late takes; 2 as hand work, which no sweep takes: to delete by hand; 2 the ' +
-        'sweep kept or the org refused; --sweep-list lists them',
+        '--sweep-late takes; 2 as hand work, which no sweep takes: to delete by hand, created ' +
+        `from ${covering.window?.from} to ${covering.window?.to}; 2 the sweep kept or the org ` +
+        'refused; --sweep-list lists them',
     );
   });
 
