@@ -19,6 +19,7 @@ import {
   type BeforeRunTakeOptions,
   type WritePathStep,
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
+import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import type { RunConfirmation } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -509,6 +510,38 @@ describe('autopilot:execute, the checkpoint taken first', () => {
     await run({ checkpointFirst: {} }, 0, orchestrator);
 
     expect(port.settle).toHaveBeenCalledWith(TAKEN, true);
+  });
+
+  it('keeps it when the run was stopped after such a call: the record may be the one in the target', async () => {
+    const port = checkpointsAnswering();
+    target();
+    const registry = new BackgroundOperationRegistry();
+    handler.setRegistry(registry);
+    const orchestrator = new AutopilotOrchestrator({
+      createExecutor: () =>
+        new AutopilotExecutor({
+          query: async () => [{ Id: 'led1', LastName: 'L1' }],
+          insert: async () => {
+            registry.abort('exec-1');
+            throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+          },
+          anonymizer: {
+            anonymize: (records: Record<string, unknown>[]) => records,
+          } as unknown as SmartAnonymizer,
+          remapper: new RecordIdRemapper(),
+          batchSize: 10,
+        }),
+    } as unknown as AutopilotOrchestratorDeps);
+
+    await run({ checkpointFirst: {} }, 0, orchestrator);
+
+    expect(posted('autopilot:completed')[0]?.payload).toMatchObject({
+      stopped: true,
+      totalSuccessCount: 0,
+      checkpoint: TAKEN,
+    });
+    expect(port.settle).toHaveBeenCalledWith(TAKEN, true);
+    registry.dispose();
   });
 
   it('deletes the checkpoint again when the lease is refused after it: nothing written', async () => {

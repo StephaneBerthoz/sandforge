@@ -184,6 +184,34 @@ describe('AutopilotExecutor — an object whose trigger passes a Salesforce limi
     expect(org.written).toHaveLength(250);
   });
 
+  it('says the target may hold a record when a smaller call lost its answer and the user stopped', async () => {
+    const org = limitTriggerOrg({ above: 50 });
+    const stop = new AbortController();
+    const { create } = org.connection.sobject('Account');
+    // The record sent on its own is written, its answer lost, as the user stops.
+    const losing: LimitTriggerOrg = {
+      ...org,
+      connection: {
+        ...org.connection,
+        sobject: (name) => ({
+          ...org.connection.sobject(name),
+          create: async (rows) => {
+            const answers = await create(rows);
+            if (rows.length > 50) return answers;
+            stop.abort();
+            throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+          },
+        }),
+      },
+    };
+
+    const result = await copy(accounts(120), losing, {}, stop.signal);
+
+    expect(org.written).toHaveLength(1);
+    // Without it, the checkpoint taken first was deleted as a run's that wrote nothing.
+    expect(result).toMatchObject({ stopped: true, totalSuccess: 0, mayHaveWritten: true });
+  });
+
   it('says nothing of smaller calls when no limit refused one', async () => {
     const org = limitTriggerOrg({ above: 200 });
 

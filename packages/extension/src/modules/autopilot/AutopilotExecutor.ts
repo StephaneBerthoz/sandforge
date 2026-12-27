@@ -2105,7 +2105,6 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       this.reportAnonymized(result);
       this.reportCalls(result);
       result.elapsedMs = Date.now() - startTime;
-      if (this.lostAnInsert) result.mayHaveWritten = true;
       this.emit(
         'execution-completed',
         this.makeEvent({
@@ -3146,8 +3145,13 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     });
   }
 
-  /** What the run's calls came to, and what a limit of the target's automation cost it. */
+  /**
+   * What the run's calls came to, what a limit of the target's automation cost
+   * it, and whether one lost its answer — said of a run the user stopped too:
+   * its checkpoint was deleted while the target held a record.
+   */
   private reportCalls(result: ExecutionResult): void {
+    if (this.lostAnInsert) result.mayHaveWritten = true;
     result.apiCallsUsed = (result.apiCallsUsed ?? 0) + this.updateCalls;
     const smallerCalls = this.calls.smallerCalls();
     if (smallerCalls.length > 0) result.smallerCalls = smallerCalls;
