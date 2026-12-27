@@ -92,7 +92,7 @@ export function pageEnd(
   return lastId;
 }
 
-/** A page of the Ids of an object's records, and where the next one starts when one may follow. */
+/** A page of an object's records, by Id, and where the next one starts when one may follow. */
 export interface IdPage {
   rows: Rows;
   next?: string;
@@ -103,6 +103,7 @@ export interface IdPage {
  * `bounds`: past a record, up to another, created since a moment.
  *
  * @param where - The run's filter, as {@link maskingPage} takes it.
+ * @param fields - What it reads of them, their Id among it.
  */
 export async function idPage(
   conn: PagedReads,
@@ -110,10 +111,11 @@ export async function idPage(
   where: string | undefined,
   bounds: SliceBounds,
   pageSize: number,
+  fields = 'Id',
 ): Promise<IdPage> {
   const { records, truncated } = await queryAllBounded<Record<string, unknown>>(
     throughArchive(conn, objectApiName),
-    sliceStatement(objectApiName, 'Id', maskedRowsOf(objectApiName, where), bounds, pageSize),
+    sliceStatement(objectApiName, fields, maskedRowsOf(objectApiName, where), bounds, pageSize),
     pageSize,
   );
   return {

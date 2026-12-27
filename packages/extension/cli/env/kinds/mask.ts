@@ -744,6 +744,8 @@ const resultSchema = z
             notMasked: countSchema,
             // Among them, those its snapshot holds no copy of.
             notInSnapshot: countSchema.optional(),
+            // Among those, the ones the user the run writes as created.
+            createdByRunUser: countSchema.optional(),
           })
           .loose(),
       )
@@ -782,6 +784,8 @@ export interface MaskRunCount {
     notMasked: number;
     /** Among `notMasked`, those left because the snapshot holds no copy of them. */
     notInSnapshot?: number;
+    /** Among those, the ones the user the run writes as created. */
+    createdByRunUser?: number;
   }>;
   /**
    * The snapshot of their values before, taken before the first write; of a
@@ -885,6 +889,7 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
     refused: object.failed,
     notMasked: object.notMasked,
     ...(object.notInSnapshot ? { notInSnapshot: object.notInSnapshot } : {}),
+    ...(object.createdByRunUser ? { createdByRunUser: object.createdByRunUser } : {}),
   }));
   const error = postedError(answer.posted);
   const missing = (data.fieldsNotFound ?? []).map((m) =>

@@ -80,6 +80,8 @@ function argv(...args: string[]): string[] {
 }
 
 /** The fields of a contact the GDPR template masks, and one it leaves. */
+/** The user the session of these orgs writes as. */
+const RUN_USER = '005000000000001AAA';
 const CONTACT_FIELDS = [
   'Id',
   'FirstName',
@@ -168,7 +170,11 @@ function orgOf(
     updateable: true,
     deletable: true,
     queryable: true,
-    fields: CONTACT_FIELDS.map((name) => ({
+    // Who created a contact is listed where a test gives it.
+    fields: [
+      ...CONTACT_FIELDS,
+      ...(rows.some((r) => 'CreatedById' in r) ? ['CreatedById'] : []),
+    ].map((name) => ({
       name,
       label: name,
       type: name === 'Id' ? 'id' : 'string',
@@ -185,6 +191,7 @@ function orgOf(
     describe: vi.fn().mockResolvedValue(describe),
     sobject: vi.fn(() => ({ update, upsert })),
     soap: { undelete: vi.fn(async () => []) },
+    identity: async () => ({ user_id: RUN_USER }),
   } as never);
   return { update, upsert, query };
 }
@@ -1487,6 +1494,58 @@ describe('sandforge-dataops', () => {
       process.exitCode = undefined;
       expect((await run(...line, ...alone)) ?? 0).toBe(0);
       expect(late.Email).not.toBe(before.Email);
+    });
+
+    it('says how many of those left the user it writes as created, and names the mute, but to an environment, which takes none', async () => {
+      orgIs('Developer Edition');
+      const line = ['anonymize', '--org', 'ORG', '--template', 'tpl-gdpr-standard', '--yes'];
+      /** A masking behind which a flow its updates start creates one contact, and a colleague another. */
+      const withFlow = async (...more: string[]): Promise<void> => {
+        const rows = contactsOf(5, 5).map((r) => ({ ...r, CreatedById: '005000000000002AAA' }));
+        const [made, added] = rows.splice(0, 2) as Array<Record<string, unknown>>;
+        const { update } = orgOf(rows);
+        const written = update.getMockImplementation()!;
+        update.mockImplementationOnce(async (batch) => {
+          const CreatedDate = new Date().toISOString();
+          rows.push(Object.assign(made, { CreatedDate, CreatedById: RUN_USER }) as never);
+          rows.push(Object.assign(added, { CreatedDate }) as never);
+          return written(batch);
+        });
+        expect(await run(...line, '--object', 'Contact', ...more)).toBe(3);
+        process.exitCode = undefined;
+      };
+
+      await withFlow();
+
+      expect(stdout).toContain(
+        'not in the snapshot 2, of which 1 created by the user this run writes as',
+      );
+      expect(stdout).toContain(
+        'Of them, 1 were created by the user this run writes as (Contact 1)',
+      );
+      expect(stdout).toContain('With --mute-automation, the automation the org has a bypass for');
+
+      stdout = '';
+      await withFlow('--json');
+      expect(JSON.parse(stdout)).toMatchObject({
+        posted: expect.arrayContaining([
+          expect.objectContaining({
+            payload: expect.objectContaining({
+              objects: [expect.objectContaining({ notInSnapshot: 2, createdByRunUser: 1 })],
+            }),
+          }),
+        ]),
+      });
+
+      stdout = '';
+      vi.stubEnv('SANDFORGE_RELAYED_BY', 'sandforge env apply');
+      try {
+        await withFlow();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      expect(stdout).toContain('Turn off what makes them while the masking runs.');
+      expect(stdout).not.toContain('--mute-automation');
     });
 
     it('exits 3, every contact masked, when the org refuses to say what was created during the run, and 0 once it answers', async () => {

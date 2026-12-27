@@ -335,7 +335,11 @@ that came too late for it to mask them; when the org refuses that read, or dates
 no record of the object, the run says it could not check, names the object under
 --json (lateNotCounted) and exits 3. Records loaded meanwhile with a creation
 date set in the past are not found that way, nor those of a transaction open for
-more than an hour as the run began: stop such a load first. An object that held
+more than an hour as the run began: stop such a load first. Of the records left
+so, the run says how many the user it writes as created (createdByRunUser under
+--json): most likely a flow or a trigger its updates start made those, and
+another run would leave new ones. --mute-automation keeps quiet what the org has
+a bypass for; turn off the rest while the masking runs. An object that held
 no record when the run counted it is read again as the run ends: what came
 meanwhile is left and said the same way, and when the org refuses that read the
 run exits 1 (COUNT_FAILED), every record it had counted masked. A snapshot whose
@@ -806,8 +810,10 @@ interface ResultObject {
   /** Those left because the snapshot of the run holds no copy of them, and their Ids. */
   notInSnapshot?: number;
   notInSnapshotIds?: string[];
-  /** Of a run whose snapshot is gone, those created while it went that it had read past. */
+  /** Of a run that keeps no value, those created too late for it to mask them. */
   createdDuring?: number;
+  /** Of either, those the user the run writes as created; absent when the org did not say. */
+  createdByRunUser?: number;
 }
 
 /** The most Ids a line to run again is given: past it, the same line is run whole. */
@@ -872,7 +878,10 @@ export function resultLines(
         `refused ${o.failed}  still original ${o.notMasked}` +
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +
         (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : '') +
-        (o.createdDuring ? `  created during the run ${o.createdDuring}` : ''),
+        (o.createdDuring ? `  created during the run ${o.createdDuring}` : '') +
+        (o.createdByRunUser
+          ? `, of which ${o.createdByRunUser} created by the user this run writes as`
+          : ''),
     );
   }
   const errors = (payload.errors as Array<{ objectApiName: string; message: string }>) ?? [];

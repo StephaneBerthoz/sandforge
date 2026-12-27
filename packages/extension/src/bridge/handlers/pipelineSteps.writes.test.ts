@@ -557,6 +557,62 @@ describe('the Anonymize step', () => {
     expect(JSON.stringify(result.output)).not.toContain('003000000000001AAA');
   });
 
+  it.each([
+    [{}, 'muteAutomation in the step keeps quiet what the org has a bypass for'],
+    [
+      {
+        mutedAutomation: {
+          state: 'muted' as const,
+          assigned: ['Skip_Lead_Set'],
+          held: [],
+          permissions: ['Skip_Lead'],
+          silenced: [],
+          stillRan: [],
+          released: true,
+        },
+      },
+      'turn off what the mute left running',
+    ],
+  ])(
+    'says how many of those left the user it writes as created, and what stops it',
+    async (muted, way) => {
+      const flows = runners({
+        anonymize: vi.fn(async () => ({
+          operationId: 'op',
+          result: maskingResult({
+            status: 'partial',
+            recordsNotMasked: 4,
+            recordsFailed: 1,
+            recordsNotInSnapshot: 3,
+            objects: [
+              {
+                objectApiName: 'Contact',
+                total: 12,
+                processed: 11,
+                failed: 1,
+                notMasked: 4,
+                notInSnapshot: 3,
+                notInSnapshotIds: ['003000000000001AAA'],
+                createdByRunUser: 2,
+              },
+            ],
+            errors: [{ objectApiName: 'Contact', message: 'Phone is required.' }],
+            ...muted,
+          }),
+        })),
+      });
+
+      const result = await executorWith(flows).execute(step('anonymize', MASK), context());
+
+      expect(result.status).toBe('failed');
+      expect(result.error).toContain(
+        '; 2 of them created by the user the step writes as, most likely by a flow or a trigger ' +
+          `its updates start, which the step would start again: ${way}`,
+      );
+      expect(result.output).toMatchObject({ objects: [{ notInSnapshot: 3, createdByRunUser: 2 }] });
+    },
+  );
+
   it('fails, every record masked, when it cannot tell whether records were created during the run', async () => {
     const flows = runners({
       anonymize: vi.fn(async () => ({

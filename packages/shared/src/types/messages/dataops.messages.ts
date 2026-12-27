@@ -903,10 +903,10 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      */
     leftNotKept?: true;
     /**
-     * The objects of which the run could not tell whether records were created
-     * while it went, once it had read past where they stand: the org refused
-     * that read, or dates no record of it. Any such record keeps its values,
-     * and the run ends partial for it. A run in slices says them in `slices`.
+     * The objects in which the run could not check whether records were created
+     * while it was under way: the org refused that read, or dates no record of
+     * them. Any that were keep their values, and the run ends partial for it. A
+     * run in slices says them in `slices`.
      */
     lateNotCounted?: string[];
     /**
@@ -922,7 +922,9 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      * that already held what the call had sent; of a run that keeps the values
      * first, those left because its snapshot holds no copy of them, with the
      * Ids of the first 2,000; of a run that keeps none, those created while it
-     * went that it had read past, named the same way.
+     * was under way, too late for it to mask them, named the same way; and, of
+     * those left so, how many the user the run writes as created, absent when
+     * the org did not say.
      */
     objects: Array<{
       objectApiName: string;
@@ -935,6 +937,7 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       notInSnapshotIds?: string[];
       createdDuring?: number;
       createdDuringIds?: string[];
+      createdByRunUser?: number;
     }>;
     message: string;
     /** Why the org refused them, per object. */

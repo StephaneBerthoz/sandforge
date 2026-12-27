@@ -40,6 +40,7 @@ import { refusedLine } from './runRefused.js';
 import { missingFieldLine } from './sandforge-dataops.js';
 import { main, type EnvCliDeps } from './sandforge-env.js';
 import { EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
+import { MEMORY_ORG_USER } from '../src/test/memoryRemovalOrg.js';
 
 /*
  * Mask resources on the command line, on the memory org: each verb run as a
@@ -528,6 +529,34 @@ describe('a mask resource', () => {
 
     expect((await apply()).code).toBe(0);
     expect(fieldOf(late, 'Email')).not.toBe('late@example.com');
+  });
+
+  it('says that the contact left was created by the user it writes as, which another apply would do again', async () => {
+    let done = false;
+    world.onUpdate = () => {
+      if (done) return;
+      done = true;
+      world.org.add(
+        'Contact',
+        {
+          Id: '003000000000900AAA',
+          LastName: 'Copied',
+          Email: 'late@example.com',
+          CreatedById: MEMORY_ORG_USER,
+        },
+        new Date().toISOString(),
+      );
+    };
+
+    const applied = await apply();
+
+    expect(applied.code, applied.said).toBe(3);
+    expect(applied.result.steps[0]?.reason).toBe(
+      '1 record(s) keep their original values, as its snapshot holds no copy of them, 1 of them ' +
+        'created by the user it writes as, most likely by a flow or a trigger its updates start: ' +
+        'the next apply masks them, and leaves new ones unless that automation is turned off ' +
+        'meanwhile',
+    );
   });
 
   it('leaves partial a masking that could not look for the contacts created during it, and the next apply is whole', async () => {

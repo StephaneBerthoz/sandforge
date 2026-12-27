@@ -30,7 +30,8 @@
  *   refused too, unless the org is told to survey: a column the object does
  *   not have, a field no user may change.
  * - `/limits` answers its daily API requests, `/limits/recordCount` its own
- *   figure of the rows, `getServerTimestamp` its clock.
+ *   figure of the rows, `getServerTimestamp` its clock, `identity` the user of
+ *   the session, `runUser`, or nothing when it is not given.
  *
  * Every call is kept in `journal`, in order, with the ids each write sent.
  *
@@ -49,7 +50,15 @@ export type SlicedRow = Record<string, unknown> & { Id: string; CreatedDate?: st
 
 /** One call the org answered, in order. */
 export interface SlicedCall {
-  kind: 'query' | 'queryMore' | 'update' | 'upsert' | 'undelete' | 'timestamp' | 'request';
+  kind:
+    | 'query'
+    | 'queryMore'
+    | 'update'
+    | 'upsert'
+    | 'undelete'
+    | 'timestamp'
+    | 'identity'
+    | 'request';
   soql?: string;
   ids?: string[];
 }
@@ -70,6 +79,8 @@ export interface SlicedOrgOptions {
   countTimesOut?: boolean;
   /** The org's clock, in milliseconds since the epoch. */
   now?: () => number;
+  /** The user the session writes as, by its Id. */
+  runUser?: string;
   /** What `/limits` says of the daily API requests. */
   limits?: { Max: number; Remaining: number };
   /** Called with each statement before the org answers it: what a test writes from, between two reads. */
@@ -84,6 +95,9 @@ export interface SlicedOrgOptions {
 function refusal(code: string, message: string): Error & { errorCode: string } {
   return Object.assign(new Error(`${code}: ${message}`), { errorCode: code });
 }
+
+/** The fields the org sets itself. */
+const SET_BY_THE_ORG: ReadonlySet<string> = new Set(['Id', 'CreatedDate', 'CreatedById']);
 
 /** The fields a SELECT names. */
 function selectedFields(soql: string): string[] {
@@ -218,6 +232,11 @@ export class SlicedOrg {
           });
         },
       },
+      identity: async () => {
+        this.journal.push({ kind: 'identity' });
+        if (this.options.runUser === undefined) throw refusal('NOT_FOUND', 'No identity.');
+        return { user_id: this.options.runUser, organization_id: '00D000000000001AAA' };
+      },
       request: async (request: string | { url: string }) => {
         const url = typeof request === 'string' ? request : request.url;
         this.journal.push({ kind: 'request', soql: url });
@@ -342,7 +361,7 @@ export class SlicedOrg {
   private takes(field: string, kind: 'create' | 'update'): boolean {
     return (
       realFieldTakes(this.objectApiName, field, kind, this.options.describes?.functions) ??
-      (field !== 'Id' && field !== 'CreatedDate')
+      !SET_BY_THE_ORG.has(field)
     );
   }
 

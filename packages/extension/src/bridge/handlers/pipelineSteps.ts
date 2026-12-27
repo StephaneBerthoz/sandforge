@@ -1514,7 +1514,7 @@ const MASKING_REASONS_SAID = 3;
 function maskingLeftWhy(
   result: Pick<
     MaskingResult,
-    'errors' | 'message' | 'recordsNotInSnapshot' | 'objects' | 'lateNotCounted'
+    'errors' | 'message' | 'recordsNotInSnapshot' | 'objects' | 'lateNotCounted' | 'mutedAutomation'
   >,
 ): string {
   const reasons = [
@@ -1523,6 +1523,7 @@ function maskingLeftWhy(
   if (reasons.length === 0) return result.message ? ` (${result.message})` : '';
   const more = reasons.length - MASKING_REASONS_SAID;
   const during = result.objects.reduce((sum, object) => sum + (object.createdDuring ?? 0), 0);
+  const own = result.objects.reduce((sum, object) => sum + (object.createdByRunUser ?? 0), 0);
   return (
     `, refused by the org: ${reasons.slice(0, MASKING_REASONS_SAID).join('; ')}` +
     (more > 0 ? `; and ${counted(more, 'other reason')}` : '') +
@@ -1533,6 +1534,13 @@ function maskingLeftWhy(
     (during > 0
       ? `; ${during} of them created while the step ran, too late for it to mask them: they ` +
         'keep their values until it runs again'
+      : '') +
+    (own > 0
+      ? `; ${own} of them created by the user the step writes as, most likely by a flow or a ` +
+        'trigger its updates start, which the step would start again: ' +
+        (result.mutedAutomation
+          ? 'turn off what the mute left running'
+          : 'muteAutomation in the step keeps quiet what the org has a bypass for')
       : '') +
     (result.lateNotCounted ? `; ${maskingUntold(result.lateNotCounted)}` : '')
   );

@@ -12,6 +12,7 @@
  */
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import type { CreatedByRunUser } from './createdByRunUser.js';
 import { firstNamed, type HeldBySnapshot, type MaskedWork } from './heldBySnapshot.js';
 
 type Rows = Array<Record<string, unknown>>;
@@ -24,8 +25,10 @@ export interface EndOfRun<T extends MaskedWork> {
   copies: HeldBySnapshot | undefined;
   /** Whether it was asked to keep the values first, a snapshot taken or not. */
   keeps: boolean;
-  /** A page of the Ids of an object, past `afterId`, and where the next one starts. */
-  page(of: T, afterId: string | undefined): Promise<{ rows: Rows; next?: string }>;
+  /** Which of the records that came the user it writes as created. */
+  byRunUser: CreatedByRunUser | undefined;
+  /** A page of an object, by Id, past `afterId`, and where the next one starts. */
+  page(of: T, afterId: string | undefined, fields: string): Promise<{ rows: Rows; next?: string }>;
 }
 
 /**
@@ -36,7 +39,7 @@ export interface EndOfRun<T extends MaskedWork> {
  */
 export async function filledSince<T extends MaskedWork>(
   work: readonly T[],
-  { stopped, copies, keeps, page }: EndOfRun<T>,
+  { stopped, copies, keeps, byRunUser, page }: EndOfRun<T>,
 ): Promise<string | undefined> {
   let unread: string | undefined;
   for (const of of work) {
@@ -48,8 +51,18 @@ export async function filledSince<T extends MaskedWork>(
     try {
       await copies?.of(tally);
       let next: string | undefined = progress.afterId;
+      let fields: string | undefined;
       do {
-        const read = await page(of, next);
+        let read = await page(of, next, fields ?? 'Id');
+        // Who created them is read once some came: an object still empty costs the one request.
+        if (fields === undefined && read.rows.length > 0) {
+          fields = (await byRunUser?.select(tally.objectApiName)) ?? 'Id';
+          if (fields !== 'Id') read = await page(of, next, fields);
+        }
+        await byRunUser?.count(
+          tally,
+          read.rows.filter((row) => copies?.holds(String(row.Id)) !== true),
+        );
         const resumed = copies ? copies.only(of, read.rows) : keeps ? [] : read.rows;
         if (!copies && keeps) leftWithNoSnapshot(of, read.rows);
         if (resumed.length > 0) tally.late = (tally.late ?? 0) + resumed.length;

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { CreatedByRunUser } from './createdByRunUser.js';
 import { filledSince, filledSinceSentence, type EndOfRun } from './filledSince.js';
 import { HeldBySnapshot, type LeftSaid, type MaskedWork } from './heldBySnapshot.js';
 
@@ -32,7 +33,14 @@ function endOf(came: number, more: Partial<Omit<EndOfRun<MaskedWork>, 'page'>> =
     const rows = [from + 1, from + 2].filter((n) => n <= came).map((n) => ({ Id: idOf(n) }));
     return { rows, ...(from + 2 < came ? { next: idOf(from + 2) } : {}) };
   });
-  return { stopped: false, copies: undefined, keeps: false, ...more, page };
+  return {
+    stopped: false,
+    copies: undefined,
+    keeps: false,
+    byRunUser: undefined,
+    ...more,
+    page,
+  };
 }
 
 /** The records a snapshot holds: none of a lead but those named. */
@@ -62,7 +70,7 @@ describe('filledSince', () => {
 
     expect(await filledSince([workOf('Contact', 3), lead], end)).toBeUndefined();
 
-    expect(end.page.mock.calls).toEqual([[lead, undefined]]);
+    expect(end.page.mock.calls).toEqual([[lead, undefined, 'Id']]);
     expect(lead.progress.done).toBe(true);
     expect(lead.tally).toMatchObject({ done: true });
     expect(lead.tally).not.toHaveProperty('late');
@@ -88,6 +96,46 @@ describe('filledSince', () => {
     expect(lead.tally).not.toHaveProperty('late');
     expect(lead.progress).toMatchObject({ done: true, notInSnapshot: { records: 3, ids } });
     expect(kept).toHaveBeenLastCalledWith({ objectApiName: 'Lead', records: 3, ids });
+  });
+
+  it('counts those the run’s own user created, and reads who created them only once some came', async () => {
+    const user = '005000000000001AAA';
+    const org = {
+      fields: vi.fn(async () => [{ name: 'Id' }, { name: 'CreatedById' }]),
+      runUser: vi.fn(async () => user),
+    };
+    const byRunUser = new CreatedByRunUser(org);
+    const still = endOf(0, { byRunUser });
+    await filledSince([workOf('Lead', 0)], still);
+    expect(still.page).toHaveBeenCalledTimes(1);
+    expect(org.fields).not.toHaveBeenCalled();
+    expect(org.runUser).not.toHaveBeenCalled();
+
+    // Of the three that came, one is in the snapshot, and one a colleague created.
+    const lead = workOf('Lead', 0);
+    const end = endOf(3, { byRunUser, copies: copiesOf([1]).copies, keeps: true });
+    const { page } = end;
+    end.page = vi.fn(async (of, afterId, fields) => {
+      const read = await page(of, afterId, fields);
+      const creators = [user, user, '005000000000002AAA'];
+      return fields === 'Id'
+        ? read
+        : {
+            ...read,
+            rows: read.rows.map((row) => ({
+              ...row,
+              CreatedById: creators[Number(String(row.Id).slice(3, 15)) - 1],
+            })),
+          };
+    });
+    await filledSince([lead], end);
+
+    expect(end.page.mock.calls.map(([, afterId, fields]) => [afterId, fields])).toEqual([
+      [undefined, 'Id'],
+      [undefined, 'Id, CreatedById'],
+      [idOf(2), 'Id, CreatedById'],
+    ]);
+    expect(lead.tally).toMatchObject({ notInSnapshot: 2, createdByRunUser: 1 });
   });
 
   it('leaves to a resume a record of its snapshot that came back', async () => {

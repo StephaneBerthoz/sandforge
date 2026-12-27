@@ -211,18 +211,28 @@ describe('DataOpsPage once another org is picked', () => {
     host.answerLast('dataops:anonymize', 'dataops:anonymize:response', {
       status: 'partial',
       objects: [
-        { objectApiName: 'Contact', notMasked: 2, createdDuring: 2, createdDuringIds: [] },
+        {
+          objectApiName: 'Contact',
+          notMasked: 2,
+          createdDuring: 2,
+          createdDuringIds: [],
+          createdByRunUser: 1,
+        },
         { objectApiName: 'Lead', notMasked: 0 },
       ],
       lateNotCounted: ['Lead'],
     });
     await answerAll();
     expect(screen.getByTestId('anonymize-created-during')).toHaveTextContent('Contact 2');
-    expect(screen.getByTestId('anonymize-created-untold')).toHaveTextContent('created in Lead while');
+    expect(screen.getByTestId('anonymize-created-untold')).toHaveTextContent(
+      'created in Lead while',
+    );
+    expect(screen.getByTestId('anonymize-created-by-run-user')).toHaveTextContent('Contact 1');
 
     await pick('org-2');
     expect(screen.queryByTestId('anonymize-created-during')).not.toBeInTheDocument();
     expect(screen.queryByTestId('anonymize-created-untold')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('anonymize-created-by-run-user')).not.toBeInTheDocument();
   });
 
   it('names the org a masking under way writes to, its stop kept, while another is shown', async () => {

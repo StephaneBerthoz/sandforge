@@ -51,6 +51,7 @@ function orgOf(
     asked,
     serverTime: vi.fn(async () => NOW),
     fields: async () => [{ name: 'Id' }, { name: 'CreatedDate' }],
+    runUser: async () => undefined,
     halted: () => false,
     page: async (of, bounds): Promise<IdPage> => {
       asked.push({ of: of.tally.objectApiName, bounds });
@@ -326,9 +327,9 @@ describe('CreatedMeanwhile', () => {
       const contact = workOf();
       const org = orgOf([5]);
       const { page } = org;
-      org.page = async (of, bounds) => {
+      org.page = async (of, bounds, fields) => {
         if (of === lead) throw new Error('QUERY_TIMEOUT: running for too long.');
-        return page(of, bounds);
+        return page(of, bounds, fields);
       };
       const run = await CreatedMeanwhile.of([lead, contact], org, undefined);
 
@@ -344,9 +345,9 @@ describe('CreatedMeanwhile', () => {
       let pages = 0;
       const org = orgOf([5, 6, 7], { halted: () => pages > 0 });
       const { page } = org;
-      org.page = async (of, bounds) => {
+      org.page = async (of, bounds, fields) => {
         pages += 1;
-        return page(of, bounds);
+        return page(of, bounds, fields);
       };
       const work = workOf();
       const run = await CreatedMeanwhile.of([work], org, undefined);

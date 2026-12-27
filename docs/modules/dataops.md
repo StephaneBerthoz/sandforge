@@ -405,22 +405,29 @@ mask:
   once that work is done. Those the run did not read keep their values, and are
   counted and named: among `notInSnapshot` when it kept the values first, and
   as `createdDuring`, with their first 2,000 Ids in `createdDuringIds`, when it
-  did not -- **Resume** then masks them alone, up to 2,000. The run ends partial, exit code 3, and a verification of
-  its backup says incomplete. What a flow or a trigger creates in an object the
-  run masks, as the run writes, counts among them: with one that adds a record
-  to such an object at each update, every masking ends so, unless it mutes the
-  automation. A run stopped before its end leaves that read to its resume, which
-  looks from an hour before the first run began. When the org refuses that read,
-  or the object shows the user no `CreatedDate`, the run says it **could not
-  check**, names the object (`lateNotCounted`) and ends partial, never in
-  success. So does the resume of a run that kept no value, when that run had
-  read more than 2,000 records created since that hour. Three
-  kinds it does not find: a record loaded meanwhile with a creation date set in
-  the past, an older one an edit brought under the filter once the run had read
-  past it, and one whose transaction had been open for more than an hour as the
-  run began. Stop what does any of them while a masking runs, or apply it
-  again. A run in slices counts them its own way
+  did not -- **Resume** then masks them alone, up to 2,000. The run ends partial,
+  exit code 3, and a verification of its backup says incomplete. A run stopped
+  before its end leaves that read to its resume, which looks from an hour before
+  the first run began. When the org refuses that read, or the object shows the
+  user no `CreatedDate`, the run says it **could not check**, names the object
+  (`lateNotCounted`) and ends partial, never in success. So does the resume of a
+  run that kept no value, when that run had read more than 2,000 records created
+  since that hour. Three kinds it does not find: a record loaded meanwhile with
+  a creation date set in the past, an older one an edit brought under the filter
+  once the run had read past it, and one whose transaction had been open for
+  more than an hour as the run began. Stop what does any of them while a masking
+  runs, or apply it again. A run in slices counts them its own way
   ([What a run in slices does](#what-a-run-in-slices-does))
+- **Who created them.** A flow or a trigger that adds a record to an object the
+  run masks, each time the run updates one, leaves new records behind every
+  masking. Salesforce gives them the user the run writes as for creator, so the
+  run says how many of the records it left are that user's: on its line, on the
+  tab, and per object as `createdByRunUser` in its `--json`, absent when the org
+  did not say. They stay counted, as they may hold values the flow copied, and
+  the run still ends partial. To mask without them, tick **Mute the target's
+  automation for this run** in Apply's confirmation, or add `--mute-automation`:
+  what the org has a bypass for then makes none. Turn off the rest while the
+  masking runs. A run in slices does not tell them apart
 - **What it finds as it ends.** An object that held no record when the
   run counted it is read again as the run ends, by Id alone, one request when
   it is still empty: records that came into it meanwhile are left and said the

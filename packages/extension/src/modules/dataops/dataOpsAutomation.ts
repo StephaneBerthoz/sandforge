@@ -684,9 +684,17 @@ export interface DataOpsActInput {
   writes?: { steps: ForgeRemovalSteps; written: readonly WrittenRecords[] };
 }
 
+/**
+ * What a mute does of what an act starts: the act mutes, or may be asked to
+ * and is not; neither where whoever reads it cannot ask, on a production org,
+ * and for a user who may not assign its sets.
+ */
+export type MuteWay = 'muted' | 'offered' | 'none';
+
 /** What an act's read came to: what is said and refused, the mute planned, and the emails' gate. */
 export interface DataOpsActRead {
   answer: DataOpsAutomationAnswer;
+  muteWay: MuteWay;
   /** The mute planned, when asked and not refused: held from before the first write to the end. */
   mute?: RunMute;
   /** The emails' gate, with the check made once the mute's lease is read back. */
@@ -857,7 +865,8 @@ export async function readDataOpsAct(input: DataOpsActInput): Promise<DataOpsAct
     ...(mute ? { mutedAutomation: mute.muted } : {}),
     ...(mute?.plan ? { mutePlan: mute.plan } : {}),
   };
-  return { answer, ...(mute ? { mute } : {}), emails: runEmails };
+  const muteWay = mute ? 'muted' : mayMute && known?.cannotAssign !== true ? 'offered' : 'none';
+  return { answer, muteWay, ...(mute ? { mute } : {}), emails: runEmails };
 }
 
 /** The sentence a refusal says once nothing was written, or deleted, as it stopped. */

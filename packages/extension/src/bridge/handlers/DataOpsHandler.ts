@@ -159,6 +159,7 @@ import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import { writtenUntil } from '../../modules/sync/SyncRunRemoval.js';
 import { runEndOnOrgClock } from '../../modules/sync/SyncRunRestore.js';
 import { viewsEncryptedDataOnce } from '../../modules/sync/encryptedFields.js';
+import { readRunUser, RUN_USER_REQUESTS } from '../../modules/sync/runUser.js';
 import { encryptedNotKept } from '../../modules/dataops/encryptedMasked.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import { StepCancelledError } from '../../modules/automation/StepExecutor.js';
@@ -210,6 +211,7 @@ import {
   CreatedMeanwhile,
   createdMeanwhileSentence,
 } from '../../modules/dataops/createdMeanwhile.js';
+import { createdByRunUserSentence } from '../../modules/dataops/createdByRunUser.js';
 import {
   idPage,
   maskingPage,
@@ -7044,9 +7046,9 @@ export class DataOpsHandler implements DomainHandler {
       copies?.carryOn(work);
       /** Whether the run is to make no call more: a cancel, or the org's day. */
       const halted = (): boolean => stop.signal.aborted || usageAtStop() !== undefined;
-      /** A page of the Ids of an object the run holds to. */
-      const idsOf = async (w: MaskingWork, bounds: SliceBounds): Promise<IdPage> => {
-        const page = await idPage(conn, w.tally.objectApiName, w.where, bounds, pageSize);
+      /** A page of an object the run holds to, by Id. */
+      const idsOf = async (w: MaskingWork, bounds: SliceBounds, read: string): Promise<IdPage> => {
+        const page = await idPage(conn, w.tally.objectApiName, w.where, bounds, pageSize, read);
         noteApiUsage(`dataops:anonymize query ${w.tally.objectApiName}`);
         return page;
       };
@@ -7058,6 +7060,10 @@ export class DataOpsHandler implements DomainHandler {
             {
               serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
               fields: async (name) => (await described.describe(name)).fields,
+              runUser: () => {
+                requestsSent += RUN_USER_REQUESTS;
+                return readRunUser(() => conn.identity(), operationId);
+              },
               page: idsOf,
               halted,
             },
@@ -7862,7 +7868,8 @@ export class DataOpsHandler implements DomainHandler {
         stopped,
         copies,
         keeps: payload.snapshot === true,
-        page: (w, afterId) => idsOf(w, afterId !== undefined ? { afterId } : {}),
+        byRunUser: meanwhile?.byRunUser,
+        page: (w, afterId, read) => idsOf(w, afterId !== undefined ? { afterId } : {}, read),
       });
       const readsOf = (w: MaskingWork): LeftBeforeReads => ({
         fields: () =>
@@ -8036,6 +8043,7 @@ export class DataOpsHandler implements DomainHandler {
         createdMeanwhileSentence(work, notLookedFor, resumable) +
         (slicesSaid ? ` ${slicesSaid}` : filledSinceSentence(work, resumable) + resumeHint) +
         snapshotSentence(tallies, copies?.snapshotId) +
+        createdByRunUserSentence(tallies, gated.muteWay, replies.voice) +
         (copies ? leftNotKeptSentence(copies.snapshotId, leftNotKept) : '') +
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
         (historyWords ? ` ${historyWords}` : '');

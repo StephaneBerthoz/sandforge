@@ -366,6 +366,24 @@ describe('the refusal of what fires, not accepted', () => {
 describe('readDataOpsAct', () => {
   const contacts = [{ objectApiName: 'Contact', records: 40 }];
 
+  it.each([
+    ['whoever reads it cannot ask', { mayMute: false }, {}, {}],
+    ['the org is in production', {}, { production: true }, {}],
+    ['the user may not assign its sets', {}, {}, { cannotAssign: true as const }],
+  ])('offers no mute where %s', async (_why, input, org, automation) => {
+    const read = await readDataOpsAct({
+      act: 'masking',
+      target: 'TGT',
+      objects: contacts,
+      org: { ...orgOf({ ...automationOf({ Contact: {} }), ...automation }), ...org },
+      accord: {},
+      mayMute: true,
+      ...input,
+    });
+
+    expect(read.muteWay).toBe('none');
+  });
+
   it('refuses a masking whose update flow fires without --accept-automation, and its emails without --accept-emails', async () => {
     const org = orgOf(
       automationOf({ Contact: { flows: [flow('Notify Owner', 'update', { emails: 1 })] } }),
@@ -379,6 +397,7 @@ describe('readDataOpsAct', () => {
       mayMute: true,
     });
     expect(org.reads).toEqual([['Contact']]);
+    expect(read.muteWay).toBe('offered');
     expect(read.answer.refusals.map((r) => r.code)).toEqual([
       AUTOMATION_NOT_ACCEPTED,
       'EMAILS_NOT_ACCEPTED',

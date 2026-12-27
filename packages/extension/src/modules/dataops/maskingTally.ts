@@ -51,6 +51,12 @@ export interface MaskingTally extends ReadBackCount {
   /** Set when a run of whole objects could not tell whether any row was created while it went. */
   createdUntold?: true;
   /**
+   * Of the rows a run of whole objects left because they came while it went,
+   * those the user it writes as created (`createdByRunUser.ts`). Undefined
+   * when the org did not say.
+   */
+  createdByRunUser?: number;
+  /**
    * Of a run that keeps the values first, rows left as they are because its
    * snapshot holds no copy of them (`heldBySnapshot.ts`): a new run masks
    * them. Of a resume, those the runs it carries on left are among them.
@@ -194,7 +200,8 @@ export function leftByObject(tallies: readonly MaskingTally[]): string {
  * Per object, what the result of a masking run says: the rows counted, the
  * rows done with — masked, or holding nothing to mask — the rows the org
  * refused, and the rows still holding their original values, with those left
- * for want of a copy, or created while a run that keeps none went, named.
+ * for want of a copy, or created while a run that keeps none went, named, and
+ * how many of these the user it writes as created.
  */
 export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   objectApiName: string;
@@ -207,6 +214,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   notInSnapshotIds?: string[];
   createdDuring?: number;
   createdDuringIds?: string[];
+  createdByRunUser?: number;
 }> {
   return tallies.map((t) => ({
     objectApiName: t.objectApiName,
@@ -220,6 +228,9 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
       : {}),
     ...(t.createdDuring
       ? { createdDuring: t.createdDuring, createdDuringIds: t.createdDuringIds ?? [] }
+      : {}),
+    ...(t.createdByRunUser !== undefined && (t.notInSnapshot ?? 0) + cameSince(t) > 0
+      ? { createdByRunUser: t.createdByRunUser }
       : {}),
   }));
 }

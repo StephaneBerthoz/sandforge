@@ -1643,6 +1643,7 @@ function maskEnd(
   const shorts: string[] = [];
   const objects = masking?.objects ?? [];
   const noCopy = objects.reduce((sum, object) => sum + (object.notInSnapshot ?? 0), 0);
+  const own = objects.reduce((sum, object) => sum + (object.createdByRunUser ?? 0), 0);
   const left = objects.reduce((sum, object) => sum + object.notMasked, 0) - noCopy;
   if (ran === DONE_EXIT && (masking?.short !== undefined || left > 0)) {
     shorts.push(
@@ -1652,8 +1653,12 @@ function maskEnd(
   }
   if (noCopy > 0) {
     shorts.push(
-      `${noCopy} record(s) keep their original values, as its snapshot holds no copy of them: ` +
-        'the next apply masks them',
+      `${noCopy} record(s) keep their original values, as its snapshot holds no copy of them` +
+        (own > 0
+          ? `, ${own} of them created by the user it writes as, most likely by a flow or a ` +
+            'trigger its updates start: the next apply masks them, and leaves new ones unless ' +
+            'that automation is turned off meanwhile'
+          : ': the next apply masks them'),
     );
   }
   if (masking?.leftNotKept) {

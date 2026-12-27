@@ -242,6 +242,38 @@ describe('HeldBySnapshot', () => {
       expect(work.tally.notInSnapshot).toBe(ids.length + 6);
     });
 
+    it('counts no more, once settled, one a run before it left that its own user had created', async () => {
+      const { held } = snapshotOf([1], true);
+      const ids = [4, 5, 6].map((n) => `${idOf(n)}AAA`);
+      const work = workOf('Contact', {
+        afterId: `${idOf(9)}AAA`,
+        notInSnapshot: { records: 3, ids },
+      });
+      work.tally.done = true;
+      held.carryOn([work]);
+      // Read again as the run ends, with one that came since: the user created all but the second.
+      work.tally.createdByRunUser = 3;
+      held.createdByRunUser(work, [ids[0], ids[2], `${idOf(7)}AAA`]);
+
+      // The first two hold nothing to mask any more; the third holds what it held.
+      await held.end([work], false, () => ({
+        ...readsOf([{ Id: ids[2], Email: 'real@corp-sample.test' }]),
+        fields: async () => ({
+          select: 'Id, Email',
+          rulesOf: () => [
+            { objectApiName: 'Contact', fieldApiName: 'Email', method: 'redact', config: {} },
+          ],
+        }),
+      }));
+
+      expect(work.tally).toMatchObject({
+        settledSince: 2,
+        notInSnapshot: 1,
+        notInSnapshotIds: [ids[2]],
+        createdByRunUser: 2,
+      });
+    });
+
     it('leaves the snapshot saying that all is not said when it could not be looked for', async () => {
       const { held, said } = snapshotOf([1]);
       const work = workOf();

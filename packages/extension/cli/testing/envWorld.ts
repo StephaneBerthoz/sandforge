@@ -89,13 +89,19 @@ interface WorldField {
   picklistValues?: Array<{ value: string; label: string; active: boolean }>;
 }
 
-/** What an org dates every record of every object in, and nobody writes. */
-const CREATED_DATE: WorldField = {
-  name: 'CreatedDate',
-  type: 'datetime',
-  createable: false,
-  nillable: false,
-};
+/** What an org says of every record of every object, and nobody writes: when it was created, and by whom. */
+const SET_BY_THE_ORG: readonly WorldField[] = [
+  { name: 'CreatedDate', type: 'datetime', createable: false, nillable: false },
+  {
+    name: 'CreatedById',
+    type: 'reference',
+    createable: false,
+    nillable: false,
+    length: 18,
+    referenceTo: ['User'],
+    relationshipName: 'CreatedBy',
+  },
+];
 
 /** The objects the world's orgs describe, and the fields each takes. */
 const OBJECTS: Readonly<Record<string, readonly WorldField[]>> = {
@@ -476,20 +482,21 @@ export class EnvWorld {
         relationshipName: `${child.childSObject}s`,
         cascadeDelete: child.cascadeDelete ?? false,
       })),
-      fields: [...fields.filter(({ name }) => name !== CREATED_DATE.name), CREATED_DATE].map(
-        (field) => ({
-          label: field.name,
-          referenceTo: [],
-          relationshipName: null,
-          defaultedOnCreate: false,
-          picklistValues: [],
-          updateable: field.createable,
-          // As an org describes its Id: no field-level security is set on it,
-          // which is what a restore by Id reads before it writes.
-          permissionable: field.type !== 'id',
-          ...field,
-        }),
-      ),
+      fields: [
+        ...fields.filter(({ name }) => !SET_BY_THE_ORG.some((set) => set.name === name)),
+        ...SET_BY_THE_ORG,
+      ].map((field) => ({
+        label: field.name,
+        referenceTo: [],
+        relationshipName: null,
+        defaultedOnCreate: false,
+        picklistValues: [],
+        updateable: field.createable,
+        // As an org describes its Id: no field-level security is set on it,
+        // which is what a restore by Id reads before it writes.
+        permissionable: field.type !== 'id',
+        ...field,
+      })),
     };
   }
 

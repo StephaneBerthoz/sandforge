@@ -83,6 +83,8 @@ export class HeldBySnapshot {
   private met = 0;
   /** Of a resume, per object, the records the runs before it left that it does not read again. */
   private readonly before = new Map<string, string[]>();
+  /** Of those, the ones the user the run writes as created. */
+  private readonly own = new Set<string>();
   /** Per object, the records this run read and left past those it names. */
   private readonly unnamed = new Map<string, Set<string>>();
 
@@ -135,7 +137,7 @@ export class HeldBySnapshot {
     const ids: string[] = [];
     const kept = rows.filter((row) => {
       const id = String(row.Id);
-      const holds = this.held.has(idKey(id));
+      const holds = this.holds(id);
       if (!holds) ids.push(id);
       return holds;
     });
@@ -161,12 +163,16 @@ export class HeldBySnapshot {
     return this.snapshot.takenAt;
   }
 
+  /** Of that object, whether a record is one it holds a copy of. */
+  holds(id: string): boolean {
+    return this.held.has(idKey(id));
+  }
+
   /** Of that object, whether a record is one it holds no copy of, and that this run knows not left. */
   notYetLeft({ tally, progress }: MaskedWork): (id: string) => boolean {
     const named = new Set((progress.notInSnapshot?.ids ?? []).map(idKey));
     const unnamed = this.unnamed.get(tally.objectApiName);
-    return (id) =>
-      !this.held.has(idKey(id)) && !named.has(idKey(id)) && unnamed?.has(idKey(id)) !== true;
+    return (id) => !this.holds(id) && !named.has(idKey(id)) && unnamed?.has(idKey(id)) !== true;
   }
 
   /**
@@ -190,6 +196,12 @@ export class HeldBySnapshot {
     };
     progress.notInSnapshot = left;
     this.snapshot.said.keep({ objectApiName: tally.objectApiName, ...left });
+  }
+
+  /** Note, of the records left of an object, those the user the run writes as created. */
+  createdByRunUser({ tally }: MaskedWork, ids: readonly string[]): void {
+    const before = new Set((this.before.get(tally.objectApiName) ?? []).map(idKey));
+    for (const id of ids) if (before.has(idKey(id))) this.own.add(idKey(id));
   }
 
   /**
@@ -242,6 +254,9 @@ export class HeldBySnapshot {
         tally.notInSnapshotIds = (tally.notInSnapshotIds ?? []).filter(
           (id) => !gone.has(idKey(id)),
         );
+        if (tally.createdByRunUser !== undefined) {
+          tally.createdByRunUser -= [...gone].filter((id) => this.own.has(id)).length;
+        }
       }
       if (!tally.done || progress.notInSnapshot === undefined) continue;
       // One past where the run before stopped, and not met, left the org since.

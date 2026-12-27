@@ -814,6 +814,7 @@ describe('what the script answers', () => {
                 notMasked: 1,
                 notInSnapshot: 1,
                 notInSnapshotIds: [LEFT_ID],
+                createdByRunUser: 1,
               },
             ],
           },
@@ -822,7 +823,14 @@ describe('what the script answers', () => {
     };
 
     expect(maskRunCount(answer).objects).toEqual([
-      { object: 'Contact', masked: 2, refused: 0, notMasked: 1, notInSnapshot: 1 },
+      {
+        object: 'Contact',
+        masked: 2,
+        refused: 0,
+        notMasked: 1,
+        notInSnapshot: 1,
+        createdByRunUser: 1,
+      },
     ]);
     const shown = shownMaskAnswer(answer);
     expect(shown.posted[0]?.payload?.['objects']).toMatchObject([{ notInSnapshot: 1 }]);

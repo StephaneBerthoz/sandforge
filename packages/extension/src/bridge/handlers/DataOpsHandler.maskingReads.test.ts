@@ -809,6 +809,147 @@ describe('DataOpsHandler — what a masking reads', () => {
         expect(org.row(idOf('003', 9_999))?.Email).toBe(REAL);
       });
 
+      describe('by the user the run writes as, as a flow its updates start makes it', () => {
+        const RUN_USER = '005000000000001AAA';
+        const COLLEAGUE = '005000000000002AAA';
+        const FIELDS = ['Id', 'Email', 'CreatedDate', 'CreatedById'];
+        const madeBy = (creators: string[], prefix = '003'): SlicedRow[] =>
+          creators.map((CreatedById, n) => ({ ...late(idOf(prefix, n + 1)), CreatedById }));
+        /** Two contacts and no lead, where `then` happens once, as the contacts are written. */
+        function writtenWith(
+          then: (contacts: SlicedOrg, leads: SlicedOrg) => void,
+          options: ConstructorParameters<typeof SlicedOrg>[1] = {},
+        ): { contacts: SlicedOrg; leads: SlicedOrg } {
+          let happened = false;
+          const leads = new SlicedOrg([], { objectApiName: 'Lead', fields: FIELDS });
+          const contacts: SlicedOrg = orgOf(
+            [person(1_001), person(1_002)].map((row) => ({ ...row, CreatedById: COLLEAGUE })),
+            {
+              fields: FIELDS,
+              // The org gives it in its short form: the same user all the same.
+              runUser: RUN_USER.slice(0, 15),
+              ...options,
+              afterUpdate: () => {
+                if (happened) return;
+                happened = true;
+                then(contacts, leads);
+              },
+            },
+          );
+          reach(contacts, leads);
+          return { contacts, leads };
+        }
+        const identitiesOf = (org: SlicedOrg): number =>
+          org.journal.filter(({ kind }) => kind === 'identity').length;
+
+        describe.each([
+          ['kept the values first', { snapshot: true }, 'notInSnapshot'],
+          ['kept none', {}, 'createdDuring'],
+        ])('of a run that %s', (_what, keep, field) => {
+          it.each([
+            ['a flow alone', [RUN_USER, RUN_USER], 2],
+            ['a flow and a colleague', [RUN_USER, COLLEAGUE, RUN_USER], 2],
+          ])(
+            'is counted apart, of %s, and the way to a run without it is named',
+            async (_who, creators, own) => {
+              const { contacts } = writtenWith((org) =>
+                madeBy(creators).forEach((row) => org.insert(row)),
+              );
+
+              await run(keep);
+
+              const answer = last('dataops:anonymize:response');
+              expect(answer).toMatchObject({
+                status: 'partial',
+                recordsNotMasked: creators.length,
+                objects: [{ [field]: creators.length, createdByRunUser: own }],
+              });
+              expect(answer?.message).toContain(
+                `Of them, ${own} were created by the user this run writes as (Contact ${own})`,
+              );
+              expect(answer?.message).toContain('--mute-automation');
+              // They keep their values, counted with the others.
+              expect(contacts.rows.filter((row) => row.Email === REAL)).toHaveLength(
+                creators.length,
+              );
+              expect(identitiesOf(contacts)).toBe(1);
+            },
+          );
+
+          it('is none of what a colleague created, and names no way to be rid of it', async () => {
+            writtenWith((org) => madeBy([COLLEAGUE]).forEach((row) => org.insert(row)));
+
+            await run(keep);
+
+            const answer = last('dataops:anonymize:response');
+            expect(answer).toMatchObject({
+              status: 'partial',
+              objects: [{ [field]: 1, createdByRunUser: 0 }],
+            });
+            expect(answer?.message).not.toContain('the user this run writes as');
+            expect(answer?.message).not.toContain('--mute-automation');
+          });
+
+          it('is counted in an object that held none when the run counted it', async () => {
+            writtenWith((_contacts, leads) =>
+              madeBy([RUN_USER, COLLEAGUE], '00Q').forEach((row) => leads.insert(row)),
+            );
+            const templateId = await template(CONTACTS_THEN_LEADS);
+
+            await run({ templateId, objects: ['Contact', 'Lead'], ...keep });
+
+            const answer = last('dataops:anonymize:response');
+            expect(answer).toMatchObject({
+              status: 'partial',
+              objects: [{ objectApiName: 'Contact' }, { notMasked: 2, createdByRunUser: 1 }],
+            });
+            expect((answer?.objects as object[])[0]).not.toHaveProperty('createdByRunUser');
+            expect(answer?.message).toContain('(Lead 1)');
+          });
+
+          it.each([
+            ['the org does not say who the session is', { runUser: undefined }],
+            ['the object shows no creator', { fields: ['Id', 'Email', 'CreatedDate'] }],
+          ])('is not told when %s, and the record is counted still', async (_why, options) => {
+            writtenWith((org) => madeBy([RUN_USER]).forEach((row) => org.insert(row)), options);
+
+            await run(keep);
+
+            const answer = last('dataops:anonymize:response');
+            expect(answer).toMatchObject({ status: 'partial', objects: [{ [field]: 1 }] });
+            expect((answer?.objects as object[])[0]).not.toHaveProperty('createdByRunUser');
+            expect(answer?.message).not.toContain('the user this run writes as');
+          });
+        });
+
+        it('is counted with those the run met on a page of its own, once the flow had made them', async () => {
+          // One behind what it was writing, one past it, on a page it had not read.
+          const { contacts } = writtenWith((org) => {
+            org.insert({ ...late(idOf('003', 1)), CreatedById: RUN_USER });
+            org.insert({ ...late(idOf('003', 9_999)), CreatedById: RUN_USER });
+          });
+          for (let n = 2_001; n <= 4_600; n++) {
+            contacts.rows.push({ ...person(n), CreatedById: COLLEAGUE });
+          }
+
+          await run({ snapshot: true });
+
+          expect(last('dataops:anonymize:response')).toMatchObject({
+            recordsNotInSnapshot: 2,
+            objects: [{ notInSnapshot: 2, createdByRunUser: 2 }],
+          });
+        });
+
+        it('asks the org nothing more of a run behind which nothing came', async () => {
+          const { contacts } = writtenWith(() => undefined);
+
+          await run({ snapshot: true });
+
+          expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+          expect(identitiesOf(contacts)).toBe(0);
+        });
+      });
+
       it('is not counted when it falls outside the filter of the run', async () => {
         const org = writtenThen(2, (o) => o.insert(late()));
 
