@@ -20,7 +20,6 @@ import {
   main,
   parseArgs,
   sourceReadsLine,
-  sourceRequestsReadOf,
 } from './sandforge-autopilot';
 import { countingConnection, largeOrg } from '../src/test/largeOrg';
 import { commandOf } from './invocation.js';
@@ -392,9 +391,6 @@ describe('sandforge-autopilot — what a plan copies', () => {
     expect(sourceReadsLine(api, 'SRC', { scan: 9, fit: 18, recordTypes: 3 })).toContain(
       'beside them, the scan, the fit and the read of the record types read 30 request(s) of SRC',
     );
-    expect(sourceRequestsReadOf(9, { requestsRead: 0 })).toEqual({ scan: 9 });
-    expect(sourceRequestsReadOf(9, undefined, 2)).toEqual({ scan: 9, recordTypes: 2 });
-    expect(sourceRequestsReadOf(undefined, undefined)).toBeUndefined();
   });
 
   it('refuses a run past --max-total under its code, and says what a plan-only run would meet', async () => {

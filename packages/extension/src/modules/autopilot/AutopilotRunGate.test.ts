@@ -426,6 +426,14 @@ describe('gateAutopilotWrite', () => {
     expect(sourceReadBeforeOf(undefined, { requestsRead: 19 })).toEqual({ fit: 19 });
     expect(sourceReadBeforeOf(0, { requestsRead: 0 })).toBeUndefined();
     expect(sourceReadBeforeOf(undefined, undefined)).toBeUndefined();
+    // And what a dry run of the command reads beside them.
+    expect(sourceReadBeforeOf(9, undefined, { recordTypes: 2, lookups: undefined })).toEqual({
+      scan: 9,
+      recordTypes: 2,
+    });
+    expect(sourceReadBeforeOf(undefined, undefined, { recordTypes: 0, lookups: 4 })).toEqual({
+      lookups: 4,
+    });
   });
 
   it('lets through, unasked, a plan whose reads the source has the requests for, or would not say it has', async () => {

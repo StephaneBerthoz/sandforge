@@ -131,6 +131,7 @@ import {
   autopilotSourceApiCheck,
   autopilotWritePlan,
   objectsThePlanWrites,
+  sourceReadBeforeOf,
   AUTOPILOT_FIT_CODES,
   AUTOPILOT_GATE_CODES,
 } from '../src/modules/autopilot/AutopilotRunGate.js';
@@ -205,11 +206,7 @@ import {
   readPlanValidationRules,
   refusedByRuleLine,
 } from '../src/modules/autopilot/autopilotValidationRules.js';
-import type {
-  AutopilotFitReport,
-  AutopilotOneLineTexts,
-  AutopilotPlanValidationRules,
-} from '@sandforge/shared';
+import type { AutopilotOneLineTexts, AutopilotPlanValidationRules } from '@sandforge/shared';
 import { plannedOneLineTexts } from '../src/modules/autopilot/oneLineTexts.js';
 import { shortTextsSummaryLines } from '../src/modules/forge/anonymizedAsWritten.js';
 import { namesInTextsLines, pastWords } from '../src/modules/dataops/namesInTexts.js';
@@ -1266,12 +1263,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       )
     : undefined;
   // And beside them, what the scan, the fit and those reads took of it before any gate.
-  const sourceRequestsRead = sourceRequestsReadOf(
-    scanRequests,
-    fit?.report,
-    recordTypesRead,
-    pastTheCut?.requests,
-  );
+  const sourceRequestsRead = sourceReadBeforeOf(scanRequests, fit?.report, {
+    recordTypes: recordTypesRead,
+    lookups: pastTheCut?.requests,
+  });
   if (sourceApi) log(sourceReadsLine(sourceApi, args.source, sourceRequestsRead));
   // The target's validation rules on the objects the plan writes records of,
   // read as Sync's simulation reads them and never evaluated: each that may
@@ -2182,27 +2177,6 @@ export function sourceReadsLine(
     `${line}; beside them, ${who} read ${scan + fit + recordTypes + lookups} request(s) of ` +
     `${source} to make the plan`
   );
-}
-
-/**
- * The requests the scan, the fit and a dry run's reads of the record types
- * and of the lookups past a cut took of the source to make a plan, as
- * `--json` says them under `writeGate.sourceRequestsRead`; absent when none
- * were counted.
- */
-export function sourceRequestsReadOf(
-  scan: number | undefined,
-  fit: Pick<AutopilotFitReport, 'requestsRead'> | undefined,
-  recordTypes = 0,
-  lookups = 0,
-): { scan?: number; fit?: number; recordTypes?: number; lookups?: number } | undefined {
-  const read = {
-    ...(scan !== undefined && scan > 0 ? { scan } : {}),
-    ...(fit !== undefined && fit.requestsRead > 0 ? { fit: fit.requestsRead } : {}),
-    ...(recordTypes > 0 ? { recordTypes } : {}),
-    ...(lookups > 0 ? { lookups } : {}),
-  };
-  return Object.keys(read).length > 0 ? read : undefined;
 }
 
 /**
