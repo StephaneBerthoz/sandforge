@@ -397,6 +397,7 @@ import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicP
 import { commandLineSaltKeeper } from '../src/modules/frozendataset/FrozenSalt.js';
 import { toolingReadOf } from '../src/core/precheck/readOrgClassification.js';
 import { syncNamesOf } from '../src/modules/sync/syncNames.js';
+import { textsOwedSaid } from '../src/modules/sync/textsOwed.js';
 import {
   syncAnonymizationLines,
   syncAnonymizationOf,
@@ -3300,6 +3301,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       : []) {
       log(line);
     }
+    const owed = textsOwedSaid(simulation.objects);
+    if (owed !== undefined) log(`  ${owed}`);
     log(`\ndone in ${elapsed}ms`);
     if (verdict) sayDryRunVerdict(verdict, say);
     return;
@@ -3616,6 +3619,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   for (const line of result.anonymization ? syncAnonymizationLines(result.anonymization) : []) {
     log(`  ${line}`);
   }
+  const owed = textsOwedSaid(objects as Parameters<typeof textsOwedSaid>[0]);
+  if (owed !== undefined) log(`  ${owed}`);
   const count = created.reduce((sum, object) => sum + object.ids.length, 0);
   const over = overwritten.reduce((sum, object) => sum + object.ids.length, 0);
   if (over > 0) {

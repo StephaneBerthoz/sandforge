@@ -1999,6 +1999,7 @@
       "deleteFailed_other": "{{count}} exclusões recusadas pelo destino",
       "deletionsNotCarried": "Desta vez as exclusões não foram aplicadas: as notas deste objeto dizem por quê.",
       "filterNotFollowed": "O filtro lê {{reads}}, que pode mudar sem que o registro seja editado: um registro que entrou assim no filtro não foi lido. \"Executar completo na próxima vez\", na aba Salvas, faz uma execução ler todos.",
+      "textsOwed": "Alguns textos deste objeto não são gravados desde {{time}}, porque os nomes de {{names}} não puderam ser lidos, e uma execução delta lê apenas o que mudou. Dê ao usuário acesso de leitura a {{names}}, aos seus campos e aos seus registros e use \"Executar completo na próxima vez\", na aba Salvas.",
       "deletionsNotLooked": {
         "noPoint": "As exclusões não foram procuradas: nenhuma execução anterior deste objeto diz desde quando. Um registro que a origem excluiu antes desta execução permanece no destino.",
         "notReached": "A execução terminou antes de procurar os registros excluídos na origem: a próxima os procura."
@@ -2266,6 +2267,7 @@
       "resetDelta": "Executar completo na próxima vez",
       "resetDeltaNamed": "Executar {{name}} completo na próxima vez",
       "resetDone": "A próxima execução de {{name}} lê tudo.",
+      "textsOwed": "Alguns textos de {{objects}} não são gravados desde {{time}}, porque os nomes de {{names}} não puderam ser lidos. Dê ao usuário acesso de leitura a {{names}}, aos seus campos e aos seus registros e use \"Executar completo na próxima vez\": a próxima execução os grava.",
       "export": "Exportar…",
       "exportNamed": "Exportar {{name}} para um arquivo",
       "import": "Importar…",

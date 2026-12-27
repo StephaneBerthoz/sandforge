@@ -386,6 +386,40 @@ describe('sandforge-sync --config-file', () => {
     );
   });
 
+  it('says the texts an earlier run left out and this one read past, with what writes them', async () => {
+    engine.run = async (_deps, config) => ({
+      ...answered(config),
+      objectResults: [
+        {
+          objectApiName: 'Account',
+          operation: 'upsert',
+          processed: 0,
+          success: 0,
+          failed: 0,
+          skipped: 0,
+          conflictCount: 0,
+          errors: [],
+          delta: {
+            read: 'delta',
+            changed: 0,
+            deletionsChecked: false,
+            deleted: 0,
+            deleteFailed: 0,
+            textsOwed: { since: '2026-10-14T08:01:00.000Z', names: ['Contact'] },
+          },
+        },
+      ],
+    });
+
+    await main(argv('--config-file', file, '--store', store, '--source', 'SRC', '--target', 'TGT'));
+
+    expect(stdout).toContain(
+      '\n  texts of Account that may say a name of Contact are not written since ' +
+        '2026-10-14T08:01:00.000Z',
+    );
+    expect(stdout).toContain('or its mode set to full\n');
+  });
+
   it('dates in its summary when the run first wrote, an update before its first creation included', async () => {
     // The sweep of its removal starts there: the tasks the target's flows
     // opened on what it updated first were left out of a window that began

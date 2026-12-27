@@ -798,6 +798,61 @@ describe('SyncScheduleExecutor', () => {
       ]);
     });
 
+    it('announces as a warning a run that succeeded and read past texts an earlier one left out', async () => {
+      const entry = createScheduleEntry({
+        notifyOnComplete: true,
+        notifyOnFailure: false,
+        nextRunAt: '2026-03-27T09:00:00.000Z',
+      });
+      const run = createSuccessResult();
+      run.objectResults = [
+        {
+          objectApiName: 'Case',
+          operation: 'upsert',
+          processed: 0,
+          success: 0,
+          failed: 0,
+          skipped: 0,
+          conflictCount: 0,
+          errors: [],
+          delta: {
+            read: 'delta',
+            changed: 0,
+            deletionsChecked: false,
+            deleted: 0,
+            deleteFailed: 0,
+            textsOwed: { since: '2026-03-20T09:00:00.000Z', names: ['Contact'] },
+          },
+        },
+      ];
+      deps = createMockDeps({
+        // Partial mock: SyncScheduleStore's private configStore ctor member can't be structurally mocked
+        scheduleStore: {
+          loadAll: vi.fn(() => [entry]),
+          save: vi.fn(),
+          load: vi.fn(),
+          delete: vi.fn(() => true),
+          list: vi.fn(() => [entry]),
+        } as unknown as SyncScheduleStore,
+        onExecute: vi.fn(async () => run),
+      });
+      executor = new SyncScheduleExecutor(deps);
+      executor.start();
+
+      await executor.tick();
+
+      expect(vi.mocked(deps.notificationCenter.notify).mock.calls.slice(1)).toEqual([
+        [
+          'warning',
+          'Sync schedule completed, with texts still not written',
+          expect.stringContaining(
+            'Daily Account Sync: texts of Case that may say a name of Contact are not written ' +
+              'since 2026-03-20T09:00:00.000Z',
+          ),
+        ],
+      ]);
+    });
+
     it('announces a run whose read of an object the bound cut as one that copied part, not as one whose records failed', async () => {
       // Partial for the cut alone, it was announced "completed with errors:
       // some records failed", of a run the target refused nothing.

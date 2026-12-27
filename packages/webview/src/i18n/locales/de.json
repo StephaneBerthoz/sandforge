@@ -1999,6 +1999,7 @@
       "deleteFailed_other": "{{count}} Löschungen vom Ziel abgelehnt",
       "deletionsNotCarried": "Die Löschungen wurden diesmal nicht übertragen: Die Hinweise dieses Objekts sagen, warum.",
       "filterNotFollowed": "Der Filter liest {{reads}}, was sich ändern kann, ohne dass der Datensatz bearbeitet wird: Ein Datensatz, der so unter den Filter fiel, wurde nicht gelesen. „Nächstes Mal vollständig ausführen“ im Tab Gespeichert lässt einen Lauf alle lesen.",
+      "textsOwed": "Einige Texte dieses Objekts sind seit {{time}} nicht geschrieben, da die Namen aus {{names}} nicht gelesen werden konnten, und ein Delta-Lauf liest nur, was sich geändert hat. Geben Sie dem Benutzer Lesezugriff auf {{names}}, deren Felder und deren Datensätze und verwenden Sie dann „Nächstes Mal vollständig ausführen“ im Tab Gespeichert.",
       "deletionsNotLooked": {
         "noPoint": "Nach Löschungen wurde nicht gesucht: Kein früherer Lauf dieses Objekts sagt, seit wann. Ein Datensatz, den die Quelle vor diesem Lauf gelöscht hat, bleibt im Ziel.",
         "notReached": "Der Lauf endete, bevor er nach den in der Quelle gelöschten Datensätzen suchte: Der nächste Lauf sucht nach ihnen."
@@ -2266,6 +2267,7 @@
       "resetDelta": "Nächstes Mal vollständig ausführen",
       "resetDeltaNamed": "{{name}} nächstes Mal vollständig ausführen",
       "resetDone": "Der nächste Lauf von {{name}} liest alles.",
+      "textsOwed": "Einige Texte von {{objects}} sind seit {{time}} nicht geschrieben, da die Namen aus {{names}} nicht gelesen werden konnten. Geben Sie dem Benutzer Lesezugriff auf {{names}}, deren Felder und deren Datensätze und verwenden Sie dann „Nächstes Mal vollständig ausführen“: Die nächste Ausführung schreibt sie.",
       "export": "Exportieren…",
       "exportNamed": "{{name}} als Datei exportieren",
       "import": "Importieren…",

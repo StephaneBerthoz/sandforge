@@ -285,6 +285,18 @@ export type SyncFullReadReason =
   | 'anonymization_rule_changed';
 
 /**
+ * Texts of an object a delta configuration that anonymizes left out of what
+ * it wrote, as the source did not give a name they may say, and that it has
+ * not written since: its next runs read only what changed.
+ */
+export interface SyncTextsOwed {
+  /** When the first run that left some out moved the object's watermark past them. */
+  since: ISODateString;
+  /** The objects whose names could not be read. */
+  names: string[];
+}
+
+/**
  * How an object of a delta configuration was read and what came of it.
  * Absent on an object of a full configuration.
  */
@@ -353,6 +365,13 @@ export interface SyncDeltaOutcome {
    * and the lookup stayed unset for good. Absent when none.
    */
   lookupsOwed?: number;
+  /**
+   * On a delta read: the texts earlier runs left out and this one read past,
+   * until a run reads the object whole with the names it lacked. Absent when
+   * none, and of those this run itself left out, which its `anonymization`
+   * says.
+   */
+  textsOwed?: SyncTextsOwed;
 }
 
 /** Per-object sync configuration */

@@ -1999,6 +1999,7 @@
       "deleteFailed_other": "{{count}} eliminaciones rechazadas por el destino",
       "deletionsNotCarried": "Esta vez no se aplicaron las eliminaciones: las notas de este objeto explican por qué.",
       "filterNotFollowed": "El filtro lee {{reads}}, que puede cambiar sin que se edite el registro: un registro que entró así en el filtro no se leyó. «Ejecutar completo la próxima vez», en la pestaña Guardadas, hace que una ejecución los lea todos.",
+      "textsOwed": "Algunos textos de este objeto no se escriben desde el {{time}}, porque no se pudieron leer los nombres de {{names}}, y una ejecución delta solo lee lo que cambió. Dé al usuario acceso de lectura a {{names}}, a sus campos y a sus registros y use «Ejecutar completo la próxima vez», en la pestaña Guardadas.",
       "deletionsNotLooked": {
         "noPoint": "No se buscaron eliminaciones: ninguna ejecución anterior de este objeto dice desde cuándo. Un registro que el origen eliminó antes de esta ejecución permanece en el destino.",
         "notReached": "La ejecución terminó antes de buscar los registros eliminados en el origen: la siguiente los busca."
@@ -2266,6 +2267,7 @@
       "resetDelta": "Ejecutar completo la próxima vez",
       "resetDeltaNamed": "Ejecutar {{name}} completo la próxima vez",
       "resetDone": "La próxima ejecución de {{name}} lo lee todo.",
+      "textsOwed": "Algunos textos de {{objects}} no se escriben desde el {{time}}, porque no se pudieron leer los nombres de {{names}}. Dé al usuario acceso de lectura a {{names}}, a sus campos y a sus registros y use «Ejecutar completo la próxima vez»: la próxima ejecución los escribe.",
       "export": "Exportar…",
       "exportNamed": "Exportar {{name}} a un archivo",
       "import": "Importar…",

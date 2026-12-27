@@ -8,6 +8,7 @@ import type { SyncScheduleStore } from './SyncScheduleStore.js';
 import { memoryTriggerClaims, type TriggerClaims } from '../automation/TriggerClaims.js';
 import { runReadCutSaid } from './syncReadCap.js';
 import { namesNotReadSaid } from '../dataops/namesInTexts.js';
+import { textsOwedSaid } from './textsOwed.js';
 import { SYNC_ALREADY_RUNNING } from './syncRunLock.js';
 
 /** Dependencies required by SyncScheduleExecutor. */
@@ -337,7 +338,9 @@ export class SyncScheduleExecutor {
           const firstError = result.objectResults.flatMap((o) => o.errors)[0];
           const cut = runReadCutSaid(result);
           const names = namesNotReadSaid(result);
-          const said = [firstError, cut, names].filter((part) => part !== undefined);
+          const said = [firstError, cut, names, textsOwedSaid(result.objectResults)].filter(
+            (part) => part !== undefined,
+          );
           this.deps.notificationCenter.notify(
             'warning',
             firstError !== undefined || said.length === 0
@@ -348,7 +351,16 @@ export class SyncScheduleExecutor {
             `${schedule.name}: ${said.length > 0 ? said.join('; ') : 'some records failed; its entry in the sync history has the details.'}`,
           );
         } else if (schedule.notifyOnComplete) {
-          this.deps.notificationCenter.notify('success', 'Sync schedule completed', schedule.name);
+          // A run that read past texts an earlier one left out wrote all it
+          // was to, and the target still lacks them.
+          const owed = textsOwedSaid(result.objectResults);
+          this.deps.notificationCenter.notify(
+            owed === undefined ? 'success' : 'warning',
+            owed === undefined
+              ? 'Sync schedule completed'
+              : 'Sync schedule completed, with texts still not written',
+            owed === undefined ? schedule.name : `${schedule.name}: ${owed}`,
+          );
         }
       } catch (err: unknown) {
         this.settle(schedule.id, {

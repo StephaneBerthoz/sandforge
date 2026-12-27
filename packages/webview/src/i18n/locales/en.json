@@ -1999,6 +1999,7 @@
       "deleteFailed_other": "{{count}} deletions refused by the target",
       "deletionsNotCarried": "Deletions were not carried this time: the notes of this object say why.",
       "filterNotFollowed": "The filter reads {{reads}}, which can change without the record being edited: a record that came under it that way was not read. Run full next time, on the Saved tab, has a run read them all.",
+      "textsOwed": "Some texts of this object are not written since {{time}}, as the names of {{names}} could not be read, and a delta run reads only what changed. Give the user read access to {{names}}, to their fields and to their records, then use Run full next time, on the Saved tab.",
       "deletionsNotLooked": {
         "noPoint": "Deletions were not looked for: no earlier run of this object says since when. A record the source deleted before this run stays in the target.",
         "notReached": "The run ended before it looked for the records the source deleted: the next run looks for them."
@@ -2266,6 +2267,7 @@
       "resetDelta": "Run full next time",
       "resetDeltaNamed": "Run {{name}} in full next time",
       "resetDone": "The next run of {{name}} reads everything.",
+      "textsOwed": "Some texts of {{objects}} are not written since {{time}}, as the names of {{names}} could not be read. Give the user read access to {{names}}, to their fields and to their records, then use Run full next time: the next run writes them.",
       "export": "Export…",
       "exportNamed": "Export {{name}} as a file",
       "import": "Import…",

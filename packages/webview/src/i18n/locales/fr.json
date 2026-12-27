@@ -1999,6 +1999,7 @@
       "deleteFailed_other": "{{count}} suppressions refusées par la cible",
       "deletionsNotCarried": "Les suppressions n'ont pas été reportées cette fois : les notes de cet objet disent pourquoi.",
       "filterNotFollowed": "Le filtre lit {{reads}}, qui peut changer sans que l'enregistrement soit modifié : un enregistrement entré ainsi dans le filtre n'a pas été lu. « Tout relire la prochaine fois », dans l'onglet Enregistrées, les fait tous relire.",
+      "textsOwed": "Des textes de cet objet ne sont pas écrits depuis le {{time}}, car les noms de {{names}} n'ont pas pu être lus, et une exécution delta ne lit que ce qui a changé. Donnez à l'utilisateur la lecture de {{names}}, de leurs champs et de leurs enregistrements, puis cliquez sur « Tout relire la prochaine fois », dans l'onglet Enregistrées.",
       "deletionsNotLooked": {
         "noPoint": "Les suppressions n'ont pas été recherchées : aucune exécution précédente de cet objet ne dit depuis quand. Un enregistrement supprimé dans la source avant cette exécution reste dans la cible.",
         "notReached": "L'exécution s'est terminée avant de rechercher les enregistrements supprimés dans la source : la suivante les recherche."
@@ -2266,6 +2267,7 @@
       "resetDelta": "Tout relire la prochaine fois",
       "resetDeltaNamed": "Tout relire la prochaine fois pour {{name}}",
       "resetDone": "La prochaine exécution de {{name}} lit tout.",
+      "textsOwed": "Des textes de {{objects}} ne sont pas écrits depuis le {{time}}, car les noms de {{names}} n'ont pas pu être lus. Donnez à l'utilisateur la lecture de {{names}}, de leurs champs et de leurs enregistrements, puis cliquez sur « Tout relire la prochaine fois » : la prochaine exécution les écrit.",
       "export": "Exporter…",
       "exportNamed": "Exporter {{name}} dans un fichier",
       "import": "Importer…",

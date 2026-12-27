@@ -134,6 +134,7 @@ import {
   type SyncAnonymizationDeps,
 } from './syncAnonymization.js';
 import { NamesAwaited } from './namesAwaited.js';
+import { settleTextsOwed, textsOwedAfter } from './textsOwed.js';
 import { leaveTextsOut, requiredTextsOf, type TextsLeftOut } from './textsLeftOut.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import type { SyncRecordTypes } from './syncRecordTypes.js';
@@ -2542,6 +2543,13 @@ export class SyncOrchestrator {
         // With the newest file stamp the run's lookups looked at, which the
         // next run's look past.
         const filesSeen = plannedFiles?.filesSeen;
+        const recordedAt = new Date().toISOString();
+        // With the texts it moves past, left out for names not given.
+        const textsOwed = textsOwedAfter(
+          plan?.read === 'delta' ? plan.textsOwed : undefined,
+          anonymizer?.namesTextsLeftFor(objectConfig.objectApiName) ?? [],
+          recordedAt,
+        );
         try {
           this.deps.deltaStore?.record(config.id, {
             sourceOrgId: config.sourceOrgId,
@@ -2549,7 +2557,8 @@ export class SyncOrchestrator {
             objectApiName: objectConfig.objectApiName,
             watermark,
             fingerprint,
-            recordedAt: new Date().toISOString(),
+            recordedAt,
+            ...(textsOwed ? { textsOwed } : {}),
             ...(filesSeen !== undefined ? { filesSeen } : {}),
             ...(readAt !== undefined ? { readAt } : {}),
             ...(anonymizedWith !== undefined ? { anonymizedWith } : {}),
@@ -2592,6 +2601,11 @@ export class SyncOrchestrator {
             config.propagateDeletes === true,
           ),
         };
+      } else if (
+        clean &&
+        (anonymizer?.namesTextsLeftFor(objectConfig.objectApiName) ?? []).length === 0
+      ) {
+        settleTextsOwed(this.deps.deltaStore, config, objectConfig.objectApiName);
       }
       await push(result);
       // The last object of a cycle is in: the lookups the objects before it

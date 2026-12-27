@@ -8,6 +8,7 @@ import {
   type SyncWatermark,
 } from './SyncDelta';
 import type { SyncCopiedFile } from './SyncFiles';
+import { textsOwedOf } from './textsOwed';
 
 /** Minimal in-memory ConfigStore mock. */
 function createMockConfigStore() {
@@ -218,6 +219,35 @@ describe('SyncConfigStore', () => {
       store.deltaStore().awaitNames!('cfg-1', awaited);
       store.clearDelta('cfg-1');
       expect(kept()).toBeUndefined();
+    });
+  });
+
+  describe('the texts runs left out of an object', () => {
+    const textsOwed = { since: '2026-10-13T09:00:00.000Z', names: ['Contact'] };
+    const orgs = { sourceOrgId: 'src-org', targetOrgId: 'tgt-org' };
+    const owed = () => textsOwedOf(store.loadDelta('cfg-1'), orgs);
+
+    it('are kept on its watermark until a run that keeps none wrote them, the others kept', () => {
+      store.recordWatermark('cfg-1', watermark({ textsOwed }));
+      store.recordWatermark('cfg-1', watermark({ objectApiName: 'Contact', textsOwed }));
+      expect(owed()).toEqual({ ...textsOwed, objects: ['Account', 'Contact'] });
+
+      const settle = store.deltaStore().settleTexts!;
+      settle('cfg-1', { ...orgs, targetOrgId: 'other-org' }, 'Account');
+      expect(owed()?.objects).toEqual(['Account', 'Contact']);
+      settle('cfg-1', orgs, 'Account');
+      expect(owed()?.objects).toEqual(['Contact']);
+      expect(store.loadDelta('cfg-1')).toMatchObject({
+        state: { entries: [watermark(), { objectApiName: 'Contact', textsOwed }] },
+      });
+      expect(owed()).toBeDefined();
+      store.clearDelta('cfg-1');
+      expect(owed()).toBeUndefined();
+    });
+
+    it('changes nothing of a configuration that is owed none', () => {
+      store.deltaStore().settleTexts!('cfg-1', orgs, 'Account');
+      expect(store.loadDelta('cfg-1').kind).toBe('none');
     });
   });
 

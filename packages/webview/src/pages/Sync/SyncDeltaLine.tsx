@@ -76,6 +76,16 @@ export const SyncDeltaLine: React.FC<SyncDeltaLineProps> = ({ delta, simulated, 
           {t('sync.delta.filterNotFollowed', { reads: delta.filterNotFollowed.join(', ') })}
         </p>
       )}
+      {/* Said by the run that left them out, then by none: each later one
+          read past them and ended in success. */}
+      {delta.textsOwed !== undefined && (
+        <p className="text-status-warning" data-testid={testId ? `${testId}-texts` : undefined}>
+          {t('sync.delta.textsOwed', {
+            time: time(delta.textsOwed.since),
+            names: delta.textsOwed.names.join(', '),
+          })}
+        </p>
+      )}
       {delta.deletionError !== undefined && (
         <p className="text-status-error">{t('sync.delta.deletionsNotCarried')}</p>
       )}

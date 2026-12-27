@@ -244,6 +244,26 @@ describe('SyncSchedulePanel', () => {
       ).toBeDefined();
     });
 
+    it('says beside a delta configuration the texts its runs left out, and what writes them', () => {
+      const textsOwed = {
+        since: '2026-06-02T09:00:00.000Z',
+        names: ['Contact'],
+        objects: ['Case', 'Account'],
+      };
+      savedConfigs.value = [
+        // Every run of it reads everything: what is left out, that run says.
+        { ...saved('cfg-1', 'Full one'), mode: 'full', watermarks: 2, textsOwed },
+        { ...saved('cfg-3', 'Running delta'), mode: 'delta', watermarks: 2, textsOwed },
+      ];
+      render(<SyncSchedulePanel onOpenConfig={vi.fn()} />);
+
+      expect(screen.queryByTestId('texts-owed-cfg-1')).toBeNull();
+      const said = screen.getByTestId('texts-owed-cfg-3').textContent ?? '';
+      expect(said).toContain('Some texts of Case, Account are not written since 2026-06-02');
+      expect(said).toContain('the names of Contact could not be read');
+      expect(said).toContain('then use Run full next time');
+    });
+
     it('clears the watermarks by the id, says so once the host answers, and reads the list again', () => {
       savedConfigs.value = [{ ...saved('cfg-3', 'Running delta'), mode: 'delta', watermarks: 2 }];
       render(<SyncSchedulePanel onOpenConfig={vi.fn()} />);

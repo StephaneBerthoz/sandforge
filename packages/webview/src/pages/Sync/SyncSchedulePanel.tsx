@@ -153,6 +153,8 @@ export interface SavedConfigRow {
   mode?: SyncConfigSummary['mode'];
   propagateDeletes?: boolean;
   watermarks?: number;
+  /** The texts its runs left out for names not read, until a full run writes them. */
+  textsOwed?: SyncConfigSummary['textsOwed'];
   /** The orgs it runs between, which its command line names by alias. */
   sourceOrgId?: string;
   targetOrgId?: string;
@@ -166,6 +168,8 @@ export interface SavedConfigRow {
  * first, naming the schedules that run it. A delta configuration says so,
  * and while it holds watermarks offers "Run full next time", which clears
  * them: after a refresh of the target, the one way to read everything again.
+ * It is also what writes the texts its runs left out for names they could not
+ * read, said under it until then.
  */
 const SavedConfigs: React.FC<{
   configs: ReadonlyArray<SavedConfigRow>;
@@ -280,6 +284,17 @@ const SavedConfigs: React.FC<{
                   </Button>
                 </span>
               </div>
+              {config.mode === 'delta' && config.textsOwed && (
+                <p className="text-status-warning" data-testid={`texts-owed-${config.id}`}>
+                  {t('syncParts.savedConfigs.textsOwed', {
+                    objects: config.textsOwed.objects.join(', '),
+                    names: config.textsOwed.names.join(', '),
+                    time:
+                      formatStoredDate(config.textsOwed.since, 'yyyy-MM-dd HH:mm') ??
+                      t('common.dateUnknown'),
+                  })}
+                </p>
+              )}
               {confirmDeleteId === config.id && (
                 <div
                   className="flex flex-wrap items-center gap-(--sf-space-2) rounded-sm border border-(--sf-border) p-(--sf-space-2)"
@@ -500,6 +515,7 @@ export const SyncSchedulePanel: React.FC<SyncSchedulePanelProps> = ({
         mode: c.mode,
         propagateDeletes: c.propagateDeletes,
         watermarks: c.watermarks,
+        textsOwed: c.textsOwed,
         sourceOrgId: c.sourceOrgId,
         targetOrgId: c.targetOrgId,
       })),

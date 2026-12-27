@@ -98,6 +98,8 @@ export class SyncConfigStore {
       load: (configId) => (this.isSaved(configId) ? this.loadDelta(configId) : null),
       record: (configId, watermark) => this.recordWatermark(configId, watermark),
       awaitNames: (configId, awaited) => this.awaitNames(configId, awaited),
+      settleTexts: (configId, orgs, objectApiName) =>
+        this.settleTexts(configId, orgs, objectApiName),
     };
   }
 
@@ -204,6 +206,36 @@ export class SyncConfigStore {
     this.configStore.set(
       `${SYNC_DELTA_PREFIX}${id}`,
       { ...state, ...(awaited ? { namesAwaited: awaited } : {}) },
+      SYNC_DELTA_CATEGORY,
+    );
+  }
+
+  /**
+   * Forget the texts runs left out of an object's records: one that read it
+   * whole, and keeps no watermark, wrote them.
+   */
+  private settleTexts(
+    id: string,
+    orgs: Pick<SyncWatermark, 'sourceOrgId' | 'targetOrgId'>,
+    objectApiName: string,
+  ): void {
+    const current = this.loadDelta(id);
+    if (current.kind !== 'stored') return;
+    const settled = (entry: SyncWatermark): boolean =>
+      entry.textsOwed !== undefined &&
+      entry.sourceOrgId === orgs.sourceOrgId &&
+      entry.targetOrgId === orgs.targetOrgId &&
+      entry.objectApiName === objectApiName;
+    if (!current.state.entries.some(settled)) return;
+    const entries = current.state.entries.map((entry) => {
+      if (!settled(entry)) return entry;
+      const written = { ...entry };
+      delete written.textsOwed;
+      return written;
+    });
+    this.configStore.set(
+      `${SYNC_DELTA_PREFIX}${id}`,
+      { ...current.state, entries },
       SYNC_DELTA_CATEGORY,
     );
   }

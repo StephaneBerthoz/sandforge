@@ -46,6 +46,7 @@ import type { GivenAnswer } from '../../core/precheck/ProductionGuard.js';
 import { grantRefusalWords, type GrantRefusal } from '../../modules/automation/RewindGrants.js';
 import { mutedOfError, muteLines } from '../../modules/forge/AutomationMuteLease.js';
 import { runReadCutSaid } from '../../modules/sync/syncReadCap.js';
+import { textsOwedSaid } from '../../modules/sync/textsOwed.js';
 import { namesNotReadSaid } from '../../modules/dataops/namesInTexts.js';
 import {
   RetryableStepFailure,
@@ -1066,7 +1067,8 @@ const WHOLE_READ_WORDS: Readonly<Record<Exclude<SyncFullReadReason, 'first_run'>
  * read whole for want of a watermark in this store — on a machine, or a
  * command line's store, that never ran the configuration —, those read whole
  * for another reason, a refresh of the target or other anonymization rules,
- * and those read from the last run's watermark. A dry run says what its run
+ * and those read from the last run's watermark, with the texts an earlier run
+ * left out and this one reads past. A dry run says what its run
  * would read, a run what it read: its dry run said "Lead read from the last
  * run's watermark", and the run that followed said only "0 records written …
  * of 0 read".
@@ -1101,6 +1103,8 @@ export function deltaReadWords(
       `${fromWatermark.map((o) => o.objectApiName).join(', ')} read from the last run's watermark`,
     );
   }
+  const owed = textsOwedSaid(objects);
+  if (owed !== undefined) words.push(owed);
   return words;
 }
 

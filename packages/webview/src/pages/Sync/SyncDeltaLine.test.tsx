@@ -134,6 +134,21 @@ describe('SyncDeltaLine', () => {
     expect(screen.queryByTestId('line-owed')).toBeNull();
   });
 
+  it('says the texts earlier runs left out and what writes them, in a simulation too', () => {
+    const textsOwed = { since: '2026-06-02T09:00:00.000Z', names: ['Contact', 'Lead'] };
+    for (const simulated of [false, true]) {
+      const { unmount } = render(
+        <SyncDeltaLine delta={outcome({ textsOwed })} simulated={simulated} testId="line" />,
+      );
+      const said = screen.getByTestId('line-texts').textContent ?? '';
+      expect(said).toContain('the names of Contact, Lead could not be read');
+      expect(said).toContain('then use Run full next time, on the Saved tab');
+      unmount();
+    }
+    lineText(outcome({}));
+    expect(screen.queryByTestId('line-texts')).toBeNull();
+  });
+
   it('says nothing of a watermark where none is ever kept', () => {
     const text = lineText(outcome({ read: 'full', since: undefined, reason: 'not_saved' }));
     expect(text).toContain('not a saved configuration');

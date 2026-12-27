@@ -42,6 +42,7 @@ import * as z from 'zod';
 import type {
   SyncConfig,
   SyncDeltaOutcome,
+  SyncTextsOwed,
   SyncFullReadReason,
   SyncObjectConfig,
 } from '@sandforge/shared';
@@ -106,6 +107,17 @@ export const syncWatermarkSchema = z.object({
   anonymizedWith: z
     .string()
     .regex(/^(?:run|[0-9a-f]{12})(?:\+[a-z]+)?$/)
+    .optional(),
+  /**
+   * The texts runs left out of the object's records, the watermark moved past
+   * them, since when and for the names of which objects: see `textsOwed`. A
+   * run that reads the object whole and leaves none out records over it.
+   */
+  textsOwed: z
+    .object({
+      since: z.iso.datetime(),
+      names: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/)).max(MAX_WATERMARKS),
+    })
     .optional(),
 });
 
@@ -172,6 +184,12 @@ export interface SyncDeltaStore {
    * there is none. A run leaves no watermark where it was for them without it.
    */
   awaitNames?(configId: string, awaited: SyncDeltaState['namesAwaited']): void;
+  /** The texts of an object that runs left out were written, by a run that keeps no watermark. */
+  settleTexts?(
+    configId: string,
+    orgs: Pick<SyncWatermark, 'sourceOrgId' | 'targetOrgId'>,
+    objectApiName: string,
+  ): void;
 }
 
 /** JSON with the keys of every object sorted and `undefined` left out. */
@@ -235,6 +253,8 @@ export type ObjectReadPlan =
       fingerprint: string;
       filesSeen?: string;
       readAt?: string;
+      /** The texts earlier runs left out, which this read passes over (`SyncDeltaOutcome.textsOwed`). */
+      textsOwed?: SyncTextsOwed;
       /** What the object's filter reads that this read does not follow (`filterNotFollowed`). */
       notFollowed?: string[];
     }
@@ -363,6 +383,7 @@ export function planObjectRead(
     fingerprint,
     ...(entry.filesSeen !== undefined ? { filesSeen: entry.filesSeen } : {}),
     ...(entry.readAt !== undefined ? { readAt: entry.readAt } : {}),
+    ...(entry.textsOwed !== undefined ? { textsOwed: entry.textsOwed } : {}),
   };
 }
 
@@ -824,6 +845,7 @@ export function deltaOutcomeOf(
           ...(plan.notFollowed && plan.notFollowed.length > 0
             ? { filterNotFollowed: plan.notFollowed }
             : {}),
+          ...(plan.textsOwed ? { textsOwed: plan.textsOwed } : {}),
         }
       : {
           reason: plan.reason,

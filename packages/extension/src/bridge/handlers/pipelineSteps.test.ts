@@ -826,6 +826,30 @@ describe('registerPipelineSteps', () => {
       }
     });
 
+    it('says of a run, and of its dry run, the texts it read past that an earlier one left out', () => {
+      const objects = [
+        {
+          objectApiName: 'Case',
+          delta: {
+            read: 'delta' as const,
+            changed: 0,
+            deletionsChecked: false,
+            deleted: 0,
+            deleteFailed: 0,
+            textsOwed: { since: '2026-03-01T00:00:00.000Z', names: ['Contact'] },
+          },
+        },
+      ];
+      for (const ran of [true, false]) {
+        expect(deltaReadWords(objects, ran)).toEqual([
+          "Case read from the last run's watermark",
+          expect.stringMatching(
+            /^texts of Case that may say a name of Contact are not written since 2026-03-01T.*Run full next time/,
+          ),
+        ]);
+      }
+    });
+
     it('says of a run that follows a refresh of its target that every record was read for it', () => {
       const read = (objectApiName: string, reason: 'target_refreshed' | 'scope_changed') => ({
         objectApiName,

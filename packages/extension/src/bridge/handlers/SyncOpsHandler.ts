@@ -66,6 +66,7 @@ import {
   guardRefusalCode,
 } from './HandlerTypes.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
+import { textsOwedOf } from '../../modules/sync/textsOwed.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
 import { RUN_CANCELLED, contactPointsAudit } from '../../modules/forge/forgeAudit.js';
 import { toSaveOutcomes } from '../../core/common/existingRecordMatch.js';
@@ -1033,6 +1034,7 @@ export class SyncOpsHandler implements DomainHandler {
       const configs = this.syncConfigStore.list();
       const summaries: SyncConfigSummary[] = configs.map((c) => {
         const delta = this.syncConfigStore.loadDelta(c.id);
+        const textsOwed = textsOwedOf(delta, c);
         return {
           id: c.id,
           name: c.name,
@@ -1041,6 +1043,7 @@ export class SyncOpsHandler implements DomainHandler {
           mode: c.mode,
           propagateDeletes: c.propagateDeletes === true,
           watermarks: delta.kind === 'stored' ? delta.state.entries.length : 0,
+          ...(textsOwed ? { textsOwed } : {}),
           sourceOrgId: c.sourceOrgId,
           targetOrgId: c.targetOrgId,
         };

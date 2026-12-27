@@ -24,6 +24,7 @@ import {
   type SyncWatermark,
 } from './SyncDelta.js';
 import { syncAnonymizationLines } from './syncAnonymization.js';
+import { textsOwedSaid } from './textsOwed.js';
 import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
 import { DeterministicPseudonymizer } from '../frozendataset/DeterministicPseudonymizer.js';
 import { fingerprintOf } from '../frozendataset/FrozenSalt.js';
@@ -677,21 +678,28 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     if (first?.kind === 'stored') {
       for (const entry of first.state.entries) store.recordWatermark(run.id, entry);
     }
-    return async () => {
-      for (const object of Object.keys(written)) delete written[object];
-      const result = await new SyncOrchestrator({
+    const orchestrator = () =>
+      new SyncOrchestrator({
         ...deps,
         deltaStore: store.deltaStore(),
         // Past what every record carries, and the five minutes a run reads again.
         deltaReads: { ...deltaOf(run).deltaReads!, latestModstamp: async () => LATER },
-      }).execute(run);
+      });
+    const next = async (as: SyncConfig = run) => {
+      for (const object of Object.keys(written)) delete written[object];
+      const result = await orchestrator().execute(as);
       return {
         wrote: Object.values(written).reduce((sum, rows) => sum + rows.length, 0),
         status: result.status,
         unread: result.anonymization?.namesInTexts?.unread,
         said: syncAnonymizationLines(result.anonymization!).join('\n'),
+        owed: textsOwedSaid(result.objectResults),
       };
     };
+    return Object.assign(next, {
+      store,
+      simulated: async () => textsOwedSaid((await orchestrator().simulate(run)).objects),
+    });
   }
   /** Has the source answer the reads of an object's names by an error, until told otherwise. */
   function failing(deps: SyncOrchestratorDeps, object: string, errorCode: string) {
@@ -765,6 +773,47 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
       unread: [{ next: 'changed' }],
     });
     expect(await next()).toMatchObject({ wrote: 0, status: 'success' });
+  });
+
+  it('says at each run, a simulation too, the texts earlier ones left out, until one reads the objects whole with the names', async () => {
+    const run = orgs();
+    const access = failing(run.deps, 'Contact', 'INVALID_FIELD');
+    const next = runsOf(run);
+
+    // The run that leaves them out says so itself, and how to have them written.
+    expect(await next()).toMatchObject({ status: 'partial', owed: undefined });
+    const later = await next();
+    expect(later).toMatchObject({ wrote: 0, status: 'success' });
+    expect(later.owed).toMatch(
+      /^texts of Account, Case, CaseComment that may say a name of Contact are not written since \d{4}-/,
+    );
+    expect(later.owed).toContain('give the user read access to Contact');
+    expect(await next.simulated()).toBe(later.owed);
+
+    // Access given is not enough: the records did not change, and are not read again.
+    access.fails = false;
+    expect(await next()).toMatchObject({ wrote: 0, owed: later.owed });
+
+    next.store.clearDelta('config-1');
+    expect(await next()).toMatchObject({ wrote: 4, status: 'success', owed: undefined });
+    expect(run.written.Case[0].Subject).toBe(`${MARIE.first} ${MARIE.last} called`);
+    expect(await next()).toMatchObject({ wrote: 0, owed: undefined });
+  });
+
+  it('says it no more once the configuration, set to full, wrote them', async () => {
+    const run = orgs();
+    const access = failing(run.deps, 'Contact', 'INVALID_FIELD');
+    const next = runsOf(run);
+    const whole = config(undefined, { mode: 'full' });
+    await next();
+
+    // Without the names, a full run leaves them out again.
+    expect(await next(whole)).toMatchObject({ wrote: 4, status: 'partial' });
+    expect((await next()).owed).toContain('texts of Account, Case, CaseComment');
+
+    access.fails = false;
+    expect(await next(whole)).toMatchObject({ wrote: 4, status: 'success' });
+    expect(await next()).toMatchObject({ wrote: 0, status: 'success', owed: undefined });
   });
 
   it('leaves what a colleague changed in the target after a run whose names were refused', async () => {

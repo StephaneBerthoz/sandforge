@@ -11,6 +11,7 @@ import type {
   SyncEncryptedFieldsMasked,
   SyncFilterNotFollowed,
   SyncSimulationResult,
+  SyncTextsOwed,
   SyncWriteOrder,
 } from '../sync.types.js';
 import type { ExportFormat } from '../reporting.types.js';
@@ -266,6 +267,8 @@ export interface SyncConfigSummary {
   propagateDeletes?: boolean;
   /** How many of its objects hold a watermark: what "Run full next time" clears. */
   watermarks?: number;
+  /** The texts its runs left out for names the source did not give, and the objects they are of. */
+  textsOwed?: SyncTextsOwed & { objects: string[] };
   /** The org it reads from, by its id in the registry: what its command line names by alias. */
   sourceOrgId?: string;
   /** The org it writes to, by its id in the registry. */

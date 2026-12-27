@@ -471,6 +471,29 @@ describe('the saved configurations and "Run full next time"', () => {
     });
   });
 
+  it('lists with it the texts its runs left out, by object, until a full run writes them', async () => {
+    store.recordWatermark('cfg-delta', {
+      sourceOrgId: 'src-org',
+      targetOrgId: 'tgt-org',
+      objectApiName: 'Case',
+      watermark: '2026-10-13T09:00:00.000Z',
+      fingerprint: 'a'.repeat(64),
+      recordedAt: '2026-10-13T09:01:00.000Z',
+      textsOwed: { since: '2026-10-12T09:00:00.000Z', names: ['Contact'] },
+    });
+
+    await handler.handle(
+      inboundRequest({ id: 'list-owed', type: 'sync:config:list', timestamp: Date.now() }),
+    );
+
+    expect(posted(deps, 'sync:config:list:response')[0].payload.configs).toEqual([
+      expect.objectContaining({
+        id: 'cfg-delta',
+        textsOwed: { since: '2026-10-12T09:00:00.000Z', names: ['Contact'], objects: ['Case'] },
+      }),
+    ]);
+  });
+
   it('lists each configuration with its mode, its deletions and how many watermarks it holds', async () => {
     store.save({ ...deltaConfig(), id: 'cfg-full', mode: 'full', propagateDeletes: undefined });
 
