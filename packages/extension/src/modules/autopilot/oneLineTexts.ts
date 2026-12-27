@@ -37,6 +37,7 @@ import {
   everythingKindOf,
   shortTextsOf,
 } from '../dataops/everyPersonalField.js';
+import { hiddenNamesOf, NAME_HIDDEN } from '../dataops/hiddenNames.js';
 import { idLists, inPool } from '../dataops/RecordRemoval.js';
 import { redactShortTexts, valuesOfTheRow, type ShortText } from '../dataops/valuesOfTheRow.js';
 import { AnonymizedAsWritten } from '../forge/anonymizedAsWritten.js';
@@ -63,9 +64,6 @@ const NAMES_PAGE = 2000;
 
 /** Objects of a plan whose target is asked for its fields at a time. */
 const DESCRIBED_AT_ONCE = 10;
-
-/** The code an org refuses a column with that the user may not see. */
-const COLUMN_NOT_SHOWN = 'INVALID_FIELD';
 
 /** The source's describes of the objects of a plan, as its scan read them. */
 export type SourceDescribes = ReadonlyMap<string, { fields: readonly FieldDescribeResult[] }>;
@@ -179,17 +177,10 @@ function copiedOf({ objects, recordCounts }: OneLineTextsScope): string[] {
   );
 }
 
-/**
- * Whether the user may not see a field that holds a name of the object's
- * people. Its names cannot be told then, and the texts are not read for them:
- * that is said, where a run that found nobody to look for says nothing.
- */
-function hidesAName(objectApiName: string, fields: readonly FieldInfo[]): boolean {
-  const shown = new Set(fields.map((field) => field.name));
-  const people =
-    ['Contact', 'Lead', 'Individual'].includes(objectApiName) ||
-    (objectApiName === 'Account' && shown.has('IsPersonAccount'));
-  return people && !(shown.has('FirstName') && shown.has('LastName'));
+/** Whether the user does not see a name of the object's people: said, as its texts are read for none. */
+function hidesAName(objectApiName: string, fields: ReadonlyArray<{ name: string }>): boolean {
+  const shown = fields.map(({ name }) => name);
+  return hiddenNamesOf(objectApiName, shown).length > 0;
 }
 
 /**
@@ -302,8 +293,8 @@ export class OneLineTexts {
     const copied = copiedOf(this.run);
     for (const objectApiName of copied) {
       const described = this.run.describes.get(objectApiName);
-      if (described && hidesAName(objectApiName, fieldInfosOf(described.fields))) {
-        this.names.notRead(objectApiName, COLUMN_NOT_SHOWN);
+      if (described && hidesAName(objectApiName, described.fields)) {
+        this.names.notRead(objectApiName, NAME_HIDDEN);
       }
     }
     await this.names.readAhead(
@@ -422,7 +413,7 @@ export async function plannedOneLineTexts(
       shortTexts.push({ objectApiName, fields: texts[at].map(({ name }) => name).sort() });
     }
     if (hidesAName(objectApiName, sourceFieldsOf(scope, objectApiName))) {
-      unread.push({ objectApiName, code: COLUMN_NOT_SHOWN });
+      unread.push({ objectApiName, code: NAME_HIDDEN });
     }
   }
   // All the objects at once: they share the bound on the names a run keeps.

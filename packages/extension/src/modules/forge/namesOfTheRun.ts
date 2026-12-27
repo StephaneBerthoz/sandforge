@@ -37,6 +37,7 @@ import {
   type ParentObject,
 } from '../dataops/parentsOfTexts.js';
 import { RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
+import { hiddenNamesOf, NAME_HIDDEN } from '../dataops/hiddenNames.js';
 import { isFirstNameField, isOtherFirstNameField } from '../dataops/shortTextRedaction.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import { askedAgain, pagesAskedAgain } from '../../core/common/passingFailure.js';
@@ -344,6 +345,18 @@ export function columnsOf(person: NameFields['person']): Array<string | undefine
   return person ? [person.first, person.middle, person.last, ...(person.others ?? [])] : [];
 }
 
+/**
+ * Whether the source hides from its user the first or the last name of an
+ * object's people, looked for in no text then. Beside one the user chose to
+ * write as read, nothing was to be looked for.
+ */
+function hidesAName({ as, fields }: Known): boolean {
+  const { objectApiName, selected } = as;
+  const hidden = hiddenNamesOf(objectApiName, shownOf(fields)).length;
+  const chosen = selected.includes('FirstName') || selected.includes('LastName');
+  return hidden === 2 || (hidden === 1 && chosen);
+}
+
 /** An object the run copies, as its names are told; undefined for any other. */
 async function knownOf(
   objectApiName: string,
@@ -571,7 +584,13 @@ export class NamesOfTheRun {
     for (const [objectApiName, { fieldInfos: fields, records }] of read) {
       if (!run.copied(objectApiName)) continue;
       const as = run.as(objectApiName, fields);
-      this.objects.set(objectApiName, { as, names: nameFieldsOf(as), fields });
+      const object = { as, names: nameFieldsOf(as), fields };
+      this.objects.set(objectApiName, object);
+      const people =
+        objectApiName === 'Account'
+          ? records.filter((record) => record['IsPersonAccount'] !== false)
+          : records;
+      if (people.length > 0 && hidesAName(object)) this.notRead(objectApiName, NAME_HIDDEN);
       this.take(as, records);
     }
     for (const objectApiName of this.objects.keys()) this.note(read.get(objectApiName)!.records);
@@ -594,6 +613,7 @@ export class NamesOfTheRun {
         const object = await askedAgain(() => knownOf(objectApiName, run), run.stopped);
         if (!object) continue;
         this.objects.set(objectApiName, object);
+        await this.tellHidden(object, run);
         const select = readAheadOf(object);
         if (!select || this.full(object)) continue;
         // One past the bound: the run says it met it. A sample's pages go by
@@ -616,6 +636,25 @@ export class NamesOfTheRun {
         this.miss(objectApiName, err);
       }
     }
+  }
+
+  /**
+   * Keep, for the run to say, an object of which the source hides the first or
+   * the last name from its user, once it answers one record the run copies: a
+   * person account, of the accounts of an org that has some.
+   */
+  private async tellHidden(object: Known, run: NamesRead): Promise<void> {
+    const { objectApiName } = object.as;
+    const said = this.unread.some((each) => each.objectApiName === objectApiName);
+    if (said || !hidesAName(object)) return;
+    const [one] = await askedAgain(async () => {
+      if (objectApiName === 'Account') {
+        return run.query(namesStatement('Account', ['Id'], 'IsPersonAccount = true', 1));
+      }
+      for await (const page of run.pages(objectApiName, ['Id'], 1)) return page;
+      return [];
+    }, run.stopped);
+    if (one) this.notRead(objectApiName, NAME_HIDDEN);
   }
 
   /** Whether it keeps no name more of an object, and says so already: the rest is read for nothing. */

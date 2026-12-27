@@ -15,6 +15,7 @@ import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedField } from './DataQualityScanner.js';
 import { addressPartsOf, everyPersonalField } from './everyPersonalField.js';
 import { suggestMaskingRule } from './maskingSuggestion.js';
+import { hiddenNamesOf } from './hiddenNames.js';
 import type { OrgSession } from './RecordRemoval.js';
 import {
   detectPersonalData,
@@ -185,6 +186,10 @@ async function inventoryObject(
 
   const nameField = subjectNameField(described);
   const hidden = hiddenClassifiedFields(described.fields, classified);
+  const hiddenNames = hiddenNamesOf(
+    requested,
+    described.fields.map((field) => field.name),
+  );
   return {
     status: 'scanned',
     objectApiName: requested,
@@ -197,6 +202,7 @@ async function inventoryObject(
       ? { classificationError: orgClassification.refused }
       : {}),
     ...(hidden.length > 0 ? { hiddenClassified: hidden } : {}),
+    ...(hiddenNames.length > 0 ? { hiddenNames } : {}),
   };
 }
 

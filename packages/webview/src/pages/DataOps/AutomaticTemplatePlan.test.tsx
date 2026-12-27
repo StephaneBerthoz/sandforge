@@ -59,6 +59,22 @@ describe('AutomaticTemplatePlan', () => {
     expect(screen.getByText(/--object/)).toBeTruthy();
   });
 
+  it('says a first or a last name hidden from the user, what stays of it, and the access to give', () => {
+    const { rerender } = render(<AutomaticTemplatePlan plan={PLAN} />);
+    expect(screen.queryByTestId('automatic-plan-hidden-names')).toBeNull();
+
+    rerender(
+      <AutomaticTemplatePlan
+        plan={{ ...PLAN, hiddenNames: [{ objectApiName: 'Contact', fieldApiName: 'FirstName' }] }}
+      />,
+    );
+    expect(screen.getByTestId('automatic-plan-hidden-names').textContent).toBe(
+      'Names of people hidden from you: Contact.FirstName. They are not masked, and a text may ' +
+        'still say them. Give the connected user Read and Edit access to them (field-level ' +
+        'security, in a permission set) to have them masked, and looked for in the texts.',
+    );
+  });
+
   it('says an object the org classifies with no rule masked in nothing, with the access to give', () => {
     render(
       <AutomaticTemplatePlan

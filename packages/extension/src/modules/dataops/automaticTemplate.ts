@@ -11,7 +11,8 @@
  *
  * A field field-level security hides from the connected user is not in the
  * describe, so not found, and not masked: a field the org classifies that way
- * is named, and the plan says the others cannot be.
+ * is named, and so are the first and the last name of people, which every
+ * person has. The plan says the others cannot be.
  */
 
 import type {
@@ -147,6 +148,11 @@ export async function planAutomaticTemplate(
     for (const hidden of scan.hiddenClassified ?? []) {
       plan.hidden.push({ objectApiName: scan.objectApiName, fieldApiName: hidden.fieldApiName });
     }
+    const names = (scan.hiddenNames ?? []).map((fieldApiName) => ({
+      objectApiName: scan.objectApiName,
+      fieldApiName,
+    }));
+    if (names.length > 0) plan.hiddenNames = [...(plan.hiddenNames ?? []), ...names];
     // The order of the describe, as a template's rules read: the inventory
     // sorts by how filled a field is, which a second plan could change.
     const fields = [...scan.fields].sort((a, b) => a.fieldApiName.localeCompare(b.fieldApiName));

@@ -3396,6 +3396,7 @@
       "defaultObjects": "Os objetos que os outros modelos mascaram. Outro objeto é mascarado pela linha de comando, com --object.",
       "unseen": "Um campo que a segurança em nível de campo oculta de você não é lido, portanto não é mascarado.",
       "hidden": "Classificados pela org, ocultos para você, não mascarados: {{fields}}.",
+      "hiddenNames": "Nomes de pessoas ocultos para você: {{fields}}. Eles não são mascarados, e um texto ainda pode contê-los. Dê ao usuário conectado acesso de leitura e edição a eles (segurança em nível de campo, em um conjunto de permissões) para que sejam mascarados e procurados nos textos.",
       "unwritable": "Pessoais, mas nenhuma execução pode escrevê-los: {{fields}}.",
       "objectUnread": "{{object}} não lido: {{message}}",
       "classificationRefused": "{{object}}: não foi lido como a org classifica seus campos ({{message}}); só o detector os apontou.",
@@ -8460,6 +8461,9 @@
       "textsLeftSimulated_one": "{{count}} texto não seria gravado, pois pode citar um desses nomes, a menos que você antes dê ao usuário acesso de leitura a esses objetos, aos seus campos e aos seus registros.",
       "textsLeftSimulated_other": "{{count}} textos não seriam gravados, pois podem citar um desses nomes, a menos que você antes dê ao usuário acesso de leitura a esses objetos, aos seus campos e aos seus registros.",
       "textsLeftNext": "Para que esses textos sejam gravados, dê ao usuário acesso de leitura a esses objetos, aos seus campos e aos seus registros e execute a configuração de novo. Uma inserção não grava um registro pela segunda vez: remova antes os registros que esta execução criou.",
+      "hidden": "{{objects}}: o usuário com que esta execução lê não vê um campo que contém esses nomes, o nome ou o sobrenome de uma pessoa.",
+      "hiddenAccess": "Dê a ele acesso de leitura aos dois (segurança em nível de campo) para que esses nomes sejam procurados.",
+      "hiddenWritten": "O que esta execução gravou mantém seus textos até que uma execução os grave de novo.",
       "verify": "Verificar os valores encontra os nomes completos que ficaram nas cópias."
     },
     "owners": {

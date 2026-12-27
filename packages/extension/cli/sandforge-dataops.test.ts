@@ -2532,6 +2532,30 @@ describe('automaticPlanLines', () => {
     expect(automaticPlanLines(undefined)).toEqual([]);
   });
 
+  it('says a first or a last name hidden from the user, what stays of it, and the way out', () => {
+    const base = {
+      objects: ['Contact'],
+      defaultObjects: false,
+      rules: [{ fieldPattern: 'Contact.LastName', ruleType: 'fake' }],
+      hidden: [],
+      unwritable: [],
+      unread: [],
+      classificationRefused: [],
+      toolingRequests: 1,
+    };
+    const lines = automaticPlanLines({
+      ...base,
+      hiddenNames: [{ objectApiName: 'Contact', fieldApiName: 'FirstName' }],
+    });
+
+    expect(lines).toContain(
+      '    names of people hidden from this user: Contact.FirstName: not masked, and a text may ' +
+        'still say them. Give the user Read and Edit access to them (field-level security, in a ' +
+        'permission set) to have them masked, and looked for in the texts',
+    );
+    expect(automaticPlanLines(base).join('\n')).not.toContain('names of people hidden');
+  });
+
   it('says an object the org classifies with no rule masked in nothing, and why, never masked beside the others', () => {
     const base = {
       objects: ['Contact', 'W64_Gate__c'],

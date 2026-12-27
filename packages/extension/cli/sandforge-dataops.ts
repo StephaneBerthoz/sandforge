@@ -1324,6 +1324,13 @@ export function automaticPlanLines(plan: AutomaticMaskingPlan | undefined): stri
       `    classified by the org, hidden from this user, not masked: ${byObject(plan.hidden)}`,
     );
   }
+  if (plan.hiddenNames && plan.hiddenNames.length > 0) {
+    lines.push(
+      `    names of people hidden from this user: ${byObject(plan.hiddenNames)}: not masked, and ` +
+        'a text may still say them. Give the user Read and Edit access to them (field-level ' +
+        'security, in a permission set) to have them masked, and looked for in the texts',
+    );
+  }
   if (plan.unwritable.length > 0) {
     lines.push(`    personal, but no run may write them: ${byObject(plan.unwritable)}`);
   }

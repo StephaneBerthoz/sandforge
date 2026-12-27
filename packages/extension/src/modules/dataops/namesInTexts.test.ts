@@ -18,7 +18,7 @@ describe('namesInTextsLines', () => {
       { objectApiName: 'Lead', code: 'INVALID_FIELD' },
       { objectApiName: 'Contact', code: 'REQUEST_LIMIT_EXCEEDED' },
     ];
-    const [, past, said] = namesInTextsLines(
+    const [, past, said, hidden] = namesInTextsLines(
       { people: 200_000, companies: 9, past: { most: 200_000, people: true }, unread },
       false,
       '--verify --values',
@@ -32,13 +32,23 @@ describe('namesInTextsLines', () => {
         'a text may still name one of them, so the run is partial; ' +
         '--verify --values finds those left in a copy',
     );
+    expect(hidden).toBe(
+      '  Lead: the user this run reads with does not see a field that holds these names, the first ' +
+        'or the last name of a person. Give them Read access to both (field-level security), and ' +
+        'the next run looks for these names; what this one wrote keeps its texts until a run ' +
+        'writes them again',
+    );
   });
 
-  it('says the texts a sync did not write for a name not read, and what has them written', () => {
+  it('says the texts a sync did not write for a name not read, why, and what has them written', () => {
     const unread = [{ objectApiName: 'Lead', code: 'INVALID_FIELD' }];
     const report = { people: 1, companies: 0, unread, textsLeft: 3 };
-    const [, ran, left, next] = namesInTextsLines(report, false);
+    const [, ran, why, left, next] = namesInTextsLines(report, false);
     expect(ran).toBe('  names not read: Lead (INVALID_FIELD): the run is partial');
+    expect(why).toBe(
+      '  Lead: the user this run reads with does not see a field that holds these names, the first ' +
+        'or the last name of a person',
+    );
     expect(left).toMatch(
       /^ {2}3 text\(s\) not written, .*\[REDACTED\] where the target requires it$/,
     );
@@ -46,12 +56,15 @@ describe('namesInTextsLines', () => {
     expect(next).toContain('remove the records this run created first');
 
     const simulated = namesInTextsLines(report, true);
-    expect(simulated).toHaveLength(3);
-    expect(simulated[2]).toMatch(/^ {2}3 text\(s\) it would not write, /);
+    expect(simulated).toHaveLength(4);
+    expect(simulated[3]).toMatch(/^ {2}3 text\(s\) it would not write, /);
 
     // None of its texts could say one: nothing is left to write.
     const none = { ...report, textsLeft: 0, unread: [{ ...unread[0], next: 'changed' as const }] };
     expect(namesInTextsLines(none, false)).toHaveLength(2);
+    expect(namesInTextsLines({ ...report, textsLeft: 0 }, false)[2]).toMatch(
+      /Give them Read access to both \(field-level security\), and the next run looks for these names$/,
+    );
     expect(namesNotReadSaid({ anonymization: { namesInTexts: none } })).toBe(
       'the names of Lead (INVALID_FIELD) could not be read',
     );
@@ -71,6 +84,37 @@ describe('namesInTextsLines', () => {
     expect(said).toContain('2 text(s) that may say one of them were not written');
     expect(said).toContain('Lead: the next run reads only what changed since this one');
     expect(said).toContain('"Run full next time"');
+  });
+
+  it('promises no verification of a name hidden from the user, which reads what they see', () => {
+    const report = {
+      people: 0,
+      companies: 0,
+      unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
+    };
+
+    expect(namesInTextsLines(report, false, '--verify --values')[1]).toBe(
+      '  names not read: Contact (INVALID_FIELD): ' +
+        'a text may still name one of them, so the run is partial',
+    );
+    expect(namesInTextsLines(report, true)[2]).toBe(
+      '  Contact: the user this run reads with does not see a field that holds these names, the ' +
+        'first or the last name of a person. Give them Read access to both (field-level ' +
+        'security) before the run, for it to look for these names',
+    );
+  });
+
+  it('gives the way out of a delta run once, with what its next run does', () => {
+    const lines = namesInTextsLines(
+      {
+        people: 0,
+        companies: 0,
+        unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD', next: 'changed' }],
+      },
+      false,
+    );
+
+    expect(lines.filter((line) => /read access/i.test(line))).toHaveLength(1);
   });
 
   it('says how many names whoever wrote in gave were looked for in their own message alone', () => {

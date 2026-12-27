@@ -736,6 +736,92 @@ describe('a clone in the mode everything, the names of its other records', () =>
     expect(finishedRunStatus(summary)).toBe('partial');
   });
 
+  /** The source, with fields its user does not see. */
+  const without = (object: string, hidden: readonly string[]): Org => ({
+    ...SOURCE,
+    [object]: {
+      ...SOURCE[object],
+      fields: SOURCE[object].fields.filter(({ name }) => !hidden.includes(name)),
+    },
+  });
+
+  it.each(WAYS)(
+    'says whose first or last name its user does not see, and ends partial, read %s',
+    async (_way, how) => {
+      for (const hidden of [['FirstName'], ['LastName'], ['FirstName', 'LastName']]) {
+        const ran = await clone('everything', how, { source: without('Contact', hidden) });
+
+        expect(ran.summary.namesInTexts?.unread).toEqual([
+          { objectApiName: 'Contact', code: 'INVALID_FIELD' },
+        ]);
+        expect(finishedRunStatus(ran.summary)).toBe('partial');
+      }
+    },
+  );
+
+  it.each(WAYS)(
+    'says nothing of a name hidden from its user where nobody holds one, read %s',
+    async (_way, how) => {
+      const nobody = without('Contact', ['FirstName']);
+      nobody['Contact'] = { ...nobody['Contact'], rows: [] };
+      // Business accounts alone, in an org that has person accounts.
+      nobody['Account'] = {
+        fields: [...nobody['Account'].fields, text('IsPersonAccount', 'boolean')],
+        rows: nobody['Account'].rows.map((row) => ({ ...row, IsPersonAccount: false })),
+      };
+      const { summary } = await clone('everything', how, { source: nobody });
+
+      expect(summary.namesInTexts?.unread).toBeUndefined();
+      expect(finishedRunStatus(summary)).toBe('success');
+    },
+  );
+
+  it.each(WAYS)(
+    'says a name hidden from its user on the person accounts it copies, read %s',
+    async (_way, how) => {
+      const people = without('Account', []);
+      people['Account'] = {
+        fields: [
+          ...people['Account'].fields,
+          text('IsPersonAccount', 'boolean'),
+          text('LastName', 'string', 80),
+        ],
+        rows: people['Account'].rows.map((row, at) => ({
+          ...row,
+          IsPersonAccount: at === 1,
+          LastName: at === 1 ? 'Durand' : null,
+        })),
+      };
+      const { summary } = await clone('everything', how, { source: people });
+
+      expect(summary.namesInTexts?.unread).toEqual([
+        { objectApiName: 'Account', code: 'INVALID_FIELD' },
+      ]);
+    },
+  );
+
+  it('says it in a simulation too, and never of a run in the mode standard', async () => {
+    const source = without('Contact', ['FirstName']);
+    const dry = await clone('everything', { dryRun: true }, { source });
+    const standard = await clone('standard', {}, { source });
+
+    expect(dry.summary.namesInTexts?.unread).toEqual([
+      { objectApiName: 'Contact', code: 'INVALID_FIELD' },
+    ]);
+    expect(standard.summary.namesInTexts).toBeUndefined();
+    expect(finishedRunStatus(standard.summary)).toBe('success');
+  });
+
+  it('says nothing of a hidden first name beside a last name the user chose to write as read', async () => {
+    const { summary } = await clone(
+      'everything',
+      {},
+      { source: without('Contact', ['FirstName']), unticked: ['LastName'] },
+    );
+
+    expect(summary.namesInTexts?.unread).toBeUndefined();
+  });
+
   it('counts the reads of the names in what the gate of a whole org weighs', async () => {
     const boundaries: ForgeWriteBoundary[] = [];
     const reads = async (mode: 'standard' | 'everything'): Promise<number> => {

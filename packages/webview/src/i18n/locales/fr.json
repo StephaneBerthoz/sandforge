@@ -3396,6 +3396,7 @@
       "defaultObjects": "Les objets que masquent les autres modèles. Un autre objet se masque en ligne de commande, avec --object.",
       "unseen": "Un champ que la sécurité au niveau du champ vous cache n’est pas lu, donc pas masqué.",
       "hidden": "Classés par l’org, cachés pour vous, non masqués : {{fields}}.",
+      "hiddenNames": "Noms de personnes qui vous sont cachés : {{fields}}. Ils ne sont pas masqués, et un texte peut encore les contenir. Donnez à l'utilisateur connecté l'accès en lecture et en modification à ces champs (sécurité au niveau du champ, dans un ensemble d'autorisations) pour qu'ils soient masqués, et recherchés dans les textes.",
       "unwritable": "Personnels, mais aucun run ne peut les écrire : {{fields}}.",
       "objectUnread": "{{object}} non lu : {{message}}",
       "classificationRefused": "{{object}} : la classification de ses champs par l’org n’a pas été lue ({{message}}) ; le détecteur seul les a nommés.",
@@ -8460,6 +8461,9 @@
       "textsLeftSimulated_one": "{{count}} texte ne serait pas écrit, car il peut citer un de ces noms, sauf si vous donnez d'abord à l'utilisateur la lecture de ces objets, de leurs champs et de leurs enregistrements.",
       "textsLeftSimulated_other": "{{count}} textes ne seraient pas écrits, car ils peuvent citer un de ces noms, sauf si vous donnez d'abord à l'utilisateur la lecture de ces objets, de leurs champs et de leurs enregistrements.",
       "textsLeftNext": "Pour que ces textes soient écrits, donnez à l'utilisateur la lecture de ces objets, de leurs champs et de leurs enregistrements, puis relancez la configuration. Une insertion n'écrit pas un enregistrement une seconde fois : supprimez d'abord les enregistrements créés par cette exécution.",
+      "hidden": "{{objects}} : l'utilisateur avec lequel l'exécution lit ne voit pas un champ qui contient ces noms, le prénom ou le nom d'une personne.",
+      "hiddenAccess": "Donnez-lui l'accès en lecture aux deux (sécurité au niveau du champ) pour que ces noms soient recherchés.",
+      "hiddenWritten": "Ce que cette exécution a écrit garde ses textes jusqu'à ce qu'une exécution les réécrive.",
       "verify": "Vérifier les valeurs trouve les noms complets restés dans les copies."
     },
     "owners": {

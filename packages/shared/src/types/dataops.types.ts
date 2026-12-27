@@ -282,6 +282,12 @@ export interface PiiInventoryObjectScan {
    * erasure. Absent when there is none.
    */
   hiddenClassified?: HiddenClassifiedField[];
+  /**
+   * Of the first and the last name of the people the object holds, those the
+   * connected user cannot see: not listed, not masked, and looked for in no
+   * text. Absent when there is none.
+   */
+  hiddenNames?: string[];
 }
 
 /** An object an inventory could not read at all. */

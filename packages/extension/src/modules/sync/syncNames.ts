@@ -32,6 +32,7 @@ import {
   isTypedByASender,
   recordsOfTheMessage,
 } from '../dataops/everyPersonalField.js';
+import { hiddenNamesOf, NAME_HIDDEN } from '../dataops/hiddenNames.js';
 import { codeOf } from '../dataops/maskingVerification.js';
 import { namesInTextsOf } from '../dataops/namesInTexts.js';
 import {
@@ -92,6 +93,8 @@ export interface SyncNamedObject {
   config: SyncObjectConfig;
   /** Chosen on the target's describe; throws when the target gives none. */
   fields: () => Promise<readonly SyncAnonymizedField[]>;
+  /** Which of a person's first and last name that describe does not list (`hiddenNamesOf`). */
+  hiddenNames?: () => Promise<readonly string[]>;
   /** The object's lookups, by their target names, as that describe gives them. */
   lookups?: () => Promise<readonly LookupOfTexts[]>;
 }
@@ -140,6 +143,23 @@ function sourceFieldOf(
     const read = name && fieldReadFor(fieldMappings, name);
     return read ? shown.get(read.toLowerCase()) : undefined;
   };
+}
+
+/** Why the names of an object are not read where its user does not see one of their two fields. */
+const NAMES_HIDDEN = Object.assign(new Error('A first or a last name is hidden from the user.'), {
+  errorCode: NAME_HIDDEN,
+});
+
+/**
+ * Whether the source hides from its user the first or the last name the run
+ * writes, whichever of its fields a mapping reads it in.
+ */
+function hidesAName(
+  objectApiName: string,
+  from: (name: string | undefined) => string | undefined,
+): boolean {
+  const shown = ['FirstName', 'LastName', 'IsPersonAccount'].filter((name) => from(name));
+  return hiddenNamesOf(objectApiName, shown).length > 0;
 }
 
 /** The names of one run: see the module's comment. */
@@ -302,7 +322,7 @@ export class SyncNames {
       (objectApiName, err) => this.miss(objectApiName, err),
       stopped,
     );
-    for (const { config, fields, lookups } of objects) {
+    for (const { config, fields, hiddenNames, lookups } of objects) {
       if (stopped()) break;
       const { objectApiName } = config;
       let named: Named;
@@ -321,9 +341,14 @@ export class SyncNames {
         const addresses = addressesBeside(whole);
         const people =
           person !== undefined || (company !== undefined && objectApiName === 'Account');
-        if (!people && addresses.length === 0) continue;
+        // Both hidden in the target, neither is a field the run anonymizes.
+        const unnamed = !person && ((await hiddenNames?.()) ?? []).length === 2;
+        if (!people && !unnamed && addresses.length === 0) continue;
         const shown = await askedAgain(() => this.shownOf(objectApiName, counted), stopped);
         const from = sourceFieldOf(config, shown.fields);
+        if (unnamed || (person && hidesAName(objectApiName, from))) {
+          await this.tellHidden(config, counted, stopped);
+        }
         const pair = person && [from(person.first), from(person.middle), from(person.last)];
         const both = pair?.[0] !== undefined && pair[2] !== undefined;
         const ofCompany = people ? from(company) : undefined;
@@ -374,6 +399,30 @@ export class SyncNames {
         else this.lackedByAll ??= 'people';
       }
     }
+  }
+
+  /**
+   * Keep, for the run to say, an object whose first or last names are hidden
+   * from the user, once the source answers one record the run reads: a person
+   * account, of the accounts.
+   */
+  private async tellHidden(
+    { objectApiName, where }: SyncObjectConfig,
+    source: SyncNamesSource,
+    stopped: () => boolean,
+  ): Promise<void> {
+    const filter = [
+      sourceReadWhere(where, undefined),
+      objectApiName === 'Account' ? 'IsPersonAccount = true' : undefined,
+    ].flatMap((part) => (part ? [part] : []));
+    const statement = namesStatement(
+      objectApiName,
+      ['Id'],
+      filter.length > 1 ? filter.map((part) => `(${part})`).join(' AND ') : filter[0],
+      1,
+    );
+    const { records } = await askedAgain(() => source.query(statement), stopped);
+    if (records.length > 0) this.miss(objectApiName, NAMES_HIDDEN);
   }
 
   private count(): void {

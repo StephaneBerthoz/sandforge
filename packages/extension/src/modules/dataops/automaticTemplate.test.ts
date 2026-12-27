@@ -152,6 +152,30 @@ describe('the automatic template', () => {
     expect(plan.rules).toHaveLength(10);
   });
 
+  it('names the first or the last name hidden from the user, which no rule masks', async () => {
+    const seen = org();
+    const described = DESCRIBES['Contact'] as { fields: Array<{ name: string }> };
+    seen.describe.mockResolvedValue({
+      ...described,
+      fields: described.fields.filter(({ name }) => name !== 'FirstName'),
+    });
+    const planOf = async (from: ReturnType<typeof org>) =>
+      planAutomaticTemplate(
+        from,
+        new PIIDetector(),
+        { orgId: 'org-1', objects: ['Contact'] },
+        ['Contact'],
+        tooling(),
+      );
+
+    const { template, plan } = await planOf(seen);
+    expect(plan.hiddenNames).toEqual([{ objectApiName: 'Contact', fieldApiName: 'FirstName' }]);
+    expect(template.rules.map((rule) => rule.fieldPattern)).not.toContain('Contact.FirstName');
+    // The org classifies neither: they are said apart.
+    expect(plan.hidden).toEqual([{ objectApiName: 'Contact', fieldApiName: 'Secret__c' }]);
+    expect((await planOf(org())).plan.hiddenNames).toBeUndefined();
+  });
+
   it('masks a business account name and leaves its revenue', async () => {
     const { template } = await planAutomaticTemplate(
       org(),

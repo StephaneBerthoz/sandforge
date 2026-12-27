@@ -20,6 +20,12 @@ export interface AutomaticMaskingPlan {
    * see: not read, so not masked.
    */
   hidden: Array<{ objectApiName: string; fieldApiName: string }>;
+  /**
+   * The first or the last names of people the connected user cannot see,
+   * whatever the org classifies: not masked, and a text may still say them.
+   * Absent when there is none.
+   */
+  hiddenNames?: Array<{ objectApiName: string; fieldApiName: string }>;
   /** Personal fields found that no run may write: a formula, a field the user may not edit. */
   unwritable: Array<{ objectApiName: string; fieldApiName: string }>;
   /** The objects the org would not describe or read: nothing of them is masked. */

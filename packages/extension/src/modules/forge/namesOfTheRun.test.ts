@@ -443,7 +443,8 @@ describe('the names read before the first write', () => {
 
   it('asks for no field the source does not let its user read', async () => {
     const pages = vi.fn(reading().pages);
-    await new NamesOfTheRun(anonymize).readAhead(
+    const names = new NamesOfTheRun(anonymize);
+    await names.readAhead(
       [{ objectApiName: 'Contact' }],
       reading({
         pages,
@@ -455,7 +456,14 @@ describe('the names read before the first write', () => {
       }),
     );
 
-    expect(pages.mock.calls[0]?.[1]).toEqual(['Id', 'LastName']);
+    // One record, to know the run copies someone, then the names it sees.
+    expect(pages.mock.calls.map(([, select, most]) => [select, most])).toEqual([
+      [['Id'], 1],
+      [['Id', 'LastName'], 200_001],
+    ]);
+    expect(names.report().namesInTexts?.unread).toEqual([
+      { objectApiName: 'Contact', code: 'INVALID_FIELD' },
+    ]);
   });
 
   it('says the object whose names the source refused, by a code, and reads the next', async () => {

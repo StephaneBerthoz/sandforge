@@ -14,6 +14,10 @@ export interface NamesInTextsProps {
   oneLineOnly?: boolean;
 }
 
+/** Whether the names of an object were not read for a field its user does not see. */
+const isHidden = ({ code }: NonNullable<NamesInTexts['unread']>[number]): boolean =>
+  code === 'INVALID_FIELD';
+
 /**
  * What a run that anonymizes everything read its texts for besides the values
  * of their own record: how many people and companies of the run, how many of
@@ -35,6 +39,8 @@ export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({
   const unread = report.unread ?? [];
   // Set by a sync alone, which writes no text that may say one of the names not read.
   const { textsLeft } = report;
+  // A delta run gives the access with what its next run does.
+  const hidden = unread.filter((each) => isHidden(each) && each.next !== 'changed');
   return (
     <>
       <p data-testid="names-in-texts-read">
@@ -77,6 +83,20 @@ export const NamesInTextsLines: React.FC<NamesInTextsProps> = ({
           )}
         </p>
       )}
+      {hidden.length > 0 && (
+        <p data-testid="names-in-texts-hidden">
+          {[
+            t('runResults.namesInTexts.hidden', {
+              objects: hidden.map(({ objectApiName }) => objectApiName).join(', '),
+            }),
+            // The line on the texts not written gives the access itself.
+            ...(textsLeft ? [] : [t('runResults.namesInTexts.hiddenAccess')]),
+            ...(textsLeft === undefined && !simulation
+              ? [t('runResults.namesInTexts.hiddenWritten')]
+              : []),
+          ].join(' ')}
+        </p>
+      )}
       {textsLeft !== undefined && textsLeft > 0 && (
         <p className="text-status-warning" data-testid="names-in-texts-left">
           {t(
@@ -107,7 +127,10 @@ export const NamesInTextsResult: React.FC<Omit<NamesInTextsProps, 'oneLineOnly'>
 }) => {
   const { t } = useTranslation();
   const headingId = useId();
-  const partial = report.past !== undefined || (report.unread ?? []).length > 0;
+  const unread = report.unread ?? [];
+  const partial = report.past !== undefined || unread.length > 0;
+  // A verification reads what the user sees: a hidden name is in none.
+  const verifiable = report.past !== undefined || !unread.every(isHidden);
   return (
     <section
       aria-labelledby={headingId}
@@ -122,7 +145,7 @@ export const NamesInTextsResult: React.FC<Omit<NamesInTextsProps, 'oneLineOnly'>
       </h3>
       <div className="mt-0.5 flex flex-col gap-0.5">
         <NamesInTextsLines report={report} simulation={simulation} />
-        {partial && !simulation && <p>{t('runResults.namesInTexts.verify')}</p>}
+        {verifiable && !simulation && <p>{t('runResults.namesInTexts.verify')}</p>}
       </div>
     </section>
   );

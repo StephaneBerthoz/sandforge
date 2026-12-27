@@ -897,7 +897,9 @@ mask:
   dates the platform stamps, the amounts and what the org computes stay as
   they are. The card lists the rules once read, each `Object.Field` with its
   method, and what they leave: a field field-level security hides from you
-  is not read, so not masked — one the org classifies is named —, a personal
+  is not read, so not masked — one the org classifies is named, and so is the
+  first or the last name of people, which a text may then still say, with the
+  access to give (Read and Edit) —, a personal
   field no run may write is named, and so is an object the org would not
   read. In the panel it masks the objects the other templates mask (Contact,
   Lead, Account, Opportunity, Case), and the objects of the org a run may

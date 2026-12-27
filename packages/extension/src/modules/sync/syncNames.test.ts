@@ -182,6 +182,85 @@ describe('SyncNames', () => {
     expect(read(names, 'Call Marie Dupont.')).toBe('Call <Marie> <Dupont>.');
   });
 
+  /** What a run says of the names of an object of which the source shows `fields`, and holds `rows`. */
+  const saidOf = async (
+    config: SyncObjectConfig,
+    fields: string[],
+    rows: Row[],
+    chosen: SyncAnonymizedField[],
+    hiddenInTarget: string[] = [],
+  ) => {
+    const { source, asked } = sourceOf({ [config.objectApiName]: { fields, pages: [rows] } });
+    const names = new SyncNames(written);
+    await names.readAhead(
+      [{ config, fields: async () => chosen, hiddenNames: async () => hiddenInTarget }],
+      source,
+      () => false,
+    );
+    return { unread: names.report().namesInTexts?.unread, missing: names.missing, asked };
+  };
+  const HIDDEN = (objectApiName: string) => [
+    expect.objectContaining({ objectApiName, code: 'INVALID_FIELD' }),
+  ];
+
+  it('says whose first or last name the source hides from its user, whichever of the two', async () => {
+    for (const shown of [['LastName'], ['FirstName'], ['Name']]) {
+      const { unread, missing, asked } = await saidOf(
+        object('Contact', { where: "LeadSource = 'Web'" }),
+        ['Id', ...shown],
+        [person(1, 'Marie', 'Dupont')],
+        [FIRST, LAST],
+      );
+
+      expect(unread).toEqual(HIDDEN('Contact'));
+      expect(missing).toBe(true);
+      // One record, under the object's own filter: the run has someone to name.
+      expect(asked).toEqual([
+        "SELECT Id FROM Contact WHERE (LeadSource = 'Web') ORDER BY Id LIMIT 1",
+      ]);
+    }
+  });
+
+  it('says it where the two orgs hide both names, and no field of the object holds one', async () => {
+    const rows = [person(1, 'Marie', 'Dupont')];
+    const both = ['FirstName', 'LastName'];
+
+    expect((await saidOf(object('Contact'), ['Id'], rows, [], both)).unread).toEqual(
+      HIDDEN('Contact'),
+    );
+    // Written as read, as the key the write matches on: the target shows them.
+    expect((await saidOf(object('Contact'), ['Id'], rows, [], [])).unread).toBeUndefined();
+  });
+
+  it('says nothing of a hidden name where the run reads nobody, nor of a company', async () => {
+    const accounts = ['Id', 'Name', 'IsPersonAccount', 'LastName'];
+    const acme = { Id: fakeId('001', 1), Name: 'Acme', IsPersonAccount: false };
+
+    expect((await saidOf(object('Contact'), ['Id'], [], [FIRST, LAST])).unread).toBeUndefined();
+    // A source without person accounts, whatever the target has.
+    expect(
+      (await saidOf(object('Account'), ['Id', 'Name'], [acme], [NAME, FIRST, LAST])).unread,
+    ).toBeUndefined();
+    const { asked } = await saidOf(object('Account'), accounts, [acme], [NAME, FIRST, LAST]);
+    expect(asked[0]).toBe(
+      'SELECT Id FROM Account WHERE (IsPersonAccount = true) ORDER BY Id LIMIT 1',
+    );
+  });
+
+  it('takes for shown a first name the run reads in another field', async () => {
+    const config = object('Contact', {
+      fieldMappings: [{ sourceField: 'Prenom__c', targetField: 'FirstName', type: 'rename' }],
+    });
+    const { unread } = await saidOf(
+      config,
+      ['Id', 'Prenom__c', 'LastName'],
+      [{ Id: fakeId('003', 1), Prenom__c: 'Marie', LastName: 'Dupont' }],
+      [FIRST, LAST],
+    );
+
+    expect(unread).toBeUndefined();
+  });
+
   it('looks for a first name alone in the texts of the records that point at its person', () => {
     const names = new SyncNames(written);
     names.of(object('Contact'), [FIRST, LAST], [person(1, 'Marie', 'Dupont')]);

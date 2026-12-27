@@ -87,6 +87,7 @@ import {
   personalFieldsOfMode,
   shortTextsOf,
 } from '../dataops/everyPersonalField.js';
+import { hiddenNamesOf } from '../dataops/hiddenNames.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { isFirstNameField, redactShortText } from '../dataops/shortTextRedaction.js';
 import { redactText, type KnownValue, type NamesAround } from '../dataops/textRedaction.js';
@@ -753,6 +754,15 @@ export class SyncRunAnonymizer {
         config,
         fields: async () =>
           this.choose(config, await describe(config.objectApiName), syncMatchedOn(config)).fields,
+        hiddenNames: async () => {
+          const shown = (await describe(config.objectApiName))?.fields;
+          return shown
+            ? hiddenNamesOf(
+                config.objectApiName,
+                shown.map(({ name }) => name),
+              )
+            : [];
+        },
         lookups: async () =>
           ((await describe(config.objectApiName))?.fields ?? []).flatMap(
             ({ name, referenceTo = [] }) =>

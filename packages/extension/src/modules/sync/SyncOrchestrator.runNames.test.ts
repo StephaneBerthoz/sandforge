@@ -1101,15 +1101,24 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(byId[0]).not.toContain(parent);
   });
 
-  it('asks the source for no field it does not show, and looks for no name it cannot read whole', async () => {
+  it('asks the source for no field it does not show, says whose names it cannot read whole, and ends partial', async () => {
     const source = SOURCE();
     delete source.Contact[0].FirstName;
     const { deps, did } = orgs({ source });
 
     const result = await new SyncOrchestrator(deps).execute(config([objectConfig('Contact')]));
 
-    expect(did.filter((each) => each.startsWith('SELECT'))).toEqual([]);
-    expect(result.anonymization?.namesInTexts).toBeUndefined();
+    // One record, to know the run copies someone, and no name.
+    expect(did.filter((each) => each.startsWith('SELECT'))).toEqual([
+      'SELECT Id FROM Contact ORDER BY Id LIMIT 1',
+    ]);
+    expect(result.anonymization?.namesInTexts?.unread).toEqual([
+      { objectApiName: 'Contact', code: 'INVALID_FIELD' },
+    ]);
+    expect(syncAnonymizationLines(result.anonymization!).join('\n')).toContain(
+      'Give them Read access to both (field-level security)',
+    );
+    expect(result.status).toBe('partial');
   });
 
   it('says in a simulation what a run would read, and writes nothing', async () => {

@@ -3396,6 +3396,7 @@
       "defaultObjects": "Los objetos que enmascaran las otras plantillas. Otro objeto se enmascara desde la línea de comandos, con --object.",
       "unseen": "Un campo que la seguridad a nivel de campo le oculta no se lee, así que no se enmascara.",
       "hidden": "Clasificados por la org, ocultos para usted, no enmascarados: {{fields}}.",
+      "hiddenNames": "Nombres de personas ocultos para usted: {{fields}}. No se enmascaran, y un texto aún puede contenerlos. Dé al usuario conectado acceso de lectura y edición a ellos (seguridad a nivel de campo, en un conjunto de permisos) para que se enmascaren y se busquen en los textos.",
       "unwritable": "Personales, pero ninguna ejecución puede escribirlos: {{fields}}.",
       "objectUnread": "{{object}} no leído: {{message}}",
       "classificationRefused": "{{object}}: no se leyó cómo la org clasifica sus campos ({{message}}); solo el detector los nombró.",
@@ -8460,6 +8461,9 @@
       "textsLeftSimulated_one": "{{count}} texto no se escribiría, porque puede citar uno de estos nombres, salvo que antes dé al usuario acceso de lectura a estos objetos, a sus campos y a sus registros.",
       "textsLeftSimulated_other": "{{count}} textos no se escribirían, porque pueden citar uno de estos nombres, salvo que antes dé al usuario acceso de lectura a estos objetos, a sus campos y a sus registros.",
       "textsLeftNext": "Para que estos textos se escriban, dé al usuario acceso de lectura a estos objetos, a sus campos y a sus registros y vuelva a ejecutar la configuración. Una inserción no escribe un registro por segunda vez: elimine antes los registros que creó esta ejecución.",
+      "hidden": "{{objects}}: el usuario con el que lee esta ejecución no ve un campo que contiene estos nombres, el nombre o el apellido de una persona.",
+      "hiddenAccess": "Dele acceso de lectura a los dos (seguridad a nivel de campo) para que se busquen estos nombres.",
+      "hiddenWritten": "Lo que escribió esta ejecución conserva sus textos hasta que una ejecución los vuelva a escribir.",
       "verify": "Verificar los valores encuentra los nombres completos que quedaron en las copias."
     },
     "owners": {

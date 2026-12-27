@@ -3396,6 +3396,7 @@
       "defaultObjects": "Die Objekte, die die anderen Vorlagen maskieren. Ein anderes Objekt wird über die Befehlszeile maskiert, mit --object.",
       "unseen": "Ein Feld, das die Sicherheit auf Feldebene vor Ihnen verbirgt, wird nicht gelesen und daher nicht maskiert.",
       "hidden": "Von der Org klassifiziert, für Sie verborgen, nicht maskiert: {{fields}}.",
+      "hiddenNames": "Für Sie verborgene Namen von Personen: {{fields}}. Sie werden nicht maskiert, und ein Text kann sie noch enthalten. Geben Sie dem verbundenen Benutzer Lese- und Bearbeitungszugriff darauf (Sicherheit auf Feldebene, in einem Berechtigungssatz), damit sie maskiert und in den Texten gesucht werden.",
       "unwritable": "Personenbezogen, aber kein Lauf darf sie schreiben: {{fields}}.",
       "objectUnread": "{{object}} nicht gelesen: {{message}}",
       "classificationRefused": "{{object}}: Wie die Org seine Felder klassifiziert, wurde nicht gelesen ({{message}}); nur der Detektor hat sie benannt.",
@@ -8460,6 +8461,9 @@
       "textsLeftSimulated_one": "{{count}} Text würde nicht geschrieben, weil er einen dieser Namen nennen kann, es sei denn, Sie geben dem Benutzer vorher Lesezugriff auf diese Objekte, deren Felder und deren Datensätze.",
       "textsLeftSimulated_other": "{{count}} Texte würden nicht geschrieben, weil sie einen dieser Namen nennen können, es sei denn, Sie geben dem Benutzer vorher Lesezugriff auf diese Objekte, deren Felder und deren Datensätze.",
       "textsLeftNext": "Damit diese Texte geschrieben werden, geben Sie dem Benutzer Lesezugriff auf diese Objekte, deren Felder und deren Datensätze und führen Sie die Konfiguration dann noch einmal aus. Ein Einfügen schreibt einen Datensatz kein zweites Mal: Löschen Sie zuerst die Datensätze, die dieser Lauf erstellt hat.",
+      "hidden": "{{objects}}: Der Benutzer, mit dem dieser Lauf liest, sieht ein Feld nicht, das diese Namen enthält, den Vor- oder den Nachnamen einer Person.",
+      "hiddenAccess": "Geben Sie ihm Lesezugriff auf beide (Sicherheit auf Feldebene), damit nach diesen Namen gesucht wird.",
+      "hiddenWritten": "Was dieser Lauf geschrieben hat, behält seine Texte, bis ein Lauf sie neu schreibt.",
       "verify": "„Werte prüfen“ findet die vollständigen Namen, die in den Kopien geblieben sind."
     },
     "owners": {

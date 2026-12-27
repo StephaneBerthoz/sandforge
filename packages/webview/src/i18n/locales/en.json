@@ -3396,6 +3396,7 @@
       "defaultObjects": "The objects the other templates mask. Another object is masked from the command line, with --object.",
       "unseen": "A field that field-level security hides from you is not read, so not masked.",
       "hidden": "Classified by the org, hidden from you, not masked: {{fields}}.",
+      "hiddenNames": "Names of people hidden from you: {{fields}}. They are not masked, and a text may still say them. Give the connected user Read and Edit access to them (field-level security, in a permission set) to have them masked, and looked for in the texts.",
       "unwritable": "Personal, but no run may write them: {{fields}}.",
       "objectUnread": "{{object}} not read: {{message}}",
       "classificationRefused": "{{object}}: how the org classifies its fields was not read ({{message}}); the detector alone named them.",
@@ -8460,6 +8461,9 @@
       "textsLeftSimulated_one": "{{count}} text would not be written, as it may say one of these names, unless you first give the user read access to these objects, to their fields and to their records.",
       "textsLeftSimulated_other": "{{count}} texts would not be written, as they may say one of these names, unless you first give the user read access to these objects, to their fields and to their records.",
       "textsLeftNext": "To have these texts written, give the user read access to these objects, to their fields and to their records, then run the configuration again. An insert does not write a record a second time: remove the records this run created first.",
+      "hidden": "{{objects}}: the user this run reads with does not see a field that holds these names, the first or the last name of a person.",
+      "hiddenAccess": "Give them Read access to both (field-level security) to have these names looked for.",
+      "hiddenWritten": "What this run wrote keeps its texts until a run writes them again.",
       "verify": "Verify the values finds the full names left in the copies."
     },
     "owners": {

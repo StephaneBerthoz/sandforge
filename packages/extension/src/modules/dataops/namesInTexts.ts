@@ -8,6 +8,7 @@
 
 import type { NamesInTexts } from '@sandforge/shared';
 
+import { NAME_HIDDEN } from './hiddenNames.js';
 import type { RunNames } from './runNames.js';
 
 /** The report as the lines read it: one read back from storage may lack what is not a count. */
@@ -90,6 +91,33 @@ function nextRunWords({ unread = [], textsLeft }: Pick<Report, 'unread' | 'texts
   ];
 }
 
+/** Whether the names of an object were not read for a field its user does not see. */
+const isHidden = ({ code }: NonNullable<Report['unread']>[number]): boolean => code === NAME_HIDDEN;
+
+/**
+ * Why the hidden names were not read, and the access that has them looked for,
+ * unless what the run did not write, or what the next one does, gives it.
+ */
+function hiddenWords({ unread = [], textsLeft }: Report, dryRun: boolean): string[] {
+  const objects = unread
+    .filter((each) => isHidden(each) && each.next !== 'changed')
+    .map(({ objectApiName }) => objectApiName);
+  if (objects.length === 0) return [];
+  const why =
+    `  ${objects.join(', ')}: the user this run reads with does not see a field that holds these ` +
+    'names, the first or the last name of a person';
+  if (textsLeft) return [why];
+  const access = `${why}. Give them Read access to both (field-level security)`;
+  if (dryRun) return [`${access} before the run, for it to look for these names`];
+  return [
+    `${access}, and the next run looks for these names` +
+      // A Sync writes no text that may say one: there is none to write again.
+      (textsLeft === undefined
+        ? '; what this one wrote keeps its texts until a run writes them again'
+        : ''),
+  ];
+}
+
 /**
  * What a Sync run says of the names it could not read where no page shows its
  * results: a schedule's notification, a pipeline's step. Partial for them
@@ -166,12 +194,15 @@ export function namesInTextsLines(
     );
   }
   if (report.unread && report.unread.length > 0) {
+    // A verification reads what the user sees: a hidden name is in none.
+    const found = report.unread.every(isHidden) ? '' : finds;
     lines.push(
       `  names not read: ${unreadWords(report.unread)}: ` +
         (report.textsLeft === undefined
           ? 'a text may still name one of them, so the run'
           : 'the run') +
-        ` is partial${finds}`,
+        ` is partial${found}`,
+      ...hiddenWords(report, dryRun),
       ...textsLeftLines(report, dryRun),
     );
   }
